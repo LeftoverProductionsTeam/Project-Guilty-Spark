@@ -1110,7 +1110,7 @@ struct ControlMountReview {
     wall: Option<maps::BspWallMount>,
 }
 #[tauri::command]
-pub(super) async fn native_scenario_geometry(app:tauri::AppHandle,project_id:String,expected_build_id:String,expected_tag_sha256:String,points:Vec<[f32;3]>,ground_drop:Option<f32>,command_route:Option<recipes::NativeCommandList>,route_origin:Option<[f32;3]>,control_mount_tag:Option<String>,control_wall_yaw:Option<f32>)->Reply<CommandGeometryReview>{
+pub(super) async fn native_scenario_geometry(app:tauri::AppHandle,project_id:String,expected_build_id:String,expected_tag_sha256:String,points:Vec<[f32;3]>,ground_drop:Option<f32>,command_route:Option<recipes::NativeCommandList>,route_origin:Option<[f32;3]>,flight_radii:Option<[f32;2]>,control_mount_tag:Option<String>,control_wall_yaw:Option<f32>)->Reply<CommandGeometryReview>{
  tauri::async_runtime::spawn_blocking(move||{
   if points.is_empty()||points.len()>64||expected_tag_sha256.len()!=64||!expected_tag_sha256.bytes().all(|v|v.is_ascii_hexdigit()){return Err("Invalid native source-point review".into());}
   let state=app.state::<AppState>();let _guard=source_guard()?;require_idle(&state)?;let selected=source(&state,&project_id,None)?;
@@ -1143,7 +1143,7 @@ pub(super) async fn native_scenario_geometry(app:tauri::AppHandle,project_id:Str
           Err(issue) => ControlMountReview { tag_path, offset: None, issue: Some(issue), wall: None },
       })
   } else { None };
-  let geometry=maps::bsp_geometry_review(output,&map,&points,ground_drop,command_route.as_ref(),route_origin).map_err(error)?;
+  let geometry=maps::bsp_geometry_clearance(output,&map,&points,ground_drop,command_route.as_ref(),route_origin,flight_radii).map_err(error)?;
   if maps::hash_file(&file).map_err(error)?!=expected_tag_sha256||lock(&state.library)?.get(&project_id).map_err(error)?.fingerprint().map_err(error)?!=selected.project.fingerprint().map_err(error)?{return Err("Native source changed during BSP review; no result was accepted".into());}
   Ok(CommandGeometryReview{build_id:expected_build_id,tag_sha256:expected_tag_sha256,output_sha256:map.sha256,ground_drop,control_mount,geometry})
  }).await.map_err(error)?

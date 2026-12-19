@@ -1,5 +1,6 @@
 import {inspectScenarioBindings} from '../scenarioBindings';
-import {emptyCreatorStudio,exportStudioEvidence} from '../creatorStudio';
+import {missionSoundCueForImport} from '../nativeSoundPlacement';
+import {emptyCreatorStudio,exportStudioEvidence,missionSoundImport} from '../creatorStudio';
 import MissionSourceReview from './MissionSourceReview';
 import {missionExtractionFields} from '../nativeLogic';
 import {appendNativeCameraShot,nativeCinematicSource,nativeCinematicPrefix,nativeCinematicTakeKey} from '../nativeCinematic';
@@ -343,7 +344,7 @@ export default function RuntimeDock({
   function transportReferencesMatch(options:NativeTransportOptions){
     const refs=modules?.transportReview;if(!refs)return false;const name=options.faction==='unsc'?'extraction_pelican':'extraction_spirit';
     const vehicles=refs.vehicles.filter(v=>v.name===name);
-    return transportSeatsMatch(options)&&
+    return (!options.insertionRadio||!!project&&!!missionSoundImport(project,options.insertionRadio))&&transportSeatsMatch(options)&&
       !transportCrewIssue(options)&&!transportCameraIssue(options)&&!transportPilotIssue(options)&&(!options.createPilot||refs.scriptCreatedPilots?.filter(name=>name===options.pilot).length===1)&&!transportFlightIssue(options)&&!transportRouteIssue(options)&&vehicles.length===1&&vehicles[0].pilotSeats?.filter(seat=>seat===options.pilotSeat).length===1&&refs.pilots.filter(value=>value===options.pilot).length===1&&
       [options.departureCue,options.arrivalCue,options.pickupCue].filter((cue):cue is string=>!!cue).every(cue=>nativeCameras?.scriptNames.filter(value=>value===cue).length===1)&&
       nativeTransportLegs(options).every(leg=>{
@@ -827,6 +828,8 @@ export default function RuntimeDock({
       const occupancySeats=reviewedTransportSeats(options);
       if(!occupancySeats)throw Error('Read native transport source with a complete set of unique, named aircraft seats.');
       const reviewed={...options,occupancySeats};
+      if(options.insertionRadio&&(!project||!missionSoundImport(project,options.insertionRadio)))
+        throw Error('The insertion sound is missing or changed. Include it again and reselect it before preparing transport.');
       const generated=exportHaloCeTransport(reviewed);
       const crewIssue=transportCrewIssue(options);if(crewIssue)throw Error(crewIssue+' No draft was replaced.');
       const cameraIssue=transportCameraIssue(options);if(cameraIssue)throw Error(cameraIssue+' No draft was replaced.');
@@ -1366,7 +1369,25 @@ export default function RuntimeDock({
                 {([['insertionCamera','Insertion relative camera'],['departureCamera','Departure relative camera']] as const).map(([field,label])=><div key={field}><label>{label}<select aria-label={label} value={transport[field]?.marker??''} onChange={event=>setTransport({...transport,[field]:event.target.value?{marker:event.target.value,durationMs:transport[field]?.durationMs??3000}:undefined})}><option value="">Off</option>{transport[field]&&!nativeCameras.cameras.some(point=>point.name===transport[field]?.marker)&&<option value={transport[field]!.marker}>Missing · {transport[field]!.marker}</option>}{nativeCameras.cameras.filter(point=>/^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(point.name)).map(point=><option key={point.index} value={point.name}>{point.name}</option>)}</select></label>{transport[field]&&<><label>Duration · seconds<input aria-label={label+' duration'} type="number" min={0.1} max={30} step={0.1} value={transport[field]!.durationMs/1000} onChange={event=>setTransport({...transport,[field]:{...transport[field]!,durationMs:Math.round(Number(event.target.value)*1000)}})}/></label><p className="subtle">Native offset {nativeCameras.cameras.find(point=>point.name===transport[field]?.marker)?.position.join(', ')??'Unavailable'}. Edit pose/lens using AI & scenario → Edit native scenario & assets → Existing cutscene cameras. Add native camera point works when none exist; Preview → Accept → Save/rebuild → read source again.</p></>}</div>)}
                 </details>
                 {transportCameraIssue(transport)&&<Notice>{transportCameraIssue(transport)}</Notice>}
-                {([['departureCue','Departure camera/dialogue function'],['arrivalCue','Arrival camera/dialogue function'],['pickupCue','Pickup radio/dialogue function']] as const).filter(([field])=>field!=='pickupCue'||transport.returnAfterInsertion).map(([field,label])=><label key={field}>{label}<input aria-label={label} maxLength={31} value={transport[field]??''} onChange={event=>setTransport({...transport,[field]:event.target.value})}/></label>)}
+                <label>Insertion dialogue
+                  <select value={transport.insertionRadio?.importId??''} onChange={event=>{
+                    const sound=project?.nativeAssetImports?.find(item=>item.tagClass==='snd!'&&item.id===event.target.value);
+                    setTransport({...transport,insertionRadio:sound?missionSoundCueForImport(sound,null,transport.insertionRadio?.gain):undefined});
+                  }}>
+                    <option value="">No insertion sound</option>
+                    {transport.insertionRadio&&(!project||!missionSoundImport(project,transport.insertionRadio))&&
+                      <option disabled value={transport.insertionRadio.importId}>Missing sound · select again</option>}
+                    {project?.nativeAssetImports?.filter(item=>item.tagClass==='snd!').map(item=>
+                      <option key={item.id} value={item.id}>{item.nativePath}</option>)}
+                  </select>
+                </label>
+                {transport.insertionRadio&&<label>Dialogue volume {Math.round(transport.insertionRadio.gain*100)}%
+                  <input type="range" min="0" max="100" value={Math.round(transport.insertionRadio.gain*100)}
+                    onChange={event=>setTransport({...transport,insertionRadio:{...transport.insertionRadio!,gain:Number(event.target.value)/100}})}/>
+                </label>}
+                <small>Choose a one-shot sound included in this project. It plays on outbound departure without delaying the flight. Existing script cues also run.</small>
+                <datalist id="transport-script-names">{[...new Set(nativeCameras?.scriptNames??[])].map(name=><option key={name} value={name}/>)}</datalist>
+                {([['departureCue','Departure camera/dialogue function'],['arrivalCue','Arrival camera/dialogue function'],['pickupCue','Pickup radio/dialogue function']] as const).filter(([field])=>field!=='pickupCue'||transport.returnAfterInsertion).map(([field,label])=><label key={field}>{label}<input list="transport-script-names" aria-label={label} maxLength={31} value={transport[field]??''} onChange={event=>setTransport({...transport,[field]:event.target.value})}/></label>)}
                 <details><summary>Available native transport references</summary><p>Pilots: {modules?.transportReview?.pilots.join(', ')||'No single-pilot group found'}</p><p>Routes: {modules?.transportReview?.routes.join(', ')||'No nonempty command list found'}</p>{modules?.transportReview?.vehicles.map(vehicle=><p key={vehicle.name}>{vehicle.name} · {vehicle.tagPath} · seats: {vehicle.seats.join(', ')} · pilot: {vehicle.pilotSeats?.join(', ')||'No verified driver seat'} · {vehicle.flightIssue||(!vehicle.flight?'Flight settings unavailable':`AI throttle ${vehicle.flight.throttle}, avoidance ${vehicle.flight.avoidanceDistance}, radius ${vehicle.flight.pathfindingRadius}`)}</p>)}{modules?.transportReview?.flightRoutes?.filter(route=>[transport.outbound,transport.inbound,transport.emptyInbound,transport.recall].includes(route.name)).map(route=><p key={route.name}>{route.name} · {route.commands} actions / {route.points} points · {route.issue||('final origin '+route.finalPosition?.join(', ')+' · contained by: '+(route.arrivalVolumes.join(', ')||'No readable pad'))}</p>)}{modules?.transportReview?.pilotBindings?.filter(row=>row.pilot===transport.pilot&&row.aircraft===(transport.faction==='unsc'?'extraction_pelican':'extraction_spirit')).map(row=><p key={row.aircraft+row.pilot}>{row.pilot} · actors: {row.actors.join(', ')||'Unread'} · animation graphs: {row.animationGraphs.join(', ')||'Unread'} · {row.issue||('Compatible driver labels: '+row.seats.join(', '))}</p>)}<p>Dedicated groups: {modules?.transportReview?.groups.join(', ')||'None found'}</p></details>
                 {transportCrewIssue(transport)&&<Notice>{transportCrewIssue(transport)} Review native source, dedicated actor groups and compatible non-driver animations before preparing.</Notice>}
                 {transportPilotIssue(transport)&&<Notice>{transportPilotIssue(transport)} Review Available native transport references below. Use the existing AI/source tools to import/select a compatible actor and its graph; refresh before preparing.</Notice>}

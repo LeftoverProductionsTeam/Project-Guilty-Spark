@@ -146,6 +146,16 @@ it('retains old generated source for comparison but requires an explicit loadout
 
 describe('Forerunner native transport source',()=>{
  const options={faction:'unsc' as const,pilot:'pilot',pilotSeat:'P-driver',outbound:'field_route',inbound:'hub_route',hub:'extraction_return',field:'extraction_zone'};
+ it('plays the included insertion sound once per outbound flight without delaying transfer',()=>{
+  const insertionRadio={importId:'radio-1',soundPath:'sound/radio/drop',phase:'start' as const,gain:0.75,delayMs:0,caption:''};
+  const script=exportHaloCeTransport({...options,insertionRadio});
+  expect(readNativeTransportSource(script.content).insertionRadio).toEqual(insertionRadio);
+  expect(script.dependencies).toContain('sound:sound/radio/drop');
+  expect(script.content.split('(sound_impulse_start')).toHaveLength(2);
+  expect(script.content).toContain('(ai_command_list pilot field_route)\n  (sound_impulse_start "sound\\radio\\drop" none 0.75)');
+  for(const change of [{soundPath:'../bad'},{gain:2},{delayMs:10},{soundPath:'bad")'}])
+    expect(()=>exportHaloCeTransport({...options,insertionRadio:{...insertionRadio,...change}})).toThrow();
+ });
  it('uses actual landing and native boarding/settlement without inventing banking or boarding players',()=>{
   const script=exportHaloCeTransport(options);expect(readNativeTransportSource(script.content)).toEqual(options);
   expect(script.filename).toBe('gs_pelican_transport.hsc');

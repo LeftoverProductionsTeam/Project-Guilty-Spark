@@ -169,6 +169,16 @@ export default function Firefight({
       'Create Firefight authoring rules',
     );
   }
+  const assignedGroups=new Map<string,number>();
+  for(const wave of config?.waves??[])for(const group of wave.groups){
+    if(group.spawnZoneId)assignedGroups.set(group.spawnZoneId,(assignedGroups.get(group.spawnZoneId)??0)+1);
+  }
+  function redirectGroups(from:string,to:string){
+    if(!config||!assignedGroups.has(from)||to===from||
+       (to&&!config.spawnZones.some(z=>z.enabled&&z.id===to)))return;
+    change({...config,waves:config.waves.map(wave=>({...wave,groups:wave.groups.map(group=>
+      group.spawnZoneId===from?{...group,spawnZoneId:to||undefined}:group)}))},'Reassign Firefight spawn groups');
+  }
   function updateZone(id: string, patch: Partial<SpawnZone>) {
     if (config)
       change(
@@ -705,7 +715,7 @@ export default function Firefight({
               Zone
             </button>
           </div>
-          <p className="subtle">Assign each enemy group to a zone in its wave row, or keep Automatic. Removing or disabling an assigned zone blocks native preparation until you choose a replacement. Facing sets the initial direction of native enemies in that zone. Zero faces +X, and 90° faces +Y.</p>
+          <p className="subtle">Assign each enemy group to a zone in its wave row, or keep Automatic. Move assigned groups before removing or disabling a zone. Facing sets the initial direction of native enemies in that zone. Zero faces +X, and 90° faces +Y.</p>
           {config.spawnZones.map((zone, index) => (
             <div className={`forge-zone ${zone.id === selectedZone ? 'selected' : ''}`} key={zone.id}>
               <div className="forge-panel-heading">
@@ -714,6 +724,7 @@ export default function Firefight({
                   Zone {index + 1}
                 </button>
                 <button
+                  disabled={busy||assignedGroups.has(zone.id)}
                   aria-label={`Remove AI zone ${index + 1}`}
                   onClick={() =>
                     change(
@@ -725,6 +736,16 @@ export default function Firefight({
                   <Trash2 size={12} />
                 </button>
               </div>
+              {assignedGroups.has(zone.id)&&<label className="forge-field">
+                Move assigned groups ({assignedGroups.get(zone.id)})
+                <select aria-label={`Reassign zone ${index+1} groups`} value="keep" disabled={busy}
+                  onChange={event=>redirectGroups(zone.id,event.target.value)}>
+                  <option value="keep" disabled>{zone.enabled?'Choose destination':'Zone disabled · move groups or enable'}</option>
+                  <option value="">Automatic · enabled zones</option>
+                  {config.spawnZones.map((other,i)=>other.id!==zone.id&&other.enabled&&
+                    <option key={other.id} value={other.id}>Zone {i+1}</option>)}
+                </select>
+              </label>}
               <div className="forge-vector">
                 {(['X', 'Y', 'Z'] as const).map((axis, i) => (
                   <label key={axis}>
@@ -767,6 +788,7 @@ export default function Firefight({
               <label className="checkbox-label">
                 <input
                   type="checkbox"
+                  disabled={busy||(zone.enabled&&assignedGroups.has(zone.id))}
                   checked={zone.enabled}
                   onChange={(e) => updateZone(zone.id, { enabled: e.target.checked })}
                 />

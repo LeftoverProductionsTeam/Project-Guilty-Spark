@@ -2779,6 +2779,7 @@ pub struct BspFlightLeg {
     pub to: usize,
     pub shared_bsps: Vec<u16>,
     pub crossing: Option<BspFlightCrossing>,
+    pub obstructed_bsps: Option<Vec<u16>>,
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -2908,13 +2909,20 @@ pub fn bsp_control_wall_mount(
 }
 
 pub fn bsp_geometry_review(
-    path: &Path,
-    inspection: &MapInspection,
-    points: &[[f32; 3]],
-    ground_drop: Option<f32>,
-    route: Option<&crate::native_operations::NativeCommandList>,
-    origin: Option<[f32; 3]>,
+    path: &Path, inspection: &MapInspection, points: &[[f32; 3]], ground_drop: Option<f32>,
+    route: Option<&crate::native_operations::NativeCommandList>, origin: Option<[f32; 3]>,
 ) -> Result<BspGeometryReview> {
+    bsp_geometry_clearance(path, inspection, points, ground_drop, route, origin, None)
+}
+
+pub fn bsp_geometry_clearance(
+    path: &Path, inspection: &MapInspection, points: &[[f32; 3]], ground_drop: Option<f32>,
+    route: Option<&crate::native_operations::NativeCommandList>, origin: Option<[f32; 3]>,
+    flight_radii: Option<[f32; 2]>,
+) -> Result<BspGeometryReview> {
+ if flight_radii.is_some_and(|r| route.is_none() || r.iter().any(|v| !v.is_finite() || !(0.01..=64.).contains(v))) {
+     return invalid("Flight clearance needs a route and horizontal and vertical radii of 0.01 to 64 world units");
+ }
  if origin.is_some_and(|p| p.iter().any(|v| !v.is_finite() || v.abs() > 1e6)) || origin.is_some() && route.is_none() {
      return invalid("A flight start needs finite world coordinates and a command route");
  }
@@ -2928,7 +2936,7 @@ pub fn bsp_geometry_review(
              let mut previous = None;
              for (action, point) in destinations {
                  if previous.is_some() || origin.is_some() {
-                     review.legs.push(BspFlightLeg { action, from: previous, to: point, shared_bsps: Vec::new(), crossing: None });
+                     review.legs.push(BspFlightLeg { action, from: previous, to: point, shared_bsps: Vec::new(), obstructed_bsps: flight_radii.map(|_| Vec::new()), crossing: None });
                  }
                  previous = Some(point);
              }
@@ -2976,6 +2984,11 @@ pub fn bsp_geometry_review(
           let from_inside = leg.from.map_or(origin_inside, |point| rows[point].bsps.contains(&bsp));
           if from_inside && rows[leg.to].bsps.contains(&bsp) {
               leg.shared_bsps.push(bsp);
+          }
+          if let (Some(radii), Some(blocked)) = (flight_radii, &mut leg.obstructed_bsps) {
+              if checker.flight_obstructed(from, to, radii, &mut scratch, &mut crossing_budget)? {
+                  blocked.push(bsp);
+              }
           }
           if let Some(fraction) = checker.native_route_crossing(from, to, &mut scratch, &mut crossing_budget)? {
               if leg.crossing.as_ref().is_none_or(|hit| fraction < hit.fraction) {

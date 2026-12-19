@@ -934,3 +934,24 @@ fn conquest_ticket_rewards_pulse_and_rearm_one_shared_group() {
     d.logic.as_mut().unwrap().rules[0].actions[0]=l::Action::AwardTicket{team:"yellow".into()};
     assert!(l::generate(&d).is_err());
 }
+
+#[test]
+fn campaign_alliance_and_safe_checkpoint_are_ordered_and_restricted() {
+    let mut doc = level();
+    let alliance = |second: &str, allied| l::Action::Alliance {
+        first: "player".into(), second: second.into(), allied,
+    };
+    doc.logic.as_mut().unwrap().rules[0].actions = vec![
+        alliance("human", true), l::Action::Checkpoint, alliance("human", false),
+    ];
+    assert!(l::generate(&doc).is_err());
+    doc.game_mode = "campaign".into();
+    let script = l::generate(&doc).unwrap().unwrap().content;
+    let (before, after) = script.split_once("(game_save)").unwrap();
+    assert!(before.contains("(ai_allegiance player human)"));
+    assert!(after.contains("(ai_allegiance_remove player human)"));
+    for bad in ["player", "invalid", "human) (game_save"] {
+        doc.logic.as_mut().unwrap().rules[0].actions[0] = alliance(bad, true);
+        assert!(l::generate(&doc).is_err());
+    }
+}

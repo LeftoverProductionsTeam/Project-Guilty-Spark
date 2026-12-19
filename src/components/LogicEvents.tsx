@@ -696,7 +696,11 @@ function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selecte
   }
   if (inactiveGroups[0]) actions.push({label:'Spawn encounter',action:{kind:'aiPlace',encounterName:inactiveGroups[0].name}});
   if (groups[0]) actions.push({label:'Wait for encounter clear',action:{kind:'waitForEncounterClear',encounterName:groups[0].name}});
-  if (campaign) actions.push({label:'Set objective',action:{kind:'objective',text:'Objective updated.'}});
+  const teams = Object.entries({player:'Player',human:'Marines',covenant:'Covenant',flood:'Flood',sentinel:'Sentinels'});
+  if (campaign) actions.push(
+    {label:'Request checkpoint',action:{kind:'checkpoint'}},
+    {label:'Change alliance',action:{kind:'alliance',first:'player',second:'human',allied:true}},
+    {label:'Set objective',action:{kind:'objective',text:'Objective updated.'}});
   if (dormantScripts[0]) actions.push({label:'Start dormant script',action:{kind:'wakeScript',scriptName:dormantScripts[0]}});
   const actionKey = (action:LogicAction) => 'value' in action ? action.kind+':'+action.value : action.kind;
   return <>
@@ -794,6 +798,18 @@ function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selecte
                 <button title="Remove step" aria-label={'Remove step '+(index+1)} disabled={rule.actions.length===1}
                   onClick={()=>changeRule(rule.id,r=>({...r,actions:r.actions.filter((_,i)=>i!==index)}))}>×</button>
               </div>
+              {action.kind==='checkpoint'&&<small>Halo saves when the area is safe. Place this after combat ends.</small>}
+              {action.kind==='alliance'&&<>
+                {(['first','second'] as const).map(side=><label key={side}>{side==='first'?'First team':'Second team'}
+                  <select value={action[side]} onChange={e=>updateAction(index,{...action,[side]:e.target.value})}>
+                    {teams.map(([id,name])=><option key={id} value={id} disabled={id===action[side==='first'?'second':'first']}>{name}</option>)}
+                  </select>
+                </label>)}
+                <label>Relationship<select value={action.allied?'form':'remove'} onChange={e=>updateAction(index,{...action,allied:e.target.value==='form'})}>
+                  <option value="form">Form alliance</option><option value="remove">End alliance</option>
+                </select></label>
+                <small>Applies to both teams across the mission. Ending an alliance restores their usual relationship.</small>
+              </>}
               {action.kind==='setVariable'&&<>
                 <label>Variable name<input aria-label="Set variable name" maxLength={32} value={action.name}
                   onChange={e=>updateAction(index,{...action,name:e.target.value})}/></label>

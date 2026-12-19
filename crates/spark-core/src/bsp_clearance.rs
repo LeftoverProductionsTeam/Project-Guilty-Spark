@@ -678,6 +678,32 @@ impl RouteChecker {
             (fraction > end_trim && fraction < 1. - end_trim).then_some(fraction)
         }).min_by(f64::total_cmp))
     }
+    /// A continuous upright ellipsoid sweep, including both endpoints.
+    /// Scale into unit-sphere space to reuse the collision mesh distance test.
+    pub(crate) fn flight_obstructed(
+        &self, from: [f32; 3], to: [f32; 3], radii: [f32; 2],
+        scratch: &mut Vec<usize>, budget: &mut usize,
+    ) -> Result<bool> {
+        let (a, b) = (from.map(f64::from), to.map(f64::from));
+        let [horizontal, vertical] = radii.map(f64::from);
+        let radius = [horizontal, horizontal, vertical];
+        let local = |p: V| -> V { std::array::from_fn(|i| (p[i] - a[i]) / radius[i]) };
+        scratch.clear();
+        self.index.root.query(
+            std::array::from_fn(|i| a[i].min(b[i]) - radius[i] - 1e-8),
+            std::array::from_fn(|i| a[i].max(b[i]) + radius[i] + 1e-8),
+            scratch,
+        );
+        *budget = budget.checked_sub(scratch.len()).ok_or_else(||
+            SparkError::Invalid("Too many surfaces for this flight check. Check fewer legs at once.".into())
+        )?;
+        let end = local(b);
+        Ok(scratch.iter().any(|&id| {
+            let d = segment_triangle_distance([0.; 3], end, self.index.triangles[id].map(local));
+            !d.is_finite() || d <= 1. + 1e-9
+        }))
+    }
+
     /// Static standing-capsule check, not a native movement/scenery test.
     pub(crate) fn verify_start(&self, position: V) -> Result<f64> {
         if position.iter().any(|v| !v.is_finite() || v.abs() > 4096.) {
@@ -1067,6 +1093,14 @@ mod tests {
         assert_eq!(checker.native_route_crossing(a, [1., 0., 0.], &mut scratch, &mut budget).unwrap(), None);
         assert_eq!(checker.native_route_crossing([0., 0., 2.], [3., 0., 2.], &mut scratch, &mut budget).unwrap(), None);
         assert_eq!(checker.native_route_crossing(a, a, &mut scratch, &mut budget).unwrap(), None);
+        let left = [0., 1.25, -1.];
+        let right = [3., 1.25, -1.];
+        assert_eq!(checker.native_route_crossing(left, right, &mut scratch, &mut budget).unwrap(), None);
+        assert!(checker.flight_obstructed(left, right, [0.25, 0.1], &mut scratch, &mut budget).unwrap());
+        assert!(!checker.flight_obstructed(right, left, [0.2, 0.1], &mut scratch, &mut budget).unwrap());
+        assert!(!checker.flight_obstructed([0.,0.,2.], [3.,0.,2.], [2.,0.5], &mut scratch, &mut budget).unwrap());
+        assert!(checker.flight_obstructed(a, a, [1., 0.5], &mut scratch, &mut budget).unwrap());
+        assert!(checker.flight_obstructed(a, b, [1., 1.], &mut scratch, &mut 0).is_err());
         assert!(checker.native_route_crossing(a, b, &mut scratch, &mut 0).is_err());
     }
     use crate::project::Source;

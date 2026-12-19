@@ -291,6 +291,7 @@ export interface NativeFlightLeg {
  from:number|null;
  to:number;
  sharedBsps:number[];
+ obstructedBsps?:number[]|null;
  crossing:{bsp:number;fraction:number;point:[number,number,number]}|null;
 }
 export interface NativeCommandGeometryReview {

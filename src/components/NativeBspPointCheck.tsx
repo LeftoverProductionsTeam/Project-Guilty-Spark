@@ -34,10 +34,14 @@ export default function NativeBspPointCheck({context,points,manualBsp,disabled,l
  const originMode=start&&start.key===selectionKey?start.mode:'';
  const xyz=start&&start.key===selectionKey?start.xyz:['','',''];
  const vehicles=context.scenarioDevices?.filter(row=>row.class==='vehi')??[];
+ const [sweep,setSweep]=useState(false);
+ const [horizontal,setHorizontal]=useState(4);
+ const [vertical,setVertical]=useState(2);
+ const flightRadii=commandRoute&&sweep?[horizontal,vertical]:undefined;
  const routeOrigin=originMode==='custom'
   ?xyz.map(value=>value.trim()?Number(value):NaN) as [number,number,number]
   :vehicles.find(vehicle=>String(vehicle.index)===originMode)?.position;
- const key=JSON.stringify([context.projectId,context.buildId,context.tagSha256,selectionKey,manualBsp,points,groundDrop,headroom,landingFootprint,mountOffset,controlMountTag,wallYaw,commandRoute,originMode,routeOrigin]);const latest=useRef(key);latest.current=key;
+ const key=JSON.stringify([context.projectId,context.buildId,context.tagSha256,selectionKey,manualBsp,points,groundDrop,headroom,landingFootprint,mountOffset,controlMountTag,wallYaw,commandRoute,originMode,routeOrigin,flightRadii]);const latest=useRef(key);latest.current=key;
  const generation=useRef(0);const [checking,setChecking]=useState(false),[error,setError]=useState('');const [review,setReview]=useState<{key:string;value:NativeCommandGeometryReview}|null>(null);
  useEffect(()=>{generation.current++;setChecking(false);setError('');return()=>{generation.current++;};},[key]);
  const finitePoint=(point:number[])=>point.length===3&&point.every(value=>Number.isFinite(value)&&Math.abs(value)<=1e6);
@@ -47,7 +51,7 @@ export default function NativeBspPointCheck({context,points,manualBsp,disabled,l
   Number.isInteger(wall.bsp)&&wall.bsp>=0&&wall.bsp<16&&Array.isArray(wall.position)&&finitePoint(wall.position)&&Array.isArray(wall.approach)&&finitePoint(wall.approach);
  async function check(){
   if(!native||disabled||checking||!valid||!context.tagSha256)return;const request=++generation.current,selection=key;setChecking(true);setError('');setReview(null);
-  try{const value=await call<NativeCommandGeometryReview>('native_scenario_geometry',{projectId:context.projectId,expectedBuildId:context.buildId,expectedTagSha256:context.tagSha256,points:probePoints,...(groundDrop!==undefined?{groundDrop}:{}),...(controlMountTag?{controlMountTag}:{}),...(wallYaw!==undefined?{controlWallYaw:wallYaw}:{}),...(commandRoute?{commandRoute,routeOrigin}:{} )});
+  try{const value=await call<NativeCommandGeometryReview>('native_scenario_geometry',{projectId:context.projectId,expectedBuildId:context.buildId,expectedTagSha256:context.tagSha256,points:probePoints,...(groundDrop!==undefined?{groundDrop}:{}),...(controlMountTag?{controlMountTag}:{}),...(wallYaw!==undefined?{controlWallYaw:wallYaw}:{}),...(commandRoute?{commandRoute,routeOrigin,flightRadii}:{} )});
    if(request!==generation.current||latest.current!==selection)return;
    if(value.buildId!==context.buildId||value.tagSha256!==context.tagSha256||!/^[a-f0-9]{64}$/i.test(value.outputSha256)||!Array.isArray(value.points)||value.points.length!==points.length||value.points.some((row,i)=>!Array.isArray(row.point)||row.point.length!==3||row.point.some((n,k)=>Math.fround(n)!==Math.fround(probePoints[i][k]))||!Array.isArray(row.bsps)||row.bsps.some(n=>!Number.isInteger(n)||n<0||n>=16)||!Array.isArray(row.supports)||row.supports.some(s=>!Number.isInteger(s.bsp)||s.bsp<0||s.bsp>=16||!Number.isFinite(s.z))))throw Error('BSP review belongs to a different native source or coordinate revision; review again.');
    if(groundDrop!==undefined&&(Math.fround(value.groundDrop??NaN)!==Math.fround(groundDrop)||value.points.some(row=>
@@ -74,6 +78,7 @@ export default function NativeBspPointCheck({context,points,manualBsp,disabled,l
        if(!to||!from||leg.action!==expected[index]||commandRoute.commands[leg.action]?.point1!==leg.to||
          (prior?(leg.from!==prior.to||leg.action<=prior.action):((leg.from===null)!==!!routeOrigin))||
          !Array.isArray(leg.sharedBsps)||leg.sharedBsps.some(bsp=>!validBsp(bsp)))return true;
+       if(flightRadii&&(!Array.isArray(leg.obstructedBsps)||leg.obstructedBsps.some(bsp=>!validBsp(bsp))))return true;
        return hit!==null&&(!hit||!validBsp(hit.bsp)||!(hit.fraction>0&&hit.fraction<1)||
         !Array.isArray(hit.point)||!finitePoint(hit.point)||hit.point.some((n,k)=>Math.abs(n-(Math.fround(from[k])+hit.fraction*(Math.fround(to[k])-Math.fround(from[k]))))>1e-5));
       }))throw Error('Flight review belongs to a different command or start revision. Check the route again.');
@@ -113,6 +118,14 @@ export default function NativeBspPointCheck({context,points,manualBsp,disabled,l
   {originMode==='custom'&&<div className="native-encounter-position">{['X','Y','Z'].map((axis,i)=><label key={axis}>Flight start {axis}<input type="number" step="any" min={-1e6} max={1e6} disabled={disabled||checking} value={xyz[i]} onChange={event=>setStart({key:selectionKey,mode:originMode,xyz:xyz.map((n,k)=>k===i?event.target.value:n)})}/></label>)}</div>}
   {originMode&&routeOrigin&&finitePoint(routeOrigin)&&<small>Start XYZ {routeOrigin.join(', ')}. This position is used for the check only.</small>}
  </details>}
+ {commandRoute&&<>
+  <label><input type="checkbox" checked={sweep} onChange={e=>setSweep(e.target.checked)}/>Check aircraft clearance</label>
+  {sweep&&<div className="native-ground-search">
+   <label>Horizontal radius<NumberField label="Horizontal radius" min={.01} max={64} step={.1} value={horizontal} onCommit={setHorizontal}/></label>
+   <label>Vertical radius<NumberField label="Vertical radius" min={.01} max={64} step={.1} value={vertical} onCommit={setVertical}/></label>
+   <small>Size an oval around the flight point in world units. Allow room for wing tips, nose and belly. These are example distances. Choose a start above to include the approach.</small>
+  </div>}
+ </>}
  <button type="button" disabled={!native||disabled||checking||!valid} onClick={()=>void check()}>{checking?'Checking compiled BSP…':label}</button>
  {onGround&&<div className="native-ground-search"><label><input type="checkbox" disabled={disabled||checking} checked={findGround} onChange={event=>setFindGround(event.target.checked)}/>Find ground below points</label>{findGround&&<NumberField label="Maximum ground search drop" value={drop} min={.5} max={64} step={.5} onCommit={setDrop}/>}
  {findGround&&allowGroundHeadroom&&<label><input type="checkbox" disabled={disabled||checking} checked={lookAbove} onChange={event=>setRaisedSelection(event.target.checked?selectionKey??null:null)}/>Start ground search 0.5 units above origin</label>}
@@ -124,13 +137,16 @@ export default function NativeBspPointCheck({context,points,manualBsp,disabled,l
   {current.route.issue?<Notice tone="info">{current.route.issue}</Notice>:current.route.legs.length>0
    ?<ul aria-label="Compiled BSP flight legs">{current.route.legs.map(leg=><li key={leg.action}>
     <strong>{leg.from===null?'Start':'Point '+leg.from} → Point {leg.to} · action {leg.action}</strong>
+    {flightRadii&&leg.obstructedBsps&&<strong>{leg.obstructedBsps.length
+     ?' — Clearance blocked in BSP '+leg.obstructedBsps.join(', ')+'. Move the route or raise the flight points.'
+     :' — No surface touches the clearance volume.'}</strong>}
     {leg.crossing
      ?<span> — Surface crossing in BSP {leg.crossing.bsp} at {leg.crossing.point.map(n=>Number(n.toFixed(3))).join(', ')} ({Math.round(leg.crossing.fraction*100)}% along leg).</span>
      :<span> — {leg.sharedBsps.length?'No interior centerline crossing detected.':'No shared collision BSP for these endpoints.'}</span>}
     {onSelect&&<button type="button" onClick={()=>onSelect(leg.to)}>Edit destination point {leg.to}</button>}
    </li>)}</ul>
    :<p>Add a second go-to or choose a flight start to check the first leg.</p>}
-  <small>Checks straight segments in native go-to action order. Facing-only points, hull clearance, scenery, coplanar contact and actual flight are outside this check.</small>
+  <small>Checks straight segments in native go-to action order. Clearance sweeps an upright ellipsoid along each leg. Check turns, scenery and recorded flight in game.</small>
  </>}
  {current&&survey&&<div aria-label="Landing footprint results">{survey.map(({heading,position,surfaces},index)=><div key={index}>
    <strong>Heading {heading}°</strong> <small>Center {position.map(value=>Number(value.toFixed(4))).join(" / ")}</small>

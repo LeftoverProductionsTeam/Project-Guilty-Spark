@@ -5,7 +5,7 @@
  *  and never evaluated as arbitrary HaloScript by this application.
  */
 import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
-import { squadBriefingIssue, moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
+import { squadBriefingIssue, moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
 import {extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 import { inspectScenarioBindings } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
@@ -1155,6 +1155,7 @@ export interface NativeTransportOptions {
   crew?:NativeTransportCrew[];
   faction:'unsc'|'covenant'; pilot:string; pilotSeat:string;
   outbound:string; inbound:string; hub:string; field:string;
+  insertionRadio?:MissionSoundCue;
   departureCue?:string; arrivalCue?:string; pickupCue?:string;
   hoverFieldTransfer?:boolean;
   hoverHomeTransfer?:boolean;
@@ -1209,7 +1210,7 @@ export function exportHaloCeTransport(options:NativeTransportOptions):ScriptExpo
   return generateNativeTransport(options);
 }
 function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHold=false,legacyFlightHold=false):ScriptExport {
-  if(!options||Object.keys(options).some(key=>!['faction','pilot','pilotSeat','outbound','inbound','hub','field','departureCue','arrivalCue','pickupCue','hoverFieldTransfer','hoverHomeTransfer','returnAfterInsertion','emptyInbound','recall','trackPlayerInsertion','createPilot','holdParkedPilot','insertionCamera','departureCamera','crew','occupancySeats','recordings'].includes(key)))throw Error('Invalid transport configuration.');
+  if(!options||Object.keys(options).some(key=>!['faction','pilot','pilotSeat','outbound','inbound','hub','field','insertionRadio','departureCue','arrivalCue','pickupCue','hoverFieldTransfer','hoverHomeTransfer','returnAfterInsertion','emptyInbound','recall','trackPlayerInsertion','createPilot','holdParkedPilot','insertionCamera','departureCamera','crew','occupancySeats','recordings'].includes(key)))throw Error('Invalid transport configuration.');
   if(options.returnAfterInsertion!==undefined&&typeof options.returnAfterInsertion!=='boolean')throw Error('Choose whether the aircraft returns empty after insertion.');
   if(options.trackPlayerInsertion!==undefined&&(typeof options.trackPlayerInsertion!=='boolean'||options.trackPlayerInsertion&&!options.returnAfterInsertion))throw Error('Confirming passenger insertion requires the empty-return workflow.');
   if(options.hoverFieldTransfer!==undefined&&typeof options.hoverFieldTransfer!=='boolean')throw Error('Choose the field transfer mode explicitly.');
@@ -1261,6 +1262,9 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
     ||![options.pilotSeat,...crew.map(member=>member.seat)].every(seat=>occupancySeats.includes(seat)))) {
     throw Error('Review every native aircraft seat and its unique exact label before preparing passenger occupancy.');
   }
+  const radio=options.insertionRadio;
+  if(radio!==undefined&&(!validMissionSoundCue(radio)||radio.phase!=='start'||radio.caption!==''||radio.delayMs!==0))
+    throw Error('Choose an included one-shot insertion sound and a volume from 0 to 100%.');
   const cues=[options.departureCue,options.arrivalCue,options.pickupCue].map((cue,index)=>cue?ensureName(cue,['Departure','Arrival','Pickup'][index]+' camera/dialogue function'):null);
   const role=options.faction==='unsc'?'pelican':'spirit',craft='extraction_'+role,stem='gs_'+role;
   const relativeCamera=(camera:NativeTransportOptions['insertionCamera'])=>{
@@ -1416,6 +1420,7 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
     enter(true),
     waitFor(hubBoarding),
     ...depart('outbound',hubBoarding,true,['  (set '+stem+'_settled false)',...(troops.length?['  (set '+started+' true)']:[])]),
+    ...(radio?['  (sound_impulse_start "'+radio.soundPath.replaceAll('/','\\')+'" none '+radio.gain+')']:[]),
     ...insertionCamera,
     ...arriveAt(field,'outbound'),
     ...(options.trackPlayerInsertion?['  (if (not '+playerArrival+') (set '+arrivalRiders+' (vehicle_riders (unit '+craft+'))))']:[]),
@@ -1446,7 +1451,7 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
     '  (sleep_until (and '+pad(hub)+' '+empty+') 1)',
     ')',''];
   return {filename:stem+'_transport.hsc',content:lines.join('\n'),generatedOnly:true,scenarioType:'singleplayer',
-    dependencies:['native_vehicle:'+craft,'ai_encounter:'+pilot,
+    dependencies:['native_vehicle:'+craft,'ai_encounter:'+pilot,...(radio?['sound:'+radio.soundPath]:[]),
       ...new Set(legs.flatMap(leg=>{
         const recording = nativeTransportRecording(options, leg);
         return recording ? [recording.hover, recording.landing].filter(Boolean).map(name=>'cutscene_recording:'+name) : ['command_list:'+routeFor(leg)];

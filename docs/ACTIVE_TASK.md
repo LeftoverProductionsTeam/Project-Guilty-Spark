@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: df816666 Windows Latest. Map first fullscreen panel return and dock restoration on Blood Gulch passed. Two-client Blue breach evidence on 5621f9a7 in CREATOR_HANDOFF.md.
-Next action: Validate native hill capture, lock and team awards on the next changed export with Forerunner telemetry. Separate physical monitor transfer and remaining mode-specific work.
+Latest verified revision: df816666 Windows Latest. See CREATOR_HANDOFF.md for installed evidence.
+Next action: Check full aircraft clearance on go-to routes and expose campaign team changes and checkpoints.
 
 ## Acceptance
 

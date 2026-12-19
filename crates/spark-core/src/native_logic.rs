@@ -89,6 +89,8 @@ pub enum Event {
     deny_unknown_fields
 )]
 pub enum Action {
+    Checkpoint,
+    Alliance { first: String, second: String, allied: bool },
     AwardTicket { team: String },
     SetVariable { name: String, number: i16 },
     WaitForVariable { name: String, at_least: i16 },
@@ -461,6 +463,14 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
         }
         for action in &rule.actions {
             match action {
+                Action::Checkpoint if !campaign_sequence =>
+                    return invalid("Checkpoints require an editable campaign"),
+                Action::Alliance { first, second, .. } => {
+                    let valid = |team: &str| matches!(team, "player" | "human" | "covenant" | "flood" | "sentinel");
+                    if !campaign_sequence || first == second || !valid(first) || !valid(second) {
+                        return invalid("Choose two different supported campaign teams for an alliance");
+                    }
+                }
                 Action::SetVariable { name, .. } => check_variable(name, false)?,
                 Action::WaitForVariable { name, .. } => check_variable(name, true)?,
                 Action::DevicePosition { target_id, value }
@@ -698,6 +708,9 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 continue;
             }
             lines.push(match action {
+                Action::Checkpoint => "  (game_save)".into(),
+                Action::Alliance { first, second, allied } =>
+                    format!("  ({} {first} {second})", if *allied { "ai_allegiance" } else { "ai_allegiance_remove" }),
                 Action::SetVariable { name, number } =>
                     format!("  (set {} {number})", native_name("var", name)),
                 Action::WaitForVariable { name, at_least } =>

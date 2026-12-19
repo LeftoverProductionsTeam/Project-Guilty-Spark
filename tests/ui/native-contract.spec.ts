@@ -10083,7 +10083,7 @@ async function mockNativePointReview(page:Page){await page.evaluate(()=>{const w
      if(prior===null&&!args.routeOrigin)return[];
      const a=args.routeOrigin&&prior===null?args.routeOrigin:args.points[prior!],b=args.points[point];
      const crossing=m.geometryCrossing&&index===0?{bsp:0,fraction:.5,point:a.map((n:number,i:number)=>(Math.fround(n)+Math.fround(b[i]))/2)}:null;
-     return [{action,from:prior,to:point,sharedBsps:[0],crossing}];
+     return [{action,from:prior,to:point,sharedBsps:[0],crossing,obstructedBsps:args.flightRadii?(index===1?[0]:[]):null}];
     });
     Object.assign(result,{route:{origin:args.routeOrigin?.map(Math.fround)??null,issue:null,legs}});
    }
@@ -10124,6 +10124,12 @@ test('native BSP flight review checks the supplied first leg and navigates nativ
  await expect(legs).toContainText('Start → Point 1 · action 0');
  await expect(legs).toContainText('Surface crossing in BSP 0 at 0, 0, 2.5 (50% along leg).');
  await expect(legs).toContainText('No interior centerline crossing detected.');
+ const sweep=form.getByRole('checkbox',{name:'Check aircraft clearance'});
+ await revealPagedControl(sweep);await sweep.check();
+ await expect(legs).toHaveCount(0);
+ await revealPagedControl(check);await check.click();
+ await expect(legs).toContainText('Clearance blocked in BSP 0');
+ expect(await page.evaluate(()=>(window as any).__sparkMock.geometryCalls.at(-1).flightRadii)).toEqual([4,2]);
  const destination=legs.getByRole('button',{name:'Edit destination point 1',exact:true});await revealPagedControl(destination);await destination.focus();await page.keyboard.press('Enter');
  const x=form.getByRole('spinbutton',{name:'Command point X',exact:true});
  await expect(x).toHaveValue('4');await expect(x).toBeFocused();await x.fill('6');
@@ -10582,6 +10588,15 @@ test('Creator Studio Firefight controls preserve keyboard edits through Undo, Re
  }
  await page.keyboard.press('Control+z');await expect(deadline).toHaveValue('60000');
  await page.keyboard.press('Control+y');await expect(deadline).toHaveValue('120000');
+ const assigned=panel.getByLabel('Wave 1 enemy 1 spawn zone',{exact:true});
+ await revealPagedControl(assigned);await assigned.selectOption('lane');
+ const remove=panel.getByLabel('Remove AI zone 1',{exact:true});
+ await expect(remove).toBeDisabled();
+ const moveGroups=panel.getByLabel('Reassign zone 1 groups',{exact:true});
+ await revealPagedControl(moveGroups);await moveGroups.selectOption('');
+ await expect(remove).toBeEnabled();await expect(assigned).toHaveValue('');
+ await page.keyboard.press('Control+z');await expect(assigned).toHaveValue('lane');
+ await page.keyboard.press('Control+y');await expect(assigned).toHaveValue('');
  const facing=page.getByRole('spinbutton',{name:'AI zone 1 facing (degrees)',exact:true});
  await revealPagedControl(facing);await expect(facing).toHaveValue('0');
  await facing.fill('-135');await facing.press('Tab');await expect(facing).toHaveValue('-135');
@@ -13466,4 +13481,31 @@ for(const fresh of [false,true])test('Map first overlays drawers and restores do
  await toggle();
  await expect(outer).toBeVisible();
  await expect(area).toHaveCSS('padding',initial);
+});
+
+test('campaign relationships and checkpoints survive sequence editing and Save',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const p=(window as any).__sparkMock.projects.a.project;
+  p.quickForge={schemaVersion:1,name:'Alliance',template:'customBlank',runtimeId:'mccSteam',gameMode:'campaign',
+   skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],objectives:[]};
+ });
+ await openFixture(page);
+ await chooseTool(page,'Creator Studio');
+ await page.getByRole('tab',{name:'Game modes',exact:true}).click();
+ await page.getByRole('tab',{name:'Logic / Events',exact:true}).click();
+ const author=page.getByRole('region',{name:'Game mode authoring'});
+ await author.getByRole('button',{name:'Add sequence',exact:true}).click();
+ await author.getByLabel('Sequence step 1',{exact:true}).selectOption('alliance');
+ await author.getByRole('combobox',{name:'Second team'}).selectOption('covenant');
+ await author.getByRole('button',{name:'Add step',exact:true}).click();
+ const second=author.getByLabel('Sequence step 2',{exact:true});
+ await second.selectOption('checkpoint');
+ await page.keyboard.press('Control+z');
+ await expect(second).not.toHaveValue('checkpoint');
+ await page.keyboard.press('Control+y');
+ await expect(second).toHaveValue('checkpoint');
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.logic.rules[0].actions)).toEqual([
+  {kind:'alliance',first:'player',second:'covenant',allied:true},{kind:'checkpoint'}]);
 });
