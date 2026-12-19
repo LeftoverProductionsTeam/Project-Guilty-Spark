@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
-import {bitmapImageKey,uniqueBitmapTargets,decodeOwnedBitmapBatch,MAX_NATIVE_BITMAP_BATCH} from '../src/ownedBitmapBatch.ts';
+import {groupBitmapSlots,bitmapImageKey,uniqueBitmapTargets,decodeOwnedBitmapBatch,MAX_NATIVE_BITMAP_BATCH} from '../src/ownedBitmapBatch.ts';
 const sha='a'.repeat(64),resource='b'.repeat(64);
 const first={bitmapTagId:42,imageIndex:0},second={bitmapTagId:43,imageIndex:2};
+// Two panels of 24 assignments use the same 24 source images.
+const slots=Array.from({length:48},(_,i)=>({bitmapTagId:i%24,imageIndex:0,slot:i}));
+const grouped=groupBitmapSlots(slots);
+const reads=list=>[0,24].reduce((sum,i)=>sum+uniqueBitmapTargets(list.slice(i,i+24),sha,resource).length,0);
+assert.equal(reads(slots),48);
+assert.equal(reads(grouped),24);
+assert.deepEqual(grouped.map(t=>t.slot).sort((a,b)=>a-b),slots.map(t=>t.slot));
+const mip={...first,mipLevel:1},face={...first,imageIndex:1};
+assert.deepEqual(groupBitmapSlots([first,mip,face,first]),[first,first,mip,face]);
 const requests=uniqueBitmapTargets([first,second,first],sha,resource);
 assert.equal(requests.length,2);
 assert.equal(MAX_NATIVE_BITMAP_BATCH,24);

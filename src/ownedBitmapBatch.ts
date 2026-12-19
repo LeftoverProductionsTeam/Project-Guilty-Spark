@@ -59,6 +59,19 @@ export function bitmapImageKey(bitmapTagId: number, imageIndex: number, mipLevel
   return `${bitmapTagId}:${imageIndex}${mipLevel===0?'':`:mip${mipLevel}`}`;
 }
 
+/** Keep shared images together before splitting a single source and priority
+ * into bounded batches. Each material still owns its sampler and assignment. */
+export function groupBitmapSlots<T extends { bitmapTagId:number; imageIndex:number; mipLevel?:number }>(slots:readonly T[]):T[] {
+  const groups=new Map<string,T[]>();
+  for(const slot of slots){
+    const key=bitmapImageKey(slot.bitmapTagId,slot.imageIndex,slot.mipLevel);
+    const group=groups.get(key);
+    if(group)group.push(slot);
+    else groups.set(key,[slot]);
+  }
+  return Array.from(groups.values()).flat();
+}
+
 /** No path is involved. The client can request one native snapshot per click,
  * then associate its uniquely decoded image bytes with multiple shader slots.
  */

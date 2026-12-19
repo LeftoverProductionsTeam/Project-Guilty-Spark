@@ -102,7 +102,7 @@ import { call, native } from '../api';
 import { decodeOwnedBitmapPreview } from '../ownedBitmapPreview';
 import { MAX_OWNED_PREVIEWS_PER_CLICK, materialPreviewBatch,remainingMaterialTasks,canRequestBitmapMetadata } from '../ownedMaterialBatch';
 import type { OwnedMaterialPreviewTask } from '../ownedMaterialBatch';
-import {bitmapImageKey, decodeOwnedBitmapBatch, uniqueBitmapTargets, MAX_NATIVE_BATCH_RGBA_BYTES} from '../ownedBitmapBatch';
+import {bitmapImageKey, groupBitmapSlots, decodeOwnedBitmapBatch, uniqueBitmapTargets, MAX_NATIVE_BATCH_RGBA_BYTES} from '../ownedBitmapBatch';
 import type {OwnedBitmapBatchResponse} from '../ownedBitmapBatch';
 import {summarizeTextureFailures} from '../textureDiagnostics';
 import type {TextureFailure} from '../textureDiagnostics';
@@ -189,7 +189,7 @@ function planWorldMaterialPreviews(inspection:MapInspection,models:readonly Mesh
       if(!extras.has(key)&&bitmap&&canRequestBitmapMetadata(bitmap,inspection.header.version))detailTasks.push({kind:'detail',shaderTagId:tag.id,bitmapTagId:bitmap.id,imageIndex:0,role,key});
     }
   }
-  return {...plan,detailTasks:[...detailTasks,...decalTextureRequests(inspection,extras)]};
+  return {...plan,detailTasks:[...groupBitmapSlots(detailTasks),...decalTextureRequests(inspection,extras)]};
 }
 const EMPTY_SHADER_TEXTURES: Record<number, THREE.Texture> = {};
 const EMPTY_LIGHTMAP_TEXTURES: Record<string, THREE.Texture> = {};

@@ -443,7 +443,8 @@ try {
       });
       if(process.env.SPARK_CHECK_SCENE==='1'){
         const tabs=page.getByRole('tablist',{name:'Inspector views'}).filter({visible:true});
-        const rows=page.locator('.world-layout:visible .material-lens-assignment');
+        // Docked and floating panels are portalled outside .world-layout.
+        const rows=page.locator('.gs-workspace-panel[data-panel-id="inspector"]:visible .material-lens-assignment');
         await tabs.getByRole('tab',{name:'Details',exact:true}).click();
         await expect(rows).toHaveCount(0);
         await tabs.getByRole('tab',{name:'Scene',exact:true}).click();

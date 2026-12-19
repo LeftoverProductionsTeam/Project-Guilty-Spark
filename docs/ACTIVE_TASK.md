@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 7006e3dd Latest preserved. Candidate 509a833b CE textures 4439 ms with matching counts but window closed on File menu after A10. No promotion. Investigating offscreen Scene work.
-Next action: Check Blood Gulch and A10 packaged profiles, multiple-map switching, on-demand Scene controls and animated portrait.
+Latest verified revision: 7006e3dd Windows Latest preserved. 42 native checks passed. Candidate 509a833b CE first draw 723 ms and textures 4439 ms versus 670 and 6862. A10 textures 14466 versus 12935 ms. Two-map menu check lost its window. ff9aa23d build stopped at 4606 MiB commit headroom before rendering. Temporary outputs cleaned. Bitmap and material batch tests passed including 48 shared slots reduced to 24 image requests in synthetic case.
+Next action: Validate grouped detail image reads and on-demand Scene controls in packaged single and two-map profiles after memory and GPU pressure subside. Check window survival after A10. First draw target 200 ms remains open.
 
 ## Acceptance
 
