@@ -226,13 +226,17 @@ function Model({
     const model = group.current;
     if (!model || !active || manipulating.current || !interactiveShowcase) return;
     if (mouse.current) {
-      const bounds = corner ? {left:0,top:0,width:window.innerWidth,height:window.innerHeight} : gl.domElement.getBoundingClientRect();
-      pointer.current.x = THREE.MathUtils.clamp((mouse.current.x - bounds.left - bounds.width / 2) / Math.max(1, bounds.width / 2), -1, 1);
-      pointer.current.y = THREE.MathUtils.clamp((bounds.top + bounds.height / 2 - mouse.current.y) / Math.max(1, bounds.height / 2), -1, 1);
+      const bounds=gl.domElement.getBoundingClientRect();
+      const dx=mouse.current.x-bounds.left-bounds.width/2;
+      const dy=bounds.top+bounds.height/2-mouse.current.y;
+      // Aim from the eye. A shared radius preserves direction far from the corner.
+      const radius=Math.max(1,bounds.width/2,Math.hypot(dx,dy));
+      pointer.current.x=corner?dx/radius:THREE.MathUtils.clamp(dx/Math.max(1,bounds.width/2),-1,1);
+      pointer.current.y=corner?dy/radius:THREE.MathUtils.clamp(dy/Math.max(1,bounds.height/2),-1,1);
       mouse.current = null;
     }
     const yaw = showcaseRestYaw.current + (live ? pointer.current.x * 0.46 : 0);
-    const pitch = live ? -pointer.current.y * 0.13 : 0;
+    const pitch = live ? -pointer.current.y * (corner ? 0.36 : 0.13) : 0;
     // Halo models face +X with Z up. Pitch about their side axis so following the pointer cannot roll the body.
     const yawChange = Math.atan2(Math.sin(yaw - model.rotation.z), Math.cos(yaw - model.rotation.z));
     const changed = Math.abs(yawChange) + Math.abs(model.rotation.y - pitch);
@@ -251,7 +255,7 @@ function Model({
         const up = poseVectors.up.set(0, 0, fit.radius).applyMatrix4(model.matrixWorld).project(camera);
         const aspect = camera instanceof THREE.PerspectiveCamera ? camera.aspect : 1;
         gl.domElement.dataset.gsShowcasePose = JSON.stringify({
-          yaw: model.rotation.z, pitch: model.rotation.y, screenHeading: front.x - origin.x,
+          yaw: model.rotation.z, pitch: model.rotation.y, screenHeading: front.x - origin.x, screenElevation: front.y - origin.y,
           screenRoll: Math.atan2((up.x - origin.x) * aspect, up.y - origin.y),
         });
       }

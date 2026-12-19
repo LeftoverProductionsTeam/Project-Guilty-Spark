@@ -83,6 +83,34 @@ export function wavePopulation(config:FirefightConfig,wave:WaveDefinition,round:
   return {base,total,requested};
 }
 
+/** Native scripts address waves by position. Keep the selected encounter when
+ * the timeline changes, including disabled rules that can be enabled later. */
+export function editWaveTimeline(project:import('./types').Project, next:FirefightConfig) {
+  const before=project.firefight?.waves, doc=project.quickForge, logic=doc?.logic;
+  const updated={...project,firefight:next};
+  if(!before || !doc || !logic || !logic.rules.some(rule=>rule.event.kind==='waveCleared') ||
+    (before.length===next.waves.length && before.every((wave,i)=>wave.id===next.waves[i].id)))return updated;
+  const positions=new Map(next.waves.map((wave,i)=>[wave.id,i+1]));
+  if(positions.size!==next.waves.length || new Set(before.map(w=>w.id)).size!==before.length)
+    throw Error('Two waves have the same identity. Restore the previous round before rearranging it.');
+  let changed=false;
+  const rules=logic.rules.map(rule=>{
+    if(rule.event.kind!=='waveCleared')return rule;
+    const previous=before[rule.event.wave-1];
+    const wave=previous && positions.get(previous.id);
+    if(!wave){
+      if(!previous&&rule.event.wave>next.waves.length)return rule;
+      throw Error('In Logic / Events, reassign or remove “'+rule.name+'” before changing wave '+rule.event.wave+'.');
+    }
+    if(wave===rule.event.wave)return rule;
+    if(logic.manualSource!=null)throw Error('Restore generated Logic / Events before moving a wave used by “'+rule.name+'”.');
+    if(wave>32)throw Error('“'+rule.name+'” needs a wave in the first 32. Move it earlier or change its trigger in Logic / Events.');
+    changed=true;
+    return {...rule,event:{...rule.event,wave}};
+  });
+  return changed?{...updated,quickForge:{...doc,logic:{...logic,rules}}}:updated;
+}
+
 export function resizeFirefightWaves(config:FirefightConfig,count:number):FirefightConfig{
   if(!Number.isInteger(count)||count<1||count>64)throw Error('Choose 1–64 waves per round.');
   const waves=config.waves.slice(0,count);

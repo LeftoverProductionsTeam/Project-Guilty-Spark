@@ -188,7 +188,10 @@ try {
     await expect(menu).toBeVisible();
     expect(await inset()).toBe(before);
     const bounds=await menu.boundingBox();
-    expect(bounds.width).toBeLessThanOrEqual(352);
+    expect(bounds.width).toBeLessThanOrEqual(208);
+    const sizing=await menu.evaluate(el=>({height:innerHeight,overflow:Math.max(0,...[el,...el.querySelectorAll('*')].filter(n=>['auto','scroll'].includes(getComputedStyle(n).overflowY)).map(n=>n.scrollHeight-n.clientHeight))}));
+    console.log('DRAWER',JSON.stringify({bounds,sizing}));
+    if(sizing.height>=870)expect(sizing.overflow).toBeLessThanOrEqual(1);
     const portrait=await page.locator('.gs-spark-emblem').boundingBox();
     const glass=await menu.evaluate(el=>{
       const style=getComputedStyle(el);
@@ -199,6 +202,31 @@ try {
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     receipt.checks.push('Workspace menu opens without shifting content and closes with Escape');
+    if(process.env.SPARK_CHECK_GAZE){
+      await page.evaluate(async ({file,settings})=>{
+        const call=(cmd,args)=>window.__TAURI_INTERNALS__.invoke(cmd,args);
+        await call('save_settings',{settings:{...settings,preferredHalo:'mccSteam',onboardingCompleted:true,autoBuild:false}});
+        await call('import_paths',{paths:[file]});
+      },{file:process.env.SPARK_CHECK_GAZE,settings:boot.settings});
+      await page.reload();
+      await chooseTool(page,'Map library');
+      const canvas=page.locator('.gs-spark-emblem canvas');
+      await expect(canvas).toHaveAttribute('data-gs-showcase-pose',/screenHeading/,{timeout:90000});
+      const pose=()=>canvas.evaluate(n=>JSON.parse(n.dataset.gsShowcasePose));
+      const b=await canvas.boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2;
+      await page.mouse.move(b.x+2,y);
+      await expect.poll(async()=> (await pose()).screenHeading).toBeLessThan(-.05);
+      await page.mouse.move(x,y+320);
+      await expect.poll(async()=> (await pose()).screenElevation).toBeLessThan(-.12);
+      await expect.poll(async()=>Math.abs((await pose()).screenHeading)).toBeLessThan(.025);
+      console.log('BELOW',JSON.stringify({b,pose:await pose()}));
+      await page.mouse.move(x+250,y);
+      await expect.poll(async()=> (await pose()).screenHeading).toBeGreaterThan(.05);
+      await toggle.click({button:'right'});
+      await expect(page.getByRole('dialog',{name:'Corner model and animation'})).toBeVisible();
+      await page.keyboard.press('Escape');
+      receipt.checks.push('Corner model looks left, directly down and right and opens its animation picker');
+    }
   }
   if (process.env.SPARK_PROFILE_MAP_PREVIEWS) {
     // Keep the WebView idle while measuring native batches. Hash DDS output in
@@ -1254,13 +1282,16 @@ try {
     await expect(showcase).toHaveCSS('mask-image','none');
     await expect(showcase.locator('img[data-spark-emblem]')).toBeHidden();
     await page.keyboard.press('Escape');
-    const screenSize=await page.evaluate(()=>[innerWidth,innerHeight]);
-    const moveShowcasePointer=(x,y)=>page.mouse.move(screenSize[0]*x,screenSize[1]*y);
-    await moveShowcasePointer(.1, .18);
+    const cx=view.x+view.width/2,cy=view.y+view.height/2;
+    await page.mouse.move(cx,cy+340);
+    await expect.poll(async()=> (await pose()).screenElevation).toBeLessThan(-.12);
+    await expect.poll(async()=> Math.abs((await pose()).screenHeading)).toBeLessThan(.025);
+    console.log('BELOW',JSON.stringify({view,pose:await pose()}));
+    await page.mouse.move(view.x+1,cy-4);
     await expect.poll(async () => (await pose()).screenHeading).toBeLessThan(-.05);
     await expect.poll(async () => Math.abs((await pose()).screenRoll)).toBeLessThan(.10);
     const left = await pose();
-    await moveShowcasePointer(.9, .82);
+    await page.mouse.move(cx+400,cy+65);
     await expect.poll(async () => (await pose()).screenHeading).toBeGreaterThan(.05);
     await expect.poll(async () => Math.abs((await pose()).screenRoll)).toBeLessThan(.10);
     const right = await pose();

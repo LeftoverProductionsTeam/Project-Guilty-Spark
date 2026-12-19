@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 7006e3dd Windows Latest unchanged. Local shared visual sequences in progress. React static render passed Firefight, Zombie, door, pickup, missing wave and campaign crew cases. Direct logic checks passed hidden ownership, references, serialization and removal. No packaged or native gameplay acceptance. Available commit 2524 MiB. No Spark QA running. See a4a91fa6 for viewport measurements and prior guarded stop.
-Next action: Guarded typecheck and packaged Logic / Events checks for level filter, wave changes, door threshold, campaign boarding, Undo and reopen when memory recovers. Verify native gameplay and repeat the pending viewport Scene and two-map profile before promotion.
+Latest verified revision: a323d158 Windows Latest 2db4cb83db51439f0717a8eb5bc0a74252494c1860dd1db48716d019b2e0ce32. Installed updater and NSIS install, repair and uninstall passed. CE Blood Gulch draw/grid/textures 669/3253/4749 ms. A10 2759/5088/12127 ms. Exact counts retained, Scene and two-map menu checks passed.
+Next action: Verify larger portrait tracking, drawer and Play on the packaged editor, then linked Firefight wave edits, campaign and tracked controls. Multiplayer startup is outside the local solo contract. No live game entry claimed.
 
 ## Acceptance
 

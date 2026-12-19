@@ -3206,10 +3206,39 @@ try{
     await expect(main.getByText('Authoring validation passed',{exact:true})).toBeVisible();
     await main.keyboard.press('Control+s');
     await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible();
+    if(process.env.SPARK_CHECK_LINKED_WAVES==='1'){
+      const logic=async()=>{
+        await chooseTool(main,'Creator Studio');
+        await click('tab','Game modes');
+        await click('tab','Logic / Events');
+      };
+      await logic();
+      await click('button','Add sequence');
+      const event=main.getByLabel('Logic event',{exact:true}).last();
+      await revealPagedControl(event);await event.selectOption('waveCleared');
+      const selected=main.getByLabel('Cleared wave number',{exact:true}).last();
+      await revealPagedControl(selected);await selected.selectOption('6');
+      await expect(selected.locator('option:checked')).toContainText('Last stand');
+      await chooseTool(main,'Firefight rules');
+      await click('button','Move wave 6 earlier');
+      await expect(names.nth(4)).toHaveValue('Last stand');
+      await click('button','Remove wave 5');
+      await expect(main.getByRole('alert').filter({hasText:'reassign or remove'})).toHaveCount(1);
+      await expect(names).toHaveCount(6);
+      await logic();
+      await expect(selected).toHaveValue('5');
+      await expect(selected.locator('option:checked')).toContainText('Last stand');
+      await chooseTool(main,'Firefight rules');
+      await click('button','Move wave 5 later');
+      await expect(names.last()).toHaveValue('Last stand');
+      await main.keyboard.press('Control+s');
+      await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible();
+    }
     const entry=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title);
     await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
     const reopened=await invoke(main,'open_project',{id:entry.id});
     expect(reopened.project.firefight.waves).toHaveLength(6);
+    if(process.env.SPARK_CHECK_LINKED_WAVES==='1')expect(reopened.project.quickForge.logic.rules.at(-1).event).toMatchObject({kind:'waveCleared',wave:6});
     expect(reopened.project.firefight.waves[5].name).toBe('Last stand');
     const waves=reopened.project.firefight.waves;
     expect(new Set(waves.map(w=>w.id)).size).toBe(6);

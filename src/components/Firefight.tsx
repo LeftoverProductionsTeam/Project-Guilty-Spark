@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import MapSourceDrop from './MapSourceDrop';
 import { ArrowDown, ArrowUp, Copy, Plus, ShieldCheck, Trash2, Play, Flag, Download } from 'lucide-react';
-import { hudDefaults, resizeFirefightWaves, wavePopulation, isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
+import { editWaveTimeline, hudDefaults, resizeFirefightWaves, wavePopulation, isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
 import { beginProjectMutation } from '../projectMutation';
 import { attachAssetImport, prepareFirefightImports } from '../nativeAssetImport';
 import { exportHaloCeFirefightRound, matchGeneratedFirefightGroups, scriptManifest, firefightSourceIssue, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
@@ -52,6 +52,8 @@ export default function Firefight({
   const [simulation, setSimulation] = useState<FirefightSimulation | null>(null);
   const [previewLimit, setPreviewLimit] = useState(0);
   const [eventOffset, setEventOffset] = useState(0);
+  const [timelineError,setTimelineError]=useState('');
+  const [waveInputVersion,resetWaveInput]=useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const config = project.firefight;
@@ -135,7 +137,11 @@ export default function Firefight({
   }, [config,sourceId]);
   useEffect(()=>{setActorRemap({});setWeaponRemap({});},[sourceId,config?.sourceSha256]);
   function change(next: FirefightConfig, description: string) {
-    edit({ ...project, firefight: next }, description);
+    let updated:Project;
+    try { updated=editWaveTimeline(project,next); }
+    catch(problem){ resetWaveInput(v=>v+1);setTimelineError(problem instanceof Error?problem.message:String(problem));return; }
+    setTimelineError('');
+    edit(updated, description);
   }
   function playerProfile(patch:Partial<NativePlayerProfile>) {
     if(config?.nativePlayerProfile)change({...config,nativePlayerProfile:{...config.nativePlayerProfile,...patch}},'Edit native player loadout');
@@ -530,7 +536,7 @@ export default function Firefight({
           </div>
           <div className="wave-plan-counts">
             <label>Waves per round
-              <NumberField label="Waves per round" min={1} max={64} step={1} value={roundLength}
+              <NumberField key={waveInputVersion} label="Waves per round" min={1} max={64} step={1} value={roundLength}
                 disabled={busy||!config.enemies.length}
                 onCommit={value=>change(resizeFirefightWaves(config,Math.round(value)),'Resize wave timeline')}/>
             </label>
@@ -543,6 +549,9 @@ export default function Firefight({
                 onCommit={value=>change({...config,setCount:Math.round(value),rounds:Math.round(value)*roundsPerSet},'Set Firefight sets')}/>
             </label>
           </div>
+          {project.quickForge?.logic?.rules.some(rule=>rule.event.kind==='waveCleared')&&<p className="subtle">Wave events follow the original wave when you move or duplicate it. Reassign linked events in Logic / Events before removing a wave.</p>}
+          {timelineError&&<p role="alert">{timelineError}</p>}
+          {!config.nativePlayerProfile&&roundLength>32&&<p className="subtle">Preview supports up to 64 waves. Native solo rounds and wave triggers support 32.</p>}
           <p className="wave-total" role="status">{config.endless?'Endless rounds':config.rounds+' rounds · '+roundLength*config.rounds+' waves total'} · {population.reduce((n,row)=>n+row.first.total,0)} enemies in round 1 · {config.maxAlive} alive at once</p>
           <p className="subtle">New waves copy the last lineup. Reducing the count removes waves from the end. Undo restores them. Sets repeat rounds with continuous difficulty and score.</p>
           {roundIssue&&<Notice>{roundIssue}</Notice>}

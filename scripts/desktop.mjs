@@ -57,7 +57,7 @@ async function validateAndPromote(context, releaseDir, verification) {
   const smoke = path.join(context.directory, 'playtest-startup');
   const executable = path.join(destination, 'GuiltySpark.exe');
   const exported = await exportDevelopmentBuild(releaseDir, destination, { executableOnly: true });
-  if(context.env.SPARK_TITLE_MAP||context.env.SPARK_VERSION_PICKER_MAPS||context.env.SPARK_VIEWPORT_PROFILE_MAPS||context.env.SPARK_ASSET_LIBRARY_MAP||context.env.SPARK_OUTLINER_MAP||context.env.SPARK_BSP_GIZMO_MAP) await context.beginRendering?.('editor',context.env.SPARK_QA_RADEON_LUID);
+  if(context.env.SPARK_CHECK_GAZE||context.env.SPARK_TITLE_MAP||context.env.SPARK_VERSION_PICKER_MAPS||context.env.SPARK_VIEWPORT_PROFILE_MAPS||context.env.SPARK_ASSET_LIBRARY_MAP||context.env.SPARK_OUTLINER_MAP||context.env.SPARK_BSP_GIZMO_MAP) await context.beginRendering?.('editor',context.env.SPARK_QA_RADEON_LUID);
   if (exported.workingTreeDirty) throw Error('Commit the candidate source before validating it');
   await runDevelopmentCommand(process.execPath, [
     'scripts/release/smoke-windows.mjs', executable, exported.sourceCommit, smoke,

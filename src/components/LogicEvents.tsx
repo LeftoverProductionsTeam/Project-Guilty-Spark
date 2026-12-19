@@ -769,13 +769,14 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
               First round · wave cleared
               {waves?.length ? <select aria-label="Cleared wave number" value={rule.event.wave}
                 onChange={e=>changeRule(rule.id,r=>({...r,event:{kind:'waveCleared',wave:Number(e.target.value)}}))}>
-                {(rule.event.wave<1||rule.event.wave>waves.length)&&<option disabled value={rule.event.wave}>Wave {rule.event.wave} missing – choose another</option>}
-                {waves.map((wave,i)=><option key={wave.id} value={i+1}>{i+1} · {wave.name}{wave.boss?' (boss)':''}</option>)}
+                {(rule.event.wave<1||rule.event.wave>Math.min(32,waves.length))&&<option disabled value={rule.event.wave}>Wave {rule.event.wave} missing – choose another</option>}
+                {waves.slice(0,32).map((wave,i)=><option key={wave.id} value={i+1}>{i+1} · {wave.name}{wave.boss?' (boss)':''}</option>)}
               </select> : <>
                 <NumberField label="Cleared wave number" value={rule.event.wave} min={1} max={32}
                   onCommit={wave=>changeRule(rule.id,r=>({...r,event:{kind:'waveCleared',wave:Math.round(wave)}}))}/>
                 <small>Set up waves in Firefight rules before building this round.</small>
               </>}
+              {waves&&waves.length>32&&<small>Native solo rounds support the first 32 waves. Shorten the round before compiling.</small>}
               {waves?.length&&rule.event.wave>waves.length?<small role="alert">This round has {waves.length} waves. Select an existing wave before building.</small>:null}
             </label>
             : <label>{'triggerId' in rule.event ? 'Volume' : 'Vehicle'}

@@ -2099,8 +2099,8 @@ export default function App() {
             <div id="gs-window-actions" className="gs-window-actions" />
           </header>
           <NavigationDrawer>
-            <div className="sidebar-label gs-nav-heading"><strong className="gs-current-workspace" aria-label="Current workspace" aria-live="polite" title={`Current workspace: ${orbWorkspaceTitle}`}>{orbWorkspaceTitle}</strong><button aria-label="Open work & recent places" onClick={()=>{window.dispatchEvent(new Event('gs:open-work'));}}>Open work</button><button onClick={()=>{setShowFinder('all');}}>Find tools</button></div>
-            <nav aria-label="Workspaces"><PagedSurface name="navigation" label="Workspaces" maxHeight={620} reserveBottom={145}><div className="gs-nav-groups">
+            <div className="sidebar-label gs-nav-heading"><strong className="gs-current-workspace" aria-label="Current workspace" aria-live="polite" style={{position:"absolute",clipPath:"inset(50%)",width:1,height:1,overflow:"hidden"}}>{orbWorkspaceTitle}</strong><button aria-label="Open work & recent places" onClick={()=>{window.dispatchEvent(new Event('gs:open-work'));}}>Open work</button><button onClick={()=>{setShowFinder('all');}}>Find tools</button></div>
+            <nav aria-label="Workspaces"><PagedSurface name="navigation" label="Workspaces" maxHeight={720} reserveBottom={120}><div className="gs-nav-groups">
               {navGroups.map(([group, ids]) => (
                 <div className={`gs-nav-group${group==='Home & first setup'?' gs-nav-home':''}`} key={group}>
                   <div className="sidebar-label">{group}</div>

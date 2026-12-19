@@ -9,7 +9,7 @@ interface Session {
   compiledBuildId:string;compiledSha256:string;gameBuildId:string|null;gameSha256:string|null;
   processId:number|null;pendingJobId:string|null;detail:string;error:string|null;consoleTail:string;ceResourceSha256?:Record<string,string>;requiredNativeFeatures?:string[];
 }
-export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathingyCe',vehicleBuildId,compact=false}:{project:Project|null;onSave?:()=>Promise<void>;runtimeId?:'chupathingyCe'|'openCe';vehicleBuildId?:string|null;compact?:boolean}) {
+export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathingyCe',vehicleBuildId,compact=false,toolbar}:{toolbar?:{blocked:string;connect:()=>void};project:Project|null;onSave?:()=>Promise<void>;runtimeId?:'chupathingyCe'|'openCe';vehicleBuildId?:string|null;compact?:boolean}) {
   const compile=useContext(DesktopPlaytest),pending=useRef<AbortController|null>(null);
   const [progress,setProgress]=useState('');
   const {active}=useWorkspaceActivity(),[session,setSession]=useState<Session|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -61,6 +61,22 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       else {const next=await call<Session>(action==='start'?'runtime_rebuild_start':'runtime_rebuild_begin',action==='start'?{projectId:project!.id,confirmedRestart:true,vehicleBuildId:vehicleBuildId??undefined,...(forerunner?{runtimeId,expectedRegistration:profile!.registration,expectedExecutableSha256:profile!.sha256}:{})}:{sessionId:session!.id});if(epoch===generation.current)setSession(next);}
     } catch(problem){if(epoch===generation.current)setError(String(problem));}
     finally{pending.current=null;acting.current=false;if(epoch===generation.current){setBusy(false);setProgress('');}}
+  }
+  if(toolbar){
+    if(!native||!compile||!project||!forerunner||vehicleTest)return null;
+    const checking=profileIssue.startsWith('Checking')||(!profile&&!profileIssue);
+    const status=error||progress||(matching&&session?(session.error||session.detail):'');
+    const connect=!running&&!profile&&!checking;
+    return <>
+      <button type="button" className="primary"
+        disabled={busy||(running?!matching:checking||!!profile&&!!toolbar.blocked)}
+        title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||'Save, build and start this map in Forerunner'}
+        onClick={()=>{if(connect)toolbar.connect();else void perform(running?'stop':'compile');}}>
+        {running?<Square size={14}/>:<Play size={14}/>}
+        {running?'Stop playtest':connect?'Connect Forerunner':busy?'Preparing…':'Play'}
+      </button>
+      {status&&<span className="forge-play-status" role={error?'alert':'status'} title={status}>{status}</span>}
+    </>;
   }
   const instructions = <p className="subtle">{vehicleTest?"Starts Forerunner with a private copy of this map. Choose Zombies → Play Solo → Spark Vehicle Playtest.":forerunner?'Uses the saved project’s validated CE solo build in disposable private folders. Compatible Xbox-derived tags may supply its assets; the original Xbox cache is preserved and is not relabeled as CE. Current reviewed startup builds receive a request for the staged CE map; older reviewed builds use their native custom campaign chooser. Native map requirements are checked against the selected build before staging. Create a player profile on the first run if prompted. Spark reuses it for this Forerunner profile and clears staged files when you stop. Supported builds confirm the exact map after its first gameplay tick. Use Stop, edit and rebuild, then start another test.':'Build saved changes, then restart the private playtest. The round resets; failed builds keep the running map.'}</p>;
   return <section className="runtime-rebuild-controls" aria-label={vehicleTest?'Forerunner vehicle playtest':forerunner?'Forerunner solo playtest':'Chupathingy Live Rebuild'}>

@@ -7496,7 +7496,7 @@ test('Start here opens map creation before a project is loaded', async ({page}) 
   await (await pagedControl(page,'button','Create a map',goals)).press('Enter');
   const wizard=page.getByRole('dialog',{name:'New Multiplayer Map',exact:true});
   await expect(wizard.getByRole('combobox',{name:'New map template',exact:true})).toHaveValue('customBlank');
-  await expect(wizard.getByRole('option',{name:'VR Campaign',exact:true,includeHidden:true})).toHaveCount(1);
+  await expect(wizard.getByRole('option',{name:'Solo campaign · desktop or VR',exact:true,includeHidden:true})).toHaveCount(1);
   await expect(wizard.getByRole('button',{name:'Create editable map',exact:true})).toBeEnabled();
   await wizard.getByRole('button',{name:'Close new map',exact:true}).click({timeout:8000});
   await expect(wizard).toHaveCount(0);

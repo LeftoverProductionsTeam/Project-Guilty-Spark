@@ -71,6 +71,7 @@ import {
 } from 'lucide-react';
 import type { Bootstrap, JobEvent, OpenProject, Project, RuntimeId, Vec3 } from '../types';
 import { call, native } from '../api';
+import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import { sourceSpartan } from '../sourceSpartan';
 import {
   brushNames,
@@ -184,8 +185,8 @@ const shapeIcons = {ceiling:Layers3,bridge:Layers3,cliff:Mountain,corridor:Cuboi
 const templates = [
   {
     id:'vrCampaign',
-    name:'VR Campaign',
-    detail:'Start with editable geometry and player starts for a private Forerunner VR playtest.',
+    name:'Solo campaign · desktop or VR',
+    detail:'Use Play to save, compile and launch your map in Forerunner. No headset required.',
     glyph:'VR',
   },
   {
@@ -3634,6 +3635,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             </span>
           </button>
           <div className="forge-build-actions">
+            {!multiplayer&&['haloCustomEdition','chupathingyCe'].includes(buildRuntime)&&
+              <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
+                connect:()=>props.onSetupFlavor('forerunner'),
+                blocked:buildBlocked||assetBusy||studioRole==='viewer'?
+                  (preflight.blockers[0]||'Finish active edits and resolve build checks in the editing window.'):''
+              }}/>}
+
             {doc.template==='vrCampaign' && doc.gameMode==='campaign' && !activeBuildTarget && (
               <button onClick={()=>{
                 writeMapSession(project.id,'tools.targetsOpen',true);

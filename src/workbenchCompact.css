@@ -280,7 +280,7 @@
 .application .gs-settings-tabs{padding-left:72px;}
 /* Grow only the monitor header. Its hit area ends before the first workspace row. */
 :root[data-gs-native-frame=true] .application.gs-drawers:has(>.gs-compact-header .gs-spark-navigation) {
-  --gs-header-height:clamp(40px,5vh,46px);
+  --gs-header-height:clamp(46px,5.8vh,58px);
   --gs-portrait-size:calc(var(--gs-header-height) + 16px);
 }
 :root[data-gs-native-frame=true]:is([data-gs-maximized=true],[data-gs-fullscreen=true]) .gs-compact-header .gs-spark-navigation {
@@ -1288,7 +1288,7 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .gs-model-options .home-model-caption {order:-1;}
 .gs-model-options .native-model-animation-controls {opacity:1;position:static;display:flex;min-width:0;}
 .gs-model-options select {width:100%;min-width:0;max-width:100%;}
-:root .application.gs-drawers>.gs-navigation-drawer {width:min(228px,calc(100vw - 10px));overflow-y:auto;overscroll-behavior:contain;}
+:root .application.gs-drawers>.gs-navigation-drawer {width:min(16.5em,calc(100vw - 10px));font-size:12px;overflow-y:auto;overscroll-behavior:contain;}
 .application.gs-drawers>.gs-navigation-drawer .gs-nav-heading {flex-wrap:wrap;gap:3px;}
 .application.gs-drawers>.gs-navigation-drawer .gs-nav-heading strong {max-width:100%;}
 .application.gs-drawers>.gs-navigation-drawer .nav-item {min-height:26px;justify-content:start;}
@@ -1297,13 +1297,14 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 }
 @keyframes gs-slide-workspaces {from{translate:-100% 0;opacity:0}to{translate:0 0;opacity:1}}
 
-@media(max-height:820px) {
- .application.gs-drawers>.gs-navigation-drawer .gs-nav-groups {gap:2px;}
- .application.gs-drawers>.gs-navigation-drawer .gs-nav-group {gap:0;}
- .application.gs-drawers>.gs-navigation-drawer .gs-nav-group>.sidebar-label {padding-block:1px;font-size:9px;}
- .application.gs-drawers>.gs-navigation-drawer .nav-item {min-height:22px;padding-block:1px;}
-}
-@media(max-height:680px) {
+:root .application.gs-drawers>.gs-navigation-drawer .gs-nav-groups {gap:3px;}
+:root .application.gs-drawers>.gs-navigation-drawer .gs-nav-group {gap:1px;}
+:root .application.gs-drawers>.gs-navigation-drawer .gs-nav-group>.sidebar-label {margin:0;padding:3px 5px 2px;font-size:10px;line-height:1.2;}
+:root .application.gs-drawers>.gs-navigation-drawer .nav-item {min-height:24px;padding:2px 5px;font-size:12px;line-height:1.2;gap:5px;}
+:root .application.gs-drawers>.gs-navigation-drawer .nav-item svg {width:15px;height:15px;}
+:root .application.gs-drawers>.gs-navigation-drawer .gs-nav-heading {padding:0;justify-content:space-between;}
+:root .application.gs-drawers>.gs-navigation-drawer .gs-nav-heading button {flex:1;min-height:22px;font-size:11px;}
+@media(max-height:780px) {
  .application.gs-drawers>.gs-navigation-drawer .gs-nav-group>.sidebar-label {display:none;}
  .application.gs-drawers>.gs-navigation-drawer .gs-nav-group+.gs-nav-group {border-top:1px solid var(--line);}
 }
