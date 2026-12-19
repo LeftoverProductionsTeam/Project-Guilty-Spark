@@ -4,6 +4,8 @@ Original Master Engineering Prompts #04–#28 remain in scope alongside Product 
 
 ## Final Product Completion acceptance
 
+f8898fd4 · [Windows installer and connected Conquest checks](CREATOR_HANDOFF.md). Local installation, repair, removal, native cache build, ZIP readback and two-client simulation passed. The earlier rendered run exposed team-start ambiguity. Forced team assignment and rendered replay on this revision remain open. Separate asset transfer, imported terrain, AI and lightmap fixtures have not been validated together in this match. The 475-row classification remains 17 verified, 453 incomplete, 5 blocked and 0 explicitly deferred. The 34 directive rows are counted separately.
+
 1a745bfd · [Terrain and portal acceptance](CREATOR_HANDOFF.md). Six rows distinguish installed editing, compiled output, private renderer-disabled infantry movement and read-only MegaWorld geometry. The D3D11 run stopped before crossing. No full gameplay gate was promoted.
 
 82b7aca5 · [Tag exchange and compiled copies](CREATOR_HANDOFF.md). All 453 incomplete entries have recorded gaps, acceptance tests and next actions across 29 workflow families. Of those, 444 have shared implementation links and nine are research entries. Seventeen incomplete rows carry the historical NOT IMPLEMENTED label, which overlaps these groups. A link alone does not establish working UI or native acceptance. The 17 verified and five blocked decisions are unchanged.

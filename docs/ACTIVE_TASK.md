@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: f236be7f Windows Latest with 77 guides and 16 pinned previews. Evidence checkpoint 3e30aabc.
-Next action: Verify private NSIS packaging and installed Latest, trace connected creator workflow through multiplayer and mod export. Preserve Previous and source assets.
+Latest verified revision: f8898fd4 Windows Latest and matching NSIS. Native install, repair, workspace startup, cleanup and connected two-peer simulation passed. NVIDIA saturated during rendered work, no active Spark jobs. See CREATOR_HANDOFF.md for exact hashes. No publication.
+Next action: Check rendered Team King on f8898fd4 when sustained NVIDIA load subsides. Verify host forced-team setting separately. Join imported terrain, GPU pages, donor assets and AI in one revision cycle. See CREATOR_HANDOFF.md for exact proven boundaries.
 
 ## Acceptance
 

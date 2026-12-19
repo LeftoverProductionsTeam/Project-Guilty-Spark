@@ -1,5 +1,30 @@
 # Spark creator handoff
 
+## Windows Latest and private installer · f8898fd4
+
+**Creator Studio → Game modes → Rules → Forerunner Conquest**. Choose King of the Hill, add two hills and enable Conquest as in the [connected match](#connected-team-king-check). Use **Alternate red and blue starts** if one team has no King starts. To prepare fixed sides, choose **Allow CTF at 4 King starts** (the count varies). Check the Red and Blue totals. Use Ctrl+Z to undo, Ctrl+Y to redo and Ctrl+S to save. This adds CTF to the selected mode filters without creating CTF flags. Locked starts and starts with four filters stay unchanged. Review them in the Level Editor Inspector.
+
+Forerunner uses the CTF-compatible set for forced team spawning when enabled on the host and both teams have matching starts. Ordinary Team King can use either side. Check both player positions in your host variant before relying on a team-specific trigger. The automated match selects Team King and does not force the host setting.
+
+The private Windows build used clean source `f8898fd4f55e612c09f81957da733b3d87932b79`. **Build Latest.bat** passed the packaged launch, 77 guide checks and 16 pinned previews across Blood Gulch and A10. Workspace ready took 1,240 ms on this run. The installer passed local temporary install, exact payload comparison allowing only the three-byte bundle marker, all four attribution file checks, repair, installed workspace launch and uninstall including shortcut and registration removal.
+
+| Windows x64 | SHA-256 |
+| --- | --- |
+| Latest and portable | `8bf5cf701576d2e914248ad17c0fce7fc025e56c20f1fe37ff4d43c67a2164e9` |
+| NSIS installer | `404f1de1316c13d61610469f606bc5d5fab84b7ed37c5a209a94b3a2f5034dd3` |
+| Installed app | `a0f90afc3563baec9349adcefcac963ff95adcea9591e7b21ac6ad1804f99a57` |
+
+**Native multiplayer result**. The packaged editor created the two-room project below with four starts, two King hills and two linked sequences. The new control added CTF while preserving Slayer and King. Save and reopen retained the three filters. The check revised the Blue start positions through Workshop, built with H1A, checked the map and mode with Forerunner, and reimported the ZIP with the same map hash. Two local clients ran with drawing disabled. Both recorded 20 samples through tick 600. Blue held hill 0. The host unlocked hill 1 at tick 150 and issued exactly one Blue award at tick 151. At tick 600 both peers reported 94 Red and 100 Blue tickets. The clients used stationary automated inputs and preconfigured runtime and kit paths. Fixed-side enforcement, rendered play on this revision, an entire round and a separate machine remain unverified.
+
+| Disposable acceptance fixture | SHA-256 |
+| --- | --- |
+| Map | `6410dca37b5cd6b907fbc07fb482a296bcfaa0f88c38085a819335329be9e32c` |
+| Mode | `a8c0bd01866315b5ca6cfcd8bc5260252386e4a3044fe22c54d2cb211bf1ca64` |
+| ZIP | `1bdf428e24cbbcbd2fd963eeef88a2127a59342eb9c565b74f495ca9d468bb3e` |
+| Forerunner | `839f39718158257d325a435b538ce2a51709653eb00ab97f455769539b2fa823` |
+
+**Remaining owner-assisted checks**. On a separate Windows PC, install the matching package and open the creator ZIP in **Online → Browse games → Shared map** with a compatible game installation. Verify that a second player can join, play and receive a revision. Tracked-controller comfort and reach require physical VR hardware. Legacy Mac execution requires the target machines and the OpenCE exchange needs the counterpart editor. Signing and public release require separate authorization. No owner action is needed for internal rendering or engineering gaps.
+
 ## Windows creator package · 27a9d624
 
 Private x64 build from clean source `27a9d624b51a4c2b0e6867219d47a3f1e1e65627`. Run **Latest → GuiltySpark.exe** directly or use **Project Guilty Spark_1.0.0_x64-setup.exe** for a per-user install. Use only one copy at a time when editing the same project.
