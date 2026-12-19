@@ -2525,7 +2525,7 @@ test('the Spark corner visual clears the curved frame and stays above window gla
   await expect(button).toHaveCSS('background-color','rgba(0, 0, 0, 0)');await expect(button).toHaveCSS('background-image','none');await expect(button).toHaveCSS('box-shadow','none');
   await button.click();await expect(button).toHaveCSS('background-color','rgba(0, 0, 0, 0)');await expect(button).toHaveCSS('box-shadow','none');await button.click();
  }
- await expect(button).not.toHaveAttribute('title');
+ await expect(button).toHaveAttribute('title',/Right-click for model/);
 });
 
 test('tag classes expand their matching tags and keep the selected editor when folded',async({page})=>{
@@ -3496,15 +3496,15 @@ test('compact library keeps its search and layout when leaving and returning', a
   await page.setViewportSize({ width: 800, height: 600 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.getByRole('button', { name: 'Import map or archive', exact: true })).toBeVisible();
-  const showcase = page.locator('.library-showcase');
+  await expect(page.locator('.library-showcase')).toHaveCount(0);
+  await page.locator('.gs-spark-navigation').click({button:'right'});
+  const showcase = page.locator('.gs-model-options');
   const picker = showcase.getByRole('combobox', { name: 'Home model', exact: true });
   await expect(picker).toBeVisible();
   expect(await showcase.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
-  const bounds = (await showcase.boundingBox())!, select = (await picker.boundingBox())!;
-  const message = (await showcase.locator('.model-preview-loading').boundingBox())!;
-  expect((message.x + select.x + select.width) / 2).toBeCloseTo(bounds.x + bounds.width / 2, 0);
-  expect(message.y + message.height / 2).toBeCloseTo(select.y + select.height / 2, 0);
-  expect(bounds.height).toBeLessThan(48);
+  const bounds=(await page.locator('.library-overview').boundingBox())!;
+  await page.keyboard.press('Escape');
+  await expect(showcase).toBeHidden();
   const firstCard = (await page.locator('.map-card').first().boundingBox())!;
   expect(firstCard.y - (bounds.y + bounds.height)).toBeLessThan(140);
   expect(firstCard.y + firstCard.height).toBeLessThan(600);
@@ -3574,7 +3574,8 @@ test('paused Johnson keeps his posed vertices when showcase textures finish load
       };
     });
   });
-  const home=page.locator('.home-native-model');
+  await page.locator('.gs-spark-navigation').click({button:'right'});
+  const home=page.locator('.gs-model-options');
   await home.getByRole('combobox',{name:'Home model',exact:true}).selectOption('character:johnson');
   await expect(home.getByRole('button',{name:'Play showcase animation',exact:true})).toBeVisible();
   const geometry=()=>page.evaluate(()=>(window as any).__johnsonGeometry??null);
@@ -3582,7 +3583,7 @@ test('paused Johnson keeps his posed vertices when showcase textures finish load
   const before=await geometry();
   await expect.poll(()=>page.evaluate(()=>typeof (window as any).__finishJohnsonTextures)).toBe('function');
   await page.evaluate(()=>(window as any).__finishJohnsonTextures());
-  const preview=home.locator('.native-model-preview');
+  const preview=page.locator('.gs-spark-emblem .native-model-preview');
   await expect(preview).toHaveAttribute('data-model-textures','1');
   await expect(preview).toHaveAttribute('data-model-first-frame','true');
   await expect.poll(async()=>(await geometry())?.id).not.toBe(before.id);

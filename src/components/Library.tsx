@@ -1,4 +1,3 @@
-import HomeModel from './HomeModel';
 import HomeRuntimes from './HomeRuntimes';
 import FlagshipOverview from './FlagshipOverview';
 import MultiMapBatchEditing, { batchMapDragType, supportsBatchMap } from './MultiMapBatchEditing';
@@ -119,9 +118,6 @@ export default function Library({
             </button>
           </div>
         </div>
-        <aside className="library-showcase" aria-label="Live Halo model showcase">
-          <HomeModel data={data} busy={busy} />
-        </aside>
         <div className="library-browse">
           <div className="library-toolbar">
             <div className="tabs">

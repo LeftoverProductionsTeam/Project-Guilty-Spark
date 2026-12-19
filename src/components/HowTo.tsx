@@ -151,6 +151,7 @@ export default function HowTo({
     : searchFeatures(guideQuery, category);
   const guide = found.find(item => item.id === selectedId) ?? found[0];
   const related = guide ? fieldLogs.filter(log=>log.guide===guide.id || guideReferences[guide.id]?.includes(log.guide)) : [];
+  const nextGuides = guide ? found.filter(item=>item!==guide&&item.category===guide.category).slice(0,4) : [];
   const target = guide ? featureWorkflowTarget(guide, project) : null;
   const matches = terms
     .filter(([name, text]) => `${name} ${text}`.toLowerCase().includes(query.trim().toLowerCase()))
@@ -184,7 +185,7 @@ export default function HowTo({
             <button aria-pressed={showAll} onClick={()=>setShowAll(!showAll)}>{showAll?'Suggested guides':'Show all guides'}</button>
             <small role="status">{found.length} guides</small>
           </div>
-          <div className="learning-guides" data-related={related.length>0}>
+          <div className="learning-guides" data-related={related.length>0||nextGuides.length>0}>
             <div className="learning-guide-picker">
               <nav aria-label="Task guides">
                 {found.map((item) => (
@@ -200,7 +201,7 @@ export default function HowTo({
               </nav>
             </div>
             {guide ? (
-              <article
+              <article key={guide.id}
                 className="learning-guide"
                 aria-labelledby="learning-guide-title"
                 data-workflow={guide.id}
@@ -250,6 +251,12 @@ export default function HowTo({
             ) : (
               <p role="status">No matching workflows. Try another word or category.</p>
             )}
+            {!!nextGuides.length && !related.length && <aside className="learning-guide-references learning-next" aria-label="More in this category">
+              <h2>More in {guide?.category}</h2>
+              {nextGuides.map(item=><button type="button" key={item.id} onClick={()=>setSelected(item.id)}>
+                <strong>{taskLabel(item)}</strong><span>{taskSummary(item)}</span>
+              </button>)}
+            </aside>}
             {!!related.length && <aside className="learning-guide-references" aria-label="Related field logs">
               <h2>Related field logs</h2>
               {related.map(log=><div key={log.title}>

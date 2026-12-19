@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom';
 import { useEffect, useState } from 'react';
 import { native } from '../api';
 import type { Bootstrap } from '../types';
@@ -14,7 +15,7 @@ import {useWorkspaceActivity} from './WorkspaceActivity';
 // Reuse neutral inspection lighting; native materials and map views stay intact.
 const homeLighting=sourceSurfaceEnvironment();
 
-export default function HomeModel({ data,busy }: { data: Bootstrap;busy:boolean }) {
+export default function HomeModel({ data,busy,controls }: { data: Bootstrap;busy:boolean;controls:HTMLElement }) {
   const {active}=useWorkspaceActivity();
   const [selection,setSelection]=useMapState('global','home.model','automatic');
   const [models, setModels] = useState<ForgeAsset[]>([]),
@@ -63,17 +64,17 @@ export default function HomeModel({ data,busy }: { data: Bootstrap;busy:boolean 
   return (
     <div className="home-native-model" data-lighting="studio" data-model-available={!!model}>
       {model ? (
-        <NativeModelPreview key={showcaseKey(model)} asset={model} showcase requireAnimation={character === 'johnson'} environment={homeLighting}/>
+        <NativeModelPreview key={showcaseKey(model)} asset={model} showcase cornerControls={controls} requireAnimation={character === 'johnson'} environment={homeLighting}/>
       ) : (
-        <span className="model-preview-loading">{message}</span>
+        createPortal(<small role="status">{message}</small>,controls)
       )}
-        <div className="home-model-caption">
-          <select aria-label="Home model" value={selection} onChange={event=>setSelection(event.target.value)}>
+        {createPortal(<div className="home-model-caption" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
+          <select aria-label="Home model" value={selection==='character:monitor'?'automatic':selection} onChange={event=>setSelection(event.target.value)}>
             <option value="automatic">Guilty Spark · default</option>
-            {homeCharacters.map(c=><option key={c.id} value={characterChoice(c.id)}>{c.label}</option>)}
+            {homeCharacters.filter(c=>c.id!=='monitor').map(c=><option key={c.id} value={characterChoice(c.id)}>{c.label}</option>)}
             <optgroup label="Other local models">{models.map(asset=><option value={showcaseKey(asset)} key={showcaseKey(asset)}>{asset.name}</option>)}</optgroup>
           </select>
-        </div>
+        </div>,controls)}
     </div>
   );
 }

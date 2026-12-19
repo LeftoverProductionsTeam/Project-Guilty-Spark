@@ -40,7 +40,9 @@ export function preloadHomeCharacter(data:Bootstrap,character:HomeCharacter):Pro
     const version=runtime==='mccSteam'?13:runtime==='haloCustomEdition'?609:5;
     const available=await pick(known.filter(asset=>asset.cacheVersion===version));if(available)return available;
     const inventory=await call<AssetSourceInventory>('discover_asset_sources');
-    const wanted=character==='monitor'?/^c40\.map$/i:/^a10\.map$/i;
+    const wanted=character==='monitor'?/^c40\.map$/i:
+      character.startsWith('flood')||character==='sentinel'?/^(c10|c20|c40)\.map$/i:
+      ['hunter','jackal'].includes(character)?/^(a30|a50|b30)\.map$/i:/^a10\.map$/i;
     const provider=runtime==='openCe'?'opence':runtime==='chupathingyCe'?'chupathingy':'';
     const rank=(row:AssetSourceInventory['maps'][number])=>(row.cacheVersion===version?0:10)+(provider&&!row.location.toLowerCase().includes(provider)?1:0)+(character==='chief'&&!/^bloodgulch/i.test(row.name)?2:0);
     const maps=inventory.maps.filter(row=>!row.archive&&wanted.test(row.name)).sort((a,b)=>rank(a)-rank(b));

@@ -301,6 +301,8 @@ Four switches from Build & playtest back to Level editor per map took 217–267 
 
 [Look up a guide in the master ledger](MASTER_FEATURE_LEDGER.md#learning-center-guide-index) by the same name shown under **Learning center → Find a demo or workflow**. The index connects each guide to related requirement IDs. The CSV records their separate acceptance criteria. To edit a compiled map, open it in **Map library** first. To edit rooms or create an automatic door, choose **Map library → Create a map**, use a blank source template and then **Create editable map**.
 
+**Corner model.** Left-click the top-left model to switch workspaces. Right-click it to choose a character, select an available animation or pause playback. Spark reads models from linked maps. The static icon keeps navigation available during loading and when a model is missing.
+
 **Match the workspace to the header.** Open a map, then go to **Settings & tools → Interface Studio → Header art**. Search for a bitmap, select it and choose **Use as background**. **Restore workspace background** keeps the new header and brings back your usual wallpaper. Spark remembers the map and image selection locally and reads the artwork from that map when it is active.
 
 **Settings links**. After using Interface Studio, return to **Learning center**. **Connect or install Custom Edition** and **Find missing tools and files** open **Settings & tools → Dependencies & setup**. Choose Halo Custom Edition there for CE setup. **Connect Forerunner** opens **Games & tools** with Forerunner setup selected. These actions take you to the right controls without starting an installation. A normal workspace switch retains your last settings tab.

@@ -281,9 +281,9 @@ test('Workspace glass follows user settings across menus and window sizes',async
   await expect(nav.locator('.gs-nav-home>.sidebar-label')).toBeVisible();
   for(const width of [850,1024,1280,1920,2560,3440]){
     await page.setViewportSize({width,height:800});
-    await expect.poll(()=>nav.locator('.gs-nav-groups').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width<980?1:2);
+    await expect.poll(()=>nav.locator('.gs-nav-groups').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
     expect(await nav.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
-    expect((await nav.boundingBox())!.width).toBeLessThanOrEqual(352);
+    expect((await nav.boundingBox())!.width).toBeLessThanOrEqual(228);
   }
   await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
   await chooseTool(page,'Settings & tools');

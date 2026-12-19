@@ -14,7 +14,7 @@
 .application .library-header .page-actions { max-width: none; flex-wrap: wrap; justify-content: flex-start; gap: var(--gs-ui-gap); }
 .library-overview {
   display: grid;
-  grid-template-areas: 'controls' 'showcase' 'browse';
+  grid-template-areas: 'controls' 'browse';
   grid-template-columns: minmax(0, 1fr);
   gap: var(--gs-ui-gap);
   margin-bottom: var(--gs-ui-gap);
@@ -23,53 +23,14 @@
 .application .library-page .library-overview-controls > :is(.runtime-strip, .notice) { margin: 0; }
 .library-browse { grid-area: browse; display: grid; gap: var(--gs-ui-gap); min-width: 0; }
 .application .library-page .library-browse > :is(.library-toolbar, .multi-map-batch) { margin: 0; }
-.library-showcase {
-  grid-area: showcase;
-  display: grid;
-  justify-items: center;
-  min-width: 0;
-  padding: var(--gs-ui-gap);
-}
-.library-showcase:has([data-model-available="true"]) {
-  background: radial-gradient(ellipse at 50% 44%,
-    color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
-}
-@media (min-width: 560px) {
-  .library-overview:has([data-model-available="true"]) {
-    grid-template-columns: minmax(0, 1fr) clamp(215px, 28vw, 320px);
-    grid-template-areas: 'controls showcase' 'browse showcase';
-    grid-template-rows: auto 1fr;
-    align-items: start;
-  }
-  .application .library-overview:has([data-model-available="true"]) .home-runtime-strip {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-  }
-  .library-overview:has([data-model-available="true"]) .home-runtime-connections {
-    display: grid;
-    flex-basis: 100%;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%,172px), 1fr));
-    max-inline-size: 74rem;
-  }
-  .library-overview:has([data-model-available="true"]) .home-runtime-connections button {
-    min-width: 0;
-    text-align: left;
-    justify-content: flex-start;
-  }
-  .library-overview:has([data-model-available="true"]) .home-runtime-connections button strong {
-    overflow-wrap: anywhere;
-  }
-  .library-overview:has([data-model-available="true"]) .home-runtime-connections button small {
-    margin-left: auto;
-  }
-  .library-overview .home-runtime-error { grid-column: 1 / -1; }
-  .library-overview:has([data-model-available="true"]) .strip-divider { display: none; }
-}
-@media (min-width: 560px) and (max-width: 890px) {
-  .library-overview:has([data-model-available="true"]) .home-runtime-connections {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
+
+.library-overview .home-runtime-error {grid-column:1/-1;}
+.application .library-overview .home-runtime-connections {display:flex;flex-wrap:wrap;flex:1;min-width:0;}
+.application .library-overview .home-runtime-connections button {flex:1 1 154px;min-width:0;justify-content:flex-start;}
+.application .library-overview .home-runtime-connections button small {margin-left:auto;}
+.application .library-page .library-browse {align-content:start;}
+.application .library-toolbar {flex-wrap:wrap;}
+.application .map-card:focus-visible {outline:2px solid var(--accent);outline-offset:-2px;}
 .application .library-page .runtime-strip {
   padding: var(--gs-ui-gap);
 

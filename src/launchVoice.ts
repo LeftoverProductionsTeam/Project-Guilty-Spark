@@ -13,7 +13,7 @@ export function startLaunchVoice(data:Bootstrap,preferences:()=>InterfacePrefere
     const choice=readMapSession('global','home.model','automatic');
     let character=characterFromChoice(choice);
     if(!character){const models=await preloadHomeModels(data),model=models.find(asset=>`${asset.sourceSha256}:${asset.tagId}`===choice);character=model?homeCharacters.find(c=>matchesHomeCharacter(model,c.id))?.id??null:null;}
-    if(!character)return;
+    if(!character||!['monitor','chief','johnson','cortana'].includes(character))return;
     try{
       const greeting=await call<{character:string;lineId:string;availableLines:number}>('prepare_launch_voice',{character});
       if(!greeting)return;

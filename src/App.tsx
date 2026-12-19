@@ -2040,7 +2040,7 @@ export default function App() {
                 : undefined
             }
           >
-            <NavigationToggle monitor/>
+            <NavigationToggle monitor data={data} busy={busy}/>
             <div id="gs-header-file-tools"/>
             {documents.documents.length ? (
               <MapTabs

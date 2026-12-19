@@ -1,10 +1,23 @@
-import {useLayoutEffect,useRef,useState} from 'react';
+import {lazy,Suspense,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import applicationMonitor from '../../src-tauri/icons/icon.png';
 
-/** Permanent, lossless application artwork. No native source read, 3D renderer
- * or capture is needed for the menu button. Asset/showcase previews stay separate. */
-export default function SparkEmblem(){
+import type {Bootstrap} from '../types';
+const HomeModel=lazy(()=>import('./HomeModel'));
+export default function SparkEmblem({data,busy,picker,close}:{data?:Bootstrap;busy:boolean;picker:boolean;close:()=>void}){
+  const [controls,setControls]=useState<HTMLDivElement|null>(null);
+  const [ready,setReady]=useState(false);
+  useEffect(()=>{const timer=setTimeout(()=>setReady(true),850);return()=>clearTimeout(timer);},[]);
+  useEffect(()=>{
+    if(!picker||!controls)return;
+    controls.focus({preventScroll:true});
+    const outside=(e:PointerEvent)=>{if(!(e.target as Element).closest('.gs-model-options,.gs-spark-navigation'))close();};
+    const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();close();anchor.current?.parentElement?.focus();}};
+    window.addEventListener('pointerdown',outside,true);
+    window.addEventListener('keydown',key,true);
+    return()=>{window.removeEventListener('pointerdown',outside,true);window.removeEventListener('keydown',key,true);};
+  },[picker,controls]);
+
   const anchor=useRef<HTMLSpanElement>(null),[position,setPosition]=useState<{left:number;top:number;width:number;height:number}|null>(null);
   useLayoutEffect(()=>{
     const target=anchor.current;if(!target)return;
@@ -25,5 +38,12 @@ export default function SparkEmblem(){
     return()=>{observer.disconnect();frame.disconnect();window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true);};
   },[]);
   return <><span className="gs-spark-anchor" ref={anchor} aria-hidden="true"/>{position&&createPortal(
-    <span className="gs-spark-emblem" data-portrait="true" style={position} aria-hidden="true"><img src={applicationMonitor} alt="" width={256} height={256} decoding="sync" fetchPriority="high" draggable={false} data-spark-emblem="app-monitor"/><span className="gs-spark-eye"/></span>,document.body)}</>;
+    <><span className="gs-spark-emblem" data-portrait="true" style={position} aria-hidden="true"><img src={applicationMonitor} alt="" width={256} height={256} decoding="sync" fetchPriority="high" draggable={false} data-spark-emblem="app-monitor"/><span className="gs-spark-eye"/>
+      {data && controls && (ready||picker) && <Suspense fallback={null}><HomeModel data={data} busy={busy} controls={controls}/></Suspense>}
+    </span>
+    <div className="gs-model-options" role="dialog" aria-label="Corner model and animation" hidden={!picker} tabIndex={-1}
+      style={{top:position.top+position.height+4}} onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onContextMenu={e=>e.stopPropagation()}>
+      <div><strong>Corner model</strong><button type="button" aria-label="Close model options" onClick={close}>×</button></div>
+      <div ref={setControls} tabIndex={-1}/>
+    </div></>,document.body)}</>;
 }

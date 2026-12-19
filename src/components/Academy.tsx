@@ -45,7 +45,7 @@ export default function Academy({project,inspection,settings,navigate,embedded=f
       <section className="gs-academy-body" aria-live="polite">
         <div className="gs-lesson-intro"><Pill>{lesson.difficulty}</Pill><h2>{lesson.title}</h2><p>{lesson.goal}</p>
           <p className="subtle"><strong>Learning outcome:</strong> {lesson.outcome}</p>
-          <p className="subtle">Project evidence: {proven.length}/{observable.length} observable checks. Remaining manual requirements are not counted.</p>
+          {observable.length>0&&<div className="gs-lesson-progress"><progress aria-label="Steps confirmed in this project" value={proven.length} max={observable.length}/><span>{proven.length} of {observable.length} automatic checks passed</span></div>}
         </div>
         <ol className="gs-lesson-steps">
           {lesson.steps.map((step,index)=>{
@@ -56,7 +56,7 @@ export default function Academy({project,inspection,settings,navigate,embedded=f
               </div>
               <p>{step.action}</p><details className="learning-step-reason"><summary>Why this matters</summary><p className="subtle">{step.why}</p></details>
               <div className="gs-step-footer">
-                {step.availability==='manualGate' ? <><Pill tone="amber">Needs compiler / engine proof</Pill><span className="subtle"><LockKeyhole size={13}/> No automatic completion</span></>
+                {step.availability==='manualGate' ? <><Pill tone="amber">Check in game</Pill><span className="subtle"><LockKeyhole size={13}/> Verify this step after building</span></>
                 : state===true ? <Pill tone="green"><CheckCircle2 size={13}/> Saved source evidence</Pill>
                   : state===false ? <Pill>Not yet seen in project</Pill> : <Pill>Guided manual exercise</Pill>}
                 <button className="small-button" onClick={()=>navigate(step.workspace)}

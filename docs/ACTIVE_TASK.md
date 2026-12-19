@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 55b4c3c7 Windows Latest. Radeon packaged pistol drag in an editable room, save, undo, redo and reopen passed without changes to extracted tag. CE weapon extraction 2.177 s, 252 files verified.
-Next action: Package shared header and workbench background then check the Windows app with real map art.
+Latest verified revision: 24e806b0 Windows Latest. Wizard map art shared the exact header gradient and restored the prior background. Prior kit drag and CE pistol exchange retained.
+Next action: Verify the animated corner model, slim navigation and Library in packaged Windows. Academy guide and browser layout checks passed.
 
 ## Acceptance
 

@@ -1,6 +1,7 @@
 import {createContext, useContext, useEffect, useLayoutEffect, useState} from 'react';
 import type {ComponentPropsWithoutRef, Dispatch, ReactNode, SetStateAction} from 'react';
 import {Menu} from 'lucide-react';
+import type {Bootstrap} from '../types';
 import SparkEmblem from './SparkEmblem';
 
 const Navigation = createContext<[boolean,Dispatch<SetStateAction<boolean>>]>([false,()=>{}]);
@@ -40,18 +41,21 @@ export function NavigationShell(props:ComponentPropsWithoutRef<'div'>){
   return <Navigation.Provider value={state}><div {...props} data-navigation-open={open}/></Navigation.Provider>;
 }
 
-export function NavigationToggle({monitor=false}:{monitor?:boolean}){
+export function NavigationToggle({monitor=false,data,busy=false}:{monitor?:boolean;data?:Bootstrap;busy?:boolean}){
   const [open,setOpen]=useContext(Navigation);
-  return <button className={monitor?'brand gs-spark-navigation gs-navigation-toggle':'gs-navigation-toggle'}
+  const [picker,setPicker]=useState(false);
+  const togglePicker=()=>{setOpen(false);setPicker(value=>!value);};
+  return <button onContextMenu={monitor?event=>{event.preventDefault();togglePicker();}:undefined} className={monitor?'brand gs-spark-navigation gs-navigation-toggle':'gs-navigation-toggle'}
     aria-label="Toggle workspace navigation" aria-controls="gs-workspace-navigation" aria-expanded={open}
-    aria-keyshortcuts="Control+\" title={monitor?undefined:'Workspaces (Ctrl+\\)'}
-    onClick={()=>setOpen(value=>!value)} onKeyDown={event=>{
+    aria-keyshortcuts="Control+\" title={monitor?'Workspaces · Right-click for model and animation':'Workspaces (Ctrl+\\)'}
+    onClick={()=>{setPicker(false);setOpen(value=>!value);}} onKeyDown={event=>{
+      if(monitor&&(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')){event.preventDefault();togglePicker();return;}
       if(event.key==='ArrowDown'||event.key==='ArrowUp'){
         event.preventDefault();
         setOpen(true);
       }
     }}>
-    {monitor?<SparkEmblem/>:<Menu size={16}/>}
+    {monitor?<SparkEmblem data={data} busy={busy} picker={picker} close={()=>setPicker(false)}/>:<Menu size={16}/>}
   </button>;
 }
 

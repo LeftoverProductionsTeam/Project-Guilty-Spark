@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom';
 import { texturePreviewBudget } from '../resourceBudgets';
 import SceneEffects, {useShaderPreparation} from './SceneEffects';
 import {native} from '../api';
@@ -92,6 +93,7 @@ function Model({
   view,
   live,
   showcase,
+  corner,
   portrait,
   animation,
   framingClip,
@@ -106,6 +108,7 @@ function Model({
   view: OwnedModelView;
   live: boolean;
   showcase: boolean;
+  corner:boolean;
   portrait: boolean;
   animation?: AnimationPreview;
   framingClip?: AnimationClip;
@@ -175,7 +178,7 @@ function Model({
     const aspect=camera instanceof THREE.PerspectiveCamera?camera.aspect:1;
     const stored=thumbnailFrame?null:readMapSession<unknown>(identity.projectId,sessionKey,null);
     const restore=!showcase&&framing.revision===0&&validModelPreviewCamera(stored,identity.sourceHash,fit.radius)?stored:null;
-    camera.position.fromArray(restore?.position??(portrait?[fit.radius*3.15,0,0]:modelFitPosition(fit.radius,aspect,42,framing.preset)));
+    camera.position.fromArray(restore?.position??(portrait?[fit.radius*3.15,0,0]:modelFitPosition(corner?fit.radius*.93:fit.radius,aspect,42,corner?'front':framing.preset)));
     const target=new THREE.Vector3().fromArray(restore?.target??[0,0,0]);
     controls.current?.target.copy(target);camera.lookAt(target);controls.current?.update();
     showcaseRestYaw.current = Math.atan2(camera.position.y - target.y, camera.position.x - target.x);
@@ -192,7 +195,7 @@ function Model({
     const model = group.current;
     if (!model || !active || manipulating.current || !interactiveShowcase) return;
     if (mouse.current) {
-      const bounds = gl.domElement.getBoundingClientRect();
+      const bounds = corner ? {left:0,top:0,width:window.innerWidth,height:window.innerHeight} : gl.domElement.getBoundingClientRect();
       pointer.current.x = THREE.MathUtils.clamp((mouse.current.x - bounds.left - bounds.width / 2) / Math.max(1, bounds.width / 2), -1, 1);
       pointer.current.y = THREE.MathUtils.clamp((bounds.top + bounds.height / 2 - mouse.current.y) / Math.max(1, bounds.height / 2), -1, 1);
       mouse.current = null;
@@ -278,7 +281,7 @@ function Model({
           vrPoint.move?.(local.toArray());
           invalidate();
         }}/>}
-    {!thumbnailFrame&&(!showcase||interactiveShowcase)&&<OrbitControls ref={controls} makeDefault enabled={live}
+    {!corner&&!thumbnailFrame&&(!showcase||interactiveShowcase)&&<OrbitControls ref={controls} makeDefault enabled={live}
       enablePan enableDamping enableZoom minDistance={fit.radius*(interactiveShowcase?1.4:.15)}
       maxDistance={fit.radius*(interactiveShowcase?7:25)}
       onStart={()=>{if(interactiveShowcase)manipulating.current=true;}}
@@ -292,6 +295,7 @@ export default function NativeModelPreview({
   environment,
   onSnapshot,
   thumbnail = false,
+  cornerControls,
   showcase = false,
   portrait = false,
   animate = showcase,
@@ -304,6 +308,7 @@ export default function NativeModelPreview({
   live?: boolean;
   firstPersonWeaponId?: number;
   vrPoint?: VrPointPreview;
+  cornerControls?:HTMLElement;
   showcase?: boolean;
   portrait?: boolean;
   animate?: boolean;
@@ -337,7 +342,7 @@ export default function NativeModelPreview({
     setAnimationError('');
     setFraming({preset:'fit',revision:0});
   }, [asset.sourceProjectId, asset.sourceSha256, asset.tagId, firstPersonWeaponId]);
-  const framingClip = showcase && !portrait ? animations.value?.clips[0] : undefined;
+  const framingClip = showcase && !portrait ? animations.value?.clips[clipIndex] : undefined;
   const clip = animations.value?.clips[clipIndex];
   const animation = useMemo<AnimationPreview | undefined>(
     () =>
@@ -455,9 +460,50 @@ export default function NativeModelPreview({
   useEffect(()=>{
     if(thumbnail&&!view&&failures[key])onSnapshot?.('');
   },[thumbnail,view,failures,key,onSnapshot]);
-  const continuousFrames = !!onSnapshot || (surface === 'render' && !!animation?.playing);
+  const continuousFrames = !!onSnapshot || (!cornerControls && surface === 'render' && !!animation?.playing);
   const usable=!!view?.ready&&!failures[key]&&lightingReady&&animationReady&&!waitingForPose&&(surface!=='collision'||!!collisionValue?.mesh);
   const pendingPhase=failures[key]||poseFailure?null:!view?'Reading native geometry':surface==='collision'&&!collisionValue?'Reading native collision':surface==='collision'&&!collisionValue?.mesh?null:!view.ready?'Loading source textures & reflections':!lightingReady?'Reading source lighting':!animationReady?'Reading native animation':firstFrame!==frameKey?'Preparing first viewport frame':null;
+  const animationControls=animate && surface==='render' && (
+        <div className="native-model-animation-controls" onClick={cornerControls?e=>e.stopPropagation():undefined} onKeyDown={cornerControls?e=>e.stopPropagation():undefined}>
+          {!!animations.value?.clips.length && !animationError ? (
+            <>
+              <button
+                onClick={() => setPlaying((value) => !value)}
+                aria-label={showcase?(playing?'Pause showcase animation':'Play showcase animation'):(playing?'Pause model animation':'Play model animation')}
+              >
+                {playing ? 'Ⅱ' : '▶'}
+              </button>
+              <select
+                aria-label={showcase?'Showcase animation':'Model animation'}
+                value={clipIndex}
+                onChange={(event) => {
+                  setClipIndex(Number(event.target.value));
+                  setPose(current => ({ frame: 0, revision: current.revision + 1 }));
+                }}
+              >
+                {animations.value.clips.map((clip, index) => (
+                  <option key={clip.name} value={index}>
+                    {clip.name}
+                  </option>
+                ))}
+              </select>
+              {firstPersonWeaponId != null && clip && clip.frameCount > 1 && (
+                <input type="range" aria-label="Seek first-person animation frame" min={1} max={clip.frameCount}
+                  title="Pause and inspect a frame of the first-person clip"
+                  value={pose.frame + 1} onChange={event => {
+                    const frame = Number(event.target.value) - 1;
+                    setPlaying(false);
+                    setPose(current => ({ frame, revision: current.revision + 1 }));
+                  }}/>
+              )}
+            </>
+          ) : (
+            (animationError || animations.error) && (
+              <span title={animationError || animations.error}>Native animation unavailable</span>
+            )
+          )}
+        </div>
+      );
   return (
     <div
       className={`native-model-preview${showcase ? ' native-model-showcase' : ''}`}
@@ -517,6 +563,7 @@ export default function NativeModelPreview({
           }}
         >
           <ViewportActivity continuous={continuousFrames && visible}/>
+          {cornerControls && visible && animation?.playing && <CornerClock/>}
           <Suspense fallback={null}>
             <SceneEnvironment value={value} maximumFogDensity={sourceLighting?.key===key?sourceLighting.value?.fogMaximumDensity??1:1} overrideLighting transparentBackground={showcase||thumbnail} />
             {showcase && <SceneEffects settings={showcaseFeatures} transparentBackground />}
@@ -525,6 +572,7 @@ export default function NativeModelPreview({
               view={view}
               live={live&&visible&&activity.active}
               showcase={showcase}
+              corner={!!cornerControls}
               portrait={portrait}
               animation={animation}
               framingClip={framingClip}
@@ -561,47 +609,16 @@ export default function NativeModelPreview({
         </select>
         <span>Drag orbit · wheel zoom · right-drag pan</span>
       </div>}
-      {animate && surface==='render' && (
-        <div className="native-model-animation-controls">
-          {!!animations.value?.clips.length && !animationError ? (
-            <>
-              <button
-                onClick={() => setPlaying((value) => !value)}
-                aria-label={showcase?(playing?'Pause showcase animation':'Play showcase animation'):(playing?'Pause model animation':'Play model animation')}
-              >
-                {playing ? 'Ⅱ' : '▶'}
-              </button>
-              <select
-                aria-label={showcase?'Showcase animation':'Model animation'}
-                value={clipIndex}
-                onChange={(event) => {
-                  setClipIndex(Number(event.target.value));
-                  setPose(current => ({ frame: 0, revision: current.revision + 1 }));
-                }}
-              >
-                {animations.value.clips.map((clip, index) => (
-                  <option key={clip.name} value={index}>
-                    {clip.name}
-                  </option>
-                ))}
-              </select>
-              {firstPersonWeaponId != null && clip && clip.frameCount > 1 && (
-                <input type="range" aria-label="Seek first-person animation frame" min={1} max={clip.frameCount}
-                  title="Pause and inspect a frame of the first-person clip"
-                  value={pose.frame + 1} onChange={event => {
-                    const frame = Number(event.target.value) - 1;
-                    setPlaying(false);
-                    setPose(current => ({ frame, revision: current.revision + 1 }));
-                  }}/>
-              )}
-            </>
-          ) : (
-            (animationError || animations.error) && (
-              <span title={animationError || animations.error}>Native animation unavailable</span>
-            )
-          )}
-        </div>
-      )}
+      {cornerControls?createPortal(animationControls,cornerControls):animationControls}
     </div>
   );
+}
+
+function CornerClock(){
+  const invalidate=useThree(state=>state.invalidate);
+  useEffect(()=>{
+    const timer=window.setInterval(()=>{if(!document.hidden)invalidate();},1000/24);
+    return()=>clearInterval(timer);
+  },[invalidate]);
+  return null;
 }

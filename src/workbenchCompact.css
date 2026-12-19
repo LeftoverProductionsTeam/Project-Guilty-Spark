@@ -1044,8 +1044,8 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 }
 .application.gs-drawers>.gs-navigation-drawer .gs-nav-group {align-content:start;row-gap:2px;}
 @media(min-width:980px) {
-  .application.gs-drawers {--gs-nav-width:352px;}
-  .application.gs-drawers>.gs-navigation-drawer .gs-nav-groups {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .application.gs-drawers {--gs-nav-width:min(228px,calc(100vw - 10px));}
+  .application.gs-drawers>.gs-navigation-drawer .gs-nav-groups {grid-template-columns:minmax(0,1fr);}
 }
 
 .application.gs-drawers>.gs-navigation-drawer .nav-item:not(:disabled) {color:var(--text);}
@@ -1260,3 +1260,46 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   background-size:cover;
   background-repeat:no-repeat;
 }
+
+/* Keep the same title-bar hit box and let the map receive every other pointer. */
+.gs-spark-emblem .home-native-model[data-model-available] {
+  display:block;position:absolute;inset:0;width:100%;height:100%;background:transparent;
+}
+.gs-spark-emblem .home-native-model::before,
+.gs-spark-emblem .native-model-preview>:is(small,span,.gs-shield-loading),
+.gs-spark-emblem:has([data-model-first-frame=true])>img,
+.gs-spark-emblem:has([data-model-first-frame=true])>.gs-spark-eye {display:none;}
+.gs-spark-emblem .home-native-model .native-model-preview,
+.gs-spark-emblem canvas {background:transparent;pointer-events:none;box-shadow:none;border:0;}
+.gs-spark-emblem .native-model-preview:not([data-model-first-frame=true]) {opacity:0;}
+.gs-model-options:not([hidden]) {
+  position:fixed;left:6px;z-index:2147483646;display:grid;gap:7px;width:min(258px,calc(100vw - 12px));
+  background:var(--gs-glass-ink,#101923);color:var(--text,#efffff);border:1px solid #ceeaff45;
+  box-shadow:var(--gs-glass-depth,0 6px 20px #0007);border-radius:9px;padding:9px;max-height:calc(100dvh - 80px);overflow:auto;
+}
+.gs-model-options>div:first-child {display:flex;justify-content:space-between;align-items:center;}
+.gs-model-options>div+div {display:flex;flex-direction:column;gap:6px;outline:none;}
+.gs-model-options .home-model-caption {order:-1;}
+.gs-model-options .native-model-animation-controls {opacity:1;position:static;display:flex;min-width:0;}
+.gs-model-options select {width:100%;min-width:0;max-width:100%;}
+:root .application.gs-drawers>.gs-navigation-drawer {width:min(228px,calc(100vw - 10px));overflow-y:auto;overscroll-behavior:contain;}
+.application.gs-drawers>.gs-navigation-drawer .gs-nav-heading {flex-wrap:wrap;gap:3px;}
+.application.gs-drawers>.gs-navigation-drawer .gs-nav-heading strong {max-width:100%;}
+.application.gs-drawers>.gs-navigation-drawer .nav-item {min-height:26px;justify-content:start;}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-gs-reduced-motion=true]) .application.gs-drawers>.gs-navigation-drawer:not([hidden]) {animation:gs-slide-workspaces 145ms ease-out;}
+}
+@keyframes gs-slide-workspaces {from{translate:-100% 0;opacity:0}to{translate:0 0;opacity:1}}
+
+@media(max-height:820px) {
+ .application.gs-drawers>.gs-navigation-drawer .gs-nav-groups {gap:2px;}
+ .application.gs-drawers>.gs-navigation-drawer .gs-nav-group {gap:0;}
+ .application.gs-drawers>.gs-navigation-drawer .gs-nav-group>.sidebar-label {padding-block:1px;font-size:9px;}
+ .application.gs-drawers>.gs-navigation-drawer .nav-item {min-height:22px;padding-block:1px;}
+}
+@media(max-height:680px) {
+ .application.gs-drawers>.gs-navigation-drawer .gs-nav-group>.sidebar-label {display:none;}
+ .application.gs-drawers>.gs-navigation-drawer .gs-nav-group+.gs-nav-group {border-top:1px solid var(--line);}
+}
+
+.gs-spark-emblem .home-native-model * {pointer-events:none!important;}
