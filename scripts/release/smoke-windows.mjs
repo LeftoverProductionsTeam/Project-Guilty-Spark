@@ -1221,7 +1221,7 @@ try {
     await expect.poll(async () => (await playback()).samplePosition).not.toEqual(sample.samplePosition);
     await expect(showcase).toHaveCSS('filter','none');
     const options=page.locator('.gs-model-options');
-    const clips=options.getByLabel('Showcase animation');
+    const clips=options.getByLabel('Showcase animation',{exact:true});
     await expect(clips).toBeVisible();
     await options.getByRole('button',{name:'Pause showcase animation'}).click();
     await expect.poll(async()=>(await playback()).playing).toBe(false);

@@ -195,7 +195,7 @@ function Model({
       const center = new THREE.Vector3();
       follow(positions, center);
       const size = bounds.getSize(new THREE.Vector3());
-      const radius = Math.max(size.z, size.y) * .51;
+      const radius = Math.max(size.z, size.y) * .54;
       if (radius > .001) return { center, radius, follow };
     }
     const center = box.getCenter(new THREE.Vector3());
