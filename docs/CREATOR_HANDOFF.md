@@ -1,5 +1,21 @@
 # Spark creator handoff
 
+## Windows Latest a14866ff · find and edit geometry near a compiler error
+
+In **Build & playtest → Build checks & diagnostics → Halo Tool error geometry**, use **Import Tool .wrl** with the file from the current geometry. Use **Frame errors** to show the problem in perspective. Expand **Nearby shapes** and choose **Inspect** beside the volume name. Check the highlighted edges before editing. Several volumes may meet at one edge, so a nearby shape is a hint. Save and use **Build & check playtest** again after correcting the source.
+
+The installed test sent a deliberately open triangle to H1A Tool in isolation. It imported the resulting three red edges on Room B’s floor into the connected layout. The perspective screenshot had 433 red pixels after framing and zero with the overlay hidden. Inspect selected Room B and opened its volume name. The valid layout then passed H1A compilation, Forerunner discovery, export, ZIP reimport and a local D3D11 match through tick 450. The malformed triangle was a separate compiler input. Automatic capture from a failed Workshop job and two-way vehicle traversal remain unverified.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Spark a14866ff4b08ede6ec820ac64465d5e18d44e493 | 5ac93430fff3bf338391388874422934707febdbc015a1d8ba17c58d80dca895 |
+| Private installer | a289074dcd5d30ea1526704f0d8cdc4e7569edae3fa0524563951ef0cdd1457f |
+| Forerunner | 4319d15caf6be30ee85e23b2606010dae44f98d4bc7e17b37df5aa145738b993 |
+| Map | 02e43d507ad9b230a89f7cb8bd9ce47b0b5daf6d7c9b7a57bb7ac2a0f01cda47 |
+| Mode | c64266ae52da73668f0a4cbddf7f8a8d806c963a915cb8d227d3b2f6f66e5f35 |
+| ZIP | 91e3ee911bebb96b1c3261885ceedf9bc032a77ea66297ff7bbdfc0959f8e0dd |
+| Frame 360 | 671bc689a0b9d7728c782f0f971b70d484aa65c864d223a67d72c44e1f7b3341 |
+
 ## Windows Latest 35577c8b · connected build and Forerunner discovery
 
 Open **Start here** and look for **Forerunner**. Use **Connect** for the installation you intend to run. Spark now checks for forerunner.exe first in the nearby Project Forerunner/Latest or Forerunner/Latest folder and still recognizes halo.exe. A matching name alone cannot authorize a runtime. Keep the original UI map in maps/ui.map. Review changed versions before exporting.

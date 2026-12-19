@@ -196,12 +196,35 @@ async function checkToolOverlay(page,brush){
   expect((failure.stdout+failure.stderr).match(/edge #\d+ is open/ig)).toHaveLength(3);
   const diagnostics=page.locator('.forge-build-diagnostics').first();
   if(!await diagnostics.evaluate(el=>el.open))await diagnostics.locator(':scope > summary').click({timeout:5000});
+  const top=page.getByRole('button',{name:'Maximize top',exact:true});
+  if(await top.isVisible())await top.click({timeout:5000});
   const input=diagnostics.locator('input[accept=".wrl"]');
   await input.setInputFiles(path.join(models,'probe_errors.wrl'),{timeout:5000});
   const group=diagnostics.locator('details[aria-label="WRL source brush association"]');
   await group.locator('summary').click({timeout:6000});
   const inspect=group.getByRole('button',{name:'Inspect '+brush.name+' (3)',exact:true});
   await expect(inspect).toBeVisible({timeout:5000});
+  const perspective=page.locator('.bsp-view canvas').first();
+  const redPixels=async()=>{
+    const pixels=await perspective.screenshot({timeout:6000});
+    return page.evaluate(async encoded=>{
+      const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+      const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+      const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+      const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);image.close();
+      const data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+      let count=0;
+      for(let i=0;i<data.length;i+=4)if(data[i]>135&&data[i]>data[i+1]*1.8&&data[i]>data[i+2]*1.8)count++;
+      return count;
+    },pixels.toString('base64'));
+  };
+  await expect(perspective).toBeVisible();
+  await diagnostics.getByRole('button',{name:'Hide errors',exact:true}).click({timeout:5000});
+  const hidden=await redPixels();
+  await diagnostics.getByRole('button',{name:'Frame errors',exact:true}).click({timeout:5000});
+  const framed=await redPixels();
+  console.log('Workshop error pixels',JSON.stringify({hidden,framed}));
+  expect(framed).toBeGreaterThan(hidden);
   await inspect.click();
   await expect(page.getByLabel('Volume name',{exact:true})).toHaveValue(brush.name,{timeout:7000});
   step('H1A open edges mapped to the named Workshop volume at 1/100 scale');

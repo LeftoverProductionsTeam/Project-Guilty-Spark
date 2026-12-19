@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 35577c8b Windows Latest SHA-256 4adf55968749e01fc0218e5a9c28fe4d5c825719d8ce2a71951e0857a9ba2c07. Connected Workshop local match passed.
-Next action: Verify the installed H1A diagnostic import, room selection and corrected geometry rebuild. Automatic failed-job acquisition and vehicle clearance remain separate.
+Latest verified revision: a14866ff Windows Latest SHA-256 5ac93430fff3bf338391388874422934707febdbc015a1d8ba17c58d80dca895. Installed H1A diagnostics, Room B selection, connected build and ZIP passed. Forerunner D3D11 through tick 450.
+Next action: P03-003 remains open for automatic failed-job capture and two-way vehicle clearance. Reuse installed error import and native match evidence.
 
 ## Acceptance
 
