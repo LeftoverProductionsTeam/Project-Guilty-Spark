@@ -15,7 +15,7 @@ import {useWorkspaceActivity} from './WorkspaceActivity';
 // Reuse neutral inspection lighting; native materials and map views stay intact.
 const homeLighting=sourceSurfaceEnvironment();
 
-export default function HomeModel({ data,busy,controls }: { data: Bootstrap;busy:boolean;controls:HTMLElement }) {
+export default function HomeModel({ data,busy,picker,controls }: { data: Bootstrap;busy:boolean;picker:boolean;controls:HTMLElement }) {
   const {active}=useWorkspaceActivity();
   const [selection,setSelection]=useMapState('global','home.model','automatic');
   const [models, setModels] = useState<ForgeAsset[]>([]),
@@ -53,10 +53,23 @@ export default function HomeModel({ data,busy,controls }: { data: Bootstrap;busy
       }
     }
     // A quick visit to open a map should not start reading campaign caches.
-    const timer=hasHomeModels(data)?undefined:setTimeout(loadCharacter,500);
-    if(timer===undefined)loadCharacter();
+    // A cold portrait may open multiple campaign maps. Let the visible map
+    // finish first. Explicit portrait selection never waits for that work.
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const started=performance.now();
+    function startWhenReady(){
+      if(!alive)return;
+      if(!picker && performance.now()-started<15000 &&
+          document.querySelector('.world-layout[data-loading-map="true"]')){
+        timer=setTimeout(startWhenReady,250);
+        return;
+      }
+      loadCharacter();
+    }
+    if(picker || hasHomeModels(data))startWhenReady();
+    else timer=setTimeout(startWhenReady,500);
     return () => {alive=false;clearTimeout(timer);};
-  }, [data.dataDirectory, data.installation.mccPath,data.settings.preferredHalo,selection,busy,active]);
+  }, [data.dataDirectory, data.installation.mccPath,data.settings.preferredHalo,selection,busy,active,picker]);
   const character = characterFromChoice(selection);
   const model = character
     ? selectedModel && matchesHomeCharacter(selectedModel, character) ? selectedModel : null

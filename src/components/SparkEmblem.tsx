@@ -39,7 +39,7 @@ export default function SparkEmblem({data,busy,picker,close}:{data?:Bootstrap;bu
   },[]);
   return <><span className="gs-spark-anchor" ref={anchor} aria-hidden="true"/>{position&&createPortal(
     <><span className="gs-spark-emblem" data-portrait="true" style={position} aria-hidden="true"><img src={applicationMonitor} alt="" width={256} height={256} decoding="sync" fetchPriority="high" draggable={false} data-spark-emblem="app-monitor"/><span className="gs-spark-eye"/>
-      {data && controls && (ready||picker) && <Suspense fallback={null}><HomeModel data={data} busy={busy} controls={controls}/></Suspense>}
+      {data && controls && (ready||picker) && <Suspense fallback={null}><HomeModel data={data} busy={busy} picker={picker} controls={controls}/></Suspense>}
     </span>
     <div className="gs-model-options" role={picker?'dialog':undefined} aria-label="Corner model and animation" hidden={!picker} tabIndex={-1}
       style={{top:position.top+position.height+4}} onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onContextMenu={e=>e.stopPropagation()}>

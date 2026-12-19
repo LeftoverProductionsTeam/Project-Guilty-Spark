@@ -2440,10 +2440,10 @@ export default function World({
   useEffect(()=>{
     const scope=`${project.id}:${inspection?.sha256}:${textureScope}`;
     if(automaticScope.current!==scope){automaticScope.current=scope;automaticAttempts.current.clear();isolatedPreviews.current.clear();}
-    if(!native||!automaticTextures||autoPreviewLocked||!ownedPreviewPlan||!inspection?.renderMesh)return;
+    if(!activity.active||!activity.graphicsResident||!native||!automaticTextures||autoPreviewLocked||!ownedPreviewPlan||!inspection?.renderMesh)return;
     const remaining=[...ownedPreviewPlan.shaderTasks,...ownedPreviewPlan.lightmapTasks,...ownedPreviewPlan.detailTasks].some(t=>!automaticAttempts.current.has(t.key));
     if(!remaining)return;let live=true;queueMicrotask(()=>{if(live)void previewVerifiedMaterialBatch('both',true);});return()=>{live=false;};
-  },[project.id,inspection?.sha256,textureScope,automaticTextures,ownedPreviewPlan,autoPreviewLocked]);
+  },[project.id,inspection?.sha256,textureScope,automaticTextures,ownedPreviewPlan,autoPreviewLocked,activity.active,activity.graphicsResident]);
   const materialAudit = useMemo(() => {
     if(!inspection || !previewMesh?.materialRanges?.length) return null;
     try { return buildMaterialAudit(inspection, previewMesh); }
@@ -2710,6 +2710,10 @@ export default function World({
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [activity.active,fly,project.id,chosen,catalog,assetBusy,nativeAiStart,nativeVolume,nativeDevice,nativeCommand]);
+  const pendingMaterials=ownedPreviewPlan
+    ? [ownedPreviewPlan.shaderTasks,ownedPreviewPlan.lightmapTasks,ownedPreviewPlan.detailTasks]
+        .reduce((count,group)=>count+group.filter(task=>!automaticAttempts.current.has(task.key)).length,0)
+    : 0;
   return (
     <div
       className="world-layout"
@@ -2726,15 +2730,9 @@ export default function World({
       data-material-loading={!!autoPreviewProgress?.active}
       data-reflection-loading={reflectionPreview.loading}
       data-source-cubes={new Set(Object.values(reflectionPreview.textures)).size}
-      data-pending-materials={
-        ownedPreviewPlan
-          ? [
-              ...ownedPreviewPlan.shaderTasks,
-              ...ownedPreviewPlan.lightmapTasks,
-              ...ownedPreviewPlan.detailTasks,
-            ].filter((t) => !automaticAttempts.current.has(t.key)).length
-          : 0
-      }
+      data-pending-materials={pendingMaterials}
+      data-loading-map={activity.active && activity.graphicsResident && automaticTextures &&
+        (autoPreviewLocked || pendingMaterials>0 || reflectionPreview.loading)}
     >
       <WorkspacePanel id="objects" label="Objects" title="World Outliner" defaultDock={cinematic ? undefined : 'left'} defaultSize={300} defaultOpen={!cinematic}>
         <aside className="panel hierarchy" aria-label="World Outliner">

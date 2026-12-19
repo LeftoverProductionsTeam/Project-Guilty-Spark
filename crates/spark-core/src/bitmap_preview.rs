@@ -890,27 +890,50 @@ pub fn preview_owned_bitmap_batch_with_palette(
     }
     let mut spent = 0usize;let mut decoded_spent=0usize;
     let palette = OnceCell::new();
+    // Mixed CE batches often pair shared textures with embedded lightmaps.
+    // Exclude only proven inline pixels from the sparse resource capture.
+    // An internal tag with external pixels still needs the alias-aware reader.
+    let shared = requests.iter().filter_map(|request| {
+        let id=request.bitmap_tag_id;
+        if header.version==609 {
+            if let Some(at)=inspection.tags.iter().find(|tag|tag.id==id && tag.class=="bitm" && !tag.external)
+                .and_then(|tag|tag.data_offset) {
+                if read_top_mip_metadata(&bytes,&header,at,request.image_index).is_ok_and(|meta|!meta.external) {
+                    return None;
+                }
+            }
+        }
+        Some(id)
+    });
     let (mut resource_snapshot, mut resource_failure) = prepare_bitmap_resource(
-        &header, inspection, resources, requests.iter().map(|r| r.bitmap_tag_id));
+        &header, inspection, resources, shared);
     let mut aliases=BitmapAliases::default();
     let mut metadata_bytes=0usize;
+    // Each image's verified tag and metadata are immutable for this snapshot.
+    // Lower mip levels still validate their own spans, formats and budgets.
+    let mut images=std::collections::HashMap::with_capacity(requests.len());
     let mut items = Vec::with_capacity(requests.len());let mut mip_items=Vec::new();
     let mut pending=requests.to_vec();let mut cursor=0;
     while cursor<pending.len(){let request=pending[cursor];let extra=cursor>=requests.len();cursor+=1;
         let attempt = (|| -> Result<OwnedBitmapPreview> {
-            let mut found = inspection.tags.iter().filter(|tag| tag.id == request.bitmap_tag_id);
-            let tag = found.next().ok_or_else(|| SparkError::Invalid("Unrecognized source bitmap tag ID".into()))?;
-            if found.next().is_some() || tag.class != "bitm" {
-                return invalid("Bitmap tag class or internal tag-body provenance is not verified");
-            }
-            let meta = if tag.external {
-                ensure_bitmap_resource(resources,&mut resource_snapshot,&mut resource_failure)?;
-                let (file,index)=resource_snapshot.as_mut().unwrap();
-                let body=ce_indexed_body(&bytes,&header,tag,file,index,&mut metadata_bytes)?;
-                ce_image_metadata(&body,&header,request.image_index,false)?
-            }else{
-                let at=tag.data_offset.ok_or_else(||SparkError::Invalid("No internal bitmap metadata".into()))?;
-                read_top_mip_metadata(&bytes,&header,at,request.image_index)?
+            let key=(request.bitmap_tag_id,request.image_index);
+            let (tag,meta)=if let Some(&image)=images.get(&key){image}else{
+                let mut found = inspection.tags.iter().filter(|tag| tag.id == request.bitmap_tag_id);
+                let tag = found.next().ok_or_else(|| SparkError::Invalid("Unrecognized source bitmap tag ID".into()))?;
+                if found.next().is_some() || tag.class != "bitm" {
+                    return invalid("Bitmap tag class or internal tag-body provenance is not verified");
+                }
+                let meta = if tag.external {
+                    ensure_bitmap_resource(resources,&mut resource_snapshot,&mut resource_failure)?;
+                    let (file,index)=resource_snapshot.as_mut().unwrap();
+                    let body=ce_indexed_body(&bytes,&header,tag,file,index,&mut metadata_bytes)?;
+                    ce_image_metadata(&body,&header,request.image_index,false)?
+                }else{
+                    let at=tag.data_offset.ok_or_else(||SparkError::Invalid("No internal bitmap metadata".into()))?;
+                    read_top_mip_metadata(&bytes,&header,at,request.image_index)?
+                };
+                images.insert(key,(tag,meta));
+                (tag,meta)
             };
             let (selected,span)=select_mip(&meta,request.mip_level)?;
             if include_mips{check_chain_pixel_budget(selected.width as usize,selected.height as usize,decoded_spent)?;}

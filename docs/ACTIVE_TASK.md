@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 7006e3dd Windows Latest SHA-256 08da452d4ab527cff235d864bed8e78b18b62a5d925a7ddc20289ec1d2240154. Packaged CE and A10 profiling, Build Latest, private installer repair and removal, 825 unit and five sharing tests, 11 installed recovery cases, native D3D11 match tick 450 and revision Undo passed. No active jobs.
-Next action: Investigate concurrent asset source opens and bitmap requests on CE Blood Gulch. Keep first draw, automatic Tool error capture and vehicle traversal open.
+Latest verified revision: 7006e3dd Windows Latest. CE Blood Gulch first draw 670 ms and textures ready 6862 ms. 42 native bitmap and resource tests passed for the candidate.
+Next action: Verify packaged CE Blood Gulch and MCC A10 draw, interaction, complete texture timings, counts, portrait availability and installer.
 
 ## Acceptance
 

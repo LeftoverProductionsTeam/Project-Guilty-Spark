@@ -91,6 +91,11 @@ fn parse_index_kind(file: &mut File, len: u64,expected_kind:u32) -> Result<Resou
     if paths >= len { return invalid("Shared-resource path table is outside the file"); }
     let mut array = vec![0u8; index_size as usize];
     read_exact_at(file, index_offset, &mut array)?;
+    // Stock maps pack the names together. Avoid a seek and allocation for
+    // every entry while keeping sparse / nonstandard tables bounded.
+    let mut names = vec![0u8; (len-paths).min((MAX_PATH_BYTES+1)*count as u64).min(1024*1024) as usize];
+    read_exact_at(file, paths, &mut names)?;
+    let mut fallback = [0u8; MAX_PATH_BYTES as usize + 1];
     let mut entries = Vec::with_capacity(count);
     for i in 0..count {
         let at = i * 12;
@@ -112,8 +117,13 @@ fn parse_index_kind(file: &mut File, len: u64,expected_kind:u32) -> Result<Resou
             return invalid("Shared-resource path pointer overlaps header/index or escapes file");
         }
         let available = (len - path_at).min(MAX_PATH_BYTES + 1) as usize;
-        let mut buf = vec![0u8; available];
-        read_exact_at(file, path_at, &mut buf)?;
+        let offset=path_rel as usize;
+        let buf=if let Some(slice)=names.get(offset..offset.saturating_add(available)) {
+            slice
+        } else {
+            read_exact_at(file,path_at,&mut fallback[..available])?;
+            &fallback[..available]
+        };
         let end = buf.iter().position(|b| *b == 0)
             .ok_or_else(|| SparkError::Invalid("Unterminated or oversized shared-resource path".into()))?;
         let raw_path = std::str::from_utf8(&buf[..end])
