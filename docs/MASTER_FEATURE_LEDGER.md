@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**7006e3dd · P05-007 and P03-006** · [Installed timings and recovery](CREATOR_HANDOFF.md). The 200 ms first draw target remains open. A missing sky stopped the retry and preserved the verified map through restart, export, reimport, local match, saved change and Undo.
+
 P03-006 · Windows Latest fbb30e45 preserved Workshop build identity through source export, restart, packaging and a saved edit followed by Undo and Save. See [creator handoff](CREATOR_HANDOFF.md) for the exact cache and runtime. This check did not exercise cancellation.
 
 **P03-003 · a14866ff** — [Native diagnostics and connected map export](CREATOR_HANDOFF.md). H1A open-edge import, perspective rendering and named source selection passed. Failed-job capture and two-way vehicle clearance remain open.

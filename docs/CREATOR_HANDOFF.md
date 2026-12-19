@@ -1,5 +1,48 @@
 # Spark creator handoff
 
+## Windows Latest 7006e3dd · viewport loading and build recovery
+
+Open **Map library → map card → Level editor**. The viewport checks material references and lightmap UVs when the source geometry changes. As previews arrive, Spark filters out completed textures and accounts for the new mip chains against the current memory budget. A removed assignment becomes eligible again. Each BSP keeps its own lightmap page identities.
+
+Packaged Windows WebView2, RTX 4070 Ti D3D11, 1440 × 900, isolated library. Single samples in milliseconds after clicking the map card. Grid toggle includes automated control lookup and interaction. Texture readiness requires the material queue and reflections to settle. The map files and native preview batches were read earlier in the run.
+
+| Map | First draw | Grid toggle | First thumbnail | Textures ready | Shaders / lightmaps / details |
+| --- | ---: | ---: | ---: | ---: | --- |
+| CE Blood Gulch | 670 | 3504 | 1446 | 6862 | 124 / 15 / 176 |
+| MCC A10, nine BSPs | 2633 | 5267 | 3388 | 12935 | 172 / 309 / 237 |
+
+The 200 ms draw target remains open. Blood Gulch interaction and texture readiness were slower than the earlier 2832 and 5105 ms samples. Its 21 native bitmap batches and two asset source opens overlapped. The isolated 4096-range, 128-page planner comparison over twelve assignment updates gave identical pending shader and page lists in 1–2 ms versus 32–40 ms on 0d507688. These timings cover planning only.
+
+**Build Latest.bat** verified the packaged app and 16 pinned images. Local NSIS installation matched the portable payload apart from the three-byte bundle marker. Repair restored a missing resource. Uninstall removed the test registration, shortcuts and payload.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Latest | 08da452d4ab527cff235d864bed8e78b18b62a5d925a7ddc20289ec1d2240154 |
+| Installer | 3bfbda6a761fcba99de5061fa8022158f356d65f153993286b531f7338e2d87c |
+| NSIS installed executable | 969e63de4b160de07f14efcb64c9fdeda0bc98c19151739977b053cb5b77c6d0 |
+| cache | b7834b68d170642c5765202745baa655a0b725f22834e9e3beed307779402826 |
+| mode | f6a04c8875b067ea0670b82f645f220ee13ea7ff307b43c77ee8df2d6359bcef |
+| zip | 8724232a7ef789a2e82ff6b6ce90fd2f497d8063338d026d7c096507d9d7caa0 |
+| runtime | 8a9b57eb944e12f750c4a37a01a422b4c399026c854d2f6fa5860c15a8bec059 |
+| frame | 5d003c8c8e551bd7bf13b5c184d1eb5f4c5addc00fadd8e208dd3acee3bb4dd6 |
+
+The final installed pair passed the recovery workflow below with an isolated project. The test automated SDK setup, runtime registration and match launch. The player moved through tick 450 on BSP 0 in a single local D3D11 match. This run did not verify LAN, vehicles, automatic geometry error capture or headset use. The temporary project and exports were disposed after verification.
+
+## Windows 0d507688 · recover a missing Workshop dependency
+
+**Build & playtest → Build stopped** shows the missing tag path even after restarting. Restore the file under your editable tags folder, or open **Engine build targets** and choose the matching **Editable Halo Tags folder**. Save any changes and choose **Build & check playtest**. If the warning says the previous verified map matches, **Export map or share** remains available. That export contains the earlier verified map.
+
+The installed test used a newly extracted, disposable H1A tag set. It built two rooms, a corridor and ramp, exported JMS, restarted, then withheld `levels/test/bloodgulch/bloodgulch.sky` during a retry. On fbb30e45 the report still showed the successful JMS export. On 0d507688 the failed attempt and its path survived a second restart. The check restored the temporary file, verified its hash, exported the retained build and reimported identical cache bytes. The local Forerunner match reached tick 450. A saved sky edit excluded the old cache and Undo plus Save restored it. This covers a missing dependency before compilation. Capture of geometry errors during native compilation remains a separate test.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Spark | 4485188dd0b79d5062ee38647d935e881924188d5dd65a90aa90c7b226538670 |
+| cache | 824280001d1379b8edc190029c4a331f5d9cf7ba16b377ea578849cebf01c150 |
+| mode | 7f294408bb7b944440505afebed2098ea7686e253fdd095db4a62d600894855f |
+| zip | ccd7be5eec26bf4b3a692d5828b794002f50e6007d6ecd9c9213c52fac55514a |
+| runtime | 73f40fed3aee851e8f5d664efa4b73940d66a374b4b086481b61c015afb6f8af |
+| frame | 629bcc79bca471368b4335810e3069ed545714b1eabfdf7dc4c1de854e459b92 |
+
 ## Windows Latest fbb30e45 · keep a playable map after exporting sources
 
 1. With the matching H1A Tool and editable tags configured, choose **Map library → Create a map**. Name the map, choose MCC Halo 1 and the blank template, then **Create editable map**.
