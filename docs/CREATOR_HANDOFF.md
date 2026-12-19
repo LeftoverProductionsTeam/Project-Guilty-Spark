@@ -17,7 +17,7 @@ Installed checks used isolated copies. The desktop check exercised fare Undo/Red
 
 ## Finding tools · Windows Latest 698fa9ac
 
-Press **Ctrl+K** anywhere in the main workspace. Type what you want to do or a label you saw in a guide. Use ↑ and ↓ to select, Enter to open and Esc to close.
+Press **Ctrl+K** anywhere in the main workspace. Choose **Tasks & guides** to browse by activity without having to guess a tool name. Choose **Workspaces** for editor names or **All tools** to include external tools. **Show more** reveals the next 24 matches. Down Arrow continues into the next page. In the Asset Library, hover over the star to see the asset path and source. The collection editor names the map so you can distinguish copies. Type what you want to do or a label you saw in a guide. Use ↑ and ↓ to select, Enter to open and Esc to close.
 
 - **Where do I find Volume name?** finds **Build rooms and tunnels**. Without editable source, choose **New level** beside the result to open the blank Workshop wizard. Enter opens the guide. Opening the wizard leaves the current map intact.
 - **Where is my asset library?** offers **Map library** when a map is needed. With a map open, search **Asset Library** to bring back the shelf.
@@ -596,6 +596,19 @@ Spark tries four directions for an exit four world units away. Both ends need cl
 2. Follow the room steps below through **Build & check playtest**. In **Build & playtest → Export map or share…**, select the destination matching the compiled cache. Enable **Check with Forerunner on export**, then choose **Create mod ZIP**. The checkbox appears for an active reviewed profile advertising the map checker. If missing, check the selected profile and its reported capabilities.
 3. Look for **Forerunner accepted the exported map and mode**. A rejection leaves the export intact. Resolve the reported mismatch, rebuild if the source changed, and check again before sharing. This checks the local pair. Test installation on a recipient separately.
 4. In **Online → Host game**, the OpenCE host setup lists **Playlist game type → Team King** among 17 variants. For a host started inside the game, also choose Team King there. The playlist selector was checked in the UI test. Network play remains open.
+
+### Windows search and viewport checks
+
+On Windows build `4f00be07`, Ctrl+K listed all 75 supported task titles. The desktop sweep inspected 77 guides and followed available launch buttons. The Asset Library first row fit eight tested sizes from 800 × 600 to 3840 × 2160. A separate compact browser check covered the finder at 480 × 560. These checks cover navigation and layout only.
+
+Radeon integrated graphics, milliseconds. Each cell shows one baseline run on d79d3483 followed by two runs on 4f00be07. Search is the median of eight changes measured through two frames. Return is the median of four switches back to the viewport.
+
+| Map | First draw | Grid toggle completed | First thumbnail | Search | Return |
+| --- | --- | --- | --- | --- | --- |
+| Blood Gulch | 606 → 602 / 578 | 2386 → 3238 / 2420 | 2055 → 2968 / 1961 | 64 → 54 / 66.5 | 235 → 234.5 / 233.5 |
+| A10 | 2303 → 2341 / 2193 | 4217 → 4460 / 4166 | 4525 → 4788 / 4228 | 89 → 89.5 / 81.5 | 458.5 → 437.5 / 444 |
+
+The 200 ms first-draw target remains open. Thumbnail and interaction times varied between runs.
 
 ### Move around and align objects in VR
 

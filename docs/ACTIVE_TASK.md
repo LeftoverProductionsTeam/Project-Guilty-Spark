@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: d79d3483 Latest. Baseline Radeon first draw 606 ms Blood Gulch and 2303 ms A10. All 16 asset shelf and task search checks passed after improvements.
-Next action: Validate the Windows guide and finder sweep, then compare installed map profiles on the same adapter.
+Latest verified revision: 4f00be07 Windows Latest SHA-256 eaf433d5709f7b0e0d5fd25c77001fcd637f3a7f13823079ad71c2c7fbc1ea6f. 75 tasks, 77 guides, 16 focused UI checks and two installed Radeon profile passes recorded in CREATOR_HANDOFF.md.
+Next action: Investigate first thumbnail and first interaction variability. Reuse guide navigation and shelf checks. Individual gameplay acceptance remains separate.
 
 ## Acceptance
 
