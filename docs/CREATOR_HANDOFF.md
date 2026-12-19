@@ -1,6 +1,35 @@
 # Spark creator handoff
 
-## Windows Latest e8321133 · Lighting, AI and map loading
+## Windows Latest 2b1e0e93 · Building across maps and measuring loading
+
+**Reuse a shape.** Open an editable project in **Level editor → BSP Workshop**. In **Asset Library → Tunnel settings & saved volumes**, set the tunnel dimensions and entrance direction before dragging a section into a view. Select one volume and choose **Save volume**. Open another editable Workshop project, expand the same section and drag the saved name onto the target. A bend is made of several volumes. Save each piece you need.
+
+The drop carries the face material definitions and shader references. Existing shader paths are reused. A different shader with the same name gets a separate name such as Metal_2. Undo removes the placement and its added materials together. The source shader files still have to be available to build. At the 64-material limit, reuse the referenced material or free a slot before dropping. An Edge test dragged a saved tunnel between two simulated projects with conflicting material names and checked the saved materials after placement, Undo and Redo. Unit tests covered repeated use, missing definitions and the limit. Cross-project placement through native build and traversal still needs a desktop run.
+
+**Missing textures.** In the Level editor Inspector for a classic map, open **Halo Textures → Find shared textures → Check image coverage**. If no matches appear, choose the resource folder or locate bitmaps.map. Spark still connects the map's own resources automatically. It searches alternate locations only when the list opens. The Edge checks covered on-demand search, switching maps during a check and a recovered resource location. A separate terrain test changed a shared bitmap and sampled actual draw calls after opening and reopening **Viewport performance**.
+
+**Windows package.** Local master `2b1e0e936414888689000d8968fed47f303cfef6`, SHA-256 `af0cc1b1c36f77847cb8236e12213e661a0b4c5cc53410e1348810be3752b7e5`. **Latest → Build Latest.bat** built, checked and installed the package. Verified the executable against startup.json. The isolated startup measured 1,059 ms to shell, 1,097 ms to bootstrap and 1,110 ms to workspace. All 77 guide entries were checked with no map loaded, including 75 actions. A route check only establishes navigation.
+
+**Installed measurements** in ms from clicking the map in Map library, 1,440 × 900. One run under changing desktop load. The first draw is the frame after the viewport's first indexed triangle submission. The grid result includes waiting for the toolbar, clicking and observing its changed state before restoring it. It is an upper bound on first interaction. Thumbnail measures the first visible decoded image. Materials and reflections are the viewport's reported queue completion, with other work such as indexing and offscreen thumbnails separate.
+
+| Map | Open request | First draw | Grid response | First thumbnail | Materials | Reflections ready | Shaders / lightmaps / details |
+|---|---:|---:|---:|---:|---:|---:|---|
+| CE Blood Gulch | 154 | 870 | 2,889 | 3,258 | 5,062 | 5,062 | 124 / 15 / 176 |
+| MCC A10 | 1,465 | 2,994 | 7,140 | 8,621 | 20,600 | 20,600 | 172 / 309 / 237 |
+
+Compared with e8321133, Blood Gulch first draw went from 1,855 to 870 ms and A10 from 3,070 to 2,994 ms. Blood Gulch still misses 200 ms. Both retained the same material totals. The two eight-image preview batches matched their respective baseline digests. First batch / repeat median measured 265 / 102 ms and 976 / 98 ms respectively. The old thumbnail check waited for an image element and this run also exercised the grid during loading. Both thumbnail readings increased. In the paired map checks, startup to shell also increased from 907 to 1,131 ms. Four returns from Build & playtest took 255–293 ms and 391–450 ms. During camera motion the 95th percentile frame interval changed from 43 to 48 ms and 84 to 74 ms. No blanket speedup claim.
+
+**Large project.** The MegaWorld profile reached shell at 1,001 ms and bootstrap at 1,028 ms. The shared guard stopped on sustained GPU contention before it returned a viewport result. A subsequent quiet window did not become available within four minutes. A10 reported nine mesh parts. MegaWorld still needs its own complete measurement.
+
+**Firefight.** Forerunner runtime waves and the map's authored wave script have separate ownership. In the existing B40 two-client check `ff-pair-468c618c-1797616463` (Forerunner 468c618c, map 0a7b26d6), the host recorded victory after two waves at 350 points. Both logs show 3 and 4 player kills at tick 2640. This covers the runtime director on that build.
+
+**Authored waves.** In a disposable project the packaged editor used **BSP Workshop → Two rooms + corridor + ramp** and the **Creator Studio → Game modes** flow described under Relay Sweep below. The existing test supplies the initial rules and source locations. Changes to enemy counts, scoring and pistol reserves, Undo/Redo, save, restart, native compilation, export and independent readback passed. It reproduced map `90df8919b9f6907fb6282a44890d0a23bbd92211b21f5b52d1dacaa05c66bb6d` and mode `4f42380029dd548109091a3b58ecf9fe71991741fb53ccb7b03d82de2d7d346c`. The compiled starting pistol has 12 rounds loaded and 72 reserved.
+
+In private local co-op on D3D11 (Forerunner SHA-256 `bb4f1aa7e7928f329c5195c140311a1190383697e503642cfaf18048b27a304e`), the 640 × 480 frames showed preparation, the pistol and wave one. The host tracked one living Grunt from tick 75 through 1410. No hit or kill. The automated player stopped at (−0.50, −2.03) on the approach to the central ramp. GPU contention stopped the guard after those observations and interrupted the revised walk before gameplay. Recheck from the open north side of Room A, confirm one kill then two live opponents, two more kills and victory. Remote peer agreement remains unverified. Neither temporary fixture was installed.
+
+**Remaining acceptance.** The current run does not certify the complete 475-row ledger. The 200 ms first draw, thumbnail delay and unfinished editor paths remain engineering work. Dedicated checks still need to cover the combined construction, material, GPU bake, mission and gameplay workflow. Physical tracked controllers and independent peers are separate acceptance needs. Signing and release publication are outside this private update.
+
+## Windows e8321133 · Lighting, AI and map loading
 
 Open **Learning center → Find a demo or workflow**. With a compiled map open, choose a guide and use its **Open** button.
 
@@ -202,7 +231,7 @@ Windows desktop verification covered the layout below plus this bend, geometry v
 
 **Level editor → BSP Workshop → Asset Library** on editable Workshop source. Drag a Room, Corridor, Arched tunnel or Curved tunnel into the Top view. The dashed outline follows the grid. Drop with the ends overlapping playable space. Use **Move**, **Rotate**, **Scale**, **Face** and **Material** to refine individual volumes. A doorway cuts a solid. A room represents playable air. A floor, ceiling, cliff or bridge adds solid geometry inside that air. Model drops are separate object placements.
 
-**Tunnel settings & saved volumes** controls subsequent drops. The dot marks the entrance, 0° runs along +Y, and only Curved tunnel uses Bend. A tight inner turn needs more length or less width. Select a volume, choose **Save volume** and drag the saved entry to reuse it on this device. Match its materials in the destination first. A curve consists of several individually editable volumes. Saving one section captures only that section.
+**Tunnel settings & saved volumes** controls subsequent drops. The dot marks the entrance, 0° runs along +Y, and only Curved tunnel uses Bend. A tight inner turn needs more length or less width. Select a volume, choose **Save volume** and drag the saved entry to reuse it on this device. The current build carries its material definitions. The referenced Halo shaders are still required to compile. A curve consists of several individually editable volumes. Saving one section captures only that section.
 
 For gameplay, switch to **Objects & gameplay** for triggers and player starts. AI spawn zones require Firefight. For two compatible imported maps, use **BSP Connections** and **Add both BSPs to Atlas**. The Workshop shelf does not convert compiled regions into editable brushes.
 

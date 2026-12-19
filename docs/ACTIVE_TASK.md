@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 2b1e0e93 Windows Latest. SHA-256 af0cc1b1c36f77847cb8236e12213e661a0b4c5cc53410e1348810be3752b7e5. Build Latest.bat, 77 guide routes, 16 preview results matched. 806 unit and 111 native checks passed, 9 ignored. Both installed viewport runs passed, Blood Gulch 870 ms, A10 2994 ms first draw. Relay Sweep prepared, reopened and compiled, live wave one only.
-Next action: Check the large-map profile under the shared guard. The original run and second Firefight pass stopped at GPU contention. Verify the authored second wave using a left strafe around the Room A ramp then approach east, preserving the two hashes in CREATOR_HANDOFF.md. See the ledger for other gates.
+Next action: After sustained GPU contention clears, run one guarded desktop profile on MegaWorld. Check Relay Sweep in Forerunner by strafing north from (-5,-4) past the ramp to Y=3, then east toward (4,3). Refresh each held movement key until the turn, observe the host actors, wave two and victory. Review delayed A10 thumbnails, CE first interaction and Warthog placement. See CREATOR_HANDOFF.md for evidence and remaining gates.
 
 ## Acceptance
 
@@ -47,6 +47,8 @@ The recipient trial verified files and setup, with gameplay evidence still cover
 
 
 ## Operations and safe checkpoint
+
+- 2b1e0e93 installed and hash checked. 74d7aab1 adds test coverage and earlier reporting without changing the executable. Edge cross-project saved tunnel and stairs workflows passed. No Spark job remains active. The shared guard retired private runs after contention. No new authored wave-two or MegaWorld viewport acceptance. Ledger references validated for 475 IDs, 25 prompts, 47 lettered tests, 35 supplements and 34 directives.
 
 - Inspector materials and lighting (base 640653ef): Details now uses the same project bitmap edits for picked surfaces and objects. Shared tag follows the current selection and clears for a player spawn. Windows debug 0905382c970d on Xbox Prisoner read and previewed a bounded local PNG, cleared it and verified selection follow. Input SHA-256 50740d89600b7fa53613ced764fa6e688434a8132948224658bf1ed07662aa3d matched. The GPU draft rejected BSP 1 shader 3891594879 and native baking was correctly disabled. The Inspector now checks the existing opaque-material requirement before enabling the preview. Browser checks cover the prerequisite message, existing bitmap swaps with Undo/Redo and Save, and the native bake routing. External files preview the base texture only. Next: return to the existing VR checkpoint.
 
