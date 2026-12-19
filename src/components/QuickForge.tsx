@@ -186,7 +186,7 @@ const templates = [
   {
     id:'vrCampaign',
     name:'Solo campaign · desktop or VR',
-    detail:'Use Play to save, compile and launch your map in Forerunner. No headset required.',
+    detail:'Start with a pistol, metal floor and outdoor sky. Connect Forerunner and set up CE build tools once, then press Play. No headset required.',
     glyph:'VR',
   },
   {
@@ -3634,6 +3634,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 : 'Geometry validation pending'}
             </span>
           </button>
+          <LevelPanelShortcuts placement="status" />
           <div className="forge-build-actions">
             {!multiplayer&&['haloCustomEdition','chupathingyCe'].includes(buildRuntime)&&
               <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{

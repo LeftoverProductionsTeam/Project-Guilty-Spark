@@ -75,7 +75,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         {running?<Square size={14}/>:<Play size={14}/>}
         {running?'Stop playtest':connect?'Connect Forerunner':busy?'Preparing…':'Play'}
       </button>
-      {status&&<span className="forge-play-status" role={error?'alert':'status'} title={status}>{status}</span>}
+      {status&&<span className="forge-play-status" role={error||session?.phase==='failed'?'alert':'status'} title={status}>{status}</span>}
     </>;
   }
   const instructions = <p className="subtle">{vehicleTest?"Starts Forerunner with a private copy of this map. Choose Zombies → Play Solo → Spark Vehicle Playtest.":forerunner?'Uses the saved project’s validated CE solo build in disposable private folders. Compatible Xbox-derived tags may supply its assets; the original Xbox cache is preserved and is not relabeled as CE. Current reviewed startup builds receive a request for the staged CE map; older reviewed builds use their native custom campaign chooser. Native map requirements are checked against the selected build before staging. Create a player profile on the first run if prompted. Spark reuses it for this Forerunner profile and clears staged files when you stop. Supported builds confirm the exact map after its first gameplay tick. Use Stop, edit and rebuild, then start another test.':'Build saved changes, then restart the private playtest. The round resets; failed builds keep the running map.'}</p>;

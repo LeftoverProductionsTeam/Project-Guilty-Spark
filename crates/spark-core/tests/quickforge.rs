@@ -3,6 +3,9 @@ use spark_core::quickforge::{self, BrushKind, ForgeMesh};
 #[test]
 fn vr_campaign_starts_share_an_approach_without_overlapping() {
     let doc = quickforge::create_arena("Arrival", "vrCampaign").unwrap();
+    assert_eq!(doc.sky_path.as_deref(), Some("levels/test/bloodgulch/bloodgulch"));
+    assert!(doc.materials[0].shader_path.is_some());
+    assert_eq!(doc.starting_profile.as_ref().unwrap().primary_weapon, "weapons/pistol/pistol");
     assert_eq!(doc.spawns.len(), 4);
     for start in &doc.spawns {
         assert_eq!(start.game_modes, ["campaign"]);

@@ -907,6 +907,24 @@ pub fn create_arena(name: &str, template: &str) -> Result<QuickForgeDocument> {
     }
     if template == "vrCampaign" {
         doc.game_mode = "campaign".into();
+        // Use the same editable tag references as the native Workshop fixture.
+        // The selected kit must still resolve them during compilation.
+        doc.sky_path = Some("levels/test/bloodgulch/bloodgulch".into());
+        doc.materials[0].name = "example_tutorial_metal_floor".into();
+        doc.materials[0].shader_path =
+            Some("levels/test/tutorial/shaders/example_tutorial_metal_floor".into());
+        doc.starting_profile = Some(crate::firefight::NativePlayerProfile {
+            primary_weapon: "weapons/pistol/pistol".into(),
+            primary_loaded: 12,
+            primary_reserved: 60,
+            secondary_weapon: None,
+            secondary_loaded: 0,
+            secondary_reserved: 0,
+            health: 1.0,
+            shields: 1.0,
+            fragmentation_grenades: 2,
+            plasma_grenades: 0,
+        });
         // Forerunner can select any eligible solo start. All four players
         // should face the same approach, even when entering alone.
         let [x, y, z] = doc.spawns[0].position;

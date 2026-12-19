@@ -3023,6 +3023,40 @@ try{
     for(const [section,name] of [['map_functions','ai_allegiance'],['runtime_settings','display.mode'],['map_requirements','mode.identity.v1']])
       expect(authoring[section].some(row=>row.name===name)).toBe(true);
     step('Reviewed '+authoring.commit+' catalog · '+authoring.map_functions.length+' functions, '+authoring.runtime_settings.length+' settings, '+authoring.map_requirements.length+' requirements');
+    if(process.env.SPARK_CHECK_DIRECT_PLAY==='1'){
+      await chooseTool(main,'Map library');
+      await main.getByRole('button',{name:'Create a map',exact:true}).click();
+      const dialog=main.getByRole('dialog').filter({has:main.getByLabel('New map template',{exact:true})});
+      await dialog.getByLabel('New map name',{exact:true}).fill('Direct Play check');
+      await dialog.getByLabel('New map template',{exact:true}).selectOption('vrCampaign');
+      await expect(dialog.getByLabel('New map runtime',{exact:true})).toHaveValue('haloCustomEdition');
+      await dialog.getByRole('button',{name:'Create editable map',exact:true}).click();
+      await dialog.waitFor({state:'hidden',timeout:60000});
+      await chooseTool(main,'Level editor');
+      const bar=main.locator('.forge-build-actions:visible');
+      const play=bar.getByRole('button',{name:'Play',exact:true});
+      await expect(play).toBeEnabled({timeout:20000});
+      await play.click({timeout:10000});
+      const status=bar.locator('.forge-play-status');
+      try{
+        await expect.poll(async()=>{
+          const session=await invoke(main,'runtime_rebuild_status');
+          const detail=(await status.allTextContents()).join(' ');
+          if(await status.getAttribute('role',{timeout:2000}).catch(()=>null)==='alert')throw Error('Play blocked: '+detail);
+          if(session?.phase==='failed')throw Error(session.error||session.detail);
+          if(session?.gameSha256){
+            expect(session.gameSha256).toBe(session.compiledSha256);
+            return true;
+          }
+          if(session?.consoleTail?.includes('startup map waiting for a player profile'))throw Error('Native profile creation required');
+          return false;
+        },{timeout:180000,intervals:[750,1200]}).toBe(true);
+        step('Level editor Play reached the first native tick with matching map hash');
+      }finally{
+        const session=await invoke(main,'runtime_rebuild_status');
+        if(session&&!['failed','stopped'].includes(session.phase))await invoke(main,'runtime_rebuild_stop',{sessionId:session.id});
+      }
+    }
     if(process.env.SPARK_QA_STAGED_SOLO==='1'){
       const source=path.join(engine,'maps_ce','be_native.map'),original=await hash(source);
       const ce=path.dirname(path.dirname(path.resolve(nativeMap)));
