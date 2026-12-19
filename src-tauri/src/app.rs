@@ -1267,7 +1267,36 @@ fn quickforge_build(app:tauri::AppHandle,project_id:String)->Reply<String> {
     let jobs_root=state.root.join("jobs");let returned=job_id.clone();
     tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();
-        let result=(||{let mut tools=tools;let prepared=studio_native_source::prepare_build(&state,&project,&mut tools,cancel.clone())?;forge_build::run_prepared_job(&project,&tools,&jobs_root,&job_id,false,blockers,cancel,prepared.as_ref(),|e|event(&app,e)).map_err(error)})().and_then(|receipt|{if let Some(binding)=&shared_binding{project::atomic_write(&jobs_root.join(&job_id).join("studio-binding.json"),&serde_json::to_vec_pretty(binding).map_err(error)?,false).map_err(error)?;}save_forge_receipt(&state,&receipt)});
+        let started=std::time::Instant::now();
+        let attempt=(||{
+            let mut tools=tools;
+            let prepared=studio_native_source::prepare_build(&state,&project,&mut tools,cancel.clone())?;
+            forge_build::run_prepared_job(&project,&tools,&jobs_root,&job_id,false,blockers,cancel.clone(),prepared.as_ref(),|e|event(&app,e)).map_err(error)
+        })();
+        let result:Reply<()>=(||{
+            match attempt {
+                Ok(receipt)=>{
+                    if let Some(binding)=&shared_binding {
+                        project::atomic_write(&jobs_root.join(&job_id).join("studio-binding.json"),&serde_json::to_vec_pretty(binding).map_err(error)?,false).map_err(error)?;
+                    }
+                    save_forge_receipt(&state,&receipt)
+                }
+                Err(message)=>{
+                    // Dependency planning can fail before there is a staging directory.
+                    // Record the attempt in the library only, without claiming an output.
+                    let failure=forge_build::QuickForgeBuildReceipt{
+                        schema_version:1,job_id:job_id.clone(),project_id:project.id.clone(),
+                        project_fingerprint:project.fingerprint().map_err(|e|format!("{message} ({e})"))?,
+                        status:if cancel.load(std::sync::atomic::Ordering::Relaxed){"cancelled"}else{"failed"}.into(),
+                        duration_ms:started.elapsed().as_millis() as u64,blockers:vec![message.clone()],
+                        source_document_sha256:None,structure_wrl:None,retained_build_id:None,current:None,
+                        sources:None,build:None,warnings:vec![],tool_identities:Default::default(),
+                    };
+                    save_forge_receipt(&state,&failure).map_err(|e|format!("{message} Could not save the build report: {e}"))?;
+                    Err(message)
+                }
+            }
+        })();
         drop(build_activity);
         if let Err(message)=result {event(&app,JobEvent{job_id:job_id.clone(),project_id:project_id.clone(),phase:"failed".into(),severity:"error".into(),message,progress:100,timestamp:chrono::Utc::now().to_rfc3339()});}
         if let Ok(mut jobs)=state.jobs.lock(){jobs.remove(&job_id);}

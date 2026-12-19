@@ -10818,8 +10818,11 @@ for (const flow of ['imported map','QuickForge build','stale QuickForge build','
   const create = page.getByRole('button',{name:'Create mod ZIP',exact:true});
   if (flow !== 'imported map')
     await expect(page.locator('.forge-build-summary')).toContainText('0 vertices · 0 triangles');
-  if(flow==='JMS after build'||flow==='failed retry after build')
-    await expect(page.locator('.forge-build-summary')).toContainText('Map ready');
+  if(flow==='JMS after build')await expect(page.locator('.forge-build-summary')).toContainText('Map ready');
+  if(flow==='failed retry after build'){
+    await expect(page.locator('.forge-build-summary')).toContainText('Build stopped');
+    await expect(page.locator('.forge-attempt-problem')).toContainText('previous verified map');
+  }
   if (flow === 'stale QuickForge build') {
     await expect(page.getByText('Rebuild required',{exact:true})).toBeVisible();
     await expect(page.getByText('Save and build this map to create a mod ZIP.',{exact:true})).toBeVisible();

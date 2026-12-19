@@ -1782,6 +1782,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         (buildReview.receipt.sourceDocumentSha256 ?? buildReview.receipt.sources.sourceSha256) !== report.sourceSha256));
   const retainedId = !props.dirty && buildReview?.epoch===props.epoch && receipt?.projectId===project.id
     ? receipt.retainedBuildId : undefined;
+  const attemptProblem = !props.activeJob && receipt?.projectId===project.id && buildReview?.epoch===props.epoch &&
+    (receipt.status==='failed'||receipt.status==='blocked'||receipt.status==='cancelled') ? receipt : null;
   const playableId = receipt?.status==='validated' && !staleReceipt ? receipt.build?.id : retainedId;
   // A failed build is never marked current. Match its input geometry separately.
   const structureMatches=!!receipt?.structureWrl&&receipt.projectId===project.id&&preflight.sameDocument&&!!report&&
@@ -3615,13 +3617,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           <button className="forge-build-summary" title={expandedBuild?"Hide build details":"Show build details"} aria-expanded={expandedBuild} onClick={() => setExpandedBuild(!expandedBuild)}>
             <Hammer size={17} />
             <strong>{project.title}</strong>
-            <Pill tone={playableId ? 'green' : 'muted'}>
+            <Pill tone={attemptProblem ? 'amber' : playableId ? 'green' : 'muted'}>
               {props.activeJob
                 ? (lastLog?.phase ?? 'Building')
                 : staleReceipt && props.dirty
                   ? 'Last result · edits changed'
                   : receipt?.status === 'validated' && staleReceipt
                     ? 'Rebuild required'
+                    : attemptProblem ? (attemptProblem.status==='cancelled' ? 'Build cancelled' : 'Build stopped')
                     : retainedId ? 'Map ready' : (receipt?.status ?? 'Not built')}
             </Pill>
             <span>
@@ -3692,6 +3695,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         )}
         {(expandedBuild || !!geometryError || !!buildError || !!receiptError) && (
           <div className="forge-build-content">
+            {attemptProblem && <div role="status" className="forge-attempt-problem" style={{overflowWrap:'anywhere'}}>
+              <Notice>
+                <strong>{attemptProblem.status==='cancelled'?'Last build cancelled':'Last build stopped'}</strong>
+                {attemptProblem.blockers[0] && <div>{attemptProblem.blockers[0]}</div>}
+                {attemptProblem.blockers[0]?.includes('Native dependency is missing') &&
+                  <div>Restore the missing file in your editable tags folder or select the matching folder in Engine build targets. Then choose Build &amp; check playtest.</div>}
+                {retainedId && <div>The previous verified map still matches this saved project. You can export it below.</div>}
+              </Notice>
+            </div>}
             <div className="forge-build-toolbar">
             {project && (
               <BuildTargets
@@ -3767,7 +3779,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 )}
               </div>
             </div>
-            {retainedId && <Notice tone="info">{receipt?.status==='exported'
+            {retainedId && !attemptProblem && <Notice tone="info">{receipt?.status==='exported'
               ? 'JMS sources exported. Your verified map is still available below.'
               : 'The latest attempt did not produce a map. The previous verified build matches this saved project.'}</Notice>}
             {playableId ? (

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: fbb30e45 Windows Latest SHA-256 ca24cc00fd46019f390c4784f613322fe99223275ea02789d07667432afae791. Build Latest and private NSIS install, repair and removal passed. Workshop JMS restart, ZIP reimport, Forerunner ec17de96 tick 450 and saved change plus Undo recovery passed.
-Next action: Exercise a failed Workshop retry with the same saved source and validate automatic error geometry capture. Keep vehicle traversal separate.
+Latest verified revision: fbb30e45 Windows Latest. Missing sky retry preserved the compiled map but the last report incorrectly stayed exported. Forerunner reached tick 450. Restored the temporary tag and cleaned up.
+Next action: Build and check missing-tag retry on the installed desktop, restart, export retained map, verify gameplay and revision recovery.
 
 ## Acceptance
 

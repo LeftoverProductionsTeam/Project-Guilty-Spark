@@ -2601,6 +2601,45 @@ try{
       expect(reopened.retainedBuildId).toBe(job.jobId);
       await expect(main.getByRole('button',{name:'Connect this build',exact:true})).toBeVisible();
       step('JMS export and a clean desktop restart preserved the verified playable build');
+      if(process.env.SPARK_LIFECYCLE_RETRY==='1'){
+        // Temporarily withhold one freshly extracted QA input. Never touch the kit.
+        if(path.relative(path.dirname(root),hekTagsDirectory).replaceAll('\\','/')!=='standalone-baseline/tags'||process.env.SPARK_BASELINE_PREPARED_TAGS)
+          throw Error('Retry requires the freshly extracted tags in this isolated run');
+        const skyFile=await assertQaOutputPath(path.join(hekTagsDirectory,value+'.sky'),{reservationBytes:0});
+        const backup=path.join(root,'held-sky.sky');
+        const digest=await digestFile(skyFile);
+        const known=new Set((await invoke(main,'bootstrap')).logs.map(row=>row.jobId));
+        if(!(await fs.lstat(skyFile)).isFile()||await fs.lstat(backup).catch(error=>{if(error.code!=='ENOENT')throw error;}))throw Error('Expected a disposable regular sky tag and unused QA backup');
+        await fs.rename(skyFile,backup);
+        try{
+          await main.getByRole('button',{name:'Build & check playtest',exact:true}).click({timeout:8000});
+          const failure=async()=>(await invoke(main,'bootstrap')).logs.findLast(e=>e.projectId===id&&!known.has(e.jobId)&&e.phase==='failed');
+          await expect.poll(failure,{timeout:60000}).toBeTruthy();
+          const failed=await failure();
+          const retry=await read();
+          console.log('Missing sky retry',JSON.stringify({message:failed.message.slice(0,300),latest:retry?.status,reported:retry?.jobId===failed.jobId,retained:retry?.retainedBuildId}));
+          expect(failed.message).toMatch(/bloodgulch/i);
+          expect(retry.jobId).toBe(failed.jobId);
+          expect(retry.status).toBe('failed');
+          expect(retry.retainedBuildId).toBe(job.jobId);
+          const problem=()=>main.locator('.forge-attempt-problem');
+          await expect(problem()).toContainText('bloodgulch.sky',{timeout:10000});
+          await expect(problem()).toContainText('Engine build targets');
+          await close(main,'clean');await waitForQaExit(child);await browser.close();await launchNative();
+          await chooseTool(main,'Map library');
+          await main.locator('.map-card').filter({has:main.getByRole('heading',{name:title,exact:true})}).click({timeout:10000});
+          await chooseTool(main,'Build & playtest');
+          await expect(problem()).toContainText('bloodgulch.sky',{timeout:10000});
+          await expect(problem()).toContainText('previous verified map');
+          expect((await read()).retainedBuildId).toBe(job.jobId);
+          await expect(main.getByRole('button',{name:'Connect this build',exact:true})).toBeVisible();
+          expect(await digestFile(job.build.output)).toBe(job.build.sha256);
+          step('Missing sky rejected on retry without losing the matching compiled cache');
+        }finally{
+          await fs.rename(backup,skyFile);
+          expect(await digestFile(skyFile)).toBe(digest);
+        }
+      }
     }
     if(process.env.SPARK_LIFECYCLE_FORERUNNER){
       const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
