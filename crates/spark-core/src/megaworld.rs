@@ -1030,6 +1030,39 @@ pub fn inventory(inputs:&[(PathBuf,String)],previous:Option<&Atlas>)->Result<Atl
 }
 #[cfg(test)]mod tests{
     #[test]
+    #[ignore = "Requires the private c0837526 MegaWorld cache and matching mode"]
+    fn installed_nineteen_region_atlas() {
+        let path = std::path::PathBuf::from(std::env::var_os("SPARK_MEGAWORLD_FIXTURE").unwrap());
+        let mode: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(path.with_extension("spark-mode.json")).unwrap()).unwrap();
+        let atlas = super::inventory(&[(path, "Forerunner".into())], None).unwrap();
+        let cache = &atlas.caches[0];
+        assert_eq!(cache.error, None);
+        let sha = "c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400";
+        assert_eq!(cache.sha256.as_deref(), Some(sha));
+        assert_eq!(mode["cacheSha256"],sha);
+        let pools = mode["extractionPools"].as_array().unwrap();
+        assert_eq!(pools.len(),19);
+        // Region identities are distinct from physical BSP slots. The core is
+        // merged, while the outer playable regions alternate with connectors.
+        assert_eq!(atlas.regions.len(),14);
+        let mut ids=std::collections::BTreeSet::new();
+        let mut slots=[0;14];
+        for pool in pools {
+            assert!(ids.insert(pool["regionId"].as_str().unwrap()));
+            slots[pool["bspIndex"].as_u64().unwrap() as usize]+=1;
+        }
+        assert_eq!(slots,[12,1,0,1,0,1,0,1,0,1,0,1,0,1]);
+        for (index, region) in atlas.regions.iter().enumerate() {
+            assert_eq!(region.bsp_index,index);
+            assert!(region.collision_triangles>0 && region.render_triangles>0, "{}",region.bsp_name);
+            assert!(region.minimum.iter().zip(region.maximum).all(|(&low,high)|low.is_finite() && high.is_finite() && high>low));
+            println!("BSP {} {} collision {} render {} missing shaders {}",index,region.bsp_name,
+                region.collision_triangles,region.render_triangles,region.missing_shader_references);
+        }
+    }
+
+    #[test]
     fn rejects_conflicting_atlas_extraction_rows() {
         let mut pool = ExtractionPool { player_starts: [1, 2], weapons: vec![3, 5, 9], vehicles: vec![4], authored_vehicle_ids: vec![], authored_weapon_ids: vec![], authored_equipment_ids: vec![], equipment: vec![], encounters: vec![], quantities: None };
         assert!(pool.validate(609).is_ok());

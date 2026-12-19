@@ -141,7 +141,7 @@ import Firefight from './Firefight';
 import { sculptJoinedTerrain, terrainGridAt } from '../terrain';
 import { analyzeCaveJoins } from '../caveJoinAnalysis';
 import { auditCaveExtensions, applyCaveSeamSnap } from '../caveSeamRepair';
-import { exactTerrainJoins, describeTerrainJoins } from '../terrainJoinAnalysis';
+import { exactTerrainJoins, describeTerrainJoins, terrainBlendTargets, blendTerrainBorder } from '../terrainJoinAnalysis';
 import { preflightSourceExport } from '../sourcePreflight';
 import { makeHaloBspSourceReport } from '../haloBspSourceReport';
 import { parseHaloWrl } from '../haloWrl';
@@ -3517,6 +3517,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       sculpt={{
                         radius:terrainRadius,setRadius:setTerrainRadius,
                         strength:terrainStrength,setStrength:setTerrainStrength,
+                        blend:target=>{
+                          if(!terrainTile)return;
+                          try {
+                            const geometry=blendTerrainBorder(doc.geometry,terrainTile.id,target,terrainRadius);
+                            commit({...doc,geometry},'Blend terrain border');
+                            setSculptError('');
+                          }catch(error){setSculptError(String(error));}
+                        },
                         error:sculptError,apply:sculptAt,mode:activeSculpt?.mode,
                         setMode:mode=>setViewportSculpt(terrainTile&&mode?{id:terrainTile.id,mode}:null),
                       }}
@@ -4218,10 +4226,13 @@ function ForgeProperties({
     strength:number; setStrength:(value:number)=>void;
     error:string; mode?:SculptMode;
     setMode:(mode:SculptMode|null)=>void;
+    blend:(target:string)=>void;
     apply:(x:number,y:number,mode:SculptMode)=>void;
   };
 }) {
   const node = chosen.length === 1 ? chosen[0] : null;
+  const terrainId=node?.type==='brush'&&node.value.kind==='terrain'?node.value.id:null;
+  const blends=useMemo(()=>terrainId?terrainBlendTargets(doc.geometry,terrainId):[],[doc.geometry,terrainId]);
   const [terrainX, setTerrainX] = useState(4);
   const [terrainY, setTerrainY] = useState(4);
   const position = node?.value.position ?? [0, 0, 0],
@@ -4412,6 +4423,13 @@ function ForgeProperties({
                       </button>
                     ))}
                   </div>
+                  {blends.length>0 && <>
+                    <small>Match a border and fade the change over the brush radius. Only this tile changes.</small>
+                    {blends.map(({target,side,difference})=><button key={target.id} disabled={readOnly}
+                      onClick={()=>sculpt.blend(target.id)}>
+                      Blend {['−X','+X','−Y','+Y'][side]} to {target.name} · {difference.toFixed(3)} max height difference
+                    </button>)}
+                  </>}
                   <label className="forge-field">Viewport brush
                     <select aria-label="Viewport terrain brush" value={sculpt.mode??''} disabled={readOnly||node.value.locked}
                       onChange={event=>sculpt.setMode((event.target.value || null) as SculptMode | null)}>

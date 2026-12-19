@@ -5744,19 +5744,19 @@ test('File Tools Maps are compact, mutually exclusive and precede even one map t
  await file.focus();await page.keyboard.press('ArrowDown');await expect(page.getByRole('menuitem',{name:'New',exact:true})).toBeFocused();await tools.click();await expect(page.getByRole('menu',{name:'File commands',exact:true})).toBeHidden();await maps.click();await expect(page.getByRole('menu',{name:'Workspace drawers',exact:true})).toBeHidden();await page.keyboard.press('Escape');await expect(maps).toBeFocused();
 });
 
-test('terrain sculpt across a joined border saves both tiles and undoes them together', async ({page}) => {
-  await page.addInitScript(() => {
+for (const mismatch of [false,true]) test(mismatch?'terrain blend fits one tile to a raised neighbor with history': 'terrain sculpt across a joined border saves both tiles and undoes them together', async ({page}) => {
+  await page.addInitScript((mismatch:boolean) => {
     const tile = (id: string, x: number) => ({
       id, name: id, kind: 'terrain', dimensions: [8,8,2], position: [x,0,0],
       steps: 4, materialId: 'ground', rotation: [0,0,0], visible: true, locked: false,
     });
     localStorage.setItem('spark-test-forge', JSON.stringify({
       schemaVersion:1, name:'Joined terrain', template:'emptyArena', runtimeId:'mccSteam',
-      gameMode:'slayer', skyPath:null, buildQuality:'draft', geometry:[tile('West',0),tile('East',8)],
+      gameMode:'slayer', skyPath:null, buildQuality:'draft', geometry:[tile('West',0),{...tile('East',8),...(mismatch?{heights:Array(25).fill(1)}:{})}],
       materials:[{id:'ground',name:'Ground',color:[.4,.4,.4],shaderPath:'levels/test/ground'}],
       placements:[], spawns:[], objectives:[],
     }));
-  });
+  },mismatch);
   await mockDesktop(page);
   await page.evaluate(()=>{
     const desktop=(window as any).__TAURI_INTERNALS__,invoke=desktop.invoke;
@@ -5769,6 +5769,20 @@ test('terrain sculpt across a joined border saves both tiles and undoes them tog
   await openFixture(page); await chooseTool(page,'Level editor');
   await openDrawer(page,'Build tools');
   await page.locator('.forge-tree-select').filter({hasText:'West'}).click();
+  if(mismatch){
+    const blend=page.getByRole('button',{name:/Blend .* to East/});
+    await revealPagedControl(blend);
+    await blend.click();
+    const saved=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.geometry.map((tile:any)=>tile.heights?.[14]));
+    await page.keyboard.press('Control+s');
+    await expect.poll(saved).toEqual([1,1]);
+    await expect(blend).toHaveCount(0);
+    await page.keyboard.press('Control+z');await page.keyboard.press('Control+s');
+    await expect.poll(saved).toEqual([undefined,1]);
+    await page.keyboard.press('Control+y');await page.keyboard.press('Control+s');
+    await expect.poll(saved).toEqual([1,1]);
+    return;
+  }
   const radius=page.getByRole('spinbutton',{name:'Terrain brush radius',exact:true});
   await revealPagedControl(radius);
   await radius.fill('0'); await radius.press('Enter');

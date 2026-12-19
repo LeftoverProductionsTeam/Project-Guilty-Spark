@@ -1,7 +1,7 @@
 import {expect, test} from 'vitest';
 import type {ForgeBrush} from './forge';
 import {terrainGridAt, sculptJoinedTerrain, terrainVertexHeight} from './terrain';
-import {exactTerrainJoins} from './terrainJoinAnalysis';
+import {blendTerrainBorder,terrainBlendTargets,exactTerrainJoins} from './terrainJoinAnalysis';
 
 const tile = (id: string, x: number, y: number, locked = false): ForgeBrush => ({
   id, name: id, kind: 'terrain', dimensions: [8, 8, 2], position: [x, y, 0],
@@ -45,4 +45,29 @@ test('an ambiguous border stays disconnected and an interior stroke keeps the sa
   expect(terrainVertexHeight(moved[0],3,1)).toBeGreaterThan(terrainVertexHeight(tiles[0],3,1));
   expect(sculptJoinedTerrain(tiles,'a',2,2,1,1,'smooth')).toBe(tiles);
   expect(()=>sculptJoinedTerrain(Array.from({length:257},(_,i)=>tile(String(i),i*8,0)),'0',2,2,0,1,'raise')).toThrow(/bound/);
+});
+
+test('blend a selected border into a locked neighbor and retain its material and opposite edge',()=>{
+  for(const [x,y,edge,inner,far] of [[8,0,14,13,10],[-8,0,10,11,14],[0,8,22,17,2],[0,-8,2,7,22]]){
+    const src=tile('source',0,0);
+    const target={...tile('target',x,y,true),heights:Array(25).fill(1)};
+    const input=[src,target];
+    expect(terrainBlendTargets(input,'source')).toHaveLength(1);
+    const out=blendTerrainBorder(input,'source','target',2);
+    expect(out[0].heights![edge]).toBe(1);
+    expect(out[0].heights![inner]).toBe(0.5);
+    expect(out[0].heights![far]).toBe(0);
+    expect(out[0].materialId).toBe(src.materialId);
+    expect(out[1]).toBe(target);
+    expect(src.heights).toBeUndefined();
+    expect(exactTerrainJoins(out)).toHaveLength(1);
+    expect(terrainBlendTargets(out,'source')).toEqual([]);
+    expect(()=>blendTerrainBorder(input,'target','source',2)).toThrow(/unlocked/);
+  }
+});
+test('refuse a blend that pulls a third tile apart or introduces an ambiguous seam',()=>{
+  const a=tile('a',0,0), b={...tile('b',8,0),heights:Array(25).fill(1)};
+  expect(()=>blendTerrainBorder([a,b,tile('c',0,8)],'a','b',2)).toThrow(/split another seam/);
+  expect(()=>blendTerrainBorder([a,b,{...b,id:'c'}],'a','b',2)).toThrow(/duplicate tiles/);
+  expect(terrainBlendTargets([a,{...b,steps:8}],'a')).toEqual([]);
 });

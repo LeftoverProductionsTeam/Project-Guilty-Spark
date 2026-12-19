@@ -27,9 +27,11 @@ export function terrainEdgeIndex(n:number,side:TerrainSide,k:number):number {
 function sample(b:ForgeBrush,side:TerrainSide,k:number):number {
   return b.heights?.[terrainEdgeIndex(b.steps,side,k)]??0;
 }
+function sameGrid(a:ForgeBrush,b:ForgeBrush) {
+  return a.steps===b.steps && a.dimensions.every((v,i)=>near(v,b.dimensions[i])) && near(a.position[2],b.position[2]);
+}
 function sameSurface(a:ForgeBrush,sideA:TerrainSide,b:ForgeBrush,sideB:TerrainSide):boolean {
-  if(a.steps!==b.steps || a.dimensions.some((v,i)=>!near(v,b.dimensions[i])) ||
-      !near(a.position[2],b.position[2])) return false;
+  if(!sameGrid(a,b)) return false;
   for(let k=0;k<=a.steps;k++) if(!near(sample(a,sideA,k),sample(b,sideB,k))) return false;
   return true;
 }
@@ -86,4 +88,47 @@ export function terrainSnapCandidates(moving:ForgeBrush,target:ForgeBrush,maxDis
 export function describeTerrainJoins(document:QuickForgeDocument):string {
   const n=exactTerrainJoins(document.geometry).length;
   return `${n} exact terrain-source seam${n===1?'':'s'} · ${n?'internal walls omitted from generated source mesh':'no terrain source seams'} · NOT compiled Halo collision`;
+}
+
+/** Only match a full aligned border. Never resample another tile or break an existing seam. */
+export function terrainBlendTargets(geometry:ForgeBrush[], id:string) {
+  const a=geometry.find(tile=>tile.id===id);
+  if (!a || a.locked || !eligible(a) || !Number.isInteger(a.steps)) return [];
+  return geometry.flatMap(b=>{
+    if (b.id===id || !eligible(b) || !sameGrid(a,b)) return [];
+    const sides=touching(a,b);
+    if(!sides || sameSurface(a,sides[0],b,sides[1])) return [];
+    const [side,opposite]=sides;
+    let difference=0;
+    for(let k=0;k<=a.steps;k++) difference=Math.max(difference,Math.abs(sample(a,side,k)-sample(b,opposite,k)));
+    return [{target:b,side,opposite,difference}];
+  });
+}
+export function blendTerrainBorder(geometry:ForgeBrush[], id:string, targetId:string, radius:number):ForgeBrush[] {
+  const source=geometry.find(b=>b.id===id);
+  const fit=terrainBlendTargets(geometry,id).find(row=>row.target.id===targetId);
+  if(!source || !fit || !Number.isFinite(radius))
+    throw Error('Select an unlocked tile beside a matching grid at the same base height.');
+  const {side,opposite,target}=fit;
+  const n=source.steps, depth=Math.max(1,Math.min(n,Math.round(radius)));
+  const heights=source.heights?.length ? [...source.heights] : Array((n+1)**2).fill(0);
+  const stride=[1,-1,n+1,-n-1][side];
+  for(let k=0;k<=n;k++){
+    const edge=terrainEdgeIndex(n,side,k), desired=sample(target,opposite,k);
+    const delta=desired-heights[edge];
+    for(let d=0;d<depth;d++){
+      const index=edge+d*stride, t=d/depth;
+      const value=d===0 ? desired : heights[index]+delta*(1-t*t*(3-2*t));
+      if(value < -source.dimensions[2]+0.1-1e-6 || value>64)
+        throw Error('Blending would exceed the terrain height range. Reduce brush radius or smooth the edge first.');
+      heights[index]=value;
+    }
+  }
+  const next=geometry.map(b=>b===source?{...b,heights}:b);
+  const seams=exactTerrainJoins(next);
+  if(!seams.some(j=>[j.firstId,j.secondId].includes(id)&&[j.firstId,j.secondId].includes(targetId)))
+    throw Error('Remove duplicate tiles at this border before joining it.');
+  const preserved=exactTerrainJoins(geometry).every(old=>seams.some(j=>j.firstId===old.firstId&&j.secondId===old.secondId));
+  if(!preserved) throw Error('This would split another seam. Match the shared corners first or blend from the other tile.');
+  return next;
 }

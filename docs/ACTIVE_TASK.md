@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 82b7aca5 Windows Latest. SHA-256 fbb9228138d765521a9226babd6dbeb3ae3bd741facd1133bd403bb8179940e8. Installed File export and CE staging verified.
-Next action: Build and test fitted opposite-wall openings through native portal assembly, CE compilation and Forerunner movement. Terrain, vehicle and multi-BSP traversal still require separate evidence.
+Latest verified revision: 6b96891a Windows Latest. Fitted corridor and portal UI reached CE recovery before an Invader path failure. MegaWorld c0837526 regression verified all 19 identities across 14 physical BSP slots. Terrain UI and command argument tests passed.
+Next action: Validate installed terrain blend and compile the fitted portal after the long Windows tag-path fix. Walk it in private Forerunner Slayer. Vehicle and cross-BSP gameplay still need separate evidence.
 
 ## Acceptance
 

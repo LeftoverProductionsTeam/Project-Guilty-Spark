@@ -12,7 +12,7 @@ pub(crate) fn prepare_command(
     // Keep its canonical tags root instead of rebasing it below the current
     // library, where Invader may report existing dependencies as broken.
     let extended = tool == "invader-extract.exe"
-        || tool == "invader-dependency.exe" && matches!(phase, "ce-dependencies" | "asset-dependencies")
+        || tool == "invader-dependency.exe" && matches!(phase, "ce-dependencies" | "asset-dependencies" | "dependencies" | "bsp-dependencies")
         || tool == "invader-edit.exe" && phase == "asset-native-readback"
         || tool == "invader-build.exe" && matches!(phase, "compile-ce" | "compile");
     let relative = match tool.as_str() {
@@ -108,6 +108,13 @@ mod tests {
         assert_eq!(&extraction[2..], &actual[2..]);
         let relative = extraction_arguments(&["--tags".into(), "tags".into()], &root, true).unwrap();
         assert_eq!(relative[1], extraction[1]);
+        for phase in ["dependencies", "bsp-dependencies"] {
+            let args = vec!["-r".into(), "-t".into(), root.display().to_string(), "globals/globals.globals".into()];
+            let (prepared, _) = prepare_command(
+                std::path::Path::new("invader-dependency.exe"), &root, &args, phase,
+            ).unwrap();
+            assert_eq!(prepared.unwrap()[2], root.canonicalize().unwrap().to_string_lossy());
+        }
         for phase in ["compile", "compile-ce"] {
             let (prepared, _) = super::prepare_command(
                 std::path::Path::new("invader-build.exe"), &root, &args, phase,
