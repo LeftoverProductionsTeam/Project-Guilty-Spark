@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: f8898fd4 Windows Latest and private installer passed, connected native simulation evidence at 1981d3a7.
-Next action: Check creator tool search from empty and loaded projects, resolve missing destinations and verify navigation.
+Latest verified revision: 698fa9ac Windows Latest and matching NSIS. Ctrl+K shortcuts and no-map checks passed in both. With CE Blood Gulch 73 direct guide actions and two source prerequisites passed. See CREATOR_HANDOFF.md for details. Prior simulation evidence remains on f8898fd4.
+Next action: Check creator edits and native execution beyond navigation. Retain separate forced team and rendered gameplay gates. All owned jobs finished.
 
 ## Acceptance
 

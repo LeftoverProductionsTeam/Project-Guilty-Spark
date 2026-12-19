@@ -1,6 +1,22 @@
 # Spark creator handoff
 
-## Windows Latest and private installer · f8898fd4
+## Finding tools · Windows Latest 698fa9ac
+
+Press **Ctrl+K** anywhere in the main workspace. Type what you want to do or a label you saw in a guide. Use ↑ and ↓ to select, Enter to open and Esc to close.
+
+- **Where do I find Volume name?** finds **Build rooms and tunnels**. Without editable source, choose **New level** beside the result to open the blank Workshop wizard. Enter opens the guide. Opening the wizard leaves the current map intact.
+- **Where is my asset library?** offers **Map library** when a map is needed. With a map open, search **Asset Library** to bring back the shelf.
+- Try **visual scripting**, **force team spawns**, **merge two levels**, **wallpaper** or **share a mod ZIP**. Tool names rank above matches in instructions. If there is no match, choose **Browse features** and select **All workflows**. Research notes remain separate.
+
+**Desktop verification**. The private Windows executable and temporary NSIS installation opened the new-level dialog, map library and feature directory from search. The packaged navigation check inspected 77 guides and followed 75 launch actions. Two research entries have no launch button. Without a project, 51 actions requested a map. With CE Blood Gulch loaded, 73 actions went directly to their workspace and two requested editable source (BSP Workshop and native door logic). No horizontal overflow was detected in those route checks. These results cover navigation. Each workflow’s editing, compilation and gameplay limits still apply.
+
+| Private build | SHA-256 |
+| --- | --- |
+| Latest and portable | `0d6c00797afcd9ed0e8b189ad45759c5772281593fcc680731289a514713e507` |
+| Installer | `04dc524292537c8bca009fbdb73907f6fb832685137f6d5fd69d5b9dc4f0b2d5` |
+| Installed application | `4b7e04e2fc8ba59081f1da034212137504ce7a49a045c00c91b923a542b17ceb` |
+
+## Windows package · f8898fd4
 
 **Creator Studio → Game modes → Rules → Forerunner Conquest**. Choose King of the Hill, add two hills and enable Conquest as in the [connected match](#connected-team-king-check). Use **Alternate red and blue starts** if one team has no King starts. To prepare fixed sides, choose **Allow CTF at 4 King starts** (the count varies). Check the Red and Blue totals. Use Ctrl+Z to undo, Ctrl+Y to redo and Ctrl+S to save. This adds CTF to the selected mode filters without creating CTF flags. Locked starts and starts with four filters stay unchanged. Review them in the Level Editor Inspector.
 
