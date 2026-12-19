@@ -89,6 +89,8 @@ export interface ShaderPreview {
   meter?:{flags:number;gradientMin:Vec3;gradientMax:Vec3;background:Vec3;flash:Vec3;tint:Vec3;meterTransparency:number;backgroundTransparency:number;sources:[number,number,number,number,number]};
   /** Resolved source-preview inputs only, never live runtime telemetry. */
   meterInputs?:[number,number,number,number,number];
+  ripples?:{image:number;scale:number;strength:number;offset:[number,number];velocity:[number,number]}[];
+  emittedRadiance?:Vec3;
   selfIllumination?:{source:number;function:number;period:number;lower:Vec3;upper:Vec3};
   glassDiffuseAbsent?:boolean;
   changeColorSource?:number;

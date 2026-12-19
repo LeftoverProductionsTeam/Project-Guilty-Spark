@@ -108,3 +108,44 @@ it('distinguishes additive unlit overlays from receivers, cutouts and other blen
   shader.kind='chicago';shader.framebufferBlend=3;range.lightmapPage=0;
   expect(options().blocked.get(0)).toBe(2);
 });
+
+import {sampleBspLights} from './gpuLightmap';
+import {createHaloMaterial} from './haloMaterial';
+import * as THREE from 'three';
+
+it('integrates area once, rejects shadowed sun bounce and keeps native emission',async()=>{
+  const shader={kind:'environment',emittedRadiance:[1,.5,.25]} as import('./types').ShaderPreview;
+  const input:Parameters<typeof sampleBspLights>[0]={
+    positions:new Float32Array([0,0,0,1,0,0,0,1,0]),
+    normals:new Float32Array([0,0,1,0,0,1,0,0,1]),indices:[0,1,2],
+    ranges:[{shaderTagId:1,bspIndex:0,lightmapIndex:0,lightmapPage:1,indexStart:0,indexCount:3}],
+    shaders:{1:shader},emission:2,bounce:.5,sun:new THREE.Vector3(0,0,1),sunlight:new THREE.Vector3(1,1,1),
+    depth:new Float32Array([0]),size:1,projection:new THREE.Matrix4(),bias:0,count:8,signal:new AbortController().signal
+  };
+  const blocked=await sampleBspLights(input);
+  expect(blocked).toHaveLength(1);
+  expect(blocked[0].area).toBe(.5);
+  expect(blocked[0].color.toArray()).toEqual([2,1,.5]);
+  expect(await sampleBspLights({...input,emission:0})).toEqual([]);
+  input.depth[0]=1;
+  expect((await sampleBspLights(input))[0].color.toArray()).toEqual([2.5,1.5,1]);
+  expect(await sampleBspLights({...input,shaders:{1:{...shader,alphaTest:true}}})).toEqual([]);
+});
+
+it('reuses live sampler variants and disposes only the last reference',()=>{
+  const base=new THREE.Texture();
+  base.wrapS=base.wrapT=THREE.RepeatWrapping;
+  const make=()=>createHaloMaterial(base,null,{kind:'chicago',uvScale:[1,1],alphaTest:false,twoSided:false,
+    layers:[{flags:4,bitmapTagId:3,uvScale:[1,1],uvOffset:[0,0],rotation:0,colorFunction:0,alphaFunction:0}]},{});
+  const first=make(),version=base.source.version,second=make();
+  const clone=first.uniforms.baseMap.value as THREE.Texture;
+  expect(clone).not.toBe(base);
+  expect(second.uniforms.baseMap.value).toBe(clone);
+  expect(base.source.version).toBe(version);
+  let disposed=0;
+  clone.addEventListener('dispose',()=>disposed++);
+  first.dispose();first.dispose();expect(disposed).toBe(0);
+  second.dispose();expect(disposed).toBe(1);
+  expect(base.wrapS).toBe(THREE.RepeatWrapping);
+  base.dispose();
+});

@@ -212,3 +212,15 @@ test('dense BSP lighting prepares in a worker and preserves exact surface sample
   console.log('DENSE_BSP_LIGHTING_WORKER',JSON.stringify({dispatchMs:result.dispatchMs,readyMs:result.readyMs,
     triangles:result.triangles,exactSamples:result.samples.length}));
 });
+
+test('GPU surface lighting crosses pages and stops at an opaque wall', async ({page})=>{
+  await page.goto('/tests/ui/fixtures/haloMaterials.html');
+  const values=await page.evaluate(async()=>{
+    const {measureEmission}=await import('/tests/ui/fixtures/haloMaterials.ts');
+    return measureEmission();
+  });
+  expect(values[0].lights).toBe(1);
+  expect(values[0].red).toBeGreaterThan(.01);
+  expect(values[0].green).toBe(0);
+  expect(values[1].red).toBe(0);
+});

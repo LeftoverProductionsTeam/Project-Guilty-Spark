@@ -376,3 +376,30 @@ export async function renderNativeShadowChecks(){
  const glError=live.gl.getContext().getError();root.unmount();await new Promise(r=>setTimeout(r,600));target.dispose();base.dispose();transparent.dispose();
  return {before,shadow,cached,paused,outside,moved,oldPosition,hidden,disabled,oldMetadata,cutout,opaque,green,bounded,retained,contextRestored,disposedReceivers,glError,errors};
 }
+
+export async function measureEmission(){
+  const {bakeGpuLightmapDraft}=await import('../../../src/gpuLightmap');
+  const renderer=new THREE.WebGLRenderer();
+  const values=[];
+  try{
+    for(const blocked of [false,true]){
+      const zs=blocked?[0,1,.5]:[0,1];
+      const mesh={
+        positions:zs.flatMap(z=>[-1,-1,z,1,-1,z,0,1,z]),
+        normals:zs.flatMap(z=>Array(3).fill([0,0,z===1?-1:1]).flat()),
+        indices:zs.flatMap((_,i)=>[3*i,3*i+1,3*i+2]),
+        lightmapUvs:zs.flatMap(()=>[0,0,1,0,.5,1]),
+        materialRanges:zs.map((_,i)=>({shaderTagId:i===1?2:1,bspIndex:0,lightmapIndex:i,lightmapPage:i,indexStart:i*3,indexCount:3,hasLightmapUvs:true}))
+      } as MeshData;
+      const shader={kind:'environment',uvScale:[1,1],alphaTest:false,twoSided:true} as ShaderPreview;
+      const draft=await bakeGpuLightmapDraft(renderer,mesh,{1:shader,2:{...shader,emittedRadiance:[1,0,0]}},{
+        bspIndex:0,page:0,size:64,shadowSize:512,sourceSha256:'a'.repeat(64),ambient:[0,0,0],sunlight:[0,0,0],
+        directionToSun:[0,0,1],emission:1,signal:new AbortController().signal,reserveBytes:()=>()=>{}
+      });
+      const p=4*(32*64+32);
+      values.push({red:draft.pixels[p],green:draft.pixels[p+1],lights:draft.surfaceLights});
+      draft.release();
+    }
+    return values;
+  }finally{renderer.dispose()}
+}

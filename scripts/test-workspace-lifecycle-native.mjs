@@ -1391,11 +1391,15 @@ try{
         else await gpu.getByRole('button',{name:'Next page',exact:true}).click();
         await expect(selector).toHaveValue('bsp0:page'+index);
         await gpu.getByLabel('GPU draft resolution').selectOption(size===height?String(size):'native');
+        if(process.env.SPARK_LIFECYCLE_SURFACE_LIGHTS==='1'){
+          await gpu.getByLabel('Emitting surfaces',{exact:true}).fill('100');
+          await gpu.getByLabel('Sunlight bounce',{exact:true}).fill('35');
+        }
         console.log('Lighting eligibility',await gpu.innerText());
         const lightingStart=performance.now();
         await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click({timeout:10000});
         await expect(gpu).toContainText('Lighting preview ready.');
-        console.log('GPU preview ms',Math.round(performance.now()-lightingStart));
+        console.log('GPU preview ms',Math.round(performance.now()-lightingStart),await gpu.locator('figcaption').innerText());
         await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click();
         const accept=gpu.getByRole('button',{name:'Accept as new source revision',exact:true});
         await accept.click();

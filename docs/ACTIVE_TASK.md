@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 9ad58c70 Windows Latest SHA-256 b746b2b749f74b4df27554b76014d6e48268d207cd963d72117547c0e7bdc887. Installed shelf and three-donor CE cache 13fd923f passed ZIP round trip and offline Forerunner 50ae8be8 item spawn. Verified integrated Radeon and RTX 4070 Ti viewport profiles.
-Next action: Reduce cold dependency staging time, profile Blood Gulch toward 200 ms, and expand verified kit and cross-edition workflows. Keep the remaining terrain and runtime checks separate. See CREATOR_HANDOFF.md.
+Latest verified revision: 9ad58c70 Windows Latest. Three-donor CE cache and integrated Radeon viewport verified. See CREATOR_HANDOFF.md.
+Next action: Implement BSP surface emission and optional shadowed diffuse bounce. Check GPU output, working tag history, native compilation and runtime separately.
 
 ## Acceptance
 

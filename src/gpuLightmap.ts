@@ -1,6 +1,6 @@
-/** Shared-renderer direct lighting. Native artwork goes through the reviewed bitmap operation.
+/** Shared-renderer direct lighting and optional sampled surface transport. Native artwork goes through the reviewed bitmap operation.
  * Uses existing BSP lightmap UVs. No re-unwrapping, source mutation, alternate
- * renderer, fallback material, indirect light, emissive transport or object shadows.
+ * renderer, fallback material or object shadows.
  * Native encoding/chart padding/mips/readback remain separate acceptance gates.
  */
 import * as THREE from 'three';
@@ -17,6 +17,8 @@ export interface GpuLightmapRequest {
   /** Width in texels. Older square requests omit height. */
   size:number;
   height?:number;
+  emission?:number;
+  bounce?:number;
   shadowSize?:512|1024|2048;
   /** Explicit LINEAR colors and relative powers; not native radiosity units. */
   ambient:Vec3;
@@ -35,6 +37,7 @@ export interface GpuLightmapDraft {
   size:number;
   height?:number;
   pixels:Float32Array;
+  surfaceLights?:number;
   coveredTexels:number;
   triangles:number;
   release:()=>void;
@@ -192,15 +195,21 @@ const lightFragment=[
   'uniform mat4 shadowMatrix; uniform sampler2D depthPage;',
   'uniform sampler2D originalPage; uniform float keep; uniform float directWeight; uniform vec2 pageSize;',
   'uniform vec3 sunDirection; uniform vec3 ambient; uniform vec3 sunlight;',
+  'uniform vec3 emitter; uniform float area;',
   'uniform float shadowTexel; uniform float normalBias;',
   'void main(){ vec3 n=normalize(worldNormal);',
   'vec4 clip=shadowMatrix*vec4(worldPoint+n*normalBias,1.0);',
   'vec3 p=clip.xyz/clip.w*0.5+0.5;',
+  'if(area>0.0&&(clip.w<=0.0||any(lessThan(p,vec3(0.0)))||any(greaterThan(p,vec3(1.0))))){result=vec4(0.0);return;}',
   'float visibility=0.0;',
   'for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){',
   'vec2 uv=clamp(p.xy+vec2(float(x),float(y))*shadowTexel,vec2(0.0),vec2(1.0));',
   'visibility+=p.z<=texture(depthPage,uv).r+0.00001?1.0:0.0; }',
-  'vec3 direct=ambient+sunlight*max(dot(n,sunDirection),0.0)*(visibility/9.0);',
+  'float flux=max(dot(n,sunDirection),0.0);',
+  'if(area>0.0){vec3 delta=emitter-worldPoint; float d2=max(dot(delta,delta),1e-8);',
+  'vec3 wi=delta*inversesqrt(d2);',
+  'flux=max(dot(n,wi),0.0)*max(dot(-wi,sunDirection),0.0)*area/(area+3.14159265*d2);}',
+  'vec3 direct=ambient+sunlight*flux*(visibility/9.0);',
   'vec3 prior=keep>0.0?textureLod(originalPage,gl_FragCoord.xy/pageSize,0.0).rgb:vec3(0.0);',
   'result=vec4(directWeight*direct+keep*prior,1.0); }',
 ].join('\n');
@@ -234,6 +243,70 @@ function isolated<T>(renderer:THREE.WebGLRenderer,run:()=>T):T {
 }
 const yieldUi=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
 
+type PatchLight={point:THREE.Vector3; axis:THREE.Vector3; area:number; color:THREE.Vector3};
+type PatchInput={
+  positions:Float32Array; normals:Float32Array; indices:MeshData['indices'];
+  ranges:NonNullable<MeshData['materialRanges']>;
+  shaders:Readonly<Record<number,ShaderPreview>>;
+  emission:number; bounce:number; sun:THREE.Vector3; sunlight:THREE.Vector3;
+  depth:Float32Array; size:number; projection:THREE.Matrix4; bias:number;
+  count:number; signal:AbortSignal;
+};
+
+// Deterministic stratified sampling by emitted flux. Integrate triangle area
+// rather than vertex count, so subdividing a surface does not brighten it.
+// Use the actual sun shadow map to reject unlit bounce samples. A neutral
+// reflectance is controlled by the caller, not inferred from a bitmap name.
+export async function sampleBspLights(input:PatchInput):Promise<PatchLight[]> {
+  const {positions,normals,indices,ranges,shaders,sun,sunlight,depth,size,projection,bias,count}=input;
+  const a=new THREE.Vector3(),b=a.clone(),c=a.clone(),axis=a.clone(),point=a.clone(),q=a.clone(),rgb=a.clone();
+  const samples:PatchLight[]=[];
+  let flux=0,step=0,next=0,visits=0;
+  for(let pass=0;pass<2;pass++){
+    let cumulative=0;
+    for(const range of ranges){
+      const shader=shaders[range.shaderTagId];
+      if(shader?.kind!=='environment'||shader.alphaTest||shader.decal||shader.alphaBlended)continue;
+      const emitted=shader.emittedRadiance;
+      if(!emitted&&!input.bounce)continue;
+      for(let i=range.indexStart;i<range.indexStart+range.indexCount;i+=3){
+        if(++visits%8192===0){await yieldUi();input.signal.throwIfAborted();}
+        const ia=indices[i]*3,ib=indices[i+1]*3,ic=indices[i+2]*3;
+        a.fromArray(positions,ia);b.fromArray(positions,ib);c.fromArray(positions,ic);
+        point.copy(a).add(b).add(c).multiplyScalar(1/3);
+        axis.crossVectors(b.sub(a),c.sub(a));
+        const area=axis.length()/2;
+        if(area<1e-10)continue;
+        axis.normalize();
+        if(axis.dot(q.fromArray(normals,ia))<0)axis.negate();
+        rgb.set(0,0,0);
+        if(emitted)rgb.fromArray(emitted).multiplyScalar(input.emission);
+        const facing=axis.dot(sun);
+        if(input.bounce&&facing>0){
+          q.copy(point).addScaledVector(axis,bias).applyMatrix4(projection);
+          const x=Math.floor((q.x+1)*.5*size),y=Math.floor((q.y+1)*.5*size);
+          if(x>=0&&x<size&&y>=0&&y<size&&(q.z+1)*.5<=depth[y*size+x]+.00001)
+            rgb.addScaledVector(sunlight,input.bounce*facing);
+        }
+        const power=Math.max(rgb.x,rgb.y,rgb.z);
+        if(!Number.isFinite(power)||power<0)throw Error('Invalid emitted color. Check the shader light power.');
+        if(!power)continue;
+        cumulative+=area*power;
+        if(!pass)continue;
+        let hits=0;
+        while(next<count&&cumulative>=(next+.5)*step){hits++;next++;}
+        if(hits)samples.push({point:point.clone(),axis:axis.clone(),area:step*hits/power,color:rgb.clone()});
+      }
+    }
+    if(!pass){
+      flux=cumulative;
+      if(!flux)return [];
+      step=flux/count;
+    }
+  }
+  return samples;
+}
+
 export async function bakeGpuLightmapDraft(
   renderer:THREE.WebGLRenderer,mesh:MeshData,shaders:Readonly<Record<number,ShaderPreview>>,
   request:GpuLightmapRequest,
@@ -248,6 +321,9 @@ export async function bakeGpuLightmapDraft(
   if(rendererIssue)throw Error(rendererIssue);
   const lights=[{direction:request.directionToSun,color:request.sunlight},...request.additionalLights??[]];
   if(lights.length>8)throw Error('Use at most seven additional sky lights.');
+  const emission=request.emission??0,bounce=request.bounce??0;
+  if(!Number.isFinite(emission)||emission<0||emission>4||!Number.isFinite(bounce)||bounce<0||bounce>1)
+    throw Error('Check the surface light strength and bounce amount.');
   const keep=request.original?.weight??0;
   if(!Number.isFinite(keep)||keep<0||keep>1)throw Error('Choose a valid original lighting contribution.');
   for(const color of [request.ambient,...lights.map(light=>light.color)])if(color.length!==3||color.some(v=>!Number.isFinite(v)||v<0||v>50))
@@ -263,7 +339,7 @@ export async function bakeGpuLightmapDraft(
   // Conservative transient+retained payload estimate: CPU/GPU geometry, two GPU
   // targets, depth, tiled readback, float result and a display image. No disk cache.
   const bytes=mesh.positions.length*8*2+mesh.lightmapUvs.length*16+mesh.indices.length*16+
-    request.size*height*56+shadowSize**2*24+Math.max(request.size,shadowSize)*32*16;
+    request.size*height*56+shadowSize**2*(bounce?28:24)+Math.max(request.size,shadowSize)*32*16;
   if(!Number.isSafeInteger(bytes))throw Error('Invalid draft allocation size.');
   const releaseReservation=request.reserveBytes(bytes);
   let released=false;
@@ -368,7 +444,7 @@ export async function bakeGpuLightmapDraft(
       minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:true,generateMipmaps:false});
     const surface=new THREE.Mesh(geometry,[blocker]);surface.frustumCulled=false;
     const scene=new THREE.Scene();scene.add(surface);
-    const renderPass=(target:THREE.WebGLRenderTarget,material:THREE.RawShaderMaterial,pageOnly:boolean,clear:number|null)=>{
+    const renderPass=(target:THREE.WebGLRenderTarget,material:THREE.RawShaderMaterial,pageOnly:boolean,clear:number|null,view:THREE.Camera=camera)=>{
       cancelled(request,renderer);
       isolated(renderer,()=>{
         renderer.setRenderTarget(target);renderer.setViewport(0,0,target.width,target.height);
@@ -383,7 +459,7 @@ export async function bakeGpuLightmapDraft(
           surface.material=shadowMaterials;
           shadowGroups.forEach(g=>geometry.addGroup(g.start,g.count,maskSlots.get(g.shader)??0));
         }
-        renderer.render(scene,camera);
+        renderer.render(scene,view);
       });
     };
     request.progress?.('Checking lightmap UVs', 20);
@@ -405,6 +481,8 @@ export async function bakeGpuLightmapDraft(
       request.progress?.('Checking lightmap UVs',20+Math.floor(25*(y+rows)/height));
       await yieldUi();
     }
+    const sunDepth=new Float32Array(bounce?shadowSize**2:0);
+    let patches:PatchLight[]=[];
     // Reuse the depth target. Ambient and existing indoor lighting contribute once.
     for(const [iLight,light] of lights.entries()){
       const direction=new THREE.Vector3(...light.direction).normalize();
@@ -421,9 +499,10 @@ export async function bakeGpuLightmapDraft(
         isolated(renderer,()=>renderer.readRenderTargetPixels(shadowTarget!,0,y,shadowSize,32,tile));
         for(let i=0;i<tile.length;i+=4) {
           if(!Number.isFinite(tile[i])||tile[i]<0||tile[i]>1)throw Error('Invalid GPU shadow depth.');
+          if(!iLight&&bounce)sunDepth[y*shadowSize+i/4]=tile[i];
           if(tile[i+3]>0.5)shadowTexels++;
         }
-        request.progress?.(stage,45+Math.floor(30*(iLight+(y+32)/shadowSize)/lights.length));
+        request.progress?.(stage,45+Math.floor((bounce||emission?15:30)*(iLight+(y+32)/shadowSize)/lights.length));
         await yieldUi();
       }
       if(!shadowTexels)throw Error('The GPU shadow pass produced no BSP coverage.');
@@ -431,6 +510,7 @@ export async function bakeGpuLightmapDraft(
         ...(iLight?{transparent:true,blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,
           blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor}:{}),
         uniforms:{
+        emitter:{value:new THREE.Vector3()},area:{value:0},
         originalPage:{value:request.original?.texture??shadowTarget.texture},pageSize:{value:new THREE.Vector2(request.size,height)},
         keep:{value:iLight?0:keep},directWeight:{value:1-keep},
         shadowMatrix:{value:shadowMatrix},depthPage:{value:shadowTarget.texture},sunDirection:{value:direction},
@@ -438,6 +518,42 @@ export async function bakeGpuLightmapDraft(
         shadowTexel:{value:1/shadowSize},normalBias:{value:radius/(shadowSize*4)},
       }});
       renderPass(pageTarget,lighting,true,iLight?null:0);
+      if(!iLight&&(bounce||emission)){
+        patches=await sampleBspLights({positions,normals,indices:mesh.indices,ranges:sorted,shaders,
+          emission,bounce,sun:direction,sunlight:new THREE.Vector3(...light.color),depth:sunDepth,
+          size:shadowSize,projection:shadowMatrix,bias:radius/(4*shadowSize),
+          count:shadowSize===512?4:shadowSize===1024?8:16,signal:request.signal});
+      }
+    }
+    if(patches.length){
+      const bias=Math.max(radius*.00001,.0001);
+      const view=new THREE.PerspectiveCamera(155,1,bias,4*radius);
+      const matrix=new THREE.Matrix4();
+      const local=makeMaterial(uvVertex,lightFragment,{depthTest:false,depthWrite:false,
+        transparent:true,blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,
+        blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor,
+        uniforms:{
+          emitter:{value:new THREE.Vector3()},area:{value:0},ambient:{value:new THREE.Vector3()},
+          sunDirection:{value:new THREE.Vector3()},sunlight:{value:new THREE.Vector3()},
+          shadowMatrix:{value:matrix},depthPage:{value:shadowTarget.texture},originalPage:{value:shadowTarget.texture},
+          normalBias:{value:bias},shadowTexel:{value:1/shadowSize},keep:{value:0},directWeight:{value:1-keep},
+          pageSize:{value:new THREE.Vector2(request.size,height)}
+        }});
+      for(const [index,patch] of patches.entries()){
+        await yieldUi();cancelled(request,renderer);
+        view.position.copy(patch.point).addScaledVector(patch.axis,bias);
+        view.up.set(Math.abs(patch.axis.z)>.99?1:0,0,Math.abs(patch.axis.z)>.99?0:1);
+        view.lookAt(patch.point.clone().add(patch.axis));
+        view.updateMatrixWorld();
+        matrix.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
+        local.uniforms.emitter.value.copy(patch.point);
+        local.uniforms.area.value=patch.area;
+        local.uniforms.sunDirection.value.copy(patch.axis);
+        local.uniforms.sunlight.value.copy(patch.color);
+        renderPass(shadowTarget,blocker,false,0xffffff,view);
+        renderPass(pageTarget,local,true,null);
+        request.progress?.('Tracing surface light '+(index+1)+' of '+patches.length,60+Math.floor(15*(index+1)/patches.length));
+      }
     }
     const pixels=new Float32Array(request.size*height*4);
     let coveredTexels=0;
@@ -456,7 +572,7 @@ export async function bakeGpuLightmapDraft(
     cancelled(request,renderer);
     if(!coveredTexels)throw Error('No native page texels were rasterized.');
     accepted=true;
-    return {sourceSha256:request.sourceSha256,key,size:request.size,height,pixels,coveredTexels,
+    return {sourceSha256:request.sourceSha256,key,size:request.size,height,pixels,coveredTexels,surfaceLights:patches.length,
       triangles:receivers.reduce((n,r)=>n+r.indexCount/3,0),release};
   } finally {
     geometry.dispose();materials.forEach(m=>m.dispose());pageTarget?.dispose();shadowTarget?.dispose();

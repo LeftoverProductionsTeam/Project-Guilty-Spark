@@ -204,6 +204,8 @@ pub struct Tag {
 #[derive(Clone,Debug,Default,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct ShaderPreview {
+    #[serde(default,skip_serializing_if="Vec::is_empty")] pub ripples:Vec<WaterRipple>,
+    #[serde(default,skip_serializing_if="Option::is_none")] pub emitted_radiance:Option<[f32;3]>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub meter:Option<ShaderMeter>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub self_illumination:Option<ShaderSelfIllumination>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub glass_diffuse_absent:Option<bool>,
@@ -237,6 +239,15 @@ pub struct ShaderMeter {pub flags:u16,pub gradient_min:[f32;3],pub gradient_max:
 #[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct ShaderSelfIllumination {pub source:u16,pub function:u16,pub period:f32,pub lower:[f32;3],pub upper:[f32;3]}
+#[derive(Clone,Debug,Serialize,Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct WaterRipple {
+    pub image:u16,
+    pub scale:f32,
+    pub strength:f32,
+    pub offset:[f32;2],
+    pub velocity:[f32;2],
+}
 #[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct ShaderReflection {
@@ -1189,7 +1200,7 @@ fn read_cache_tag_directory(r: &Reader<'_>, header: &MapHeader) -> Result<(Space
         } else {
             Some(space.pointer(r.u32(at + 20)?, 1)?)
         };
-        let shader_class = matches!(class.as_str(), "senv" | "soso" | "schi" | "scex" | "sotr" | "sgla" | "smet");
+        let shader_class = matches!(class.as_str(), "senv" | "soso" | "schi" | "scex" | "sotr" | "sgla" | "smet" | "swat");
         tags.push(Tag {
             id,
             index: i,
@@ -1286,7 +1297,7 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
             tag.references.clear();
             tag.shader_preview=None;
             // A failed tag read must NEVER enable basename shader guessing.
-            if matches!(tag.class.as_str(), "senv" | "soso" | "schi" | "scex" | "sotr" | "sgla" | "smet") {
+            if matches!(tag.class.as_str(), "senv" | "soso" | "schi" | "scex" | "sotr" | "sgla" | "smet" | "swat") {
                 tag.primary_bitmap_status = Some("invalid".into());
             }
         }
@@ -1756,6 +1767,7 @@ fn shader_bitmap_references(
             (0xDC, "Detail map"),
             (0x164, "Reflection cube map"),
         ]),
+        "swat" => (0x140, &[(0x4c,"Base map"),(0x9c,"Reflection cube map"),(0xc8,"Ripple maps")]),
         "smet" => (260, &[(76,"Base map")]),
         "sgla" => (480, &[(0x158,"Diffuse map"),(0x16c,"Detail map"),(0xc0,"Bump map"),(0xac,"Reflection cube map"),(0x64,"Background tint map")]),
         _ => return Ok(()),
@@ -1778,7 +1790,7 @@ fn shader_bitmap_references(
             continue;
         }
         let key = match (tag.class.as_str(), *label) {
-            ("soso" | "sgla", "Diffuse map") | ("senv", "Base map") => Some("shader-base-bitmap"),
+            ("soso" | "sgla", "Diffuse map") | ("senv" | "swat", "Base map") => Some("shader-base-bitmap"),
             ("soso", "Multipurpose map") => Some("shader-multipurpose-bitmap"),
             ("soso", "Detail map") | ("senv", "Primary detail map") => Some("shader-primary-detail-bitmap"),
             ("senv", "Secondary detail map") => Some("shader-secondary-detail-bitmap"),
@@ -1798,6 +1810,49 @@ fn shader_bitmap_references(
     // this exception. Keep absence distinct from a successfully decoded image.
     let glass_diffuse_absent=tag.class=="sgla"&&r.u32(at+0x158+12)?==u32::MAX;
     tag.primary_bitmap_status = Some(if glass_diffuse_absent{"not-required"}else{primary_status}.into());
+    if tag.class=="swat" && primary_status=="resolved" {
+        // Forerunner tag_schema_render.c water table and rasterizer_xbox_water.c
+        // ripple transforms. The map index selects an image inside one bitmap.
+        let mut ripples=Vec::new();
+        let count=r.u32(at+0x124)? as usize;
+        if count>4{return invalid("Water has more than four ripple layers");}
+        if count>0 && tag.references.iter().any(|v|v.label=="Ripple maps"){
+            let table=space.pointer(r.u32(at+0x128)?,count*0x4c)?;
+            r.bytes(table,count*0x4c)?;
+            let angle=r.f32(at+0xbc)?;
+            let speed=r.f32(at+0xc0)?;
+            let scale=shader_scale(r,at+0xc4)?;
+            for i in 0..count{
+                let row=table+i*0x4c;
+                let local_angle=r.f32(row+0x28)?;
+                let local_speed=r.f32(row+0x2c)?;
+                let repeats=r.u16(row+0x38)? as f32;
+                let image=r.u16(row+0x3a)?;
+                let strength=r.f32(row+4)?;
+                let offset=[r.f32(row+0x30)?,r.f32(row+0x34)?];
+                let velocity=[angle.cos()*speed*repeats+local_angle.cos()*local_speed,
+                              angle.sin()*speed*repeats+local_angle.sin()*local_speed];
+                if image>=2048||repeats>32767.||!strength.is_finite()||strength<0.||
+                    offset.iter().chain(&velocity).any(|v|!v.is_finite()){return invalid("Invalid water ripple");}
+                if strength>0. {ripples.push(WaterRipple{image,offset,velocity,strength,scale:scale*repeats});}
+            }
+        }
+        let reflection=if let Some(reference)=tag.references.iter().find(|v|v.label=="Reflection cube map"){
+            let tint=|offset:usize|->Result<[f32;4]>{
+                let rgba=[r.f32(at+offset)?,r.f32(at+offset+4)?,r.f32(at+offset+8)?,r.f32(at+offset+12)?];
+                if rgba.iter().any(|v|!(0.0..=1.0).contains(v)){return invalid("Invalid water tint");}
+                Ok(rgba)
+            };
+            let [face,r1,g1,b1]=tint(0x6c)?;
+            let [edge,r2,g2,b2]=tint(0x7c)?;
+            Some(ShaderReflection{bitmap_tag_id:reference.target_id,perpendicular_brightness:face,
+                parallel_brightness:edge,perpendicular_tint:[r1,g1,b1],parallel_tint:[r2,g2,b2],
+                native_type:None,lightmap_brightness_scale:None,falloff:0.,cutoff:0.})
+        }else{None};
+        tag.shader_preview=Some(ShaderPreview{kind:"water".into(),uv_scale:[1.,1.],
+            alpha_blended:true,ripples,reflection,..Default::default()});
+        return Ok(());
+    }
     if primary_status!="resolved"&&!glass_diffuse_absent{tag.shader_preview=None;return Ok(());}
     let flags=r.u16(at+40)?;
     if tag.class=="smet" {
@@ -1844,7 +1899,14 @@ fn shader_bitmap_references(
         if source>4||function>11||!period.is_finite()||!(0.0..=86400.).contains(&period)||lower.iter().chain(&upper).any(|v|!v.is_finite()||!(0.0..=1.0).contains(v)){return invalid("Model self-illumination metadata is invalid");}
         Some(ShaderSelfIllumination{source,function,period:if period==0.{1.}else{period},lower,upper})
     }else{None};
-    tag.shader_preview=Some(ShaderPreview{self_illumination,glass_diffuse_absent:glass_diffuse_absent.then_some(true),change_color_source:if tag.class=="soso"{Some(r.u16(at+76)?).filter(|v|*v<=4)}else{None},reflection,glass_tint,glass_tint_scale:if glass&&tag.references.iter().any(|v|v.label=="Background tint map"){Some(shader_scale(r,at+0x60)?)}else{None},detail_after_reflection:tag.class=="soso"&&flags&1!=0,detail_mask:if model_detail{r.u16(at+0xd6)?}else{0},detail_v_scale:if model_detail{shader_scale(r,at+0xec)?}else{1.},bump_is_specular:if glass{flags&8!=0}else{tag.class=="senv"&&flags&2!=0},alpha_test:if tag.class=="soso"{flags&12==0}else{flags&1!=0},
+    // Halo shader_base.radiosity: flags, detail level, power and linear emitted RGB.
+    // Do not confuse this source term with the animated self-illumination bitmap.
+    let emitted_radiance = if tag.class=="senv" {
+        let power=r.f32(at+4).unwrap_or_default();
+        let rgb=[8,12,16].map(|offset|r.f32(at+offset).unwrap_or(f32::NAN)*power);
+        (power>0. && rgb.iter().all(|c|c.is_finite()&&*c>=0.) && rgb.iter().any(|c|*c>0.)).then_some(rgb)
+    }else{None};
+    tag.shader_preview=Some(ShaderPreview{emitted_radiance,self_illumination,glass_diffuse_absent:glass_diffuse_absent.then_some(true),change_color_source:if tag.class=="soso"{Some(r.u16(at+76)?).filter(|v|*v<=4)}else{None},reflection,glass_tint,glass_tint_scale:if glass&&tag.references.iter().any(|v|v.label=="Background tint map"){Some(shader_scale(r,at+0x60)?)}else{None},detail_after_reflection:tag.class=="soso"&&flags&1!=0,detail_mask:if model_detail{r.u16(at+0xd6)?}else{0},detail_v_scale:if model_detail{shader_scale(r,at+0xec)?}else{1.},bump_is_specular:if glass{flags&8!=0}else{tag.class=="senv"&&flags&2!=0},alpha_test:if tag.class=="soso"{flags&12==0}else{flags&1!=0},
         multipurpose_xbox:tag.class=="soso"&&flags&64!=0,bump_scale:if tag.class=="senv"{r.f32(at+0x124).ok().filter(|v|v.abs()<=1024.&&*v!=0.).unwrap_or(1.)}else{1.},
         two_sided:if glass{flags&4!=0}else{tag.class=="soso"&&flags&2!=0},uv_scale:if glass{[shader_scale(r,at+0x154)?;2]}else{uv_scale},
         alpha_blended:glass||tag.class=="soso"&&flags&8!=0,decal:if glass{flags&2!=0}else{tag.class=="soso"&&flags&8!=0},
@@ -1955,11 +2017,12 @@ fn read_fields(
         for index in 0..count {reference(r,tag,details+index*104,&format!("Detail sound {}",index+1),Some("snd!"),ids)?;}
     }
     // PC-derived layouts, including the verified MCC v13 classic shader bodies.
-    if matches!(tag.class.as_str(), "senv" | "soso" | "sgla" | "smet") && matches!(version, 5 | 6 | 7 | 13 | 609) {
+    if matches!(tag.class.as_str(), "senv" | "soso" | "sgla" | "smet" | "swat") && matches!(version, 5 | 6 | 7 | 13 | 609) {
         shader_bitmap_references(r, space, tag, ids, at)?;
         if tag.shader_preview.as_ref().and_then(|shader| shader.reflection.as_ref()).is_some() {
             let (face_strength, edge_strength, face_tint, edge_tint) = match tag.class.as_str() {
                 "soso" => (0x144, 0x154, 0x148, 0x158),
+                "swat" => (0x6c, 0x7c, 0x70, 0x80),
                 "sgla" => (0x8c, 0x9c, 0x90, 0xa0),
                 _ => (0x2f4, 0x2f8, 0x2a8, 0x2b4),
             };
@@ -3303,6 +3366,31 @@ mod shader_dependency_tests {
         bytes[field + 12..field + 16].copy_from_slice(&datum.to_le_bytes());
     }
     #[test]
+    fn water_preview_checks_ripple_bounds_and_keeps_source_motion() {
+        let mut bytes=vec![0;512];
+        let at=64;
+        let region=Space{begin:0,end:bytes.len(),address:0};
+        let ids=std::collections::HashMap::from([(1,"bitm".into()),(2,"bitm".into()),(3,"bitm".into())]);
+        for (i,offset) in [0x4c,0x9c,0xc8].into_iter().enumerate(){install_ref(&mut bytes,at+offset,i as u32+1,b"mtib");}
+        bytes[at+0x124..at+0x128].copy_from_slice(&1u32.to_le_bytes());
+        bytes[at+0x128..at+0x12c].copy_from_slice(&400u32.to_le_bytes());
+        for (pos,value) in [(at+0xc0,0.25f32),(at+0xc4,3.),(404,0.7),(400+0x2c,0.5)]{
+            bytes[pos..pos+4].copy_from_slice(&value.to_le_bytes());
+        }
+        bytes[400+0x38]=2;
+        bytes[400+0x3a]=3;
+        let mut tag=shader_fixture("swat");
+        read_fields(&Reader(&bytes),&region,&mut tag,&ids,609).unwrap();
+        let shader=tag.shader_preview.unwrap();
+        assert_eq!(shader.kind,"water");
+        assert_eq!(shader.reflection.unwrap().bitmap_tag_id,2);
+        assert_eq!(shader.ripples[0].scale,6.);
+        assert_eq!(shader.ripples[0].image,3);
+        assert_eq!(shader.ripples[0].velocity,[1.,0.]);
+        bytes[at+0x124]=5;
+        assert!(read_fields(&Reader(&bytes),&region,&mut shader_fixture("swat"),&ids,609).is_err());
+    }
+    #[test]
     fn classic_environment_base_is_distinct_from_detail_and_bump() {
         let mut bytes = vec![0xff; 1200];
         install_ref(&mut bytes, 64 + 0x88, 44, b"mtib");
@@ -3315,6 +3403,9 @@ mod shader_dependency_tests {
         ]);
         let region = Space {begin: 0, end: bytes.len(), address: 0};
         bytes[64+0xb4..64+0xb8].copy_from_slice(&1f32.to_le_bytes());
+        for (i,v) in [2f32,0.5,0.25,0.].into_iter().enumerate(){
+            bytes[68+i*4..72+i*4].copy_from_slice(&v.to_le_bytes());
+        }
         let mut tag = shader_fixture("senv");
         shader_bitmap_references(&Reader(&bytes), &region, &mut tag, &ids, 64).unwrap();
         assert_eq!(tag.primary_bitmap_status.as_deref(), Some("resolved"));
@@ -3323,6 +3414,7 @@ mod shader_dependency_tests {
         assert_eq!(tag.references[0].label, "Base map");
         assert_eq!(tag.references[1].label, "Primary detail map");
         assert_eq!(tag.references[2].label, "Bump map");
+        assert_eq!(tag.shader_preview.as_ref().unwrap().emitted_radiance,Some([1.,0.5,0.]));
         assert!(!tag.shader_preview.as_ref().unwrap().two_sided,"environment shaders must not invent a two-sided flag");
         assert_eq!(tag.fields.len(), 2);
         assert_eq!(tag.fields[0].key, "shader-base-bitmap");

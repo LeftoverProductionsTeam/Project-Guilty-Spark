@@ -155,7 +155,7 @@ import type { EditorEnvironment } from '../environment';
 import { HelpTip, IconButton, Notice, NumberField, Pill } from './ui';
 
 function matchesClassicBitmapRuntime(version: number) { return [6,7,609].includes(version); }
-type ExtraTask={kind:'detail';shaderTagId:number;bitmapTagId:number;imageIndex:0;role:string;key:string};
+type ExtraTask={kind:'detail';shaderTagId:number;bitmapTagId:number;imageIndex:number;role:string;key:string};
 type DecalTask=ReturnType<typeof decalTextureRequests>[number];
 type MaterialTask=OwnedMaterialPreviewTask|ExtraTask|DecalTask;
 interface SourceAppearance {sourceSha256:string;skyTagId:number|null;skyPath:string|null;skyReferenceCount:number;environment:EditorEnvironment|null;fogMaximumDensity:number;skyMesh:MeshData|null;warnings:string[]}
@@ -173,6 +173,16 @@ function planWorldMaterialPreviews(inspection:MapInspection,models:readonly Mesh
   for(const tag of inspection.tags.filter(t=>ids.has(t.id)&&t.shaderPreview)){
     const roles:Record<string,string>={'Primary detail map':'primaryDetail','Detail map':'primaryDetail','Secondary detail map':'secondaryDetail','Micro detail map':'microDetail'};
     if(['senv','sgla'].includes(tag.class)&&(tag.shaderPreview?.alphaTest||tag.shaderPreview?.bumpIsSpecular||nativeBumpedReflection(tag.shaderPreview)||normalMaps))roles['Bump map']='normalMap';
+    if(tag.class==='swat'){
+      const ripple=tag.references.find(r=>r.label==='Ripple maps');
+      const bitmap=ripple&&batch.tag(ripple.targetId);
+      if(bitmap&&canRequestBitmapMetadata(bitmap,inspection.header.version)){
+        tag.shaderPreview?.ripples?.forEach(({image},index)=>{
+          const role=['normalMap','layer1','layer2','layer3'][index],key=extraTextureKey(tag.id,role);
+          if(role&&!extras.has(key))detailTasks.push({kind:'detail',shaderTagId:tag.id,bitmapTagId:bitmap.id,imageIndex:image,role,key});
+        });
+      }
+    }
     if(tag.class==='soso')roles['Multipurpose map']='multipurpose';
     for(const ref of tag.references){const role=roles[ref.label]??(/^(?:Chicago|Transparent) layer [1-3]$/.test(ref.label)?`layer${ref.label.at(-1)}`:null);if(!role)continue;
       const key=extraTextureKey(tag.id,role),bitmap=batch.tag(ref.targetId);

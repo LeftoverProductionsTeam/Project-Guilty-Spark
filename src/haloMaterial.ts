@@ -45,6 +45,8 @@ uniform samplerCube reflectionCube;uniform bool hasReflection,nativeBumpedReflec
 uniform sampler2D baseMap,lightMap,primaryDetail,secondaryDetail,microDetail,alphaMask,layer1,layer2,layer3;
 uniform bool hasBase,hasLight,hasPrimary,hasSecondary,hasMicro,hasMask,alphaTest,baseEncoded,alphaBlended;
 uniform float reflectionLightmapScale;
+uniform vec4 rippleTransform[4];uniform vec2 rippleVelocity[4];
+
 uniform int kind,shaderType,detailFunction,microFunction,layerCount,detailMask;
 uniform bool bumpIsSpecular,detailAfterReflection;uniform float detailVScale;
 uniform bool glassTintPass,hasGlassTintMap;uniform vec3 glassTint;uniform sampler2D glassTintMap;uniform float glassTintScale;
@@ -92,12 +94,15 @@ float reflectionFacing(vec3 normal){
   // camera forward axis. A per-pixel eye vector creates a false sweep
   // across broad flat walls. The flat reflection with a bump map uses
   // its existing separate path.
-  if(kind==4)return clamp(normalize(haloNormal).z,0.0,1.0);
+  if(kind==4||kind==6)return clamp(normalize(haloNormal).z,0.0,1.0);
   if(kind==0&&(nativeBumpedReflection||!hasNormal))return clamp(normal.z,0.0,1.0);
   return clamp(dot(normalize(-haloView),normal),0.0,1.0);
 }
 // Reuse the existing UV derivative basis for source reflection relief and
 // diffuse lighting, with independent strengths and lighting scope.
+vec2 rippleUv(int i){
+  return haloUv*rippleTransform[i].x+rippleTransform[i].zw+time*rippleVelocity[i];
+}
 vec3 bumpNormal(vec3 n,float strength){
   vec3 dp1=dFdx(haloView),dp2=dFdy(haloView);vec2 duv1=dFdx(haloUv),duv2=dFdy(haloUv);
   vec3 a=cross(dp2,n),b=cross(n,dp1),t=a*duv1.x+b*duv2.x,bt=a*duv1.y+b*duv2.y;
@@ -110,7 +115,15 @@ vec3 bumpNormal(vec3 n,float strength){
   t/=basisScale;
   bt/=basisScale;
   float normalizer=inversesqrt(max(dot(t,t),dot(bt,bt)));
-  vec3 sampleN=texture2D(normalMap,haloUv*normalScale).rgb*2.0-1.0;sampleN.xy*=strength;
+  vec3 sampleN;
+  if(kind==6){
+    vec2 slope=(texture2D(normalMap,rippleUv(0)).rg*2.0-1.0)*rippleTransform[0].y;
+    if(rippleTransform[1].y>0.0)slope+=(texture2D(layer1,rippleUv(1)).rg*2.0-1.0)*rippleTransform[1].y;
+    if(rippleTransform[2].y>0.0)slope+=(texture2D(layer2,rippleUv(2)).rg*2.0-1.0)*rippleTransform[2].y;
+    if(rippleTransform[3].y>0.0)slope+=(texture2D(layer3,rippleUv(3)).rg*2.0-1.0)*rippleTransform[3].y;
+    sampleN=vec3(slope,1.0);
+  }else sampleN=texture2D(normalMap,haloUv*normalScale).rgb*2.0-1.0;
+  sampleN.xy*=strength;
   vec3 mapped=mat3(t*normalizer,bt*normalizer,n)*sampleN;
   return dot(mapped,mapped)>.00000001?normalize(mapped):n;
 }
@@ -166,7 +179,7 @@ void main(){
     base.rgb*=bakedLight;
     vec3 n=normalize(haloNormal)*(gl_FrontFacing?1.0:-1.0);
     vec3 nativeReflectionNormal=hasReflection&&hasNormal&&nativeBumpedReflection?bumpNormal(n,1.0):n;
-    if(hasNormal&&enhancedNormal){
+    if(kind!=6&&hasNormal&&enhancedNormal){
       vec3 perturbed=bumpNormal(n,normalStrength);
       if(!overrideLighting&&!localObjectLighting){
         vec3 light=lightUnit(lightDirection);
@@ -226,6 +239,29 @@ void main(){
   #endif
   gl_FragColor=linearOutput?sRGBTransferEOTF(base):base;
 }`;
+// Texture.clone() marks the shared Three.js Source dirty. Share sampler variants
+// across live passes and release the GPU texture with the last owning material.
+const variants=new WeakMap<THREE.Texture,Map<number,{texture:THREE.Texture;users:number}>>();
+function borrowSampler(source:THREE.Texture,flags:number,release:(()=>void)[]){
+  const wrapS=flags&4?THREE.ClampToEdgeWrapping:THREE.RepeatWrapping;
+  const wrapT=flags&8?THREE.ClampToEdgeWrapping:THREE.RepeatWrapping;
+  const mag=flags&1?THREE.NearestFilter:source.magFilter;
+  const min=flags&1?THREE.NearestMipmapNearestFilter:source.minFilter;
+  const anisotropy=flags&16?1:source.anisotropy;
+  if(source.wrapS===wrapS&&source.wrapT===wrapT&&source.magFilter===mag&&source.minFilter===min&&source.anisotropy===anisotropy)return source;
+  let pool=variants.get(source);
+  if(!pool){pool=new Map();variants.set(source,pool);}
+  let entry=pool.get(flags);
+  if(!entry){
+    const texture=source.clone();
+    texture.wrapS=wrapS;texture.wrapT=wrapT;texture.magFilter=mag;texture.minFilter=min;texture.anisotropy=anisotropy;
+    entry={texture,users:0};pool.set(flags,entry);
+  }
+  entry.users++;
+  release.push(()=>{if(--entry.users===0){pool.delete(flags);entry.texture.dispose();}});
+  return entry.texture;
+}
+
 export function createHaloMaterial(
   base: THREE.Texture|null,
   light: THREE.Texture | null,
@@ -234,7 +270,7 @@ export function createHaloMaterial(
   sky = false,
 ): THREE.ShaderMaterial {
   if(!base&&!glassWithoutDiffuse(metadata))throw Error('This native shader requires its actual diffuse image.');
-  const m=metadata,layerCount=Math.min(4,m?.layers?.length??1),kind=m?.kind==='meter'?5:m?.kind==='glass'?4:m?.kind==='generic'?3:m?.kind==='chicago'?2:m?.kind==='model'?1:0;
+  const m=metadata,layerCount=Math.min(4,m?.layers?.length??1),kind=m?.kind==='water'?6:m?.kind==='meter'?5:m?.kind==='glass'?4:m?.kind==='generic'?3:m?.kind==='chicago'?2:m?.kind==='model'?1:0;
   const meter=m?.meter,inputs=m?.meterInputs??nativeMeterInputs(m,undefined);
   if(kind===5&&(!meter||!inputs||inputs.some(v=>!Number.isFinite(v)||v<0||v>1)))throw Error('Native meter inputs are unavailable for this source preview.');
   // Native constants are packed ARGB8 with nearest-even rounding.
@@ -246,21 +282,12 @@ export function createHaloMaterial(
     blend>=3?'base.rgb*=1.0-amount;':'base.rgb=mix(base.rgb,fogColor,amount);';
   const motion=(axis:number)=>Array.from({length:4},(_,i)=>{const a=m?.layers?.[i]?.animations?.[axis];
     return a&&a.source===0?new THREE.Vector4(a.function,a.period,a.phase,a.scale):new THREE.Vector4(1,1,0,0);});
-  const samplers:THREE.Texture[]=[];
+  const samplers:(()=>void)[]=[];
   const stageTexture=(source:THREE.Texture|null,i:number)=>{
     if(!source)return null;
     const flags=m?.layers?.[i]?.flags??0;
-    if(kind===5&&i===0){
-      const texture=source.clone();texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
-      if(meter!.flags&16){texture.magFilter=THREE.NearestFilter;texture.minFilter=THREE.NearestMipmapNearestFilter;texture.anisotropy=1;}
-      texture.needsUpdate=true;samplers.push(texture);return texture;
-    }
-    if(!(flags&13))return source;
-    const texture=source.clone();
-    texture.wrapS=flags&4?THREE.ClampToEdgeWrapping:THREE.RepeatWrapping;
-    texture.wrapT=flags&8?THREE.ClampToEdgeWrapping:THREE.RepeatWrapping;
-    if(flags&1){texture.magFilter=THREE.NearestFilter;texture.minFilter=THREE.NearestMipmapNearestFilter;}
-    texture.needsUpdate=true;samplers.push(texture);return texture;
+    if(kind===5&&i===0)return borrowSampler(source,meter!.flags&16?17:0,samplers);
+    return flags&13?borrowSampler(source,flags&13,samplers):source;
   };
   const reflection = m?.reflection;
   const material = new THREE.ShaderMaterial({
@@ -285,7 +312,12 @@ export function createHaloMaterial(
       meterNegative:{value:!!(meter&&meter.flags&4)},meterTintMode2:{value:mode2},
       reflectionCube: { value: extra.reflectionCube ?? null },
       hasReflection: { value: !!extra.reflectionCube && !!reflection },
-      nativeBumpedReflection:{value:nativeBumpedReflection(m)},
+      nativeBumpedReflection:{value:kind===6||nativeBumpedReflection(m)},
+      rippleTransform:{value:Array.from({length:4},(_,i)=>{
+        const ripple=m?.ripples?.[i];
+        return ripple&&extra[i?'layer'+i:'normalMap']?new THREE.Vector4(ripple.scale,ripple.strength,...ripple.offset):new THREE.Vector4(0,0,0,0);
+      })},
+      rippleVelocity:{value:Array.from({length:4},(_,i)=>new THREE.Vector2(...(m?.ripples?.[i]?.velocity??[0,0])))},
       viewToWorld: { value: new THREE.Matrix3() },
       reflectionBrightness: {
         value: new THREE.Vector2(
@@ -379,11 +411,11 @@ export function createHaloMaterial(
     enhancedNormal:{value:false},enhancedSpecular:{value:false},enhancedSelfIllum:{value:false},normalScale:{value:m?.bumpScale||1},normalStrength:{value:1},specularStrength:{value:.35},selfIllumStrength:{value:1}});
   if(extra.normalMap&&!extra.alphaMask){material.uniforms.alphaMask.value=extra.normalMap;material.uniforms.hasMask.value=true;}
   material.userData.haloSource=true;
-  material.userData.haloAnimated=!!m?.layers?.slice(0,4).some(layer=>layer.animations?.some(a=>a.source===0&&a.function>=2&&a.scale!==0)) ||
+  material.userData.haloAnimated=!!(kind===6&&extra.normalMap&&extra.reflectionCube&&m?.ripples?.some(r=>r.velocity.some(v=>v!==0)))||!!m?.layers?.slice(0,4).some(layer=>layer.animations?.some(a=>a.source===0&&a.function>=2&&a.scale!==0)) ||
     (kind===3&&!!m?.stages?.some(stage=>stage.constant0Function>=2&&stage.constant0Lower.some((value,index)=>value!==stage.constant0Upper[index])))||
     (m?.selfIllumination?.source===0&&m.selfIllumination.function>=2&&m.selfIllumination.lower.some((value,index)=>value!==m.selfIllumination!.upper[index]));
   material.userData.sky=sky;
-  material.addEventListener('dispose',()=>samplers.forEach(texture=>texture.dispose()));
+  material.addEventListener('dispose',()=>samplers.splice(0).forEach(release=>release()));
   if(kind>=2||m?.alphaBlended)applyHaloBlend(material,blend);
   if(kind===4){
     // Diffuse alpha attenuates both the already tinted scene and reflection.

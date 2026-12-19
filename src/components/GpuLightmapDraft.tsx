@@ -62,6 +62,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
     setSize(undefined);
     setSelection({source:inspection?.sha256,key});
   };
+  const [bounce,setBounce]=useState(0),[emission,setEmission]=useState(0);
   const [retain,setRetain]=useState(80);
   const candidate=page&&lightmaps?.[page.key];
   const original=candidate&&inspection&&candidate.userData.nativeLightmapSource===inspection.sha256&&
@@ -87,7 +88,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   useEffect(()=>{
     operation.current?.abort();discard();setPreview(null);setStatus('');
     return ()=>{operation.current?.abort();discard();};
-  },[renderer,mesh,inspection?.sha256,shaders,environment,page?.key,size,height,shadowSize,cutouts,original,retain]);
+  },[renderer,mesh,inspection?.sha256,shaders,environment,page?.key,size,height,shadowSize,cutouts,original,retain,bounce,emission]);
   useEffect(()=>{if(!active&&operation.current){operation.current.abort();setStatus('GPU draft stopped while this editor is paused.');}},[active]);
 
   async function bake() {
@@ -101,7 +102,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
         const c=new THREE.Color(toHex(color));return [c.r*power,c.g*power,c.b*power];
       };
       output=await bakeGpuLightmapDraft(renderer,mesh,shaders,{sourceSha256:inspection.sha256,bspIndex:page.bspIndex,
-        page:page.page,size,height,shadowSize,cutouts,ambient:linear(environment.ambientColor,environment.ambientIntensity),
+        page:page.page,size,height,shadowSize,cutouts,bounce:bounce/100,emission:emission/100,ambient:linear(environment.ambientColor,environment.ambientIntensity),
         original:original&&retain?{texture:original,weight:retain/100}:undefined,
         additionalLights:environment.additionalLights?.filter(l=>l.intensity>0).map(l=>({
           direction:skyLightDirection(l.azimuth,l.elevation,1),color:linear(l.color,l.intensity)})),
@@ -114,7 +115,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
       controller.signal.throwIfAborted();
       url=URL.createObjectURL(blob);
       held.current={...output,url,blob};
-      setPreview({url,label:output.triangles+' triangles · '+output.coveredTexels+' covered texels · '+output.size+' × '+height});
+      setPreview({url,label:(emission||bounce?(output.surfaceLights??0)+' surface lights · ':'')+output.triangles+' triangles · '+output.coveredTexels+' covered texels · '+output.size+' × '+height});
       setProgress(100);
       setStatus('Lighting preview ready.');
       output=undefined;url=undefined;
@@ -149,10 +150,15 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
       quality?.scrollIntoView({block:'nearest'});quality?.focus();
     }}>Native bake settings</button>}
     {page&&!unavailable&&<small>GPU preview available · {page.triangles.toLocaleString()} triangles · {page.materials} material ranges</small>}
-    {!unavailable&&(original?<label title="Blend indoor light and shadows from this map with the new sky lighting. Set to zero for direct lighting only.">
+    {!unavailable&&(original?<label title="Blend indoor light and shadows from this map with the new sky lighting. Set to zero to use only the new lighting.">
       Keep original lighting {retain}% <input aria-label="Keep original lighting" type="range" min="0" max="95" step="5"
         disabled={busy} value={retain} onChange={event=>setRetain(Number(event.target.value))}/>
-    </label>:<small>Direct lighting only. No verified original page loaded. Use native radiosity for indoor bounce.</small>)}
+    </label>:<small>No original page loaded. The preview uses only the new lighting.</small>)}
+    {!unavailable&&<div className="action-row" style={{display:'flex',flexWrap:'wrap',gap:5}}>
+      <label>Emitting surfaces {emission}% <input aria-label="Emitting surfaces" type="range" min="0" max="400" step="5" value={emission} disabled={busy} onChange={e=>setEmission(Number(e.target.value))}/></label>
+      <label>Sunlight bounce {bounce}% <input aria-label="Sunlight bounce" type="range" min="0" max="100" step="5" value={bounce} disabled={busy} onChange={e=>setBounce(Number(e.target.value))}/></label>
+      <small>Sample glowing BSP surfaces and one neutral sunlight bounce. Higher shadow quality adds samples. Use native radiosity for full indoor lighting.</small>
+    </div>}
     {!!pages.length && <div className="action-row" style={{display:'flex',flexWrap:'wrap',gap:5}}>
       <select aria-label="GPU draft native lightmap page" value={page?.key??''} disabled={busy}
         onChange={e=>selectPage(e.target.value)}>
@@ -177,7 +183,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
         <option value={2048}>Shadows · Fine</option>
       </select>
       <button className="small-button" disabled={busy||!active||!!unavailable}
-        title={!renderer?'Open the Level Editor viewport first.':'Preview direct lighting. Review the selected page separately before changing working tags.'}
+        title={!renderer?'Open the Level Editor viewport first.':'Preview lighting. Review the selected page separately before changing working tags.'}
         onClick={()=>void bake()}>Preview lightmap</button>
       {busy&&<button className="small-button" onClick={()=>{operation.current?.abort();setStatus('GPU draft cancelled');}}>Cancel</button>}
     </div>}
