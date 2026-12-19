@@ -1298,6 +1298,7 @@ struct FirefightCatalog {
     default_config:firefight::FirefightConfig,
     enemies:Vec<firefight::EnemyType>,
     weapons:Vec<String>,
+    equipment:Vec<String>,
     presets:Vec<firefight::FirefightPreset>,
 }
 #[tauri::command]
@@ -1307,7 +1308,7 @@ async fn firefight_catalog(app:tauri::AppHandle,source_project_id:String)->Reply
         let source=p.source.as_ref().ok_or("Choose a preserved source map")?;
         if maps::hash_file(&source.preserved_path).map_err(error)?!=source.sha256{return Err("Preserved source changed".into());}
         let mut defaults=firefight::default_config();defaults.source_sha256=Some(i.sha256.clone());
-        Ok(FirefightCatalog{source_scenario_type:i.header.scenario_type,encounters:firefight::native_encounter_candidates(&i),default_config:defaults,enemies:firefight::available_enemies(&i),weapons:firefight::available_weapons(&i),presets:firefight::presets(&i)})
+        Ok(FirefightCatalog{source_scenario_type:i.header.scenario_type,encounters:firefight::native_encounter_candidates(&i),default_config:defaults,enemies:firefight::available_enemies(&i),weapons:firefight::available_weapons(&i),equipment:firefight::available_equipment(&i),presets:firefight::presets(&i)})
     }).await.map_err(error)?
 }
 #[tauri::command]

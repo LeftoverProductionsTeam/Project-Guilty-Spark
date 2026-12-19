@@ -897,7 +897,7 @@ export function exportHaloCeFirefight(config:FirefightConfig,binding?:NativeRoun
   for(let r=0;r<config.rounds;r++)for(let w=0;w<config.waves.length;w++) {
     lines.push(`  ; Round ${r+1} · wave ${w+1}`);
     lines.push(`  (gs_wave_${String(w+1).padStart(2,'0')})`);
-    if(r!==config.rounds-1||w!==config.waves.length-1) lines.push(`  (sleep ${ticks(config.intermissionMs)})`);
+    if(r!==config.rounds-1||w!==config.waves.length-1) lines.push(`  (sleep ${ticks(config.waves[w].breakAfterMs??config.intermissionMs)})`);
   }
   lines.push('  (print "gs authored waves ended")',')','');
   return {filename:'gs_firefight.hsc',content:lines.join('\r\n'),dependencies:deps,activation:'(wake gs_firefight)',warnings:[
@@ -944,6 +944,10 @@ export function exportHaloCeFirefightRound(config:FirefightConfig,binding?:Nativ
   const enemies=new Map(config.enemies.map(e=>[e.id,e]));
   if(enemies.size!==config.enemies.length)throw Error('Duplicate native round enemy identity.');
   const waves=config.waves.map((wave,w)=>{
+    if(wave.timeLimitMs!=null&&(!Number.isInteger(wave.timeLimitMs)||wave.timeLimitMs<1000||wave.timeLimitMs>600000))
+      throw Error('Wave '+(w+1)+' needs a time limit between 1 and 600 seconds.');
+    if(wave.breakAfterMs!=null&&(!Number.isInteger(wave.breakAfterMs)||wave.breakAfterMs<100||wave.breakAfterMs>600000))
+      throw Error('Wave '+(w+1)+' needs a break between 0.1 and 600 seconds.');
     if(!Number.isSafeInteger(wave.scoreMultiplierMilli)||wave.scoreMultiplierMilli<1||wave.scoreMultiplierMilli>10000)
       throw Error('Native round score multiplier must be 1-10000.');
     const groups=wave.groups.map((group,g)=>{
@@ -1003,7 +1007,7 @@ export function exportHaloCeFirefightRound(config:FirefightConfig,binding?:Nativ
       feedback?'    (if (<= (unit_get_health gs_ff_player) 0) (begin (set gs_ff_failure 3) (set gs_ff_state 5)))':'    (if (<= (unit_get_health gs_ff_player) 0) (set gs_ff_state 5))',
       '    (if (!= gs_ff_state 5) (begin',
       ...wave.groups.flatMap(group=>group.faction?[`      (ai_set_team ${group.ref} ${group.faction})`]:[]),
-      `      (sleep_until (or (= ${living} 0) (<= (unit_get_health gs_ff_player) 0)) 1 ${ticks(config.stuckTimeoutMs)})`,
+      `      (sleep_until (or (= ${living} 0) (<= (unit_get_health gs_ff_player) 0)) 1 ${ticks(config.waves[w].timeLimitMs??config.stuckTimeoutMs)})`,
       `      (if (and (= ${living} 0) (> (unit_get_health gs_ff_player) 0))`,
       '        (begin',`          (set gs_ff_score (+ gs_ff_score ${wave.score}))`,
       `          (set gs_ff_cleared (+ gs_ff_cleared ${wave.count}))`,
@@ -1026,7 +1030,7 @@ export function exportHaloCeFirefightRound(config:FirefightConfig,binding?:Nativ
     lines.push(`  (if (!= gs_ff_state 5) (set gs_ff_round ${r+1}))`);
     if(feedback)lines.push(`  (if (!= gs_ff_state 5) (hud_set_objective_text gs_ff_round_${r+1}))`);
     for(let w=0;w<waves.length;w++){lines.push(`  (gs_wave_${String(w+1).padStart(2,'0')})`);
-      if(r!==config.rounds-1||w!==waves.length-1)lines.push(`  (if (!= gs_ff_state 5) (sleep ${ticks(config.intermissionMs)}))`);
+      if(r!==config.rounds-1||w!==waves.length-1)lines.push(`  (if (!= gs_ff_state 5) (sleep ${ticks(config.waves[w].breakAfterMs??config.intermissionMs)}))`);
     }
   }
   lines.push(feedback?'  (if (and (!= gs_ff_state 5) (<= (unit_get_health gs_ff_player) 0)) (begin (set gs_ff_failure 3) (set gs_ff_state 5)))':'  (if (and (!= gs_ff_state 5) (<= (unit_get_health gs_ff_player) 0)) (set gs_ff_state 5))');
@@ -1134,7 +1138,8 @@ export function attachNativeFirefightRound(project: Project): Project {
 
 export function nativeSoloFirefightRules(config: FirefightConfig): FirefightConfig {
   return {...config,playerCount:1,teamLives:1,allowRevives:false,endless:false,
-    preparationMs:1000,countdownMs:1000,intermissionMs:1000,spawnTimeoutMs:5000,stuckTimeoutMs:60000,
+    countdownMs:Math.min(config.countdownMs,600000-config.preparationMs),
+    spawnTimeoutMs:Math.max(1000,config.spawnTimeoutMs),stuckTimeoutMs:Math.min(600000,config.stuckTimeoutMs),
     maxSpawnAttempts:1,maxAlive:32,maxTotalPerWave:32,difficultyStepPercent:0,extraPlayerCountPercent:0,
     startingEquipment:[],replenishAmmoEachWave:false,supplyDropTags:[],nativePlayerProfile:config.nativePlayerProfile??defaultNativePlayerProfile()};
 }

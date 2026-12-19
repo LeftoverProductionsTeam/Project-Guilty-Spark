@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 3726ea9b Windows Latest ffe76bf6. Installed regional source checks, fares, Undo and Redo, save/reopen and ordered supply stores passed. Forerunner 821a6d23 accepted c0837526 with mode ba2256f4 in isolated validation. Exact evidence in CREATOR_HANDOFF.md. Temporary checks cleaned up.
-Next action: Exercise the exported Extraction pair in gameplay for passenger booking, account settlement, cargo release and multiplayer persistence. Source map alone does not recover mode-only settings.
+Latest verified revision: 3726ea9b Windows Latest. Survival source passed 16 engine tests, frontend checks and the Firefight editor workflow.
+Next action: Verify survival wave timing through the installed Windows editor and native solo export.
 
 ## Acceptance
 

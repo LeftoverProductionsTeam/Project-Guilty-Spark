@@ -366,3 +366,16 @@ it('matches per-group rounding, population caps and reserved reinforcements',()=
   const w={...c.waves[0],groups:[{enemyId:'elite',count:3},{enemyId:'elite',count:1}]};
   expect(wavePopulation(c,w,2)).toEqual({base:4,total:5,requested:8});
 });
+
+it('retains authored pacing during solo setup and compiles each wave timer in Halo ticks',()=>{
+  const rules=nativeRoundFixture();
+  rules.preparationMs=2200;rules.countdownMs=3700;rules.intermissionMs=4800;
+  rules.waves[0].timeLimitMs=21000;rules.waves[0].breakAfterMs=4500;
+  const solo=nativeSoloFirefightRules(rules);
+  expect(solo).toMatchObject({preparationMs:2200,countdownMs:3700,intermissionMs:4800});
+  const {content}=exportHaloCeFirefightRound(solo);
+  expect(content).toContain('1 630)');
+  expect(content).toContain('(sleep 135)');
+  solo.waves[0].timeLimitMs=500;
+  expect(()=>exportHaloCeFirefightRound(solo)).toThrow(/time limit/);
+});

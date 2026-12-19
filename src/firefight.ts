@@ -21,6 +21,8 @@ export interface WaveDefinition {
   name: string;
   boss: boolean;
   scoreMultiplierMilli: number;
+  timeLimitMs?: number;
+  breakAfterMs?: number;
   groups: { enemyId: string; count: number; faction?: 'human'|'covenant'|'flood'; spawnZoneId?: string | null }[];
 }
 export interface NativePlayerProfile {
@@ -143,6 +145,7 @@ export interface FirefightCatalog {
   encounters?:NativeEncounterCandidate[];
   enemies: EnemyType[];
   weapons?: string[];
+  equipment?: string[];
   presets: FirefightPreset[];
   defaultConfig: FirefightConfig;
 }

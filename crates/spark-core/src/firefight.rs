@@ -45,6 +45,10 @@ pub struct WaveDefinition {
     pub name: String,
     pub boss: bool,
     pub score_multiplier_milli: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_limit_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub break_after_ms: Option<u32>,
     pub groups: Vec<EnemyGroup>,
 }
 /// Optional Spark authoring data; exported as standard scenario starting-profile fields.
@@ -141,6 +145,8 @@ pub enum ActorStatus {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ActorSnapshot {
+    #[serde(skip)]
+    reward: u64,
     pub id: u32,
     pub enemy_id: String,
     pub zone_id: String,
@@ -354,6 +360,10 @@ pub fn validate_document(config: &FirefightConfig) -> Result<()> {
     }
     let mut wave_ids = BTreeSet::new();
     for wave in &config.waves {
+        if wave.time_limit_ms.is_some_and(|ms| !(1000..=600000).contains(&ms))
+            || wave.break_after_ms.is_some_and(|ms| !(100..=600000).contains(&ms)) {
+            return invalid("Use a wave limit of 1–600 seconds and a break of 0.1–600 seconds");
+        }
         if !identifier(&wave.id)
             || !wave_ids.insert(wave.id.as_str())
             || !label(&wave.name)
@@ -588,6 +598,11 @@ impl NativeControllerBinding {
         Ok(())
     }
 }
+pub fn available_equipment(inspection: &MapInspection) -> Vec<String> {
+    inspection.tags.iter().filter(|t| matches!(t.class.as_str(), "weap" | "eqip" | "itmc"))
+        .map(|t| tag_key(&t.path)).collect::<BTreeSet<_>>().into_iter().collect()
+}
+
 pub fn available_weapons(inspection: &MapInspection) -> Vec<String> {
     inspection.tags.iter().filter(|tag| tag.class == "weap")
         .map(|tag| tag_key(&tag.path)).collect::<BTreeSet<_>>().into_iter().collect()
@@ -626,8 +641,8 @@ pub fn presets(inspection: &MapInspection) -> Vec<FirefightPreset> {
         let config=if missing_actor_variants.is_empty() {
             let mut c=default_config();c.title=format!("Fonzie's Zombie Apocalypse — {name}");c.source_sha256=Some(inspection.sha256.clone());c.endless=endless;
             c.enemies=paths.iter().filter_map(|p|available.iter().find(|e|tag_key(&e.actor_variant_path)==tag_key(p)).cloned()).collect();
-            c.waves.push(WaveDefinition{id:"wave-1".into(),name:"Opening wave".into(),boss:false,score_multiplier_milli:1000,groups:vec![EnemyGroup{enemy_id:c.enemies[0].id.clone(),count:8,spawn_zone_id:None,faction:None}]});
-            c.waves.push(WaveDefinition{id:"wave-2".into(),name:if boss{"Boss wave"}else{"Escalation"}.into(),boss,score_multiplier_milli:if boss{2000}else{1250},groups:c.enemies.iter().enumerate().map(|(i,e)|EnemyGroup{enemy_id:e.id.clone(),count:if i==0{8}else{2},spawn_zone_id:None,faction:None}).collect()});
+            c.waves.push(WaveDefinition{time_limit_ms:None,break_after_ms:None,id:"wave-1".into(),name:"Opening wave".into(),boss:false,score_multiplier_milli:1000,groups:vec![EnemyGroup{enemy_id:c.enemies[0].id.clone(),count:8,spawn_zone_id:None,faction:None}]});
+            c.waves.push(WaveDefinition{time_limit_ms:None,break_after_ms:None,id:"wave-2".into(),name:if boss{"Boss wave"}else{"Escalation"}.into(),boss,score_multiplier_milli:if boss{2000}else{1250},groups:c.enemies.iter().enumerate().map(|(i,e)|EnemyGroup{enemy_id:e.id.clone(),count:if i==0{8}else{2},spawn_zone_id:None,faction:None}).collect()});
             Some(c)
         } else {None};
         FirefightPreset{id:id.into(),name:name.into(),config,missing_actor_variants,detail:"Authored Firefight derivative using actual imported actor-variant paths. Original credits remain Patrick Davis/Fonzie/AnonDavis and collaborators. Draft spawn zone needs placement/pathfinding review; legacy spawner mechanics are not automatically converted. No gameplay/runtime integration.".into()}
@@ -636,6 +651,7 @@ pub fn presets(inspection: &MapInspection) -> Vec<FirefightPreset> {
 
 #[derive(Clone)]
 struct Ticket {
+    reward: u64,
     enemy_id: String,
     attempt: u8,
     spawn_zone_id: Option<String>,
@@ -755,8 +771,14 @@ impl<'a> Director<'a> {
             let remaining_groups = wave.groups.len() - index - 1;
             let count = requested.min(budget - remaining_groups).max(1);
             budget -= count;
-            for _ in 0..count {
+            // Native HaloScript truncates once per group. Carry the fractional
+            // remainder through the tickets, including any spawn retry.
+            let reward = self.config.enemies.iter().find(|e| e.id == group.enemy_id)
+                .ok_or_else(|| SparkError::Invalid("Missing wave actor".into()))?.points as u64
+                * wave.score_multiplier_milli as u64;
+            for n in 0..count as u64 {
                 self.queue.push_back(Ticket {
+                    reward: (n + 1) * reward / 1000 - n * reward / 1000,
                     enemy_id: group.enemy_id.clone(),
                     attempt: 1,
                     spawn_zone_id: group.spawn_zone_id.clone(),
@@ -821,6 +843,7 @@ impl<'a> Director<'a> {
             zone.position[2],
         ];
         let actor = ActorSnapshot {
+            reward: ticket.reward,
             id: self.next_actor,
             enemy_id: ticket.enemy_id.clone(),
             zone_id: zone.id.clone(),
@@ -869,6 +892,7 @@ impl<'a> Director<'a> {
         }
         self.queue.push_back(Ticket {
             enemy_id: actor.enemy_id.clone(),
+            reward: actor.reward,
             attempt: actor.attempt + 1,
             spawn_zone_id: Some(actor.zone_id.clone()),
         });
@@ -900,9 +924,11 @@ impl<'a> Director<'a> {
         {
             return self.end(Phase::Victory, "All configured rounds completed");
         }
+        let wave = &self.config.waves[(self.state.wave_number as usize - 1) % self.config.waves.len()];
+        let pause = wave.break_after_ms.unwrap_or(self.config.intermission_ms);
         self.phase(Phase::Intermission)?;
         self.state.phase_deadline_ms =
-            Some(self.state.elapsed_ms + self.config.intermission_ms as u64);
+            Some(self.state.elapsed_ms + pause as u64);
         Ok(())
     }
     fn advance(&mut self, milliseconds: u32) -> Result<()> {
@@ -917,6 +943,8 @@ impl<'a> Director<'a> {
             return invalid("Simulation is bounded to 24 hours");
         }
         loop {
+            let wave = &self.config.waves[self.state.wave_number.saturating_sub(1) as usize % self.config.waves.len()];
+            let limit = wave.time_limit_ms.unwrap_or(self.config.stuck_timeout_ms);
             let timeout = self
                 .actors
                 .values()
@@ -924,7 +952,7 @@ impl<'a> Director<'a> {
                     if a.status == ActorStatus::Pending {
                         a.requested_at_ms + self.config.spawn_timeout_ms as u64
                     } else {
-                        a.last_progress_ms + self.config.stuck_timeout_ms as u64
+                        a.last_progress_ms + limit as u64
                     }
                 })
                 .min();
@@ -951,7 +979,7 @@ impl<'a> Director<'a> {
                     if a.status == ActorStatus::Pending {
                         a.requested_at_ms + self.config.spawn_timeout_ms as u64 <= next
                     } else {
-                        a.last_progress_ms + self.config.stuck_timeout_ms as u64 <= next
+                        a.last_progress_ms + limit as u64 <= next
                     }
                 })
                 .map(|a| a.id)
@@ -1063,15 +1091,7 @@ impl<'a> Director<'a> {
                 if actor.status != ActorStatus::Alive {
                     return invalid("Unacknowledged spawns cannot be killed or scored");
                 }
-                let enemy = self
-                    .config
-                    .enemies
-                    .iter()
-                    .find(|e| e.id == actor.enemy_id)
-                    .unwrap();
-                let wave = &self.config.waves
-                    [(self.state.wave_number as usize - 1) % self.config.waves.len()];
-                let points = enemy.points as u64 * wave.score_multiplier_milli as u64 / 1000;
+                let points = actor.reward;
                 self.state.score += points;
                 self.state.kills += 1;
                 self.actors.remove(&actor_id);

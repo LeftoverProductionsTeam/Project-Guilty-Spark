@@ -152,7 +152,7 @@ export default function Firefight({
     change(
       {
         ...catalog.defaultConfig,
-        title: `${project.title} · Firefight`,
+        title: `${project.title} · ${project.quickForge?.gameMode==='zombie'?'Zombie Apocalypse':'Firefight'}`,
         sourceSha256: catalog.defaultConfig.sourceSha256,
         enemies: [first],
         waves: [
@@ -421,17 +421,17 @@ export default function Firefight({
             {(
               [
                 ['playerCount', 'Players', 1, 16],
-                ['teamLives', 'Team lives', 0, 999],
+                ['teamLives', 'Team lives', 0, 1000],
                 ['maxAlive', 'Maximum alive', 1, 128],
                 ['maxTotalPerWave', 'Wave enemy limit', 1, 2048],
                 ['spawnIntervalMs', 'Spawn interval (ms)', 50, 60000],
                 ['preparationMs', 'Preparation (ms)', 0, 600000],
-                ['countdownMs', 'Countdown (ms)', 0, 60000],
+                ['countdownMs', 'Countdown (ms)', 0, 600000],
                 ['intermissionMs', 'Intermission (ms)', 100, 600000],
-                ['spawnTimeoutMs', 'Spawn timeout (ms)', 1000, 600000],
+                ['spawnTimeoutMs', 'Spawn timeout (ms)', 100, 600000],
                 ['stuckTimeoutMs', 'Wave time limit (ms)', 1000, 600000],
-                ['difficultyStepPercent', 'Difficulty step (%)', 0, 500],
-                ['extraPlayerCountPercent', 'Extra player scaling (%)', 0, 500],
+                ['difficultyStepPercent', 'Difficulty step (%)', 0, 1000],
+                ['extraPlayerCountPercent', 'Extra player scaling (%)', 0, 1000],
               ] as const
             ).map(([key, label, min, max]) => (
               <label key={key}>
@@ -465,9 +465,45 @@ export default function Firefight({
                 change({ ...config, replenishAmmoEachWave: e.target.checked }, 'Set ammo replenishment')
               }
             />
-            Request ammo replenishment each wave (runtime integration required)
+            Replenish ammo each wave in preview
           </label>
-          <p className="subtle">Preview uses spawn intervals, scaling, lives and resupply rules. Native solo spawns groups together with one life. Boss marks a wave. Choose its stronger actors and score below.</p>
+          <p className="subtle">Preview uses spawn intervals, scaling, lives and resupply rules. Native solo spawns groups together with one life. Use solo native rules clears preview supplies, revives and scaling. Undo restores them. Boss marks a wave. Choose its stronger actors and score below.</p>
+          <details>
+            <summary>Preview rules &amp; supplies</summary>
+            <p className="subtle">These settings apply to offline rules previews. Use Player loadout for weapons you carry into a native solo game.</p>
+            <div className="forge-rule-grid">
+              <label>Spawn attempts
+                <NumberField label="Spawn attempts" min={1} max={10} step={1} value={config.maxSpawnAttempts}
+                  onCommit={v=>change({...config,maxSpawnAttempts:Math.round(v)},'Set spawn attempts')}/>
+              </label>
+              <label>Spawn pattern seed
+                <NumberField label="Spawn pattern seed" min={0} max={4294967295} step={1} value={config.seed}
+                  onCommit={v=>change({...config,seed:Math.round(v)},'Set spawn pattern')}/>
+              </label>
+            </div>
+            <label className="checkbox-label">
+              <input type="checkbox" checked={config.allowRevives} onChange={e=>change({...config,allowRevives:e.target.checked},'Set team revives')}/>
+              Allow teammates to revive players
+            </label>
+            {(['startingEquipment','supplyDropTags'] as const).map(key=>{
+              const title=key==='startingEquipment'?'Starting equipment':'Wave supplies';
+              const items=config[key];
+              const available=sourceMatches?(catalog?.equipment??catalog?.weapons??[]):[];
+              return <div key={key}>
+                <label>{title} · {items.length}/16
+                  <select aria-label={title} value="" disabled={!available.length||items.length>=16}
+                    onChange={event=>change({...config,[key]:[...items,event.target.value]},'Add '+title.toLowerCase())}>
+                    <option value="" disabled>{available.length?'Add an item…':'Choose a matching source map'}</option>
+                    {available.filter(path=>!items.some(item=>tagKey(item)===tagKey(path))).map(path=><option key={path} value={path}>{path}</option>)}
+                  </select>
+                </label>
+                {items.map((path,i)=><div className="analysis-actions" key={i}>
+                  <span title={path}>{path.split(/[\\/]/).at(-1)}</span>
+                  <button type="button" aria-label={'Remove '+path+' from '+title} onClick={()=>change({...config,[key]:items.filter((_,index)=>index!==i)},'Remove '+title.toLowerCase())}>Remove</button>
+                </div>)}
+              </div>;
+            })}
+          </details>
           <details>
             <summary>Enemy score rewards</summary>
             {config.enemies.map(enemy=><label key={enemy.id}>
@@ -648,6 +684,27 @@ export default function Firefight({
                   </label>
                 </div>
               ))}
+              <details>
+                <summary>Wave timing · {(wave.timeLimitMs??config.stuckTimeoutMs)/1000}s limit
+                  {(index<roundLength-1||config.rounds>1||config.endless)&&' · '+(wave.breakAfterMs??config.intermissionMs)/1000+'s break'}
+                </summary>
+                <div className="forge-rule-grid">
+                  {(['timeLimitMs','breakAfterMs'] as const).map(key=>{
+                    const limit=key==='timeLimitMs';
+                    const label=limit?'Time limit':'Break after wave';
+                    const inherited=limit?config.stuckTimeoutMs:config.intermissionMs;
+                    const update=(ms?:number)=>change({...config,waves:config.waves.map(item=>item.id!==wave.id?item:{...item,[key]:ms})},'Change wave '+(index+1)+' timing');
+                    return <div key={key}>
+                      <label>{label} (seconds)
+                        <NumberField label={'Wave '+(index+1)+' '+label.toLowerCase()+' (seconds)'} min={limit?1:.1} max={600} step={.1}
+                          value={(wave[key]??inherited)/1000} onCommit={seconds=>update(Math.round(seconds*1000))}/>
+                      </label>
+                      {wave[key]==null?<small>Uses survival rules</small>:<button type="button" onClick={()=>update()}>Use default · {inherited/1000}s</button>}
+                    </div>;
+                  })}
+                </div>
+                <small>In solo play, the timer starts when all enemies spawn. The break only runs if another wave follows. Prepare again after changes.</small>
+              </details>
               <div className="forge-wave-footer">
                 <label>Score multiplier (%)
                   <NumberField label={'Wave '+(index+1)+' score multiplier (%)'} value={wave.scoreMultiplierMilli/10} min={0.1} max={1000} step={0.1}
@@ -813,7 +870,7 @@ export default function Firefight({
               weaponPaths={sourceMatches?catalog?.weapons??[]:[]} disabled={busy} onChange={playerProfile}/>}
           </details>
           <label><input type="checkbox" aria-label="Native Firefight HUD messages" checked={config.nativeHudMessages===true} disabled={busy||(!editableNativeRound&&catalog?.sourceScenarioType!==0&&config.nativeHudMessages!==true)} onChange={event=>change({...config,nativeHudMessages:event.target.checked?true:undefined},'Change native Firefight HUD feedback')}/>Native HUD: waves, team score and replay instructions</label>
-          <p className="subtle">For fresh native solo source, Prepare again after changing this option or the round timings. The native wave time limit runs from when the full wave is ready. For recovered solo source, Save, then Runtime Dock details → Firefight groups & controller → Prepare groups & controller; review the HUD append before building. The native build uses invader-string to create a separate standard HUD tag. After victory or a stopped round, use Halo’s pause menu to restart this cache or quit. This is team wave-clear scoring, not kill medals or multiplayer results. Original message indices are retained; unsupported lossless merges refuse without replacing source. Native UI/build/game acceptance is still pending.</p>
+          <p className="subtle">For fresh native solo source, Prepare again after changing this option or the round timings. The native wave time limit runs from when the full wave is ready. For recovered solo source, Save, then Runtime Dock details → Firefight groups & controller → Prepare groups & controller; review the HUD append before building. The native build uses invader-string to create a separate standard HUD tag. After victory or a stopped round, use Halo’s pause menu to restart this cache or quit. This is team wave-clear scoring, not kill medals or multiplayer results. Original message indices are retained; unsupported lossless merges refuse without replacing source. Verify messages and scoring in the compiled game.</p>
           <div className="analysis-actions">
             <button disabled={busy} onClick={() => change(nativeSoloFirefightRules(config), 'Use solo native Firefight rules')}
               title="One player, one life, finite rounds, one spawn attempt, bounded preparation/timeouts; no revives, scaling, starting-equipment overrides or resupply. Enemy groups, zones and any selected native player loadout are retained. A fresh profile starts with a pistol, ammunition, health and shields. Undo restores the previous rules.">

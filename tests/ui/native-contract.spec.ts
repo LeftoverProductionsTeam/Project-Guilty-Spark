@@ -10623,6 +10623,17 @@ test('Creator Studio Firefight controls preserve keyboard edits through Undo, Re
  }
  await page.keyboard.press('Control+z');await expect(deadline).toHaveValue('60000');
  await page.keyboard.press('Control+y');await expect(deadline).toHaveValue('120000');
+ await panel.getByText('Wave timing',{exact:false}).first().click();
+ const timer=panel.getByLabel('Wave 1 time limit (seconds)',{exact:true});
+ await timer.fill('21');await timer.press('Tab');
+ const pause=panel.getByLabel('Wave 1 break after wave (seconds)',{exact:true});
+ await pause.fill('4.5');await pause.press('Tab');
+ await page.keyboard.press('Control+z');await expect(pause).toHaveValue('1');
+ await page.keyboard.press('Control+y');await expect(pause).toHaveValue('4.5');
+ await panel.locator('summary').filter({hasText:'Preview rules & supplies'}).click();
+ await panel.getByLabel('Starting equipment',{exact:true}).selectOption('weapons/pistol/pistol');
+ await panel.getByLabel('Wave supplies',{exact:true}).selectOption('weapons/shotgun/shotgun');
+ await panel.getByLabel('Allow teammates to revive players').check();
  const assigned=panel.getByLabel('Wave 1 enemy 1 spawn zone',{exact:true});
  await revealPagedControl(assigned);await assigned.selectOption('lane');
  const remove=panel.getByLabel('Remove AI zone 1',{exact:true});
@@ -10655,7 +10666,7 @@ test('Creator Studio Firefight controls preserve keyboard edits through Undo, Re
  await page.keyboard.press('Control+y');await expect(startingWeapon).toHaveValue('weapons/shotgun/shotgun');
  await panel.getByRole('button',{name:'Save mode',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.firefight))
-  .toMatchObject({preparationMs:2500,spawnTimeoutMs:9000,stuckTimeoutMs:120000,nativePlayerProfile:{primaryWeapon:'weapons/shotgun/shotgun'},spawnZones:[{id:'lane',facingDegrees:-135}],waves:[{scoreMultiplierMilli:1750}]});
+  .toMatchObject({preparationMs:2500,spawnTimeoutMs:9000,stuckTimeoutMs:120000,nativePlayerProfile:{primaryWeapon:'weapons/shotgun/shotgun'},spawnZones:[{id:'lane',facingDegrees:-135}],waves:[{scoreMultiplierMilli:1750,timeLimitMs:21000,breakAfterMs:4500}],allowRevives:true,startingEquipment:["weapons/pistol/pistol"],supplyDropTags:["weapons/shotgun/shotgun"]});
  await panel.getByRole('tab',{name:'Logic / Events',exact:true}).click();
  await expect(panel.getByText('Use the recovered scenario controls to edit native triggers and devices.',{exact:true})).toBeVisible();
  await panel.getByRole('button',{name:'Edit objectives',exact:true}).click();

@@ -19,6 +19,7 @@ fn config() -> FirefightConfig {
         points: 100,
     }];
     c.waves = vec![WaveDefinition {
+        time_limit_ms: None, break_after_ms: None,
         id: "wave-1".into(),
         name: "Opening".into(),
         boss: false,
@@ -322,7 +323,7 @@ fn native_project() -> spark_core::project::Project {
     c.native_player_profile=Some(NativePlayerProfile{primary_weapon:"weapons/pistol/pistol".into(),primary_loaded:12,primary_reserved:60,secondary_weapon:None,secondary_loaded:0,secondary_reserved:0,health:1.0,shields:1.0,fragmentation_grenades:2,plasma_grenades:0});
     c.enemies=vec![EnemyType{id:"grunt".into(),name:"Grunt".into(),actor_variant_path:"characters/grunt/grunt minor plasma pistol".into(),points:100}];
     c.spawn_zones=vec![SpawnZone{id:"enemy-zone".into(),position:[6.0,0.0,0.2],radius:2.0,enabled:true,facing_degrees:None}];
-    c.waves=vec![WaveDefinition{id:"wave".into(),name:"Wave".into(),boss:false,score_multiplier_milli:1000,groups:vec![EnemyGroup{enemy_id:"grunt".into(),count:2,spawn_zone_id:None,faction:None}]}];
+    c.waves=vec![WaveDefinition{time_limit_ms:None,break_after_ms:None,id:"wave".into(),name:"Wave".into(),boss:false,score_multiplier_milli:1000,groups:vec![EnemyGroup{enemy_id:"grunt".into(),count:2,spawn_zone_id:None,faction:None}]}];
     let mut doc=spark_core::quickforge::create_arena("Native round test","firefightArena").unwrap();
     doc.spawns.truncate(1);doc.spawns[0].position=[-6.0,0.0,0.2];
     doc.logic=Some(spark_core::native_logic::Document {schema_version:1,triggers:vec![],devices:vec![],rules:vec![],manual_source:None,handwritten_sources:vec![spark_core::native_logic::HandwrittenSource{filename:"gs_firefight.hsc".into(),content:format!("{}{}\r\n; source compiled separately\r\n",NATIVE_ROUND_BINDING,serde_json::to_string(&c).unwrap())}]});
@@ -397,4 +398,35 @@ fn native_solo_spawn_minimum_does_not_lower_multiplayer_or_clearance_checks() {
  let mut bad=p.clone();bad.firefight.as_mut().unwrap().native_player_profile.as_mut().unwrap().primary_reserved=32768;rebind(&mut bad);assert!(native_round_plan(&bad).is_err());
  let mut bad=p.clone();bad.firefight.as_mut().unwrap().native_player_profile.as_mut().unwrap().primary_weapon="../protected".into();rebind(&mut bad);assert!(native_round_plan(&bad).is_err());
  let mut bad=p;bad.firefight.as_mut().unwrap().native_player_profile.as_mut().unwrap().secondary_weapon=Some("weapons\\pistol\\pistol".into());rebind(&mut bad);assert!(native_round_plan(&bad).is_err());
+}
+
+#[test]
+fn per_wave_timing_round_trip_and_group_rewards() {
+    let mut c = config();
+    assert!(!serde_json::to_string(&c).unwrap().contains("breakAfterMs"));
+    c.enemies[0].points = 3;
+    c.waves[0].score_multiplier_milli = 1500;
+    c.waves[0].time_limit_ms = Some(2500);
+    c.waves[0].break_after_ms = Some(1750);
+    let mut second = c.waves[0].clone();
+    second.id = "second".into();
+    second.time_limit_ms = None;
+    second.break_after_ms = None;
+    c.waves.push(second);
+    let c: FirefightConfig = serde_json::from_slice(&serde_json::to_vec(&c).unwrap()).unwrap();
+    let opening = [FirefightCommand::Start {}, spawned(1), advance(1500), killed(1), advance(0), spawned(2), killed(2)];
+    let report = simulate(&c,&opening).unwrap();
+    assert_eq!(report.state.score, 9);
+    assert_eq!(report.state.phase_deadline_ms, Some(3250));
+    let mut next = opening.to_vec();
+    next.extend([advance(1750),spawned(3),advance(1000)]);
+    let timed = simulate(&c,&next).unwrap();
+    assert_eq!(timed.state.wave_number,2);
+    assert_eq!(timed.state.phase,Phase::Defeat);
+    let complete = preview(&c,2).unwrap();
+    assert_eq!(complete.state.score,18);
+    assert_eq!(complete.state.phase,Phase::Victory);
+    let mut invalid = c;
+    invalid.waves[1].time_limit_ms = Some(999);
+    assert!(validate(&invalid).is_err());
 }
