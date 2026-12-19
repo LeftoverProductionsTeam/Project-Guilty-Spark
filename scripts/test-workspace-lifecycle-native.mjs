@@ -2762,6 +2762,21 @@ try{
       const field=main.getByRole('spinbutton',{name,exact:true});
       await revealPagedControl(field);await field.fill(String(value));await field.press('Tab');await expect(field).toHaveValue(String(value));
     };
+    const zoneChoice=main.getByLabel('Wave 1 enemy 1 spawn zone',{exact:true});
+    await revealPagedControl(zoneChoice);
+    await zoneChoice.selectOption({index:1});
+    const originalZone=await zoneChoice.inputValue();
+    expect(originalZone).toBeTruthy();
+    const moveGroups=main.getByLabel('Reassign zone 1 groups',{exact:true});
+    await revealPagedControl(moveGroups);
+    await expect(main.getByLabel('Remove AI zone 1',{exact:true})).toBeDisabled();
+    await moveGroups.selectOption('');
+    await expect(zoneChoice).toHaveValue('');
+    await main.keyboard.press('Control+z');
+    await expect(zoneChoice).toHaveValue(originalZone);
+    await main.keyboard.press('Control+y');
+    await expect(zoneChoice).toHaveValue('');
+    step('Reassign active spawn groups with Undo and Redo');
     await number('Waves per round',4);
     await number('Rounds',2);
     await number('Sets',2);
@@ -2839,6 +2854,20 @@ try{
     };
     await click('tab','Game modes');
     await main.getByLabel('Map mode',{exact:true}).selectOption('campaign');
+    await click('tab','Logic / Events');
+    await click('button','Add sequence');
+    const chooseStep=async(name,value)=>{
+      const field=main.getByRole('combobox',{name,exact:true,includeHidden:true});
+      await revealPagedControl(field);await field.selectOption(value);
+    };
+    await chooseStep('Sequence step 1','alliance');
+    await chooseStep('Second team','covenant');
+    await click('button','Add step');
+    await chooseStep('Sequence step 2','checkpoint');
+    await main.keyboard.press('Control+z');
+    await expect(main.getByLabel('Sequence step 2',{exact:true})).not.toHaveValue('checkpoint');
+    await main.keyboard.press('Control+y');
+    await expect(main.getByLabel('Sequence step 2',{exact:true})).toHaveValue('checkpoint');
     await click('tab','Mission director');
     const rows=main.locator('.studio-mission-record');
     await click('button','Add beat');
@@ -2884,6 +2913,9 @@ try{
     await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
     const reopened=await invoke(main,'open_project',{id:entry.id});
     expect(reopened.project.studio.missions).toMatchObject([{trigger:'timer',timerSeconds:12},{trigger:'manual'}]);
+    expect(reopened.project.quickForge.logic.rules[0].actions).toMatchObject([
+      {kind:'alliance',first:'player',second:'covenant',allied:true},{kind:'checkpoint'}]);
+    step('Campaign alliance and checkpoint sequence after restart');
     step('Campaign delay and manual callback numbering, cancel, removal, undo/redo and restart');
   }
   if(process.env.SPARK_LIFECYCLE_TOOL_ACCESS==='1'){
