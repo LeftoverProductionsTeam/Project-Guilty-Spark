@@ -369,6 +369,7 @@ export default function NativeModelPreview({
   thumbnail = false,
   cornerControls,
   headPortrait = false,
+  monitor = false,
   showcase = false,
   portrait = false,
   animate = showcase,
@@ -383,6 +384,7 @@ export default function NativeModelPreview({
   vrPoint?: VrPointPreview;
   cornerControls?:HTMLElement;
   headPortrait?:boolean;
+  monitor?:boolean;
   showcase?: boolean;
   portrait?: boolean;
   animate?: boolean;
@@ -648,7 +650,7 @@ export default function NativeModelPreview({
               live={live&&visible&&activity.active}
               showcase={showcase}
               corner={!!cornerControls}
-              monitor={!!cornerControls && /(?:^|[\\/])(?:monitor|343)[\\/]/i.test(asset.path)}
+              monitor={!!cornerControls && monitor}
               headPortrait={headPortrait}
               portrait={portrait}
               animation={animation}
