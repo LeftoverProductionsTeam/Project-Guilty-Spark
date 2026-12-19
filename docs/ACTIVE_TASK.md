@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: da75ed46 Windows Latest. VR controller simulations passed multiplayer placement, alignment, precision rotation, navigation, mission edits, terrain and portal workflows.
-Next action: Check VR authoring with the packaged Windows editor and isolated project data.
+Latest verified revision: d79d3483 Windows Latest SHA-256 035bc1b8817be7b532e9976c7b23c5994c7cf10c68d8621de6bf16725116c2c7. Installed AMD integrated editor passed simulated visit and return, room pitch, native Save, Undo, Redo and restart. Four browser controller checks passed.
+Next action: Continue shared VR and desktop authoring. Physical controllers, snap turning and native headset playtesting remain separate.
 
 ## Acceptance
 

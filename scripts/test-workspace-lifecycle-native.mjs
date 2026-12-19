@@ -3148,6 +3148,64 @@ try{
     step('Campaign alliance and checkpoint sequence after restart');
     step('Campaign delay and manual callback numbering, cancel, removal, undo/redo and restart');
   }
+  if(process.env.SPARK_LIFECYCLE_VR_EDIT==='1'){
+    if(!launchOnly)throw Error('Controller checks require an isolated library');
+    const {installControllerFixture}=await import('../tests/ui/helpers/navigation.ts');
+    await main.addInitScript(installControllerFixture);
+    await main.addInitScript(()=>{
+      const draw=CanvasRenderingContext2D.prototype.fillText;
+      window.savedMessages=0;
+      CanvasRenderingContext2D.prototype.fillText=function(label,...args){
+        if(this.canvas.width===640&&label==='Project saved')window.savedMessages++;
+        return draw.call(this,label,...args);
+      };
+    });
+    await main.reload();
+    const title='Controller edit check';
+    await createMultiplayerMap(main,title,'haloCustomEdition');
+    await chooseTool(main,'Level editor');
+    const mode=main.getByRole('group',{name:'Geometry authoring mode'});
+    await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+    await main.getByRole('button',{name:'Start with one room',exact:true}).click();
+    await expect(main.locator('.bsp-source-fields[aria-busy="false"]')).toBeVisible({timeout:10000});
+    await mode.getByRole('button',{name:/^(QuickForge|Objects & gameplay)$/}).click();
+    await main.keyboard.press('Control+s');
+    const entry=async()=>(await invoke(main,'bootstrap')).entries.find(e=>e.title===title);
+    await expect.poll(entry,{timeout:10000}).toBeTruthy();
+    const id=(await entry()).id;
+    const room=async()=> (await invoke(main,'open_project',{id})).project.quickForge.workshop.brushes[0];
+    await expect.poll(async()=>await room().catch(()=>null),{timeout:8000}).toBeTruthy();
+    const initial=await room();
+    await main.getByRole('button',{name:'Enter VR editing',exact:true}).click();
+    const press=async(command,key)=>{
+      await expect.poll(()=>main.evaluate(()=>window.__vrButtons?.()??[]),{timeout:8000}).toContain(command);
+      await main.evaluate(([name,key])=>window.__pressVR(name,key),[command,key]);
+    };
+    await press('outliner');await press('choose-object',initial.id);
+    const origin=await main.evaluate(()=>window.__vrPosition());
+    await press('outliner');await press('visit');
+    expect(await main.evaluate(()=>window.__vrPosition())).not.toEqual(origin);
+    await press('outliner');await press('back-view');
+    expect(await main.evaluate(()=>window.__vrPosition())).toEqual(origin);
+    step('Simulated headset visited a native project selection and returned');
+    await press('properties');
+    for(let i=0;i<4;i++)await press('axis');
+    await press('nudge-plus');
+    const check=async angle=>{
+      const saves=()=>main.evaluate(()=>window.savedMessages);
+      const before=await saves();
+      await expect.poll(async()=>{if(await saves()===before)await press('save');return saves();},{timeout:8000}).toBeGreaterThan(before);
+      expect((await room()).rotation[1]).toBeCloseTo(angle,5);
+    };
+    await check(Math.PI/180);
+    await press('undo');await check(0);
+    await press('redo');await check(Math.PI/180);
+    await press('exit');
+    await expect(main.getByRole('button',{name:'Enter VR editing',exact:true})).toBeVisible();
+    await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
+    expect((await room()).rotation[1]).toBeCloseTo(Math.PI/180,5);
+    step('Controller pitch persisted in Workshop through native Save, Undo, Redo and restart');
+  }
   if(process.env.SPARK_LIFECYCLE_TOOL_ACCESS==='1'){
     if(!launchOnly)throw Error('Tool acceptance uses the existing launch-only fixture');
     const {nativeToolAccess}=await import('./native-responsive-layout.mjs');

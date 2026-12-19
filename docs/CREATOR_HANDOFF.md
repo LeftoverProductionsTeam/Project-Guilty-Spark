@@ -597,6 +597,17 @@ Spark tries four directions for an exit four world units away. Both ends need cl
 3. Look for **Forerunner accepted the exported map and mode**. A rejection leaves the export intact. Resolve the reported mismatch, rebuild if the source changed, and check again before sharing. This checks the local pair. Test installation on a recipient separately.
 4. In **Online → Host game**, the OpenCE host setup lists **Playlist game type → Team King** among 17 variants. For a host started inside the game, also choose Team King there. The playlist selector was checked in the UI test. Network play remains open.
 
+### Move around and align objects in VR
+
+Open **Level editor → Enter VR editing**. Point and press the trigger to select. Grip recalls the tools. Fly with the left stick. Use the right stick vertically for height and horizontally for a 30° turn. Center it before turning again.
+
+- Select an object in the world or the **World Outliner**. Open **World Outliner → Go to selection** to move near it. **Return to view** restores the previous rig position. This is editor travel and does not check player clearance.
+- In **Properties**, cycle **Axis**, choose **Step**, then use **Nudge −** or **Nudge +**. Position steps are 0.01, 0.1 and 0.5 world units. Rotation steps are 1°, 5° and 15°. Full rotation includes yaw, pitch and roll. Player starts have yaw only.
+- To line up two objects, select the one to change. Open **World Outliner**, cycle **Axis**, choose **Match** for that axis and pick the reference object. Only that coordinate or angle is copied. Choose **Cancel match** to stop.
+- Wait for **Project saved** before the next action. Undo and Redo use the desktop project history.
+
+Windows Latest `d79d3483` used simulated controller poses in the packaged editor with real project storage on AMD integrated graphics. A new room passed visit and return, one-degree pitch, Save, Undo, Redo and process restart. Separate browser simulations covered axis matching, terrain rotation and sculpting, campaign edits, multiplayer starts and a BSP portal. Physical motion, snap turning and headset playtesting remain unverified.
+
 ### Set up multiplayer starts in VR
 
 On a QuickForge multiplayer project use **Level editor → Enter VR editing → Asset Library**. Choose **Gameplay → Player start** and point at a clear floor to place it. Open **Properties** and choose **Red** or **Blue** for **Team**. Use **Next field** or **Previous field** to find a mode, then **Enable** or **Disable**. Keep at least one mode enabled. For a King match, include King starts for both teams.

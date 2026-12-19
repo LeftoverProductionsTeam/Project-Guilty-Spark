@@ -101,3 +101,41 @@ export async function checkWorkspaceTitles(page: Page, widths: number[]) {
   }
   return names;
 }
+
+/** Simulate only headset and controller poses, leaving the real editor and storage intact. */
+export function installControllerFixture(){
+  const w=window as any;
+  // Use Three's renderer observation hook. Only the XR device and its poses are synthetic.
+  const observed=w.__THREE_DEVTOOLS__=new EventTarget();
+  observed.addEventListener('observe',(event:any)=>{
+    const xr=event.detail.xr;
+    if(!xr)return;
+    xr.setSession=async(session:EventTarget)=>{
+      xr.isPresenting=true;
+      session.addEventListener('end',()=>{xr.isPresenting=false;});
+      const controller=xr.getController(0);
+      const panel=controller.parent.children.find((node:any)=>node.children.some((item:any)=>item.userData.command==='save'));
+      const activeButtons=()=>panel.children.filter((item:any)=>item.visible&&item.userData.command);
+      w.__vrPosition=()=>controller.parent.position.toArray();
+      w.__vrButtons=()=>activeButtons().map((item:any)=>item.userData.command);
+      w.__vrChoices=(command:string)=>activeButtons().filter((item:any)=>item.userData.command===command).map((item:any)=>item.userData.choice);
+      w.__pointAtRidge=(x=.1)=>{
+        const rig=controller.parent;
+        rig.parent.updateMatrixWorld(true);
+        controller.matrix.copy(rig.matrixWorld).invert().multiply(rig.matrixWorld.clone().makeTranslation(x,.1,4));
+        rig.updateMatrixWorld(true);controller.dispatchEvent({type:'select'});
+      };
+      w.__pressVR=(name:string,key?:string)=>{
+        const target=panel.children.find((item:any)=>item.visible&&item.userData.command===name&&(!key||item.userData.choice===key));
+        if(!target)throw Error('Unavailable control '+name+' in '+w.__vrButtons());
+        controller.position.copy(target.position).add(panel.position);controller.position.z+=.3;
+        controller.quaternion.identity();controller.updateMatrix();
+        controller.parent.updateMatrixWorld(true);
+        controller.dispatchEvent({type:'select'});
+      };
+    };
+  });
+  const xr=Object.assign(new EventTarget(),{isSessionSupported:async()=>true,
+    requestSession:async()=>Object.assign(new EventTarget(),{async end(){this.dispatchEvent(new Event('end'));}})});
+  Object.defineProperty(navigator,'xr',{value:xr,configurable:true});
+}
