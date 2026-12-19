@@ -2689,6 +2689,19 @@ try{
     await click('Duplicate wave 1');
     await timing(true);
     await click('Use solo native rules');
+    const hud=async edit=>{
+      const summary=main.locator('summary').filter({hasText:'Edit in-game messages'});
+      await revealPagedControl(summary);
+      if(!await summary.evaluate(el=>el.parentElement.open))await summary.click();
+      for(const [label,text] of [['Opening','Get ready'],['Wave 1','Hold the entrance'],['Victory','Area secure']]){
+        const field=main.getByLabel(label+' HUD message',{exact:true});
+        if(edit)await field.fill(text);
+        await expect(field).toHaveValue(text);
+      }
+    };
+    const toggle=main.getByLabel('Native Firefight HUD messages',{exact:true});
+    await revealPagedControl(toggle);await toggle.check();
+    await hud(true);
     const zone=main.getByRole('spinbutton',{name:'AI zone 1 X',exact:true});
     await zone.fill('3');await zone.press('Tab');
     await click('Prepare native solo round');
@@ -2722,6 +2735,10 @@ try{
       expect(JSON.parse(header.slice(prefix.length)).waves[0]).toMatchObject({timeLimitMs:21000,breakAfterMs:4500});
       expect(content).toContain(' 1 630)');
       expect(content).toContain('(sleep 135)');
+      const hmt=(await fs.readdir(directory,{recursive:true})).find(file=>file.endsWith('.hmt'));
+      const messages=await fs.readFile(path.join(directory,hmt),'utf16le');
+      for(const line of ['gs_ff_ready=Get ready','gs_ff_wave_1=Hold the entrance','gs_ff_wave_2=Wave 2 of ','gs_ff_victory=Area secure','gs_ff_score_0=Team wave-clear score: 0'])
+        expect(messages).toContain(line);
     };
     await verifyExport(receipt,6);
     const count=main.getByRole('spinbutton',{name:'Wave 1 enemy 1 count',exact:true});
@@ -2743,6 +2760,7 @@ try{
     const restoredCount=main.getByRole('spinbutton',{name:'Wave 1 enemy 1 count',exact:true});
     await expect(restoredCount).toHaveValue('8');
     await timing(false);
+    await hud(false);
     const restoredExport=button('Export native round sources');
     await expect(restoredExport).toBeEnabled();
     await restoredCount.fill('7');await restoredCount.press('Tab');

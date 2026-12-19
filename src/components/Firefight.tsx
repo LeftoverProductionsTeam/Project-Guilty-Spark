@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import MapSourceDrop from './MapSourceDrop';
 import { ArrowDown, ArrowUp, Copy, Plus, ShieldCheck, Trash2, Play, Flag, Download } from 'lucide-react';
-import { resizeFirefightWaves, wavePopulation, isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
+import { hudDefaults, resizeFirefightWaves, wavePopulation, isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
 import { beginProjectMutation } from '../projectMutation';
 import { attachAssetImport, prepareFirefightImports } from '../nativeAssetImport';
 import { exportHaloCeFirefightRound, matchGeneratedFirefightGroups, scriptManifest, firefightSourceIssue, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
@@ -61,11 +61,15 @@ export default function Firefight({
   const population=useMemo(()=>config?.waves.map(wave=>({first:wavePopulation(config,wave,1),last:wavePopulation(config,wave,config.rounds)}))??[],[config]);
   const maxPreview = config?.endless ? 8 : Math.min(8, roundLength * (config?.rounds ?? 1));
   const previewWaves = Math.min(previewLimit || roundLength, maxPreview);
-  const bindingKey=useMemo(()=>JSON.stringify(config??null),[config]);
+  // Preserve assignments across presentation and pacing edits. Reconfirm ownership on any change.
+  const bindingKey=useMemo(()=>JSON.stringify(config && [
+    config.sourceSha256,config.enemies.map(e=>[e.id,e.actorVariantPath]),
+    config.waves.map(w=>[w.id,w.groups]),config.spawnZones
+  ]),[config]);
   const [bindingDraft,setBindingDraft]=useMapState<{configKey:string;names:string[][];activation:'manual'|'startup'}>(project.id,'firefight.nativeEncounterBindings',{configKey:'',names:[],activation:'manual'});
   const nativeBinding=bindingDraft?.configKey===bindingKey&&Array.isArray(bindingDraft.names)&&bindingDraft.names.length===(config?.waves.length??0)&&bindingDraft.names.every((names,w)=>Array.isArray(names)&&names.length===config?.waves[w]?.groups.length&&names.every(name=>typeof name==='string'&&name.length<=31))&&['manual','startup'].includes(bindingDraft.activation)?bindingDraft:{configKey:bindingKey,names:config?.waves.map(wave=>wave.groups.map(()=>''))??[],activation:'manual' as const};
   const [ownershipReviewed,setOwnershipReviewed]=useState(false);
-  useEffect(()=>setOwnershipReviewed(false),[bindingKey,bindingDraft,sourceId,catalog]);
+  useEffect(()=>setOwnershipReviewed(false),[config,bindingDraft,sourceId,catalog]);
   const updateBinding=(wave:number,group:number,name:string)=>{setOwnershipReviewed(false);setBindingDraft({...nativeBinding,names:nativeBinding.names.map((names,w)=>w===wave?names.map((value,g)=>g===group?name:value):names)});};
   const tagKey=(path:string)=>path.replaceAll('\\','/').toLowerCase();
   const sourceMatches=!!catalog&&(!config||config.sourceSha256===catalog.defaultConfig.sourceSha256);
@@ -870,6 +874,21 @@ export default function Firefight({
               weaponPaths={sourceMatches?catalog?.weapons??[]:[]} disabled={busy} onChange={playerProfile}/>}
           </details>
           <label><input type="checkbox" aria-label="Native Firefight HUD messages" checked={config.nativeHudMessages===true} disabled={busy||(!editableNativeRound&&catalog?.sourceScenarioType!==0&&config.nativeHudMessages!==true)} onChange={event=>change({...config,nativeHudMessages:event.target.checked?true:undefined},'Change native Firefight HUD feedback')}/>Native HUD: waves, team score and replay instructions</label>
+          {config.nativeHudMessages&&<details>
+            <summary>Edit in-game messages</summary>
+            <p className="subtle">Leave a field blank for automatic wording. Use up to 100 printable English characters without % or =. Round numbers and team scores update automatically.</p>
+            {([['hudReady','Opening'],['hudVictory','Victory'],['hudDefeated','Defeat'],['hudTimedOut','Time expired']] as const).map(([key,label])=>
+              <label key={key}>{label}
+                <input aria-label={label+' HUD message'} maxLength={100} disabled={busy}
+                  placeholder={hudDefaults[key]} value={config[key]??''}
+                  onChange={event=>change({...config,[key]:event.target.value||undefined},'Edit '+label+' message')}/>
+              </label>)}
+            {config.waves.map((wave,i)=><label key={wave.id}>Wave {i+1} · {wave.name}
+              <input aria-label={'Wave '+(i+1)+' HUD message'} maxLength={100} disabled={busy}
+                placeholder={'Wave '+(i+1)+' of '+config.waves.length+': eliminate '+wave.groups.reduce((total,g)=>total+g.count,0)+' hostiles.'}
+                value={wave.hudMessage??''} onChange={event=>change({...config,waves:config.waves.map(w=>w===wave?{...w,hudMessage:event.target.value||undefined}:w)},'Edit wave message')}/>
+            </label>)}
+          </details>}
           <p className="subtle">For fresh native solo source, Prepare again after changing this option or the round timings. The native wave time limit runs from when the full wave is ready. For recovered solo source, Save, then Runtime Dock details → Firefight groups & controller → Prepare groups & controller; review the HUD append before building. The native build uses invader-string to create a separate standard HUD tag. After victory or a stopped round, use Halo’s pause menu to restart this cache or quit. This is team wave-clear scoring, not kill medals or multiplayer results. Original message indices are retained; unsupported lossless merges refuse without replacing source. Verify messages and scoring in the compiled game.</p>
           <div className="analysis-actions">
             <button disabled={busy} onClick={() => change(nativeSoloFirefightRules(config), 'Use solo native Firefight rules')}

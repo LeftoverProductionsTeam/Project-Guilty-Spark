@@ -49,6 +49,8 @@ pub struct WaveDefinition {
     pub time_limit_ms: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub break_after_ms: Option<u32>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub hud_message: Option<String>,
     pub groups: Vec<EnemyGroup>,
 }
 /// Optional Spark authoring data; exported as standard scenario starting-profile fields.
@@ -121,6 +123,14 @@ pub struct FirefightConfig {
     pub native_player_profile: Option<NativePlayerProfile>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub native_hud_messages: Option<bool>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub hud_ready: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub hud_victory: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub hud_defeated: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub hud_timed_out: Option<String>,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -274,6 +284,7 @@ pub fn default_config() -> FirefightConfig {
         supply_drop_tags: vec![],
         native_player_profile: None,
         native_hud_messages: None,
+        hud_ready: None, hud_victory: None, hud_defeated: None, hud_timed_out: None,
     }
 }
 fn identifier(value: &str) -> bool {
@@ -641,8 +652,8 @@ pub fn presets(inspection: &MapInspection) -> Vec<FirefightPreset> {
         let config=if missing_actor_variants.is_empty() {
             let mut c=default_config();c.title=format!("Fonzie's Zombie Apocalypse — {name}");c.source_sha256=Some(inspection.sha256.clone());c.endless=endless;
             c.enemies=paths.iter().filter_map(|p|available.iter().find(|e|tag_key(&e.actor_variant_path)==tag_key(p)).cloned()).collect();
-            c.waves.push(WaveDefinition{time_limit_ms:None,break_after_ms:None,id:"wave-1".into(),name:"Opening wave".into(),boss:false,score_multiplier_milli:1000,groups:vec![EnemyGroup{enemy_id:c.enemies[0].id.clone(),count:8,spawn_zone_id:None,faction:None}]});
-            c.waves.push(WaveDefinition{time_limit_ms:None,break_after_ms:None,id:"wave-2".into(),name:if boss{"Boss wave"}else{"Escalation"}.into(),boss,score_multiplier_milli:if boss{2000}else{1250},groups:c.enemies.iter().enumerate().map(|(i,e)|EnemyGroup{enemy_id:e.id.clone(),count:if i==0{8}else{2},spawn_zone_id:None,faction:None}).collect()});
+            c.waves.push(WaveDefinition{time_limit_ms:None,break_after_ms:None,hud_message:None,id:"wave-1".into(),name:"Opening wave".into(),boss:false,score_multiplier_milli:1000,groups:vec![EnemyGroup{enemy_id:c.enemies[0].id.clone(),count:8,spawn_zone_id:None,faction:None}]});
+            c.waves.push(WaveDefinition{time_limit_ms:None,break_after_ms:None,hud_message:None,id:"wave-2".into(),name:if boss{"Boss wave"}else{"Escalation"}.into(),boss,score_multiplier_milli:if boss{2000}else{1250},groups:c.enemies.iter().enumerate().map(|(i,e)|EnemyGroup{enemy_id:e.id.clone(),count:if i==0{8}else{2},spawn_zone_id:None,faction:None}).collect()});
             Some(c)
         } else {None};
         FirefightPreset{id:id.into(),name:name.into(),config,missing_actor_variants,detail:"Authored Firefight derivative using actual imported actor-variant paths. Original credits remain Patrick Davis/Fonzie/AnonDavis and collaborators. Draft spawn zone needs placement/pathfinding review; legacy spawner mechanics are not automatically converted. No gameplay/runtime integration.".into()}
@@ -1270,8 +1281,24 @@ pub struct NativeRoundHudMessage {pub name:String,pub text:String}
 pub fn native_hud_messages(config:&FirefightConfig)->Result<Vec<NativeRoundHudMessage>>{
     if config.native_hud_messages!=Some(true){return Ok(vec![]);}
     validate_native_round_rules(config)?;
+    let wording = |custom: Option<&str>, fallback: &str| -> Result<String> {
+        let text = custom.map(str::trim).filter(|s| !s.is_empty()).unwrap_or(fallback);
+        if text.len() > 100 || text.bytes().any(|b| !(32..=126).contains(&b) || matches!(b, b'%' | b'=')) {
+            return invalid("HUD messages need up to 100 printable English characters without % or =");
+        }
+        Ok(text.to_owned())
+    };
     let mut messages=vec![];
-    for(name,text)in[("gs_ff_ready","Firefight: prepare for combat. One life."),("gs_ff_victory","Victory! Pause menu: restart to replay, or quit to leave."),("gs_ff_no_player","Round stopped: no living player. Pause to restart or quit."),("gs_ff_spawn_failed","Round stopped: enemy wave not ready. Pause to restart or quit."),("gs_ff_defeated","Defeat. Pause menu: restart to replay, or quit to leave."),("gs_ff_timed_out","Wave timed out. Pause to restart.")]{messages.push(NativeRoundHudMessage{name:name.into(),text:text.into()});}
+    for(name,text)in[("gs_ff_ready","Firefight: prepare for combat. One life."),("gs_ff_victory","Victory! Pause menu: restart to replay, or quit to leave."),("gs_ff_no_player","Round stopped: no living player. Pause to restart or quit."),("gs_ff_spawn_failed","Round stopped: enemy wave not ready. Pause to restart or quit."),("gs_ff_defeated","Defeat. Pause menu: restart to replay, or quit to leave."),("gs_ff_timed_out","Wave timed out. Pause to restart.")]{
+        let custom = match name {
+            "gs_ff_ready" => config.hud_ready.as_deref(),
+            "gs_ff_victory" => config.hud_victory.as_deref(),
+            "gs_ff_defeated" => config.hud_defeated.as_deref(),
+            "gs_ff_timed_out" => config.hud_timed_out.as_deref(),
+            _ => None,
+        };
+        messages.push(NativeRoundHudMessage{name:name.into(),text:wording(custom,text)?});
+    }
     let mut scores=vec![0u64];let mut score=0u64;
     for round in 0..config.rounds{
         messages.push(NativeRoundHudMessage{name:format!("gs_ff_round_{}",round+1),text:format!("Round {} of {}",round+1,config.rounds)});
@@ -1279,7 +1306,7 @@ pub fn native_hud_messages(config:&FirefightConfig)->Result<Vec<NativeRoundHudMe
             for group in &wave.groups{let enemy=config.enemies.iter().find(|enemy|enemy.id==group.enemy_id).ok_or_else(||SparkError::Invalid("Native HUD actor reference is missing".into()))?;
                 count+=u32::from(group.count);points+=u64::from(group.count)*u64::from(enemy.points)*u64::from(wave.score_multiplier_milli)/1000;
             }
-            if round==0{messages.push(NativeRoundHudMessage{name:format!("gs_ff_wave_{}",index+1),text:format!("Wave {} of {}: eliminate {} hostiles.",index+1,config.waves.len(),count)});}
+            if round==0{messages.push(NativeRoundHudMessage{name:format!("gs_ff_wave_{}",index+1),text:wording(wave.hud_message.as_deref(),&format!("Wave {} of {}: eliminate {} hostiles.",index+1,config.waves.len(),count))?});}
             score=score.checked_add(points).ok_or_else(||SparkError::Invalid("Native HUD score overflow".into()))?;
             if score>i32::MAX as u64{return invalid("Native HUD score exceeds Halo long range");}
             if !scores.contains(&score){scores.push(score);}

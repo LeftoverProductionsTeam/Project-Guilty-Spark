@@ -23,6 +23,7 @@ export interface WaveDefinition {
   scoreMultiplierMilli: number;
   timeLimitMs?: number;
   breakAfterMs?: number;
+  hudMessage?: string;
   groups: { enemyId: string; count: number; faction?: 'human'|'covenant'|'flood'; spawnZoneId?: string | null }[];
 }
 export interface NativePlayerProfile {
@@ -63,6 +64,10 @@ export interface FirefightConfig {
   supplyDropTags: string[];
   nativePlayerProfile?: NativePlayerProfile;
   nativeHudMessages?: boolean;
+  hudReady?: string;
+  hudVictory?: string;
+  hudDefeated?: string;
+  hudTimedOut?: string;
 }
 /** Match spark-core's wave ticket allocation. Scaling rounds each group up,
  * reserving at least one ticket for every subsequent group. */
@@ -92,17 +97,28 @@ export function resizeFirefightWaves(config:FirefightConfig,count:number):Firefi
 
 export interface NativeFirefightHudMessage {name:string;text:string}
 /** Standard HMT source for the opt-in fresh-scenario controller, not engine HUD RPC. */
+export const hudDefaults={
+  hudReady: 'Firefight: prepare for combat. One life.',
+  hudVictory: 'Victory! Pause menu: restart to replay, or quit to leave.',
+  hudDefeated: 'Defeat. Pause menu: restart to replay, or quit to leave.',
+  hudTimedOut: 'Wave timed out. Pause to restart.',
+};
+function hudText(value:string|undefined, fallback:string){
+  const text=value?.trim()||fallback;
+  if(text.length>100||/[^ -~]|[%=]/.test(text))throw Error('HUD messages need up to 100 printable English characters without % or =');
+  return text;
+}
 export function nativeFirefightHudMessages(config:FirefightConfig):NativeFirefightHudMessage[] {
   if(config.nativeHudMessages!==true)return [];
   if(!Number.isSafeInteger(config.rounds)||config.rounds<1||config.rounds>32||!config.waves.length||config.waves.length>32)
     throw Error('Native HUD messages require 1–32 finite rounds and waves.');
   const messages:NativeFirefightHudMessage[]=[
-    {name:'gs_ff_ready',text:'Firefight: prepare for combat. One life.'},
-    {name:'gs_ff_victory',text:'Victory! Pause menu: restart to replay, or quit to leave.'},
+    {name:'gs_ff_ready',text:hudText(config.hudReady,hudDefaults.hudReady)},
+    {name:'gs_ff_victory',text:hudText(config.hudVictory,hudDefaults.hudVictory)},
     {name:'gs_ff_no_player',text:'Round stopped: no living player. Pause to restart or quit.'},
     {name:'gs_ff_spawn_failed',text:'Round stopped: enemy wave not ready. Pause to restart or quit.'},
-    {name:'gs_ff_defeated',text:'Defeat. Pause menu: restart to replay, or quit to leave.'},
-    {name:'gs_ff_timed_out',text:'Wave timed out. Pause to restart.'},
+    {name:'gs_ff_defeated',text:hudText(config.hudDefeated,hudDefaults.hudDefeated)},
+    {name:'gs_ff_timed_out',text:hudText(config.hudTimedOut,hudDefaults.hudTimedOut)},
   ];
   const enemies=new Map(config.enemies.map(enemy=>[enemy.id,enemy]));
   const scores=new Set<number>([0]);let score=0;
@@ -115,7 +131,7 @@ export function nativeFirefightHudMessages(config:FirefightConfig):NativeFirefig
         if(!enemy||!Number.isSafeInteger(group.count)||group.count<1||group.count>32||!Number.isSafeInteger(enemy.points)||enemy.points<0||enemy.points>100000)throw Error('Native HUD needs valid finite actor counts and point values.');
         count+=group.count;points+=Math.floor(group.count*enemy.points*wave.scoreMultiplierMilli/1000);
       }
-      if(r===0)messages.push({name:'gs_ff_wave_'+(w+1),text:'Wave '+(w+1)+' of '+config.waves.length+': eliminate '+count+' hostiles.'});
+      if(r===0)messages.push({name:'gs_ff_wave_'+(w+1),text:hudText(wave.hudMessage,'Wave '+(w+1)+' of '+config.waves.length+': eliminate '+count+' hostiles.')});
       score+=points;if(!Number.isSafeInteger(score)||score>2147483647)throw Error('Native HUD score exceeds Halo long range.');scores.add(score);
     }
   }

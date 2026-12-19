@@ -72,6 +72,15 @@ describe('opt-in native Firefight round source',()=>{
     expect(source).toContain('(sleep_until (or (= (ai_living_count gs_w01_g01) 0) (<= (unit_get_health gs_ff_player) 0)) 1 3600)');
     expect(source).toContain('(if (= gs_ff_failure 4) (hud_set_help_text gs_ff_timed_out))');
   });
+  it('exports custom HUD lines with automatic score and rejects malformed entries',()=>{
+    const config={...nativeRoundFixture(),nativeHudMessages:true,hudReady:'  Ready up  '};
+    config.waves[0].hudMessage='Hold the entrance';
+    const lines=exportHaloCeFirefightRound(config).hudMessages!;
+    expect(lines).toContainEqual({name:'gs_ff_ready',text:'Ready up'});
+    expect(lines).toContainEqual({name:'gs_ff_wave_1',text:'Hold the entrance'});
+    expect(lines.some(line=>line.name==='gs_ff_score_0')).toBe(true);
+    expect(()=>exportHaloCeFirefightRound({...config,hudVictory:'bad=key'})).toThrow(/HUD messages/);
+  });
   it('refuses rules it cannot implement rather than silently dropping them',()=>{
     const config=nativeRoundFixture();
     for(const patch of [{playerCount:2},{teamLives:5},{allowRevives:true},{difficultyStepPercent:25},

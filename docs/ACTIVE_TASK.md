@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 5553cdc7 Windows Latest. SHA-256 3fbd3962857336a165700df465da9b22e9ba11600815188f74bb4c4ee424fdfc. Firefight and Zombie solo authoring, timed script export, re-preparation, restart and Undo/Redo passed on AMD integrated graphics.
-Next action: Continue with native compilation and gameplay verification for survival timing. Keep preview supplies separate from native player loadout.
+Latest verified revision: 5553cdc7 Latest. Firefight HUD overrides passed 17 engine tests and 825 frontend tests.
+Next action: Check Firefight HUD source export, restart and revision on installed desktop.
 
 ## Acceptance
 
