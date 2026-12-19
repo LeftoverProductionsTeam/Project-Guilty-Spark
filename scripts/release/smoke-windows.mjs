@@ -2408,6 +2408,18 @@ try {
         await field.fill(query);
         return page.locator('.gs-finder-row').filter({has:page.locator('.gs-finder-item.active')});
       };
+      await find('');
+      const finder=page.getByRole('dialog',{name:'Find tools & workspaces'});
+      await finder.getByLabel('Search in',{exact:true}).selectOption('tasks');
+      const tasks=SPARK_FEATURES.filter(item=>item.status!=='Research').map(item=>taskLabel(item));
+      const entries=finder.locator('.gs-finder-item strong');
+      for(let start=24;start<tasks.length;start+=24){
+        await finder.getByRole('button',{name:/^Show more/}).click({timeout:5000});
+      }
+      await expect(entries).toHaveText(tasks);
+      await page.keyboard.press('Escape');
+      await expect(finder).toBeHidden();
+      receipt.checks.push('Ctrl+K listed all '+tasks.length+' supported tasks across result pages');
       const room=await find('Where do I find Volume name?');
       await expect(room).toContainText('Build rooms and tunnels');
       await room.getByRole('button',{name:'New level'}).click();

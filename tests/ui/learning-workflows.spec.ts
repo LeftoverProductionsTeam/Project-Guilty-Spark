@@ -83,3 +83,20 @@ test('task search starts a level, opens the map library or recovers from no matc
   await page.getByRole('button',{name:'Browse features',exact:true}).click();
   await expect(page.getByRole('searchbox',{name:'Find a Spark feature'})).toBeVisible();
 });
+
+test('task search reaches later results without clipping at compact widths',async({page})=>{
+  await page.setViewportSize({width:480,height:560});
+  await page.goto('/');
+  await expect(page.locator('#gs-window-header')).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const dialog=page.getByRole('dialog',{name:'Find tools & workspaces'});
+  await dialog.getByLabel('Search in',{exact:true}).selectOption('tasks');
+  const rows=dialog.locator('.gs-finder-item');
+  await expect(rows).toHaveCount(24);
+  await dialog.getByRole('button',{name:/Show more/}).click();
+  await expect(rows).toHaveCount(48);
+  expect(await dialog.evaluate(el=>el.scrollWidth-el.clientWidth)).toBe(0);
+  expect(await dialog.locator('.gs-finder-results').evaluate(el=>el.scrollWidth-el.clientWidth)).toBe(0);
+  await dialog.getByLabel('Search in',{exact:true}).selectOption('workspaces');
+  await expect(dialog.getByRole('button',{name:'Level editor',exact:true})).toBeVisible();
+});

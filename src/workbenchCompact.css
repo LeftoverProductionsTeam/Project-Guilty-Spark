@@ -1327,3 +1327,15 @@ body .gs-spark-emblem[data-portrait=true]:has(.native-model-preview[data-model-f
   mask-image: linear-gradient(#000 62%, transparent 80%),
     radial-gradient(ellipse 58% 54% at 50% 45%, #000 78%, transparent 100%);
 }
+
+/* Keep tool search and its scope usable in a narrow detached workspace. */
+.application .gs-finder-field select { flex:0 1 9rem; min-width:0; width:auto; }
+.application .gs-finder-row > button { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.application .gs-finder-item strong { text-align:left; }
+.application .gs-finder-top { gap:var(--gs-ui-gap); flex-wrap:wrap; }
+@media(max-width:480px){
+  .application .gs-finder-field { flex-wrap:wrap; }
+  .application .gs-finder-field input { flex-basis:70%; }
+  .application .gs-finder-field select { flex-basis:100%; }
+  .application .gs-finder-footer { display:none; }
+}

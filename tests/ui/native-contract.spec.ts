@@ -1891,8 +1891,9 @@ test('Asset Library saves a named collection and filters model and tag categorie
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
  const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
  const type=shelf.getByLabel('Asset library type',{exact:true});
- const star=shelf.getByRole('button',{name:'Collections for test',exact:true});
+ const star=shelf.getByRole('button',{name:'Collections for test from Synthetic baseline',exact:true});
  await star.click();
+ await expect(shelf.getByText('test · Synthetic baseline',{exact:true})).toBeVisible();
  await shelf.getByLabel('Collection name',{exact:true}).fill('Loadout');
  await shelf.getByRole('button',{name:'Save to collection'}).click();
  await type.selectOption('collection:Loadout');
