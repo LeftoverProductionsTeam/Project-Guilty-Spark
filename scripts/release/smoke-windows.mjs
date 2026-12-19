@@ -2026,6 +2026,42 @@ try {
     expect(hash(await fs.readFile(map))).toBe(original);
     receipt.checks.push('Centered workspace names with an open map and unchanged original');
   }
+  if (process.env.SPARK_CE_TAG_EXCHANGE === '1') {
+    const directory = path.resolve('Runtimes/Halo Custom Edition/maps');
+    const paths = ['bloodgulch.map', 'beavercreek.map'].map(name => path.join(directory, name));
+    const originals = await Promise.all(paths.map(async file => hash(await fs.readFile(file))));
+    const call = (command, args = {}) => page.evaluate(({command,args}) => window.__TAURI_INTERNALS__.invoke(command,args), {command,args});
+    await call('save_settings', {settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,
+      invaderDirectory:path.resolve('tools/invader'),resourceDirectory:directory}});
+    const ids = await page.evaluate(async paths => (await window.__TAURI_INTERNALS__.invoke('import_paths', {paths})).map(row=>row.project.id), paths);
+    expect(ids).toHaveLength(2);
+    await page.reload();
+    const selectPistol = async id => {
+      await chooseTool(page, 'Map library');
+      await page.locator('.map-card[data-project-id="'+id+'"]').click();
+      await expect(page.getByRole('button',{name:'Asset Library',exact:true})).toBeVisible({timeout:30000});
+      await chooseTool(page, 'Tag editor');
+      await page.getByLabel('Filter tag class',{exact:true}).selectOption('weap');
+      await page.getByRole('textbox',{name:'Search tags',exact:true}).fill('pistol');
+      await page.locator('.tag-row').filter({has:page.locator('strong',{hasText:/^pistol$/})}).click();
+    };
+    await selectPistol(ids[0]);
+    await page.getByLabel('File menu',{exact:true}).click();
+    await page.getByRole('menu',{name:'File commands',exact:true}).getByRole('menuitem',{name:'Export tag + dependencies…',exact:true}).click();
+    await expect(page.locator('details.tag-secondary-actions[open]')).toBeVisible();
+    const job = async () => (await call('list_tag_exchanges')).find(row=>row.sourceProjectId===ids[0] && row.requestedTag.replaceAll('\\','/').endsWith('weapons/pistol/pistol.weapon'));
+    await expect.poll(async ()=>(await job())?.fileCount,{timeout:120000}).toBe(252);
+    const source = await job();
+    await selectPistol(ids[1]);
+    await page.getByRole('tab',{name:'Native Output',exact:true}).click();
+    if (!await page.locator('details.tag-secondary-actions[open]').count()) await page.locator('details.tag-secondary-actions > summary').click();
+    await page.getByLabel('Select extracted tag tree from another compatible map').selectOption(source.jobId);
+    await page.getByRole('button',{name:'Stage verified tags in this project',exact:true}).click();
+    await expect(page.getByText(/252 verified tag files/)).toBeVisible({timeout:30000});
+    for(const [i,file] of paths.entries()) expect(hash(await fs.readFile(file))).toBe(originals[i]);
+    receipt.tagExchange={originals,files:source.fileCount};
+    receipt.checks.push('File menu export and destination tag staging with unchanged CE maps');
+  }
   if (process.env.SPARK_ASSET_LIBRARY_MAP) {
     const map = path.resolve(process.env.SPARK_ASSET_LIBRARY_MAP), originalHash = hash(await fs.readFile(map));
     const call = (command, args = {}) => page.evaluate(({command,args}) => window.__TAURI_INTERNALS__.invoke(command,args), {command,args});

@@ -4,6 +4,13 @@ Original Master Engineering Prompts #04–#28 remain in scope alongside Product 
 
 ## Final Product Completion acceptance
 
+82b7aca5 · [Tag exchange and compiled copies](CREATOR_HANDOFF.md). All 453 incomplete entries have recorded gaps, acceptance tests and next actions across 29 workflow families. Of those, 444 have shared implementation links and nine are research entries. Seventeen incomplete rows carry the historical NOT IMPLEMENTED label, which overlaps these groups. A link alone does not establish working UI or native acceptance. The 17 verified and five blocked decisions are unchanged.
+
+- Missing implementation remains for arbitrary binary tag merging and general source reconstruction.
+- Disconnected functionality fixed for supported recursive exports. Invader dependency checks now also run after a successful extraction when the dependency reader is available.
+- UI exposure improved for matching local references and File menu transfers. Six individual CSV entries record the applicable checks.
+- Acceptance remains open for cross-edition rebuilding and gameplay with transferred content. Extraction, staging and separate compiled-copy readback have independent evidence.
+
 Windows 2b1e0e93. [Installed timings, Workshop reuse and Firefight evidence](CREATOR_HANDOFF.md) separate the packaged checks, simulated cross-project tunnel test and private local co-op. The B40 runtime director cleared two waves on 468c618c. The authored Relay Sweep script remains open beyond wave one. No requirement was promoted from navigation or test coverage alone.
 
 Windows e8321133. [Installed guide checks, texture timings and viewport results](CREATOR_HANDOFF.md) cover all 77 guide entries and both profiled maps. The [47 lettered tests](#lettered-acceptance-tests) now connect to specific requirement IDs. Prompt 24 previously appeared only under VR. The new links preserve the open integration tests without changing any final acceptance rating.
