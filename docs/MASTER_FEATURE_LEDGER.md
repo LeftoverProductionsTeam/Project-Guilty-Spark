@@ -1,6 +1,6 @@
 # Canonical cumulative feature and evidence ledger
 
-**Connected Workshop build · c70412f8** — [Packaged compilation and match evidence](CREATOR_HANDOFF.md). P03-005 passed its original Halo Tool and game-load test. P03-003 remains incomplete for collision and traversal. Current counts are 18 verified, 452 incomplete, 5 blocked and 0 explicitly deferred.
+**Connected Workshop build · c70412f8** — [Packaged compilation and match evidence](CREATOR_HANDOFF.md). P03-005 passed its original Halo Tool and game-load test. P03-003 remains incomplete for collision and traversal. P03-001 passed its original save, reopen and geometry build test in the [installed tunnel and cavern run](BSP_WORKSHOP.md#forerunner-traversal). P03-006 passed the specified staging test and native receipt inspection on [35577c8b](CREATOR_HANDOFF.md). Current counts are 20 verified, 450 incomplete, 5 blocked and 0 explicitly deferred.
 
 Original Master Engineering Prompts #04–#28 remain in scope alongside Product Completion V3. Preserve all 475 CSV requirement IDs. Later directives add to the open workflow and acceptance requirements below. Current priorities and capability classifications belong to the active checkpoint. The engineering contract defines the review required before new implementation. Continue independent implementation while another workflow awaits native or human acceptance.
 

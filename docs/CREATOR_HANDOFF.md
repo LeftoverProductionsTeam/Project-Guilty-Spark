@@ -1,5 +1,28 @@
 # Spark creator handoff
 
+## Windows Latest 35577c8b · connected build and Forerunner discovery
+
+Open **Start here** and look for **Forerunner**. Use **Connect** for the installation you intend to run. Spark now checks for forerunner.exe first in the nearby Project Forerunner/Latest or Forerunner/Latest folder and still recognizes halo.exe. A matching name alone cannot authorize a runtime. Keep the original UI map in maps/ui.map. Review changed versions before exporting.
+
+Follow the connected Workshop steps below. The isolated acceptance session used desktop controls for construction, sky edits, Undo/Redo, Save, build and ZIP export. The harness configured SDK paths and invoked the installed discovery, connection, review and ZIP import commands directly. It verified the exact detected executable, project and job IDs, matching project fingerprints, Tool and JMS hashes and the compiled file. Forerunner accepted the pair and rendered local D3D11 Slayer through tick 450 with player movement. This run does not verify manual first-run setup, peer play, GPU baking or complete traversal.
+
+The SDK test now seeds extraction with 180 additional dependency names for the pinned Blood Gulch archive. Five archive passes became one with the same 2,448 files and 137,497,021 bytes. Invader checked closure, inputs were rehashed after use and the temporary workspace was removed. These are test preparation results, not a timing claim for ordinary map imports.
+
+The native staging checks included cancellation before copying, preservation of source bytes, changed inputs and attempts to stage inside the source. The protected native write phase was not interrupted. This covers the original P03-006 test and receipt requirement.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Spark 35577c8b19f32e35624dea63b860ecaa4b3e716d | 4adf55968749e01fc0218e5a9c28fe4d5c825719d8ce2a71951e0857a9ba2c07 |
+| Private x64 installer | bfff784c11de6941e13e34c85f1df324be592e47a7e5f1b5ca9b3d46f0ff6d77 |
+| Forerunner ebb3572cde | 4319d15caf6be30ee85e23b2606010dae44f98d4bc7e17b37df5aa145738b993 |
+| H1A Tool | c492789e96dbe845891e0c0973bfb526a21230f570559e6f9fb695b8d2ca0afa |
+| Workshop source | 7a8dc10fe207f199b7da12d76c6e81727aa1fde9ac49d3f34439fd9cad80b24c |
+| JMS | 5f7d2678352f6df6b5a7eebdfb8c214c6264f2a4cd081e24f0e0d2ae53a2b67c |
+| Map | c96018d3927169817d3df95333a888a6952da6a5ad328889fdf62794e14e61fc |
+| Mode | f3676778d6f76e617b478872b86dbe25152b83f7774fb83653294822ba341352 |
+| ZIP | 62e2c8c59de776b22f38970f781e3b510e028daa15a276fdfbe2aefa16cb3efc |
+| Frame 360 | fd3dc82a777b0f842e455c6094e6efecaa4420f4afa755db107c354924945085 |
+
 ## Connected Workshop build · c70412f8
 
 In a new MCC multiplayer project, choose **Level editor → BSP Workshop → Two rooms + corridor + ramp**. Expand **Halo material paths & player starts**. Choose a sky available in the connected editing kit. The acceptance run used **levels/test/bloodgulch/bloodgulch**, checked Undo and Redo, saved and read back all four brushes and four distinct player starts. Use **Build & playtest → Build & check playtest** with H1A Tool, matching source tags and Invader configured. H1A structure compilation automatically requests phantom collision repair. Classic HEK keeps its original arguments.

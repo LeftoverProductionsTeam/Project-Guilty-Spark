@@ -2524,6 +2524,15 @@ try{
     expect(job.status,job.blockers.join(' ').slice(0,750)).toBe('validated');
     expect(job.current).toBe(true);
     expect(job.sources.commands.find(command=>command.phase==='structure')?.args.slice(3)).toEqual(['true']);
+    const digestFile=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    expect(job.projectId).toBe(id);
+    expect(job.build.id).toBe(job.jobId);
+    expect(job.projectFingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(job.build.projectFingerprint).toBe(job.projectFingerprint);
+    expect(await digestFile(path.join(process.env.SPARK_LOGIC_KIT,'tool.exe'))).toBe(job.toolIdentities.haloTool);
+    expect(await digestFile(job.sources.jmsPath)).toBe(job.sources.jmsSha256);
+    expect(await digestFile(job.build.output)).toBe(job.build.sha256);
+    console.log('Workshop identity',JSON.stringify({source:job.sources.sourceSha256,jms:job.sources.jmsSha256,tool:job.toolIdentities.haloTool,cache:job.build.sha256}));
     step('New MCC room passed native compilation with phantom collision repair and source identity checks');
     if(process.env.SPARK_LIFECYCLE_FORERUNNER){
       const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
