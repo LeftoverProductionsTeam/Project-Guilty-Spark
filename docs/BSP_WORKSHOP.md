@@ -1,5 +1,17 @@
 # Native BSP Workshop
 
+## Rendered Custom Edition traversal
+
+The installed editor created the two-room example with portals at X 8 and 20, added editing-kit assets, saved, reopened, compiled a CE 609 cache and read back the starts and pickup. Forerunner ran the fresh cache in a private D3D11 local Slayer match at 640 × 480 capped at 30 FPS. The test used held forward input and sampled the native player log every 30 ticks. Source hashes matched after testing. Temporary test data was disposed.
+
+| Installed Spark | Route | Native observations |
+| --- | --- | --- |
+| 255a744f | Foot, Y −1 | X 7.374 → 9.624 at ticks 60–90, X 18.624 → 20.874 at 210–240. Reached X 35.8 at tick 450 and stayed there through tick 690. |
+| 9a468f49 | Warthog, Y 0 | Driver seat assigned by the native test at X 5. Riding at X 6.849, 10.736, 16.891 and 24.268 at ticks 180–270. Stopped near X 34.934, dismounted in Room B by tick 570. Sampled desktop free VRAM dropped by up to 387 MiB. |
+| 9a468f49 | Ramp, X −1, facing 90° | At ticks 30, 60, 90, 120 and 150 respectively, (Y, Z) was (−2.876, 0), (−0.913, 0.567), (0.896, 1.472), (3.072, 0.727), (5.322, 0). |
+
+Forerunner SHA-256 for the walking and ramp checks was `da06954f6ac94d5fb9dc41304c82cd510207bb06cfa1bce1fe84a987b7340a9a`. The foot cache was `f1c7171cb7afd38d366db7227805a5cbcb9fcd544a58d0c54221215dac5fc540` and ramp cache `d5c4a23bd020801f06e891b9ebcf8bfafce8ed4a2e377a590f2a82f924c6bda0`. The vehicle run checked the staged hashes but its exact cache digest was lost to console truncation. The run confirms driving through the opening, leaving normal boarding, off-center clearance, peer synchronization, other renderers and imported region transitions open.
+
 ## Fit a corridor and blend a terrain edge
 
 **Inside one BSP.** Start with two playable rooms in Level editor → BSP Workshop. Select the first room, choose a wall under **Source face**, then open **Join source faces**. Pick the second room and its opposing wall. For unequal or offset walls, select **Fit passage to shared wall area**. Set width and height or choose **Use Warthog opening · 6 × 4**. Click **Create connecting corridor**. The corridor inherits the first wall’s material and overlaps each room by 0.125 world units. Move the rooms sideways if there is no shared width. If the floor elevations differ, align them or draw a ramp. The preset sizes the opening only. Check approaches and turns in game.
@@ -22,7 +34,7 @@ The [C43 continuation](CONTINUATION_43_ENGINEERING.md) adds an original BSP Atla
 
 This continuation extends committed C39 (`2155ae1`) in the existing isolated local `master` worktree. It adds source brush construction to the Level Editor. It does not replace QuickForge, native tag editing, the BSP combiner, external editors, or the preserved direct compiled-map prototype.
 
-The source/editor and MCC native compilation milestones are verified. **The required player walkthrough is pending. The complete playable-editor milestone is not accepted yet.**
+The source/editor and MCC native compilation milestones are verified. **The original MCC player walkthrough is pending. The complete playable-editor milestone is not accepted yet.**
 
 | Phase | Current evidence |
 | --- | --- |

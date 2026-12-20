@@ -294,7 +294,10 @@ try {
     await chooseTool(page,'Level editor');
     const mode=page.getByRole('group',{name:'Geometry authoring mode'});
     await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
-    const passage=process.env.SPARK_KIT_PASSAGE==='1';
+    const ramp=process.env.SPARK_KIT_PASSAGE==='ramp';
+    const passage=ramp||process.env.SPARK_KIT_PASSAGE==='1';
+    const starts=ramp?[[-2,-4],[-1,-4],[1,-4],[2,-4]]:[[4,-1],[4,1],[6,-1],[6,1]];
+    const heading=ramp?90:0;
     await page.getByRole('button',{name:passage?'Two rooms + corridor + ramp':'Start with one room',exact:true}).click();
     if(process.env.SPARK_KIT_COMPILE){
       const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
@@ -302,13 +305,13 @@ try {
       if(passage){
         const groups=sources.getByRole('group',{name:/^Player (?:start )?\d+$/});
         await expect(groups).toHaveCount(4);
-        for(const [i,x,y] of [[0,4,-1],[1,4,1],[2,6,-1],[3,6,1]]){
+        for(const [i,[x,y]] of starts.entries()){
           const facing=sources.getByLabel('Player start '+(i+1)+' facing',{exact:true});
           await expect(facing).toHaveValue(i%2?'180':'0');
-          if(i%2){
-            await facing.fill('0');
+          if(ramp||i%2){
+            await facing.fill(String(heading));
             await facing.press('Tab');
-            await expect(facing).toHaveValue('0');
+            await expect(facing).toHaveValue(String(heading));
           }
           for(const [axis,value] of [['X',x],['Y',y]]){
             const input=groups.nth(i).getByLabel(axis,{exact:true});
@@ -339,7 +342,7 @@ try {
         const entry=(await call('bootstrap')).entries.find(e=>e.title==='Kit placement');
         if(!entry)return null;
         const doc=(await call('open_project',{id:entry.id})).project.quickForge;
-        if(passage&&(doc.workshop?.portals.length!==2||doc.spawns.some((s,i)=>s.position[0]!==4+2*Math.floor(i/2)||s.position[1]!==2*(i%2)-1||s.facing!==0)))return null;
+        if(passage&&(doc.workshop?.portals.length!==2||doc.spawns.some((s,i)=>s.position[0]!==starts[i][0]||s.position[1]!==starts[i][1]||Math.abs(s.facing-heading*Math.PI/180)>0.0001)))return null;
         return [doc.spawns.length,doc.materials[0].shaderPath,doc.skyPath];
       },{timeout:12000}).toEqual([4,'levels/test/bloodgulch/shaders/cap_metal','levels/test/bloodgulch/bloodgulch']);
     }
@@ -454,7 +457,7 @@ try {
       if(passage){
         expect(inspection.mesh.indices.length/3).toBeGreaterThan(36);
         if(process.env.SPARK_KIT_DRIVE==='1')expect(inspection.objects.some(o=>o.kind==='Vehicle'&&o.position[0]===5&&o.position[1]===0)).toBe(true);
-        expect(inspection.objects.filter(o=>o.kind==='Player spawn').map(o=>o.position.slice(0,2)).sort()).toEqual([[4,-1],[4,1],[6,-1],[6,1]]);
+        expect(inspection.objects.filter(o=>o.kind==='Player spawn').map(o=>o.position.slice(0,2)).sort()).toEqual([...starts].sort());
       }
       const pistol=inspection.tags.find(tag=>tag.class==='weap'&&tag.path.replaceAll('\\','/')==='weapons/pistol/pistol');
       expect(pistol).toBeTruthy();

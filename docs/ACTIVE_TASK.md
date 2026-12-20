@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 255a744f Windows Latest, SHA-256 d6c70a8035fbdcb1b9b74d45a1d03cff1ca715789b4160753723bf347ff7f229. Updater, temporary NSIS, 83 focused tests, installed MCC first-person reference swap and history, CE room revision and local Forerunner Play through Stop passed. See CREATOR_HANDOFF.md.
-Next action: Install and test connected room facing edits and Warthog traversal. Infantry crossed both doorways on 255a744f in isolated CE 609 D3D11 test, cache f1c7171cb7afd38d366db7227805a5cbcb9fcd544a58d0c54221215dac5fc540.
+Latest verified revision: 9a468f49 Windows Latest, SHA-256 55c8cdf7a87f6790b2e72bcba78fa47bc59d47cb61bf52b0b911c0ebe96a01bc. Updater, temporary NSIS, 98 focused tests, installed CE Workshop facing, revised starts, Warthog and ramp D3D11 traversal passed. Foot corridor evidence on 255a744f. See BSP_WORKSHOP.md.
+Next action: Extend the verified CE connected-room project through native lighting and gameplay revision, retaining separate multiplayer and imported-region checks. Avoid repeating accepted local traversal.
 
 ## Acceptance
 

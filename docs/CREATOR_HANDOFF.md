@@ -1,6 +1,17 @@
 # Spark creator handoff
 
-## First-person models and private matches · Windows Latest 255a744f
+## Connected rooms · Windows Latest 9a468f49
+
+1. In **Level editor → BSP Workshop**, choose **Two rooms + corridor + ramp**. Leave automatic starts on to use the project’s game mode. Team Slayer and CTF place the teams in opposite rooms. Solo modes get one start. Existing starts stay in place.
+2. Under **Halo material paths & player starts**, set the floor shader and sky. Edit each start’s X, Y, Z and **Facing (degrees)**. Zero faces along positive X toward the corridor from Room A. Use 90 to face the ramp from its low side.
+3. In **Doorway portal**, add exact portals at X 8 and 20 for this example. In **Objects & gameplay → Asset Library → Editing kit tags**, drag in a vehicle. For a straight drive, place the multiplayer Warthog at (5, 0, 0.5) with zero rotation. Keep the lane clear.
+4. Save, reopen and use **Build map** with the [Custom Edition setup](#editing-kit-placement--windows-build-9c1f2c94). **Play** starts a local test with reviewed Forerunner. The recorded traversal checks used a separate isolated Forerunner launch with scripted input.
+
+[Native traversal evidence](BSP_WORKSHOP.md#rendered-custom-edition-traversal) covers one connected BSP. Independent regions, network play and normal driver boarding need separate verification.
+
+Windows executable SHA-256 `55c8cdf7a87f6790b2e72bcba78fa47bc59d47cb61bf52b0b911c0ebe96a01bc`. Temporary NSIS SHA-256 `29b49c0ef93435aab3360e380d9c3838eda3f78dc18f73c00b46f57a60a7e3b5`.
+
+## First-person models and private matches · Windows build 255a744f
 
 **Level editor → Inspector → Shared tag → Preview first-person model** shows the held weapon. On MCC Halo 1, changing **First-person model** opens the preview automatically. Expand **Textures & materials · First person** to edit its surfaces. Choose **Hide first-person model** to return to the world model. The two meshes may use different shaders. The Xbox and Custom Edition model links are read-only.
 
