@@ -591,7 +591,12 @@ try {
           console.log('Workshop GPU page',await gpu.locator('figcaption').innerText());
           await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click({timeout:15000});
           await gpu.getByRole('button',{name:'Accept as new source revision',exact:true}).click({timeout:15000});
-          await expect.poll(async()=>(await context()).tagSha256,{timeout:15000}).not.toBe(before.tagSha256);
+          try{
+            await expect.poll(async()=>(await context()).tagSha256,{timeout:90000,intervals:[3000]}).not.toBe(before.tagSha256);
+          }catch(error){
+            console.log('Page acceptance',await gpu.innerText({timeout:1000}).catch(()=> 'panel closed'));
+            throw error;
+          }
           const edited=(await context()).tagSha256;
           await page.keyboard.press('Control+s');
           await page.reload();

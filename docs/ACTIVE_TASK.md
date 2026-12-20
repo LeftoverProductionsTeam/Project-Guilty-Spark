@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 66d4c03e Windows Latest, SHA-256 fdf9bc07b895c4c9cc0201455466cb69a90d2328eb9c86140f7469e443fce1c4. Build Latest.bat, temporary NSIS, 122 focused frontend tests, 27 native tests passed with 6 ignored. Installed MCC connected arena with filtered weapons and Sunset lighting in local Slayer and rendered two-client Team King. See CREATOR_HANDOFF.md.
-Next action: Build and check the Workshop GPU preview and page acceptance against the installed CE room workflow. 141 focused frontend tests passed. No native acceptance yet.
+Latest verified revision: d195e011 Windows Latest SHA-256 3c667f7878350552be24fa45fe7eb9f47426e190dee1cebdb371bb5d90a40f78. Build Latest.bat and temporary NSIS succeeded. 141 focused frontend tests passed. Workshop CE page 0 saved, reopened, compiled and rendered on Forerunner D3D11 after extending the test wait. Other pages unchanged. See CREATOR_HANDOFF.md.
+Next action: Improve Workshop indoor GPU lighting using native page blending. Validate cutout textures and MCC separately. Retain existing pickup and peer evidence. No active Spark jobs.
 
 ## Acceptance
 

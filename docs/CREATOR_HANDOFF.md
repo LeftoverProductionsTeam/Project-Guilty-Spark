@@ -1,6 +1,20 @@
 # Spark creator handoff
 
-## Revising room lighting · Windows Latest 6923e527
+## Workshop GPU lightmaps · Windows Latest d195e011
+
+1. In **Level editor → BSP Workshop → Halo material paths & player starts → Lighting & fog**, choose the sky and lighting, then **Bake lighting & rebuild** to create the native pages.
+2. Return to **Objects & gameplay → GPU lightmaps** beside **Connect this build**. Pick a page, keep its native size and choose **Preview lightmap**. The preview uses saved lights and compiled surfaces. This Workshop path does not blend in the original radiosity.
+3. Choose **Review GPU lightmap in working tags → Accept as new source revision**. Wait for confirmation. Save and reopen the project. Use **Runtime & tools → Details → Build CE working tag edits** to keep the edit in the compiled map. A fresh geometry build can replace it.
+
+Installed CE check with two rooms, corridor, ramp and kit pistol. Page 0 at 64 × 64 covered 801 texels on 32 triangles. The first 15-second acceptance check timed out. A new run with a longer bounded wait verified the changed tag across reopen. Forerunner D3D11 rendered the original and revised maps at 640 × 480. Bitmap e2840110 page 0 changed from 08bd9773 to 5639325f by decoded RGBA hash. Pages 1 and 2 remained identical (f3c4c5d7 and 116c2410). Mean luminance among lit texels fell from 119.82 to 32.89. Indoor bounce quality, cutouts and MCC Workshop page acceptance remain open.
+
+- Sunset map SHA-256 `f0edf9bab91e22247253ee89df3855631918d0c35b11af39a6f89c15bf2cf887`
+- Revised map SHA-256 `c466ab1cf8fe90ee05c76a672563ab13f9926e19e1c13fc428d13be3fa26171f`
+- Forerunner SHA-256 `825cd644af66233c2e93ba2cb0a1b6e77d47fae95c801ae3541c9e47e0b93cac`
+- Spark SHA-256 `3c667f7878350552be24fa45fe7eb9f47426e190dee1cebdb371bb5d90a40f78`
+- Temporary NSIS SHA-256 `0f0e6368a2754cbe3af4953bf4c8b6a7b10637f890c52ec7fced6b9615808fd4`
+
+## Revising room lighting · Windows 6923e527
 
 Open **Level editor → BSP Workshop → Halo material paths & player starts → Lighting & fog**. Set **Halo sky tag** to a sky in your build folder. Choose a preset and adjust the light or fog. **Restore saved lighting** returns the preview to your last applied settings. The backdrop stays in the editor.
 
