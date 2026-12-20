@@ -383,17 +383,32 @@ async function verifyCreatorMatch(build,exported){
     const scoreCheck=process.env.SPARK_LIFECYCLE_SCORE_CHECK==='1';
     const litPickup=process.env.SPARK_LIFECYCLE_LIT_PICKUP==='1';
     const compactMatch=process.env.SPARK_LIFECYCLE_CONNECTED_MATCH==='1';
+    if(litPickup){
+      const soloShots=path.join(dir,'logs','slayer');
+      await fs.mkdir(soloShots);
+      const solo=privateCaptureEnv(dir,'d3d11',selector+':slayer','slayer.obj',soloShots,true);
+      Object.assign(solo,{HALO_NETWORK_TEST_ITEMS:'1',HALO_TEST_INPUT:'look:7',HALO_EXIT_AFTER:'16',HALO_MAX_FPS:'15',HALO_SCREENSHOT_EVERY:'90'});
+      const check=await runOwned(exe,[],{...opts,env:solo});
+      const log=(check.stdout+check.stderr).replaceAll('\\','/');
+      expect(log).toContain('network test: game 1, slayer');
+      expect(log).toContain('renderer=bgfx-d3d11');
+      for(const gun of ['shotgun','flamethrower']){
+        const samples=log.split(/\r?\n/).filter(l=>l.includes('network test: item ')&&l.endsWith(' weapons/'+gun+'/'+gun));
+        console.log('Slayer item',gun,samples.length,samples[0]);
+        expect(samples.length).toBeGreaterThan(2);
+      }
+    }
     const peers=[dir,guest],addresses=['127.0.0.231','127.0.0.232'];
     const runs=await Promise.allSettled(peers.map(async(folder,i)=>{
       const environment=privateCaptureEnv(folder,'d3d11',selector,'creator.obj',path.join(folder,'logs'),true);
-      // Keep both samples at 24 seconds and leave simulation timing unchanged.
+      // Keep simulation speed unchanged. Observe several ticket drains after the unlock.
       if(litPickup)environment.HALO_NETWORK_TEST_ITEMS='1';
       if(simulationOnly)Object.assign(environment,{HALO_NULL_RENDERER:'1',HALO_SCREENSHOT_EVERY:'0'});
       else if(compactMatch)Object.assign(environment,{HALO_MAX_FPS:'15',HALO_SCREENSHOT_EVERY:'90'});
       Object.assign(environment,{HALO_NET_ADDRESS:addresses[i],HALO_NET_BROADCAST:addresses[1-i],
         HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',HALO_NET_JOIN_FROM_CLIPBOARD:'false',
         HALO_NETWORK_TEST:i?'join':'host:'+selector+':team_king',HALO_NETWORK_TEST_START:'9',
-        HALO_TEST_INPUT:scoreCheck?'look:7':i?'bot:19':'bot:7',HALO_EXIT_AFTER:'34'});
+        HALO_TEST_INPUT:scoreCheck?'look:7':i?'bot:19':'bot:7',HALO_EXIT_AFTER:litPickup?'39':'34'});
       const result=await runOwned(path.join(folder,'forerunner.exe'),[],{...opts,cwd:folder,env:environment,timeout:60000});
       const trace=result.stdout+result.stderr;
       const ticks=trace.split('\n').filter(line=>line.includes('network test: tick ')&&line.includes('player 0: (')&&line.includes('player 1: ('));
@@ -424,6 +439,9 @@ async function verifyCreatorMatch(build,exported){
       // telemetry separate so movement cannot be counted as a ticket award.
       if(litPickup){
         const items=trace.replaceAll('\\','/').split(/\r?\n/).filter(l=>l.includes('network test: item ')&&l.endsWith(' weapons/shotgun/shotgun'));
+        const excluded=trace.split(/\r?\n/).find(l=>l.includes('network test: spawn 1 '));
+        if(!i)expect(excluded).toMatch(/network test: spawn 1 \S+ 2,0,0,0 30 /);
+        expect(trace.replaceAll('\\','/').split(/\r?\n/).filter(l=>l.includes('network test: item ')&&l.endsWith(' weapons/flamethrower/flamethrower'))).toEqual([]);
         const spawn=trace.split(/\r?\n/).find(l=>l.includes('network test: spawn 0 '));
         console.log('Pickup',i,spawn,items.length,items[0],items.at(-1));
         if(!i)expect(spawn).toMatch(/network test: spawn 0 \S+ 2,4,0,0 17 /);
@@ -454,6 +472,7 @@ async function verifyCreatorMatch(build,exported){
       const [host,guest]=evidence.peers.map(p=>p.conquestTrace);
       if(process.env.SPARK_LIFECYCLE_COUNTER==='1'){
         const owned=host.find(line=>/hill=0 owner=[01] /.test(line));
+        expect(owned,'Neither team took hill 0. Check eligible starts and the hill boundaries.').toBeTruthy();
         const team=Number(owned?.match(/owner=([01]) /)?.[1]);
         expect([0,1]).toContain(team);
         const timed=host.findLast(line=>line.includes('hill=1 ')&&line.includes('locked=0 '));
@@ -475,6 +494,16 @@ async function verifyCreatorMatch(build,exported){
         const agreed=server.filter(s=>s.tick>award&&s.tickets[team]===100&&s.tickets[1-team]<100&&
           peer.some(p=>Math.abs(p.tick-s.tick)<=2&&p.tickets.join()===s.tickets.join()));
         expect(agreed.length).toBeGreaterThanOrEqual(3);
+        if(litPickup){
+          const changes=server.filter((s,i)=>i&&s.tickets.join()!==server[i-1].tickets.join());
+          const samples=changes.map(s=>({
+            tick:s.tick,tickets:s.tickets,
+            observed:peer.find(p=>p.tick>=s.tick-2&&p.tickets.join()===s.tickets.join())?.tick
+          }));
+          console.log('Ticket changes',JSON.stringify(samples));
+          expect(samples.length).toBeGreaterThanOrEqual(5);
+          for(const sample of samples)expect(sample.observed-sample.tick).toBeLessThanOrEqual(32);
+        }
         expect(peer.at(-1).tickets).toEqual(server.at(-1).tickets);
         step('Timed counter unlock and one award to the capturing team with peer ticket agreement',agreed.at(-1));
         return evidence;
@@ -2813,12 +2842,50 @@ try{
         {tagClass:'weap',tagPath:'weapons/shotgun/shotgun',respawnSeconds:17,pickupModes:['slayer','king']}
       ]);
       step('Dropped editing kit shotgun and revised its respawn interval through Undo and Redo');
+      if(!await shelf.isVisible())await openDrawer(main,'Asset Library');
+      await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits');
+      await shelf.getByLabel('Search loaded assets').fill('weapons/flamethrower/flamethrower.weapon');
+      const second=shelf.getByRole('button',{name:/flamethrower.weapon.*Drag to place/}).first();
+      await second.dragTo(main.locator('.forge-viewport canvas').first(),{timeout:15000});
+      if(!await inspector.isVisible())await openDrawer(main,'Inspector');
+      await inspector.getByRole('button',{name:'Properties',exact:true}).click();
+      await expect(inspector.locator('.forge-tag-reference')).toContainText('weapons/flamethrower/flamethrower');
+      const position=inspector.getByLabel('Position X',{exact:true}).first();
+      await position.fill('3');
+      await position.press('Tab');
+      await king.check();
+      await king.uncheck();
+      await expect(slayer).toBeChecked();
+      await main.keyboard.press('Control+s');
+      await expect.poll(async()=>(await invoke(main,'open_project',{id})).project.quickForge.placements[1]?.pickupModes).toEqual(['slayer']);
+
     }
     if(process.env.SPARK_LIFECYCLE_CONQUEST==='1')await authorConquest(title);
     if(withPickup){
       const saved=(await invoke(main,'open_project',{id})).project.quickForge;
-      expect(saved.placements).toMatchObject([{tagClass:'weap',tagPath:'weapons/shotgun/shotgun',respawnSeconds:17,pickupModes:['slayer','king']}]);
+      expect(saved.placements).toMatchObject([{tagClass:'weap',tagPath:'weapons/shotgun/shotgun',respawnSeconds:17,pickupModes:['slayer','king']},
+        {tagClass:'weap',tagPath:'weapons/flamethrower/flamethrower',pickupModes:['slayer']}]);
       console.log('Saved shotgun',saved.placements[0].position);
+      // Standard Team King can choose either side. Leave exactly two eligible
+      // starts, one inside hill 0 and one outside. Keep all four for Slayer.
+      const mode=main.getByRole('group',{name:'Geometry authoring mode'});
+      await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+      for(const start of saved.spawns.slice(2)){
+        await openDrawer(main,'Build tools');
+        const row=main.locator('.forge-tree-select').filter({hasText:start.name});
+        await row.click({timeout:8000});
+        await openDrawer(main,'Inspector');
+        const props=main.locator('.forge-inspector');
+        await props.getByRole('button',{name:'Properties',exact:true}).click();
+        const modes=props.getByRole('group',{name:'Spawn game modes'});
+        await modes.getByRole('checkbox',{name:'King of the Hill'}).uncheck();
+        await expect(modes.getByRole('checkbox',{name:'Slayer / Team Slayer'})).toBeChecked();
+      }
+      await main.keyboard.press('Control+s');
+      await expect.poll(async()=>(await invoke(main,'open_project',{id})).project.quickForge.spawns.map(s=>s.gameModes.includes('king'))).toEqual([true,true,false,false]);
+      step('Two King starts and four Slayer starts retained in the same map');
+      await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+      if(!await materials.evaluate(el=>el.parentElement.open))await materials.click();
       const lighting=main.locator('.gs-native-bsp-lighting');
       if(!await lighting.evaluate(el=>el.open))await lighting.locator(':scope > summary').click();
       await lighting.getByRole('button',{name:'Sunset',exact:true}).click();

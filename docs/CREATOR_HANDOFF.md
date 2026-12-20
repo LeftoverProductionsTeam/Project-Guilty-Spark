@@ -21,6 +21,27 @@ Windows executable SHA-256 `a144da27ec4761f52b04c623ac685f14d330330f5540c0e60fec
 
 Windows executable SHA-256 `55c8cdf7a87f6790b2e72bcba78fa47bc59d47cb61bf52b0b911c0ebe96a01bc`. Temporary NSIS SHA-256 `29b49c0ef93435aab3360e380d9c3838eda3f78dc18f73c00b46f57a60a7e3b5`.
 
+## Pickup game modes
+
+In a new multiplayer Workshop map, open **Level editor → Objects & gameplay → Asset Library → Editing kit tags**. Search for a weapon, equipment or item collection from the build folder. Drag it onto the map. Select the pickup and open **Inspector → Properties → Pickup game modes**.
+
+- New and existing pickups follow the map mode until you choose a custom list. Select every mode that should include the item. Slayer and Team Slayer share one setting. Keep at least one mode checked.
+- Choose **Follow map mode** to remove the custom list. If the current mode is excluded, the pickup remains editable in Spark and is absent in that match.
+- Set **Respawn (seconds)** and save. Player starts have separate **Spawn game modes** controls. Check that each side has an eligible start.
+- For native lighting, use **BSP Workshop → Halo material paths & player starts → Lighting & fog → Sunset → Bake lighting & rebuild** with a working sky and matching source kit. Then use **Build & playtest → Export map or share → Check with Forerunner on export → Create mod ZIP**.
+
+**Installed Windows 66d4c03e**. The native workspace lifecycle check with SPARK_LIFECYCLE_LIT_PICKUP and the connected counter setup below used the H1A kit with a verified subset of its tags. Starting with a blank MCC project, it created two rooms, a corridor and a ramp. It dropped a shotgun for Slayer and King with a 17-second interval, placed a Slayer-only flamethrower, exercised filter reset, Undo and Redo, changed to King, saved and reopened. The revised map kept four Slayer starts and two King starts. It compiled with Sunset lighting and four linked visual rules, passed native package validation and reimported the ZIP with the identical map hash.
+
+Local D3D11 Slayer reported both weapons in eight samples. Two stationary D3D11 Team King peers on loopback reported the shotgun and no flamethrower. The host read pickup filters 2,4,0,0 and 2,0,0,0 with intervals 17 and 30. Both peers decoded the same nonblack lightmap. Red held hill 0 by tick 151, unlocked hill 1 at 210 and received one award at 211. All eight observed ticket changes reached the guest by the next 30-tick sample. Both finished at 100/92. An earlier run ended one ticket apart at tick 631 during the normal three-second drain. The extended check observed that drain at 631 and the matching guest value at 661. Sampled desktop VRAM peaked 663 MiB above baseline.
+
+These checks verify mode-specific spawning. Elapsed respawn after collection remains unverified. Desktop weapon placement was exercised. Equipment and item collections have compiler tests only for this filter, and the VR controls were not exercised on a headset. This bake used native radiosity. GPU baking, AI, separate computers and a full round remain separate checks.
+
+- Map SHA-256 4d05b6f3d9d0fe865b3d21930ab0daaca264bc666c603118485b555cdca77079
+- Mode SHA-256 a04b11306883cffe52f671e1cc201a5a34757792df51b52ee1cf606d8c7f96e9
+- ZIP SHA-256 a27577ece3916b4217fd213c4c66a383d6457cf6654c235755ce58da655035dd
+- Forerunner SHA-256 abafd9fe67de8af699fccadee7537701351f0c0c43a28332082c91c7b5ea156c
+- Native lightmap e86306ed-0 TGA SHA-256 00391a451d42bb2e7226e8d36b4e0071c6ce8e90d20949bf6a7c5078867236cb
+
 ## Duplicate a gameplay sequence · Windows 104bd5e9
 
 In **Creator Studio → Game modes → Logic / Events**, click **Duplicate** next to a sequence name. The copy appears immediately below the original, switched off. It keeps the same objects, variable names and actions. Change the targets you want to separate, then check **Enabled** at the bottom of the copy. Undo and Redo apply to the entire duplication. A map can contain 32 sequences.

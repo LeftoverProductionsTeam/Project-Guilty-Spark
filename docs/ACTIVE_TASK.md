@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 104bd5e9 Windows Latest, SHA-256 8221b6914655432c0033ef2f34e95a2b1265fa8a13743f80eb57f72f89911375. Build Latest.bat, temporary NSIS, 121 focused frontend tests, connected MCC Workshop native compilation and rendered two-client counter unlock and award. See CREATOR_HANDOFF.md.
-Next action: Verify installed multiplayer pickup filters in the connected MCC Workshop counter fixture. Baseline 104bd5e9 shotgun at 0.5,-0.5,0.5 and Sunset native lighting matched both peers with King only. Check explicit Slayer and King and the revised cache.
+Latest verified revision: 66d4c03e Windows Latest, SHA-256 fdf9bc07b895c4c9cc0201455466cb69a90d2328eb9c86140f7469e443fce1c4. Build Latest.bat, temporary NSIS, 122 focused frontend tests, 27 native tests passed with 6 ignored. Installed MCC connected arena with filtered weapons and Sunset lighting in local Slayer and rendered two-client Team King. See CREATOR_HANDOFF.md.
+Next action: Extend the installed connected workflow with AI or GPU baking. Verify pickup use and timed return separately from mode-specific spawning.
 
 ## Acceptance
 

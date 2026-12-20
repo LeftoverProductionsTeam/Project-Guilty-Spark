@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Pickup game modes · 66d4c03e** · [Installed MCC workflow](CREATOR_HANDOFF.md#pickup-game-modes) covers an original connected arena, two weapons, native lighting, visual counters, ZIP readback, Slayer and two rendered Team King peers. P03-004, C33-lighting and C32-multiplayer retain their wider gates.
+
 **Workshop lighting · 6923e527** · C33-lighting passed [two installed Draft revisions](BSP_WORKSHOP.md#connected-room-lighting-revisions), sky removal and Undo, preview restoration, shared quality and three Forerunner D3D11 pages per revision. GPU baking and multiple skies remain separate.
 
 **Connected rooms · 9a468f49** · BSPW-gameplay and BSPW-native-build have [rendered CE evidence](BSP_WORKSHOP.md#rendered-custom-edition-traversal) for infantry, Warthog and ramp traversal. Original MCC and peer checks remain open.
