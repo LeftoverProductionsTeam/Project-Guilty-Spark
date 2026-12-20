@@ -304,6 +304,21 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 - **Build map** compiles without launching. **Play** saves, compiles and launches on a connected, reviewed Forerunner installation. If **Connect Forerunner** appears, review the runtime first. Spark remembers your private test player. For a first test it can use the player selected through **Play Halo** for this installation. Choose or create one in Forerunner if prompted. **Stop playtest** ends the private session.
 - To revise the starting equipment, press **Stop playtest**. Open **Inspector → Details → Properties → Campaign starting loadout** with nothing selected. Change **Fragmentation grenades**, press Tab, and save with **Ctrl+S**. Reopen the map from **Map library** and press **Play** again.
 
+### Link two campaign maps
+
+In **Level editor → Objects & gameplay → Inspector → Properties → Logic / Events**, add a sequence and choose **Finish mission**. Leave **Next map (optional)** empty to end the campaign. To continue, enter the next map's filename or use **Browse Forerunner campaigns → Installed campaigns**. Press Enter or click away. The current map and folder paths are rejected. In **Creator Studio → Mission Director**, enable **Finish the mission after this objective** on the last shared objective and choose the **Campaign destination**.
+
+Save and build each chapter. Send both mod ZIPs. Install each through **Online → Browse games → Shared map → Use open map → Install campaign** with the corresponding project open, or select the shared package. Keep both maps in the same Forerunner installation and edition. A link names the next map and does not bundle it. For now, start the next chapter separately for co-op if a guest stays in the lobby.
+
+**Windows Latest 99b2b9b7** · Installed editor SHA-256 `47af9a1fea0c110c6086737fb8987e5eba97a3b6424b2c6d840ee7f78cdf2d49`. Build Latest and temporary NSIS validation passed (installer SHA-256 `47c533d2f99ea9b35c336cd405fbb7232864503f5c12167f49cd4fd21c696970`). Packaged desktop checks created two blank MCC campaigns with timed encounters, rejected self-links and paths, accepted a filename with .map, exercised Undo, Redo, clearing, installed selection, Save, reopen, native compile, ZIP creation and isolated recipient installation. Automation supplied the archive path. The Mission Director route and CE travel remain unverified.
+
+| Chapter | MCC map SHA-256 | Mod ZIP SHA-256 |
+| --- | --- | --- |
+| spawner_review | 9da0b685c04272285a9477f412cfc36a974fb8af0657cec564db74dbef37b46f | 5a55fb44986fccbc7b45012e87332fe05ecd442d99e4186698b97f7daf36f28c |
+| second_watch | 2ca320986e2983283dfeae930da393316e1533e29a2036a1ac34bc6132383ef2 | 0faad49f1336591a41c2c3403d150a2a10ec1a12e07e2082cf8690d269de7321 |
+
+**Co-op transfer failed** on Forerunner 19f4af0cd7 (`9366022c594630ac8041a615f756367c4c286ed3abb9d71c3fde32907c08ea6b`). Two rendered D3D11 clients on loopback agreed on five deaths before the native script advanced to second_watch. Only the host loaded that chapter and recorded its five deaths. A second build (5dc8585c → 0cbb3c5c) reproduced this at 24 fps. The guest precached the target at 14:55:40 and received settings for two players on two machines, then one player on two machines at 14:55:43. At 14:55:54 it rejected game over while out of game. No guest level load or second-chapter actors. Desktop VRAM drops peaked at 277 and 322 MiB at 640×480. Both guarded jobs disposed of temporary output.
+
 ### Give a squad a time limit and retry point
 
 1. In **Level editor → Objects & gameplay → Asset Library**, place an **AI spawner** in a campaign room. In **Inspector → Details → AI**, use **Add enemy type to squad** to add a second group. Choose each **Squad group** in turn. Turn off **Random amount**, **Respawn** and **Create actors when the map starts**. The sequence will start the groups.

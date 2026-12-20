@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: b838aa89 Windows Latest SHA-256 5d37d5703d82ed723fa2c8f111248fbe13ab9c01cbd58229e6de57feaa4f162c. Updater and temporary NSIS passed. Installed linked counter edits, objective recovery, timer history, native MCC compilation, ZIP install and repeated retries. Both Forerunner fa09197d3a clients logged all five deaths and postgame on d0ea2166. See CREATOR_HANDOFF.md. Forerunner b73809af63 guest joined at tick 409, rejoined at 934 and saw the replacement pair on campaign 2d7e49d3.
-Next action: Build and verify named transitions between two authored campaigns. Native checks passed for picker and generated destinations, frontend checks passed. Installed mission transfer remains open.
+Latest verified revision: 99b2b9b7 Windows Latest SHA-256 47af9a1fea0c110c6086737fb8987e5eba97a3b6424b2c6d840ee7f78cdf2d49. Build Latest and temporary NSIS passed. New named mission destination, history, Save, reopen, native MCC builds, recipient installs and host transfer passed. Guest travel failed twice on Forerunner 19f4af0cd7. See CREATOR_HANDOFF.md.
+Next action: Resolve the guest level change that stops after precaching second_watch. Both peer checks reproduced the failure. Preserve the passing installed host and first-map evidence.
 
 ## Acceptance
 

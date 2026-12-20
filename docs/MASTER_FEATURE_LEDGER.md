@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Linked campaigns · 99b2b9b7** · [Installed two-chapter check](CREATOR_HANDOFF.md#link-two-campaign-maps) passed editing, history, persistence, MCC compilation, ZIP installation and native host travel. Guest travel failed twice after precaching the second map.
+
 **Timed encounters · b838aa89** · [Installed co-op campaign](CREATOR_HANDOFF.md#give-a-squad-a-time-limit-and-retry-point) covers native checkpoint retries, third-loss recovery and two-stage mission completion. Both clients recorded all five deaths on d0ea2166. Late join and reconnect passed on 2d7e49d3. Damage, stale messages and level transitions remain open.
 
 **Pickup game modes · 66d4c03e** · [Installed MCC workflow](CREATOR_HANDOFF.md#pickup-game-modes) covers an original connected arena, two weapons, native lighting, visual counters, ZIP readback, Slayer and two rendered Team King peers. P03-004, C33-lighting and C32-multiplayer retain their wider gates.
