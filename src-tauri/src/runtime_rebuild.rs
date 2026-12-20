@@ -57,6 +57,21 @@ impl PlaytestProfile {
         if !profile.valid() { return Err("Unrecognized native playtest profile format".into()); }
         Ok(Some(profile))
     }
+    // Play Halo and Play use different save roots. Seed only a new private
+    // player from this registration, never the global saves or a checkpoint.
+    fn for_launch(cached: Option<Self>, root: &Path, registration: &str) -> Reply<Option<Self>> {
+        if let Some(profile) = cached.filter(Self::valid) {
+            return Ok(Some(profile));
+        }
+        core::safe_relative(registration).map_err(error)?;
+        if Path::new(registration).components().count() != 1 {
+            return Err("Invalid runtime profile identifier".into());
+        }
+        let saves = root.join("runtime-state").join(registration).join("saves");
+        core::reject_links(&saves).map_err(error)?;
+        // An unfinished player setup must still allow native profile creation.
+        Ok(Self::read(&saves).unwrap_or_default())
+    }
     fn restore(&self, saves: &Path) -> Reply<()> {
         if !self.valid() { return Err("Unrecognized saved playtest profile format".into()); }
         let directory = saves.join("u/UDATA").join(&self.id);
@@ -675,6 +690,8 @@ fn confirm_forerunner_startup(
         view.game_sha256 = Some(view.compiled_sha256.clone());
         view.phase = "running".into();
         view.detail = format!("Forerunner entered {selector} and ran its first gameplay tick.");
+    } else if output.contains("startup map waiting for a player profile") {
+        view.detail = "Choose or create a player in Forerunner to start this map. Spark will remember the player for future tests.".into();
     }
 }
 
@@ -835,7 +852,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             if vehicle_test { seal_vehicle_mode(&mut staged, &project)?; }
             if runtime_id == runtime::RuntimeId::OpenCe && !vehicle_test {
                 let profile = lock(&state.library)?.setting::<Option<PlaytestProfile>>(&playtest_profile_key(&reg)).map_err(error)?;
-                if let Some(profile) = profile.filter(PlaytestProfile::valid) {
+                if let Some(profile) = PlaytestProfile::for_launch(profile, &state.root, &reg.id)? {
                     profile.restore(&staged.root.join("profile/saves"))?;
                 }
             }
@@ -942,7 +959,7 @@ mod tests {
     #[test]
     fn playtest_profile_reuses_selected_player_and_leaves_old_checkpoint_behind() {
         let owned = tempfile::tempdir().unwrap();
-        let first = owned.path().join("first");
+        let first = owned.path().join("runtime-state/first/saves");
         let next = owned.path().join("next");
         let original = PlaytestProfile {
             id: "0123456789AB".into(),
@@ -951,7 +968,9 @@ mod tests {
         };
         original.restore(&first).unwrap();
         fs::write(first.join("z/savegame.bin"), b"compiled map checkpoint").unwrap();
-        let captured = PlaytestProfile::read(&first).unwrap().unwrap();
+        assert!(PlaytestProfile::for_launch(None, owned.path(), "other").unwrap().is_none());
+        assert!(PlaytestProfile::for_launch(None, owned.path(), "../first").is_err());
+        let captured = PlaytestProfile::for_launch(None, owned.path(), "first").unwrap().unwrap();
         let persisted = serde_json::to_vec(&captured).unwrap();
         let reloaded: PlaytestProfile = serde_json::from_slice(&persisted).unwrap();
         reloaded.restore(&next).unwrap();
@@ -962,6 +981,8 @@ mod tests {
         assert!(!next.join("z/savegame.bin").exists());
         fs::write(first.join("z/lastprof.txt"), br"u:\UDATA\..\other\").unwrap();
         assert!(PlaytestProfile::read(&first).is_err());
+        assert!(PlaytestProfile::for_launch(None, owned.path(), "first").unwrap().is_none());
+        assert_eq!(PlaytestProfile::for_launch(Some(reloaded), owned.path(), "first").unwrap().unwrap().id, original.id);
         assert_eq!(PlaytestProfile::read(&next).unwrap().unwrap().player, original.player);
     }
 
@@ -993,6 +1014,9 @@ mod tests {
         view.compiled_sha256 = "a".repeat(64);
         let kind = Some(runtime::FORERUNNER_STARTUP_RECEIPT);
         let marker = format!("chupathingyce: spark-playtest-ready-v1 be_native@ce {}", view.compiled_sha256);
+        confirm_forerunner_startup(&mut view, kind, "startup map waiting for a player profile");
+        assert!(view.detail.contains("Choose or create"));
+        assert!(view.game_sha256.is_none());
         confirm_forerunner_startup(&mut view, kind, &marker);
         confirm_forerunner_startup(&mut view, None, &format!("{marker}\n"));
         confirm_forerunner_startup(&mut view, kind, &format!("{}\n", marker.replace("be_native", "other")));

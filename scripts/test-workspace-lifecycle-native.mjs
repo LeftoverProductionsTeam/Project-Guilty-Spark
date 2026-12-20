@@ -229,6 +229,29 @@ async function checkToolOverlay(page,brush){
   await expect(page.getByLabel('Volume name',{exact:true})).toHaveValue(brush.name,{timeout:7000});
   step('H1A open edges mapped to the named Workshop volume at 1/100 scale');
 }
+// Only the shared Forerunner QA player may seed an isolated Spark library.
+// Never import checkpoints, global player settings or online identities.
+async function seedQaPlayer(engine,id){
+  const saves=path.resolve(engine,'../playtest-data/saves');
+  const target=path.join(root,'library','runtime-state',id,'saves');
+  async function read(file,limit){
+    const source=path.join(saves,file);
+    const stat=await fs.lstat(source);
+    if(!stat.isFile()||stat.size>limit||await fs.realpath(source)!==source)throw Error('Invalid QA player fixture');
+    return fs.readFile(source);
+  }
+  const pointer=await read('z/lastprof.txt',256);
+  const player=/^u:\\UDATA\\([a-fA-F0-9]{12})\\$/.exec(pointer.toString('utf8').split('\0')[0])?.[1];
+  if(!player)throw Error('Select a native QA player before testing Play');
+  const dir=path.join('u','UDATA',player);
+  for(const file of ['blam.sav','SaveMeta.xbx','z/lastprof.txt']){
+    const relative=file.startsWith('z/')?file:path.join(dir,file);
+    const contents=file.startsWith('z/')?pointer:await read(relative,file==='blam.sav'?512:128);
+    const to=path.join(target,relative);
+    await fs.mkdir(path.dirname(to),{recursive:true});
+    await fs.writeFile(to,contents,{flag:'wx'});
+  }
+}
 async function companionExecutable(engine){
   const file=path.join(engine,'forerunner.exe');
   try{await fs.access(file);return file;}
@@ -3024,6 +3047,7 @@ try{
       expect(authoring[section].some(row=>row.name===name)).toBe(true);
     step('Reviewed '+authoring.commit+' catalog · '+authoring.map_functions.length+' functions, '+authoring.runtime_settings.length+' settings, '+authoring.map_requirements.length+' requirements');
     if(process.env.SPARK_CHECK_DIRECT_PLAY==='1'){
+      if(process.env.SPARK_QA_PLAY_PLAYER==='1')await seedQaPlayer(engine,registration.id);
       if(process.env.SPARK_DIRECT_PLAY_TAGS){
         const ce=path.dirname(path.dirname(path.resolve(nativeMap)));
         await invoke(main,'register_runtime',{registration:{id:'qa-ce',runtimeId:'haloCustomEdition',root:ce,executable:path.join(ce,'haloce.exe'),dataRoot:ce,version:null,networkVersion:null}});
@@ -3078,6 +3102,9 @@ try{
           if(await status.getAttribute('role',{timeout:2000}).catch(()=>null)==='alert')throw Error('Play blocked: '+detail);
           if(session?.phase==='failed')throw Error(session.error||session.detail);
           if(session?.gameSha256){
+            expect(session.phase).toBe('running');
+            expect(session.gameSha256).toMatch(/^[a-f0-9]{64}$/i);
+            step('Forerunner gameplay receipt '+session.gameSha256);
             expect(session.gameSha256).toBe(session.compiledSha256);
             return true;
           }
