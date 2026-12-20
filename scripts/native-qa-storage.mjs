@@ -1536,11 +1536,30 @@ export function radeonCounterName(luid){
   if(hi< -2147483648||hi>2147483647||lo>4294967295)throw Error('Invalid Radeon adapter identifier');
   return 'luid_'+[hi,lo].map(n=>'0x'+(n>>>0).toString(16).padStart(8,'0')).join('_')+'_phys_0';
 }
-export function sharedGraphicsSample(raw,ram,commit){
-  const [shared,engines]=JSON.parse(raw);
-  if(!Number.isFinite(shared)||shared<0||!Array.isArray(engines)||!engines.length||
-     engines.some(value=>!Number.isFinite(value)||value<0))throw Error('Missing Radeon memory or engine counters');
-  return {gpu:Math.min(100,Math.max(...engines)),sharedUsedMiB:Math.ceil(shared/1048576),
+// Read both counters in one native PDH sample. Avoid starting PowerShell and
+// two WMI queries every five seconds during a packaged WebView test.
+export function sharedGraphicsSample(raw,ram,commit,adapter){
+  const lines=raw.split(/\r?\n/).filter(line=>line.startsWith('"'));
+  if(lines.length!==2||!lines[0].startsWith('"(PDH-CSV ')||!lines.every(line=>line.endsWith('"')))
+    throw Error('Missing Radeon performance sample');
+  const [names,values]=lines.map(line=>line.slice(1,-1).split('","'));
+  if(names.length!==values.length)throw Error('Incomplete Radeon sample');
+  const engines=new Map();
+  let shared;
+  for(let i=1;i<names.length;i++){
+    const name=names[i].toLowerCase();
+    const memory=name.endsWith('\\gpu adapter memory('+adapter+')\\shared usage');
+    const engine=/\\gpu engine\(pid_\d+_(.+)\)\\utilization percentage$/.exec(name)?.[1];
+    if(!memory&&!engine?.startsWith(adapter+'_eng_'))continue;
+    const value=Number(values[i]);
+    if(!values[i].trim()||!Number.isFinite(value)||value<0)throw Error('Invalid Radeon counter');
+    if(memory){
+      if(shared!==undefined)throw Error('Duplicate Radeon memory counter');
+      shared=value;
+    }else engines.set(engine,(engines.get(engine)??0)+value);
+  }
+  if(shared===undefined||!engines.size)throw Error('Missing Radeon memory or engine counters');
+  return {gpu:Math.min(100,Math.max(...engines.values())),sharedUsedMiB:Math.ceil(shared/1048576),
     vram:Math.min(ram,commit)};
 }
 export async function windowsResources(roots=[],meter,integrated) {
@@ -1548,7 +1567,7 @@ export async function windowsResources(roots=[],meter,integrated) {
   const read=(program,args)=>new Promise((resolve,reject)=>
     // Cold WMI startup can exceed one sample period. No workload has
     // started at admission. Keep live monitoring on its shorter deadline.
-    execFile(program,args,{windowsHide:true,timeout:meter ? 5000 : 15000,maxBuffer:8192},(error,out,stderr)=>
+    execFile(program,args,{windowsHide:true,timeout:meter ? 5000 : 15000,maxBuffer:program.endsWith('typeperf.exe')?1048576:8192},(error,out,stderr)=>
       error?reject(Error('Resource checks unavailable: '+path.basename(program)+' ('+
         (error.killed?'timed out':stderr.trim().split(/\r?\n/)[0]||error.code)+')')):resolve(out.trim())));
   const ticks=()=>os.cpus().reduce((a,{times})=>[a[0]+times.idle,a[1]+Object.values(times).reduce((x,y)=>x+y,0)],[0,0]);
@@ -1561,12 +1580,7 @@ export async function windowsResources(roots=[],meter,integrated) {
   const [memory,graphics,drives]=await Promise.all([
     meter ? read(meter.executable,['--memory']) : read(path.join(system,'WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command',
       '$ErrorActionPreference="Stop"; $m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory; [long]$m.AvailableMBytes; [math]::Floor(([long]$m.CommitLimit-[long]$m.CommittedBytes)/1MB)']),
-    adapter ? read(path.join(system,'WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command',
-      `$ErrorActionPreference="Stop"
-       $card=Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory -Filter "Name='${adapter}'"
-       $rows=Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -Filter "Name LIKE '%${adapter}_eng_%'"
-       $loads=@($rows | Group-Object { $_.Name -replace '^pid_[0-9]+_','' } | ForEach-Object { ($_.Group | Measure-Object UtilizationPercentage -Sum).Sum })
-       ConvertTo-Json -Compress -InputObject @($card.SharedUsage,$loads)`]) :
+    adapter ? read(path.join(system,'typeperf.exe'),['\\GPU Adapter Memory(*)\\Shared Usage','\\GPU Engine(*)\\Utilization Percentage','-sc','1']) :
     read(path.join(system,'nvidia-smi.exe'),['--query-gpu=utilization.gpu,memory.free','--format=csv,noheader,nounits']),
     Promise.all([...new Set([projectRoot,os.tmpdir(),defaultQaRoot,...roots].map(p=>path.parse(path.resolve(p)).root))].map(p=>fs.statfs(p))),
     new Promise(resolve=>setTimeout(resolve,500)),
@@ -1575,7 +1589,7 @@ export async function windowsResources(roots=[],meter,integrated) {
   if(!graphics.trim())throw Error('GPU telemetry unavailable');
   const disk=Math.floor(Math.min(...drives.map(d=>d.bavail*d.bsize))/1048576);
   const cpu=100*(1-(end[0]-start[0])/(end[1]-start[1]));
-  if(adapter)return {cpu,ram,commit,disk,...sharedGraphicsSample(graphics,ram,commit)};
+  if(adapter)return {cpu,ram,commit,disk,...sharedGraphicsSample(graphics,ram,commit,adapter)};
   const cards=graphics.split(/\r?\n/).map(row=>{
     if(!/^\d+\s*,\s*\d+$/.test(row))throw Error('Invalid GPU telemetry');
     return row.split(',').map(Number);

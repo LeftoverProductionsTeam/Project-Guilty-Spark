@@ -1162,9 +1162,19 @@ test('Radeon editor reads the selected adapter and shared headroom without borro
   assert.equal(radeonCounterName('0,92807'),'luid_0x00000000_0x00016a87_phys_0');
   assert.throws(()=>radeonCounterName('0,4294967296'));
   assert.throws(()=>radeonCounterName('0,10;'));
-  assert.throws(()=>sharedGraphicsSample('[0,[]]',12000,9000));
-  assert.throws(()=>sharedGraphicsSample('[null,[0]]',12000,9000));
-  assert.deepEqual(sharedGraphicsSample('[2097152,[20,41]]',12000,9000),{gpu:41,sharedUsedMiB:2,vram:9000});
+  const adapter=radeonCounterName('0,92807');
+  const prefix='\\\\PC\\GPU Engine(pid_';
+  const load=')\\Utilization Percentage';
+  const same='_'+adapter.toUpperCase()+'_eng_0_engtype_3D';
+  const names=['(PDH-CSV 4.0)','\\\\PC\\GPU Adapter Memory('+adapter+')\\Shared Usage',
+    prefix+'5'+same+load,prefix+'6'+same+load,prefix+'5'+same.replace('_0_engtype','_1_engtype')+load,
+    prefix+'9'+same.replace('16A87','13A36')+load];
+  const sample=(values,card=adapter)=>sharedGraphicsSample('"'+names.join('","')+'"\r\n"now","'+values.join('","')+'"\r\nExiting',12000,9000,card);
+  assert.throws(()=>sample([0]));
+  assert.throws(()=>sample(['',1,2,3,4]));
+  assert.throws(()=>sample([0,1,'',3,4]));
+  assert.throws(()=>sample([0,1,2,3,4],radeonCounterName('0,10')));
+  assert.deepEqual(sample([2097152,20.5,21,40,100]),{gpu:41.5,sharedUsedMiB:2,vram:9000});
 });
 
 test('shared intensive limits gate admission, hard pressure and sustained load',()=>{

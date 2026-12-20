@@ -2033,6 +2033,9 @@ try {
         expect(shown).toContain(String(id));
         await picker.selectOption(String(id));
         await panel.getByRole('combobox',{name:'Bitmap',exact:true}).selectOption(String(white.id));
+        // Keep this surface selected until its asynchronous bitmap validation completes.
+        await expect.poll(async()=>JSON.parse(await preview.getAttribute('data-model-bitmap-swaps')||'{}')[id],
+          {timeout:25000}).toBe(white.id);
       }
       const count=async()=>{
         const swaps=JSON.parse(await preview.getAttribute('data-model-bitmap-swaps')||'{}');
