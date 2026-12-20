@@ -297,7 +297,7 @@ fn bitmap(tag: &[u8], raw: &mut usize, rgba: &mut usize) -> Result<KitImage> {
     *rgba -= bytes;
     *raw -= size;
     Ok(KitImage {
-        digest: format!("{:x}", Sha256::digest(tag)),
+        digest: crate::hex_bytes(Sha256::digest(tag)),
         levels: images,
         bytes,
     })
