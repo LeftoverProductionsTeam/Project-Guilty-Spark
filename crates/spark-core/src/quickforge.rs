@@ -1886,7 +1886,7 @@ pub fn scenario_path(doc: &QuickForgeDocument) -> Result<String> {
     }
     Ok(format!("levels\\quickforge\\{slug}\\{slug}"))
 }
-fn class_extension(class: &str) -> Result<&'static str> {
+pub(crate) fn class_extension(class: &str) -> Result<&'static str> {
     match class {
         "scen" => Ok("scenery"),
         "weap" => Ok("weapon"),

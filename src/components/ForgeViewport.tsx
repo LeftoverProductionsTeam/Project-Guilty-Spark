@@ -65,6 +65,7 @@ export interface ForgeViewportProps {
   resourceScopes?: Record<string, string>;
   modelSources?: import('../useOwnedForgeModels').ModelSources;
   sessionId?: string;
+  kitTarget?: string|null;
   actorAnimation?: import('../animation').AnimationPreview | null;
   renderFeatures?: import('../renderFeatures').RenderFeatures | null;
   ownedModels?: Record<string, OwnedModelView>;
@@ -821,7 +822,8 @@ export default function ForgeViewport(props: ForgeViewportProps) {
   const localSelectionGuard=useRef(0);
   const selectionGuard=props.selectionGuard??localSelectionGuard;
   const surfacePreview = useWorkshopTextures(props.document, props.materialSource, props.materialBindings);
-  const {models,failures}=useOwnedForgeModels([...props.document.placements,...(props.spawnModelSource?[props.spawnModelSource]:[])],props.resourceScopes,[],false,props.modelSources);
+  const {models,failures}=useOwnedForgeModels([...props.document.placements,...(props.spawnModelSource?[props.spawnModelSource]:[])],props.resourceScopes,[],false,props.modelSources,
+    props.sessionId && props.kitTarget ? {projectId:props.sessionId,expectedRoot:props.kitTarget} : undefined);
   const drop=activity.active&&(!props.libraryDrop?.placedId||props.document.placements.some(object=>object.id===props.libraryDrop?.placedId)) ? props.libraryDrop??null : null;
   const {preview:dropPreview,sceneModels}=useLibraryModelDrop(drop,models,props.resourceScopes,props.modelSources);
   const [recording,setRecording]=useState(false),take=useRef<RehearsalFrame[]>([]);
@@ -916,6 +918,7 @@ export default function ForgeViewport(props: ForgeViewportProps) {
           </small>
         </div>
       )}
+      {Object.keys(models).some(key=>key.startsWith("kit:")) && !missing && <small className="forge-model-status">Kit models · geometry only · collections show the first item</small>}
       {missing > 0 && (
         <details className="forge-model-status">
           <summary>{missing} model dependencies unavailable</summary>
@@ -928,6 +931,7 @@ export default function ForgeViewport(props: ForgeViewportProps) {
       )}
       <span
         className="forge-model-evidence"
+        data-kit-vertices={Object.entries(models).reduce((n,[key,m])=>key.startsWith("kit:")?n+m.mesh.positions.length/3:n,0)}
         data-model-types={Object.keys(models).length}
         data-model-triangles={Object.values(models).reduce((n, m) => n + m.mesh.indices.length / 3, 0)}
         data-placement-models={props.document.placements.filter((p) => models[forgeModelKey(p)]).length}

@@ -37,9 +37,11 @@ interface ModelResponse {
   tags: Tag[];
   resourceHashes?: Record<string, string>;
 }
-export type OwnedModelIdentity = Pick<ForgePlacement, 'sourceProjectId' | 'sourceSha256' | 'tagId'> & {modelVariant?:string};
+export type OwnedModelIdentity = Pick<ForgePlacement, 'sourceProjectId' | 'sourceSha256' | 'tagId'> & {modelVariant?:string;tagClass?:string;tagPath?:string};
 export const forgeModelKey = (value: OwnedModelIdentity) =>
-  `${value.sourceProjectId}:${value.sourceSha256}:${value.tagId}${value.modelVariant?':'+value.modelVariant:''}`;
+  !value.sourceProjectId && !value.sourceSha256 && value.tagId==null && value.tagClass && value.tagPath
+    ? "kit:"+JSON.stringify([value.tagClass,value.tagPath])
+    : `${value.sourceProjectId}:${value.sourceSha256}:${value.tagId}${value.modelVariant?':'+value.modelVariant:''}`;
 
 /** One shared set of source models/textures for a viewport. Transform edits do
  * not reload sources. A missing dependency never creates replacement geometry. */
@@ -49,6 +51,7 @@ export function useOwnedForgeModels(
   sourceMeshes: readonly OwnedSourceMesh[] = [],
   thumbnail = false,
   projects:ModelSources={},
+  kit?: {projectId:string;expectedRoot:string},
 ) {
   const [models,setModels]=useState<Record<string,OwnedModelView>>({});
   const [failures,setFailures]=useState<Record<string,string>>({});
@@ -61,28 +64,40 @@ export function useOwnedForgeModels(
     const id=p.sourceProjectId+':'+p.sourceSha256;
     if(!editsBySource.has(id))editsBySource.set(id,linkedShaderEdits(projects[p.sourceProjectId],p.sourceSha256));
   }
-  const scope=JSON.stringify([...editsBySource])+JSON.stringify(sources.map(p=>[p.sourceProjectId,p.sourceSha256,p.tagId,p.modelVariant??'',resourceScopes[p.sourceProjectId??'']??'',seeded.has(forgeModelKey(p)),seeded.get(forgeModelKey(p))?.additionalShaderIds??[]]));
+  const scope=JSON.stringify(sources.some(p=>forgeModelKey(p).startsWith("kit:"))?kit:null)+JSON.stringify([...editsBySource])+JSON.stringify(sources.map(p=>[forgeModelKey(p),p.modelVariant??'',resourceScopes[p.sourceProjectId??'']??'',seeded.has(forgeModelKey(p)),seeded.get(forgeModelKey(p))?.additionalShaderIds??[]]));
   useEffect(() => {
     let live=true,textureBytes=0,geometryBytes=0;
     const pool=new Map<string,THREE.Texture>(),loaded:Record<string,OwnedModelView>={},errors:Record<string,string>={};
     const previewSources=new Map<string,OpenProject>();
     setModels({});
     setFailures({});
+    function reserveGeometry(mesh:MeshData){
+          const bytes=(mesh.positions.length+(mesh.normals?.length??0)+(mesh.uvs?.length??0)+(mesh.lightmapUvs?.length??0)+mesh.indices.length+(mesh.rig?.weights.length??0))*4+(mesh.rig?.indices.length??0)*2;
+          if(geometryBytes+bytes>128*1024*1024)throw new Error('The viewport model geometry budget is full');
+          geometryBytes+=bytes;
+    }
     async function load() {
       for (const placement of sources) {
         if(!live)return;
         const key=forgeModelKey(placement);
         try {
-          if(!native||!placement.sourceProjectId||!placement.sourceSha256||placement.tagId==null)throw new Error('An imported map and exact source tag are required');
           if(Object.keys(loaded).length>=128)throw new Error('The viewport model-type limit is full');
+          if(native && key.startsWith("kit:")){
+            if(!kit)throw Error('Select a build tags folder to preview this model.');
+            const mesh=await call<MeshData>('preview_kit_object_model',{...kit,tagClass:placement.tagClass,tagPath:placement.tagPath});
+            if(!live)return;
+            reserveGeometry(mesh);
+            loaded[key]={mesh,shaderTextures:{},extraTextures:{},shaderMetadata:{},ready:true};
+            setModels({...loaded});
+            continue;
+          }
+          if(!native||!placement.sourceProjectId||!placement.sourceSha256||placement.tagId==null)throw new Error('An imported map and exact source tag are required');
           const seed=seeded.get(key);
           if(seed?.project.source?.sha256!==undefined&&seed.project.source.sha256!==placement.sourceSha256)throw Error('Source geometry identity changed');
           const result:ModelResponse=seed?{sourceSha256:seed.inspection.sha256,resourceSha256:bitmapResourceSha256(seed.project.source),objectTagId:seed.tagId,modelTagId:seed.tagId,mesh:seed.mesh,tags:seed.inspection.tags,resourceHashes:seed.project.source?.resourceSha256}:await nativePreviewResource<ModelResponse>('preview_owned_object_model',{projectId:placement.sourceProjectId,tagId:placement.tagId,sourceSha256:placement.sourceSha256,...(placement.modelVariant?{modelVariant:placement.modelVariant}:{})},placement.sourceSha256);
           if(!live)return;
           if(result.sourceSha256!==placement.sourceSha256||result.objectTagId!==placement.tagId)throw new Error('Model source identity differs from its placement');
-          const bytes=(result.mesh.positions.length+(result.mesh.normals?.length??0)+(result.mesh.uvs?.length??0)+(result.mesh.lightmapUvs?.length??0)+result.mesh.indices.length+(result.mesh.rig?.weights.length??0))*4+(result.mesh.rig?.indices.length??0)*2;
-          if(geometryBytes+bytes>128*1024*1024)throw new Error('The viewport model geometry budget is full');
-          geometryBytes+=bytes;
+          reserveGeometry(result.mesh);
           const view:OwnedModelView={mesh:result.mesh,shaderTextures:{},lightmapTextures:{},extraTextures:{},shaderMetadata:{}};
           loaded[key]=view;
           setModels({...loaded});

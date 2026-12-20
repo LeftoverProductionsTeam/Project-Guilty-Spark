@@ -699,3 +699,33 @@ pub(super) async fn editing_kit_assets(app:tauri::AppHandle, project_id:Option<S
         Ok(lists)
     }).await.map_err(error)?
 }
+
+#[tauri::command]
+pub(super) async fn preview_kit_object_model(
+    app: tauri::AppHandle, project_id: String, expected_root: String,
+    tag_class: String, tag_path: String,
+) -> Reply<MeshData> {
+    static PREVIEW: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = PREVIEW.lock().map_err(error)?;
+        let state = app.state::<AppState>();
+        let project = lock(&state.library)?.get(&project_id).map_err(error)?;
+        let root = if let Some(target) = project.build_targets.iter()
+            .find(|t| Some(&t.id) == project.active_build_target.as_ref()) {
+            target.tags_directory.clone().or_else(|| target.hek_directory.as_ref().map(|dir| dir.join("tags")))
+        } else {
+            let settings = lock(&state.settings)?;
+            settings.hek_tags_directory.clone().or_else(|| settings.hek_directory.as_ref().map(|dir| dir.join("tags")))
+        }.ok_or("Select a build tags folder and save the project.")?;
+        // Only the saved project or application settings can authorize the root.
+        let identity = |path: &str| {
+            let path = path.replace('\\', "/");
+            let path = path.trim_start_matches("//?/").trim_end_matches('/');
+            if cfg!(windows) { path.to_lowercase() } else { path.to_owned() }
+        };
+        if identity(&root.to_string_lossy()) != identity(&expected_root) {
+            return Err("Save the build tags folder and reload this project to preview its models.".into());
+        }
+        core::render::preview_kit_object_model(&root, &tag_class, &tag_path).map_err(error)
+    }).await.map_err(error)?
+}

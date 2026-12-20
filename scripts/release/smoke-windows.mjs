@@ -221,6 +221,7 @@ try {
     };
     for(const [key,count] of [['',2],['Control+z',1],['Control+y',2]]){
       if(key)await page.keyboard.press(key);
+      await expect(page.locator('.forge-model-evidence').first()).toHaveAttribute('data-kit-vertices',count?'1033':'0',{timeout:15000});
       await page.keyboard.press('Control+s');
       await expect.poll(async()=>(await read())?.[1]?.count,{timeout:12000}).toBe(count);
     }

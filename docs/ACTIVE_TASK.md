@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 005e434b Windows Latest, SHA-256 eda3477139f34dd53c125d3ed8b7699da05b8005def55b2d56233f6501f11bd9. Updater and temporary NSIS passed. Project build tags isolated from empty global tags, CE pistol drag, Save, Undo, Redo, readback and source hash passed in installed WebView. 19 tests and typecheck passed. Temporary QA disposed. See CREATOR_HANDOFF.md for previous gameplay and material evidence.
-Next action: Complete loose kit model previews and native Workshop build/gameplay with referenced kit objects, using existing dependency tools and CE/H1A staging. Prior 241c84d2 combined cache gameplay is separate. No active Spark job.
+Next action: Run guarded Windows updater then installed CE pistol geometry check for loose kit previews (1033 vertices across drag and history). Focused tests and typecheck passed. Textures, native room compilation and gameplay remain open.
 
 ## Acceptance
 
