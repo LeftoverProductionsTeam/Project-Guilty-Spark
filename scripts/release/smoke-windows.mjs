@@ -1829,6 +1829,48 @@ try {
       await expect(page.locator('.gs-workspace-shell[data-slide-bars]')).toHaveCount(0);
       receipt.checks.push('Fullscreen top and bottom edge reveal and F11 restore');
     }
+    if(process.env.SPARK_MATERIAL_COPY_QA==='1'){
+      const candidates = opened.project.scene.flatMap(item=>{
+        if(!item.visible||item.sourceModel||item.tagId==null)return [];
+        const mesh=opened.inspection.modelMeshes?.[item.tagId];
+        const shaders=[...new Set((mesh?.materialRanges??[]).map(r=>r.shaderTagId))]
+          .map(id=>tags.get(id)).filter(t=>t?.fields.some(f=>f.key==='shader-base-bitmap'&&f.targetClass==='bitm'));
+        const unique=new Set(shaders.map(shader=>shader.fields.find(f=>f.key==='shader-base-bitmap').value));
+        return unique.size>1?[{item,shaders}]:[];
+      }).sort((a,b)=>b.shaders.length-a.shaders.length);
+      const record=candidates.find(c=>c.item.kind==='Weapon')??candidates.find(c=>c.item.kind==='Vehicle')??candidates[0];
+      if(!record)throw Error('No visible multi-material asset in the test map');
+      const {item,shaders}=record;
+      console.log('Material candidate',item.name,shaders.map(s=>s.path));
+      await searchObjects.fill(item.name);
+      await page.getByRole('complementary',{name:'World Outliner',exact:true})
+        .getByRole('button',{name:item.name,exact:true}).first().click();
+      await actions.getByRole('button',{name:'Object tags',exact:true}).click();
+      const section=tagPane.locator('details.viewport-tag-section').filter({hasText:'Textures & materials'}).first();
+      await section.locator(':scope > summary').click();
+      await section.getByLabel('Object material',{exact:true}).selectOption(String(shaders[0].id));
+      const base=shaders[0].fields.find(f=>f.key==='shader-base-bitmap').value;
+      const targets=shaders.filter(t=>t.fields.find(f=>f.key==='shader-base-bitmap').value!==base);
+      expect(targets.length).toBeGreaterThan(0);
+      const matching=async()=>{
+        const swaps=JSON.parse(await viewport.getAttribute('data-viewport-bitmap-swaps')||'{}');
+        return targets.filter(t=>swaps[t.id]===base).length;
+      };
+      await section.getByRole('button',{name:/Copy base texture to/}).click();
+      await expect.poll(matching,{timeout:20000}).toBe(targets.length);
+      await page.keyboard.press('Control+z');
+      await expect.poll(matching).toBe(0);
+      await page.keyboard.press('Control+y');
+      await expect.poll(matching,{timeout:20000}).toBe(targets.length);
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=>{
+        const {project}=await call('open_project',{id:opened.project.id});
+        return targets.filter(t=>project.tagEdits.some(e=>e.tagId===t.id&&e.value===base&&e.fieldKey==='shader-base-bitmap')).length;
+      },{timeout:20000}).toBe(targets.length);
+      expect(hash(await fs.readFile(map))).toBe(originalHash);
+      console.log('Matched and saved',targets.length,'other shared materials');
+      receipt.checks.push('Multi-surface shared texture preview, Undo, Redo and saved map reference readback');
+    }
     receipt.levelInspector = { sourceSha256: originalHash, tabWidth: width, fieldKey,
       undoRedo: true, savedAndReopened: true, selectedObjectStatusBar: true };
     receipt.checks.push('Selected-object controls in the viewport status bar with a single Inspector, Undo/Redo and Save/reopen');

@@ -2,12 +2,14 @@
 
 ## Level editor · viewport and Inspector
 
-- Select a weapon and choose **Object tags → Shared tag → Preview first-person model**. Blood Gulch’s pistol rendered in the installed 4a07def2 build. A changed model reference can be viewed without playing the original weapon’s incompatible animation.
+- Select a weapon and choose **Object tags → Shared tag → Preview first-person model**. Blood Gulch’s pistol rendered in the installed 7dc25793 build. A changed model reference can be viewed without playing the original weapon’s incompatible animation.
 - **Shared tag → Textures & materials** lists separate surface materials. A check means a bitmap reference changed. Copy the base texture to other shared materials only when all their users should change. Optional layer copying matches compatible slots within the same shader type. UV layout, shading, reflections and uneditable slots can still differ. A dropped local picture is a preview.
-- **Inspector → Scene** offers lighting presets. Edit the sun, shadows and fog, then use **Bake lighting & rebuild** on supported maps with a matching sky and configured tools. The backdrop color stays in the editor. Check build output before playtesting. **GPU lightmap preview** is a separate page review workflow.
+- **Inspector → Scene** offers lighting presets. Edit the sun, shadows and fog, then use **Bake lighting & rebuild** on supported maps with a matching sky and configured tools. Save keeps your settings. Baking requires a separate rebuild. The backdrop color stays in the editor. Check build output before playtesting. **GPU lightmap preview** is a separate page review workflow.
 - **F11** switches fullscreen. Move to either edge to reveal the bars. **View → Auto-hide fullscreen bars** pins or releases them. Click Spark for workspaces and right-click for characters.
 
-Installed 4a07def2 also passed the lighting preset and Undo check, individual material and lightmap selectors, fullscreen reveal and restore, and a shared-tag numeric edit through Save and reopen. These checks did not compile the changed artwork or test gameplay.
+Installed 7dc25793 copied the Blood Gulch rocket Warthog’s base texture to its 12 other shared materials. Undo cleared the edits, Redo restored them and reopening the saved project confirmed all 12 references. The source map stayed unchanged. This check covered the editor and project file only. Native compilation and gameplay with these edits remain unverified.
+
+The same build passed the Scene preset and Undo check, individual material and lightmap selectors, dock collapse, fullscreen edge reveal and restore, and a shared tag value change through Save and reopen. Hunter opened on an idle animation. Sentinel rendered with one material unavailable.
 
 ## AI spawners in Halo 1 campaign projects
 

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 4a07def2 installed, SHA-256 e0dc8eb650f73cad8694cf7ba42cda3f3e7b888b3516747ff9cc56f807375fc1. Packaged Blood Gulch pistol first-person render, Scene preset and Undo, page and material selectors, F11 edge reveal and restore, dock collapse and tag Save/reopen passed. Spawner editing passed. Linked material code passed focused tests only.
-Next action: Validate linked textures and corner portraits on Windows. Continue Halo 1 gameplay verification without expanding the other game integrations.
+Latest verified revision: 7dc25793 Windows Latest, SHA-256 71542e3a8a447f7ed0ef70877ae59d5238e28b1b6110f794186b901a8f51a125. Installed Blood Gulch pistol first-person preview, rocket Warthog 12 shared material edits with Undo/Redo and Save/reopen, Scene preset and Undo, material and lightmap selectors, dock collapse, F11 edge reveal and restore passed. Hunter idle and Sentinel first frame confirmed. One Sentinel material unavailable.
+Next action: Verify linked-map and changed weapon references, matching mask and detail copies, and native build and gameplay after material edits. Resolve missing Sentinel material. Keep Halo 1 primary.
 
 ## Acceptance
 
