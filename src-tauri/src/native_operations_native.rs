@@ -934,6 +934,30 @@ fn read_receipt(state: &AppState, id: &str, owner: &str, project: &str) -> Reply
     }
     Ok(receipt)
 }
+pub(super) fn workshop_snapshot(
+    state: &AppState,
+    project_id: &str,
+    build_id: &str,
+) -> Reply<(PathBuf, maps::MapInspection)> {
+    let project = lock(&state.library)?.get(project_id).map_err(error)?;
+    if project.quick_forge.is_none() || project.source.is_some() {
+        return Err("Open a Workshop project to preview its compiled lighting".into());
+    }
+    let (build, _) = runtime_workbench::current_editor_source(state, &project)?;
+    if build.id != build_id {
+        return Err("The build changed. Refresh the build details and reopen GPU lightmaps.".into());
+    }
+    let output = build.output.as_ref().ok_or("Build the map before previewing lighting")?;
+    let map = maps::inspect_map(output, None).map_err(error)?;
+    if build.sha256.as_deref() != Some(map.sha256.as_str()) || !matches!(map.header.version, 609 | 13) {
+        return Err("Rebuild this map for Custom Edition or MCC before previewing lighting.".into());
+    }
+    if map.render_mesh.is_none() {
+        return Err("No compiled surfaces found. Bake lighting and rebuild the map first.".into());
+    }
+    Ok((output.clone(), map))
+}
+
 #[tauri::command]
 pub(super) async fn workshop_lighting_source(
     app: tauri::AppHandle,
@@ -942,23 +966,7 @@ pub(super) async fn workshop_lighting_source(
 ) -> Reply<maps::MapInspection> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let project = lock(&state.library)?.get(&project_id).map_err(error)?;
-        if project.quick_forge.is_none() || project.source.is_some() {
-            return Err("Open a Workshop project to preview its compiled lighting".into());
-        }
-        let (build, _) = runtime_workbench::current_editor_source(&state, &project)?;
-        if build.id != build_id {
-            return Err("The build changed. Refresh the build details and reopen GPU lightmaps.".into());
-        }
-        let output = build.output.as_ref().ok_or("Build the map before previewing lighting")?;
-        let map = maps::inspect_map(output, None).map_err(error)?;
-        if build.sha256.as_deref() != Some(map.sha256.as_str()) || !matches!(map.header.version, 609 | 13) {
-            return Err("Rebuild this map for Custom Edition or MCC before previewing lighting.".into());
-        }
-        if map.render_mesh.is_none() {
-            return Err("No compiled surfaces found. Bake lighting and rebuild the map first.".into());
-        }
-        Ok(map)
+        workshop_snapshot(&state, &project_id, &build_id).map(|(_, map)| map)
     }).await.map_err(error)?
 }
 

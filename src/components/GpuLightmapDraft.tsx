@@ -6,10 +6,11 @@ import type {Project,MapInspection,MeshData,ShaderPreview,Vec3} from '../types';
 import type {EditorEnvironment} from '../environment';
 import {call} from '../api';
 import {texturePreviewBudget} from '../resourceBudgets';
-import type {NativeTagContext} from '../nativeOperations';
+import {configureSourceTexture} from '../sourceTexture';
+import {bitmapImageKey,decodeOwnedBitmapBatch,uniqueBitmapTargets,MAX_NATIVE_BITMAP_BATCH,type OwnedBitmapBatchResponse} from '../ownedBitmapBatch';
 import {environmentValue,skyLightDirection,sunlightPosition,toHex,validateEnvironment} from '../environment';
 import {inspectLightmapPages} from '../haloLightmap';
-import {gpuPageSizes,bakeGpuLightmapDraft,encodeAetherLightmapPage,nativeLightmapRgba,nativePageTarget,gpuPageHasCompleteUvs,gpuLightmapRendererIssue,gpuPageOptions} from '../gpuLightmap';
+import {workshopMaskSlots,gpuPageSizes,bakeGpuLightmapDraft,encodeAetherLightmapPage,nativeLightmapRgba,nativePageTarget,gpuPageHasCompleteUvs,gpuLightmapRendererIssue,gpuPageOptions} from '../gpuLightmap';
 import {downloadMedia} from '../machinimaCapture';
 import type {GpuLightmapDraft as Draft} from '../gpuLightmap';
 
@@ -32,6 +33,53 @@ async function displayPage(draft:Draft,signal:AbortSignal):Promise<Blob> {
     signal.throwIfAborted();
     return blob;
   } finally {canvas.width=canvas.height=0;}
+}
+
+type Slot={bitmapTagId:number;imageIndex:number};
+type Inputs={slots:Slot[];textures:Map<string,THREE.Texture>;issue?:string};
+function useWorkshopBitmaps(projectId:string,buildId:string|undefined,source:string|undefined,
+  slots:Slot[],role:'lightmap'|'shader',reserve:(bytes:number)=>()=>void){
+  const [ready,setReady]=useState<Inputs>();
+  const reserveRef=useRef(reserve);
+  reserveRef.current=reserve;
+  useEffect(()=>{
+    if(!buildId||!source||!slots.length)return;
+    let live=true;
+    const releases:Array<()=>void>=[];
+    const textures=new Map<string,THREE.Texture>();
+    const dispose=()=>{
+      for(const texture of textures.values())texture.dispose();
+      textures.clear();
+      for(const release of releases.splice(0))release();
+    };
+    async function load(hash:string){
+      const unique=[...new Map(slots.map(s=>[bitmapImageKey(s.bitmapTagId,s.imageIndex),s])).values()];
+      for(let i=0;i<unique.length;i+=MAX_NATIVE_BITMAP_BATCH){
+        const targets=uniqueBitmapTargets(unique.slice(i,i+MAX_NATIVE_BITMAP_BATCH),hash);
+        const response=await call<OwnedBitmapBatchResponse>('preview_owned_cache_bitmap_batch',{
+          projectId,workshopBuildId:buildId,requests:targets.map(({bitmapTagId,imageIndex})=>({bitmapTagId,imageIndex})),
+        });
+        if(!live)return;
+        for(const [key,item] of decodeOwnedBitmapBatch(response,targets)){
+          const image=item.image;
+          if(!image)throw Error(item.error||'The compiled map does not contain this image.');
+          releases.push(reserveRef.current(image.pixels.byteLength));
+          const texture=new THREE.DataTexture(image.pixels,image.width,image.height,THREE.RGBAFormat);
+          textures.set(key,texture);
+          configureSourceTexture(texture,role,[image]);
+          texture.userData.nativeLightmapSource=hash;
+        }
+      }
+      if(live)setReady({slots,textures});
+    }
+    // Coalesce rapid page changes before reading the compiled cache.
+    const timer=setTimeout(()=>void load(source).catch(error=>{
+      dispose();
+      if(live)setReady({slots,textures,issue:String(error)});
+    }),90);
+    return ()=>{live=false;clearTimeout(timer);dispose();};
+  },[projectId,buildId,source,slots,role]);
+  return ready?.slots===slots?ready:undefined;
 }
 
 const emptyTextures={};
@@ -81,7 +129,7 @@ export default function GpuLightmapDraft({workshopBuildId,lightmaps,textures,ext
     .map(t=>[t.id,t.shaderPreview!])) as Record<number,ShaderPreview>,[inspection]);
   const [selection,setSelection]=useState<{source?:string;key:string}>(),[requestedSize,setSize]=useState<number>();
   const [shadowSize,setShadowSize]=useState<512|1024|2048>(1024);
-  const cutouts=useMemo(()=>{
+  const viewportMasks=useMemo(()=>{
     const masks:Record<number,{texture:THREE.Texture;scale:[number,number]}>={};
     for(const [key,shader] of Object.entries(shaders)){
       if(!shader.alphaTest||shader.kind!=='environment')continue;
@@ -91,9 +139,22 @@ export default function GpuLightmapDraft({workshopBuildId,lightmaps,textures,ext
     }
     return masks;
   },[textures,extras,shaders]);
-  const options=useMemo(()=>gpuPageOptions(mesh,shaders,cutouts),[mesh,shaders,cutouts]);
+  const initialOptions=useMemo(()=>gpuPageOptions(mesh,shaders,viewportMasks),[mesh,shaders,viewportMasks]);
   const page=pages.find(p=>selection?.source===inspection?.sha256&&p.key===selection?.key)
-    ??pages.find(options.compatible)??pages.find(p=>p.withRealUvs)??pages[0];
+    ??pages.find(initialOptions.compatible)??pages.find(p=>p.withRealUvs)??pages[0];
+  const maskSlots=useMemo(()=>workshopBuildId&&mesh&&inspection&&page
+    ?workshopMaskSlots(mesh,inspection.tags,page.bspIndex):[],[workshopBuildId,mesh,inspection,page?.bspIndex]);
+  const maskInputs=useWorkshopBitmaps(project.id,workshopBuildId,inspection?.sha256,maskSlots,'shader',reserveBytes);
+  const cutouts=useMemo(()=>{
+    if(!maskInputs)return viewportMasks;
+    const masks={...viewportMasks};
+    for(const slot of maskSlots){
+      const texture=maskInputs.textures.get(bitmapImageKey(slot.bitmapTagId,slot.imageIndex));
+      if(texture)masks[slot.shaderId]={texture,scale:slot.separate?[1,1]:shaders[slot.shaderId].uvScale??[1,1]};
+    }
+    return masks;
+  },[maskSlots,maskInputs,viewportMasks,shaders]);
+  const options=useMemo(()=>gpuPageOptions(mesh,shaders,cutouts),[mesh,shaders,cutouts]);
   const siblings=pages.filter(p=>p.bspIndex===page?.bspIndex);
   const position=page?siblings.indexOf(page):-1;
   const selectPage=(key:string)=>{
@@ -107,26 +168,15 @@ export default function GpuLightmapDraft({workshopBuildId,lightmaps,textures,ext
   const bitmap=useMemo(()=>mesh&&page&&inspection&&sourceMatches&&
     [609,13].includes(inspection.header.version)?nativePageTarget(inspection.renderMesh??mesh,page.bspIndex,page.page):undefined,
     [mesh,page,inspection,sourceMatches]);
-  const [working,setWorking]=useState<{id:number;context?:NativeTagContext;issue?:string}>();
-  const tagId=bitmap?.id;
-  useEffect(()=>{
-    if(!workshopBuildId||tagId==null)return;
-    let current=true;
-    void call<NativeTagContext>('native_tag_context',{projectId:project.id,tagId}).then(context=>{
-      if(context.buildId!==workshopBuildId)throw Error('Build changed. Reopen GPU lightmaps.');
-      if(current)setWorking({id:tagId,context});
-    }).catch(error=>{if(current)setWorking({id:tagId,issue:String(error)});});
-    return ()=>{current=false;};
-  },[workshopBuildId,project.id,tagId]);
-  const target=working&&working.id===tagId?working:undefined;
-  const dimensions=bitmap&&target?.context?(target.context.lightmapPages?.[bitmap.page]??
-    (!bitmap.indexed?target.context.bitmapArtworkDimensions:undefined)):undefined;
+  const slots=useMemo(()=>workshopBuildId&&bitmap?[{bitmapTagId:bitmap.id,imageIndex:bitmap.page}]:[],[workshopBuildId,bitmap]);
+  const inputs=useWorkshopBitmaps(project.id,workshopBuildId,inspection?.sha256,slots,'lightmap',reserveBytes);
+  const compiled=bitmap&&inputs?.textures.get(bitmapImageKey(bitmap.id,bitmap.page));
   const candidate=page&&lightmaps?.[page.key];
-  const original=candidate&&inspection&&candidate.userData.nativeLightmapSource===inspection.sha256&&
-    candidate.userData.nativeLightmapKey===page?.key?candidate:undefined;
+  const original=compiled??(candidate&&inspection&&candidate.userData.nativeLightmapSource===inspection.sha256&&
+    candidate.userData.nativeLightmapKey===page?.key?candidate:undefined);
   const image=original?.image as {width?:number;height?:number}|undefined;
   const nativeSize=image?.width&&image.height&&gpuPageSizes.includes(image.width)&&gpuPageSizes.includes(image.height)
-    ?[image.width,image.height]:dimensions?.every(n=>gpuPageSizes.includes(n))?dimensions:undefined;
+    ?[image.width,image.height]:undefined;
   const size=requestedSize??nativeSize?.[0]??512;
   const height=requestedSize??nativeSize?.[1]??size;
   const rectangular=nativeSize&&nativeSize[0]!==nativeSize[1];
@@ -192,10 +242,11 @@ export default function GpuLightmapDraft({workshopBuildId,lightmaps,textures,ext
   let unavailable:string|undefined;
   if(!page?.withRealUvs)unavailable='Choose a BSP with existing lightmap UVs.';
   else if(!complete)unavailable='Some surfaces on this page lack lightmap UVs. Choose another page or rebuild the BSP lightmaps.';
+  else if(maskSlots.length&&!maskInputs)unavailable='Reading cutout textures…';
+  else if(maskInputs?.issue)unavailable='Cannot read shadow masks. '+maskInputs.issue+' Use the native baker.';
   else if(blocker!==undefined&&shaders[blocker]?.alphaTest&&!cutouts[blocker])unavailable='Load the cutout texture for '+(material??'this surface')+' or use the native baker.';
   else if(blocker!==undefined)unavailable=(material?'Unsupported material: '+material+'. ':'A material is unsupported or missing. ')+'Choose a compatible BSP or use Bake lighting & rebuild.';
-  else if(workshopBuildId&&bitmap&&!target)unavailable='Checking native page size…';
-  else if(target?.issue)unavailable=target.issue;
+  else if(slots.length&&!inputs)unavailable='Reading the original lightmap…';
   else if(!renderer)unavailable='The viewport must be open.';
   else unavailable=gpuLightmapRendererIssue(renderer,Math.max(size,height),shadowSize);
   return <section className="gs-gpu-lightmap-draft" aria-label="GPU lighting preview">
@@ -209,7 +260,7 @@ export default function GpuLightmapDraft({workshopBuildId,lightmaps,textures,ext
     {!unavailable&&(original?<label title="Blend indoor light and shadows from this map with the new sky lighting. Set to zero to use only the new lighting.">
       Keep original lighting {retain}% <input aria-label="Keep original lighting" type="range" min="0" max="95" step="5"
         disabled={busy} value={retain} onChange={event=>setRetain(Number(event.target.value))}/>
-    </label>:<small>No original page loaded. The preview uses only the new lighting.</small>)}
+    </label>:<small>{inputs?.issue??'No original page loaded.'} The preview uses only the new lighting.</small>)}
     {!unavailable&&<div className="action-row" style={{display:'flex',flexWrap:'wrap',gap:5}}>
       <label>Emitting surfaces {emission}% <input aria-label="Emitting surfaces" type="range" min="0" max="400" step="5" value={emission} disabled={busy} onChange={e=>setEmission(Number(e.target.value))}/></label>
       <label>Sunlight bounce {bounce}% <input aria-label="Sunlight bounce" type="range" min="0" max="100" step="5" value={bounce} disabled={busy} onChange={e=>setBounce(Number(e.target.value))}/></label>
@@ -260,7 +311,7 @@ export default function GpuLightmapDraft({workshopBuildId,lightmaps,textures,ext
         } catch(error){setStatus(error instanceof Error?error.message:String(error));}
       }}>Export Aether lightmap page</button>
       {bitmap!==undefined&&inspection?.tags.some(t=>t.id===bitmap.id&&t.class==='bitm')
-        ? <><small>{original&&retain?'Includes '+retain+'% original lighting.':'Direct light only.'} Linear RGB is limited to 8 bits. Values above 1 clip. Review before accepting.</small>
+        ? <><small>{original&&retain?'Includes '+retain+'% original lighting.':'New lighting only.'} Linear RGB is limited to 8 bits. Values above 1 clip. Review before accepting.</small>
           <NativeTagOperations key={preview.url} inline project={project} dirty={dirty} epoch={epoch} tagId={bitmap.id}
             label="Native lightmap" gpuArtwork={{buildId:workshopBuildId,size,height,page:bitmap.page,indexed:bitmap.indexed,read:nativeArtwork}}/></>
         : <small>Native review needs a CE or MCC lightmap with complete UVs and a single owning BSP. Otherwise use native radiosity.</small>}

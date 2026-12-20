@@ -983,10 +983,18 @@ async fn preview_owned_cache_bitmap_batch(
     app: tauri::AppHandle,
     project_id: String,
     requests: Vec<core::bitmap_preview::OwnedBitmapRequest>,
+    workshop_build_id: Option<String>,
     include_mips: Option<bool>,
 ) -> Reply<core::bitmap_preview::OwnedBitmapBatch> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
+        if let Some(id) = workshop_build_id {
+            let (path, map) = native_operations_native::workshop_snapshot(&state, &project_id, &id)?;
+            // Only embedded pixels from the verified output can contribute to this bake.
+            return core::bitmap_preview::preview_owned_bitmap_batch_with_resources(
+                &path, &map.sha256, &map, &requests, None,
+            ).map_err(error);
+        }
         let project = lock(&state.library)?.get(&project_id).map_err(error)?;
         preview_project_bitmap_batch(&state, &project, &requests, include_mips.unwrap_or(false))
     }).await.map_err(error)?

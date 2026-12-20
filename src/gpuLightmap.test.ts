@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { nativePageTarget, nativePageBitmap, nativeLightmapRgba, encodeAetherLightmapPage, gpuPageHasCompleteUvs, gpuPageOptions } from './gpuLightmap';
+import { workshopMaskSlots, nativePageTarget, nativePageBitmap, nativeLightmapRgba, encodeAetherLightmapPage, gpuPageHasCompleteUvs, gpuPageOptions } from './gpuLightmap';
 
 it('preserves rectangular page dimensions and the last row in both native and Aether output',()=>{
   for(const [size,height] of [[256,128],[64,128],[32,8]]){
@@ -148,4 +148,16 @@ it('reuses live sampler variants and disposes only the last reference',()=>{
   second.dispose();expect(disposed).toBe(1);
   expect(base.wrapS).toBe(THREE.RepeatWrapping);
   base.dispose();
+});
+
+it('uses only active BSP cutout masks and prefers a separate bump alpha to base alpha',()=>{
+  const refs=(id:number,label:string)=>({targetId:id,label,class:'bitm',offset:0});
+  const tags=[1,2,3,4].map(id=>({id,path:String(id),class:'senv',dataOffset:null,index:id,external:false,fields:[],
+    references:[refs(10,'Base map'),...(id===1?[refs(11,'Bump map')]:[])],
+    shaderPreview:{kind:'environment' as const,alphaTest:id!==3,twoSided:false,uvScale:[2,2] as [number,number]}}));
+  const materialRanges=[1,1,2,3,4].map(shaderTagId=>({bspIndex:shaderTagId===4?1:0,shaderTagId,lightmapIndex:0,indexStart:0,indexCount:3}));
+  expect(workshopMaskSlots({materialRanges},tags,0)).toEqual([
+    {shaderId:1,bitmapTagId:11,imageIndex:0,separate:true},
+    {shaderId:2,bitmapTagId:10,imageIndex:0,separate:false},
+  ]);
 });

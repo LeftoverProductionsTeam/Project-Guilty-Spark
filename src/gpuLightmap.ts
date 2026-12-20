@@ -4,8 +4,21 @@
  * Native encoding/chart padding/mips/readback remain separate acceptance gates.
  */
 import * as THREE from 'three';
-import type {MeshData, ShaderPreview, Vec3} from './types';
+import type {MeshData, ShaderPreview, Tag, Vec3} from './types';
 import {lightmapPageKey} from './haloLightmap';
+
+/** Only the selected BSP casts shadows. A separate bump alpha overrides the base alpha. */
+export function workshopMaskSlots(mesh:Pick<MeshData,'materialRanges'>,tags:readonly Tag[],bsp:number){
+  const used=new Set(mesh.materialRanges?.filter(r=>r.bspIndex===bsp).map(r=>r.shaderTagId));
+  const slots:{shaderId:number;bitmapTagId:number;imageIndex:number;separate:boolean}[]=[];
+  for(const tag of tags){
+    if(!used.has(tag.id)||tag.shaderPreview?.kind!=='environment'||!tag.shaderPreview.alphaTest)continue;
+    const bump=tag.references.find(r=>r.label==='Bump map');
+    const ref=bump??tag.references.find(r=>r.label==='Base map');
+    if(ref)slots.push({shaderId:tag.id,bitmapTagId:ref.targetId,imageIndex:0,separate:!!bump});
+  }
+  return slots;
+}
 
 type Cutouts = Record<number,{texture:THREE.Texture;scale:[number,number]}>;
 export const gpuPageSizes:readonly number[]=[8,16,32,64,128,256,512,1024];

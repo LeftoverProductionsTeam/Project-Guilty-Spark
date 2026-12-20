@@ -586,18 +586,25 @@ try {
           const context=()=>call('native_tag_context',{projectId,tagId});
           const before=await context();
           expect(before.buildId).toBe(parent.id);
-          await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click();
-          await expect(gpu).toContainText('Lighting preview ready.',{timeout:20000});
-          console.log('Workshop GPU page',await gpu.locator('figcaption').innerText());
-          await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click({timeout:15000});
-          await gpu.getByRole('button',{name:'Accept as new source revision',exact:true}).click({timeout:15000});
-          try{
-            await expect.poll(async()=>(await context()).tagSha256,{timeout:90000,intervals:[3000]}).not.toBe(before.tagSha256);
-          }catch(error){
-            console.log('Page acceptance',await gpu.innerText({timeout:1000}).catch(()=> 'panel closed'));
-            throw error;
+          let edited=before.tagSha256;
+          for(const index of [0,1]){
+            await gpu.getByLabel('GPU draft native lightmap page').selectOption('bsp0:page'+index);
+            await expect(gpu.getByLabel('Keep original lighting')).toHaveValue('80',{timeout:20000});
+            await expect(gpu.getByLabel('GPU draft resolution')).toHaveValue(index?'native':'64');
+            await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click();
+            await expect(gpu).toContainText('Lighting preview ready.',{timeout:20000});
+            console.log('Workshop GPU page',await gpu.locator('figcaption').innerText());
+            await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click({timeout:15000});
+            await gpu.getByRole('button',{name:'Accept as new source revision',exact:true}).click({timeout:15000});
+            try{
+              await expect.poll(async()=>(await context()).tagSha256,{timeout:90000,intervals:[3000]}).not.toBe(edited);
+            }catch(error){
+              console.log('Page acceptance',await gpu.innerText({timeout:1000}).catch(()=> 'panel closed'));
+              throw error;
+            }
+            edited=(await context()).tagSha256;
           }
-          const edited=(await context()).tagSha256;
+
           await page.keyboard.press('Control+s');
           await page.reload();
           await chooseTool(page,'Map library');
@@ -612,7 +619,7 @@ try {
             if(latest&&latest.id!==parent.id)report={build:latest};
             return report.build.id===parent.id?'waiting':report.build.status;
           },{timeout:180000,intervals:[1500]}).toBe('validated');
-          receipt.checks.push('Workshop GPU page accepted, reopened and compiled from working tags');
+          receipt.checks.push('Workshop GPU pages accepted, reopened and compiled from working tags');
         }else{
           if(counters)await editCounters(true);
           await bake('Night',0.3);

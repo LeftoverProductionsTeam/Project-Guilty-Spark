@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: d195e011 Windows Latest SHA-256 3c667f7878350552be24fa45fe7eb9f47426e190dee1cebdb371bb5d90a40f78. Build Latest.bat and temporary NSIS succeeded. 141 focused frontend tests passed. Workshop CE page 0 saved, reopened, compiled and rendered on Forerunner D3D11 after extending the test wait. Other pages unchanged. See CREATOR_HANDOFF.md.
-Next action: Improve Workshop indoor GPU lighting using native page blending. Validate cutout textures and MCC separately. Retain existing pickup and peer evidence. No active Spark jobs.
+Next action: Run Build Latest.bat and installed SPARK_KIT_GPU room workflow with 80% native contribution, require changes on pages 0 and 1 and preserve page 2. 142 focused tests passed. Installed blending and cutout validation pending.
 
 ## Acceptance
 
