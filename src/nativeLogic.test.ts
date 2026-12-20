@@ -7,7 +7,7 @@ import {
   setDevicePositionControl,
   setNativeTransportSignals,
   transportSignalNames,
-  addLogicTrigger,
+  addLogicTrigger, addLogicSequence, duplicateLogicSequence,
   addHandwrittenSource,
   centerDoorTrigger,
   connectDoor,
@@ -392,4 +392,25 @@ it('offers only crews with valid populations on every difficulty',()=>{
   const crew:Parameters<typeof eligibleCrew>[0]={name:'squad',actorPath:'characters/marine/marine',position:[0,0,0],startActive:true,count:2};
   expect(eligibleCrew(crew)).toBe(true);
   for(const normal of [0,3])expect(eligibleCrew({...crew,difficulty:{normal,insane:1}})).toBe(false);
+});
+
+it('copies a sequence beside its source without firing a second reward or sharing mutable steps',()=>{
+  const doc=addLogicSequence(base,{kind:'variable',name:'Blue',atLeast:2},{kind:'awardTicket',team:'blue'});
+  const original=doc.logic!.rules[0];
+  original.condition={targetId:'door',atLeast:0.8};
+  const copied=duplicateLogicSequence(doc,original.id);
+  const [source,copy]=copied.logic!.rules;
+  expect(doc.logic!.rules).toHaveLength(1);
+  expect(copy).toEqual({...source,id:expect.any(String),name:'New sequence (copy)',enabled:false});
+  expect(copy.id).not.toBe(source.id);
+  expect(copy.actions[0]).not.toBe(source.actions[0]);
+  expect(copy.condition).not.toBe(source.condition);
+  expect(copy.event).not.toBe(source.event);
+  expect(duplicateLogicSequence(copied,source.id).logic!.rules[1].name).toBe('New sequence (copy 2)');
+  expect(()=>duplicateLogicSequence(doc,'missing')).toThrow();
+  copied.logic!.manualSource='custom';
+  expect(()=>duplicateLogicSequence(copied,source.id)).toThrow();
+  copied.logic!.manualSource=null;
+  copied.logic!.rules=Array(32).fill(source);
+  expect(()=>duplicateLogicSequence(copied,source.id)).toThrow();
 });

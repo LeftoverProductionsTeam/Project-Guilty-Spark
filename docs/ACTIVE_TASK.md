@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 6f6d1b88 Windows Latest, SHA-256 97f72cd4c6d26087122383990ea525752e8aeeca3b2c2fcf33867a5c91d5ea79. Build Latest.bat, temporary NSIS, 120 focused frontend tests, 26 native logic tests (6 ignored), installed CE counter revision and native D3D11 checks. See CREATOR_HANDOFF.md.
-Next action: Extend the tested local visual counters into gameplay effects and check peer behavior separately. Do not assume local script values are shared.
+Next action: Run installed mirrored counter Conquest authoring and two rendered peers. Earlier single-team test with standard Team King spawned Red on a Blue start, no Blue award. Force Team Spawns is a host setting.
 
 ## Acceptance
 

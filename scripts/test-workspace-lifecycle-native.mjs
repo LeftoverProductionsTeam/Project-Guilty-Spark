@@ -429,6 +429,33 @@ async function verifyCreatorMatch(build,exported){
     if(scoreCheck){
       console.log('Stationary capture',JSON.stringify({...evidence,peers:evidence.peers.map(p=>({...p,conquestTrace:p.conquestTrace.slice(-2)}))}));
       const [host,guest]=evidence.peers.map(p=>p.conquestTrace);
+      if(process.env.SPARK_LIFECYCLE_COUNTER==='1'){
+        const owned=host.find(line=>/hill=0 owner=[01] /.test(line));
+        const team=Number(owned?.match(/owner=([01]) /)?.[1]);
+        expect([0,1]).toContain(team);
+        const timed=host.findLast(line=>line.includes('hill=1 ')&&line.includes('locked=0 '));
+        const captureSample=Number(owned.match(/tick=(\d+)/)?.[1]);
+        const unlock=Number(timed?.match(/unlock_tick=(\d+)/)?.[1]);
+        const award=Number(timed?.match(/award_ticks=(-?\d+),(-?\d+)/)?.[1+team]);
+        console.log('Counter timing',JSON.stringify({team,captureSample,unlock,award}));
+        expect(host.some(line=>line.includes('hill=1 ')&&line.includes('locked=1 '))).toBeTruthy();
+        expect(unlock-captureSample).toBeGreaterThanOrEqual(31);
+        expect(unlock-captureSample).toBeLessThanOrEqual(64);
+        expect(award-unlock).toBeGreaterThanOrEqual(0);
+        expect(award-unlock).toBeLessThanOrEqual(3);
+        expect(host.at(-1)).toContain(team?'awards=0,1 ':'awards=1,0 ');
+        const scores=trace=>trace.filter(line=>line.includes('hill=0 owner='+team+' ')).map(line=>{
+          const [,tick,a,b]=line.match(/tick=(\d+).*tickets=(\d+),(\d+)/);
+          return {tick:Number(tick),tickets:[Number(a),Number(b)]};
+        });
+        const server=scores(host),peer=scores(guest);
+        const agreed=server.filter(s=>s.tick>award&&s.tickets[team]===100&&s.tickets[1-team]<100&&
+          peer.some(p=>Math.abs(p.tick-s.tick)<=2&&p.tickets.join()===s.tickets.join()));
+        expect(agreed.length).toBeGreaterThanOrEqual(3);
+        expect(peer.at(-1).tickets).toEqual(server.at(-1).tickets);
+        step('Timed counter unlock and one award to the capturing team with peer ticket agreement',agreed.at(-1));
+        return evidence;
+      }
       expect(host.some(line=>line.includes('hill=0 owner=1 '))).toBeTruthy();
       expect(host.some(line=>/hill=1 .*locked=0 unlock_tick=\d+/.test(line))).toBeTruthy();
       expect(host.some(line=>line.includes('awards=0,1 '))).toBeTruthy();
@@ -2542,19 +2569,36 @@ try{
     await author.getByLabel('Logic event',{exact:true}).selectOption('conquest');
     await author.getByLabel('Conquest signal',{exact:true}).selectOption(signal);
     const phased=process.env.SPARK_LIFECYCLE_PHASES==='1';
+    const counter=process.env.SPARK_LIFECYCLE_COUNTER==='1';
+    const writer=counter?'Change variable name':'Set variable name';
     if(phased){
-      await author.getByLabel('Sequence step 1',{exact:true}).selectOption('setVariable');
-      await author.getByLabel('Set variable name').fill('Blue breach');
-      await author.getByLabel('Set variable name').press('Tab');
+      await author.getByLabel('Sequence step 1',{exact:true}).selectOption(counter?'changeVariable':'setVariable');
+      await author.getByLabel(writer).fill('Blue breach');
+      await author.getByLabel(writer).press('Tab');
+      if(counter){
+        const add=author.getByRole('button',{name:'Add step',exact:true});
+        await add.click();
+        const delay=author.getByLabel('Logic delay seconds');
+        await delay.fill('2');
+        await delay.press('Tab');
+        await add.click();
+        await author.getByLabel('Sequence step 3',{exact:true}).selectOption('changeVariable');
+        await expect(author.getByLabel(writer).last()).toHaveValue('Blue breach');
+      }
       await author.getByRole('button',{name:'Add sequence',exact:true}).click();
       await author.getByLabel('Logic event',{exact:true}).last().selectOption('variable');
+      if(counter){
+        const threshold=author.getByLabel('Variable threshold');
+        await threshold.fill('2');
+        await threshold.press('Tab');
+      }
       await expect(author.getByLabel('Sequence variable',{exact:true})).toHaveValue('Blue breach');
     }
     await author.getByLabel('Sequence step 1',{exact:true}).last().selectOption('hillLock');
     await author.getByLabel('Conquest target hill').selectOption('1');
     if(process.env.SPARK_LIFECYCLE_REWARD==='1'){
       await author.getByRole('button',{name:'Add step',exact:true}).last().click();
-      await author.getByLabel('Sequence step 2',{exact:true}).selectOption('awardTicket');
+      await author.getByLabel('Sequence step 2',{exact:true}).last().selectOption('awardTicket');
       const team=author.getByLabel('Conquest reward team');
       await team.selectOption('blue');
       await main.keyboard.press('Control+z');
@@ -2562,6 +2606,31 @@ try{
       await main.keyboard.press('Control+y');
       await expect(team).toHaveValue('blue');
     }
+    const sequences=author.locator('.forge-logic-rule');
+    const mirror=async()=>{
+      const duplicate=seq=>seq.getByRole('button',{name:'Duplicate',exact:true}).click();
+      const enable=seq=>seq.getByRole('checkbox',{name:'Enabled',exact:true});
+      await duplicate(sequences.first());
+      await expect(sequences).toHaveCount(3);
+      await main.keyboard.press('Control+z');
+      await expect(sequences).toHaveCount(2);
+      await main.keyboard.press('Control+y');
+      await expect(sequences).toHaveCount(3);
+      const red=sequences.nth(1);
+      await expect(enable(red)).not.toBeChecked();
+      await red.getByLabel('Logic connection name').fill('Red capture');
+      await red.getByLabel('Conquest signal',{exact:true}).selectOption('gs_hill_0_red');
+      for(const input of await red.getByLabel(writer).all())await input.fill('Red breach');
+      await enable(red).check();
+      await duplicate(sequences.nth(2));
+      const award=sequences.nth(3);
+      await expect(enable(award)).not.toBeChecked();
+      await award.getByLabel('Logic connection name').fill('Red award');
+      await award.getByLabel('Sequence variable',{exact:true}).selectOption('Red breach');
+      await award.getByLabel('Conquest reward team').selectOption('red');
+      await enable(award).check();
+    };
+    if(counter)await mirror();
     await main.keyboard.press('Control+s');
     await expect(main.getByText('Saved',{exact:true}).first()).toBeVisible();
     const id=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title).id;
@@ -2570,15 +2639,33 @@ try{
     await main.locator(`.map-card[data-project-id="${id}"]`).click();
     await modes();
     await main.getByRole('tab',{name:'Logic / Events',exact:true}).click();
-    await expect(author.getByLabel('Conquest signal',{exact:true})).toHaveValue(signal);
-    await expect(author.getByLabel('Conquest target hill')).toHaveValue('1');
-    if(phased){
-      await expect(author.getByLabel('Set variable name')).toHaveValue('Blue breach');
-      await expect(author.getByLabel('Sequence variable',{exact:true})).toHaveValue('Blue breach');
-      if(process.env.SPARK_LIFECYCLE_REWARD==='1')await expect(author.getByLabel('Conquest reward team')).toHaveValue('blue');
-      step('Blue ownership sets a named stage and a second sequence watches it after reopening');
+    if(counter){
+      await expect(sequences).toHaveCount(4);
+      for(const [i,team] of ['blue','red'].entries()){
+        const name=i?'Red breach':'Blue breach',start=sequences.nth(i),end=sequences.nth(i+2);
+        await expect(start.getByLabel('Conquest signal',{exact:true})).toHaveValue('gs_hill_0_'+team);
+        await expect(start.getByLabel(writer)).toHaveCount(2);
+        for(const input of await start.getByLabel(writer).all())await expect(input).toHaveValue(name);
+        await expect(start.getByLabel('Logic delay seconds')).toHaveValue('2');
+        await expect(end.getByLabel('Sequence variable',{exact:true})).toHaveValue(name);
+        await expect(end.getByLabel('Variable threshold')).toHaveValue('2');
+        await expect(end.getByLabel('Conquest target hill')).toHaveValue('1');
+        await expect(end.getByLabel('Hill 1 starts locked (all sequences)')).toBeChecked();
+        await expect(end.getByLabel('Conquest reward team')).toHaveValue(team);
+        for(const rule of [start,end])await expect(rule.getByRole('checkbox',{name:'Enabled',exact:true})).toBeChecked();
+      }
+      step('Mirrored capture counters and awards survived duplicate, Undo, Redo and reopen');
+    }else{
+      await expect(author.getByLabel('Conquest signal',{exact:true})).toHaveValue(signal);
+      await expect(author.getByLabel('Conquest target hill')).toHaveValue('1');
+      if(phased){
+        await expect(author.getByLabel(writer).first()).toHaveValue('Blue breach');
+        await expect(author.getByLabel('Sequence variable',{exact:true})).toHaveValue('Blue breach');
+        if(process.env.SPARK_LIFECYCLE_REWARD==='1')await expect(author.getByLabel('Conquest reward team')).toHaveValue('blue');
+        step('Blue ownership sets a named stage and a second sequence watches it after reopening');
+      }
+      await expect(author.getByLabel('Hill 1 starts locked (all sequences)')).toBeChecked();
     }
-    await expect(author.getByLabel('Hill 1 starts locked (all sequences)')).toBeChecked();
     const {project}=await invoke(main,'open_project',{id});
     expect(project.quickForge.objectives.filter(o=>o.kind==='hill')).toHaveLength(8);
     if(process.env.SPARK_LIFECYCLE_TELEPORTERS==='1'){

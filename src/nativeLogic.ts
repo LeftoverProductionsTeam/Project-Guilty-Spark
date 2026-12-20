@@ -72,6 +72,24 @@ export function addLogicSequence(doc: QuickForgeDocument, event: LogicEvent, act
   return { ...doc, logic };
 }
 
+export function duplicateLogicSequence(doc: QuickForgeDocument, id: string): QuickForgeDocument {
+  const logic = logicDocument(doc);
+  if (logic.manualSource != null) throw Error('Return to generated logic before copying a sequence.');
+  if (logic.rules.length >= 32) throw Error('This map already has 32 sequences. Remove one before copying.');
+  const index = logic.rules.findIndex(rule => rule.id === id);
+  if (index < 0) throw Error('Select an existing sequence to copy.');
+  const copy = structuredClone(logic.rules[index]);
+  copy.id = crypto.randomUUID();
+  // Keep object and variable references, but don't double-fire rewards or spawn actions.
+  copy.enabled = false;
+  const prefix = Array.from(copy.name).slice(0, 145).join('');
+  const names = new Set(logic.rules.map(rule => rule.name));
+  copy.name = prefix + ' (copy)';
+  for (let n = 2; names.has(copy.name); n++) copy.name = prefix + ' (copy ' + n + ')';
+  logic.rules.splice(index + 1, 0, copy);
+  return { ...doc, logic };
+}
+
 export function bindLogicDevice(logic: NativeLogicDocument, targetId: string) {
   if (!logic.devices.some(device => device.placementId === targetId)) {
     logic.devices.push({ placementId: targetId, initialPosition: 0, powered: true });

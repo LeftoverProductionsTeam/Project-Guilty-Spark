@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ForgeNode, QuickForgeDocument } from '../forge';
 import {
   addLogicTrigger,
-  addLogicSequence,
+  addLogicSequence, duplicateLogicSequence,
   bindLogicDevice,
   addHandwrittenSource,
   centerDoorTrigger,
@@ -439,6 +439,12 @@ export default function LogicEvents({
                 setError('');
               } catch (problem) { setError(String(problem)); }
             }}
+            duplicateRule={id=>{
+              try {
+                commit(duplicateLogicSequence(latestDocument.current,id),'Duplicate sequence');
+                setError('');
+              } catch(problem) { setError(String(problem)); }
+            }}
             removeRule={id=>{
               const current=latestDocument.current, next=logicDocument(current);
               next.rules=next.rules.filter(rule=>rule.id!==id);
@@ -661,11 +667,12 @@ type SequenceProps = {
   onSelect: (id:string)=>void;
   changeRule: (id:string, update:(rule:LogicRule)=>LogicRule)=>void;
   addSequence: (event:LogicEvent)=>void;
+  duplicateRule: (id:string)=>void;
   removeRule: (id:string)=>void;
 };
 
 function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
-  campaign,survival,onSelect,changeRule,addSequence,removeRule}:SequenceProps) {
+  campaign,survival,onSelect,changeRule,addSequence,duplicateRule,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
   const variables=[...new Set((logic?.rules??[]).filter(r=>r.enabled).flatMap(r=>r.actions.flatMap(a=>
     (a.kind==='setVariable'||a.kind==='changeVariable')&&a.name.trim()?[a.name]:[])))];
@@ -729,8 +736,12 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
         <div className="forge-logic-rule-heading">
           <input aria-label="Logic connection name" maxLength={160} value={rule.name}
             onChange={e=>changeRule(rule.id,r=>({...r,name:e.target.value}))}/>
+          <button type="button" disabled={(logic?.rules.length??0)>=32}
+            title={(logic?.rules.length??0)>=32?'Limit of 32 sequences':'Copy with the same targets and variables. Enable the copy when ready.'}
+            onClick={()=>duplicateRule(rule.id)}>Duplicate</button>
           <button aria-label={'Remove logic '+rule.name} title="Remove sequence" onClick={()=>removeRule(rule.id)}>×</button>
         </div>
+        {!rule.enabled&&<small>Off · Check Enabled below to run this sequence.</small>}
         <div className="forge-logic-pair">
           <label>When<select aria-label="Logic event" value={rule.event.kind}
             onChange={e=>changeRule(rule.id,r=>{

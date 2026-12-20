@@ -234,7 +234,8 @@
 .forge-logic-content button { font-size: 11px; }
 .forge-logic-content .forge-hint { margin: 0; }
 .forge-logic-rule { display: grid; gap: var(--gs-ui-gap); padding: var(--gs-ui-gap); border: 1px solid var(--border); border-radius: 7px; }
-.forge-logic-rule-heading { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px; }
+.forge-logic-rule-heading input { min-width: 0; width: 100%; }
+.forge-logic-rule-heading { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 5px; }
 .forge-logic-content textarea { font-family: var(--font-mono,monospace); resize: vertical; }
 .forge-logic-visual { display: grid; gap: var(--gs-ui-gap); min-width: 0; border: 0; margin: 0; padding: 0; }
 .forge-logic-visual:disabled { opacity: .65; }
