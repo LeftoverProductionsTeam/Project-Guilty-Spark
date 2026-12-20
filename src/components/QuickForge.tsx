@@ -3763,7 +3763,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         )}
         {(expandedBuild || !!geometryError || !!buildError || !!receiptError) && (
           <div className="forge-build-content">
-            {showLighting&&<WorkshopLighting key={lightingId} buildId={lightingId} project={project}
+            {showLighting&&<WorkshopLighting key={'lighting-'+lightingId} buildId={lightingId} project={project}
               epoch={props.epoch} active={activity.active} renderer={lightingRenderer} environment={doc.environment}/>}
             {attemptProblem && <div role="status" className="forge-attempt-problem" style={{overflowWrap:'anywhere'}}>
               <Notice>
@@ -3853,7 +3853,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               ? 'JMS sources exported. Your verified map is still available below.'
               : 'The latest attempt did not produce a map. The previous verified build matches this saved project.'}</Notice>}
             {playableId ? (
-              <MapExport key={playableId} projectId={project.id} buildId={playableId} runtimeId={buildRuntime}
+              <MapExport key={'export-'+playableId} projectId={project.id} buildId={playableId} runtimeId={buildRuntime}
                 onSave={props.shareBuild ? undefined : props.onSave} inline={props.shareBuild} />
             ) : props.shareBuild ? (
               <Notice tone="info">Save and build this map to create a mod ZIP.</Notice>

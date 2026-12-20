@@ -578,7 +578,6 @@ try {
           await page.getByRole('button',{name:'GPU lightmaps',exact:true}).click({timeout:15000});
           const gpu=page.getByRole('region',{name:'GPU lighting preview',exact:true});
           await expect(gpu).toContainText('GPU preview available',{timeout:20000});
-          await gpu.getByLabel('GPU draft native lightmap page').selectOption('bsp0:page0');
           const parent=report.build;
           const map=await call('workshop_lighting_source',{projectId,buildId:parent.id});
           expect(map.sha256).toBe(receipt.sunset.sha256);
@@ -588,7 +587,12 @@ try {
           expect(before.buildId).toBe(parent.id);
           let edited=before.tagSha256;
           for(const index of [0,1]){
-            await gpu.getByLabel('GPU draft native lightmap page').selectOption('bsp0:page'+index);
+            const picker=gpu.getByRole('combobox',{name:'GPU draft native lightmap page',exact:true});
+            if(index){
+              await expect(gpu).toHaveCount(1,{timeout:15000});
+              await gpu.getByRole('button',{name:'Next page',exact:true}).click({timeout:10000});
+            }
+            await expect(picker).toHaveValue('bsp0:page'+index);
             await expect(gpu.getByLabel('Keep original lighting')).toHaveValue('80',{timeout:20000});
             await expect(gpu.getByLabel('GPU draft resolution')).toHaveValue(index?'native':'64');
             await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click();
@@ -602,6 +606,8 @@ try {
               console.log('Page acceptance',await gpu.innerText({timeout:1000}).catch(()=> 'panel closed'));
               throw error;
             }
+            await expect(gpu).toHaveCount(1,{timeout:15000});
+            await expect(gpu).toContainText('native files retained',{timeout:20000});
             edited=(await context()).tagSha256;
           }
 
