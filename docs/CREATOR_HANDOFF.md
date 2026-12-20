@@ -6,7 +6,7 @@ Open **Map library → Halo 2 & Stubbs**. Choose a local map or open an Xbox gam
 
 Use **Undo** or **Redo** before **Save a copy**. Choose a new filename or the Spark exports folder. Spark checks the original and reopens the copy. Further edits use that copy. Keep the original game files in place.
 
-Windows copy and reopen checks cover Halo 2 MCC Lockout and Stubbs PC Plaza. Tag lookup is read-only. New tag creation, geometry changes, Xbox runtime compatibility and gameplay with modified maps remain unverified. The original Xbox Halo 2 disc reader opened 27 scenarios on build 02.09.27.09809. Use **Back to disc maps** before saving to choose another scenario. Spark omits shared resources and the main menu from the picker. Lockout passed a placement copy and readback check. This does not establish console playback.
+Windows build 90791ff2 verified a player start change and scenery swap through save and reopen on Halo 2 Xbox Lockout directly from ISO, MCC Lockout and Stubbs PC Plaza. Tag lookup is read-only. New tag creation, geometry changes, Xbox runtime compatibility and gameplay with modified maps remain unverified. The original Xbox Halo 2 disc reader opened 27 scenarios on build 02.09.27.09809. Use **Back to disc maps** before saving to choose another scenario. Spark omits shared resources and the main menu from the picker. Lockout passed a placement copy and readback check. This does not establish console playback.
 
 ## Firefight aircraft for Runtime Waves
 
