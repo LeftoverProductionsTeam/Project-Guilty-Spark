@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest d6cd89fd verified a30 parent 1ea4ba13 and 11,538 source files. Both aircraft accepted in the desktop editor. Save and restart retained ea1be883. Tool reported missing deeply nested UI files during the longer working rebuild. Shorter isolated MCC paths and prior workspace support passed 20 focused tests, one ignored.
-Next action: Run installed updater and guarded a30 aircraft test including changed cache and reopened source. Flight gameplay still pending. Keep only Restored and MegaWorld in Forerunner Latest mcc_maps.
+Latest verified revision: Windows 779b29fe on a30 passed editing, Save, restart, native build fdc576f1 and reopened source ea1be883 with 179 squads and both aircraft. No gameplay claim. Restored and MegaWorld are the only installed MCC map packages.
+Next action: Build and verify Latest with SPARK_CHECK_WORKSPACE_GLASS and SPARK_CHECK_GAZE. Test both top buttons below the header and corner model in restored and maximized windows. Continue native delivery acceptance separately.
 
 ## Acceptance
 

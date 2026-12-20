@@ -194,15 +194,41 @@ try {
     console.log('DRAWER',JSON.stringify({bounds,sizing}));
     if(sizing.height>=870)expect(sizing.overflow).toBeLessThanOrEqual(1);
     const portrait=await page.locator('.gs-spark-emblem').boundingBox();
+    const checkTop=async()=>{
+      await expect.poll(()=>menu.evaluate(el=>{
+        const header=document.querySelector('#gs-window-header').getBoundingClientRect();
+        const portrait=document.querySelector('.gs-spark-emblem').getBoundingClientRect();
+        const box=el.getBoundingClientRect();
+        const topButtons=[...el.querySelectorAll('.gs-nav-heading button')];
+        return box.top>=Math.max(header.bottom,portrait.bottom) && box.bottom<=innerHeight+1 &&
+          topButtons.length===2 && topButtons.every(button=>{
+            const b=button.getBoundingClientRect();
+            return b.top>=box.top && button.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2));
+          });
+      })).toBe(true);
+      return menu.evaluate(el=>({top:el.getBoundingClientRect().top,headerBottom:document.querySelector('#gs-window-header').getBoundingClientRect().bottom}));
+    };
+    const restored=await checkTop();
     const glass=await menu.evaluate(el=>{
       const style=getComputedStyle(el);
       return {filter:style.backdropFilter,fill:style.backgroundColor,opacity:style.getPropertyValue('--gs-panel-opacity')};
     });
-    receipt.workspaceMenu={bounds,portrait,glass};
+    receipt.workspaceMenu={bounds,portrait,glass,restored};
     await page.screenshot({path:path.join(root,'workspace-menu.png'),clip:{x:0,y:0,width:Math.ceil(bounds.x+bounds.width+5),height:Math.ceil(bounds.y+bounds.height+5)}});
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     receipt.checks.push('Workspace menu opens without shifting content and closes with Escape');
+    const maximize=page.getByRole('button',{name:'Maximize window',exact:true});
+    const restore=page.getByRole('button',{name:'Restore window',exact:true});
+    if(await maximize.isVisible()){
+      await maximize.click();
+      await expect(restore).toBeVisible();
+      await toggle.click();
+      receipt.workspaceMenu.maximized=await checkTop();
+      await page.keyboard.press('Escape');
+      await restore.click();
+      await expect(maximize).toBeVisible();
+    }
     if(process.env.SPARK_CHECK_GAZE){
       await page.evaluate(async ({file,settings})=>{
         const call=(cmd,args)=>window.__TAURI_INTERNALS__.invoke(cmd,args);

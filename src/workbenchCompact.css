@@ -292,9 +292,17 @@
 :root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .application.gs-drawers>.gs-compact-header {
   padding-left:calc(var(--gs-portrait-size) - 11px);
 }
-.application.gs-drawers>.gs-navigation-drawer{left:5px;top:calc(var(--gs-header-height) + 5px);}
-:root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .application.gs-drawers>.gs-navigation-drawer {
-  top:calc(var(--gs-header-height) + 21px);
+/* Keep the first row below the actual title bar, including focus mode and
+   restored windows with a transparent frame inset. */
+.application.gs-drawers>.gs-compact-header {anchor-name:--gs-title-bar;}
+.application.gs-drawers>#gs-workspace-navigation {
+  --gs-drawer-top:calc(var(--gs-header-height) + 4px);
+  left:5px;top:var(--gs-drawer-top);
+  top:calc(anchor(--gs-title-bar bottom, calc(var(--gs-drawer-top) - 4px)) + 4px);
+  max-height:calc(100dvh - var(--gs-drawer-top) - 5px);
+}
+:root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .application.gs-drawers>#gs-workspace-navigation {
+  --gs-drawer-top:calc(var(--gs-header-height) + 21px);
 }
 .gs-nav-heading .gs-current-workspace{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;letter-spacing:0;text-transform:none;color:var(--text);}
 .gs-nav-heading>button{flex:none;}
@@ -571,7 +579,7 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 
 
 /* Workspace groups stay compact on small windows. */
-:root .application.gs-drawers>.gs-navigation-drawer{bottom:auto;height:auto;max-height:calc(100dvh - var(--gs-header-height) - 25px);padding:var(--gs-ui-gap);gap:4px;border-radius:8px;}
+:root .application.gs-drawers>.gs-navigation-drawer{bottom:auto;height:auto;padding:var(--gs-ui-gap);gap:4px;border-radius:8px;}
 .application.gs-drawers>.gs-navigation-drawer>nav{flex:0 1 auto;}
 .application.gs-drawers>.gs-navigation-drawer>nav>.gs-paged-surface[data-fill]{height:auto;flex:1 1 auto;}
 .application.gs-drawers>.gs-navigation-drawer>nav .gs-page-viewport{flex:1 1 auto;}

@@ -6,7 +6,9 @@ Start with an editable campaign source build and its matching aircraft tags. In 
 
 Use **Preview native aircraft append**, review the changes, accept, save and **Build working tag edits**. Spark copies both recordings and keeps their original names available to scripts. Forerunner's **Firefight → Enemy Settings → Airlift** applies to host Runtime Waves. Only choose Required when all selected factions including leaders have valid routes. Scripted Firefight uses its own controller.
 
-Native compilation verified on an isolated a30 campaign. H1A Tool compiled 3,605 tags. The saved review data reopened with 179 native squad rows. The map retained 63 original recordings and four copies. The Pelican and Spirit had 11 and 13 eligible seats and retained their 130° and −2.74616° headings. Spark rejected a missing departure stream and a changed starting position in negative checks. The test exercised data preservation. It did not pair each flight with a playable route or verify the installed editor and live unloading.
+Native compilation verified on an isolated a30 campaign. H1A Tool compiled 3,605 tags. The saved review data reopened with 179 native squad rows. The map retained 63 original recordings and four copies. The Pelican and Spirit had 11 and 13 eligible seats and retained their 130° and −2.74616° headings. Spark rejected a missing departure stream and a changed starting position in negative checks. That test covered data preservation.
+
+Installed Windows build 779b29fe also passed the editor workflow on an isolated a30 campaign. After accepting the Pelican and Spirit, Save and reopen retained both changes. Select MCC in the Studio menu, then choose **Runtime and tool details → Build working tag edits**. The rebuilt map retained both aircraft, four copied recording streams and 179 squad rows. Spark reopened the matching edited source. Original scenario and map hashes were unchanged. Flight clearance, unloading and departure still need gameplay verification.
 
 ## Firefight team score in co-op
 
@@ -1230,7 +1232,7 @@ Keep this build private. Multi-page GPU writeback, broader runtime gameplay, pas
 - **Level editor > World Outliner**. Double-click a placed object to center the viewport. Checked docked and detached in Blood Gulch. Camera recording and VR retain control of their cameras.
 - **Level editor > Asset Library > All sources > All locations**. Drag a compatible model or sound from an indexed map into the viewport. Spark opens the source on drop and checks dependencies. Click a result to browse its map. Choose **All map tags** and select the current map to see its full tag list. Selecting a loaded tag opens its source for editing. Tags such as bitmaps and shaders need a material or object assignment. If a source has no index, use **Browse sources** to open it directly.
 - **Settings & tools > Interface Studio > Window > Menus & panels**. Reset glass restores the default blur. Use solid panels to remove transparency.
-- **Forerunner > Firefight > Authored Encounter > MCC Singleplayer**. Choose zombie_apocalypse_enhanced_kit with Extra Enemies set to None. The restored forest map is separate. The current two-terminal MegaWorld cache is megaworld_19_extraction_supply, c0837526. Keep its adjacent mode file with it.
+- **Forerunner Latest** keeps two Spark packages in `mcc_maps`. Choose `zombie_apocalypse_restored` for Zombie Apocalypse or `megaworld_19_extraction_supply` for Extraction. Keep each map with its matching `.spark-mode.json` file. Enhanced Kit was a separate Firefight test fixture and is unnecessary for either mode.
 
 ## Bake several native pages in one build
 

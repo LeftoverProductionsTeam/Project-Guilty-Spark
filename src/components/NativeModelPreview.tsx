@@ -213,24 +213,27 @@ function Model({
     if (!monitor) return;
     const bind = view.mesh.positions;
     const step = 3 * Math.max(1, Math.ceil(bind.length / (3 * 128)));
-    let cx=0, cy=0, count=0;
+    let cx=0, cy=0, cz=0, count=0;
     for (let i=0; i<bind.length; i+=step) {
-      cx+=bind[i]; cy+=bind[i+1]; count++;
+      cx+=bind[i]; cy+=bind[i+1]; cz+=bind[i+2]; count++;
     }
     if (!count) return;
-    cx/=count; cy/=count;
+    cx/=count; cy/=count; cz/=count;
     return (pose:Float32Array) => {
       const node=pivot.current;
       if (!node || pose.length!==bind.length) return;
-      let dot=0, cross=0, x=0, y=0;
+      let dot=0, cross=0, x=0, y=0, z=0;
       for (let i=0; i<pose.length; i+=step) {
         const a=bind[i]-cx, b=bind[i+1]-cy;
-        x+=pose[i]; y+=pose[i+1];
+        x+=pose[i]; y+=pose[i+1]; z+=pose[i+2];
         dot+=a*pose[i]+b*pose[i+1];
         cross+=a*pose[i+1]-b*pose[i];
       }
       const angle=-Math.atan2(cross,dot);
       node.rotation.z=angle;
+      // Keep a little hover, but keep long idle translations inside the icon.
+      const lift=z/count-cz;
+      node.position.z=-fit.center.z-lift+THREE.MathUtils.clamp(lift,-fit.radius*.025,fit.radius*.025);
       node.position.x=cx-fit.center.x-(x*Math.cos(angle)-y*Math.sin(angle))/count;
       node.position.y=cy-fit.center.y-(x*Math.sin(angle)+y*Math.cos(angle))/count;
     };
@@ -241,7 +244,7 @@ function Model({
     const aspect=camera instanceof THREE.PerspectiveCamera?camera.aspect:1;
     const stored=thumbnailFrame?null:readMapSession<unknown>(identity.projectId,sessionKey,null);
     const restore=!showcase&&framing.revision===0&&validModelPreviewCamera(stored,identity.sourceHash,fit.radius)?stored:null;
-    camera.position.fromArray(restore?.position??(portrait?[fit.radius*3.15,0,0]:modelFitPosition(corner?fit.radius*(fit.follow ? .92 : monitor ? .80 : .85):fit.radius,aspect,42,corner?'front':framing.preset)));
+    camera.position.fromArray(restore?.position??(portrait?[fit.radius*3.15,0,0]:modelFitPosition(corner?fit.radius*(fit.follow ? .92 : monitor ? .94 : .85):fit.radius,aspect,42,corner?'front':framing.preset)));
     const target=new THREE.Vector3().fromArray(restore?.target??[0,0,0]);
     controls.current?.target.copy(target);camera.lookAt(target);controls.current?.update();
     showcaseRestYaw.current = Math.atan2(camera.position.y - target.y, camera.position.x - target.x);
