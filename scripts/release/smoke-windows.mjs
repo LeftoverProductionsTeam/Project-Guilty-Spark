@@ -1910,6 +1910,22 @@ try {
             const swaps=async()=>JSON.parse(await fp.getAttribute('data-model-bitmap-swaps')||'{}');
             const changed=slots.filter(t=>t.fields.find(f=>f.key==='shader-base-bitmap').value!==white.id);
             expect(changed.length).toBeGreaterThan(0);
+            const first=String(changed[0].id);
+            if(ids.length>1)await surfaces.getByLabel('Object material',{exact:true}).selectOption(first);
+            const png=await page.evaluate(()=>{
+              const canvas=document.createElement('canvas');
+              canvas.width=canvas.height=16;
+              const ctx=canvas.getContext('2d');
+              ctx.fillStyle='#f0f';ctx.fillRect(0,0,16,16);
+              return canvas.toDataURL().split(',')[1];
+            });
+            await surfaces.getByLabel('Preview a local bitmap',{exact:true}).setInputFiles({
+              name:'local-preview.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')
+            });
+            await expect(fp).toHaveAttribute('data-model-local-images',first);
+            await surfaces.getByRole('button',{name:'Clear preview',exact:true}).click();
+            await expect(fp).toHaveAttribute('data-model-local-images','');
+            receipt.checks.push(name+' first-person local image attachment and removal');
             for(const material of changed){
               if(ids.length>1)await surfaces.getByLabel('Object material',{exact:true}).selectOption(String(material.id));
               await surfaces.getByRole('combobox',{name:'Bitmap',exact:true}).selectOption(String(white.id));

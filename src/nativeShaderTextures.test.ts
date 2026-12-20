@@ -1,3 +1,5 @@
+import { Texture } from 'three';
+import { withLocalImages } from './haloTexture';
 import { expect, it } from 'vitest';
 import { inactivePlasma, linkedShaderEdits,materialBitmapRole,nativeShaderTextureRole,unassignedNativeTriangles,nativeMeterInputs,nativeBumpedReflection } from './nativeShaderTextures';
 it('loads every decoded generic and Chicago layer without accepting fabricated stages',()=>{
@@ -68,4 +70,19 @@ it('omits only a verified zero-intensity plasma pass for an undamaged model',()=
  expect(inactivePlasma(plasma,undefined)).toBe(false);
  expect(inactivePlasma({...plasma,kind:'model'},[0,0,0,0])).toBe(false);
  for(const index of [0,1.5,5])expect(inactivePlasma({...plasma,plasmaIntensitySource:index},[0,0,0,0])).toBe(false);
+});
+
+it('shares local artwork only on the preview mesh and restores the staged map texture on clear',()=>{
+  const staged={1:new Texture(),2:new Texture()};
+  const image={file:{} as File,texture:new Texture()};
+  const images={1:image,3:image};
+  const visible=new Set([1,2]);
+  const preview=withLocalImages(staged,images,visible);
+  expect(preview[1]).toBe(image.texture);
+  expect(preview[2]).toBe(staged[2]);
+  expect(preview[3]).toBeUndefined();
+  expect(withLocalImages(staged,images,new Set([2]))).toBe(staged);
+  expect(withLocalImages(staged,{},visible)).toBe(staged);
+  expect(staged[1]).not.toBe(image.texture);
+  expect(withLocalImages(staged,images)[1]).toBe(preview[1]);
 });

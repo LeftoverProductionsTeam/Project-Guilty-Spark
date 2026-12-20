@@ -17,11 +17,12 @@ const NativeModelPreview = lazy(() => import('./NativeModelPreview'));
 
 export default function ViewportTags({
   project, inspection, requestedTagId, requestRevision, requestedMaterial, edit, notify, onFullEditor,
-  onSave, onSelectMap, instance, materialStatus, onBitmapChange, sourceTitle, dirty = false, materialsOnly = false, localPreview, emptySelectionMessage,
+  onSave, onSelectMap, instance, materialStatus, onBitmapChange, sourceTitle, dirty = false, materialsOnly = false, localPreview, localImages, emptySelectionMessage,
 }: {
   dirty?: boolean;
   emptySelectionMessage?: string;
   materialsOnly?: boolean;
+  localImages?: import('../haloTexture').LocalShaderImages;
   localPreview?: (shader:Tag) => import('./MaterialBitmapSwap').LocalBitmapPreview | undefined;
   sourceTitle?: string;
   instance?: {name:string;busy:boolean;onEdit:()=>void};
@@ -218,7 +219,7 @@ export default function ViewportTags({
           ? 'Previewing '+tagName(clips.weapon)+' animations. The weapon’s saved animation stays unchanged.'
           : 'Static preview. No single matching animation set was found.'}</small>}
         {previewWeapon===tag.id&&!fpModel.external&&<div className="gs-weapon-view">
-          <Suspense fallback={<small>Loading model…</small>}><NativeModelPreview key={materialScope} onMaterials={captureMaterials}
+          <Suspense fallback={<small>Loading model…</small>}><NativeModelPreview key={materialScope} localImages={localImages} onMaterials={captureMaterials}
             asset={{tagId:fpModel.id,sourceProjectId:project.id,sourceSha256:project.source.sha256}}
             environment={project.worldEnvironment} bitmapPreview={bitmapPreview} reflectionEdits={project.tagEdits}
             animate={!!clips}

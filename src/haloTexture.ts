@@ -29,3 +29,18 @@ export async function loadUserShaderTexture(file: File): Promise<THREE.Texture> 
     return texture;
   } finally { URL.revokeObjectURL(url); }
 }
+
+export type LocalShaderImages = Readonly<Record<number,{file:File;texture:THREE.Texture}>>;
+
+// World owns these textures. A second view borrows only its visible surfaces.
+export function withLocalImages(textures:Record<number,THREE.Texture>, images?:LocalShaderImages, surfaces?:ReadonlySet<number>) {
+  if(!images)return textures;
+  let result=textures;
+  for(const [key,image] of Object.entries(images)){
+    const shader=Number(key);
+    if(surfaces && !surfaces.has(shader))continue;
+    if(result===textures)result={...textures};
+    result[shader]=image.texture;
+  }
+  return result;
+}

@@ -97,7 +97,7 @@ import {decalTextureRequests} from '../mapDecals';
 import { lookupTag, fieldValue, formatNumber, replaceVector, setTagValue } from '../editor';
 import { hasRenderGeometry, levelSelection, resolveBspMesh, resolveObjectMesh, sceneModelMeshes, shaderLegend } from '../renderView';
 import { createPreviewEvidence } from '../qaEvidence';
-import { loadUserShaderTexture } from '../haloTexture';
+import { loadUserShaderTexture, withLocalImages } from '../haloTexture';
 import { decodeHaloDds } from '../haloDds';
 import { call, native } from '../api';
 import { decodeOwnedBitmapPreview } from '../ownedBitmapPreview';
@@ -1595,9 +1595,7 @@ export default function World({
   const {textures:replacements,extras:extraReplacements,status:bitmapSwapStatus,resolved:activeBitmapSwaps,baseCount:replacementCount} =
     useReplacementTextures(project,bitmapSwaps,withinTextureBudget);
   const renderedShaderTextures=useMemo(()=>{
-    const textures={...shaderTextures,...replacements};
-    for(const [shader,image] of Object.entries(inspectorImages))textures[Number(shader)]=image.texture;
-    return textures;
+    return withLocalImages({...shaderTextures,...replacements},inspectorImages);
   },[shaderTextures,replacements,inspectorImages]);
   const extraTextures=useMemo(()=>({...sourceExtraTextures,...extraReplacements}),[sourceExtraTextures,extraReplacements]);
   extrasRef.current = extraTextures;
@@ -3441,6 +3439,7 @@ export default function World({
                   ? 'Player spawns have no bitmap of their own. Use Details to edit the spawn point.'
                   : 'Select a single model or surface to edit its definition.') : undefined}
                 onSelectMap={onSelectMap}
+                localImages={tagContext.project.id===project.id && !cinematic && renderAvailable ? inspectorImages : undefined}
                 localPreview={tagContext.project.id===project.id ? inspectorBitmapPreview : undefined}
                 materialStatus={tagContext.project.id===project.id ? bitmapSwapStatus : undefined}
                 onBitmapChange={tagContext.project.id===project.id && renderAvailable ? () => setViewMode('render') : undefined}

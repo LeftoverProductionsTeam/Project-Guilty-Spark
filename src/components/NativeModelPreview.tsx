@@ -1,3 +1,4 @@
+import { withLocalImages, type LocalShaderImages } from '../haloTexture';
 import {createPortal} from 'react-dom';
 import {useReplacementTextures} from '../useReplacementTextures';
 import SceneEffects, {useShaderPreparation} from './SceneEffects';
@@ -373,7 +374,7 @@ export default function NativeModelPreview({
   requireAnimation = false,
   surface = 'render',
   onMaterials,
-  bitmapPreview, reflectionEdits, firstPersonWeaponId, vrPoint,
+  localImages, bitmapPreview, reflectionEdits, firstPersonWeaponId, vrPoint,
 }: {
   asset: Pick<ForgeAsset, 'tagId' | 'sourceProjectId' | 'sourceSha256' | 'modelVariant'>;
   live?: boolean;
@@ -389,6 +390,7 @@ export default function NativeModelPreview({
   surface?: 'render' | 'collision';
   onMaterials?: (shaderIds:number[]) => void;
   reflectionEdits?: Project['tagEdits'];
+  localImages?: LocalShaderImages;
   bitmapPreview?: {project:Pick<Project,'id'|'source'>;swaps:ReadonlyArray<{shader:number;bitmap:number;role:string}>};
   environment?: EditorEnvironment | null;
   onSnapshot?: (url: string, completeMaterials?: boolean) => void;
@@ -447,14 +449,14 @@ export default function NativeModelPreview({
   );
   const key = forgeModelKey(placement),
     original = models[key];
+  const used=useMemo(()=>new Set(original?.mesh.materialRanges?.map(range=>range.shaderTagId)),[original?.mesh]);
   const slots=useMemo(()=>{
     if(!activity.active || !bitmapPreview || !original)return [];
-    const used=new Set(original.mesh.materialRanges?.map(range=>range.shaderTagId));
     return bitmapPreview.swaps.filter(slot=>used.has(slot.shader)).map(slot=>{
       const metadata=slot.role==='base'?original.shaderMetadata[slot.shader]:undefined;
       return {...slot,uvScale:metadata?.uvScale,alphaTest:metadata?.alphaTest};
     });
-  },[activity.active,bitmapPreview,original]);
+  },[activity.active,bitmapPreview,original,used]);
   const replacements=useReplacementTextures(bitmapPreview?.project,slots);
   const swap=slots.length?replacements:null;
   const view=useMemo(()=>{
@@ -464,11 +466,12 @@ export default function NativeModelPreview({
     if(cornerControls&&visor!==undefined&&shaderMetadata[visor]){
       shaderMetadata={...shaderMetadata,[visor]:{...shaderMetadata[visor],portraitVisor:true}};
     }
-    if (!swap && shaderMetadata === original.shaderMetadata) return original;
+    const shaderTextures=withLocalImages(swap ? {...original.shaderTextures,...swap.textures} : original.shaderTextures,localImages,used);
+    if (!swap && shaderMetadata === original.shaderMetadata && shaderTextures===original.shaderTextures) return original;
     return {...original, shaderMetadata,
-      shaderTextures: swap ? {...original.shaderTextures,...swap.textures} : original.shaderTextures,
+      shaderTextures,
       extraTextures: swap ? {...original.extraTextures,...swap.extras} : original.extraTextures};
-  },[original,swap,reflectionEdits,cornerControls]);
+  },[original,swap,reflectionEdits,cornerControls,localImages,used]);
   const materialIds=useMemo(()=>view?[...new Set(view.mesh.materialRanges?.map(range=>range.shaderTagId)??[])]:[],[view?.mesh]);
   const unassignedTriangles=useMemo(()=>view?unassignedNativeTriangles(view.mesh):null,[view?.mesh]);
   const idleShields=view?materialIds.filter(id=>inactivePlasma(view.shaderMetadata[id],view.mesh.stationaryFunctionValues)):[];
@@ -588,6 +591,7 @@ export default function NativeModelPreview({
       data-model-lighting-ready={!!environment||sourceLighting?.key===key}
       data-model-preview-bitmap={swap ? Object.values(swap.resolved)[0] : undefined}
       data-replacement-textures={swap?.baseCount||undefined}
+      data-model-local-images={view&&localImages ? materialIds.filter(id=>localImages[id] && view.shaderTextures[id]===localImages[id].texture).join(',') : undefined}
       data-model-bitmap-swaps={swap ? JSON.stringify(swap.resolved) : undefined}
       data-model-textures={view ? Object.keys(view.shaderTextures).length : 0}
       data-model-original-mips={view?JSON.stringify(Object.entries(view.shaderTextures).map(([shader,texture])=>({shader:Number(shader),levels:texture.userData.originalMipLevels??0,generated:texture.generateMipmaps}))):undefined}
