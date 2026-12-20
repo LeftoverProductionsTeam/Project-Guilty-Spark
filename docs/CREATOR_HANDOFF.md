@@ -1,6 +1,31 @@
 # Spark creator handoff
 
-## Blended Workshop lighting · Windows Latest 8fc60795
+## Workshop lighting and revised exports · Windows Latest 4cd45cc9
+
+For a saved MCC Halo 1 Workshop project, use **Level editor → BSP Workshop → Halo material paths & player starts → Lighting & fog → Bake lighting & rebuild**. Return to **Objects & gameplay → GPU lightmaps**. Keep the native resolution. **Keep original lighting** blends the compiled page into the preview. Choose **Preview lightmap → Review GPU lightmap in working tags → Accept as new source revision**.
+
+After the page confirmation, save and reopen the project. Choose **Runtime & tools → Details → Build working tag edits**. On Custom Edition the button reads **Build CE working tag edits**. Once the build finishes, open **Build & playtest → Export map or share → Check with Forerunner on export → Create mod ZIP**. The export now follows the verified working-tag rebuild. Starting a new geometry bake can replace these edits.
+
+### Installed checks
+
+- MCC connected rooms, corridor, ramp, four starts, two hills, timed Conquest rules and filtered weapon pickups. The H1A lightmap had one 128 × 64 page with an empty closing sequence. At 80% original lighting, 58 triangles covered 1,458 texels. The source edit survived reopen. The mod ZIP reopened with the revised map hash. D3D11 host and guest on the same PC each matched all 8,192 RGB565 texels of page e86306ed-0 when accounting for image row direction. The host recorded one award to the capturing team. Both clients ended at 92–100. Peak observed desktop VRAM change was 688 MiB.
+- Custom Edition connected rooms used the Rat Race alpha grate with its separate bump mask. Of 262,144 texels, 89,398 were below the alpha cutoff. After two GPU edits, save, reopen and native compilation, D3D11 readback changed both 32 × 16 pages. The 16 × 8 page retained SHA-256 `0ebbcb53c863c260f2931af6c88d8e0e9cfc9260d08f7d5f25019d79294de45f`. Peak observed desktop VRAM change was 372 MiB.
+- These checks cover embedded textures. External texture packs, exact grate shadow appearance, full indirect lighting, additional skies and retail MCC playback remain outside this result. The two runs used different Forerunner builds. QA removed both temporary workspaces.
+
+| Artifact | SHA-256 |
+|---|---|
+| Spark | `91260735d7864d88c322098451377e6214a1381e6c5c2aa7824a3213281fe478` |
+| Temporary NSIS | `6358524be4934c573480e051aeef7ed89184a90ebf21c370f2d095233252d380` |
+| MCC source build | `46b4ad5f09286d962352df772bfc7d772c29013cf127d6b1b1d8452ba24a6283` |
+| MCC GPU build | `0e97113b7a5d767637d2c76dbb624b3297d2b62d656240e77bac212305600bec` |
+| MCC mode | `be05c717e204cbe50a6627e329bdd1e0a21d07c1974ce9c436ecfa65dc5c712b` |
+| MCC ZIP | `8f159f8c0b420054ce1347d88632169d7440599c26ddfeec695d267f5c2fbc76` |
+| MCC test Forerunner | `3d603e169e6e5082e68bc40d3256401242d81e58dd79f99732bf6b22271b0cdb` |
+| CE grate source build | `c305349c34dac598aadd768ff511f9bb9aa60069c85eaa9745715eb1ca1aa198` |
+| CE grate GPU build | `78e73a3dacc3739d1282d8c6190cf151335fe522d9bc914a6021a1c5358072cb` |
+| CE test Forerunner | `472099ed2dc576ff7a99daff67d1d570a5ec4cc9a59103a3e2293e35660ca86d` |
+
+## Blended Workshop lighting · Windows 8fc60795
 
 After the native bake, open **Level editor → Objects & gameplay → GPU lightmaps**. **Keep original lighting** starts at 80% of the compiled page. Reduce it for stronger new lighting, or set it to zero for only the new bake. This uses the last compiled map. Rebuild working tags before blending against an accepted edit on the same page.
 

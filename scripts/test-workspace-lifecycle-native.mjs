@@ -2994,7 +2994,7 @@ try{
       expect((await read()).retainedBuildId).toBe(exportBuild.id);
       expect(revised[0]).not.toBe(prior[0]);
       expect(revised.slice(1)).toEqual(prior.slice(1));
-      step('Workshop MCC GPU lighting accepted, reopened and compiled with other pages unchanged');
+      step('Workshop MCC GPU lighting accepted, reopened and compiled',{pages:revised.length,untouched:revised.length-1});
     }
     if(withPickup)await chooseTool(main,'Build & playtest');
     if(process.env.SPARK_LIFECYCLE_WORKSHOP_RESTART==='1'){

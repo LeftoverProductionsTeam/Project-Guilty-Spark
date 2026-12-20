@@ -332,7 +332,8 @@ try {
         }
       }else await expect(sources.locator('legend').filter({hasText:/^Player start /})).toHaveCount(4);
       const shader=sources.getByRole('textbox',{name:'Shader path surface',exact:true});
-      await shader.fill('levels/test/bloodgulch/shaders/cap_metal');
+      const surface=process.env.SPARK_KIT_CUTOUT==='1'?'levels/b30/shaders/alpha grate':'levels/test/bloodgulch/shaders/cap_metal';
+      await shader.fill(surface);
       await shader.press('Tab');
       const sky=sources.getByLabel('Halo sky tag',{exact:true});
       await sky.fill('levels/test/bloodgulch/bloodgulch');
@@ -344,7 +345,7 @@ try {
         const doc=(await call('open_project',{id:entry.id})).project.quickForge;
         if(passage&&(doc.workshop?.portals.length!==2||doc.spawns.some((s,i)=>s.position[0]!==starts[i][0]||s.position[1]!==starts[i][1]||Math.abs(s.facing-heading*Math.PI/180)>0.0001)))return null;
         return [doc.spawns.length,doc.materials[0].shaderPath,doc.skyPath];
-      },{timeout:12000}).toEqual([4,'levels/test/bloodgulch/shaders/cap_metal','levels/test/bloodgulch/bloodgulch']);
+      },{timeout:12000}).toEqual([4,surface,'levels/test/bloodgulch/bloodgulch']);
     }
     await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
     const build=page.getByRole('region',{name:'QuickForge build & playtest'});
@@ -581,12 +582,30 @@ try {
           const parent=report.build;
           const map=await call('workshop_lighting_source',{projectId,buildId:parent.id});
           expect(map.sha256).toBe(receipt.sunset.sha256);
+          if(process.env.SPARK_KIT_CUTOUT==='1'){
+            const shader=map.tags.find(t=>t.id===map.renderMesh.materialRanges.find(r=>r.bspIndex===0&&r.lightmapPage===0).shaderTagId);
+            expect(shader.shaderPreview.alphaTest).toBe(true);
+            const mask=shader.references.find(r=>r.label==='Bump map')??shader.references.find(r=>r.label==='Base map');
+            const {items}=await call('preview_owned_cache_bitmap_batch',{projectId,workshopBuildId:parent.id,requests:[{bitmapTagId:mask.targetId,imageIndex:0}]});
+            const {decodeHaloDds}=await import('../../src/haloDds.ts');
+            const image=decodeHaloDds(Uint8Array.from(Buffer.from(items[0].preview.ddsBase64,'base64')).buffer);
+            let holes=0;
+            for(let i=3;i<image.pixels.length;i+=4)if(image.pixels[i]<128)holes++;
+            console.log('Workshop cutout',shader.path,mask.label,image.format,holes,image.width*image.height);
+            expect(holes).toBeGreaterThan(0);
+            expect(holes).toBeLessThan(image.width*image.height);
+          }
           const tagId=map.renderMesh.materialRanges.find(r=>r.bspIndex===0&&r.lightmapPage===0).lightmapBitmapTagId;
           const context=()=>call('native_tag_context',{projectId,tagId});
           const before=await context();
           expect(before.buildId).toBe(parent.id);
           let edited=before.tagSha256;
-          for(const index of [0,1]){
+          const sizes=before.lightmapPages??[before.bitmapArtworkDimensions];
+          expect(sizes.length).toBeGreaterThan(0);
+          if(process.env.SPARK_KIT_CUTOUT!=='1')expect(sizes).toEqual([[64,64],[64,32],[32,32]]);
+          receipt.gpuSizes=sizes;
+          console.log('Workshop native pages',sizes);
+          for(const index of sizes.slice(0,2).keys()){
             const picker=gpu.getByRole('combobox',{name:'GPU draft native lightmap page',exact:true});
             if(index){
               await expect(gpu).toHaveCount(1,{timeout:15000});
@@ -594,7 +613,8 @@ try {
             }
             await expect(picker).toHaveValue('bsp0:page'+index);
             await expect(gpu.getByLabel('Keep original lighting')).toHaveValue('80',{timeout:20000});
-            await expect(gpu.getByLabel('GPU draft resolution')).toHaveValue(index?'native':'64');
+            const [width,height]=sizes[index];
+            await expect(gpu.getByLabel('GPU draft resolution')).toHaveValue(width===height?String(width):'native');
             await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click();
             await expect(gpu).toContainText('Lighting preview ready.',{timeout:20000});
             console.log('Workshop GPU page',await gpu.locator('figcaption').innerText());
