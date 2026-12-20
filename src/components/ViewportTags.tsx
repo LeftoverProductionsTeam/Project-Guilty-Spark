@@ -96,10 +96,10 @@ export default function ViewportTags({
     if(previewWeapon===null)return;
     const swaps=project.tagEdits.flatMap(edit=>{
       const role=materialBitmapRole(edit.fieldKey);
-      return role?[{shader:edit.tagId,role,bitmap:edit.value}]:[];
+      return role?[{shader:edit.tagId,role,bitmap:edit.value,name:shortPath(tagsById.get(edit.tagId)?.path??"")}]:[];
     });
     return swaps.length?{project:{id:project.id,source:project.source},swaps}:undefined;
-  },[previewWeapon,project.id,project.source,project.tagEdits]);
+  },[previewWeapon,project.id,project.source,project.tagEdits,tagsById]);
   const modelRanges = (id: number | undefined) => id === undefined ? undefined : inspection.modelMeshes?.[id]?.materialRanges;
   const ranges = modelRanges(tag?.id) ?? modelRanges(selectedTag?.id) ?? [];
   const counts = new Map<number, number>();

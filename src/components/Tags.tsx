@@ -261,12 +261,15 @@ export default function Tags({
     if (!selectedModel) return undefined;
     const swaps = project.tagEdits.flatMap(edit => {
       const role = materialBitmapRole(edit.fieldKey);
-      return role ? [{shader:edit.tagId, bitmap:edit.value, role}] : [];
+      return role ? [{shader:edit.tagId, bitmap:edit.value, role, name:shortPath(lookupTag(tags,edit.tagId)?.path??"")}] : [];
     });
-    if (temporaryShader !== undefined && temporaryBitmap !== undefined)
-      swaps.push({shader:temporaryShader, bitmap:temporaryBitmap, role:'base'});
+    if (temporaryShader !== undefined && temporaryBitmap !== undefined) {
+      const current=swaps.find(slot=>slot.shader===temporaryShader&&slot.role==='base');
+      if(current)current.bitmap=temporaryBitmap;
+      else swaps.push({shader:temporaryShader, bitmap:temporaryBitmap, role:'base',name:shortPath(lookupTag(tags,temporaryShader)?.path??"")});
+    }
     return swaps.length ? {project:bitmapSource,swaps} : undefined;
-  }, [selectedModel,project.tagEdits,temporaryShader,temporaryBitmap,bitmapSource]);
+  }, [selectedModel,project.tagEdits,temporaryShader,temporaryBitmap,bitmapSource,tags]);
   const classes = useMemo(() => [...tagIndex(tags).byClass.keys()].sort(), [tags]);
   const edited=useMemo(()=>new Set(project.tagEdits.map(e=>e.tagId)),[project.tagEdits]);
   const term=assetSearchText(query.trim());

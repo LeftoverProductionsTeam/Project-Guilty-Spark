@@ -391,7 +391,7 @@ export default function NativeModelPreview({
   onMaterials?: (shaderIds:number[]) => void;
   reflectionEdits?: Project['tagEdits'];
   localImages?: LocalShaderImages;
-  bitmapPreview?: {project:Pick<Project,'id'|'source'>;swaps:ReadonlyArray<{shader:number;bitmap:number;role:string}>};
+  bitmapPreview?: {project:Pick<Project,'id'|'source'>;swaps:ReadonlyArray<{shader:number;bitmap:number;role:string;name?:string}>};
   environment?: EditorEnvironment | null;
   onSnapshot?: (url: string, completeMaterials?: boolean) => void;
   thumbnail?: boolean;
@@ -608,7 +608,6 @@ export default function NativeModelPreview({
           : 0
       }
     >
-      {swap?.failed && <p className="subtle" role="status">A replacement bitmap could not be drawn.</p>}
       {poseFailure && <span className="model-preview-loading" role="status">Standing animation unavailable.</span>}
       {view && !waitingForPose && (visible||live||onSnapshot) && activity.graphicsResident ? (
         <Canvas
@@ -656,6 +655,9 @@ export default function NativeModelPreview({
       ) : (
         failures[key]?<span className="model-preview-loading">Model unavailable</span>:null
       )}
+      {swap?.failed && <small className="model-swap-warning" role="status">{materialIds.map(id=>
+        swap.status[id]&&<div key={id}><strong>{slots.find(s=>s.shader===id)?.name||'Material'}</strong> · {swap.status[id]}</div>
+      )}</small>}
       <ShieldLoading phase={pendingPhase} active={activity.active&&visible}/>
       {failures[key] && <small role="status">{failures[key]} <button type="button" onClick={()=>{setFirstFrame('');setRetry(n=>n+1);}}>Retry preview</button></small>}
       {!!view?.textureWarnings?.length&&<small className="model-material-coverage" role="status" aria-label="Original texture detail warning">{view.textureWarnings.join(' ')}</small>}

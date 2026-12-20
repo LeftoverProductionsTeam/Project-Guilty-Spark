@@ -14,6 +14,15 @@ type Variant = {texture?:THREE.Texture; error?:string};
 type Entry = {pixels?:Replacement; variants:Map<string,Variant>};
 type Admit = (texture:THREE.Texture) => void;
 
+const layerNames:Record<string,string>={base:'Base texture',multipurpose:'Multipurpose map',primaryDetail:'Detail map',
+  secondaryDetail:'Secondary detail',microDetail:'Micro detail',layer1:'Layer 1',layer2:'Layer 2',layer3:'Layer 3'};
+
+export function replacementStatus(role:string,variant:Variant){
+  const layer=layerNames[role]??role;
+  if(!variant.error)return '';
+  return layer+' — '+(variant.texture?'Using the replacement at reduced detail. ':'Replacement unavailable. The original may still be visible. ')+variant.error;
+}
+
 function variantKey(slot:Slot) {
   return slot.role==='base' ? JSON.stringify([slot.uvScale ?? [1,1], !!slot.alphaTest]) : 'detail';
 }
@@ -126,16 +135,22 @@ export function useReplacementTextures(project:Source|undefined, slots:readonly 
   return useMemo(()=>{
     const textures:Record<number,THREE.Texture>={}, extras:Record<string,THREE.Texture>={};
     const status:Record<number,string>={}, resolved:Record<number,number>={};
+    const pending=new Set<number>();
     let failed=false;
     for(const slot of slots){
       const {shader,role,bitmap}=slot;
       const variant=pool.get(scope,slot);
-      if(!variant){status[shader]??='Updating viewport…';continue;}
-      if(variant.error){status[shader]=variant.error;failed=true;}
+      if(!variant){pending.add(shader);continue;}
+      if(variant.error){
+        const message=replacementStatus(role,variant);
+        status[shader]=status[shader]?status[shader]+' '+message:message;
+        failed=true;
+      }
       if(!variant.texture)continue;
       if(role==='base'){textures[shader]=variant.texture;resolved[shader]=bitmap;}
       else extras[extraTextureKey(shader,role)]=variant.texture;
     }
+    for(const id of pending)status[id]??='Updating viewport…';
     return {textures,extras,status,resolved,failed,baseCount:new Set(Object.values(textures)).size};
   },[pool,scope,slots,revision]);
 }

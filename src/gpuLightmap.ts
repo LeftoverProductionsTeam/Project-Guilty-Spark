@@ -21,6 +21,24 @@ export function workshopMaskSlots(mesh:Pick<MeshData,'materialRanges'>,tags:read
 }
 
 type Cutouts = Record<number,{texture:THREE.Texture;scale:[number,number]}>;
+// A missing edited image must never silently bake shadows from the old base.
+// A separate bump alpha remains authoritative even when the base changes.
+export function viewportCutoutMasks(tags:readonly Tag[],textures:Record<number,THREE.Texture>,
+  extras:Record<string,THREE.Texture>,edits:readonly {tagId:number;fieldKey:string}[],
+  replacements:Record<number,THREE.Texture>){
+  const changed=new Set(edits.filter(e=>e.fieldKey==='shader-base-bitmap').map(e=>e.tagId));
+  const masks:Cutouts={};
+  for(const tag of tags){
+    const shader=tag.shaderPreview;
+    if(shader?.kind!=='environment'||!shader.alphaTest)continue;
+    const id=tag.id;
+    const separate=tag.references.some(r=>r.label==='Bump map');
+    const texture=separate ? extras[id+':alphaMask']??extras[id+':normalMap']
+      : changed.has(id)?replacements[id]:textures[id];
+    if(texture)masks[id]={texture,scale:separate?[1,1]:shader.uvScale??[1,1]};
+  }
+  return masks;
+}
 export const gpuPageSizes:readonly number[]=[8,16,32,64,128,256,512,1024];
 export interface GpuLightmapRequest {
   cutouts?:Cutouts;

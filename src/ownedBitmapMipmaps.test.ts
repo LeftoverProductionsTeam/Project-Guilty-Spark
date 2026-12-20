@@ -1,4 +1,5 @@
-import {ReplacementTextures} from './useReplacementTextures';
+import {Texture} from 'three';
+import {ReplacementTextures,replacementStatus} from './useReplacementTextures';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {decodeOwnedBitmapBatch} from './ownedBitmapBatch';
 import type {VerifiedBatchImage} from './ownedBitmapBatch';
@@ -81,6 +82,12 @@ describe('explicit native whole-chain response',()=>{
 });
 
 describe('replacement textures shared within one view',()=>{
+ it('distinguishes missing replacements from usable images without source detail',()=>{
+  expect(replacementStatus('primaryDetail',{error:'Missing'})).toContain('Detail map — Replacement unavailable');
+  const texture=new Texture();
+  expect(replacementStatus('base',{texture,error:'Partial'})).toContain('Base texture — Using the replacement');
+  texture.dispose();
+ });
  const project={id:'test',source:{sha256:hash,cacheVersion:609}} as Parameters<typeof readReplacementTexture>[0];
  const slots=Array.from({length:12},(_,shader)=>({shader,bitmap:42,role:'base'}));
  const respond=()=>read.mockResolvedValueOnce(result(0).preview).mockResolvedValueOnce({sourceSha256:hash,items:[result(1),result(2)]});

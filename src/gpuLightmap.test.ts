@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { workshopMaskSlots, nativePageTarget, nativePageBitmap, nativeLightmapRgba, encodeAetherLightmapPage, gpuPageHasCompleteUvs, gpuPageOptions } from './gpuLightmap';
+import { Texture } from 'three';
+import { viewportCutoutMasks, workshopMaskSlots, nativePageTarget, nativePageBitmap, nativeLightmapRgba, encodeAetherLightmapPage, gpuPageHasCompleteUvs, gpuPageOptions } from './gpuLightmap';
 
 it('preserves rectangular page dimensions and the last row in both native and Aether output',()=>{
   for(const [size,height] of [[256,128],[64,128],[32,8]]){
@@ -156,6 +157,16 @@ it('uses only active BSP cutout masks and prefers a separate bump alpha to base 
     references:[refs(10,'Base map'),...(id===1?[refs(11,'Bump map')]:[])],
     shaderPreview:{kind:'environment' as const,alphaTest:id!==3,twoSided:false,uvScale:[2,2] as [number,number]}}));
   const materialRanges=[1,1,2,3,4].map(shaderTagId=>({bspIndex:shaderTagId===4?1:0,shaderTagId,lightmapIndex:0,indexStart:0,indexCount:3}));
+  const base=new Texture(),bump=new Texture(),replacement=new Texture();
+  const edits=[1,2].map(tagId=>({tagId,fieldKey:'shader-base-bitmap'}));
+  const source={1:base,2:base};
+  expect(viewportCutoutMasks(tags,source,{},edits,{})).toEqual({});
+  const masks=viewportCutoutMasks(tags,source,{'1:normalMap':bump},edits,{1:replacement,2:replacement});
+  expect(masks[1].texture).toBe(bump);
+  expect(masks[1].scale).toEqual([1,1]);
+  expect(masks[2].texture).toBe(replacement);
+  expect(masks[2].scale).toEqual([2,2]);
+  expect(viewportCutoutMasks(tags,source,{},[],{})[2].texture).toBe(base);
   expect(workshopMaskSlots({materialRanges},tags,0)).toEqual([
     {shaderId:1,bitmapTagId:11,imageIndex:0,separate:true},
     {shaderId:2,bitmapTagId:10,imageIndex:0,separate:false},

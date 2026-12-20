@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 4cd45cc9 Windows Latest SHA-256 91260735d7864d88c322098451377e6214a1381e6c5c2aa7824a3213281fe478. Build Latest.bat and temporary NSIS passed. 5 Rust lightmap checks passed, 1 ignored. Installed MCC single-page GPU revision survived reopen, native compilation and ZIP. Both D3D11 clients matched 8192 texels and agreed on tickets. Installed CE alpha grate mask loaded, two GPU pages changed, third unchanged. See CREATOR_HANDOFF.md.
-Next action: Continue with external texture support and cast-shadow appearance in Workshop. Keep the verified embedded CE cutout and MCC peer evidence. No active Spark jobs.
+Next action: Run guarded Windows updater, then installed Blood Gulch first-person edits. 134 focused checks passed before final status and cutout filtering cleanup. GPU bake now follows edited base alpha without falling back to stale pixels. Native rendered mask comparison remains open.
 
 ## Acceptance
 

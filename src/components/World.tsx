@@ -3508,7 +3508,7 @@ export default function World({
               </button>
             )}
             <details className="gs-scene-gpu"><summary>GPU lightmap preview</summary>
-            {!cinematic&&inspection&&<GpuLightmapDraft lightmaps={lightmapTextures} textures={shaderTextures} extras={sourceExtraTextures} project={project} dirty={nativeSourceDirty||!immersiveWritable} epoch={nativeSourceEpoch} hasNativeSettings={!!onBakeLighting} renderer={gpuDraftRenderer} mesh={gpuDraftMesh} inspection={inspection}
+            {!cinematic&&inspection&&<GpuLightmapDraft replacements={replacements} lightmaps={lightmapTextures} textures={shaderTextures} extras={sourceExtraTextures} project={project} dirty={nativeSourceDirty||!immersiveWritable} epoch={nativeSourceEpoch} hasNativeSettings={!!onBakeLighting} renderer={gpuDraftRenderer} mesh={gpuDraftMesh} inspection={inspection}
               environment={environment} active={activity.active} reserveBytes={reserveGpuDraftBytes}/>}
             </details>
           </section>
