@@ -541,6 +541,7 @@ export const SPARK_FEATURES: readonly SparkFeature[] = [
     [
       'Open Live Studio in the header, enter your name and host on your private LAN/VPN address.',
       'Friends join with a complete private invitation and their own matching Halo assets.',
+      'To recover a local edit, choose Export local draft. Leave the session and select Open draft… in SparkLink. Preview changes, then Restore locally. Undo reverses the restore. Save before rejoining.',
       'For native content, verify the matching local source/template. External editor prepares a private fork for a compatible native tool; review its saved pistol radius and propose it while other creators continue. Validate/publish admitted scenery, then place it. Use author-specific Undo and let the owner build the acknowledged revision.',
     ],
     'Native sharing currently covers one pistol field and complete copies of one admitted scenery template. Arbitrary custom model/sound/animation uploads, general tag schemas, remote work-area indicators and collaborative game delivery remain pending. Three actual processes on one PC are tested; game-peer replication and multiple machines require separate tests.',

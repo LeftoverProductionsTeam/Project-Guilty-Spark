@@ -1175,6 +1175,18 @@ fn create_quickforge_project(state: State<AppState>, title: String, template: St
     Ok(OpenProject { project, inspection: None })
 }
 #[tauri::command]
+async fn forge_review_draft(app: tauri::AppHandle, raw: String) -> Reply<quickforge::QuickForgeDocument> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        if lock(&state.forge_session)?.is_some() {
+            return Err("Leave the live session before restoring a local draft.".into());
+        }
+        let sources = lock(&state.library)?.list().map_err(error)?.into_iter()
+            .filter_map(|entry| entry.sha256.map(|sha| (sha, entry.id))).collect();
+        quickforge::read_sparklink_draft(&raw, &sources).map_err(error)
+    }).await.map_err(error)?
+}
+#[tauri::command]
 async fn quickforge_validate(document: quickforge::QuickForgeDocument) -> Reply<quickforge::GeometryReport> {
     tauri::async_runtime::spawn_blocking(move || quickforge::validate(&document).map_err(error)).await.map_err(error)?
 }
@@ -4550,6 +4562,7 @@ pub fn run() {
             connect_mcc_texture_resources,
             create_project,
             create_quickforge_project,
+            forge_review_draft,
             quickforge_validate,
             quickforge_preview,
             quickforge_export,
@@ -4564,6 +4577,7 @@ pub fn run() {
             storage_native::storage_mod_locations,
             storage_native::storage_read_package_credits,
             storage_native::storage_map_export_options,
+            storage_native::storage_export_draft,
             storage_native::storage_share_campaign,
             storage_native::storage_export_map,
             storage_native::storage_choose_mod_location,

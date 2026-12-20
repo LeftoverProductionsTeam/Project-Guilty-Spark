@@ -35,6 +35,11 @@ type NetworkInterface = {
   prefixLength: number;
   networkScope: 'private' | 'radminVpn';
 };
+function draftChangeLabel(target:string) {
+  const labels:Record<string,string> = {campaignEncounters:'AI squad',count:'Amount',placements:'Object',spawns:'Start',objectives:'Objective',nativeLighting:'Lighting',startingProfile:'Loadout'};
+  return target.split('/').map(part=>Object.hasOwn(labels,part)?labels[part]:part.replace(/([a-z])([A-Z])/g,'$1 $2')).join(' · ');
+}
+
 function creatorColor(id: string) {
   let hue = 180;
   for (const character of id) hue = (hue * 31 + character.charCodeAt(0)) % 360;
@@ -46,6 +51,7 @@ export default function ForgeCollaboration({
   document: doc,
   entries,
   onShared,
+  onRestore,
   onSave,
   hidden = false,
 }: {
@@ -53,10 +59,14 @@ export default function ForgeCollaboration({
   projectId: string;
   document: QuickForgeDocument;
   entries: LibraryEntry[];
+  onRestore: (document: QuickForgeDocument) => boolean;
   onShared: (document: QuickForgeDocument) => void;
   onSave: () => Promise<void>;
 }) {
   const reveal = useRevealWorkspacePanel();
+  const [draftPath,setDraftPath] = useState('');
+  const draftInput = useRef<HTMLInputElement>(null);
+  const [review,setReview] = useState<{before:QuickForgeDocument;candidate:QuickForgeDocument;file:string;differences:ReturnType<typeof studioDifferences>}|null>(null);
   const [view, setView] = useState<View | null>(null),
     [session, setSession] = useState<Info | null>(null),
     [other, setOther] = useState<Info | null>(null);
@@ -106,8 +116,8 @@ export default function ForgeCollaboration({
       window.removeEventListener('guilty-spark-workshop-drag', changed);
     };
   }, [projectId]);
-  const latest = useRef({ doc, entries, onShared, hidden });
-  latest.current = { doc, entries, onShared, hidden };
+  const latest = useRef({ doc, entries, onShared, onRestore, hidden });
+  latest.current = { doc, entries, onShared, onRestore, hidden };
   const shared = useRef<View | null>(null),
     pending = useRef<Pending | null>(null),
     pendingLoaded = useRef(!native),
@@ -489,7 +499,46 @@ export default function ForgeCollaboration({
     window.addEventListener('guilty-spark-studio-undo', undo);
     return () => window.removeEventListener('guilty-spark-studio-undo', undo);
   }, [session?.sessionId, projectId, paused, busy]);
+  async function reviewDraft(file: File) {
+    setReview(null);
+    setDraftPath('');
+    const before = latest.current.doc;
+    // Allow the pretty-printed exports from older versions as well as compact drafts.
+    if (file.size > 32 * 1024 * 1024) throw Error('This file exceeds the 32 MiB draft limit. Choose a SparkLink draft, not a compiled map.');
+    const candidate = await call<QuickForgeDocument>('forge_review_draft', {raw: await file.text()});
+    if (!active.current || sessionRef.current) return;
+    if (before !== latest.current.doc) throw Error('The map changed. Open the draft again to compare it with your latest edits.');
+    if (candidate.runtimeId !== before.runtimeId)
+      throw Error('This draft targets a different game. Open the project it came from and try again.');
+    if (semanticJson(candidate.native?.source) !== semanticJson(before.native?.source))
+      throw Error('The draft uses a different native source. Open its original project before restoring.');
+    const snapshot = portableForge(before);
+    if (semanticJson(snapshot) === semanticJson(portableForge(candidate))) {
+      setMessage('This draft already matches your map.');
+      return;
+    }
+    setReview({before, candidate, file:file.name, differences:studioDifferences(snapshot,candidate)});
+  }
+
+  async function restoreDraft() {
+    if (!review) return;
+    const connected = await call<Info | null>('forge_session_status', {projectId});
+    if (!active.current) return;
+    if (connected || sessionRef.current) throw Error('Leave the session before restoring a local draft.');
+    if (latest.current.doc !== review.before) throw Error('The map changed. Open the draft again to review your latest edits.');
+    if (!latest.current.onRestore(review.candidate)) throw Error('Use the editing window to restore a draft.');
+    setReview(null);
+    setMessage('Restored locally. Undo reverses this change. Save to keep it.');
+  }
   function exportDraft(document = latest.current.doc) {
+    if (native) {
+      void perform(async()=>{
+        setDraftPath('');
+        const path=await call<string>('storage_export_draft',{document:portableForge(document)});
+        if(active.current)setDraftPath(path);
+      });
+      return;
+    }
     const blob = new Blob(
         [
           JSON.stringify(
@@ -616,6 +665,9 @@ export default function ForgeCollaboration({
         {error && <Notice tone="error">{error}</Notice>}
         {actionError && <Notice tone="error">{actionError}</Notice>}
         {message && <p role="status">{message}</p>}
+        {draftPath && <p role="status">Draft saved to <code style={{overflowWrap:'anywhere'}}>{draftPath}</code>
+          <button onClick={()=>void perform(async()=>{await call('storage_open_mod_location');})}>Open export folder</button>
+        </p>}
         <p className="subtle">
           Live Studio shares BSP brushes, source geometry, placements, spawns, materials and environment. Each
           creator keeps their camera. Admitted native fields and complete scenery assets share the same
@@ -636,6 +688,34 @@ export default function ForgeCollaboration({
           </Notice>
         ) : !session ? (
           <>
+            {native && <>
+              <div className="button-row">
+                <button disabled={busy} onClick={()=>exportDraft()}>Export local draft</button>
+                <button disabled={busy} onClick={()=>draftInput.current?.click()}>Open draft…</button>
+                <input hidden type="file" ref={draftInput} accept=".json" aria-label="SparkLink draft file"
+                  onChange={e=>{
+                    const file=e.currentTarget.files?.[0];
+                    e.currentTarget.value='';
+                    if(file)void perform(()=>reviewDraft(file));
+                  }}/>
+              </div>
+              {review && <fieldset>
+                <legend>Restore {review.candidate.name}?</legend>
+                <small>{review.file} · {review.candidate.geometry.length+(review.candidate.workshop?.brushes.length??0)} shapes · {review.candidate.placements.length} objects · {review.candidate.spawns.length} starts</small>
+                <p>This replaces the editable map in this project, including gameplay and lighting. You can undo it. Your session history stays separate.</p>
+                {review.differences.length>0 && <details>
+                  <summary>Preview changes · up to 12 differences</summary>
+                  {review.differences.map((row,i)=><p key={i} style={{overflowWrap:'anywhere'}}>
+                    <strong>{draftChangeLabel(row.target)}</strong><br/>{row.mine} → {row.shared}
+                  </p>)}
+                </details>}
+                {review.before!==doc && <Notice>The map changed. Open the draft again to refresh this comparison.</Notice>}
+                <div className="button-row">
+                  <button disabled={busy||review.before!==doc} onClick={()=>void perform(restoreDraft)}>Restore locally</button>
+                  <button disabled={busy} onClick={()=>setReview(null)}>Cancel</button>
+                </div>
+              </fieldset>}
+            </>}
             <label>
               Your name
               <input

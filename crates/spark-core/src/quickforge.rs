@@ -557,6 +557,39 @@ fn netgame_flag_issues(doc: &QuickForgeDocument) -> Vec<GeometryIssue> {
 fn hash<T: Serialize>(value: &T) -> Result<String> {
     Ok(crate::hex_bytes(Sha256::digest(serde_json::to_vec(value)?)))
 }
+/// Read only the portable SparkLink data. Never accept another creator's local
+/// project IDs or file locations as authority to fetch a map.
+pub fn read_sparklink_draft(raw: &str, sources: &std::collections::HashMap<String, String>) -> Result<QuickForgeDocument> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Draft {
+        kind: String,
+        document: QuickForgeDocument,
+    }
+    let draft: Draft = serde_json::from_str(raw)
+        .map_err(|e| SparkError::Invalid(format!("Choose a SparkLink draft exported by Spark. {e}")))?;
+    if draft.kind != "guilty-spark-quickforge-draft" {
+        return invalid("Choose a SparkLink draft exported by Spark.");
+    }
+    let mut doc = draft.document;
+    validate_portable_document(&doc)?;
+    let mut missing = std::collections::BTreeMap::new();
+    for placement in &mut doc.placements {
+        if let Some(sha) = &placement.source_sha256 {
+            placement.source_project_id = sources.get(sha).cloned();
+            if placement.source_project_id.is_none() {
+                missing.entry(sha).or_insert(&placement.tag_path);
+            }
+        }
+    }
+    if !missing.is_empty() {
+        let examples = missing.iter().take(4).map(|(sha, tag)| format!("{tag} ({sha})")).collect::<Vec<_>>();
+        return invalid(format!("Import {} missing source map(s) in Map library, then reopen this draft. Required assets and map hashes: {}", missing.len(), examples.join(", ")));
+    }
+    validate_document(&doc)?;
+    Ok(doc)
+}
+
 pub fn validate_document(doc: &QuickForgeDocument) -> Result<()> {
     validate_document_scope(doc, false)
 }

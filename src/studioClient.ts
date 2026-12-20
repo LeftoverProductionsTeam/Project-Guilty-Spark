@@ -134,9 +134,10 @@ export function studioDifferences(
   const rows = logicDifferences(local, shared, base);
   if (rows.length >= 12) return rows;
   for (const key of ['geometry', 'materials', 'placements', 'spawns', 'objectives'] as const) {
-    for (const id of new Set([...local[key], ...shared[key]].map((value) => value.id))) {
-      const item = local[key].find((value) => value.id === id);
-      const other = shared[key].find((value) => value.id === id);
+    const index = (items:readonly {id:string}[]) => new Map(items.map(item=>[item.id,item as unknown as Record<string, unknown>]));
+    const mine = index(local[key]), incoming = index(shared[key]);
+    for (const id of new Set([...mine.keys(), ...incoming.keys()])) {
+      const item = mine.get(id), other = incoming.get(id);
       if (!item || !other) {
         rows.push({
           target: key + '/' + id,
@@ -146,17 +147,18 @@ export function studioDifferences(
         if (rows.length >= 12) return rows;
         continue;
       }
-      for (const [field, value] of Object.entries(item)) {
+      for (const field of new Set([...Object.keys(item), ...Object.keys(other)])) {
+        const value = item[field];
         if (field === 'sourceProjectId') continue; // Each creator resolves their own library UUID.
-        const theirs = (other as unknown as Record<string, unknown>)[field];
-        if (JSON.stringify(value) !== JSON.stringify(theirs))
+        const theirs = other[field];
+        if (!sameJson(value, theirs))
           rows.push({ target: key + '/' + item.id + '/' + field, mine: brief(value), shared: brief(theirs) });
         if (rows.length >= 12) return rows;
       }
     }
   }
   for (const key of ['name', 'gameMode', 'skyPath', 'buildQuality', 'environment'] as const) {
-    if (JSON.stringify(local[key]) !== JSON.stringify(shared[key]))
+    if (!sameJson(local[key], shared[key]))
       rows.push({ target: key, mine: brief(local[key]), shared: brief(shared[key]) });
     if (rows.length >= 12) return rows;
   }
@@ -165,7 +167,7 @@ export function studioDifferences(
     const mine=mineEncounters.find(entry=>entry.name===name), theirs=sharedEncounters.find(entry=>entry.name===name);
     if (!mine || !theirs) rows.push({target:`campaignEncounters/${name}`,mine:mine?'Present':'Absent',shared:theirs?'Present':'Absent'});
     else for (const field of [...new Set([...Object.keys(mine),...Object.keys(theirs)])] as (keyof typeof mine)[]) {
-      if (JSON.stringify(mine[field])!==JSON.stringify(theirs[field]))
+      if (!sameJson(mine[field], theirs[field]))
         rows.push({target:`campaignEncounters/${name}/${field}`,mine:brief(mine[field]),shared:brief(theirs[field])});
       if (rows.length>=12) return rows;
     }
@@ -177,7 +179,7 @@ export function studioDifferences(
       rows.push({target:'startingProfile',mine:mineProfile?'Present':'Absent',shared:sharedProfile?'Present':'Absent'});
   } else {
     for (const field of Object.keys(mineProfile) as (keyof typeof mineProfile)[]) {
-      if (JSON.stringify(mineProfile[field]) !== JSON.stringify(sharedProfile[field]))
+      if (!sameJson(mineProfile[field], sharedProfile[field]))
         rows.push({target:`startingProfile/${field}`,mine:brief(mineProfile[field]),shared:brief(sharedProfile[field])});
       if (rows.length >= 12) return rows;
     }
@@ -194,7 +196,7 @@ export function studioDifferences(
       if (rows.length >= 12) return rows;
     }
     for (const field of Object.keys(mineLighting.environment) as (keyof typeof mineLighting.environment)[]) {
-      if (JSON.stringify(mineLighting.environment[field]) !== JSON.stringify(sharedLighting.environment[field]))
+      if (!sameJson(mineLighting.environment[field], sharedLighting.environment[field]))
         rows.push({target:`nativeLighting/environment/${field}`,mine:brief(mineLighting.environment[field]),shared:brief(sharedLighting.environment[field])});
       if (rows.length >= 12) return rows;
     }
@@ -217,7 +219,7 @@ export function studioDifferences(
         for (const field of Object.keys(mine).filter((k) => k !== 'id')) {
           const a = (mine as unknown as Record<string, unknown>)[field],
             b = (theirs as unknown as Record<string, unknown>)[field];
-          if (JSON.stringify(a) !== JSON.stringify(b))
+          if (!sameJson(a, b))
             rows.push({ target: `Workshop ${key}/${id}/${field}`, mine: brief(a), shared: brief(b) });
           if (rows.length >= 12) return rows;
         }
@@ -231,7 +233,7 @@ export function studioDifferences(
     )) {
       const mine = local.native?.fields.find((field) => field.id === id),
         theirs = shared.native?.fields.find((field) => field.id === id);
-      if (JSON.stringify(mine) !== JSON.stringify(theirs))
+      if (!sameJson(mine, theirs))
         rows.push({
           target: 'Native field / ' + id,
           mine: mine ? String(mine.boundingRadius) : 'Original source value',

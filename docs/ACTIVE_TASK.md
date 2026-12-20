@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: b77be2d8 Windows Latest SHA-256 439d526c22d5fc9fe9d06ebb69b4133556cea3b313662e23e91641d120afe168. Build Latest and temporary NSIS passed. Two blank MCC missions, Save/reopen, native builds, ZIP imports, native campaign order editing and installation passed on two local game roots. Both clients cleared chapter one. Only host entered chapter two on Forerunner SHA-256 6bd01869.
-Next action: Validate the single ordered campaign ZIP on Windows from two freshly compiled chapters into an empty recipient library. 23 archive and install checks and 71 focused frontend tests passed. Native cold guest chapter transfer remains open.
+Latest verified revision: dc5f006a Windows Latest SHA-256 1691113c101cb1167c60ec753106e52e49aec793c6a0595a842fd8f8dfee1f41. Build Latest and temporary NSIS passed. Ordered campaign ZIP desktop recipient check pending.
+Next action: Run the installed SparkLink draft recovery check through native MCC compilation. 11 QuickForge tests and 44 editor and collaboration tests passed. Guest mission transition and single campaign ZIP recipient acceptance still open.
 
 ## Acceptance
 

@@ -263,3 +263,32 @@ fn compiled_player_starts_reject_extra_missing_changed_and_unreadable_coordinate
     changed=starts.clone();changed[0].position[0]=f32::NAN;assert!(quickforge::verify_player_starts(&doc,&changed,&[]).is_err());
     assert_eq!(doc.spawns[0].visible,false,"verification must not modify authored visibility");
 }
+
+#[test]
+fn sparklink_draft_roundtrip_validates_source_and_resolves_only_local_ids() {
+    use serde_json::json;
+    let mut doc = arena();
+    let sources = std::collections::HashMap::new();
+    let encode = |d: &quickforge::QuickForgeDocument| json!({
+        "kind": "guilty-spark-quickforge-draft", "document": d
+    }).to_string();
+    assert_eq!(quickforge::read_sparklink_draft(&encode(&doc), &sources).unwrap(), doc);
+    assert!(quickforge::read_sparklink_draft(&encode(&doc).replace("quickforge-draft", "unknown"), &sources).is_err());
+    let sha = "ab".repeat(32);
+    doc.placements.push(serde_json::from_value(json!({
+        "id":"placed_1", "name":"Pistol", "tagPath":"weapons/pistol/pistol", "tagClass":"weap",
+        "team":0, "respawnSeconds":30, "position":[0,0,0], "rotation":[0,0,0],
+        "tagId":123, "sourceSha256":sha
+    })).unwrap());
+    let raw = encode(&doc);
+    let err = quickforge::read_sparklink_draft(&raw, &sources).unwrap_err().to_string();
+    assert!(err.contains(&sha), "{err}");
+    let id = uuid::Uuid::new_v4().to_string();
+    let sources = [(sha, id.clone())].into_iter().collect();
+    doc.placements.last_mut().unwrap().source_project_id = Some(id);
+    assert_eq!(quickforge::read_sparklink_draft(&raw, &sources).unwrap(), doc);
+    assert!(quickforge::read_sparklink_draft(&encode(&doc), &sources).is_err());
+    doc.placements.clear();
+    doc.schema_version = 0;
+    assert!(quickforge::read_sparklink_draft(&encode(&doc), &sources).is_err());
+}

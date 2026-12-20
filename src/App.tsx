@@ -2282,7 +2282,7 @@ export default function App() {
               >
                 {documents.documents.map((document) => {
                   const project=document.history.current;
-                  return project?.quickForge&&windowWriters[project.id]!==false?<ForgeCollaboration key={project.id} hidden={current?.id!==project.id} projectId={project.id} document={project.quickForge} entries={data.entries} onShared={next=>dispatch({type:'forge-remote',projectId:project.id,document:next})} onSave={()=>save(false,project.id)}/>:null;
+                  return project?.quickForge&&windowWriters[project.id]!==false?<ForgeCollaboration key={project.id} hidden={current?.id!==project.id} projectId={project.id} document={project.quickForge} entries={data.entries} onRestore={next=>edit({...project,quickForge:next},'Restore SparkLink draft')} onShared={next=>dispatch({type:'forge-remote',projectId:project.id,document:next})} onSave={()=>save(false,project.id)}/>:null;
                 })}
                 {current && (
                   <WorkspacePanel id="project-setup" label="Project setup">

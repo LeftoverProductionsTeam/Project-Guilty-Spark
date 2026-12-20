@@ -120,3 +120,12 @@ it('shows base, local and shared logic values and prioritizes overlapping edits'
   expect(rows.find(row=>row.target==='Logic source files/arrival.hsc/content')).toMatchObject({overlapping:false});
   expect(studioDifferences(mine,remote)[0]).not.toHaveProperty('base');
 });
+
+it('reports optional terrain edits in both directions without field order noise',()=>{
+  const before=structuredClone(base),after=structuredClone(base);
+  before.geometry=[{id:'slope',name:'Slope',kind:'terrain',visible:true,locked:false,position:[0,0,0],rotation:[0,0,0],dimensions:[2,2,2],steps:1,materialId:'ground'}];
+  after.geometry=structuredClone(before.geometry);
+  after.geometry[0].heights=[0,1,0,1];
+  expect(studioDifferences(before,after)).toEqual([{target:'geometry/slope/heights',mine:'(absent)',shared:'[0,1,0,1]'}]);
+  expect(studioDifferences(after,before)[0].shared).toBe('(absent)');
+});

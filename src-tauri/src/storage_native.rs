@@ -274,6 +274,42 @@ fn checked_export_directory(state: &AppState, key: String) -> Reply<PathBuf> {
 }
 
 #[tauri::command]
+pub(super) async fn storage_export_draft(
+    app: tauri::AppHandle, document: quickforge::QuickForgeDocument,
+) -> Reply<PathBuf> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Write;
+        let state = app.state::<AppState>();
+        quickforge::validate_portable_document(&document).map_err(error)?;
+        let base = checked_export_directory(&state, String::new())?;
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "kind": "guilty-spark-quickforge-draft", "document": document
+        })).map_err(error)?;
+        if bytes.len() > 32 * 1024 * 1024 {
+            return Err("This draft exceeds the 32 MiB recovery limit. Save the project before leaving.".into());
+        }
+        let hash = core::hex_bytes(sha2::Sha256::digest(&bytes));
+        let path = base.join(format!("sparklink-draft-{}.json", &hash[..24]));
+        core::reject_links(&path).map_err(error)?;
+        if path.exists() {
+            if maps::hash_file(&path).map_err(error)? == hash { return Ok(path); }
+            return Err("A different file occupies this draft location. Choose another export folder in Storage.".into());
+        }
+        let lease = store(&state)?.reserve(&path, None, bytes.len() as u64, storage::Category::Staging,
+            "Export local SparkLink draft").map_err(error)?;
+        let mut file = tempfile::NamedTempFile::new_in(&base).map_err(error)?;
+        file.write_all(&bytes).map_err(error)?;
+        file.as_file().sync_all().map_err(error)?;
+        if maps::hash_file(file.path()).map_err(error)? != hash {
+            return Err("Draft changed during export. Your map is unchanged.".into());
+        }
+        file.persist_noclobber(&path).map_err(error)?;
+        lease.finish(true, Some(hash)).map_err(error)?;
+        Ok(path)
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn storage_share_campaign(
     app: tauri::AppHandle, title: String, chapters: Vec<(String, String)>,
 ) -> Reply<PathBuf> {

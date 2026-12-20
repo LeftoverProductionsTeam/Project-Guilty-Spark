@@ -392,6 +392,47 @@ try {
     if(nativeSpawner)expect(second.actorPath).toBe('characters/grunt/grunt major plasma pistol');
     expect(first.starts).toHaveLength(3);
     expect(second.starts).toHaveLength(2);
+    if(process.env.SPARK_DRAFT_RECOVERY==='1'){
+      await openDrawer(page,'SparkLink');
+      const studio=page.locator('.studio-panel');
+      await expect(studio).toBeVisible();
+      if(!await studio.evaluate(el=>el.open))await studio.locator(':scope > summary').click();
+      await studio.getByRole('button',{name:'Export local draft',exact:true}).click();
+      const output=studio.getByRole('status').locator('code');
+      await expect(output).toBeVisible({timeout:15000});
+      const file=await assertQaOutputPath(path.resolve(await output.textContent()),{reservationBytes:0});
+      const draft=JSON.parse(await fs.readFile(file,'utf8'));
+      expect(draft.document.campaignEncounters[1].count).toBe(2);
+      const check=async(key,count)=>{
+        if(key)await page.keyboard.press(key);
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>(await read())?.[1]?.count,{timeout:12000}).toBe(count);
+      };
+      await check('Control+z',1);
+      const input=studio.getByLabel('SparkLink draft file');
+      const restore=studio.getByRole('button',{name:'Restore locally',exact:true});
+      await input.setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+      await expect(studio.getByText(/Choose a SparkLink draft exported/)).toBeVisible();
+      await expect(restore).toHaveCount(0);
+      await input.setInputFiles(file);
+      await expect(restore).toBeEnabled();
+      await studio.getByText(/Preview changes/).click();
+      await expect(studio.getByText(/AI squad · .* · Amount/).first()).toBeVisible();
+      await check('Control+y',2);
+      await expect(restore).toBeDisabled();
+      await check('Control+z',1);
+      await input.setInputFiles(file);
+      await expect(restore).toBeEnabled();
+      await restore.click();
+      await expect(studio.getByText(/Restored locally/)).toBeVisible();
+      await check('',2);
+      await check('Control+z',1);
+      await check('Control+y',2);
+      await page.getByRole('button',{name:'Close SparkLink',exact:true}).click();
+      expect(await read()).toEqual([first,second]);
+      receipt.checks.push('SparkLink local draft export, invalid and stale recovery refusal, preview, restore, Undo, Redo and saved squad readback');
+      console.log('SparkLink draft restored',hash(await fs.readFile(file)));
+    }
     if(process.env.SPARK_CLICK_SPAWNER==='1'){
       await page.locator('.forge-inspector').getByRole('button',{name:'Properties',exact:true}).click();
       await expect(panel).toBeHidden();
