@@ -14,6 +14,7 @@ import { matchesLobbyFilter, type LobbyFilter } from '../lobbyFilters';
 import '../runtimeWorkbench.css';
 
 interface SharedMapDestination {
+  mccFolder?: string | null;
   registrationId: string;
   executableSha256: string;
   dataRoot: string;
@@ -56,6 +57,7 @@ export default function PlayAndServers({
   const [checkRevision, setCheckRevision] = useState(0);
   const nativeMultiplayer = runtime === 'openCe' || runtime === 'chupathingyCe';
   const campaign = sharedMap?.inspection?.header.scenarioType === 0;
+  const mccCampaign = campaign && sharedMap?.inspection?.header.version === 13;
   const shareRuntime = campaign ? 'openCe' : runtime;
   const canInstall = campaign || nativeMultiplayer;
   const sharedId = sharedMap?.project.id;
@@ -98,8 +100,8 @@ export default function PlayAndServers({
       if (!report.projects.length) return;
       const [item] = report.projects;
       const header = item?.inspection?.header;
-      if (report.projects.length !== 1 || !header || !(header.scenarioType === 1 || (header.version === 609 && header.scenarioType === 0))) {
-        throw Error('Choose one Custom Edition campaign or multiplayer map, either directly or in a ZIP.');
+      if (report.projects.length !== 1 || !header || !(header.scenarioType === 1 || ([13,609].includes(header.version) && header.scenarioType === 0))) {
+        throw Error('Choose one multiplayer map or an MCC or Custom Edition campaign, either directly or in a ZIP.');
       }
       setSharedMap(item);
     } catch (reason) {
@@ -123,7 +125,9 @@ export default function PlayAndServers({
       });
       setShareStatus({
         runtime: shareRuntime,
-        message: campaign
+        message: mccCampaign
+          ? (launch ? 'Forerunner opened. ' : 'Campaign installed. ')+'Choose MCC Singleplayer → '+inspection.header.name+' in Forerunner.'
+          : campaign
           ? launch ? 'Forerunner opened. Select a player if prompted to start '+inspection.header.name+'.'
                    : 'Installed '+inspection.header.name+'. Choose Install & play to start it in Forerunner.'
           : launch
@@ -524,7 +528,7 @@ export default function PlayAndServers({
         <div className="button-row"><button onClick={onBrowseMaps}>Browse community maps</button>{project && <button onClick={onShare}>Share this project’s build</button>}</div>
         <details className="compact-invitation">
           <summary>Shared map</summary>
-          <p>Open a multiplayer map or a Custom Edition campaign. You can also choose a mod ZIP.</p>
+          <p>Open a multiplayer map or an MCC or Custom Edition campaign. You can also choose a mod ZIP.</p>
           <div className="button-row">
             <button disabled={!native || shareBusy} onClick={() => void openSharedMap()}>Open shared mod</button>
             {project?.source && <button disabled={!native || shareBusy} onClick={() => void openSharedMap(true)}>Use open map</button>}
@@ -532,7 +536,7 @@ export default function PlayAndServers({
           </div>
           {sharedMap && <div className="button-row">
             <strong>{sharedMap.project.title}</strong>
-            {campaign ? <span>Solo campaign · Forerunner</span> : <label>Play with <select aria-label="Shared map runtime" value={runtime} disabled={shareBusy}
+            {campaign ? <span>{mccCampaign?'MCC campaign':'CE campaign'} · Forerunner</span> : <label>Play with <select aria-label="Shared map runtime" value={runtime} disabled={shareBusy}
               onChange={event => {
                 setShareError('');
                 setShareStatus(null);
@@ -543,9 +547,9 @@ export default function PlayAndServers({
               <option value="chupathingyCe">ChupathingyCE</option>
             </select></label>}
             <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(false)}>{campaign ? 'Install campaign' : 'Set up for invitation'}</button>
-            <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(true)}>{campaign ? 'Install & play' : 'Set up & open game'}</button>
+            <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(true)}>{mccCampaign ? 'Install & open Forerunner' : campaign ? 'Install & play' : 'Set up & open game'}</button>
           </div>}
-          {campaign && destination && <small>Install in <code style={{overflowWrap:'anywhere'}}>{destination.dataRoot}/maps_ce</code>. Existing maps are preserved.</small>}
+          {campaign && destination && <small>Install in <code style={{overflowWrap:'anywhere'}}>{destination.dataRoot}/{destination.mccFolder??'maps_ce'}</code>. Existing maps are preserved.</small>}
           {native && sharedMap && canInstall && (
             check?.reason ? <Notice>{check.reason} <button disabled={shareBusy} onClick={() => setCheckRevision(revision => revision + 1)}>Check again</button></Notice>
               : !check && <p role="status">Checking the selected game…</p>

@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 74ecf6e2 Windows Latest SHA-256 e891cc1e647dc7c6e924132988e707e65a0b1497289fe4e881b257bbc8702e9a. Build Latest.bat, temporary NSIS build, 122 frontend checks, installed campaign build and two-client Forerunner co-op readback passed.
-Next action: Continue Halo 1 creator workflows from the installed campaign spawner check. Reuse the two-peer evidence in CREATOR_HANDOFF.md. Exact damage and respawn timing remain unverified. Glass comparison parked. No active Spark jobs.
+Next action: Validate Windows updater and new MCC campaign ZIP install in a fresh recipient profile with two Forerunner peers. Prior 74ecf6e2 revision 1525abb0 ran 12 matching actor deaths with 6-second respawn setting, but same-library import reused the build.
 
 ## Acceptance
 

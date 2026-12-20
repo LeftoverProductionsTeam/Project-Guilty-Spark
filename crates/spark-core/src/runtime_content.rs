@@ -196,6 +196,20 @@ pub fn install_ce_campaign(
     install_checked_map(shared_root, source, expected_sha256, name, 609, Some(ce_installation), 0)
 }
 
+/// Forerunner reads maps_mcc first. Keep the existing Spark destination when
+/// neither folder exists, so older installations still discover the map.
+pub fn mcc_map_folder(root: &Path) -> &'static str {
+    if root.join("maps_mcc").exists() { "maps_mcc" } else { "mcc_maps" }
+}
+
+/// Only for a campaign selected through the reviewed companion installation flow.
+pub fn install_mcc_campaign(
+    shared_root: &Path, source: &Path, expected_sha256: &str, name: &str,
+) -> Result<PreparedMap> {
+    crate::safe_relative(&format!("{name}.map"))?;
+    install_checked_map(shared_root, source, expected_sha256, name, 13, None, 0)
+}
+
 fn install_checked_map(
     shared_root: &Path, source: &Path, expected_sha256: &str, name: &str,
     version: u32, ce_installation: Option<&Path>, scenario_type: u16,
@@ -215,7 +229,7 @@ fn install_checked_map(
         5 => "maps",
         609 => "maps_ce",
         // Callers must independently admit an MCC-capable native runtime.
-        13 => "mcc_maps",
+        13 => mcc_map_folder(shared_root),
         _ => return invalid("This map requires an independent conversion, not a file relocation"),
     };
     let root = directory(shared_root)?;

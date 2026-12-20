@@ -292,3 +292,33 @@ fn ce_campaign_setup_is_distinct_from_invitation_setup_and_never_overwrites() {
     assert!(install(&spark_core::maps::hash_file(&map).unwrap()).is_err());
     assert_eq!(spark_core::maps::hash_file(&root.path().join("maps_ce/fixture.map")).unwrap(), solo);
 }
+
+#[test]
+fn shared_mcc_campaign_respects_the_active_folder_and_originals() {
+    use spark_core::runtime_content::{install_mcc_campaign, install_map_with_resources};
+    for folder in ["mcc_maps", "maps_mcc"] {
+        let root = tempfile::tempdir().unwrap();
+        content(root.path(), 5);
+        fs::create_dir_all(root.path().join("mcc_maps")).unwrap();
+        fs::create_dir_all(root.path().join(folder)).unwrap();
+        let map = root.path().join("incoming.map");
+        let mut bytes = common::fixture(13);
+        fs::write(&map, &bytes).unwrap();
+        let install = |hash: &str| install_mcc_campaign(root.path(), &map, hash, "fixture");
+        let multiplayer = spark_core::maps::hash_file(&map).unwrap();
+        assert!(install(&multiplayer).is_err());
+        bytes[0x60..0x62].fill(0);
+        fs::write(&map, &bytes).unwrap();
+        let solo = spark_core::maps::hash_file(&map).unwrap();
+        assert!(install(&multiplayer).is_err());
+        assert!(install_map_with_resources(root.path(), &map, &solo, "fixture", 13, None).is_err());
+        let result = install(&solo).unwrap();
+        assert_eq!(result.relative_path, format!("{folder}/fixture.map"));
+        assert!(!result.reused);
+        assert!(install(&solo).unwrap().reused);
+        bytes[0x40] ^= 1;
+        fs::write(&map, &bytes).unwrap();
+        assert!(install(&spark_core::maps::hash_file(&map).unwrap()).is_err());
+        assert_eq!(spark_core::maps::hash_file(&root.path().join(result.relative_path)).unwrap(), solo);
+    }
+}

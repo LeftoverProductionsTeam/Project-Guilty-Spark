@@ -175,6 +175,56 @@ try {
     expect(await image('#gs-window-header')).toBe(header);
     receipt.checks.push('Map art matched the header and restored the workspace while keeping the header');
   }
+  if(process.env.SPARK_CAMPAIGN_RECIPIENT){
+    const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    const engine=await assertQaOutputPath(path.resolve(process.env.SPARK_CAMPAIGN_RECIPIENT),{reservationBytes:0});
+    const author=JSON.parse(await fs.readFile(path.join(path.dirname(root),'material-test','startup.json'),'utf8'));
+    expect(author.complete).toBe(true);
+    const {zip,zipSha256,sha256}=author.spawnerBuild;
+    expect(hash(await fs.readFile(zip))).toBe(zipSha256);
+    expect(boot.entries).toHaveLength(0);
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,preferredHalo:'openCe'}});
+    const registration={id:'qa-shared-forerunner',runtimeId:'openCe',root:engine,
+      executable:path.join(engine,'halo.exe'),dataRoot:engine,version:null,networkVersion:null};
+    const identity=await call('inspect_runtime_registration',{registration});
+    expect(identity.validation).toBe('pass');
+    await call('register_runtime',{registration});
+    const review=await call('inspect_companion_runtime',{registrationId:registration.id,expectedExecutableSha256:identity.executableSha256});
+    await call('register_runtime',{registration:{...registration,reviewedCompanion:{
+      executableSha256:review.executableSha256,dependencySha256:review.dependencySha256,capabilities:review.capabilities,
+    }}});
+    const [received]=await call('import_paths',{paths:[zip]});
+    expect(received.project.source.archive.sha256).toBe(zipSha256);
+    expect(received.inspection.sha256).toBe(sha256);
+    expect(received.inspection.header.scenarioType).toBe(0);
+    expect(received.inspection.header.version).toBe(13);
+    const actor=received.inspection.tags.find(t=>t.class==='actv'&&t.path==='gs_actor_gs_patrol_1');
+    expect(actor?.fields.find(f=>f.key==='actor-variant-health')?.value).toBe(90);
+    const projectId=received.project.id;
+    const request={runtimeId:'openCe',projectId,expectedSha256:sha256,launch:false};
+    const destination=await call('check_shared_multiplayer_map',request);
+    expect(destination.registrationId).toBe(registration.id);
+    expect(destination.executableSha256).toBe(identity.executableSha256);
+    const installed=path.join(engine,destination.mccFolder,received.inspection.header.name+'.map');
+    const stale=await call('install_shared_multiplayer_map',{...request,expectedDestination:{...destination,mccFolder:'changed'}}).catch(String);
+    expect(stale).toContain('content folder changed');
+    await expect(fs.stat(installed)).rejects.toMatchObject({code:'ENOENT'});
+    await page.reload();
+    await chooseTool(page,'Map library');
+    await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+    await chooseTool(page,'Online');
+    const browse=page.getByRole('button',{name:'Browse games',exact:true});
+    if(await browse.isVisible())await browse.click();
+    await page.locator('details.compact-invitation').getByText('Shared map',{exact:true}).click({timeout:12000});
+    await page.getByRole('button',{name:'Use open map',exact:true}).click();
+    await page.getByRole('button',{name:'Install campaign',exact:true}).click({timeout:30000});
+    await expect(page.getByText(/Campaign installed\. Choose MCC Singleplayer/)).toBeVisible({timeout:60000});
+    expect(hash(await fs.readFile(installed))).toBe(sha256);
+    expect((await call('install_shared_multiplayer_map',{...request,expectedDestination:destination})).reused).toBe(true);
+    receipt.campaignInstall={sha256,zipSha256,installed};
+    console.log('Fresh recipient campaign installed',receipt.campaignInstall);
+    receipt.checks.push('MCC campaign ZIP, fresh library, stale destination rejected, Online installation and identical reuse');
+  }
   if (process.env.SPARK_SPAWNER === '1') {
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
     const nativeSpawner=process.env.SPARK_SPAWNER_TAGS;
@@ -298,6 +348,18 @@ try {
       await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
       await chooseTool(page,'Level editor');
       expect(await read()).toEqual([first,second]);
+      const revise=process.env.SPARK_SPAWNER_SHARE==='1';
+      if(revise){
+        await mode.getByRole('button',{name:'AI encounters',exact:true}).click({timeout:12000});
+        await panel.getByLabel('Squad group').selectOption(first.name);
+        await expect(panel.getByLabel('Spawn health')).toHaveValue('135');
+        await number('Spawn health',90);
+        await number('Respawn time',6);
+        await panel.locator('strong').first().click();
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>(await read())?.[0]?.spawner,{timeout:12000}).toMatchObject({health:90,respawnSeconds:6});
+        console.log('Saved revised squad');
+      }
       await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:15000});
       let job;
       await expect.poll(async()=>{
@@ -309,13 +371,32 @@ try {
       const {inspection}=await call('open_built_map',{projectId,buildId:job.build.id});
       expect(inspection.header.scenarioType).toBe(0);
       const actor=inspection.tags.find(t=>t.class==='actv'&&t.path==='gs_actor_'+first.name);
-      expect(actor?.fields.find(f=>f.key==='actor-variant-health')?.value).toBe(135);
+      expect(actor?.fields.find(f=>f.key==='actor-variant-health')?.value).toBe(revise?90:135);
       const gun=actor.references.find(r=>r.label==='Actor weapon');
       expect(inspection.tags.find(t=>t.id===gun?.targetId)?.path.replaceAll('\\','/')).toBe(first.spawner.weapon);
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
       receipt.spawnerBuild={output:job.build.output,sha256};
       console.log('Compiled campaign spawner',receipt.spawnerBuild);
+      if(revise){
+        const summary=page.locator('.forge-build-summary');
+        if(await summary.getAttribute('aria-expanded')==='false')await summary.click();
+        const share=page.locator('.map-export').first();
+        await expect(share).toBeAttached({timeout:30000});
+        if(await share.locator('summary').count())await share.locator('summary').click();
+        await expect(share.getByLabel('Map export runtime')).toHaveValue('mccSteam');
+        await share.getByRole('button',{name:'Create mod ZIP',exact:true}).click();
+        const files=share.getByRole('status').locator('code');
+        await expect(files.first()).toBeVisible({timeout:60000});
+        const [zip,exported,mode]=await files.allTextContents();
+        const metadata=JSON.parse(await fs.readFile(mode,'utf8'));
+        expect(hash(await fs.readFile(exported))).toBe(sha256);
+        expect(metadata.cacheSha256).toBe(sha256);
+        expect(metadata.mode).toBe('campaign');
+        receipt.spawnerBuild.zip=zip;
+        receipt.spawnerBuild.zipSha256=hash(await fs.readFile(zip));
+        console.log('Campaign ZIP',receipt.spawnerBuild);
+      }
     }
     receipt.checks.push('AI spawner drag, campaign selection, enemy groups, health, weapon, random count, respawn, undo, redo, save and native project reopen');
   }
