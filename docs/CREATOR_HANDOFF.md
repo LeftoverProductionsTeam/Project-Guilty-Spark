@@ -1,12 +1,23 @@
 # Spark creator handoff
 
-## Private Windows build e9ac5b7f
+## Private Windows build 8d04e22d
 
 - Click the upper-left character to switch workspaces. Right-click to select a model or animation. The packaged drawer fit all entries at 950 pixels high.
 - Choose **Map library → Create a map → Starting geometry → Solo campaign · desktop or VR → Create editable map**. The editor opens on **Properties**. Drag a shape from **Asset Library**. When the shelf is closed, use **Inspector → Details → Palette**. Reopening the shelf moves the shape choices back there.
 - On a new solo project, **Level editor → Set up campaign build → Engine build targets → Add runtime target** lets you select your Custom Edition source, authoring kit and Invader folder. Select **Use this target**. For reviewed CE sources, use the compatibility checkbox only after checking the source. A multiplayer-only extraction can lack the solo UI tag collection. Supply matching solo dependencies in your editable tagset.
-- **Build map** compiles without launching. **Play** saves, compiles and launches on a connected, reviewed Forerunner installation. If **Connect Forerunner** appears, review the runtime first. Create a private player profile if prompted. **Stop playtest** ends the private session.
-- The Play check on 57ded8f4 reached Forerunner d8839a80 profile creation using recovered Blood Gulch tags and the solo UI collection with dependencies from be_native. The runtime profile and source dependencies were prepared in isolated QA. First gameplay tick, revision replay and multiplayer remain unverified here.
+- **Build map** compiles without launching. **Play** saves, compiles and launches on a connected, reviewed Forerunner installation. If **Connect Forerunner** appears, review the runtime first. Spark remembers your private test player. For a first test it can use the player selected through **Play Halo** for this installation. Choose or create one in Forerunner if prompted. **Stop playtest** ends the private session.
+- To revise the starting equipment, press **Stop playtest**. Open **Inspector → Details → Properties → Campaign starting loadout** with nothing selected. Change **Fragmentation grenades**, press Tab, and save with **Ctrl+S**. Reopen the map from **Map library** and press **Play** again.
+
+### Verified solo revision cycle
+
+The installed Windows build 8d04e22dabe018acd6ab4fb3a335c65121b6be5d (SHA-256 60e32cb22f1dc8a4debf825d808ed5185d13e584078eaed0114d84346efc0bcd) launched Forerunner d8839a80 (SHA-256 4110be759255c9ec015878325e8434ddcc77fdfa23c21ac1bd7fd2b4b4ed4a3e). The desktop check used a reviewed registration and an existing QA player in an isolated library. Invader prepared Blood Gulch tags and the solo UI collection with dependencies from be_native before the UI test. The editor created a solo map, applied separate CE source recovery and compiled it through Play.
+
+| Starting grenades in the editor | Compiled SHA-256 confirmed at first gameplay tick |
+| --- | --- |
+| 2 | 8050bb83b23c95b310ab21b31343e24e6346a1dfa6d96e015da6f0f592520861 |
+| 3 after Undo, Redo, Save, close and reopen | 4e4758676faac312ca2eb0c16aaafdc6350a145c48722bbf49427dbf9044ac7e |
+
+Both private sessions stopped through the editor. The harness checked map identity and gameplay startup. It did not inspect the in-game grenade counter, create a new player in the native menu or test multiplayer.
 
 Desktop timings on a323d158 in milliseconds. Blood Gulch CE showed geometry at 669, interactive grid at 3253, thumbnail at 3244 and textures at 4749. MCC A10 showed geometry at 2759, interactive grid at 5088, thumbnail at 4283 and textures at 12127. These are individual runs. The 200 ms target remains open.
 
@@ -254,7 +265,7 @@ The first shelf row fit without scrolling or overflow at eight desktop sizes per
 
 1. Open **Settings & tools → Forerunner → Runtime folders…**. Select your saved engine profile. For a new folder use **Inspect registration → Save registration**. Choose **Read Forerunner capabilities**. Under **Browse**, search the installed build’s script functions, map requirements, runtime settings or tool support. Player and server settings are reference information. Use **Review and save this Forerunner build** after checking the installation. Review again if the executable or runtime library changes.
 2. For a working scenario source, open **Edit or attach scenario HaloScript → List recovered modules → Edit selected module → Forerunner script reference**. Choose **Insert function name** to replace the selection in your draft. Supply the arguments shown, review the changed source and save it. Insertion alone does not compile or run a script.
-3. For a supported Custom Edition solo project with matching build tools and source, open **Creator Studio → Playtest lab → Build & play in Forerunner**. Spark saves and compiles the current source. **Start staged solo test** instead launches a current validated copy. Both require a self-contained, standard CE solo map. On the first launch create a player profile in the private game menu. Keep the game open until the map starts.
+3. For a supported Custom Edition solo project with matching build tools and source, open **Creator Studio → Playtest lab → Build & play in Forerunner**. Spark saves and compiles the current source. **Start staged solo test** instead launches a current validated copy. Both require a self-contained, standard CE solo map. If prompted, select or create a player in Forerunner. Keep the game open until the map starts.
 4. Compare **Compiled** and **Game** in the lab. **Game not confirmed** means Spark has no matching first gameplay tick. Check **Native playtest details**. Use **Stop playtest**, change the source in the editor and build again. Confirm the new hash matches the running revision. This is a restart, not a live campaign replacement.
 
 Installed Spark SHA-256 8a7711c0fa6d28f79f4103a6b8edd27f6e804701ca7f20ad812ba4c219870365. Installed Forerunner 0eb0b5fa SHA-256 839f39718158257d325a435b538ce2a51709653eb00ab97f455769539b2fa823. The isolated desktop check rejected unreviewed lookup and read 373 functions, 646 settings and 31 requirements after review. The staged be_native@ce trial reached the game’s first-run player profile prompt. No gameplay receipt or second revision was verified. Desktop compile-and-launch, profile change, conflict handling and live position checks used simulated responses. Native peer editing and recipient installation remain separate checks.

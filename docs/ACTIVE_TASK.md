@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Installed Windows Latest e9ac5b7fc095cf513f2e0bd3a98504acce768a8a SHA256 17b4018d1eec31ec796c79cfff370a4254252537a5b839061eaa6fca8010b3ce. Validated private installer c1762ee2a18ce5b8445121da7a61bee73e0d6d0d562bfd6177bdbb59b55c84b1. Once the owner closed Latest, the original clean executable was rechecked and promoted through promoteValidatedPlaytest. Installed shelf handoff, Firefight linked wave history, campaign and simulated controller restart checks passed.
-Next action: Native first profile and exact first gameplay tick remain open. 57ded8f4 with Forerunner d8839a80 compiled and launched through Play with a recovered CE target including solo UI dependencies from be_native. The computer-use helper failed sandbox initialization. No gameplay credit. Preserve the occupied runtime and profile, test in disposable storage.
+Latest verified revision: Installed Windows Latest 8d04e22dabe018acd6ab4fb3a335c65121b6be5d SHA256 60e32cb22f1dc8a4debf825d808ed5185d13e584078eaed0114d84346efc0bcd. Build Latest.bat passed from Latest. Forerunner d8839a80 confirmed both CE solo gameplay receipts in CREATOR_HANDOFF.md. Guard disposed temporary output. Prior installer applies to e9ac5b7f only.
+Next action: Continue the creator gauntlet from the verified two-launch Play workflow. Verify package export and recipient reimport of the revised solo cache, then native inventory and multiplayer separately. Keep one shared QA player and no test packages in Latest or Downloads.
 
 ## Acceptance
 

@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**8d04e22d · P7-02** · [Solo revision cycle](CREATOR_HANDOFF.md#verified-solo-revision-cycle). Two distinct compiled CE revisions reached matching gameplay ticks on Forerunner d8839a80. Full arena acceptance remains open.
+
 **Private Windows e9ac5b7f and 57ded8f4** · C35-drawers, C37-space, C51-011, P03-007 and P7-02 have [desktop evidence](CREATOR_HANDOFF.md). Native solo startup reached profile creation. No new gameplay acceptance or status changes.
 
 **7006e3dd · P05-007 and P03-006** · [Installed timings and recovery](CREATOR_HANDOFF.md). The 200 ms first draw target remains open. A missing sky stopped the retry and preserved the verified map through restart, export, reimport, local match, saved change and Undo.

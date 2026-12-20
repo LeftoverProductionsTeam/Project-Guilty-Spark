@@ -3092,29 +3092,65 @@ try{
       }
       const bar=main.locator('.forge-build-actions:visible');
       const play=bar.getByRole('button',{name:'Play',exact:true});
-      await expect(play).toBeEnabled({timeout:20000});
-      await play.click({timeout:10000});
-      const status=bar.locator('.forge-play-status');
-      try{
-        await expect.poll(async()=>{
+      async function verifyPlay(previous){
+        let accepted;
+        await expect(play).toBeEnabled({timeout:20000});
+        await play.click({timeout:10000});
+        const status=bar.locator('.forge-play-status');
+        try{
+          await expect.poll(async()=>{
+            const session=await invoke(main,'runtime_rebuild_status');
+            const detail=(await status.allTextContents()).join(' ');
+            if(await status.getAttribute('role',{timeout:2000}).catch(()=>null)==='alert')throw Error('Play blocked: '+detail);
+            if(session?.phase==='failed')throw Error(session.error||session.detail);
+            if(session?.gameSha256){
+              expect(session.phase).toBe('running');
+              expect(session.gameSha256).toMatch(/^[a-f0-9]{64}$/i);
+              step('Forerunner gameplay receipt '+session.gameSha256);
+              expect(session.gameSha256).toBe(session.compiledSha256);
+              if(previous){
+                expect(session.projectId).toBe(previous.projectId);
+                expect(session.id).not.toBe(previous.id);
+                expect(session.gameSha256).not.toBe(previous.gameSha256);
+              }
+              accepted=session;
+              return true;
+            }
+            if(session?.consoleTail?.includes('startup map waiting for a player profile'))throw Error('Native profile creation required');
+            return false;
+          },{timeout:180000,intervals:[750,1200]}).toBe(true);
+          step('Level editor Play reached the first native tick with matching map hash');
+          await bar.getByRole('button',{name:'Stop playtest',exact:true}).click();
+          await expect.poll(async()=> (await invoke(main,'runtime_rebuild_status'))?.phase,{timeout:20000}).toBe('stopped');
+          return accepted;
+        }finally{
           const session=await invoke(main,'runtime_rebuild_status');
-          const detail=(await status.allTextContents()).join(' ');
-          if(await status.getAttribute('role',{timeout:2000}).catch(()=>null)==='alert')throw Error('Play blocked: '+detail);
-          if(session?.phase==='failed')throw Error(session.error||session.detail);
-          if(session?.gameSha256){
-            expect(session.phase).toBe('running');
-            expect(session.gameSha256).toMatch(/^[a-f0-9]{64}$/i);
-            step('Forerunner gameplay receipt '+session.gameSha256);
-            expect(session.gameSha256).toBe(session.compiledSha256);
-            return true;
-          }
-          if(session?.consoleTail?.includes('startup map waiting for a player profile'))throw Error('Native profile creation required');
-          return false;
-        },{timeout:180000,intervals:[750,1200]}).toBe(true);
-        step('Level editor Play reached the first native tick with matching map hash');
-      }finally{
-        const session=await invoke(main,'runtime_rebuild_status');
-        if(session&&!['failed','stopped'].includes(session.phase))await invoke(main,'runtime_rebuild_stop',{sessionId:session.id});
+          if(session&&!['failed','stopped'].includes(session.phase))await invoke(main,'runtime_rebuild_stop',{sessionId:session.id});
+        }
+      }
+      const first=await verifyPlay();
+      if(process.env.SPARK_QA_REVISE_PLAY==='1'){
+        const grenades=main.getByLabel('Fragmentation grenades',{exact:true});
+        await expect(grenades).toHaveValue('2');
+        await grenades.fill('3');
+        await grenades.press('Tab');
+        await main.locator('.forge-panel-heading:visible').last().click();
+        await main.keyboard.press('Control+z');
+        await expect(grenades).toHaveValue('2');
+        await main.keyboard.press('Control+y');
+        await expect(grenades).toHaveValue('3');
+        await main.keyboard.press('Control+s');
+        await expect.poll(async()=> (await state(main,first.projectId)).project?.quickForge?.startingProfile?.fragmentationGrenades).toBe(3);
+        const title=(await state(main,first.projectId)).project.title;
+        await main.getByRole('button',{name:'Close map '+title,exact:true}).click();
+        await expect(main.getByRole('tablist',{name:'Open maps',exact:true})).toHaveCount(0);
+        await chooseTool(main,'Map library');
+        await main.locator('.map-card[data-project-id="'+first.projectId+'"]').click();
+        await chooseTool(main,'Level editor');
+        await expect(grenades).toHaveValue('3');
+        step('Revised starting loadout survived Undo, Redo, Save, close and reopen');
+        await verifyPlay(first);
+        step('Play loaded a distinct compiled revision of the same project and stopped both sessions');
       }
     }
     if(process.env.SPARK_QA_STAGED_SOLO==='1'){
