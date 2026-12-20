@@ -1803,7 +1803,8 @@ fn shader_bitmap_references(
         let key = match (tag.class.as_str(), *label) {
             ("soso" | "sgla", "Diffuse map") | ("senv" | "swat", "Base map") => Some("shader-base-bitmap"),
             ("soso", "Multipurpose map") => Some("shader-multipurpose-bitmap"),
-            ("soso", "Detail map") | ("senv", "Primary detail map") => Some("shader-primary-detail-bitmap"),
+            ("senv" | "sgla", "Bump map") => Some("shader-bump-bitmap"),
+            ("soso" | "sgla", "Detail map") | ("senv", "Primary detail map") => Some("shader-primary-detail-bitmap"),
             ("senv", "Secondary detail map") => Some("shader-secondary-detail-bitmap"),
             ("senv", "Micro detail map") => Some("shader-micro-detail-bitmap"),
             _ => None,
@@ -3481,7 +3482,9 @@ mod shader_dependency_tests {
         assert_eq!(tag.references[2].label, "Bump map");
         assert_eq!(tag.shader_preview.as_ref().unwrap().emitted_radiance,Some([1.,0.5,0.]));
         assert!(!tag.shader_preview.as_ref().unwrap().two_sided,"environment shaders must not invent a two-sided flag");
-        assert_eq!(tag.fields.len(), 2);
+        assert_eq!(tag.fields.len(), 3);
+        assert_eq!(tag.fields[2].key, "shader-bump-bitmap");
+        assert_eq!(tag.fields[2].offset, 64 + 0x128);
         assert_eq!(tag.fields[0].key, "shader-base-bitmap");
         assert_eq!(tag.fields[0].offset, 64 + 0x88);
         assert_eq!(tag.fields[0].target_class.as_deref(), Some("bitm"));
@@ -3504,6 +3507,25 @@ mod shader_dependency_tests {
             assert_eq!(reflection.bitmap_tag_id, 45);
             assert_eq!(reflection.lightmap_brightness_scale, expected);
         }
+    }
+    #[test]
+    fn glass_detail_and_bump_are_distinct_from_reflections() {
+        let mut bytes = vec![0u8; 1200];
+        let at = 64;
+        let mut ids = std::collections::HashMap::new();
+        for (offset, id) in [(0x158, 11), (0x16c, 12), (0xc0, 13), (0xac, 14)] {
+            install_ref(&mut bytes, at + offset, id, b"mtib");
+            ids.insert(id, "bitm".to_owned());
+        }
+        let region = Space { begin: 0, end: bytes.len(), address: 0 };
+        let mut tag = shader_fixture("sgla");
+        shader_bitmap_references(&Reader(&bytes), &region, &mut tag, &ids, at).unwrap();
+        for (key, offset) in [("shader-primary-detail-bitmap", 0x16c), ("shader-bump-bitmap", 0xc0)] {
+            let field = tag.fields.iter().find(|f| f.key == key).unwrap();
+            assert_eq!(field.offset, at + offset);
+            assert_eq!(field.target_class.as_deref(), Some("bitm"));
+        }
+        assert!(!tag.fields.iter().any(|f| f.offset == at + 0xac));
     }
     #[test]
     fn model_shader_uses_diffuse_not_multipurpose() {

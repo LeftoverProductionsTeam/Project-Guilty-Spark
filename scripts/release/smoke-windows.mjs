@@ -2395,6 +2395,37 @@ try {
           }
           receipt.checks.push('First-person plasma cannon and plasma pistol material edits, Undo, Redo and Save');
         }
+        if(process.env.SPARK_BUMP_CE==='1'){
+          const fieldKey='shader-bump-bitmap';
+          const used=new Set(opened.inspection.renderMesh.materialRanges.map(r=>r.shaderTagId));
+          const choices=opened.inspection.tags.flatMap(tag=>{
+            const field=tag.fields.find(f=>f.key===fieldKey);
+            return field&&used.has(tag.id)&&tag.class==='senv'?[{tag,field}]:[];
+          });
+          const source=choices.find(c=>c.tag.shaderPreview?.alphaTest)??choices[0];
+          expect(source,'This map needs terrain with a bump map').toBeDefined();
+          const other=choices.find(c=>c.field.value!==source.field.value);
+          expect(other,'This map needs a second terrain bump texture').toBeDefined();
+          await tagPane.getByRole('searchbox',{name:'Find any map tag'}).fill(source.tag.path);
+          await tagPane.locator('.viewport-tag-browser').getByTitle(source.tag.path,{exact:true}).click();
+          const section=tagPane.locator('details.viewport-tag-section').filter({hasText:'Textures & materials'}).first();
+          if(!await section.evaluate(e=>e.open))await section.locator('summary').click();
+          const picker=section.getByRole('combobox',{name:'Bump map',exact:true});
+          await expect(picker).toHaveValue(String(source.field.value));
+          await picker.selectOption(String(other.field.value));
+          await expect(picker).toHaveValue(String(other.field.value));
+          await page.keyboard.press('Control+z');
+          await expect(picker).toHaveValue(String(source.field.value));
+          await page.keyboard.press('Control+y');
+          await expect(picker).toHaveValue(String(other.field.value));
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>{
+            const {project}=await call('open_project',{id:opened.project.id});
+            return project.tagEdits.find(e=>e.tagId===source.tag.id&&e.fieldKey===fieldKey)?.value;
+          },{timeout:20000}).toBe(other.field.value);
+          console.log('Saved terrain bump',source.tag.path,tags.get(source.field.value).path,'to',tags.get(other.field.value).path);
+          receipt.checks.push('Terrain bump map replacement, Undo, Redo and Save');
+        }
         // Read the actual saved edit list, including non-base layers, before
         // reopening and compiling from the user-facing build workspace.
         const projectId=opened.project.id;

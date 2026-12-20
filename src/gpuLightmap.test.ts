@@ -162,6 +162,9 @@ it('uses only active BSP cutout masks and prefers a separate bump alpha to base 
   const source={1:base,2:base};
   expect(viewportCutoutMasks(tags,source,{},edits,{})).toEqual({});
   const masks=viewportCutoutMasks(tags,source,{'1:normalMap':bump},edits,{1:replacement,2:replacement});
+  const bumpEdit=[{tagId:1,fieldKey:'shader-bump-bitmap'}];
+  expect(viewportCutoutMasks(tags,source,{'1:normalMap':bump},bumpEdit,{})[1]).toBeUndefined();
+  expect(viewportCutoutMasks(tags,source,{'1:normalMap':bump},bumpEdit,{}, {'1:normalMap':replacement})[1].texture).toBe(replacement);
   expect(masks[1].texture).toBe(bump);
   expect(masks[1].scale).toEqual([1,1]);
   expect(masks[2].texture).toBe(replacement);

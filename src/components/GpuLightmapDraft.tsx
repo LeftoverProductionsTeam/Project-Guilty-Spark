@@ -119,9 +119,10 @@ export function WorkshopLighting({project,buildId,epoch,active,renderer,environm
   </div>;
 }
 
-export default function GpuLightmapDraft({previousPage,onPageApplied,workshopBuildId,lightmaps,replacements,textures,extras,project,dirty,epoch,renderer,mesh,inspection,environment,active,reserveBytes,hasNativeSettings}:{
+export default function GpuLightmapDraft({previousPage,onPageApplied,workshopBuildId,lightmaps,replacements,extraReplacements,textures,extras,project,dirty,epoch,renderer,mesh,inspection,environment,active,reserveBytes,hasNativeSettings}:{
   previousPage?:string;onPageApplied?:PageApplied;
   workshopBuildId?:string;
+  extraReplacements?:Record<string,THREE.Texture>;
   replacements?:Record<number,THREE.Texture>;
   lightmaps?:Record<string,THREE.Texture>;
   textures:Record<number,THREE.Texture>;extras:Record<string,THREE.Texture>;
@@ -136,8 +137,8 @@ export default function GpuLightmapDraft({previousPage,onPageApplied,workshopBui
   const [shadowSize,setShadowSize]=useState<512|1024|2048>(1024);
   const cutoutTags=useMemo(()=>inspection?.tags.filter(tag=>tag.shaderPreview?.alphaTest)??[],[inspection]);
   const viewportMasks=useMemo(()=>workshopBuildId?{}:viewportCutoutMasks(
-    cutoutTags,textures,extras,project.tagEdits,replacements??{}
-  ),[workshopBuildId,cutoutTags,textures,extras,project.tagEdits,replacements]);
+    cutoutTags,textures,extras,project.tagEdits,replacements??{},extraReplacements
+  ),[workshopBuildId,cutoutTags,textures,extras,project.tagEdits,replacements,extraReplacements]);
   const initialOptions=useMemo(()=>gpuPageOptions(mesh,shaders,viewportMasks),[mesh,shaders,viewportMasks]);
   const page=pages.find(p=>selection?.source===inspection?.sha256&&p.key===selection?.key)
     ??pages.find(initialOptions.compatible)??pages.find(p=>p.withRealUvs)??pages[0];

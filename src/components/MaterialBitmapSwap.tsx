@@ -105,7 +105,9 @@ export default function MaterialBitmapSwap({
         <label>{label}
           <select value={value} title={field.key === 'shader-multipurpose-bitmap'
             ? [current?.path, 'Material mask for effects such as reflection and color.'].filter(Boolean).join(' · ')
-            : current?.path} onChange={event => void swap(Number(event.currentTarget.value))}>
+            : field.key === 'shader-bump-bitmap'
+              ? [current?.path, 'Surface relief. Its alpha channel can control cutouts or reflections.'].filter(Boolean).join(' · ')
+              : current?.path} onChange={event => void swap(Number(event.currentTarget.value))}>
             {!current && <option value={value} disabled>Unavailable</option>}
             <BitmapOptions choices={bitmaps}/>
           </select>

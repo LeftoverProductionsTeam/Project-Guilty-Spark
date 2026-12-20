@@ -69,6 +69,7 @@ export function nativeMeterInputs(shader:ShaderPreview|undefined|null,values:Mes
 
 const bitmapRoles: Readonly<Record<string, string | undefined>> = {
   'shader-base-bitmap': 'base',
+  'shader-bump-bitmap': 'normalMap',
   'shader-multipurpose-bitmap': 'multipurpose',
   'shader-primary-detail-bitmap': 'primaryDetail',
   'shader-secondary-detail-bitmap': 'secondaryDetail',

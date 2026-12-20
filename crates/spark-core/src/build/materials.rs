@@ -29,6 +29,8 @@ fn slot(class: &str, key: &str, four_stage: bool) -> Option<String> {
         match (class, key) {
             ("senv" | "soso" | "swat", "shader-base-bitmap") => "base_map",
             ("sgla", "shader-base-bitmap") => "diffuse_map",
+            ("sgla", "shader-primary-detail-bitmap") => "diffuse_detail_map",
+            ("sgla" | "senv", "shader-bump-bitmap") => "bump_map",
             ("soso", "shader-multipurpose-bitmap") => "multipurpose_map",
             ("soso", "shader-primary-detail-bitmap") => "detail_map",
             ("senv", "shader-primary-detail-bitmap") => "primary_detail_map",
@@ -273,6 +275,9 @@ mod tests {
             ("soso", "shader-primary-detail-bitmap", "detail_map"),
             ("soso", "shader-multipurpose-bitmap", "multipurpose_map"),
             ("sgla", "shader-base-bitmap", "diffuse_map"),
+            ("sgla", "shader-primary-detail-bitmap", "diffuse_detail_map"),
+            ("sgla", "shader-bump-bitmap", "bump_map"),
+            ("senv", "shader-bump-bitmap", "bump_map"),
             ("swat", "shader-base-bitmap", "base_map"),
             ("senv", "shader-primary-detail-bitmap", "primary_detail_map"),
             (

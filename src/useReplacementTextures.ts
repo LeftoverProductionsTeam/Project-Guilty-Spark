@@ -14,7 +14,7 @@ type Variant = {texture?:THREE.Texture; error?:string};
 type Entry = {pixels?:Replacement; variants:Map<string,Variant>};
 type Admit = (texture:THREE.Texture) => void;
 
-const layerNames:Record<string,string>={base:'Base texture',multipurpose:'Multipurpose map',primaryDetail:'Detail map',
+const layerNames:Record<string,string>={base:'Base texture',normalMap:'Bump map',multipurpose:'Multipurpose map',primaryDetail:'Detail map',
   secondaryDetail:'Secondary detail',microDetail:'Micro detail',layer1:'Layer 1',layer2:'Layer 2',layer3:'Layer 3'};
 
 export function replacementStatus(role:string,variant:Variant){

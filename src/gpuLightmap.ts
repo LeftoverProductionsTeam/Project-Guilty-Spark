@@ -25,15 +25,17 @@ type Cutouts = Record<number,{texture:THREE.Texture;scale:[number,number]}>;
 // A separate bump alpha remains authoritative even when the base changes.
 export function viewportCutoutMasks(tags:readonly Tag[],textures:Record<number,THREE.Texture>,
   extras:Record<string,THREE.Texture>,edits:readonly {tagId:number;fieldKey:string}[],
-  replacements:Record<number,THREE.Texture>){
+  replacements:Record<number,THREE.Texture>,extraReplacements:Record<string,THREE.Texture>={}){
   const changed=new Set(edits.filter(e=>e.fieldKey==='shader-base-bitmap').map(e=>e.tagId));
+  const changedBumps=new Set(edits.filter(e=>e.fieldKey==='shader-bump-bitmap').map(e=>e.tagId));
   const masks:Cutouts={};
   for(const tag of tags){
     const shader=tag.shaderPreview;
     if(shader?.kind!=='environment'||!shader.alphaTest)continue;
     const id=tag.id;
     const separate=tag.references.some(r=>r.label==='Bump map');
-    const texture=separate ? extras[id+':alphaMask']??extras[id+':normalMap']
+    const texture=separate
+      ? changedBumps.has(id)?extraReplacements[id+':normalMap']:extras[id+':alphaMask']??extras[id+':normalMap']
       : changed.has(id)?replacements[id]:textures[id];
     if(texture)masks[id]={texture,scale:separate?[1,1]:shader.uvScale??[1,1]};
   }
