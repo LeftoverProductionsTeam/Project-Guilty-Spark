@@ -1,12 +1,36 @@
 # Spark creator handoff
 
+## Firefight team score in co-op
+
+In **Creator Studio → Game modes → Firefight**, enable **Native HUD: waves, team score and replay instructions**, then **Show team score on victory**. Under **Edit in-game messages**, leave **Victory** blank for the short default or type your own message. The team earns points when it clears a whole wave. The victory line shows the total only when the running score matches all authored wave awards. Keep the option off to retain the original victory line. After edits, choose **Prepare native solo round**, save and rebuild. This campaign-style scenario uses the map script in Forerunner co-op. Leave Runtime Waves off.
+
+For co-op, give each player a separate **Player start** with a clear line of fire. With only one start the second player appeared behind the first. Friendly fire killed the designated player and both peers saw defeat. Death of that player ends these one-life rules even if another player is alive. This is separate from the runtime director’s configurable team lives.
+
+**Installed verification** · Windows Latest c9d44399809e5875977f820e2b75fdcec93d11fd, executable SHA-256 ebc461de45ee34976c08a4b83c65d6bcbb3f5c39fbaa5c62af2256764f917d11. The same two-room test setup as below exercised the new checkbox, Undo, Redo, preparation, Save, restart, H1A compilation, Invader readback and export. Changing the prepared count blocked a stale build and Undo restored it. The kit paths, initial encounter data and two player starts were supplied by the fixture. Launch used the private test harness.
+
+Two separate D3D11 processes on one Windows PC used loopback and normal weapon fire with automated aim. The host reported that gs_firefight disabled the built-in director. At tick 30 both peers saw players at (−1, 3, 0) and (−1, 4.5, 0). Both observed e2780002 dead by tick 70, e27e0005 and e2810009 alive at 161 and dead by 175 and 189 respectively. Guest ammo changed from 83 at tick 150 to 84 at 180. Both frame 630 captures showed “Victory! Team score: 400” (100 + 2 × 100 × 1.5). Both players were alive at tick 840. Peak sampled free VRAM drop was 448 MiB across the desktop. No WAN, separate-machine or manual play claim.
+
+SHA-256 identities for the disposed proof run
+
+| Item | SHA-256 |
+| --- | --- |
+| Forerunner Win64 | a85f68fb8a69cf213a8d7bfdc5c096b30f3b23fa93bb9433e080eef7d04d996c |
+| Relay Sweep MCC13 | 3ec4a5b07c5d61bdb92bc07d4e8c6d30b56021b7ac11faf1be533c047a56fe32 |
+| Mode | af7fabec6c9c9f8033d33d5f1370a496e1160e71259ebf024f850c8919a4cc02 |
+| Host frame | fc40c6feab9be8487dd5b810ee5b66e063738741299a06c772ac6ac4eddbcca4 |
+| Guest frame | 350f8596095a6f4375101c715b676ad4efdbf078c02547124d77d6b473cb923e |
+| Host log | 8c051102ac6d64da8bc4fd7ee4fcd533db418c8b2f88d51ca8f04db2665b0d60 |
+| Guest log | 228601d54ce777e08913124114802380f77cfc491feddd24ab66172a9f4d1a98 |
+
+Separate native evidence covers [partial spawn refusal](C51_RUNTIME_AND_FLAGSHIPS.md) and [Restart Level with fresh gear on the earlier Enhanced Firefight fixture](ZOMBIE_AUDIO_AND_SPAWN_EVIDENCE.md). That fixture is separate from the owner’s restored Zombie Apocalypse.
+
 ## Firefight wave resupply
 
 Windows Latest 5412881e. In an editable solo Firefight project with a matching H1A kit, extracted tags and Invader, open **Creator Studio → Game modes → Map mode → Firefight**. Set the enemies and quantities, then **Save mode → Use solo native rules**. This clears preview supplies, revives and scaling. Review **Player loadout**. Check **Reset starting loadout** on the wave that should receive fresh gear. Wave one uses the reset only when another round begins. This replaces collected weapons and restores the starting profile, including health, shields, ammo and grenades. Leave it off to keep pickups.
 
 Enable **Native Firefight HUD messages** for progress and victory. Choose **Prepare native solo round**, save, reopen from **Map library**, then **Level editor → Build map**. If you change wave rules, prepare again before rebuilding. If the compiler asks for editable tags, select the H1A target and the tags folder containing globals/globals.globals.
 
-**Relay Sweep verification** · The installed editor used a disposable two-room project with preconfigured zones, enemy references and build target. The player started on the open north side. Wave quantities, Covenant faction, wave two scoring and loadout reset were edited through the UI. Undo, Redo, save, process restart, native build, export, independent readback of one then two enemies and stale-edit refusal passed. The authored controller ran with network.firefight_encounter disabled. Forerunner D3D11 at 640 × 480 used a single local co-op player and automatic aim with normal trigger inputs. The first Grunt died by tick 90. Pistol ammo fell to 82 and reset to 84 by tick 180 when two fresh actors were alive. Both died by tick 240. Frame 360 showed wave two and frame 480 displayed victory. Exact points, other profile fields under damage and agreement with a second player remain unverified. This test staged the pair privately and launched it through the native test harness. It did not exercise one-click launch.
+**Relay Sweep verification** · The installed editor used a disposable two-room project with preconfigured zones, enemy references and build target. The player started on the open north side. Wave quantities, Covenant faction, wave two scoring and loadout reset were edited through the UI. Undo, Redo, save, process restart, native build, export, independent readback of one then two enemies and stale-edit refusal passed. The authored controller ran with network.firefight_encounter disabled. Forerunner D3D11 at 640 × 480 used a single local co-op player and automatic aim with normal trigger inputs. The first Grunt died by tick 90. Pistol ammo fell to 82 and reset to 84 by tick 180 when two fresh actors were alive. Both died by tick 240. Frame 360 showed wave two and frame 480 displayed victory. That single-player run did not measure points, damage recovery or peer agreement. See the later co-op run above. This test staged the pair privately and launched it through the native test harness. It did not exercise one-click launch.
 
 - Spark 5412881e884eaa63c646bfcf36548f48a6f6ad8d · SHA-256 0d4292827045decda25c474bf345e65bfc8699453fa8e4817db0ed363a5a93df
 - Forerunner executable SHA-256 b937a8f7079845efaabf1e4e23212e1c9f366d87084b46d02496e3fe705f8650

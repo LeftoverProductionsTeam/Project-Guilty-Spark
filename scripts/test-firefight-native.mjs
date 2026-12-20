@@ -731,6 +731,9 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     p.buildTargets=[{id:p.activeBuildTarget,name:'Relay Sweep H1A',runtimeId:'mccSteam',builder:'h1a-tool',hekDirectory:kit,hekFlavor:'h1aEk',tagsDirectory:tags,invaderDirectory:invader,ceCompatibleTagset:false,openSauce:false}];
     // Keep the ramp out of the line of sight for the native combat check.
     p.quickForge.spawns[0].position=[-1,3,0.1];
+    // Separate firing lanes for co-op. A single start stacks the joining player
+    // directly behind the host with friendly fire enabled.
+    p.quickForge.spawns.push({...p.quickForge.spawns[0],id:crypto.randomUUID(),name:'North start',position:[-1,4.5,0.1]});
     p.firefight.waves[0].groups[0].count=2;
     p.firefight.waves[1].groups[0].count=1;
    }

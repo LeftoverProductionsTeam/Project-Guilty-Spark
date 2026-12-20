@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**5412881e · P03-007** · [Firefight wave resupply](CREATOR_HANDOFF.md#firefight-wave-resupply). Installed editing, history, restart, H1A compilation, two waves, ammo reset and native local victory passed. Exact points and remote synchronization remain open.
+**c9d44399 · P03-007, P3-07, C51-002** · [Native Firefight wave state and victory](CREATOR_HANDOFF.md#firefight-team-score-in-co-op). Two independent loopback peers agreed on the three actor deaths, wave transition and 400-point victory. One-start defeat also reproduced on both. Earlier partial-spawn refusal and native Restart Level are separate evidence. This closes the finite round tests only. Legacy Zombie restoration, broader modifiers, aircraft and remote-machine tests remain separate. Current counts are 23 verified, 447 incomplete, 5 blocked and 0 explicitly deferred.
+
+**5412881e · P03-007** · [Firefight wave resupply](CREATOR_HANDOFF.md#firefight-wave-resupply). Installed editing, history, restart, H1A compilation, two waves, ammo reset and native local victory passed. The later two-client test above covers points and loopback synchronization.
 
 **45295f5a · P08-002, P8-04 and P7-02** · [Revised solo campaign delivery](CREATOR_HANDOFF.md#share-a-playable-custom-edition-campaign). A clean recipient library on the same PC installed the campaign and Forerunner confirmed the creator’s exact revised cache at first tick. Second-machine verification and general package lifecycle remain open.
 
@@ -14,7 +16,7 @@ P03-006 · Windows Latest fbb30e45 preserved Workshop build identity through sou
 
 **P03-003 · a14866ff** — [Native diagnostics and connected map export](CREATOR_HANDOFF.md). H1A open-edge import, perspective rendering and named source selection passed. Failed-job capture and two-way vehicle clearance remain open.
 
-**Connected Workshop build · c70412f8** — [Packaged compilation and match evidence](CREATOR_HANDOFF.md). P03-005 passed its original Halo Tool and game-load test. P03-003 remains incomplete for collision and traversal. P03-001 passed its original save, reopen and geometry build test in the [installed tunnel and cavern run](BSP_WORKSHOP.md#forerunner-traversal). P03-006 passed the specified staging test and native receipt inspection on [35577c8b](CREATOR_HANDOFF.md). Current counts are 20 verified, 450 incomplete, 5 blocked and 0 explicitly deferred.
+**Connected Workshop build · c70412f8** — [Packaged compilation and match evidence](CREATOR_HANDOFF.md). P03-005 passed its original Halo Tool and game-load test. P03-003 remains incomplete for collision and traversal. P03-001 passed its original save, reopen and geometry build test in the [installed tunnel and cavern run](BSP_WORKSHOP.md#forerunner-traversal). P03-006 passed the specified staging test and native receipt inspection on [35577c8b](CREATOR_HANDOFF.md). At that revision the counts were 20 verified, 450 incomplete, 5 blocked and 0 explicitly deferred.
 
 Original Master Engineering Prompts #04–#28 remain in scope alongside Product Completion V3. Preserve all 475 CSV requirement IDs. Later directives add to the open workflow and acceptance requirements below. Current priorities and capability classifications belong to the active checkpoint. The engineering contract defines the review required before new implementation. Continue independent implementation while another workflow awaits native or human acceptance.
 

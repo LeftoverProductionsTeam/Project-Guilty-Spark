@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows Latest 5412881e. Verified local two-wave victory and resupply. New optional victory score passed focused script and 18 native rule tests. Paired gameplay pending.
-Next action: Validate and build the victory score control, then verify Relay Sweep scoring and AI agreement on private co-op peers with disposable staging. Preserve installed maps and original content. Continue remaining ledger work.
+Latest verified revision: Windows Latest c9d44399809e5875977f820e2b75fdcec93d11fd SHA256 ebc461de45ee34976c08a4b83c65d6bcbb3f5c39fbaa5c62af2256764f917d11. Build Latest.bat passed. Two private Forerunner peers (a85f68fb) agreed on three deaths and 400-point victory on Relay Sweep 3ec4a5b0. Earlier one-start defeat confirmed. See CREATOR_HANDOFF.md. Scratch disposed. Ledger 23 verified, 447 incomplete, 5 blocked.
+Next action: Use existing Firefight aircraft route validation with current Forerunner native recordings, then continue remaining creator requirements. Do not repeat accepted finite wave, restart or solo package tests. Preserve installed maps and shared test profile. Current Windows installer acceptance pending.
 
 ## Acceptance
 
