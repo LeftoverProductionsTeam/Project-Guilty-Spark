@@ -314,6 +314,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     expect((await read()).tagSha256).toBe(record.ff_spirit);
     expect(evidence.firefightAirlifts.map(a=>a.name).sort()).toEqual(['ff_pelican','ff_spirit']);
     expect(await hash(source)).toBe(original);expect(await hash(tag)).toBe(stock);
+    record.aircraft=evidence.firefightAirlifts;
+    record.compiledMap=await assertQaOutputPath(changed.output,{reservationBytes:0});
     record.stage='compiled';await close();return;
    }
    if(ceMissionReview){

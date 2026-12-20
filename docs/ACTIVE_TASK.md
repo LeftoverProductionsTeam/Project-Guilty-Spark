@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 82022c05 Windows Latest SHA-256 d3de46aa859cb8a57d994a82ea061ce40b46c12e15c5b13c58ecb3e256d36d98. Updater, temporary NSIS, cross-project wave presets, native build, both loopback peers reached 400-point victory.
-Next action: Continue with unverified native Firefight aircraft deployment using recorded routes. Preserve the two-peer wave preset proof.
+Next action: Continue campaign checkpoint recovery from the existing timed encounter workflow. A30 Spirit reached unload then failed phase 3. See CREATOR_HANDOFF.md.
 
 ## Acceptance
 
