@@ -647,6 +647,8 @@ fn operation_dependencies(state:&AppState,source:&Source,operation:&recipes::Ope
     if !operation.is_encounter_append()&&!operation.is_transport_append()&&!operation.is_faction_edit(){return Ok(BTreeMap::new());}
     let regional = if operation.is_encounter_append() {
         operation.encounter_appends().map_err(error)?.iter().all(|entry| entry.regional_bsp.is_some())
+    } else if let recipes::Operation::AppendTransport{transport,regional_mcc,..}=operation {
+        *regional_mcc && transport.airlift_recordings.is_none() && regional_faction_source(source)?
     } else {
         matches!(operation, recipes::Operation::FactionBody { .. } | recipes::Operation::FactionKits { .. }
             | recipes::Operation::FactionService { .. } | recipes::Operation::SquadTerminals { .. })
@@ -766,17 +768,23 @@ fn operation_dependencies(state:&AppState,source:&Source,operation:&recipes::Ope
         let file=actor_root.join(core::safe_relative(&actor).map_err(error)?);core::reject_links(&file).map_err(error)?;
         let hash=maps::hash_file(&file).map_err(error)?;verify_bytes(actor_root,&actor,&hash)?;
         let _=fields(state,&source.project,actor_root,&actor)?;
-        let(ok,stdout,stderr)=run(&dependency,&recipes::Operation::Dependencies.arguments(actor_root,class,&actor).map_err(error)?)?;
-        if !ok{return Err(format!("Native actor/aircraft dependency traversal failed: {stderr}"));}
-        let rows=recipes::dependency_lines(&stdout).map_err(error)?;
-        if rows.len()>2047{return Err("Actor/aircraft closure exceeds2048checked native tags".into());}
-        let mut current=BTreeMap::from([(actor,hash)]);
-        for row in rows {
-            if row.reported_broken{return Err(format!("Actor/aircraft dependency is broken: {}",row.path));}
-            let path=actor_root.join(core::safe_relative(&row.path).map_err(error)?);core::reject_links(&path).map_err(error)?;
-            let hash=maps::hash_file(&path).map_err(error)?;
-            if current.get(&row.path).is_some_and(|before|before!=&hash){return Err("An actor dependency changed during group review".into());}
-            current.insert(row.path,hash);
+        // Follow exact H1A same-path model providers as in the source builder.
+        // CE still rejects every missing reference. Pin the complete traversal.
+        let (files,_)=core::native_staging::collect_dependency_files(
+            actor_root,std::collections::BTreeSet::from([actor.clone()]),
+            source.build.target=="mcc-cea",2048,2048,|requested| {
+                let args=recipes::Operation::Dependencies.arguments(actor_root,class,requested)?;
+                let (ok,out,err)=run(&dependency,&args).map_err(core::SparkError::Invalid)?;
+                if !ok {return core::invalid(format!("Native actor/aircraft dependency traversal failed: {err}"));}
+                recipes::dependency_lines(&out)?;
+                Ok(out)
+            }).map_err(error)?;
+        let mut current=BTreeMap::from([(actor.clone(),hash)]);
+        for relative in files {
+            if relative.eq_ignore_ascii_case(&actor) {continue;}
+            let path=actor_root.join(core::safe_relative(&relative).map_err(error)?);
+            core::reject_links(&path).map_err(error)?;
+            current.insert(relative,maps::hash_file(&path).map_err(error)?);
         }
         for (path,hash) in current {
             if pins.get(&path).is_some_and(|before|before!=&hash){return Err("An encounter dependency changed between group reviews".into());}

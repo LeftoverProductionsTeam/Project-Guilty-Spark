@@ -16,6 +16,7 @@ import {sameCinematicData} from '../src/haloScript.ts';
 const [appArg,outputArg,kitArg,archiveArg,invaderArg]=process.argv.slice(2);
 if(!invaderArg)throw Error('test-firefight-native <source-matched app> <fresh output> <owned H1A kit> <owned SDK archive> <Invader>');
 const app=path.resolve(appArg),output=path.resolve(outputArg),kit=path.resolve(kitArg),archive=path.resolve(archiveArg),invader=path.resolve(invaderArg);
+const airliftReview=!!process.env.SPARK_NATIVE_AIRLIFT_MAP;
 const zombieModeReview=process.env.SPARK_NATIVE_ZOMBIE_AUTHORING==='1';
 const zombieActorSource=process.env.SPARK_NATIVE_ZOMBIE_ACTOR_SOURCE;
 const enhancedZombieReview=!!zombieActorSource;
@@ -232,6 +233,85 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    try{
    await start();
    const boot=await call('bootstrap');await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,walkthroughEnabled:false,autoBuild:false,hekDirectory:kit,hekTagsDirectory:tags,invaderDirectory:invader,hekFlavor:ceMissionReview?'legacyHek':'h1aEk',preferredHalo:ceMissionReview?'chupathingyCe':boot.settings.preferredHalo}});
+   if(airliftReview){
+    const record=report.airlift={stage:'import campaign',gameplayVerified:false};
+    const source=path.resolve(process.env.SPARK_NATIVE_AIRLIFT_MAP);
+    const original=await hash(source),tag=path.join(tags,'levels/a30/a30.scenario'),stock=await hash(tag);
+    const [imported]=await call('import_paths',{paths:[source]});
+    expect(imported.inspection.header.version).toBe(13);
+    expect(imported.inspection.scenarioPath.replaceAll('\\','/')).toBe('levels/a30/a30');
+    const fork=imported.project;
+    fork.title='Airlift review';fork.activeBuildTarget=crypto.randomUUID();
+    fork.buildTargets=[{id:fork.activeBuildTarget,name:'Airlift MCC',runtimeId:'mccSteam',builder:'h1a-tool',hekDirectory:kit,hekFlavor:'h1aEk',tagsDirectory:tags,invaderDirectory:invader,ceCompatibleTagset:false,openSauce:false}];
+    await call('save_project',{project:fork});await page.reload();await chooseTool(page,'Map library');await open(fork.title);
+    const build=async(previous=[])=>{
+     let row;
+     await expect.poll(async()=>{
+      row=(await call('project_build_history',{id:fork.id})).builds.find(b=>!previous.includes(b.id));
+      if(row)report.failedNativeJobId=row.id;
+      if(['failed','blocked','cancelled'].includes(row?.status))throw Error(row.message);
+      const error=await page.locator('.toast.error').first().textContent({timeout:100}).catch(()=>null);
+      if(!row&&error)throw Error(error);
+      return row?.status;
+     },{timeout:300000,intervals:[1000,2000]}).toBe('validated');
+     return row;
+    };
+    record.stage='compile source';
+    await chooseTool(page,'Build & playtest');
+    await page.getByRole('button',{name:'Convert map to MCC',exact:true}).click();
+    const parent=await build();record.parent=await hash(parent.output);
+    const job=path.join(library,'jobs',parent.id);
+    const staged=await fs.stat(path.join(job,'input-sdk-tags.json'));
+    const started=await fs.stat(path.join(job,'tags'));
+    record.stagingMs=Math.round(staged.birthtimeMs-started.birthtimeMs);
+    record.inventory=await hash(path.join(job,'input-sdk-tags.json'));
+    record.tagCount=Object.keys(JSON.parse(await fs.readFile(path.join(job,'input-sdk-tags.json'),'utf8'))).length;
+    record.stage='open aircraft editor';
+    await chooseTool(page,'AI & scenario');
+    const pane=page.locator('.native-source-workspace');
+    await expect(pane).toBeVisible();
+    if(await pane.getAttribute('open')===null)await pane.locator(':scope > summary').click();
+    const read=()=>call('native_tag_context',{projectId:fork.id});
+    const originalContext=await read();
+    record.issue=originalContext.airliftIssue??originalContext.editIssue;
+    expect(originalContext.canAppendAirlift).toBe(true);
+    for(const [role,vehicle,arrival,departure] of [['ff_pelican','foehammer_first','foehammer_first_in','foehammer_first_exit'],['ff_spirit','lz_cship','lz_cship_enter','lz_cship_landing_exit']]){
+     record.stage='choose '+role;
+     const current=await read(),start=current.vehicleStarts.find(s=>s.name===vehicle);
+     expect(start).toBeTruthy();
+     const form=pane.locator('.native-transport-append');
+     if(await form.getAttribute('open')===null)await form.locator('> summary').click();
+     await form.getByLabel('New native transport role').selectOption(role);
+     await form.getByLabel('Copy vehicle and starting pose',{exact:true}).selectOption(String(start.index));
+     await expect(form.getByLabel('Native aircraft tag path')).toHaveValue(start.tagPath);
+     await expect(form.getByLabel('New aircraft yaw')).toHaveValue(String(start.rotationDegrees[0]));
+     await form.getByLabel('Approach recording',{exact:true}).selectOption(arrival);
+     await form.getByLabel('Departure recording',{exact:true}).selectOption(departure);
+     record.stage='preview '+role;
+     await form.getByRole('button',{name:'Preview native aircraft append'}).click();
+     const preview=pane.locator('.native-source-preview');
+     await expect(preview).toContainText(arrival);
+     await expect(preview).toContainText(departure);
+     record.stage='accept '+role;
+     await preview.getByRole('button',{name:'Accept as new source revision'}).click();
+     await expect.poll(async()=>(await read()).tagSha256).not.toBe(current.tagSha256);
+     record[role]=(await read()).tagSha256;
+    }
+    record.stage='save and reopen';await save(fork.id);await close();await start();
+    await chooseTool(page,'Map library');await open(fork.title);
+    expect((await read()).tagSha256).toBe(record.ff_spirit);
+    record.stage='compile aircraft';
+    await openStudioMenu(page);const runtime=page.getByRole('combobox',{name:'Active Halo runtime',exact:true,includeHidden:true});await revealPagedControl(runtime);await runtime.selectOption('mccSteam');await page.keyboard.press('Escape');
+    await page.locator('.runtime-dock').getByRole('button',{name:'Runtime and tool details',exact:true}).click();
+    await page.getByRole('button',{name:'Build working tag edits',exact:true}).click();
+    const changed=await build([parent.id]);
+    record.output=await hash(changed.output);expect(record.output).not.toBe(record.parent);
+    const evidence=JSON.parse(await fs.readFile(path.join(library,'jobs',changed.id,'native-squad-readback.json'),'utf8'));
+    expect(evidence.outputSha256).toBe(record.output);
+    expect(evidence.firefightAirlifts.map(a=>a.name).sort()).toEqual(['ff_pelican','ff_spirit']);
+    expect(await hash(source)).toBe(original);expect(await hash(tag)).toBe(stock);
+    record.stage='compiled';await close();return;
+   }
    if(ceMissionReview){
     const source=path.resolve(process.env.SPARK_NATIVE_CE_MISSION_SOURCE??'');
     if(!process.env.SPARK_NATIVE_CE_MISSION_SOURCE||!tags)throw Error('Select an owned CE mission source and prepared matching tags');
@@ -1451,6 +1531,10 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
   if((ceCameraReview||ceCinematicReview)&&!process.env.SPARK_NATIVE_CE_MISSION_RESUME){const scenario=ceScenario+'.scenario',file=path.join(tags,scenario),beforeSha256=await hash(file),count=Number((await run(path.join(invader,'invader-edit.exe'),['-t',tags,'-C','cutscene_camera_points',scenario])).stdout.trim());if(count>510)throw Error('No safe camera fixture slots');const args=['-t',tags,'-I','cutscene_camera_points','2','end'];for(const [i,name]of ['gs_camera_fixture_a','gs_camera_fixture_b'].entries())for(const [field,value]of [['name',name],['position','58.84561,-89.47212,2.5'],['orientation','0.7853982,-0.1,0.2'],['field_of_view',String(70*Math.PI/180)]])args.push('-S','cutscene_camera_points['+(count+i)+'].'+field,value);args.push(scenario);await run(path.join(invader,'invader-edit.exe'),args);report.sourcePreparation.cameraFixture={beforeSha256,afterSha256:await hash(file),firstIndex:count};}
   if(ceCommandReview&&!process.env.SPARK_NATIVE_CE_MISSION_RESUME){const scenario=ceScenario+'.scenario',file=path.join(tags,scenario);const beforeSha256=await hash(file),count=Number((await run(path.join(invader,'invader-edit.exe'),['-t',tags,'-C','command_lists',scenario])).stdout.trim());if(count>254)throw Error('No safe fixture command slots');await run(path.join(invader,'invader-edit.exe'),['-t',tags,'-I','command_lists','2','end','-S','command_lists['+count+'].name','gs_command_fixture_a','-S','command_lists['+(count+1)+'].name','gs_command_fixture_b',scenario]);if(ceCommandContentReview){const prefix='command_lists['+(count+1)+']';await run(path.join(invader,'invader-edit.exe'),['-t',tags,'-I',prefix+'.commands','2','end','-I',prefix+'.points','2','end','-S',prefix+'.commands[1].atom_type','loop','-S',prefix+'.commands[1].command','0','-S',prefix+'.points[0].position','58.845612,-89.472122,0.078429','-S',prefix+'.points[1].position','59.845612,-89.472122,0.078429',scenario]);}report.sourcePreparation.commandListFixture={beforeSha256,afterSha256:await hash(file),firstIndex:count,emptyLists:!ceCommandContentReview,gameplayVerified:false};}
   await exercise({root:fixtureRoot,tags,run});
+ }
+ else if(airliftReview){
+  const tags=await assertQaOutputPath(path.join(output,'..','tags'),{reservationBytes:0});
+  await exercise({root:fixtureRoot,tags});
  }
  else if(saveOnly)await exercise({root:fixtureRoot,tags:null});
  else await nativeStandaloneBaseline({context:{...context,directory:fixtureRoot},archive,kit,invader,report:report.sourcePreparation,prepareOnly:true,

@@ -36,14 +36,14 @@ export default function NativeTransportAppend({context,busy,dirty,onPreview,onDr
    {airlift&&(context.airliftIssue||flights.length<2?<Notice tone="info">{context.airliftIssue||'This scenario needs two different native flight recordings. Choose campaign source with an approach and a departure.'}</Notice>:<>
      {context.vehicleStartIssue&&<Notice tone="info">Enter the pose manually. {context.vehicleStartIssue}</Notice>}
      {starts.length>0&&<label>Copy vehicle and starting pose
-       <select value="" onChange={event=>copyStart(event.target.value)}>
+       <select aria-label="Copy vehicle and starting pose" value="" onChange={event=>copyStart(event.target.value)}>
          <option value="">Choose an existing vehicle or enter the pose below…</option>
          {starts.map(start=><option key={start.index} value={start.index}>{start.name} · {start.tagPath}</option>)}
        </select>
        <small>This fills in the vehicle, position and angles below. Choose the starting pose used by the approach recording.</small>
      </label>}
      {(['Approach','Departure'] as const).map((leg,i)=><label key={leg}>{leg} recording
-       <select value={i?departure:arrival} onChange={e=>(i?setDeparture:setArrival)(e.target.value)}>
+       <select aria-label={leg+" recording"} value={i?departure:arrival} onChange={e=>(i?setDeparture:setArrival)(e.target.value)}>
          <option value="">Choose a flight…</option>
          {flights.map(clip=><option key={clip.name} value={clip.name} disabled={clip.name===(i?arrival:departure)}>{clip.name} · {(clip.ticks/30).toFixed(1)} s</option>)}
        </select>

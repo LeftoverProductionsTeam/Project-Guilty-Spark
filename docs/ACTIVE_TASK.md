@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Installed 320d1872. Native H1A airlift test e73f918c passed including headings, 179 squad rows, both selected flight pairs, serialized review and rejection of changed pose or missing stream. Disposable QA files removed. 475 IDs and 25 prompts verified, 23 complete, 447 incomplete and five blocked.
-Next action: Validate the updated Windows build using Build Latest.bat. Exercise installed campaign aircraft editing with correct route inputs and verify live delivery. Do not repeat finite-wave victory. Preserve installed maps and profile.
+Latest verified revision: Latest 2b6a7495 validated stock MCC a30 via installed build, opened Firefight and selected Pelican pose. Approach label ambiguous. Initial SDK staging 173 s from tag tree creation to manifest. QA disposed. Bounded native copy tests 12 passed, one ignored. Prior H1A direct compilation e73f918c passed.
+Next action: Run Build Latest then SPARK_NATIVE_AIRLIFT_MAP against isolated a30 tags to verify aircraft preview, acceptance, restart and working source rebuild. No in-game delivery accepted. Preserve installed maps and profile.
 
 ## Acceptance
 

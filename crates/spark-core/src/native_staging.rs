@@ -271,7 +271,7 @@ pub(crate) fn copy_file(
             .write(true)
             .create_new(true)
             .open(&temporary)?;
-        let mut buffer = vec![0u8; 1024 * 1024];
+        let mut buffer = vec![0u8; bytes.clamp(1, 1024 * 1024) as usize];
         let mut digest = sha2::Sha256::new();
         let mut count = 0u64;
         loop {
@@ -307,6 +307,53 @@ pub(crate) fn copy_file(
     }
     result
 }
+// Each row has already passed destination uniqueness, path and size checks.
+// Keep callbacks on the caller thread. Join every writer before releasing
+// the storage lease, including on cancellation or the first failed copy.
+fn copy_rows(
+    source: &Path,
+    output: &Path,
+    rows: &[File],
+    cancel: &AtomicBool,
+    mut record: impl FnMut(&File, String),
+) -> Result<()> {
+    let stage = |row: &File| {
+        if cancel.load(Ordering::Relaxed) {
+            return invalid("Build cancelled");
+        }
+        let relative = admitted_relative(&row.path)?;
+        copy_file(&source.join(&relative), &output.join(relative), row.bytes, None, cancel)
+    };
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1).clamp(1, 3));
+    if rows.len() < 64 || workers == 1 {
+        for row in rows {
+            record(row, stage(row)?);
+        }
+        return Ok(());
+    }
+    std::thread::scope(|scope| {
+        let (tx, rx) = std::sync::mpsc::sync_channel(workers * 2);
+        for offset in 0..workers {
+            let tx = tx.clone();
+            let stage = &stage;
+            std::thread::Builder::new().spawn_scoped(scope, move || {
+                for row in rows.iter().skip(offset).step_by(workers) {
+                    let result = stage(row);
+                    let failed = result.is_err();
+                    if tx.send((row, result)).is_err() || failed {
+                        break;
+                    }
+                }
+            })?;
+        }
+        drop(tx);
+        for (row, result) in rx {
+            record(row, result?);
+        }
+        Ok(())
+    })
+}
+
 pub fn copy(
     source: &Path,
     output: &Path,
@@ -358,20 +405,17 @@ pub fn copy(
     let mut copied = 0u64;
     let mut last = std::time::Instant::now();
     progress(0, plan.files.len(), 0, plan.bytes);
-    for (index, row) in plan.files.iter().enumerate() {
-        if cancel.load(Ordering::Relaxed) {
-            return invalid("Build cancelled");
-        }
-        let input = source.join(admitted_relative(&row.path)?);
-        let target = output.join(admitted_relative(&row.path)?);
-        let hash = copy_file(&input, &target, row.bytes, None, cancel)?;
+    let mut copied_files = 0;
+    let mut record = |row: &File, hash| {
         hashes.insert(row.path.clone(), hash);
         copied += row.bytes;
-        if last.elapsed().as_millis() >= 500 || index + 1 == plan.files.len() {
-            progress(index + 1, plan.files.len(), copied, plan.bytes);
+        copied_files += 1;
+        if last.elapsed().as_millis() >= 500 || copied_files == plan.files.len() {
+            progress(copied_files, plan.files.len(), copied, plan.bytes);
             last = std::time::Instant::now();
         }
-    }
+    };
+    copy_rows(source, &output, &plan.files, cancel, &mut record)?;
     let key = crate::hex_bytes(sha2::Sha256::digest(serde_json::to_vec(&hashes)?));
     lease.finish(false, Some(key))?;
     Ok(hashes)
@@ -454,6 +498,40 @@ pub(crate) fn convert_imported_pc_models(tags:&Path,imports:&BTreeMap<String,Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn staged_rows_preserve_hashes_and_join_on_cancellation() {
+        let d = tempfile::tempdir().unwrap();
+        let input = d.path().join("src");
+        let output = d.path().join("copy");
+        fs::create_dir_all(input.join("shared")).unwrap();
+        let mut rows = Vec::new();
+        for i in 0..120 {
+            let data = vec![i as u8; i * 21];
+            let path = format!("shared/foo{i}.bitmap");
+            fs::write(input.join(&path), &data).unwrap();
+            rows.push(File { path, bytes: data.len() as u64 });
+        }
+        let cancel = AtomicBool::new(false);
+        let mut seen = BTreeSet::new();
+        copy_rows(&input, &output, &rows, &cancel, |row, hash| {
+            assert!(seen.insert(row.path.clone()));
+            assert_eq!(hash, maps::hash_file(&input.join(&row.path)).unwrap());
+            assert_eq!(hash, maps::hash_file(&output.join(&row.path)).unwrap());
+        }).unwrap();
+        assert_eq!(seen.len(), rows.len());
+        let partial = d.path().join("partial");
+        let mut finished = 0;
+        assert!(copy_rows(&input, &partial, &rows, &cancel, |_, _| {
+            finished += 1;
+            if finished == 3 { cancel.store(true, Ordering::Relaxed); }
+        }).is_err());
+        let files = fs::read_dir(partial.join("shared")).unwrap().collect::<std::io::Result<Vec<_>>>().unwrap();
+        assert!(files.len() < rows.len());
+        for entry in files {
+            assert_eq!(entry.path().extension().unwrap(), "bitmap");
+            assert_eq!(maps::hash_file(&entry.path()).unwrap(), maps::hash_file(&input.join("shared").join(entry.file_name())).unwrap());
+        }
+    }
     #[test]
     fn h1a_model_class_binding_requires_an_exact_native_tag_and_recursive_followup() {
         let d = tempfile::tempdir().unwrap();
