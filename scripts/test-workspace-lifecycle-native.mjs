@@ -3181,6 +3181,37 @@ try{
     expect(await hash()).toBe(original);
     step('Machinima actor turn, keep, Undo, Redo, Save and restart with '+recorded.length+' timed poses');
   }
+  if(process.env.SPARK_CHECK_CONSTRUCTION_SHELF==='1'){
+    if(!launchOnly)throw Error('Use the isolated desktop library');
+    await chooseTool(main,'Map library');
+    await main.getByRole('button',{name:'Create a map',exact:true}).click();
+    const wizard=main.locator('.new-map-modal');
+    await wizard.getByLabel('New map name').fill('Construction shelf check');
+    await wizard.getByLabel('New map template').selectOption('vrCampaign');
+    await wizard.getByRole('button',{name:'Create editable map'}).click();
+    await wizard.waitFor({state:'hidden'});
+    await chooseTool(main,'Level editor');
+    const tabs=main.locator('.forge-panel-tabs:visible');
+    const palette=tabs.getByRole('button',{name:'Palette',exact:true});
+    await expect(tabs.locator('button.selected')).toHaveText('Properties');
+    await palette.click();
+    const switcher=main.getByRole('group',{name:'Bottom drawers'}).getByRole('button',{name:'Asset Library',exact:true});
+    const shelf=main.locator('.viewport-asset-library:visible');
+    const box=main.getByRole('button',{name:'Cover box',exact:true});
+    await expect(shelf).toBeVisible();
+    await expect(box).toHaveCount(1);
+    await expect(shelf.getByRole('button',{name:'Cover box',exact:true})).toBeVisible();
+    await switcher.click();
+    await expect(shelf).toBeHidden();
+    await expect(box).toHaveCount(1);
+    await expect(box).toBeVisible();
+    await switcher.click();
+    await expect(shelf).toBeVisible();
+    await expect(box).toHaveCount(1);
+    await expect(main.locator('.forge-build-actions').getByRole('button',{name:'Build map',exact:true})).toBeVisible();
+    await expect(main.locator('.forge-build-actions').getByRole('button',{name:'Connect Forerunner',exact:true})).toBeVisible();
+    step('New solo map starts in Properties. Closing and reopening the Asset Library keeps exactly one Cover box tool');
+  }
   if(process.env.SPARK_LIFECYCLE_FIREFIGHT_WAVES==='1'){
     if(!launchOnly||!nativeMap)throw Error('Firefight checks require an owned actor source and isolated library');
     await chooseTool(main,'Map library');

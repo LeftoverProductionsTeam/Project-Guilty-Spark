@@ -1,5 +1,15 @@
 # Spark creator handoff
 
+## Private Windows build e9ac5b7f
+
+- Click the upper-left character to switch workspaces. Right-click to select a model or animation. The packaged drawer fit all entries at 950 pixels high.
+- Choose **Map library → Create a map → Starting geometry → Solo campaign · desktop or VR → Create editable map**. The editor opens on **Properties**. Drag a shape from **Asset Library**. When the shelf is closed, use **Inspector → Details → Palette**. Reopening the shelf moves the shape choices back there.
+- On a new solo project, **Level editor → Set up campaign build → Engine build targets → Add runtime target** lets you select your Custom Edition source, authoring kit and Invader folder. Select **Use this target**. For reviewed CE sources, use the compatibility checkbox only after checking the source. A multiplayer-only extraction can lack the solo UI tag collection. Supply matching solo dependencies in your editable tagset.
+- **Build map** compiles without launching. **Play** saves, compiles and launches on a connected, reviewed Forerunner installation. If **Connect Forerunner** appears, review the runtime first. Create a private player profile if prompted. **Stop playtest** ends the private session.
+- The Play check on 57ded8f4 reached Forerunner d8839a80 profile creation using recovered Blood Gulch tags and the solo UI collection with dependencies from be_native. The runtime profile and source dependencies were prepared in isolated QA. First gameplay tick, revision replay and multiplayer remain unverified here.
+
+Desktop timings on a323d158 in milliseconds. Blood Gulch CE showed geometry at 669, interactive grid at 3253, thumbnail at 3244 and textures at 4749. MCC A10 showed geometry at 2759, interactive grid at 5088, thumbnail at 4283 and textures at 12127. These are individual runs. The 200 ms target remains open.
+
 ## Windows Latest 7006e3dd · viewport loading and build recovery
 
 Open **Map library → map card → Level editor**. The viewport checks material references and lightmap UVs when the source geometry changes. As previews arrive, Spark filters out completed textures and accounts for the new mip chains against the current memory budget. A removed assignment becomes eligible again. Each BSP keeps its own lightmap page identities.
