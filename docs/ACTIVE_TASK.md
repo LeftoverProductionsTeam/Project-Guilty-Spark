@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 99b2b9b7 Windows Latest SHA-256 47af9a1fea0c110c6086737fb8987e5eba97a3b6424b2c6d840ee7f78cdf2d49. Build Latest and temporary NSIS passed. New named mission destination, history, Save, reopen, native MCC builds, recipient installs and host transfer passed. Guest travel failed twice on Forerunner 19f4af0cd7. See CREATOR_HANDOFF.md.
-Next action: Build and exercise the new multi-chapter recipient installer through Online. 71 frontend tests, type checking and 12 native runtime content tests passed. The separate guest travel failure remains open.
+Latest verified revision: 526989b5 Windows Latest SHA-256 5d0ec9640bf7afc2ac9a022ef26c9d09a06159c0c34b19a0eec29f736455ba9c. Build Latest and temporary NSIS passed. Installed campaign authoring, history, Save/reopen, MCC native compilation, two ZIPs, library chapter selection, independent recipient installations and two-peer play passed with prior lobby selection on Forerunner c402e1c487. Ordinary guest transfer remains broken.
+Next action: Close the first-visit MCC co-op handoff. On separate game roots, direct start on chapter two and transfer with prior lobby selection passed. Direct chapter-one start lost the guest before second identity resolution on 6bd01869. Keep prior checks and target the native admission path. See CREATOR_HANDOFF.md, Link two campaign maps.
 
 ## Acceptance
 

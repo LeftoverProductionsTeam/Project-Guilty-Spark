@@ -308,7 +308,31 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 
 In **Level editor → Objects & gameplay → Inspector → Properties → Logic / Events**, add a sequence and choose **Finish mission**. Leave **Next map (optional)** empty to end the campaign. To continue, enter the next map's filename or use **Browse Forerunner campaigns → Installed campaigns**. Press Enter or click away. The current map and folder paths are rejected. In **Creator Studio → Mission Director**, enable **Finish the mission after this objective** on the last shared objective and choose the **Campaign destination**.
 
-Save and build each chapter. Send both mod ZIPs. Install each through **Online → Browse games → Shared map → Use open map → Install campaign** with the corresponding project open, or select the shared package. Keep both maps in the same Forerunner installation and edition. A link names the next map and does not bundle it. For now, start the next chapter separately for co-op if a guest stays in the lobby.
+Build each chapter and create a mod ZIP for each. In **Online → Browse games → Shared map**, choose **Open shared mod** and select the maps or ZIPs together. For chapters already imported, choose **Library campaigns**. Select **Start with**, check the other chapters under **Also install**, then choose **Install 2 chapters** (the number follows your selection). Only compiled maps from the same edition can be installed together. The starting chapter is installed last. This choice doesn't rewrite the links in the maps.
+
+For MCC, open **MCC Singleplayer** in Forerunner and choose the starting map. For CE, **Install & play** requests direct startup. Each player needs the same maps. A different map with the same name is protected. If an installation stops, leave completed maps in place and retry with the matching files. Spark reuses identical maps.
+
+**Co-op limitation** · With a fresh lobby, the guest can stay behind when the host advances. Start the next map as a separate session if needed.
+
+**Windows Latest 526989b55588d46bae892ad10efac8b7826c5c73** · `Latest/Build Latest.bat` produced an executable matching BUILD.json, SHA-256 `5d0ec9640bf7afc2ac9a022ef26c9d09a06159c0c34b19a0eec29f736455ba9c`. Temporary NSIS SHA-256 `b28a530aa4d34f0e1f6656ba22efd01e2e421a01797bd912e7bf1a71ff7def38`. Release compilation took 10m43s after a separate memory-pressure stop. 71 frontend tests, type checking and 12 runtime content tests passed.
+
+The installed editor authored two timed encounters from blank projects. The first mission used the installed picker. Destination checks, Undo/Redo, Save, reopen, native H1A compilation, two ZIPs and the native recipient importer passed. The test supplied input paths to the importer. It exercised **Library campaigns**, switching the starting mission twice, multi-chapter installation in an empty game folder and installation alongside an identical chapter. The four installed map copies matched their exports. The Windows file picker and CE multi-chapter play were not exercised.
+
+| Chapter | MCC map SHA-256 | Mod ZIP SHA-256 |
+| --- | --- | --- |
+| spawner_review | 76c41bd4837d8cfe052139b1b476f3e1662d442e6e06bad5c2a4915b2afb45e0 | 540a9a7416ba394a01212441089f53871e632c4a7c66cee88f36a47ac071c7e8 |
+| second_watch | 659c900beba35943d859374114995b917077fd0c676cf5cc0299768a95b69133 | b510c1162bc989ec1d6f0f13bb87a504daa0b297f5c8cc795c23dfb48d9fb38a |
+
+**Native co-op** · Forerunner Windows c402e1c487, SHA-256 `57906669e270399fd86d2d0a9e9a7ecae7e35cc7413d96cf86d7eddc346d8e59`. Two rendered D3D11 clients on the same PC used separate game folders at 640×480, capped at 24 fps. Direct start on second_watch reached postgame with five matching enemy deaths. A second session selected second_watch in the lobby before switching to spawner_review. The host logged the scripted move at 15:36:32. Both peers loaded both maps and agreed on five deaths in each. Peak observed desktop VRAM delta was 408 MiB. The native test harness drove the players. Separate physical machines and stale messages remain unverified.
+
+**Ordinary first-chapter start still fails for guests.** A separate run used new exports, two independent game folders and updated Forerunner SHA-256 `6bd018698557b8b894615255781fe47ea6acec8f1deed03396eef7f733a18ec8`. The lobby started directly on spawner_review. Both peers matched all five first-chapter deaths. At 15:44:49 the script requested second_watch. The host loaded it at 15:44:53, the guest never logged a second identity match or a second load. Peak desktop VRAM delta was 435 MiB. This also occurred on 19f4af0cd7 below. The successful lobby sequence had validated both identities in the same session. It used a different runtime revision and different exports, so it does not identify the underlying fault. Both guarded 526989b5 jobs disposed of their outputs.
+
+| Direct-start check | MCC map SHA-256 | Mod ZIP SHA-256 |
+| --- | --- | --- |
+| spawner_review | 31ff78687d78e614095027d858dc38d17b20e702777d6946493fde495ff22a0a | 562b457b643e117f82c16f7581950adf63028ea615044ec7936af4b37b9348ce |
+| second_watch | ff9e6196384f0449dbf391b6f92e6b91beee0496fb53cb10de3c18b8ec671e02 | 5ad83c94e2c94cee0736705d10b079150257aa252afabee2d541865081780e26 |
+
+#### Earlier host transfer evidence
 
 **Windows Latest 99b2b9b7** · Installed editor SHA-256 `47af9a1fea0c110c6086737fb8987e5eba97a3b6424b2c6d840ee7f78cdf2d49`. Build Latest and temporary NSIS validation passed (installer SHA-256 `47c533d2f99ea9b35c336cd405fbb7232864503f5c12167f49cd4fd21c696970`). Packaged desktop checks created two blank MCC campaigns with timed encounters, rejected self-links and paths, accepted a filename with .map, exercised Undo, Redo, clearing, installed selection, Save, reopen, native compile, ZIP creation and isolated recipient installation. Automation supplied the archive path. The Mission Director route and CE travel remain unverified.
 
