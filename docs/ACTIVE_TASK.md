@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 8d0b7e6c Windows Latest SHA-256 43e5a9f5e79763decaa7b6c1d59e4ada9996d9ae157007b6c4a6dc75a6d5973e. Updater and temporary NSIS build passed. Installed timer Undo/Redo, reopen, MCC compilation, ZIP install, two co-op clients through repeated loss and successful postgame. See CREATOR_HANDOFF.md.
-Next action: Verify installed Logic / Events variable rename, removal protection, objective edits and timer Undo/Redo through co-op with updated Forerunner. 166 focused frontend tests passed.
+Latest verified revision: b838aa89 Windows Latest SHA-256 5d37d5703d82ed723fa2c8f111248fbe13ab9c01cbd58229e6de57feaa4f162c. Updater and temporary NSIS passed. Installed linked counter edits, objective recovery, timer history, native MCC compilation, ZIP install and repeated retries. Both Forerunner fa09197d3a clients logged all five deaths and postgame on d0ea2166. See CREATOR_HANDOFF.md.
+Next action: Continue Halo 1 gameplay acceptance with host and late-joining client across a checkpoint or reconnect. Full damage, stale actor and level transition checks remain open. The final one-second delay is optional and only changes the timed test mission.
 
 ## Acceptance
 

@@ -402,7 +402,8 @@ try {
         await reader.getByRole('button',{name:/Remove logic/}).click();
         await expect(rules).toHaveCount(1);
         console.log('Linked variable rename and last-writer protection passed');
-        const actions=['objective','timedEncounter','aiPlace','waitForEncounterClear','finishMission'];
+        // Leave the final actor state observable by both peers before postgame stops sampling.
+        const actions=['objective','timedEncounter','aiPlace','waitForEncounterClear','delay','finishMission'];
         for(const [i,kind] of actions.entries()){
           if(i)await sequence.getByRole('button',{name:'Add step'}).click();
           await sequence.getByLabel('Sequence step '+(i+1),{exact:true}).selectOption(kind);
@@ -436,6 +437,7 @@ try {
         const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge.logic?.rules[0]?.actions;
         await expect.poll(async()=>(await saved())?.map(a=>a.kind),{timeout:12000}).toEqual(actions);
         expect((await saved())[1]).toMatchObject({encounterName:second.name,seconds:8});
+        expect((await saved())[4]).toEqual({kind:'delay',seconds:1});
         await page.reload();
         await chooseTool(page,'Map library');
         await page.locator('.map-card[data-project-id="'+projectId+'"]').click();

@@ -313,6 +313,22 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 
 Use **Wait for safe checkpoint** before a regular encounter if you want to save without starting a countdown. **Request checkpoint** lets the sequence continue while the save is pending.
 
+**Editing names and counters.** Press Enter or leave the field to apply a name or objective. Escape cancels the draft. If Halo cannot save the text, Spark explains why and keeps the prior value. Write “percent” in objectives. Use **Set variable** or **Change variable** before choosing **Variable reaches a value** or **Wait for variable**. When you rename the only enabled step writing the value, its readers follow the new name. If several steps write it, the others keep the original name. Redirect readers before removing their last writer.
+
+**Windows Latest b838aa89 with Forerunner fa09197d3a.** The installed editor rejected a blank name, zero change and invalid objective, cancelled an edit, renamed a linked variable and prevented removal of its last writer. The temporary variable steps were then removed. The editor undid and redid the eight-second timer, saved, reopened, compiled and exported a campaign. A separate profile imported the ZIP and installed it in a private runtime. Both co-op peers observed the replacement pair after the third timeout. The next timeout rewound at tick 1430. Immediate completion reached postgame with four of five deaths sampled on both peers.
+
+For a visible pause after the last fight, insert **Wait → 1 second** just before **Finish mission**. This second build went through the same editor and recipient workflow. Both private D3D11 clients recorded the same five actors and five deaths, zero living actors at ticks 153 and 155, then postgame. Sampled desktop VRAM use rose by at most 377 MiB at 640 × 480 and 15 FPS per client. The wait gave the logs time to capture the last death. It is optional. These local checks used the game’s network test entry. Damage per shot, reconnects, separate physical PCs and mission transitions remain open.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Spark Latest | `5d37d5703d82ed723fa2c8f111248fbe13ab9c01cbd58229e6de57feaa4f162c` |
+| Temporary Windows installer | `cd39dec455b14c8821bb21f3b2bfbe72136ff8bef980f9564799fe75c40af7d1` |
+| Forerunner | `4a7895e47ca5d116d1c2e01dbbc032720c1cbf4d37db5a05a57e76d127d13fb6` |
+| Immediate finish ZIP | `eb8b0ae47bfb39add7e673b3899bf6b1636545e57c373a01f9f5410081eb31e1` |
+| Immediate finish campaign | `b6a8cef91c435dd21fee010aeabc3b97595e2090e472dd2ba5055ec3d03f88cd` |
+| One-second pause ZIP | `9063de645570a0439a985ad620180a43555d252e39ef4e89b01baf86bd905ba2` |
+| One-second pause campaign | `d0ea21665e28244ffaa9431018b358b0299d0c2f73bbdbe6b382e5ad4af00cbc` |
+
 **Windows Latest d3e1d43d.** The installed editor saved, reopened, compiled and exported a two-group campaign. A fresh library imported the ZIP and installed the matching map into a private Forerunner directory. On an eight-second timeout the co-op host rewound 334 ticks at tick 399. In a separate run both clients saw the same five actors and entered postgame. The host log sampled four deaths and the guest sampled five. That build could stall if Forerunner declined a third rapid rewind.
 
 **Windows Latest 8d0b7e6c.** The installed editor changed the timer from 60 seconds to 8, undid and redid the change, saved, reopened all five steps and built an MCC campaign. A fresh recipient profile installed the same compiled map from its ZIP. Two local Forerunner D3D11 clients loaded 1,448 tags with automatic enemy scaling off. The host rewound at ticks 399 and 733. When the game declined the third rewind, Spark’s generated script restarted only the timed group. Both clients saw the same two replacement actors at ticks 1099 and 1100. The host rewound again at tick 1431. No second group or victory triggered during the timeouts.
