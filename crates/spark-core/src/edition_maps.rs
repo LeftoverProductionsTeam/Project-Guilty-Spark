@@ -247,6 +247,11 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
             ("Weapon", 624, 92, 8, 6),
             ("Machine", 660, 64, 8, 6),
             ("Sound", 732, 40, 8, 6),
+            ("Switch", 684, 64, 8, 6),
+            ("Light", 708, 88, 8, 6),
+            ("Trigger", 864, 96, 72, 3),
+            ("Cutscene flag", 1252, 92, 36, 5),
+            ("Camera", 1264, 104, 40, 6),
         ]
     } else {
         &[
@@ -257,6 +262,15 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
             ("Equipment", 128, 56, 8, 6),
             ("Weapon", 144, 84, 8, 6),
             ("Sound", 216, 80, 8, 6),
+            ("Machine", 168, 72, 8, 6),
+            ("Switch", 184, 68, 8, 6),
+            ("Light", 200, 84, 8, 6),
+            ("Light volume", 232, 108, 8, 6),
+            ("Trigger", 264, 68, 36, 3),
+            ("Decal", 312, 16, 4, 3),
+            ("Cutscene flag", 480, 56, 36, 5),
+            ("Camera", 488, 64, 40, 6),
+            ("Crate", 808, 76, 8, 6),
             ("Objective", 280, 32, 0, 4),
             ("Pickup", 288, 144, 64, 6),
         ]
@@ -290,6 +304,10 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
                 "Weapon" => "weap",
                 "Sound" => "ssce",
                 "Machine" => "mach",
+                "Switch" => "ctrl",
+                "Light" => "lifi",
+                "Light volume" => "ligh",
+                "Crate" => "bloc",
                 _ => return Err(bad()),
             };
             if n > 0 && n < 32768 {
@@ -316,6 +334,14 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
                 .collect::<Result<Vec<_>>>()?;
             // The optional seventh control is a local palette slot, never a raw pointer.
             let mut label = format!("{} {}", kind, j + 1);
+            if matches!(kind, "Camera" | "Cutscene flag") || (stubbs && kind == "Trigger") {
+                if let Ok(name) = r.string(first + j * stride + 4, 32) {
+                    if !name.trim().is_empty() {
+                        label.push_str(" · ");
+                        label.push_str(&name);
+                    }
+                }
+            }
             if !choices.is_empty() {
                 let slot = r.u16(offset - 8)?;
                 if let Some((_, name)) = choices.iter().find(|(i, _)| *i == slot) {
@@ -550,6 +576,51 @@ mod tests {
     #[test]
     #[ignore = "requires locally installed retail maps"]
     fn installed_map_edits() {
+        if let Ok(path) = std::env::var("SPARK_LAYOUT_DISC") {
+            let maps = disc(Path::new(&path)).unwrap();
+            assert!(maps.iter().any(|s| s.eq_ignore_ascii_case("lockout.map")
+                || s.eq_ignore_ascii_case("bloodgulch.map")));
+            println!("{} Xbox disc entries", maps.len());
+            if let Some(name) = maps.iter().find(|s| s.eq_ignore_ascii_case("lockout.map")) {
+                let mut errors = vec![];
+                for entry in &maps {
+                    if matches!(
+                        entry.to_ascii_lowercase().as_str(),
+                        "mainmenu.map" | "shared.map" | "single_player_shared.map"
+                    ) {
+                        continue;
+                    }
+                    match inspect(Source {
+                        path: path.clone().into(),
+                        member: Some(entry.clone()),
+                    }) {
+                        Ok(d) => println!(
+                            "Xbox {entry} {} tags {} placements",
+                            d.tags.len(),
+                            d.objects.len()
+                        ),
+                        Err(e) => errors.push(format!("{entry} {e}")),
+                    }
+                }
+                assert!(errors.is_empty(), "{errors:?}");
+                let source = Source {
+                    path: path.into(),
+                    member: Some(name.clone()),
+                };
+                let layout = inspect(source.clone()).unwrap();
+                let mut pose = layout.objects[0].pose.clone();
+                pose[0] += 0.25;
+                let out = tempfile::tempdir().unwrap();
+                let revised = save(
+                    source,
+                    &layout.sha,
+                    &[Change { index: 0, pose }],
+                    &out.path().join("xbox.map"),
+                )
+                .unwrap();
+                assert_eq!(revised.tags, layout.tags);
+            }
+        }
         if let Ok(roots) = std::env::var("SPARK_LAYOUT_ROOTS") {
             let mut errors = vec![];
             for root in roots.split('|') {
@@ -579,12 +650,12 @@ mod tests {
             }
             assert!(errors.is_empty(), "{errors:?}");
         }
+        let Ok(files) = std::env::var("SPARK_LAYOUT_MAPS") else {
+            assert!(std::env::var_os("SPARK_LAYOUT_DISC").is_some());
+            return;
+        };
         let tmp = tempfile::tempdir().unwrap();
-        for (i, p) in std::env::var("SPARK_LAYOUT_MAPS")
-            .unwrap()
-            .split('|')
-            .enumerate()
-        {
+        for (i, p) in files.split('|').enumerate() {
             let source = Source {
                 path: p.into(),
                 member: None,
@@ -603,12 +674,18 @@ mod tests {
                 .objects
                 .iter()
                 .enumerate()
-                .filter(|(i, item)| *i < 5 || item.pose.len() == 7)
-                .take(10)
+                .filter(|(i, item)| {
+                    *i < 5
+                        || doc.objects[..*i]
+                            .iter()
+                            .all(|other| other.kind != item.kind)
+                })
                 .map(|(index, row)| {
                     let mut pose = row.pose.clone();
                     pose[0] += 0.25;
-                    pose[3] = 0.25;
+                    if pose.len() >= 4 {
+                        pose[3] = 0.25;
+                    }
                     if pose.len() == 7 {
                         let options = &doc.palettes[&row.kind];
                         if let Some((slot, _)) =

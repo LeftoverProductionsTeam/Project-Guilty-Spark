@@ -182,7 +182,14 @@ try {
     const files=JSON.parse(process.env.SPARK_EDITION_MAPS);
     receipt.editionMaps=[];
     for(const file of files){
-      const original=hash(await fs.readFile(file));
+      const fingerprint=async()=>{
+        const h=crypto.createHash('sha256');
+        const handle=await fs.open(file,'r');
+        try { for await (const chunk of handle.createReadStream({autoClose:false})) h.update(chunk); }
+        finally { await handle.close(); }
+        return h.digest('hex');
+      };
+      const original=await fingerprint();
       await page.reload();
       await chooseTool(page,'Map library');
       await page.getByRole('button',{name:'Halo 2 & Stubbs',exact:true}).click();
@@ -203,20 +210,31 @@ try {
       await dialog.getByLabel('Search this map').fill('scnr');
       await expect(dialog.locator('.edition-list')).toContainText('scnr');
       await dialog.getByRole('button',{name:/^Placements /}).click();
+      const category=dialog.getByLabel('Placement type');
+      const asset=dialog.getByLabel('Asset from this map');
+      await category.selectOption('Scenery');
+      await dialog.getByLabel('Top view zoom').selectOption('8');
+      const before=await asset.inputValue();
+      const alternative=await asset.evaluate(select=>Array.from(select.options).find(o=>o.value!==select.value)?.value);
+      expect(alternative).toBeTruthy();
+      await asset.selectOption(alternative);
+      await expect(asset).toHaveValue(alternative);
       await dialog.getByLabel('Save destination').selectOption('exports');
       await dialog.getByRole('button',{name:/Save a copy/}).click();
       await expect(dialog.getByRole('status')).toContainText('Saved and reopened',{timeout:90000});
       const result=(await dialog.getByRole('status').innerText()).replace('Saved and reopened ','');
       expect(path.resolve(path.dirname(result))).toBe(path.resolve(root,'library','exports'));
       const saved=hash(await fs.readFile(result));expect(saved).not.toBe(original);
-      expect(hash(await fs.readFile(file))).toBe(original);
+      expect(await fingerprint()).toBe(original);
       await page.reload();await chooseTool(page,'Map library');
       await page.getByRole('button',{name:'Halo 2 & Stubbs',exact:true}).click();
       await dialog.getByLabel('Map or Xbox ISO path').fill(result);
       await dialog.getByRole('button',{name:'Open file',exact:true}).click();
       await expect(x).toBeVisible({timeout:60000});await check(edited);
+      await category.selectOption('Scenery');
+      await expect(asset).toHaveValue(alternative);
       await dialog.getByRole('button',{name:'Close map editor'}).click();
-      receipt.editionMaps.push({name,original,saved,initial,edited});
+      receipt.editionMaps.push({name,original,saved,initial,edited,scenery:[before,alternative]});
       console.log('EDITION COPY',name,path.basename(file),initial,edited,saved);
     }
     receipt.checks.push('Edition map tag search, placement, undo, redo, save as, reopen and original hash');

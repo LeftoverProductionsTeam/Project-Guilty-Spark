@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Additional editions · 5d799fd5** · Packaged Lockout (Halo 2 MCC) and Plaza (Stubbs PC) placement changes passed Undo, Redo, copy, restart and reopen with unchanged sources. The expanded reader parsed 40 MCC and 12 Stubbs scenario maps. The Xbox Halo 2 build 02.09.27.09809 reader opened 27 scenarios. Lockout passed a native core placement copy and readback. Packaged Xbox editing and in-game acceptance remain open. These later requests do not change the original requirement count.
+
 **779b29fe · P03-007** · Installed Windows a30 aircraft editing passed Pelican and Spirit source reviews, Save, restart, MCC rebuild and source reopen. Compiled SHA-256 `fdc576f1777abbe0b5719183a2cb50a4763f27d27c327c48fd82f009619a8473` retained four flight streams and 179 squad rows. Initial staging took 81.590 seconds for 11,538 files. Native flight and deployment remain open.
 
 **P03-007 · Runtime Waves aircraft** · [Invader source test and editor path](CREATOR_HANDOFF.md#firefight-aircraft-for-runtime-waves). The native H1A a30 compilation test passed for both vehicle poses, placement flags, four copied recordings and 179 squad rows. Map SHA-256 e73f918cab1edb417b70df3c0e178328a4e7bea896b5dac1cd23066a15c3a38b. Installed authoring and in-game delivery remain open.

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest 9cdd2809 passed restored and maximized drawer hit checks and Monitor tracking. Core reader checked 40 H2 MCC and 12 Stubbs PC maps. Placement copy round trips passed Lockout, tutorial and Plaza. Owner adds full Halo 2 and Stubbs editing, including Xbox ISO input, to active directive.
-Next action: Build and run packaged SPARK_EDITION_MAPS. Check completed Xbox ISO when available. Keep edition scope to validated layouts and preserve original files. Full authoring and gameplay are pending.
+Latest verified revision: 5d799fd5 packaged Windows passed MCC Lockout and Stubbs Plaza placement copies. Expanded reader passed 40 MCC, 12 Stubbs and 27 Xbox Halo 2 scenarios and Xbox Lockout copy readback.
+Next action: Verify packaged scenery swaps and edits across all three editions in Build Latest. Full authoring and game acceptance remain open.
 
 ## Acceptance
 

@@ -44,15 +44,33 @@ export default function EditionMaps() {
   }, [map, history, step]);
   const item = map?.objects[index],
     pose = edits.get(index) ?? item?.pose;
+  const [category, setCategory] = useState('');
+  const [zoom, setZoom] = useState(1);
+  const categories = useMemo(() => [...new Set(map?.objects.map((o) => o.kind))], [map]);
+  const labels = useMemo(
+    () =>
+      map?.objects.map((obj, i) => {
+        const slot = edits.get(i)?.[6];
+        if (slot === undefined || slot === obj.pose[6]) return obj.label;
+        const name = map.palettes[obj.kind]?.find(([id]) => id === slot)?.[1];
+        return name ? obj.label.split(' · ')[0] + ' · ' + name.split(/[\\/]/).pop() : obj.label;
+      }) ?? [],
+    [map, edits],
+  );
   const matches = useMemo(() => {
-    const names = tags ? map?.tags : map?.objects.map((o) => o.label);
+    const names = tags ? map?.tags : labels;
     return (
       names
         ?.map((label, i) => ({ label, i }))
-        .filter((o) => o.label.toLowerCase().includes(query.toLowerCase())) ?? []
+        .filter(
+          (o) =>
+            (tags || !category || map?.objects[o.i].kind === category) &&
+            o.label.toLowerCase().includes(query.toLowerCase()),
+        ) ?? []
     );
-  }, [map, query, tags]);
-  const frame = useMemo(() => {
+  }, [map, query, tags, category, labels]);
+  const visible = useMemo(() => (tags ? null : new Set(matches.map((o) => o.i))), [tags, matches]);
+  const overview = useMemo(() => {
     let minX = Infinity,
       minY = Infinity,
       maxX = -Infinity,
@@ -67,6 +85,7 @@ export default function EditionMaps() {
     const span = Math.max(maxX - minX, maxY - minY, 1);
     return { x: (maxX + minX) / 2, y: (maxY + minY) / 2, scale: 940 / span };
   }, [map, edits]);
+  const frame = zoom > 1 && pose ? { x: pose[0], y: pose[1], scale: overview.scale * zoom } : overview;
   function apply(next: number[]) {
     if (!pose || pending || next.every((v, i) => v === pose[i])) return;
     setHistory([...history.slice(0, step), { index, after: next }]);
@@ -76,6 +95,10 @@ export default function EditionMaps() {
   }
   function replace(next?: Layout) {
     setMap(next);
+    setNotice('');
+    setError('');
+    setZoom(1);
+    setCategory('');
     setDisc(undefined);
     select(0);
     setHistory([]);
@@ -185,6 +208,11 @@ export default function EditionMaps() {
               <FolderOpen size={15} />
               Open map or Xbox ISO
             </button>
+            {map?.source.member && (
+              <button disabled={pending} onClick={() => void open({ path: map.source.path, member: null })}>
+                Back to disc maps
+              </button>
+            )}
             {map && (
               <>
                 <button disabled={!step || pending} onClick={() => undo(-1)}>
@@ -251,13 +279,19 @@ export default function EditionMaps() {
             </section>
           )}
           {disc && (
-            <section>
+            <section className="edition-disc">
               <h2>Choose a map from the disc</h2>
-              {disc.members.map((member) => (
-                <button disabled={pending} key={member} onClick={() => void open({ ...disc.source, member })}>
-                  {member}
-                </button>
-              ))}
+              {disc.members
+                .filter((member) => !/^(mainmenu|shared|single_player_shared)\.map$/i.test(member))
+                .map((member) => (
+                  <button
+                    disabled={pending}
+                    key={member}
+                    onClick={() => void open({ ...disc.source, member })}
+                  >
+                    {member}
+                  </button>
+                ))}
             </section>
           )}
           {map && (
@@ -280,6 +314,25 @@ export default function EditionMaps() {
                       </button>
                     ))}
                   </header>
+                  {!tags && (
+                    <select
+                      aria-label="Placement type"
+                      value={category}
+                      onChange={(e) => {
+                        const kind = e.target.value;
+                        setCategory(kind);
+                        setQuery('');
+                        setPage(0);
+                        const first = map.objects.findIndex((o) => o.kind === kind);
+                        if (first >= 0) choose(first);
+                      }}
+                    >
+                      <option value="">All placements</option>
+                      {categories.map((c) => (
+                        <option key={c}>{c}</option>
+                      ))}
+                    </select>
+                  )}
                   <input
                     placeholder={tags ? 'Search tag paths…' : 'Find a placement…'}
                     aria-label="Search this map"
@@ -315,9 +368,23 @@ export default function EditionMaps() {
                   </div>
                 </section>
                 <section>
-                  <strong>
-                    {armed ? 'Click the new position · height stays fixed' : 'Top view · select a point'}
-                  </strong>
+                  <header>
+                    <strong>
+                      {armed ? 'Click the new position · height stays fixed' : 'Top view · select a point'}
+                    </strong>
+                    <select
+                      aria-label="Top view zoom"
+                      value={zoom}
+                      onChange={(e) => setZoom(Number(e.target.value))}
+                    >
+                      <option value={1}>Fit map</option>
+                      {[2, 4, 8, 16, 32].map((n) => (
+                        <option value={n} key={n}>
+                          {n}× selection
+                        </option>
+                      ))}
+                    </select>
+                  </header>
                   {item ? (
                     <svg
                       aria-label="Placement map"
@@ -328,13 +395,14 @@ export default function EditionMaps() {
                         const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(inv);
                         if (pt.x < 0 || pt.x > 1000 || pt.y < 0 || pt.y > 1000) return;
                         apply([
-                          frame.x + (pt.x - 500) / frame.scale,
-                          frame.y + (500 - pt.y) / frame.scale,
+                          Math.fround(frame.x + (pt.x - 500) / frame.scale),
+                          Math.fround(frame.y + (500 - pt.y) / frame.scale),
                           ...pose.slice(2),
                         ]);
                       }}
                     >
                       {map.objects.map((obj, i) => {
+                        if (visible && !visible.has(i)) return null;
                         const [x, y] = edits.get(i) ?? obj.pose;
                         return (
                           <circle
@@ -347,7 +415,7 @@ export default function EditionMaps() {
                               if (!armed) choose(i);
                             }}
                           >
-                            <title>{obj.label}</title>
+                            <title>{labels[i]}</title>
                           </circle>
                         );
                       })}
@@ -368,7 +436,7 @@ export default function EditionMaps() {
                   )}
                 </section>
                 <section>
-                  <strong>{item?.label}</strong>
+                  <strong>{labels[index]}</strong>
                   {pose && (
                     <>
                       <button disabled={pending} aria-pressed={armed} onClick={() => setArmed(!armed)}>

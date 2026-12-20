@@ -1,5 +1,13 @@
 # Spark creator handoff
 
+## Halo 2 and Stubbs
+
+Open **Map library → Halo 2 & Stubbs**. Choose a local map or open an Xbox game image and select a map. Spark reads the image directly and saves a standalone map. Use **Tags** to look up paths or **Placements** to select an existing object. Filter by type and zoom around a selection. Use **Move on map** to change horizontal position or enter coordinates and angles. When available, **Asset from this map** swaps the placement to another entry from its own palette.
+
+Use **Undo** or **Redo** before **Save a copy**. Choose a new filename or the Spark exports folder. Spark checks the original and reopens the copy. Further edits use that copy. Keep the original game files in place.
+
+Windows copy and reopen checks cover Halo 2 MCC Lockout and Stubbs PC Plaza. Tag lookup is read-only. New tag creation, geometry changes, Xbox runtime compatibility and gameplay with modified maps remain unverified. The original Xbox Halo 2 disc reader opened 27 scenarios on build 02.09.27.09809. Use **Back to disc maps** before saving to choose another scenario. Spark omits shared resources and the main menu from the picker. Lockout passed a placement copy and readback check. This does not establish console playback.
+
 ## Firefight aircraft for Runtime Waves
 
 Start with an editable campaign source build and its matching aircraft tags. In **AI & scenario → Native source editor → Edit native scenario & assets**, choose **Map scenario → Add a dropship · Firefight or Extraction**. Pick the Firefight Pelican or Spirit. Use **Copy vehicle and starting pose** to fill in the vehicle, position and angles from a named placement, or enter them yourself. Select two different recordings made for that aircraft and pose. The approach must finish level in the air with passenger clearance. The departure should finish out of sight. A recording name and duration alone cannot establish either condition.
