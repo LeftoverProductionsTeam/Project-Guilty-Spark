@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Campaign spawners · 2538844d** · [Installed workflow](CREATOR_HANDOFF.md#ai-spawners-in-halo-1-campaign-projects) passed a shelf drag, two enemy types with three and two starts, a mixed history and saved project readback. A visible viewport marker restored the correct health and respawn settings. Invader separately verified two variant copies, encounter append and compiled script names. Runtime behavior and multiplayer authority remain open.
+
 **Edition tags · 162e31db** · The packaged Windows editor changed light radius, placements and scenery on Xbox and MCC Lockout and Stubbs Plaza. It also changed both Lockout pickup references. Combined Undo, Redo and reopen passed with original hashes preserved. Compiled-map tag writes do not establish in-game behavior.
 
 **Additional editions · 5d799fd5** · Packaged Lockout (Halo 2 MCC) and Plaza (Stubbs PC) placement changes passed Undo, Redo, copy, restart and reopen with unchanged sources. The expanded reader parsed 40 MCC and 12 Stubbs scenario maps. The Xbox Halo 2 build 02.09.27.09809 reader opened 27 scenarios. Lockout passed a native core placement copy and readback. Build Latest 90791ff2 passed packaged Windows player start editing, Undo, Redo, scenery changes, save as and reopen on Xbox ISO Lockout, MCC Lockout and Stubbs PC Plaza. Original hashes matched. Xbox copy SHA-256 29d1aa096d8c735464d2861c3035bf17f9d6d8c147fbdd6e19329853637df564. In-game acceptance remains open. These later requests do not change the original requirement count.

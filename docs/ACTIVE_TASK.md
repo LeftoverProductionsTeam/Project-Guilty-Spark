@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 162e31db Windows Latest edition tag and pickup edit readback passed. Native Invader spawner test read distinct actor variants, health and weapon and verified scenario writes while retaining donor.
-Next action: Check the packaged AI spawner workflow. Native game behavior, broader authoring and new map acceptance remain incomplete.
+Latest verified revision: 2538844d installed Windows Latest. Real AI spawner drag, visible marker click, group selection, settings, Undo, Redo, Save and native project reopen passed. Invader compiled startup and random respawn scripts in an isolated scenario and preserved the donor.
+Next action: Validate full campaign cache and actual combat, respawn and weapon behavior. Halo 2 and Stubbs still require broader authoring and game verification.
 
 ## Acceptance
 

@@ -1128,4 +1128,8 @@ fn native_spawner_variants(){
     let after=runner.run(&edit,&list,root.path(),"list",0).unwrap();
     assert_eq!(crate::native_operations::reviewed_difference(&inventory,&after,&op).unwrap().len(),2);
     assert!(after.contains("gs_actor_alpha") && after.contains("gs_actor_bravo"));
+    crate::native_logic::export(&doc,root.path(),"test").unwrap();
+    crate::native_logic::compile(&doc,root.path(),"test",&edit,"gbx-custom",&runner).unwrap();
+    let compiled=runner.run(&edit,&list,root.path(),"compiled",0).unwrap();
+    assert!(compiled.contains("gs_spawn_0") && compiled.contains("gs_logic_init"));
 }

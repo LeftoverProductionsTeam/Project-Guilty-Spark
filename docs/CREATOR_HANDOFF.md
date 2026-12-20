@@ -1,5 +1,13 @@
 # Spark creator handoff
 
+## AI spawners in Halo 1 campaign projects
+
+1. In **Level editor → BSP Workshop**, start with a room. Switch to **Objects & gameplay**. Drag **Asset Library → AI spawner** onto the floor. In other modes, use **Switch to Campaign and place** only if you want campaign rules.
+2. Click a start marker to open **Inspector → Details → AI**. If the move handles cover a nearby marker, click empty floor first or use **World Outliner → Campaign AI starts**.
+3. Choose **Enemy type** and **Amount**. **Random amount** uses the amount as the maximum. Set **Minimum** for the lower bound. Use **Custom health** for body vitality. **Spawns with** defaults to the enemy’s weapon. Choose compatible weapons available in your build tags.
+4. Use **Add enemy type to squad** and choose its count and equipment. **Squad group** switches between types. Each has its own native encounter and start markers. Move markers onto open floor. **Respawn** starts a delay after all members of that type are defeated. Random and repeating groups require generated scripts, automatic activation and no difficulty overrides.
+5. Save with **Ctrl+S**. **Ctrl+Z** and **Ctrl+Y** undo and redo edits. Use **Build & playtest** with the matching campaign source tags and tools. The installed editor check covered dragging, selecting, editing and persistence. Invader compiled the generated script in an isolated test scenario. Full cache gameplay and enemy equipment behavior are still unverified.
+
 ## Halo 2 and Stubbs
 
 Open **Map library → Halo 2 & Stubbs**. Choose a local map or open an Xbox game image and select a map. Spark reads the image directly and saves a standalone map. Use **Tags** to look up paths or **Placements** to select an existing object. Filter by type and zoom around a selection. Use **Move on map** to change horizontal position or enter coordinates and angles. When available, **Asset from this map** swaps the placement to another entry from its own palette.

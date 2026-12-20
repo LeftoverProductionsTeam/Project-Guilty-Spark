@@ -200,6 +200,43 @@ try {
     expect(first.actorPath).not.toBe(second.actorPath);
     expect(first.starts).toHaveLength(3);
     expect(second.starts).toHaveLength(2);
+    if(process.env.SPARK_CLICK_SPAWNER==='1'){
+      await page.locator('.forge-inspector').getByRole('button',{name:'Properties',exact:true}).click();
+      await expect(panel).toBeHidden();
+      const bounds=await canvas.boundingBox();
+      await page.mouse.click(bounds.x+bounds.width*.78,bounds.y+bounds.height*.65);
+      await page.waitForTimeout(360);
+      const image=await canvas.screenshot();
+      const candidates=await page.evaluate(async bytes=>{
+        const bitmap=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
+        const ctx=new OffscreenCanvas(bitmap.width,bitmap.height).getContext('2d');
+        ctx.drawImage(bitmap,0,0);
+        const {data,width,height}=ctx.getImageData(0,0,bitmap.width,bitmap.height);
+        bitmap.close();
+        const mask=new Set(), points=[];
+        for(let i=0;i<data.length;i+=4)if(data[i+1]>135&&data[i+1]>data[i+2]+3&&data[i+2]>data[i]+13)mask.add(i/4);
+        for(const seed of mask){
+          const pending=[seed];let x=0,y=0,n=0;
+          while(pending.length){
+            const k=pending.pop();if(!mask.delete(k))continue;
+            n++;x+=k%width;y+=Math.floor(k/width);pending.push(k+1,k-1,k+width,k-width);
+          }
+          if(n>2)points.push({x:x/n/width,y:y/n/height,n});
+        }
+        return points.filter(p=>p.y>.1&&p.y<.93&&p.x>.1&&p.x<.9).sort((a,b)=>b.n-a.n).slice(0,12);
+      },[...image]);
+      console.log('Visible AI marker candidates',candidates);
+      for(const point of candidates){
+        const b=await canvas.boundingBox();
+        await page.mouse.click(b.x+point.x*b.width,b.y+point.y*b.height);
+        await page.waitForTimeout(300);
+        console.log('Marker click',await page.locator('.selection-details-header').first().innerText({timeout:1500}).catch(()=>''));
+        if(await panel.getByLabel('Spawn health').isVisible())break;
+      }
+      await expect(panel.getByLabel('Spawn health')).toHaveValue('135');
+      await expect(panel.getByLabel('Respawn time')).toHaveValue('15');
+      console.log('Viewport click restored correct AI group');
+    }
     receipt.checks.push('AI spawner drag, campaign selection, enemy groups, health, weapon, random count, respawn, undo, redo, save and native project reopen');
   }
   if (process.env.SPARK_KIT_DROP) {
