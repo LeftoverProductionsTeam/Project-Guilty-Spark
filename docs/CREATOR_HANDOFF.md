@@ -1,6 +1,18 @@
 # Spark creator handoff
 
-## Editing kit placement · Windows Latest 9c1f2c94
+## First-person models and private matches · Windows Latest 255a744f
+
+**Level editor → Inspector → Shared tag → Preview first-person model** shows the held weapon. On MCC Halo 1, changing **First-person model** opens the preview automatically. Expand **Textures & materials · First person** to edit its surfaces. Choose **Hide first-person model** to return to the world model. The two meshes may use different shaders. The Xbox and Custom Edition model links are read-only.
+
+**Level editor → Objects & gameplay → Play** saves, builds and opens a private local match for a configured Custom Edition Workshop map. Connect and review Forerunner first. Use **Stop playtest** before changing the map and playing again. The six classic modes use their built-in variants. Choose the required player starts and objectives in the editor. This path does not host a network game.
+
+On MCC Blood Gulch, the installed Inspector rendered the plasma cannon after changing the pistol reference, restored the pistol on Undo and rendered the cannon again on Redo. The test restored the reference and verified the original map hash.
+
+In the room workflow below, the first compiled cache had SHA-256 `a48ca3d83129cb1849fbc270e870e819bf406c6f419fc2d6e3333e6d5d486359`. Changing the first player start X to −3.5 and clicking Play without a separate Save produced `007226003316b04b247fa7425dc77a8d3d1415a0b4f50ce7f3580a7fb99a597c`. Saved and compiled coordinates matched. The staged map hash matched, Forerunner logged the CE map and a player position during gameplay, and Stop playtest completed. This verifies one local match. Other variants, network play and collecting the pistol remain unverified here.
+
+Build Latest.bat installed Spark SHA-256 `d6c70a8035fbdcb1b9b74d45a1d03cff1ca715789b4160753723bf347ff7f229`. Temporary NSIS SHA-256 `7df33fa470d878bfbf10ae93aefb566f8475cfb6b92324853cda671839a58b3e`. Forerunner executable SHA-256 `91f1a0b74ad84b3d34136d1f86bd73fef761e36171cd87535bcda9d850316307`. Both test workspaces were disposed.
+
+## Editing kit placement · Windows build 9c1f2c94
 
 1. Choose **Map library → Create a map → Custom blank → Halo Custom Edition**. In **Level editor → BSP Workshop**, leave **Include 4 player starts** checked and choose **Start with one room**. Clear the checkbox if you want to place starts yourself.
 2. Under **Halo material paths & player starts**, choose a shader and sky from your tags. For the CE Blood Gulch test we used `levels/test/bloodgulch/shaders/cap_metal` and `levels/test/bloodgulch/bloodgulch`.

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 9c1f2c94 Windows Latest, SHA-256 d7083805ed4c8caa9a363863582ce1a1c2a3a293e263923569f894b061eb5335. Updater, temporary NSIS, 74 focused tests and typecheck passed. Corrected kit preview history, auto starts, tag root change, project reopen, native room compile and isolated Forerunner D3D11 tick 690 passed. QA disposed. See CREATOR_HANDOFF.md.
-Next action: Verify automatic first-person preview and the new Workshop desktop Play path in the installed build. Confirm the revised CE player start, private match and clean stop before crediting gameplay.
+Latest verified revision: 255a744f Windows Latest, SHA-256 d6c70a8035fbdcb1b9b74d45a1d03cff1ca715789b4160753723bf347ff7f229. Updater, temporary NSIS, 83 focused tests, installed MCC first-person reference swap and history, CE room revision and local Forerunner Play through Stop passed. See CREATOR_HANDOFF.md.
+Next action: Continue the connected CE Workshop path with a second room and traversal evidence. Preserve the installed single-room Play and Inspector swap results.
 
 ## Acceptance
 

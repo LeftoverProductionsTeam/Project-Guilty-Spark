@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Installed 255a744f** · [Inspector and private Play](CREATOR_HANDOFF.md#first-person-models-and-private-matches--windows-latest-255a744f) passed the MCC first-person model swap with history and a revised CE room launch through Play. P4-06 and C41-visual-persistence remain incomplete.
+
 **Project kit folders · 005e434b** · P4-06 [installed placement](CREATOR_HANDOFF.md#editing-kit-placement--windows-latest-005e434b) passed the build folder filter, CE pistol drag and history through Save and reopen. Native play of this new room and loose model rendering remain open.
 
 **First-person weapon animation · 52b107a8** · The [preview controls](CREATOR_HANDOFF.md#level-editor--viewport-and-inspector) use the existing model viewer. Read-only native tests decoded geometry and multi-frame clips across 35 entries in CE, Xbox and demo caches. Packaged 241c84d2 passed the CE plasma cannon nine-clip selector, seek and playback controls. Motion parity across all weapons remains open.

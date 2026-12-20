@@ -1938,6 +1938,35 @@ try {
     await actions.getByRole('button', { name: 'Deselect object', exact: true }).click();
     await expect(actions).toHaveCount(0);
     await expect(assetToggle).toBeVisible();
+    if(process.env.SPARK_FP_SWAP_QA==='1'){
+      await drawer.getByRole('tab',{name:'Shared tag',exact:true}).click();
+      const modelOf=t=>t.references.find(r=>r.label==='First-person model')?.targetId;
+      const weapons=opened.inspection.tags.filter(t=>t.class==='weap'&&modelOf(t)!=null);
+      const pistol=weapons.find(t=>t.path.endsWith('pistol')&&t.fields.some(f=>f.label==='First-person model'));
+      expect(pistol,'This fixture needs an editable pistol model reference').toBeDefined();
+      const donor=weapons.find(t=>t.path.endsWith('plasma_cannon')&&modelOf(t)!==modelOf(pistol))??
+        weapons.find(t=>modelOf(t)!==modelOf(pistol)&&!tags.get(modelOf(t))?.external);
+      expect(donor).toBeDefined();
+      await tagPane.getByRole('searchbox',{name:'Find any map tag'}).fill(pistol.path);
+      await tagPane.locator('.viewport-tag-related button').filter({hasText:/pistol · Weapon/i}).first().click();
+      const picker=tagPane.getByLabel('First-person model',{exact:true});
+      const preview=tagPane.locator('.gs-weapon-view .native-model-preview');
+      await expect(preview).toHaveCount(0);
+      await picker.selectOption(String(modelOf(donor)));
+      for(const [key,weapon] of [['',donor],['Control+z',pistol],['Control+y',donor]]){
+        if(key)await page.keyboard.press(key);
+        await expect(picker).toHaveValue(String(modelOf(weapon)));
+        await expect(preview).toHaveAttribute('data-model-tag',String(modelOf(weapon)));
+        await expect(preview).toHaveAttribute('data-model-first-frame','true',{timeout:45000});
+        await expect(tagPane.getByText('Textures & materials · First person',{exact:true})).toBeVisible();
+      }
+      await tagPane.getByRole('button',{name:'Hide first-person model'}).click();
+      await expect(preview).toHaveCount(0);
+      await page.keyboard.press('Control+z');
+      await expect(picker).toHaveValue(String(modelOf(pistol)));
+      expect(hash(await fs.readFile(map))).toBe(originalHash);
+      receipt.checks.push('Automatic first-person preview, Undo, Redo and restore · '+pistol.path+' → '+donor.path);
+    }
     if(process.env.SPARK_SCENE_ACCEPTANCE==='1'){
       await expect(page.locator('.runtime-dock #gs-viewport-strip .viewport-footer')).toHaveCount(1);
       const bottom=page.locator('.runtime-dock .gs-strip-toggle');
