@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: dca2472d Windows Latest, SHA-256 ca17697c436376e5161ecb2c000ff219091fe880ed7385ac1aa29ea2cd04c961. Updater and temporary NSIS passed. CE loose pistol drag, Save, Undo, Redo, 1033/0/1033 vertices and project readback passed in installed WebView. 19 tests and typecheck passed. QA disposed. See CREATOR_HANDOFF.md.
-Next action: Build and run installed pistol shader test against extracted CE tags. Focused 38 tests and typecheck passed. Verify texture bindings, history and safe folder checks. Native Workshop room compile and gameplay remain open.
+Latest verified revision: a20de4bf Windows Latest, SHA-256 48c7421b6c83f4048c20c33c6216f97341a8598935d0738dc52ea952e0672103. Updater and temporary NSIS passed. CE loose pistol geometry, two material bindings, shared base and one mask, Save, Undo, Redo, hash and project readback passed in installed WebView. 38 tests and typecheck passed. QA disposed. See CREATOR_HANDOFF.md.
+Next action: Compile a new Workshop room with referenced CE kit objects through guarded Tool and Invader staging. Verify Forerunner gameplay separately. Loose reflections, P8 and sequence previews remain open. No active Spark job.
 
 ## Acceptance
 
