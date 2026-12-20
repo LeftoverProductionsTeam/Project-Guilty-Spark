@@ -4377,6 +4377,7 @@ pub fn run() {
             baboon_native::baboon_review_project_fields,
             baboon_native::baboon_reconcile,
             baboon_native::baboon_restore_start,
+            native_operations_native::workshop_lighting_source,
             native_operations_native::native_tag_context,
             native_operations_native::native_scenario_geometry,
             native_operations_native::native_tag_inventory,

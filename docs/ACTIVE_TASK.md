@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 66d4c03e Windows Latest, SHA-256 fdf9bc07b895c4c9cc0201455466cb69a90d2328eb9c86140f7469e443fce1c4. Build Latest.bat, temporary NSIS, 122 focused frontend tests, 27 native tests passed with 6 ignored. Installed MCC connected arena with filtered weapons and Sunset lighting in local Slayer and rendered two-client Team King. See CREATOR_HANDOFF.md.
-Next action: Extend the installed connected workflow with AI or GPU baking. Verify pickup use and timed return separately from mode-specific spawning.
+Next action: Build and check the Workshop GPU preview and page acceptance against the installed CE room workflow. 141 focused frontend tests passed. No native acceptance yet.
 
 ## Acceptance
 

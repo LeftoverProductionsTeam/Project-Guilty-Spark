@@ -106,6 +106,7 @@ import type {
   QuickForgeDocument,
 } from '../forge';
 import { HelpTip, IconButton, Notice, NumberField, PageTitle, Pill } from './ui';
+import {WorkshopLighting} from './GpuLightmapDraft';
 import ForgeViewport from './ForgeViewport';
 import ImmersiveMapEditor,{VrPlaytestOptions} from './ImmersiveMapEditor';
 import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
@@ -1810,6 +1811,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const attemptProblem = !props.activeJob && receipt?.projectId===project.id && buildReview?.epoch===props.epoch &&
     (receipt.status==='failed'||receipt.status==='blocked'||receipt.status==='cancelled') ? receipt : null;
   const playableId = receipt?.status==='validated' && !staleReceipt ? receipt.build?.id : retainedId;
+  const [gpuBuild,setGpuBuild]=useState<string>();
+  const [lightingRenderer,setLightingRenderer]=useState<import('three').WebGLRenderer|null>(null);
+  const lightingId=native&&!props.activeJob&&!props.dirty&&!staleReceipt&&!project.source&&studioRole!=='viewer'&&
+    receipt?.status==='validated'&&receipt.build?.id===playableId?playableId:undefined;
+  const showLighting=!!lightingId&&gpuBuild===lightingId&&expandedBuild;
   // A failed build is never marked current. Match its input geometry separately.
   const structureMatches=!!receipt?.structureWrl&&receipt.projectId===project.id&&preflight.sameDocument&&!!report&&
     (receipt.sourceDocumentSha256??receipt.sources?.sourceSha256)===report.sourceSha256;
@@ -2507,6 +2513,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   <button type="button" onClick={()=>setViewportSculpt(null)}>Done sculpting</button>
                 </div>}
                 <ForgeViewport
+                  onLightingRenderer={showLighting?setLightingRenderer:undefined}
                   libraryDrop={libraryDrop}
                   onFloorSnapAction={bindFloorSnapAction}
                   floorSnapEnabled={canSnapSelection}
@@ -3736,6 +3743,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               <Hammer size={14} />
               {props.activeJob ? 'Build running…' : 'Build map'}
             </button>
+            {lightingId&&<button type="button" className="small-button" aria-expanded={showLighting}
+              onClick={()=>{setGpuBuild(showLighting?undefined:lightingId);setExpandedBuild(true);}}>
+              GPU lightmaps
+            </button>}
             {props.onConnectBuild && playableId && (
               <button type="button" className="small-button" disabled={!!props.activeJob}
                 title="Open this validated cache in its own map tab. Use it as a base or donor in Construction."
@@ -3752,6 +3763,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         )}
         {(expandedBuild || !!geometryError || !!buildError || !!receiptError) && (
           <div className="forge-build-content">
+            {showLighting&&<WorkshopLighting key={lightingId} buildId={lightingId} project={project}
+              epoch={props.epoch} active={activity.active} renderer={lightingRenderer} environment={doc.environment}/>}
             {attemptProblem && <div role="status" className="forge-attempt-problem" style={{overflowWrap:'anywhere'}}>
               <Notice>
                 <strong>{attemptProblem.status==='cancelled'?'Last build cancelled':'Last build stopped'}</strong>

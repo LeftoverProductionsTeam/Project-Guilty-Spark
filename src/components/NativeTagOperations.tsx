@@ -186,7 +186,7 @@ export default function NativeTagOperations({
   previewArtwork?: File;
   hudReview?: HudDuplicateSource;
   openReview?: boolean;
-  gpuArtwork?: {size:number;height:number;page:number;indexed:boolean;read:()=>Promise<ArrayBuffer>};
+  gpuArtwork?: {buildId?:string;size:number;height:number;page:number;indexed:boolean;read:()=>Promise<ArrayBuffer>};
   firstPersonWeaponModel?: boolean;
   onVrPointPreview?: (point: VrPointPreview | null) => void;
 }) {
@@ -332,6 +332,7 @@ export default function NativeTagOperations({
     try {
       const result = await call<NativeTagContext>('native_tag_context', { projectId, tagId: selectedTagId });
       if (current !== generation.current) return;
+      if(gpuArtwork?.buildId&&result.buildId!==gpuArtwork.buildId)throw Error('The build changed. Reopen GPU lightmaps.');
       setContext(result);
       setSquadKey(key=>result.scenarioSquads?.some(row=>`${row.encounter}:${row.squad}`===key)?key:result.scenarioSquads?.[0]?`${result.scenarioSquads[0].encounter}:${result.scenarioSquads[0].squad}`:'');
       setRadius(result.boundingRadius?.toString() ?? '');
@@ -341,7 +342,7 @@ export default function NativeTagOperations({
         setError(String(e));
       }
     }
-  }, [projectId, selectedTagId]);
+  }, [projectId, selectedTagId, gpuArtwork?.buildId]);
   useEffect(() => {
     generation.current++;
     setContext(null);
@@ -397,6 +398,7 @@ export default function NativeTagOperations({
         projectId,
         tagId: selectedTagId,
         operation,
+        ...(gpuArtwork?.buildId?{expectedBuildId:gpuArtwork.buildId}:{}),
         ...(bitmapPng ? {bitmapPng} : {}),
         ...(pendingActor&&!context?.actorVariants?.includes(pendingActor.nativePath)&&(operation.kind==='appendEncounter'?operation.actorPath===pendingActor.nativePath:operation.kind==='appendEncounters'&&operation.encounters.some(entry=>entry.actorPath===pendingActor.nativePath))?{actorImport:pendingActor}:{}),
       });

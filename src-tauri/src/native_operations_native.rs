@@ -935,6 +935,34 @@ fn read_receipt(state: &AppState, id: &str, owner: &str, project: &str) -> Reply
     Ok(receipt)
 }
 #[tauri::command]
+pub(super) async fn workshop_lighting_source(
+    app: tauri::AppHandle,
+    project_id: String,
+    build_id: String,
+) -> Reply<maps::MapInspection> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let project = lock(&state.library)?.get(&project_id).map_err(error)?;
+        if project.quick_forge.is_none() || project.source.is_some() {
+            return Err("Open a Workshop project to preview its compiled lighting".into());
+        }
+        let (build, _) = runtime_workbench::current_editor_source(&state, &project)?;
+        if build.id != build_id {
+            return Err("The build changed. Refresh the build details and reopen GPU lightmaps.".into());
+        }
+        let output = build.output.as_ref().ok_or("Build the map before previewing lighting")?;
+        let map = maps::inspect_map(output, None).map_err(error)?;
+        if build.sha256.as_deref() != Some(map.sha256.as_str()) || !matches!(map.header.version, 609 | 13) {
+            return Err("Rebuild this map for Custom Edition or MCC before previewing lighting.".into());
+        }
+        if map.render_mesh.is_none() {
+            return Err("No compiled surfaces found. Bake lighting and rebuild the map first.".into());
+        }
+        Ok(map)
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn native_tag_context(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
@@ -1250,6 +1278,7 @@ pub(super) async fn native_operation_preview(
     tag_id: Option<u32>,
     operation: recipes::Operation,
     actor_import:Option<core::native_asset_imports::Binding>,
+    expected_build_id: Option<String>,
     bitmap_png: Option<Vec<u8>>,
 ) -> Reply<Preview> {
     let owner = window.label().to_string();
@@ -1257,6 +1286,9 @@ pub(super) async fn native_operation_preview(
     let _gate=lock(gate())?;let state=app.state::<AppState>();check_document_owner(&state,&project_id,&owner)?;
     if matches!(operation,recipes::Operation::Dependencies){return Err("Use the read-only dependency check for this operation".into());}
     let source=source(&state,&project_id,tag_id)?;
+    if expected_build_id.as_ref().is_some_and(|id| id != &source.build.id) {
+        return Err("This lightmap preview belongs to a different build. Reopen GPU lightmaps.".into());
+    }
     let operation=bind_regional_encounters(&source,operation)?;
     if let recipes::Operation::BitmapArtwork { width,height,artwork_sha256,.. } = &operation {
         studio_native_source::require_unshared(&state,&source.project.id)?;

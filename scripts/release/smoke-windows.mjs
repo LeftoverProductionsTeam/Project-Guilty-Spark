@@ -573,9 +573,46 @@ try {
         const saved=(await call('open_project',{id:projectId})).project.quickForge.nativeLighting;
         expect(saved.quality).toBe('draft');
         expect(saved.environment.sunIntensity).toBeCloseTo(1.8);
-        if(counters)await editCounters(true);
-        await bake('Night',0.3);
-        report=await waitBuild(report.build.id);
+        if(process.env.SPARK_KIT_GPU==='1'){
+          await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+          await page.getByRole('button',{name:'GPU lightmaps',exact:true}).click({timeout:15000});
+          const gpu=page.getByRole('region',{name:'GPU lighting preview',exact:true});
+          await expect(gpu).toContainText('GPU preview available',{timeout:20000});
+          await gpu.getByLabel('GPU draft native lightmap page').selectOption('bsp0:page0');
+          const parent=report.build;
+          const map=await call('workshop_lighting_source',{projectId,buildId:parent.id});
+          expect(map.sha256).toBe(receipt.sunset.sha256);
+          const tagId=map.renderMesh.materialRanges.find(r=>r.bspIndex===0&&r.lightmapPage===0).lightmapBitmapTagId;
+          const context=()=>call('native_tag_context',{projectId,tagId});
+          const before=await context();
+          expect(before.buildId).toBe(parent.id);
+          await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click();
+          await expect(gpu).toContainText('Lighting preview ready.',{timeout:20000});
+          console.log('Workshop GPU page',await gpu.locator('figcaption').innerText());
+          await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click({timeout:15000});
+          await gpu.getByRole('button',{name:'Accept as new source revision',exact:true}).click({timeout:15000});
+          await expect.poll(async()=>(await context()).tagSha256,{timeout:15000}).not.toBe(before.tagSha256);
+          const edited=(await context()).tagSha256;
+          await page.keyboard.press('Control+s');
+          await page.reload();
+          await chooseTool(page,'Map library');
+          await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+          await chooseTool(page,'Level editor');
+          expect((await context()).tagSha256).toBe(edited);
+          await page.locator('.runtime-dock').getByRole('button',{name:'Runtime and tool details',exact:true}).click();
+          await page.getByRole('button',{name:'Build CE working tag edits',exact:true}).click({timeout:15000});
+          await expect.poll(async()=>{
+            const {project}=await call('open_project',{id:projectId});
+            const latest=project.builds.at(-1);
+            if(latest&&latest.id!==parent.id)report={build:latest};
+            return report.build.id===parent.id?'waiting':report.build.status;
+          },{timeout:180000,intervals:[1500]}).toBe('validated');
+          receipt.checks.push('Workshop GPU page accepted, reopened and compiled from working tags');
+        }else{
+          if(counters)await editCounters(true);
+          await bake('Night',0.3);
+          report=await waitBuild(report.build.id);
+        }
         expect(hash(await fs.readFile(report.build.output))).not.toBe(receipt.sunset.sha256);
         expect(hash(await fs.readFile(receipt.sunset.output))).toBe(receipt.sunset.sha256);
         receipt.checks.push('Kit lighting baked, reopened and revised with earlier cache preserved');

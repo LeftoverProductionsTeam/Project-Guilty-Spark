@@ -4,7 +4,10 @@ import * as THREE from 'three';
 import NativeTagOperations from './NativeTagOperations';
 import type {Project,MapInspection,MeshData,ShaderPreview,Vec3} from '../types';
 import type {EditorEnvironment} from '../environment';
-import {skyLightDirection,sunlightPosition,toHex,validateEnvironment} from '../environment';
+import {call} from '../api';
+import {texturePreviewBudget} from '../resourceBudgets';
+import type {NativeTagContext} from '../nativeOperations';
+import {environmentValue,skyLightDirection,sunlightPosition,toHex,validateEnvironment} from '../environment';
 import {inspectLightmapPages} from '../haloLightmap';
 import {gpuPageSizes,bakeGpuLightmapDraft,encodeAetherLightmapPage,nativeLightmapRgba,nativePageTarget,gpuPageHasCompleteUvs,gpuLightmapRendererIssue,gpuPageOptions} from '../gpuLightmap';
 import {downloadMedia} from '../machinimaCapture';
@@ -31,7 +34,42 @@ async function displayPage(draft:Draft,signal:AbortSignal):Promise<Blob> {
   } finally {canvas.width=canvas.height=0;}
 }
 
-export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirty,epoch,renderer,mesh,inspection,environment,active,reserveBytes,hasNativeSettings}:{
+const emptyTextures={};
+
+export function WorkshopLighting({project,buildId,epoch,active,renderer,environment}:{
+  project:Project;buildId:string;epoch:number;active:boolean;renderer:THREE.WebGLRenderer|null;
+  environment?:EditorEnvironment|null;
+}){
+  const [inspection,setInspection]=useState<MapInspection>();
+  const [issue,setIssue]=useState('');
+  const lights=useMemo(()=>environmentValue(environment),[environment]);
+  const reserved=useRef(0);
+  useEffect(()=>{
+    let current=true;
+    void call<MapInspection>('workshop_lighting_source',{projectId:project.id,buildId})
+      .then(map=>{if(current)setInspection(map);})
+      .catch(error=>{if(current)setIssue(String(error));});
+    return ()=>{current=false;};
+  },[project.id,buildId]);
+  function reserve(bytes:number){
+    if(!Number.isSafeInteger(bytes)||bytes<=0||reserved.current+bytes>texturePreviewBudget())
+      throw Error('Choose a smaller page or reduce shadow quality to fit the preview budget.');
+    reserved.current+=bytes;
+    let held=true;
+    return ()=>{if(held){held=false;reserved.current-=bytes;}};
+  }
+  if(!inspection)return <small role="status">{issue||'Reading lighting from the saved build…'}</small>;
+  return <div style={{flexShrink:0}}>
+    <small>Preview the saved sky lights on compiled surfaces. Accept each page, then rebuild working tags in Runtime &amp; tools. A new geometry build replaces these edits.</small>
+    <GpuLightmapDraft project={project} dirty={false} epoch={epoch} workshopBuildId={buildId}
+      active={active} renderer={renderer} environment={lights} mesh={inspection.renderMesh??null}
+      inspection={inspection} textures={emptyTextures} extras={emptyTextures}
+      reserveBytes={reserve} hasNativeSettings={false}/>
+  </div>;
+}
+
+export default function GpuLightmapDraft({workshopBuildId,lightmaps,textures,extras,project,dirty,epoch,renderer,mesh,inspection,environment,active,reserveBytes,hasNativeSettings}:{
+  workshopBuildId?:string;
   lightmaps?:Record<string,THREE.Texture>;
   textures:Record<number,THREE.Texture>;extras:Record<string,THREE.Texture>;
   project:Project;dirty:boolean;epoch:number;
@@ -64,19 +102,36 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   };
   const [bounce,setBounce]=useState(0),[emission,setEmission]=useState(0);
   const [retain,setRetain]=useState(80);
+  const sourceMatches=project.source?.sha256===inspection?.sha256 ||
+    (!!workshopBuildId&&!!project.quickForge&&!project.source);
+  const bitmap=useMemo(()=>mesh&&page&&inspection&&sourceMatches&&
+    [609,13].includes(inspection.header.version)?nativePageTarget(inspection.renderMesh??mesh,page.bspIndex,page.page):undefined,
+    [mesh,page,inspection,sourceMatches]);
+  const [working,setWorking]=useState<{id:number;context?:NativeTagContext;issue?:string}>();
+  const tagId=bitmap?.id;
+  useEffect(()=>{
+    if(!workshopBuildId||tagId==null)return;
+    let current=true;
+    void call<NativeTagContext>('native_tag_context',{projectId:project.id,tagId}).then(context=>{
+      if(context.buildId!==workshopBuildId)throw Error('Build changed. Reopen GPU lightmaps.');
+      if(current)setWorking({id:tagId,context});
+    }).catch(error=>{if(current)setWorking({id:tagId,issue:String(error)});});
+    return ()=>{current=false;};
+  },[workshopBuildId,project.id,tagId]);
+  const target=working&&working.id===tagId?working:undefined;
+  const dimensions=bitmap&&target?.context?(target.context.lightmapPages?.[bitmap.page]??
+    (!bitmap.indexed?target.context.bitmapArtworkDimensions:undefined)):undefined;
   const candidate=page&&lightmaps?.[page.key];
   const original=candidate&&inspection&&candidate.userData.nativeLightmapSource===inspection.sha256&&
     candidate.userData.nativeLightmapKey===page?.key?candidate:undefined;
   const image=original?.image as {width?:number;height?:number}|undefined;
   const nativeSize=image?.width&&image.height&&gpuPageSizes.includes(image.width)&&gpuPageSizes.includes(image.height)
-    ?[image.width,image.height]:undefined;
+    ?[image.width,image.height]:dimensions?.every(n=>gpuPageSizes.includes(n))?dimensions:undefined;
   const size=requestedSize??nativeSize?.[0]??512;
   const height=requestedSize??nativeSize?.[1]??size;
   const rectangular=nativeSize&&nativeSize[0]!==nativeSize[1];
   const complete=useMemo(()=>mesh&&page&&gpuPageHasCompleteUvs(mesh,page.bspIndex,page.page),[mesh,page]);
-  const bitmap=useMemo(()=>mesh&&page&&inspection&&project.source?.sha256===inspection.sha256&&
-    [609,13].includes(inspection.header.version)?nativePageTarget(inspection.renderMesh??mesh,page.bspIndex,page.page):undefined,
-    [mesh,page,inspection,project.source?.sha256]);
+
   const blocker=page&&options.blocked.get(page.bspIndex);
   const material=useMemo(()=>blocker===undefined?undefined:inspection?.tags.find(t=>t.id===blocker)?.path,[inspection,blocker]);
   const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[preview,setPreview]=useState<{url:string;label:string}|null>(null);
@@ -139,6 +194,8 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   else if(!complete)unavailable='Some surfaces on this page lack lightmap UVs. Choose another page or rebuild the BSP lightmaps.';
   else if(blocker!==undefined&&shaders[blocker]?.alphaTest&&!cutouts[blocker])unavailable='Load the cutout texture for '+(material??'this surface')+' or use the native baker.';
   else if(blocker!==undefined)unavailable=(material?'Unsupported material: '+material+'. ':'A material is unsupported or missing. ')+'Choose a compatible BSP or use Bake lighting & rebuild.';
+  else if(workshopBuildId&&bitmap&&!target)unavailable='Checking native page size…';
+  else if(target?.issue)unavailable=target.issue;
   else if(!renderer)unavailable='The viewport must be open.';
   else unavailable=gpuLightmapRendererIssue(renderer,Math.max(size,height),shadowSize);
   return <section className="gs-gpu-lightmap-draft" aria-label="GPU lighting preview">
@@ -205,7 +262,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
       {bitmap!==undefined&&inspection?.tags.some(t=>t.id===bitmap.id&&t.class==='bitm')
         ? <><small>{original&&retain?'Includes '+retain+'% original lighting.':'Direct light only.'} Linear RGB is limited to 8 bits. Values above 1 clip. Review before accepting.</small>
           <NativeTagOperations key={preview.url} inline project={project} dirty={dirty} epoch={epoch} tagId={bitmap.id}
-            label="Native lightmap" gpuArtwork={{size,height,page:bitmap.page,indexed:bitmap.indexed,read:nativeArtwork}}/></>
+            label="Native lightmap" gpuArtwork={{buildId:workshopBuildId,size,height,page:bitmap.page,indexed:bitmap.indexed,read:nativeArtwork}}/></>
         : <small>Native review needs a CE or MCC lightmap with complete UVs and a single owning BSP. Otherwise use native radiosity.</small>}
     </figure>}
   </section>;

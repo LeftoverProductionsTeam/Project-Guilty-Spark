@@ -55,7 +55,9 @@ export interface ForgeSnapshot {
 export type ForgeCamera = 'orbit' | 'fly' | 'walk' | 'machinima';
 import { useViewportMarquee } from './useViewportMarquee';
 
+import {GpuLightmapRenderer} from './GpuLightmapDraft';
 export interface ForgeViewportProps {
+  onLightingRenderer?:(renderer:THREE.WebGLRenderer|null)=>void;
   onFloorSnapAction?: (action: (() => void) | null) => void;
   floorSnapEnabled?: boolean;
   materialSource?: OpenProject | null;
@@ -847,6 +849,7 @@ export default function ForgeViewport(props: ForgeViewportProps) {
           }}
         >
           <ViewportActivity continuous={!!props.cinema} />
+          {props.onLightingRenderer&&<GpuLightmapRenderer onRenderer={props.onLightingRenderer}/> }
           <Suspense fallback={null}>
             <ForgeScene
               {...props}
