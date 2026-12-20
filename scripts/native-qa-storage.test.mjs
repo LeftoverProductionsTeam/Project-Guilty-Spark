@@ -1180,6 +1180,12 @@ test('Radeon editor reads the selected adapter and shared headroom without borro
 test('shared intensive limits gate admission, hard pressure and sustained load',()=>{
   const base={cpu:64,gpu:34,ram:8192,commit:8192,vram:4096,disk:12288};
   assert.equal(intensivePressure(base,true),0);
+  const small={...base,commit:6656,ram:6656};
+  assert.equal(intensivePressure(small,true,0,false,0,undefined,true),0);
+  assert.throws(()=>intensivePressure({...small,commit:6655},true,0,false,0,undefined,true));
+  assert.throws(()=>intensivePressure(small,true,0,false));
+  assert.throws(()=>intensivePressure(small,true,0,true,0,undefined,true));
+  assert.throws(()=>intensivePressure({...small,ram:5119},false,0,false,0,undefined,true));
   assert.equal(capturePlan(710).compact,true);
   assert.equal(capturePlan(2200).compact,false);
   assert.equal(intensivePressure({...base,vram:710},true,0,true,capturePlan(710).planned),0);
@@ -1237,6 +1243,12 @@ test('Windows QA job drains descendants on success, failure and timeout',
       ['--run-owned',String(process.pid),'8',process.execPath,'-e',"process.stdout.write('build output')"],
       {encoding:'utf8',windowsHide:true,timeout:10000});
     assert.equal(message,'build output');
+    const capped=spawnSync(finish.commandGuard.executable,
+      ['--run-focused',String(process.pid),'8',process.execPath,'-e',"process.stdout.write('focused output')"],
+      {encoding:'utf8',windowsHide:true,timeout:10000});
+    assert.equal(capped.status,0);
+    assert.equal(capped.stdout,'focused output');
+    assert.match(capped.stderr,/peak job commit [1-9][0-9]* MiB of 1536 MiB/);
     const scratch=await finish.createScratch('clients');
     for(const [mode,code] of [['success',0],['failure',7],['timeout',124]]){
       const pidFile=path.join(scratch,mode+'.txt');

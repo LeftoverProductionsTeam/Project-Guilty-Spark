@@ -21,6 +21,8 @@ public static class SparkPhysicalMain {
     [DllImport("kernel32.dll",SetLastError=true)]
     static extern bool SetInformationJobObject(IntPtr job,int kind,ref Limits limits,int size);
     [DllImport("kernel32.dll",SetLastError=true)]
+    static extern bool QueryInformationJobObject(IntPtr job,int kind,out Limits limits,int size,IntPtr written);
+    [DllImport("kernel32.dll",SetLastError=true)]
     static extern bool AssignProcessToJobObject(IntPtr job,IntPtr process);
 
     // Standard Windows argv quoting. Never pass the command to a shell.
@@ -65,6 +67,12 @@ public static class SparkPhysicalMain {
             // Its sole non-inherited handle closes at process exit, even on a crash.
             var job=CreateJobObjectW(IntPtr.Zero,IntPtr.Zero);
             var limits=new Limits { flags=0x2000|0x20, priority=0x4000 };
+            bool focused=args[0]=="--run-focused";
+            if(focused) {
+                // JOB_OBJECT_LIMIT_JOB_MEMORY applies to the supervisor and every descendant.
+                limits.flags|=0x200;
+                limits.jobMemory=new UIntPtr(1536UL << 20);
+            }
             if(job==IntPtr.Zero || !SetInformationJobObject(job,9,ref limits,Marshal.SizeOf(limits)) ||
                !AssignProcessToJobObject(job,self.Handle))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
@@ -84,6 +92,13 @@ public static class SparkPhysicalMain {
                 }
                 // A grandchild may hold a pipe open. Always reach job teardown.
                 System.Threading.Tasks.Task.WaitAll(new[]{stdout,stderr},1000);
+                if(focused) {
+                    Limits info;
+                    if(!QueryInformationJobObject(job,9,out info,Marshal.SizeOf(limits),IntPtr.Zero) ||
+                        info.jobMemory!=limits.jobMemory || (info.flags&0x200)==0) return 126;
+                    Console.Error.WriteLine("Focused check peak job commit {0} MiB of {1} MiB",
+                        (info.peakJob.ToUInt64()+1048575)>>20,info.jobMemory.ToUInt64()>>20);
+                }
                 return child.ExitCode;
             }
         }
@@ -91,7 +106,7 @@ public static class SparkPhysicalMain {
 
     public static int Main(string[] args) {
         if(args.Length==1 && args[0]=="--memory")return Memory();
-        if(args.Length>=4 && args[0]=="--run-owned"){
+        if(args.Length>=4 && (args[0]=="--run-owned" || args[0]=="--run-focused")){
             try{return RunOwned(args);}
             catch(Exception error){Console.Error.WriteLine(error.Message);return 126;}
         }

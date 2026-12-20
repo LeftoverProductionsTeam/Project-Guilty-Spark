@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 4717ed6f Windows Latest, SHA-256 e3b2175c6b5e26f2d7441e142e615d4e1d50306ba4cdea16651ada78ebee25ff. Build Latest.bat and temporary NSIS build passed. CE Blood Gulch Warthog material readback and D3D11 solo gameplay reached 720 ticks. Plasma cannon and plasma pistol preview and edits passed on Radeon.
-Next action: First-person clip selection matched all 169 CE Blood Gulch weapon pairings in memory. Run focused TagFields tests, TypeScript, then Latest/Build Latest.bat --no-pause with SPARK_TAG_FP_QA=1 SPARK_SCENE_ACCEPTANCE=1 SPARK_MATERIAL_COPY_QA=1 SPARK_PRIVATE_NSIS_EXPORT=:verify, verified Radeon adapter and CE Blood Gulch. Commit headroom was below the guard admission floor. Keep direct model and swap playback, Sentinel and combined CE gameplay open until checked.
+Next action: Focused tag, shader and mipmap tests (25) and TypeScript passed at 275 and 1035 MiB job peak. Use node scripts/frontend-tests.mjs focused src/components/TagFields.test.tsx src/nativeShaderTextures.test.ts src/ownedBitmapMipmaps.test.ts. The full guarded Windows build remains pending. Use Latest/Build Latest.bat --no-pause with SPARK_TAG_FP_QA=1 SPARK_SCENE_ACCEPTANCE=1 SPARK_MATERIAL_COPY_QA=1 SPARK_PRIVATE_NSIS_EXPORT=:verify, verified Radeon adapter and CE Blood Gulch. Keep direct model and swap playback, Sentinel and combined CE gameplay open until checked.
 
 ## Acceptance
 

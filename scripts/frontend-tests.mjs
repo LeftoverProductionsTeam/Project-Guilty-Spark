@@ -3,8 +3,15 @@ import net from 'node:net';
 import { withDevelopmentWorkspace, runDevelopmentCommand } from './native-qa-storage.mjs';
 import { checkSourceEntrypoints } from './check-source-entrypoints.mjs';
 const kind = process.argv[2] ?? 'unit';
-if (!['unit', 'browser', 'offline'].includes(kind)) throw Error('Choose unit, browser or offline tests');
+if (!['unit', 'browser', 'offline', 'focused'].includes(kind)) throw Error('Choose unit, focused, browser or offline tests');
+const files=process.argv.slice(3);
+if(kind==='focused' && (!files.length || files.some(file=>!/^src[\\/](?:[\w.-]+[\\/])*[\w.-]+\.test\.tsx?$/.test(file) || file.split(/[\\/]/).includes('..'))))
+  throw Error('Choose specific source tests, for example node scripts/frontend-tests.mjs focused src/components/TagFields.test.tsx');
 try {
+  if(kind==='focused')for(const file of files){
+    const entry=await fs.lstat(file).catch(()=>null);
+    if(!entry?.isFile())throw Error('Missing source test: '+file);
+  }
   await checkSourceEntrypoints();
   await withDevelopmentWorkspace(`frontend-${kind}`, async (context) => {
     if (kind === 'browser' && !context.env.SPARK_UI_TEST_PORT) {
@@ -18,7 +25,10 @@ try {
       context.env.SPARK_UI_TEST_PORT = String(server.address().port);
       await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
     }
-    if (kind === 'offline') {
+    if (kind === 'focused') {
+      await runDevelopmentCommand(process.execPath,['node_modules/vitest/vitest.mjs','run',...files,'--maxWorkers=1'],context);
+      await runDevelopmentCommand(process.execPath,['--single-threaded','node_modules/typescript/bin/tsc','--noEmit','--incremental','false'],context);
+    } else if (kind === 'offline') {
       const pkg = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'));
       for (const command of pkg.scripts['test:offline:commands'].split(' && ')) {
         const [node, ...args] = command.split(' ');
