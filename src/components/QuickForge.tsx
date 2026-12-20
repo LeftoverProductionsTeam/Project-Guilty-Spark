@@ -121,6 +121,7 @@ import type {BspBrush,WorkshopPrimitive,WorkshopSelection} from '../bspWorkshop'
 import {nearestWorkshopPart} from '../bspPicking';
 import type {BspTool} from '../bspWorkshop';
 import EnvironmentControls from './EnvironmentControls';
+import { assignForgeSky, setForgeQuality } from '../forge';
 import { environmentValue, validateEnvironment } from '../environment';
 import { inspectScenarioRisks } from '../scenarioSafety';
 import {
@@ -3784,10 +3785,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 <label>
                   Quality
                   <select
-                    value={doc.buildQuality}
+                    aria-label="Map build quality" value={doc.nativeLighting?.quality??doc.buildQuality}
                     onChange={(e) =>
                       commit(
-                        { ...doc, buildQuality: e.target.value as 'draft' | 'final' },
+                        setForgeQuality(doc,e.target.value as 'draft' | 'final'),
                         'Change build quality',
                       )
                     }
@@ -4909,7 +4910,7 @@ function ForgeProperties({
           Existing sky tag path
           <input
             value={doc.skyPath ?? ''}
-            onChange={(e) => commit({ ...doc, skyPath: e.target.value || null }, 'Assign sky tag')}
+            onChange={(e) => commit(assignForgeSky(doc,e.target.value || null), 'Assign sky tag')}
             placeholder="sky tag path (build dependency)"
           />
         </label>
@@ -4922,6 +4923,8 @@ function ForgeProperties({
             persisted
             skyPath={doc.skyPath}
             onBake={onBakeNative}
+            buildQuality={doc.nativeLighting?.quality??doc.buildQuality}
+            onQuality={quality=>commit(setForgeQuality(doc,quality),'Change lighting quality')}
             bakedQuality={doc.nativeLighting?.quality} bakedEnvironment={doc.nativeLighting?.environment}
             bakeDisabled={!native?"Native baking requires the desktop application.":!doc.skyPath?"Select an existing Halo sky tag before baking.":undefined}
             onChange={(next) => {
@@ -4935,7 +4938,7 @@ function ForgeProperties({
           />
         </details>
         <p className="forge-hint">
-          These colors are live editor intent, not compiled shader/sky/fog tags. Choose Bake lighting &amp; rebuild above to apply sun, ambient light and fog to a separate native sky and compile real lightmaps.
+          Changing the sky keeps your preview. Bake again to use these lights and fog with the new sky.
         </p>
       </details>
     </>

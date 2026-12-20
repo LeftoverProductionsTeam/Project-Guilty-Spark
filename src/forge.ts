@@ -428,8 +428,22 @@ export function placeAsset(asset: ForgeModel | KitModel, position: Vec3): ForgeP
     locked: false,
   };
 }
-/** Match the native sealed-room placement boundary, including rotated rooms.
- * This is source containment, not model contact or compiled Halo collision. */
+
+/** The compiled sky must always match the document's selected source.
+ * Keep the editable preview available to bake onto a different sky. */
+export function assignForgeSky(doc:QuickForgeDocument,skyPath:string|null):QuickForgeDocument {
+  if(doc.skyPath===skyPath)return doc;
+  const next={...doc,skyPath};
+  delete next.nativeLighting;
+  return next;
+}
+
+export function setForgeQuality(doc:QuickForgeDocument,buildQuality:QuickForgeDocument['buildQuality']):QuickForgeDocument {
+  const next={...doc,buildQuality};
+  if(doc.nativeLighting)next.nativeLighting={...doc.nativeLighting,quality:buildQuality};
+  return next;
+}
+
 export function forgePlayerStart(mode:ForgeMode,index:number,point:Vec3,facing=0):ForgeSpawn {
   return {
     id:crypto.randomUUID(),name:`Player start ${index+1}`,
@@ -504,6 +518,7 @@ export function teleportPlacement(doc:QuickForgeDocument,requested?:Vec3):[Vec3,
   throw Error('No clear teleporter pair here. Place the entrance on open floor with space for an exit four units away, clear of other teleporters.');
 }
 
+/** Test source containment, including rotated rooms. */
 export function pointInsideForgeRoom(document:QuickForgeDocument,point:Vec3):boolean {
   if(!point.every(Number.isFinite))return false;
   if(document.workshop)return pointInsideWorkshop(document.workshop,point);

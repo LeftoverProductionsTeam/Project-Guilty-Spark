@@ -54,7 +54,7 @@ import {
   dot,
 } from '../bspWorkshop';
 import type { BspBrush, BspTool, BspView, WorkshopSelection, WorkshopPrimitive } from '../bspWorkshop';
-import { blocksWorkshopEdit, roomPlayerStarts, workshopStartCount } from '../forge';
+import { assignForgeSky, setForgeQuality, blocksWorkshopEdit, roomPlayerStarts, workshopStartCount } from '../forge';
 import type { ForgeMesh, GeometryReport, QuickForgeDocument } from '../forge';
 import type { Vec3, OpenProject } from '../types';
 import '../bspWorkshop.css';
@@ -1618,7 +1618,9 @@ export default function BspWorkshop(props: Props) {
                 <details className="gs-native-bsp-lighting"><summary>Lighting &amp; fog</summary>
                   <EnvironmentControls value={environmentValue(doc.environment)} persisted skyPath={doc.skyPath}
                     onChange={environment=>{void apply({...doc,environment},'Change BSP lighting preview');}}
-                    onBake={props.onBakeLighting} bakedQuality={doc.nativeLighting?.quality}
+                    onBake={props.onBakeLighting} bakedQuality={doc.nativeLighting?.quality} bakedEnvironment={doc.nativeLighting?.environment}
+                    buildQuality={doc.nativeLighting?.quality??doc.buildQuality}
+                    onQuality={quality=>void apply(setForgeQuality(doc,quality),'Change lighting quality')}
                     bakeDisabled={disabled?'Wait for source editing to finish.':!doc.skyPath?'Select an existing Halo sky tag below before baking.':undefined}/>
                 </details>
                 {props.textureSources && (
@@ -1711,7 +1713,7 @@ export default function BspWorkshop(props: Props) {
                     defaultValue={doc.skyPath ?? ''}
                     onBlur={(e) => {
                       if ((doc.skyPath ?? '') !== e.target.value)
-                        void apply({ ...doc, skyPath: e.target.value || null }, 'Set Workshop sky tag');
+                        void apply(assignForgeSky(doc,e.target.value || null), 'Set Workshop sky tag');
                     }}
                   />
                 </label>

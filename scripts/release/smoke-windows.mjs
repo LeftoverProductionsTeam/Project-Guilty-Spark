@@ -443,14 +443,83 @@ try {
       await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
       await chooseTool(page,'Level editor');
       await expect(page.locator('.forge-model-evidence').first()).toHaveAttribute('data-kit-materials',process.env.SPARK_KIT_DRIVE==='1'?'7':'2',{timeout:15000});
-      await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:10000});
-      let report;
-      await expect.poll(async()=>{
-        report=await call('quickforge_build_report',{projectId});
-        return report?.status;
-      },{timeout:240000,intervals:[1500]}).toMatch(/^(validated|failed)$/);
-      expect(report.status,JSON.stringify(report.blockers)).toBe('validated');
-      expect(report.current).toBe(true);
+      const lighting=process.env.SPARK_KIT_LIGHTING==='1';
+      const bake=async(name,sun)=>{
+        await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+        const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
+        const panel=sources.locator('.gs-native-bsp-lighting');
+        for(const section of [sources,panel])if(!await section.evaluate(el=>el.open))await section.locator(':scope > summary').click();
+        const quality=panel.getByLabel('Native lighting bake quality');
+        const brightness=panel.getByLabel('Sun brightness',{exact:true});
+        const preset=panel.getByRole('button',{name,exact:true});
+        if(name==='Night'){
+          await expect(brightness).toHaveValue('1.8');
+          const sky=sources.getByLabel('Halo sky tag',{exact:true});
+          const original=await sky.inputValue();
+          await sky.fill('');
+          await sky.press('Tab');
+          await expect(panel.getByRole('button',{name:'Bake lighting & rebuild'})).toBeDisabled();
+          await page.keyboard.press('Control+s');
+          const savedDoc=async()=>(await call('open_project',{id:projectId})).project.quickForge;
+          await expect.poll(async()=>{const doc=await savedDoc();return [!!doc.skyPath,!!doc.nativeLighting];}).toEqual([false,false]);
+          await page.keyboard.press('Control+z');
+          await expect(sky).toHaveValue(original);
+          await expect(panel.getByRole('button',{name:'Bake lighting & rebuild'})).toBeEnabled();
+          await preset.click();
+          const restore=panel.getByRole('button',{name:'Restore saved lighting'});
+          await restore.click();
+          await expect(brightness).toHaveValue('1.8');
+          await expect(restore).toHaveCount(0);
+          await quality.selectOption('final');
+          await expect(quality).toHaveValue('final');
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>{const doc=await savedDoc();return [doc.buildQuality,doc.nativeLighting?.quality];}).toEqual(['final','final']);
+          await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+          if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+          const buildQuality=build.getByLabel('Map build quality');
+          await expect(buildQuality).toHaveValue('final');
+          await buildQuality.selectOption('draft');
+          await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+          for(const section of [sources,panel])if(!await section.evaluate(el=>el.open))await section.locator(':scope > summary').click();
+          await expect(quality).toHaveValue('draft');
+        }
+        await preset.click();
+        await expect(brightness).toHaveValue(String(sun));
+        await panel.getByRole('button',{name:'Bake lighting & rebuild'}).click();
+        await expect.poll(async()=>{
+          const issue=await panel.locator('.notice').first().textContent({timeout:200}).catch(()=>null);
+          if(issue)return issue;
+          return (await call('open_project',{id:projectId})).project.quickForge.nativeLighting?.environment.sunIntensity?.toFixed(1);
+        },{timeout:15000}).toBe(sun.toFixed(1));
+      };
+      const waitBuild=async previous=>{
+        let report;
+        await expect.poll(async()=>{
+          report=await call('quickforge_build_report',{projectId});
+          return previous&&report?.build?.id===previous?'waiting':report?.status;
+        },{timeout:240000,intervals:[1500]}).toMatch(/^(validated|failed)$/);
+        expect(report.status,JSON.stringify([report.blockers,report.build?.message])).toBe('validated');
+        expect(report.current).toBe(true);
+        return report;
+      };
+      if(lighting)await bake('Sunset',1.8);
+      else await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:10000});
+      let report=await waitBuild();
+      if(lighting){
+        receipt.sunset={sha256:hash(await fs.readFile(report.build.output)),output:report.build.output};
+        await page.reload();
+        await chooseTool(page,'Map library');
+        await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+        await chooseTool(page,'Level editor');
+        const saved=(await call('open_project',{id:projectId})).project.quickForge.nativeLighting;
+        expect(saved.quality).toBe('draft');
+        expect(saved.environment.sunIntensity).toBeCloseTo(1.8);
+        await bake('Night',0.3);
+        report=await waitBuild(report.build.id);
+        expect(hash(await fs.readFile(report.build.output))).not.toBe(receipt.sunset.sha256);
+        expect(hash(await fs.readFile(receipt.sunset.output))).toBe(receipt.sunset.sha256);
+        receipt.checks.push('Kit lighting baked, reopened and revised with earlier cache preserved');
+      }
       const {inspection}=await call('open_built_map',{projectId,buildId:report.build.id});
       expect(inspection.header.version).toBe(609);
       expect(inspection.mesh.indices.length).toBeGreaterThan(0);

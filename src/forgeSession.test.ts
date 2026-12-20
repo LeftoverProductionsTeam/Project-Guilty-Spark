@@ -1,4 +1,4 @@
-import {forgeNodes,mapForgeNodes,transformForgeNode,duplicateForgeNodes,removeForgeNodes} from './forge';
+import {assignForgeSky,setForgeQuality,forgeNodes,mapForgeNodes,transformForgeNode,duplicateForgeNodes,removeForgeNodes} from './forge';
 import {campaignMccSearchReview,campaignCombatPoints,customizeCampaignCombat,campaignAiStates,campaignEncounterStarts,campaignPatrolPoints,campaignPatrolId} from './nativeOperations';
 import {scaleCampaignDifficulty} from './nativeOperations';
 import {describe,it,expect} from 'vitest';
@@ -99,6 +99,24 @@ it('native lighting author Undo and Redo preserve an unrelated peer edit and rej
   expect(state.current?.quickForge?.geometry[0].name).toBe('Partner room');
 });
 
+it('keeps native quality synchronized and detaches an old bake when changing sky',()=>{
+  const source:QuickForgeDocument={...base,skyPath:'sky/test',environment:structuredClone(DEFAULT_ENVIRONMENT),
+    nativeLighting:{skyPath:'sky/test',quality:'draft',environment:structuredClone(DEFAULT_ENVIRONMENT)}};
+  const final=setForgeQuality(source,'final');
+  expect(final.nativeLighting?.quality).toBe(final.buildQuality);
+  expect(source.nativeLighting?.quality).toBe('draft');
+  expect(assignForgeSky(final,final.skyPath)).toBe(final);
+  for(const path of [null,'sky/other']){
+    const changed=assignForgeSky(final,path);
+    expect(changed.nativeLighting).toBeUndefined();
+    expect(changed.environment).toEqual(source.environment);
+    const merged=mergeForge(final,changed,{...final,name:'Peer edit'});
+    expect(merged.skyPath).toBe(path);
+    expect(merged.nativeLighting).toBeUndefined();
+    expect(mergeForge(changed,final,merged).nativeLighting).toEqual(final.nativeLighting);
+    expect(()=>mergeForge(final,changed,source)).toThrow(/conflict/i);
+  }
+});
 it('rebases shared lighting into compatible history without attaching it to an older sky',()=>{
   const initial=workshopExample(base);
   let state=historyReducer(initialHistory,{type:'load',project:project(initial)});

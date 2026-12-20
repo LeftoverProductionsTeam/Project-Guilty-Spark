@@ -1,3 +1,4 @@
+import { sameJson } from '../semanticJson';
 import { useState } from 'react';
 import type { EditorEnvironment, SkyLight } from '../environment';
 import { DEFAULT_ENVIRONMENT, fromHex, toHex, validateEnvironment } from '../environment';
@@ -7,17 +8,20 @@ import { HelpTip, Notice, NumberField } from './ui';
 /** Shared controls for live World inspection and persistent QuickForge source authorship.
  * The caller decides whether changes are saved or intentionally session-only.
  */
-export default function EnvironmentControls({value,onChange,persisted=false,skyPath=null,onBake,bakeDisabled,bakedQuality,bakedEnvironment,inline=false}: {
+export default function EnvironmentControls({value,onChange,persisted=false,skyPath=null,onBake,bakeDisabled,bakedQuality,bakedEnvironment,buildQuality,onQuality,inline=false}: {
+  buildQuality?:"draft"|"final"; onQuality?:(quality:"draft"|"final")=>void;
   value:EditorEnvironment; onChange:(next:EditorEnvironment)=>void; persisted?:boolean; skyPath?:string|null; onBake?:(quality:"draft"|"final")=>Promise<void>; bakeDisabled?:string; bakedQuality?:"draft"|"final"; bakedEnvironment?:EditorEnvironment; inline?:boolean;
 }) {
-  const [error,setError] = useState(''),[baking,setBaking]=useState(false),[quality,setQuality]=useState<'draft'|'final'>(bakedQuality??'draft');
+  const [error,setError] = useState(''),[baking,setBaking]=useState(false),[localQuality,setQuality]=useState<'draft'|'final'>(bakedQuality??'draft');
+  const quality=buildQuality??localQuality;
   const edit=<K extends keyof EditorEnvironment>(key:K, newValue:EditorEnvironment[K])=> {
     const next={...value,[key]:newValue};
     try { validateEnvironment(next);setError('');onChange(next); }
     catch(e) { setError(String(e)); }
   };
   const blocked=bakeDisabled||(!skyPath?'Choose a map sky before baking.':undefined);
-  const changed=bakedEnvironment&&(quality!==bakedQuality||JSON.stringify(value)!==JSON.stringify(bakedEnvironment));
+  const nativeSettings=({previewEnabled,skyColor,additionalLights=[],...settings}:EditorEnvironment)=>({...settings,additionalLights});
+  const changed=bakedEnvironment&&!sameJson(nativeSettings(value),nativeSettings(bakedEnvironment));
   const lights=value.additionalLights??[];
   const SkyLights = inline ? "section" : "details", SkyHeading = inline ? "h3" : "summary";
   const changeLight=(index:number,patch:Partial<SkyLight>)=>{
@@ -82,9 +86,10 @@ export default function EnvironmentControls({value,onChange,persisted=false,skyP
     </div>}
     {error && <Notice tone="warning">{error}</Notice>}
     {onBake&&<div className="gs-native-lighting-bake">
-      <label>Quality <select aria-label="Native lighting bake quality" value={quality} disabled={baking} onChange={e=>setQuality(e.target.value as 'draft'|'final')}><option value="draft">Draft</option><option value="final">Final</option></select></label>
+      <label>Quality <select aria-label="Native lighting bake quality" value={quality} disabled={baking} onChange={e=>(onQuality??setQuality)(e.target.value as 'draft'|'final')}><option value="draft">Draft</option><option value="final">Final</option></select></label>
       <button className="primary" disabled={baking||!!blocked} title={blocked||'Save a separate native sky, bake real lightmaps and rebuild a map copy.'} onClick={()=>{setBaking(true);setError('');void onBake(quality).catch(e=>setError(String(e))).finally(()=>setBaking(false));}}>{baking?'Starting native bake…':'Bake lighting & rebuild'}</button>
-      <small role="status">{blocked||(changed?'Lighting has changed. Bake again to update the map copy.':'Saves a map copy with your lights and fog. Backdrop color is preview only.')}</small>
+      <small role="status">{blocked||(changed?'Preview changed. Bake to use these settings in the map.':bakedEnvironment?'Build uses your saved lights and fog. Backdrop color is preview only.':'Bake to include these lights and fog. Backdrop color is preview only.')}</small>
+      {changed&&bakedEnvironment&&<button type="button" disabled={baking||!!blocked} onClick={()=>onChange({...structuredClone(bakedEnvironment),skyColor:value.skyColor,previewEnabled:value.previewEnabled})}>Restore saved lighting</button>}
     </div>}
     <div className="analysis-actions">
       <button className="small-button" title="Restore the preview baseline. Does not change any game files." onClick={()=>{setError('');onChange(structuredClone(DEFAULT_ENVIRONMENT));}}>Reset preview</button>
