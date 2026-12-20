@@ -35,6 +35,29 @@ export function searchMapTags(tags:readonly Tag[],term:string,renames?:readonly 
   searches.set(tags,result);
   return result;
 }
+// One sorted bitmap list per immutable inspection and its current rename history.
+interface BitmapChoice {id:number;path:string;label:string}
+interface BitmapChoices {
+  renames:Project['tagRenames'];
+  items:readonly BitmapChoice[];
+  byId:ReadonlyMap<number,BitmapChoice>;
+}
+const bitmapLists=new WeakMap<readonly Tag[],BitmapChoices>();
+export function bitmapChoices(tags:readonly Tag[],renames?:Project['tagRenames']):BitmapChoices {
+  const last=bitmapLists.get(tags);
+  if(last && last.renames===renames)return last;
+  const paths=new Map(renames?.map(r=>[r.sourceTagId,r.path]));
+  const items=tags.filter(t=>t.class==='bitm').map(tag=>{
+    const path=paths.get(tag.id)??tag.path;
+    const parts=path.split(/[\\/]/);
+    const name=parts.pop()!;
+    return {id:tag.id,path,label:name+(parts.length?' · '+parts.join('/'):'')};
+  }).sort((a,b)=>a.label.localeCompare(b.label));
+  const result={renames,items,byId:new Map(items.map(item=>[item.id,item]))};
+  bitmapLists.set(tags,result);
+  return result;
+}
+
 export const renamedTagPath = (project: Project, tag: Tag) =>
   project.tagRenames?.find(rename => rename.sourceTagId === tag.id)?.path ?? tag.path;
 export function queueTagRename(project: Project, inspection: MapInspection, tag: Tag, name: string): Project {

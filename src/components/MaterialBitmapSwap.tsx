@@ -1,10 +1,10 @@
 import NativeTagOperations from './NativeTagOperations';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, memo, useRef, useState } from 'react';
 import { RotateCcw, Upload } from 'lucide-react';
 import { call, native } from '../api';
-import { fieldValue, shortPath } from '../editor';
+import { fieldValue } from '../editor';
 import { readOwnedBitmapImage } from '../ownedBitmapPreview';
-import { renamedTagPath } from '../tagRenames';
+import { bitmapChoices } from '../tagRenames';
 import type { Project, Tag, TagField } from '../types';
 import BitmapPreview from './BitmapPreview';
 import '../materialBitmapSwap.css';
@@ -27,6 +27,10 @@ export interface LocalBitmapPreview {
 
 const imageTypes: Readonly<Record<string,string|undefined>>={dds:'image/vnd-ms.dds',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
 
+const BitmapOptions=memo(function BitmapOptions({choices}:{choices:ReturnType<typeof bitmapChoices>}) {
+  return <>{choices.items.map(tag=><option key={tag.id} value={tag.id}>{tag.label}</option>)}</>;
+});
+
 export default function MaterialBitmapSwap({
   project, shader, field, tags, change, localPreview, nativeEdit,
 }: {
@@ -44,13 +48,9 @@ export default function MaterialBitmapSwap({
   const preview=useRef(localPreview);
   preview.current=localPreview;
   const value = fieldValue(project, shader, field);
-  const bitmaps = useMemo(() => tags.filter(tag => tag.class === 'bitm').map(tag => {
-    const path = renamedTagPath(project, tag);
-    const parts = path.split(/[\\/]/);
-    return {id:tag.id, path, label:shortPath(path) + (parts.length > 1 ? ' · ' + parts.slice(0,-1).join('/') : '')};
-  }).sort((a,b) => a.label.localeCompare(b.label)), [tags,project.tagRenames]);
+  const bitmaps = bitmapChoices(tags,project.tagRenames);
   const label = field.key === 'shader-base-bitmap' ? 'Bitmap' : field.label;
-  const current = bitmaps.find(tag => tag.id === value);
+  const current = bitmaps.byId.get(value);
   useEffect(() => {
     setLoading(false);
     setError('');
@@ -110,7 +110,7 @@ export default function MaterialBitmapSwap({
             ? [current?.path, 'Material mask for effects such as reflection and color.'].filter(Boolean).join(' · ')
             : current?.path} onChange={event => void swap(Number(event.currentTarget.value))}>
             {!current && <option value={value} disabled>Unavailable</option>}
-            {bitmaps.map(tag => <option key={tag.id} value={tag.id}>{tag.label}</option>)}
+            <BitmapOptions choices={bitmaps}/>
           </select>
         </label>
         <button type="button" className="field-reset" title={`Reset ${label}`} aria-label={`Reset ${label}`}

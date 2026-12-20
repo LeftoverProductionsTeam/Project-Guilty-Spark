@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { Project, Tag } from '../types';
+import { bitmapChoices } from '../tagRenames';
 import { firstPersonClipSource } from '../editor';
 import TagFields from './TagFields';
 
@@ -43,4 +44,18 @@ it('uses only a verified donor graph for a replacement first-person model',()=>{
   expect(firstPersonClipSource(mixed,tags[3],variant)?.weapon.id).toBe(6);
   expect(firstPersonClipSource(set.filter(t=>t.id!==11),tags[3])).toBeUndefined();
   expect(firstPersonClipSource(set,{...tags[3],external:true})).toBeUndefined();
+});
+
+it('shares sorted material choices across slots and invalidates on rename, undo and map changes',()=>{
+  const bitmaps=[...tags,{...model(12,'sky/b'),class:'bitm'},{...model(13,'metal/a'),class:'bitm'}];
+  const original=bitmapChoices(bitmaps);
+  expect(original.items.map(item=>item.label)).toEqual(['a · metal','b · sky']);
+  expect(bitmapChoices(bitmaps)).toBe(original);
+  const edits=[{sourceTagId:13,path:'sky/z'}];
+  const changed=bitmapChoices(bitmaps,edits);
+  expect(changed.byId.get(13)?.label).toBe('z · sky');
+  expect(changed.items[0].id).toBe(12);
+  expect(bitmapChoices(bitmaps,edits)).toBe(changed);
+  expect(bitmapChoices(bitmaps).items).toEqual(original.items);
+  expect(bitmapChoices(tags).byId.has(13)).toBe(false);
 });
