@@ -2074,6 +2074,18 @@ try {
         return shaders.filter(t=>project.tagEdits.some(e=>e.tagId===t.id&&e.fieldKey==='shader-base-bitmap'&&e.value===white.id)).length;
       },{timeout:30000}).toBe(shaders.length);
       expect(hash(await fs.readFile(map))).toBe(originalHash);
+      if(originalHash==='81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c'){
+        const direct=tags.get(model);
+        await page.getByLabel('Filter tag class',{exact:true}).selectOption(direct.class);
+        await page.getByLabel('Search tags',{exact:true}).fill(direct.path);
+        await page.locator('.tag-row').and(page.getByTitle(direct.path,{exact:true})).click();
+        await page.locator('#tag-context-Animation').click();
+        await expect(page.locator('#tag-panel-Animation')).toContainText('Open plasma_cannon animations');
+        await expect(preview).toHaveAttribute('data-model-tag',String(model));
+        await expect(preview).toHaveAttribute('data-native-animation-count','9',{timeout:25000});
+        await expect(preview.getByLabel('Model animation',{exact:true})).toBeVisible();
+        receipt.checks.push('Direct first-person mesh resolved its owning weapon clips');
+      }
       console.log('Full Tag editor plasma cannon material slots',shaders.length,'unique replacement textures',distinct);
       receipt.checks.push('First-person Tag editor preview, material scope, texture reuse, Undo, Redo, Animation view, world switch and saved references');
     }

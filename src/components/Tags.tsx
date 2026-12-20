@@ -17,7 +17,7 @@ import {
   formatNumber,
   setTagValue,
   shortPath,
-  lookupTag, tagIndex,
+  lookupTag, tagIndex, firstPersonClipSource,
 } from '../editor';
 import { Empty, Notice, Pill } from './ui';
 import Sound from './Sound';
@@ -237,14 +237,13 @@ export default function Tags({
   const markerModelId = selectedTag?.references.find(reference => reference.label === 'Model')?.targetId;
   const modelTag = lookupTag(tags,markerModelId);
   const markerModel = modelTag?.class==='mod2'&&!modelTag.external?modelTag:undefined;
-  const firstPersonGraph = firstPersonModel?.id===firstPersonReference?.targetId && selectedTag?.references.some(reference =>
-    reference.label === 'First-person animation graph' &&
-    tags.some(tag => tag.id === reference.targetId && tag.class === 'antr' && !tag.external));
+  const clipModel=firstPerson ? firstPersonModel : context==='Animation' ? selectedTag : undefined;
+  const clips=useMemo(()=>firstPersonClipSource(tags,clipModel,selectedTag),[tags,clipModel,selectedTag]);
   const vrPointPreviewTag = selectedTag?.id;
   const updateVrPointPreview = useCallback((point: VrPointPreview | null) => {
     setVrPointPreview(point && vrPointPreviewTag != null ? { tagId: vrPointPreviewTag, point } : null);
   }, [vrPointPreviewTag]);
-  const canAnimate = firstPerson ? firstPersonGraph : selectedTag?.references.some(reference => reference.label === 'Animation graph');
+  const canAnimate = !!clips || (!firstPerson && selectedTag?.references.some(reference => reference.label === 'Animation graph'));
   const previewTag = firstPerson ? firstPersonModel : context === 'Materials' ? appearanceTag : selectedTag;
   const selectedModel = useMemo(
     () =>
@@ -323,6 +322,9 @@ export default function Tags({
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Materials" aria-labelledby="tag-context-Materials" hidden={context!=='Materials'}>
         {related.error&&<Notice>{related.error}</Notice>}
         {modelView('Materials')}
+        {firstPerson && firstPersonModel.id!==firstPersonReference?.targetId && <small>{clips
+          ? 'Previewing '+shortPath(clips.weapon.path)+' animations. The weapon’s saved animation stays unchanged.'
+          : 'Static preview. No single matching animation set was found.'}</small>}
         {pick(materialKey,materials,material)}
         {material&&<>
           {context==='Materials' && materialBitmapFields(material).map(field => <MaterialBitmapSwap nativeEdit={inspection?{version:inspection.header.version,dirty:hasUnsavedChanges}:undefined} key={material.id + ':' + field.key} project={project} shader={material} field={field} tags={tags} change={(field,value)=>change(material,field,value)} />)}
@@ -365,9 +367,11 @@ export default function Tags({
         <h3>Native animation</h3>
         {selectedTag.class === 'bipd' && onBipedAnimations && <button type="button"
           onClick={() => onBipedAnimations(selectedTag.id)}>Edit biped animations</button>}
-        {related.animations.map(tag=><button className="tag-related-link" key={tag.id} onClick={()=>navigateToTag(tag.id)}>{shortPath(tag.path)} <Pill>{tag.class}</Pill></button>)}
+        {!clips && !firstPerson && related.animations.map(tag=><button className="tag-related-link" key={tag.id} onClick={()=>navigateToTag(tag.id)}>{shortPath(tag.path)} <Pill>{tag.class}</Pill></button>)}
         {modelView('Animation')}
-        {!canAnimate && <p className="subtle">No native animation graph is available for this model.</p>}
+        {clips && <button className="tag-related-link" onClick={()=>navigateToTag(clips.graph.id)}>Open {shortPath(clips.weapon.path)} animations</button>}
+        {firstPerson && clips && clips.weapon.id!==selectedTag.id && <small>Preview only. This leaves the weapon’s saved animation unchanged.</small>}
+        {!canAnimate && <p className="subtle">{firstPerson?'Static preview. No single matching animation set was found.':'No native animation graph is available for this model.'}</p>}
       </div>
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Collision" aria-labelledby="tag-context-Collision" hidden={context!=='Collision'}>
         <h3>Native collision</h3>
@@ -853,8 +857,8 @@ export default function Tags({
             {renderAssetContexts()}
             </div>
             {selectedModel&&<section className="tag-model-preview" aria-label="Actual model preview">
-              {canAnimate&&!firstPerson&&<label className="tag-preview-animation-toggle checkbox-label"><input type="checkbox" checked={animatePreview} onChange={event=>setAnimatePreview(event.target.checked)}/> Native animation</label>}
-              <NativeModelPreview key={`${project.id}:${selectedModel.tagId}:${firstPerson ? selectedTag.id : 'world'}`} asset={selectedModel} environment={project.worldEnvironment} animate={!!canAnimate&&(firstPerson||animatePreview)} firstPersonWeaponId={firstPerson && firstPersonGraph ? selectedTag.id : undefined} vrPoint={context === 'Native Output' && vrPointPreview?.tagId === selectedModel.tagId ? vrPointPreview.point : undefined} surface={context==='Collision'&&related?.collision?'collision':'render'} onMaterials={captureMaterials} bitmapPreview={bitmapPreview} reflectionEdits={project.tagEdits}/>
+              {canAnimate&&!clips&&<label className="tag-preview-animation-toggle checkbox-label"><input type="checkbox" checked={animatePreview} onChange={event=>setAnimatePreview(event.target.checked)}/> Native animation</label>}
+              <NativeModelPreview key={`${project.id}:${selectedModel.tagId}:${firstPerson ? selectedTag.id : 'world'}`} asset={selectedModel} environment={project.worldEnvironment} animate={!!canAnimate&&(!!clips||animatePreview)} firstPersonWeaponId={clips?.weapon.id} vrPoint={context === 'Native Output' && vrPointPreview?.tagId === selectedModel.tagId ? vrPointPreview.point : undefined} surface={context==='Collision'&&related?.collision?'collision':'render'} onMaterials={captureMaterials} bitmapPreview={bitmapPreview} reflectionEdits={project.tagEdits}/>
             </section>}
           </div>
         ) : (

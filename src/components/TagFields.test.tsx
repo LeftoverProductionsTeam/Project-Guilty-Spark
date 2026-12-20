@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { Project, Tag } from '../types';
+import { firstPersonClipSource } from '../editor';
 import TagFields from './TagFields';
 
 const model = (id: number, path: string): Tag => ({
@@ -27,4 +28,19 @@ it.each([false,true])('keeps one identified model field next to the preview, com
   expect(rest).toContain('World model');
   expect(rest).not.toContain('First-person model');
   expect(renderToStaticMarkup(<TagFields {...props} tag={{...weapon,fields:weapon.fields.slice(1)}} firstPersonField="only"/>)).toBe('');
+});
+it('uses only a verified donor graph for a replacement first-person model',()=>{
+  const gun=(id:number,mesh:number,graph:number):Tag=>({...weapon,id,references:[
+    {label:'First-person model',targetId:mesh,class:'mod2',offset:24},
+    {label:'First-person animation graph',targetId:graph,class:'antr',offset:40},
+  ]});
+  const original=gun(1,2,10), donor=gun(5,4,11), variant=gun(6,4,11);
+  const set=[original,...tags.slice(1),donor,variant,...[10,11].map(id=>({...model(id,'fp'),class:'antr'}))];
+  expect(firstPersonClipSource(set,tags[3],original)?.weapon.id).toBe(5);
+  expect(firstPersonClipSource(set,tags[3])?.graph.id).toBe(11);
+  const mixed=[...set,gun(7,4,10)];
+  expect(firstPersonClipSource(mixed,tags[3],original)).toBeUndefined();
+  expect(firstPersonClipSource(mixed,tags[3],variant)?.weapon.id).toBe(6);
+  expect(firstPersonClipSource(set.filter(t=>t.id!==11),tags[3])).toBeUndefined();
+  expect(firstPersonClipSource(set,{...tags[3],external:true})).toBeUndefined();
 });

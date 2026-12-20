@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lazy, Suspense } from 'react';
-import { fieldValue, classNames, effectiveReferenceId, setTagValue, shortPath } from '../editor';
+import { firstPersonClipSource, fieldValue, classNames, effectiveReferenceId, setTagValue, shortPath } from '../editor';
 import { useMapState } from '../mapSession';
 import MaterialBitmapSwap, { materialBitmapField, materialBitmapFields, materialBitmapRole } from './MaterialBitmapSwap';
 import type { MapInspection, Project, Tag, TagField } from '../types';
@@ -82,6 +82,8 @@ export default function ViewportTags({
   const fpRef=tag?.class==='weap'?tag.references.find(ref=>ref.label==='First-person model'):undefined;
   const fpModel=tag&&fpRef?tagsById.get(effectiveReferenceId(project,tag,fpRef)):undefined;
   const firstPerson = !!tag && previewWeapon===tag.id && !!fpModel && !fpModel.external;
+  const clips=useMemo(()=>firstPerson ? firstPersonClipSource(inspection.tags,fpModel,tag) : undefined,
+    [firstPerson,inspection.tags,fpModel,tag]);
   const materialScope = firstPerson ? JSON.stringify([request,tag.id,fpModel.id]) : request;
   const [previewMaterials,setPreviewMaterials]=useState<{scope:string;ids:number[]}>();
   const captureMaterials=useCallback((ids:number[])=>setPreviewMaterials({scope:materialScope,ids}),[materialScope]);
@@ -243,12 +245,15 @@ export default function ViewportTags({
           aria-expanded={previewWeapon===tag.id} onClick={()=>setPreviewWeapon(previewWeapon===tag.id?null:tag.id)}>
           {fpModel.external?'First-person model unavailable':previewWeapon===tag.id?'Hide first-person model':'Preview first-person model'}
         </button>
+        {firstPerson && fpModel.id!==fpRef.targetId && <small>{clips
+          ? 'Previewing '+tagName(clips.weapon)+' animations. The weapon’s saved animation stays unchanged.'
+          : 'Static preview. No single matching animation set was found.'}</small>}
         {previewWeapon===tag.id&&!fpModel.external&&<div className="gs-weapon-view">
           <Suspense fallback={<small>Loading model…</small>}><NativeModelPreview key={materialScope} onMaterials={captureMaterials}
             asset={{tagId:fpModel.id,sourceProjectId:project.id,sourceSha256:project.source.sha256}}
             environment={project.worldEnvironment} bitmapPreview={bitmapPreview} reflectionEdits={project.tagEdits}
-            animate={fpModel.id===fpRef.targetId&&tag.references.some(ref=>ref.label==='First-person animation graph')}
-            firstPersonWeaponId={fpModel.id===fpRef.targetId?tag.id:undefined}/></Suspense>
+            animate={!!clips}
+            firstPersonWeaponId={clips?.weapon.id}/></Suspense>
         </div>}
       </div>}
       {materials.length || bitmapFields.length ? <details key={tag.id} className="viewport-tag-section"><summary>Textures &amp; materials{firstPerson?' · First person':fpRef?' · World':''}</summary>{materialControls}</details> : materialControls}

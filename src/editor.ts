@@ -27,6 +27,25 @@ export function tagIndex(tags:readonly Tag[]):TagIndex {
 export function lookupTag(tags:readonly Tag[]|undefined,id:number|null|undefined){
   if(tags&&id!=null)return tagIndex(tags).byId.get(id);
 }
+// Native clips belong to a weapon and its original view mesh. A staged
+// reference change never authorizes a different graph on that mesh.
+export function firstPersonClipSource(tags: readonly Tag[], model?: Tag, preferred?: Tag) {
+  if (!model || model.external || !['mode','mod2'].includes(model.class)) return;
+  const {byId,byClass}=tagIndex(tags);
+  let match: {weapon: Tag; graph: Tag} | undefined;
+  let ambiguous=false;
+  for (const weapon of byClass.get('weap') ?? []) {
+    if (weapon.external || !weapon.references.some(r=>r.label==='First-person model' && r.targetId===model.id)) continue;
+    const link=weapon.references.find(r=>r.label==='First-person animation graph');
+    const graph=link && byId.get(link.targetId);
+    if (!graph || graph.external || graph.class!=='antr') continue;
+    if (weapon.id===preferred?.id) return {weapon,graph};
+    if (match && match.graph.id!==graph.id) ambiguous=true;
+    match ??= {weapon,graph};
+  }
+  return ambiguous ? undefined : match;
+}
+
 export interface HistoryState {
   current: Project | null;
   past: Project[];
