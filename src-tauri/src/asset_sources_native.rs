@@ -704,7 +704,7 @@ pub(super) async fn editing_kit_assets(app:tauri::AppHandle, project_id:Option<S
 pub(super) async fn preview_kit_object_model(
     app: tauri::AppHandle, project_id: String, expected_root: String,
     tag_class: String, tag_path: String,
-) -> Reply<MeshData> {
+) -> Reply<core::render::KitModelPreview> {
     static PREVIEW: std::sync::Mutex<()> = std::sync::Mutex::new(());
     tauri::async_runtime::spawn_blocking(move || {
         let _permit = PREVIEW.lock().map_err(error)?;

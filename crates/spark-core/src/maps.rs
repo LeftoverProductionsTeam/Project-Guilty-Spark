@@ -1945,6 +1945,9 @@ fn shader_bitmap_references(
             else{[if tag.references.iter().any(|v|v.label=="Detail map"){shader_scale(r,at+if glass{0x168}else{0xd8})?}else{1.},1.,1.]},..Default::default()});
     Ok(())
 }
+pub(crate) fn read_kit_shader(body:&[u8],tag:&mut Tag,ids:&std::collections::HashMap<u32,String>)->Result<()> {
+    shader_bitmap_references(&Reader(body),&Space{begin:0,end:body.len(),address:0},tag,ids,0)
+}
 fn shader_scale(r:&Reader,at:usize)->Result<f32>{let v=r.f32(at)?;if v.abs()>1024.{return invalid("Shader UV scale exceeds supported range");}Ok(if v==0.{1.}else{v})}
 fn chicago_bitmap_references(r:&Reader,space:&Space,tag:&mut Tag,ids:&std::collections::HashMap<u32,String>,at:usize)->Result<()> {
     let body=if tag.class=="schi"{108}else{120};

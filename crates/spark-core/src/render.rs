@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 mod animation;
 #[path = "render_kit.rs"]
 mod kit;
-pub use kit::preview_kit_object_model;
+pub use kit::{preview_kit_object_model, KitModelPreview};
 pub use animation::{object_animation_clips, NativeAnimations};
 
 // The complete nine-BSP Xbox a10 contains 603,012 rendered vertices. Keep a

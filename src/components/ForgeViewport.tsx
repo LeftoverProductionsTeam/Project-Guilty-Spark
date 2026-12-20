@@ -918,7 +918,7 @@ export default function ForgeViewport(props: ForgeViewportProps) {
           </small>
         </div>
       )}
-      {Object.keys(models).some(key=>key.startsWith("kit:")) && !missing && <small className="forge-model-status">Kit models · geometry only · collections show the first item</small>}
+      {Object.keys(models).some(key=>key.startsWith("kit:")) && !missing && <small className="forge-model-status">Kit preview · no reflections · collections show the first item</small>}
       {missing > 0 && (
         <details className="forge-model-status">
           <summary>{missing} model dependencies unavailable</summary>
@@ -931,6 +931,8 @@ export default function ForgeViewport(props: ForgeViewportProps) {
       )}
       <span
         className="forge-model-evidence"
+        data-kit-materials={Object.entries(models).reduce((n,[key,m])=>key.startsWith("kit:")?n+Object.keys(m.shaderTextures).length:n,0)}
+        data-kit-masks={Object.entries(models).reduce((n,[key,m])=>key.startsWith("kit:")?n+Object.keys(m.extraTextures).length:n,0)}
         data-kit-vertices={Object.entries(models).reduce((n,[key,m])=>key.startsWith("kit:")?n+m.mesh.positions.length/3:n,0)}
         data-model-types={Object.keys(models).length}
         data-model-triangles={Object.values(models).reduce((n, m) => n + m.mesh.indices.length / 3, 0)}

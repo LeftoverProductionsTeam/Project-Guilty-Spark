@@ -221,7 +221,10 @@ try {
     };
     for(const [key,count] of [['',2],['Control+z',1],['Control+y',2]]){
       if(key)await page.keyboard.press(key);
-      await expect(page.locator('.forge-model-evidence').first()).toHaveAttribute('data-kit-vertices',count?'1033':'0',{timeout:15000});
+      const model=page.locator('.forge-model-evidence').first();
+      await expect(model).toHaveAttribute('data-kit-vertices',count?'1033':'0',{timeout:15000});
+      await expect(model).toHaveAttribute('data-kit-materials',count?'2':'0');
+      await expect(model).toHaveAttribute('data-kit-masks',count?'1':'0');
       await page.keyboard.press('Control+s');
       await expect.poll(async()=>(await read())?.[1]?.count,{timeout:12000}).toBe(count);
     }
@@ -325,7 +328,17 @@ try {
     }
     expect(await read()).toMatchObject([{tagPath:'weapons/pistol/pistol',tagClass:'weap',tagId:null,sourceSha256:null}]);
     expect(hash(await fs.readFile(file))).toBe(original);
-    receipt.checks.push('Kit pistol dragged into new room, saved, undone, redone and reopened without changing source');
+    const projectId=(await call('bootstrap')).entries.find(e=>e.title==='Kit placement').id;
+    const args={projectId,tagPath:'weapons/pistol/pistol',tagClass:'weap',expectedRoot:tags};
+    const preview=await call('preview_kit_object_model',args);
+    expect(preview.warnings).toEqual([]);
+    const bitmaps=await Promise.all(['pistol','pistol multipurpose'].map(async name=>hash(await fs.readFile(path.join(tags,'weapons','pistol','fp','bitmaps',name+'.bitmap')))));
+    expect(Object.values(preview.images).map(i=>i.digest).sort()).toEqual(bitmaps.sort());
+    for(const invalid of [{expectedRoot:globalTags},{tagPath:'../weapons/pistol/pistol'}]){
+      const refused=await call('preview_kit_object_model',{...args,...invalid}).then(()=>false,()=>true);
+      expect(refused).toBe(true);
+    }
+    receipt.checks.push('Kit pistol with two textured surfaces, shared base and one mask, Save, Undo, Redo, readback and rejected stale folder and unsafe path');
   }
   if (process.env.SPARK_EDITION_MAPS) {
     const files=JSON.parse(process.env.SPARK_EDITION_MAPS);

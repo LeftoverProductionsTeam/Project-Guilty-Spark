@@ -35,7 +35,7 @@ fn dependency<'a>(data: &'a [u8], at: usize, start: usize) -> Result<&'a str> {
         .map_err(|_| crate::SparkError::Invalid("Unreadable model path".into()))
 }
 
-pub fn preview_kit_object_model(root: &Path, class: &str, path: &str) -> Result<MeshData> {
+pub fn preview_kit_object_model(root: &Path, class: &str, path: &str) -> Result<KitModelPreview> {
     if !root.is_absolute() {
         return invalid("Select an absolute editing kit tags folder");
     }
@@ -73,7 +73,7 @@ pub fn preview_kit_object_model(root: &Path, class: &str, path: &str) -> Result<
     if !matches!(&data[104..108], b"mod2" | b"mode") {
         return invalid("This object needs a GBX model");
     }
-    decode(read_tag(root, model, "mod2", "gbxmodel", 64 << 20)?)
+    decode(root, read_tag(root, model, "mod2", "gbxmodel", 64 << 20)?)
 }
 
 // HEK records are contiguous, followed by each record's children in order.
@@ -97,7 +97,7 @@ fn block(
     Ok((start..*cursor).step_by(stride))
 }
 
-fn decode(mut d: Vec<u8>) -> Result<MeshData> {
+fn decode(root: &Path, mut d: Vec<u8>) -> Result<KitModelPreview> {
     let mut cursor = 296;
     Reader(&d).bytes(0, cursor)?;
     if d[56..58] != [0, 5] {
@@ -155,9 +155,20 @@ fn decode(mut d: Vec<u8>) -> Result<MeshData> {
             }
         }
     }
-    let _ = block(&mut d, &mut cursor, 284, 32, 32)?;
-    // Loose shader paths are not map datum IDs.
-    d[284..288].fill(0);
+    let mut references = Vec::new();
+    for (i, at) in block(&mut d, &mut cursor, 284, 32, 32)?.enumerate() {
+        let class = String::from_utf8_lossy(&d[at..at + 4]).into_owned();
+        let path = if Reader(&d).u32(at + 8)? == 0 {
+            String::new()
+        } else {
+            let name = dependency(&d, at, cursor)?.to_owned();
+            cursor += name.len() + 1;
+            name
+        };
+        references.push((class, path));
+        d[at..at + 4].reverse();
+        d[at + 12..at + 16].copy_from_slice(&(i as u32 + 1).to_le_bytes());
+    }
     let end = d.len();
     d.extend_from_slice(&strips);
     let mut mesh = gbxmodel_static_mesh(
@@ -174,6 +185,194 @@ fn decode(mut d: Vec<u8>) -> Result<MeshData> {
         false,
     )?;
     mesh.rig = None;
-    mesh.label = "Editing kit geometry · untextured".into();
-    Ok(mesh)
+    mesh.label = "Editing kit model".into();
+    let mut warnings = Vec::new();
+    let mut shaders = Vec::new();
+    let mut paths = Vec::new();
+    for (i, (class, path)) in references.iter().enumerate() {
+        let id = i as u32 + 1;
+        if !mesh.material_ranges.iter().any(|r| r.shader_tag_id == id) {
+            continue;
+        }
+        match material(root, id, class, path, &mut paths) {
+            Ok(shader) => shaders.push(shader),
+            Err(e) => warnings.push(format!("{path}: {e}")),
+        }
+    }
+    let mut images = HashMap::new();
+    let (mut raw, mut rgba) = (16 << 20, 64 << 20);
+    for (i, name) in paths.iter().enumerate() {
+        if !shaders
+            .iter()
+            .any(|s| s.references.iter().any(|r| r.target_id == i as u32))
+        {
+            continue;
+        }
+        match read_tag(root, name, "bitm", "bitmap", 64 << 20)
+            .and_then(|tag| bitmap(&tag, &mut raw, &mut rgba))
+        {
+            Ok(image) => {
+                images.insert(i as u32, image);
+            }
+            Err(e) => warnings.push(format!("{name}: {e}")),
+        }
+    }
+    Ok(KitModelPreview {
+        mesh,
+        shaders,
+        images,
+        warnings,
+    })
+}
+
+#[derive(serde::Serialize)]
+pub struct KitModelPreview {
+    mesh: MeshData,
+    shaders: Vec<Tag>,
+    images: HashMap<u32, KitImage>,
+    warnings: Vec<String>,
+}
+
+#[derive(serde::Serialize)]
+struct KitImage {
+    digest: String,
+    levels: Vec<String>,
+    bytes: usize,
+}
+
+// HEK bitmap v7 stores the processed image block after the optional color
+// plate. Only flat single-image tags can be bound without a sequence index.
+fn bitmap(tag: &[u8], raw: &mut usize, rgba: &mut usize) -> Result<KitImage> {
+    use crate::bitmap_preview::{base64, dds_top_mip, flat_mip_span, pixel_encoding};
+    use sha2::{Digest, Sha256};
+    let r = Reader(tag);
+    let long = |at| r.u32(at).map(|v| v.swap_bytes() as usize);
+    let word = |at| r.u16(at).map(u16::swap_bytes);
+    if word(56)? != 7 || word(64)? != 0 || long(160)? != 1 || long(148)? > 256 {
+        return invalid("Choose a single 2D editing kit bitmap");
+    }
+    let start = 172 + long(92)?;
+    let size = long(112)?;
+    let table = start + size;
+    let p = table + long(148)? * 64;
+    if p + 48 != tag.len()
+        || r.bytes(p, 4)? != b"bitm"
+        || word(p + 8)? != 1
+        || word(p + 10)? != 0
+        || word(p + 14)? & 8 != 0
+        || long(p + 24)? != 0
+    {
+        return invalid("Unsupported kit image layout");
+    }
+    let (format, compressed, stride) = pixel_encoding(word(p + 12)?, false)?;
+    let levels = word(p + 20)? as usize + 1;
+    let mut bytes = 0;
+    let mut images = Vec::new();
+    if size > *raw {
+        return invalid("Kit model exceeds the packed texture preview budget");
+    }
+    for i in 0..levels {
+        let span = flat_mip_span(
+            word(p + 4)?,
+            word(p + 6)?,
+            compressed,
+            stride,
+            levels,
+            i,
+            size,
+            false,
+        )?;
+        bytes += span.width as usize * span.height as usize * 4;
+        if bytes > *rgba {
+            return invalid("Kit model exceeds the viewport texture budget");
+        }
+        let pixels = r.bytes(start + span.offset, span.size)?;
+        images.push(base64(&dds_top_mip(
+            span.width,
+            span.height,
+            format,
+            pixels,
+        )?));
+    }
+    *rgba -= bytes;
+    *raw -= size;
+    Ok(KitImage {
+        digest: format!("{:x}", Sha256::digest(tag)),
+        levels: images,
+        bytes,
+    })
+}
+
+// Adapt BE scalar fields and inline dependency strings for the existing
+// material reader. IDs are local to this response, never map tag references.
+fn material(root: &Path, id: u32, class: &str, path: &str, paths: &mut Vec<String>) -> Result<Tag> {
+    let (ext, len, links, shorts, floats): (_, usize, &[usize], &[usize], &[usize]) = match class {
+        "soso" => (
+            "shader_model",
+            440,
+            &[164, 188, 220, 356],
+            &[40, 76, 112, 114, 212, 214],
+            &[116, 120, 124, 128, 132, 136, 140, 156, 160, 216, 236],
+        ),
+        "senv" => (
+            "shader_environment",
+            836,
+            &[136, 184, 204, 252, 296, 804],
+            &[40, 42, 176, 244],
+            &[4, 8, 12, 16, 180, 200, 248, 292],
+        ),
+        _ => return invalid(format!("Unsupported kit shader {path} ({class})")),
+    };
+    let file = read_tag(root, path, class, ext, 1 << 20)?;
+    let mut data = Reader(&file).bytes(64, len)?.to_vec();
+    let mut cursor = 64 + len;
+    if class == "senv" {
+        // Lens flare precedes the base map.
+        if Reader(&data).u32(56)? != 0 {
+            cursor += dependency(&file, 64 + 48, cursor)?.len() + 1;
+        }
+    }
+    for &at in shorts {
+        data[at..at + 2].reverse();
+    }
+    for &at in floats {
+        data[at..at + 4].reverse();
+    }
+    let mut ids = HashMap::new();
+    for &at in links {
+        data[at + 12..at + 16].fill(255);
+        // Reflection cubes require their own face layout and are not 2D textures.
+        if Some(&at) == links.last() || Reader(&data).u32(at + 8)? == 0 {
+            continue;
+        }
+        if &data[at..at + 4] != b"bitm" {
+            return invalid("Invalid kit bitmap link");
+        }
+        let name = dependency(&file, 64 + at, cursor)?;
+        cursor += name.len() + 1;
+        let index = paths.iter().position(|p| p == name).unwrap_or_else(|| {
+            paths.push(name.to_owned());
+            paths.len() - 1
+        }) as u32;
+        data[at..at + 4].reverse();
+        data[at + 12..at + 16].copy_from_slice(&index.to_le_bytes());
+        ids.insert(index, "bitm".to_owned());
+    }
+    let mut tag = Tag {
+        id,
+        index: id as usize,
+        class: class.into(),
+        path: path.into(),
+        data_offset: None,
+        external: false,
+        fields: vec![],
+        references: vec![],
+        primary_bitmap_status: None,
+        shader_preview: None,
+    };
+    crate::maps::read_kit_shader(&data, &mut tag, &ids)?;
+    if tag.shader_preview.is_none() {
+        return invalid(format!("No base texture for {path}"));
+    }
+    Ok(tag)
 }

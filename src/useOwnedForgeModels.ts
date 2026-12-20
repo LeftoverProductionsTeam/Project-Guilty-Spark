@@ -1,3 +1,5 @@
+import {decodeHaloDds} from './haloDds';
+import {decodeBoundedBase64} from './boundedBase64';
 import { loadReflectionCube, readReflectionCube, createReflectionCubeTexture } from './ownedReflectionCube';
 import {useEffect,useState} from 'react';
 import * as THREE from 'three';
@@ -84,10 +86,36 @@ export function useOwnedForgeModels(
           if(Object.keys(loaded).length>=128)throw new Error('The viewport model-type limit is full');
           if(native && key.startsWith("kit:")){
             if(!kit)throw Error('Select a build tags folder to preview this model.');
-            const mesh=await call<MeshData>('preview_kit_object_model',{...kit,tagClass:placement.tagClass,tagPath:placement.tagPath});
+            const {mesh,shaders,images,warnings}=await call<{
+              mesh:MeshData;shaders:Tag[];images:Record<number,{digest:string;levels:string[];bytes:number}>;warnings:string[];
+            }>('preview_kit_object_model',{...kit,tagClass:placement.tagClass,tagPath:placement.tagPath});
             if(!live)return;
             reserveGeometry(mesh);
-            loaded[key]={mesh,shaderTextures:{},extraTextures:{},shaderMetadata:{},ready:true};
+            const view:OwnedModelView={mesh,shaderTextures:{},extraTextures:{},shaderMetadata:{},ready:true};
+            for(const shader of shaders){
+              if(shader.shaderPreview)view.shaderMetadata[shader.id]=shader.shaderPreview;
+              for(const ref of shader.references){
+                const image=images[ref.targetId],role=nativeShaderTextureRole(ref.label);
+                if(!image||!role)continue;
+                const id='kit:'+image.digest;
+                try{
+                  let texture=pool.get(id);
+                  if(!texture){
+                    if(textureBytes+image.bytes>MAX_NATIVE_BATCH_RGBA_BYTES)throw Error('Viewport texture memory is full.');
+                    const levels=image.levels.map(level=>decodeHaloDds(decodeBoundedBase64(level,16*1024*1024+128,128).buffer));
+                    const base=levels[0];
+                    if(!base||levels.reduce((sum,m)=>sum+m.pixels.byteLength,0)!==image.bytes)throw Error('Incomplete texture data.');
+                    texture=configureSourceTexture(new THREE.DataTexture(base.pixels,base.width,base.height,THREE.RGBAFormat),'shader',levels);
+                    textureBytes+=image.bytes;
+                    pool.set(id,texture);
+                  }
+                  if(role==='base')view.shaderTextures[shader.id]=texture;
+                  else view.extraTextures[extraTextureKey(shader.id,role)]=texture;
+                }catch(e){warnings.push(shader.path+' · '+ref.label+' · '+String(e));}
+              }
+            }
+            if(warnings.length){errors[key]=warnings.join(' ');setFailures({...errors});}
+            loaded[key]=view;
             setModels({...loaded});
             continue;
           }

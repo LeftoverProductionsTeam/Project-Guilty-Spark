@@ -520,24 +520,7 @@ fn read_image_metadata_layout(bytes:&[u8],header:&MapHeader,tag_data:usize,index
     if kind==2 && (width!=height || width>1024) {return invalid("Reflection cubes must be square and no larger than 1024 pixels per face");}
     let swizzled = flags & 0x8 != 0;
     if swizzled && header.version != 5 { return invalid("Swizzled pixels require the Xbox bitmap layout"); }
-    let (format, block, stride) = match encoding {
-        0 => ("A8",false,1usize),
-        1 => ("Y8",false,1usize),
-        3 => ("A8Y8",false,2usize),
-        14 => ("DXT1", true, 8usize),
-        15 => ("DXT3", true, 16usize),
-        16 => ("DXT5", true, 16usize),
-        // Stubbs shares the version 5 header but uses a different palette.
-        17 if kind == 0 && (matches!(header.version, 6 | 7 | 609)
-            || header.version == 5 && matches!(header.build.as_str(), "01.10.12.2276" | "01.01.14.2342"))
-            => ("P8_BUMP", false, 1usize),
-        6 => ("R5G6B5", false, 2usize),
-        8 => ("A1R5G5B5", false, 2usize),
-        9 => ("A4R4G4B4", false, 2usize),
-        10 => ("BGRX8", false, 4usize),
-        11 => ("BGRA8", false, 4usize),
-        _ => return invalid(format!("Bitmap pixel format {encoding} is not yet supported for automatic preview")),
-    };
+    let (format,block,stride)=pixel_encoding(encoding,kind==0 && (matches!(header.version,6|7|609) || header.version==5 && matches!(header.build.as_str(),"01.10.12.2276"|"01.01.14.2342")))?;
     let size = if block {
         usize::from(width).div_ceil(4).checked_mul(usize::from(height).div_ceil(4))
             .and_then(|v| v.checked_mul(stride))
@@ -768,7 +751,27 @@ fn checked_top_mip(bytes: &[u8], header: &MapHeader, tag_data: usize, index: usi
     Ok((m.width, m.height, m.format, linear_top_mip(&m,pixels)?))
 }
 
-fn dds_top_mip(width: u16, height: u16, format: &str, pixels: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn pixel_encoding(encoding:u16,allow_p8:bool)->Result<(&'static str,bool,usize)>{
+    let (format, block, stride) = match encoding {
+        0 => ("A8",false,1usize),
+        1 => ("Y8",false,1usize),
+        3 => ("A8Y8",false,2usize),
+        14 => ("DXT1", true, 8usize),
+        15 => ("DXT3", true, 16usize),
+        16 => ("DXT5", true, 16usize),
+        // Stubbs shares the version 5 header but uses a different palette.
+        17 if allow_p8 => ("P8_BUMP", false, 1usize),
+        6 => ("R5G6B5", false, 2usize),
+        8 => ("A1R5G5B5", false, 2usize),
+        9 => ("A4R4G4B4", false, 2usize),
+        10 => ("BGRX8", false, 4usize),
+        11 => ("BGRA8", false, 4usize),
+        _ => return invalid(format!("Bitmap pixel format {encoding} is not yet supported for automatic preview")),
+    };
+    Ok((format,block,stride))
+}
+
+pub(crate) fn dds_top_mip(width: u16, height: u16, format: &str, pixels: &[u8]) -> Result<Vec<u8>> {
     let mut dds = vec![0u8; 128];
     fn set(v: &mut [u8], at: usize, value: u32) { v[at..at+4].copy_from_slice(&value.to_le_bytes()); }
     dds[0..4].copy_from_slice(b"DDS ");
