@@ -1,6 +1,16 @@
 # Spark creator handoff
 
-## Connected rooms · Windows Latest 9a468f49
+## Revising room lighting · Windows Latest 6923e527
+
+Open **Level editor → BSP Workshop → Halo material paths & player starts → Lighting & fog**. Set **Halo sky tag** to a sky in your build folder. Choose a preset and adjust the light or fog. **Restore saved lighting** returns the preview to your last applied settings. The backdrop stays in the editor.
+
+Choose **Draft** or **Final**, then **Bake lighting & rebuild**. Check the build result before playing. The quality setting is shared with **Objects & gameplay**. Replacing or clearing the sky keeps your preview and removes the old sky’s bake settings. Undo restores them. Bake again to apply the preview to a new sky.
+
+[Installed Sunset and Night results](BSP_WORKSHOP.md#connected-room-lighting-revisions) cover three native radiosity pages per build. **Inspector → Scene → GPU lightmap preview** is a separate workflow.
+
+Windows executable SHA-256 `a144da27ec4761f52b04c623ac685f14d330330f5540c0e60fecf89f7a29ed2b`. Temporary NSIS SHA-256 `fc4dced21886b0b195d8b96513bad55235f05c626e86b15d9c766316ae585a2d`.
+
+## Connected rooms · Windows build 9a468f49
 
 1. In **Level editor → BSP Workshop**, choose **Two rooms + corridor + ramp**. Leave automatic starts on to use the project’s game mode. Team Slayer and CTF place the teams in opposite rooms. Solo modes get one start. Existing starts stay in place.
 2. Under **Halo material paths & player starts**, set the floor shader and sky. Edit each start’s X, Y, Z and **Facing (degrees)**. Zero faces along positive X toward the corridor from Room A. Use 90 to face the ramp from its low side.

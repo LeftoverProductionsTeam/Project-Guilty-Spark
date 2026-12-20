@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Workshop lighting · 6923e527** · C33-lighting passed [two installed Draft revisions](BSP_WORKSHOP.md#connected-room-lighting-revisions), sky removal and Undo, preview restoration, shared quality and three Forerunner D3D11 pages per revision. GPU baking and multiple skies remain separate.
+
 **Connected rooms · 9a468f49** · BSPW-gameplay and BSPW-native-build have [rendered CE evidence](BSP_WORKSHOP.md#rendered-custom-edition-traversal) for infantry, Warthog and ramp traversal. Original MCC and peer checks remain open.
 
 **Installed 255a744f** · [Inspector and private Play](CREATOR_HANDOFF.md#first-person-models-and-private-matches--windows-build-255a744f) passed the MCC first-person model swap with history and a revised CE room launch through Play. P4-06 and C41-visual-persistence remain incomplete.

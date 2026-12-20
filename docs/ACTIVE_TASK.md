@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 9a468f49 Windows Latest, SHA-256 55c8cdf7a87f6790b2e72bcba78fa47bc59d47cb61bf52b0b911c0ebe96a01bc. Updater, temporary NSIS, 98 focused tests, installed CE Workshop facing, revised starts, Warthog and ramp D3D11 traversal passed. Foot corridor evidence on 255a744f. See BSP_WORKSHOP.md.
-Next action: Verify the Workshop lighting revision, Undo after clearing a baked sky, preview restore and shared quality on Windows. Installed 9a468f49 already rendered three CE radiosity pages per revision on D3D11.
+Latest verified revision: 6923e527 Windows Latest, SHA-256 a144da27ec4761f52b04c623ac685f14d330330f5540c0e60fecf89f7a29ed2b. Build Latest.bat, temporary NSIS, 99 focused tests and installed connected CE Workshop lighting revision checks passed. D3D11 decoded three nonblack pages per cache. See BSP_WORKSHOP.md.
+Next action: Continue the connected CE Workshop workflow through a gameplay revision with visual scripting and actual Forerunner execution. Keep the GPU page workflow separate from the accepted native radiosity and traversal checks.
 
 ## Acceptance
 

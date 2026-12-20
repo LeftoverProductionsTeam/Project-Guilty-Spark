@@ -1,5 +1,27 @@
 # Native BSP Workshop
 
+## Connected room lighting revisions
+
+Windows Spark `6923e527c046ff2e85b48ae03432610a9ef7ce93` ran the installed two-room workflow with **SPARK_KIT_PASSAGE=1** and **SPARK_KIT_LIGHTING=1** in the existing release smoke test. Two portals, four edited starts, an editing-kit pistol and the corrected Blood Gulch sky and surface were saved and reopened. The first Draft bake used Sunset. After reopening, the test cleared the sky, saved, verified the old bake request was gone, used Undo, previewed Night, restored Sunset, saved Final quality and switched back to Draft through the build panel. The Night bake created a distinct cache and left the first file unchanged.
+
+Forerunner `df026e5321baaf70314451ab2cf3869e9ecc1ad21d4967871ea3bf5c89275a1a` ran the two caches sequentially in isolated local Slayer on D3D11 at 640 × 480 and 30 FPS. Both passed native frame checks at frames 240, 480 and 720. The gameplay BSP capture reported one material reference per page and no missing lightmap UVs. The largest sampled drop in desktop free VRAM across the editor and game checks was 356 MiB. Test data was disposed.
+
+| Preset | CE 609 cache SHA-256 |
+| --- | --- |
+| Sunset | `3dedc7983d521f39e72e5015428c3a8f4934ac3f94919f7190d31bae8e37e6b0` |
+| Night | `60299f690b071488e4fb41836393f86c0849f3123251300c7e227160c33fbf33` |
+
+| Preset | Bitmap and page | Size | Nonblack pixels | Mean luma | Decoded RGBA8 SHA-256 |
+| --- | --- | --- | --- | --- | --- |
+| sunset | e2840110-0 | 64 × 64 | 4096 | 119.82 | `08bd97738c6ae54030f06ff95455a6f2f26ce116f4e1841b75b6448e269457e8` |
+| sunset | e2840110-1 | 64 × 32 | 2048 | 111.46 | `f3c4c5d75edd7acd489ecbd1200e659c1dd3ef2cbcd58ad3b01d815089dba2e0` |
+| sunset | e2840110-2 | 32 × 32 | 1024 | 121.55 | `116c2410aa2e2155ba52613536ac5b2329255c4d2958a4420946c68b6ed902b1` |
+| night | e2840110-0 | 64 × 32 | 2048 | 103.26 | `8f3b81ce698a4a58d0db61728700fe109c5fe10c05c94a5d1dedf2281bbc8850` |
+| night | e2840110-1 | 32 × 32 | 1024 | 82.28 | `9403accb4d125bdd7886e934acff68a73c4b6060f8b06c5700b7af156d2e7a12` |
+| night | e2840110-2 | 16 × 16 | 256 | 88.80 | `d78e7036020ef5f3d2b38b89f1a76ef71860c91a49fc14ed82c1fd22f03fdf95` |
+
+Luma uses 0.2126 R + 0.7152 G + 0.0722 B on decoded bytes, excluding black pixels. All pixels were nonblack. The page layouts and spawn cameras differed. This measures native Tool radiosity output and runtime decoding. GPU generation, visual parity, peer sessions, multiple skies and MCC require separate evidence.
+
 ## Rendered Custom Edition traversal
 
 The installed editor created the two-room example with portals at X 8 and 20, added editing-kit assets, saved, reopened, compiled a CE 609 cache and read back the starts and pickup. Forerunner ran the fresh cache in a private D3D11 local Slayer match at 640 × 480 capped at 30 FPS. The test used held forward input and sampled the native player log every 30 ticks. Source hashes matched after testing. Temporary test data was disposed.
