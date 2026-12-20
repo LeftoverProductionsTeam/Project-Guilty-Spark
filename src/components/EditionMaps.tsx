@@ -14,9 +14,23 @@ type Layout = {
   objects: Item[];
   palettes: Record<string, [number, string][]>;
   tags: string[];
+  definitions: Record<number, { label: string; value: number; limit: number; reference: string | null }[]>;
+  external: number[];
 };
 type OpenResult = { map: Layout } | { source: Source; members: string[] };
 type Edit = { index: number; after: number[] };
+// Tag edits and placements share one chronological undo stack.
+const tagKey = (i: number) => -1 - i;
+const tagKinds: Record<string, string> = {
+  ligh: 'Lights',
+  proj: 'Projectiles',
+  weap: 'Weapons',
+  bipd: 'Characters',
+  vehi: 'Vehicles',
+  itmc: 'Pickup collections',
+  'sky ': 'Skies',
+  'fog ': 'Fog',
+};
 const axes = ['X', 'Y', 'Z', 'Yaw', 'Pitch', 'Roll'];
 
 export default function EditionMaps() {
@@ -35,15 +49,29 @@ export default function EditionMaps() {
   const [libraryCopy, setLibraryCopy] = useState(false);
   const [armed, setArmed] = useState(false);
   const [page, setPage] = useState(0);
+  const [tagIndex, selectTag] = useState(-1);
+  const [tagClass, setTagClass] = useState('');
+  const external = useMemo(() => new Set(map?.external), [map]);
+  const types = useMemo(
+    () => [...new Set(Object.keys(map?.definitions ?? {}).map((i) => map!.tags[+i].slice(0, 4)))].sort(),
+    [map],
+  );
   const edits = useMemo(() => {
     const changed = new Map<number, number[]>();
     for (const { index, after } of history.slice(0, step)) changed.set(index, after);
     for (const [i, pose] of changed)
-      if (pose.every((v, j) => v === map?.objects[i].pose[j])) changed.delete(i);
+      if (
+        pose.every(
+          (v, j) => v === (i < 0 ? map?.definitions[tagKey(i)]?.[j]?.value : map?.objects[i].pose[j]),
+        )
+      )
+        changed.delete(i);
     return changed;
   }, [map, history, step]);
   const item = map?.objects[index],
     pose = edits.get(index) ?? item?.pose;
+  const fields = map?.definitions[tagIndex];
+  const values = edits.get(tagKey(tagIndex)) ?? fields?.map((f) => f.value);
   const [category, setCategory] = useState('');
   const [zoom, setZoom] = useState(1);
   const categories = useMemo(() => [...new Set(map?.objects.map((o) => o.kind))], [map]);
@@ -64,11 +92,14 @@ export default function EditionMaps() {
         ?.map((label, i) => ({ label, i }))
         .filter(
           (o) =>
-            (tags || !category || map?.objects[o.i].kind === category) &&
+            (tags
+              ? !tagClass ||
+                (tagClass === 'editable' ? !!map?.definitions[o.i] : o.label.slice(0, 4) === tagClass)
+              : !category || map?.objects[o.i].kind === category) &&
             o.label.toLowerCase().includes(query.toLowerCase()),
         ) ?? []
     );
-  }, [map, query, tags, category, labels]);
+  }, [map, query, tags, category, labels, tagClass]);
   const visible = useMemo(() => (tags ? null : new Set(matches.map((o) => o.i))), [tags, matches]);
   const overview = useMemo(() => {
     let minX = Infinity,
@@ -87,14 +118,17 @@ export default function EditionMaps() {
   }, [map, edits]);
   const frame = zoom > 1 && pose ? { x: pose[0], y: pose[1], scale: overview.scale * zoom } : overview;
   function apply(next: number[]) {
-    if (!pose || pending || next.every((v, i) => v === pose[i])) return;
-    setHistory([...history.slice(0, step), { index, after: next }]);
+    const current = tags ? values : pose;
+    if (!current || pending || next.every((v, i) => v === current[i])) return;
+    setHistory([...history.slice(0, step), { index: tags ? tagKey(tagIndex) : index, after: next }]);
     setStep(step + 1);
     setNotice('');
     setArmed(false);
   }
   function replace(next?: Layout) {
     setMap(next);
+    selectTag(-1);
+    setTagClass('');
     setNotice('');
     setError('');
     setZoom(1);
@@ -110,10 +144,7 @@ export default function EditionMaps() {
     setInput('');
   }
   async function open(source?: Source) {
-    if (
-      pending ||
-      (edits.size && !window.confirm('Discard your unsaved placement edits and open another map?'))
-    )
+    if (pending || (edits.size && !window.confirm('Discard your unsaved edits and open another map?')))
       return;
     setPending(true);
     setError('');
@@ -141,11 +172,17 @@ export default function EditionMaps() {
         source: map.source,
         libraryCopy,
         sha: map.sha,
-        changes: Array.from(edits, ([index, pose]) => ({ index, pose })),
+        changes: Array.from(edits, ([index, pose]) => ({
+          tag: index < 0,
+          index: index < 0 ? tagKey(index) : index,
+          pose,
+        })),
       });
       if (saved) {
         replace(saved);
         select(index);
+        setTags(tags);
+        selectTag(tagIndex);
         setNotice('Saved and reopened ' + saved.source.path);
       }
     } catch (e) {
@@ -161,7 +198,15 @@ export default function EditionMaps() {
   const undo = (delta: number) => {
     const edit = history[step + (delta < 0 ? -1 : 0)];
     if (edit && !pending) {
-      choose(edit.index);
+      if (edit.index < 0) selectTag(tagKey(edit.index));
+      else choose(edit.index);
+      setTags(edit.index < 0);
+      setCategory('');
+      setQuery('');
+      setTagClass('');
+      setPage(0);
+      setNotice('');
+      setError('');
       setStep(step + delta);
     }
   };
@@ -169,7 +214,7 @@ export default function EditionMaps() {
     <>
       <button
         onClick={() => dialog.current?.showModal()}
-        title="Edit map placements and browse tags in a separate copy"
+        title="Edit map placements and local tags in a separate copy"
       >
         <Move size={15} />
         Halo 2 &amp; Stubbs{edits.size ? ' •' : ''}
@@ -259,8 +304,8 @@ export default function EditionMaps() {
             <section>
               <h2>Edit an existing map</h2>
               <p>
-                Choose Halo 2 for MCC or original Xbox, or Stubbs for PC. Select a placement to move or rotate
-                it. Save a separate map to keep your original intact.
+                Choose Halo 2 for MCC or original Xbox, or Stubbs for PC. Choose Placements for one object or
+                Tags for shared properties. Save a separate map to keep your original intact.
               </p>
               <form
                 onSubmit={(e) => {
@@ -305,6 +350,8 @@ export default function EditionMaps() {
                         key={title}
                         aria-pressed={tags === !!i}
                         onClick={() => {
+                          setError('');
+                          setArmed(false);
                           setTags(!!i);
                           setPage(0);
                           setQuery('');
@@ -314,6 +361,26 @@ export default function EditionMaps() {
                       </button>
                     ))}
                   </header>
+                  {tags && (
+                    <select
+                      aria-label="Tag type"
+                      value={tagClass}
+                      onChange={(e) => {
+                        setTagClass(e.target.value);
+                        setQuery('');
+                        setPage(0);
+                        selectTag(-1);
+                      }}
+                    >
+                      <option value="">All tags</option>
+                      <option value="editable">Editable tags ({Object.keys(map.definitions).length})</option>
+                      {types.map((t) => (
+                        <option key={t} value={t}>
+                          {tagKinds[t] ?? t}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   {!tags && (
                     <select
                       aria-label="Placement type"
@@ -351,13 +418,25 @@ export default function EditionMaps() {
                       Next
                     </button>
                   </header>
-                  <div key={page + query + String(tags)} className="edition-list">
+                  <div key={JSON.stringify([page, query, tags, tagClass, category])} className="edition-list">
                     {!matches.length && <p>No matches</p>}
                     {matches.slice(page * 60, page * 60 + 60).map(({ label, i }) =>
                       tags ? (
-                        <p key={i} title={label}>
-                          {label}
-                        </p>
+                        <button
+                          key={i}
+                          title={label}
+                          aria-pressed={i === tagIndex}
+                          onClick={() => {
+                            selectTag(i);
+                            setError('');
+                          }}
+                        >
+                          <span>
+                            {label}
+                            {edits.has(tagKey(i)) ? ' •' : ''}
+                          </span>
+                          <small>{map.definitions[i] ? 'Edit' : external.has(i) ? 'External' : 'View'}</small>
+                        </button>
                       ) : (
                         <button key={i} aria-pressed={i === index} onClick={() => choose(i)}>
                           {label}
@@ -367,144 +446,227 @@ export default function EditionMaps() {
                     )}
                   </div>
                 </section>
-                <section>
-                  <header>
-                    <strong>
-                      {armed ? 'Click the new position · height stays fixed' : 'Top view · select a point'}
-                    </strong>
-                    <select
-                      aria-label="Top view zoom"
-                      value={zoom}
-                      onChange={(e) => setZoom(Number(e.target.value))}
-                    >
-                      <option value={1}>Fit map</option>
-                      {[2, 4, 8, 16, 32].map((n) => (
-                        <option value={n} key={n}>
-                          {n}× selection
-                        </option>
-                      ))}
-                    </select>
-                  </header>
-                  {item ? (
-                    <svg
-                      aria-label="Placement map"
-                      viewBox="0 0 1000 1000"
-                      onClick={(e) => {
-                        const inv = e.currentTarget.getScreenCTM()?.inverse();
-                        if (!inv || !armed || !pose) return;
-                        const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(inv);
-                        if (pt.x < 0 || pt.x > 1000 || pt.y < 0 || pt.y > 1000) return;
-                        apply([
-                          Math.fround(frame.x + (pt.x - 500) / frame.scale),
-                          Math.fround(frame.y + (500 - pt.y) / frame.scale),
-                          ...pose.slice(2),
-                        ]);
-                      }}
-                    >
-                      {map.objects.map((obj, i) => {
-                        if (visible && !visible.has(i)) return null;
-                        const [x, y] = edits.get(i) ?? obj.pose;
-                        return (
-                          <circle
-                            key={i}
-                            cx={500 + (x - frame.x) * frame.scale}
-                            cy={500 - (y - frame.y) * frame.scale}
-                            r={i === index ? 16 : 8}
-                            fill={i === index ? '#ffd476' : edits.has(i) ? '#9dffb8' : '#69cdda'}
-                            onClick={() => {
-                              if (!armed) choose(i);
-                            }}
-                          >
-                            <title>{labels[i]}</title>
-                          </circle>
-                        );
-                      })}
-                      {pose && (
-                        <circle
-                          pointerEvents="none"
-                          cx={500 + (pose[0] - frame.x) * frame.scale}
-                          cy={500 - (pose[1] - frame.y) * frame.scale}
-                          r="24"
-                          stroke="#ffd476"
-                          strokeWidth={5}
-                          fill="none"
-                        />
-                      )}
-                    </svg>
-                  ) : (
-                    <p>No supported placements in this map.</p>
-                  )}
-                </section>
-                <section>
-                  <strong>{labels[index]}</strong>
-                  {pose && (
-                    <>
-                      <button disabled={pending} aria-pressed={armed} onClick={() => setArmed(!armed)}>
-                        {armed ? 'Cancel move' : 'Move on map'}
-                      </button>
-                      {pose.length === 7 && item && (
-                        <label>
-                          Asset
-                          <select
-                            disabled={pending}
-                            aria-label="Asset from this map"
-                            value={pose[6]}
-                            onChange={(e) => apply([...pose.slice(0, 6), Number(e.target.value)])}
-                          >
-                            {map.palettes[item.kind].map(([id, path]) => (
-                              <option key={id} value={id}>
-                                {path}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-                      {pose.slice(0, 6).map((value, i) => {
-                        const shown = i >= 3 ? (value * 180) / Math.PI : value;
-                        return (
-                          <label key={map.sha + '-' + index + '-' + step + '-' + i}>
-                            {axes[i]}
-                            {i >= 3 ? ' °' : ''}
-                            <input
-                              type="number"
-                              disabled={pending}
-                              step="any"
-                              defaultValue={Number(shown.toFixed(6))}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') e.currentTarget.blur();
-                              }}
-                              onBlur={(e) => {
-                                const n = e.target.valueAsNumber;
-                                if (!Number.isFinite(n) || Math.abs(n) > (i < 3 ? 32768 : 720)) {
-                                  setError(
-                                    i < 3
-                                      ? 'Enter a coordinate between −32768 and 32768.'
-                                      : 'Enter an angle between −720° and 720°.',
-                                  );
-                                  e.target.value = String(Number(shown.toFixed(6)));
-                                  return;
-                                }
+                {tags ? (
+                  <section className="edition-fields">
+                    {tagIndex < 0 ? (
+                      <>
+                        <h3>Choose a tag to inspect</h3>
+                        <p>
+                          Filter by Editable tags to change a definition used throughout this map. Choose
+                          Placements to change one object.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <strong>{map.tags[tagIndex]}</strong>
+                        {fields && values ? (
+                          <>
+                            <p>Changes apply to every use of this tag in the saved copy.</p>
+                            {fields.map((field, j) => {
+                              const update = (n: number) => {
                                 setError('');
-                                if (n === Number(shown.toFixed(6))) {
-                                  e.target.value = String(Number(shown.toFixed(6)));
-                                  return;
-                                }
-                                apply(
-                                  pose.map((v, j) =>
-                                    i === j ? Math.fround(i >= 3 ? (n * Math.PI) / 180 : n) : v,
-                                  ),
-                                );
-                              }}
+                                apply(values.map((v, k) => (j === k ? Math.fround(n) : v)));
+                              };
+                              return (
+                                <label key={map.sha + '-' + tagIndex + '-' + j + '-' + step}>
+                                  {field.label}
+                                  {field.reference ? (
+                                    <select
+                                      aria-label={field.label}
+                                      disabled={pending}
+                                      value={values[j]}
+                                      onChange={(e) => update(Number(e.target.value))}
+                                    >
+                                      {map.tags.map((name, k) =>
+                                        name.slice(0, 4) === field.reference ? (
+                                          <option key={k} value={k}>
+                                            {name.slice(7)}
+                                          </option>
+                                        ) : null,
+                                      )}
+                                    </select>
+                                  ) : (
+                                    <input
+                                      type="number"
+                                      disabled={pending}
+                                      min={0}
+                                      max={field.limit}
+                                      step="any"
+                                      defaultValue={Number(values[j].toPrecision(7))}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') e.currentTarget.blur();
+                                      }}
+                                      onBlur={(e) => {
+                                        const n = e.target.valueAsNumber;
+                                        if (!e.target.validity.valid || !Number.isFinite(n)) {
+                                          e.target.value = String(values[j]);
+                                          setError(
+                                            field.label + ' must be between 0 and ' + field.limit + '.',
+                                          );
+                                          return;
+                                        }
+                                        if (n !== Number(values[j].toPrecision(7))) update(n);
+                                      }}
+                                    />
+                                  )}
+                                </label>
+                              );
+                            })}
+                          </>
+                        ) : (
+                          <p>
+                            {external.has(tagIndex)
+                              ? 'This map references a definition stored elsewhere. Saving this copy cannot change it.'
+                              : 'Spark can show this tag path but has no editable fields for this definition.'}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </section>
+                ) : (
+                  <>
+                    <section>
+                      <header>
+                        <strong>
+                          {armed
+                            ? 'Click the new position · height stays fixed'
+                            : 'Top view · select a point'}
+                        </strong>
+                        <select
+                          aria-label="Top view zoom"
+                          value={zoom}
+                          onChange={(e) => setZoom(Number(e.target.value))}
+                        >
+                          <option value={1}>Fit map</option>
+                          {[2, 4, 8, 16, 32].map((n) => (
+                            <option value={n} key={n}>
+                              {n}× selection
+                            </option>
+                          ))}
+                        </select>
+                      </header>
+                      {item ? (
+                        <svg
+                          aria-label="Placement map"
+                          viewBox="0 0 1000 1000"
+                          onClick={(e) => {
+                            const inv = e.currentTarget.getScreenCTM()?.inverse();
+                            if (!inv || !armed || !pose) return;
+                            const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(inv);
+                            if (pt.x < 0 || pt.x > 1000 || pt.y < 0 || pt.y > 1000) return;
+                            apply([
+                              Math.fround(frame.x + (pt.x - 500) / frame.scale),
+                              Math.fround(frame.y + (500 - pt.y) / frame.scale),
+                              ...pose.slice(2),
+                            ]);
+                          }}
+                        >
+                          {map.objects.map((obj, i) => {
+                            if (visible && !visible.has(i)) return null;
+                            const [x, y] = edits.get(i) ?? obj.pose;
+                            return (
+                              <circle
+                                key={i}
+                                cx={500 + (x - frame.x) * frame.scale}
+                                cy={500 - (y - frame.y) * frame.scale}
+                                r={i === index ? 16 : 8}
+                                fill={i === index ? '#ffd476' : edits.has(i) ? '#9dffb8' : '#69cdda'}
+                                onClick={() => {
+                                  if (!armed) choose(i);
+                                }}
+                              >
+                                <title>{labels[i]}</title>
+                              </circle>
+                            );
+                          })}
+                          {pose && (
+                            <circle
+                              pointerEvents="none"
+                              cx={500 + (pose[0] - frame.x) * frame.scale}
+                              cy={500 - (pose[1] - frame.y) * frame.scale}
+                              r="24"
+                              stroke="#ffd476"
+                              strokeWidth={5}
+                              fill="none"
                             />
-                          </label>
-                        );
-                      })}
-                    </>
-                  )}
-                </section>
+                          )}
+                        </svg>
+                      ) : (
+                        <p>No supported placements in this map.</p>
+                      )}
+                    </section>
+                    <section>
+                      <strong>{labels[index]}</strong>
+                      {pose && (
+                        <>
+                          <button disabled={pending} aria-pressed={armed} onClick={() => setArmed(!armed)}>
+                            {armed ? 'Cancel move' : 'Move on map'}
+                          </button>
+                          {pose.length === 7 && item && (
+                            <label>
+                              Asset
+                              <select
+                                disabled={pending}
+                                aria-label="Asset from this map"
+                                value={pose[6]}
+                                onChange={(e) => apply([...pose.slice(0, 6), Number(e.target.value)])}
+                              >
+                                {map.palettes[item.kind].map(([id, path]) => (
+                                  <option key={id} value={id}>
+                                    {path}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                          {pose.slice(0, 6).map((value, i) => {
+                            const shown = i >= 3 ? (value * 180) / Math.PI : value;
+                            return (
+                              <label key={map.sha + '-' + index + '-' + step + '-' + i}>
+                                {axes[i]}
+                                {i >= 3 ? ' °' : ''}
+                                <input
+                                  type="number"
+                                  disabled={pending}
+                                  step="any"
+                                  defaultValue={Number(shown.toFixed(6))}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') e.currentTarget.blur();
+                                  }}
+                                  onBlur={(e) => {
+                                    const n = e.target.valueAsNumber;
+                                    if (!Number.isFinite(n) || Math.abs(n) > (i < 3 ? 32768 : 720)) {
+                                      setError(
+                                        i < 3
+                                          ? 'Enter a coordinate between −32768 and 32768.'
+                                          : 'Enter an angle between −720° and 720°.',
+                                      );
+                                      e.target.value = String(Number(shown.toFixed(6)));
+                                      return;
+                                    }
+                                    setError('');
+                                    if (n === Number(shown.toFixed(6))) {
+                                      e.target.value = String(Number(shown.toFixed(6)));
+                                      return;
+                                    }
+                                    apply(
+                                      pose.map((v, j) =>
+                                        i === j ? Math.fround(i >= 3 ? (n * Math.PI) / 180 : n) : v,
+                                      ),
+                                    );
+                                  }}
+                                />
+                              </label>
+                            );
+                          })}
+                        </>
+                      )}
+                    </section>
+                  </>
+                )}
               </div>
               <small>
-                Existing placements only. Tags are listed for reference. Save validates the copy’s data. Game
+                Existing placements and supported local tags only. Save validates the copy’s data. Game
                 loading and collision are unverified.
               </small>
             </>

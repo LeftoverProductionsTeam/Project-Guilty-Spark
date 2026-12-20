@@ -126,3 +126,33 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.edition-columns .edition-fields {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--line, #587079);
+  border-radius: 8px;
+}
+.edition-map .edition-fields label {
+  grid-template-columns: minmax(105px, 36%) minmax(0, 1fr);
+}
+.edition-list button span {
+  flex: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.edition-list button:has(span) {
+  height: auto;
+  gap: 5px;
+}
+.edition-list small {
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .edition-columns .edition-fields {
+    grid-column: 1/-1;
+  }
+}

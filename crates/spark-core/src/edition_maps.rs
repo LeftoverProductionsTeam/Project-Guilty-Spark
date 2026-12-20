@@ -32,6 +32,10 @@ pub struct Layout {
     pub scenario: String,
     pub sha: String,
     pub tags: Vec<String>,
+    pub definitions: std::collections::BTreeMap<usize, Vec<Property>>,
+    pub external: Vec<usize>,
+    #[serde(skip)]
+    records: Vec<Record>,
     pub objects: Vec<Placement>,
     pub palettes: std::collections::BTreeMap<String, Vec<(u16, String)>>,
 }
@@ -45,8 +49,175 @@ pub struct Placement {
 }
 #[derive(Deserialize, Debug)]
 pub struct Change {
+    #[serde(default)]
+    pub tag: bool,
     pub index: usize,
     pub pose: Vec<f32>,
+}
+// Halo 2 offsets follow XboxChaos Assembly eecb8299 Halo2/{ligh,proj,weap,
+// vehi,bipd,sky,fog,itmc}.xml. Stubbs layouts follow Sigmmma Reclaimer
+// a0a56ca7 stubbs/defs and Invader HEK fixed fields, checked on retail maps.
+// Keep offsets private. Save resolves every field and reference from the source.
+#[derive(Debug, Serialize)]
+pub struct Property {
+    label: String,
+    value: f32,
+    limit: f32,
+    reference: Option<String>,
+    #[serde(skip)]
+    offset: usize,
+}
+#[derive(Debug)]
+struct Record {
+    class: String,
+    datum: u32,
+    address: u32,
+    start: usize,
+    end: usize,
+}
+fn properties(
+    bytes: &[u8],
+    records: &[Record],
+    stubbs: bool,
+) -> std::collections::BTreeMap<usize, Vec<Property>> {
+    let r = Reader(bytes);
+    let lookup: std::collections::HashMap<_, _> = records
+        .iter()
+        .enumerate()
+        .map(|(i, t)| (t.datum, i))
+        .collect();
+    let mut definitions = std::collections::BTreeMap::new();
+    for (i, t) in records.iter().enumerate() {
+        let p = t.start;
+        if p == 0 || t.end > bytes.len() || p + 4 > t.end {
+            continue;
+        }
+        let mut fields = vec![];
+        let mut number = |at: usize, label: &str, limit: f32| {
+            if p + at + 4 <= t.end {
+                if let Ok(value) = r.f32(p + at) {
+                    if (0.0..=limit).contains(&value) && (value == 0.0 || value.is_normal()) {
+                        fields.push(Property {
+                            label: label.into(),
+                            value,
+                            limit,
+                            reference: None,
+                            offset: p + at,
+                        });
+                    }
+                }
+            }
+        };
+        match (stubbs, t.class.as_str()) {
+            (true, "ligh") => number(4, "Light radius", 32768.),
+            (false, "ligh") => {
+                number(24, "Light radius", 32768.);
+                number(28, "Specular radius", 32768.);
+                number(172, "Lightmap intensity", 1000.);
+                number(176, "Duration", 3600.);
+            }
+            (false, "sky ") => {
+                number(20, "Sky model scale", 1000.);
+                number(24, "Movement scale", 1000.);
+                number(104, "Bloom amount", 1.);
+                number(108, "Bloom threshold", 1000.);
+                number(112, "Bloom brightness", 1000.);
+            }
+            (false, "fog ") => {
+                number(12, "Maximum density", 1.);
+                number(16, "Opaque distance", 32768.);
+                number(20, "Opaque depth", 32768.);
+                for (channel, label) in ["Red", "Green", "Blue"].iter().enumerate() {
+                    number(36 + 4 * channel, label, 1.);
+                }
+            }
+            (_, "proj") if r.u16(p).ok() == Some(5) => {
+                number(if stubbs { 456 } else { 224 }, "Maximum range", 32768.);
+                number(if stubbs { 460 } else { 356 }, "Air gravity scale", 100.);
+                number(if stubbs { 472 } else { 368 }, "Water gravity scale", 100.);
+                number(
+                    if stubbs { 484 } else { 380 },
+                    if stubbs {
+                        "Initial speed per tick"
+                    } else {
+                        "Initial speed"
+                    },
+                    32768.,
+                );
+                number(
+                    if stubbs { 488 } else { 384 },
+                    if stubbs {
+                        "Final speed per tick"
+                    } else {
+                        "Final speed"
+                    },
+                    32768.,
+                );
+            }
+            (_, "weap") if r.u16(p).ok() == Some(2) => {
+                number(if stubbs { 824 } else { 316 }, "Ready time", 3600.);
+                number(if stubbs { 860 } else { 352 }, "Heat loss rate", 100.);
+                number(if stubbs { 1000 } else { 524 }, "Auto aim range", 32768.);
+                number(if stubbs { 1008 } else { 532 }, "Magnetism range", 32768.);
+            }
+            (false, "bipd") if r.u16(p).ok() == Some(0) => {
+                number(504, "Jump velocity", 1000.);
+                number(544, "Crouch transition time", 60.);
+                number(732, "Maximum speed", 1000.);
+                number(736, "Sidestep speed", 1000.);
+            }
+            (false, "vehi") if r.u16(p).ok() == Some(1) => {
+                number(500, "Maximum forward speed", 1000.);
+                number(504, "Maximum reverse speed", 1000.);
+                number(508, "Acceleration", 1000.);
+                number(512, "Deceleration", 1000.);
+            }
+            _ => {}
+        }
+        // An H2 reference is a class followed by a datum. Only permit
+        // replacing the datum with a same-class entry in the same index.
+        let block = match t.class.as_str() {
+            "itmc" => Some((0, 12, 16, 8, "Pickup")),
+            "weap" if r.u16(p).ok() == Some(2) => {
+                Some((0x2d0, 0x334, 0xec, 0x90, "Barrel projectile"))
+            }
+            _ => None,
+        };
+        if let Some((at, header, stride, within, label)) =
+            block.filter(|(at, _, _, _, _)| !stubbs && p + at + 8 <= t.end)
+        {
+            if let (Ok(n), Ok(pointer)) = (r.u32(p + at), r.u32(p + at + 4)) {
+                let first = pointer.saturating_sub(t.address) as usize;
+                if n <= 64 && first >= header && p + first + stride * n as usize <= t.end {
+                    for k in 0..n as usize {
+                        let offset = p + first + stride * k + within;
+                        if let Ok(id) = r.u32(offset) {
+                            if let Some(&slot) = lookup.get(&id) {
+                                let target = &records[slot];
+                                if matches!(
+                                    (t.class.as_str(), target.class.as_str()),
+                                    ("itmc", "weap" | "eqip") | ("weap", "proj")
+                                ) && r.fourcc(offset - 4).ok().as_ref() == Some(&target.class)
+                                {
+                                    fields.push(Property {
+                                        label: format!("{label} {}", k + 1),
+                                        value: slot as f32,
+                                        limit: 65535.,
+                                        reference: Some(target.class.clone()),
+                                        offset,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !fields.is_empty() {
+            definitions.insert(i, fields);
+        }
+    }
+    definitions
 }
 struct Chunk {
     physical: std::ops::Range<usize>,
@@ -152,6 +323,8 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         return Err(bad());
     }
     let mut tags = vec![];
+    let mut records = vec![];
+    let mut external = vec![];
     let mut identities = std::collections::HashMap::new();
     let mut palettes = std::collections::BTreeMap::new();
     let mut objects = vec![];
@@ -167,8 +340,22 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         for j in 0..n {
             let e = t + 40 + j * 32;
             let name = r.string(ptr(e + 16)?, 256)?;
+            let start = ptr(e + 20).unwrap_or(0);
+            records.push(Record {
+                class: r.fourcc(e)?,
+                datum: r.u32(e + 12)?,
+                address: r.u32(e + 20)?,
+                start: if start >= t + 40 + n * 32 { start } else { 0 },
+                end: t + u(20)?,
+            });
             identities.insert(r.u32(e + 12)?, (r.fourcc(e)?, name.clone()));
             tags.push(format!("{} · {}", r.fourcc(e)?, name));
+        }
+        let starts: std::collections::BTreeSet<_> = records.iter().map(|rec| rec.start).collect();
+        for rec in &mut records {
+            if let Some(next) = starts.range(rec.start + 1..).next() {
+                rec.end = rec.end.min(*next);
+            }
         }
         let p = ptr(t + 60)?;
         (
@@ -176,7 +363,7 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
             r.string(32, 32)?,
             p,
             0x40440000 + p - t,
-            t + u(20)?,
+            records[0].end,
         )
     } else {
         if r.bytes(t + 28, 4)? != b"sgat" {
@@ -193,6 +380,8 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         let indices = u(names + 12)?;
         r.bytes(table, len)?;
         let mut scenario = None;
+        let memory_base = if mcc { u(720)? } else { u(a + 8)? };
+        let file_base = if mcc { t } else { t + u(20)? };
         for j in 0..n {
             let e = a + j * 16;
             if r.u16(e + 4)? == 0xffff {
@@ -209,6 +398,22 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
                 continue;
             }
             let name = r.string(table + at, (len - at).min(512))?;
+            let address = r.u32(e + 8)?;
+            let start = (address as usize)
+                .checked_sub(memory_base)
+                .map(|v| file_base + v)
+                .filter(|p| *p >= a + n * 16)
+                .unwrap_or(0);
+            if address == 0 {
+                external.push(tags.len());
+            }
+            records.push(Record {
+                class: r.fourcc(e)?,
+                datum: r.u32(e + 4)?,
+                address,
+                start,
+                end: start + u(e + 12)?,
+            });
             identities.insert(r.u32(e + 4)?, (r.fourcc(e)?, name.clone()));
             tags.push(format!("{} · {}", r.fourcc(e)?, name));
         }
@@ -361,7 +566,15 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
             palettes.insert(kind.to_string(), choices);
         }
     }
+    for rec in &mut records {
+        if rec.start < end && rec.end > base {
+            rec.start = 0;
+        }
+    }
     Ok(Layout {
+        definitions: properties(bytes, &records, stubbs),
+        records,
+        external,
         palettes,
         source,
         sha,
@@ -499,8 +712,41 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
     let mut edits = vec![];
     let mut seen = std::collections::BTreeSet::new();
     for change in changes {
+        if !seen.insert((change.tag, change.index)) {
+            return Err(bad());
+        }
+        if change.tag {
+            let fields = doc.definitions.get(&change.index).ok_or_else(bad)?;
+            if fields.len() != change.pose.len() {
+                return Err(bad());
+            }
+            for (field, &v) in fields.iter().zip(&change.pose) {
+                if v == field.value {
+                    continue;
+                }
+                if !(0.0..=field.limit).contains(&v) || (v != 0. && !v.is_normal()) {
+                    return invalid(format!(
+                        "{} must be between 0 and {}.",
+                        field.label, field.limit
+                    ));
+                }
+                let data = if let Some(class) = &field.reference {
+                    let target = doc.records.get(v as usize).ok_or_else(bad)?;
+                    if v.fract() != 0. || &target.class != class {
+                        return invalid("Choose a matching item from this map.");
+                    }
+                    target.datum.to_le_bytes()
+                } else {
+                    v.to_le_bytes()
+                };
+                let at = field.offset;
+                decoded[at..at + 4].copy_from_slice(&data);
+                edits.extend(at..at + 4);
+            }
+            continue;
+        }
         let item = doc.objects.get(change.index).ok_or_else(bad)?;
-        if item.pose.len() != change.pose.len() || !seen.insert(change.index) {
+        if item.pose.len() != change.pose.len() {
             return Err(bad());
         }
         for (i, &v) in change.pose.iter().enumerate() {
@@ -536,7 +782,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         }
     }
     if edits.is_empty() {
-        return invalid("Move or rotate a placement before saving a copy.");
+        return invalid("Change a placement or tag before saving a copy.");
     }
     let output = if chunks.is_empty() {
         decoded
@@ -562,9 +808,16 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
         member: None,
     })?;
     if saved.sha != digest
-        || changes
-            .iter()
-            .any(|c| saved.objects.get(c.index).is_none_or(|o| o.pose != c.pose))
+        || changes.iter().any(|c| {
+            if c.tag {
+                saved
+                    .definitions
+                    .get(&c.index)
+                    .is_none_or(|fields| fields.iter().map(|f| f.value).ne(c.pose.iter().copied()))
+            } else {
+                saved.objects.get(c.index).is_none_or(|o| o.pose != c.pose)
+            }
+        })
     {
         return invalid("The written map did not pass readback. Keep the original and inspect the separate copy.");
     }
@@ -573,6 +826,49 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn tag_edits(doc: &Layout) -> Vec<Change> {
+        let mut classes = std::collections::BTreeSet::new();
+        let mut result = vec![];
+        for (&index, fields) in &doc.definitions {
+            let class = &doc.records[index].class;
+            if classes.contains(class) {
+                continue;
+            }
+            let mut pose: Vec<_> = fields.iter().map(|f| f.value).collect();
+            let f = &fields[0];
+            if let Some(c) = &f.reference {
+                let Some(choice) = doc
+                    .records
+                    .iter()
+                    .enumerate()
+                    .find(|(i, t)| &t.class == c && *i as f32 != f.value)
+                else {
+                    continue;
+                };
+                pose[0] = choice.0 as f32;
+            } else {
+                pose[0] = if pose[0] >= 0.75 { 0.5 } else { 0.75 };
+            }
+            classes.insert(class.clone());
+            result.push(Change {
+                tag: true,
+                index,
+                pose,
+            });
+        }
+        println!(
+            "{} {} editable definitions {} changed classes {:?}",
+            doc.game,
+            doc.scenario,
+            doc.definitions.len(),
+            classes
+        );
+        assert!(classes.contains("ligh") || classes.contains("proj"));
+        if doc.scenario.ends_with("lockout") {
+            assert!(classes.contains("itmc"));
+        }
+        result
+    }
     #[test]
     #[ignore = "requires locally installed retail maps"]
     fn installed_map_edits() {
@@ -611,13 +907,14 @@ mod tests {
                 let mut pose = layout.objects[0].pose.clone();
                 pose[0] += 0.25;
                 let out = tempfile::tempdir().unwrap();
-                let revised = save(
-                    source,
-                    &layout.sha,
-                    &[Change { index: 0, pose }],
-                    &out.path().join("xbox.map"),
-                )
-                .unwrap();
+                let mut changes = tag_edits(&layout);
+                changes.push(Change {
+                    tag: false,
+                    index: 0,
+                    pose,
+                });
+                let revised =
+                    save(source, &layout.sha, &changes, &out.path().join("xbox.map")).unwrap();
                 assert_eq!(revised.tags, layout.tags);
             }
         }
@@ -670,7 +967,7 @@ mod tests {
             );
             assert!(!doc.tags.is_empty());
             let dest = tmp.path().join(format!("edit{i}.map"));
-            let changes: Vec<_> = doc
+            let mut changes: Vec<_> = doc
                 .objects
                 .iter()
                 .enumerate()
@@ -694,11 +991,41 @@ mod tests {
                             pose[6] = *slot as f32;
                         }
                     }
-                    Change { index, pose }
+                    Change {
+                        tag: false,
+                        index,
+                        pose,
+                    }
                 })
                 .collect();
             assert!(!changes.is_empty());
+            changes.extend(tag_edits(&doc));
             let result = save(source.clone(), &doc.sha, &changes, &dest).unwrap();
+            let (mut before, _) = unpack(load(&source).unwrap()).unwrap();
+            let (after, _) = unpack(load(&result.source).unwrap()).unwrap();
+            for change in &changes {
+                if change.tag {
+                    let p = doc.definitions[&change.index][0].offset;
+                    before[p..p + 4].copy_from_slice(&after[p..p + 4]);
+                } else {
+                    let obj = &doc.objects[change.index];
+                    for (i, v) in change.pose.iter().enumerate() {
+                        if *v == obj.pose[i] {
+                            continue;
+                        }
+                        let area = if i == 6 {
+                            obj.offset - 8..obj.offset - 6
+                        } else {
+                            obj.offset + i * 4..obj.offset + i * 4 + 4
+                        };
+                        before[area.clone()].copy_from_slice(&after[area]);
+                    }
+                }
+            }
+            if doc.game.ends_with("MCC") {
+                before[784..788].copy_from_slice(&after[784..788]);
+            }
+            assert!(before == after, "unexpected edit outside authored fields");
             assert_ne!(result.sha, doc.sha);
             assert_eq!(doc.tags, result.tags);
             assert_eq!(doc.sha, crate::maps::hash_file(&source.path).unwrap());

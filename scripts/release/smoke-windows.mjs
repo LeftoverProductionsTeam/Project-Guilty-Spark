@@ -219,6 +219,35 @@ try {
       expect(alternative).toBeTruthy();
       await asset.selectOption(alternative);
       await expect(asset).toHaveValue(alternative);
+      const tags=dialog.getByRole('button',{name:/^Tags /});
+      const inspectTag=async kind=>{
+        await dialog.getByLabel('Tag type').selectOption(kind);
+        await dialog.locator('.edition-list button').first().click();
+      };
+      await tags.click();
+      await inspectTag('ligh');
+      const radius=dialog.getByRole('spinbutton',{name:'Light radius',exact:true});
+      const originalRadius=Number(await radius.inputValue());
+      const revisedRadius=originalRadius===3.75?4.25:3.75;
+      await radius.fill(String(revisedRadius));
+      await radius.press('Enter');
+      await expect(radius).toHaveValue(String(revisedRadius));
+      await dialog.getByRole('button',{name:'Undo',exact:true}).click();
+      await expect(radius).toHaveValue(String(originalRadius));
+      await dialog.getByRole('button',{name:'Undo',exact:true}).click();
+      await expect(asset).toHaveValue(before);
+      await dialog.getByRole('button',{name:'Redo',exact:true}).click();
+      await expect(asset).toHaveValue(alternative);
+      await dialog.getByRole('button',{name:'Redo',exact:true}).click();
+      await expect(radius).toHaveValue(String(revisedRadius));
+      const pickup=dialog.getByLabel('Pickup 1',{exact:true});
+      let newItem;
+      if(name.includes('Halo 2')){
+        await inspectTag('itmc');
+        newItem=await pickup.evaluate(s=>Array.from(s.options).find(o=>o.value!==s.value)?.value);
+        expect(newItem).toBeTruthy();
+        await pickup.selectOption(newItem);
+      }
       await dialog.getByLabel('Save destination').selectOption('exports');
       await dialog.getByRole('button',{name:/Save a copy/}).click();
       await expect(dialog.getByRole('status')).toContainText('Saved and reopened',{timeout:90000});
@@ -233,8 +262,11 @@ try {
       await expect(x).toBeVisible({timeout:60000});await check(edited);
       await category.selectOption('Scenery');
       await expect(asset).toHaveValue(alternative);
+      await tags.click();await inspectTag('ligh');
+      await expect(radius).toHaveValue(String(revisedRadius));
+      if(newItem){await inspectTag('itmc');await expect(pickup).toHaveValue(newItem);}
       await dialog.getByRole('button',{name:'Close map editor'}).click();
-      receipt.editionMaps.push({name,original,saved,initial,edited,scenery:[before,alternative]});
+      receipt.editionMaps.push({name,original,saved,initial,edited,scenery:[before,alternative],light:[originalRadius,revisedRadius],newItem});
       console.log('EDITION COPY',name,path.basename(file),initial,edited,saved);
     }
     receipt.checks.push('Edition map tag search, placement, undo, redo, save as, reopen and original hash');

@@ -4,9 +4,11 @@
 
 Open **Map library → Halo 2 & Stubbs**. Choose a local map or open an Xbox game image and select a map. Spark reads the image directly and saves a standalone map. Use **Tags** to look up paths or **Placements** to select an existing object. Filter by type and zoom around a selection. Use **Move on map** to change horizontal position or enter coordinates and angles. When available, **Asset from this map** swaps the placement to another entry from its own palette.
 
+For shared properties open **Tags → Editable tags**. Select a light to change its radius, or a local weapon or projectile to adjust timing, targeting or speed. In Halo 2, **Pickup collections** lets you substitute another indexed item of the same type. A tag edit affects every instance using that definition in the copy. **External** means the definition lives outside this map. **View** means Spark only shows the path. A light property change does not rebake baked lighting.
+
 Use **Undo** or **Redo** before **Save a copy**. Choose a new filename or the Spark exports folder. Spark checks the original and reopens the copy. Further edits use that copy. Keep the original game files in place.
 
-Windows build 90791ff2 verified a player start change and scenery swap through save and reopen on Halo 2 Xbox Lockout directly from ISO, MCC Lockout and Stubbs PC Plaza. Tag lookup is read-only. New tag creation, geometry changes, Xbox runtime compatibility and gameplay with modified maps remain unverified. The original Xbox Halo 2 disc reader opened 27 scenarios on build 02.09.27.09809. Use **Back to disc maps** before saving to choose another scenario. Spark omits shared resources and the main menu from the picker. Lockout passed a placement copy and readback check. This does not establish console playback.
+Windows build 90791ff2 verified a player start change and scenery swap through save and reopen on Halo 2 Xbox Lockout directly from ISO, MCC Lockout and Stubbs PC Plaza. New tag creation, geometry changes, Xbox runtime compatibility and gameplay with modified maps remain unverified. The original Xbox Halo 2 disc reader opened 27 scenarios on build 02.09.27.09809. Use **Back to disc maps** before saving to choose another scenario. Spark omits shared resources and the main menu from the picker. Lockout passed a placement copy and readback check. This does not establish console playback.
 
 ## Firefight aircraft for Runtime Waves
 

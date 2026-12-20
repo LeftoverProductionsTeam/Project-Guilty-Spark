@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 90791ff2 Windows Latest dfc33f23770e0186fe52b4267dafd852cfb7083f6f68d4a8100069a82fe228ed passed packaged Xbox ISO Lockout, MCC Lockout and Stubbs Plaza placement and scenery copy readback, source hashes unchanged.
-Next action: Full edition authoring and native game acceptance remain open. Keep original game files intact.
+Latest verified revision: 90791ff2 Latest. Native edit tests now passed for local tag definitions on Xbox and MCC Lockout, MCC tutorial and Stubbs PC Plaza. All 79 scenario reads and TypeScript passed.
+Next action: Run packaged combined placement and tag saves in all three editions. Full authoring and native gameplay remain incomplete.
 
 ## Acceptance
 
