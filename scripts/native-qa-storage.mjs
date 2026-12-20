@@ -1546,8 +1546,11 @@ export function sharedGraphicsSample(raw,ram,commit){
 export async function windowsResources(roots=[],meter,integrated) {
   const system=path.join(process.env.SystemRoot,'System32');
   const read=(program,args)=>new Promise((resolve,reject)=>
-    execFile(program,args,{windowsHide:true,timeout:5000,maxBuffer:8192},(error,out)=>
-      error?reject(Error('Resource checks unavailable: '+path.basename(program))):resolve(out.trim())));
+    // Cold WMI startup can exceed one sample period. No workload has
+    // started at admission. Keep live monitoring on its shorter deadline.
+    execFile(program,args,{windowsHide:true,timeout:meter ? 5000 : 15000,maxBuffer:8192},(error,out,stderr)=>
+      error?reject(Error('Resource checks unavailable: '+path.basename(program)+' ('+
+        (error.killed?'timed out':stderr.trim().split(/\r?\n/)[0]||error.code)+')')):resolve(out.trim())));
   const ticks=()=>os.cpus().reduce((a,{times})=>[a[0]+times.idle,a[1]+Object.values(times).reduce((x,y)=>x+y,0)],[0,0]);
   if(meter){
     await noLinks(meter.executable);
