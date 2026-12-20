@@ -304,6 +304,22 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 - **Build map** compiles without launching. **Play** saves, compiles and launches on a connected, reviewed Forerunner installation. If **Connect Forerunner** appears, review the runtime first. Spark remembers your private test player. For a first test it can use the player selected through **Play Halo** for this installation. Choose or create one in Forerunner if prompted. **Stop playtest** ends the private session.
 - To revise the starting equipment, press **Stop playtest**. Open **Inspector → Details → Properties → Campaign starting loadout** with nothing selected. Change **Fragmentation grenades**, press Tab, and save with **Ctrl+S**. Reopen the map from **Map library** and press **Play** again.
 
+### Share a playable MCC campaign
+
+1. In **Level editor**, save the project and choose **Build map**. Expand the build details, open **Export map or share…**, select **MCC Halo 1** and choose **Create mod ZIP**. Keep the editable project separately.
+2. On the receiving PC, review Forerunner under **Games & tools**. Import the ZIP, open the map, then choose **Online → Browse games → Shared map → Use open map**. Check the displayed destination and choose **Install campaign**. Spark follows Forerunner’s folder preference when both `maps_mcc` and `mcc_maps` exist. If another version occupies that name, Spark leaves it untouched.
+3. **Install & open Forerunner** opens the game menus. Choose **MCC Singleplayer** and the map, then select the difficulty. For co-op, use the campaign category on the host map screen with matching content on each PC.
+
+**Installed Windows check, ee795aa6.** The editor reopened a mixed Grunt squad, changed health from 135 to 90 and respawn from 15 seconds to 6, saved and compiled a native campaign. A separate empty Spark library imported the ZIP through the native importer, read back the revised health, rejected a changed destination and installed through **Use open map → Install campaign**. Installing the same map again reused it. Two private D3D11 clients used the installed file with co-op scaling disabled. Both loaded 1,447 tags and reported the same 14 actor identities, 11 deaths and four respawn groups of 2, 2, 3 and 3. At 30 ticks per second the sampled intervals from zero live enemies to return were 182, 180, 182 and 184 ticks. These samples do not establish exact delay per group or damage per shot. The game clients used the private network test entry. The native file picker, manual menu launch and transfer between physical PCs were outside this check.
+
+| SHA-256 | Artifact |
+| --- | --- |
+| `09f77035969b5449f52317f4a20e5daa27674ab8aaf67efa8a52b03ca63690c6` | Spark Latest |
+| `0bf9bc3cfe8d8befb793f148f6d7531d2913827dd0fad463bb8bb85effb5aff8` | Temporary Windows installer |
+| `ef1a1a307890a26502cee45017a64fb1821ad7901270832be1c26af01eb90fe6` | Campaign ZIP |
+| `15651622ae9598aef9a3945a1e9553bbf2a9b338e82b4d8083598c0a2b006f5d` | Compiled, imported and installed map |
+| `a6b78270cfd9f84a6ef55f962313a6ba89a1c0e9ab3b625a34ff2fd38e91a0e1` | Forerunner |
+
 ### Share a playable Custom Edition campaign
 
 1. Play the saved revision, then choose **Stop playtest**. Open **Online → Browse games → Share this project’s build**. Select **OpenCE** under **Map export runtime**, then **Create mod ZIP**. Share the ZIP with its credits. It delivers the playable map. Keep your editable project separately.

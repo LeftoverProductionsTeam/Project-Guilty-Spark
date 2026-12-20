@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 74ecf6e2 Windows Latest SHA-256 e891cc1e647dc7c6e924132988e707e65a0b1497289fe4e881b257bbc8702e9a. Build Latest.bat, temporary NSIS build, 122 frontend checks, installed campaign build and two-client Forerunner co-op readback passed.
-Next action: Validate Windows updater and new MCC campaign ZIP install in a fresh recipient profile with two Forerunner peers. Prior 74ecf6e2 revision 1525abb0 ran 12 matching actor deaths with 6-second respawn setting, but same-library import reused the build.
+Latest verified revision: ee795aa6 Windows Latest SHA-256 09f77035969b5449f52317f4a20e5daa27674ab8aaf67efa8a52b03ca63690c6. Build Latest.bat, temporary NSIS build, 122 frontend and 11 runtime content tests passed. Fresh recipient campaign 15651622 from ZIP ef1a1a30 played in Forerunner a6b78270 with 14 matching actors and 11 deaths. See CREATOR_HANDOFF.md.
+Next action: Continue Halo 1 campaign objectives and checkpoint recovery using installed campaign evidence. Fresh recipient ZIP and two-peer co-op passed. Direct CE startup does not apply to MCC. Manual MCC menu launch, exact damage and cross-PC testing remain open. No active Spark jobs.
 
 ## Acceptance
 
