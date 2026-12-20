@@ -1,4 +1,4 @@
-import {duplicateForgeNodes,removeForgeNodes} from '../forge';
+import {pointInsideForgeRoom,duplicateForgeNodes,removeForgeNodes} from '../forge';
 import {nativeAiFacingDegrees} from '../nativeAiStart';
 import { useEffect, useId, useRef, useState } from 'react';
 import AssetSourceBrowser from './AssetSourceBrowser';
@@ -28,7 +28,12 @@ export function checkedEncounters(values:NativeEncounterAppend[]){
     throw Error('Choose up to 16 encounters and 128 starting locations.');
   if(values.some(value=>value.difficulty&&[value.difficulty.normal,value.difficulty.insane].some(count=>!Number.isInteger(count)||count<0||count>(value.count??1))))
     throw Error('Keep native difficulty counts between 0 and the number of authored starting positions. Add starts first, or lower the overrides before removing starts.');
-  for(const value of values)campaignEncounterStarts(value);
+  for(const value of values){
+    campaignEncounterStarts(value);
+    const s=value.spawner;
+    if(s?.minimum&&(value.count??1)<s.minimum)throw Error('Lower the minimum before removing more starts.');
+    if((s?.minimum||s?.respawnSeconds)&&(!value.startActive||value.difficulty))throw Error('Turn off random amounts and respawns before changing activation or difficulty.');
+  }
   return values;
 }
 
@@ -146,12 +151,85 @@ export default function CampaignEncounters({project,edit,onSelectStart,onPlaceSt
   function mutateFiring(remove=false){if(!entry||!firePoint||!doc)return;try{const id=campaignFiringId(entry.name,firePoint.id);if(remove)commit(removeForgeNodes(doc,[id]).campaignEncounters??[],'Remove firing position');else{const next=duplicateForgeNodes(doc,[id]);commit(next.document.campaignEncounters??[],'Duplicate firing position');setFiringId(next.ids[0]?.slice(('campaignFiring:'+entry.name+':').length)??'');}}catch(problem){setError(String(problem));}}
   const tacticalLabel=(mode:string)=>mode.replace(/[A-Z]/g,c=>' '+c.toLowerCase()).replace(/^./,c=>c.toUpperCase());
   const routeLabel=(state:string)=>state.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+  function openGroup(row:NativeEncounterAppend){
+    const first=campaignEncounterStarts(row)[0];
+    setSelected(row.name);setStartId(first.id);
+    onSelectStart?.(campaignStartId(row.name,first.id),false);
+  }
+  function resizeGroup(row:NativeEncounterAppend,size:number,addType=false){
+    if(!doc)return;
+    try{
+      const old=campaignEncounterStarts(row),target=Math.round(size);
+      if(old.slice(target).some(p=>p.locked))throw Error('Unlock the starts you want to remove first.');
+      const occupied=entries.flatMap(campaignEncounterStarts);
+      const starts=addType?[]:old.slice(0,target);
+      const [x,y,z]=old[0].position;
+      for(let ring=1;starts.length<target&&ring<=12;ring++){
+        for(let a=-ring;a<=ring&&starts.length<target;a++)for(let b=-ring;b<=ring&&starts.length<target;b++){
+          if(Math.max(Math.abs(a),Math.abs(b))!==ring)continue;
+          const position:Vec3=[x+a*.75,y+b*.75,z];
+          if(!pointInsideForgeRoom(doc,[position[0],position[1],z+.1])||occupied.some(p=>Math.hypot(p.position[0]-position[0],p.position[1]-position[1],p.position[2]-z)<.5))continue;
+          const next={id:crypto.randomUUID(),position,facingRadians:old[0].facingRadians};
+          starts.push(next);occupied.push(next);
+        }
+      }
+      if(starts.length!==target)throw Error('No room near the first start. Move it into an open area or place starts individually.');
+      const group=row.spawner?.group??crypto.randomUUID();
+      const base={...row,spawner:{...row.spawner,group}};
+      if(addType){
+        const enemy=stockEnemies.find(([,path])=>!entries.some(e=>e.spawner?.group===group&&e.actorPath===path))??stockEnemies[0];
+        const squad={...newEncounter(entries,enemy[1],starts[0].position,{direct:true,active:true}).entry,starts,spawner:{group}};
+        if(commit([...entries.map(e=>e===row?base:e),squad],'Add enemy type to AI spawner'))openGroup(squad);
+      }else{
+        const squad={...base,starts,count:target,grid:undefined};
+        if(commit(entries.map(e=>e===row?squad:e),'Resize AI squad'))openGroup(squad);
+      }
+    }catch(e){setError(String(e));}
+  }
+  const weapons=[...new Set(['weapons/plasma pistol/plasma pistol','weapons/plasma rifle/plasma rifle','weapons/needler/needler','weapons/pistol/pistol','weapons/assault rifle/assault rifle','weapons/shotgun/shotgun',...(project.nativeAssetImports??[]).filter(b=>b.tagClass==='weap').map(b=>b.nativePath),...(doc?.placements??[]).filter(p=>p.tagClass==='weap').map(p=>p.tagPath)])];
+  const spawn=entry?.spawner;
+  const members=entry?entries.filter(e=>e===entry||spawn&&e.spawner?.group===spawn.group):[];
+  function changeSpawn(patch:Partial<NonNullable<NativeEncounterAppend['spawner']>>){
+    update({spawner:{...spawn,group:spawn?.group??crypto.randomUUID(),...patch}});
+  }
+  const nameOf=(path:string)=>stockEnemies.find(([,p])=>p===path)?.[0]??path.split(/[\\/]/).pop();
+  const scripted=!!(spawn?.minimum||spawn?.respawnSeconds);
+  const spawner=entry&&onPlaceStart&&<section className="forge-spawner" aria-label="AI spawner settings" key={entry.name}>
+    <strong>AI spawner · {members.reduce((n,e)=>n+(e.count??1),0)} starts</strong>
+    {members.length>1&&<label>Squad group<select aria-label="Squad group" value={entry.name} onChange={e=>openGroup(members.find(m=>m.name===e.target.value)!)}>
+      {members.map((m,i)=><option key={m.name} value={m.name}>{i+1} · {m.count??1} × {nameOf(m.actorPath)}</option>)}
+    </select></label>}
+    <label>Enemy type<select aria-label="Enemy type" value={entry.actorPath} onChange={e=>update({actorPath:e.target.value})}>
+      {[...new Set([...stockEnemies.map(([,path])=>path),...actors])].map(path=><option key={path} value={path} title={path}>{nameOf(path)}</option>)}
+    </select></label>
+    <div className="studio-fields">
+      <label>{spawn?.minimum?'Maximum':'Amount'}<NumberField label="Squad amount" min={Math.max(1,spawn?.minimum??1,entry.difficulty?.normal??1,entry.difficulty?.insane??1)} max={Math.min(32,128-total+points.length)} step={1} value={points.length} onCommit={n=>resizeGroup(entry,n)}/></label>
+      {spawn?.minimum&&<label>Minimum<NumberField label="Minimum enemies" min={1} max={points.length} value={spawn.minimum} step={1} onCommit={n=>changeSpawn({minimum:Math.round(n)})}/></label>}
+      <label><input type="checkbox" checked={!!spawn?.minimum} disabled={!entry.startActive||!!entry.difficulty} onChange={e=>changeSpawn({minimum:e.target.checked?1:undefined})}/>Random amount</label>
+    </div>
+    <label>Spawns with<select aria-label="Spawn weapon" value={spawn?.weapon??''} onChange={e=>changeSpawn({weapon:e.target.value||undefined})}>
+      <option value="">Enemy default</option>
+      {[...new Set([...weapons,...(spawn?.weapon?[spawn.weapon]:[])])].map(w=><option key={w} value={w} title={w}>{nameOf(w)}</option>)}
+    </select></label>
+    <div className="studio-fields">
+      <label><input type="checkbox" checked={!!spawn?.health} onChange={e=>changeSpawn({health:e.target.checked?100:undefined})}/>Custom health</label>
+      {spawn?.health&&<label>Body health<NumberField label="Spawn health" min={1} max={10000} step={1} value={spawn.health} onCommit={health=>changeSpawn({health})}/></label>}
+      <label><input type="checkbox" checked={!!spawn?.respawnSeconds} disabled={!entry.startActive||!!entry.difficulty} onChange={e=>changeSpawn({respawnSeconds:e.target.checked?30:undefined})}/>Respawn</label>
+      {spawn?.respawnSeconds&&<label>Delay (seconds)<NumberField label="Respawn time" value={spawn.respawnSeconds} min={1} max={3600} step={1} onCommit={n=>changeSpawn({respawnSeconds:Math.round(n)})}/></label>}
+    </div>
+    {(!entry.startActive||entry.difficulty)&&<p className="studio-hint">Enable map start and clear difficulty overrides to use random amounts or respawning.</p>}
+    {spawn?.respawnSeconds&&<small>The timer starts when this group is defeated.</small>}
+    <button type="button" disabled={placing||entries.length>=16||total>=128} onClick={()=>resizeGroup(entry,1,true)}>Add enemy type to squad</button>
+    <small>Each type has its own starts. Move markers to open floor. Use a weapon the enemy can carry.</small>
+    {error&&<Notice>{error}</Notice>}
+  </section>;
   const contents=<>
     {onPlaceStart&&<strong>AI encounters · {entries.length} squads · {total} starts</strong>}
     {!doc||doc.gameMode!=='campaign'?<p className="studio-hint">
       In Level Editor → Map properties, choose Campaign / scripted solo. Recovered scenario encounters
       keep their separate AI &amp; scenario native review workflow.
     </p>:<>
+      {spawner}
       {!onPlaceStart&&<p className="studio-hint">Build &amp; playtest uses the existing native encounter writer.
         Choose a reviewed actor import below, or enter its exact editing-kit actor-variant path without an extension.
         These source groups do not enable a wave director or multiplayer replication.</p>}
@@ -240,7 +318,7 @@ export default function CampaignEncounters({project,edit,onSelectStart,onPlaceSt
         </details>}
         <details><summary>Difficulty population</summary>
           <p className="studio-hint">The native normal/insane fields use all authored starts by default. Override them to keep fewer actors on a selected engine's difficulty settings. This does not change AI health, damage, behavior or player-count scaling.</p>
-          <label><input type="checkbox" checked={!!entry.difficulty} onChange={event=>update({
+          <label><input type="checkbox" disabled={scripted} checked={!!entry.difficulty} onChange={event=>update({
             difficulty:event.target.checked?{normal:entry.count??1,insane:entry.count??1}:undefined
           })}/>Use separate native difficulty counts</label>
           {entry.difficulty&&<div className="studio-fields">
@@ -287,7 +365,7 @@ export default function CampaignEncounters({project,edit,onSelectStart,onPlaceSt
         </details>
         <div className="studio-fields">{(['initialState','returnState'] as const).map(key=><label key={key}>{key==='initialState'?'Initial behavior':'Return behavior'}<select aria-label={key==='initialState'?'Campaign initial AI state':'Campaign return AI state'} value={entry.behavior?.[key]??'alert'} onChange={event=>update({behavior:{initialState:entry.behavior?.initialState??'alert',returnState:entry.behavior?.returnState??'alert',[key]:event.target.value as import('../nativeOperations').CampaignAiState}})}>{campaignAiStates.map(state=><option key={state} value={state} disabled={!campaignAiStateReady(state,patrol.length)}>{routeLabel(state)}{campaignAiStateReady(state,patrol.length)?'':' · add patrol points'}</option>)}</select></label>)}</div>
         <p className="studio-hint">Native squad and starting-location states share these settings. Initial applies at creation; return is the authored fallback state. Actor abilities, navigation and scripts determine actual behavior. Moving states require the native patrol points above; native navigation still determines reachability. Reprepare the mission after changing source, then Save and build.</p>
-        <label><input type="checkbox" checked={entry.startActive}
+        <label><input type="checkbox" disabled={scripted} checked={entry.startActive}
           onChange={event=>update({startActive:event.target.checked})}/>Create actors when the map starts</label>
         <p className="studio-hint">Leave initial creation off for mission-controlled encounters.
           Starting grids and firing points use the native source recipe; terrain contact, collision and AI navigation require native/game validation.</p>

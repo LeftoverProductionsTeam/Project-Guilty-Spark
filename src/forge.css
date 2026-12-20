@@ -267,3 +267,6 @@
 .forge-play-status {max-width:min(19vw,24em);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;}
 
 .forge-play-status[role="alert"] {order:1;flex:1 0 100%;max-width:100%;white-space:pre-line;overflow-wrap:anywhere;max-height:5em;overflow:auto;}
+
+.forge-spawner {display:grid;gap:6px;min-width:0;border-bottom:1px solid var(--line);padding-bottom:8px}
+.forge-spawner small {white-space:normal;line-height:1.4}

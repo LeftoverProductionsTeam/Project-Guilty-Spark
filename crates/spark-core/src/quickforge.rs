@@ -69,15 +69,24 @@ pub const CAMPAIGN_PROFILE_NAME: &str = "gs_campaign_start";
 pub fn campaign_profile(doc:&QuickForgeDocument)->Option<&crate::firefight::NativePlayerProfile> {
     if doc.game_mode == "campaign" {doc.starting_profile.as_ref()} else {None}
 }
+pub(crate) fn spawner_actor_path(entry:&crate::native_operations::EncounterAppend)->String{
+    format!("gs_actor_{}",entry.name)
+}
 pub fn campaign_encounter_operation(doc:&QuickForgeDocument)->Option<crate::native_operations::Operation> {
     (doc.game_mode=="campaign" && !doc.campaign_encounters.is_empty()).then(||crate::native_operations::Operation::AppendEncounters {
-        encounters:doc.campaign_encounters.clone(),source_rules:None,
+        encounters:doc.campaign_encounters.iter().cloned().map(|mut e|{
+            if let Some(spawner)=e.spawner.take(){
+                if spawner.customized(){e.actor_path=spawner_actor_path(&e);}
+                if spawner.scripted(){e.start_active=false;}
+            }
+            e
+        }).collect(),source_rules:None,
     })
 }
 pub fn verify_campaign_encounters(doc:&QuickForgeDocument,map:&maps::MapInspection)->Result<()> {
     if let Some(operation)=campaign_encounter_operation(doc) {
         operation.validate("scnr","campaign.scenario")?;
-        for entry in &doc.campaign_encounters {crate::native_operations::verify_compiled_append(entry,map)?;}
+        for entry in operation.encounter_appends()? {crate::native_operations::verify_compiled_append(&entry,map)?;}
     }
     Ok(())
 }
@@ -2200,6 +2209,9 @@ pub fn source_requirements(doc: &QuickForgeDocument) -> Result<(Vec<ForgeDepende
     }
     if doc.game_mode == "campaign" {
         for encounter in &doc.campaign_encounters {
+            if let Some(path)=encounter.spawner.as_ref().and_then(|s|s.weapon.as_ref()){
+                dependencies.push(ForgeDependency{kind:"campaignWeapon".into(),tag_path:path.replace('\\',"/"),tag_class:"weapon".into(),source_project_id:None,source_sha256:None});
+            }
             dependencies.push(ForgeDependency {kind:"campaignActor".into(),tag_path:encounter.actor_path.replace('\\',"/"),
                 tag_class:"actor_variant".into(),source_project_id:None,source_sha256:None});
         }

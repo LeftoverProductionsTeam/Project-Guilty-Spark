@@ -235,6 +235,7 @@ type PaletteItem =
   | { type: 'brush'; kind: BrushKind }
   | { type: 'spawn' }
   | { type: 'trigger' }
+  | { type: 'spawner' }
   | { type: 'hillPolygon' }
   | { type: 'teleportPair' }
   | { type: 'objective'; kind: ForgeObjective['kind'] }
@@ -476,6 +477,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   );
   const [actorId, setActorId] = useState('');
   const [encounterPlacement,setEncounterPlacement] = useState<{place:(position:Vec3)=>boolean}|null>(null);
+  const [pendingSpawner,setPendingSpawner]=useState<{point:Vec3;source:QuickForgeDocument}|null>(null);
   const [encounterMessage,setEncounterMessage] = useState('');
   const encounterPointer = useRef<[number,number]|null>(null);
   useEffect(()=>{if(activity.active&&nativeVolume?.active&&nativeVolume.focus){setBspMode(false);setCameraMode("orbit");setMode(nativeVolume.mode??"translate");setSelected([]);setSelectedZone(null);setWorkshopSelected(null);setNativeAiStart(null);}},[activity.active,nativeVolume?.focus]);
@@ -751,6 +753,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const cancelledPointer = useRef<number | null>(null);
   const pointerDrop = useRef<(item: PaletteItem, point: Vec3 | null) => void>(() => {});
   pointerDrop.current = (item, point) => {
+    if(item.type==='spawner'&&!point){notify('Drop the AI spawner on a playable floor.','error');return;}
     if ((item.type === 'hillPolygon'||item.type === 'teleportPair') && !point) {
       notify('Point to an editable map surface to place this objective.', 'error');
       return;
@@ -1190,7 +1193,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     if (id) {
       const encounterPoint=id.startsWith('campaign:')||id.startsWith('campaignPatrol:')||id.startsWith('campaignFiring:');
       setTab(encounterPoint?'encounters':'properties');
-      if (!additive && showPanel) {
+      if (!additive && (showPanel||encounterPoint)) {
         const placement = doc.placements.find((value) => value.id === id);
         if (placement?.sourceProjectId && placement.tagId != null) openPlacementTag(id);
         else inspector.show('details');
@@ -1379,7 +1382,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       'Enabled all five modes for unlocked starts. Check team assignments and spawn clearance before playtesting.',
     );
   }
-  function add(item: PaletteItem, rawPoint: Vec3 = [0, 0, 0]) {
+  function add(item: PaletteItem, rawPoint: Vec3 = [0, 0, 0],switchToCampaign=false) {
     const point = snapPoint(rawPoint, gridSnap ? snap : 0);
     if (item.type === 'brush' && doc.workshop) {
       if (item.kind === 'floor' && studioRole !== 'viewer' && !doc.native) {
@@ -1399,6 +1402,17 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         'error',
       );
       return;
+    }
+    if(item.type==='spawner'){
+      if(doc.native||assetBusy||studioRole==='viewer'||bspMode)return false;
+      if(doc.gameMode!=='campaign'&&!switchToCampaign){setPendingSpawner({point,source:doc});return false;}
+      try{
+        const entries=doc.campaignEncounters??[];
+        const {entry,point:start}=newEncounter(entries,stockEnemies[0][1],point,{direct:true,active:true});
+        const campaignEncounters=checkedEncounters([...entries,{...entry,spawner:{group:crypto.randomUUID()}}]);
+        if(!commit({...doc,gameMode:'campaign',campaignEncounters,startingProfile:doc.startingProfile??defaultNativePlayerProfile()},'Place AI spawner'))return false;
+        selectEncounterStart(campaignStartId(entry.name,start.id),false);inspector.show('details');return true;
+      }catch(problem){notify(String(problem),'error');return false;}
     }
     if (item.type === 'hillPolygon') {
       return addPolygonHill(point);
@@ -1942,6 +1956,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               {!doc.native&&doc.workshop&&WORKSHOP_SHAPES.map(([kind,label,,hint])=>sectionButton(kind,label,hint))}
               {!doc.native&&doc.workshop&&Object.entries(sectionNames).map(([kind,label])=>sectionButton(kind,label))}
               {!bspMode&&<>
+                {!doc.native&&<button type="button" disabled={studioRole==='viewer'||assetBusy||library.busy} {...draggable({type:'spawner'})} title="Drag onto a floor. Select the marker to set enemies, group size, weapons and respawning in the Inspector." onClick={()=>add({type:'spawner'},viewPoint())}><Box size={15}/>AI spawner</button>}
                 <button type="button" {...draggable({type:'spawn'})} onClick={()=>add({type:'spawn'},viewPoint())}>Player start</button>
                 {project.firefight&&<button type="button" {...draggable({type:'zone'})} onClick={()=>add({type:'zone'},viewPoint())}>AI spawn zone</button>}
               </>}
@@ -2445,6 +2460,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         'brush',
                         'spawn',
                         'trigger',
+                        'spawner',
                         'objective',
                         'asset',
                         'zone',
@@ -2453,6 +2469,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       ].includes(item.type)
                     ) {
                       const hit = dropPoint.current?.(event.clientX, event.clientY) ?? ghost;
+                      if(item.type==='spawner'&&!hit)throw Error('Drop the AI spawner on a playable floor.');
                       if ((item.type === 'hillPolygon'||item.type === 'teleportPair') && !hit)
                         throw new Error(
                           'Point to an editable map surface to place this objective. No geometry is changed.',
@@ -2467,6 +2484,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   }
                 }}
               >
+                {pendingSpawner?.source===doc&&!bspMode&&<div className="forge-source-actions" role="status">
+                  AI spawners use Campaign rules. The current mode will change. Undo restores it.
+                  <button onClick={()=>{setPendingSpawner(null);add({type:'spawner'},pendingSpawner.point,true);}}>Switch to Campaign and place</button>
+                  <button onClick={()=>setPendingSpawner(null)}>Cancel</button>
+                </div>}
                 {encounterPlacement&&<div className="forge-source-actions" role="status">
                   <span>{encounterMessage||'Click the floor to place the AI start.'}</span>
                   <button type="button" onClick={cancelEncounterPlacement}>Cancel placement</button>
@@ -2486,7 +2508,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     setWorkshopSelected(null);
                     setSelectedZone(null);
                     setSelected(current => additive ? [...new Set([...current, ...ids])] : ids);
-                    if (ids.length) { setTab('properties'); inspector.show('details'); }
+                    if (ids.length) { setTab(ids[0].startsWith('campaign:')?'encounters':'properties'); inspector.show('details'); }
                   }}
                   materialSource={materialOpen}
                   materialBindings={project.nativeAssetImports}

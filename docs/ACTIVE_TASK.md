@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 90791ff2 Latest. Native edit tests now passed for local tag definitions on Xbox and MCC Lockout, MCC tutorial and Stubbs PC Plaza. All 79 scenario reads and TypeScript passed.
-Next action: Run packaged combined placement and tag saves in all three editions. Full authoring and native gameplay remain incomplete.
+Latest verified revision: 162e31db Windows Latest edition tag and pickup edit readback passed. Native Invader spawner test read distinct actor variants, health and weapon and verified scenario writes while retaining donor.
+Next action: Check the packaged AI spawner workflow. Native game behavior, broader authoring and new map acceptance remain incomplete.
 
 ## Acceptance
 

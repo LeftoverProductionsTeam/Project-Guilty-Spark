@@ -146,6 +146,62 @@ try {
     expect(await image('#gs-window-header')).toBe(header);
     receipt.checks.push('Map art matched the header and restored the workspace while keeping the header');
   }
+  if (process.env.SPARK_SPAWNER === '1') {
+    const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+    await page.reload();
+    await page.setViewportSize({width:1600,height:960});
+    await createMultiplayerMap(page,'Spawner review','haloCustomEdition');
+    await chooseTool(page,'Level editor');
+    const mode=page.getByRole('group',{name:'Geometry authoring mode'});
+    await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+    await page.getByRole('button',{name:'Start with one room',exact:true}).click();
+    await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+    const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+    const button=shelf.getByRole('button',{name:'AI spawner',exact:true});
+    const canvas=page.locator('.forge-viewport canvas').first();
+    await expect(canvas).toBeVisible();
+    await button.scrollIntoViewIfNeeded();
+    const box=await canvas.boundingBox();
+    await button.dragTo(canvas,{targetPosition:{x:box.width*.5,y:box.height*.56},timeout:15000});
+    await page.getByRole('button',{name:'Switch to Campaign and place',exact:true}).click({timeout:12000});
+    const panel=page.getByRole('region',{name:'AI spawner settings'});
+    const number=async(label,n)=>{
+      const field=panel.getByLabel(label,{exact:true});
+      await field.fill(String(n));await field.press('Enter');
+      await expect(field).toHaveValue(String(n));
+    };
+    await expect(panel).toBeVisible();
+    await number('Squad amount',3);
+    await panel.getByLabel('Random amount').check();
+    await number('Minimum enemies',2);
+    await panel.getByLabel('Custom health').check();
+    await number('Spawn health',135);
+    await panel.getByLabel('Spawn weapon').selectOption('weapons/plasma pistol/plasma pistol');
+    await panel.getByLabel('Respawn',{exact:true}).check();
+    await number('Respawn time',15);
+    await panel.getByRole('button',{name:'Add enemy type to squad'}).click();
+    await expect(panel.getByLabel('Squad group')).toBeVisible();
+    await panel.getByLabel('Enemy type').selectOption({index:1});
+    await number('Squad amount',2);
+    await panel.locator('strong').first().click();
+    const read=async()=>{
+      const item=(await call('bootstrap')).entries.find(e=>e.title==='Spawner review');
+      return item?(await call('open_project',{id:item.id})).project.quickForge.campaignEncounters:null;
+    };
+    for(const [key,count] of [['',2],['Control+z',1],['Control+y',2]]){
+      if(key)await page.keyboard.press(key);
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=>(await read())?.[1]?.count,{timeout:12000}).toBe(count);
+    }
+    const [first,second]=await read();
+    expect(first.spawner).toMatchObject({minimum:2,health:135,weapon:'weapons/plasma pistol/plasma pistol',respawnSeconds:15});
+    expect(second.spawner.group).toBe(first.spawner.group);
+    expect(first.actorPath).not.toBe(second.actorPath);
+    expect(first.starts).toHaveLength(3);
+    expect(second.starts).toHaveLength(2);
+    receipt.checks.push('AI spawner drag, campaign selection, enemy groups, health, weapon, random count, respawn, undo, redo, save and native project reopen');
+  }
   if (process.env.SPARK_KIT_DROP) {
     const tags=path.resolve(process.env.SPARK_KIT_DROP);
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});

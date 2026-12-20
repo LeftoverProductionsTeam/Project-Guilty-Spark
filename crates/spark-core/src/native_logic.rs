@@ -324,6 +324,15 @@ fn conquest_condition(signal: &str, percent: u8) -> String {
 }
 
 pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
+    if scripted_ai(doc){
+        if doc.logic.as_ref().is_some_and(|l|l.manual_source.is_some()){return invalid("Random and repeating spawners need generated logic. Keep your manual script separately before switching.");}
+        for entry in &doc.campaign_encounters{
+            if let Some(s)=&entry.spawner{
+                s.validate(entry)?;
+                if entry.name.is_empty()||entry.name.len()>31||!entry.name.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_')||!(1..=32).contains(&entry.count){return invalid("Review the squad name and actor count before generating logic.");}
+            }
+        }
+    }
     if let Some(profile)=crate::quickforge::campaign_profile(doc) {
         crate::firefight::native_player_profile_arguments(profile,0,crate::quickforge::CAMPAIGN_PROFILE_NAME)?;
         if doc.logic.as_ref().is_some_and(|logic|logic.manual_source.is_some()) {
@@ -597,11 +606,14 @@ fn variable_condition(name: &str, at_least: i16) -> String {
     format!("(>= {} {at_least})", native_name("var", name))
 }
 
+fn scripted_ai(doc:&QuickForgeDocument)->bool {
+    doc.game_mode=="campaign" && doc.campaign_encounters.iter().any(|e|e.spawner.as_ref().is_some_and(|s|s.scripted()))
+}
 pub fn has_source(doc:&QuickForgeDocument)->bool {
-    doc.logic.is_some() || crate::quickforge::campaign_profile(doc).is_some() || doc.placements.iter().any(|p|p.native_name.is_some()||p.transport_signals.is_some())
+    scripted_ai(doc) || doc.logic.is_some() || crate::quickforge::campaign_profile(doc).is_some() || doc.placements.iter().any(|p|p.native_name.is_some()||p.transport_signals.is_some())
 }
 fn effective_logic(doc:&QuickForgeDocument)->Option<Cow<'_,Document>> {
-    doc.logic.as_ref().map(Cow::Borrowed).or_else(||(crate::quickforge::campaign_profile(doc).is_some()||doc.placements.iter().any(|p|p.native_name.is_some()||p.transport_signals.is_some())).then(||Cow::Owned(Document {
+    doc.logic.as_ref().map(Cow::Borrowed).or_else(||(scripted_ai(doc)||crate::quickforge::campaign_profile(doc).is_some()||doc.placements.iter().any(|p|p.native_name.is_some()||p.transport_signals.is_some())).then(||Cow::Owned(Document {
         schema_version:1,triggers:vec![],devices:vec![],rules:vec![],manual_source:None,handwritten_sources:vec![],
     })))
 }
@@ -645,6 +657,35 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
     }
     lines.extend(["  (set gs_logic_ready true)".into(), ")".into()]);
     let mut regions = vec![];
+    if doc.game_mode=="campaign" {
+        for (i,entry) in doc.campaign_encounters.iter().enumerate() {
+            let Some(s)=entry.spawner.as_ref().filter(|s|s.scripted()) else {continue};
+            let first_line=lines.len()+1;
+            let name=format!("gs_spawn_{i}");
+            let target=format!("{}/source_squad",entry.name);
+            if s.minimum.is_some(){lines.push(format!("(global short gs_size_{i} 0)"));}
+            let mode=if s.respawn_seconds.is_some(){"continuous"}else{"startup"};
+            lines.push(format!("(script {mode} {name}"));
+            lines.push("  (sleep_until gs_logic_ready 1)".into());
+            if let Some(low)=s.minimum{
+                lines.push(format!("  (set gs_size_{i} (random_range {low} {}))",entry.count+1));
+                for j in 0..entry.count{
+                    lines.push(format!("  (if (> gs_size_{i} {j}) (ai_spawn_actor {target}))"));
+                }
+            }else{
+                lines.push(format!("  (ai_place {})",entry.name));
+            }
+            if let Some(seconds)=s.respawn_seconds{
+                lines.push("  (sleep 1)".into());
+                lines.push(format!("  (sleep_until (= (ai_living_count {}) 0) 1)",entry.name));
+                let mut ticks=u32::from(seconds)*30;
+                while ticks>0 {let n=ticks.min(30000);lines.push(format!("  (sleep {n})"));ticks-=n;}
+                lines.push(format!("  (sleep_until (= (ai_living_count {}) 0) 1)",entry.name));
+            }
+            lines.push(")".into());
+            regions.push(SourceRegion{rule_id:format!("spawner-{}",entry.name),name:format!("AI spawner {}",entry.name),native_name:name,first_line,last_line:lines.len()});
+        }
+    }
     for rule in logic.rules.iter().filter(|r| r.enabled) {
         let name = native_name("evt", &rule.id);
         let first_line = lines.len() + 1;

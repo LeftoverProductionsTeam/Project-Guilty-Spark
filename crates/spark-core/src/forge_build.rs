@@ -683,6 +683,7 @@ pub fn run_prepared_job(
             // Reuse the preserving native operation against the actual fresh
             // scenario inventory, never an invented listing or a second writer.
             let edit=invader(tools,"invader-edit").unwrap();
+            prepare_spawners(document,&stage,workspace,&edit,&runner)?;
             let tag=format!("{}.scenario",sources.scenario_path);
             let listing=vec!["-t".into(),stage.to_string_lossy().into_owned(),"-L".into(),tag.clone()];
             let before=runner.run(&edit,&listing,workspace,"campaign-encounters-review",68)?;
@@ -1058,4 +1059,73 @@ mod tool_generation_tests {
         assert_eq!((&args[1],&args[3],&args[5]),(&"data".to_string(),&"tags".to_string(),&".".to_string()));
         assert!(halo_tool_prefix(Some("h1aEk"),cwd,Path::new("/different/tags")).is_err());
     }
+}
+
+// Only the disposable build's actor variant is changed. Even two squads
+// using the same stock variant may have different equipment and vitality.
+fn prepare_spawners(document:&crate::quickforge::QuickForgeDocument,stage:&std::path::Path,workspace:&std::path::Path,edit:&std::path::Path,runner:&crate::build::Runner<'_>)->Result<()>{
+    for entry in &document.campaign_encounters {
+        let Some(settings)=entry.spawner.as_ref().filter(|s|s.customized()) else{continue;};
+        settings.validate(entry)?;
+        let source=stage.join(crate::safe_relative(&format!("{}.actor_variant",entry.actor_path))?);
+        crate::reject_links(&source)?;
+        if !source.is_file(){return invalid(format!("{} needs {}.actor_variant. Include the enemy from a map or choose another enemy.",entry.name,entry.actor_path));}
+        let target=format!("{}.actor_variant",crate::quickforge::spawner_actor_path(entry));
+        let output=stage.join(crate::safe_relative(&target)?);
+        crate::reject_links(&output)?;
+        crate::project::atomic_write_checked(&output,&fs::read(&source)?,false,Some(&crate::project::FileRevision::default()))?;
+        let mut args=vec!["-t".to_string(),stage.to_string_lossy().into_owned()];
+        let mut fields=vec![];
+        if let Some(health)=settings.health{fields.push(("body_vitality",health.to_string()));}
+        if let Some(w)=&settings.weapon{
+            let weapon=format!("{}.weapon",w.replace('\\',"/"));
+            let file=stage.join(crate::safe_relative(&weapon)?);
+            crate::reject_links(&file)?;
+            if !file.is_file(){return invalid(format!("{} needs {weapon}. Choose an installed weapon or Enemy default.",entry.name));}
+            fields.push(("weapon",weapon));
+        }
+        for (field,value) in &fields{args.extend(["-S".into(),field.to_string(),value.clone()]);}
+        args.push(target.clone());
+        runner.run(edit,&args,workspace,"campaign-spawner",67)?;
+        for (field,value) in fields{
+            let read=runner.run(edit,&["-t".into(),stage.to_string_lossy().into_owned(),"-G".into(),field.into(),target.clone()],workspace,"campaign-spawner-review",67)?;
+            let valid=if field=="body_vitality"{read.trim().parse::<f32>().ok()==settings.health}else{read.trim().replace('\\',"/").eq_ignore_ascii_case(&value)};
+            if !valid{return invalid(format!("{} failed native {field} readback. Review the selected actor and weapon.",entry.name));}
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore="Uses installed Invader in the guarded temporary workspace"]
+fn native_spawner_variants(){
+    let root=tempfile::tempdir().unwrap();
+    let stage=root.path().join("tags");
+    fs::create_dir_all(&stage).unwrap();
+    let edit=std::path::PathBuf::from(std::env::var_os("SPARK_TEST_INVADER").unwrap()).join("invader-edit.exe");
+    let cancel=std::sync::atomic::AtomicBool::new(false);
+    let runner=Runner{id:"spawner",project:"test",event:&|_|{},cancel:&cancel};
+    for tag in ["enemy.actor_variant","rifle.weapon","test.scenario"]{
+        runner.run(&edit,&["-t".into(),stage.to_string_lossy().into_owned(),"-N".into(),tag.into()],root.path(),"new",0).unwrap();
+    }
+    let before=fs::read(stage.join("enemy.actor_variant")).unwrap();
+    let mut doc=quickforge::create_arena("AI test","smallIndoorArena").unwrap();
+    doc.game_mode="campaign".into();
+    doc.campaign_encounters=serde_json::from_value(serde_json::json!([
+        {"name":"alpha","actorPath":"enemy","position":[0,0,0],"count":3,"startActive":true,"spawner":{"group":"a","health":135,"weapon":"rifle","minimum":2,"respawnSeconds":15}},
+        {"name":"bravo","actorPath":"enemy","position":[2,0,0],"startActive":true,"spawner":{"group":"a","health":85}}
+    ])).unwrap();
+    let doc:quickforge::QuickForgeDocument=serde_json::from_slice(&serde_json::to_vec(&doc).unwrap()).unwrap();
+    let code=crate::native_logic::generate(&doc).unwrap().unwrap().content;
+    assert!(code.contains("(random_range 2 4)") && code.contains("(sleep 450)") && code.matches("(ai_spawn_actor alpha/source_squad)").count()==3);
+    prepare_spawners(&doc,&stage,root.path(),&edit,&runner).unwrap();
+    assert_eq!(before,fs::read(stage.join("enemy.actor_variant")).unwrap());
+    let op=quickforge::campaign_encounter_operation(&doc).unwrap();
+    let list=vec!["-t".into(),stage.to_string_lossy().into_owned(),"-L".into(),"test.scenario".into()];
+    let inventory=runner.run(&edit,&list,root.path(),"list",0).unwrap();
+    let args=op.arguments_with_fields(&stage,"scnr","test.scenario",&inventory).unwrap();
+    for batch in op.argument_batches(args,false).unwrap(){runner.run(&edit,&batch,root.path(),"append",0).unwrap();}
+    let after=runner.run(&edit,&list,root.path(),"list",0).unwrap();
+    assert_eq!(crate::native_operations::reviewed_difference(&inventory,&after,&op).unwrap().len(),2);
+    assert!(after.contains("gs_actor_alpha") && after.contains("gs_actor_bravo"));
 }

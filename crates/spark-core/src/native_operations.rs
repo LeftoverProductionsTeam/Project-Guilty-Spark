@@ -408,7 +408,32 @@ fn is_visible_start(value:&bool)->bool{*value}
 fn is_unlocked_start(value:&bool)->bool{!*value}
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
+pub struct AiSpawner {
+    pub group:String,
+    #[serde(default,skip_serializing_if="Option::is_none")] pub health:Option<f32>,
+    #[serde(default,skip_serializing_if="Option::is_none")] pub weapon:Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")] pub minimum:Option<u16>,
+    #[serde(default,skip_serializing_if="Option::is_none")] pub respawn_seconds:Option<u16>,
+}
+impl AiSpawner {
+    pub fn scripted(&self)->bool{self.minimum.is_some() || self.respawn_seconds.is_some()}
+    pub fn customized(&self)->bool{self.weapon.is_some() || self.health.is_some()}
+    pub fn validate(&self,entry:&EncounterAppend)->Result<()>{
+        if self.group.is_empty() || self.group.len()>64 || !self.group.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'){return invalid("Select a valid AI spawner group.");}
+        if self.health.is_some_and(|v|!v.is_finite()||!(1.0..=10000.0).contains(&v)){return invalid("Use 1 to 10,000 body health or choose the enemy default.");}
+        if self.minimum.is_some_and(|n|n==0||n>entry.count) || self.respawn_seconds.is_some_and(|n|!(1..=3600).contains(&n)){return invalid("Keep the random minimum within the squad size and respawn time between 1 and 3600 seconds.");}
+        if self.scripted() && (!entry.start_active||entry.difficulty.is_some()){return invalid("Random or repeating groups must start with the map. Clear difficulty overrides first.");}
+        if let Some(w)=&self.weapon{
+            safe_relative(w)?;
+            if w.is_empty()||w.len()>220||w.ends_with(".weapon")||!w.bytes().all(|b|b.is_ascii_alphanumeric()||b"_/\\ .-".contains(&b)){return invalid("Choose a weapon from the selected tag set.");}
+        }
+        Ok(())
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
 pub struct EncounterAppend {
+    #[serde(default,skip_serializing_if="Option::is_none")] pub spawner:Option<AiSpawner>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regional_bsp: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -500,7 +525,7 @@ impl Operation {
     pub fn is_encounter_append(&self)->bool {matches!(self,Self::AppendEncounter{..}|Self::AppendEncounters{..})}
     pub fn encounter_appends(&self)->Result<Vec<EncounterAppend>> {
         match self {
-            Self::AppendEncounter{name,actor_path,position,start_active,count,spacing,difficulty,major_upgrade}=>Ok(vec![EncounterAppend{regional_bsp:None,major_upgrade:major_upgrade.clone(),name:name.clone(),actor_path:actor_path.clone(),position:*position,start_active:*start_active,count:*count,spacing:*spacing,difficulty:difficulty.clone(),grid:None,starts:None,behavior:None,patrol:None,combat:None}]),
+            Self::AppendEncounter{name,actor_path,position,start_active,count,spacing,difficulty,major_upgrade}=>Ok(vec![EncounterAppend{spawner:None,regional_bsp:None,major_upgrade:major_upgrade.clone(),name:name.clone(),actor_path:actor_path.clone(),position:*position,start_active:*start_active,count:*count,spacing:*spacing,difficulty:difficulty.clone(),grid:None,starts:None,behavior:None,patrol:None,combat:None}]),
             Self::AppendEncounters{encounters,..}=>{
                 if encounters.is_empty()||encounters.len()>16{return invalid("Review 1–16 native encounter groups in one operation");}
                 Ok(encounters.clone())
@@ -626,6 +651,7 @@ impl Operation {
                 if let Some(rules)=source_rules{crate::firefight::validate(rules)?;}
                 let entries=self.encounter_appends()?;let mut names=std::collections::BTreeSet::new();let mut total=0usize;
                 for entry in entries {
+                    if let Some(s)=&entry.spawner{s.validate(&entry)?;}
                     if entry.regional_bsp.is_some_and(|slot| slot >= 16) || entry.regional_bsp.is_some() && entry.start_active {
                         return invalid("A regional encounter needs a valid BSP and explicit script activation");
                     }
@@ -1229,7 +1255,7 @@ fn saved_firefight_group_plan(project:&crate::project::Project,parent_sha:&str,f
     for(w,wave)in config.waves.iter().enumerate(){for(g,group)in wave.groups.iter().enumerate(){
         let enemy=config.enemies.iter().find(|enemy|enemy.id==group.enemy_id).ok_or_else(||crate::SparkError::Invalid("Saved wave actor is missing".into()))?;
         let layout=crate::firefight::native_group_grid(config,w,g,&players)?;
-        encounters.push(EncounterAppend{regional_bsp:None,major_upgrade:None,name:format!("gs_w{:02}_g{:02}",w+1,g+1),actor_path:enemy.actor_variant_path.clone(),position:layout.center,start_active:false,count:group.count,spacing:0.75,difficulty:None,grid:Some(EncounterGrid{total:layout.total as u16,offset:layout.offset as u16,facing_radians:layout.facing_radians}),starts:None,behavior:None,patrol:None,combat:None});
+        encounters.push(EncounterAppend{spawner:None,regional_bsp:None,major_upgrade:None,name:format!("gs_w{:02}_g{:02}",w+1,g+1),actor_path:enemy.actor_variant_path.clone(),position:layout.center,start_active:false,count:group.count,spacing:0.75,difficulty:None,grid:Some(EncounterGrid{total:layout.total as u16,offset:layout.offset as u16,facing_radians:layout.facing_radians}),starts:None,behavior:None,patrol:None,combat:None});
     }}
     let operation=Operation::AppendEncounters{encounters,source_rules:Some(config.clone())};
     operation.validate("scnr","planned.scenario")?;
@@ -2561,7 +2587,7 @@ mod tests {
         let groups=FiringGroups{attacking:vec!["a".into(),"z".into()],attacking_search:vec!["b".into()],attacking_guard:vec!["z".into()],defending:vec!["a".into()],defending_search:vec![],defending_guard:vec!["b".into(),"z".into()]};let tactical=Operation::EncounterSquadFiringGroups{encounter:1,squad:1,encounter_name:"original_1".into(),squad_name:"squad_1".into(),groups,source_sha256:firing_sha.clone()};for batch in tactical.argument_batches(tactical.arguments_with_fields(&tags,"scnr",tag,&revised).unwrap(),false).unwrap(){run(batch);}let final_fields=fields();assert_eq!(reviewed_difference(&revised,&final_fields,&tactical).unwrap().len(),7);let read=run(tactical.readback_arguments(&tags,"scnr",tag,&revised).unwrap().unwrap());tactical.verify_readback(&tags,"scnr",tag,&revised,&read).unwrap();let hash=crate::maps::hash_file(&file).unwrap();let targets=current_combat_targets(&final_fields,&hash,&[firing.clone(),tactical.clone()]).unwrap();let snapshot=ScenarioSquadReadback{machine_settings:Default::default(),named_objects:None,cutscene_flags:None,extraction_squads:None,faction_kits:None,airlifts:vec![],transports:None,command_lists:None,devices:None,device_groups:None,volumes:None,cameras:None,source_sha256:hash.clone(),squads:scenario_squad_start_choices(&final_fields).unwrap(),include_starts:true,combat:targets};snapshot.validate().unwrap();let restored_targets=current_combat_targets(&before,&before_sha,&snapshot.combat).unwrap();assert!(matches!(&restored_targets[0],Operation::EncounterFiringPosition{position,group,..}if *position==[0.,0.,0.]&&group=="a"));assert!(matches!(&restored_targets[1],Operation::EncounterSquadFiringGroups{groups,..}if groups.masks().unwrap()==[0;6]));println!("Original native firing/tactics:pointSHA={firing_sha}; groupsSHA={hash}; scalarSHA={}; exact fields/restore scope verified",crate::hex_bytes(Sha256::digest(read.as_bytes())));fs::write(&file,&original_bytes).unwrap();assert_eq!(before_sha,crate::maps::hash_file(&file).unwrap());
         fs::create_dir_all(tags.join("actors")).unwrap();run(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-N".into(),"actors/behavior.actor_variant".into()]);
         let states=[CampaignAiState::Sleeping,CampaignAiState::Alert,CampaignAiState::Guarding,CampaignAiState::Searching,CampaignAiState::Fleeing];
-        let entries=states.iter().enumerate().map(|(i,state)|EncounterAppend{regional_bsp:None,major_upgrade:(i==0).then(||"none".into()),name:format!("behavior_{i}"),actor_path:"actors/behavior".into(),position:[i as f32,0.,0.],start_active:false,count:1,spacing:0.75,difficulty:None,grid:None,starts:None,behavior:Some(EncounterBehavior{initial_state:*state,return_state:states[states.len()-1-i]}),patrol:None,combat:None}).collect();
+        let entries=states.iter().enumerate().map(|(i,state)|EncounterAppend{spawner:None,regional_bsp:None,major_upgrade:(i==0).then(||"none".into()),name:format!("behavior_{i}"),actor_path:"actors/behavior".into(),position:[i as f32,0.,0.],start_active:false,count:1,spacing:0.75,difficulty:None,grid:None,starts:None,behavior:Some(EncounterBehavior{initial_state:*state,return_state:states[states.len()-1-i]}),patrol:None,combat:None}).collect();
         let behavior=Operation::AppendEncounters{encounters:entries,source_rules:None};run(behavior.arguments_with_fields(&tags,"scnr",tag,&before).unwrap());let authored=fields();assert_eq!(reviewed_difference(&before,&authored,&behavior).unwrap().len(),5);let result=run(behavior.readback_arguments(&tags,"scnr",tag,&before).unwrap().unwrap());behavior.verify_readback(&tags,"scnr",tag,&before,&result).unwrap();let authored_sha=crate::maps::hash_file(&file).unwrap();
         // Restore only the generated fixture; production sources are never written by this test.
         fs::write(&file,original_bytes).unwrap();assert_eq!(before_sha,crate::maps::hash_file(&file).unwrap());
@@ -2792,7 +2818,7 @@ mod tests {
         let after = before.replace("encounters[1] array", "encounters[2] array")
             .replace("script_marker", &format!("{added}script_marker"));
         let operation = Operation::AppendEncounters { encounters: vec![EncounterAppend {
-            regional_bsp: None,
+            spawner:None,regional_bsp: None,
             name: "survivors".into(), actor_path: "actors/grunt".into(), position: [0.;3],
             start_active: false, difficulty: None, major_upgrade: None, count: 1, spacing: 1., grid: None, starts: None, behavior: None, patrol: None, combat: None,
         }], source_rules: None };
