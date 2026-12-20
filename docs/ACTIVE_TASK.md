@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 241c84d2 Windows Latest, SHA-256 a73f9e611dbd451b09965a1634ef400639eede6443e45cd4b51e99dba806ed6a. Build Latest.bat and temporary NSIS passed. CE Blood Gulch combined cache 470dd362 matched all 24 references and ZIP reimport. Solo Slayer D3D11, Vulkan and GL showed the white plasma pistol. 36 tests, typecheck, packaged plasma cannon animation controls and stationary Sentinel passed. QA output disposed. See CREATOR_HANDOFF.md.
-Next action: 241ea44c installed, project tags resolved but a label intercepted folder filter clicks. Rebuild the toolbar fix and run SPARK_KIT_DROP with a private CE Blood Gulch pistol extraction and empty global tags. 19 tests and typecheck passed.
+Latest verified revision: 005e434b Windows Latest, SHA-256 eda3477139f34dd53c125d3ed8b7699da05b8005def55b2d56233f6501f11bd9. Updater and temporary NSIS passed. Project build tags isolated from empty global tags, CE pistol drag, Save, Undo, Redo, readback and source hash passed in installed WebView. 19 tests and typecheck passed. Temporary QA disposed. See CREATOR_HANDOFF.md for previous gameplay and material evidence.
+Next action: Complete loose kit model previews and native Workshop build/gameplay with referenced kit objects, using existing dependency tools and CE/H1A staging. Prior 241c84d2 combined cache gameplay is separate. No active Spark job.
 
 ## Acceptance
 

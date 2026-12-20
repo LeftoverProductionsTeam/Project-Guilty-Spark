@@ -1,8 +1,16 @@
 # Spark creator handoff
 
+## Editing kit placement · Windows Latest 005e434b
+
+In **Level editor → BSP Workshop**, start with one room. Open **Objects & gameplay**. Expand the map name in the build panel, then **Engine build targets**. Add or select the intended runtime, set **Editable Halo Tags folder** and save. In **Asset Library → Editing kit tags**, choose **Build folder only** when several folders are connected. Search for the filename and drag a **Drag to place** result onto the floor. The object is a reference to that folder. Keep the same tag tree available for compilation.
+
+The installed app found a CE pistol in a project-specific folder with an empty global folder. Drag, Save, Undo, Redo and project readback passed. The original weapon tag was unchanged. The test used Invader to extract 252 matching tags into temporary storage. This verifies placement and persistence. The editor still shows a marker for a loose object. Native compilation and gameplay of that new room remain open.
+
+Build Latest.bat installed 005e434b7b8047ecc7d8fdf5faa09896f6149785. Executable SHA-256 eda3477139f34dd53c125d3ed8b7699da05b8005def55b2d56233f6501f11bd9. Temporary NSIS installer SHA-256 3d91b0e025a13cbbef3fd54a2692df41e5b3311dbdbbf362d89f3542592c1882. No clean-machine installation tested.
+
 ## Level editor · viewport and Inspector
 
-**First-person weapon previews** · Windows Latest 241c84d2 includes both the Inspector and full Tag editor previews.
+**First-person weapon previews** · Windows build 241c84d2 includes both the Inspector and full Tag editor previews.
 
 - In **Tag editor**, choose **Weapon (weap)**, select the weapon, then choose **Properties → Preview first-person model**. In **Materials** or **Animation**, use **Model view → First-person weapon** or **World model**. Use **Fit / Reset** to recenter, drag to orbit and scroll to zoom.
 - In **Materials**, choose a surface on the displayed model and change **Bitmap**. Use **Copy base texture** to match other editable surfaces in one Undo step. **Include matching detail and mask layers** also copies compatible slots between shaders of the same type. Shared materials affect every object using them. Switch views to inspect the pickup and first-person model separately.
@@ -24,7 +32,7 @@ Installed 241c84d2 passed local image attachment and removal, rapid material swi
 
 **Corner model** · Right-click the upper-left model and choose **Sentinel**. The installed viewer loaded 1,766 triangles with the undamaged shield inactive and no missing shader fallback. Hunter, Chief and Elite also rendered. This checks the stationary shield only.
 
-- Windows Latest 241c84d23b31daf6c566438c97561822f6cd3351, executable SHA-256 a73f9e611dbd451b09965a1634ef400639eede6443e45cd4b51e99dba806ed6a. Build Latest.bat built and checked a temporary NSIS installer, SHA-256 0e91c56bf9846968f83c614e17c0e9c5638d4c86c88b65d9310af29cec47c896. No clean-machine install tested.
+- Windows build 241c84d23b31daf6c566438c97561822f6cd3351, executable SHA-256 a73f9e611dbd451b09965a1634ef400639eede6443e45cd4b51e99dba806ed6a. Build Latest.bat built and checked a temporary NSIS installer, SHA-256 0e91c56bf9846968f83c614e17c0e9c5638d4c86c88b65d9310af29cec47c896. No clean-machine install tested.
 
 Separately, installed 4717ed6f verified the Blood Gulch pistol preview and the rocket Warthog material workflow. Undo, Redo, Save and reopen preserved 12 changed base and four matching multipurpose references. Invader built CE 609 and Spark read back the references by tag class and path. Private Forerunner D3D11 loaded that cache and ran 720 ticks in solo Slayer. This proves the map runs. Checking every surface in gameplay is still open.
 

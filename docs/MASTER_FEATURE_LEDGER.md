@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Project kit folders · 005e434b** · P4-06 [installed placement](CREATOR_HANDOFF.md#editing-kit-placement--windows-latest-005e434b) passed the build folder filter, CE pistol drag and history through Save and reopen. Native play of this new room and loose model rendering remain open.
+
 **First-person weapon animation · 52b107a8** · The [preview controls](CREATOR_HANDOFF.md#level-editor--viewport-and-inspector) use the existing model viewer. Read-only native tests decoded geometry and multi-frame clips across 35 entries in CE, Xbox and demo caches. Packaged 241c84d2 passed the CE plasma cannon nine-clip selector, seek and playback controls. Motion parity across all weapons remains open.
 
 **First-person materials · 241c84d2** · [Installed workflow](CREATOR_HANDOFF.md#level-editor--viewport-and-inspector) verified plasma cannon and plasma pistol previews, 24 CE bitmap references including the rocket Warthog, and ZIP export and reimport. Forerunner played the combined cache on D3D11, Vulkan and OpenGL. Plasma pistol artwork was visible on each. Full visual parity remains open. C41-visual-persistence remains incomplete.
