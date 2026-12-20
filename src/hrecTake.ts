@@ -10,7 +10,7 @@ export const HREC_INPUT_LIMIT = 64 * 1024 ** 2;
 const DECODE_LIMIT = 192 * 1024 ** 2;
 const SAMPLE_LIMIT = 250_000;
 type PlayerSample = {tick:number; eye:Vec3; yaw:number; pitch:number; zoom:boolean};
-type OperatorSample = {tick:number; eye:Vec3; forward:Vec3; up:Vec3; fov:number};
+type OperatorSample = {tick:number; bsp?:number; eye:Vec3; forward:Vec3; up:Vec3; fov:number};
 type Sample = PlayerSample | OperatorSample;
 type Track<T> = {start:number; end:number; samples:T[]};
 export type HrecTrack = ({player:number} & Track<PlayerSample>) | ({player:null} & Track<OperatorSample>);
@@ -149,6 +149,14 @@ export async function readHrecTake(input:ArrayBuffer):Promise<HrecTakeSource> {
           camera.end = tick;
           camera.samples.push({tick,eye,forward,up,fov:radians*180/Math.PI});
         }
+      } else if (kind===21 && version===2) {
+        // The BSP belongs to the preceding pose, even across HREC blocks.
+        const pose = camera?.samples.at(-1);
+        requireRecording(length===6 && pose && pose.tick===block.getUint32(at,true)
+          && pose.bsp===undefined, 'unmatched or repeated operator camera BSP.');
+        const bsp = block.getUint16(at+4,true);
+        requireRecording(bsp < 16, 'operator camera BSP exceeds the native scenario limit.');
+        pose.bsp = bsp;
       }
       pos=end;
     }
@@ -198,24 +206,40 @@ export function trimHrecCameraTrack(
     : {player: track.player, ...trim(track)}]};
 }
 
+function cameraCut(previous:Sample, current:Sample) {
+  if ('zoom' in previous && 'zoom' in current) return previous.zoom !== current.zoom;
+  if ('forward' in previous && 'forward' in current) {
+    // Mirror native Camera Review. Never interpolate through regional seams,
+    // teleports or a reversal of the camera or its up vector.
+    return previous.bsp !== current.bsp ||
+      Math.hypot(...current.eye.map((value,axis)=>value-previous.eye[axis])) > 2 ||
+      previous.forward.reduce((dot,v,i)=>dot+v*current.forward[i],0) < 0 ||
+      previous.up.reduce((dot,v,i)=>dot+v*current.up[i],0) < 0;
+  }
+  return false;
+}
+
 export function hrecCameraShots(source:HrecTakeSource, trackIndex:number, title:string, limit=64):CameraShot[] {
   const track=source.tracks[trackIndex];
   requireRecording(track&&Number.isInteger(limit)&&limit>=Math.min(track.samples.length,2)&&limit<=64,
     'choose a take with room for its camera keys.');
   requireRecording(title.trim()&&title.length<=90&&!/[\x00-\x1f\x7f]/.test(title),'enter a take name up to 90 characters.');
   const rate=source.rate,samples=track.samples;
-  // Reserve the samples on both sides of each lens cut before spending the
-  // key budget on motion. Subsampling alone can erase a short zoom completely.
+  // Mark cuts before thinning. Comparing distant retained poses would
+  // incorrectly turn long, continuous camera moves into teleports.
+  const cuts = new Set<Sample>();
   const retained = new Set([0, samples.length - 1]);
   for (let index = 1; index < samples.length; index++) {
     const previous = samples[index - 1], current = samples[index];
-    if ('zoom' in previous && 'zoom' in current && previous.zoom !== current.zoom) {
+    if (cameraCut(previous,current)) {
+      cuts.add(previous);
       retained.add(index - 1);
       retained.add(index);
     }
   }
   requireRecording(retained.size <= limit,
-    'the camera key budget cannot preserve all lens cuts. Choose a shorter recorded range.');
+    track.player===null ? 'the camera key budget cannot preserve all camera cuts. Choose a shorter recorded range.'
+      : 'the camera key budget cannot preserve all lens cuts. Choose a shorter recorded range.');
   const steps = Math.max(1, limit - retained.size + 1);
   const interval = Math.max(Math.ceil(rate / 4), Math.ceil((samples.at(-1)!.tick-track.start) / steps));
   let previousTick = samples[0].tick;
@@ -226,13 +250,20 @@ export function hrecCameraShots(source:HrecTakeSource, trackIndex:number, title:
     }
   }
   const selected = [...retained].sort((a, b) => a - b).map(index => samples[index]);
+  // Anchor to absolute tick times. A one-frame cut needs a 100 ms hold
+  // in the editor. Borrow from preceding travel instead of delaying the seam.
+  const time = (tick:number) => Math.round((tick-track.start)*1000/rate);
+  const starts = selected.map(sample => time(sample.tick));
+  for (let i=starts.length-2; i>0; i--)
+    starts[i] = Math.max(i*100, Math.min(starts[i],starts[i+1]-100));
+  let elapsed = 0;
   return selected.map((sample,index)=>{
     const following=selected[index+1];
-    const boundary=following?.tick??track.end;
-    const duration=Math.round((boundary-sample.tick)*1000/rate);
+    const duration=Math.max(100,(starts[index+1] ?? time(track.end))-elapsed);
+    elapsed += duration;
     requireRecording(duration<=600000,'the selected track is too long for this camera take.');
     return {...poseShot(samplePose(sample),title+' · '+(index+1)),
-      durationMs:Math.max(100,duration),
-      easing:following&&'zoom' in following&&'zoom' in sample&&following.zoom!==sample.zoom?'cut':'linear'};
+      durationMs:duration,
+      easing:following&&cuts.has(sample)?'cut':'linear'};
   });
 }

@@ -1,4 +1,5 @@
 import {expect,it} from 'vitest';
+import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera} from './machinima';
 import {gzipSync} from 'node:zlib';
 import {hrecCameraShots,readHrecTake,trimHrecCameraTrack} from './hrecTake';
 
@@ -71,6 +72,36 @@ it('imports the detached operator lens and roll with explicit cuts and gaps',asy
   expect(still[0].lookAt).toEqual([5,1,3]);
   await expect(readHrecTake(file([...header,...frame(10,3),...frame(9,4)]))).rejects.toThrow('out of order');
   await expect(readHrecTake(file([...header,...frame(10,3,[1,0,0],[1,0,0])]))).rejects.toThrow('invalid operator camera pose');
+});
+
+it('preserves both sides of native BSP transitions across blocks, trimming and key reduction',async()=>{
+  const header=record(1,[...u32(0),30,0,0,1,97,0]);
+  const pose=(tick:number,x=tick)=>{
+    const view=new DataView(new ArrayBuffer(44));
+    view.setUint32(0,tick,true);
+    [x,1,2,1,0,0,0,0,1,Math.PI/3].forEach((v,i)=>view.setFloat32(4+i*4,v,true));
+    return record(20,[...new Uint8Array(view.buffer)]);
+  };
+  const region=(tick:number,bsp:number)=>record(21,[...u32(tick),bsp,0]);
+  const block=(bytes:number[])=>[82,...u32(bytes.length),...u32(bytes.length),...bytes];
+  const file=(tail:number[])=>Uint8Array.from([72,82,69,67,...u32(2),
+    ...block([...header,...pose(1),...region(1,0),...pose(2)]),...block(tail)]).buffer;
+  const source=await readHrecTake(file([...region(2,0),...pose(3),...region(3,12),
+    ...pose(4),...region(4,12),...pose(5),...region(5,12),...pose(6),...region(6,12)]));
+  expect(hrecCameraShots(source,0,'Crossing',4).map(key=>[key.cameraPosition[0],key.easing]))
+    .toEqual([[1,'linear'],[2,'cut'],[3,'linear'],[6,'linear']]);
+  expect(()=>hrecCameraShots(source,0,'Crossing',3)).toThrow('cannot preserve all camera cuts');
+  expect(hrecCameraShots(trimHrecCameraTrack(source,0,2,3),0,'Boundary',2)[0].easing).toBe('cut');
+  const timed=await readHrecTake(file([...region(2,0),...pose(10,3),...region(10,0),
+    ...pose(11,4),...region(11,12),...pose(20,5),...region(20,12)]));
+  const keys=hrecCameraShots(timed,0,'Timed crossing',4);
+  expect(keys.slice(0,2).map(key=>key.durationMs)).toEqual([233,100]);
+  expect(keys[2].durationMs).toBe(300);
+  const reopened=parseCameraTake(encodeCameraTake(keys,DEFAULT_MACHINIMA)).shots;
+  expect([333,332,333].map(t=>sampleCamera(reopened,t)?.pose.position[0])).toEqual([4,3,4]);
+  for(const invalid of [region(3,0),[...region(2,0),...region(2,1)],region(2,16),
+    record(21,u32(2)),[...record(20,u32(3)),...region(3,0)]])
+    await expect(readHrecTake(file(invalid))).rejects.toThrow('camera BSP');
 });
 
 it('reserves a short zoom cut when thinning and can trim into the key budget', () => {
