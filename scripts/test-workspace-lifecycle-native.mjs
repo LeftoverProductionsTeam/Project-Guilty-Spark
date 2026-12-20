@@ -3311,10 +3311,10 @@ try{
         await click('tab','Logic / Events');
       };
       await logic();
-      await click('button','Add sequence');
-      const event=main.getByLabel('Logic event',{exact:true}).last();
+      await main.getByRole('button',{name:'Add sequence',exact:true}).click();
+      const event=main.getByLabel('Logic event',{exact:true}).filter({visible:true}).last();
       await revealPagedControl(event);await event.selectOption('waveCleared');
-      const selected=main.getByLabel('Cleared wave number',{exact:true}).last();
+      const selected=main.getByLabel('Cleared wave number',{exact:true}).filter({visible:true}).last();
       await revealPagedControl(selected);await selected.selectOption('6');
       await expect(selected.locator('option:checked')).toContainText('Last stand');
       await chooseTool(main,'Firefight rules');
@@ -3354,7 +3354,7 @@ try{
     await createMultiplayerMap(main,title,'haloCustomEdition');
     await chooseTool(main,'Creator Studio');
     const click=async(role,name)=>{
-      const control=main.getByRole(role,{name,exact:true,includeHidden:true});
+      const control=main.getByRole(role,{name,exact:true});
       await revealPagedControl(control);
       await control.click({timeout:6000});
     };
@@ -3363,7 +3363,7 @@ try{
     await click('tab','Logic / Events');
     await click('button','Add sequence');
     const chooseStep=async(name,value)=>{
-      const field=main.getByRole('combobox',{name,exact:true,includeHidden:true});
+      const field=main.getByRole('combobox',{name,exact:true});
       await revealPagedControl(field);await field.selectOption(value);
     };
     await chooseStep('Sequence step 1','alliance');
@@ -3371,9 +3371,9 @@ try{
     await click('button','Add step');
     await chooseStep('Sequence step 2','checkpoint');
     await main.keyboard.press('Control+z');
-    await expect(main.getByLabel('Sequence step 2',{exact:true})).not.toHaveValue('checkpoint');
+    await expect(main.getByRole('combobox',{name:'Sequence step 2',exact:true})).not.toHaveValue('checkpoint');
     await main.keyboard.press('Control+y');
-    await expect(main.getByLabel('Sequence step 2',{exact:true})).toHaveValue('checkpoint');
+    await expect(main.getByRole('combobox',{name:'Sequence step 2',exact:true})).toHaveValue('checkpoint');
     await click('tab','Mission director');
     const rows=main.locator('.studio-mission-record');
     await click('button','Add beat');

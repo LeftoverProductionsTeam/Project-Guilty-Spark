@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest a323d158 (2db4cb83db51439f0717a8eb5bc0a74252494c1860dd1db48716d019b2e0ce32). Private Windows e9ac5b7f (17b4018d1eec31ec796c79cfff370a4254252537a5b839061eaa6fca8010b3ce) passed packaged gaze, drawer, construction shelf and isolated NSIS installation, repair and removal. Windows EBUSY prevented promotion while Latest was open.
-Next action: Verify native first player profile and first-tick SHA after desktop Play on a fresh solo map. 57ded8f4 with Forerunner d8839a80 reached the profile menu using the recovered CE build profile, including solo UI dependencies from be_native. Keep the player’s Latest process and original tags untouched.
+Latest verified revision: Installed Windows Latest e9ac5b7fc095cf513f2e0bd3a98504acce768a8a SHA256 17b4018d1eec31ec796c79cfff370a4254252537a5b839061eaa6fca8010b3ce. Validated private installer c1762ee2a18ce5b8445121da7a61bee73e0d6d0d562bfd6177bdbb59b55c84b1. Once the owner closed Latest, the original clean executable was rechecked and promoted through promoteValidatedPlaytest. Installed shelf handoff, Firefight linked wave history, campaign and simulated controller restart checks passed.
+Next action: Native first profile and exact first gameplay tick remain open. 57ded8f4 with Forerunner d8839a80 compiled and launched through Play with a recovered CE target including solo UI dependencies from be_native. The computer-use helper failed sandbox initialization. No gameplay credit. Preserve the occupied runtime and profile, test in disposable storage.
 
 ## Acceptance
 
