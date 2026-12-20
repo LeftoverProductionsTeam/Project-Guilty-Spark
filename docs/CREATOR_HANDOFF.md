@@ -1,5 +1,13 @@
 # Spark creator handoff
 
+## Firefight aircraft for Runtime Waves
+
+Start with an editable campaign source build and its matching aircraft tags. In **AI & scenario → Native source editor → Edit native scenario & assets**, choose **Map scenario → Add a dropship · Firefight or Extraction**. Pick the Firefight Pelican or Spirit, choose the vehicle, and enter its starting position and rotation. Select two different recordings made for that aircraft and pose. The approach must finish level in the air with passenger clearance. The departure should finish out of sight. A recording name and duration alone cannot establish either condition.
+
+Use **Preview native aircraft append**, review the changes, accept, save and **Build working tag edits**. Spark copies both recordings and keeps their original names available to scripts. Forerunner's **Firefight → Enemy Settings → Airlift** applies to host Runtime Waves. Only choose Required when all selected factions including leaders have valid routes. Scripted Firefight uses its own controller.
+
+Source test only. Invader appended both roles to an isolated a30 scenario, preserving 63 original recordings and reading back 67. The stock Pelican and Spirit had 11 and 13 eligible passenger seats. The example clips tested copying, without establishing playable routes. Installed editor, compiled cache and in-game boarding through departure remain open.
+
 ## Firefight team score in co-op
 
 In **Creator Studio → Game modes → Firefight**, enable **Native HUD: waves, team score and replay instructions**, then **Show team score on victory**. Under **Edit in-game messages**, leave **Victory** blank for the short default or type your own message. The team earns points when it clears a whole wave. The victory line shows the total only when the running score matches all authored wave awards. Keep the option off to retain the original victory line. After edits, choose **Prepare native solo round**, save and rebuild. This campaign-style scenario uses the map script in Forerunner co-op. Leave Runtime Waves off.

@@ -250,6 +250,9 @@ pub(super) struct Context {
     actor_variants:Vec<String>,
     can_append_encounter:bool,
     can_append_transport:bool,vehicle_sources:Vec<String>,
+    can_append_airlift:bool,
+    airlift_recordings:Vec<recipes::NativeFlightRecording>,
+    airlift_issue:Option<String>,
     can_append_faction_kits:bool,can_append_squad_terminals:bool,regional_faction_source:bool,control_sources:Vec<String>,weapon_sources:Vec<String>,biped_sources:Vec<String>,
     faction_kits:Vec<recipes::NativeFactionSnapshot>,faction_body_issue:Option<String>,
     scenario_squads:Vec<recipes::ScenarioSquadChoice>,
@@ -645,7 +648,14 @@ fn operation_dependencies(state:&AppState,source:&Source,operation:&recipes::Ope
     };
     let mut reviewed_arms = BTreeMap::new();
     let roots=if let recipes::Operation::AppendTransport{transport,regional_mcc,..}=operation{
-        let admitted=if *regional_mcc { regional_faction_source(source)? } else { source.build.target=="gbx-custom" };
+        let airlift = transport.airlift_recordings.is_some();
+        let admitted=if airlift {
+            let header=maps::inspect_header(source.build.output.as_ref().ok_or("Select a validated campaign build")?).map_err(error)?;
+            if header.scenario_type!=0 || (*regional_mcc && source.build.target!="mcc-cea") || (!*regional_mcc && source.build.target!="gbx-custom") {
+                return Err("Runtime Waves requires matching campaign source and a validated campaign build.".into());
+            }
+            true
+        } else if *regional_mcc { regional_faction_source(source)? } else { source.build.target=="gbx-custom" };
         if !admitted { return Err("Native transport append needs CE609 solo or reviewed MCC13 MegaWorld working source".into()); }
         if let Some(slot) = transport.owner_bsp {
             if !*regional_mcc { return Err("Explicit aircraft BSP ownership is only available for native regional MCC13.".into()); }
@@ -656,7 +666,11 @@ fn operation_dependencies(state:&AppState,source:&Source,operation:&recipes::Ope
                 return Err(format!("Place the aircraft on supported ground inside only BSP {slot}."));
             }
         }
-        let tag=format!("{}.vehicle",transport.tag_path);let listing=fields(state,&source.project,&source.tags,&tag)?;recipes::validate_transport_vehicle_source(&listing).map_err(error)?;
+        let tag=format!("{}.vehicle",transport.tag_path);let listing=fields(state,&source.project,&source.tags,&tag)?;if airlift {
+            recipes::airlift_passenger_capacity(&listing).map_err(error)?;
+        } else {
+            recipes::validate_transport_vehicle_source(&listing).map_err(error)?;
+        }
         vec![(tag,"vehi")]
     }else if let recipes::Operation::SquadTerminals{terminals,..}=operation{
         if source.build.target != "gbx-custom" && !regional {
@@ -1035,7 +1049,15 @@ pub(super) async fn native_tag_context(
                 }
             }
         }
-        let can_append_encounter=(can_append_encounter||regional_encounter)&&edit_issue.is_none()&&studio_native_source::require_unshared(&state,&source.project.id).is_ok();
+        let campaign_source=can_append_encounter;
+        let can_append_encounter=(campaign_source||regional_encounter)&&edit_issue.is_none()&&studio_native_source::require_unshared(&state,&source.project.id).is_ok();
+        let can_append_airlift=campaign_source && can_append_encounter && matches!(source.build.target.as_str(),"mcc-cea"|"gbx-custom");
+        let (airlift_recordings,airlift_issue)=if can_append_airlift {
+            match recipes::airlift_choices(&values) {
+                Ok(clips)=>(clips,None),
+                Err(issue)=>(vec![],Some(error(issue))),
+            }
+        } else {(vec![],None)};
         let regional_hub_edits = regional_faction_source && edit_issue.is_none()
             && studio_native_source::require_unshared(&state, &source.project.id).is_ok();
         let can_append_squad_terminals = (can_append_encounter && source.build.target == "gbx-custom")
@@ -1071,6 +1093,7 @@ pub(super) async fn native_tag_context(
             tags_directory: source.tags,
             tag_sha256:hash,
             actor_variants,
+            can_append_airlift,airlift_recordings,airlift_issue,
             can_append_faction_kits,can_append_squad_terminals,regional_faction_source,control_sources,weapon_sources,biped_sources,faction_kits,faction_body_issue,can_append_transport:can_append_squad_terminals||regional_faction_source&&can_append_faction_kits,vehicle_sources,can_append_encounter,
             vehicle_flight,vehicle_flight_issue,
             control_settings,control_settings_issue,control_requires_player_activation,machine_settings,machine_settings_issue,

@@ -243,10 +243,22 @@ pub struct TransportAppend {
     pub rotation_radians: [f32; 3],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner_bsp: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub airlift_recordings: Option<[String; 2]>,
 }
 impl TransportAppend {
  pub fn validate(&self)->Result<()>{
-  if !["extraction_pelican","extraction_spirit"].contains(&self.name.as_str())||self.tag_path.starts_with('-')||self.tag_path.len()>230||self.tag_path.ends_with(".vehicle")||self.position.iter().any(|v|!v.is_finite()||v.abs()>2048.)||self.rotation_radians.iter().any(|v|!v.is_finite()||v.abs()>std::f32::consts::TAU){return invalid("Choose a Pelican/Spirit role, native vehicle tag path and finite world pose within2048units; rotation is radians");}
+  let role_ok = match &self.airlift_recordings {
+    Some([arrival, departure]) => {
+        if self.owner_bsp.is_some() || arrival.trim().is_empty() || departure.trim().is_empty()
+            || arrival.eq_ignore_ascii_case(departure) || arrival.len()>31 || departure.len()>31 {
+            return invalid("Choose distinct arrival and departure recordings for the Firefight aircraft");
+        }
+        ["ff_pelican","ff_spirit"].contains(&self.name.as_str())
+    }
+    None => ["extraction_pelican","extraction_spirit"].contains(&self.name.as_str()),
+  };
+  if !role_ok||self.tag_path.starts_with('-')||self.tag_path.len()>230||self.tag_path.ends_with(".vehicle")||self.position.iter().any(|v|!v.is_finite()||v.abs()>2048.)||self.rotation_radians.iter().any(|v|!v.is_finite()||v.abs()>std::f32::consts::TAU){return invalid("Choose a Pelican/Spirit role, native vehicle tag path and finite world pose within2048units; rotation is radians");}
   if self.owner_bsp.is_some_and(|slot| slot >= 16) { return invalid("Choose an owning BSP slot from 0 to 15"); }
   safe_relative(&self.tag_path)?;Ok(())
  }
@@ -256,8 +268,48 @@ impl TransportAppend {
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub struct TransportSnapshot {#[serde(default,skip_serializing_if="Option::is_none")] pub flight:Option<VehicleFlightTuning>,pub vehicle_index:u16,pub name_index:u16,pub groups:[u16;3],pub transport:TransportAppend}
 impl TransportSnapshot {
- pub fn validate(&self)->Result<()>{self.transport.validate()?;if let Some(flight)=&self.flight{flight.validate()?;}if self.vehicle_index>=256||self.name_index>=512||self.groups.iter().any(|i|*i>=128)||self.groups.iter().collect::<std::collections::BTreeSet<_>>().len()!=3{return invalid("Invalid native transport readback indices");}Ok(())}
+ pub fn validate(&self)->Result<()>{self.transport.validate()?;if self.transport.airlift_recordings.is_some(){return invalid("Runtime Waves aircraft cannot bind Extraction signals");}if let Some(flight)=&self.flight{flight.validate()?;}if self.vehicle_index>=256||self.name_index>=512||self.groups.iter().any(|i|*i>=128)||self.groups.iter().collect::<std::collections::BTreeSet<_>>().len()!=3{return invalid("Invalid native transport readback indices");}Ok(())}
 }
+/// Copy the two native inputs. Renaming an original would break existing scripts.
+fn airlift_copies(fields:&str, value:&TransportAppend)->Result<Vec<(usize,String)>> {
+    let Some(clips)=&value.airlift_recordings else {return Ok(vec![])};
+    let eligible=airlift_choices(fields)?;
+    let all=names(fields,"recorded_animations")?;
+    let mut copies=vec![];
+    for (clip,leg) in clips.iter().zip(["in","out"]) {
+        let target=format!("{}_{leg}",value.name);
+        if all.iter().any(|n|n.eq_ignore_ascii_case(&target)) {
+            return invalid(format!("Recording {target} already exists. The original route will not be replaced."));
+        }
+        if !eligible.iter().any(|r|r.name==*clip) {return invalid("Choose a unique recording with a supported version and positive duration");}
+        let index=all.iter().position(|n|n==clip).ok_or_else(||crate::SparkError::Invalid("Flight recording disappeared".into()))?;
+        copies.push((index,target));
+    }
+    Ok(copies)
+}
+
+pub fn airlift_choices(fields:&str)->Result<Vec<NativeFlightRecording>> {
+    if scenario_script_names(fields)?.iter().any(|s| ["gs_firefight","gs_ff_reset","gs_ff_bootstrap"].iter().any(|n|s.eq_ignore_ascii_case(n))) {
+        return invalid("This scenario runs scripted waves. Choose a campaign source without a Firefight controller for Runtime Waves.");
+    }
+    let all=names(fields,"recorded_animations")?;
+    if all.len()>1022 {return invalid("This scenario needs two free recording slots for the aircraft");}
+    flight_recordings(fields)
+}
+
+pub fn airlift_passenger_capacity(fields:&str)->Result<usize> {
+    if vehicle_kind(fields)?!="human_plane" {return invalid("Runtime Waves needs a hover-capable Pelican or Spirit.");}
+    let seats=array_listing(fields,"seats")?;
+    let mut capacity=0;
+    for item in array_items(&seats,"seats")? {
+        let row=direct_struct_fields(item)?;
+        let flat=row.lines().map(str::trim).collect::<Vec<_>>().join("\n");
+        if number(&flat,"driver")?==0. && number(&flat,"gunner")?==0. {capacity+=1;}
+    }
+    if capacity==0 {return invalid("Choose a dropship with passenger seats. Driver and gunner seats cannot carry reinforcements.");}
+    Ok(capacity)
+}
+
 struct Layout {vehicle:usize,name:usize,palette:usize,new_palette:bool,group:usize}
 fn names(fields:&str,array:&str)->Result<Vec<String>>{let table=array_listing(fields,array)?;array_items(&table,array)?.iter().map(|row|native_name(&direct_struct_fields(row)?)).collect()}
 fn layout(fields:&str,value:&TransportAppend,regional_mcc:bool)->Result<Layout>{
@@ -273,10 +325,10 @@ fn layout(fields:&str,value:&TransportAppend,regional_mcc:bool)->Result<Layout>{
      }
  }
  let vehicle_limit=crate::bsp_vehicles::limit(if regional_mcc{13}else{609});
- if objects.len()>=512||vehicles.count>=vehicle_limit||palette.len()>100||groups.len()>125{
+ if objects.len()>=512||vehicles.count>=vehicle_limit||palette.len()>100||groups.len()>if value.airlift_recordings.is_some(){128}else{125}{
   return invalid(format!("Native append capacity reached ({vehicle_limit} vehicles, 100 palette entries, 512 names, 128 groups)"));
  }
- if regional_mcc {
+ if regional_mcc && value.airlift_recordings.is_none() {
   let volumes=super::scenario_volume_choices(fields)?;
   for hub in ["extraction_unsc_hub","extraction_covenant_hub"] {
    if volumes.iter().filter(|row|row.name==hub&&row.geometry.as_ref().is_some_and(|geometry|geometry.valid())).count()!=1 {
@@ -301,6 +353,16 @@ pub fn arguments(tags:&Path,tag:&str,before:&str,value:&TransportAppend,regional
  insert(&mut args,"vehicles".into(),1);let prefix=format!("vehicles[{}]",p.vehicle);
  for(key,text)in [("type",p.palette.to_string()),("name",p.name.to_string()),("position",value.position.map(|v|v.to_string()).join(",")),("rotation",value.rotation_radians.map(|v|v.to_string()).join(",")),("body_vitality","1".into())]{set(&mut args,format!("{prefix}.{key}"),text);}
  if let Some(slot) = value.owner_bsp { set(&mut args, format!("{prefix}.bsp_indices"), (1u16 << slot).to_string()); }
+ if value.airlift_recordings.is_some() {
+    set(&mut args,format!("{prefix}.not_placed.automatically"),"1".into());
+    let base=array_listing(before,"recorded_animations")?.count;
+    for (i,(index,target)) in airlift_copies(before,value)?.into_iter().enumerate() {
+        args.extend(["-c".into(),format!("recorded_animations[{index}]"),"end".into()]);
+        set(&mut args,format!("recorded_animations[{}].name",base+i),target);
+    }
+    args.push(tag.into());
+    return Ok(args);
+ }
  insert(&mut args,"device_groups".into(),3);
  for(index,name)in value.group_names().into_iter().enumerate(){let prefix=format!("device_groups[{}]",p.group+index);set(&mut args,format!("{prefix}.name"),name);set(&mut args,format!("{prefix}.initial_value"),"0".into());set(&mut args,format!("{prefix}.flags.can_change_only_once"),"0".into());}
  args.push(tag.into());Ok(args)
@@ -312,7 +374,32 @@ pub(super) fn preserved_arrays(before:&str,after:&str,changes:&[(&str,usize)])->
  Ok(())
 }
 pub fn reviewed(before:&str,after:&str,value:&TransportAppend,regional_mcc:bool)->Result<Vec<FieldDifference>>{
- let p=layout(before,value,regional_mcc)?;preserved_arrays(before,after,&[("vehicles",1),("vehicle_palette",usize::from(p.new_palette)),("object_names",1),("device_groups",3)])?;
+ let p=layout(before,value,regional_mcc)?;
+ if let Some(clips)=&value.airlift_recordings {
+    preserved_arrays(before,after,&[("vehicles",1),("vehicle_palette",usize::from(p.new_palette)),("object_names",1),("device_groups",0),("recorded_animations",2)])?;
+    let table=array_listing(after,"recorded_animations")?;
+    let recordings=array_items(&table,"recorded_animations")?;
+    for (i,(index,target)) in airlift_copies(before,value)?.into_iter().enumerate() {
+        let copy=recordings[table.count-2+i];
+        if copy.len()<3 || recordings[index].len()<3 || native_name(&direct_struct_fields(copy)?)?!=target || copy[2..]!=recordings[index][2..] {
+            return invalid("A copied flight differs from the selected recording");
+        }
+    }
+    let vehicles=array_listing(after,"vehicles")?;
+    let root=direct_struct_fields(array_items(&vehicles,"vehicles")?[p.vehicle])?;
+    let flat=root.lines().map(str::trim).collect::<Vec<_>>().join("\n");
+    if names(after,"object_names")?[p.name]!=value.name || native_index(&root,"name")? as usize!=p.name
+        || native_index(&root,"type")? as usize!=p.palette || number(&flat,"automatically")?!=1.
+        || number(&root,"body_vitality")?!=1.
+        || !names(after,"vehicle_palette")?[p.palette].replace('\\',"/").eq_ignore_ascii_case(&format!("{}.vehicle",value.tag_path.replace('\\',"/")))
+        || !positions_close(native_vector(&root,"position")?.0,value.position)
+        || !native_vector(&root,"rotation")?.0.iter().zip(value.rotation_radians).all(|(a,b)|facings_close(*a,b)) {
+        return invalid("The Firefight aircraft pose, name, placement flags or vehicle differs from the review");
+    }
+    return Ok(vec![FieldDifference{before:format!("{} vehicles, {} recordings",p.vehicle,table.count-2),
+        after:format!("Add {} ({}) at {:?}. Copy {} for arrival and {} for departure. Check hover and exit clearance in Runtime Waves.",value.name,value.tag_path,value.position,clips[0],clips[1])}]);
+ }
+ preserved_arrays(before,after,&[("vehicles",1),("vehicle_palette",usize::from(p.new_palette)),("object_names",1),("device_groups",3)])?;
  let snapshot=snapshots(after,&[value.name.clone()])?.pop().ok_or_else(||crate::SparkError::Invalid("Appended transport is missing".into()))?;
  if snapshot.vehicle_index as usize!=p.vehicle||snapshot.name_index as usize!=p.name||snapshot.groups!=[p.group as u16,p.group as u16+1,p.group as u16+2]||snapshot.transport.tag_path.replace('\\',"/").to_ascii_lowercase()!=value.tag_path.replace('\\',"/").to_ascii_lowercase()||!positions_close(snapshot.transport.position,value.position)||!snapshot.transport.rotation_radians.iter().zip(value.rotation_radians).all(|(a,b)|facings_close(*a,b)){return invalid("Appended transport pose/reference/binding differs from review");}
  if snapshot.transport.owner_bsp != value.owner_bsp { return invalid("Appended aircraft owning BSP differs from the review"); }
@@ -335,7 +422,7 @@ pub fn snapshots(fields:&str,selected:&[String])->Result<Vec<TransportSnapshot>>
       let mask = mask as u16;
       (mask.count_ones() == 1).then(|| mask.trailing_zeros() as u8)
   } else { None };
-  let transport=TransportAppend{name:name.clone(),tag_path:found[0].tag_path.clone(),position,rotation_radians:rotation.map(f32::to_radians),owner_bsp};
+  let transport=TransportAppend{name:name.clone(),tag_path:found[0].tag_path.clone(),position,rotation_radians:rotation.map(f32::to_radians),owner_bsp,airlift_recordings:None};
   let mut binding=[0;3];for(i,name)in transport.group_names().iter().enumerate(){if !source.groups.contains(name){return invalid("Missing isolated zero-initialized transport signal");}binding[i]=groups.iter().position(|g|g==name).ok_or_else(||crate::SparkError::Invalid("Transport signal index is missing".into()))? as u16;}
   let row=TransportSnapshot{flight:None,vehicle_index:*index as u16,name_index:name_index as u16,groups:binding,transport};row.validate()?;result.push(row);
  }Ok(result)
@@ -450,7 +537,7 @@ pub(crate) fn movement_route(route:&NativeCommandList,volumes:&[crate::maps::Sce
 #[cfg(test)]
 mod tests{
  use super::*;
- fn value()->TransportAppend{TransportAppend{name:"extraction_pelican".into(),tag_path:"vehicles/pelican/pelican".into(),position:[1.,2.,3.],rotation_radians:[0.;3],owner_bsp:None}}
+ fn value()->TransportAppend{TransportAppend{name:"extraction_pelican".into(),tag_path:"vehicles/pelican/pelican".into(),position:[1.,2.,3.],rotation_radians:[0.;3],owner_bsp:None,airlift_recordings:None}}
  fn before()->String{"type (singleplayer) enum\nobject_names[1] array\n    object_names[0] struct\n        name (original) string\nvehicles[0] array\nvehicle_palette[0] array\ndevice_groups[1] array\n    device_groups[0] struct\n        name (original_power) string\n        initial_value (1) float\n        flags bitmask\n            can_change_only_once (1) bitfield\nmachines[0] array\ncontrols[0] array\ncommand_lists[0] array\nencounters[0] array\nscripts[0] array\nsource_metadata (retained) string\n".into()}
  fn after()->String{
   let mut text=before().replace("object_names[1] array","object_names[2] array").replace("vehicles[0] array","vehicles[1] array\n    vehicles[0] struct\n        type (0) index\n        name (1) index\n        position (1,2,3) point3d\n        rotation (0,0,0) euler3d\n        body_vitality (1) float").replace("vehicle_palette[0] array","vehicle_palette[1] array\n    vehicle_palette[0] struct\n        name (vehicles/pelican/pelican.vehicle) tagref").replace("device_groups[1] array","device_groups[4] array");
@@ -550,6 +637,42 @@ mod tests{
 
 #[cfg(test)]
 mod installed {
+ #[test]
+ #[ignore="Uses the selected owned H1A aircraft and scenario through Invader in disposable QA storage"]
+ fn airlift_preserves_recordings_and_appends_both_roles() {
+    let editor=std::env::var_os("SPARK_NATIVE_INVADER_EDIT").unwrap();
+    let root=std::path::PathBuf::from(std::env::var_os("SPARK_NATIVE_TEST_ROOT").unwrap());
+    let tags=root.join("tags");
+    let tag="levels/a30/a30.scenario";
+    let original=crate::maps::hash_file(&tags.join(tag)).unwrap();
+    let temp=tempfile::tempdir_in(&root).unwrap();
+    let work=temp.path();
+    std::fs::copy(tags.join(tag),work.join("review.scenario")).unwrap();
+    let run=|args:Vec<String>| {
+        let out=Command::new(&editor).args(args).current_dir(work).output().unwrap();
+        assert!(out.status.success(),"{}",String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let fields=|dir:&Path,file:&str|run(vec!["-t".into(),dir.to_string_lossy().into_owned(),"-L".into(),file.into()]);
+    let mut before=fields(work,"review.scenario");
+    let clips=flight_recordings(&before).unwrap();
+    assert!(clips.len()>=2);
+    for (role,vehicle) in [("ff_pelican","vehicles/pelican/pelican"),("ff_spirit","vehicles/c_dropship/c_dropship")] {
+        let seats=airlift_passenger_capacity(&fields(&tags,&format!("{vehicle}.vehicle"))).unwrap();
+        let mut request=TransportAppend{name:role.into(),tag_path:vehicle.into(),position:[1.,2.,3.],rotation_radians:[0.;3],owner_bsp:None,
+            airlift_recordings:Some([clips[0].name.clone(),clips[1].name.clone()])};
+        let args=arguments(work,"review.scenario",&before,&request,true).unwrap();
+        run(args);
+        let after=fields(work,"review.scenario");
+        reviewed(&before,&after,&request,true).unwrap();
+        assert!(arguments(work,"review.scenario",&after,&request,true).is_err());
+        request.airlift_recordings=Some([clips[0].name.clone(),clips[0].name.clone()]);
+        assert!(arguments(work,"review.scenario",&before,&request,true).is_err());
+        eprintln!("Verified {role}: {seats} passenger seats, {} recordings",flight_recordings(&after).unwrap().len());
+        before=after;
+    }
+    assert_eq!(original,crate::maps::hash_file(&tags.join(tag)).unwrap());
+ }
  use super::*;use std::process::Command;
  #[test]
  #[ignore="Requires explicitly selected original scenario, matching read-only native aircraft tags and Invader; disposable native candidate only"]
@@ -570,7 +693,7 @@ mod installed {
   for(index,name)in["extraction_pelican","extraction_spirit"].into_iter().enumerate(){
    let vehicle=if index==0{"forerunner/transport/pelican"}else{"forerunner/transport/spirit"};let source=shared.join(format!("{vehicle}.vehicle"));protected.push(source.clone());
    let listing=run(&editor,vec!["-t".into(),shared.to_string_lossy().into_owned(),"-L".into(),format!("{vehicle}.vehicle")]);validate_vehicle_source(&listing).unwrap();
-   let value=TransportAppend{name:name.into(),tag_path:vehicle.into(),position:[if index==active{49.}else{65.},-87.472,0.078429],rotation_radians:[0.25,0.,0.],owner_bsp:None};let previous=fields();
+   let value=TransportAppend{name:name.into(),tag_path:vehicle.into(),position:[if index==active{49.}else{65.},-87.472,0.078429],rotation_radians:[0.25,0.,0.],owner_bsp:None,airlift_recordings:None};let previous=fields();
    let operation=Operation::AppendTransport{transport:value.clone(),source_sha256:crate::maps::hash_file(&file).unwrap(),regional_mcc:false};let args=operation.arguments_with_fields(&tags,"scnr",tag,&previous).unwrap();run(&editor,args);let after=fields();reviewed_difference(&previous,&after,&operation).unwrap();selected.push(name.into());
    assert_eq!(original_scripts,scenario_script_names(&after).unwrap());assert_eq!(serde_json::to_value(&original_squads).unwrap(),serde_json::to_value(scenario_squad_start_choices(&after).unwrap()).unwrap());
   }
