@@ -502,6 +502,56 @@ try {
         expect(report.current).toBe(true);
         return report;
       };
+      const counters=process.env.SPARK_KIT_LOGIC==='1';
+      const editCounters=async revision=>{
+        await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+        const inspector=page.locator('.forge-inspector');
+        if(!await inspector.isVisible())await openDrawer(page,'Inspector');
+        await inspector.getByRole('button',{name:'Properties',exact:true}).click();
+        const logic=inspector.locator('.forge-logic-events');
+        if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+        const add=logic.getByRole('button',{name:'Add sequence',exact:true});
+        const rules=logic.locator('.forge-logic-rule');
+        const timer=rules.nth(0),gate=rules.nth(1);
+        const amount=timer.getByLabel('Variable change',{exact:true});
+        const reward=gate.getByLabel('Variable value',{exact:true});
+        const setNumber=async(field,value)=>{
+          await field.fill(String(value));
+          await field.press('Tab');
+          await expect(field).toHaveValue(String(value));
+        };
+        if(!revision){
+          await add.click();
+          await timer.getByLabel('Logic connection name').fill('Count time');
+          await timer.getByLabel('Logic event',{exact:true}).selectOption('timer');
+          await timer.getByLabel('Sequence step 1',{exact:true}).selectOption('changeVariable');
+          await setNumber(amount,2);
+          await timer.getByRole('checkbox',{name:'Once'}).uncheck();
+          await add.click();
+          await gate.getByLabel('Logic connection name').fill('Reach six');
+          await gate.getByLabel('Logic event',{exact:true}).selectOption('variable');
+          await setNumber(gate.getByLabel('Variable threshold'),6);
+          await gate.getByLabel('Sequence step 1',{exact:true}).selectOption('setVariable');
+          await gate.getByLabel('Set variable name').fill('Gate');
+          await setNumber(reward,11);
+          await gate.getByRole('checkbox',{name:'Once'}).check();
+        }else{
+          await expect(amount).toHaveValue('2');
+          await expect(reward).toHaveValue('11');
+          await setNumber(amount,1);
+          await page.keyboard.press('Control+z');
+          await expect(amount).toHaveValue('2');
+          await page.keyboard.press('Control+y');
+          await expect(amount).toHaveValue('1');
+          await setNumber(reward,22);
+        }
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>(await call('open_project',{id:projectId})).project.quickForge.logic?.rules,{timeout:15000}).toMatchObject([
+          {once:false,event:{kind:'timer',seconds:1},actions:[{kind:'changeVariable',name:'Stage',number:revision?1:2}]},
+          {once:true,event:{kind:'variable',name:'Stage',atLeast:6},actions:[{kind:'setVariable',name:'Gate',number:revision?22:11}]},
+        ]);
+      };
+      if(counters)await editCounters(false);
       if(lighting)await bake('Sunset',1.8);
       else await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:10000});
       let report=await waitBuild();
@@ -514,6 +564,7 @@ try {
         const saved=(await call('open_project',{id:projectId})).project.quickForge.nativeLighting;
         expect(saved.quality).toBe('draft');
         expect(saved.environment.sunIntensity).toBeCloseTo(1.8);
+        if(counters)await editCounters(true);
         await bake('Night',0.3);
         report=await waitBuild(report.build.id);
         expect(hash(await fs.readFile(report.build.output))).not.toBe(receipt.sunset.sha256);

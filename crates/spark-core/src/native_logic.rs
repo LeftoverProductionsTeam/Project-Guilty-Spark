@@ -93,6 +93,7 @@ pub enum Action {
     Alliance { first: String, second: String, allied: bool },
     AwardTicket { team: String },
     SetVariable { name: String, number: i16 },
+    ChangeVariable { name: String, number: i16 },
     WaitForVariable { name: String, at_least: i16 },
     HillLock { hill: u16, locked: bool, initially_locked: bool },
     DevicePosition { target_id: String, value: f32 },
@@ -453,7 +454,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
                 return invalid("Give the variable a name without leading or trailing spaces.");
             }
             if read && rule.enabled && !written.contains(name) {
-                return invalid(format!("Sequence '{}' needs an enabled Set variable step for '{}'.",rule.name,name));
+                return invalid(format!("Sequence '{}' needs an enabled Set variable or Change variable step for '{}'.",rule.name,name));
             }
             Ok(())
         };
@@ -480,7 +481,9 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
                         return invalid("Choose two different supported campaign teams for an alliance");
                     }
                 }
-                Action::SetVariable { name, .. } => check_variable(name, false)?,
+                Action::ChangeVariable { number: 0 | i16::MIN, .. } =>
+                    return invalid("Change variable needs a nonzero amount from -32767 to 32767."),
+                Action::SetVariable { name, .. } | Action::ChangeVariable { name, .. } => check_variable(name, false)?,
                 Action::WaitForVariable { name, .. } => check_variable(name, true)?,
                 Action::DevicePosition { target_id, value }
                 | Action::DevicePower { target_id, value } => {
@@ -597,7 +600,7 @@ fn volume(logic: &Document, id: &str) -> String {
 fn variables(logic: &Document) -> BTreeSet<&str> {
     logic.rules.iter().filter(|r| r.enabled).flat_map(|r| &r.actions)
         .filter_map(|action| match action {
-            Action::SetVariable { name, .. } => Some(name.as_str()),
+            Action::SetVariable { name, .. } | Action::ChangeVariable { name, .. } => Some(name.as_str()),
             _ => None,
         }).collect()
 }
@@ -754,6 +757,14 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                     format!("  ({} {first} {second})", if *allied { "ai_allegiance" } else { "ai_allegiance_remove" }),
                 Action::SetVariable { name, number } =>
                     format!("  (set {} {number})", native_name("var", name)),
+                Action::ChangeVariable { name, number } => {
+                    let id = native_name("var", name);
+                    // Guard before arithmetic so a short never wraps past a threshold.
+                    let (compare, limit, op) = if *number > 0 { (">", 32767, "+") } else { ("<", -32767, "-") };
+                    let edge = limit - i32::from(*number);
+                    let amount = number.unsigned_abs();
+                    format!("  (if ({compare} {id} {edge}) (set {id} {limit}) (set {id} ({op} {id} {amount})))")
+                }
                 Action::WaitForVariable { name, at_least } =>
                     format!("  (sleep_until {} 1)", variable_condition(name, *at_least)),
                 Action::HillLock { hill, locked, .. } => format!("  (device_group_set gs_hill_{hill}_locked {})", if *locked { "1.0" } else { "0.0" }),

@@ -668,15 +668,15 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
   campaign,survival,onSelect,changeRule,addSequence,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
   const variables=[...new Set((logic?.rules??[]).filter(r=>r.enabled).flatMap(r=>r.actions.flatMap(a=>
-    a.kind==='setVariable'&&a.name.trim()?[a.name]:[])))];
+    (a.kind==='setVariable'||a.kind==='changeVariable')&&a.name.trim()?[a.name]:[])))];
   const variableField=(name:string,atLeast:number,update:(name:string,atLeast:number)=>void)=><>
     <label>Variable<select aria-label="Sequence variable" value={name} onChange={e=>update(e.target.value,atLeast)}>
-      {!variables.includes(name)&&<option value={name}>{name} (no enabled setter)</option>}
+      {!variables.includes(name)&&<option value={name}>{name} (no active sequence updates this)</option>}
       {variables.map(v=><option key={v} value={v}>{v}</option>)}
     </select></label>
     <label>At least<NumberField label="Variable threshold" value={atLeast} min={-32767} max={32767}
       onCommit={n=>update(name,Math.round(n))}/></label>
-    {!variables.includes(name)&&<small role="alert">Add a Set variable step with this name in an enabled sequence.</small>}
+    {!variables.includes(name)&&<small role="alert">Add a Set variable or Change variable step with this name in an enabled sequence.</small>}
   </>;
   const eventFor = (kind:LogicEvent['kind']):LogicEvent => {
     if (kind==='variable') return {kind,name:variables[0]??'Stage',atLeast:1};
@@ -688,6 +688,7 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
   };
   const actions: {label:string; action:LogicAction}[] = [{label:'Wait',action:{kind:'delay',seconds:1}}];
   actions.push({label:'Set variable',action:{kind:'setVariable',name:variables[0]??'Stage',number:1}},
+    {label:'Change variable',action:{kind:'changeVariable',name:variables[0]??'Stage',number:1}},
     {label:'Wait for variable',action:{kind:'waitForVariable',name:variables[0]??'Stage',atLeast:1}});
   const initialState=(hill:number)=>{
     const existing=logic?.rules.flatMap(rule=>rule.actions).find(a=>a.kind==='hillLock'&&a.hill===hill);
@@ -808,7 +809,9 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
                 <select aria-label={'Sequence step '+(index+1)} value={key} onChange={e=>{
                   const selected=availableActions.find(item=>actionKey(item.action)===e.target.value)?.action;
                   if (selected) updateAction(index,'value' in selected && 'value' in action
-                    ? {...selected,targetId:action.targetId} : selected);
+                    ? {...selected,targetId:action.targetId}
+                    : (selected.kind==='setVariable'||selected.kind==='changeVariable') && (action.kind==='setVariable'||action.kind==='changeVariable')
+                      ? {...selected,name:action.name} : selected);
                 }}>
                   {!availableActions.some(item=>actionKey(item.action)===key) &&
                     <option value={key}>{action.kind==='aiVehicleLoad'?'Seat AI crew':action.kind==='releaseSupplies'?'Release supplies · needs a wave clear':'Existing step'}</option>}
@@ -831,11 +834,12 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
                 </select></label>
                 <small>Applies to both teams across the mission. Ending an alliance restores their usual relationship.</small>
               </>}
-              {action.kind==='setVariable'&&<>
-                <label>Variable name<input aria-label="Set variable name" maxLength={32} value={action.name}
+              {(action.kind==='setVariable'||action.kind==='changeVariable')&&<>
+                <label>Variable name<input aria-label={action.kind==='changeVariable'?'Change variable name':'Set variable name'} maxLength={32} value={action.name}
                   onChange={e=>updateAction(index,{...action,name:e.target.value})}/></label>
-                <label>Set to<NumberField label="Variable value" min={-32767} max={32767} value={action.number}
+                <label>{action.kind==='changeVariable'?'Change by':'Set to'}<NumberField label={action.kind==='changeVariable'?'Variable change':'Variable value'} min={-32767} max={32767} value={action.number}
                   onCommit={n=>updateAction(index,{...action,number:Math.round(n)})}/></label>
+                {action.kind==='changeVariable'&&<small role={action.number===0?'alert':undefined}>{action.number===0?'Choose a nonzero amount. ':''}Positive adds, negative subtracts. Stops at ±32,767.</small>}
                 <small>Starts at 0 each game. Use the same name in another sequence to share a stage. Each client tracks its own value.</small>
               </>}
               {action.kind==='waitForVariable'&&variableField(action.name,action.atLeast,

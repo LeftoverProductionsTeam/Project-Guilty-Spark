@@ -25,6 +25,7 @@ export type LogicAction =
   | { kind:'checkpoint' }
   | { kind:'alliance'; first:string; second:string; allied:boolean }
   | { kind:'setVariable'; name:string; number:number }
+  | { kind:'changeVariable'; name:string; number:number }
   | { kind:'waitForVariable'; name:string; atLeast:number }
   | { kind: 'hillLock'; hill: number; locked: boolean; initiallyLocked: boolean }
   | { kind: 'devicePosition' | 'devicePower'; targetId: string; value: number }

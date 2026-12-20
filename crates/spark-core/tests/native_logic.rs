@@ -955,3 +955,24 @@ fn campaign_alliance_and_safe_checkpoint_are_ordered_and_restricted() {
         assert!(l::generate(&doc).is_err());
     }
 }
+
+#[test]
+fn visual_counters_share_one_bounded_short_and_require_an_active_writer() {
+    let mut d = conquest_level();
+    let name = "Progress".to_string();
+    let id = l::native_name("var", &name);
+    let change = |number| l::Action::ChangeVariable { name: name.clone(), number };
+    let rules = &mut d.logic.as_mut().unwrap().rules;
+    rules[0].actions = vec![change(2), change(-3)];
+    rules[1].event = l::Event::Variable { name: name.clone(), at_least: 6 };
+    let source = l::generate(&d).unwrap().unwrap().content;
+    assert_eq!(source.matches(&format!("(global short {id} 0)")).count(), 1);
+    assert!(source.contains(&format!("(if (> {id} 32765) (set {id} 32767) (set {id} (+ {id} 2)))")));
+    assert!(source.contains(&format!("(if (< {id} -32764) (set {id} -32767) (set {id} (- {id} 3)))")));
+    for amount in [0, i16::MIN] {
+        d.logic.as_mut().unwrap().rules[0].actions = vec![change(amount)];
+        assert!(l::generate(&d).is_err());
+    }
+    d.logic.as_mut().unwrap().rules[0].enabled = false;
+    assert!(l::generate(&d).is_err());
+}
