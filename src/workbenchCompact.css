@@ -515,6 +515,11 @@ html[data-gs-fullscreen=true] #gs-header-workspace-tools .gs-panel-buttons butto
 .application .online-toolbar{display:flex;align-items:center;gap:var(--gs-ui-gap);flex-wrap:wrap;}
 .application .online-toolbar .tabs{margin:0;}
 .compact-invitation{padding:5px var(--gs-ui-gap);border:1px solid var(--line);border-radius:5px;margin:3px 0;}
+.compact-invitation>label{display:grid;gap:3px;margin:5px 0;}
+.compact-invitation>label select{min-width:0;width:100%;}
+.shared-chapters{max-height:12rem;overflow:auto;min-width:0;border:1px solid var(--line);margin:5px 0;padding:4px;}
+.shared-chapters label{display:flex;align-items:center;gap:5px;overflow-wrap:anywhere;}
+.shared-chapters small{margin-left:auto;}
 .compact-invitation>summary{font-size:11px;cursor:pointer;}
 .compact-server-filters{display:inline-flex;align-items:center;flex-wrap:wrap;gap:var(--gs-ui-gap);}
 .compact-server-filters label{display:flex;gap:4px;align-items:center;font-size:11px;}

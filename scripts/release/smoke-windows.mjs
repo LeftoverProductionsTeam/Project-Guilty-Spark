@@ -206,6 +206,20 @@ try {
     const actor=received.inspection.tags.find(t=>t.class==='actv'&&t.path==='gs_actor_gs_patrol_1');
     expect(actor?.fields.find(f=>f.key==='actor-variant-health')?.value).toBe(90);
     const projectId=received.project.id;
+    const batch=process.env.SPARK_CAMPAIGN_SET==='1';
+    let other;
+    if(batch){
+      const author2=JSON.parse(await fs.readFile(path.join(path.dirname(root),'sequel-test','startup.json'),'utf8'));
+      expect(author2.complete).toBe(true);
+      other=author2.spawnerBuild;
+      expect(hash(await fs.readFile(other.zip))).toBe(other.zipSha256);
+      const imported=await call('import_paths',{paths:[other.zip],includeReport:true,libraryOnly:true});
+      expect(imported.projects).toHaveLength(0);
+      expect(imported.libraryProjectIds).toHaveLength(1);
+      const preview=await call('shared_map_choices',{ids:[projectId,...imported.libraryProjectIds,projectId]});
+      expect(preview.errors).toEqual([]);
+      expect(preview.maps.map(m=>m.sha256)).toEqual([sha256,other.sha256]);
+    }
     const request={runtimeId:'openCe',projectId,expectedSha256:sha256,launch:false};
     const destination=await call('check_shared_multiplayer_map',request);
     expect(destination.registrationId).toBe(registration.id);
@@ -221,9 +235,26 @@ try {
     const browse=page.getByRole('button',{name:'Browse games',exact:true});
     if(await browse.isVisible())await browse.click();
     await page.locator('details.compact-invitation').getByText('Shared map',{exact:true}).click({timeout:12000});
-    await page.getByRole('button',{name:'Use open map',exact:true}).click();
-    await page.getByRole('button',{name:'Install campaign',exact:true}).click({timeout:30000});
-    await expect(page.getByText(/Campaign installed\. Choose MCC Singleplayer/)).toBeVisible({timeout:60000});
+    if(batch){
+      await page.getByRole('button',{name:'Library campaigns',exact:true}).click();
+      const first=page.getByRole('combobox',{name:'Start with',exact:true});
+      await expect(first).toHaveValue(projectId);
+      const next=page.getByRole('checkbox',{name:/second_watch/});
+      await next.check();
+      const secondId=await first.locator('option').filter({hasText:'second_watch'}).getAttribute('value');
+      await first.selectOption(secondId);
+      await expect(page.getByRole('checkbox',{name:/spawner_review/})).toBeChecked();
+      await first.selectOption(projectId);
+      await expect(next).toBeChecked();
+      await page.getByRole('button',{name:'Install 2 chapters',exact:true}).click({timeout:30000});
+      await expect(page.getByText(/2 chapters ready\. Campaign installed\. Choose MCC Singleplayer → spawner_review/)).toBeVisible({timeout:60000});
+      expect(hash(await fs.readFile(path.join(engine,destination.mccFolder,'second_watch.map')))).toBe(other.sha256);
+      receipt.checks.push('Library chapters, revised start, selected content hashes and two-chapter installation');
+    }else{
+      await page.getByRole('button',{name:'Use open map',exact:true}).click();
+      await page.getByRole('button',{name:'Install campaign',exact:true}).click({timeout:30000});
+      await expect(page.getByText(/Campaign installed\. Choose MCC Singleplayer/)).toBeVisible({timeout:60000});
+    }
     expect(hash(await fs.readFile(installed))).toBe(sha256);
     expect((await call('install_shared_multiplayer_map',{...request,expectedDestination:destination})).reused).toBe(true);
     receipt.campaignInstall={sha256,zipSha256,installed};

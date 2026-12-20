@@ -1515,10 +1515,10 @@ fn import_file_for_library(state: &AppState, path: &Path, open_in_editor: bool) 
     Ok(opened)
 }
 #[tauri::command]
-async fn import_paths(app: tauri::AppHandle, paths: Vec<PathBuf>, include_report: Option<bool>) -> Reply<ImportResponse> {
+async fn import_paths(app: tauri::AppHandle, paths: Vec<PathBuf>, include_report: Option<bool>, library_only: Option<bool>) -> Reply<ImportResponse> {
     let include_report = include_report.unwrap_or(false);
     // Large selections fill the library without loading every layout into an editor tab.
-    let library_only = include_report && paths.len() > 4;
+    let library_only = include_report && (library_only == Some(true) || paths.len() > 4);
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let report = collect_imports(paths, library_only, |path| {
@@ -1628,7 +1628,7 @@ async fn edition_map_save(app:tauri::AppHandle,library_copy:bool,source:core::ed
     tauri::async_runtime::spawn_blocking(move || core::edition_maps::save(source,&sha,&changes,&output).map(Some).map_err(error)).await.map_err(error)?
 }
 #[tauri::command]
-async fn import_dialog(app: tauri::AppHandle, include_report: Option<bool>) -> Reply<ImportResponse> {
+async fn import_dialog(app: tauri::AppHandle, include_report: Option<bool>, library_only: Option<bool>) -> Reply<ImportResponse> {
     let files = rfd::AsyncFileDialog::new()
         .set_title("Import Halo maps or Guilty Spark projects")
         .add_filter(
@@ -1638,7 +1638,8 @@ async fn import_dialog(app: tauri::AppHandle, include_report: Option<bool>) -> R
         .pick_files()
         .await;
     if let Some(files) = files {
-        import_paths(app, files.into_iter().map(|f| f.path().into()).collect(), include_report).await
+        let paths = files.into_iter().map(|f| f.path().into()).collect();
+        import_paths(app, paths, include_report, library_only).await
     } else {
         import_response(ImportReport::default(), include_report.unwrap_or(false))
     }
@@ -4421,6 +4422,7 @@ pub fn run() {
             runtime_workbench::community_join,
             runtime_workbench::install_downloaded_community_map,
             runtime_workbench::installed_campaign_levels,
+            runtime_workbench::shared_map_choices,
             runtime_workbench::check_shared_multiplayer_map,
             runtime_workbench::install_shared_multiplayer_map,
             runtime_workbench::mcc_owned_content_probe,

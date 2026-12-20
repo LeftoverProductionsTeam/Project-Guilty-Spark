@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 99b2b9b7 Windows Latest SHA-256 47af9a1fea0c110c6086737fb8987e5eba97a3b6424b2c6d840ee7f78cdf2d49. Build Latest and temporary NSIS passed. New named mission destination, history, Save, reopen, native MCC builds, recipient installs and host transfer passed. Guest travel failed twice on Forerunner 19f4af0cd7. See CREATOR_HANDOFF.md.
-Next action: Resolve the guest level change that stops after precaching second_watch. Both peer checks reproduced the failure. Preserve the passing installed host and first-map evidence.
+Next action: Build and exercise the new multi-chapter recipient installer through Online. 71 frontend tests, type checking and 12 native runtime content tests passed. The separate guest travel failure remains open.
 
 ## Acceptance
 

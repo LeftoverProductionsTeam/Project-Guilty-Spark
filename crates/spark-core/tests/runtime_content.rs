@@ -304,6 +304,8 @@ fn shared_mcc_campaign_respects_the_active_folder_and_originals() {
         let map = root.path().join("incoming.map");
         let mut bytes = common::fixture(13);
         fs::write(&map, &bytes).unwrap();
+        let check = |hash: &str| spark_core::runtime_content::check_campaign_target(root.path(), "fixture", 13, hash);
+        assert!(spark_core::runtime_content::check_campaign_target(root.path(), "../fixture", 13, "").is_err());
         let install = |hash: &str| install_mcc_campaign(root.path(), &map, hash, "fixture");
         let multiplayer = spark_core::maps::hash_file(&map).unwrap();
         assert!(install(&multiplayer).is_err());
@@ -312,8 +314,12 @@ fn shared_mcc_campaign_respects_the_active_folder_and_originals() {
         let solo = spark_core::maps::hash_file(&map).unwrap();
         assert!(install(&multiplayer).is_err());
         assert!(install_map_with_resources(root.path(), &map, &solo, "fixture", 13, None).is_err());
+        check(&solo).unwrap();
+        assert!(!root.path().join(folder).join("fixture.map").exists());
         let result = install(&solo).unwrap();
         assert_eq!(result.relative_path, format!("{folder}/fixture.map"));
+        check(&solo).unwrap();
+        assert!(check(&multiplayer).is_err());
         assert!(!result.reused);
         assert!(install(&solo).unwrap().reused);
         bytes[0x40] ^= 1;

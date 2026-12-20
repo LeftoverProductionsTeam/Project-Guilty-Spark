@@ -1588,11 +1588,74 @@ fn shared_map_source(state: &AppState, project_id: &str, expected_sha256: &str) 
     let source = lock(&state.library)?.get(project_id).map_err(error)?.source
         .ok_or("Open the shared map first")?;
     if source.sha256 != expected_sha256 { return Err("The imported map changed after review".into()); }
+    let header = shared_map_header(&source)?;
+    Ok((source, header))
+}
+
+fn shared_map_header(source: &core::project::Source) -> Reply<maps::MapHeader> {
     let header = maps::inspect_header(&source.preserved_path).map_err(error)?;
     if header.extended || !matches!((header.version, header.scenario_type), (5 | 13 | 609, 1) | (13 | 609, 0)) {
         return Err("Choose an MCC or Custom Edition campaign or an Xbox, Custom Edition or MCC multiplayer map.".into());
     }
-    Ok((source, header))
+    Ok(header)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct SharedMapChoice {
+    id: String,
+    name: String,
+    sha256: String,
+    version: u32,
+    campaign: bool,
+    archived: bool,
+}
+
+#[derive(Default, Serialize)]
+pub(super) struct SharedMapChoices {
+    maps: Vec<SharedMapChoice>,
+    errors: Vec<String>,
+}
+
+/// List preserved inputs, never uncompiled edits. Opening every project in a
+/// campaign just to select a chapter would retain all of their tag tables.
+#[tauri::command]
+pub(super) async fn shared_map_choices(
+    app: tauri::AppHandle, ids: Option<Vec<String>>,
+) -> Reply<SharedMapChoices> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut result = SharedMapChoices::default();
+        let ids = match ids {
+            Some(ids) => ids,
+            None => lock(&state.library)?.list().map_err(error)?.into_iter()
+                .filter(|e| e.scenario_type == Some(0) && matches!(e.version, Some(13 | 609)) && e.sha256.is_some())
+                .map(|e| e.id).collect(),
+        };
+        let mut seen = std::collections::HashSet::new();
+        for id in ids {
+            let project = match lock(&state.library)?.get(&id) {
+                Ok(project) => project,
+                Err(reason) => { result.errors.push(error(reason)); continue; }
+            };
+            let Some(source) = project.source else {
+                result.errors.push(format!("{} needs a compiled map first.", project.title));
+                continue;
+            };
+            if seen.contains(&source.sha256) { continue; }
+            match shared_map_header(&source) {
+                Ok(header) => {
+                    seen.insert(source.sha256.clone());
+                    result.maps.push(SharedMapChoice {
+                        id, name: header.name, sha256: source.sha256, version: header.version,
+                        campaign: header.scenario_type == 0, archived: source.archive.is_some(),
+                    });
+                }
+                Err(reason) => result.errors.push(format!("{}: {reason}",project.title)),
+            }
+        }
+        Ok(result)
+    }).await.map_err(error)?
 }
 
 fn shared_map_client(state: &AppState, runtime_id: runtime::RuntimeId, header: &maps::MapHeader)
@@ -1669,6 +1732,11 @@ pub(super) async fn check_shared_multiplayer_map(
         let state = app.state::<AppState>();
         let (_, header) = shared_map_source(&state, &project_id, &expected_sha256)?;
         let (registration, plan, installed, _) = shared_map_client(&state, runtime_id, &header)?;
+        if header.scenario_type == 0 {
+            core::runtime_content::check_campaign_target(
+                &installed.data_root, &header.name, header.version, &expected_sha256,
+            ).map_err(error)?;
+        }
         Ok(SharedMapDestination::from_launch(&registration, &plan, &installed, header.version))
     }).await.map_err(error)?
 }

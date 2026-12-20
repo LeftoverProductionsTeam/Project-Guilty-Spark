@@ -240,13 +240,7 @@ pub fn install_mcc_campaign(
     install_checked_map(shared_root, source, expected_sha256, name, 13, None, 0)
 }
 
-fn install_checked_map(
-    shared_root: &Path, source: &Path, expected_sha256: &str, name: &str,
-    version: u32, ce_installation: Option<&Path>, scenario_type: u16,
-) -> Result<PreparedMap> {
-    if ce_installation.is_some() && version != 609 {
-        return invalid("CE resource banks require a Custom Edition map");
-    }
+fn map_target_folder(shared_root: &Path, name: &str, version: u32) -> Result<&'static str> {
     if name.is_empty()
         || name.len() > 64
         || !name
@@ -262,6 +256,29 @@ fn install_checked_map(
         13 => mcc_map_folder(shared_root),
         _ => return invalid("This map requires an independent conversion, not a file relocation"),
     };
+    Ok(folder)
+}
+
+/// Read-only conflict check before a set of chapters is installed. Publication
+/// still checks the content and destination again, including concurrent changes.
+pub fn check_campaign_target(root: &Path, name: &str, version: u32, expected: &str) -> Result<()> {
+    let folder = map_target_folder(root, name, version)?;
+    let target = directory(root)?.join(folder).join(format!("{name}.map"));
+    reject_links(&target)?;
+    if target.try_exists()? && (!target.is_file() || maps::hash_file(&target)? != expected) {
+        return invalid(format!("A different {name}.map is installed. Choose its matching revision or another game folder."));
+    }
+    Ok(())
+}
+
+fn install_checked_map(
+    shared_root: &Path, source: &Path, expected_sha256: &str, name: &str,
+    version: u32, ce_installation: Option<&Path>, scenario_type: u16,
+) -> Result<PreparedMap> {
+    if ce_installation.is_some() && version != 609 {
+        return invalid("CE resource banks require a Custom Edition map");
+    }
+    let folder = map_target_folder(shared_root, name, version)?;
     let root = directory(shared_root)?;
     native_ui(&root, 5)?;
     reject_links(source)?;
