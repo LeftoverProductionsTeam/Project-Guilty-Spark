@@ -220,18 +220,28 @@ try {
       return fs.readFile(target);
     };
     const first=await send();
-    await fs.copyFile(target,save,fs.constants.COPYFILE_EXCL);
+    const codec=process.env.SPARK_NATIVE_HMV==='1';
+    if(codec){
+      await fs.writeFile(path.join(root,'layout-ready'),hash(first),{flag:'wx'});
+      await expect.poll(()=>fs.stat(save).then(info=>info.size,()=>0),{timeout:25000}).toBeGreaterThan(64);
+    }else await fs.copyFile(target,save,fs.constants.COPYFILE_EXCL);
+    const returned=await fs.readFile(save);
+    if(codec){
+      expect(returned.includes('Returned from Forge')).toBe(true);
+      const offset=69+first[68]+4;
+      expect(returned.readFloatLE(offset)).toBeCloseTo(first.readFloatLE(offset)+1.25,4);
+    }
     await panel.getByLabel('Forge destination').selectOption('host');
     await panel.getByRole('group',{name:'Placement properties'}).getByLabel('Physics').selectOption('fixed');
     const revised=await send();
     expect(hash(first)).not.toBe(hash(revised));
-    expect(hash(await fs.readFile(save))).toBe(hash(first));
+    expect(hash(await fs.readFile(save))).toBe(hash(returned));
     const previous=(await fs.readdir(folder)).filter(f=>f.startsWith('import.hmv.bak-'));
     expect(previous).toHaveLength(1);
     expect(hash(await fs.readFile(path.join(folder,previous[0])))).toBe(hash(first));
     await button('Read game save').click();
     await button('Apply game save').click({timeout:15000});
-    for(const [key,expected] of [['',first],['Control+z',revised],['Control+y',first]]){
+    for(const [key,expected] of [['',returned],['Control+z',revised],['Control+y',returned]]){
       if(key)await page.keyboard.press(key);
       await page.keyboard.press('Control+s');
       await expect.poll(async()=>{
@@ -240,7 +250,7 @@ try {
       },{timeout:12000}).toBe(hash(expected));
     }
     expect(hash(await fs.readFile(target))).toBe(hash(revised));
-    receipt.forgeExchange={original:hash(first),revised:hash(revised),gameSaveFixture:true,gameplay:false};
+    receipt.forgeExchange={original:hash(first),revised:hash(revised),returned:hash(returned),nativeCodec:codec,gameSaveFixture:!codec,gameplay:false};
     console.log('Forge exchange',receipt.forgeExchange);
     receipt.checks.push('Xbox vehicle, Local and hosted physics export, previous import backup, fixture readback, Undo, Redo and Save');
   }

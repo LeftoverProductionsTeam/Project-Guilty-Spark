@@ -304,6 +304,36 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 - **Build map** compiles without launching. **Play** saves, compiles and launches on a connected, reviewed Forerunner installation. If **Connect Forerunner** appears, review the runtime first. Spark remembers your private test player. For a first test it can use the player selected through **Play Halo** for this installation. Choose or create one in Forerunner if prompted. **Stop playtest** ends the private session.
 - To revise the starting equipment, press **Stop playtest**. Open **Inspector → Details → Properties → Campaign starting loadout** with nothing selected. Change **Fragmentation grenades**, press Tab, and save with **Ctrl+S**. Reopen the map from **Map library** and press **Play** again.
 
+### Exchange a Forge layout with Forerunner
+
+1. Open the matching original Xbox multiplayer map in **Level editor**. Select an unscaled vehicle, weapon, equipment item or scenery object. Choose **Inspector → Forge → Create HMV from selected object**. Select the copy to edit **Placement properties**.
+2. In **Forerunner**, choose **Local Forge** or **Hosted Forge**. Use Local Forge for scenery. Select **Send to Forge… → Confirm send**. Spark backs up a previous import before replacement and leaves the game save alone.
+3. Use **Launch Forerunner** to open the same Spark profile. In an empty Forge session on the same map, use **Forge Tools → Load Layout (.HMV)**. To edit a previously saved game layout instead, use **Load Saved (.HMV)**. After editing, choose **Save Layout (.HMV)**.
+4. In Spark, choose **Read game save → Apply game save**. Undo restores the previous layout. Save to keep your changes. This works with the normal profile launched by Spark. A standalone game or a temporary Live Link session uses a different save folder. Use **Import Forge layout** for a file from another profile.
+
+**Windows 1491c4a9d56b39ecfbc9d856be8ed243e9b76f7c**. Build Latest completed, release compile 9m11s. Installed SHA-256 `c220eed82253079e5fb85c306bd941ae7b2bfc5e604ecb5c8228646781536afd`. Temporary NSIS SHA-256 `cb43f743ccbcad30c796d7fce3edda9b261a077f3d69ada2e37e992885bf4b33`. 43 Forge frontend and 12 native checks passed, including changed map, stale import and game save preservation.
+
+**Installed editor and native format**. The Blood Gulch vehicle workflow exported a Warthog as HMV v1 (flags 1), then hosted Fixed v7 (flags 17). Forerunner's production Chupathingy decoder and encoder from `port/linux/game/forge_files.c` and its header, last changed at `bf94b4a9bae499c3cc49ec892b5c12ceadf561cb`, ran in a disposable native test, separately from the game. Both layouts decoded. The test changed X by +1.25 and the title before native re-encoding. The editor restored the returned layout, preserved the old import backup, and passed Undo, Redo and saved-project readback. The launch button was enabled. In-game loading and guest replication of these exact files were not exercised.
+
+| Layout | SHA-256 |
+|---|---|
+| Normal | `015eb9f20660249e6eba16013fd1ed5104ae68fd2ccddcd654dfba8b8336eb9a` |
+| Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
+| Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
+
+### Share a campaign as one ZIP
+
+Follow **Install an ordered MCC campaign** below through the chapter order controls. Choose **Create campaign ZIP → Open export folder**. Give the resulting ZIP to the recipient. It holds the compiled missions, their order, title and available map credits. Use separate chapter ZIPs if the total exceeds 1 GiB.
+
+On the receiving PC open **Online → Browse games → Shared map → Open shared mod** and choose the ZIP. Check the campaign name and first chapter, then **Install ordered campaign**. If the library contains only this campaign, **Library campaigns** also restores the whole set. Install revisions under a fresh name to preserve the previous copy.
+
+**Installed 1491c4a9**. Two blank projects with revised AI and timed encounters were saved, reopened and compiled with H1A. A sender assembled **Night shift** and exported one ZIP. A fresh recipient library imported the archive using an automated file path, reloaded and recovered the title, order, selected chapters and separate credits. Both isolated Forerunner folders matched the original maps. Native campaign metadata and refusal to overwrite an existing folder passed. All runs used the same PC. The game profile was reviewed against `0c49e6666fbcf1e31e85c6bef7e5c16128d102c3df21df50363148376cacc2ee`. This verifies delivery, with no new co-op progression claim.
+
+| Order | Mission | SHA-256 |
+|---|---|---|
+| 1 | spawner_review | `e42fa8821f2385455c077c1083d443ab32636a840bd21bfacebe2a6c22416414` |
+| 2 | second_watch | `61d232b61464a2867cc87049a206d27c2ed701cfb902622bead5dcd8e43692ad` |
+
 ### Recover a SparkLink draft
 
 1. In **Level editor**, open the **SparkLink** drawer and expand **SparkLink · Shared source**. Select **Export local draft** to save a snapshot. **Open export folder** shows its location. Identical drafts reuse the same file.

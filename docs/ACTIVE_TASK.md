@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 3312a161 Windows Latest SHA-256 06f773320c901d5276678a67f2842f6e51257120b04895b22df69bf182b05543. Build Latest and temporary NSIS passed. SparkLink recovery passed Undo/Redo, Save, reopening, native MCC compilation and two independent editors over loopback.
-Next action: Validate installed Forge exchange and the pending single campaign ZIP recipient workflow. Native 12 and frontend 43 checks passed. First ZIP smoke refused a source mismatch while the new UI was being developed. Native game save and gameplay acceptance remain distinct.
+Latest verified revision: 1491c4a9 Windows Latest SHA-256 c220eed82253079e5fb85c306bd941ae7b2bfc5e604ecb5c8228646781536afd. Updater and temporary NSIS passed. One ZIP containing two new campaigns installed with matching hashes and credits on a clean local recipient. Forge sent normal and hosted Warthog layouts and read back a changed native HMV through Undo, Redo and Save.
+Next action: Continue Halo 1 creator completion with reusable Firefight encounter authoring and native progression. Actual Forge game-menu handoff and cold guest campaign advancement remain separate acceptance gaps.
 
 ## Acceptance
 

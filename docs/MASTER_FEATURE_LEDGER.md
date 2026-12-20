@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**1491c4a9** · [Forge exchange](CREATOR_HANDOFF.md#exchange-a-forge-layout-with-forerunner) passed installed editing and native HMV format round trip. [One campaign ZIP](CREATOR_HANDOFF.md#share-a-campaign-as-one-zip) passed through fresh local recipient installation. In-game replication and separate machines remain open.
+
 **SparkLink draft recovery · 3312a161** · [Local restore and two-editor verification](CREATOR_HANDOFF.md#recover-a-sparklink-draft) passed through native compilation and same-PC host isolation. Separate computers and gameplay remain open.
 
 **Ordered MCC campaigns · b77be2d8** · [Campaign order and native progression](CREATOR_HANDOFF.md#install-an-ordered-mcc-campaign) passed installation in two separate game roots, metadata and cache checks, conflict preservation and native host advancement without a scripted destination. The guest stayed behind.
