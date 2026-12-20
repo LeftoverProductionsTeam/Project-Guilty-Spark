@@ -1388,7 +1388,7 @@ test('object tag dependencies stay selected through session updates until a new 
  await openDrawer(page,'Objects');await page.getByRole('button',{name:'Dependency test weapon',exact:true}).click();
  await page.locator('.viewport-object-actions').getByRole('button',{name:'Object tags',exact:true}).click();
  const drawer=page.getByRole('tabpanel',{name:'Shared tag',exact:true});
- await expect(drawer.getByRole('heading',{name:'Related tags',exact:true})).toBeVisible();
+ await drawer.locator('summary',{hasText:'Related tags'}).click();
  const related=drawer.getByRole('button',{name:'Model · dependency',exact:true});
  for(const button of [related,drawer.getByRole('button',{name:'Open in full Tag editor',exact:true})]){
   await expect(button).toHaveCSS('min-height','24px');
@@ -2545,8 +2545,8 @@ test('tag classes expand their matching tags and keep the selected editor when f
 test('custom tag names stay map-owned, saved and undoable without changing source IDs',async({page})=>{
   await mockDesktop(page);await openFixture(page);
   const rename=page.locator('.tag-detail .tag-rename-panel');await rename.locator('summary').click();
-  await rename.getByRole('textbox',{name:'Custom tag name',exact:true}).fill('My custom pistol');
-  await rename.getByRole('button',{name:'Rename tag',exact:true}).click();
+  await rename.getByRole('textbox',{name:'New tag name or path',exact:true}).fill('My custom pistol');
+  await rename.getByRole('button',{name:'Apply',exact:true}).click();
   await expect(page.locator('.tag-detail-heading h2')).toHaveText('My custom pistol');
   await expect(page.locator('.tag-row[aria-pressed=true]')).toContainText('My custom pistol');
   await page.keyboard.press('Control+z');await expect(page.locator('.tag-detail-heading h2')).toHaveText('test');
@@ -2558,8 +2558,8 @@ test('custom tag names stay map-owned, saved and undoable without changing sourc
   await expect(page.locator('.tag-detail-heading h2')).toHaveText('My custom pistol');
   // The retained tag workspace keeps its expanded rename editor on return.
   await expect(rename).toHaveAttribute('open','');
-  await rename.getByRole('textbox',{name:'Custom tag name',exact:true}).fill('../escape');
-  await rename.getByRole('button',{name:'Rename tag',exact:true}).click();
+  await rename.getByRole('textbox',{name:'New tag name or path',exact:true}).fill('../escape');
+  await rename.getByRole('button',{name:'Apply',exact:true}).click();
   await expect(rename.getByRole('alert')).toContainText('relative tag path');
 });
 
@@ -7533,6 +7533,7 @@ test('GPU direct lighting reaches reviewed native bitmap artwork without display
  });
  await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Inspector');
  await page.getByRole('tab',{name:'Scene',exact:true}).click();
+ await page.locator('.gs-scene-gpu > summary').click();
  const gpu=page.getByRole('region',{name:'GPU lighting preview',exact:true});
  await gpu.getByLabel('GPU draft resolution').selectOption('256');
  await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click({timeout:10000});
@@ -7559,18 +7560,19 @@ for (const canBake of [false,true]) test(canBake?'World native lighting bake sav
  await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Inspector');
  await page.getByRole('tab',{name:'Scene',exact:true}).click();
  const panel=page.locator('.gs-world-environment-panel');
+ await panel.locator('.gs-scene-gpu > summary').click();
  const draft=panel.getByRole('region',{name:'GPU lighting preview',exact:true});
- await expect(draft).toContainText('Use Bake lighting & rebuild for native radiosity.');
+ await expect(draft).toContainText('Accept the pages you want, then save and build once.');
  if(canBake){
   await expect(draft).toContainText('A material is unsupported or missing. Choose a compatible BSP or use Bake lighting & rebuild.');
-  await draft.getByRole('button',{name:'Native bake settings'}).click();
+  await draft.getByRole('button',{name:'Back to bake settings'}).click();
   await expect(panel.getByLabel('Native lighting bake quality')).toBeFocused();
   await expect(draft.getByRole('button',{name:'Preview lightmap',exact:true})).toBeDisabled();
  }else await expect(draft).toContainText('Choose a BSP with existing lightmap UVs.');
  await expect(panel.locator(':scope > summary')).toHaveCount(0);
  const bake=panel.getByRole('button',{name:'Bake lighting & rebuild',exact:true,includeHidden:true});await revealPagedControl(bake);
  if(canBake)await expect(bake).toBeEnabled();
- else {await expect(bake).toBeDisabled();await expect(panel).toContainText('Choose a supported map with one scenario sky.');}
+ else {await expect(bake).toBeDisabled();await expect(panel).toContainText(/Choose a map with one sky to bake|Open an MCC or Custom Edition map to bake/);}
  const ambient=panel.getByRole('spinbutton',{name:'Ambient brightness',exact:true,includeHidden:true});await revealPagedControl(ambient);await ambient.fill('0.55');await ambient.press('Tab');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.worldEnvironment?.ambientIntensity)).toBe(.55);
  expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.nativeLighting??null)).toBeNull();

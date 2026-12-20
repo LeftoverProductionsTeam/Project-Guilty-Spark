@@ -77,6 +77,7 @@ export default function ViewportTags({
   });
   const item = items.find(tag => itemSelection?.request === request && tag.id === itemSelection.id) ?? items[0];
   const tag = item ?? selectedTag;
+  const [copyFrom,setCopyFrom]=useState<number|null>(null);
   const [previewWeapon,setPreviewWeapon]=useState<number|null>(null);
   const fpRef=tag?.class==='weap'?tag.references.find(ref=>ref.label==='First-person model'):undefined;
   const fpModel=tag&&fpRef?tagsById.get(effectiveReferenceId(project,tag,fpRef)):undefined;
@@ -144,11 +145,23 @@ export default function ViewportTags({
     }
   };
   const editedMaterials=new Set(project.tagEdits.filter(e=>materialBitmapRole(e.fieldKey)).map(e=>e.tagId));
+  const copyLayers=shader?.id===copyFrom;
   const baseField=shader?.fields.find(f=>f.kind==='reference'&&f.key==='shader-base-bitmap'&&f.targetClass==='bitm');
   const base=shader&&baseField?fieldValue(project,shader,baseField):undefined;
+  // Copy only slots that exist on both shaders. Mask channels differ between
+  // shader classes, so only the colour texture may cross shader types.
   const otherSurfaces=materials.flatMap(material=>{
-    const field=material.fields.find(f=>f.kind==='reference'&&f.key==='shader-base-bitmap'&&f.targetClass==='bitm');
-    return field&&base!==undefined&&fieldValue(project,material,field)!==base?[{material,field}]:[];
+    if(!shader||material.id===shader.id)return [];
+    const changes=materialBitmapFields(material).flatMap(field=>{
+      if(field.targetClass!=='bitm'||(field.key!=='shader-base-bitmap'&&
+        (!copyLayers||material.class!==shader.class)))return [];
+      const source=bitmapFields.find(f=>f.key===field.key&&f.targetClass==='bitm');
+      if(!source)return [];
+      const value=fieldValue(project,shader,source);
+      return tagsById.get(value)?.class==='bitm'&&fieldValue(project,material,field)!==value
+        ?[{field,value}]:[];
+    });
+    return changes.length?[{material,changes}]:[];
   });
   const materialControls = <>
       {items.length > 1 && <label className="viewport-tag-picker">
@@ -162,23 +175,27 @@ export default function ViewportTags({
         <label className="viewport-tag-picker">
           <span>Material</span>
           <select aria-label="Object material" value={shader?.id ?? ''}
-            onChange={event => setMaterialSelection({request, id:Number(event.currentTarget.value)})}>
+            onChange={event => {setCopyFrom(null);setMaterialSelection({request, id:Number(event.currentTarget.value)});}}>
             {materials.map(shader => <option key={shader.id} value={shader.id} title={shader.path}>{editedMaterials.has(shader.id)?'✓ ':''}{tagName(shader)}</option>)}
           </select>
         </label>
       )}
-      {materials.length>1&&<small>{materials.filter(m=>editedMaterials.has(m.id)).length} of {materials.length} materials edited · changes affect all uses</small>}
+      {materials.length>1&&<small>{materials.filter(m=>editedMaterials.has(m.id)).length} of {materials.length} materials edited</small>}
       {shader&&!bitmapFields.length&&<small>This material has no editable image slots.</small>}
+      {materials.length>1&&bitmapFields.length>1&&shader&&materials.some(m=>m.id!==shader.id&&m.class===shader.class)&&
+        <label><input type="checkbox" checked={copyLayers} onChange={e=>setCopyFrom(e.target.checked?shader.id:null)}/> Include matching detail and mask layers</label>}
       {base!==undefined&&shader&&!localPreview?.(shader)?.file&&tagsById.get(base)?.class==='bitm'&&otherSurfaces.length>0&&
         <button type="button" className="small-button" title={'Also changes every object using '+otherSurfaces.map(s=>s.material.path).join(', ')}
           onClick={()=>{
             try {
-              const next=otherSurfaces.reduce((p,{material,field})=>setTagValue(p,material,field,base),project);
-              edit(next,'Match base textures across shared materials');
+              let next=project;
+              for(const {material,changes} of otherSurfaces)
+                for(const {field,value} of changes)next=setTagValue(next,material,field,value);
+              edit(next,'Match textures across shared materials');
               for(const {material} of otherSurfaces)localPreview?.(material)?.clear();
               onBitmapChange?.();
             }catch(reason){notify(String(reason));}
-          }}>Copy base texture to {otherSurfaces.length} other shared {otherSurfaces.length===1?'material':'materials'}</button>}
+          }}>{copyLayers?'Copy matching textures':'Copy base texture'} to {otherSurfaces.length} other shared {otherSurfaces.length===1?'material':'materials'}</button>}
       {shader && bitmapFields.map(field => <MaterialBitmapSwap key={shader.id + ':' + field.key} project={project} shader={shader}
         field={field} tags={inspection.tags} localPreview={field.key==='shader-base-bitmap'?localPreview?.(shader):undefined}
         nativeEdit={{version:inspection.header.version,dirty,scope:request}}
@@ -188,7 +205,7 @@ export default function ViewportTags({
     if(!bitmapFields.length&&!materials.length)return null;
     return <section className="viewport-tags selection-materials" aria-label="Textures & materials">
       <strong>Textures & materials</strong>
-      <small className="viewport-tag-source">Bitmap swaps affect every surface using this material.</small>
+      {materials.length<=1&&<small>Edits affect all uses of this material.</small>}
       {materialControls}
       {shader && materialStatus?.[shader.id] && <div role="status" className="viewport-material-status">{materialStatus[shader.id]}</div>}
     </section>;
@@ -206,7 +223,7 @@ export default function ViewportTags({
         <strong title={renamedTagPath(project,tag)}>{tagName(tag)}</strong>
         <Pill>{classNames[tag.class] ?? tag.class}</Pill>
       </div>
-      <p className="viewport-tag-source">Edits affect every use of this tag.</p>
+      <small>Edits affect every use of this tag.</small>
       {sourceTitle && <div className="viewport-tag-source" title={sourceTitle}>{sourceTitle}</div>}
       {tagBrowser}
       {fpRef&&fpModel&&project.source&&<div className="gs-first-person">

@@ -66,3 +66,25 @@ export function nativeMeterInputs(shader:ShaderPreview|undefined|null,values:Mes
  const result=shader.meter.sources.map(source=>source===0||values===undefined?1:source>=1&&source<=4?values?.[source-1]:null);
  return result.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1)?result as [number,number,number,number,number]:null;
 }
+
+const bitmapRoles: Readonly<Record<string, string | undefined>> = {
+  'shader-base-bitmap': 'base',
+  'shader-multipurpose-bitmap': 'multipurpose',
+  'shader-primary-detail-bitmap': 'primaryDetail',
+  'shader-secondary-detail-bitmap': 'secondaryDetail',
+  'shader-micro-detail-bitmap': 'microDetail',
+  'shader-layer-1-bitmap': 'layer1',
+  'shader-layer-2-bitmap': 'layer2',
+  'shader-layer-3-bitmap': 'layer3',
+};
+
+export function materialBitmapRole(key: string) {
+  return bitmapRoles[key];
+}
+
+// A datum is local to one map. Never apply another revision's edits to it.
+export function linkedShaderEdits(project:Pick<import('./types').Project,'source'|'tagEdits'>|undefined,hash:string|undefined) {
+  return project && hash && project.source?.sha256===hash
+    ? project.tagEdits.filter(edit=>materialBitmapRole(edit.fieldKey)||isReflectionField(edit.fieldKey))
+    : [];
+}

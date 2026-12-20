@@ -118,6 +118,28 @@ try {
   await cdp.detach();
   receipt.checks.push('embedded frontend bytes match build');
 
+  if(process.env.SPARK_CORNER_QA==='1'){
+    await page.evaluate(settings=>window.__TAURI_INTERNALS__.invoke('save_settings',{settings}),{
+      ...boot.settings,onboardingCompleted:true,preferredHalo:'mccSteam',autoBuild:false
+    });
+    await page.reload();
+    await chooseTool(page,'Map library');
+    await page.locator('.gs-spark-navigation').click({button:'right'});
+    const chooser=page.locator('.gs-model-options').getByLabel('Home model');
+    for(const character of ['hunter','sentinel','chief','elite']){
+      await chooser.selectOption('character:'+character);
+      const model=page.locator('.gs-spark-emblem .native-model-preview');
+      await expect(model).toHaveAttribute('data-model-first-frame','true',{timeout:45000});
+      await page.mouse.move(1000,100);
+      const pose=await model.evaluate(node=>({tag:node.dataset.modelTag,triangles:node.dataset.modelTriangles,materials:node.dataset.modelMissingShaders}));
+      expect(Number(pose.triangles)).toBeGreaterThan(0);
+      const clip=await page.locator('.gs-model-options select[aria-label="Showcase animation"] option:checked').allTextContents();
+      console.log('Corner preview',character,pose,clip);
+      if(character==='hunter')expect(clip.join(' ')).not.toMatch(/passenger|exit/i);
+    }
+    await page.keyboard.press('Escape');
+    receipt.checks.push('Corner models rendered with local Hunter, Sentinel, Chief and Elite geometry');
+  }
   if (process.env.SPARK_HEADER_BACKGROUND) {
     const file=path.resolve(process.env.SPARK_HEADER_BACKGROUND);
     const invoke=(command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
@@ -1767,10 +1789,14 @@ try {
       await expect(status).toBeVisible();
       await drawer.getByRole('tab',{name:'Scene',exact:true}).click();
       const scene=drawer.getByRole('tabpanel',{name:'Scene',exact:true});
-      await scene.getByRole('button',{name:'Sunset',exact:true}).click();
-      await expect(scene.getByRole('spinbutton',{name:'Sun brightness',exact:true})).toHaveValue('1.8');
+      const sun=scene.getByRole('spinbutton',{name:'Sun brightness',exact:true});
+      const initialSun=await sun.inputValue();
+      console.log('Scene baseline',initialSun);
+      const preset=initialSun==='1.8'?'Night':'Sunset';
+      await scene.getByRole('button',{name:preset,exact:true}).click();
+      await expect(sun).toHaveValue(preset==='Night'?'0.3':'1.8');
       await page.keyboard.press('Control+z');
-      await expect(scene.getByRole('spinbutton',{name:'Sun brightness',exact:true})).not.toHaveValue('1.8');
+      await expect(sun).toHaveValue(initialSun);
       await expect(scene.getByRole('button',{name:'Bake lighting & rebuild',exact:true})).toBeVisible();
       await scene.locator('.gs-lightmap-pages > summary').click();
       const pages=scene.getByLabel('Lightmap image page',{exact:true});

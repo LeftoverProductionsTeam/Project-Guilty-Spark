@@ -2513,6 +2513,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   materialSource={materialOpen}
                   materialBindings={project.nativeAssetImports}
                   sessionId={project.id}
+                  modelSources={Object.fromEntries((library?.documents??[]).map(d=>[d.id,d.history.current??undefined]))}
                   resourceScopes={Object.fromEntries(
                     (library?.documents ?? []).map((document) => [
                       document.id,

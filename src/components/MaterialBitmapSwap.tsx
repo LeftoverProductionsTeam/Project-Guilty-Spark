@@ -9,21 +9,8 @@ import type { Project, Tag, TagField } from '../types';
 import BitmapPreview from './BitmapPreview';
 import '../materialBitmapSwap.css';
 
-const bitmapRoles: Readonly<Record<string, string | undefined>> = {
-  'shader-base-bitmap': 'base',
-  'shader-multipurpose-bitmap': 'multipurpose',
-  'shader-primary-detail-bitmap': 'primaryDetail',
-  'shader-secondary-detail-bitmap': 'secondaryDetail',
-  'shader-micro-detail-bitmap': 'microDetail',
-  'shader-layer-1-bitmap': 'layer1',
-  'shader-layer-2-bitmap': 'layer2',
-  'shader-layer-3-bitmap': 'layer3',
-};
-
-export function materialBitmapRole(key: string) {
-  return bitmapRoles[key];
-}
-
+import {materialBitmapRole} from '../nativeShaderTextures';
+export {materialBitmapRole};
 export function materialBitmapFields(tag: Tag | undefined) {
   return tag?.fields.filter(field => field.kind === 'reference' && materialBitmapRole(field.key)) ?? [];
 }

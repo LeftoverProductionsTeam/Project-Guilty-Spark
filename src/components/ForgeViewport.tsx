@@ -63,6 +63,7 @@ export interface ForgeViewportProps {
   surfaceViews?: Record<string, WorkshopMaterialView>;
   surfaceTextures?: Record<string, THREE.Texture>;
   resourceScopes?: Record<string, string>;
+  modelSources?: import('../useOwnedForgeModels').ModelSources;
   sessionId?: string;
   actorAnimation?: import('../animation').AnimationPreview | null;
   renderFeatures?: import('../renderFeatures').RenderFeatures | null;
@@ -820,9 +821,9 @@ export default function ForgeViewport(props: ForgeViewportProps) {
   const localSelectionGuard=useRef(0);
   const selectionGuard=props.selectionGuard??localSelectionGuard;
   const surfacePreview = useWorkshopTextures(props.document, props.materialSource, props.materialBindings);
-  const {models,failures}=useOwnedForgeModels([...props.document.placements,...(props.spawnModelSource?[props.spawnModelSource]:[])],props.resourceScopes);
+  const {models,failures}=useOwnedForgeModels([...props.document.placements,...(props.spawnModelSource?[props.spawnModelSource]:[])],props.resourceScopes,[],false,props.modelSources);
   const drop=activity.active&&(!props.libraryDrop?.placedId||props.document.placements.some(object=>object.id===props.libraryDrop?.placedId)) ? props.libraryDrop??null : null;
-  const {preview:dropPreview,sceneModels}=useLibraryModelDrop(drop,models,props.resourceScopes);
+  const {preview:dropPreview,sceneModels}=useLibraryModelDrop(drop,models,props.resourceScopes,props.modelSources);
   const [recording,setRecording]=useState(false),take=useRef<RehearsalFrame[]>([]);
   useEffect(()=>{if(props.cameraMode!=='machinima')setRecording(false);},[props.cameraMode]);
   const rendererQuality=useRendererQuality(props.sessionId??'forge-preview');

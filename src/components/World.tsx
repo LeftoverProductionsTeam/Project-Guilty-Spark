@@ -1088,6 +1088,7 @@ export default function World({
   const lootAssets=useMemo(()=>catalog.filter(item=>item.kind==='model'&&item.sourceId===project.id&&item.asset.class===lootCategory),[catalog,project.id,lootCategory]);
   const lootAssetKey=lootAssets.find(item=>item.key===lootAsset)?.key??lootAssets[0]?.key??'';
   const linked=useMemo(()=>project.scene.map(sourcePlacement).filter((value):value is NonNullable<typeof value>=>!!value),[project.scene]);
+  const modelSources=useMemo(()=>Object.fromEntries((library?.documents??[]).map(document=>[document.id,document.history.current??undefined])),[library?.documents]);
   const resourceScopes=useMemo(()=>Object.fromEntries((library?.documents??[]).map(document=>[document.id,JSON.stringify(document.history.current?.source?.resourceSha256??{})])),[library?.documents]);
   const [bspWitness, setBspWitness] = useMapState<BspStructureWitness | null>(project.id, BSP_STRUCTURE_WITNESS, () => null);
   const currentBspDiagnostics = bspWitness && bspWitness.sourceSha256 === project.source?.sha256 &&
@@ -1221,9 +1222,9 @@ export default function World({
       .filter(id=>!regionShaders.has(id)).sort((a,b)=>a-b);
     return additionalShaderIds.length?[{...terrain,additionalShaderIds},...scenery]:assembly.surfaces;
   },[assembly,joinedDonorMesh]);
-  const {models,failures:modelIssues}=useOwnedForgeModels(linked,resourceScopes,assemblySurfaces);
+  const {models,failures:modelIssues}=useOwnedForgeModels(linked,resourceScopes,assemblySurfaces,false,modelSources);
   const drop=activity.active&&(!libraryDrop?.placedId||project.scene.some(object=>object.id===libraryDrop.placedId)) ? libraryDrop : null;
-  const {preview:dropPreview,sceneModels:ownedModels}=useLibraryModelDrop(drop,models,resourceScopes);
+  const {preview:dropPreview,sceneModels:ownedModels}=useLibraryModelDrop(drop,models,resourceScopes,modelSources);
   const assemblyTerrainKey=assembly?forgeModelKey({sourceProjectId:assembly.open.project.id,sourceSha256:assembly.open.inspection!.sha256,tagId:assembly.surfaces[0].tagId}):'';
   async function dropAsset(key: string, position: Vec3, replaceId?: string | null, indexed?: IndexedAsset, repairMelee=false):Promise<boolean> {
     if(!activity.active||!library||library.busy||assetBusy)return false;
@@ -3219,14 +3220,14 @@ export default function World({
             <span className="live-dot" />
             {previewMesh?.positions.length
               ? viewMode === 'collision' || !renderAvailable
-                ? 'Actual collision geometry · game textures not available'
+                ? 'Collision view'
                 : viewMode === 'materials'
-                  ? 'Actual shader-tag regions · debug colors, not Halo textures'
+                  ? 'Material colors'
                   : Object.keys(lightmapTextures).length
-                    ? 'Actual BSP geometry · local lightmap-page preview, game shader effects unverified'
+                    ? 'Map lighting preview'
                     : Object.keys(shaderTextures).length
-                      ? 'Actual BSP geometry · local texture previews (lighting incomplete)'
-                      : 'Actual BSP geometry · choose a local DDS/image in Shader Inspector'
+                      ? 'Texture preview · lighting incomplete'
+                      : 'Geometry preview · see Scene for textures'
               : project.assets.length
                 ? 'Imported workshop geometry'
                 : 'Empty project scene'}

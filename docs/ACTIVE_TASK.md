@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 2538844d installed. New isolated CE spawner cache ad228d42 verified 135 body health and Needler. Scene, weapon previews, fullscreen bars and portrait changes passed type checking. No new gameplay acceptance.
-Next action: Verify the Windows package and exercise Shared tag, Scene, fullscreen and spawning. Continue Halo 1. Preserve existing Halo 2 and Stubbs support without deeper integration.
+Latest verified revision: 4a07def2 installed, SHA-256 e0dc8eb650f73cad8694cf7ba42cda3f3e7b888b3516747ff9cc56f807375fc1. Packaged Blood Gulch pistol first-person render, Scene preset and Undo, page and material selectors, F11 edge reveal and restore, dock collapse and tag Save/reopen passed. Spawner editing passed. Linked material code passed focused tests only.
+Next action: Validate linked textures and corner portraits on Windows. Continue Halo 1 gameplay verification without expanding the other game integrations.
 
 ## Acceptance
 

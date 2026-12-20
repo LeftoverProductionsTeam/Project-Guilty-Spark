@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { nativeShaderTextureRole,unassignedNativeTriangles,nativeMeterInputs,nativeBumpedReflection } from './nativeShaderTextures';
+import { linkedShaderEdits,materialBitmapRole,nativeShaderTextureRole,unassignedNativeTriangles,nativeMeterInputs,nativeBumpedReflection } from './nativeShaderTextures';
 it('loads every decoded generic and Chicago layer without accepting fabricated stages',()=>{
   for(const prefix of ['Chicago','Transparent'])for(let index=1;index<=3;index++)
     expect(nativeShaderTextureRole(`${prefix} layer ${index}`)).toBe(`layer${index}`);
@@ -47,4 +47,15 @@ it('keeps declared bumped environment reflection independent of optional enhance
  for(const nativeType of [undefined,1,2,99])expect(nativeBumpedReflection({...shader,reflection:{...reflection,nativeType}})).toBe(false);
  for(const kind of ['model','glass','chicago'])expect(nativeBumpedReflection({...shader,kind})).toBe(false);
  expect(nativeBumpedReflection(null)).toBe(false);
+});
+
+it('keeps linked bitmap and reflection changes within a matching source revision',()=>{
+  const tagEdits=['shader-base-bitmap','shader-multipurpose-bitmap','shader-primary-detail-bitmap',
+    'shader-layer-2-bitmap','shader-reflection-face-strength','bounding-radius']
+    .map((fieldKey,index)=>({tagId:12,fieldKey,value:index+1}));
+  const project={source:{sha256:'revision-A'} as NonNullable<import('./types').Project['source']>,tagEdits};
+  expect(linkedShaderEdits(project,'revision-B')).toEqual([]);
+  expect(linkedShaderEdits(undefined,'revision-A')).toEqual([]);
+  expect(linkedShaderEdits(project,'revision-A')).toEqual(tagEdits.slice(0,5));
+  expect(tagEdits.slice(0,4).map(e=>materialBitmapRole(e.fieldKey))).toEqual(['base','multipurpose','primaryDetail','layer2']);
 });

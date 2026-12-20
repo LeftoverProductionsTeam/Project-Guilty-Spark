@@ -1,5 +1,14 @@
 # Spark creator handoff
 
+## Level editor · viewport and Inspector
+
+- Select a weapon and choose **Object tags → Shared tag → Preview first-person model**. Blood Gulch’s pistol rendered in the installed 4a07def2 build. A changed model reference can be viewed without playing the original weapon’s incompatible animation.
+- **Shared tag → Textures & materials** lists separate surface materials. A check means a bitmap reference changed. Copy the base texture to other shared materials only when all their users should change. Optional layer copying matches compatible slots within the same shader type. UV layout, shading, reflections and uneditable slots can still differ. A dropped local picture is a preview.
+- **Inspector → Scene** offers lighting presets. Edit the sun, shadows and fog, then use **Bake lighting & rebuild** on supported maps with a matching sky and configured tools. The backdrop color stays in the editor. Check build output before playtesting. **GPU lightmap preview** is a separate page review workflow.
+- **F11** switches fullscreen. Move to either edge to reveal the bars. **View → Auto-hide fullscreen bars** pins or releases them. Click Spark for workspaces and right-click for characters.
+
+Installed 4a07def2 also passed the lighting preset and Undo check, individual material and lightmap selectors, fullscreen reveal and restore, and a shared-tag numeric edit through Save and reopen. These checks did not compile the changed artwork or test gameplay.
+
 ## AI spawners in Halo 1 campaign projects
 
 1. In **Level editor → BSP Workshop**, start with a room. Switch to **Objects & gameplay**. Drag **Asset Library → AI spawner** onto the floor. In other modes, use **Switch to Campaign and place** only if you want campaign rules.

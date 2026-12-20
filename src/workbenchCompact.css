@@ -1386,7 +1386,7 @@ body .gs-spark-emblem[data-portrait=true]:has(.native-model-preview[data-model-f
 .application .gs-workspace-shell[data-slide-bars] .viewport-shell > .viewport-toolbar {
   position:absolute; inset:0 0 auto; z-index:15; transform:translateY(-100%); opacity:0; pointer-events:none;
 }
-:root[data-gs-fullscreen=true] .application.gs-drawers:has(.gs-workspace-shell[data-slide-bars]):is([data-navigation-open=true],:has(> #gs-window-header:is(:hover,:has(:focus-visible,details[open],[aria-expanded=true])),.viewport-toolbar:is(:hover,:has(:focus-visible,details[open],select:focus)))) {
+:root[data-gs-fullscreen=true] .application.gs-drawers:has(.gs-workspace-shell[data-slide-bars]):is([data-navigation-open=true],:has(> #gs-window-header:hover,> #gs-window-header :is(:focus-visible,details[open],[aria-expanded=true]),.viewport-toolbar:hover,.viewport-toolbar :is(:focus-visible,details[open],select:focus))) {
   > #gs-window-header { top:0 }
   > #gs-window-header .gs-spark-navigation {top:0}
   .gs-workspace-shell[data-slide-bars] .viewport-shell > .viewport-toolbar {

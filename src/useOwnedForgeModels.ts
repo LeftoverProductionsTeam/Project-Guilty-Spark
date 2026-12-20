@@ -11,11 +11,12 @@ import {configureSourceTexture} from './sourceTexture';
 import {readOwnedBitmapMipmaps} from './ownedBitmapMipmaps';
 import {extraTextureKey} from './haloMaterial';
 import {useTextureResourceScopes,bitmapResourceSha256} from './textureResourceScope';
-import {nativeShaderTextureRole,glassWithoutDiffuse} from './nativeShaderTextures';
+import {linkedShaderEdits,materialBitmapRole,withEditedReflections,nativeShaderTextureRole,glassWithoutDiffuse} from './nativeShaderTextures';
 import {nativePreviewResource} from './nativePreviewResources';
 import {planOwnedMaterialPreviews} from './ownedMaterialBatch';
 import {decalTextureRequests} from './mapDecals';
 
+export type ModelSources=Readonly<Record<string,Pick<Project,'source'|'tagEdits'>|undefined>>;
 export interface OwnedModelView {
   textureWarnings?: string[];
   ready?: boolean;
@@ -47,13 +48,20 @@ export function useOwnedForgeModels(
   resourceScopes: Record<string, string> = {},
   sourceMeshes: readonly OwnedSourceMesh[] = [],
   thumbnail = false,
+  projects:ModelSources={},
 ) {
   const [models,setModels]=useState<Record<string,OwnedModelView>>({});
   const [failures,setFailures]=useState<Record<string,string>>({});
   const seeded=new Map(sourceMeshes.map(value=>[forgeModelKey({sourceProjectId:value.project.id,sourceSha256:value.inspection.sha256,tagId:value.tagId}),value]));
   const sources:OwnedModelIdentity[]=[...new Map([...placements,...sourceMeshes.map(value=>({sourceProjectId:value.project.id,sourceSha256:value.inspection.sha256,tagId:value.tagId}))].map(p=>[forgeModelKey(p),p])).values()];
   const resourceIdentity=useTextureResourceScopes(sources.flatMap(p=>p.sourceProjectId?[p.sourceProjectId]:[]));
-  const scope=JSON.stringify(sources.map(p=>[p.sourceProjectId,p.sourceSha256,p.tagId,p.modelVariant??'',resourceScopes[p.sourceProjectId??'']??'',seeded.has(forgeModelKey(p)),seeded.get(forgeModelKey(p))?.additionalShaderIds??[]]));
+  const editsBySource = new Map<string,Project['tagEdits']>();
+  for(const p of sources){
+    if(!p.sourceProjectId||!p.sourceSha256)continue;
+    const id=p.sourceProjectId+':'+p.sourceSha256;
+    if(!editsBySource.has(id))editsBySource.set(id,linkedShaderEdits(projects[p.sourceProjectId],p.sourceSha256));
+  }
+  const scope=JSON.stringify([...editsBySource])+JSON.stringify(sources.map(p=>[p.sourceProjectId,p.sourceSha256,p.tagId,p.modelVariant??'',resourceScopes[p.sourceProjectId??'']??'',seeded.has(forgeModelKey(p)),seeded.get(forgeModelKey(p))?.additionalShaderIds??[]]));
   useEffect(() => {
     let live=true,textureBytes=0,geometryBytes=0;
     const pool=new Map<string,THREE.Texture>(),loaded:Record<string,OwnedModelView>={},errors:Record<string,string>={};
@@ -89,6 +97,18 @@ export function useOwnedForgeModels(
               const role=nativeShaderTextureRole(reference.label);
               if (role && (!thumbnail || role === 'base') && result.tags.some((t) => t.id === reference.targetId && t.class === 'bitm'))
                 tasks.push({shader:tag.id,bitmap:reference.targetId,role,imageIndex:0});
+            }
+          }
+          // Replace before batching so we never upload the original just to cover it.
+          const edits=editsBySource.get(placement.sourceProjectId+':'+placement.sourceSha256);
+          if(edits?.length){
+            view.shaderMetadata=withEditedReflections(view.shaderMetadata,edits);
+            for(const edit of edits){
+              const role=materialBitmapRole(edit.fieldKey);
+              if(!role||!usedShaders.has(edit.tagId))continue;
+              const task=tasks.find(t=>t.shader===edit.tagId&&t.role===role);
+              if(task)task.bitmap=edit.value;
+              else tasks.push({shader:edit.tagId,role,bitmap:edit.value,imageIndex:0});
             }
           }
           if(seed){
@@ -207,10 +227,11 @@ export function useLibraryModelDrop(
   drop: LibraryModelDrop | null,
   sceneModels: Record<string, OwnedModelView>,
   resourceScopes?: Record<string, string>,
+  projects?:ModelSources,
 ) {
   const key = drop ? forgeModelKey(drop.asset) : '';
   const resident = sceneModels[key];
-  const {models} = useOwnedForgeModels(drop && !resident?.ready ? [drop.asset] : [], resourceScopes);
+  const {models} = useOwnedForgeModels(drop && !resident?.ready ? [drop.asset] : [], resourceScopes,[],false,projects);
   const preview = resident?.ready ? resident : models[key] ?? resident;
   return {
     preview,
