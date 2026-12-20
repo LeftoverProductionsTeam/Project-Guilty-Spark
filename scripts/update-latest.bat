@@ -44,9 +44,7 @@ rem Read the entire finish block before the installer swaps this batch file.
     node.exe scripts\desktop.mjs playtest %SPARK_CHECK%
     if errorlevel 1 (
         echo Latest build failed. See the build output above.
-        popd
-        if defined SPARK_PAUSE pause
-        exit /b 1
+        goto :failed
     )
     if defined SPARK_CHECK (echo Verification complete.) else (echo Latest update complete.)
     popd

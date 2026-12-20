@@ -681,6 +681,11 @@ pub fn object_model_mesh(bytes:&[u8],header:&MapHeader,tags:&[Tag],object_id:u32
 fn stationary_object_functions(r:&Reader,region:Region,at:usize,vehicle:bool)->Result<[Option<f32>;4]>{
     if at<region.begin||at.checked_add(if vehicle{804}else{380}).is_none_or(|end|end>region.end){return Ok([None;4]);}
     let mut incoming=[None;4];
+    // A pristine preview has no recent body or shield damage. Other live
+    // inputs remain unknown, including health and shield capacity.
+    for (i,input) in incoming.iter_mut().enumerate(){
+        if !vehicle && matches!(r.u16(at+0x108+i*2)?,3|4){*input=Some(0.);}
+    }
     if vehicle {
         let forward=r.f32(at+760)?.abs();let reverse=r.f32(at+764)?.abs();let maximum=forward.max(reverse);
         for (i,input) in incoming.iter_mut().enumerate(){
@@ -693,10 +698,13 @@ fn stationary_object_functions(r:&Reader,region:Region,at:usize,vehicle:bool)->R
     let(table,count)=region.block(r,at+344,360,4)?;let mut outputs=[None;4];
     for i in 0..count{let p=table+i*360;
         let flags=r.u32(p)?;let wave=r.u16(p+10)?;
-        if flags&!5!=0||wave>1||r.f32(p+20)?!=0.||r.f32(p+24)?!=0.||r.u16(p+28)?>1||r.u16(p+30)?!=0||r.u16(p+32)?!=0||r.u16(p+34)?!=0||r.u16(p+36)?!=0{continue;}
+        if flags&!5!=0||wave>1||r.f32(p+20)?!=0.||r.f32(p+24)?!=0.||r.u16(p+28)?>1||r.u16(p+30)?>5||r.u16(p+32)?!=0||r.u16(p+34)?!=0||r.u16(p+36)?!=0{continue;}
         let mut value=if wave==0{1.}else{0.};
         let selected=r.u16(p+12)?;
         if selected!=0{let input=if selected<=4{incoming[(selected-1)as usize]}else if selected<=8{outputs[(selected-5)as usize]}else{None};let Some(input)=input else{continue;};value*=input;}
+        // Native early/late/cosine curves retain both endpoints. Do not
+        // approximate between endpoints in the static resolver.
+        if r.u16(p+30)?!=0 && value!=0. && value!=1. {continue;}
         if flags&1!=0{value=1.-value;}
         let scale=r.f32(p+56)?;let lo=r.f32(p+40)?;let hi=r.f32(p+44)?;let mode=r.u16(p+38)?;
         if !scale.is_finite()||!lo.is_finite()||!hi.is_finite()||lo>hi||mode>2{continue;}
@@ -883,6 +891,11 @@ mod geometry_tests {
         for i in 0..4{let p=900+i*360;put16(&mut b,p+12,(i+1)as u16);putf(&mut b,p+44,1.);}
         let original=b.clone();let values=stationary_object_functions(&Reader(&b),region,0,true).unwrap();assert_eq!(values,[None,None,Some(0.),None]);assert_eq!(b,original);
         assert_eq!(stationary_object_functions(&Reader(&b),region,0,false).unwrap(),[None;4]);
+        put16(&mut b,0x108,4);put16(&mut b,900+30,2);
+        assert_eq!(stationary_object_functions(&Reader(&b),region,0,false).unwrap()[0],Some(0.));
+        put16(&mut b,900+30,6);
+        assert_eq!(stationary_object_functions(&Reader(&b),region,0,false).unwrap()[0],None);
+        put16(&mut b,0x108,0);put16(&mut b,900+30,0);
         put16(&mut b,800,1);assert_eq!(stationary_object_functions(&Reader(&b),region,0,true).unwrap()[2],Some(0.));
         put32(&mut b,900+720,1);assert_eq!(stationary_object_functions(&Reader(&b),region,0,true).unwrap()[2],Some(1.));
         put32(&mut b,900+720,2);assert_eq!(stationary_object_functions(&Reader(&b),region,0,true).unwrap()[2],None);

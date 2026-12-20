@@ -7,7 +7,7 @@ import { batchBspGeometry, batchOpaqueObjectGeometry, renderIndices } from '../h
 import { materialLightmapKey } from '../haloLightmap';
 import type {SourceObjectLighting} from '../haloLightmap';
 import { resolveHaloPasses, type HaloPassBinding, updateHaloMaterial } from '../haloMaterial';
-import {glassWithoutDiffuse,nativeMeterInputs} from '../nativeShaderTextures';
+import {glassWithoutDiffuse,inactivePlasma,nativeMeterInputs} from '../nativeShaderTextures';
 import {createChromaMaterial} from '../chromaKey';
 const EMPTY_SHADER_TEXTURES: Record<number, THREE.Texture> = {};
 const EMPTY_LIGHTMAP_TEXTURES: Record<string, THREE.Texture> = {};
@@ -96,8 +96,8 @@ export default function HaloMesh({
   }), [color, wireframe, flatShading]);
   useEffect(() => () => fallback.dispose(), [fallback]);
   const needsMaterialLegend=useMemo(()=>materialLens||Object.keys(shaderTextures).length>0||
-    Object.keys(lightmapTextures).length>0||Object.values(shaderMetadata).some(glassWithoutDiffuse),
-    [materialLens,shaderTextures,lightmapTextures,shaderMetadata]);
+    Object.keys(lightmapTextures).length>0||Object.values(shaderMetadata).some(s=>glassWithoutDiffuse(s)||inactivePlasma(s,data.stationaryFunctionValues)),
+    [materialLens,shaderTextures,lightmapTextures,shaderMetadata,data.stationaryFunctionValues]);
   const legend=useMemo(()=>needsMaterialLegend?shaderLegend(data):[],[data,needsMaterialLegend]);
   const hasSecondUvs = useMemo(() =>
     !!data.lightmapUvs &&
@@ -137,6 +137,12 @@ export default function HaloMesh({
       const entry=legendByTag.get(tag),lightMap=lightPageKey?(lightmapTextures[lightPageKey]??null):null;
       let passes:THREE.Material[];
       const metadata=shaderMetadata[tag],meterInputs=nativeMeterInputs(metadata,data.stationaryFunctionValues),meterUnavailable=metadata?.kind==='meter'&&!meterInputs;
+      // Retain the source range for selection, wireframe and material inspection.
+      // An inactive additive shield must not write the gray fallback or depth.
+      if(!materialLens&&!wireframe&&inactivePlasma(metadata,data.stationaryFunctionValues)){
+        slots.set(key,[]);
+        continue;
+      }
       if(!meterUnavailable&&(shaderTextures[tag]||glassWithoutDiffuse(metadata))&&!materialLens&&!wireframe){
         const extra=extraForShader(extraTextures,tag);
         const source=shaderMetadata[tag],change=source?.changeColorSource?data.changeColors?.[source.changeColorSource-1]:undefined;

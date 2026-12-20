@@ -209,6 +209,10 @@ pub struct Tag {
 #[derive(Clone,Debug,Default,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct ShaderPreview {
+    /// Native A-D input for plasma intensity. Only exposed for a positive
+    /// exponent and verified bitmap references.
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub plasma_intensity_source:Option<u16>,
     #[serde(default,skip_serializing_if="Vec::is_empty")] pub ripples:Vec<WaterRipple>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub emitted_radiance:Option<[f32;3]>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub meter:Option<ShaderMeter>,
@@ -1774,6 +1778,7 @@ fn shader_bitmap_references(
             (0x164, "Reflection cube map"),
         ]),
         "swat" => (0x140, &[(0x4c,"Base map"),(0x9c,"Reflection cube map"),(0xc8,"Ripple maps")]),
+        "spla" => (0x14c, &[(0xd4,"Primary noise volume"),(0x11c,"Secondary noise volume")]),
         "smet" => (260, &[(76,"Base map")]),
         "sgla" => (480, &[(0x158,"Diffuse map"),(0x16c,"Detail map"),(0xc0,"Bump map"),(0xac,"Reflection cube map"),(0x64,"Background tint map")]),
         _ => return Ok(()),
@@ -1816,6 +1821,19 @@ fn shader_bitmap_references(
     // this exception. Keep absence distinct from a successfully decoded image.
     let glass_diffuse_absent=tag.class=="sgla"&&r.u32(at+0x158+12)?==u32::MAX;
     tag.primary_bitmap_status = Some(if glass_diffuse_absent{"not-required"}else{primary_status}.into());
+    if tag.class=="spla" {
+        // Invader ShaderTransparentPlasma and Forerunner tag_schema_render.c.
+        // These are 3D noise volumes, never a 2D diffuse image.
+        let source=r.u16(at+0x2c)?;
+        let exponent=r.f32(at+0x30)?;
+        let complete=tag.references.iter().any(|v|v.label=="Primary noise volume")
+            && tag.references.iter().any(|v|v.label=="Secondary noise volume");
+        if complete && (1..=4).contains(&source) && exponent.is_finite() && exponent>0. {
+            tag.shader_preview=Some(ShaderPreview{kind:"plasma".into(),plasma_intensity_source:Some(source),
+                uv_scale:[1.,1.],two_sided:true,alpha_blended:true,..Default::default()});
+        }
+        return Ok(());
+    }
     if tag.class=="swat" && primary_status=="resolved" {
         // Forerunner tag_schema_render.c water table and rasterizer_xbox_water.c
         // ripple transforms. The map index selects an image inside one bitmap.
@@ -2023,7 +2041,7 @@ fn read_fields(
         for index in 0..count {reference(r,tag,details+index*104,&format!("Detail sound {}",index+1),Some("snd!"),ids)?;}
     }
     // PC-derived layouts, including the verified MCC v13 classic shader bodies.
-    if matches!(tag.class.as_str(), "senv" | "soso" | "sgla" | "smet" | "swat") && matches!(version, 5 | 6 | 7 | 13 | 609) {
+    if matches!(tag.class.as_str(), "senv" | "soso" | "sgla" | "smet" | "swat" | "spla") && matches!(version, 5 | 6 | 7 | 13 | 609) {
         shader_bitmap_references(r, space, tag, ids, at)?;
         if tag.shader_preview.as_ref().and_then(|shader| shader.reflection.as_ref()).is_some() {
             let (face_strength, edge_strength, face_tint, edge_tint) = match tag.class.as_str() {
@@ -3314,6 +3332,31 @@ mod portal_readback_tests {
 #[cfg(test)]
 mod shader_dependency_tests {
     use super::*;
+    #[test]
+    fn native_plasma_needs_valid_noise_references_and_intensity() {
+        let at=64;
+        let mut b=vec![0u8;512];
+        install_ref(&mut b,at+0xd4,21,b"mtib");
+        install_ref(&mut b,at+0x11c,21,b"mtib");
+        b[at+0x2c..at+0x2e].copy_from_slice(&1u16.to_le_bytes());
+        b[at+0x30..at+0x34].copy_from_slice(&1f32.to_le_bytes());
+        let ids=std::collections::HashMap::from([(21,"bitm".into())]);
+        let region=Space{begin:0,end:b.len(),address:0};
+        let mut tag=shader_fixture("spla");
+        read_fields(&Reader(&b),&region,&mut tag,&ids,13).unwrap();
+        assert_eq!(tag.shader_preview.unwrap().plasma_intensity_source,Some(1));
+        assert_eq!(tag.references.len(),2);
+        assert!(tag.fields.is_empty());
+        for (offset,invalid) in [(0x2c,5),(0x30,0),(0x128,u32::MAX)] {
+            let mut corrupt=b.clone();
+            corrupt[at+offset..at+offset+4].copy_from_slice(&invalid.to_le_bytes());
+            let mut bad=shader_fixture("spla");
+            read_fields(&Reader(&corrupt),&region,&mut bad,&ids,13).unwrap();
+            assert!(bad.shader_preview.is_none());
+        }
+        let short=Space{end:at+0x14b,..region};
+        assert!(shader_bitmap_references(&Reader(&b),&short,&mut shader_fixture("spla"),&ids,at).is_err());
+    }
     #[test]
     fn native_meter_shader_is_bounded_exact_and_read_only(){
         let at=64;let mut b=vec![0u8;512];b[at+40..at+42].copy_from_slice(&17u16.to_le_bytes());install_ref(&mut b,at+76,21,b"mtib");

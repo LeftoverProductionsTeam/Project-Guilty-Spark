@@ -116,6 +116,7 @@ export interface ShaderPreview {
     falloff: number;
     cutoff: number;
   } | null;
+  plasmaIntensitySource?:number;
   alphaTest: boolean;
   twoSided: boolean;
   uvScale: [number, number];

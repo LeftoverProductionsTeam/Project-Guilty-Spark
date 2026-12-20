@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { linkedShaderEdits,materialBitmapRole,nativeShaderTextureRole,unassignedNativeTriangles,nativeMeterInputs,nativeBumpedReflection } from './nativeShaderTextures';
+import { inactivePlasma, linkedShaderEdits,materialBitmapRole,nativeShaderTextureRole,unassignedNativeTriangles,nativeMeterInputs,nativeBumpedReflection } from './nativeShaderTextures';
 it('loads every decoded generic and Chicago layer without accepting fabricated stages',()=>{
   for(const prefix of ['Chicago','Transparent'])for(let index=1;index<=3;index++)
     expect(nativeShaderTextureRole(`${prefix} layer ${index}`)).toBe(`layer${index}`);
@@ -58,4 +58,14 @@ it('keeps linked bitmap and reflection changes within a matching source revision
   expect(linkedShaderEdits(undefined,'revision-A')).toEqual([]);
   expect(linkedShaderEdits(project,'revision-A')).toEqual(tagEdits.slice(0,5));
   expect(tagEdits.slice(0,4).map(e=>materialBitmapRole(e.fieldKey))).toEqual(['base','multipurpose','primaryDetail','layer2']);
+});
+
+it('omits only a verified zero-intensity plasma pass for an undamaged model',()=>{
+ const plasma={kind:'plasma',plasmaIntensitySource:1,uvScale:[1,1] as [number,number],alphaTest:false,twoSided:true};
+ expect(inactivePlasma(plasma,[0,null,null,1])).toBe(true);
+ expect(inactivePlasma(plasma,[0.01,0,0,0])).toBe(false);
+ expect(inactivePlasma(plasma,[null,0,0,0])).toBe(false);
+ expect(inactivePlasma(plasma,undefined)).toBe(false);
+ expect(inactivePlasma({...plasma,kind:'model'},[0,0,0,0])).toBe(false);
+ for(const index of [0,1.5,5])expect(inactivePlasma({...plasma,plasmaIntensitySource:index},[0,0,0,0])).toBe(false);
 });

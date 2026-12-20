@@ -88,3 +88,13 @@ export function linkedShaderEdits(project:Pick<import('./types').Project,'source
     ? project.tagEdits.filter(edit=>materialBitmapRole(edit.fieldKey)||isReflectionField(edit.fieldKey))
     : [];
 }
+
+/** Forerunner plasma_energy uses additive source alpha scaled by the
+ * object's A-D intensity raised to a positive exponent. A fresh, undamaged
+ * object with zero output contributes no pixels or depth. Keep unknown
+ * inputs distinct from zero, including a standalone model without a unit. */
+export function inactivePlasma(shader:ShaderPreview|undefined, values:MeshData['stationaryFunctionValues']){
+  const source=shader?.plasmaIntensitySource;
+  return shader?.kind==='plasma' && source!==undefined && Number.isInteger(source)
+    && source>=1 && source<=4 && values?.[source-1]===0;
+}

@@ -11,7 +11,7 @@ import {configureSourceTexture} from './sourceTexture';
 import {readOwnedBitmapMipmaps} from './ownedBitmapMipmaps';
 import {extraTextureKey} from './haloMaterial';
 import {useTextureResourceScopes,bitmapResourceSha256} from './textureResourceScope';
-import {linkedShaderEdits,materialBitmapRole,withEditedReflections,nativeShaderTextureRole,glassWithoutDiffuse} from './nativeShaderTextures';
+import {linkedShaderEdits,materialBitmapRole,withEditedReflections,nativeShaderTextureRole,glassWithoutDiffuse,inactivePlasma} from './nativeShaderTextures';
 import {nativePreviewResource} from './nativePreviewResources';
 import {planOwnedMaterialPreviews} from './ownedMaterialBatch';
 import {decalTextureRequests} from './mapDecals';
@@ -196,7 +196,7 @@ export function useOwnedForgeModels(
           view.shaderTextures={...view.shaderTextures};
           view.extraTextures={...view.extraTextures};
           view.shaderMetadata={...view.shaderMetadata};
-          const absent=[...usedShaders].filter(id=>!view.shaderMetadata[id]||!view.shaderTextures[id]&&!glassWithoutDiffuse(view.shaderMetadata[id]));
+          const absent=[...usedShaders].filter(id=>!view.shaderMetadata[id]||!view.shaderTextures[id]&&!glassWithoutDiffuse(view.shaderMetadata[id])&&!inactivePlasma(view.shaderMetadata[id],view.mesh.stationaryFunctionValues));
           if(absent.length){
             const names=absent.slice(0,3).map(id=>result.tags.find(tag=>tag.id===id)?.path??`datum ${id}`).join(', ');
             const message=`${absent.length} native material(s) unavailable: ${names}. This preview is incomplete.`;

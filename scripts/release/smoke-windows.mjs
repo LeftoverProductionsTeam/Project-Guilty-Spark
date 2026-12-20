@@ -130,6 +130,13 @@ try {
       await chooser.selectOption('character:'+character);
       const model=page.locator('.gs-spark-emblem .native-model-preview');
       await expect(model).toHaveAttribute('data-model-first-frame','true',{timeout:45000});
+      if(character==='sentinel' && process.env.SPARK_SHIELD_QA==='1'){
+        await expect(model).toHaveAttribute('data-model-ready','true',{timeout:30000});
+        await expect(model).toHaveAttribute('data-model-inactive-shields',/^\d+$/);
+        await expect(model).toHaveAttribute('data-model-missing-shaders','0');
+        console.log('Undamaged Sentinel shield',await model.getAttribute('data-model-inactive-shields'));
+        receipt.checks.push('Sentinel at rest with zero plasma intensity and no missing shader fallback');
+      }
       await page.mouse.move(1000,100);
       const pose=await model.evaluate(node=>({tag:node.dataset.modelTag,triangles:node.dataset.modelTriangles,materials:node.dataset.modelMissingShaders}));
       expect(Number(pose.triangles)).toBeGreaterThan(0);
@@ -2005,6 +2012,7 @@ try {
       const white=opened.inspection.tags.find(tag=>tag.class==='bitm'&&tag.path.replaceAll('\\','/')==='ui/shell/bitmaps/white');
       expect(white).toBeDefined();
       await chooseTool(page,'Tag editor');
+      await page.getByLabel('Filter tag class',{exact:true}).selectOption('weap');
       await page.getByLabel('Search tags',{exact:true}).fill(cannon.path);
       await page.locator('.tag-row').and(page.getByTitle(cannon.path,{exact:true})).click();
       await page.locator('#tag-context-Properties').click();
