@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest 2b6a7495 validated stock MCC a30 via installed build, opened Firefight and selected Pelican pose. Approach label ambiguous. Initial SDK staging 173 s from tag tree creation to manifest. QA disposed. Bounded native copy tests 12 passed, one ignored. Prior H1A direct compilation e73f918c passed.
-Next action: Run Build Latest then SPARK_NATIVE_AIRLIFT_MAP against isolated a30 tags to verify aircraft preview, acceptance, restart and working source rebuild. No in-game delivery accepted. Preserve installed maps and profile.
+Latest verified revision: Latest 00815560 opened a30 in installed Spark and validated 1ea4ba13, the same parent cache as 2b6a7495. SDK stage fell from about 173 seconds to 68.761 seconds for 11538 files. Preview ff_pelican passed, source fork exceeded 60 s. Bounded copying extended to forks and 15 tests passed, one ignored.
+Next action: Build Latest, then guarded desktop-playtest SPARK_NATIVE_AIRLIFT_MAP using matching isolated a30 source. Check acceptance, restart, working rebuild and gameplay. Do not change installed maps.
 
 ## Acceptance
 

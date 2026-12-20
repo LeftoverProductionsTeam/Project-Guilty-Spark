@@ -294,8 +294,9 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      await expect(preview).toContainText(departure);
      record.stage='accept '+role;
      await preview.getByRole('button',{name:'Accept as new source revision'}).click();
-     await expect.poll(async()=>(await read()).tagSha256).not.toBe(current.tagSha256);
+     await expect(pane.getByText(/native files retained/)).toBeVisible({timeout:240000});
      record[role]=(await read()).tagSha256;
+     expect(record[role]).not.toBe(current.tagSha256);
     }
     record.stage='save and reopen';await save(fork.id);await close();await start();
     await chooseTool(page,'Map library');await open(fork.title);

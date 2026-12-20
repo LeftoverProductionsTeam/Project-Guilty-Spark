@@ -192,6 +192,7 @@ export default function NativeTagOperations({
 }) {
   const [expanded, setExpanded] = useState(viewportAi || inline),
     [busy, setBusy] = useState(false),
+    [busyLabel, setBusyLabel] = useState('Checking native source…'),
     [error, setError] = useState('');
   useEffect(() => { if (openReview) setExpanded(true); }, [openReview, tagId]);
   const [context, setContext] = useState<NativeTagContext | null>(null),
@@ -358,7 +359,8 @@ export default function NativeTagOperations({
   useEffect(() => {
     if (expanded) void refresh();
   }, [expanded, refresh, epoch, project.builds.length]);
-  async function perform(work: (current: number) => Promise<void>) {
+  async function perform(work: (current: number) => Promise<void>, label = 'Checking native source…') {
+    setBusyLabel(label);
     const current = generation.current;
     setBusy(true);
     setError('');
@@ -482,7 +484,7 @@ export default function NativeTagOperations({
       setPreview({ ...preview, currentState: restore ? 'before' : 'after' });
       setShowEncounterMarkers(false);
       await refresh();
-    });
+    }, restore ? 'Restoring a separate copy of the original tag…' : 'Saving a separate source revision and checking its files…');
   }
   const Container = inline ? "section" : "details", Heading = inline ? "h3" : "summary";
   return (
@@ -817,7 +819,7 @@ export default function NativeTagOperations({
       {dirty && (
         <Notice tone="info">Save your Spark draft before previewing or accepting native edits.</Notice>
       )}
-      {busy && <p role="status">Checking native source…</p>}
+      {busy && <p role="status">{busyLabel}</p>}
       {error && <Notice>{error}</Notice>}
       {dependencies && (
         <section aria-label="Native dependency result">

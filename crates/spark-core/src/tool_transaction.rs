@@ -199,22 +199,21 @@ fn copy_inventory(
     hashes: &Inventory,
     cancel: &AtomicBool,
 ) -> Result<()> {
-    for (relative, expected) in hashes {
+    let mut rows = Vec::with_capacity(hashes.len());
+    for relative in hashes.keys() {
         if cancel.load(Ordering::Relaxed) {
             return invalid("Source staging cancelled; all previous revisions remain available");
         }
-        let relative = crate::native_staging::admitted_relative(relative)?;
-        let input = source.join(&relative);
+        let input = source.join(crate::native_staging::admitted_relative(relative)?);
         reject_links(&input)?;
-        if maps::hash_file(&input)? != *expected {
-            return invalid(
-                "Source changed during staging; retry after the external editor finishes saving",
-            );
-        }
-        let output = destination.join(relative);
-        crate::native_staging::copy_file(&input,&output,fs::metadata(&input)?.len(),Some(expected),cancel)?;
+        rows.push(crate::native_staging::File {
+            path: relative.clone(),
+            bytes: fs::metadata(input)?.len(),
+        });
     }
-    Ok(())
+    // copy_file compares the streamed digest to the reviewed input hash
+    // and re-reads both files before publishing the staged tag.
+    crate::native_staging::copy_rows(source, destination, &rows, Some(hashes), cancel, |_, _| {})
 }
 fn reserve_revision(output:&Path,parts:&[(&Path,&Inventory)])->Result<crate::storage::Lease>{
     let mut bytes=0u64;let mut files=0usize;

@@ -310,10 +310,11 @@ pub(crate) fn copy_file(
 // Each row has already passed destination uniqueness, path and size checks.
 // Keep callbacks on the caller thread. Join every writer before releasing
 // the storage lease, including on cancellation or the first failed copy.
-fn copy_rows(
+pub(crate) fn copy_rows(
     source: &Path,
     output: &Path,
     rows: &[File],
+    expected: Option<&BTreeMap<String,String>>,
     cancel: &AtomicBool,
     mut record: impl FnMut(&File, String),
 ) -> Result<()> {
@@ -322,7 +323,9 @@ fn copy_rows(
             return invalid("Build cancelled");
         }
         let relative = admitted_relative(&row.path)?;
-        copy_file(&source.join(&relative), &output.join(relative), row.bytes, None, cancel)
+        let pin = expected.map(|files| files.get(&row.path).map(String::as_str)
+            .ok_or_else(|| SparkError::Invalid("Missing source hash for native revision".into()))).transpose()?;
+        copy_file(&source.join(&relative), &output.join(relative), row.bytes, pin, cancel)
     };
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1).clamp(1, 3));
     if rows.len() < 64 || workers == 1 {
@@ -415,7 +418,7 @@ pub fn copy(
             last = std::time::Instant::now();
         }
     };
-    copy_rows(source, &output, &plan.files, cancel, &mut record)?;
+    copy_rows(source, &output, &plan.files, None, cancel, &mut record)?;
     let key = crate::hex_bytes(sha2::Sha256::digest(serde_json::to_vec(&hashes)?));
     lease.finish(false, Some(key))?;
     Ok(hashes)
@@ -513,7 +516,7 @@ mod tests {
         }
         let cancel = AtomicBool::new(false);
         let mut seen = BTreeSet::new();
-        copy_rows(&input, &output, &rows, &cancel, |row, hash| {
+        copy_rows(&input, &output, &rows, None, &cancel, |row, hash| {
             assert!(seen.insert(row.path.clone()));
             assert_eq!(hash, maps::hash_file(&input.join(&row.path)).unwrap());
             assert_eq!(hash, maps::hash_file(&output.join(&row.path)).unwrap());
@@ -521,7 +524,7 @@ mod tests {
         assert_eq!(seen.len(), rows.len());
         let partial = d.path().join("partial");
         let mut finished = 0;
-        assert!(copy_rows(&input, &partial, &rows, &cancel, |_, _| {
+        assert!(copy_rows(&input, &partial, &rows, None, &cancel, |_, _| {
             finished += 1;
             if finished == 3 { cancel.store(true, Ordering::Relaxed); }
         }).is_err());
