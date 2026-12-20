@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lazy, Suspense } from 'react';
-import { firstPersonClipSource, fieldValue, classNames, effectiveReferenceId, setTagValue, shortPath } from '../editor';
+import { firstPersonClipSource, classNames, effectiveReferenceId, setTagValue, shortPath } from '../editor';
 import { useMapState } from '../mapSession';
-import MaterialBitmapSwap, { materialBitmapField, materialBitmapFields, materialBitmapRole } from './MaterialBitmapSwap';
+import MaterialBitmapSwap, { ModelTextureCopy, materialBitmapField, materialBitmapFields, materialBitmapRole } from './MaterialBitmapSwap';
 import type { MapInspection, Project, Tag, TagField } from '../types';
 import TagFields from './TagFields';
 import NativeTagOperations from './NativeTagOperations';
@@ -77,7 +77,6 @@ export default function ViewportTags({
   });
   const item = items.find(tag => itemSelection?.request === request && tag.id === itemSelection.id) ?? items[0];
   const tag = item ?? selectedTag;
-  const [copyFrom,setCopyFrom]=useState<number|null>(null);
   const [previewWeapon,setPreviewWeapon]=useState<number|null>(null);
   const fpRef=tag?.class==='weap'?tag.references.find(ref=>ref.label==='First-person model'):undefined;
   const fpModel=tag&&fpRef?tagsById.get(effectiveReferenceId(project,tag,fpRef)):undefined;
@@ -155,24 +154,6 @@ export default function ViewportTags({
     }
   };
   const editedMaterials=new Set(project.tagEdits.filter(e=>materialBitmapRole(e.fieldKey)).map(e=>e.tagId));
-  const copyLayers=shader?.id===copyFrom;
-  const baseField=shader?.fields.find(f=>f.kind==='reference'&&f.key==='shader-base-bitmap'&&f.targetClass==='bitm');
-  const base=shader&&baseField?fieldValue(project,shader,baseField):undefined;
-  // Copy only slots that exist on both shaders. Mask channels differ between
-  // shader classes, so only the colour texture may cross shader types.
-  const otherSurfaces=materials.flatMap(material=>{
-    if(!shader||material.id===shader.id)return [];
-    const changes=materialBitmapFields(material).flatMap(field=>{
-      if(field.targetClass!=='bitm'||(field.key!=='shader-base-bitmap'&&
-        (!copyLayers||material.class!==shader.class)))return [];
-      const source=bitmapFields.find(f=>f.key===field.key&&f.targetClass==='bitm');
-      if(!source)return [];
-      const value=fieldValue(project,shader,source);
-      return tagsById.get(value)?.class==='bitm'&&fieldValue(project,material,field)!==value
-        ?[{field,value}]:[];
-    });
-    return changes.length?[{material,changes}]:[];
-  });
   const materialControls = <>
       {items.length > 1 && <label className="viewport-tag-picker">
         <span>Item</span>
@@ -185,7 +166,7 @@ export default function ViewportTags({
         <label className="viewport-tag-picker">
           <span>Material</span>
           <select aria-label="Object material" value={shader?.id ?? ''}
-            onChange={event => {setCopyFrom(null);setMaterialSelection({request:materialScope, id:Number(event.currentTarget.value)});}}>
+            onChange={event => {setMaterialSelection({request:materialScope, id:Number(event.currentTarget.value)});}}>
             {materials.map(shader => <option key={shader.id} value={shader.id} title={shader.path}>{editedMaterials.has(shader.id)?'✓ ':''}{tagName(shader)}</option>)}
           </select>
         </label>
@@ -194,20 +175,8 @@ export default function ViewportTags({
       {inspection.header.version===609 && shader && editedMaterials.has(shader.id) &&
         <small>Save, then use Build &amp; playtest with matching Custom Edition tags to include these textures.</small>}
       {shader&&!bitmapFields.length&&<small>This material has no editable image slots.</small>}
-      {materials.length>1&&bitmapFields.length>1&&shader&&materials.some(m=>m.id!==shader.id&&m.class===shader.class)&&
-        <label><input type="checkbox" checked={copyLayers} onChange={e=>setCopyFrom(e.target.checked?shader.id:null)}/> Include matching detail and mask layers</label>}
-      {base!==undefined&&shader&&!localPreview?.(shader)?.file&&tagsById.get(base)?.class==='bitm'&&otherSurfaces.length>0&&
-        <button type="button" className="small-button" title={'Also changes every object using '+otherSurfaces.map(s=>s.material.path).join(', ')}
-          onClick={()=>{
-            try {
-              let next=project;
-              for(const {material,changes} of otherSurfaces)
-                for(const {field,value} of changes)next=setTagValue(next,material,field,value);
-              edit(next,'Match textures across shared materials');
-              for(const {material} of otherSurfaces)localPreview?.(material)?.clear();
-              onBitmapChange?.();
-            }catch(reason){notify(String(reason));}
-          }}>{copyLayers?'Copy matching textures':'Copy base texture'} to {otherSurfaces.length} other shared {otherSurfaces.length===1?'material':'materials'}</button>}
+      {shader&&<ModelTextureCopy key={materialScope+':'+shader.id} project={project} tags={inspection.tags} shader={shader}
+        surfaces={materialIds} localPreview={localPreview} edit={edit} notify={notify} onBitmapChange={onBitmapChange}/>}
       {shader && bitmapFields.map(field => <MaterialBitmapSwap key={shader.id + ':' + field.key} project={project} shader={shader}
         field={field} tags={inspection.tags} localPreview={field.key==='shader-base-bitmap'?localPreview?.(shader):undefined}
         nativeEdit={{version:inspection.header.version,dirty,scope:request}}

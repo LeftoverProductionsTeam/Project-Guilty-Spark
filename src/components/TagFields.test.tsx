@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import type { Project, Tag } from '../types';
 import { bitmapChoices } from '../tagRenames';
 import { firstPersonClipSource } from '../editor';
+import { modelTextureChanges } from './MaterialBitmapSwap';
 import TagFields from './TagFields';
 
 const model = (id: number, path: string): Tag => ({
@@ -58,4 +59,23 @@ it('shares sorted material choices across slots and invalidates on rename, undo 
   expect(bitmapChoices(bitmaps,edits)).toBe(changed);
   expect(bitmapChoices(bitmaps).items).toEqual(original.items);
   expect(bitmapChoices(tags).byId.has(13)).toBe(false);
+});
+
+it('matches only the displayed mesh and compatible slots, including staged first-person edits',()=>{
+  const surface=(id:number,kind='soso'):Tag=>({
+    ...model(id,'surface'), class:kind,
+    fields:['shader-base-bitmap','shader-multipurpose-bitmap'].map((key,index)=>({
+      ...weapon.fields[0], targetClass:'bitm', key, value:id===10?20+index:22,
+    })),
+  });
+  const source=surface(10);
+  const all=[source,surface(11),surface(12,'senv'),surface(13),{...surface(14),external:true},
+    ...[20,21,22,23].map(id=>({...model(id,'image'),class:'bitm'}))];
+  const edited={...project,tagEdits:[{tagId:10,fieldKey:'shader-base-bitmap',value:23}]};
+  const copy=(ids:number[],layers:boolean)=>modelTextureChanges(edited,all,source,ids,layers)
+    .otherSurfaces.map(({material,changes})=>[material.id,...changes.map(c=>c.value)]);
+  expect(copy([10,11,11,12,14,99],true)).toEqual([[11,23,21],[12,23]]);
+  expect(copy([10,13],false)).toEqual([[13,23]]);
+  expect(copy([11,12],true)).toEqual([]);
+  expect(copy([],true)).toEqual([]);
 });

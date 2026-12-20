@@ -2,7 +2,7 @@ import NativeTagOperations from './NativeTagOperations';
 import { useEffect, memo, useRef, useState } from 'react';
 import { RotateCcw, Upload } from 'lucide-react';
 import { call, native } from '../api';
-import { fieldValue } from '../editor';
+import { fieldValue, lookupTag, setTagValue } from '../editor';
 import { readOwnedBitmapImage } from '../ownedBitmapPreview';
 import { bitmapChoices } from '../tagRenames';
 import type { Project, Tag, TagField } from '../types';
@@ -162,5 +162,57 @@ function ArtworkReview({project,bitmap,dirty,file}:{
       <NativeTagOperations inline label="Native bitmap artwork" project={project}
         tagId={bitmap.id} dirty={dirty} previewArtwork={file}/>
     </>}
+  </>;
+}
+
+export function modelTextureChanges(project:Project, tags:Tag[], shader:Tag, surfaces:number[], copyLayers:boolean) {
+  const materials = [...new Set(surfaces)].flatMap(id=>lookupTag(tags,id)??[]);
+  const bitmapFields = materialBitmapFields(shader);
+  const baseField=bitmapFields.find(f=>f.key==='shader-base-bitmap'&&f.targetClass==='bitm');
+  const base=baseField?fieldValue(project,shader,baseField):undefined;
+  // Copy only slots that exist on both shaders. Mask channels differ between
+  // shader classes, so only the colour texture may cross shader types.
+  const otherSurfaces=!surfaces.includes(shader.id)||base===undefined||lookupTag(tags,base)?.class!=='bitm'?[]:materials.flatMap(material=>{
+    if(material.external||material.id===shader.id)return [];
+    const changes=materialBitmapFields(material).flatMap(field=>{
+      if(field.targetClass!=='bitm'||(field.key!=='shader-base-bitmap'&&
+        (!copyLayers||material.class!==shader.class)))return [];
+      const source=bitmapFields.find(f=>f.key===field.key&&f.targetClass==='bitm');
+      if(!source)return [];
+      const value=fieldValue(project,shader,source);
+      return lookupTag(tags,value)?.class==='bitm'&&fieldValue(project,material,field)!==value
+        ?[{field,value}]:[];
+    });
+    return changes.length?[{material,changes}]:[];
+  });
+  return {base,otherSurfaces,materials,bitmapFields};
+}
+
+export function ModelTextureCopy({project,tags,shader,surfaces,localPreview,edit,notify,onBitmapChange}:{
+  project:Project; tags:Tag[]; shader:Tag; surfaces:number[];
+  localPreview?:(shader:Tag)=>LocalBitmapPreview|undefined;
+  edit:(next:Project,label:string)=>void|boolean;
+  notify:(message:string)=>void;
+  onBitmapChange?:()=>void;
+}) {
+  const [copyLayers,setCopyLayers] = useState(false);
+  if (!surfaces.includes(shader.id) || surfaces.length<2) return null;
+  const {base,otherSurfaces,materials,bitmapFields} = modelTextureChanges(project,tags,shader,surfaces,copyLayers);
+  if(base===undefined || localPreview?.(shader)?.file || lookupTag(tags,base)?.class!=='bitm')return null;
+  return <>
+      {materials.length>1&&bitmapFields.length>1&&materials.some(m=>!m.external&&m.id!==shader.id&&m.class===shader.class)&&
+        <label><input type="checkbox" checked={copyLayers} onChange={e=>setCopyLayers(e.target.checked)}/> Include matching detail and mask layers</label>}
+      {otherSurfaces.length>0&&
+        <button type="button" className="small-button" title={'Also changes every object using '+otherSurfaces.map(s=>s.material.path).join(', ')}
+          onClick={()=>{
+            try {
+              let next=project;
+              for(const {material,changes} of otherSurfaces)
+                for(const {field,value} of changes)next=setTagValue(next,material,field,value);
+              if(edit(next,'Match textures across shared materials')===false)return;
+              for(const {material} of otherSurfaces)localPreview?.(material)?.clear();
+              onBitmapChange?.();
+            }catch(reason){notify(String(reason));}
+          }}>{copyLayers?'Copy matching textures':'Copy base texture'} to {otherSurfaces.length} other shared {otherSurfaces.length===1?'material':'materials'}</button>}
   </>;
 }

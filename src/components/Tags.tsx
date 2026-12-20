@@ -1,7 +1,7 @@
 import NativeModelPreview from './NativeModelPreview';
 import type { VrPointPreview } from './NativeModelMarkers';
 import BitmapPreview from './BitmapPreview';
-import MaterialBitmapSwap, { materialBitmapField, materialBitmapFields, materialBitmapRole } from './MaterialBitmapSwap';
+import MaterialBitmapSwap, { ModelTextureCopy, materialBitmapField, materialBitmapFields, materialBitmapRole } from './MaterialBitmapSwap';
 import { catalogAssets } from '../forge';
 import TagFields from './TagFields';
 import {isReflectionField} from '../nativeShaderTextures';
@@ -327,6 +327,8 @@ export default function Tags({
           : 'Static preview. No single matching animation set was found.'}</small>}
         {pick(materialKey,materials,material)}
         {material&&<>
+          {context==='Materials' && selectedModel && <ModelTextureCopy key={viewKey+':'+material.id}
+            project={project} tags={tags} shader={material} surfaces={previewShaderIds} edit={edit} notify={notify}/>}
           {context==='Materials' && materialBitmapFields(material).map(field => <MaterialBitmapSwap nativeEdit={inspection?{version:inspection.header.version,dirty:hasUnsavedChanges}:undefined} key={material.id + ':' + field.key} project={project} shader={material} field={field} tags={tags} change={(field,value)=>change(material,field,value)} />)}
           {context==='Materials' && material.fields.some(field=>isReflectionField(field.key)) && <details open>
             <summary>Reflection</summary>

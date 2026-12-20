@@ -5,6 +5,7 @@
 **First-person weapon previews** · Installed Latest 4717ed6f has the Inspector preview below. The following additions are in source, pending Windows acceptance.
 
 - In **Tag editor**, choose **Weapon (weap)**, select the weapon, then choose **Properties → Preview first-person model**. In **Materials** or **Animation**, use **Model view → First-person weapon** or **World model**. Use **Fit / Reset** to recenter, drag to orbit and scroll to zoom.
+- In **Materials**, choose a surface on the displayed model and change **Bitmap**. Use **Copy base texture** to match other editable surfaces in one Undo step. **Include matching detail and mask layers** also copies compatible slots between shaders of the same type. Shared materials affect every object using them. Switch views to inspect the pickup and first-person model separately.
 - Where the model reference is editable, the picker sits just above the preview button. Entries named **fp** include their weapon and path. Use the arrow to open the referenced tag and the reset button to restore the original reference. Custom Edition links are read-only.
 - With a matching native animation, choose a clip, pause or drag the frame slider. A replacement mesh previews the matching weapon’s clips when Spark can identify a single animation set. This does not change the saved animation. For a standalone first-person model tag, open **Animation** to preview its clips. The preview shows the weapon mesh, without a simulated player camera or hands. Clips requiring channel blending remain unavailable.
 

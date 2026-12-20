@@ -2041,24 +2041,21 @@ try {
       const shown=await picker.locator('option').evaluateAll(opts=>opts.map(o=>o.value));
       expect(shaders.length).toBeGreaterThan(1);
       expect(shown.every(id=>ids.includes(id))).toBe(true);
-      for(const {id} of shaders){
-        expect(shown).toContain(String(id));
-        await picker.selectOption(String(id));
-        await panel.getByRole('combobox',{name:'Bitmap',exact:true}).selectOption(String(white.id));
-        // Keep this surface selected until its asynchronous bitmap validation completes.
-        await expect.poll(async()=>JSON.parse(await preview.getAttribute('data-model-bitmap-swaps')||'{}')[id],
-          {timeout:25000}).toBe(white.id);
-      }
+      for(const {id} of shaders) expect(shown).toContain(String(id));
+      await picker.selectOption(String(shaders[0].id));
+      await panel.getByRole('combobox',{name:'Bitmap',exact:true}).selectOption(String(white.id));
       const count=async()=>{
         const swaps=JSON.parse(await preview.getAttribute('data-model-bitmap-swaps')||'{}');
         return shaders.filter(t=>swaps[t.id]===white.id).length;
       };
+      await expect.poll(count,{timeout:25000}).toBe(1);
+      await panel.getByRole('button',{name:/Copy base texture to/}).click();
       await expect.poll(count,{timeout:25000}).toBe(shaders.length);
       const distinct=Number(await preview.getAttribute('data-replacement-textures'));
       expect(distinct).toBeGreaterThan(0);
       expect(distinct).toBeLessThan(shaders.length);
       await page.keyboard.press('Control+z');
-      await expect.poll(count).toBe(shaders.length-1);
+      await expect.poll(count).toBe(1);
       await page.keyboard.press('Control+y');
       await expect.poll(count).toBe(shaders.length);
       await page.locator('#tag-context-Animation').click();
