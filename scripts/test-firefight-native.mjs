@@ -823,7 +823,6 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    const seed=path.join(output,'authored-round.gsproject');await fs.writeFile(seed,JSON.stringify(p),{flag:'wx'});
    await page.getByRole('button',{name:'Close map '+created.project.title,exact:true}).click();
-   const [imported]=await call('import_paths',{paths:[seed]});const id=imported.project.id,title=imported.project.title;
    const presetReview=countReview&&process.env.SPARK_NATIVE_WAVE_PRESET==='1';
    if(presetReview){
     const donor=structuredClone(p);donor.id=crypto.randomUUID();donor.title=donor.quickForge.name='Preset source';donor.quickForge.gameMode='firefight';
@@ -835,7 +834,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     }
     donor.firefight.waves[0].groups[0].faction='covenant';donor.firefight.waves[1].scoreMultiplierMilli=1500;
     const file=path.join(output,'preset-source.gsproject');await fs.writeFile(file,JSON.stringify(donor),{flag:'wx'});
-    const [from]=await call('import_paths',{paths:[file]});expect(from.project.id).not.toBe(id);
+    const [from]=await call('import_paths',{paths:[file]});report.presetSourceId=from.project.id;
     await page.reload();await chooseTool(page,'Map library');await open(from.project.title);await chooseTool(page,'Firefight rules');
     const summary=page.getByText('Saved waves · reuse across maps',{exact:true});
     await revealPagedControl(summary);await summary.click();
@@ -844,6 +843,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await expect(page.getByText('Saved on this device.',{exact:true})).toBeVisible();
     await close();await start();await chooseTool(page,'Map library');
    }
+   const [imported]=await call('import_paths',{paths:[seed]});const id=imported.project.id,title=imported.project.title;
+   if(presetReview)expect(report.presetSourceId).not.toBe(id);
    let originalZombie;
    if(enhancedZombieReview){
     originalZombie=(await call('import_paths',{paths:[path.resolve(zombieActorSource)]}))[0];
@@ -852,7 +853,9 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     expect(originalZombie.inspection.header.scenarioType).toBe(1);
     report.originalZombie={sourceSha256:originalZombie.inspection.sha256,scenarioPath:originalZombie.inspection.scenarioPath};
    }
-   await page.reload();await open(title);await chooseTool(page,creatorModeReview?'Creator Studio':'Firefight rules');
+   await page.reload();
+   if(presetReview){await chooseTool(page,'Map library');console.log('Round projects',title,await page.locator('.map-card').allTextContents(),(await call('bootstrap')).entries.map(e=>e.title));}
+   await open(title);await chooseTool(page,creatorModeReview?'Creator Studio':'Firefight rules');
    if(creatorModeReview){
     await page.getByRole('tab',{name:'Game modes',exact:true}).click();
     const panel=page.getByRole('region',{name:'Game mode authoring',exact:true});

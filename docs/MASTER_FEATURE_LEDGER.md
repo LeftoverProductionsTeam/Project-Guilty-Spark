@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**82022c05** · [Reusable Firefight waves](CREATOR_HANDOFF.md#reuse-firefight-waves-across-maps) passed cross-project native compilation and two-client victory with 400 points on both screens. Larger multiplayer groups remain open.
+
 **1491c4a9** · [Forge exchange](CREATOR_HANDOFF.md#exchange-a-forge-layout-with-forerunner) passed installed editing and native HMV format round trip. [One campaign ZIP](CREATOR_HANDOFF.md#share-a-campaign-as-one-zip) passed through fresh local recipient installation. In-game replication and separate machines remain open.
 
 **SparkLink draft recovery · 3312a161** · [Local restore and two-editor verification](CREATOR_HANDOFF.md#recover-a-sparklink-draft) passed through native compilation and same-PC host isolation. Separate computers and gameplay remain open.

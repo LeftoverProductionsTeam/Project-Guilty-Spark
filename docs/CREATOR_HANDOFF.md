@@ -283,6 +283,29 @@ SHA-256 identities for the disposed proof run
 
 Separate native evidence covers [partial spawn refusal](C51_RUNTIME_AND_FLAGSHIPS.md) and [Restart Level with fresh gear on the earlier Enhanced Firefight fixture](ZOMBIE_AUDIO_AND_SPAWN_EVIDENCE.md). That fixture is separate from the owner’s restored Zombie Apocalypse.
 
+## Reuse Firefight waves across maps
+
+1. Open **Firefight rules → Wave timeline → Saved waves · reuse across maps**. Select one wave or **All waves**, enter a preset name and choose **Save as new preset**. Presets stay on this device.
+2. Open another project with Firefight rules. Choose a preset under **Saved on this device**. Review the enemies and point values. Choose a replacement for each missing enemy and a destination for each numbered spawn zone. Automatic spawning stays automatic.
+3. **Append waves** keeps the existing sequence. **Replace waves** changes the whole round. Both support Undo and Redo. Adjust any Logic / Events triggers that still refer to waves you want to remove. The destination keeps its own equipment, rules, limits and zone positions.
+4. Save the project. For a supported native solo build, choose **Use solo native rules → Prepare native solo round**, save again, then **Level editor → Build map**. Prepare again after changing waves. Removing a preset leaves previously placed waves intact.
+
+**Installed verification** · Spark 82022c05, executable SHA-256 d3de46aa859cb8a57d994a82ea061ce40b46c12e15c5b13c58ecb3e256d36d98. The disposable source project supplied two waves. Windows UI saved “Two patrols”, restarted, opened a separate two-room project, selected zone 1 and replaced the timeline. The actor changed from minor to grunt by matching its tag path and the source west zone was replaced by the destination enemy-zone. Undo, Redo, loadout reset, score HUD, Save, restart, H1A compilation, Invader readback (1 then 2), export and stale rebuild refusal passed. The test supplied map geometry, actor references, zones and build target. The preset includes no tag files.
+
+**Game result** · The test harness launched two isolated D3D11 clients on one PC with automatic aim and normal weapon fire. The host disabled its built-in director for gs_firefight. Both peers saw e2780002 dead at tick 70 and e282000a and e27f0007 alive at 161 and dead by 196. Both frame 630 captures showed “Victory! Team score: 400”. Both players remained alive through tick 810. This covers the authored pair on loopback. Separate computers, larger groups and a user-initiated launch were outside this check.
+
+SHA-256 for the disposed multiplayer run
+
+| Item | SHA-256 |
+| --- | --- |
+| Forerunner Win64 | 1dea7933253ad9b04c22a4f7bc087bc3bd4bf648f5e5da9fcfbd29680b4388de |
+| Relay Sweep MCC13 | 3ad1795f0ec28a56e829a4b4e05b0f3fff20ef9ed39eb21984c2f1ab0189ac55 |
+| Mode | 42b64b9dda48d922883f5dfd91d6951b46dffe9c22a9116a2e6a8eef1cc501a0 |
+| Host frame | a8f1a4feb6cb0899f63435e0711cf53c65db8eeee83f688697f39475d1cfe5d2 |
+| Guest frame | d4c7b26b22c4891fd3e823c314499dd1ff8c3697e4d0e7b7303e4c09b519c715 |
+| Host log | a89d8f55e84a0b04acb13dfc4b25a81e6382452227be99dc915b3b275b066319 |
+| Guest log | 3dadfe3de72e0e0363e95faf8447f20378000a541cca58600305e255a7aa1a19 |
+
 ## Firefight wave resupply
 
 Windows Latest 5412881e. In an editable solo Firefight project with a matching H1A kit, extracted tags and Invader, open **Creator Studio → Game modes → Map mode → Firefight**. Set the enemies and quantities, then **Save mode → Use solo native rules**. This clears preview supplies, revives and scaling. Review **Player loadout**. Check **Reset starting loadout** on the wave that should receive fresh gear. Wave one uses the reset only when another round begins. This replaces collected weapons and restores the starting profile, including health, shields, ammo and grenades. Leave it off to keep pickups.

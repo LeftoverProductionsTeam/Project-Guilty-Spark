@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 1491c4a9 Windows Latest SHA-256 c220eed82253079e5fb85c306bd941ae7b2bfc5e604ecb5c8228646781536afd. Updater and temporary NSIS passed. One ZIP containing two new campaigns installed with matching hashes and credits on a clean local recipient. Forge sent normal and hosted Warthog layouts and read back a changed native HMV through Undo, Redo and Save.
-Next action: Verify cross-project Firefight preset reuse, Undo/Redo, restart, native compile and readback in packaged Latest. 105 focused tests passed.
+Latest verified revision: 82022c05 Windows Latest SHA-256 d3de46aa859cb8a57d994a82ea061ce40b46c12e15c5b13c58ecb3e256d36d98. Updater, temporary NSIS, cross-project wave presets, native build, both loopback peers reached 400-point victory.
+Next action: Continue with unverified native Firefight aircraft deployment using recorded routes. Preserve the two-peer wave preset proof.
 
 ## Acceptance
 
