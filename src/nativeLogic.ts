@@ -535,15 +535,44 @@ export function referencesLogicTarget(rule:LogicRule,id:string):boolean {
 // The object filter only changes what the creator sees. Ownership is level-wide.
 export function reservedSequenceTargets(rules:readonly LogicRule[], current:LogicRule, index:number) {
   const supplies=new Set<string>(), crews=new Set<string>();
+  const timed=new Set<string>(),spawns=new Set<string>();
+  let otherTimer=false,otherSave=false;
   for(const rule of rules){
     if(!rule.enabled && rule.id!==current.id) continue;
     rule.actions.forEach((step,i)=>{
       if(rule.id===current.id && i===index)return;
+      if(step.kind==='timedEncounter'||step.kind==='aiPlace')spawns.add(step.encounterName);
+      if(step.kind==='timedEncounter')timed.add(step.encounterName);
+      if(rule.id!==current.id){
+        if(step.kind==='timedEncounter')otherTimer=true;
+        if(step.kind==='saveAndWait'||step.kind==='checkpoint'||step.kind==='timedEncounter')otherSave=true;
+      }
       if(step.kind==='releaseSupplies')supplies.add(step.targetId);
       if(step.kind==='aiVehicleLoad')crews.add(step.encounterName);
     });
   }
-  return {supplies,crews};
+  return {supplies,crews,timed,spawns,otherTimer,otherSave};
+}
+
+// Check transitions such as enabling a duplicate before committing to the native undo journal.
+export function campaignSequenceIssue(rules:readonly LogicRule[],groups:NonNullable<QuickForgeDocument['campaignEncounters']>){
+  for(const rule of rules){
+    for(const [index,action] of rule.actions.entries()){
+      if(action.kind==='finishMission'&&(index!==rule.actions.length-1||!rule.once))return 'Keep Finish mission last and enable Once.';
+      if('encounterName' in action){
+        const group=groups.find(value=>value.name===action.encounterName);
+        if(!group)return 'Change the encounter in “'+rule.name+'” before removing or renaming its group.';
+        if((action.kind==='timedEncounter'||action.kind==='aiPlace')&&group.startActive)
+          return 'Remove the spawn step in “'+rule.name+'” before enabling this group at map start.';
+      }
+      if(action.kind==='timedEncounter'&&rule.enabled){
+        const {spawns,otherSave}=reservedSequenceTargets(rules,rule,index);
+        if(spawns.has(action.encounterName))return 'Choose a different squad. Another step already spawns '+action.encounterName+'.';
+        if(otherSave)return 'Keep checkpoints in the timed sequence so that retries use the correct save.';
+      }
+    }
+  }
+  return '';
 }
 
 export function isLogicTarget(node: ForgeNode | null): boolean {

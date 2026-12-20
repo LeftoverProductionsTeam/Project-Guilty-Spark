@@ -10,7 +10,7 @@ import {
   connectDoor,
   connectVehicleCrew,
   copyDeviceBehavior,
-  isLogicTarget, eligibleCrew, referencesLogicTarget, reservedSequenceTargets,
+  isLogicTarget, eligibleCrew, referencesLogicTarget, reservedSequenceTargets, campaignSequenceIssue,
   logicDocument,
   setNativeLogicName,
   setDevicePositionControl,
@@ -156,7 +156,9 @@ export default function LogicEvents({
       if (updated.condition) bindLogicDevice(next, updated.condition.targetId);
       return updated;
     });
-    commit({ ...current, logic: next }, 'Edit Logic / Events connection');
+    const issue=campaignSequenceIssue(next.rules,current.campaignEncounters??[]);
+    setError(issue);
+    if(!issue)commit({ ...current, logic: next }, 'Edit Logic / Events connection');
   };
   const add = () => {
     const position = node
@@ -807,10 +809,17 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
         </div>
         <ol className="forge-sequence">
           {rule.actions.map((action,index)=>{
-            const {supplies:assignedPickups,crews}=reservedSequenceTargets(logic?.rules??rules,rule,index);
+            const {supplies:assignedPickups,crews,timed,spawns,otherTimer,otherSave}=reservedSequenceTargets(logic?.rules??rules,rule,index);
+            const timedGroups=inactiveGroups.filter(group=>!spawns.has(group.name));
+            const spawnGroups=inactiveGroups.filter(group=>!timed.has(group.name));
             const availablePickups=pickups.filter(pickup=>!assignedPickups.has(pickup.id)||
               (action.kind==='releaseSupplies'&&pickup.id===action.targetId));
-            const availableActions=actions.slice();
+            const availableActions=actions.map(item=>{
+              const step=item.action;
+              if(step.kind!=='aiPlace'&&step.kind!=='timedEncounter')return item;
+              const chosen=(step.kind==='timedEncounter'?timedGroups:spawnGroups)[0];
+              return chosen?{...item,action:{...step,encounterName:chosen.name}}:item;
+            });
             if(rule.event.kind==='waveCleared'&&availablePickups[0])
               availableActions.push({label:'Release weapon or supplies',action:{kind:'releaseSupplies',targetId:availablePickups[0].id}});
             const crewGroups=allowCrew?groups.filter(group=>eligibleCrew(group)&&!crews.has(group.name)):[];
@@ -818,7 +827,7 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
             if(craft&&crewGroups[0])availableActions.push({label:'Seat AI crew',
               action:{kind:'aiVehicleLoad',targetId:craft.id,encounterName:crewGroups[0].name,seat:''}});
             const key=actionKey(action);
-            const choices=action.kind==='aiPlace'||action.kind==='timedEncounter'?inactiveGroups:action.kind==='aiVehicleLoad'?crewGroups:groups;
+            const choices=action.kind==='aiPlace'?spawnGroups:action.kind==='timedEncounter'?timedGroups:action.kind==='aiVehicleLoad'?crewGroups:groups;
             return <li key={index} className="forge-sequence-step">
               <div className="forge-sequence-controls">
                 <select aria-label={'Sequence step '+(index+1)} value={key} onChange={e=>{
@@ -831,10 +840,12 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
                   {!availableActions.some(item=>actionKey(item.action)===key) &&
                     <option value={key}>{action.kind==='aiVehicleLoad'?'Seat AI crew':action.kind==='releaseSupplies'?'Release supplies · needs a wave clear':'Existing step'}</option>}
                   {availableActions.map(item=><option key={actionKey(item.action)} value={actionKey(item.action)}
-                    disabled={(item.action.kind==='timedEncounter'&&!inactiveGroups.length)||(item.action.kind==='finishMission'&&index!==rule.actions.length-1)}>{item.label}</option>)}
+                    disabled={(item.action.kind==='timedEncounter'&&(!timedGroups.length||otherSave))||
+                      (item.action.kind==='aiPlace'&&!spawnGroups.length)||
+                      (otherTimer&&(item.action.kind==='checkpoint'||item.action.kind==='saveAndWait'))||(item.action.kind==='finishMission'&&index!==rule.actions.length-1)}>{item.label}</option>)}
                 </select>
-                <button title="Move step up" aria-label={'Move step '+(index+1)+' up'} disabled={!index} onClick={()=>moveAction(index,-1)}>↑</button>
-                <button title="Move step down" aria-label={'Move step '+(index+1)+' down'} disabled={index===rule.actions.length-1} onClick={()=>moveAction(index,1)}>↓</button>
+                <button title="Move step up" aria-label={'Move step '+(index+1)+' up'} disabled={!index||action.kind==='finishMission'} onClick={()=>moveAction(index,-1)}>↑</button>
+                <button title="Move step down" aria-label={'Move step '+(index+1)+' down'} disabled={index===rule.actions.length-1||rule.actions[index+1]?.kind==='finishMission'} onClick={()=>moveAction(index,1)}>↓</button>
                 <button title="Remove step" aria-label={'Remove step '+(index+1)} disabled={rule.actions.length===1}
                   onClick={()=>changeRule(rule.id,r=>({...r,actions:r.actions.filter((_,i)=>i!==index)}))}>×</button>
               </div>

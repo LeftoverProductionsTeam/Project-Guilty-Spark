@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: ee795aa6 Windows Latest SHA-256 09f77035969b5449f52317f4a20e5daa27674ab8aaf67efa8a52b03ca63690c6. Build Latest.bat, temporary NSIS build, 122 frontend and 11 runtime content tests passed. Fresh recipient campaign 15651622 from ZIP ef1a1a30 played in Forerunner a6b78270 with 14 matching actors and 11 deaths. See CREATOR_HANDOFF.md.
-Next action: Verify installed timed encounter, objective, safe checkpoint, campaign retry and mission completion in private Forerunner co-op. Reuse prior ee795aa6 recipient evidence. 163 frontend and 28 native logic tests passed, six ignored.
+Next action: Build and verify corrected timed encounter picker, objective, checkpoint and completion. First cb949569 smoke hit an invalid intermediate duplicate spawn assignment which blocked undo history. 164 focused frontend tests subsequently passed.
 
 ## Acceptance
 

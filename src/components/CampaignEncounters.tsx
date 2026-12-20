@@ -1,3 +1,4 @@
+import {campaignSequenceIssue} from '../nativeLogic';
 import {readKits} from '../kitAssets';
 import {sameKitFolder} from '../viewportAssets';
 import {pointInsideForgeRoom,duplicateForgeNodes,removeForgeNodes} from '../forge';
@@ -127,6 +128,8 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
   const commit=(values:NativeEncounterAppend[],label:string,input=project)=>{
     const source=input.quickForge;
     if(!source||source.gameMode!=='campaign')return false;
+    const conflict=campaignSequenceIssue(source.logic?.rules??[],values);
+    if(conflict){setError(conflict);return false;}
     try{checkedEncounters(values);}catch(problem){setError(String(problem));return false;}
     edit({...input,quickForge:{...source,campaignEncounters:values.length?values:undefined}},label);setError('');return true;
   };

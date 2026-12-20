@@ -381,16 +381,18 @@ try {
           await sequence.getByLabel('Sequence step '+(i+1),{exact:true}).selectOption(kind);
           if(kind==='objective')await sequence.getByLabel('Sequence objective text').fill('Clear the first squad in eight seconds, then defeat the guards.');
           if(kind==='timedEncounter'){
+            await sequence.getByLabel('Sequence encounter').first().selectOption(second.name);
             const limit=sequence.getByLabel('Encounter time limit');
             await limit.fill('8');await limit.press('Tab');
             await expect(limit).toHaveValue('8');
           }
-          if(i>=2&&i<=3)await sequence.getByLabel('Sequence encounter').nth(i-1).selectOption(second.name);
+          if(i===2)await expect(sequence.getByLabel('Sequence encounter').nth(1)).toHaveValue(first.name);
+          if(i===3)await sequence.getByLabel('Sequence encounter').nth(2).selectOption(first.name);
         }
         await page.keyboard.press('Control+s');
         const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge.logic?.rules[0]?.actions;
         await expect.poll(async()=>(await saved())?.map(a=>a.kind),{timeout:12000}).toEqual(actions);
-        expect((await saved())[1]).toMatchObject({encounterName:first.name,seconds:8});
+        expect((await saved())[1]).toMatchObject({encounterName:second.name,seconds:8});
         await page.reload();
         await chooseTool(page,'Map library');
         await page.locator('.map-card[data-project-id="'+projectId+'"]').click();

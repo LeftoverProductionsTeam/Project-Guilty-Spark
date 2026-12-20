@@ -12,7 +12,7 @@ import {
   centerDoorTrigger,
   connectDoor,
   connectVehicleCrew,
-  referencesLogicTarget, reservedSequenceTargets, eligibleCrew,
+  referencesLogicTarget, reservedSequenceTargets, campaignSequenceIssue, eligibleCrew,
   type LogicRule,
   copyDeviceBehavior,
   extractionLayout,
@@ -382,10 +382,11 @@ it('keeps door conditions visible and reserves hidden sequences across the whole
     {kind:'aiVehicleLoad',targetId:'transport',encounterName:'team',seat:'driver'}]};
   const rules=[visible,hidden];
   expect(rules.filter(rule=>referencesLogicTarget(rule,'gate'))).toEqual([visible]);
-  expect(reservedSequenceTargets(rules,visible,0)).toEqual({supplies:new Set(['ammo']),crews:new Set(['team'])});
+  const free={timed:new Set(),spawns:new Set(),otherSave:false,otherTimer:false};
+  expect(reservedSequenceTargets(rules,visible,0)).toEqual({...free,supplies:new Set(['ammo']),crews:new Set(['team'])});
   expect(reservedSequenceTargets(rules,hidden,1).crews.size).toBe(0);
   hidden.enabled=false;
-  expect(reservedSequenceTargets(rules,visible,0)).toEqual({supplies:new Set(),crews:new Set()});
+  expect(reservedSequenceTargets(rules,visible,0)).toEqual({...free,supplies:new Set(),crews:new Set()});
   expect(reservedSequenceTargets(rules,hidden,1).supplies.has('ammo')).toBe(true);
 });
 it('offers only crews with valid populations on every difficulty',()=>{
@@ -427,4 +428,21 @@ it('keeps pickup filters independent from map changes and compresses five modes 
   expect(spawnModeFilters({gameModes:['allGames']},'ctf',false)).toEqual(['slayer','oddball','king','race']);
   expect(pickupModeFilter({...base,gameMode:'campaign'},item)).toBeNull();
   expect(pickupModeFilter(base,{tagClass:'vehi'})).toBeNull();
+});
+
+it('keeps retry groups and checkpoints exclusive before journaling a sequence',()=>{
+  const rule:LogicRule={id:'a',name:'Room',once:true,enabled:true,event:{kind:'timer',seconds:1},
+    actions:[{kind:'timedEncounter',encounterName:'guard',seconds:8},{kind:'aiPlace',encounterName:'reserve'}]};
+  const groups=['guard','reserve'].map(name=>({name,position:[1,2,3] as [number,number,number],actorPath:'characters/grunt/grunt',startActive:false}));
+  const copy={...rule,id:'b',enabled:false};
+  expect(campaignSequenceIssue([rule,copy],groups)).toBe('');
+  expect(reservedSequenceTargets([rule],rule,1).timed.has('guard')).toBe(true);
+  expect(reservedSequenceTargets([rule],rule,0).spawns.has('reserve')).toBe(true);
+  copy.enabled=true;
+  expect(campaignSequenceIssue([rule,copy],groups)).toContain('already spawns');
+  copy.actions=[{kind:'saveAndWait'}];
+  expect(campaignSequenceIssue([rule,copy],groups)).toContain('checkpoints');
+  expect(campaignSequenceIssue([rule],groups.slice(1))).toContain('removing');
+  groups[0].startActive=true;
+  expect(campaignSequenceIssue([rule],groups)).toContain('map start');
 });
