@@ -757,11 +757,16 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 lines.extend(["  (game_save_no_timeout)".into(), "  (sleep 1)".into(),
                     "  (sleep_until (not (game_saving)) 1)".into()]);
                 if let Action::TimedEncounter { encounter_name, seconds } = action {
-                    lines.push(format!("  (ai_place {encounter_name})"));
-                    // Never count a failed placement as a cleared encounter.
-                    lines.push(format!("  (sleep_until (> (ai_living_count {encounter_name}) 0) 1)"));
-                    lines.push(format!("  (sleep_until (= (ai_living_count {encounter_name}) 0) 1 {})", u32::from(*seconds)*30));
-                    lines.push(format!("  (if (> (ai_living_count {encounter_name}) 0) (begin (game_lost) (sleep_until false 15)))"));
+                    // A normal revert restores this thread before the spawn. Forerunner
+                    // can instead respawn only the players after three rapid losses.
+                    // If this thread survives the 92-tick loss timer, reset just its
+                    // reserved encounter and give the next attempt a fresh deadline.
+                    lines.push("  (sleep_until (begin".into());
+                    lines.push(format!("    (ai_place {encounter_name})"));
+                    lines.push(format!("    (sleep_until (> (ai_living_count {encounter_name}) 0) 1)"));
+                    lines.push(format!("    (sleep_until (= (ai_living_count {encounter_name}) 0) 1 {})", u32::from(*seconds)*30));
+                    lines.push(format!("    (if (= (ai_living_count {encounter_name}) 0) true"));
+                    lines.push(format!("      (begin (game_lost) (sleep 120) (ai_erase {encounter_name}) (sleep 1) false))) 1)"));
                 }
                 continue;
             }

@@ -854,7 +854,7 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
               {action.kind==='timedEncounter'&&<>
                 <label>Time limit (seconds)<NumberField label="Encounter time limit" min={1} max={1092} step={1}
                   value={action.seconds} onCommit={seconds=>updateAction(index,{...action,seconds:Math.round(seconds)})}/></label>
-                <small>Saves when safe, then spawns this group. Defeat it in time to continue. Timeout retries from the checkpoint.</small>
+                <small>Defeat this group in time to continue. A timeout restores the checkpoint. If co-op skips the rewind after repeated losses, the group respawns with a fresh timer.</small>
               </>}
               {action.kind==='checkpoint'&&<small>Halo saves when the area is safe. Place this after combat ends.</small>}
               {action.kind==='alliance'&&<>

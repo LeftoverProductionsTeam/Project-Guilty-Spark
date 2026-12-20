@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: ee795aa6 Windows Latest SHA-256 09f77035969b5449f52317f4a20e5daa27674ab8aaf67efa8a52b03ca63690c6. Build Latest.bat, temporary NSIS build, 122 frontend and 11 runtime content tests passed. Fresh recipient campaign 15651622 from ZIP ef1a1a30 played in Forerunner a6b78270 with 14 matching actors and 11 deaths. See CREATOR_HANDOFF.md.
-Next action: Build and verify corrected timed encounter picker, objective, checkpoint and completion. First cb949569 smoke hit an invalid intermediate duplicate spawn assignment which blocked undo history. 164 focused frontend tests subsequently passed.
+Latest verified revision: d3e1d43d Windows Latest SHA-256 9e9583193b8501c4b5c1a10289920a8269e713b979899036f9ab1babc48f4b76. Installed MCC campaign 1e429397 from ZIP c61eb668 in a fresh profile. Forerunner 3e94ab24 host rewound 334 ticks on timeout. Both peers saw all five actors and entered postgame on success, four death samples matched.
+Next action: Check the repeated loss fallback with installed co-op and the timed group limit through Undo and Redo. Native logic 28 passed, 6 ignored. Frontend 164 passed. Repeated losses could stall the prior script if the host skipped the third rewind.
 
 ## Acceptance
 

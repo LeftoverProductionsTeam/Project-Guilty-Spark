@@ -385,6 +385,12 @@ try {
             const limit=sequence.getByLabel('Encounter time limit');
             await limit.fill('8');await limit.press('Tab');
             await expect(limit).toHaveValue('8');
+            await page.evaluate(()=>document.activeElement?.blur());
+            await page.keyboard.press('Control+z');
+            await expect(limit).toHaveValue('60');
+            await page.keyboard.press('Control+y');
+            await expect(limit).toHaveValue('8');
+            console.log('Timed encounter limit Undo and Redo passed');
           }
           if(i===2)await expect(sequence.getByLabel('Sequence encounter').nth(1)).toHaveValue(first.name);
           if(i===3)await sequence.getByLabel('Sequence encounter').nth(2).selectOption(first.name);

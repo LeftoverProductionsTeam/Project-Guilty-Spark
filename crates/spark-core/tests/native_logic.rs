@@ -1015,10 +1015,13 @@ fn timed_campaign_waits_for_checkpoint_and_retries_before_success() {
     assert!(l::generate(&doc).is_err());
     doc.game_mode = "campaign".into();
     let source = l::generate(&doc).unwrap().unwrap().content;
+    assert!(!source.contains("(sleep_until false"));
     let mut seen = source.as_str();
     for part in ["(game_save_no_timeout)", "(sleep 1)", "(sleep_until (not (game_saving)) 1)",
-        "(ai_place guard)", "(sleep_until (> (ai_living_count guard) 0) 1)",
-        "(sleep_until (= (ai_living_count guard) 0) 1 180)", "(game_lost)", "(sleep_until false 15)", "(game_won)"] {
+        "(sleep_until (begin", "(ai_place guard)", "(sleep_until (> (ai_living_count guard) 0) 1)",
+        "(sleep_until (= (ai_living_count guard) 0) 1 180)",
+        "(if (= (ai_living_count guard) 0) true",
+        "(begin (game_lost) (sleep 120) (ai_erase guard) (sleep 1) false))) 1)", "(game_won)"] {
         seen = seen.split_once(part).unwrap().1;
     }
     for actions in [vec![timed(0)], vec![timed(1093)], vec![timed(1),timed(2)],
