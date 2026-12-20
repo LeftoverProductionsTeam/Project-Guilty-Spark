@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 4717ed6f Windows Latest, SHA-256 e3b2175c6b5e26f2d7441e142e615d4e1d50306ba4cdea16651ada78ebee25ff. Build Latest.bat and temporary NSIS build passed. CE Blood Gulch Warthog material readback and D3D11 solo gameplay reached 720 ticks. Plasma cannon and plasma pistol preview and edits passed on Radeon.
-Next action: Build and verify the new weapon picker, animation and material editing in the packaged desktop. Guarded first-person tests decoded native meshes and clips on 13 CE, 11 Xbox and 11 demo weapon entries. 24 focused frontend tests, TypeScript and ledger checks passed. Sentinel and combined material cache gameplay remain separate checks.
+Next action: 52b107a8 first-person previews passed 24 focused frontend tests, TypeScript, the ledger check and native geometry and animation tests on 35 entries. Sustained CPU pressure stopped Build Latest before smoke and disposed the candidate. When safe, run Latest/Build Latest.bat --no-pause on a clean commit with SPARK_TAG_FP_QA=1, SPARK_MATERIAL_COPY_QA=1, SPARK_SCENE_ACCEPTANCE=1, SPARK_PRIVATE_NSIS_EXPORT=:verify, verified Radeon LUID and SPARK_INSPECTOR_MAP set to CE bloodgulch.map. Keep Sentinel shield and combined cache gameplay open.
 
 ## Acceptance
 

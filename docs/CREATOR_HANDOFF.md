@@ -2,6 +2,14 @@
 
 ## Level editor · viewport and Inspector
 
+**First-person weapon previews** · Installed Latest 4717ed6f has the Inspector preview below. The following additions are in source 52b107a8, pending Windows acceptance.
+
+- In **Tag editor**, choose **Weapon (weap)**, select the weapon, then choose **Properties → Preview first-person model**. In **Materials** or **Animation**, use **Model view → First-person weapon** or **World model**. Use **Fit / Reset** to recenter, drag to orbit and scroll to zoom.
+- Where the model reference is editable, the picker sits just above the preview button. Entries named **fp** include their weapon and path. Use the arrow to open the referenced tag and the reset button to restore the original reference. Custom Edition links are read-only.
+- With a matching native animation, choose a clip, pause or drag the frame slider. A replacement mesh does not inherit an unrelated weapon's animation. The preview shows the weapon mesh, without a simulated player camera or hands. Clips requiring channel blending remain unavailable.
+
+The native reader loaded meshes and at least one multi-frame clip per weapon entry from three Blood Gulch fixtures. Custom Edition had 13 entries sharing 12 graphs, OpenCE had 11 Xbox-format entries, and the demo-format Zombie Apocalypse map had 11 entries. All rejected a mismatched weapon/model ID. This checks source decoding only. Installed animation, Sentinel shield appearance and combined-cache gameplay remain open.
+
 - Select a weapon in the Level editor. Open **Object tags → Shared tag → Preview first-person model**. In **Textures & materials · First person**, choose a surface and a bitmap. Use **Hide first-person model** to return to the world model. The two models can use different shaders. A shared shader affects every surface that uses it.
 - **Shared tag → Textures & materials** lists separate surface materials. A check means a bitmap reference changed. Copy the base texture to other shared materials only when all their users should change. Optional layer copying matches compatible slots within the same shader type. UV layout, shading, reflections and uneditable slots can still differ. A dropped local picture is a preview.
 - **Inspector → Scene** offers lighting presets. Edit the sun, shadows and fog, then use **Bake lighting & rebuild** on supported maps with a matching sky and configured tools. Save keeps your settings. Baking requires a separate rebuild. The backdrop color stays in the editor. Check build output before playtesting. **GPU lightmap preview** is a separate page review workflow.
