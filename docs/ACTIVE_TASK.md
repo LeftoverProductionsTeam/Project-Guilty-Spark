@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 7dc25793 Windows Latest, SHA-256 71542e3a8a447f7ed0ef70877ae59d5238e28b1b6110f794186b901a8f51a125. Installed Blood Gulch pistol first-person preview, rocket Warthog 12 shared material edits with Undo/Redo and Save/reopen, Scene preset and Undo, material and lightmap selectors, dock collapse, F11 edge reveal and restore passed. Hunter idle and Sentinel first frame confirmed. One Sentinel material unavailable.
-Next action: Verify linked-map and changed weapon references, matching mask and detail copies, and native build and gameplay after material edits. Resolve missing Sentinel material. Keep Halo 1 primary.
+Next action: Focused CE material checks passed (2). TypeScript and ledger checks passed. Validate the new Windows build and packaged first-person shader picker, then run SPARK_MATERIAL_COPY_QA with isolated Blood Gulch stock recovery using SPARK_MATERIAL_CE_TAGS. Verify native Forerunner load before claiming runtime acceptance. Linked asset previews, Sentinel artwork and prior gates remain open.
 
 ## Acceptance
 

@@ -1815,7 +1815,16 @@ try {
       const fp=tagPane.locator('.gs-weapon-view .native-model-preview');
       await expect(fp).toHaveAttribute('data-model-tag',String(weapon.references.find(r=>r.label==='First-person model').targetId));
       await expect(fp).toHaveAttribute('data-model-first-frame','true',{timeout:45000});
-      receipt.checks.push('Rendered the selected weapon’s first-person model from Shared tag');
+      const fpIds=(await fp.getAttribute('data-model-shader-ids')).split(',').filter(Boolean);
+      expect(fpIds.length).toBeGreaterThan(0);
+      const fpSection=tagPane.locator('details.viewport-tag-section').filter({hasText:'Textures & materials · First person'});
+      await expect(fpSection).toHaveCount(1);
+      if(fpIds.length>1)await expect.poll(()=>fpSection.locator('select[aria-label="Object material"] option').evaluateAll(opts=>opts.map(o=>o.value))).toEqual(fpIds);
+      else await expect(fpSection).toContainText(tags.get(Number(fpIds[0])).fields.length?'Bitmap':'no editable image slots');
+      console.log('First-person material selection',fpIds);
+      await tagPane.getByRole('button',{name:'Hide first-person model'}).click();
+      await expect(fpSection).toHaveCount(0);
+      receipt.checks.push('Rendered the selected first-person weapon and matched the Inspector to its shader slots');
       await page.keyboard.press('F11');
       await expect(page.locator('.gs-workspace-shell[data-slide-bars]')).toBeVisible({timeout:8000});
       const size=await page.evaluate(()=>[innerWidth,innerHeight]);
@@ -1856,7 +1865,10 @@ try {
         const swaps=JSON.parse(await viewport.getAttribute('data-viewport-bitmap-swaps')||'{}');
         return targets.filter(t=>swaps[t.id]===base).length;
       };
-      await section.getByRole('button',{name:/Copy base texture to/}).click();
+      if(process.env.SPARK_MATERIAL_CE_TAGS){
+        await section.getByRole('checkbox',{name:'Include matching detail and mask layers'}).check();
+        await section.getByRole('button',{name:/Copy matching textures to/}).click();
+      } else await section.getByRole('button',{name:/Copy base texture to/}).click();
       await expect.poll(matching,{timeout:20000}).toBe(targets.length);
       await page.keyboard.press('Control+z');
       await expect.poll(matching).toBe(0);
@@ -1869,6 +1881,60 @@ try {
       },{timeout:20000}).toBe(targets.length);
       expect(hash(await fs.readFile(map))).toBe(originalHash);
       console.log('Matched and saved',targets.length,'other shared materials');
+      if (process.env.SPARK_MATERIAL_CE_TAGS) {
+        // Read the actual saved edit list, including non-base layers, before
+        // reopening and compiling from the user-facing build workspace.
+        const projectId=opened.project.id;
+        const saved=async()=>(await call('open_project',{id:projectId})).project;
+        const revision=await saved();
+        const expected=revision.tagEdits.filter(e=>e.fieldKey.startsWith('shader-'));
+        const secondary=expected.filter(e=>e.fieldKey!=='shader-base-bitmap');
+        expect(secondary.length).toBeGreaterThan(0);
+        const targetId=crypto.randomUUID();
+        const target={id:targetId,name:'Custom Edition material check',runtimeId:'haloCustomEdition',
+          builder:'invader-ce',hekDirectory:null,hekFlavor:null,openSauce:false,
+          tagsDirectory:path.resolve(process.env.SPARK_MATERIAL_CE_TAGS),
+          invaderDirectory:path.resolve('tools/invader'),ceCompatibleTagset:false};
+        await call('save_project',{project:{...revision,activeBuildTarget:targetId,buildTargets:[target]}});
+        // The test uses Spark's exact stock correction profile, only on disposable extracted tags.
+        const review=await call('prepare_ce_source_recovery',{projectId,targetId});
+        const {jobId}=await call('create_ce_source_recovery',{planId:review.planId,confirmed:true});
+        await expect.poll(async()=>{
+          const state=await call('ce_source_recovery_status',{projectId,jobId});
+          if(state.status==='failed')throw Error(state.message);
+          return state.status;
+        },{timeout:120000,intervals:[500,1000,2000]}).toBe('ready');
+        const ready=await call('check_ce_source_recovery',{projectId,jobId});
+        const configured=await saved();
+        await call('save_project',{project:{...configured,buildTargets:[
+          {...target,tagsDirectory:ready.tagsDirectory,ceCompatibleTagset:true}]}});
+        await page.reload();
+        await openMap();
+        await chooseTool(page,'Build & playtest');
+        const build=page.getByRole('button',{name:'Build for Custom Edition',exact:true});
+        await expect(build).toBeEnabled({timeout:45000});
+        await build.click();
+        await expect.poll(async()=>(await saved()).builds[0]?.status??'',{timeout:240000,intervals:[1000,3000]}).toMatch(/^(validated|failed|cancelled)$/);
+        const result=(await saved()).builds[0];
+        if(result.status!=='validated')throw Error(result.message);
+        expect(result.target).toBe('gbx-custom');
+        expect(hash(await fs.readFile(result.output))).toBe(result.sha256);
+        const {inspection:built}=await call('open_built_map',{projectId,buildId:result.id});
+        expect(built.header.version).toBe(609);
+        const identity=t=>t.class+' '+t.path.toLowerCase().replaceAll('\\','/');
+        const layers={};
+        for(const edit of expected){
+          const shader=built.tags.find(t=>identity(t)===identity(tags.get(edit.tagId)));
+          const id=shader?.fields.find(f=>f.key===edit.fieldKey)?.value;
+          const native=built.tags.find(t=>t.id===id);
+          expect(native&&identity(native)).toBe(identity(tags.get(edit.value)));
+          layers[edit.fieldKey]=(layers[edit.fieldKey]??0)+1;
+        }
+        expect(hash(await fs.readFile(map))).toBe(originalHash);
+        receipt.ceMaterials={sha256:result.sha256,output:result.output,layers};
+        console.log('Verified CE materials',receipt.ceMaterials);
+        receipt.checks.push('Custom Edition native source build and compiled shader and bitmap identities');
+      }
       receipt.checks.push('Multi-surface shared texture preview, Undo, Redo and saved map reference readback');
     }
     receipt.levelInspector = { sourceSha256: originalHash, tabWidth: width, fieldKey,

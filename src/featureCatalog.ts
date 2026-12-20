@@ -436,7 +436,8 @@ export const SPARK_FEATURES: readonly SparkFeature[] = [
     [
       'Open a preserved map in Tag editor.',
       'Filter by class or search for a path.',
-      'Follow references and stage supported edits; save the project overlay.',
+      'For a Custom Edition map, save changed textures and rebuild in Build & playtest with matching editable tags and Invader.',
+      'Follow references and save your changes. For weapons, open Object tags in Level editor and choose Preview first-person model to edit the textures used in your hands. Hide the preview to edit the world model.',
     ],
   ),
   f(
@@ -750,7 +751,7 @@ const taskNames: Record<string, [string, string]> = {
   'community-credits': ['Find community credits', 'licenses contributors thanks nominate'],
   'environment': ['Change the sky, lighting and fog', 'sun light bake lightmaps shadows'],
   'appearance': ['Preview textures and lighting', 'materials lightmaps decals'],
-  'tags': ['Edit weapons, vehicles and materials', 'replace swap texture bitmap tag editor'],
+  'tags': ['Edit weapons, vehicles and materials', 'replace swap texture bitmap tag editor first person weapon preview'],
   'build': ['Build and test a map', 'compile package export playtest share mod zip send friend'],
   'sessions': ['Host a private game', 'halo server multiplayer'],
   'missions': ['Plan a mission', 'objectives campaign mission director'],

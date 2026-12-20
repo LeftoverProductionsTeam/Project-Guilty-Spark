@@ -57,7 +57,7 @@ async function validateAndPromote(context, releaseDir, verification) {
   const smoke = path.join(context.directory, 'playtest-startup');
   const executable = path.join(destination, 'GuiltySpark.exe');
   const exported = await exportDevelopmentBuild(releaseDir, destination, { executableOnly: true });
-  if(context.env.SPARK_SPAWNER||context.env.SPARK_EDITION_MAPS||context.env.SPARK_CHECK_GAZE||context.env.SPARK_TITLE_MAP||context.env.SPARK_VERSION_PICKER_MAPS||context.env.SPARK_VIEWPORT_PROFILE_MAPS||context.env.SPARK_ASSET_LIBRARY_MAP||context.env.SPARK_OUTLINER_MAP||context.env.SPARK_BSP_GIZMO_MAP) await context.beginRendering?.('editor',context.env.SPARK_QA_RADEON_LUID);
+  if(context.env.SPARK_INSPECTOR_MAP||context.env.SPARK_TERRAIN_MATERIAL_MAP||context.env.SPARK_SPAWNER||context.env.SPARK_EDITION_MAPS||context.env.SPARK_CHECK_GAZE||context.env.SPARK_TITLE_MAP||context.env.SPARK_VERSION_PICKER_MAPS||context.env.SPARK_VIEWPORT_PROFILE_MAPS||context.env.SPARK_ASSET_LIBRARY_MAP||context.env.SPARK_OUTLINER_MAP||context.env.SPARK_BSP_GIZMO_MAP) await context.beginRendering?.('editor',context.env.SPARK_QA_RADEON_LUID);
   if (exported.workingTreeDirty) throw Error('Commit the candidate source before validating it');
   await runDevelopmentCommand(process.execPath, [
     'scripts/release/smoke-windows.mjs', executable, exported.sourceCommit, smoke,
@@ -84,7 +84,9 @@ async function validateAndPromote(context, releaseDir, verification) {
   await fs.writeFile(path.join(destination, 'BUILD.json'), JSON.stringify(exported, null, 2), { flag: 'wx' });
   await fs.copyFile(path.join(smoke, 'startup.json'), path.join(destination, 'startup.json'));
   if (context.env.SPARK_PRIVATE_NSIS_EXPORT) {
-    const bundle = await exportDevelopmentBuild(releaseDir, path.resolve(context.env.SPARK_PRIVATE_NSIS_EXPORT));
+    const output = context.env.SPARK_PRIVATE_NSIS_EXPORT === ':verify'
+      ? path.join(context.directory, 'verified-installer') : path.resolve(context.env.SPARK_PRIVATE_NSIS_EXPORT);
+    const bundle = await exportDevelopmentBuild(releaseDir, output);
     const [app, setup] = bundle.files;
     if (bundle.workingTreeDirty || bundle.sourceCommit !== exported.sourceCommit ||
         bundle.files.length !== 2 || app.sha256 !== exported.files[0].sha256 ||

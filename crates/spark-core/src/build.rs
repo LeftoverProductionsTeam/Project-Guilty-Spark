@@ -1214,6 +1214,8 @@ pub const NATIVE_PROJECT_NUMBER_FIELDS: [(&str, &str); 4] = [
     ("autoaim-range", "autoaim_range"),
 ];
 
+mod materials;
+
 struct CeNumberEdit<'a> {
     tag: &'a maps::Tag,
     key: &'a str,
@@ -1244,12 +1246,18 @@ fn ce_hud_scalar_key(class: &str, key: &str) -> Option<String> {
     admitted.then(|| key.to_string())
 }
 
-fn ce_number_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> Result<Vec<CeNumberEdit<'a>>> {
-    project.tag_edits.iter().map(|edit| {
+fn ce_project_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> Result<(Vec<CeNumberEdit<'a>>, materials::Materials<'a>)> {
+    let mut materials = materials::Materials::default();
+    let mut numbers = Vec::new();
+    for edit in &project.tag_edits {
         let tag = inspection.tags.iter().find(|tag| tag.id == edit.tag_id && !tag.external)
-            .ok_or_else(|| SparkError::Invalid("CE numeric edit has no embedded source tag".into()))?;
+            .ok_or_else(|| SparkError::Invalid("CE edit has no embedded source tag".into()))?;
         let field = tag.fields.iter().find(|field| field.key == edit.field_key)
-            .ok_or_else(|| SparkError::Invalid(format!("{} has no supported CE scalar {}", tag.path, edit.field_key)))?;
+            .ok_or_else(|| SparkError::Invalid(format!("{} has no supported CE field {}", tag.path, edit.field_key)))?;
+        if field.kind == "reference" {
+            materials.add(inspection, tag, field, &edit.value)?;
+            continue;
+        }
         let hud_key = if inspection.header.version == 609 { ce_hud_scalar_key(&tag.class, &field.key) } else { None };
         let integral = hud_key.is_some() && matches!(field.kind.as_str(), "i8" | "i16");
         if !integral && field.kind != "f32" {
@@ -1278,8 +1286,9 @@ fn ce_number_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> R
         let value = edit.value.as_f64().filter(|value| value.is_finite() && *value >= field.min && *value <= field.max
             && (!integral || value.fract() == 0.0))
             .ok_or_else(|| SparkError::Invalid(format!("{} is outside its supported range", field.label)))?;
-        Ok(CeNumberEdit { tag, key: &field.key, native_key, original, value, integral })
-    }).collect()
+        numbers.push(CeNumberEdit { tag, key: &field.key, native_key, original, value, integral });
+    }
+    Ok((numbers, materials))
 }
 
 fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolchain)->Result<()> {
@@ -1305,7 +1314,7 @@ fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolcha
         return invalid("Use supported native object placements in this CE source build. Other asset imports require their own authoring workflow.");
     }
     if !project.tag_renames.is_empty()||!project.tag_duplicates.is_empty()||!project.powerups.is_empty()||!project.animation_assignments.is_empty()||!crate::native_audio::fingerprint_inputs(project).is_empty()||project.firefight.is_some()||project.conversion_profile.as_ref().is_some_and(|p|p!="faithful")||project.studio.as_ref().and_then(|s|s.engine_machinima.as_ref()).is_some_and(|m|m.enabled){return invalid("This build compiles the selected editable CE tags. Pending cache edits, Firefight rules, recording or conversion changes require their matching native source workflow");}
-    ce_number_edits(project, inspection)?;
+    ce_project_edits(project, inspection)?;
     let root=tools.base_tags_directory.as_ref().filter(|p|p.is_dir()).ok_or_else(||SparkError::Invalid("Select this map's complete matching editable CE tags in Engine build targets; a map cache or stock SDK is not a replacement scenario".into()))?;
     crate::reject_links(root)?;
     if target.tags_directory.as_ref().map(fs::canonicalize).transpose()?!=Some(fs::canonicalize(root)?){return invalid("The selected CE source root differs from its reviewed target");}
@@ -1318,7 +1327,7 @@ fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolcha
 }
 fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolchain,jobs:&Path,id:&str,cancel:Arc<AtomicBool>,event:impl Fn(JobEvent)+Send+Sync)->Result<BuildRecord>{
     ce_source_preflight(project,inspection,tools)?;
-    let edits = ce_number_edits(project, inspection)?;
+    let (edits, materials) = ce_project_edits(project, inspection)?;
     let source=project.source.as_ref().unwrap();if maps::hash_file(&source.preserved_path)?!=source.sha256{return invalid("Preserved CE source changed before compilation");}
     // Preserve Windows' canonical verbatim spelling for Invader. Ordinary paths
     // can make existing nested imported tags appear BROKEN beyond MAX_PATH.
@@ -1329,8 +1338,9 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     let scenario_path = inspection.scenario_path.to_ascii_lowercase();
     let mut roots=std::collections::BTreeSet::from([format!("{}.scenario",scenario_path).replace('\\',"/"),"globals/globals.globals".into()]);
     roots.extend(crate::forge_build::ce_cache_roots(inspection.header.scenario_type)?.into_iter().map(str::to_owned));
-    let (selected,_)=crate::native_staging::collect_dependency_files(base,roots,false,all.files.len().max(1),20000,|tag|runner.run(&dependency,&["-r".into(),"-t".into(),base.to_string_lossy().into(),tag.into()],jobs.parent().ok_or_else(||SparkError::Invalid("Native jobs have no owned library".into()))?,"ce-dependencies",8))?;
+    let (mut selected,_)=crate::native_staging::collect_dependency_files(base,roots,false,all.files.len().max(1),20000,|tag|runner.run(&dependency,&["-r".into(),"-t".into(),base.to_string_lossy().into(),tag.into()],jobs.parent().ok_or_else(||SparkError::Invalid("Native jobs have no owned library".into()))?,"ce-dependencies",8))?;
     if maps::hash_file(&dependency)?!=dependency_sha256{return invalid("CE dependency tool changed while planning; no source was staged");}
+    materials.select(base, &mut selected)?;
     let inventory=crate::native_staging::selected_inventory(&all,&selected)?;
     let library = jobs.parent().ok_or_else(|| SparkError::Invalid("Native jobs have no owned library".into()))?;
     let imports = crate::native_asset_imports::staging_inventory(library, project)?;
@@ -1354,6 +1364,11 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         let tags=fs::canonicalize(&tags)?;
         project::atomic_write(&dir.join("input-tags.json"),&serde_json::to_vec_pretty(&hashes)?,false)?;
         let tag_root = tags.to_string_lossy().into_owned();
+        materials.stage(|args| {
+            let mut command = vec!["-t".into(), tag_root.clone()];
+            command.extend(args);
+            runner.run(&executables["invader-edit"].0, &command, &dir, "stage-ce-edits", 21)
+        })?;
         for edit in &edits {
             let relative = format!("{}.{}", edit.tag.path.replace('\\', "/"), crate::tag_exchange::extension(&edit.tag.class)?);
             let mut read_args = vec!["-t".into(), tag_root.clone(), "-G".into(), edit.native_key.clone(), relative.clone()];
@@ -1398,6 +1413,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         let stem=scenario_path.rsplit(['\\','/']).next().ok_or_else(||SparkError::Invalid("Missing native CE scenario name".into()))?;
         let output=output_dir.join(format!("{stem}.map"));let compiled=maps::inspect_map(&output,None)?;
         if compiled.header.version!=609||compiled.header.extended||compiled.header.scenario_type!=inspection.header.scenario_type||compiled.scenario_path.replace('\\',"/").to_lowercase()!=scenario_path.replace('\\',"/").to_lowercase()||(!inspection.mesh.indices.is_empty()&&compiled.mesh.indices.is_empty()){return invalid("CE source build has the wrong format/scenario/type or lost native collision");}
+        materials.verify(&compiled, &output)?;
         for edit in &edits {
             let value = compiled.tags.iter().find(|tag| tag.class == edit.tag.class && tag.path.eq_ignore_ascii_case(&edit.tag.path))
                 .and_then(|tag| tag.fields.iter().find(|field| field.key == edit.key))

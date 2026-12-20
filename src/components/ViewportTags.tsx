@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lazy, Suspense } from 'react';
 import { fieldValue, classNames, effectiveReferenceId, setTagValue, shortPath } from '../editor';
 import { useMapState } from '../mapSession';
@@ -81,6 +81,10 @@ export default function ViewportTags({
   const [previewWeapon,setPreviewWeapon]=useState<number|null>(null);
   const fpRef=tag?.class==='weap'?tag.references.find(ref=>ref.label==='First-person model'):undefined;
   const fpModel=tag&&fpRef?tagsById.get(effectiveReferenceId(project,tag,fpRef)):undefined;
+  const firstPerson = !!tag && previewWeapon===tag.id && !!fpModel && !fpModel.external;
+  const materialScope = firstPerson ? JSON.stringify([request,tag.id,fpModel.id]) : request;
+  const [previewMaterials,setPreviewMaterials]=useState<{scope:string;ids:number[]}>();
+  const captureMaterials=useCallback((ids:number[])=>setPreviewMaterials({scope:materialScope,ids}),[materialScope]);
   const bitmapPreview=useMemo(()=>{
     if(previewWeapon===null)return;
     const swaps=project.tagEdits.flatMap(edit=>{
@@ -93,8 +97,12 @@ export default function ViewportTags({
   const ranges = modelRanges(tag?.id) ?? modelRanges(selectedTag?.id) ?? [];
   const counts = new Map<number, number>();
   for (const range of ranges) counts.set(range.shaderTagId, (counts.get(range.shaderTagId) ?? 0) + range.indexCount);
-  const materials = [...counts].sort(([,a],[,b]) => b-a)
-    .flatMap(([id]) => { const shader = tagsById.get(id); return shader ? [shader] : []; });
+  // A weapon's pickup mesh often uses completely different shaders from its view model.
+  // While a preview is loading, never offer the pickup's slots as a fallback.
+  const materialIds = firstPerson
+    ? (previewMaterials?.scope===materialScope ? previewMaterials.ids : [])
+    : [...counts].sort(([,a],[,b]) => b-a).map(([id])=>id);
+  const materials = materialIds.flatMap(id => { const shader = tagsById.get(id); return shader ? [shader] : []; });
   const tagName = (target: Tag) => shortPath(renamedTagPath(project, target));
   const normalizedQuery = query.trim().toLowerCase();
   const matchingTags = normalizedQuery ? inspection.tags.filter(candidate =>
@@ -120,8 +128,8 @@ export default function ViewportTags({
     <p>{emptySelectionMessage??'Select an object or find a tag in this map.'}</p>
   </div>;
   const shader = materialBitmapField(tag) ? tag : materials.length
-    ? materials.find(shader => materialSelection?.request === request && shader.id === materialSelection.id) ??
-      materials.find(shader => selected === requestedTagId && shader.id === requestedMaterial) ??
+    ? materials.find(shader => materialSelection?.request === materialScope && shader.id === materialSelection.id) ??
+      materials.find(shader => !firstPerson && selected === requestedTagId && shader.id === requestedMaterial) ??
       materials.find(shader => materialBitmapField(shader)) ?? materials[0]
     : undefined;
   const bitmapFields = materialBitmapFields(shader);
@@ -175,12 +183,14 @@ export default function ViewportTags({
         <label className="viewport-tag-picker">
           <span>Material</span>
           <select aria-label="Object material" value={shader?.id ?? ''}
-            onChange={event => {setCopyFrom(null);setMaterialSelection({request, id:Number(event.currentTarget.value)});}}>
+            onChange={event => {setCopyFrom(null);setMaterialSelection({request:materialScope, id:Number(event.currentTarget.value)});}}>
             {materials.map(shader => <option key={shader.id} value={shader.id} title={shader.path}>{editedMaterials.has(shader.id)?'✓ ':''}{tagName(shader)}</option>)}
           </select>
         </label>
       )}
       {materials.length>1&&<small>{materials.filter(m=>editedMaterials.has(m.id)).length} of {materials.length} materials edited</small>}
+      {inspection.header.version===609 && shader && editedMaterials.has(shader.id) &&
+        <small>Save, then use Build &amp; playtest with matching Custom Edition tags to include these textures.</small>}
       {shader&&!bitmapFields.length&&<small>This material has no editable image slots.</small>}
       {materials.length>1&&bitmapFields.length>1&&shader&&materials.some(m=>m.id!==shader.id&&m.class===shader.class)&&
         <label><input type="checkbox" checked={copyLayers} onChange={e=>setCopyFrom(e.target.checked?shader.id:null)}/> Include matching detail and mask layers</label>}
@@ -232,14 +242,14 @@ export default function ViewportTags({
           {fpModel.external?'First-person model unavailable':previewWeapon===tag.id?'Hide first-person model':'Preview first-person model'}
         </button>
         {previewWeapon===tag.id&&!fpModel.external&&<div className="gs-weapon-view">
-          <Suspense fallback={<small>Loading model…</small>}><NativeModelPreview key={fpModel.id}
+          <Suspense fallback={<small>Loading model…</small>}><NativeModelPreview key={materialScope} onMaterials={captureMaterials}
             asset={{tagId:fpModel.id,sourceProjectId:project.id,sourceSha256:project.source.sha256}}
             environment={project.worldEnvironment} bitmapPreview={bitmapPreview} reflectionEdits={project.tagEdits}
             animate={fpModel.id===fpRef.targetId&&tag.references.some(ref=>ref.label==='First-person animation graph')}
             firstPersonWeaponId={fpModel.id===fpRef.targetId?tag.id:undefined}/></Suspense>
         </div>}
       </div>}
-      {materials.length || bitmapFields.length ? <details key={tag.id} className="viewport-tag-section"><summary>Textures &amp; materials</summary>{materialControls}</details> : materialControls}
+      {materials.length || bitmapFields.length ? <details key={tag.id} className="viewport-tag-section"><summary>Textures &amp; materials{firstPerson?' · First person':fpRef?' · World':''}</summary>{materialControls}</details> : materialControls}
       {shader && shader.id !== tag.id && !bitmapFields.length && <button type="button" onClick={() => openTag(shader.id)}>Open material tag</button>}
       {instance && selected===requestedTagId && <button className="viewport-placement-action" title={instance.name} disabled={instance.busy} onClick={instance.onEdit}>{instance.busy?'Opening placement…':'Edit this native placement'}</button>}
       {shader && materialStatus?.[shader.id] && <div role="status" className="viewport-material-status">{materialStatus[shader.id]}</div>}
