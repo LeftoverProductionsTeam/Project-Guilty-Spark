@@ -305,7 +305,11 @@ try {
     await toggle.click();
     const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
     await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits');
-    await shelf.getByLabel('This map’s build folder only').check({timeout:15000});
+    const folderFilter=shelf.getByRole('button',{name:'Build folder only',exact:true});
+    await folderFilter.click({timeout:15000});
+    await expect(folderFilter).toHaveAttribute('aria-pressed','true');
+    await expect(shelf.getByTitle(globalTags,{exact:true})).toHaveCount(0);
+    await expect(shelf.getByTitle(tags,{exact:true})).toBeVisible();
     await shelf.getByLabel('Search loaded assets').fill('weapons/pistol/pistol.weapon');
     const row=shelf.getByRole('button',{name:/pistol.weapon.*Drag to place/}).first();
     await row.dragTo(page.locator('.forge-viewport canvas').first(),{timeout:15000});

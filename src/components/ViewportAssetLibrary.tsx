@@ -397,6 +397,12 @@ export default function ViewportAssetLibrary({
           <option value="sounds">Sounds</option>
         </select>
 
+        {kitMode&&<>
+          {hasBuildFolder&&kits&&kits.length>1&&<button type="button" aria-pressed={filterKits}
+            className={filterKits?'active':''} title="Show only files from this map’s build folder"
+            onClick={()=>{setOnlyBuildFolder(!filterKits);setAssetPage(0);}}>Build folder only</button>}
+          <button type="button" disabled={!kits} onClick={()=>setRescan(n=>n+1)}>Rescan kits</button>
+        </>}
         {browser}
         {(importModel || importSound) && <div className="asset-library-imports" title="Build the map to include supported models. Added sounds play in the editor mix.">
           {importModel && <button type="button" aria-label="Import OBJ model" disabled={unavailable} onClick={importModel} title="Import OBJ model"><Box size={15}/><span>Import OBJ</span></button>}
@@ -442,7 +448,7 @@ export default function ViewportAssetLibrary({
         <button type="button" disabled={unavailable} onClick={()=>dismissFailure?.(item.key)} aria-label={`Dismiss failed placement of ${item.name}`}>Dismiss</button>
       </div>)}
       <div className="asset-results" data-cards={!tagMode&&!!total||undefined}>
-        {scenarioTools&&<div className="asset-shapes">{scenarioTools}</div>}
+        {!kitMode&&scenarioTools&&<div className="asset-shapes">{scenarioTools}</div>}
         {!!indexKey&&searchableMaps.length>0 && <section className="indexed-asset-results" data-browsing={!term||undefined} data-icon-grid={!total||undefined} aria-label="Assets in other maps" title="Drag to place or click to load the source map">
           <header className="asset-result-pages">
             <small role="status">{searching?'Searching other maps…':term?'Other matches':'Other maps'} · {searchableMaps.length}</small>
@@ -482,13 +488,9 @@ export default function ViewportAssetLibrary({
             <button disabled={(page+1)*pageSize>=total} onClick={()=>setAssetPage(page+1)}>Next assets</button>
           </header>}
           {kitMode&&<section className="library-tag-results" aria-label="Editing kit files">
-            <small>{!kits?'Reading editing kit folders…':!kits.length?'Connect an editing kit and its tags folder in Settings.':total+' files · Click to find in maps. '+(kitTarget?'Drag matching objects to place a reference. Build checks dependencies.':'To place objects, open a Workshop project and set its build tags folder.')}
-              {hasBuildFolder&&kits&&kits.length>1&&<label><input type="checkbox" checked={filterKits}
-                onChange={event=>{setOnlyBuildFolder(event.target.checked);setAssetPage(0);}}/> This map’s build folder only</label>}
-              <button type="button" disabled={!kits} onClick={()=>setRescan(n=>n+1)}>Rescan kits</button>
-            </small>
+            <small>{!kits?'Reading editing kit folders…':!kits.length?'Connect an editing kit and its tags folder in Settings.':total+' files · Click to find in maps. '+(kitTarget?'Drag objects from the build folder to place.':'To place objects, open a Workshop project and set its build tags folder.')}</small>
             {kitTarget&&kits&&!hasBuildFolder&&<small>Build folder missing. Save the tags folder in Build &amp; playtest, then rescan kits.</small>}
-            {kits?.map(([root,listing])=><small key={root} hidden={filterKits&&!sameKitFolder(kitTarget,root)}>{sameKitFolder(kitTarget,root)&&<strong>Build folder · </strong>}{root} · {listing.tags.length} tags
+            {kits?.filter(([root])=>!filterKits||sameKitFolder(kitTarget,root)).map(([root,listing])=><small key={root} title={root}>{sameKitFolder(kitTarget,root)&&<strong>Build folder · </strong>}{root} · {listing.tags.length} tags
               {listing.skipped>0?' · Some files or folders could not be read. Check the tags folder in Settings.':''}
               {listing.truncated?' · Scan limit reached. Choose a smaller tags folder.':''}</small>)}
             {kitPage.map(({root,id,path})=>{
