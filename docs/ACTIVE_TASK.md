@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 526989b5 Windows Latest SHA-256 5d0ec9640bf7afc2ac9a022ef26c9d09a06159c0c34b19a0eec29f736455ba9c. Build Latest and temporary NSIS passed. Installed campaign authoring, history, Save/reopen, MCC native compilation, two ZIPs, library chapter selection, independent recipient installations and two-peer play passed with prior lobby selection on Forerunner c402e1c487. Ordinary guest transfer remains broken.
-Next action: Verify the ordered MCC campaign installer in Latest with two chapters using game_won, blank destinations and native Forerunner manifest progression. 13 core tests and 71 frontend tests passed. Keep the separate cold guest issue open.
+Latest verified revision: b77be2d8 Windows Latest SHA-256 439d526c22d5fc9fe9d06ebb69b4133556cea3b313662e23e91641d120afe168. Build Latest and temporary NSIS passed. Two blank MCC missions, Save/reopen, native builds, ZIP imports, native campaign order editing and installation passed on two local game roots. Both clients cleared chapter one. Only host entered chapter two on Forerunner SHA-256 6bd01869.
+Next action: First-visit co-op guest fails on both manifest and script travel. Keep the working host, installation and warm transition evidence. Resolve native admission with Forerunner before replaying. See CREATOR_HANDOFF.md, Install an ordered MCC campaign.
 
 ## Acceptance
 

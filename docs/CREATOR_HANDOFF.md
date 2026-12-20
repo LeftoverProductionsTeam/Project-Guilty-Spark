@@ -304,6 +304,21 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 - **Build map** compiles without launching. **Play** saves, compiles and launches on a connected, reviewed Forerunner installation. If **Connect Forerunner** appears, review the runtime first. Spark remembers your private test player. For a first test it can use the player selected through **Play Halo** for this installation. Choose or create one in Forerunner if prompted. **Stop playtest** ends the private session.
 - To revise the starting equipment, press **Stop playtest**. Open **Inspector → Details → Properties → Campaign starting loadout** with nothing selected. Change **Fragmentation grenades**, press Tab, and save with **Ctrl+S**. Reopen the map from **Map library** and press **Play** again.
 
+### Install an ordered MCC campaign
+
+1. In **Level editor → Objects & gameplay → Inspector → Properties → Logic / Events**, finish each chapter with **Finish mission**. Leave **Next map** blank to follow the campaign order. An explicit destination overrides that order.
+2. Compile each mission as an MCC campaign map. In **Online → Browse games → Shared map**, select **Open shared mod** for the files or **Library campaigns** for imported copies.
+3. Pick **Start with**, check the other missions under **Also install** and enable **Install as one ordered campaign**. Enter a name and use the arrows to move missions. Choose **Install ordered campaign**.
+4. Use the same compiled maps, campaign name and order on every PC. Open **MCC Singleplayer** in Forerunner and select the first mission. For a revision, install under a new campaign name.
+
+This publishes a new local folder with the original maps, ModInfo.json, CampaignInfo.json and one mission file per chapter. Names use up to 22 letters, numbers, spaces, underscores or dashes. Spark supports 2–64 chapters in this format. Existing folders are never replaced. This is local Forerunner installation only.
+
+**Windows build b77be2d8b9986fa5d22cd900c00bc499e17d4eb7** · Latest/Build Latest.bat passed with 10m33s release compilation. Installed SHA-256 `439d526c22d5fc9fe9d06ebb69b4133556cea3b313662e23e91641d120afe168`. Temporary NSIS SHA-256 `f39a34be6aa1fa6719aed37ca90ac6e19e8b1f1fac2e5b35b575f91db52cfdf5`. Type checking, 71 frontend and 13 native content tests passed, including native rejection of duplicate chapters, an altered second input and an occupied destination.
+
+**Installed workflow** · Two campaigns built from blank projects with timed encounters and plain Finish mission actions. Native compilation, ZIP import (automated file paths), Library campaigns, both reorder directions, metadata readback and duplicate-folder refusal passed. Both isolated runtime folders contained identical copies of night_shift/spawner_review.map (`8dc10d5d73b40cffa4f441e074f9e494c88ab2446f6b20b62c5053e01b719d73`) and night_shift/second_watch.map (`839317a411d8f433f9695c25315cda6afb8520976704ac136cdbcf0186834ea1`).
+
+**Co-op limitation** · Forerunner Windows `6bd018698557b8b894615255781fe47ea6acec8f1deed03396eef7f733a18ec8`, two D3D11 loopback peers at 640×480, 24 fps cap, 384 MiB peak desktop VRAM delta. Both matched five deaths and postgame at 16:23:11. The host matched second_watch at 16:23:11, loaded at 16:23:15, saw five deaths and postgame at 16:23:25. The guest had no second identity match or second load. This reproduces the ordinary-start guest failure below through native manifest order with no explicit map_name. Use separate sessions for co-op chapters until guest travel is fixed. The harness launched the session, so manual menu selection remains unverified. Temporary outputs were disposed.
+
 ### Link two campaign maps
 
 In **Level editor → Objects & gameplay → Inspector → Properties → Logic / Events**, add a sequence and choose **Finish mission**. Leave **Next map (optional)** empty to end the campaign. To continue, enter the next map's filename or use **Browse Forerunner campaigns → Installed campaigns**. Press Enter or click away. The current map and folder paths are rejected. In **Creator Studio → Mission Director**, enable **Finish the mission after this objective** on the last shared objective and choose the **Campaign destination**.

@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Ordered MCC campaigns · b77be2d8** · [Campaign order and native progression](CREATOR_HANDOFF.md#install-an-ordered-mcc-campaign) passed installation in two separate game roots, metadata and cache checks, conflict preservation and native host advancement without a scripted destination. The guest stayed behind.
+
 **Linked campaigns · 526989b5** · [Two-chapter installation and co-op](CREATOR_HANDOFF.md#link-two-campaign-maps) passed visual creation, history, Save/reopen, native MCC builds, ZIP import, selecting a start and installing both chapters into separate game folders. Two peers followed the script and matched five deaths per chapter after prior lobby selection. Ordinary start still left the guest behind.
 
 **Timed encounters · b838aa89** · [Installed co-op campaign](CREATOR_HANDOFF.md#give-a-squad-a-time-limit-and-retry-point) covers native checkpoint retries, third-loss recovery and two-stage mission completion. Both clients recorded all five deaths on d0ea2166. Late join and reconnect passed on 2d7e49d3. Damage, stale messages and level transitions remain open.
