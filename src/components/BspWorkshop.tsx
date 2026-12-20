@@ -677,6 +677,7 @@ export default function BspWorkshop(props: Props) {
   const [fitOpening,setFitOpening] = useState(false);
   const [opening,setOpening] = useState({width:4,height:3});
   const [seamTargetId, setSeamTargetId] = useState(''), [seamFaceId, setSeamFaceId] = useState('');
+  const [seedStarts,setSeedStarts]=useState(true);
   const [materialId, setMaterialId] = useState(doc.materials.find((m) => !m.name.startsWith('+'))?.id ?? '');
   const nameInput = useRef<HTMLInputElement>(null);
   const lease = useRef<(() => void) | null>(null),
@@ -985,10 +986,16 @@ export default function BspWorkshop(props: Props) {
             try {
               const source = {schemaVersion: 1 as const, brushes: [], portals: []};
               const room = drawWorkshopShape(source, 'room', [-8, -6, 0], [8, 6, 5], materialId, crypto.randomUUID());
-              void apply({...doc, geometry: [], workshop: {...source, brushes: [room]}}, 'Start Workshop with one room');
+              const next={...doc,geometry:[],workshop:{...source,brushes:[room]}};
+              if(seedStarts&&!doc.spawns.length)next.spawns=roomPlayerStarts(next,room);
+              void apply(next,'Start Workshop with one room');
               setSelection({brushId: room.id});
             } catch (e) {setError(String(e));}
           }}>Start with one room</button>
+          {!doc.native&&!doc.spawns.length&&<label title="Place editable starts on the floor of the new room">
+            <input type="checkbox" checked={seedStarts} disabled={disabled} onChange={e=>setSeedStarts(e.target.checked)}/>
+            {workshopStartCount(doc.gameMode)===1?'Include a player start':'Include 4 player starts'}
+          </label>}
           {props.onOutdoor && <button disabled={disabled||!!doc.native} onClick={props.onOutdoor}>Start with terrain</button>}
           <button
             disabled={disabled || !!doc.native}

@@ -2627,6 +2627,7 @@ try{
     await createMultiplayerMap(main,title);
     await chooseTool(main,'Level editor');
     await main.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'BSP Workshop',exact:true}).click();
+    if(!connected)await main.getByRole('checkbox',{name:'Include 4 player starts'}).uncheck();
     await main.getByRole('button',{name:connected?'Two rooms + corridor + ramp':'Start with one room',exact:true}).click();
     const materials=main.locator('summary').filter({hasText:'Halo material paths & player starts'});
     if(!await materials.evaluate(el=>el.parentElement.open))await materials.click();

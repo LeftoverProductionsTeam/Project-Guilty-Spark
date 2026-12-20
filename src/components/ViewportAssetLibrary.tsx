@@ -62,6 +62,7 @@ export interface ViewportLibraryControls {
 export default function ViewportAssetLibrary({
   projectId,
   kitTarget,
+  pendingKit,
   documents,
   openTag,
   assets,
@@ -82,6 +83,7 @@ export default function ViewportAssetLibrary({
 }: {
   projectId: string;
   kitTarget?:string|null;
+  pendingKit?:boolean;
   documents: AssetSourceDocument[];
   openTag: ViewportLibraryControls['onOpenSourceTag'];
   assets: ViewportAsset[];
@@ -162,7 +164,7 @@ export default function ViewportAssetLibrary({
   const filterKits=!!hasBuildFolder && onlyBuildFolder;
   const [rescan,setRescan]=useState(0);
   useEffect(()=>{
-    if(!active||!kitMode)return;
+    if(!active||!kitMode||pendingKit)return;
     let current=true;
     setKits(null);
     setSourceError('');
@@ -170,7 +172,7 @@ export default function ViewportAssetLibrary({
       if(current){setSourceError(String(error));setKits([]);}
     });
     return ()=>{current=false;};
-  },[active,kitMode,rescan,projectId,kitTarget]);
+  },[active,kitMode,rescan,projectId,kitTarget,pendingKit]);
   const [storedPreviewSize, setPreviewSize] = useMapState(projectId, 'viewport.library.previewSize', 0);
   const [autoSize,setAutoSize] = useState(96);
   const shelf=useRef<HTMLDivElement>(null);
@@ -488,7 +490,7 @@ export default function ViewportAssetLibrary({
             <button disabled={(page+1)*pageSize>=total} onClick={()=>setAssetPage(page+1)}>Next assets</button>
           </header>}
           {kitMode&&<section className="library-tag-results" aria-label="Editing kit files">
-            <small>{!kits?'Reading editing kit folders…':!kits.length?'Connect an editing kit and its tags folder in Settings.':total+' files · Click to find in maps. '+(kitTarget?'Drag objects from the build folder to place.':'To place objects, open a Workshop project and set its build tags folder.')}</small>
+            <small>{pendingKit?'Save the project to load the new build folder.':!kits?'Reading editing kit folders…':!kits.length?'Connect an editing kit and its tags folder in Settings.':total+' files · Click to find in maps. '+(kitTarget?'Drag objects from the build folder to place.':'To place objects, open a Workshop project and set its build tags folder.')}</small>
             {kitTarget&&kits&&!hasBuildFolder&&<small>Build folder missing. Save the tags folder in Build &amp; playtest, then rescan kits.</small>}
             {kits?.filter(([root])=>!filterKits||sameKitFolder(kitTarget,root)).map(([root,listing])=><small key={root} title={root}>{sameKitFolder(kitTarget,root)&&<strong>Build folder · </strong>}{root} · {listing.tags.length} tags
               {listing.skipped>0?' · Some files or folders could not be read. Check the tags folder in Settings.':''}

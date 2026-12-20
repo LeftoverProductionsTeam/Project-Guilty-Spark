@@ -221,10 +221,6 @@ try {
     };
     for(const [key,count] of [['',2],['Control+z',1],['Control+y',2]]){
       if(key)await page.keyboard.press(key);
-      const model=page.locator('.forge-model-evidence').first();
-      await expect(model).toHaveAttribute('data-kit-vertices',count?'1033':'0',{timeout:15000});
-      await expect(model).toHaveAttribute('data-kit-materials',count?'2':'0');
-      await expect(model).toHaveAttribute('data-kit-masks',count?'1':'0');
       await page.keyboard.press('Control+s');
       await expect.poll(async()=>(await read())?.[1]?.count,{timeout:12000}).toBe(count);
     }
@@ -289,6 +285,24 @@ try {
     const mode=page.getByRole('group',{name:'Geometry authoring mode'});
     await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
     await page.getByRole('button',{name:'Start with one room',exact:true}).click();
+    if(process.env.SPARK_KIT_COMPILE){
+      const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
+      if(!await sources.evaluate(el=>el.open))await sources.locator(':scope > summary').click();
+      await expect(sources.locator('legend').filter({hasText:/^Player start /})).toHaveCount(4);
+      const shader=sources.getByRole('textbox',{name:'Shader path surface',exact:true});
+      await shader.fill('levels/test/bloodgulch/shaders/cap_metal');
+      await shader.press('Tab');
+      const sky=sources.getByLabel('Halo sky tag',{exact:true});
+      await sky.fill('levels/test/bloodgulch/bloodgulch');
+      await sky.press('Tab');
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=>{
+        const entry=(await call('bootstrap')).entries.find(e=>e.title==='Kit placement');
+        if(!entry)return null;
+        const doc=(await call('open_project',{id:entry.id})).project.quickForge;
+        return [doc.spawns.length,doc.materials[0].shaderPath,doc.skyPath];
+      },{timeout:12000}).toEqual([4,'levels/test/bloodgulch/shaders/cap_metal','levels/test/bloodgulch/bloodgulch']);
+    }
     await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
     const build=page.getByRole('region',{name:'QuickForge build & playtest'});
     const toggle=build.locator('.forge-build-summary');
@@ -323,6 +337,10 @@ try {
     };
     for(const [key,count] of [['',1],['Control+z',0],['Control+y',1]]){
       if(key)await page.keyboard.press(key);
+      const model=page.locator('.forge-model-evidence').first();
+      await expect(model).toHaveAttribute('data-kit-vertices',count?'1033':'0',{timeout:15000});
+      await expect(model).toHaveAttribute('data-kit-materials',count?'2':'0');
+      await expect(model).toHaveAttribute('data-kit-masks',count?'1':'0');
       await page.keyboard.press('Control+s');
       await expect.poll(async()=>(await read())?.length,{timeout:12000}).toBe(count);
     }
@@ -339,6 +357,51 @@ try {
       expect(refused).toBe(true);
     }
     receipt.checks.push('Kit pistol with two textured surfaces, shared base and one mask, Save, Undo, Redo, readback and rejected stale folder and unsafe path');
+    if(process.env.SPARK_KIT_COMPILE){
+      if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+      if(!await targets.evaluate(el=>el.open))await targets.locator('summary').first().click();
+      await profile.getByLabel('Authoring kit generation').selectOption('h1aEk');
+      await profile.getByLabel('Map Builder folder',{exact:true}).fill(path.resolve(process.env.SPARK_KIT_COMPILE));
+      await profile.getByLabel('Invader folder',{exact:true}).fill(path.resolve('tools/invader'));
+      const recovery=profile.locator('.ce-source-recovery');
+      if(!await recovery.evaluate(el=>el.open))await recovery.locator('summary').click();
+      await recovery.getByRole('button',{name:'Review known CE corrections'}).click();
+      await recovery.getByRole('button',{name:'Create separate corrected CE tagset'}).click({timeout:60000});
+      await recovery.getByRole('button',{name:'Use corrected source for this CE target'}).click({timeout:120000});
+      await expect(profile.getByLabel('Editable Halo Tags folder',{exact:true})).toHaveValue(/ce-source-recoveries/,{timeout:60000});
+      await profile.getByRole('checkbox').check();
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=> (await call('open_project',{id:projectId})).project.buildTargets
+        .some(t=>t.ceCompatibleTagset&&t.tagsDirectory.includes('ce-source-recoveries')),{timeout:15000}).toBe(true);
+      await expect(page.locator('.forge-model-evidence').first()).toHaveAttribute('data-kit-materials','2',{timeout:15000});
+      await expect(shelf.getByText(/Build folder · .*ce-source-recoveries/).first()).toBeVisible({timeout:20000});
+      await page.reload();
+      await chooseTool(page,'Map library');
+      await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+      await chooseTool(page,'Level editor');
+      await expect(page.locator('.forge-model-evidence').first()).toHaveAttribute('data-kit-materials','2',{timeout:15000});
+      await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:10000});
+      let report;
+      await expect.poll(async()=>{
+        report=await call('quickforge_build_report',{projectId});
+        return report?.status;
+      },{timeout:240000,intervals:[1500]}).toMatch(/^(validated|failed)$/);
+      expect(report.status,JSON.stringify(report.blockers)).toBe('validated');
+      expect(report.current).toBe(true);
+      const {inspection}=await call('open_built_map',{projectId,buildId:report.build.id});
+      expect(inspection.header.version).toBe(609);
+      expect(inspection.mesh.indices.length).toBeGreaterThan(0);
+      const pistol=inspection.tags.find(tag=>tag.class==='weap'&&tag.path.replaceAll('\\','/')==='weapons/pistol/pistol');
+      expect(pistol).toBeTruthy();
+      const pickups=inspection.objects.filter(o=>o.kind==='Netgame item');
+      expect(pickups).toHaveLength(1);
+      const collection=inspection.tags.find(t=>t.class==='itmc'&&t.id===pickups[0].tagId);
+      expect(collection.path).toMatch(/item_0$/);
+      const [placed]=await read();
+      for(let axis=0;axis<3;axis++)expect(pickups[0].position[axis]).toBeCloseTo(placed.position[axis],4);
+      receipt.kitRoom={output:report.build.output,sha256:hash(await fs.readFile(report.build.output)),triangles:inspection.mesh.indices.length/3,pistol:pistol.id,objects:inspection.objects?.map(o=>[o.kind,o.name,o.position])};
+      receipt.checks.push('Kit pistol room compiled and reopened as a CE 609 map');
+    }
   }
   if (process.env.SPARK_EDITION_MAPS) {
     const files=JSON.parse(process.env.SPARK_EDITION_MAPS);
@@ -1144,6 +1207,7 @@ try {
     await chooseTool(page,'Level editor');
     await record('Blank level');
     await click('button','BSP Workshop',page.getByRole('group',{name:'Geometry authoring mode'}));
+    await page.getByRole('checkbox',{name:'Include 4 player starts'}).uncheck();
     await click('button','Start with one room');
     const workshop=page.getByRole('region',{name:'Native BSP Workshop'});
     await expect(workshop).toBeVisible({timeout:15000});

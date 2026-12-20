@@ -40,7 +40,7 @@ import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {LibraryModelDrop} from '../useOwnedForgeModels';
 import ViewportTags from './ViewportTags';
 import WorkshopScene, { WorkshopObjectFields } from './WorkshopScene';
-import { createViewportCatalog, immersiveLibrary, placeKitObject, placeLibraryModel, libraryModelDropPoint, librarySoundEmitters } from '../viewportAssets';
+import { createViewportCatalog, immersiveLibrary, sameKitFolder, placeKitObject, placeLibraryModel, libraryModelDropPoint, librarySoundEmitters } from '../viewportAssets';
 import { useViewportAssetDrop } from '../useViewportAssetDrop';
 import { emptySoundScene } from '../spatialAudio';
 import SoundMixer from './SoundMixer';
@@ -431,9 +431,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   },[]);
   const activeBuildTarget = project.buildTargets?.find((target) => target.id === project.activeBuildTarget);
   const [playRuntime,setPlayRuntime]=useMapState<RuntimeId>(project.id,'hosting.runtime',props.document.runtimeId);
-  const kitFolder = activeBuildTarget ? activeBuildTarget.hekDirectory : data.settings.hekDirectory;
-  const kitTarget = (activeBuildTarget ? activeBuildTarget.tagsDirectory : data.settings.hekTagsDirectory)
-    || (kitFolder ? kitFolder.replace(/[\\/]+$/, '')+'/tags' : null);
+  function tagsFolder(target:typeof activeBuildTarget){
+    const kit=target ? target.hekDirectory : data.settings.hekDirectory;
+    return (target ? target.tagsDirectory : data.settings.hekTagsDirectory) || (kit ? kit.replace(/[\\/]+$/, '')+'/tags' : null);
+  }
+  const kitTarget=tagsFolder(activeBuildTarget);
+  const saved=props.library?.documents.find(d=>d.id===project.id)?.history.saved;
+  const savedRoot=saved ? tagsFolder(saved.buildTargets?.find(t=>t.id===saved.activeBuildTarget)) : kitTarget;
+  const pendingKit=!!kitTarget&&!sameKitFolder(savedRoot,kitTarget);
+  const previewRoot=doc.native||pendingKit?null:kitTarget;
   const buildRuntime = activeBuildTarget?.runtimeId ?? props.document.runtimeId;
   const beginAssetImport=useAssetImportGuard(project.id,activity.active);
   const outlinerOpen = useWorkspacePanelOpen('forge-palette');
@@ -714,7 +720,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       if(!indexed&&key.startsWith('kit:')){
         if(!activity.active||!library||studioRole==='viewer'||assetBusy||library.busy||bspBusy||surfaceBusy)return;
         try {
-          const placed=placeKitObject(latestProject.current,kitTarget,key,snapPoint(point,gridSnap?snap:0));
+          const placed=placeKitObject(latestProject.current,previewRoot,key,snapPoint(point,gridSnap?snap:0));
           if(edit(placed.project,'Place editing kit object')===false)return;
           setSelected([placed.selectedId]);
           setWorkshopSelected(null);
@@ -1943,7 +1949,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       {library && (
         <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={defaultAssetShelfHeight} defaultOpen>
           <ViewportAssetLibrary
-            kitTarget={doc.native ? null : kitTarget}
+            kitTarget={previewRoot}
+            pendingKit={pendingKit}
             documents={librarySources}
             openTag={library.onOpenSourceTag}
             projectId={project.id}
@@ -2513,7 +2520,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   materialSource={materialOpen}
                   materialBindings={project.nativeAssetImports}
                   sessionId={project.id}
-                  kitTarget={doc.native ? null : kitTarget}
+                  kitTarget={previewRoot}
                   modelSources={Object.fromEntries((library?.documents??[]).map(d=>[d.id,d.history.current??undefined]))}
                   resourceScopes={Object.fromEntries(
                     (library?.documents ?? []).map((document) => [
@@ -4603,8 +4610,10 @@ function ForgeProperties({
               <div className="forge-tag-reference">
                 <Pill>{node.value.tagClass}</Pill>
                 <code>{node.value.tagPath}</code>
-                <small>Source project: {node.value.sourceProjectId ?? 'unresolved'}</small>
-                <code>{node.value.sourceSha256 ?? 'Missing source hash'}</code>
+                {node.value.sourceProjectId ? <>
+                  <small>Source project · {node.value.sourceProjectId}</small>
+                  <code>{node.value.sourceSha256 ?? 'Missing source hash'}</code>
+                </> : <small>Editing kit · uses the saved build tags folder</small>}
               </div>
               <label className="forge-field">
                 Respawn (seconds)
@@ -4644,8 +4653,7 @@ function ForgeProperties({
                 </p>}
               </>}
               <p className="forge-hint">
-                Reference marker only. The actual source tag and target placement support must pass
-                dependency/build validation.
+                Build the map to check this object and its required files.
               </p>
             </>
           )}
