@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**5412881e · P03-007** · [Firefight wave resupply](CREATOR_HANDOFF.md#firefight-wave-resupply). Installed editing, history, restart, H1A compilation, two waves, ammo reset and native local victory passed. Exact points and remote synchronization remain open.
+
 **45295f5a · P08-002, P8-04 and P7-02** · [Revised solo campaign delivery](CREATOR_HANDOFF.md#share-a-playable-custom-edition-campaign). A clean recipient library on the same PC installed the campaign and Forerunner confirmed the creator’s exact revised cache at first tick. Second-machine verification and general package lifecycle remain open.
 
 **8d04e22d · P7-02** · [Solo revision cycle](CREATOR_HANDOFF.md#verified-solo-revision-cycle). Two distinct compiled CE revisions reached matching gameplay ticks on Forerunner d8839a80. Full arena acceptance remains open.

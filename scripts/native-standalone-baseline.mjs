@@ -82,7 +82,13 @@ export async function nativeStandaloneBaseline({context,archive,kit,invader,repo
   // archive. Seed names only. Invader still verifies every dependency and
   // the staged files are rehashed before and after native acceptance.
   const hints=scenario==='levels/test/bloodgulch/bloodgulch.scenario'?shell.bloodGulchDependencyHints:[];
-  const seeds=[...new Set([...spec.tagFiles,...shell.tagFiles,...replayRows].map(row=>nativeTagPath(row.path)).concat(hints.map(nativeTagPath)))];
+  // Relay Sweep needed nine solid archive passes. Seed only its exact
+  // solo shell and Grunt roots. The dependency walk and hashes still run.
+  const soloHints=scenario==='levels/test/bloodgulch/bloodgulch.scenario'&&
+    additionalRoots.includes('characters/grunt/grunt minor plasma pistol.actor_variant')&&
+    additionalRoots.includes('ui/ui_tags_loaded_solo_scenario_type.tag_collection')
+    ?shell.soloFirefightDependencyHints:[];
+  const seeds=[...new Set([...spec.tagFiles,...shell.tagFiles,...replayRows].map(row=>nativeTagPath(row.path)).concat(hints.map(nativeTagPath),soloHints.map(nativeTagPath)))];
   report.pinnedSeedFiles=seeds.length;
   if(preparedTags){
     if(!seedPreparation?.originalInputsUnchanged)throw Error('Prepared SDK receipt has no completed input-preservation check');

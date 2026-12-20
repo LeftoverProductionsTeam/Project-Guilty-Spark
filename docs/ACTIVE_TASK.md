@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Installed Windows Latest 45295f5a. Verified campaign ZIP recipient gameplay on this PC. New per-wave loadout resets passed 35 script and 18 Rust tests. Native reset acceptance pending.
-Next action: Build Latest and test Relay Sweep wave 2 reset in Creator Studio through Undo, Redo, reopen and H1A compilation. Gameplay beyond wave one, multiplayer and other open ledger work remain. Preserve shared QA profile and use disposable maps.
+Latest verified revision: Installed Windows Latest 5412881e884eaa63c646bfcf36548f48a6f6ad8d SHA256 0d4292827045decda25c474bf345e65bfc8699453fa8e4817db0ed363a5a93df. Build Latest.bat passed. Verified Relay Sweep loadout reset, two native waves and local D3D11 victory. See CREATOR_HANDOFF.md. Scratch disposed. Prior installer applies to e9ac5b7f only.
+Next action: Continue authored multiplayer and scoring acceptance on a changed fixture. Reuse the verified local wave progression, recipient campaign and solo gameplay evidence. Keep one shared player, disposable staging and existing installed maps. Other creator ledger requirements remain open.
 
 ## Acceptance
 

@@ -1,5 +1,18 @@
 # Spark creator handoff
 
+## Firefight wave resupply
+
+Windows Latest 5412881e. In an editable solo Firefight project with a matching H1A kit, extracted tags and Invader, open **Creator Studio → Game modes → Map mode → Firefight**. Set the enemies and quantities, then **Save mode → Use solo native rules**. This clears preview supplies, revives and scaling. Review **Player loadout**. Check **Reset starting loadout** on the wave that should receive fresh gear. Wave one uses the reset only when another round begins. This replaces collected weapons and restores the starting profile, including health, shields, ammo and grenades. Leave it off to keep pickups.
+
+Enable **Native Firefight HUD messages** for progress and victory. Choose **Prepare native solo round**, save, reopen from **Map library**, then **Level editor → Build map**. If you change wave rules, prepare again before rebuilding. If the compiler asks for editable tags, select the H1A target and the tags folder containing globals/globals.globals.
+
+**Relay Sweep verification** · The installed editor used a disposable two-room project with preconfigured zones, enemy references and build target. The player started on the open north side. Wave quantities, Covenant faction, wave two scoring and loadout reset were edited through the UI. Undo, Redo, save, process restart, native build, export, independent readback of one then two enemies and stale-edit refusal passed. The authored controller ran with network.firefight_encounter disabled. Forerunner D3D11 at 640 × 480 used a single local co-op player and automatic aim with normal trigger inputs. The first Grunt died by tick 90. Pistol ammo fell to 82 and reset to 84 by tick 180 when two fresh actors were alive. Both died by tick 240. Frame 360 showed wave two and frame 480 displayed victory. Exact points, other profile fields under damage and agreement with a second player remain unverified. This test staged the pair privately and launched it through the native test harness. It did not exercise one-click launch.
+
+- Spark 5412881e884eaa63c646bfcf36548f48a6f6ad8d · SHA-256 0d4292827045decda25c474bf345e65bfc8699453fa8e4817db0ed363a5a93df
+- Forerunner executable SHA-256 b937a8f7079845efaabf1e4e23212e1c9f366d87084b46d02496e3fe705f8650
+- Map f5a77326f81594096f49977b27d4bc6707e36174fef833ae9bdbabfb97f355c3 · mode 5522deb34c768b619d77443f7cf063b13c48332841fb5ab4e08d34310ffd6589
+- Victory frame SHA-256 7ab7abda186953c052322d61fc25021d50097f3bc2bee66d35ef32debaa1efba. Temporary outputs disposed. The pinned solo SDK fixture needed one archive extraction instead of nine for the same 2,676 files and 146,023,117 bytes. This measures test preparation only.
+
 ## Private Windows build 45295f5a
 
 - Click the upper-left character to switch workspaces. Right-click to select a model or animation. The packaged drawer fit all entries at 950 pixels high.

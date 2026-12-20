@@ -726,6 +726,11 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    const countReview=creatorModeReview&&!zombieModeReview&&!enhancedZombieReview;
    if(countReview){
+    // Pin the disposable tags to this project across discovery and restart.
+    p.activeBuildTarget=crypto.randomUUID();
+    p.buildTargets=[{id:p.activeBuildTarget,name:'Relay Sweep H1A',runtimeId:'mccSteam',builder:'h1a-tool',hekDirectory:kit,hekFlavor:'h1aEk',tagsDirectory:tags,invaderDirectory:invader,ceCompatibleTagset:false,openSauce:false}];
+    // Keep the ramp out of the line of sight for the native combat check.
+    p.quickForge.spawns[0].position=[-1,3,0.1];
     p.firefight.waves[0].groups[0].count=2;
     p.firefight.waves[1].groups[0].count=1;
    }
@@ -877,6 +882,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await expect.poll(async()=>(await state(id)).project.firefight.waves[1].resetLoadout).toBe(true);
     await page.keyboard.press('Control+z');await expect(reset).not.toBeChecked();
     await page.keyboard.press('Control+y');await expect(reset).toBeChecked();
+    p.firefight.waves[1].resetLoadout=true;
    }
    if(nativeRoundFacing!==null){
     const facing=page.getByRole('spinbutton',{name:'AI zone 1 facing (degrees)',exact:true});
