@@ -1,12 +1,14 @@
 # Spark creator handoff
 
-## Editing kit placement · Windows Latest 005e434b
+## Editing kit placement · Windows Latest dca2472d
 
 In **Level editor → BSP Workshop**, start with one room. Open **Objects & gameplay**. Expand the map name in the build panel, then **Engine build targets**. Add or select the intended runtime, set **Editable Halo Tags folder** and save. In **Asset Library → Editing kit tags**, choose **Build folder only** when several folders are connected. Search for the filename and drag a **Drag to place** result onto the floor. The object is a reference to that folder. Keep the same tag tree available for compilation.
 
-The installed app found a CE pistol in a project-specific folder with an empty global folder. Drag, Save, Undo, Redo and project readback passed. The original weapon tag was unchanged. The test used Invader to extract 252 matching tags into temporary storage. This verifies placement and persistence. The editor still shows a marker for a loose object. Native compilation and gameplay of that new room remain open.
+The installed app found a CE pistol in a project-specific folder with an empty global folder. Drag, Save, Undo, Redo and project readback passed. The original weapon tag was unchanged. The test used Invader to extract 252 matching tags into temporary storage. This verifies placement and persistence. In dca2472d, Workshop reads the model from your saved tags folder. Loose models show their shape without textures. Item collections preview the first item. If the model is missing, check that the referenced .gbxmodel is in that folder, save and reopen. Native compilation and gameplay of that new room remain open.
 
-Build Latest.bat installed 005e434b7b8047ecc7d8fdf5faa09896f6149785. Executable SHA-256 eda3477139f34dd53c125d3ed8b7699da05b8005def55b2d56233f6501f11bd9. Temporary NSIS installer SHA-256 3d91b0e025a13cbbef3fd54a2692df41e5b3311dbdbbf362d89f3542592c1882. No clean-machine installation tested.
+The installed dca2472d test measured 1,033 vertices after dragging the pistol into a new room, zero after Undo and 1,033 after Redo. Save and project readback passed. This measures loaded geometry, without a screenshot comparison. Build Latest.bat installed dca2472d445097abab2b2eb5a717e6b7d9e098eb. Executable SHA-256 ca17697c436376e5161ecb2c000ff219091fe880ed7385ac1aa29ea2cd04c961. Temporary NSIS SHA-256 b182beb090153310a8f182fde4afc55aa5a86ece6408252d6d01b48a74725dde.
+
+Earlier Build Latest.bat run installed 005e434b7b8047ecc7d8fdf5faa09896f6149785. Executable SHA-256 eda3477139f34dd53c125d3ed8b7699da05b8005def55b2d56233f6501f11bd9. Temporary NSIS installer SHA-256 3d91b0e025a13cbbef3fd54a2692df41e5b3311dbdbbf362d89f3542592c1882. No clean-machine installation tested.
 
 ## Level editor · viewport and Inspector
 
