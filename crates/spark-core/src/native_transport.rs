@@ -297,6 +297,36 @@ pub fn airlift_choices(fields:&str)->Result<Vec<NativeFlightRecording>> {
     flight_recordings(fields)
 }
 
+#[derive(Clone,Debug,Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct VehicleStart {
+    pub index:usize,
+    pub name:String,
+    pub tag_path:String,
+    pub position:[f32;3],
+    pub rotation_degrees:[f32;3],
+}
+
+/// A native recording replays controls relative to the starting pose.
+pub fn vehicle_starts(fields:&str)->Result<Vec<VehicleStart>> {
+    let objects=names(fields,"object_names")?;
+    let palette=names(fields,"vehicle_palette")?;
+    let vehicles=array_listing(fields,"vehicles")?;
+    if vehicles.count>4096 || objects.len()>512 || palette.len()>512 {
+        return invalid("Vehicle placement list exceeds native scenario limits");
+    }
+    let mut starts=Vec::new();
+    for (index,item) in array_items(&vehicles,"vehicles")?.iter().enumerate() {
+        let root=direct_struct_fields(item)?;
+        let Some(name)=objects.get(native_index(&root,"name")? as usize) else {continue};
+        let Some(tag)=palette.get(native_index(&root,"type")? as usize).and_then(|s|s.strip_suffix(".vehicle")) else {continue};
+        let (position,_)=native_vector(&root,"position")?;
+        let (rotation_degrees,_)=native_vector(&root,"rotation")?;
+        starts.push(VehicleStart{index,name:name.clone(),tag_path:tag.replace('\\',"/"),position,rotation_degrees});
+    }
+    Ok(starts)
+}
+
 pub fn airlift_passenger_capacity(fields:&str)->Result<usize> {
     if vehicle_kind(fields)?!="human_plane" {return invalid("Runtime Waves needs a hover-capable Pelican or Spirit.");}
     let seats=array_listing(fields,"seats")?;
@@ -393,7 +423,7 @@ pub fn reviewed(before:&str,after:&str,value:&TransportAppend,regional_mcc:bool)
         || number(&root,"body_vitality")?!=1.
         || !names(after,"vehicle_palette")?[p.palette].replace('\\',"/").eq_ignore_ascii_case(&format!("{}.vehicle",value.tag_path.replace('\\',"/")))
         || !positions_close(native_vector(&root,"position")?.0,value.position)
-        || !native_vector(&root,"rotation")?.0.iter().zip(value.rotation_radians).all(|(a,b)|facings_close(*a,b)) {
+        || !native_vector(&root,"rotation")?.0.iter().zip(value.rotation_radians).all(|(a,b)|facings_close(a.to_radians(),b)) {
         return invalid("The Firefight aircraft pose, name, placement flags or vehicle differs from the review");
     }
     return Ok(vec![FieldDifference{before:format!("{} vehicles, {} recordings",p.vehicle,table.count-2),
@@ -427,6 +457,47 @@ pub fn snapshots(fields:&str,selected:&[String])->Result<Vec<TransportSnapshot>>
   let row=TransportSnapshot{flight:None,vehicle_index:*index as u16,name_index:name_index as u16,groups:binding,transport};row.validate()?;result.push(row);
  }Ok(result)
 }
+/// Check Runtime Waves against the compiled scenario, including the native
+/// reverse object binding, placement flag and the precise selected recordings.
+pub(crate) fn verify_airlifts(expected:&[TransportAppend], path:&Path, map:&crate::maps::MapInspection,
+    recordings:&[crate::maps::NativeScenarioRecording]) -> Result<()> {
+    if expected.is_empty(){return Ok(())}
+    if map.header.scenario_type!=0 || map.scripts.iter().any(|s|
+        ["gs_firefight","gs_ff_reset","gs_ff_bootstrap"].iter().any(|n|s.name.eq_ignore_ascii_case(n))) {
+        return invalid("Runtime Waves needs campaign source without a scripted Firefight controller");
+    }
+    let vehicles=crate::maps::scenario_vehicles(path,map)?;
+    for value in expected {
+        value.validate()?;
+        let role=&value.name;
+        let Some(clips)=&value.airlift_recordings else {return invalid("Missing Firefight recording pair")};
+        let mut matches=vehicles.iter().filter(|row|row.name.as_deref().is_some_and(|n|n.eq_ignore_ascii_case(role)));
+        let Some(row)=matches.next() else {return invalid(format!("Compiled aircraft {role} is missing"))};
+        if matches.next().is_some() || row.not_placed&1==0 || row.tag.as_deref()!=Some(&format!("{}.vehicle",value.tag_path.replace('\\',"/").to_ascii_lowercase()))
+            || !positions_close(row.position,value.position)
+            || !row.rotation.iter().zip(value.rotation_radians).all(|(a,b)|facings_close(*a,b)){
+            return invalid(format!("Check {role} placement, vehicle tag and starting pose. The compiled aircraft differs from the reviewed source."));
+        }
+        for (clip,leg) in clips.iter().zip(["in","out"]){
+            let target=format!("{role}_{leg}");
+            let unique=|name:&str| {
+                let mut rows=recordings.iter().filter(|r|r.name.eq_ignore_ascii_case(name));
+                rows.next().filter(|r|rows.next().is_none() && r.name==name)
+            };
+            let (Some(original),Some(copy))=(unique(clip),unique(&target)) else {
+                return invalid(format!("Missing or ambiguous {clip} or {target}. Restore the flight pair and rebuild."));
+            };
+            if original.index>=copy.index || !(1..=4).contains(&copy.version)
+                || !(1..=i16::MAX as u16).contains(&copy.ticks) || copy.stream_bytes==0 || copy.stream_sha256.is_none()
+                || (copy.version,copy.raw_animation_data,copy.control_version,copy.ticks,copy.stream_bytes,&copy.stream_sha256)
+                 !=(original.version,original.raw_animation_data,original.control_version,original.ticks,original.stream_bytes,&original.stream_sha256) {
+                return invalid(format!("Compiled {target} does not preserve the selected flight {clip}. Restore the source recording and rebuild."));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn verify_cache(expected:&[TransportSnapshot],path:&Path,map:&crate::maps::MapInspection)->Result<()>{
  if expected.iter().any(|row|row.vehicle_index as usize>=crate::bsp_vehicles::limit(609))
   && ((map.header.version,map.header.scenario_type)!=(13,1)||map.header.extended||super::megaworld_hub_starts(path,map)?.is_none()) {
@@ -657,19 +728,64 @@ mod installed {
     let mut before=fields(work,"review.scenario");
     let clips=flight_recordings(&before).unwrap();
     assert!(clips.len()>=2);
+    let starts=vehicle_starts(&before).unwrap();
+    let mut roles=Vec::new();
     for (role,vehicle) in [("ff_pelican","vehicles/pelican/pelican"),("ff_spirit","vehicles/c_dropship/c_dropship")] {
         let seats=airlift_passenger_capacity(&fields(&tags,&format!("{vehicle}.vehicle"))).unwrap();
-        let mut request=TransportAppend{name:role.into(),tag_path:vehicle.into(),position:[1.,2.,3.],rotation_radians:[0.;3],owner_bsp:None,
-            airlift_recordings:Some([clips[0].name.clone(),clips[1].name.clone()])};
+        let start=starts.iter().find(|s|s.tag_path==vehicle && s.rotation_degrees[0].abs()>1.).unwrap();
+        eprintln!("Start {role} {} {:?} {:?}",start.name,start.position,start.rotation_degrees);
+        let pair=if role=="ff_pelican" {["foehammer_rubble_in","foehammer_rubble_out"]} else {["fort_cship_enter","fort_cship_exit"]};
+        let mut request=TransportAppend{name:role.into(),tag_path:vehicle.into(),position:start.position,
+            rotation_radians:start.rotation_degrees.map(f32::to_radians),owner_bsp:None,
+            airlift_recordings:Some(pair.map(String::from))};
         let args=arguments(work,"review.scenario",&before,&request,true).unwrap();
         run(args);
         let after=fields(work,"review.scenario");
         reviewed(&before,&after,&request,true).unwrap();
         assert!(arguments(work,"review.scenario",&after,&request,true).is_err());
+        roles.push(request.clone());
         request.airlift_recordings=Some([clips[0].name.clone(),clips[0].name.clone()]);
         assert!(arguments(work,"review.scenario",&before,&request,true).is_err());
         eprintln!("Verified {role}: {seats} passenger seats, {} recordings",flight_recordings(&after).unwrap().len());
         before=after;
+    }
+    if let Some(tool)=std::env::var_os("SPARK_NATIVE_AIRLIFT_TOOL") {
+        // Require a fresh, isolated compiler root. Never overwrite a kit tag.
+        let data=root.join("data");
+        std::fs::create_dir(&data).unwrap();
+        std::fs::create_dir(root.join("maps")).unwrap();
+        let destination=tags.join("levels/a30/ff_review.scenario");
+        let mut output=std::fs::OpenOptions::new().write(true).create_new(true).open(&destination).unwrap();
+        std::io::copy(&mut std::fs::File::open(work.join("review.scenario")).unwrap(),&mut output).unwrap();
+        drop(output);
+        let compiled=Command::new(tool).current_dir(&root)
+            .args(crate::working_tags::native_arguments("levels/a30/ff_review").unwrap()).output().unwrap();
+        let stdout=String::from_utf8_lossy(&compiled.stdout);
+        eprintln!("H1A: {} {}",compiled.status, stdout.lines().rev().take(7).collect::<Vec<_>>().join(" / "));
+        assert!(compiled.status.success(),"{:.800}",String::from_utf8_lossy(&compiled.stderr));
+        let path=root.join("maps/ff_review.map");
+        let map=crate::maps::inspect_map(&path,None).unwrap();
+        let recordings=crate::maps::scenario_recording_readback(&path,&map).unwrap();
+        verify_airlifts(&roles,&path,&map,&recordings).unwrap();
+        let snapshot=ScenarioSquadReadback {
+            source_sha256:crate::maps::hash_file(&destination).unwrap(),
+            squads:scenario_squad_start_choices(&before).unwrap(), include_starts:true,
+            machine_settings:Default::default(),command_lists:None,devices:None,device_groups:None,
+            cameras:None,volumes:None,cutscene_flags:None,named_objects:None,combat:vec![],
+            faction_kits:None,extraction_squads:None,transports:Some(complete_transport_snapshots(&before).unwrap()),
+            airlifts:roles.clone(),
+        };
+        let reopened:ScenarioSquadReadback=serde_json::from_slice(&serde_json::to_vec(&snapshot).unwrap()).unwrap();
+        reopened.validate().unwrap();
+        reopened.verify_cache(&path,&map).unwrap();
+        assert_eq!(reopened.airlifts,roles);
+        eprintln!("Validated {} native squad rows",reopened.squads.len());
+        eprintln!("Compiled airlift readback {} recordings, map {}",recordings.len(),map.sha256);
+        let mut changed=recordings.clone();
+        changed.iter_mut().find(|r|r.name=="ff_spirit_out").unwrap().stream_sha256=None;
+        assert!(verify_airlifts(&roles,&path,&map,&changed).is_err());
+        roles[0].position[0]+=1.;
+        assert!(verify_airlifts(&roles,&path,&map,&recordings).is_err());
     }
     assert_eq!(original,crate::maps::hash_file(&tags.join(tag)).unwrap());
  }
@@ -851,7 +967,7 @@ mod installed {
   if controller.is_some(){assert!(map.resources.iter().all(|row|!row.required),"Complete candidate needs its actual referenced resource payloads: {:?}",map.resources);assert!(!map.diagnostics.iter().any(|row|row.code=="RESOURCE_LAYOUT_UNVERIFIED"));eprintln!("Complete CE609 candidate resource descriptors PASS: {}",serde_json::to_string(&map.resources).unwrap());}
   if let Some(original_map)=std::env::var_os("SPARK_NATIVE_TRANSPORT_BASE_MAP"){let baseline=crate::maps::inspect_map(&std::path::PathBuf::from(original_map),None).unwrap();assert!(map.encounters.len()>=baseline.encounters.len());for(old,new)in baseline.encounters.iter().zip(&map.encounters){assert_eq!((&old.name,old.team),(&new.name,new.team),"Mission runtime team choices must not rewrite original scenario AI teams");}eprintln!("Original native encounter teams retained PASS: {}",baseline.encounters.len());}
   verify_cache(&snapshots,&cache,&map).unwrap();
-  let snapshot=ScenarioSquadReadback{machine_settings:Default::default(),named_objects:if mission.as_ref().is_some_and(|(b,_)|b.missions.iter().any(|beat|beat.guidance.as_ref().is_some_and(|g|g.object.is_some()))){Some(native_guidance_objects(&reviewed).unwrap())}else{None},cutscene_flags:Some(scenario_flag_choices(&reviewed).unwrap()),extraction_squads:squad_request.clone(),faction_kits:if faction_request.is_some(){Some(native_faction_snapshots(&reviewed).unwrap())}else{None},transports:Some(snapshots.clone()),command_lists:Some(native_command_source(&reviewed).unwrap().lists),devices:None,device_groups:None,volumes:Some(volumes),cameras:if mission_input.as_ref().is_some_and(|(_,_,v)|v.get("cameraOperations").is_some()){Some(scenario_camera_choices(&reviewed).unwrap())}else{None},source_sha256:source_sha.clone(),squads:expected_squads,include_starts:true,combat:vec![]};snapshot.verify_cache(&cache,&map).unwrap();if let Some(flags)=snapshot.cutscene_flags.as_ref().filter(|flags|!flags.is_empty()){assert_eq!(crate::maps::scenario_flag_readback(&cache,&map).unwrap().len(),flags.len());let mut wrong=snapshot.clone();wrong.cutscene_flags.as_mut().unwrap()[0].position[0]+=1.;assert!(wrong.verify_cache(&cache,&map).is_err());}
+  let snapshot=ScenarioSquadReadback{machine_settings:Default::default(),named_objects:if mission.as_ref().is_some_and(|(b,_)|b.missions.iter().any(|beat|beat.guidance.as_ref().is_some_and(|g|g.object.is_some()))){Some(native_guidance_objects(&reviewed).unwrap())}else{None},cutscene_flags:Some(scenario_flag_choices(&reviewed).unwrap()),extraction_squads:squad_request.clone(),faction_kits:if faction_request.is_some(){Some(native_faction_snapshots(&reviewed).unwrap())}else{None},airlifts:vec![],transports:Some(snapshots.clone()),command_lists:Some(native_command_source(&reviewed).unwrap().lists),devices:None,device_groups:None,volumes:Some(volumes),cameras:if mission_input.as_ref().is_some_and(|(_,_,v)|v.get("cameraOperations").is_some()){Some(scenario_camera_choices(&reviewed).unwrap())}else{None},source_sha256:source_sha.clone(),squads:expected_squads,include_starts:true,combat:vec![]};snapshot.verify_cache(&cache,&map).unwrap();if let Some(flags)=snapshot.cutscene_flags.as_ref().filter(|flags|!flags.is_empty()){assert_eq!(crate::maps::scenario_flag_readback(&cache,&map).unwrap().len(),flags.len());let mut wrong=snapshot.clone();wrong.cutscene_flags.as_mut().unwrap()[0].position[0]+=1.;assert!(wrong.verify_cache(&cache,&map).is_err());}
   if let Some(objects)=&snapshot.named_objects{for field in 0..5{let mut wrong=snapshot.clone();let object=&mut wrong.named_objects.as_mut().unwrap()[0];match field{0=>object.position[0]+=1.,1=>object.tag_path.push_str("_changed"),2=>object.index+=1,3=>object.name_index+=1,_=>object.name.push_str("_changed")};assert!(wrong.verify_cache(&cache,&map).is_err(),"Compiled readback must reject object binding drift");}eprintln!("Named waypoint source/cache identity, asset and coordinates PASS: {}",serde_json::to_string(objects).unwrap());}
   if let Some(cameras)=&snapshot.cameras{assert_eq!(cameras.len(),2);let actual=crate::maps::scenario_camera_readback(&cache,&map).unwrap();assert!(cameras.iter().zip(&actual).all(|(a,b)|camera_points_close(a,b)));let mut wrong=snapshot.clone();wrong.cameras.as_mut().unwrap()[0].position[0]+=1.;assert!(wrong.verify_cache(&cache,&map).is_err());eprintln!("Compiled relative camera offset/orientation/FOV inventory readback PASS");}
   if repair{let locations=crate::maps::bsp_point_locations(&cache,&map,&route.points,None).unwrap();assert!(locations.iter().all(|row|row.supports.iter().any(|surface|surface.bsp==0)));eprintln!("Repaired compiled route point geometry: {}",serde_json::to_string(&locations).unwrap());}

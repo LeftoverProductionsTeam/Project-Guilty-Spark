@@ -2,11 +2,11 @@
 
 ## Firefight aircraft for Runtime Waves
 
-Start with an editable campaign source build and its matching aircraft tags. In **AI & scenario → Native source editor → Edit native scenario & assets**, choose **Map scenario → Add a dropship · Firefight or Extraction**. Pick the Firefight Pelican or Spirit, choose the vehicle, and enter its starting position and rotation. Select two different recordings made for that aircraft and pose. The approach must finish level in the air with passenger clearance. The departure should finish out of sight. A recording name and duration alone cannot establish either condition.
+Start with an editable campaign source build and its matching aircraft tags. In **AI & scenario → Native source editor → Edit native scenario & assets**, choose **Map scenario → Add a dropship · Firefight or Extraction**. Pick the Firefight Pelican or Spirit. Use **Copy vehicle and starting pose** to fill in the vehicle, position and angles from a named placement, or enter them yourself. Select two different recordings made for that aircraft and pose. The approach must finish level in the air with passenger clearance. The departure should finish out of sight. A recording name and duration alone cannot establish either condition.
 
 Use **Preview native aircraft append**, review the changes, accept, save and **Build working tag edits**. Spark copies both recordings and keeps their original names available to scripts. Forerunner's **Firefight → Enemy Settings → Airlift** applies to host Runtime Waves. Only choose Required when all selected factions including leaders have valid routes. Scripted Firefight uses its own controller.
 
-Source test only. Invader appended both roles to an isolated a30 scenario, preserving 63 original recordings and reading back 67. The stock Pelican and Spirit had 11 and 13 eligible passenger seats. The example clips tested copying, without establishing playable routes. Installed editor, compiled cache and in-game boarding through departure remain open.
+Native compilation verified on an isolated a30 campaign. H1A Tool compiled 3,605 tags. The saved review data reopened with 179 native squad rows. The map retained 63 original recordings and four copies. The Pelican and Spirit had 11 and 13 eligible seats and retained their 130° and −2.74616° headings. Spark rejected a missing departure stream and a changed starting position in negative checks. The test exercised data preservation. It did not pair each flight with a playable route or verify the installed editor and live unloading.
 
 ## Firefight team score in co-op
 

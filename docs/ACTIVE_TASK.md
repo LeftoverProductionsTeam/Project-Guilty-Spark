@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows Latest c9d44399. Firefight aircraft source review passed on isolated a30 using native Invader. Four route copies, Pelican 11 and Spirit 13 eligible seats. QA output disposed. Separate finite wave victory already accepted. Ledger remains 23 verified, 447 incomplete, 5 blocked.
-Next action: Validate Build Latest.bat and installed editor. Aircraft route compilation, loading and actual delivery remain pending. Preserve maps and profile. No private copies in Downloads.
+Latest verified revision: Installed 320d1872. Native H1A airlift test e73f918c passed including headings, 179 squad rows, both selected flight pairs, serialized review and rejection of changed pose or missing stream. Disposable QA files removed. 475 IDs and 25 prompts verified, 23 complete, 447 incomplete and five blocked.
+Next action: Validate the updated Windows build using Build Latest.bat. Exercise installed campaign aircraft editing with correct route inputs and verify live delivery. Do not repeat finite-wave victory. Preserve installed maps and profile.
 
 ## Acceptance
 

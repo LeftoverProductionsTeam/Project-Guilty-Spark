@@ -159,6 +159,8 @@ export interface NativeTagContext {
   canAppendAirlift?:boolean;
   airliftRecordings?:{name:string;version:number;ticks:number}[];
   airliftIssue?:string|null;
+  vehicleStarts?:{index:number;name:string;tagPath:string;position:[number,number,number];rotationDegrees:[number,number,number]}[];
+  vehicleStartIssue?:string|null;
   canAppendTransport?:boolean;vehicleSources?:string[];
   canAppendFactionKits?:boolean;canAppendSquadTerminals?:boolean;regionalFactionSource?:boolean;controlSources?:string[];weaponSources?:string[];bipedSources?:string[];
   factionKits?:{kit:NativeFactionKit;body?:{bipedTagPath:string;permutation:number;firstPersonArms?:boolean}|null}[];factionBodyIssue?:string|null;

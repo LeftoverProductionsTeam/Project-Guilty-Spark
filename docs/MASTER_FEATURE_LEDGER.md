@@ -1,6 +1,6 @@
 # Canonical cumulative feature and evidence ledger
 
-**P03-007 · Runtime Waves aircraft** · [Invader source test and editor path](CREATOR_HANDOFF.md#firefight-aircraft-for-runtime-waves). Both vehicle placements and four recording copies passed source review on a30. Compiled delivery and gameplay remain incomplete.
+**P03-007 · Runtime Waves aircraft** · [Invader source test and editor path](CREATOR_HANDOFF.md#firefight-aircraft-for-runtime-waves). The native H1A a30 compilation test passed for both vehicle poses, placement flags, four copied recordings and 179 squad rows. Map SHA-256 e73f918cab1edb417b70df3c0e178328a4e7bea896b5dac1cd23066a15c3a38b. Installed authoring and in-game delivery remain open.
 
 **c9d44399 · P03-007, P3-07, C51-002** · [Native Firefight wave state and victory](CREATOR_HANDOFF.md#firefight-team-score-in-co-op). Two independent loopback peers agreed on the three actor deaths, wave transition and 400-point victory. One-start defeat also reproduced on both. Earlier partial-spawn refusal and native Restart Level are separate evidence. This closes the finite round tests only. Legacy Zombie restoration, broader modifiers, aircraft and remote-machine tests remain separate. Current counts are 23 verified, 447 incomplete, 5 blocked and 0 explicitly deferred.
 

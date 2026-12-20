@@ -396,7 +396,7 @@ fn native_profile(target: &str) -> Result<(&'static str, u32, &'static str)> {
     }
 }
 
-fn native_arguments(scenario: &str) -> Result<Vec<String>> {
+pub(crate) fn native_arguments(scenario: &str) -> Result<Vec<String>> {
     // H1A's tag index rejects '/' even when Windows accepts that spelling for
     // filesystem paths. Keep normalized identities separate from native tags.
     let tag = normalize_scenario(scenario)?.replace('/', "\\");
@@ -1685,7 +1685,8 @@ fn run_with(
                 }
             }
             recheck_tools(input,&prepared.tools)?;
-            let snapshot=crate::native_operations::ScenarioSquadReadback{machine_settings,named_objects,cutscene_flags,extraction_squads,faction_kits,transports,command_lists,source_sha256,squads,include_starts,combat,cameras,volumes,devices,device_groups};
+            let airlifts=prepared.scenario_squad_readback.as_ref().unwrap().airlifts.clone();
+            let snapshot=crate::native_operations::ScenarioSquadReadback{airlifts,machine_settings,named_objects,cutscene_flags,extraction_squads,faction_kits,transports,command_lists,source_sha256,squads,include_starts,combat,cameras,volumes,devices,device_groups};
             snapshot.validate()?;
             receipt.scenario_squad_readback=Some(snapshot);
         }
@@ -1739,6 +1740,9 @@ fn run_with(
         let parent_recordings = maps::scenario_recording_readback(&prepared.parent_output, &prepared.parent_inspection)?;
         let compiled_recordings = maps::scenario_recording_readback(&output, &inspected)?;
         verify_recorded_streams(&parent_recordings, &compiled_recordings, &reviewed_recordings)?;
+        if let Some(snapshot)=&receipt.scenario_squad_readback {
+            crate::native_operations::verify_airlifts(&snapshot.airlifts,&output,&inspected,&compiled_recordings)?;
+        }
         if let Some(binding)=&receipt.mission_readback {
             let retained=receipt.generated_mission_hud.as_ref().map(|hud|(hud.tag_path.as_str(),hud.messages.as_slice()))
                 .or_else(||retained_mission_hud.as_ref().map(|(path,source)|(path.as_str(),source.messages.as_slice())));
@@ -1753,7 +1757,7 @@ fn run_with(
             let faction_hubs=crate::native_operations::megaworld_hub_starts(&output,&inspected)?;
             project::atomic_write(&directory.join("native-squad-readback.json"),&serde_json::to_vec_pretty(&serde_json::json!({
                 "reviewedSourceSha256":snapshot.source_sha256,"outputSha256":inspected.sha256,"squads":snapshot.squads,"includeStarts":snapshot.include_starts,"combat":snapshot.combat,"cameras":snapshot.cameras,"volumes":snapshot.volumes,"devices":snapshot.devices,"commandLists":snapshot.command_lists,
-                "extractionSquads":snapshot.extraction_squads,"factionKits":snapshot.faction_kits,"factionControls":faction_controls,"factionHubs":faction_hubs,"machines":machines,
+                "firefightAirlifts":snapshot.airlifts,"extractionSquads":snapshot.extraction_squads,"factionKits":snapshot.faction_kits,"factionControls":faction_controls,"factionHubs":faction_hubs,"machines":machines,
                 "scope":"All reviewed native squad identities/counts and starting coordinates where includeStarts is true. Optional native command lists/actions/parameters/references/points, device identity/pose, trigger bounds and camera inventory/pose/lens are read from the compiled cache. This is not AI/cinematic/gameplay acceptance."
             }))?,false)?;
         }
