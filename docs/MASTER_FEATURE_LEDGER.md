@@ -1,8 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**First-person weapon animation · 52b107a8** · The [preview controls](CREATOR_HANDOFF.md#level-editor--viewport-and-inspector) use the existing model viewer. Read-only native tests decoded geometry and multi-frame clips across 35 entries in CE, Xbox and demo caches. Packaged rendering and playback remain open.
+**First-person weapon animation · 52b107a8** · The [preview controls](CREATOR_HANDOFF.md#level-editor--viewport-and-inspector) use the existing model viewer. Read-only native tests decoded geometry and multi-frame clips across 35 entries in CE, Xbox and demo caches. Packaged 241c84d2 passed the CE plasma cannon nine-clip selector, seek and playback controls. Motion parity across all weapons remains open.
 
-**First-person materials · 4717ed6f** · [Installed workflow](CREATOR_HANDOFF.md#level-editor--viewport-and-inspector) verified plasma cannon and plasma pistol previews, 24 CE bitmap references including the rocket Warthog, and ZIP export and reimport. Forerunner played the Warthog-only build. The combined build still needs gameplay and visual checks. C41-visual-persistence remains incomplete.
+**First-person materials · 241c84d2** · [Installed workflow](CREATOR_HANDOFF.md#level-editor--viewport-and-inspector) verified plasma cannon and plasma pistol previews, 24 CE bitmap references including the rocket Warthog, and ZIP export and reimport. Forerunner played the combined cache on D3D11, Vulkan and OpenGL. Plasma pistol artwork was visible on each. Full visual parity remains open. C41-visual-persistence remains incomplete.
 
 **Campaign spawners · 2538844d** · [Installed workflow](CREATOR_HANDOFF.md#ai-spawners-in-halo-1-campaign-projects) passed a shelf drag, two enemy types with three and two starts, a mixed history and saved project readback. A visible viewport marker restored the correct health and respawn settings. Invader separately verified two variant copies, encounter append and compiled script names. Runtime behavior and multiplayer authority remain open.
 

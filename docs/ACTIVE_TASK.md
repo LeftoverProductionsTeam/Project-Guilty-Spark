@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 4717ed6f Windows Latest, SHA-256 e3b2175c6b5e26f2d7441e142e615d4e1d50306ba4cdea16651ada78ebee25ff. Build Latest.bat and temporary NSIS build passed. CE Blood Gulch Warthog material readback and D3D11 solo gameplay reached 720 ticks. Plasma cannon and plasma pistol preview and edits passed on Radeon.
-Next action: Guarded Windows build and packaged Blood Gulch image add/clear, rapid material changes and immediate Save, Undo/Redo, animation, combined native verification. 36 focused tests, typecheck and ledger refresh passed. No active job.
+Latest verified revision: 241c84d2 Windows Latest, SHA-256 a73f9e611dbd451b09965a1634ef400639eede6443e45cd4b51e99dba806ed6a. Build Latest.bat and temporary NSIS passed. CE Blood Gulch combined cache 470dd362 matched all 24 references and ZIP reimport. Solo Slayer D3D11, Vulkan and GL showed the white plasma pistol. 36 tests, typecheck, packaged plasma cannon animation controls and stationary Sentinel passed. QA output disposed. See CREATOR_HANDOFF.md.
+Next action: Continue Halo 1 creator workflows. Prioritize incomplete cross-map dependency recovery and direct loose-tag placement. Preserve 241c84d2 evidence. Investigate invalid Radeon counter at process exit before further integrated GPU runs. No active Spark job.
 
 ## Acceptance
 
