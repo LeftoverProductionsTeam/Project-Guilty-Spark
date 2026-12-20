@@ -1643,6 +1643,7 @@ export async function withDevelopmentWorkspace(workflow,action,options) {
       if(!context.commandGuard)throw Error('Windows QA process containment unavailable. Build paused.');
       context.deadlineSeconds=workflow.startsWith('desktop')||workflow==='cargo'?900:600;
       const guard=monitorIntensive(context.trackProcess,context.deadlineSeconds,[context.directory],context.commandGuard,rendering,initial);
+      if(workflow==='desktop-playtest')context.beginPackageChecks=guard.beginPackageChecks;
       context.beginRendering=guard.beginRendering;
       context.trackProcess=guard.trackProcess;
       context.checkPressure=guard.check;
@@ -1693,7 +1694,9 @@ function monitorIntensive(track,seconds,roots,meter,rendering,initial) {
       if(errors.length)throw new AggregateError(errors,'Could not confirm every QA client stopped');
     });
   };
-  const deadline=setTimeout(()=>{void stop(Error('QA time limit reached')).catch(console.error);},seconds*1000);
+  const expires=performance.now()+seconds*1000;
+  const timeout=()=>{void stop(Error('QA time limit reached')).catch(console.error);};
+  let deadline=setTimeout(timeout,seconds*1000),packageChecks=false;
   const timer=setInterval(()=>{
     if(pending||stopping)return;
     const adapter=integrated;
@@ -1712,6 +1715,20 @@ function monitorIntensive(track,seconds,roots,meter,rendering,initial) {
   },5000);
   timer.unref();deadline.unref();
   return {
+    // Slow clean builds can finish in the last minute. Preserve the original
+    // compile limit and give the packaged checks at least five minutes once.
+    // The lease, pressure sampling and kill-on-close job remain in force.
+    beginPackageChecks(){
+      if(failure)throw failure;
+      const remaining=expires-performance.now();
+      if(packageChecks||stopping||remaining<=0)throw Error('Invalid package check transition');
+      packageChecks=true;
+      if(remaining<300000){
+        clearTimeout(deadline);
+        deadline=setTimeout(timeout,300000);
+        deadline.unref();
+      }
+    },
     async beginRendering(kind="editor",editorLuid){
       if(editorLuid&&kind!=="editor")throw Error("Only the pinned WebView editor can select the Radeon monitor");
       if(failure)throw failure;

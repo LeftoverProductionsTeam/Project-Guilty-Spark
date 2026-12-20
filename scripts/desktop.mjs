@@ -53,6 +53,7 @@ export function prepareDesktopArguments(input, config, { owned = false } = {}) {
   return { args: [...args, ...cargo], exportTo };
 }
 async function validateAndPromote(context, releaseDir, verification) {
+  context.beginPackageChecks?.();
   const destination = path.join(context.directory, 'playtest-candidate');
   const smoke = path.join(context.directory, 'playtest-startup');
   const executable = path.join(destination, 'GuiltySpark.exe');
