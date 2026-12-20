@@ -661,13 +661,24 @@ pub(super) fn default_material_map_for(state:&AppState,runtimes:&[runtime::Runti
 
 // No caller-supplied filesystem paths. Scan only on explicit shelf demand.
 #[tauri::command]
-pub(super) async fn editing_kit_assets(app:tauri::AppHandle) -> Reply<Vec<(String,tag_exchange::KitListing)>> {
+pub(super) async fn editing_kit_assets(app:tauri::AppHandle, project_id:Option<String>) -> Reply<Vec<(String,tag_exchange::KitListing)>> {
     static SCAN: std::sync::Mutex<()> = std::sync::Mutex::new(());
     tauri::async_runtime::spawn_blocking(move || {
         let _scan=SCAN.try_lock().map_err(|_|"Another window is reading the editing kit. Try again shortly.")?;
         let state=app.state::<AppState>();
         let settings=lock(&state.settings)?.clone();
+        // Resolve project overrides from the library. The webview never supplies a scan path.
         let mut roots=Vec::new();
+        if let Some(id)=project_id {
+            let project=lock(&state.library)?.get(&id).map_err(error)?;
+            if let Some(target)=project.build_targets.iter().find(|target|
+                Some(&target.id)==project.active_build_target.as_ref()) {
+                if let Some(tags)=target.tags_directory.clone().or_else(||
+                    target.hek_directory.as_ref().map(|kit|kit.join("tags"))) {
+                    roots.push(tags);
+                }
+            }
+        }
         if let Some(tags)=settings.hek_tags_directory.or_else(||settings.hek_directory.map(|p|p.join("tags"))) {
             roots.push(tags);
         }
@@ -676,8 +687,12 @@ pub(super) async fn editing_kit_assets(app:tauri::AppHandle) -> Reply<Vec<(Strin
             if tags.is_dir()&&!roots.contains(&tags){roots.push(tags);}
         }
         let mut lists=vec![];
+        let mut scanned=BTreeSet::new();
         for root in roots {
             let name=root.display().to_string();
+            let normalized=name.replace('\\',"/");
+            let identity=normalized.trim_start_matches("//?/").trim_end_matches('/');
+            if !scanned.insert(if cfg!(windows){identity.to_lowercase()}else{identity.to_owned()}){continue;}
             let listing=tag_exchange::list_kit_tags(&root).unwrap_or_else(|_|tag_exchange::KitListing{skipped:1,..Default::default()});
             lists.push((name,listing));
         }

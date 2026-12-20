@@ -373,8 +373,11 @@ const kitExtensions: Record<ForgeModel['class'],string> = {
 function kitFolder(root:string) {
   return root.replaceAll('\\','/').replace(/^\/\/\?\//,'').replace(/\/+$/,'').toLowerCase();
 }
+export function sameKitFolder(target:string|null|undefined,root:string) {
+  return !!target && !!root && kitFolder(target)===kitFolder(root);
+}
 export function kitObjectKey(target:string|null|undefined,root:string,id:string,file:string) {
-  if(!target||!root||!Object.hasOwn(kitExtensions,id)||kitFolder(target)!==kitFolder(root))return;
+  if(!sameKitFolder(target,root)||!Object.hasOwn(kitExtensions,id))return;
   const ext='.'+kitExtensions[id as ForgeModel['class']];
   if(!file.toLowerCase().endsWith(ext))return;
   const path=file.slice(0,-ext.length);

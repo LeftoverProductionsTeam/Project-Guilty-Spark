@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { kitObjectKey, placeKitObject, createViewportCatalog, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
+import { sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project } from './types';
 import type { ForgeAsset } from './forge';
 import type { MapDocument } from './mapDocuments';
@@ -162,6 +162,9 @@ it('keeps ordered multi-map catalog searches correct through unrelated scene edi
 it('places local kit references only in editable worlds with the matching tag root',()=>{
   const p={...project(),quickForge:{placements:[],geometry:[]}} as unknown as Project;
   const target='D:/Kit/tags',root='d:/kit/TAGS/';
+  expect(sameKitFolder(target,'//?/D:/Kit/TAGS/')).toBe(true);
+  expect(sameKitFolder(target,'D:/Kit/tags_backup')).toBe(false);
+  expect(sameKitFolder(undefined,root)).toBe(false);
   const key=kitObjectKey(target,root,'weap','weapons/test.weapon')!;
   expect(key).toBeTruthy();
   expect(kitObjectKey(target,root,'weap','../test.weapon')).toBeUndefined();

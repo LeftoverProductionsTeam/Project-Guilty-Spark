@@ -10,7 +10,7 @@ import { call, native } from '../api';
 import type { RefObject, CSSProperties, PointerEvent, ReactNode } from 'react';
 import { useMapState } from '../mapSession';
 import { useWorkspaceActivity } from './WorkspaceActivity';
-import { kitObjectKey, assetGroups, viewportNativeAssetMatchesType, assetSearchText, filterViewportAssets } from '../viewportAssets';
+import { sameKitFolder, kitObjectKey, assetGroups, viewportNativeAssetMatchesType, assetSearchText, filterViewportAssets } from '../viewportAssets';
 import type { AssetSourceDocument } from '../assetSources';
 import type { ViewportAsset } from '../viewportAssets';
 import type { MapDocument } from '../mapDocuments';
@@ -18,9 +18,16 @@ import type { Vec3 } from '../types';
 import '../viewportAssets.css';
 type IndexedHit = {map: AssetSourceCandidate; tag: AssetIndexEntry};
 type KitListing=[string,{tags:[string,string][];skipped:number;truncated:boolean}];
-let kitRequest:Promise<KitListing[]>|undefined;
-function readKits(){
-  return kitRequest??=call<KitListing[]>('editing_kit_assets').finally(()=>{kitRequest=undefined;});
+let kitRequest:{scope:string;result:Promise<KitListing[]>}|undefined;
+function readKits(projectId:string, target?:string|null){
+  const scope=JSON.stringify([projectId,target]);
+  if(kitRequest?.scope===scope)return kitRequest.result;
+  // The native scanner is exclusive. Finish the running request before switching folders.
+  const result=(kitRequest?.result.catch(()=>undefined)??Promise.resolve())
+    .then(()=>call<KitListing[]>('editing_kit_assets',{projectId}))
+    .finally(()=>{if(kitRequest?.result===result)kitRequest=undefined;});
+  kitRequest={scope,result};
+  return result;
 }
 const collectionKey='spark.assetCollections.v1';
 type Bookmark={collection:string;identity:string;source:string;title:string;name:string};
@@ -150,17 +157,20 @@ export default function ViewportAssetLibrary({
   const kitMode=source==='kits';
   const tagMode=kind==='tags'||!!category||kitMode;
   const [kits,setKits]=useState<KitListing[]|null>(null);
+  const [onlyBuildFolder,setOnlyBuildFolder]=useState(false);
+  const hasBuildFolder=kits?.some(([root])=>sameKitFolder(kitTarget,root));
+  const filterKits=!!hasBuildFolder && onlyBuildFolder;
   const [rescan,setRescan]=useState(0);
   useEffect(()=>{
     if(!active||!kitMode)return;
     let current=true;
     setKits(null);
     setSourceError('');
-    readKits().then(rows=>{if(current)setKits(rows);},error=>{
+    readKits(projectId,kitTarget).then(rows=>{if(current)setKits(rows);},error=>{
       if(current){setSourceError(String(error));setKits([]);}
     });
     return ()=>{current=false;};
-  },[active,kitMode,rescan]);
+  },[active,kitMode,rescan,projectId,kitTarget]);
   const [storedPreviewSize, setPreviewSize] = useMapState(projectId, 'viewport.library.previewSize', 0);
   const [autoSize,setAutoSize] = useState(96);
   const shelf=useRef<HTMLDivElement>(null);
@@ -221,7 +231,7 @@ export default function ViewportAssetLibrary({
   const kitCatalog=useMemo(()=>kitMode&&kits?kits.map(([root,listing])=>({
     root, tags:listing.tags, search:listing.tags.map(([id,path])=>id.toLowerCase()+'\0'+assetSearchText(path))
   })):[],[kits,kitMode]);
-  const kitRows=useMemo(()=>kitCatalog.map(({root,tags,search})=>({
+  const kitRows=useMemo(()=>kitCatalog.filter(({root})=>!filterKits||sameKitFolder(kitTarget,root)).map(({root,tags,search})=>({
     root, tags:!term&&kind==='tags'?tags:tags.filter(([id],i)=>{
       if(term&&!search[i].includes(term))return false;
       if(category)return category.classes.includes(id);
@@ -230,7 +240,7 @@ export default function ViewportAssetLibrary({
       if(kind==='all')return object||id==='snd!'||id==='lsnd';
       return kind==='models'?object:viewportNativeAssetMatchesType(id,kind);
     })
-  })),[kitCatalog,term,category,kind]);
+  })),[kitCatalog,term,category,kind,filterKits,kitTarget]);
   const indexKey=!collection&&activeSource==='all'&&!tooLong?JSON.stringify([term,kind,indexPage]):'';
   useEffect(()=>{
     if(!active||!indexKey||!searchableMaps.length)return;
@@ -473,9 +483,12 @@ export default function ViewportAssetLibrary({
           </header>}
           {kitMode&&<section className="library-tag-results" aria-label="Editing kit files">
             <small>{!kits?'Reading editing kit folders…':!kits.length?'Connect an editing kit and its tags folder in Settings.':total+' files · Click to find in maps. '+(kitTarget?'Drag matching objects to place a reference. Build checks dependencies.':'To place objects, open a Workshop project and set its build tags folder.')}
+              {hasBuildFolder&&kits&&kits.length>1&&<label><input type="checkbox" checked={filterKits}
+                onChange={event=>{setOnlyBuildFolder(event.target.checked);setAssetPage(0);}}/> This map’s build folder only</label>}
               <button type="button" disabled={!kits} onClick={()=>setRescan(n=>n+1)}>Rescan kits</button>
             </small>
-            {kits?.map(([root,listing])=><small key={root}>{root} · {listing.tags.length} tags
+            {kitTarget&&kits&&!hasBuildFolder&&<small>Build folder missing. Save the tags folder in Build &amp; playtest, then rescan kits.</small>}
+            {kits?.map(([root,listing])=><small key={root} hidden={filterKits&&!sameKitFolder(kitTarget,root)}>{sameKitFolder(kitTarget,root)&&<strong>Build folder · </strong>}{root} · {listing.tags.length} tags
               {listing.skipped>0?' · Some files or folders could not be read. Check the tags folder in Settings.':''}
               {listing.truncated?' · Scan limit reached. Choose a smaller tags folder.':''}</small>)}
             {kitPage.map(({root,id,path})=>{

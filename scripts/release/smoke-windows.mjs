@@ -275,7 +275,9 @@ try {
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
     const file=path.join(tags,'weapons','pistol','pistol.weapon');
     const original=hash(await fs.readFile(file));
-    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,hekTagsDirectory:tags}});
+    const globalTags=path.join(root,'empty-global-tags');
+    await fs.mkdir(globalTags);
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,hekTagsDirectory:globalTags}});
     await page.reload();
     await page.setViewportSize({width:1600,height:960});
     await createMultiplayerMap(page,'Kit placement','haloCustomEdition');
@@ -284,8 +286,26 @@ try {
     await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
     await page.getByRole('button',{name:'Start with one room',exact:true}).click();
     await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+    const build=page.getByRole('region',{name:'QuickForge build & playtest'});
+    const toggle=build.locator('.forge-build-summary');
+    if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+    const targets=build.locator('.gs-build-targets');
+    if(!await targets.evaluate(el=>el.open))await targets.locator('summary').first().click();
+    await targets.getByLabel('New engine target runtime').selectOption('haloCustomEdition');
+    await targets.getByRole('button',{name:'Add runtime target'}).click();
+    const profile=targets.locator('.build-target-profile').filter({hasText:'· selected'});
+    await profile.getByLabel('Editable Halo Tags folder',{exact:true}).fill(tags);
+    await page.keyboard.press('Control+s');
+    await expect.poll(async()=>{
+      const entry=(await call('bootstrap')).entries.find(e=>e.title==='Kit placement');
+      if(!entry)return false;
+      const {project}=await call('open_project',{id:entry.id});
+      return project.buildTargets?.some(t=>t.id===project.activeBuildTarget&&t.tagsDirectory===tags);
+    },{timeout:15000}).toBe(true);
+    await toggle.click();
     const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
     await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits');
+    await shelf.getByLabel('This map’s build folder only').check({timeout:15000});
     await shelf.getByLabel('Search loaded assets').fill('weapons/pistol/pistol.weapon');
     const row=shelf.getByRole('button',{name:/pistol.weapon.*Drag to place/}).first();
     await row.dragTo(page.locator('.forge-viewport canvas').first(),{timeout:15000});
