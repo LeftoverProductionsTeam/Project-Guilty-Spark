@@ -1,8 +1,7 @@
 import {createPortal} from 'react-dom';
-import { texturePreviewBudget } from '../resourceBudgets';
+import {useReplacementTextures} from '../useReplacementTextures';
 import SceneEffects, {useShaderPreparation} from './SceneEffects';
 import {native} from '../api';
-import {readReplacementTexture} from '../ownedBitmapMipmaps';
 import type { Project } from '../types';
 import { DEFAULT_RENDER_FEATURES } from '../renderFeatures';
 const showcaseFeatures = {
@@ -20,8 +19,6 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentRef, RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {OrbitControls} from '@react-three/drei';
-import { configureSourceTexture } from '../sourceTexture';
-import { extraTextureKey } from '../haloMaterial';
 import * as THREE from 'three';
 import type { ForgeAsset } from '../forge';
 
@@ -447,50 +444,16 @@ export default function NativeModelPreview({
   );
   const key = forgeModelKey(placement),
     original = models[key];
-  const [bitmapSwap,setBitmapSwap]=useState<{request:typeof bitmapPreview;textures:Record<number,THREE.Texture>;extras:Record<string,THREE.Texture>;resolved:Record<number,number>;failed:boolean}|null>(null);
-  useEffect(()=>{
-    if(!bitmapPreview || !activity.active || !original) return;
-    const request = bitmapPreview, model = original;
-    let active=true, failed=false, bytes=0;
-    const textures: Record<number, THREE.Texture> = {};
-    const extras: Record<string, THREE.Texture> = {};
-    const used = new Set(model.mesh.materialRanges?.map(range => range.shaderTagId));
-    const resolved: Record<number,number> = {};
-    async function load() {
-      for (const {shader,bitmap,role} of request.swaps) {
-        if (!active) return;
-        if (!used.has(shader)) continue;
-        try {
-          const result=await readReplacementTexture(request.project,bitmap,()=>active);
-          if (!active||!result) return;
-          const {image,levels,warning}=result;
-          if(warning)failed=true;
-          const size=levels.reduce((total,level)=>total+level.pixels.byteLength,0);
-          if (bytes + size > texturePreviewBudget()) throw Error('Texture preview budget exceeded');
-          bytes += size;
-          const texture = new THREE.DataTexture(image.pixels,image.width,image.height,THREE.RGBAFormat);
-          configureSourceTexture(texture, role==='base'?'shader':'detail', levels);
-          if (role === 'base') {
-            const metadata = model.shaderMetadata[shader];
-            if (metadata) texture.repeat.set(...metadata.uvScale);
-            textures[shader]?.dispose();
-            textures[shader] = texture;
-            resolved[shader] = bitmap;
-          } else {
-            const key = extraTextureKey(shader, role);
-            extras[key]?.dispose();
-            extras[key] = texture;
-          }
-        } catch {
-          failed = true;
-        }
-      }
-      if (active) setBitmapSwap({request,textures,extras,resolved,failed});
-    }
-    void load();
-    return()=>{active=false;[...Object.values(textures), ...Object.values(extras)].forEach(texture => texture.dispose());};
-  },[bitmapPreview,activity.active,original]);
-  const swap=activity.active&&bitmapSwap?.request===bitmapPreview?bitmapSwap:null;
+  const slots=useMemo(()=>{
+    if(!activity.active || !bitmapPreview || !original)return [];
+    const used=new Set(original.mesh.materialRanges?.map(range=>range.shaderTagId));
+    return bitmapPreview.swaps.filter(slot=>used.has(slot.shader)).map(slot=>{
+      const metadata=slot.role==='base'?original.shaderMetadata[slot.shader]:undefined;
+      return {...slot,uvScale:metadata?.uvScale,alphaTest:metadata?.alphaTest};
+    });
+  },[activity.active,bitmapPreview,original]);
+  const replacements=useReplacementTextures(bitmapPreview?.project,slots);
+  const swap=slots.length?replacements:null;
   const view=useMemo(()=>{
     if (!original) return original;
     let shaderMetadata = withEditedReflections(original.shaderMetadata, reflectionEdits);
@@ -619,6 +582,7 @@ export default function NativeModelPreview({
       data-model-lighting={environment?'custom':sourceLighting?.key===key&&sourceLighting.value?.environment?'source':'inspection'}
       data-model-lighting-ready={!!environment||sourceLighting?.key===key}
       data-model-preview-bitmap={swap ? Object.values(swap.resolved)[0] : undefined}
+      data-replacement-textures={swap?.baseCount||undefined}
       data-model-bitmap-swaps={swap ? JSON.stringify(swap.resolved) : undefined}
       data-model-textures={view ? Object.keys(view.shaderTextures).length : 0}
       data-model-original-mips={view?JSON.stringify(Object.entries(view.shaderTextures).map(([shader,texture])=>({shader:Number(shader),levels:texture.userData.originalMipLevels??0,generated:texture.generateMipmaps}))):undefined}

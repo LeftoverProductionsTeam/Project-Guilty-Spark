@@ -437,7 +437,7 @@ export const SPARK_FEATURES: readonly SparkFeature[] = [
       'Open a preserved map in Tag editor.',
       'Filter by class or search for a path.',
       'For a Custom Edition map, save changed textures and rebuild in Build & playtest with matching editable tags and Invader.',
-      'Follow references and save your changes. For weapons, open Object tags in Level editor and choose Preview first-person model to edit the textures used in your hands. Hide the preview to edit the world model.',
+      'Follow references and save your changes. For weapons, open Object tags in Level editor and choose Preview first-person model to edit the textures used in your hands. Hide the preview to edit the world model. In Tag editor, switch Model view in Materials or Animation.',
     ],
   ),
   f(

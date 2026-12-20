@@ -80,7 +80,8 @@ import {nativeBumpedReflection,withEditedReflections} from '../nativeShaderTextu
 import {nativeEdgePick,donorPoint} from '../seamEdges';
 import {nativeSurfacePicks,type NativeSurfacePick,type NativeSurfaceSelection} from '../nativeSurfacePick';
 import {configureSourceTexture} from '../sourceTexture';
-import {readOwnedBitmapMipmaps,readReplacementTexture} from '../ownedBitmapMipmaps';
+import {useReplacementTextures} from '../useReplacementTextures';
+import {readOwnedBitmapMipmaps} from '../ownedBitmapMipmaps';
 import {playerStartCamera} from '../sourceCamera';
 import {sourceSpartan} from '../sourceSpartan';
 import SceneEnvironment from './SceneEnvironment';
@@ -1577,9 +1578,6 @@ export default function World({
   }
   useEffect(() => () => { Object.values(texturesRef.current).forEach(t => t.dispose()); }, []);
   useEffect(() => { setResourceAudit(null); }, [project.id, inspection?.sha256, bitmapResourceSha256(project.source)]);
-  const [bitmapRevision, refreshBitmapSwaps] = useState(0);
-  const liveBitmaps = useRef(new Map<string, {scope:string;bitmap:number;texture?:THREE.Texture;error?:string}>());
-  const bitmapScope = project.id + ':' + textureResourceScope(project.source);
   const bitmapSwaps = useMemo(() => {
     const desired = new Map<string, {shader:number;role:string;bitmap:number}>();
     if (inspection && project.source?.sha256 === inspection.sha256) {
@@ -1589,72 +1587,19 @@ export default function World({
           desired.set(extraTextureKey(edit.tagId, role), {shader:edit.tagId, role, bitmap:edit.value});
       }
     }
-    return desired;
+    return Array.from(desired.values(),slot=>{
+      const appearance=slot.role==='base'?lookupTag(inspection?.tags,slot.shader)?.shaderPreview:undefined;
+      return {...slot,uvScale:appearance?.uvScale,alphaTest:appearance?.alphaTest};
+    });
   }, [project.tagEdits, project.source?.sha256, inspection, materialShaderIds]);
-  const bitmapSource = useRef(project);
-  bitmapSource.current = project;
-  useEffect(() => {
-    let current = true;
-    for (const [shader, entry] of liveBitmaps.current) {
-      if (entry.scope !== bitmapScope || entry.bitmap !== bitmapSwaps.get(shader)?.bitmap) {
-        entry.texture?.dispose();
-        liveBitmaps.current.delete(shader);
-      }
-    }
-    const source = bitmapSource.current;
-    async function load() {
-      for (const [key, {shader,role,bitmap}] of bitmapSwaps) {
-        if (!current) return;
-        if (liveBitmaps.current.has(key)) continue;
-        try {
-          const result=await readReplacementTexture(source,bitmap,()=>current);
-          if (!current||!result) return;
-          const {image,levels,warning}=result;
-          const texture = new THREE.DataTexture(image.pixels, image.width, image.height, THREE.RGBAFormat);
-          configureSourceTexture(texture, role === 'base' ? 'shader' : 'detail', levels);
-          const appearance = role === 'base' ? lookupTag(inspection?.tags,shader)?.shaderPreview : undefined;
-          if (appearance) {
-            texture.userData.alphaTest = appearance.alphaTest;
-            texture.repeat.set(...appearance.uvScale);
-          }
-          withinTextureBudget(texture);
-          liveBitmaps.current.set(key, {scope:bitmapScope, bitmap, texture, error:warning});
-        } catch {
-          if (!current) return;
-          liveBitmaps.current.set(key, {scope:bitmapScope, bitmap, error:'Bitmap preview unavailable'});
-        }
-        refreshBitmapSwaps(value => value + 1);
-      }
-    }
-    void load();
-    return () => { current = false; };
-  }, [bitmapScope, bitmapSwaps, inspection]);
-  useEffect(() => () => {
-    for (const entry of liveBitmaps.current.values()) entry.texture?.dispose();
-    liveBitmaps.current.clear();
-  }, []);
-  const { renderedShaderTextures, extraTextures, bitmapSwapStatus, activeBitmapSwaps } = useMemo(() => {
-    const textures = {...shaderTextures};
-    const extras = {...sourceExtraTextures};
-    const status: Record<number,string> = {};
-    const active: Record<number,number> = {};
-    for (const [key, {shader,role,bitmap}] of bitmapSwaps) {
-      const entry = liveBitmaps.current.get(key);
-      if (entry?.scope === bitmapScope && entry.bitmap === bitmap) {
-        if (entry.texture && role === 'base') {
-          textures[shader] = entry.texture;
-          active[shader] = bitmap;
-        } else if (entry.texture) {
-          extras[key] = entry.texture;
-        }
-        if (entry.error) status[shader] = entry.error;
-      } else {
-        status[shader] ??= 'Updating viewport…';
-      }
-    }
+  const {textures:replacements,extras:extraReplacements,status:bitmapSwapStatus,resolved:activeBitmapSwaps,baseCount:replacementCount} =
+    useReplacementTextures(project,bitmapSwaps,withinTextureBudget);
+  const renderedShaderTextures=useMemo(()=>{
+    const textures={...shaderTextures,...replacements};
     for(const [shader,image] of Object.entries(inspectorImages))textures[Number(shader)]=image.texture;
-    return {renderedShaderTextures:textures, extraTextures:extras, bitmapSwapStatus:status, activeBitmapSwaps:active};
-  }, [shaderTextures, sourceExtraTextures, bitmapSwaps, bitmapScope, bitmapRevision,inspectorImages]);
+    return textures;
+  },[shaderTextures,replacements,inspectorImages]);
+  const extraTextures=useMemo(()=>({...sourceExtraTextures,...extraReplacements}),[sourceExtraTextures,extraReplacements]);
   extrasRef.current = extraTextures;
   /** Preview a matching classic bitmap using verified internal cache data or
    * strictly indexed external pixels from the user's explicitly pinned file. */
@@ -2971,6 +2916,7 @@ export default function World({
           data-testid="viewport"
           data-map-translation={mapPreviewOffset ? JSON.stringify(mapPreviewOffset) : undefined}
           data-viewport-local-textures={JSON.stringify(Object.fromEntries(Object.entries(inspectorImages).map(([id,image])=>[id,image.file.name])))}
+          data-replacement-textures={replacementCount||undefined}
           data-viewport-bitmap-swaps={viewMode==='render'||viewMode==='materials'?JSON.stringify(activeBitmapSwaps):undefined}
           data-bsp-donor-target={activity.active && !cinematic && immersiveWritable ? project.id : undefined}
         >

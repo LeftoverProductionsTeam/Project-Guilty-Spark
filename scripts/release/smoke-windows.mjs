@@ -1870,6 +1870,7 @@ try {
         await section.getByRole('button',{name:/Copy matching textures to/}).click();
       } else await section.getByRole('button',{name:/Copy base texture to/}).click();
       await expect.poll(matching,{timeout:20000}).toBe(targets.length);
+      console.log('World material slots',targets.length,'unique replacement textures',await viewport.getAttribute('data-replacement-textures'));
       await page.keyboard.press('Control+z');
       await expect.poll(matching).toBe(0);
       await page.keyboard.press('Control+y');
@@ -1996,6 +1997,62 @@ try {
         receipt.checks.push('Custom Edition native source build and compiled shader and bitmap identities');
       }
       receipt.checks.push('Multi-surface shared texture preview, Undo, Redo and saved map reference readback');
+    }
+    if(process.env.SPARK_TAG_FP_QA==='1'){
+      const cannon=opened.inspection.tags.find(tag=>tag.class==='weap'&&tag.path.endsWith('plasma_cannon'));
+      const model=cannon?.references.find(r=>r.label==='First-person model')?.targetId;
+      expect(model).toBeDefined();
+      const white=opened.inspection.tags.find(tag=>tag.class==='bitm'&&tag.path.replaceAll('\\','/')==='ui/shell/bitmaps/white');
+      expect(white).toBeDefined();
+      await chooseTool(page,'Tag editor');
+      await page.getByLabel('Search tags',{exact:true}).fill(cannon.path);
+      await page.locator('.tag-row').and(page.getByTitle(cannon.path,{exact:true})).click();
+      await page.locator('#tag-context-Properties').click();
+      await page.locator('#tag-panel-Properties').getByRole('button',{name:'Preview first-person model',exact:true}).click();
+      const panel=page.locator('#tag-panel-Materials');
+      const view=panel.getByLabel('Materials model view');
+      const preview=page.locator('.tag-model-preview .native-model-preview');
+      await expect(view).toHaveValue('first-person');
+      await expect(preview).toHaveAttribute('data-model-tag',String(model));
+      await expect(preview).toHaveAttribute('data-model-first-frame','true',{timeout:45000});
+      const ids=(await preview.getAttribute('data-model-shader-ids')).split(',').filter(Boolean);
+      const shaders=ids.map(id=>tags.get(Number(id))).filter(t=>t?.fields.some(f=>f.key==='shader-base-bitmap'));
+      const picker=panel.getByLabel('Asset material',{exact:true});
+      const shown=await picker.locator('option').evaluateAll(opts=>opts.map(o=>o.value));
+      expect(shaders.length).toBeGreaterThan(1);
+      expect(shown.every(id=>ids.includes(id))).toBe(true);
+      for(const {id} of shaders){
+        expect(shown).toContain(String(id));
+        await picker.selectOption(String(id));
+        await panel.getByRole('combobox',{name:'Bitmap',exact:true}).selectOption(String(white.id));
+      }
+      const count=async()=>{
+        const swaps=JSON.parse(await preview.getAttribute('data-model-bitmap-swaps')||'{}');
+        return shaders.filter(t=>swaps[t.id]===white.id).length;
+      };
+      await expect.poll(count,{timeout:25000}).toBe(shaders.length);
+      const distinct=Number(await preview.getAttribute('data-replacement-textures'));
+      expect(distinct).toBeGreaterThan(0);
+      expect(distinct).toBeLessThan(shaders.length);
+      await page.keyboard.press('Control+z');
+      await expect.poll(count).toBe(shaders.length-1);
+      await page.keyboard.press('Control+y');
+      await expect.poll(count).toBe(shaders.length);
+      await page.locator('#tag-context-Animation').click();
+      await expect(page.getByLabel('Animation model view')).toHaveValue('first-person');
+      await page.locator('#tag-context-Materials').click();
+      await view.selectOption('world');
+      await expect(preview).toHaveAttribute('data-model-tag',String(cannon.id));
+      await view.selectOption('first-person');
+      await expect.poll(count,{timeout:25000}).toBe(shaders.length);
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=>{
+        const {project}=await call('open_project',{id:opened.project.id});
+        return shaders.filter(t=>project.tagEdits.some(e=>e.tagId===t.id&&e.fieldKey==='shader-base-bitmap'&&e.value===white.id)).length;
+      },{timeout:30000}).toBe(shaders.length);
+      expect(hash(await fs.readFile(map))).toBe(originalHash);
+      console.log('Full Tag editor plasma cannon material slots',shaders.length,'unique replacement textures',distinct);
+      receipt.checks.push('First-person Tag editor preview, material scope, texture reuse, Undo, Redo, Animation view, world switch and saved references');
     }
     receipt.levelInspector = { sourceSha256: originalHash, tabWidth: width, fieldKey,
       undoRedo: true, savedAndReopened: true, selectedObjectStatusBar: true };

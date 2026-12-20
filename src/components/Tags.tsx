@@ -195,24 +195,32 @@ export default function Tags({
   const materialRelated = useMemo(() => appearanceOwner && inspection ? inspectTagContexts(project,inspection,appearanceOwner) : related,
     [appearanceOwner,inspection,related,project.source?.sha256,project.tagEdits]);
   const relatedTag = (kind:string, options:Tag[]) => options.find(tag=>tag.id===relatedSelection[`${contextKey}:${kind}`])??options[0];
-  const captureMaterials=useCallback((ids:number[])=>setPreviewMaterials({key:contextKey,ids}),[contextKey]);
-  const previewShaderIds=previewMaterials?.key===contextKey?previewMaterials.ids:[];
-  const modelRanges = appearanceTag ? inspection?.modelMeshes?.[appearanceTag.id]?.materialRanges : undefined;
+  const firstPersonReference = selectedTag?.class === 'weap'
+    ? selectedTag.references.find(reference => reference.label === 'First-person model') : undefined;
+  const fpTarget = selectedTag && firstPersonReference ? lookupTag(tags,effectiveReferenceId(project,selectedTag,firstPersonReference)) : undefined;
+  const firstPersonModel = fpTarget && ['mod2','mode'].includes(fpTarget.class) && !fpTarget.external ? fpTarget : undefined;
+  const firstPerson = (context==='Animation'||context==='Materials') && firstPersonView && !!firstPersonModel;
+  const viewKey = firstPerson ? contextKey+':fp:'+firstPersonModel.id : contextKey;
+  const captureMaterials=useCallback((ids:number[])=>setPreviewMaterials({key:viewKey,ids}),[viewKey]);
+  const previewShaderIds=previewMaterials?.key===viewKey?previewMaterials.ids:[];
+  const modelRanges = !firstPerson && appearanceTag ? inspection?.modelMeshes?.[appearanceTag.id]?.materialRanges : undefined;
   const materials = useMemo(() => {
     const used = new Set([...previewShaderIds, ...(modelRanges ?? []).map(range => range.shaderTagId)]);
     const choices = new Map<number, Tag>();
     for (const tag of tags) if (used.has(tag.id) && (tag.shaderPreview || materialBitmapField(tag))) choices.set(tag.id,tag);
+    if (firstPerson) return [...choices.values()];
     if (selectedTag && (selectedTag.shaderPreview || materialBitmapField(selectedTag))) choices.set(selectedTag.id,selectedTag);
     for (const tag of materialRelated?.materials ?? []) choices.set(tag.id,tag);
     return [...choices.values()];
-  }, [materialRelated, previewMaterials, contextKey, modelRanges, selectedTag, tags]);
-  const material = relatedTag('material',materials);
+  }, [materialRelated, previewMaterials, viewKey, firstPerson, modelRanges, selectedTag, tags]);
+  const materialKey=firstPerson?'material:'+firstPersonModel.id:'material';
+  const material = relatedTag(materialKey,materials);
   const materialField = materialBitmapField(material);
   const ownBitmapField = materialBitmapField(selectedTag);
   const bitmaps=useMemo(()=>material?material.references.flatMap(reference=>{
     const target=reference.class==='bitm'?lookupTag(tags,effectiveReferenceId(project,material,reference)):undefined;
     return target?.class==='bitm'?[target]:[];
-  }).filter((tag,index,values)=>values.findIndex(value=>value.id===tag.id)===index):materialRelated?.bitmaps??[],[material,materialRelated,inspection,project.tagEdits]);
+  }).filter((tag,index,values)=>values.findIndex(value=>value.id===tag.id)===index):firstPerson?[]:materialRelated?.bitmaps??[],[firstPerson,material,materialRelated,inspection,project.tagEdits]);
   const [bitmapQuery,setBitmapQuery]=useState('');
   const [liveBitmap,setLiveBitmap]=useState<{context:string;shader:number;bitmap:number}|null>(null);
   const replacementBitmaps=useMemo(()=>tags.filter(t=>t.class==='bitm'&&t.path.toLowerCase().includes(bitmapQuery.trim().toLowerCase())).slice(0,100),[tags,bitmapQuery]);
@@ -226,10 +234,6 @@ export default function Tags({
     if(new URLSearchParams(location.search).get('panel')==='object-tags'&&selectedTag)
       writeMapSession(project.id,'viewport.tags.selected',selectedTag.id);
   },[project.id,selectedTag?.id,focusTagId]);
-  const firstPersonReference = selectedTag?.class === 'weap'
-    ? selectedTag.references.find(reference => reference.label === 'First-person model') : undefined;
-  const fpTarget = selectedTag && firstPersonReference ? lookupTag(tags,effectiveReferenceId(project,selectedTag,firstPersonReference)) : undefined;
-  const firstPersonModel = fpTarget && ['mod2','mode'].includes(fpTarget.class) && !fpTarget.external ? fpTarget : undefined;
   const markerModelId = selectedTag?.references.find(reference => reference.label === 'Model')?.targetId;
   const modelTag = lookupTag(tags,markerModelId);
   const markerModel = modelTag?.class==='mod2'&&!modelTag.external?modelTag:undefined;
@@ -240,7 +244,6 @@ export default function Tags({
   const updateVrPointPreview = useCallback((point: VrPointPreview | null) => {
     setVrPointPreview(point && vrPointPreviewTag != null ? { tagId: vrPointPreviewTag, point } : null);
   }, [vrPointPreviewTag]);
-  const firstPerson = context === 'Animation' && firstPersonView && !!firstPersonModel;
   const canAnimate = firstPerson ? firstPersonGraph : selectedTag?.references.some(reference => reference.label === 'Animation graph');
   const previewTag = firstPerson ? firstPersonModel : context === 'Materials' ? appearanceTag : selectedTag;
   const selectedModel = useMemo(
@@ -304,6 +307,13 @@ export default function Tags({
         {options.map(tag=><option key={tag.id} value={tag.id}>{shortPath(renamedTagPath(project,tag))} · {tag.class}</option>)}
       </select>
     </label>;};
+    const modelView=(panel:'Materials'|'Animation')=>firstPersonModel && <label className="tag-context-pick">Model view
+      <select aria-label={panel+' model view'} value={firstPersonView?'first-person':'world'}
+        onChange={event=>setFirstPersonView(event.target.value==='first-person')}>
+        <option value="world">World model</option>
+        <option value="first-person">First-person weapon</option>
+      </select>
+    </label>;
     const pixels = bitmap && openedContext('Materials') && (!materialField || inspectPixels) && <>
       {pick(`bitmap:${material?.id??'asset'}`,bitmaps,bitmap)}
       <BitmapPreview key={`${project.id}:${inspection?.sha256}:${bitmap.id}`} project={project} tagId={bitmap.id} cube={tags.some(tag=>tag.shaderPreview?.reflection?.bitmapTagId===bitmap.id)}/>
@@ -312,7 +322,8 @@ export default function Tags({
     return <>
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Materials" aria-labelledby="tag-context-Materials" hidden={context!=='Materials'}>
         {related.error&&<Notice>{related.error}</Notice>}
-        {pick('material',materials,material)}
+        {modelView('Materials')}
+        {pick(materialKey,materials,material)}
         {material&&<>
           {context==='Materials' && materialBitmapFields(material).map(field => <MaterialBitmapSwap nativeEdit={inspection?{version:inspection.header.version,dirty:hasUnsavedChanges}:undefined} key={material.id + ':' + field.key} project={project} shader={material} field={field} tags={tags} change={(field,value)=>change(material,field,value)} />)}
           {context==='Materials' && material.fields.some(field=>isReflectionField(field.key)) && <details open>
@@ -347,7 +358,7 @@ export default function Tags({
           <summary>Inspect bitmap pixels &amp; reflections</summary>
           {pixels}
         </details> : pixels}
-        {!material&&!bitmap&&!related.error&&<p className="subtle">{selectedTag.class==='coll' && !appearanceOwner ? 'No renderable object in this map references this collision model.' : 'No render material found for this tag.'}</p>}
+        {!material&&!bitmap&&!related.error&&(!firstPerson||previewMaterials?.key===viewKey)&&<p className="subtle">{selectedTag.class==='coll' && !appearanceOwner ? 'No renderable object in this map references this collision model.' : 'No render material found for this tag.'}</p>}
         {related.warning&&<p className="subtle">{related.warning}</p>}
       </div>
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Animation" aria-labelledby="tag-context-Animation" hidden={context!=='Animation'}>
@@ -355,13 +366,7 @@ export default function Tags({
         {selectedTag.class === 'bipd' && onBipedAnimations && <button type="button"
           onClick={() => onBipedAnimations(selectedTag.id)}>Edit biped animations</button>}
         {related.animations.map(tag=><button className="tag-related-link" key={tag.id} onClick={()=>navigateToTag(tag.id)}>{shortPath(tag.path)} <Pill>{tag.class}</Pill></button>)}
-        {firstPersonModel && <label className="tag-context-pick">Model view
-          <select aria-label="Animation model view" value={firstPersonView ? 'first-person' : 'world'}
-            onChange={event => setFirstPersonView(event.target.value === 'first-person')}>
-            <option value="world">World model</option>
-            <option value="first-person">First-person weapon</option>
-          </select>
-        </label>}
+        {modelView('Animation')}
         {!canAnimate && <p className="subtle">No native animation graph is available for this model.</p>}
       </div>
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Collision" aria-labelledby="tag-context-Collision" hidden={context!=='Collision'}>
@@ -583,6 +588,7 @@ export default function Tags({
                 onClick={() => navigateToTag(markerModel.id, 'Native Output')}>
                 {selectedTag.class === 'vehi' ? 'Edit seat anchors' : selectedTag.class === 'bipd' ? 'Edit body holster sockets' : 'Edit world weapon markers'}
               </button>}
+              {firstPersonModel && <button type="button" onClick={()=>{setFirstPersonView(true);chooseContext('Materials');}}>Preview first-person model</button>}
               {native && firstPersonModel && <button type="button" onClick={() => navigateToTag(firstPersonModel.id, 'Native Output')}>Edit first-person weapon markers</button>}
               {native && selectedTag.class === 'senv' && <button type="button" onClick={() => chooseContext('Native Output')}>Edit material light emission</button>}
               {ownBitmapField && context==='Properties' && <MaterialBitmapSwap nativeEdit={inspection?{version:inspection.header.version,dirty:hasUnsavedChanges}:undefined} key={selectedTag.id} project={project} shader={selectedTag} field={ownBitmapField} tags={tags} change={(field,value)=>change(selectedTag,field,value)} />}

@@ -1,3 +1,4 @@
+import {ReplacementTextures} from './useReplacementTextures';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {decodeOwnedBitmapBatch} from './ownedBitmapBatch';
 import type {VerifiedBatchImage} from './ownedBitmapBatch';
@@ -76,5 +77,65 @@ describe('explicit native whole-chain response',()=>{
   expect(()=>decodeOwnedBitmapBatch({...batch(),sourceSha256:'b'.repeat(64)},[targetWithMips])).toThrow(/SHA-256/);
   const corrupt=batch();(corrupt.mipItems[0].preview as any).sourceKind='verified-resource';(corrupt.mipItems[0].preview as any).resourceSha256='c'.repeat(64);
   expect(()=>decodeOwnedBitmapBatch({...corrupt,resourceSha256:'b'.repeat(64)},[{...targetWithMips,resourceSha256:'b'.repeat(64)}])).toThrow(/resource/);
+ });
+});
+
+describe('replacement textures shared within one view',()=>{
+ const project={id:'test',source:{sha256:hash,cacheVersion:609}} as Parameters<typeof readReplacementTexture>[0];
+ const slots=Array.from({length:12},(_,shader)=>({shader,bitmap:42,role:'base'}));
+ const respond=()=>read.mockResolvedValueOnce(result(0).preview).mockResolvedValueOnce({sourceSha256:hash,items:[result(1),result(2)]});
+ it('loads one verified mip chain, reserves once, and retains it until the last use',async()=>{
+  const pool=new ReplacementTextures(),admit=vi.fn(),changed=vi.fn();
+  respond();
+  await pool.update('map',project,slots,changed,admit);
+  const shared=pool.get('map',slots[0])!.texture!;
+  expect(new Set(slots.map(s=>pool.get('map',s)?.texture))).toEqual(new Set([shared]));
+  expect(shared.userData.rgbaBytes).toBe(84);
+  expect(admit).toHaveBeenCalledTimes(1);
+  expect(changed).toHaveBeenCalledTimes(1);
+  const freed=vi.spyOn(shared,'dispose');
+  await pool.update('map',project,slots.slice(4),changed,admit);
+  expect(freed).not.toHaveBeenCalled();
+  const tiled={...slots[0],uvScale:[4,2] as [number,number]},cutout={...slots[1],alphaTest:true},mask={...slots[2],role:'multipurpose'};
+  await pool.update('map',project,[...slots.slice(4),tiled,cutout,mask],changed,admit);
+  expect(pool.get('map',tiled)?.texture?.repeat.toArray()).toEqual([4,2]);
+  expect(pool.get('map',cutout)?.texture?.userData.alphaTest).toBe(true);
+  expect(pool.get('map',mask)?.texture).not.toBe(shared);
+  expect(shared.repeat.toArray()).toEqual([1,1]);
+  expect(shared.userData.alphaTest).toBe(false);
+  expect(read).toHaveBeenCalledTimes(2); // base and lower levels
+  expect(admit).toHaveBeenCalledTimes(4);
+  await pool.update('map',project,[],changed,admit);
+  pool.clear();
+  expect(freed).toHaveBeenCalledTimes(1);
+ });
+ it('ignores a late result after a bank switch even with the same bitmap id',async()=>{
+  const pool=new ReplacementTextures(),changed=vi.fn();
+  let resume!:(value:unknown)=>void;
+  read.mockReturnValueOnce(new Promise(r=>{resume=r;}));
+  const old=pool.update('old',project,slots,changed);
+  respond();
+  await pool.update('new',project,slots,changed);
+  resume(result(0).preview);
+  await old;
+  expect(pool.get('old',slots[0])).toBeUndefined();
+  expect(pool.get('new',slots[0])?.texture?.mipmaps).toHaveLength(3);
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledTimes(3);
+  pool.clear();
+ });
+ it('retries refused images, reports budget failures and releases rejected pixels',async()=>{
+  const pool=new ReplacementTextures(),changed=vi.fn();
+  read.mockRejectedValueOnce(Error('missing'));
+  await pool.update('a',project,slots,changed);
+  expect(pool.get('a',slots[0])?.error).toContain('resources');
+  respond();
+  await pool.update('a',project,slots,changed,t=>{t.dispose();throw Error('budget full');});
+  expect(pool.get('a',slots[0])?.error).toContain('budget');
+  respond();
+  await pool.update('a',project,slots,changed);
+  expect(pool.get('a',slots[0])?.texture).toBeDefined();
+  expect(read).toHaveBeenCalledTimes(5);
+  pool.clear();
  });
 });
