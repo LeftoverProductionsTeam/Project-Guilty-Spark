@@ -133,6 +133,23 @@ Installed check with SPARK_KIT_LOGIC, SPARK_KIT_LIGHTING and SPARK_KIT_PASSAGE e
 
 Both countdowns dropped by 20,000 once, stopped at −32,767 on the second step and stayed there. This check covers local native script execution. Peer synchronization, campaign checkpoints and GPU baking remain separate.
 
+## Terrain and glass textures · Windows Latest a2ee55be
+
+Select a terrain face in **Level editor → Inspector → Details → Shared material**. Choose **Replace** beside **Bump map**. Alternatively, open **Shared tag**, search for the shader by name, then open **Textures & materials → Bump map**. For glass with an existing **Detail map**, that layer is editable too. Use the reset arrow to restore one layer. Edits affect all surfaces sharing that shader.
+
+Use a matching bump texture. Its alpha can determine which parts of a grate cast shadows or how glass reflects light. Changing only the base color leaves those effects intact. If the mask cannot load, resolve the missing image before baking. For CE, Save and use **Build & playtest → Build for Custom Edition** with the matching tags, then **Build history → Export map or share → Create mod ZIP**.
+
+Installed CE Blood Gulch changed **metal flat generic** from **metal flat generic bump** to **cliff rock bump**. The shared tag picker, Undo, Redo, Save, reopen, Invader build and ZIP reimport passed. Compiled readback matched 20 base textures, four multipurpose maps and one bump map. Forerunner D3D11 played the revised map to tick 690 at 640 × 480 capped at 30 fps. The 546 measured frames after warmup had a 33.338 ms p95. The observed desktop VRAM drop peaked at 371 MiB. This did not establish pixel parity for the changed metal, glass or cutout shadows.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Installed Spark | c94ba30f9b100187ead0d203a99fa10bece6ed96cb6db4be15da2bd482e93cc2 |
+| Temporary NSIS installer | b7f7866512940e084257ea1de429538f80d6b98473589ad6521f6fdba1b20339 |
+| Original CE Blood Gulch | 81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c |
+| Compiled and reimported map | 873b009afd5211bdb657926774364bad5d6f1a8902b1b814f8475c5724fa72cd |
+| Test ZIP | fa5c94e3dc9a00e06787e34c1bf4a4a374fcfaa2a09e33457082e7b6d08daeaa |
+| Forerunner tested | eb8d4bd5c98b469033761a546a4e6af1617448cec757ea4cd9653344d90888df |
+
 ## First-person model swaps · Windows Latest 4b9f00a9
 
 In **Level editor → Inspector → Shared tag**, choose **Preview first-person model** or change **First-person model** to open it automatically. Open **Textures & materials · First person** to edit the held weapon. Hide the preview to edit the pickup. Check each material in the list. A warning identifies the layer if the replacement fails or loses detail. Local images are previews only.

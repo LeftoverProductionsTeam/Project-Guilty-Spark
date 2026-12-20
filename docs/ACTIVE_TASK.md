@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 4b9f00a9 Windows Latest SHA-256 12ba73d98ed0358a3fd7b2f350e072b712c62c9c228284943e5a1f077fb0bf43. Build Latest.bat and temporary NSIS passed. MCC Blood Gulch pistol to plasma cannon preview, Undo, Redo and restore passed in installed Spark. See CREATOR_HANDOFF.md.
-Next action: Run Windows updater and installed CE terrain bump swap with SPARK_BUMP_CE. 20 native and 134 frontend checks passed. Previous 4b9f00a9 two-peer plasma cannon pickup verified in gameplay, see CREATOR_HANDOFF. No active jobs.
+Latest verified revision: a2ee55be Windows Latest SHA-256 c94ba30f9b100187ead0d203a99fa10bece6ed96cb6db4be15da2bd482e93cc2. Build Latest.bat, temporary NSIS, 20 Rust and 134 frontend checks passed. Installed Blood Gulch bump map swap, Undo, Redo, Save, reopen, CE 609 readback of 25 references, mod ZIP reimport and D3D11 tick 690 passed. See CREATOR_HANDOFF.md.
+Next action: Verify changed cutout mask and glass appearance against native rendering. Reuse a2ee55be CE terrain bump swap, D3D11 and 4b9f00a9 two-peer plasma cannon evidence. No active Spark jobs.
 
 ## Acceptance
 
