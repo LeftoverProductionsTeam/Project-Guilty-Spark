@@ -824,6 +824,26 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    const seed=path.join(output,'authored-round.gsproject');await fs.writeFile(seed,JSON.stringify(p),{flag:'wx'});
    await page.getByRole('button',{name:'Close map '+created.project.title,exact:true}).click();
    const [imported]=await call('import_paths',{paths:[seed]});const id=imported.project.id,title=imported.project.title;
+   const presetReview=countReview&&process.env.SPARK_NATIVE_WAVE_PRESET==='1';
+   if(presetReview){
+    const donor=structuredClone(p);donor.id=crypto.randomUUID();donor.title=donor.quickForge.name='Preset source';donor.quickForge.gameMode='firefight';
+    donor.firefight.spawnZones[0]={id:'west',position:[-3,-1,0.1],radius:1,enabled:true};
+    donor.firefight.enemies[0].id='minor';
+    for(const [i,w] of donor.firefight.waves.entries()){
+      w.groups[0]={count:i+1,enemyId:'minor',spawnZoneId:'west'};
+      w.name=i?'Reinforcements':'First contact';
+    }
+    donor.firefight.waves[0].groups[0].faction='covenant';donor.firefight.waves[1].scoreMultiplierMilli=1500;
+    const file=path.join(output,'preset-source.gsproject');await fs.writeFile(file,JSON.stringify(donor),{flag:'wx'});
+    const [from]=await call('import_paths',{paths:[file]});expect(from.project.id).not.toBe(id);
+    await page.reload();await chooseTool(page,'Map library');await open(from.project.title);await chooseTool(page,'Firefight rules');
+    const summary=page.getByText('Saved waves · reuse across maps',{exact:true});
+    await revealPagedControl(summary);await summary.click();
+    await page.getByLabel('Wave preset name',{exact:true}).fill('Two patrols');
+    await page.getByRole('button',{name:'Save as new preset',exact:true}).click();
+    await expect(page.getByText('Saved on this device.',{exact:true})).toBeVisible();
+    await close();await start();await chooseTool(page,'Map library');
+   }
    let originalZombie;
    if(enhancedZombieReview){
     originalZombie=(await call('import_paths',{paths:[path.resolve(zombieActorSource)]}))[0];
@@ -900,6 +920,26 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await include.focus();await page.keyboard.press('Control+z');await expect.poll(async()=>(await imports()).length).toBe(0);
     await include.focus();await page.keyboard.press('Control+y');await expect.poll(imports).toEqual(bindings);
     report.originalZombie.bindings=bindings;
+   }
+   if(presetReview){
+    const summary=page.getByText('Saved waves · reuse across maps',{exact:true});
+    await revealPagedControl(summary);await summary.click();
+    const shelf=summary.locator('..');
+    await shelf.getByRole('combobox',{name:'Saved on this device'}).selectOption('Two patrols');
+    await shelf.getByRole('combobox',{name:'Original zone 1'}).selectOption('enemy-zone');
+    const replace=shelf.getByRole('button',{name:'Replace waves',exact:true});
+    const waves=async()=>(await state(id)).project.firefight.waves;
+    const before=await waves();
+    await replace.click();await expect.poll(async()=>(await waves())[1].name).toBe('Reinforcements');
+    const after=await waves();
+    for(const [i,w] of after.entries()){
+      expect(w.id).not.toBe(before[i].id);
+      expect(w.groups[0]).toMatchObject({enemyId:'grunt',count:i+1,spawnZoneId:'enemy-zone'});
+    }
+    await replace.focus();await page.keyboard.press('Control+z');await expect.poll(waves).toEqual(before);
+    await replace.focus();await page.keyboard.press('Control+y');await expect.poll(waves).toEqual(after);
+    p.firefight.waves=after;
+    report.wavePreset={restarted:true,remapped:true,undoRedo:true,waves:after};
    }
    const prepare=()=>page.getByRole('button',{name:'Prepare native solo round',exact:true});
    await page.getByRole('button',{name:'Use solo native rules',exact:true}).click();

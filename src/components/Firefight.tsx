@@ -1,3 +1,4 @@
+import {EncounterLibrary} from './EncounterLibrary';
 import {useWorkspaceFileActions} from './WorkspacePanels';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
@@ -534,6 +535,7 @@ export default function Firefight({
               Add wave
             </button>
           </div>
+          <EncounterLibrary key={project.id+sourceId} config={config} available={sourceMatches&&catalog?catalog.enemies:config.enemies} busy={busy} change={change}/>
           <div className="wave-plan-counts">
             <label>Waves per round
               <NumberField key={waveInputVersion} label="Waves per round" min={1} max={64} step={1} value={roundLength}

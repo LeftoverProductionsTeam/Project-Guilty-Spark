@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {emptyCreatorStudio} from './creatorStudio';
 import { exportHaloCeFirefight, attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
 import type { Project } from './types';
-import { wavePopulation,resizeFirefightWaves,defaultNativePlayerProfile, type FirefightConfig } from './firefight';
+import { encounterPreset,applyEncounter,wavePopulation,resizeFirefightWaves,defaultNativePlayerProfile, type FirefightConfig } from './firefight';
 export function nativeRoundFixture():FirefightConfig {
   return {schemaVersion:1,title:'Native round',sourceSha256:null,seed:1,playerCount:1,teamLives:1,allowRevives:false,
     rounds:1,endless:false,preparationMs:1000,countdownMs:1000,intermissionMs:1000,spawnIntervalMs:500,
@@ -411,4 +411,34 @@ it('restocks the selected wave only after a clear and before new actors spawn',(
   expect(wave.indexOf(reset)).toBeLessThan(wave.indexOf('(ai_place'));
   delete config.nativePlayerProfile;
   expect(()=>exportHaloCeFirefightRound(config)).toThrow(/Player loadout/);
+});
+describe('Reusable Firefight encounters',()=>{
+  it('preserves destination settings and remaps enemy and spawn identities across projects',()=>{
+    const source=nativeRoundFixture(),target=nativeRoundFixture();
+    source.waves[0].groups[0].spawnZoneId='first';
+    source.waves[1].boss=true;
+    const preset=encounterPreset(source,'Raid');
+    target.spawnZones[0].id='east';target.spawnZones[0].position=[1,2,3];
+    target.enemies[0].points=1;
+    const apply=()=>applyEncounter(target,preset,target.enemies,new Map(),new Map([['first','east']]),true);
+    const result=apply();
+    expect(result.spawnZones).toEqual(target.spawnZones);
+    expect(result.waves).toHaveLength(4);
+    expect(result.waves[2].groups[0]).toMatchObject({spawnZoneId:'east',enemyId:result.enemies[1].id});
+    expect(result.enemies.map(e=>e.points)).toEqual([1,125]);
+    expect(result.waves[3].boss).toBe(true);
+    expect(new Set(result.waves.map(w=>w.id)).size).toBe(4);
+    target.maxTotalPerWave=2;expect(apply).toThrow('Wave enemy limit');
+    target.spawnZones[0].enabled=false;expect(apply).toThrow('Enable a spawn zone');
+    expect(target.waves).toHaveLength(2);
+  });
+  it('requires explicit substitution for a different actor even if its ID matches',()=>{
+    const target=nativeRoundFixture(),preset=encounterPreset(target,'Boss','second');
+    target.enemies[0].actorVariantPath='characters/grunt/grunt';
+    const apply=(choices:Map<string,string>)=>applyEncounter(target,preset,target.enemies,choices,new Map(),false);
+    expect(()=>apply(new Map())).toThrow('replacement');
+    const result=apply(new Map([['elite','characters/grunt/grunt']]));
+    expect(result.waves.map(w=>w.name)).toEqual(['Second wave']);
+    expect(result.enemies).toEqual(target.enemies);
+  });
 });

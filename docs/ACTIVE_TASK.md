@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 1491c4a9 Windows Latest SHA-256 c220eed82253079e5fb85c306bd941ae7b2bfc5e604ecb5c8228646781536afd. Updater and temporary NSIS passed. One ZIP containing two new campaigns installed with matching hashes and credits on a clean local recipient. Forge sent normal and hosted Warthog layouts and read back a changed native HMV through Undo, Redo and Save.
-Next action: Continue Halo 1 creator completion with reusable Firefight encounter authoring and native progression. Actual Forge game-menu handoff and cold guest campaign advancement remain separate acceptance gaps.
+Next action: Verify cross-project Firefight preset reuse, Undo/Redo, restart, native compile and readback in packaged Latest. 105 focused tests passed.
 
 ## Acceptance
 

@@ -256,3 +256,54 @@ export interface FirefightSimulation {
   events: { atMs: number; kind: string; detail: string }[];
   diagnostics: string[];
 }
+
+// Only encounter data travels between maps. Zone numbers are prompts, never coordinates.
+export interface EncounterPreset {
+  name:string;
+  waves:WaveDefinition[];
+  enemies:EnemyType[];
+  zones:{id:string;number:number}[];
+}
+export function encounterPreset(config:FirefightConfig, name:string, waveId=''):EncounterPreset {
+  const waves=config.waves.filter(w=>!waveId||w.id===waveId);
+  const groups=waves.flatMap(w=>w.groups);
+  const enemies=config.enemies.filter(e=>groups.some(g=>g.enemyId===e.id));
+  const zones=config.spawnZones.map((z,i)=>({id:z.id,number:i+1})).filter(z=>groups.some(g=>g.spawnZoneId===z.id));
+  if(!name.trim()||name.trim().length>80)throw Error('Enter a preset name up to 80 characters.');
+  if(!waves.length||waves.some(w=>!w.groups.length||!w.name.trim()))throw Error('Give each wave a name and at least one enemy group.');
+  if(groups.some(g=>!enemies.some(e=>e.id===g.enemyId)||g.spawnZoneId&&!zones.some(z=>z.id===g.spawnZoneId)))
+    throw Error('Choose an enemy and a valid spawn area for each group.');
+  return structuredClone({name:name.trim(),waves,enemies,zones});
+}
+
+export const actorKey=(path:string)=>path.replaceAll('\\','/').toLowerCase();
+export function applyEncounter(config:FirefightConfig,preset:EncounterPreset,available:EnemyType[],
+  actors:Map<string,string>,zones:Map<string,string>,append:boolean):FirefightConfig {
+  const enemies=[...config.enemies],ids=new Map<string,string>();
+  if(preset.waves.length+(append?config.waves.length:0)>64)throw Error('A round can have up to 64 waves. Remove waves or replace the round.');
+  for(const original of preset.enemies){
+    const path=actors.get(original.id)??actorKey(original.actorVariantPath);
+    const match=available.find(e=>actorKey(e.actorVariantPath)===path);
+    if(!match)throw Error('Choose a replacement for '+original.name+'.');
+    let enemy=enemies.find(e=>actorKey(e.actorVariantPath)===path&&e.points===original.points);
+    if(!enemy){
+      if(enemies.length>=64)throw Error('Remove an unused enemy type to stay within 64 types.');
+      enemy={...match,id:crypto.randomUUID(),points:original.points};
+      enemies.push(enemy);
+    }
+    ids.set(original.id,enemy.id);
+  }
+  if(!config.spawnZones.some(z=>z.enabled))throw Error('Enable a spawn zone before placing these waves.');
+  const waves=preset.waves.map(w=>{
+    const count=w.groups.reduce((sum,g)=>sum+g.count,0);
+    if(count>config.maxTotalPerWave)throw Error('Raise Wave enemy limit to at least '+count+' for '+w.name+'.');
+    return {...w,id:crypto.randomUUID(),groups:w.groups.map(g=>{
+      const enemyId=ids.get(g.enemyId);
+      if(!enemyId)throw Error('Save the preset again with a valid enemy for each group.');
+      const spawnZoneId=g.spawnZoneId?zones.get(g.spawnZoneId):undefined;
+      if(g.spawnZoneId&&!config.spawnZones.some(z=>z.enabled&&z.id===spawnZoneId))throw Error('Choose a destination for each spawn zone.');
+      return {...g,enemyId,spawnZoneId};
+    })};
+  });
+  return {...config,enemies,waves:append?[...config.waves,...waves]:waves};
+}
