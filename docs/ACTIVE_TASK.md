@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 6f6d1b88 Windows Latest, SHA-256 97f72cd4c6d26087122383990ea525752e8aeeca3b2c2fcf33867a5c91d5ea79. Build Latest.bat, temporary NSIS, 120 focused frontend tests, 26 native logic tests (6 ignored), installed CE counter revision and native D3D11 checks. See CREATOR_HANDOFF.md.
-Next action: Run installed mirrored counter Conquest authoring and two rendered peers. Earlier single-team test with standard Team King spawned Red on a Blue start, no Blue award. Force Team Spawns is a host setting.
+Latest verified revision: 104bd5e9 Windows Latest, SHA-256 8221b6914655432c0033ef2f34e95a2b1265fa8a13743f80eb57f72f89911375. Build Latest.bat, temporary NSIS, 121 focused frontend tests, connected MCC Workshop native compilation and rendered two-client counter unlock and award. See CREATOR_HANDOFF.md.
+Next action: Continue the joined creator workflow with edited assets, AI and lighting. Keep host team assignment, script-local state and replicated results separate.
 
 ## Acceptance
 

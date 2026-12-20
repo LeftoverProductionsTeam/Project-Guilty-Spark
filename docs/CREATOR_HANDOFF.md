@@ -21,6 +21,21 @@ Windows executable SHA-256 `a144da27ec4761f52b04c623ac685f14d330330f5540c0e60fec
 
 Windows executable SHA-256 `55c8cdf7a87f6790b2e72bcba78fa47bc59d47cb61bf52b0b911c0ebe96a01bc`. Temporary NSIS SHA-256 `29b49c0ef93435aab3360e380d9c3838eda3f78dc18f73c00b46f57a60a7e3b5`.
 
+## Duplicate a gameplay sequence · Windows 104bd5e9
+
+In **Creator Studio → Game modes → Logic / Events**, click **Duplicate** next to a sequence name. The copy appears immediately below the original, switched off. It keeps the same objects, variable names and actions. Change the targets you want to separate, then check **Enabled** at the bottom of the copy. Undo and Redo apply to the entire duplication. A map can contain 32 sequences.
+
+**Example for Team King**. Use the Blue breach setup below with Conquest and two hills. On **Hill 0 · Blue owns**, choose **Change variable**, name it Blue breach and add 1. Add **Wait** for 2 seconds and a second **Change variable** adding 1 to Blue breach. On **Variable reaches a value**, choose Blue breach and set **At least** to 2. Unlock hill 1 and award one Blue point. Keep both sequences set to **Once**. The delay starts on capture. It does not require continuous ownership.
+
+Duplicate the capture sequence. Choose **Hill 0 · Red owns**, change both variable names to Red breach, and enable it. Duplicate the reward sequence, select Red breach, change the reward team to Red, and enable it. The two teams now have independent counters. For fixed starting sides, use CTF-compatible starts for both teams and enable **Force Team Spawns** on the host. Team King alone can put either team on either start.
+
+Installed Windows acceptance used the existing workspace lifecycle check with SPARK_LIFECYCLE_COUNTER, PHASES, REWARD, CONQUEST, SCORE_CHECK, KING_PAIR, CONNECTED_MATCH, LAUNCH_ONLY and FIRST_ROOM enabled. Blank MCC map, two rooms, corridor, ramp, four starts, two hills, four visual sequences, duplicate Undo/Redo, save, reopen, revise starts, H1A compilation, checked export, ZIP reimport and two rendered D3D11 loopback peers. Both peers used stationary inputs and reported 19 samples each. Red held hill 0 by host tick 151. Hill 1 was locked at tick 181, unlocked at 210 and the host recorded one Red award at 211. Both peers showed 100/98 near tick 240 and 100/94 at 570–571. Ordinary hill drain also cost tickets. The scripted award count stayed at one. Peak sampled desktop VRAM change was 680 MiB. The fixture used prepared kit and runtime paths. This verifies the Red branch and replicated match results. It does not prove fixed-side spawning, replicated script variables, the Blue branch on this map, a full round or separate machines.
+
+- Map SHA-256 dccb5842f4af602b1a34766b5ad87943fa06bccb60452a0c3b45980baf21bf1d
+- Mode SHA-256 86645dbcbc863a17f4af07ee59a365c2c87c2c48c3f67fbffaadaab0782a4ca2
+- ZIP SHA-256 48f89b7a305ae7d7ec5b700fc405c5dfcb5c12f2140451fb23e93fcb73d46dc2
+- Forerunner SHA-256 c98804946b77689b72c915f5297b095346272cb6dbd126a9f41325f9c726451e
+
 ## Visual counters · Windows build 6f6d1b88
 
 **Level editor → Objects & gameplay → Inspector → Properties → Logic / Events → Add sequence**. Choose **Timer**, set one second and clear **Once**. Choose **Change variable**, name it Stage and enter 2 in **Change by**. Negative values subtract. Counters start at zero and stop at either limit (±32,767). Use **Set variable** to reset a counter.
