@@ -23,6 +23,7 @@ export interface WaveDefinition {
   scoreMultiplierMilli: number;
   timeLimitMs?: number;
   breakAfterMs?: number;
+  resetLoadout?: boolean;
   hudMessage?: string;
   groups: { enemyId: string; count: number; faction?: 'human'|'covenant'|'flood'; spawnZoneId?: string | null }[];
 }

@@ -19,7 +19,7 @@ fn config() -> FirefightConfig {
         points: 100,
     }];
     c.waves = vec![WaveDefinition {
-        time_limit_ms: None, break_after_ms: None, hud_message: None,
+        time_limit_ms: None, break_after_ms: None, reset_loadout: None, hud_message: None,
         id: "wave-1".into(),
         name: "Opening".into(),
         boss: false,
@@ -323,7 +323,7 @@ fn native_project() -> spark_core::project::Project {
     c.native_player_profile=Some(NativePlayerProfile{primary_weapon:"weapons/pistol/pistol".into(),primary_loaded:12,primary_reserved:60,secondary_weapon:None,secondary_loaded:0,secondary_reserved:0,health:1.0,shields:1.0,fragmentation_grenades:2,plasma_grenades:0});
     c.enemies=vec![EnemyType{id:"grunt".into(),name:"Grunt".into(),actor_variant_path:"characters/grunt/grunt minor plasma pistol".into(),points:100}];
     c.spawn_zones=vec![SpawnZone{id:"enemy-zone".into(),position:[6.0,0.0,0.2],radius:2.0,enabled:true,facing_degrees:None}];
-    c.waves=vec![WaveDefinition{time_limit_ms:None,break_after_ms:None,hud_message:None,id:"wave".into(),name:"Wave".into(),boss:false,score_multiplier_milli:1000,groups:vec![EnemyGroup{enemy_id:"grunt".into(),count:2,spawn_zone_id:None,faction:None}]}];
+    c.waves=vec![WaveDefinition{time_limit_ms:None,break_after_ms:None,reset_loadout:None,hud_message:None,id:"wave".into(),name:"Wave".into(),boss:false,score_multiplier_milli:1000,groups:vec![EnemyGroup{enemy_id:"grunt".into(),count:2,spawn_zone_id:None,faction:None}]}];
     let mut doc=spark_core::quickforge::create_arena("Native round test","firefightArena").unwrap();
     doc.spawns.truncate(1);doc.spawns[0].position=[-6.0,0.0,0.2];
     doc.logic=Some(spark_core::native_logic::Document {schema_version:1,triggers:vec![],devices:vec![],rules:vec![],manual_source:None,handwritten_sources:vec![spark_core::native_logic::HandwrittenSource{filename:"gs_firefight.hsc".into(),content:format!("{}{}\r\n; source compiled separately\r\n",NATIVE_ROUND_BINDING,serde_json::to_string(&c).unwrap())}]});
@@ -443,4 +443,21 @@ fn custom_hud_text_uses_native_keys_and_preserves_automatic_messages() {
     assert!(messages.iter().any(|m|m.name=="gs_ff_score_0"));
     rules.hud_victory = Some("New\nkey=bad".into());
     assert!(native_hud_messages(&rules).is_err());
+}
+
+#[test]
+fn loadout_reset_survives_saved_rules_and_runs_only_after_a_clear() {
+    let mut project = native_project();
+    let rules = project.firefight.as_mut().unwrap();
+    rules.rounds = 2;
+    rules.waves[0].reset_loadout = Some(true);
+    let saved = serde_json::to_vec(rules).unwrap();
+    let mut restored: FirefightConfig = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(&restored, rules);
+    validate_native_round_rules(&restored).unwrap();
+    let events = preview(&restored, 2).unwrap().events;
+    assert_eq!(events.iter().filter(|e| e.kind == "loadoutReset").count(), 1);
+    assert!(native_round_plan(&project).is_err());
+    restored.native_player_profile = None;
+    assert!(validate_native_round_rules(&restored).is_err());
 }

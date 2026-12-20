@@ -871,6 +871,13 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await expect.poll(async()=>(await state(id)).project.firefight.nativePlayerProfile.primaryReserved).toBe(72);
    await page.keyboard.press('Control+z');await expect.poll(async()=>(await state(id)).project.firefight.nativePlayerProfile.primaryReserved).toBe(60);
    await page.keyboard.press('Control+y');await expect.poll(async()=>(await state(id)).project.firefight.nativePlayerProfile.primaryReserved).toBe(72);
+   if(countReview){
+    const reset=page.getByRole('checkbox',{name:'Reset starting loadout for wave 2',exact:true,includeHidden:true});
+    await revealPagedControl(reset);await reset.check();
+    await expect.poll(async()=>(await state(id)).project.firefight.waves[1].resetLoadout).toBe(true);
+    await page.keyboard.press('Control+z');await expect(reset).not.toBeChecked();
+    await page.keyboard.press('Control+y');await expect(reset).toBeChecked();
+   }
    if(nativeRoundFacing!==null){
     const facing=page.getByRole('spinbutton',{name:'AI zone 1 facing (degrees)',exact:true});
     await revealPagedControl(facing);await facing.fill(String(nativeRoundFacing));await facing.press('Tab');
@@ -895,7 +902,10 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await page.keyboard.press('Control+z');await expect.poll(source).toBeUndefined();
    await page.keyboard.press('Control+y');await expect.poll(source).toBe(expected);await save(id);
    const savedRules=(await state(id)).project.firefight;
-   if(countReview){expect(savedRules.waves.map(w=>w.groups[0].count)).toEqual([1,2]);expect(expected).toContain('(ai_set_team gs_w01_g01 covenant)');}
+   if(countReview){
+    expect(savedRules.waves[1].resetLoadout).toBe(true);
+    expect(expected.split('(if (= gs_ff_state 3) (player_add_equipment gs_ff_player gs_firefight_start true))')).toHaveLength(2);
+    expect(savedRules.waves.map(w=>w.groups[0].count)).toEqual([1,2]);expect(expected).toContain('(ai_set_team gs_w01_g01 covenant)');}
    if(originalZombie){
     const normalize=value=>value.replaceAll('\\','/').toLowerCase();
     expect(savedRules.enemies.map(enemy=>normalize(enemy.actorVariantPath))).toEqual([originalZombieActor]);
@@ -1050,6 +1060,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    const [opened]=await call('import_paths',{paths:[map]});expect(opened.inspection.header.scenarioType).toBe(0);expect(opened.inspection.encounters.map(e=>e.name)).toEqual(['gs_w01_g01','gs_w02_g01']);
    report.independentReadback={nativeCounts,nativePositions,nativeFacings,scenarioSha256:await hash(path.join(readback,scenario+'.scenario')),text,cacheSha256:await hash(map),encounters:opened.inspection.encounters,scripts:opened.inspection.scripts,originalSdkUnchanged:true};
+   if(countReview)console.log('Relay Sweep native readback',report.independentReadback.cacheSha256,nativeCounts);
    if(modeFiles){
     const handoff=process.env.SPARK_PRIVATE_MODE_HANDOFF;
     if(handoff){

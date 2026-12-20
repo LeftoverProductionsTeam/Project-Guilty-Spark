@@ -49,6 +49,9 @@ pub struct WaveDefinition {
     pub time_limit_ms: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub break_after_ms: Option<u32>,
+    /// Restore the authored profile on entry after another wave has cleared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset_loadout: Option<bool>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub hud_message: Option<String>,
     pub groups: Vec<EnemyGroup>,
@@ -568,6 +571,9 @@ impl NativeControllerBinding {
         }else if self.player_profile_name.is_some(){return invalid("Scenario-equipment controller cannot silently apply an authored profile");}
         if let Some(rules)=&self.rules {
             validate(rules)?;
+            if self.loadout != "authored-profile" && rules.waves.iter().any(|wave| wave.reset_loadout == Some(true)) {
+                return invalid("Wave resets need the authored player profile. Select it or disable the resets.");
+            }
             if !rules.source_sha256.as_deref().is_some_and(|hash|hash.eq_ignore_ascii_case(&self.source_sha256)){return invalid("Controller rules and native binding use different source maps");}
             if rules.waves.len()!=self.encounters.len()||rules.waves.iter().zip(&self.encounters).any(|(wave,names)|wave.groups.len()!=names.len()) {
                 return invalid("Controller rule waves differ from their native encounter bindings");
@@ -652,8 +658,8 @@ pub fn presets(inspection: &MapInspection) -> Vec<FirefightPreset> {
         let config=if missing_actor_variants.is_empty() {
             let mut c=default_config();c.title=format!("Fonzie's Zombie Apocalypse — {name}");c.source_sha256=Some(inspection.sha256.clone());c.endless=endless;
             c.enemies=paths.iter().filter_map(|p|available.iter().find(|e|tag_key(&e.actor_variant_path)==tag_key(p)).cloned()).collect();
-            c.waves.push(WaveDefinition{time_limit_ms:None,break_after_ms:None,hud_message:None,id:"wave-1".into(),name:"Opening wave".into(),boss:false,score_multiplier_milli:1000,groups:vec![EnemyGroup{enemy_id:c.enemies[0].id.clone(),count:8,spawn_zone_id:None,faction:None}]});
-            c.waves.push(WaveDefinition{time_limit_ms:None,break_after_ms:None,hud_message:None,id:"wave-2".into(),name:if boss{"Boss wave"}else{"Escalation"}.into(),boss,score_multiplier_milli:if boss{2000}else{1250},groups:c.enemies.iter().enumerate().map(|(i,e)|EnemyGroup{enemy_id:e.id.clone(),count:if i==0{8}else{2},spawn_zone_id:None,faction:None}).collect()});
+            c.waves.push(WaveDefinition{time_limit_ms:None,break_after_ms:None,reset_loadout:None,hud_message:None,id:"wave-1".into(),name:"Opening wave".into(),boss:false,score_multiplier_milli:1000,groups:vec![EnemyGroup{enemy_id:c.enemies[0].id.clone(),count:8,spawn_zone_id:None,faction:None}]});
+            c.waves.push(WaveDefinition{time_limit_ms:None,break_after_ms:None,reset_loadout:None,hud_message:None,id:"wave-2".into(),name:if boss{"Boss wave"}else{"Escalation"}.into(),boss,score_multiplier_milli:if boss{2000}else{1250},groups:c.enemies.iter().enumerate().map(|(i,e)|EnemyGroup{enemy_id:e.id.clone(),count:if i==0{8}else{2},spawn_zone_id:None,faction:None}).collect()});
             Some(c)
         } else {None};
         FirefightPreset{id:id.into(),name:name.into(),config,missing_actor_variants,detail:"Authored Firefight derivative using actual imported actor-variant paths. Original credits remain Patrick Davis/Fonzie/AnonDavis and collaborators. Draft spawn zone needs placement/pathfinding review; legacy spawner mechanics are not automatically converted. No gameplay/runtime integration.".into()}
@@ -808,6 +814,9 @@ impl<'a> Director<'a> {
                 self.config.max_total_per_wave
             ),
         )?;
+        if self.state.wave_number > 1 && wave.reset_loadout == Some(true) {
+            self.event("loadoutReset", "Restore starting weapons, ammunition, grenades, health and shields")?;
+        }
         if self.config.replenish_ammo_each_wave || !self.config.supply_drop_tags.is_empty() {
             self.event(
                 "supplyRequested",
@@ -1464,6 +1473,9 @@ pub fn native_group_grid(config:&FirefightConfig,w:usize,g:usize,player_starts:&
 
 pub fn validate_native_round_rules(config:&FirefightConfig)->Result<()> {
     validate(config)?;
+    if config.native_player_profile.is_none() && config.waves.iter().any(|wave| wave.reset_loadout == Some(true)) {
+        return invalid("Choose a Player loadout before using a wave loadout reset.");
+    }
     if config.player_count != 1 || config.team_lives != 1 || config.allow_revives || config.endless || config.rounds > 32 || config.waves.len() > 32 || config.max_alive > 32 ||
        config.max_spawn_attempts != 1 || config.difficulty_step_percent != 0 || config.extra_player_count_percent != 0 || config.replenish_ammo_each_wave || !config.starting_equipment.is_empty() || !config.supply_drop_tags.is_empty() ||
        config.preparation_ms + config.countdown_ms > 600000 || config.spawn_timeout_ms < 1000 || config.stuck_timeout_ms > 600000 {

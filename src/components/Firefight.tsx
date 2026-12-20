@@ -718,6 +718,16 @@ export default function Firefight({
                 </div>
                 <small>In solo play, the timer starts when all enemies spawn. The break only runs if another wave follows. Prepare again after changes.</small>
               </details>
+              {(config.nativePlayerProfile||wave.resetLoadout)&&<label className="checkbox-label">
+                <input type="checkbox" aria-label={'Reset starting loadout for wave '+(index+1)}
+                  checked={!!wave.resetLoadout} disabled={busy}
+                  onChange={e=>change({...config,waves:config.waves.map(item=>item.id===wave.id?
+                    {...item,resetLoadout:e.target.checked||undefined}:item)},'Change wave loadout reset')}/>
+                Reset starting loadout{index===0?' on later rounds':''}
+              </label>}
+              {wave.resetLoadout&&<small>{!config.nativePlayerProfile?'Select a Player loadout before preparing this round.':
+                index===0&&config.rounds===1?'The opening wave already has this loadout. Add another round to repeat it.':
+                'Replaces collected weapons, ammo, grenades, health and shields before enemies arrive. Prepare the native round again after editing.'}</small>}
               <div className="forge-wave-footer">
                 <label>Score multiplier (%)
                   <NumberField label={'Wave '+(index+1)+' score multiplier (%)'} value={wave.scoreMultiplierMilli/10} min={0.1} max={1000} step={0.1}
@@ -901,11 +911,11 @@ export default function Firefight({
           <p className="subtle">For fresh native solo source, Prepare again after changing this option or the round timings. The native wave time limit runs from when the full wave is ready. For recovered solo source, Save, then Runtime Dock details → Firefight groups & controller → Prepare groups & controller; review the HUD append before building. The native build uses invader-string to create a separate standard HUD tag. After victory or a stopped round, use Halo’s pause menu to restart this cache or quit. This is team wave-clear scoring, not kill medals or multiplayer results. Original message indices are retained; unsupported lossless merges refuse without replacing source. Verify messages and scoring in the compiled game.</p>
           <div className="analysis-actions">
             <button disabled={busy} onClick={() => change(nativeSoloFirefightRules(config), 'Use solo native Firefight rules')}
-              title="One player, one life, finite rounds, one spawn attempt, bounded preparation/timeouts; no revives, scaling, starting-equipment overrides or resupply. Enemy groups, zones and any selected native player loadout are retained. A fresh profile starts with a pistol, ammunition, health and shields. Undo restores the previous rules.">
+              title="One player, one life, finite rounds, one spawn attempt, bounded preparation/timeouts; no revives, scaling, starting-equipment overrides or preview supply drops. Enemy groups, zones and any selected native player loadout are retained. A fresh profile starts with a pistol, ammunition, health and shields. Undo restores the previous rules.">
               Use solo native rules
             </button>
             <button disabled={busy || !project.quickForge} onClick={prepareNativeRound}
-              title="Prepare a solo round with native actor encounters and startup HaloScript. Review Player loadout first. One player/life, finite waves, no scaling or supplies. Save, then use Build & playtest; compilation and gameplay remain separate checks.">
+              title="Prepare a solo round with native actor encounters and startup HaloScript. Review Player loadout first. One player/life, finite waves, no scaling or preview supply drops. Save, then use Build & playtest; compilation and gameplay remain separate checks.">
               Prepare native solo round
             </button>
             <button disabled={busy} onClick={() => void run('validate')}>

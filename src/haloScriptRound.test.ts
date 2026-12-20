@@ -1,7 +1,7 @@
 import {exportHaloCeMission,exportHaloCeTransport,readNativeTransportSource,recoveredCampaignMission,composeRecoveredCampaignMission,haloSourceDeclarations,readRecoveredMissionSource} from './haloScript';
 import { describe, expect, it } from 'vitest';
 import {emptyCreatorStudio} from './creatorStudio';
-import { attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
+import { exportHaloCeFirefight, attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
 import type { Project } from './types';
 import { wavePopulation,resizeFirefightWaves,defaultNativePlayerProfile, type FirefightConfig } from './firefight';
 export function nativeRoundFixture():FirefightConfig {
@@ -387,4 +387,18 @@ it('retains authored pacing during solo setup and compiles each wave timer in Ha
   expect(content).toContain('(sleep 135)');
   solo.waves[0].timeLimitMs=500;
   expect(()=>exportHaloCeFirefightRound(solo)).toThrow(/time limit/);
+});
+
+it('restocks the selected wave only after a clear and before new actors spawn',()=>{
+  const config=nativeRoundFixture();
+  config.waves[1].resetLoadout=true;
+  const text=exportHaloCeFirefightRound(config).content;
+  expect(exportHaloCeFirefight(config).content).toBe(text);
+  const reset='(if (= gs_ff_state 3) (player_add_equipment gs_ff_player gs_firefight_start true))';
+  expect(text.split(reset)).toHaveLength(2);
+  const wave=text.slice(text.indexOf('(script static void gs_wave_02'));
+  expect(wave.indexOf(reset)).toBeGreaterThan(wave.indexOf('(<= (unit_get_health gs_ff_player) 0)'));
+  expect(wave.indexOf(reset)).toBeLessThan(wave.indexOf('(ai_place'));
+  delete config.nativePlayerProfile;
+  expect(()=>exportHaloCeFirefightRound(config)).toThrow(/Player loadout/);
 });

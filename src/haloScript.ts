@@ -867,6 +867,10 @@ function matchedNativeEncounterRefs(config:FirefightConfig,binding:Pick<NativeRo
   });
 }
 export function exportHaloCeFirefight(config:FirefightConfig,binding?:NativeRoundBindings):ScriptExport {
+  if(config.waves.some(wave=>wave.resetLoadout))return exportHaloCeFirefightRound(config,binding);
+  return finiteEncounterScript(config,binding);
+}
+function finiteEncounterScript(config:FirefightConfig,binding?:NativeRoundBindings):ScriptExport {
   if(config.schemaVersion!==1 || !Array.isArray(config.waves) || !config.waves.length || config.waves.length>32 ||
     !Array.isArray(config.enemies) || !Number.isInteger(config.rounds) || config.rounds<1 || config.rounds>32 || config.endless)
     throw new Error('Finite waves (1-32), valid enemies and 1-32 rounds are required for the conservative CE exporter. Endless is unsupported.');
@@ -916,10 +920,12 @@ export function exportHaloCeFirefightRound(config:FirefightConfig,binding?:Nativ
     if(group.spawnZoneId!=null && !config.spawnZones.some(zone=>zone.id===group.spawnZoneId&&zone.enabled))
       throw Error(`Wave ${wave.name} references a missing or disabled spawn zone. Select another zone or Automatic; its assignment was retained.`);
   }
-  const conservative=exportHaloCeFirefight(config,binding);
+  const conservative=finiteEncounterScript(config,binding);
   const references=nativeEncounterRefs(config,binding);
   if(binding?.playerProfileName&&(!ident.test(binding.playerProfileName)||!config.nativePlayerProfile))throw Error('Review the named native player profile and saved loadout through the atomic source build.');
   const player=binding&&!binding.playerProfileName?undefined:config.nativePlayerProfile;
+  if(!player&&config.waves.some(wave=>wave.resetLoadout))
+    throw Error('Wave resets need an authored Player loadout. Select that profile or turn off the wave resets.');
   const playerProfileName=binding?.playerProfileName??'gs_firefight_start';
   if(player){
     for(const weapon of [player.primaryWeapon,...(player.secondaryWeapon?[player.secondaryWeapon]:[])]){
@@ -996,6 +1002,10 @@ export function exportHaloCeFirefightRound(config:FirefightConfig,binding?:Nativ
     const counts=wave.groups.map(g=>`(ai_living_count ${g.ref})`), living=counts.length===1?counts[0]:`(+ ${counts.join(' ')})`;
     lines.push(`(script static void gs_wave_${String(w+1).padStart(2,'0')}`);
     lines.push(feedback?'  (if (and (!= gs_ff_state 5) (<= (unit_get_health gs_ff_player) 0)) (begin (set gs_ff_failure 3) (set gs_ff_state 5)))':'  (if (and (!= gs_ff_state 5) (<= (unit_get_health gs_ff_player) 0)) (set gs_ff_state 5))');
+    // State 3 follows a real clear. Startup already equipped the first wave,
+    // and the death check above prevents a reset from reviving a dead player.
+    if(config.waves[w].resetLoadout)
+      lines.push('  (if (= gs_ff_state 3) (player_add_equipment gs_ff_player '+playerProfileName+' true))');
     lines.push('  (if (!= gs_ff_state 5) (begin',
       '    (set gs_ff_state 2)',`    (set gs_ff_wave ${w+1})`);
     if(feedback)lines.push(`    (hud_set_help_text gs_ff_wave_${w+1})`);
