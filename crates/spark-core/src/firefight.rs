@@ -131,6 +131,8 @@ pub struct FirefightConfig {
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub hud_victory: Option<String>,
     #[serde(default,skip_serializing_if="Option::is_none")]
+    pub show_victory_score: Option<bool>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
     pub hud_defeated: Option<String>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub hud_timed_out: Option<String>,
@@ -287,7 +289,7 @@ pub fn default_config() -> FirefightConfig {
         supply_drop_tags: vec![],
         native_player_profile: None,
         native_hud_messages: None,
-        hud_ready: None, hud_victory: None, hud_defeated: None, hud_timed_out: None,
+        hud_ready: None, hud_victory: None, show_victory_score: None, hud_defeated: None, hud_timed_out: None,
     }
 }
 fn identifier(value: &str) -> bool {
@@ -1320,6 +1322,14 @@ pub fn native_hud_messages(config:&FirefightConfig)->Result<Vec<NativeRoundHudMe
             if score>i32::MAX as u64{return invalid("Native HUD score exceeds Halo long range");}
             if !scores.contains(&score){scores.push(score);}
         }
+    }
+    if config.show_victory_score == Some(true) {
+        let victory = wording(config.hud_victory.as_deref(), "Victory!")?;
+        let text = format!("{victory} Team score: {score}");
+        if text.len() > 100 {
+            return invalid(format!("Shorten the victory message by {} characters to fit the team score.", text.len() - 100));
+        }
+        messages.push(NativeRoundHudMessage{name:"gs_ff_victory_score".into(),text});
     }
     for value in scores{messages.push(NativeRoundHudMessage{name:format!("gs_ff_score_{value}"),text:format!("Team wave-clear score: {value}")});}
     if messages.len()>1024 || messages.iter().map(|message|(message.text.encode_utf16().count()+1)*2).sum::<usize>()>65536{return invalid("Native HUD messages exceed standard tag limits; reduce rounds/waves or leave HUD generation off. Rules were retained");}

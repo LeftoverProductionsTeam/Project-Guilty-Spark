@@ -81,6 +81,16 @@ describe('opt-in native Firefight round source',()=>{
     expect(lines.some(line=>line.name==='gs_ff_score_0')).toBe(true);
     expect(()=>exportHaloCeFirefightRound({...config,hudVictory:'bad=key'})).toThrow(/HUD messages/);
   });
+  it('shows the final score only on a matching native victory, across rounds',()=>{
+    const rules={...nativeRoundFixture(),nativeHudMessages:true,rounds:2};
+    expect(exportHaloCeFirefightRound(rules).content).not.toContain('gs_ff_victory_score');
+    const enabled={...rules,showVictoryScore:true,hudVictory:'All clear!'};
+    const result=exportHaloCeFirefightRound(enabled);
+    expect(result.content).toContain('(if (= gs_ff_state 4) (if (= gs_ff_score 2000) (hud_set_help_text gs_ff_victory_score) (hud_set_help_text gs_ff_victory)))');
+    expect(result.hudMessages).toContainEqual({name:'gs_ff_victory_score',text:'All clear! Team score: 2000'});
+    expect(()=>exportHaloCeFirefightRound({...enabled,hudVictory:'X'.repeat(100)})).toThrow(/Shorten/);
+    expect(exportHaloCeFirefightRound({...enabled,nativeHudMessages:false}).content).not.toContain('gs_ff_victory_score');
+  });
   it('refuses rules it cannot implement rather than silently dropping them',()=>{
     const config=nativeRoundFixture();
     for(const patch of [{playerCount:2},{teamLives:5},{allowRevives:true},{difficultyStepPercent:25},

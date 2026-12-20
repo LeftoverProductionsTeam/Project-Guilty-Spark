@@ -893,13 +893,18 @@ export default function Firefight({
               weaponPaths={sourceMatches?catalog?.weapons??[]:[]} disabled={busy} onChange={playerProfile}/>}
           </details>
           <label><input type="checkbox" aria-label="Native Firefight HUD messages" checked={config.nativeHudMessages===true} disabled={busy||(!editableNativeRound&&catalog?.sourceScenarioType!==0&&config.nativeHudMessages!==true)} onChange={event=>change({...config,nativeHudMessages:event.target.checked?true:undefined},'Change native Firefight HUD feedback')}/>Native HUD: waves, team score and replay instructions</label>
+          {config.nativeHudMessages&&<label className="checkbox-label">
+            <input type="checkbox" checked={!!config.showVictoryScore} disabled={busy}
+              onChange={event=>change({...config,showVictoryScore:event.target.checked||undefined},'Change victory score display')}/>
+            Show team score on victory
+          </label>}
           {config.nativeHudMessages&&<details>
             <summary>Edit in-game messages</summary>
             <p className="subtle">Leave a field blank for automatic wording. Use up to 100 printable English characters without % or =. Round numbers and team scores update automatically.</p>
             {([['hudReady','Opening'],['hudVictory','Victory'],['hudDefeated','Defeat'],['hudTimedOut','Time expired']] as const).map(([key,label])=>
               <label key={key}>{label}
                 <input aria-label={label+' HUD message'} maxLength={100} disabled={busy}
-                  placeholder={hudDefaults[key]} value={config[key]??''}
+                  placeholder={key==='hudVictory'&&config.showVictoryScore?'Victory!':hudDefaults[key]} value={config[key]??''}
                   onChange={event=>change({...config,[key]:event.target.value||undefined},'Edit '+label+' message')}/>
               </label>)}
             {config.waves.map((wave,i)=><label key={wave.id}>Wave {i+1} · {wave.name}

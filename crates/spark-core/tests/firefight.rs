@@ -441,6 +441,15 @@ fn custom_hud_text_uses_native_keys_and_preserves_automatic_messages() {
     assert!(messages.iter().any(|m|m.name=="gs_ff_ready" && m.text=="Get ready"));
     assert!(messages.iter().any(|m|m.name=="gs_ff_wave_1" && m.text=="Defend the gate"));
     assert!(messages.iter().any(|m|m.name=="gs_ff_score_0"));
+    assert!(!messages.iter().any(|m|m.name=="gs_ff_victory_score"));
+    rules.show_victory_score = Some(true);
+    rules.hud_victory = Some("All clear!".into());
+    rules.rounds = 2;
+    for enemy in &mut rules.enemies { enemy.points = 0; }
+    let messages = native_hud_messages(&rules).unwrap();
+    assert!(messages.iter().any(|m|m.name=="gs_ff_victory_score" && m.text=="All clear! Team score: 0"));
+    rules.hud_victory = Some("A".repeat(100));
+    assert!(native_hud_messages(&rules).is_err());
     rules.hud_victory = Some("New\nkey=bad".into());
     assert!(native_hud_messages(&rules).is_err());
 }

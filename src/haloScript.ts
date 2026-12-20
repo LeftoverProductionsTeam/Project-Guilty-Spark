@@ -964,7 +964,8 @@ export function exportHaloCeFirefightRound(config:FirefightConfig,binding?:Nativ
     });
     return {groups,count:groups.reduce((n,g)=>n+g.count,0),score:groups.reduce((n,g)=>n+g.points,0)};
   });
-  if(waves.reduce((n,w)=>n+w.score,0)*config.rounds>2147483647)throw Error('Native round score exceeds Halo long range.');
+  const finalScore=waves.reduce((n,w)=>n+w.score,0)*config.rounds;
+  if(finalScore>2147483647)throw Error('Native round score exceeds Halo long range.');
   const hud=nativeFirefightHudMessages(config),feedback=hud.length>0;
   if(binding&&feedback&&!binding.hudMergePrepared)throw Error('HUD-enabled bound controllers require Runtime Dock → Firefight groups & controller. Review the preserving HUD append and build it atomically; no source was replaced.');
   const owned=(group:{slot:string})=>`gs_ff_units_${group.slot}`;
@@ -1046,7 +1047,11 @@ export function exportHaloCeFirefightRound(config:FirefightConfig,binding?:Nativ
   lines.push(feedback?'  (if (and (!= gs_ff_state 5) (<= (unit_get_health gs_ff_player) 0)) (begin (set gs_ff_failure 3) (set gs_ff_state 5)))':'  (if (and (!= gs_ff_state 5) (<= (unit_get_health gs_ff_player) 0)) (set gs_ff_state 5))');
   lines.push('  (if (!= gs_ff_state 5) (set gs_ff_state 4))');
   if(feedback){
-    lines.push('  (if (= gs_ff_state 4) (hud_set_help_text gs_ff_victory))');
+    const victory='(hud_set_help_text gs_ff_victory)';
+    const result=config.showVictoryScore
+      ? '(if (= gs_ff_score '+finalScore+') (hud_set_help_text gs_ff_victory_score) '+victory+')'
+      : victory;
+    lines.push('  (if (= gs_ff_state 4) '+result+')');
     ['gs_ff_no_player','gs_ff_spawn_failed','gs_ff_defeated','gs_ff_timed_out'].forEach((name,index)=>lines.push(`  (if (= gs_ff_failure ${index+1}) (hud_set_help_text ${name}))`));
     lines.push('  (gs_ff_show_score)');
   }

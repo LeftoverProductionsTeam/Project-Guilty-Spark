@@ -894,6 +894,12 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    if(nativeRoundHud){
     const hud=page.getByRole('checkbox',{name:'Native Firefight HUD messages',exact:true});
     await revealPagedControl(hud);await hud.check();
+    if(countReview){
+     const score=page.getByRole('checkbox',{name:'Show team score on victory',exact:true});
+     await revealPagedControl(score);await score.check();
+     await page.keyboard.press('Control+z');await expect(score).not.toBeChecked();
+     await page.keyboard.press('Control+y');await expect(score).toBeChecked();
+    }
     await expect.poll(async()=>(await state(id)).project.firefight.nativeHudMessages).toBe(true);
    }
    await revealPagedControl(prepare());await prepare().click();await expect(page.getByRole('status').filter({hasText:'Native solo source attached'})).toBeVisible();
@@ -909,6 +915,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await page.keyboard.press('Control+y');await expect.poll(source).toBe(expected);await save(id);
    const savedRules=(await state(id)).project.firefight;
    if(countReview){
+    expect(savedRules.showVictoryScore).toBe(true);
+    expect(expected).toContain('(if (= gs_ff_score 400) (hud_set_help_text gs_ff_victory_score)');
     expect(savedRules.waves[1].resetLoadout).toBe(true);
     expect(expected.split('(if (= gs_ff_state 3) (player_add_equipment gs_ff_player gs_firefight_start true))')).toHaveLength(2);
     expect(savedRules.waves.map(w=>w.groups[0].count)).toEqual([1,2]);expect(expected).toContain('(ai_set_team gs_w01_g01 covenant)');}

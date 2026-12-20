@@ -67,6 +67,7 @@ export interface FirefightConfig {
   nativeHudMessages?: boolean;
   hudReady?: string;
   hudVictory?: string;
+  showVictoryScore?: boolean;
   hudDefeated?: string;
   hudTimedOut?: string;
 }
@@ -163,6 +164,12 @@ export function nativeFirefightHudMessages(config:FirefightConfig):NativeFirefig
       if(r===0)messages.push({name:'gs_ff_wave_'+(w+1),text:hudText(wave.hudMessage,'Wave '+(w+1)+' of '+config.waves.length+': eliminate '+count+' hostiles.')});
       score+=points;if(!Number.isSafeInteger(score)||score>2147483647)throw Error('Native HUD score exceeds Halo long range.');scores.add(score);
     }
+  }
+  if(config.showVictoryScore){
+    const victory=hudText(config.hudVictory,'Victory!');
+    const text=victory+' Team score: '+score;
+    if(text.length>100)throw Error('Shorten the victory message by '+(text.length-100)+' characters to fit the team score.');
+    messages.push({name:'gs_ff_victory_score',text});
   }
   for(const value of scores)messages.push({name:'gs_ff_score_'+value,text:'Team wave-clear score: '+value});
   if(messages.length>1024||messages.reduce((sum,message)=>sum+(message.text.length+1)*2,0)>65536)
