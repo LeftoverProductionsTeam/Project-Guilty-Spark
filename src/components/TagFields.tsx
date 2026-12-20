@@ -42,6 +42,15 @@ function VehicleRules({ project, tag, rules, compact, change }: {
   </fieldset>;
 }
 
+// Many first-person models share the filename fp. Show the owning weapon first.
+export function firstPersonModelName(path: string) {
+  const parts = path.split(/[\\/]/);
+  const name = parts.at(-1) ?? path;
+  if (!/^fp$/i.test(name)) return path;
+  const owner = parts.slice(0, -1).reverse().find(part => part && !/^fp$/i.test(part));
+  return owner ? owner + ' · ' + path : path;
+}
+
 /** The same audited field controls serve the full Tag editor and the viewport drawer. */
 export default function TagFields({
   project,
@@ -50,6 +59,7 @@ export default function TagFields({
   advanced = false,
   compact = false,
   hideMaterialBitmap = false,
+  firstPersonField,
   change,
   onNavigate,
 }: {
@@ -59,6 +69,7 @@ export default function TagFields({
   advanced?: boolean;
   compact?: boolean;
   hideMaterialBitmap?: boolean;
+  firstPersonField?: 'only' | 'omit';
   change: (field: TagField, value: number) => void;
   onNavigate?: (id: number) => void;
 }) {
@@ -68,13 +79,17 @@ export default function TagFields({
     const target=index.byId.get(id);
     return target ? renamedTagPath(project,target) : 'Unresolved reference · '+id;
   };
-  const vehicleRules = tag.fields.filter(isVehicleRule);
-  const usesCarrierReference = ['vehi', 'weap'].includes(tag.class) && tag.fields.some(field => field.targetClass === 'actv' || field.targetClass === 'vehi');
+  const modelField = firstPersonField && tag.class === 'weap'
+    ? tag.fields.find(field => field.kind === 'reference' && field.label === 'First-person model') : undefined;
+  const modelOnly = firstPersonField === 'only';
+  if (modelOnly && !modelField) return null;
+  const vehicleRules = modelOnly ? [] : tag.fields.filter(isVehicleRule);
+  const usesCarrierReference = !modelOnly && ['vehi', 'weap'].includes(tag.class) && tag.fields.some(field => field.targetClass === 'actv' || field.targetClass === 'vehi');
   const carrierVehicle = tag.class === 'vehi' && usesCarrierReference;
   const carrierLinks = carrierVehicle ? tag.references.filter(ref =>
     ref.label === 'Collision model' || ref.label === 'Physics') : [];
   const carrierCollision = carrierLinks.some(ref => ref.label === 'Collision model' && ref.class === 'coll');
-  const fields = tag.fields.filter(field => !isVehicleRule(field) && (!hideMaterialBitmap || !materialBitmapRole(field.key)));
+  const fields = tag.fields.filter(field => (modelOnly ? field === modelField : field !== modelField) && !isVehicleRule(field) && (!hideMaterialBitmap || !materialBitmapRole(field.key)));
   if (compact) fields.sort((a,b) => Number(b.kind === 'reference') - Number(a.kind === 'reference'));
   return tag.fields.length ? (
     <>
@@ -113,7 +128,7 @@ export default function TagFields({
             )}
             {references.map((candidate) => {
               const path = renamedTagPath(project, candidate);
-              const label = detailedReference
+              const label = field === modelField ? firstPersonModelName(path) : detailedReference
                 ? shortPath(path) + ' · ' + (path.split(/[\\/]/).slice(0, -1).join('/') || 'map root')
                 : field.targetClass === 'bitm' ? path : shortPath(path);
               return (

@@ -241,7 +241,7 @@ pub fn object_animation_clips(
         .find(|t| t.id == object_id && !t.external)
         .ok_or_else(|| SparkError::Invalid("Animation object is absent".into()))?;
     let (model_id, graph_label) = if let Some(model_id) = first_person_model_id {
-        if header.version != 13 || object.class != "weap" || !object.references.iter().any(|reference|
+        if object.class != "weap" || !object.references.iter().any(|reference|
             reference.label == "First-person model" && reference.target_id == model_id
         ) {
             return invalid("The selected first-person model is not the weapon's native dependency");
@@ -469,6 +469,42 @@ mod tests {
             .to_string()
             .contains("Compressed"));
     }
+    #[test]
+    #[ignore = "requires the local Halo 1 Blood Gulch fixture"]
+    fn installed_first_person_weapons() {
+        let path = std::path::PathBuf::from(std::env::var_os("SPARK_FP_FIXTURE").unwrap());
+        let map = crate::maps::inspect_map(&path, path.parent()).unwrap();
+        let (header, bytes, actual) = crate::maps::read_cache_snapshot_shared(&path).unwrap();
+        assert_eq!(actual, map.sha256);
+        let mut total = 0;
+        let mut animated = 0;
+        let mut graphs = std::collections::HashSet::new();
+        for weapon in map.tags.iter().filter(|t| t.class == "weap") {
+            let Some(model) = weapon.references.iter().find(|r| r.label == "First-person model") else {continue};
+            let id = model.target_id;
+            let (_, mesh) = object_model_mesh(&bytes, &header, &map.tags, id, 0).unwrap();
+            assert!(!mesh.indices.is_empty());
+            total += 1;
+            assert!(object_animation_clips(&bytes,&header,&map.tags,weapon.id,Some(weapon.id)).is_err());
+            match object_animation_clips(&bytes,&header,&map.tags,weapon.id,Some(id)) {
+                Ok(a) => {
+                    graphs.insert(a.graph_tag_id);
+                    println!("{} {} clips {:?}", weapon.path, a.clips.len(), a.unavailable.first());
+                    if a.clips.iter().any(|c| c.frame_count > 1 && c.transforms.iter().all(|v| v.is_finite())) {
+                        animated += 1;
+                    }
+                }
+                Err(error) => println!("{} unavailable {}", weapon.path, error),
+            }
+        }
+        println!("Halo {} {} meshes {} animated {}", header.version, actual, total, animated);
+        assert!(total > 0);
+        if actual == "81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c" {
+            // The multiplayer Needler reuses the Needler graph.
+            assert_eq!((total, animated, graphs.len()), (13, 13, 12));
+        }
+    }
+
     #[test]
     fn first_person_projection_retains_motion_from_the_separate_hands_rig() {
         let bone = |name: &str, parent| AnimationNode { name: name.into(), parent };

@@ -236,6 +236,8 @@ export default function ViewportTags({
       <small>Edits affect every use of this tag.</small>
       {sourceTitle && <div className="viewport-tag-source" title={sourceTitle}>{sourceTitle}</div>}
       {tagBrowser}
+      {fpRef && tag.fields.some(field=>field.offset===fpRef.offset) && <div className="viewport-tag-fields"><TagFields project={project} tag={tag} tags={inspection.tags} compact
+        advanced={advanced} firstPersonField="only" change={(field,value) => change(tag,field,value)} onNavigate={openTag} /></div>}
       {fpRef&&fpModel&&project.source&&<div className="gs-first-person">
         <button type="button" disabled={fpModel.external||!['mod2','mode'].includes(fpModel.class)}
           aria-expanded={previewWeapon===tag.id} onClick={()=>setPreviewWeapon(previewWeapon===tag.id?null:tag.id)}>
@@ -259,7 +261,7 @@ export default function ViewportTags({
         <TagFields project={project} tag={{...collision,fields:healthFields}} tags={inspection.tags} compact
           advanced={advanced} change={(field,value) => change(collision,field,value)} />
       </div>}
-      {!!tag.fields.length && <div className="viewport-tag-fields"><TagFields project={project} tag={tag} tags={inspection.tags} compact hideMaterialBitmap advanced={advanced} change={(field,value) => change(tag,field,value)} onNavigate={openTag} /></div>}
+      {!!tag.fields.length && <div className="viewport-tag-fields"><TagFields project={project} tag={tag} tags={inspection.tags} compact hideMaterialBitmap firstPersonField={fpRef?'omit':undefined} advanced={advanced} change={(field,value) => change(tag,field,value)} onNavigate={openTag} /></div>}
       {tag.class!=='bitm' && !tag.fields.length && onFullEditor && <button onClick={() => onFullEditor(tag.id)}>Open in full Tag editor</button>}
       {links.length > 0 && <details className="viewport-tag-section"><summary>Related tags · {links.length}</summary>
         <div className="viewport-tag-related">

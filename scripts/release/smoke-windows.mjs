@@ -2023,6 +2023,18 @@ try {
       await expect(view).toHaveValue('first-person');
       await expect(preview).toHaveAttribute('data-model-tag',String(model));
       await expect(preview).toHaveAttribute('data-model-first-frame','true',{timeout:45000});
+      if(originalHash==='81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c'){
+        await expect(preview).toHaveAttribute('data-native-animation-count','9',{timeout:25000});
+        const clips=preview.getByLabel('Model animation',{exact:true});
+        await expect(clips.locator('option:checked')).toHaveText('first-person idle');
+        await clips.selectOption({label:'first-person fire-1'});
+        const seek=preview.getByLabel('Seek first-person animation frame');
+        await seek.press('End');
+        await expect(seek).toHaveValue(await seek.getAttribute('max'));
+        await preview.getByRole('button',{name:'Play model animation'}).click();
+        await expect(preview.getByRole('button',{name:'Pause model animation'})).toBeVisible();
+        receipt.checks.push('CE plasma cannon first-person clip selection, frame seek and playback control');
+      }
       const ids=(await preview.getAttribute('data-model-shader-ids')).split(',').filter(Boolean);
       const shaders=ids.map(id=>tags.get(Number(id))).filter(t=>t?.fields.some(f=>f.key==='shader-base-bitmap'));
       const picker=panel.getByLabel('Asset material',{exact:true});

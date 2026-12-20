@@ -120,6 +120,18 @@
   width: auto;
   max-width: 190px;
 }
+.native-model-preview[data-weapon-animation] .native-model-animation-controls:not(:empty) {
+  opacity: 1;
+  inset: auto 6px 6px;
+  padding: 2px 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.native-model-preview[data-weapon-animation] .native-model-animation-controls select { min-width: 0; flex: 1 1 54%; }
+.native-model-preview[data-weapon-animation] .native-model-animation-controls input { min-width: 0; flex: 1 1 36%; width: 0; }
+.native-model-preview[data-weapon-animation] .native-model-view-controls span { display: none; }
+.native-model-preview[data-weapon-animation] > small:not(.model-material-coverage) { bottom: 42px; }
 .native-model-animation-controls select option {
   background: var(--panel);
 }

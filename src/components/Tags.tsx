@@ -588,14 +588,16 @@ export default function Tags({
                 onClick={() => navigateToTag(markerModel.id, 'Native Output')}>
                 {selectedTag.class === 'vehi' ? 'Edit seat anchors' : selectedTag.class === 'bipd' ? 'Edit body holster sockets' : 'Edit world weapon markers'}
               </button>}
+              {firstPersonReference && <TagFields project={project} tag={selectedTag} tags={tags} advanced={advanced}
+                firstPersonField="only" change={(field,value)=>change(selectedTag,field,value)} onNavigate={navigateToTag}/>}
               {firstPersonModel && <button type="button" onClick={()=>{setFirstPersonView(true);chooseContext('Materials');}}>Preview first-person model</button>}
-              {native && firstPersonModel && <button type="button" onClick={() => navigateToTag(firstPersonModel.id, 'Native Output')}>Edit first-person weapon markers</button>}
+              {native && firstPersonModel?.class==='mod2' && <button type="button" onClick={() => navigateToTag(firstPersonModel.id, 'Native Output')}>Edit first-person weapon markers</button>}
               {native && selectedTag.class === 'senv' && <button type="button" onClick={() => chooseContext('Native Output')}>Edit material light emission</button>}
               {ownBitmapField && context==='Properties' && <MaterialBitmapSwap nativeEdit={inspection?{version:inspection.header.version,dirty:hasUnsavedChanges}:undefined} key={selectedTag.id} project={project} shader={selectedTag} field={ownBitmapField} tags={tags} change={(field,value)=>change(selectedTag,field,value)} />}
               {isNativeHud(selectedTag)?<HudEditor key={project.id+':'+inspection.sha256+':'+selectedTag.id}
                 project={project} tag={selectedTag} tags={tags} advanced={advanced} edit={edit} notify={notify} onNavigate={navigateToTag}
                 onDuplicate={native?source=>{setHudReview({key:hudReviewKey,source});chooseContext('Native Output');}:undefined}/>:<TagFields
-                project={project} tag={selectedTag} tags={tags} advanced={advanced} hideMaterialBitmap
+                project={project} tag={selectedTag} tags={tags} advanced={advanced} hideMaterialBitmap firstPersonField={firstPersonReference?'omit':undefined}
                 change={(field, value) => change(selectedTag, field, value)} onNavigate={navigateToTag}/>}
               <SmartEditPanel project={project} onSave={onSave} onSelectMap={onSelectMap} notify={notify}/>
             </div>

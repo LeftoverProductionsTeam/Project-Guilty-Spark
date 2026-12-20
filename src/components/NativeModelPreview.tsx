@@ -157,11 +157,12 @@ function Model({
     return () => window.removeEventListener('pointermove', follow, true);
   }, [interactiveShowcase, live, invalidate]);
   const pivot = useRef<THREE.Group>(null);
+  const weaponMotion = !!animation?.rootMotion;
   const fit = useMemo(() => {
     let positions: ArrayLike<number> = view.mesh.positions;
-    if (interactiveShowcase && framingClip) {
+    if ((interactiveShowcase || weaponMotion) && framingClip) {
       try {
-        positions = animationDeformer(view.mesh, framingClip).sample(0, false).positions;
+        positions = animationDeformer(view.mesh, framingClip).sample(0, false, weaponMotion).positions;
       } catch {
         // Keep this model viewable while AnimatedBiped reports an invalid clip.
       }
@@ -199,7 +200,7 @@ function Model({
     for (let i = 0; i < positions.length; i += 3)
       radius = Math.max(radius, vertex.set(positions[i], positions[i + 1], positions[i + 2]).distanceTo(center));
     return { center, radius };
-  }, [interactiveShowcase, framingClip, view.mesh, headPortrait]);
+  }, [interactiveShowcase, framingClip, weaponMotion, view.mesh, headPortrait]);
   // The Monitor idle clip turns the shell inside the pointer-controlled group.
   // Estimate its planar rotation from corresponding bind/pose vertices. Keep
   // hover, pitch and roll while leaving horizontal aim to the pointer alone.
@@ -409,13 +410,15 @@ export default function NativeModelPreview({
   const clipIndex=useMemo(()=>{
     if(selectedClip!==undefined)return selectedClip;
     const clips=animations.value?.clips;
+    if(firstPersonWeaponId != null && clips)
+      return Math.max(0, clips.findIndex(c=>/^first-person idle(?:%|$)/i.test(c.name)));
     if(!cornerControls||!clips)return 0;
     for(const pattern of [/^stand unarmed idle/i,/^stand .*idle/i,/idle/i]){
       const index=clips.findIndex(c=>pattern.test(c.name)&&!/passenger|exit|death|enter/i.test(c.name));
       if(index>=0)return index;
     }
     return 0;
-  },[animations.value,selectedClip,cornerControls]);
+  },[animations.value,selectedClip,cornerControls,firstPersonWeaponId]);
   const [playing, setPlaying] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [animationError, setAnimationError] = useState('');
   useEffect(() => {
@@ -424,7 +427,7 @@ export default function NativeModelPreview({
     setAnimationError('');
     setFraming({preset:'fit',revision:0});
   }, [asset.sourceProjectId, asset.sourceSha256, asset.tagId, firstPersonWeaponId]);
-  const framingClip = showcase && !portrait ? animations.value?.clips[clipIndex] : undefined;
+  const framingClip = (showcase && !portrait) || firstPersonWeaponId != null ? animations.value?.clips[clipIndex] : undefined;
   const clip = animations.value?.clips[clipIndex];
   const animation = useMemo<AnimationPreview | undefined>(
     () =>
@@ -578,6 +581,7 @@ export default function NativeModelPreview({
       data-collision-triangles={surface==='collision'&&collisionValue?.mesh?collisionValue.mesh.indices.length/3:undefined}
       data-collision-status={surface==='collision'?collisionValue?.error?'rejected':collisionValue?.mesh?'ready':collisionValue?'absent':'loading':undefined}
       data-model-loading-phase={pendingPhase??undefined}
+      data-weapon-animation={firstPersonWeaponId != null && animate || undefined}
       data-native-animation-count={animations.value?.clips.length ?? 0}
       data-native-self-illumination={view?Object.values(view.shaderMetadata).filter(m=>m.selfIllumination?.source===0&&[...m.selfIllumination.lower,...m.selfIllumination.upper].some(v=>v>0)).length:0}
       data-model-lighting={environment?'custom':sourceLighting?.key===key&&sourceLighting.value?.environment?'source':'inspection'}

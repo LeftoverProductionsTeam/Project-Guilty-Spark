@@ -2244,11 +2244,10 @@ fn read_fields(
         if version == 13 {
             reference(r, tag, at + 0x45c, "First-person model", Some("mod2"), ids)?;
             reference(r, tag, at + 0x46c, "First-person animation graph", None, ids)?;
-        } else if version == 609 {
-            // The CE weapon uses the same native dependency locations. Expose
-            // verified links for navigation without enabling cache pointer edits.
+        } else if matches!(version, 5 | 6 | 7 | 609) {
+            // Verify dependency class and datum before exposing read-only preview links.
             for (offset, class, label) in [
-                (0x45c, "mod2", "First-person model"),
+                (0x45c, if version == 5 { "mode" } else { "mod2" }, "First-person model"),
                 (0x46c, "antr", "First-person animation graph"),
             ] {
                 if r.fourcc(at + offset)? == class {
