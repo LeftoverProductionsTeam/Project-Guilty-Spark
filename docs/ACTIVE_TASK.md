@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: d195e011 Windows Latest SHA-256 3c667f7878350552be24fa45fe7eb9f47426e190dee1cebdb371bb5d90a40f78. Build Latest.bat and temporary NSIS succeeded. 141 focused frontend tests passed. Workshop CE page 0 saved, reopened, compiled and rendered on Forerunner D3D11 after extending the test wait. Other pages unchanged. See CREATOR_HANDOFF.md.
-Next action: c8de24e4 fixed the duplicate panel but native refresh cleared the acceptance message. Build and run the installed two-page check on the saved-page feedback fix with 80% original light, verify both edited pages and preserved third page.
+Latest verified revision: 8fc60795 Windows Latest SHA-256 e8179865265e41aa7d2772f5ab4c3f97a049e996587277147852bbef1228d8e6. Build Latest.bat and temporary NSIS passed. Installed Workshop 80% native lighting accepted on pages 0 and 1 with unique panel, saved, reopened and compiled. Forerunner D3D11 rendered both builds and preserved page 2 exactly. See CREATOR_HANDOFF.md.
+Next action: Exercise installed Workshop cutout shadows and MCC lighting, including external resource handling and native revision compatibility. Use the existing CE two-page check as evidence. No active Spark jobs.
 
 ## Acceptance
 

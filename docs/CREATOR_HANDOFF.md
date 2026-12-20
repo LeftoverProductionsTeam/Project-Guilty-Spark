@@ -1,9 +1,31 @@
 # Spark creator handoff
 
-## Workshop GPU lightmaps · Windows Latest d195e011
+## Blended Workshop lighting · Windows Latest 8fc60795
+
+After the native bake, open **Level editor → Objects & gameplay → GPU lightmaps**. **Keep original lighting** starts at 80% of the compiled page. Reduce it for stronger new lighting, or set it to zero for only the new bake. This uses the last compiled map. Rebuild working tags before blending against an accepted edit on the same page.
+
+Choose **Preview lightmap → Review GPU lightmap in working tags → Accept as new source revision**. Wait for the page number and confirmation. Use **Next page** to repeat. Save, reopen and choose **Runtime & tools → Details → Build CE working tag edits**. A geometry rebuild can replace the lighting edits.
+
+The installed CE connected-room check accepted two pages at 80%, kept a single preview after refresh and verified the selected page after each edit. The saved working bitmap hash survived reopen. Forerunner D3D11 captured frames 240, 480 and 720 for both builds at 640 × 480. Decoded RGBA hash prefixes for bitmap e2840110 follow.
+
+| Page | Native size | Sunset | Revised |
+|---|---|---|---|
+| 0 | 64 × 64 | 08bd9773 | 14032166 |
+| 1 | 64 × 32 | f3c4c5d7 | 85c67c31 |
+| 2 | 32 × 32 | 116c2410 | 116c2410 |
+
+Page 0 mean luminance among its 1,521 nonblack texels was 79.89, up from 32.89 in the earlier direct-only run. Chart coverage and padding differ from the stock bake. This measures decoded pixels. Visual parity, installed cutout shadows, MCC Workshop blending and multiplayer acceptance of this revision remain open. Peak observed desktop VRAM change was 356 MiB during this run.
+
+- Original CE build SHA-256 `0831e6219ce8d621c5326733fbb4a424f353de2ab3bd83cc80f9db76b34bad8f`
+- Revised CE build SHA-256 `7bd8662eb01744c9b075b3f521bde0f51f75612d5b860d85bf532917001e3426`
+- Forerunner SHA-256 `90a3fe41cd56141e764bb7cfb1f0834d5e8da0d089429721a6378c00383f9645`
+- Spark SHA-256 `e8179865265e41aa7d2772f5ab4c3f97a049e996587277147852bbef1228d8e6`
+- Temporary NSIS SHA-256 `8cab2653ae008936dc169e1a9155230fb403dad0646ca90cdf140b09f1526ccd`
+
+## Earlier Workshop GPU check · Windows d195e011
 
 1. In **Level editor → BSP Workshop → Halo material paths & player starts → Lighting & fog**, choose the sky and lighting, then **Bake lighting & rebuild** to create the native pages.
-2. Return to **Objects & gameplay → GPU lightmaps** beside **Connect this build**. Pick a page, keep its native size and choose **Preview lightmap**. The preview uses saved lights and compiled surfaces. This Workshop path does not blend in the original radiosity.
+2. Return to **Objects & gameplay → GPU lightmaps** beside **Connect this build**. Pick a page, keep its native size and choose **Preview lightmap**. The preview uses saved lights and compiled surfaces. That earlier build did not blend in the original radiosity.
 3. Choose **Review GPU lightmap in working tags → Accept as new source revision**. Wait for confirmation. Save and reopen the project. Use **Runtime & tools → Details → Build CE working tag edits** to keep the edit in the compiled map. A fresh geometry build can replace it.
 
 Installed CE check with two rooms, corridor, ramp and kit pistol. Page 0 at 64 × 64 covered 801 texels on 32 triangles. The first 15-second acceptance check timed out. A new run with a longer bounded wait verified the changed tag across reopen. Forerunner D3D11 rendered the original and revised maps at 640 × 480. Bitmap e2840110 page 0 changed from 08bd9773 to 5639325f by decoded RGBA hash. Pages 1 and 2 remained identical (f3c4c5d7 and 116c2410). Mean luminance among lit texels fell from 119.82 to 32.89. Indoor bounce quality, cutouts and MCC Workshop page acceptance remain open.
