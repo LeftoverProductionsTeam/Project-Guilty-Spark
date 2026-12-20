@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: a20de4bf Windows Latest, SHA-256 48c7421b6c83f4048c20c33c6216f97341a8598935d0738dc52ea952e0672103. Updater and temporary NSIS passed. CE loose pistol placement history, source hashes and CE room compile passed. Prior geometry and material history assertions misplaced in installed WebView. 38 tests and typecheck passed. QA disposed. See CREATOR_HANDOFF.md.
-Next action: Validate new room starts, kit folder changes, corrected geometry/texture history assertions, native build and Forerunner execution in one installed session. 74 focused tests and typecheck passed.
+Latest verified revision: 9c1f2c94 Windows Latest, SHA-256 d7083805ed4c8caa9a363863582ce1a1c2a3a293e263923569f894b061eb5335. Updater, temporary NSIS, 74 focused tests and typecheck passed. Corrected kit preview history, auto starts, tag root change, project reopen, native room compile and isolated Forerunner D3D11 tick 690 passed. QA disposed. See CREATOR_HANDOFF.md.
+Next action: Use the verified kit-room workflow for a changed revision through the editor Play button and native loaded-map verification. Single client QA launch established separately. Loose reflections, P8 and animated bitmap sequences remain open. No active Spark job.
 
 ## Acceptance
 

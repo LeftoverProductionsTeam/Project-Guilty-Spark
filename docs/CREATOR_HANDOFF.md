@@ -1,10 +1,24 @@
 # Spark creator handoff
 
-## Editing kit placement · Windows Latest a20de4bf
+## Editing kit placement · Windows Latest 9c1f2c94
 
-In **Level editor → BSP Workshop**, start with one room. Open **Objects & gameplay**. Expand the map name in the build panel, then **Engine build targets**. Add or select the intended runtime, set **Editable Halo Tags folder** and save. In **Asset Library → Editing kit tags**, choose **Build folder only** when several folders are connected. Search for the filename and drag a **Drag to place** result onto the floor. The object is a reference to that folder. Keep the same tag tree available for compilation.
+1. Choose **Map library → Create a map → Custom blank → Halo Custom Edition**. In **Level editor → BSP Workshop**, leave **Include 4 player starts** checked and choose **Start with one room**. Clear the checkbox if you want to place starts yourself.
+2. Under **Halo material paths & player starts**, choose a shader and sky from your tags. For the CE Blood Gulch test we used `levels/test/bloodgulch/shaders/cap_metal` and `levels/test/bloodgulch/bloodgulch`.
+3. Open **Objects & gameplay**. Expand the map name in the build panel, then **Engine build targets**. Add **Halo Custom Edition**, set **Editable Halo Tags folder** and save. In **Asset Library → Editing kit tags**, choose **Build folder only**. Search for `weapons/pistol/pistol.weapon` and drag it onto the floor.
+4. In the target profile choose **MCC H1A kit**, set **Map Builder folder** and **Invader folder**. For matching stock CE tags use **Stock CE source recovery → Review known CE corrections → Create separate corrected CE tagset → Use corrected source for this CE target**. Wait for the new folder to appear. Review the compatibility checkbox, save and choose **Build map**. Keep the source folder available for future edits.
 
-The installed app found a CE pistol in a project-specific folder with an empty global folder. Drag, Save, Undo, Redo and project readback passed. The original weapon tag was unchanged. The test used Invader to extract 252 matching tags into temporary storage. This verifies placement and persistence. Workshop reads the model and its shader files from the saved folder. Keep the referenced bitmaps in the same tag tree. Supported model and environment shaders can display single-image 2D base, detail and mask textures with authored mip levels. Loose reflection cubes, P8 bump maps and animated bitmap sequences remain unsupported. Expand the missing dependencies message in the viewport to locate missing files. Item collections preview the first item. If the model is missing, check that the referenced .gbxmodel is in that folder, save and reopen. Native compilation and gameplay of that new room remain open.
+Workshop reads the model and its shader files from the saved folder. Keep the referenced bitmaps in the same tag tree. Supported model and environment shaders can display single-image 2D base, detail and mask textures with authored mip levels. Loose reflection cubes, P8 bump maps and animated bitmap sequences remain unsupported. Expand the missing dependencies message in the viewport to locate missing files. Item collections preview the first item.
+
+**Installed evidence.** The corrected kit test used 2,455 tags extracted from CE Blood Gulch. Drag, Undo and Redo showed 1,033/0/1,033 vertices, 2/0/2 base bindings and 1/0/1 mask. Both bitmap hashes matched. The shelf and preview updated after saving a changed build folder. The project reopened with two base bindings. The editor compiled and reopened a CE 609 room with 12 triangles, four starts and one netgame pickup at the saved coordinates. The original map and weapon hashes stayed unchanged.
+
+The QA harness launched an isolated copy of Forerunner Latest with that cache. D3D11 loaded the selected CE tags and reached player tick 690. Three complete frames were captured. At 640×480 capped at 30 FPS, 553 warm frames had a 33.339 ms p95. Sampled desktop free VRAM dropped by up to 346 MiB. This run did not test the Play button, multiplayer, collecting the weapon or visual parity. Test data was disposed.
+
+- Spark `9c1f2c947deab8aef117fb23f9e0ca11a581f89e` installed by Build Latest.bat. SHA-256 `d7083805ed4c8caa9a363863582ce1a1c2a3a293e263923569f894b061eb5335`
+- Temporary NSIS installer `415419513d7270f0e61bec6e0c918b149de408c7670945ff742a70968b9937cd`
+- Compiled kit_placement.map `b1612f28e0d1072e346364ae11ed75893fbd7e3decfcce5aaa587616a53f0efa`
+- Forerunner executable `0689ff04243f53bee3f46a8079c60d6da83b813f3278e4cc6d325bf829c2fe40`
+
+### Earlier kit evidence
 
 The installed a20de4bf test read one shared diffuse bitmap and one multipurpose mask. Its separate room build reopened as CE 609 with four starts and a pickup at the authored coordinates. Both bitmap SHA-256 values matched the extracted kit. Save and project readback passed. Spark rejected a mismatched root and an escaping tag path. The initial geometry and material history assertions were misplaced in an unrelated test. These earlier runs establish placement history and source identity only. The desktop free VRAM drop peaked at 363 MiB during this run. Build Latest.bat installed a20de4bfc4c566aac9b406867f606bb1a7430033. Executable SHA-256 48c7421b6c83f4048c20c33c6216f97341a8598935d0738dc52ea952e0672103. Temporary installer SHA-256 eb7842087ef6f79c12875b94371979f74e0d59312ba747ce60efb625d1352b98.
 
