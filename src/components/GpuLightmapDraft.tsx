@@ -84,7 +84,9 @@ function useWorkshopBitmaps(projectId:string,buildId:string|undefined,source:str
 
 const emptyTextures={};
 
-export function WorkshopLighting({project,buildId,epoch,active,renderer,environment}:{
+type PageApplied=(key:string,label:string,restore:boolean)=>void;
+export function WorkshopLighting({project,buildId,epoch,active,renderer,environment,previousPage,onPageApplied}:{
+  previousPage?:string;onPageApplied:PageApplied;
   project:Project;buildId:string;epoch:number;active:boolean;renderer:THREE.WebGLRenderer|null;
   environment?:EditorEnvironment|null;
 }){
@@ -111,12 +113,14 @@ export function WorkshopLighting({project,buildId,epoch,active,renderer,environm
     <small>Preview the saved sky lights on compiled surfaces. Accept each page, then rebuild working tags in Runtime &amp; tools. A new geometry build replaces these edits.</small>
     <GpuLightmapDraft project={project} dirty={false} epoch={epoch} workshopBuildId={buildId}
       active={active} renderer={renderer} environment={lights} mesh={inspection.renderMesh??null}
+      previousPage={previousPage} onPageApplied={onPageApplied}
       inspection={inspection} textures={emptyTextures} extras={emptyTextures}
       reserveBytes={reserve} hasNativeSettings={false}/>
   </div>;
 }
 
-export default function GpuLightmapDraft({workshopBuildId,lightmaps,textures,extras,project,dirty,epoch,renderer,mesh,inspection,environment,active,reserveBytes,hasNativeSettings}:{
+export default function GpuLightmapDraft({previousPage,onPageApplied,workshopBuildId,lightmaps,textures,extras,project,dirty,epoch,renderer,mesh,inspection,environment,active,reserveBytes,hasNativeSettings}:{
+  previousPage?:string;onPageApplied?:PageApplied;
   workshopBuildId?:string;
   lightmaps?:Record<string,THREE.Texture>;
   textures:Record<number,THREE.Texture>;extras:Record<string,THREE.Texture>;
@@ -127,7 +131,7 @@ export default function GpuLightmapDraft({workshopBuildId,lightmaps,textures,ext
   const pages=useMemo(()=>inspectLightmapPages(mesh),[mesh]);
   const shaders=useMemo(()=>Object.fromEntries((inspection?.tags??[]).filter(t=>t.shaderPreview)
     .map(t=>[t.id,t.shaderPreview!])) as Record<number,ShaderPreview>,[inspection]);
-  const [selection,setSelection]=useState<{source?:string;key:string}>(),[requestedSize,setSize]=useState<number>();
+  const [selection,setSelection]=useState<{source?:string;key:string}|undefined>(previousPage?{source:inspection?.sha256,key:previousPage}:undefined),[requestedSize,setSize]=useState<number>();
   const [shadowSize,setShadowSize]=useState<512|1024|2048>(1024);
   const viewportMasks=useMemo(()=>{
     const masks:Record<number,{texture:THREE.Texture;scale:[number,number]}>={};
@@ -313,7 +317,8 @@ export default function GpuLightmapDraft({workshopBuildId,lightmaps,textures,ext
       {bitmap!==undefined&&inspection?.tags.some(t=>t.id===bitmap.id&&t.class==='bitm')
         ? <><small>{original&&retain?'Includes '+retain+'% original lighting.':'New lighting only.'} Linear RGB is limited to 8 bits. Values above 1 clip. Review before accepting.</small>
           <NativeTagOperations key={preview.url} inline project={project} dirty={dirty} epoch={epoch} tagId={bitmap.id}
-            label="Native lightmap" gpuArtwork={{buildId:workshopBuildId,size,height,page:bitmap.page,indexed:bitmap.indexed,read:nativeArtwork}}/></>
+            label="Native lightmap" gpuArtwork={{buildId:workshopBuildId,size,height,page:bitmap.page,indexed:bitmap.indexed,read:nativeArtwork,
+              onApplied:restore=>{if(page)onPageApplied?.(page.key,'BSP '+(page.bspIndex+1)+' · Page '+page.page,restore);}}}/></>
         : <small>Native review needs a CE or MCC lightmap with complete UVs and a single owning BSP. Otherwise use native radiosity.</small>}
     </figure>}
   </section>;

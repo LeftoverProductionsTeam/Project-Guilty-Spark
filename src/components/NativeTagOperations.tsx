@@ -186,7 +186,7 @@ export default function NativeTagOperations({
   previewArtwork?: File;
   hudReview?: HudDuplicateSource;
   openReview?: boolean;
-  gpuArtwork?: {buildId?:string;size:number;height:number;page:number;indexed:boolean;read:()=>Promise<ArrayBuffer>};
+  gpuArtwork?: {onApplied?:(restore:boolean)=>void;buildId?:string;size:number;height:number;page:number;indexed:boolean;read:()=>Promise<ArrayBuffer>};
   firstPersonWeaponModel?: boolean;
   onVrPointPreview?: (point: VrPointPreview | null) => void;
 }) {
@@ -388,6 +388,7 @@ export default function NativeTagOperations({
       setActorImport(binding);setActorPath(binding.nativePath);setPreview(null);setAccepted(null);
     });
   }
+  const gpuPreviewId=useRef<string|null>(null);
   function makePreview(request: NativeOperation | (()=>Promise<{operation:NativeOperation;bitmapPng:number[]}>)) {
     if (dirty) return;
     const proposal=++proposalGeneration.current;
@@ -403,6 +404,7 @@ export default function NativeTagOperations({
         ...(pendingActor&&!context?.actorVariants?.includes(pendingActor.nativePath)&&(operation.kind==='appendEncounter'?operation.actorPath===pendingActor.nativePath:operation.kind==='appendEncounters'&&operation.encounters.some(entry=>entry.actorPath===pendingActor.nativePath))?{actorImport:pendingActor}:{}),
       });
       if (current !== generation.current||proposal!==proposalGeneration.current) return;
+      if(gpuArtwork&&bitmapPng)gpuPreviewId.current=result.id;
       setPreview(result);
       setAccepted(null);
     });
@@ -480,6 +482,7 @@ export default function NativeTagOperations({
         operationId: preview.id,
         restore,
       });
+      if(result.operationId===gpuPreviewId.current)gpuArtwork?.onApplied?.(restore);
       notifyNativeSource(projectId, inline ? selectedTagId : undefined);
       if (current !== generation.current) return;
       setAccepted(result);

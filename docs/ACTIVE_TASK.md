@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: d195e011 Windows Latest SHA-256 3c667f7878350552be24fa45fe7eb9f47426e190dee1cebdb371bb5d90a40f78. Build Latest.bat and temporary NSIS succeeded. 141 focused frontend tests passed. Workshop CE page 0 saved, reopened, compiled and rendered on Forerunner D3D11 after extending the test wait. Other pages unchanged. See CREATOR_HANDOFF.md.
-Next action: Installed bf053b4c detected duplicate GPU panel after acceptance, matching sibling keys. Rebuild with separate keys then check unique controls, two accepted pages and preserved third page in Forerunner.
+Next action: c8de24e4 fixed the duplicate panel but native refresh cleared the acceptance message. Build and run the installed two-page check on the saved-page feedback fix with 80% original light, verify both edited pages and preserved third page.
 
 ## Acceptance
 

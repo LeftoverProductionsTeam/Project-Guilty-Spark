@@ -1811,6 +1811,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const attemptProblem = !props.activeJob && receipt?.projectId===project.id && buildReview?.epoch===props.epoch &&
     (receipt.status==='failed'||receipt.status==='blocked'||receipt.status==='cancelled') ? receipt : null;
   const playableId = receipt?.status==='validated' && !staleReceipt ? receipt.build?.id : retainedId;
+  const [lastLighting,setLastLighting]=useState<{buildId:string;key:string;message:string}>();
   const [gpuBuild,setGpuBuild]=useState<string>();
   const [lightingRenderer,setLightingRenderer]=useState<import('three').WebGLRenderer|null>(null);
   const lightingId=native&&!props.activeJob&&!props.dirty&&!staleReceipt&&!project.source&&studioRole!=='viewer'&&
@@ -3763,7 +3764,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         )}
         {(expandedBuild || !!geometryError || !!buildError || !!receiptError) && (
           <div className="forge-build-content">
+            {showLighting&&lastLighting?.buildId===lightingId&&<small role="status">{lastLighting?.message}</small>}
             {showLighting&&<WorkshopLighting key={'lighting-'+lightingId} buildId={lightingId} project={project}
+              previousPage={lastLighting?.buildId===lightingId?lastLighting?.key:undefined}
+              onPageApplied={(key,label,restore)=>setLastLighting({buildId:lightingId,key,
+                message:label+(restore?' restored.':' accepted.')+' Rebuild working tags after the last page.'})}
               epoch={props.epoch} active={activity.active} renderer={lightingRenderer} environment={doc.environment}/>}
             {attemptProblem && <div role="status" className="forge-attempt-problem" style={{overflowWrap:'anywhere'}}>
               <Notice>

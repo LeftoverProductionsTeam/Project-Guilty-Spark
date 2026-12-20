@@ -607,7 +607,8 @@ try {
               throw error;
             }
             await expect(gpu).toHaveCount(1,{timeout:15000});
-            await expect(gpu).toContainText('native files retained',{timeout:20000});
+            await expect(page.locator('.forge-build-content')).toContainText('Page '+index+' accepted.',{timeout:20000});
+            await expect(picker).toHaveValue('bsp0:page'+index);
             edited=(await context()).tagSha256;
           }
 
