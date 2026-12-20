@@ -304,6 +304,18 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 - **Build map** compiles without launching. **Play** saves, compiles and launches on a connected, reviewed Forerunner installation. If **Connect Forerunner** appears, review the runtime first. Spark remembers your private test player. For a first test it can use the player selected through **Play Halo** for this installation. Choose or create one in Forerunner if prompted. **Stop playtest** ends the private session.
 - To revise the starting equipment, press **Stop playtest**. Open **Inspector → Details → Properties → Campaign starting loadout** with nothing selected. Change **Fragmentation grenades**, press Tab, and save with **Ctrl+S**. Reopen the map from **Map library** and press **Play** again.
 
+### Recover a SparkLink draft
+
+1. In **Level editor**, open the **SparkLink** drawer and expand **SparkLink · Shared source**. Select **Export local draft** to save a snapshot. **Open export folder** shows its location. Identical drafts reuse the same file.
+2. If connected, select **Leave session**. Open the destination editable map for the same game and native source. Choose **Open draft…** and pick the exported file. Review the map name, counts and **Preview changes**. The preview lists up to 12 differences. The restore replaces the entire editable map.
+3. Select **Restore locally**. **Ctrl+Z** reverses it, **Ctrl+Y** reapplies it and **Ctrl+S** saves it. If the map changes during review, reopen the draft. A restored draft stays local. It does not roll back the host.
+
+The file carries editable source and references. Import any missing original maps in **Map library** using the hashes in the warning. A draft does not contain the project’s history, installed tools or all external dependencies. The file limit is 32 MiB.
+
+**Installed Windows evidence · 3312a161041b8fa2ab8a20f9791e51123d702ded**. Build Latest passed, release compile 9m05s. Executable SHA-256 `06f773320c901d5276678a67f2842f6e51257120b04895b22df69bf182b05543`. Temporary NSIS SHA-256 `9d6ea769dda941cc38724cad9769b0aa0bb18d3d47e02ada3893ffcde1e85853`. Eleven native and 44 frontend tests passed. The installed editor exported a mixed squad, rejected malformed input and a stale comparison, restored the second group to two actors and passed Undo, Redo, Save, reload and native MCC compilation. The cache `b44dcddc8a41fa4c06f6f67240ba867aaff710a62f71cef5bcb99b7c8ef64f94` contained the expected 135-health actor and plasma pistol reference. Automated file selection, no gameplay claim.
+
+Two Windows processes on one PC, with separate libraries and a real loopback session, synchronized two native editor revisions. Host edits used the session API. The guest exported revision one, was refused an active restore, left and restored revision one through the UI. Saved guest geometry and unchanged host revision two were read back. Peak desktop VRAM delta was 520 MiB. Separate computers and game replication remain outside this check.
+
 ### Install an ordered MCC campaign
 
 1. In **Level editor → Objects & gameplay → Inspector → Properties → Logic / Events**, finish each chapter with **Finish mission**. Leave **Next map** blank to follow the campaign order. An explicit destination overrides that order.

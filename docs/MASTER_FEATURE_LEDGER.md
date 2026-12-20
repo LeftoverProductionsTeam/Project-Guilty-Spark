@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**SparkLink draft recovery · 3312a161** · [Local restore and two-editor verification](CREATOR_HANDOFF.md#recover-a-sparklink-draft) passed through native compilation and same-PC host isolation. Separate computers and gameplay remain open.
+
 **Ordered MCC campaigns · b77be2d8** · [Campaign order and native progression](CREATOR_HANDOFF.md#install-an-ordered-mcc-campaign) passed installation in two separate game roots, metadata and cache checks, conflict preservation and native host advancement without a scripted destination. The guest stayed behind.
 
 **Linked campaigns · 526989b5** · [Two-chapter installation and co-op](CREATOR_HANDOFF.md#link-two-campaign-maps) passed visual creation, history, Save/reopen, native MCC builds, ZIP import, selecting a start and installing both chapters into separate game folders. Two peers followed the script and matched five deaths per chapter after prior lobby selection. Ordinary start still left the guest behind.
