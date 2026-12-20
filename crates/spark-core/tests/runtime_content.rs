@@ -265,3 +265,30 @@ fn native_runtime_paths_keep_source_identity_and_allow_engine_slash_joins() {
     assert_eq!(fs::read(format!("{}/maps/ui.map", native.display())).unwrap(), bytes);
     assert_eq!(fs::read(source.join("maps/ui.map")).unwrap(), bytes);
 }
+
+#[test]
+fn ce_campaign_setup_is_distinct_from_invitation_setup_and_never_overwrites() {
+    use spark_core::runtime_content::{install_ce_campaign, install_map_with_resources};
+    let root = tempfile::tempdir().unwrap();
+    let ce = tempfile::tempdir().unwrap();
+    content(root.path(), 5);
+    source(ce.path());
+    let map = ce.path().join("fixture.map");
+    let mut bytes = common::fixture(609);
+    fs::write(&map, &bytes).unwrap();
+    let install = |hash: &str| install_ce_campaign(root.path(), &map, hash, "fixture", ce.path());
+    let multiplayer = spark_core::maps::hash_file(&map).unwrap();
+    assert!(install(&multiplayer).is_err());
+    bytes[0x60..0x62].fill(0);
+    fs::write(&map, &bytes).unwrap();
+    let solo = spark_core::maps::hash_file(&map).unwrap();
+    assert!(install(&multiplayer).is_err());
+    assert!(install_map_with_resources(root.path(), &map, &solo, "fixture", 609, Some(ce.path())).is_err());
+    assert!(!root.path().join("maps_ce/bitmaps.map").exists());
+    assert!(!install(&solo).unwrap().reused);
+    assert!(install(&solo).unwrap().reused);
+    bytes[0x40] ^= 1;
+    fs::write(&map, &bytes).unwrap();
+    assert!(install(&spark_core::maps::hash_file(&map).unwrap()).is_err());
+    assert_eq!(spark_core::maps::hash_file(&root.path().join("maps_ce/fixture.map")).unwrap(), solo);
+}

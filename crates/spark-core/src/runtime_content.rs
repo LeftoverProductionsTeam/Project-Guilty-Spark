@@ -182,6 +182,24 @@ pub fn install_map_with_resources(
     version: u32,
     ce_installation: Option<&Path>,
 ) -> Result<PreparedMap> {
+    install_checked_map(shared_root, source, expected_sha256, name, version, ce_installation, 1)
+}
+
+/// Only the reviewed Forerunner campaign path may request a solo installation.
+/// Server downloads and invitation setup remain multiplayer-only.
+pub fn install_ce_campaign(
+    shared_root: &Path, source: &Path, expected_sha256: &str, name: &str, ce_installation: &Path,
+) -> Result<PreparedMap> {
+    if !crate::ce_host::map_selector(name) {
+        return invalid("Choose a standard Custom Edition campaign with a native map name");
+    }
+    install_checked_map(shared_root, source, expected_sha256, name, 609, Some(ce_installation), 0)
+}
+
+fn install_checked_map(
+    shared_root: &Path, source: &Path, expected_sha256: &str, name: &str,
+    version: u32, ce_installation: Option<&Path>, scenario_type: u16,
+) -> Result<PreparedMap> {
     if ce_installation.is_some() && version != 609 {
         return invalid("CE resource banks require a Custom Edition map");
     }
@@ -209,9 +227,10 @@ pub fn install_map_with_resources(
     let header = maps::inspect_header(source)?;
     if header.version != version
         || !header.name.eq_ignore_ascii_case(name)
-        || header.scenario_type != 1
+        || header.scenario_type != scenario_type
+        || (scenario_type == 0 && header.extended)
     {
-        return invalid("Imported map identity does not match the selected multiplayer game; it stays in the library");
+        return invalid("Imported map identity does not match the selected game; it stays in the library");
     }
     let hash = maps::hash_file(source)?;
     if hash != expected_sha256 {

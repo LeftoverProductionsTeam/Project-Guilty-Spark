@@ -55,9 +55,12 @@ export default function PlayAndServers({
   } | null>(null);
   const [checkRevision, setCheckRevision] = useState(0);
   const nativeMultiplayer = runtime === 'openCe' || runtime === 'chupathingyCe';
+  const campaign = sharedMap?.inspection?.header.scenarioType === 0;
+  const shareRuntime = campaign ? 'openCe' : runtime;
+  const canInstall = campaign || nativeMultiplayer;
   const sharedId = sharedMap?.project.id;
   const sharedSha256 = sharedMap?.inspection?.sha256;
-  const checkKey = JSON.stringify([sharedId, sharedSha256, runtime, checkRevision]);
+  const checkKey = JSON.stringify([sharedId, sharedSha256, shareRuntime, checkRevision]);
   const check = destinationCheck?.key === checkKey ? destinationCheck : null;
   const destination = check?.destination;
 
@@ -68,17 +71,17 @@ export default function PlayAndServers({
   }, []);
 
   useEffect(() => {
-    if (!native || !nativeMultiplayer || !sharedId || !sharedSha256) return;
+    if (!native || !canInstall || !sharedId || !sharedSha256) return;
     let current = true;
     void call<SharedMapDestination>('check_shared_multiplayer_map', {
-      projectId: sharedId, expectedSha256: sharedSha256, runtimeId: runtime,
+      projectId: sharedId, expectedSha256: sharedSha256, runtimeId: shareRuntime,
     }).then(destination => {
       if (current) setDestinationCheck({key: checkKey, destination});
     }).catch(reason => {
       if (current) setDestinationCheck({key: checkKey, destination: null, reason: String(reason)});
     });
     return () => { current = false; };
-  }, [checkKey, nativeMultiplayer, runtime, sharedId, sharedSha256]);
+  }, [checkKey, canInstall, shareRuntime, sharedId, sharedSha256]);
 
   async function openSharedMap(useOpen = false) {
     setShareBusy(true);
@@ -94,8 +97,9 @@ export default function PlayAndServers({
       }
       if (!report.projects.length) return;
       const [item] = report.projects;
-      if (report.projects.length !== 1 || item?.inspection?.header.scenarioType !== 1) {
-        throw Error('Choose a ZIP or map containing one playable multiplayer level.');
+      const header = item?.inspection?.header;
+      if (report.projects.length !== 1 || !header || !(header.scenarioType === 1 || (header.version === 609 && header.scenarioType === 0))) {
+        throw Error('Choose one Custom Edition campaign or multiplayer map, either directly or in a ZIP.');
       }
       setSharedMap(item);
     } catch (reason) {
@@ -107,19 +111,22 @@ export default function PlayAndServers({
   }
 
   async function prepareSharedMap(launch: boolean) {
-    if (shareBusy || !nativeMultiplayer || !sharedMap?.inspection || !destination) return;
+    if (shareBusy || !canInstall || !sharedMap?.inspection || !destination) return;
     const { project, inspection } = sharedMap;
     setShareBusy(true);
     setShareError('');
     setShareStatus(null);
     try {
       await call('install_shared_multiplayer_map', {
-        projectId: project.id, expectedSha256: inspection.sha256, runtimeId: runtime, launch,
+        projectId: project.id, expectedSha256: inspection.sha256, runtimeId: shareRuntime, launch,
         expectedDestination: destination,
       });
       setShareStatus({
-        runtime,
-        message: launch
+        runtime: shareRuntime,
+        message: campaign
+          ? launch ? 'Forerunner opened. Select a player if prompted to start '+inspection.header.name+'.'
+                   : 'Installed '+inspection.header.name+'. Choose Install & play to start it in Forerunner.'
+          : launch
           ? `Opened the game. Choose ${inspection.header.name} in Multiplayer.`
           : `${inspection.header.name} is ready. Use your friend’s game invitation below.`,
       });
@@ -517,7 +524,7 @@ export default function PlayAndServers({
         <div className="button-row"><button onClick={onBrowseMaps}>Browse community maps</button>{project && <button onClick={onShare}>Share this project’s build</button>}</div>
         <details className="compact-invitation">
           <summary>Shared map</summary>
-          <p>Open the mod ZIP or map a friend sent you.</p>
+          <p>Open a multiplayer map or a Custom Edition campaign. You can also choose a mod ZIP.</p>
           <div className="button-row">
             <button disabled={!native || shareBusy} onClick={() => void openSharedMap()}>Open shared mod</button>
             {project?.source && <button disabled={!native || shareBusy} onClick={() => void openSharedMap(true)}>Use open map</button>}
@@ -525,7 +532,7 @@ export default function PlayAndServers({
           </div>
           {sharedMap && <div className="button-row">
             <strong>{sharedMap.project.title}</strong>
-            <label>Play with <select aria-label="Shared map runtime" value={runtime} disabled={shareBusy}
+            {campaign ? <span>Solo campaign · Forerunner</span> : <label>Play with <select aria-label="Shared map runtime" value={runtime} disabled={shareBusy}
               onChange={event => {
                 setShareError('');
                 setShareStatus(null);
@@ -534,11 +541,12 @@ export default function PlayAndServers({
               {!nativeMultiplayer && <option value={runtime}>Select a native client</option>}
               <option value="openCe">OpenCE / Forerunner</option>
               <option value="chupathingyCe">ChupathingyCE</option>
-            </select></label>
-            <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(false)}>Set up for invitation</button>
-            <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(true)}>Set up &amp; open game</button>
+            </select></label>}
+            <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(false)}>{campaign ? 'Install campaign' : 'Set up for invitation'}</button>
+            <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(true)}>{campaign ? 'Install & play' : 'Set up & open game'}</button>
           </div>}
-          {native && sharedMap && nativeMultiplayer && (
+          {campaign && destination && <small>Install in <code style={{overflowWrap:'anywhere'}}>{destination.dataRoot}/maps_ce</code>. Existing maps are preserved.</small>}
+          {native && sharedMap && canInstall && (
             check?.reason ? <Notice>{check.reason} <button disabled={shareBusy} onClick={() => setCheckRevision(revision => revision + 1)}>Check again</button></Notice>
               : !check && <p role="status">Checking the selected game…</p>
           )}
@@ -546,7 +554,7 @@ export default function PlayAndServers({
             <SharedMapCredits key={sharedMap.project.id + sharedMap.project.source.archive.sha256}
               projectId={sharedMap.project.id} sha256={sharedMap.inspection.sha256} />
           )}
-          {shareStatus?.runtime === runtime && <Notice tone="info">{shareStatus.message}</Notice>}
+          {shareStatus?.runtime === shareRuntime && <Notice tone="info">{shareStatus.message}</Notice>}
           {shareError && <Notice>{shareError}</Notice>}
         </details>
         <details className="compact-invitation"><summary>Join by invitation</summary><InvitationJoin

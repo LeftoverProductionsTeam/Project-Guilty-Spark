@@ -494,8 +494,8 @@ export const SPARK_FEATURES: readonly SparkFeature[] = [
     [
       'Save your changes and check build readiness.',
       'Run the appropriate native build and inspect errors or collision diagnostics.',
-      'For a local playtest, use the validated build for your game. To share a multiplayer build, open Online → Browse games → Share this project’s build → Create mod ZIP.',
-      'To receive a map, open Online → Browse games → Shared map. Choose the ZIP and select your game. Spark checks the runtime before offering setup. MCC maps in this workflow require a reviewed Forerunner profile.',
+      'For a local playtest, use the validated build for your game. To share a multiplayer build or Custom Edition campaign, open Online → Browse games → Share this project’s build → Create mod ZIP.',
+      'To receive a map, open Online → Browse games → Shared map. Choose Open shared mod and select the ZIP. For a Custom Edition campaign, connect Custom Edition and review Forerunner, then choose Install & play. For multiplayer, select your game. MCC maps in this workflow require a reviewed Forerunner profile.',
     ],
   ),
   f(

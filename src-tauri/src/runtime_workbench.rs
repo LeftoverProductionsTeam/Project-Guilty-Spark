@@ -1581,25 +1581,34 @@ pub(super) struct JoinHandoff {
     detail: String,
 }
 
-fn shared_multiplayer_source(state: &AppState, project_id: &str, expected_sha256: &str) -> Reply<(core::project::Source, maps::MapHeader)> {
+fn shared_map_source(state: &AppState, project_id: &str, expected_sha256: &str) -> Reply<(core::project::Source, maps::MapHeader)> {
     let source = lock(&state.library)?.get(project_id).map_err(error)?.source
-        .ok_or("Open the shared native multiplayer map first")?;
+        .ok_or("Open the shared map first")?;
     if source.sha256 != expected_sha256 { return Err("The imported map changed after review".into()); }
     let header = maps::inspect_header(&source.preserved_path).map_err(error)?;
-    if header.extended || !matches!(header.version, 5 | 13 | 609) || header.scenario_type != 1 {
-        return Err("Shared map setup requires an Xbox, Custom Edition or MCC multiplayer map supported by a native client.".into());
+    if header.extended || !matches!((header.version, header.scenario_type), (5 | 13 | 609, 1) | (609, 0)) {
+        return Err("Choose a Custom Edition campaign or an Xbox, Custom Edition or MCC multiplayer map.".into());
     }
     Ok((source, header))
 }
 
-fn shared_multiplayer_client(state: &AppState, runtime_id: runtime::RuntimeId, version: u32)
+fn shared_map_client(state: &AppState, runtime_id: runtime::RuntimeId, header: &maps::MapHeader)
     -> Reply<(runtime::RuntimeRegistration, runtime::LaunchPlan, runtime::RuntimeInstallation, Option<PathBuf>)>
 {
     if !runtime_id.is_native() { return Err("Select a connected ChupathingyCE, OpenCE or Forerunner client.".into()); }
+    let version = header.version;
     let mcc_incompatible = || "This MCC map requires a reviewed Forerunner profile. Choose OpenCE / Forerunner and review the installed game in Games & tools.".to_string();
     if version == 13 && runtime_id != runtime::RuntimeId::OpenCe { return Err(mcc_incompatible()); }
     let registration = runtime_registration(state, runtime_id)?;
     let plan = runtime::prepare_launch(&registration).map_err(error)?;
+    if header.scenario_type == 0 {
+        if runtime_id != runtime::RuntimeId::OpenCe || plan.profile_interface.as_deref() != Some("forerunner") {
+            return Err("Select OpenCE / Forerunner and review your Forerunner installation in Games & tools to play this campaign.".into());
+        }
+        if runtime::forerunner_registration_startup_selector(&registration, &plan.executable_sha256, &header.name).map_err(error)?.is_none() {
+            return Err("This Forerunner version cannot start a shared campaign directly. Update and review it in Games & tools.".into());
+        }
+    }
     let supports_cache = if version == 13 {
         plan.profile_interface.as_deref() == Some("forerunner")
     } else {
@@ -1638,8 +1647,8 @@ pub(super) async fn check_shared_multiplayer_map(
 ) -> Reply<SharedMapDestination> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let (_, header) = shared_multiplayer_source(&state, &project_id, &expected_sha256)?;
-        let (registration, plan, installed, _) = shared_multiplayer_client(&state, runtime_id, header.version)?;
+        let (_, header) = shared_map_source(&state, &project_id, &expected_sha256)?;
+        let (registration, plan, installed, _) = shared_map_client(&state, runtime_id, &header)?;
         Ok(SharedMapDestination::from_launch(&registration, &plan, &installed))
     }).await.map_err(error)?
 }
@@ -1651,16 +1660,40 @@ pub(super) async fn install_shared_multiplayer_map(
 ) -> Reply<core::runtime_content::PreparedMap> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let (source, header) = shared_multiplayer_source(&state, &project_id, &expected_sha256)?;
-        let (registration, plan, installed, ce) = shared_multiplayer_client(&state, runtime_id, header.version)?;
+        let (source, header) = shared_map_source(&state, &project_id, &expected_sha256)?;
+        let (registration, plan, installed, ce) = shared_map_client(&state, runtime_id, &header)?;
+        if header.scenario_type == 0 && expected_destination.is_none() {
+            return Err("Check the campaign destination before installation.".into());
+        }
         if expected_destination.is_some_and(|expected| expected != SharedMapDestination::from_launch(&registration, &plan, &installed)) {
             return Err("The selected game or content folder changed. Check the shared map again before setup.".into());
         }
         let mut command = registered_runtime_command(&state, &registration, &plan)?;
         if plan.environment.is_empty() { community_data_environment(&mut command, runtime_id, &installed.data_root); }
-        let result = core::runtime_content::install_map_with_resources(
-            &installed.data_root, &source.preserved_path, &expected_sha256, &header.name, header.version, ce.as_deref(),
-        ).map_err(error)?;
+        // Derive campaign settings from the verified cache, never ZIP-supplied launch options.
+        let result = if header.scenario_type == 0 {
+            let inspection = maps::inspect_map(&source.preserved_path, None).map_err(error)?;
+            if inspection.sha256 != expected_sha256 { return Err("The shared campaign changed. Reopen the package.".into()); }
+            let requirements = core::creative::compiled_extraction_requirements(&source.preserved_path, &inspection).map_err(error)?;
+            if let Some(features) = &requirements {
+                runtime_connections::query_companion_capabilities(&registration.executable, &plan.executable_sha256)?
+                    .require_native_features(features).map_err(error)?;
+            }
+            let selector = runtime::forerunner_registration_startup_selector(&registration, &plan.executable_sha256, &header.name)
+                .map_err(error)?.ok_or("Review the updated Forerunner installation before playing")?;
+            command.env("HALO_START_MAP", selector)
+                .env("HALO_EXTRACTION", if requirements.is_some() { "true" } else { "false" })
+                .env("HALO_NET_ONLINE", "false").env("HALO_NET_JOIN_FROM_CLIPBOARD", "never")
+                .env("HALO_NET_FIREFIGHT_ENCOUNTER", "false").env("HALO_CUSTOM_EDITION", "true");
+            core::runtime_content::install_ce_campaign(
+                &installed.data_root, &source.preserved_path, &expected_sha256, &header.name,
+                ce.as_deref().ok_or("Connect Custom Edition for campaign resources")?,
+            )
+        } else {
+            core::runtime_content::install_map_with_resources(
+                &installed.data_root, &source.preserved_path, &expected_sha256, &header.name, header.version, ce.as_deref(),
+            )
+        }.map_err(error)?;
         let _ = app.emit("spark:runtime-connections-changed", ());
         if launch {
             command.spawn().map_err(|reason| format!("The verified map is ready, but the client could not open: {reason}"))?;

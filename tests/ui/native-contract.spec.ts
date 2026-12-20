@@ -2874,6 +2874,7 @@ test('Shared map setup clears a rejected replacement and installs only the revie
         item.inspection.sha256 = 'b'.repeat(64);
         importAttempt++;
         if (importAttempt === 2) {
+          item.inspection.header.version = 13;
           item.inspection.header.scenarioType = 0;
         } else if (importAttempt === 3) {
           return { projects: [], failures: [] };
@@ -2919,7 +2920,7 @@ test('Shared map setup clears a rejected replacement and installs only the revie
   expect(reads).toEqual([{ projectId: 'a', expectedSha256: 'b'.repeat(64) }]);
 
   await open.click();
-  await expect(panel.getByText('Choose a ZIP or map containing one playable multiplayer level.', { exact: false })).toBeVisible();
+  await expect(panel.getByText('Choose one Custom Edition campaign or multiplayer map, either directly or in a ZIP.', { exact: false })).toBeVisible();
   await expect(setup).toHaveCount(0);
   await expect(panel.getByText('Creator: Example Team', { exact: false })).toHaveCount(0);
   await open.click();
