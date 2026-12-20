@@ -1882,6 +1882,46 @@ try {
       expect(hash(await fs.readFile(map))).toBe(originalHash);
       console.log('Matched and saved',targets.length,'other shared materials');
       if (process.env.SPARK_MATERIAL_CE_TAGS) {
+        if(process.env.SPARK_FIRST_PERSON_CE==='1'){
+          const white=opened.inspection.tags.find(t=>t.class==='bitm'&&t.path.replaceAll('\\','/')==='ui/shell/bitmaps/white');
+          expect(white).toBeDefined();
+          for(const name of ['plasma_cannon','plasma pistol']){
+            const weapon=opened.inspection.tags.find(t=>t.class==='weap'&&t.path.replaceAll('\\','/').endsWith('/'+name));
+            expect(weapon).toBeDefined();
+            await tagPane.getByRole('searchbox',{name:'Find any map tag'}).fill(weapon.path);
+            await tagPane.locator('.viewport-tag-related button').filter({hasText:/ · Weapon$/i}).first().click();
+            await tagPane.getByRole('button',{name:'Preview first-person model'}).click();
+            const fp=tagPane.locator('.gs-weapon-view .native-model-preview');
+            await expect(fp).toHaveAttribute('data-model-first-frame','true',{timeout:45000});
+            const ids=(await fp.getAttribute('data-model-shader-ids')).split(',').filter(Boolean);
+            const slots=ids.map(id=>tags.get(Number(id))).filter(t=>t?.fields.some(f=>f.key==='shader-base-bitmap'));
+            console.log('Weapon slots',name,slots.map(t=>t.path));
+            expect(slots.length).toBeGreaterThan(0);
+            const surfaces=tagPane.locator('details.viewport-tag-section').filter({hasText:'Textures & materials · First person'});
+            if(!await surfaces.evaluate(e=>e.open))await surfaces.locator('summary').click();
+            const swaps=async()=>JSON.parse(await fp.getAttribute('data-model-bitmap-swaps')||'{}');
+            const changed=slots.filter(t=>t.fields.find(f=>f.key==='shader-base-bitmap').value!==white.id);
+            expect(changed.length).toBeGreaterThan(0);
+            for(const material of changed){
+              if(ids.length>1)await surfaces.getByLabel('Object material',{exact:true}).selectOption(String(material.id));
+              await surfaces.getByRole('combobox',{name:'Bitmap',exact:true}).selectOption(String(white.id));
+              await expect.poll(async()=>(await swaps())[material.id],{timeout:25000}).toBe(white.id);
+            }
+            await page.keyboard.press('Control+z');
+            await expect.poll(async()=>(await swaps())[changed.at(-1).id]).not.toBe(white.id);
+            await page.keyboard.press('Control+y');
+            await expect.poll(async()=>{const applied=await swaps();return changed.filter(t=>applied[t.id]===white.id).length;},{timeout:25000}).toBe(changed.length);
+            await page.keyboard.press('Control+s');
+            await expect.poll(async()=>{
+              const {project}=await call('open_project',{id:opened.project.id});
+              return changed.every(t=>project.tagEdits.some(e=>e.tagId===t.id&&e.fieldKey==='shader-base-bitmap'&&e.value===white.id));
+            },{timeout:30000}).toBe(true);
+            await tagPane.getByRole('button',{name:'Hide first-person model'}).click();
+            await expect(surfaces).toHaveCount(0);
+            console.log('Saved first-person textures',name,changed.length);
+          }
+          receipt.checks.push('First-person plasma cannon and plasma pistol material edits, Undo, Redo and Save');
+        }
         // Read the actual saved edit list, including non-base layers, before
         // reopening and compiling from the user-facing build workspace.
         const projectId=opened.project.id;
@@ -1890,27 +1930,27 @@ try {
         const expected=revision.tagEdits.filter(e=>e.fieldKey.startsWith('shader-'));
         const secondary=expected.filter(e=>e.fieldKey!=='shader-base-bitmap');
         expect(secondary.length).toBeGreaterThan(0);
-        const targetId=crypto.randomUUID();
-        const target={id:targetId,name:'Custom Edition material check',runtimeId:'haloCustomEdition',
-          builder:'invader-ce',hekDirectory:null,hekFlavor:null,openSauce:false,
-          tagsDirectory:path.resolve(process.env.SPARK_MATERIAL_CE_TAGS),
-          invaderDirectory:path.resolve('tools/invader'),ceCompatibleTagset:false};
-        await call('save_project',{project:{...revision,activeBuildTarget:targetId,buildTargets:[target]}});
-        // The test uses Spark's exact stock correction profile, only on disposable extracted tags.
-        const review=await call('prepare_ce_source_recovery',{projectId,targetId});
-        const {jobId}=await call('create_ce_source_recovery',{planId:review.planId,confirmed:true});
-        await expect.poll(async()=>{
-          const state=await call('ce_source_recovery_status',{projectId,jobId});
-          if(state.status==='failed')throw Error(state.message);
-          return state.status;
-        },{timeout:120000,intervals:[500,1000,2000]}).toBe('ready');
-        const ready=await call('check_ce_source_recovery',{projectId,jobId});
-        const configured=await saved();
-        await call('save_project',{project:{...configured,buildTargets:[
-          {...target,tagsDirectory:ready.tagsDirectory,ceCompatibleTagset:true}]}});
         await page.reload();
         await openMap();
         await chooseTool(page,'Build & playtest');
+        await page.getByLabel('Build for',{exact:true}).selectOption('add:haloCustomEdition');
+        const profile=page.locator('.build-conversion .build-target-profile').filter({hasText:'· selected'});
+        await profile.getByLabel('Editable Halo Tags folder',{exact:true}).fill(path.resolve(process.env.SPARK_MATERIAL_CE_TAGS));
+        await profile.getByLabel('Invader folder',{exact:true}).fill(path.resolve('tools/invader'));
+        const recovery=profile.locator('.ce-source-recovery');
+        await recovery.locator('summary').click();
+        await recovery.getByRole('button',{name:'Review known CE corrections'}).click();
+        const create=recovery.getByRole('button',{name:'Create separate corrected CE tagset'});
+        await expect(create).toBeEnabled({timeout:60000});
+        await create.click();
+        const use=recovery.getByRole('button',{name:'Use corrected source for this CE target'});
+        await expect(use).toBeEnabled({timeout:120000});
+        await use.click();
+        await expect(profile.getByLabel('Editable Halo Tags folder',{exact:true})).toHaveValue(/ce-source-recoveries/);
+        await profile.getByRole('checkbox').check();
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>(await saved()).buildTargets?.some(t=>t.ceCompatibleTagset&&t.tagsDirectory.includes('ce-source-recoveries')),{timeout:15000}).toBe(true);
+        console.log('Selected corrected CE tags via Build & playtest');
         const build=page.getByRole('button',{name:'Build for Custom Edition',exact:true});
         await expect(build).toBeEnabled({timeout:45000});
         await build.click();
@@ -1933,6 +1973,26 @@ try {
         expect(hash(await fs.readFile(map))).toBe(originalHash);
         receipt.ceMaterials={sha256:result.sha256,output:result.output,layers};
         console.log('Verified CE materials',receipt.ceMaterials);
+        if(process.env.SPARK_FIRST_PERSON_CE==='1'){
+          const history=page.locator('details.build-history');
+          await expect(history).toHaveCount(1,{timeout:30000});
+          if(!await history.evaluate(e=>e.open))await history.locator(':scope > summary').click();
+          const panel=history.locator('.map-export').first();
+          await panel.locator('summary').click();
+          await expect(panel.getByLabel('Map export runtime')).toHaveValue('haloCustomEdition');
+          await panel.getByRole('button',{name:'Create mod ZIP',exact:true}).click();
+          const files=panel.getByRole('status').locator('code');
+          await expect(files.first()).toBeVisible({timeout:60000});
+          const [zip,exported,mode]=await files.allTextContents();
+          expect(hash(await fs.readFile(exported))).toBe(result.sha256);
+          const metadata=JSON.parse(await fs.readFile(mode,'utf8'));
+          expect(metadata.cacheSha256).toBe(result.sha256);
+          const [received]=await call('import_paths',{paths:[zip]});
+          expect(received.inspection.sha256).toBe(result.sha256);
+          receipt.ceMaterials.shareZipSha256=hash(await fs.readFile(zip));
+          receipt.ceMaterials.exportSha256=metadata.cacheSha256;
+          console.log('Mod ZIP and matching reimport',receipt.ceMaterials.shareZipSha256,received.inspection.sha256);
+        }
         receipt.checks.push('Custom Edition native source build and compiled shader and bitmap identities');
       }
       receipt.checks.push('Multi-surface shared texture preview, Undo, Redo and saved map reference readback');

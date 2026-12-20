@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 7dc25793 Windows Latest, SHA-256 71542e3a8a447f7ed0ef70877ae59d5238e28b1b6110f794186b901a8f51a125. Installed Blood Gulch pistol first-person preview, rocket Warthog 12 shared material edits with Undo/Redo and Save/reopen, Scene preset and Undo, material and lightmap selectors, dock collapse, F11 edge reveal and restore passed. Hunter idle and Sentinel first frame confirmed. One Sentinel material unavailable.
-Next action: Focused CE material checks passed (2). TypeScript and ledger checks passed. Validate the new Windows build and packaged first-person shader picker, then run SPARK_MATERIAL_COPY_QA with isolated Blood Gulch stock recovery using SPARK_MATERIAL_CE_TAGS. Verify native Forerunner load before claiming runtime acceptance. Linked asset previews, Sentinel artwork and prior gates remain open.
+Latest verified revision: 4717ed6f Windows Latest, SHA-256 e3b2175c6b5e26f2d7441e142e615d4e1d50306ba4cdea16651ada78ebee25ff. Build Latest.bat and temporary NSIS build passed. CE Blood Gulch Warthog material readback and D3D11 solo gameplay reached 720 ticks. Plasma cannon and plasma pistol preview and edits passed on Radeon.
+Next action: The combined CE map 470dd362 passed 24 reference checks and ZIP reimport. Guard skipped its gameplay while RTX stayed saturated. Rebuild that fixture only for new gameplay evidence when safe. Continue linked previews, texture reuse and the unresolved Sentinel material. See CREATOR_HANDOFF.md for instructions and hashes.
 
 ## Acceptance
 
@@ -47,6 +47,8 @@ The recipient trial verified files and setup, with gameplay evidence still cover
 
 
 ## Operations and safe checkpoint
+
+- 4717ed6f guarded Windows builds and both isolated material tests completed. Scratch disposed. No Spark job pending. No release rotation or publication.
 
 - 2b1e0e93 installed and hash checked. 74d7aab1 adds test coverage and earlier reporting without changing the executable. Edge cross-project saved tunnel and stairs workflows passed. No Spark job remains active. The shared guard retired private runs after contention. No new authored wave-two or MegaWorld viewport acceptance. Ledger references validated for 475 IDs, 25 prompts, 47 lettered tests, 35 supplements and 34 directives.
 

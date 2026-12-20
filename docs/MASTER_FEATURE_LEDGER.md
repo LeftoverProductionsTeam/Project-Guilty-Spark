@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**First-person materials · 4717ed6f** · [Installed workflow](CREATOR_HANDOFF.md#level-editor--viewport-and-inspector) verified plasma cannon and plasma pistol previews, 24 CE bitmap references including the rocket Warthog, and ZIP export and reimport. Forerunner played the Warthog-only build. The combined build still needs gameplay and visual checks. C41-visual-persistence remains incomplete.
+
 **Campaign spawners · 2538844d** · [Installed workflow](CREATOR_HANDOFF.md#ai-spawners-in-halo-1-campaign-projects) passed a shelf drag, two enemy types with three and two starts, a mixed history and saved project readback. A visible viewport marker restored the correct health and respawn settings. Invader separately verified two variant copies, encounter append and compiled script names. Runtime behavior and multiplayer authority remain open.
 
 **Edition tags · 162e31db** · The packaged Windows editor changed light radius, placements and scenery on Xbox and MCC Lockout and Stubbs Plaza. It also changed both Lockout pickup references. Combined Undo, Redo and reopen passed with original hashes preserved. Compiled-map tag writes do not establish in-game behavior.

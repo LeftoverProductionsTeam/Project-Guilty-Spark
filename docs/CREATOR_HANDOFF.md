@@ -2,14 +2,23 @@
 
 ## Level editor · viewport and Inspector
 
-- Select a weapon and choose **Object tags → Shared tag → Preview first-person model**. Blood Gulch’s pistol rendered in the installed 7dc25793 build. A changed model reference can be viewed without playing the original weapon’s incompatible animation.
+- Select a weapon in the Level editor. Open **Object tags → Shared tag → Preview first-person model**. In **Textures & materials · First person**, choose a surface and a bitmap. Use **Hide first-person model** to return to the world model. The two models can use different shaders. A shared shader affects every surface that uses it.
 - **Shared tag → Textures & materials** lists separate surface materials. A check means a bitmap reference changed. Copy the base texture to other shared materials only when all their users should change. Optional layer copying matches compatible slots within the same shader type. UV layout, shading, reflections and uneditable slots can still differ. A dropped local picture is a preview.
 - **Inspector → Scene** offers lighting presets. Edit the sun, shadows and fog, then use **Bake lighting & rebuild** on supported maps with a matching sky and configured tools. Save keeps your settings. Baking requires a separate rebuild. The backdrop color stays in the editor. Check build output before playtesting. **GPU lightmap preview** is a separate page review workflow.
 - **F11** switches fullscreen. Move to either edge to reveal the bars. **View → Auto-hide fullscreen bars** pins or releases them. Click Spark for workspaces and right-click for characters.
 
-Installed 7dc25793 copied the Blood Gulch rocket Warthog’s base texture to its 12 other shared materials. Undo cleared the edits, Redo restored them and reopening the saved project confirmed all 12 references. The source map stayed unchanged. This check covered the editor and project file only. Native compilation and gameplay with these edits remain unverified.
+For a Halo Custom Edition map, choose existing bitmaps from that map and **Save**. In **Build & playtest → Build for → Halo Custom Edition**, choose matching editable tags and the Invader folder. If stock tags need correction, open **Stock CE source recovery → Review known CE corrections → Create separate corrected CE tagset → Use corrected source for this CE target**. Review the changes, confirm compatibility, save and choose **Build for Custom Edition**. Work on a copy. A dropped preview image needs its own native artwork replacement.
 
-The same build passed the Scene preset and Undo check, individual material and lightmap selectors, dock collapse, fullscreen edge reveal and restore, and a shared tag value change through Save and reopen. Hunter opened on an idle animation. Sentinel rendered with one material unavailable.
+For sharing, open **Build & playtest → Build history → Export map or share… → Create mod ZIP** on the validated build. Keep the CE resource maps available for play.
+
+Installed 4717ed6f on the integrated Radeon rendered both first-person previews. The test changed five plasma cannon and three plasma pistol base textures and exercised Undo, Redo, Save and reopen. The CE build preserved all eight plus the Warthog changes below. All 24 bitmap references matched. The export, mode metadata and reimported map agreed on SHA-256 470dd362894691c36d3cfd8d68d34d549e896358c5eb8d4ffb6b110a082b3a95. Mod ZIP SHA-256 f4a271e027c5b34f6b49c7a663919cc900bb49d898490bfadc25709c0f3085f8. This combined cache has not been played. The discrete GPU remained saturated and the test skipped its game launch.
+
+Separately, installed 4717ed6f verified the Blood Gulch pistol preview and the rocket Warthog material workflow. Undo, Redo, Save and reopen preserved 12 changed base and four matching multipurpose references. Invader built CE 609 and Spark read back the references by tag class and path. Private Forerunner D3D11 loaded that cache and ran 720 ticks in solo Slayer. This proves the map runs. Checking every surface in gameplay is still open.
+
+- Windows Latest 4717ed6f3afc91aa0b03fe4fbe0986e6495bb4ad, executable SHA-256 e3b2175c6b5e26f2d7441e142e615d4e1d50306ba4cdea16651ada78ebee25ff. Build Latest.bat built and verified the temporary NSIS installer, SHA-256 1b6a80a553919c43f36df6e5343334b1ad216b26e31ce426ba20576be9913479. No clean-machine install tested.
+- Source Blood Gulch SHA-256 81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c unchanged. The test used 2,455 extracted tags and corrected a separate copy. Warthog-only cache SHA-256 3185cd7a0d227ea6dab741fa4cbbe22be22aa3adc85803458be78e69030e4e2d. Forerunner SHA-256 9a9c05769be05203671f08fadf8aab2de0d553c820489de4d850d0cb6b515f8e. At 640 × 480 capped at 30 fps, p95 was 33.673 ms over 590 post-warmup samples.
+
+Earlier 7dc25793 passed the Scene preset and Undo check, individual material and lightmap selectors, dock collapse, fullscreen edge reveal and restore, and a shared tag value change through Save and reopen. Hunter opened on an idle animation. Sentinel rendered with one material unavailable.
 
 ## AI spawners in Halo 1 campaign projects
 
