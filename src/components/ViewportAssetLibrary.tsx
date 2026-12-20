@@ -17,18 +17,7 @@ import type { MapDocument } from '../mapDocuments';
 import type { Vec3 } from '../types';
 import '../viewportAssets.css';
 type IndexedHit = {map: AssetSourceCandidate; tag: AssetIndexEntry};
-type KitListing=[string,{tags:[string,string][];skipped:number;truncated:boolean}];
-let kitRequest:{scope:string;result:Promise<KitListing[]>}|undefined;
-function readKits(projectId:string, target?:string|null){
-  const scope=JSON.stringify([projectId,target]);
-  if(kitRequest?.scope===scope)return kitRequest.result;
-  // The native scanner is exclusive. Finish the running request before switching folders.
-  const result=(kitRequest?.result.catch(()=>undefined)??Promise.resolve())
-    .then(()=>call<KitListing[]>('editing_kit_assets',{projectId}))
-    .finally(()=>{if(kitRequest?.result===result)kitRequest=undefined;});
-  kitRequest={scope,result};
-  return result;
-}
+import {readKits,type KitListing} from '../kitAssets';
 const collectionKey='spark.assetCollections.v1';
 type Bookmark={collection:string;identity:string;source:string;title:string;name:string};
 function identity(item:ViewportAsset){

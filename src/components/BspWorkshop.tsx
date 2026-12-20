@@ -1021,7 +1021,7 @@ export default function BspWorkshop(props: Props) {
           >
             Two rooms + corridor + ramp
           </button>
-          <button onClick={props.onBack}>Back to QuickForge</button>
+          <button disabled={disabled} onClick={props.onBack}>Back to QuickForge</button>
         </div>
         <p>
           Starting the example replaces the geometry as one undoable edit. Existing assets, starts, objectives

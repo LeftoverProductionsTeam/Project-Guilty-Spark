@@ -177,14 +177,32 @@ try {
   }
   if (process.env.SPARK_SPAWNER === '1') {
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
-    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+    const nativeSpawner=process.env.SPARK_SPAWNER_TAGS;
+    const kitSettings=nativeSpawner?{hekDirectory:process.env.SPARK_SPAWNER_KIT,hekFlavor:'h1aEk',
+      hekTagsDirectory:await assertQaOutputPath(path.resolve(nativeSpawner),{reservationBytes:0}),invaderDirectory:path.resolve('tools/invader')}:{};
+    await call('save_settings',{settings:{...boot.settings,...kitSettings,onboardingCompleted:true,autoBuild:false}});
     await page.reload();
     await page.setViewportSize({width:1600,height:960});
-    await createMultiplayerMap(page,'Spawner review','haloCustomEdition');
+    await createMultiplayerMap(page,'Spawner review',nativeSpawner?'mccSteam':'haloCustomEdition');
     await chooseTool(page,'Level editor');
     const mode=page.getByRole('group',{name:'Geometry authoring mode'});
     await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
     await page.getByRole('button',{name:'Start with one room',exact:true}).click();
+    if(nativeSpawner){
+      const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
+      if(!await sources.evaluate(el=>el.open))await sources.locator(':scope > summary').click();
+      for(const [label,value] of [['Shader path surface','levels/test/bloodgulch/shaders/cap_metal'],['Halo sky tag','levels/test/bloodgulch/bloodgulch']]){
+        const field=sources.getByLabel(label,{exact:true});
+        await field.fill(value);
+        await field.press('Tab');
+        await expect(field).toBeEnabled();
+      }
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=>{
+        const entry=(await call('bootstrap')).entries.find(e=>e.title==='Spawner review');
+        return entry&&(await call('open_project',{id:entry.id})).project.quickForge.skyPath;
+      },{timeout:12000}).toBe('levels/test/bloodgulch/bloodgulch');
+    }
     await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
     const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
     const button=shelf.getByRole('button',{name:'AI spawner',exact:true});
@@ -212,7 +230,10 @@ try {
     await number('Respawn time',15);
     await panel.getByRole('button',{name:'Add enemy type to squad'}).click();
     await expect(panel.getByLabel('Squad group')).toBeVisible();
-    await panel.getByLabel('Enemy type').selectOption({index:1});
+    if(nativeSpawner){
+      await panel.getByRole('button',{name:'Load kit enemies & weapons'}).click();
+      await panel.getByLabel('Enemy type').selectOption('characters/grunt/grunt major plasma pistol',{timeout:45000});
+    }else await panel.getByLabel('Enemy type').selectOption({index:1});
     await number('Squad amount',2);
     await panel.locator('strong').first().click();
     const read=async()=>{
@@ -229,6 +250,7 @@ try {
     expect(first.team).toBe('covenant');expect(second.team).toBe('covenant');
     expect(second.spawner.group).toBe(first.spawner.group);
     expect(first.actorPath).not.toBe(second.actorPath);
+    if(nativeSpawner)expect(second.actorPath).toBe('characters/grunt/grunt major plasma pistol');
     expect(first.starts).toHaveLength(3);
     expect(second.starts).toHaveLength(2);
     if(process.env.SPARK_CLICK_SPAWNER==='1'){
@@ -267,6 +289,33 @@ try {
       await expect(panel.getByLabel('Spawn health')).toHaveValue('135');
       await expect(panel.getByLabel('Respawn time')).toHaveValue('15');
       console.log('Viewport click restored correct AI group');
+    }
+    if(nativeSpawner){
+      const projectId=(await call('bootstrap')).entries.find(e=>e.title==='Spawner review').id;
+      console.log('Campaign start groups',JSON.stringify([first,second]));
+      await page.reload();
+      await chooseTool(page,'Map library');
+      await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+      await chooseTool(page,'Level editor');
+      expect(await read()).toEqual([first,second]);
+      await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:15000});
+      let job;
+      await expect.poll(async()=>{
+        job=await call('quickforge_build_report',{projectId});
+        return job?.status;
+      },{timeout:240000,intervals:[1500]}).toMatch(/^(validated|failed|blocked|cancelled)$/);
+      expect(job.status,JSON.stringify([job.blockers,job.build?.message])).toBe('validated');
+      expect(job.current).toBe(true);
+      const {inspection}=await call('open_built_map',{projectId,buildId:job.build.id});
+      expect(inspection.header.scenarioType).toBe(0);
+      const actor=inspection.tags.find(t=>t.class==='actv'&&t.path==='gs_actor_'+first.name);
+      expect(actor?.fields.find(f=>f.key==='actor-variant-health')?.value).toBe(135);
+      const gun=actor.references.find(r=>r.label==='Actor weapon');
+      expect(inspection.tags.find(t=>t.id===gun?.targetId)?.path.replaceAll('\\','/')).toBe(first.spawner.weapon);
+      const sha256=hash(await fs.readFile(job.build.output));
+      expect(sha256).toBe(job.build.sha256);
+      receipt.spawnerBuild={output:job.build.output,sha256};
+      console.log('Compiled campaign spawner',receipt.spawnerBuild);
     }
     receipt.checks.push('AI spawner drag, campaign selection, enemy groups, health, weapon, random count, respawn, undo, redo, save and native project reopen');
   }

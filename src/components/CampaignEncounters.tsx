@@ -1,3 +1,5 @@
+import {readKits} from '../kitAssets';
+import {sameKitFolder} from '../viewportAssets';
 import {pointInsideForgeRoom,duplicateForgeNodes,removeForgeNodes} from '../forge';
 import {nativeAiFacingDegrees} from '../nativeAiStart';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -60,8 +62,8 @@ export function addEncounterStart(squad:NativeEncounterAppend,position:Vec3){
   return {entry:{...squad,grid:undefined,starts:[...starts,added],count:starts.length+1},point:added};
 }
 
-export default function CampaignEncounters({project,edit,onSelectStart,onPlaceStart,placing=false}:{
-  project:Project; edit:(next:Project,description:string)=>void;onSelectStart?:(id:string,frame?:boolean)=>void;
+export default function CampaignEncounters({kitTarget,project,edit,onSelectStart,onPlaceStart,placing=false}:{
+  kitTarget?:string|null; project:Project; edit:(next:Project,description:string)=>void;onSelectStart?:(id:string,frame?:boolean)=>void;
   onPlaceStart?:(place:(position:Vec3)=>boolean)=>void; placing?:boolean;
 }) {
   const doc=project.quickForge;
@@ -101,7 +103,26 @@ export default function CampaignEncounters({project,edit,onSelectStart,onPlaceSt
   const patrol=entry?campaignPatrolPoints(entry):[],waypoint=patrol.find(p=>p.id===patrolId)??patrol[0];
   const firing=entry?campaignCombatPoints(entry):[],firePoint=firing.find(p=>p.id===firingId)??firing[0];
   const mccSearch=entry?.combat?campaignMccSearchReview(entry.combat):undefined;
-  const actors=[...new Set([...(project.nativeAssetImports??[]).filter(binding=>binding.tagClass==='actv').map(binding=>binding.nativePath),...entries.map(value=>value.actorPath)])];
+  const [catalog,setCatalog]=useState<{scope:string;actors:string[];weapons:string[];message:string}>();
+  const kitScope=JSON.stringify([project.id,kitTarget]);
+  const kit=catalog?.scope===kitScope?catalog:undefined;
+  async function loadRoster(){
+    if(!kitTarget)return;
+    const empty={scope:kitScope,actors:[],weapons:[]};
+    setCatalog({...empty,message:'Reading tags…'});
+    try{
+      const listing=(await readKits(project.id,kitTarget)).find(([root])=>sameKitFolder(kitTarget,root))?.[1];
+      if(!listing)throw Error('Save the build tags folder in Build & playtest, then try again.');
+      const actors:string[]=[],weapons:string[]=[];
+      for(const [id,file] of listing.tags){
+        if(id!=='actv'&&id!=='weap')continue;
+        const path=file.replace(/\.(actor_variant|weapon)$/i,'');
+        if(file!==path&&safeActor(path))(id==='actv'?actors:weapons).push(path);
+      }
+      setCatalog({scope:kitScope,actors,weapons,message:actors.length+' enemies · '+weapons.length+' weapons'+(listing.truncated||listing.skipped?' · Some tags skipped':'')});
+    }catch(error){setCatalog({...empty,message:String(error)});}
+  }
+  const actors=[...new Set([...(kit?.actors??[]),...(project.nativeAssetImports??[]).filter(binding=>binding.tagClass==='actv').map(binding=>binding.nativePath),...entries.map(value=>value.actorPath)])];
   const total=entries.reduce((sum,value)=>sum+(value.count??1),0);
   const commit=(values:NativeEncounterAppend[],label:string,input=project)=>{
     const source=input.quickForge;
@@ -186,7 +207,7 @@ export default function CampaignEncounters({project,edit,onSelectStart,onPlaceSt
       }
     }catch(e){setError(String(e));}
   }
-  const weapons=[...new Set(['weapons/plasma pistol/plasma pistol','weapons/plasma rifle/plasma rifle','weapons/needler/needler','weapons/pistol/pistol','weapons/assault rifle/assault rifle','weapons/shotgun/shotgun',...(project.nativeAssetImports??[]).filter(b=>b.tagClass==='weap').map(b=>b.nativePath),...(doc?.placements??[]).filter(p=>p.tagClass==='weap').map(p=>p.tagPath)])];
+  const weapons=[...new Set(['weapons/plasma pistol/plasma pistol','weapons/plasma rifle/plasma rifle','weapons/needler/needler','weapons/pistol/pistol','weapons/assault rifle/assault rifle','weapons/shotgun/shotgun',...(project.nativeAssetImports??[]).filter(b=>b.tagClass==='weap').map(b=>b.nativePath),...(kit?.weapons??[]),...(doc?.placements??[]).filter(p=>p.tagClass==='weap').map(p=>p.tagPath)])];
   const spawn=entry?.spawner;
   const members=entry?entries.filter(e=>e===entry||spawn&&e.spawner?.group===spawn.group):[];
   function changeSpawn(patch:Partial<NonNullable<NativeEncounterAppend['spawner']>>){
@@ -199,6 +220,7 @@ export default function CampaignEncounters({project,edit,onSelectStart,onPlaceSt
     {members.length>1&&<label>Squad group<select aria-label="Squad group" value={entry.name} onChange={e=>openGroup(members.find(m=>m.name===e.target.value)!)}>
       {members.map((m,i)=><option key={m.name} value={m.name}>{i+1} · {m.count??1} × {nameOf(m.actorPath)}</option>)}
     </select></label>}
+    {kitTarget&&<div><button type="button" onClick={loadRoster} disabled={kit?.message==='Reading tags…'}>{kit?'Refresh kit':'Load kit enemies & weapons'}</button> <small role="status">{kit?.message}</small></div>}
     <label>Enemy type<select aria-label="Enemy type" value={entry.actorPath} onChange={e=>update({actorPath:e.target.value})}>
       {[...new Set([...stockEnemies.map(([,path])=>path),...actors])].map(path=><option key={path} value={path} title={path}>{nameOf(path)}</option>)}
     </select></label>

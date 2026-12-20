@@ -1934,7 +1934,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         <button
           className={!bspMode ? 'selected' : ''}
           title="Place assets, player starts and objectives against the same editable geometry. Both views share this map and undo history."
-          onClick={() => setBspMode(false)}
+          disabled={bspBusy} onClick={() => setBspMode(false)}
         >
           {doc.workshop ? 'Objects & gameplay' : 'QuickForge'}
         </button>
@@ -1942,7 +1942,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           BSP Workshop
         </button>
         {doc.gameMode==='campaign'&&<button type="button" className={!bspMode&&tab==='encounters'?'selected':''}
-          onClick={()=>{setBspMode(false);setCameraMode('orbit');setTab('encounters');inspector.show('details');}}>AI encounters</button>}
+          disabled={bspBusy} onClick={()=>{setBspMode(false);setCameraMode('orbit');setTab('encounters');inspector.show('details');}}>AI encounters</button>}
       </div>
       <WorkspacePanelAddon id="connection">
         {props.onLive && (
@@ -3105,7 +3105,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   </section>}
                   {tab==='encounters'&&(doc.gameMode!=='campaign'||studioRole==='viewer'
                     ?<p>{doc.gameMode!=='campaign'?'Choose Campaign in Map properties to place encounters.':'Only the editing participant can place AI starts.'}</p>
-                    :<CampaignEncounters project={project} edit={edit} onSelectStart={selectEncounterStart} placing={!!encounterPlacement}
+                    :<CampaignEncounters kitTarget={previewRoot} project={project} edit={edit} onSelectStart={selectEncounterStart} placing={!!encounterPlacement}
                       onPlaceStart={place=>{setEncounterMessage('');setEncounterPlacement({place});}}/>)}
                   {tab === 'sound' && !library && (
                     <>
