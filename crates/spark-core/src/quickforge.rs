@@ -260,6 +260,9 @@ pub struct ForgeMaterial {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ForgePlacement {
+    /// Absent on legacy placements, which follow the map mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pickup_modes: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hmv_physics: Option<HmvPhysics>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -673,6 +676,17 @@ fn validate_document_scope(doc: &QuickForgeDocument, portable: bool) -> Result<(
             || p.respawn_seconds > 32767
         {
             return invalid("Invalid asset placement class, transform or scenario values");
+        }
+        if let Some(modes) = &p.pickup_modes {
+            if !matches!(p.tag_class.as_str(), "weap" | "eqip" | "itmc") {
+                return invalid("Only weapons, equipment and item collections can use pickup mode filters.");
+            }
+            if modes.is_empty() || modes.len() > 4 || modes.iter().enumerate().any(|(index, mode)| {
+                modes[..index].contains(mode) || !matches!(mode.as_str(), "slayer" | "king" | "ctf" | "oddball" | "race" | "allGames")
+                    || (mode == "allGames" && modes.len() != 1)
+            }) {
+                return invalid(format!("Choose one to four distinct pickup modes or all modes for '{}'.", p.name));
+            }
         }
         if matches!(p.hmv_physics, Some(HmvPhysics::Fixed | HmvPhysics::Phased))
             && (!["scen", "weap", "eqip", "vehi", "mach", "ctrl"].contains(&p.tag_class.as_str())
@@ -2067,11 +2081,14 @@ pub fn scenario_commands(doc: &QuickForgeDocument) -> Result<Vec<ForgeCommand>> 
                 format!("{prefix}.spawn_time"),
                 p.respawn_seconds.to_string(),
             );
-            add_set(
-                &mut args,
-                format!("{prefix}.type_0"),
-                spawn_type(&doc.game_mode),
-            );
+            if let Some(modes) = &p.pickup_modes {
+                for slot in 0..4 {
+                    let filter = modes.get(slot).map_or("none", |mode| spawn_type(mode));
+                    add_set(&mut args, format!("{prefix}.type_{slot}"), filter);
+                }
+            } else {
+                add_set(&mut args, format!("{prefix}.type_0"), spawn_type(&doc.game_mode));
+            }
             add_set(&mut args, format!("{prefix}.item_collection"), collection);
             edit_command(&mut commands, &scenario_tag, args);
         } else {

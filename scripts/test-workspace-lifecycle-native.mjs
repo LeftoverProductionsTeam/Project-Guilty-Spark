@@ -381,11 +381,13 @@ async function verifyCreatorMatch(build,exported){
       expect(await digest(path.join(guest,file))).toBe(await digest(path.join(dir,file)));
     }
     const scoreCheck=process.env.SPARK_LIFECYCLE_SCORE_CHECK==='1';
+    const litPickup=process.env.SPARK_LIFECYCLE_LIT_PICKUP==='1';
     const compactMatch=process.env.SPARK_LIFECYCLE_CONNECTED_MATCH==='1';
     const peers=[dir,guest],addresses=['127.0.0.231','127.0.0.232'];
     const runs=await Promise.allSettled(peers.map(async(folder,i)=>{
       const environment=privateCaptureEnv(folder,'d3d11',selector,'creator.obj',path.join(folder,'logs'),true);
       // Keep both samples at 24 seconds and leave simulation timing unchanged.
+      if(litPickup)environment.HALO_NETWORK_TEST_ITEMS='1';
       if(simulationOnly)Object.assign(environment,{HALO_NULL_RENDERER:'1',HALO_SCREENSHOT_EVERY:'0'});
       else if(compactMatch)Object.assign(environment,{HALO_MAX_FPS:'15',HALO_SCREENSHOT_EVERY:'90'});
       Object.assign(environment,{HALO_NET_ADDRESS:addresses[i],HALO_NET_BROADCAST:addresses[1-i],
@@ -420,6 +422,27 @@ async function verifyCreatorMatch(build,exported){
       }
       // Older peers only report individual time on hill. Keep native team
       // telemetry separate so movement cannot be counted as a ticket award.
+      if(litPickup){
+        const items=trace.replaceAll('\\','/').split(/\r?\n/).filter(l=>l.includes('network test: item ')&&l.endsWith(' weapons/shotgun/shotgun'));
+        const spawn=trace.split(/\r?\n/).find(l=>l.includes('network test: spawn 0 '));
+        console.log('Pickup',i,spawn,items.length,items[0],items.at(-1));
+        if(!i)expect(spawn).toMatch(/network test: spawn 0 \S+ 2,4,0,0 17 /);
+        expect(items.filter(l=>/ -1 [01] weapons\/shotgun\/shotgun$/.test(l)).length).toBeGreaterThan(2);
+        const scene=await fs.readFile(path.join(peers[i],'creator.obj'),'utf8');
+        expect(scene).not.toContain('# missing_lightmap_uv ');
+        const pages=[...new Set(Array.from(scene.matchAll(/^# material .*? lightmap ([0-9a-f]{8}) (\d+) /gm),m=>m[1]+'-'+m[2]).filter(key=>!key.startsWith('ffffffff-')))].sort();
+        expect(pages.length).toBeGreaterThan(0);
+        const lights=[];
+        for(const key of pages){
+          const bytes=await fs.readFile(path.join(peers[i],'creator.obj-'+key+'.tga'));
+          expect(bytes.length).toBe(18+4*bytes.readUInt16LE(12)*bytes.readUInt16LE(14));
+          expect(bytes.subarray(18).some((v,k)=>k%4!==3&&v>0)).toBeTruthy();
+          lights.push([key,crypto.createHash('sha256').update(bytes).digest('hex')]);
+        }
+        console.log('Peer lightmaps',i,lights);
+        if(i)expect(lights).toEqual(evidence.lights);
+        else evidence.lights=lights;
+      }
       const conquestTrace=trace.split(/\r?\n/).filter(line=>line.includes('network test: conquest tick='));
       evidence.peers.push({role:i?'guest':'host',local,samples:ticks.length,frame:frameHash,conquestTrace});
     }
@@ -2749,12 +2772,66 @@ try{
     expect(starts).toHaveLength(4);
     expect(new Set(starts.map(s=>s.position.join(','))).size).toBe(4);
     step(connected?'Two rooms, corridor and ramp saved with four player starts':'Created and saved four room starts after Undo/Redo');
+    const withPickup=process.env.SPARK_LIFECYCLE_LIT_PICKUP==='1';
+    if(withPickup){
+      await main.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+      const shelf=main.getByRole('region',{name:'Asset library panel',exact:true});
+      if(!await shelf.isVisible())await openDrawer(main,'Asset Library');
+      await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits');
+      await shelf.getByLabel('Search loaded assets').fill('weapons/shotgun/shotgun.weapon');
+      const row=shelf.getByRole('button',{name:/shotgun.weapon.*Drag to place/}).first();
+      await row.dragTo(main.locator('.forge-viewport canvas').first(),{timeout:15000});
+      const preview=main.locator('.forge-model-evidence').first();
+      await expect(preview).toHaveAttribute('data-kit-vertices',/^[1-9]\d*$/,{timeout:15000});
+      await expect(preview).toHaveAttribute('data-kit-materials',/^[1-9]\d*$/);
+      const inspector=main.locator('.forge-inspector');
+      if(!await inspector.isVisible())await openDrawer(main,'Inspector');
+      await inspector.getByRole('button',{name:'Properties',exact:true}).click();
+      const delay=inspector.getByLabel('Respawn seconds',{exact:true});
+      await delay.fill('17');
+      await delay.press('Tab');
+      await main.keyboard.press('Control+z');
+      await expect(delay).toHaveValue('30');
+      await main.keyboard.press('Control+y');
+      await expect(delay).toHaveValue('17');
+      const modes=inspector.getByRole('group',{name:'Pickup game modes'});
+      const king=modes.getByRole('checkbox',{name:'King of the Hill'});
+      const slayer=modes.getByRole('checkbox',{name:'Slayer / Team Slayer'});
+      await expect(slayer).toBeChecked();
+      await king.check();
+      await slayer.uncheck();
+      await expect(modes.getByRole('status')).toBeVisible();
+      await modes.getByRole('button',{name:'Follow map mode'}).click();
+      await expect(king).not.toBeChecked();
+      await king.check();
+      await main.keyboard.press('Control+z');
+      await expect(king).not.toBeChecked();
+      await main.keyboard.press('Control+y');
+      await expect(king).toBeChecked();
+      await main.keyboard.press('Control+s');
+      await expect.poll(async()=>(await invoke(main,'open_project',{id})).project.quickForge.placements).toMatchObject([
+        {tagClass:'weap',tagPath:'weapons/shotgun/shotgun',respawnSeconds:17,pickupModes:['slayer','king']}
+      ]);
+      step('Dropped editing kit shotgun and revised its respawn interval through Undo and Redo');
+    }
     if(process.env.SPARK_LIFECYCLE_CONQUEST==='1')await authorConquest(title);
-    await chooseTool(main,'Build & playtest');
-    if(connected&&process.env.SPARK_LIFECYCLE_WRL==='1')await checkToolOverlay(main,project.quickForge.workshop.brushes.find(b=>b.id==='room-b'));
-    const build=main.getByRole('button',{name:'Build map',exact:true});
-    await expect(build).toBeEnabled({timeout:10000});
-    await build.click();
+    if(withPickup){
+      const saved=(await invoke(main,'open_project',{id})).project.quickForge;
+      expect(saved.placements).toMatchObject([{tagClass:'weap',tagPath:'weapons/shotgun/shotgun',respawnSeconds:17,pickupModes:['slayer','king']}]);
+      console.log('Saved shotgun',saved.placements[0].position);
+      const lighting=main.locator('.gs-native-bsp-lighting');
+      if(!await lighting.evaluate(el=>el.open))await lighting.locator(':scope > summary').click();
+      await lighting.getByRole('button',{name:'Sunset',exact:true}).click();
+      await expect(lighting.getByLabel('Sun brightness',{exact:true})).toHaveValue('1.8');
+      await lighting.getByRole('button',{name:'Bake lighting & rebuild'}).click();
+      await expect.poll(async()=>(await invoke(main,'open_project',{id})).project.quickForge.nativeLighting?.environment.sunIntensity?.toFixed(1),{timeout:15000}).toBe('1.8');
+    }else{
+      await chooseTool(main,'Build & playtest');
+      if(connected&&process.env.SPARK_LIFECYCLE_WRL==='1')await checkToolOverlay(main,project.quickForge.workshop.brushes.find(b=>b.id==='room-b'));
+      const build=main.getByRole('button',{name:'Build map',exact:true});
+      await expect(build).toBeEnabled({timeout:10000});
+      await build.click();
+    }
     const read=()=>invoke(main,'quickforge_build_report',{projectId:id});
     await expect.poll(async()=>(await read())?.status??(await invoke(main,'bootstrap')).logs.find(e=>e.projectId===id&&e.phase==='failed')?.message,{timeout:200000,intervals:[1000,2000]}).toBeTruthy();
     const job=await read();
@@ -2772,6 +2849,7 @@ try{
     expect(await digestFile(job.build.output)).toBe(job.build.sha256);
     console.log('Workshop identity',JSON.stringify({source:job.sources.sourceSha256,jms:job.sources.jmsSha256,tool:job.toolIdentities.haloTool,cache:job.build.sha256}));
     step('New MCC room passed native compilation with phantom collision repair and source identity checks');
+    if(withPickup)await chooseTool(main,'Build & playtest');
     if(process.env.SPARK_LIFECYCLE_WORKSHOP_RESTART==='1'){
       await main.getByRole('button',{name:'Export JMS sources',exact:true}).click({timeout:6000});
       await expect.poll(async()=>(await read())?.status,{timeout:20000}).toBe('exported');

@@ -44,6 +44,8 @@ export interface ForgePlacement extends ForgeEntity {
   rotation: Vec3;
   team: number;
   respawnSeconds: number;
+  /** Omit to follow the selected map mode on native multiplayer builds. */
+  pickupModes?: string[];
   /** Placement physics for HMV export only. */
   hmvPhysics?: HmvPlacementProperties['physics'];
 }

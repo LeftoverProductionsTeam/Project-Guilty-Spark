@@ -7,7 +7,7 @@
  * https://c20.reclaimers.net/h1/engine/game-modes/
  * https://nikon.bungie.org/misc/hek_tutorial/references/level_design/mp_level_design/mp_ld_level_population.html
  */
-import type { ForgeObjective, ForgeSpawn, QuickForgeDocument } from './forge';
+import type { ForgeObjective, ForgePlacement, ForgeSpawn, QuickForgeDocument } from './forge';
 import type { Vec3 } from './types';
 
 export type ClassicGameMode = 'ctf' | 'slayer' | 'oddball' | 'king' | 'race';
@@ -126,13 +126,20 @@ export function conquestSignals(doc:ConquestSource) {
   return options;
 }
 
-export function validSpawnForMode(s: ForgeSpawn, mode: ClassicGameMode): boolean {
+export function pickupModeFilter(doc:Pick<QuickForgeDocument,'gameMode'|'native'>, item:Pick<ForgePlacement,'tagClass'|'pickupModes'>) {
+  const current=doc.gameMode==='teamSlayer'?'slayer':doc.gameMode;
+  if(doc.native || !['weap','eqip','itmc'].includes(item.tagClass)
+    || current==='campaign'||current==='firefight'||current==='zombie')return null;
+  return {current,gameModes:item.pickupModes??[current]};
+}
+
+export function validSpawnForMode(s: Pick<ForgeSpawn,'gameModes'>, mode: ClassicGameMode): boolean {
   const allowed=s.gameModes??[];
   return allowed.includes('allGames') || allowed.some(m=>m===mode || mode==='slayer' && m==='teamSlayer');
 }
 
 /** Five modes share four native filter slots. All five use the all-games token. */
-export function spawnModeFilters(start:ForgeSpawn,mode:ClassicGameMode,enabled:boolean):string[]{
+export function spawnModeFilters(start:Pick<ForgeSpawn,'gameModes'>,mode:ClassicGameMode,enabled:boolean):string[]{
   const modes=CLASSIC_GAME_MODES.filter(m=>m===mode?enabled:validSpawnForMode(start,m));
   return modes.length===CLASSIC_GAME_MODES.length?['allGames']:modes;
 }

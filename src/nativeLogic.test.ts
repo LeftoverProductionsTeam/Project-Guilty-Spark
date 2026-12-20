@@ -1,4 +1,4 @@
-import {auditClassicNetgame,conquestMarker,conquestReview,makeFourPointHill} from './haloGametypeScenario';
+import {pickupModeFilter,spawnModeFilters,validSpawnForMode,auditClassicNetgame,conquestMarker,conquestReview,makeFourPointHill} from './haloGametypeScenario';
 import {defaultNativePlayerProfile} from './firefight';
 import { expect, it } from 'vitest';
 import {
@@ -413,4 +413,18 @@ it('copies a sequence beside its source without firing a second reward or sharin
   copied.logic!.manualSource=null;
   copied.logic!.rules=Array(32).fill(source);
   expect(()=>duplicateLogicSequence(copied,source.id)).toThrow();
+});
+
+it('keeps pickup filters independent from map changes and compresses five modes into four slots',()=>{
+  const item={tagClass:'weap'} as const;
+  const initial=pickupModeFilter({...base,gameMode:'teamSlayer'},item)!;
+  expect(initial.gameModes).toEqual(['slayer']);
+  const pickupModes=spawnModeFilters(initial,'king',true);
+  expect(pickupModes).toEqual(['slayer','king']);
+  const custom=pickupModeFilter({...base,gameMode:'race'},{...item,pickupModes})!;
+  expect(validSpawnForMode(custom,custom.current)).toBe(false);
+  expect(spawnModeFilters({gameModes:['slayer','ctf','king','race']},'oddball',true)).toEqual(['allGames']);
+  expect(spawnModeFilters({gameModes:['allGames']},'ctf',false)).toEqual(['slayer','oddball','king','race']);
+  expect(pickupModeFilter({...base,gameMode:'campaign'},item)).toBeNull();
+  expect(pickupModeFilter(base,{tagClass:'vehi'})).toBeNull();
 });

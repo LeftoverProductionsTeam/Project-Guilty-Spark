@@ -125,7 +125,7 @@ import { assignForgeSky, setForgeQuality } from '../forge';
 import { environmentValue, validateEnvironment } from '../environment';
 import { inspectScenarioRisks } from '../scenarioSafety';
 import {
-  CLASSIC_GAME_MODES, validSpawnForMode, spawnModeFilters,
+  CLASSIC_GAME_MODES, validSpawnForMode, spawnModeFilters, pickupModeFilter,
   auditClassicNetgame,
   classicModeChecklist,
   hillAreas,
@@ -1614,6 +1614,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }finally{release();}
   }
   const vrNode=chosen.length===1&&!chosen[0].value.locked?chosen[0]:undefined;
+  const vrPickup=vrNode?.type==='placement'?pickupModeFilter(doc,vrNode.value):null;
   const campaignMission=doc.gameMode==='campaign'&&!doc.native&&['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId)?{
     objectives:project.studio?.missions??[],
     loadout:!doc.startingProfile&&doc.logic?.manualSource==null?()=>{
@@ -2585,6 +2586,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         }}
                         fields={[
                           ...(vrWorkshopBrush&&pickedMaterial?[{key:'bsp-material',label:'Face material',value:pickedMaterial.name,unit:''}]:[]),
+                          ...(vrPickup?CLASSIC_GAME_MODES.map(mode=>({key:'pickup-'+mode,label:mode==='slayer'?'Slayer / Team':forgeModes[mode],
+                            value:validSpawnForMode(vrPickup,mode)?'On':'Off',unit:''})):[]),
                           ...(vrNode?.type==='spawn'&&multiplayer?[
                             {key:'spawn-team',label:'Team',value:vrNode.value.team===0?'Red':vrNode.value.team===1?'Blue':String(vrNode.value.team),unit:''},
                             ...CLASSIC_GAME_MODES.map(mode=>({key:'spawn-'+mode,label:mode==='slayer'?'Slayer / Team':forgeModes[mode],
@@ -2658,6 +2661,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                               row===vrSquad?{...row,startActive}:row));
                             commit({...doc,campaignEncounters},'Edit campaign encounter source');
                             return true;
+                          }
+                          if(vrPickup&&vrNode.type==='placement'){
+                            const mode=CLASSIC_GAME_MODES.find(m=>key==='pickup-'+m);
+                            if(!mode||validSpawnForMode(vrPickup,mode)===(direction>0))return false;
+                            const pickupModes=spawnModeFilters(vrPickup,mode,direction>0);
+                            if(!pickupModes.length)return false;
+                            return changeNode(n=>n.type==='placement'?{...n,value:{...n.value,pickupModes}}:n,'Set pickup modes')===true;
                           }
                           if(vrNode.type==='spawn'&&multiplayer){
                             const start=vrNode.value;
@@ -4359,6 +4369,7 @@ function ForgeProperties({
   };
 }) {
   const node = chosen.length === 1 ? chosen[0] : null;
+  const pickup=node?.type==='placement'?pickupModeFilter(doc,node.value):null;
   const terrainId=node?.type==='brush'&&node.value.kind==='terrain'?node.value.id:null;
   const blends=useMemo(()=>terrainId?terrainBlendTargets(doc.geometry,terrainId):[],[doc.geometry,terrainId]);
   const [terrainX, setTerrainX] = useState(4);
@@ -4635,6 +4646,25 @@ function ForgeProperties({
                   }
                 />
               </label>
+              {pickup&&<fieldset className="forge-pickup-modes" disabled={readOnly}>
+                <legend>Pickup game modes</legend>
+                {CLASSIC_GAME_MODES.map(mode=>{
+                  const checked=validSpawnForMode(pickup,mode);
+                  return <label key={mode}><input type="checkbox" checked={checked}
+                    disabled={checked&&pickup.gameModes.length===1&&!pickup.gameModes.includes('allGames')}
+                    onChange={e=>{
+                      const pickupModes=spawnModeFilters(pickup,mode,e.target.checked);
+                      if(pickupModes.length)changeNode(n=>n.type==='placement'?{...n,value:{...n.value,pickupModes}}:n,'Set pickup modes');
+                    }}/>{mode==='slayer'?'Slayer / Team Slayer':forgeModes[mode]}</label>;
+                })}
+                {!validSpawnForMode(pickup,pickup.current)&&<small role="status">Hidden in {forgeModes[doc.gameMode]} matches.</small>}
+                {node.value.pickupModes?<button type="button" onClick={()=>changeNode(n=>{
+                  if(n.type!=='placement')return n;
+                  const value={...n.value};
+                  delete value.pickupModes;
+                  return {...n,value};
+                },'Follow map mode')}>Follow map mode</button>:<small>Follows the map mode until you choose a custom list.</small>}
+              </fieldset>}
               {isHmvPlacementGroup(node.value.tagClass) && node.value.tagId != null && node.value.sourceSha256
                 && !node.value.publishedAssetId && !node.value.nativeName && !node.value.transportSignals && <>
                 <label className="forge-field">HMV physics

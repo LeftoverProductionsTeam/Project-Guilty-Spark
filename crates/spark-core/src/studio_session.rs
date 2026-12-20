@@ -1682,7 +1682,7 @@ mod legacy_regressions {
             id: id(), name: "Warthog".into(), tag_path: "vehicles/warthog/warthog".into(), tag_class: "vehi".into(),
             position: [0., 0., 1.], rotation: [0.; 3], team: -1, respawn_seconds: 0, tag_id: Some(9),
             source_project_id: None, source_sha256: Some("a".repeat(64)), visible: true, locked: false,
-            hmv_physics: None, transport_signals: None, native_name: None, published_asset_id: None,
+            pickup_modes: None, hmv_physics: None, transport_signals: None, native_name: None, published_asset_id: None,
         });
         let host = Host::start(doc.clone(), false).unwrap();
         let owner = Peer::Host(host.clone());

@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 104bd5e9 Windows Latest, SHA-256 8221b6914655432c0033ef2f34e95a2b1265fa8a13743f80eb57f72f89911375. Build Latest.bat, temporary NSIS, 121 focused frontend tests, connected MCC Workshop native compilation and rendered two-client counter unlock and award. See CREATOR_HANDOFF.md.
-Next action: Continue the joined creator workflow with edited assets, AI and lighting. Keep host team assignment, script-local state and replicated results separate.
+Next action: Verify installed multiplayer pickup filters in the connected MCC Workshop counter fixture. Baseline 104bd5e9 shotgun at 0.5,-0.5,0.5 and Sunset native lighting matched both peers with King only. Check explicit Slayer and King and the revised cache.
 
 ## Acceptance
 
