@@ -178,6 +178,49 @@ try {
     expect(hash(await fs.readFile(file))).toBe(original);
     receipt.checks.push('Kit pistol dragged into new room, saved, undone, redone and reopened without changing source');
   }
+  if (process.env.SPARK_EDITION_MAPS) {
+    const files=JSON.parse(process.env.SPARK_EDITION_MAPS);
+    receipt.editionMaps=[];
+    for(const file of files){
+      const original=hash(await fs.readFile(file));
+      await page.reload();
+      await chooseTool(page,'Map library');
+      await page.getByRole('button',{name:'Halo 2 & Stubbs',exact:true}).click();
+      const dialog=page.getByRole('dialog',{name:'Halo 2 and Stubbs map editor'});
+      await dialog.getByLabel('Map or Xbox ISO path').fill(file);
+      await dialog.getByRole('button',{name:'Open file',exact:true}).click();
+      if(/\.x?iso$/i.test(file))await dialog.getByRole('button',{name:'lockout.map',exact:true}).click({timeout:30000});
+      const x=dialog.getByRole('spinbutton',{name:'X',exact:true});
+      await expect(x).toBeVisible({timeout:60000});
+      const initial=Number(await x.inputValue()), edited=+(initial+.25).toFixed(5);
+      const name=await dialog.locator(':scope > header strong').innerText();
+      await x.fill(String(edited));await x.press('Enter');
+      const check=async n=>expect.poll(async()=>Math.abs(Number(await x.inputValue())-n),{timeout:20000}).toBeLessThan(.0001);
+      await check(edited);
+      await dialog.getByRole('button',{name:'Undo',exact:true}).click();await check(initial);
+      await dialog.getByRole('button',{name:'Redo',exact:true}).click();await check(edited);
+      await dialog.getByRole('button',{name:/^Tags /}).click();
+      await dialog.getByLabel('Search this map').fill('scnr');
+      await expect(dialog.locator('.edition-list')).toContainText('scnr');
+      await dialog.getByRole('button',{name:/^Placements /}).click();
+      await dialog.getByLabel('Save destination').selectOption('exports');
+      await dialog.getByRole('button',{name:/Save a copy/}).click();
+      await expect(dialog.getByRole('status')).toContainText('Saved and reopened',{timeout:90000});
+      const result=(await dialog.getByRole('status').innerText()).replace('Saved and reopened ','');
+      expect(path.resolve(path.dirname(result))).toBe(path.resolve(root,'library','exports'));
+      const saved=hash(await fs.readFile(result));expect(saved).not.toBe(original);
+      expect(hash(await fs.readFile(file))).toBe(original);
+      await page.reload();await chooseTool(page,'Map library');
+      await page.getByRole('button',{name:'Halo 2 & Stubbs',exact:true}).click();
+      await dialog.getByLabel('Map or Xbox ISO path').fill(result);
+      await dialog.getByRole('button',{name:'Open file',exact:true}).click();
+      await expect(x).toBeVisible({timeout:60000});await check(edited);
+      await dialog.getByRole('button',{name:'Close map editor'}).click();
+      receipt.editionMaps.push({name,original,saved,initial,edited});
+      console.log('EDITION COPY',name,path.basename(file),initial,edited,saved);
+    }
+    receipt.checks.push('Edition map tag search, placement, undo, redo, save as, reopen and original hash');
+  }
   if (process.env.SPARK_CHECK_WORKSPACE_GLASS === '1') {
     const toggle=page.getByRole('button',{name:'Toggle workspace navigation',exact:true});
     const menu=page.locator('.gs-navigation-drawer');

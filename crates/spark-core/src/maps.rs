@@ -84,6 +84,11 @@ pub fn parse_header(bytes: &[u8], actual_size: u64) -> Result<MapHeader> {
         return invalid("Unrecognized cache signatures. Expected daeh/toof, or the reordered Halo Demo header. Resource caches (bitmaps/sounds/loc), archives, and Saber-compressed files are not scenario maps.");
     }
     let version = r.u32(if demo { 0x588 } else { 4 })?;
+    if (version == 13 && r.bytes(892, 4)? == b"toof")
+        || (version == 8 && r.bytes(2044, 4)? == b"toof")
+    {
+        return invalid("Use Map library → Halo 2 & Stubbs to browse and edit a separate copy of this map.");
+    }
     let engine = match version {
         5 => "Halo Xbox",
         6 => "Halo Demo / Trial",
@@ -1164,6 +1169,7 @@ fn cache_tag_path_admits_legacy_separators_without_admitting_unsafe_paths() {
 fn read_cache_tag_directory(r: &Reader<'_>, header: &MapHeader) -> Result<(Space, Vec<Tag>)> {
     let start = header.tag_offset as usize;
     let tag_header = if header.version == 5 { 0x24 } else { 0x28 };
+    if header.version == 5 && r.u32(start)? == 0x40440028 { return invalid("Open Stubbs maps in Map library → Halo 2 & Stubbs."); }
     if r.u32(start + tag_header - 4)? != 0x74616773 {
         return invalid("Tag index signature is invalid. Protected/extended maps and compressed MCC chunks require an external decoder; no tags were guessed.");
     }

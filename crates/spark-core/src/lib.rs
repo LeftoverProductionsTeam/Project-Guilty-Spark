@@ -7,6 +7,7 @@ pub mod audio;
 pub mod looping_audio;
 mod audio_pcm;
 pub mod binary;
+pub mod edition_maps;
 pub mod bitmap_preview;
 mod xbox_cache;
 pub mod bsp_assembly;

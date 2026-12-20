@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows 779b29fe on a30 passed editing, Save, restart, native build fdc576f1 and reopened source ea1be883 with 179 squads and both aircraft. No gameplay claim. Restored and MegaWorld are the only installed MCC map packages.
-Next action: Build and verify Latest with SPARK_CHECK_WORKSPACE_GLASS and SPARK_CHECK_GAZE. Test both top buttons below the header and corner model in restored and maximized windows. Continue native delivery acceptance separately.
+Latest verified revision: Latest 9cdd2809 passed restored and maximized drawer hit checks and Monitor tracking. Core reader checked 40 H2 MCC and 12 Stubbs PC maps. Placement copy round trips passed Lockout, tutorial and Plaza. Owner adds full Halo 2 and Stubbs editing, including Xbox ISO input, to active directive.
+Next action: Build and run packaged SPARK_EDITION_MAPS. Check completed Xbox ISO when available. Keep edition scope to validated layouts and preserve original files. Full authoring and gameplay are pending.
 
 ## Acceptance
 

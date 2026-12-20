@@ -1,3 +1,4 @@
+import EditionMaps from './EditionMaps';
 import HomeRuntimes from './HomeRuntimes';
 import FlagshipOverview from './FlagshipOverview';
 import MultiMapBatchEditing, { batchMapDragType, supportsBatchMap } from './MultiMapBatchEditing';
@@ -91,6 +92,7 @@ export default function Library({
                     <Plus size={15} />
                     New workspace
                   </button>
+                  {native && <EditionMaps/>}
                   <button className="primary" onClick={onImport} disabled={busy} title="Choose multiple maps or archives, or drop them into Spark.">
                     <Upload size={15} />
                     {busy ? 'Inspecting…' : 'Import map or archive'}

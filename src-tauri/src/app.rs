@@ -1581,6 +1581,39 @@ async fn import_map_sources(app: tauri::AppHandle, paths: Option<Vec<PathBuf>>, 
     }).await.map_err(error)?
 }
 #[tauri::command]
+async fn edition_map_open(source: Option<core::edition_maps::Source>) -> Reply<Option<serde_json::Value>> {
+    let source = if let Some(source) = source {source} else {
+        let Some(file)=rfd::AsyncFileDialog::new().set_title("Open Halo 2 or Stubbs map")
+            .add_filter("Game map or Xbox disc image", &["map","iso","xiso"]).pick_file().await else {return Ok(None)};
+        core::edition_maps::Source{path:file.path().to_owned(),member:None}
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        if source.member.is_none() && source.path.extension().is_some_and(|x|x.eq_ignore_ascii_case("iso")||x.eq_ignore_ascii_case("xiso")){
+            let members=core::edition_maps::disc(&source.path).map_err(error)?;
+            return Ok(Some(serde_json::json!({"source":source,"members":members})))
+        }
+        let map=core::edition_maps::inspect(source).map_err(error)?;
+        Ok(Some(serde_json::json!({"map":map})))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
+async fn edition_map_save(app:tauri::AppHandle,library_copy:bool,source:core::edition_maps::Source,sha:String,changes:Vec<core::edition_maps::Change>) -> Reply<Option<core::edition_maps::Layout>> {
+    let output=if library_copy {
+        let folder=app.state::<AppState>().root.join("exports");
+        core::reject_links(&folder).map_err(error)?;
+        fs::create_dir_all(&folder).map_err(error)?;
+        let base=source.member.as_deref().map(Path::new).unwrap_or(&source.path)
+            .file_stem().and_then(|s|s.to_str()).unwrap_or("level");
+        let stem=base.chars().filter(|ch| ch.is_ascii_alphanumeric() || *ch=='_').take(48).collect::<String>();
+        folder.join(format!("{}-{}.map",stem,uuid::Uuid::new_v4()))
+    }else{
+        let Some(file)=rfd::AsyncFileDialog::new().set_title("Save a new map copy").add_filter("Game map",&["map"]).save_file().await else {return Ok(None)};
+        file.path().to_owned()
+    };
+    tauri::async_runtime::spawn_blocking(move || core::edition_maps::save(source,&sha,&changes,&output).map(Some).map_err(error)).await.map_err(error)?
+}
+#[tauri::command]
 async fn import_dialog(app: tauri::AppHandle, include_report: Option<bool>) -> Reply<ImportResponse> {
     let files = rfd::AsyncFileDialog::new()
         .set_title("Import Halo maps or Guilty Spark projects")
@@ -4508,6 +4541,8 @@ pub fn run() {
             firefight_validate,
             firefight_preview,
             import_paths,
+            edition_map_open,
+            edition_map_save,
             open_built_map,
             import_dialog,
             import_map_sources,
