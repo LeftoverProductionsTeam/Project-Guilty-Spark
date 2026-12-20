@@ -198,8 +198,23 @@ try {
     expect(boot.entries).toHaveLength(0);
     await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,preferredHalo:'openCe'}});
     const {registration,identity}=await connectCampaignRuntime(call,engine);
-    const [received]=await call('import_paths',{paths:[zip]});
-    expect(received.project.source.archive.sha256).toBe(zipSha256);
+    const packed=process.env.SPARK_CAMPAIGN_IMPORT==='1';
+    let received,report;
+    if(packed){
+      const sender=JSON.parse(await fs.readFile(path.join(path.dirname(root),'guest','startup.json'),'utf8'));
+      expect(sender.complete).toBe(true);
+      const archive=await assertQaOutputPath(path.resolve(sender.campaignZip.file),{reservationBytes:0});
+      expect(hash(await fs.readFile(archive))).toBe(sender.campaignZip.sha256);
+      report=await call('import_paths',{paths:[archive],includeReport:true,libraryOnly:true});
+      expect(report.failures).toEqual([]);
+      expect(report.campaignTitle).toBe('Night shift');
+      expect(report.libraryProjectIds).toHaveLength(2);
+      received=await call('open_project',{id:report.libraryProjectIds[0]});
+      expect(received.project.source.archive.sha256).toBe(sender.campaignZip.sha256);
+    }else{
+      [received]=await call('import_paths',{paths:[zip]});
+      expect(received.project.source.archive.sha256).toBe(zipSha256);
+    }
     expect(received.inspection.sha256).toBe(sha256);
     expect(received.inspection.header.scenarioType).toBe(0);
     expect(received.inspection.header.version).toBe(13);
@@ -213,12 +228,13 @@ try {
       expect(author2.complete).toBe(true);
       other=author2.spawnerBuild;
       expect(hash(await fs.readFile(other.zip))).toBe(other.zipSha256);
-      const imported=await call('import_paths',{paths:[other.zip],includeReport:true,libraryOnly:true});
+      const imported=packed?{...report,libraryProjectIds:report.libraryProjectIds.slice(1)}:await call('import_paths',{paths:[other.zip],includeReport:true,libraryOnly:true});
       expect(imported.projects).toHaveLength(0);
       expect(imported.libraryProjectIds).toHaveLength(1);
       const preview=await call('shared_map_choices',{ids:[projectId,...imported.libraryProjectIds,projectId]});
       expect(preview.errors).toEqual([]);
       expect(preview.maps.map(m=>m.sha256)).toEqual([sha256,other.sha256]);
+      if(packed)for(const m of preview.maps)expect(await call('storage_read_package_credits',{projectId:m.id,expectedSha256:m.sha256})).toContain(m.sha256);
     }
     const request={runtimeId:'openCe',projectId,expectedSha256:sha256,launch:false};
     const destination=await call('check_shared_multiplayer_map',request);
@@ -240,7 +256,11 @@ try {
       const first=page.getByRole('combobox',{name:'Start with',exact:true});
       await expect(first).toHaveValue(projectId);
       const next=page.getByRole('checkbox',{name:/second_watch/});
-      await next.check();
+      if(packed){
+        await expect(next).toBeChecked();
+        await expect(page.getByLabel('Campaign name',{exact:true})).toHaveValue('Night shift');
+        receipt.checks.push('Restored campaign order, title and both map credits after reload');
+      }else await next.check();
       const secondId=await first.locator('option').filter({hasText:'second_watch'}).getAttribute('value');
       await first.selectOption(secondId);
       await expect(page.getByRole('checkbox',{name:/spawner_review/})).toBeChecked();
@@ -253,6 +273,14 @@ try {
         await expect(first).toHaveValue(secondId);
         await page.getByRole('button',{name:'Move second_watch later'}).click();
         await expect(first).toHaveValue(projectId);
+        if(process.env.SPARK_CAMPAIGN_PACK==='1'){
+          await page.getByRole('button',{name:'Create campaign ZIP',exact:true}).click();
+          await expect(page.getByText(/Campaign ZIP ready/)).toBeVisible({timeout:60000});
+          const output=await page.locator('.compact-invitation code').filter({hasText:/\.zip$/i}).innerText();
+          const file=await assertQaOutputPath(path.resolve(output),{reservationBytes:0});
+          receipt.campaignZip={file,sha256:hash(await fs.readFile(file))};
+          receipt.checks.push('Packed two ordered chapters into one campaign ZIP');
+        }
         const install=page.getByRole('button',{name:'Install ordered campaign',exact:true});
         await install.click();
         await expect(page.getByText(/Campaign installed in night_shift/)).toBeVisible({timeout:60000});

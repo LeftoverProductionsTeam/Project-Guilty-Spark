@@ -314,3 +314,37 @@ fn reads_only_hash_bound_credits_from_the_preserved_zip() {
     assert_eq!(fs::read(&imported.preserved_path).unwrap(), bytes);
     allow_windows_temp_cleanup(&imported.preserved_path);
 }
+
+#[test]
+fn campaign_zip_restores_order_caches_and_each_chapters_own_credits() {
+    use spark_core::storage::{Limits, Store};
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let store = Store::open(&root.join("storage")).unwrap();
+    store.set_limits(&Limits { minimum_free_bytes: 0, ..Limits::default() }).unwrap();
+    let mut maps = vec![];
+    let mut credits = vec![];
+    for name in ["opening","another"] {
+        let mut bytes = common::fixture(13);
+        bytes[0x60..0x62].fill(0);
+        bytes[0x20..0x27].copy_from_slice(name.as_bytes());
+        let path = root.join(format!("{name}.map"));
+        fs::write(&path,bytes).unwrap();
+        let sha = maps::hash_file(&path).unwrap();
+        credits.push(Some(format!("Credits for {name}.map\nMap SHA-256: {sha}\nCreator: {name}\n")));
+        maps.push((name.to_owned(),path,sha));
+    }
+    let zip=archive::write_campaign_zip(&store,root,"Night shift",&maps,&credits).unwrap();
+    assert_eq!(archive::write_campaign_zip(&store,root,"Night shift",&maps,&credits).unwrap(),zip);
+    let imported=archive::import_archive(&zip, root).unwrap();
+    assert_eq!(imported.campaign_title.as_deref(),Some("Night shift"));
+    assert_eq!(imported.maps.len(),2);
+    for (i,chapter) in imported.maps.iter().enumerate() {
+        assert_eq!(maps::hash_file(&chapter.path).unwrap(),maps[i].2);
+        assert_eq!(archive::shared_map_credits(&zip,&imported.sha256,&chapter.entry_path,&maps[i].2).unwrap(),credits[i]);
+    }
+    credits.reverse();
+    assert!(archive::write_campaign_zip(&store,root,"Night shift",&maps,&credits).is_err());
+    maps[1].2="0".repeat(64);
+    assert!(archive::write_campaign_zip(&store,root,"Night shift",&maps,&[None,None]).is_err());
+}

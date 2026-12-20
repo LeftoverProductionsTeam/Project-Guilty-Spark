@@ -237,6 +237,62 @@ fn check_exported_pair(state: &AppState, expected: &str, map: &build::MapExport,
     Ok(())
 }
 
+fn checked_export_directory(state: &AppState, key: String) -> Reply<PathBuf> {
+    let settings = lock(&state.settings)?.clone();
+    let default = state.root.join("Mods");
+    let base = settings.runtime_export_directories.get(&key).cloned()
+        .or(settings.mod_directory.clone()).unwrap_or_else(|| default.clone());
+    if !base.is_absolute() { return Err("Choose an absolute export folder in Storage.".into()); }
+    core::reject_links(&base).map_err(error)?;
+    let mut protected: Vec<PathBuf> = ["projects", "jobs", "tag-exchanges", "archives", "storage-v1"]
+        .into_iter().map(|name| state.root.join(name)).collect();
+    let installation = lock(&state.installation)?.clone();
+    protected.extend([installation.mcc_path, installation.editing_tools].into_iter().flatten());
+    protected.extend(runtime_connections::discover(state)?.into_iter().map(|item|item.root));
+    let registrations: Vec<runtime::RuntimeRegistration> = lock(&state.library)?.setting("runtimeRegistrations").map_err(error)?;
+    for registration in registrations {
+        protected.push(registration.root);
+        protected.extend(registration.data_root);
+    }
+    protected.extend([settings.hek_directory, settings.hek_tags_directory, settings.invader_directory].into_iter().flatten());
+    for root in protected.into_iter().filter(|p|p.exists()) {
+        core::reject_links(&root).map_err(error)?;
+        let root = fs::canonicalize(root).map_err(error)?;
+        // Selecting an ancestor is safe: only a fresh UUID child is ever
+        // created. Writing inside an installation/source tree is refused.
+        let resolved = if base.exists() { fs::canonicalize(&base).map_err(error)? }
+            else { fs::canonicalize(base.parent().ok_or("Export folder has no parent")?).map_err(error)?.join(base.file_name().ok_or("Export folder has no name")?) };
+        if resolved.starts_with(root) { return Err("Choose a mod/export folder outside original Halo installations, source tags and managed project/build storage.".into()); }
+    }
+    if !base.is_dir() {
+        if base!=default || settings.mod_directory.is_some() || settings.runtime_export_directories.contains_key(&key) {
+            return Err("Your export folder is unavailable. Choose its new location in Storage.".into());
+        }
+        fs::create_dir(&base).map_err(error)?;
+    }
+    Ok(base)
+}
+
+#[tauri::command]
+pub(super) async fn storage_share_campaign(
+    app: tauri::AppHandle, title: String, chapters: Vec<(String, String)>,
+) -> Reply<PathBuf> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !(2..=64).contains(&chapters.len()) { return Err("Choose 2–64 campaign chapters.".into()); }
+        let state = app.state::<AppState>();
+        let base = checked_export_directory(&state, export_runtime_key(runtime::RuntimeId::OpenCe)?)?;
+        let mut maps = Vec::new();
+        let mut credits = Vec::new();
+        for (id, sha) in chapters {
+            let (source, header) = runtime_workbench::shared_map_source(&state, &id, &sha)?;
+            if header.version != 13 || header.scenario_type != 0 { return Err("Choose MCC campaign maps only.".into()); }
+            credits.push(preserved_package_credits(&state, &source)?);
+            maps.push((header.name, source.preserved_path, sha));
+        }
+        archive::write_campaign_zip(&store(&state)?, &base, &title, &maps, &credits).map_err(error)
+    }).await.map_err(error)?
+}
+
 #[tauri::command]
 pub(super) async fn storage_export_map(
     app: tauri::AppHandle, project_id: String, build_id: String, runtime_id: runtime::RuntimeId, share: Option<bool>,
@@ -251,38 +307,7 @@ pub(super) async fn storage_export_map(
         if header.extended || !runtime::supports_map_version(runtime_id, header.version) {
             return Err("This build has a different native cache format. Build a compatible conversion before exporting for this Halo.".into());
         }
-        let settings = lock(&state.settings)?.clone();
-        let default = state.root.join("Mods");
-        let base = settings.runtime_export_directories.get(&key).cloned()
-            .or(settings.mod_directory.clone()).unwrap_or_else(|| default.clone());
-        if !base.is_absolute() { return Err("Choose an absolute export folder in Storage.".into()); }
-        core::reject_links(&base).map_err(error)?;
-        let mut protected: Vec<PathBuf> = ["projects", "jobs", "tag-exchanges", "archives", "storage-v1"]
-            .into_iter().map(|name| state.root.join(name)).collect();
-        let installation = lock(&state.installation)?.clone();
-        protected.extend([installation.mcc_path, installation.editing_tools].into_iter().flatten());
-        protected.extend(runtime_connections::discover(&state)?.into_iter().map(|item|item.root));
-        let registrations: Vec<runtime::RuntimeRegistration> = lock(&state.library)?.setting("runtimeRegistrations").map_err(error)?;
-        for registration in registrations {
-            protected.push(registration.root);
-            protected.extend(registration.data_root);
-        }
-        protected.extend([settings.hek_directory, settings.hek_tags_directory, settings.invader_directory].into_iter().flatten());
-        for root in protected.into_iter().filter(|p|p.exists()) {
-            core::reject_links(&root).map_err(error)?;
-            let root = fs::canonicalize(root).map_err(error)?;
-            // Selecting an ancestor is safe: only a fresh UUID child is ever
-            // created. Writing inside an installation/source tree is refused.
-            let resolved = if base.exists() { fs::canonicalize(&base).map_err(error)? }
-                else { fs::canonicalize(base.parent().ok_or("Export folder has no parent")?).map_err(error)?.join(base.file_name().ok_or("Export folder has no name")?) };
-            if resolved.starts_with(root) { return Err("Choose a mod/export folder outside original Halo installations, source tags and managed project/build storage.".into()); }
-        }
-        if !base.is_dir() {
-            if base!=default || settings.mod_directory.is_some() || settings.runtime_export_directories.contains_key(&key) {
-                return Err("Your export folder is unavailable. Choose its new location in Storage.".into());
-            }
-            fs::create_dir(&base).map_err(error)?;
-        }
+        let base = checked_export_directory(&state, key)?;
         let result = build::export_map_copy_with_authoring(&store(&state)?, &project_id, &record, runtime_id,
             &base, project.megaworld_layout.as_ref(), &project.extraction_supply, &project.extraction_passenger_fares).map_err(error)?;
         // An edit in another window cannot make a completed export appear to

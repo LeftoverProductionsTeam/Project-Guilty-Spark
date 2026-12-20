@@ -1584,7 +1584,7 @@ pub(super) struct JoinHandoff {
     detail: String,
 }
 
-fn shared_map_source(state: &AppState, project_id: &str, expected_sha256: &str) -> Reply<(core::project::Source, maps::MapHeader)> {
+pub(super) fn shared_map_source(state: &AppState, project_id: &str, expected_sha256: &str) -> Reply<(core::project::Source, maps::MapHeader)> {
     let source = lock(&state.library)?.get(project_id).map_err(error)?.source
         .ok_or("Open the shared map first")?;
     if source.sha256 != expected_sha256 { return Err("The imported map changed after review".into()); }
@@ -1613,6 +1613,7 @@ pub(super) struct SharedMapChoice {
 
 #[derive(Default, Serialize)]
 pub(super) struct SharedMapChoices {
+    title: Option<String>,
     maps: Vec<SharedMapChoice>,
     errors: Vec<String>,
 }
@@ -1626,6 +1627,8 @@ pub(super) async fn shared_map_choices(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let mut result = SharedMapChoices::default();
+        let from_library = ids.is_none();
+        let mut origins = Vec::new();
         let ids = match ids {
             Some(ids) => ids,
             None => lock(&state.library)?.list().map_err(error)?.into_iter()
@@ -1646,12 +1649,33 @@ pub(super) async fn shared_map_choices(
             match shared_map_header(&source) {
                 Ok(header) => {
                     seen.insert(source.sha256.clone());
+                    if let Some(origin) = source.archive.clone() { origins.push(origin); }
                     result.maps.push(SharedMapChoice {
                         id, name: header.name, sha256: source.sha256, version: header.version,
                         campaign: header.scenario_type == 0, archived: source.archive.is_some(),
                     });
                 }
                 Err(reason) => result.errors.push(format!("{}: {reason}",project.title)),
+            }
+        }
+        // Only restore a complete package. Never mix chapters from different archives.
+        if from_library && result.errors.is_empty() && origins.len() == result.maps.len() && origins.len() >= 2 {
+            let sha = &origins[0].sha256;
+            if origins.iter().all(|origin| &origin.sha256 == sha) {
+                let archive = lock(&state.library)?.setting::<Option<core::archive::ImportedArchive>>(
+                    &format!("archive:{sha}")).map_err(error)?;
+                if let Some(package) = archive.filter(|a| a.campaign_title.is_some() && a.maps.len() == origins.len() && &a.sha256 == sha) {
+                    let index = |name: &str| package.maps.iter().position(|m| m.entry_path == name);
+                    if origins.iter().zip(&result.maps).all(|(origin, map)| {
+                        index(&origin.entry_path).is_some() && package.inventory.entries.iter().any(|entry|
+                            entry.name == origin.entry_path && entry.sha256.as_ref() == Some(&map.sha256))
+                    }) {
+                        let order: std::collections::HashMap<_,_> = result.maps.iter().zip(&origins)
+                            .map(|(m,o)| (m.id.clone(), index(&o.entry_path))).collect();
+                        result.maps.sort_by_key(|m| order[&m.id]);
+                        result.title = package.campaign_title;
+                    }
+                }
             }
         }
         Ok(result)

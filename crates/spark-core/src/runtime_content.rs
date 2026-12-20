@@ -271,11 +271,7 @@ pub fn check_campaign_target(root: &Path, name: &str, version: u32, expected: &s
     Ok(())
 }
 
-/// Forerunner's local MCC package reader uses CampaignInfo.CampaignMaps in
-/// order. Keep its metadata beside the original caches in a new package.
-pub fn install_campaign_set(
-    root: &Path, title: &str, chapters: &[(String, PathBuf, String)],
-) -> Result<String> {
+pub(crate) fn campaign_folder(title: &str, chapters: &[(String, PathBuf, String)]) -> Result<String> {
     let title = title.trim();
     let folder = title.to_ascii_lowercase().replace(' ', "_");
     if !crate::creative::valid_campaign_level(&folder) || folder.len() > 22 {
@@ -293,6 +289,16 @@ pub fn install_campaign_set(
         }
         crate::safe_relative(&format!("{name}.map"))?;
     }
+    Ok(folder)
+}
+
+/// Forerunner's local MCC package reader uses CampaignInfo.CampaignMaps in
+/// order. Keep its metadata beside the original caches in a new package.
+pub fn install_campaign_set(
+    root: &Path, title: &str, chapters: &[(String, PathBuf, String)],
+) -> Result<String> {
+    let title = title.trim();
+    let folder = campaign_folder(title, chapters)?;
     let root = directory(root)?;
     native_ui(&root, 5)?;
     let maps = root.join(mcc_map_folder(&root));

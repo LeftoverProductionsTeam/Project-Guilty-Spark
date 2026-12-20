@@ -229,6 +229,8 @@ struct ImportReport {
     projects: Vec<OpenProject>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     library_project_ids: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    campaign_title: Option<String>,
     failures: Vec<ImportFailure>,
 }
 // Existing native integrations retain their array/error interface. The studio
@@ -1444,9 +1446,9 @@ fn import_one(state: &AppState, path: &Path, open_in_editor: bool) -> Reply<Open
     })
 }
 fn import_file(state: &AppState, path: &Path) -> Reply<Vec<OpenProject>> {
-    import_file_for_library(state, path, true)
+    import_file_for_library(state, path, true, &mut None)
 }
-fn import_file_for_library(state: &AppState, path: &Path, open_in_editor: bool) -> Reply<Vec<OpenProject>> {
+fn import_file_for_library(state: &AppState, path: &Path, open_in_editor: bool, campaign_title: &mut Option<String>) -> Reply<Vec<OpenProject>> {
     if !path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
@@ -1454,6 +1456,7 @@ fn import_file_for_library(state: &AppState, path: &Path, open_in_editor: bool) 
         return import_one(state, path, open_in_editor).map(|p| vec![p]);
     }
     let mut imported = archive::import_archive(path, &state.root).map_err(error)?;
+    *campaign_title = imported.campaign_title.clone();
     let mut opened = vec![];
     let mut diagnostics = imported.inventory.diagnostics.clone();
     for entry in &imported.inventory.entries {
@@ -1512,6 +1515,9 @@ fn import_file_for_library(state: &AppState, path: &Path, open_in_editor: bool) 
             diagnostics.join("\n")
         ));
     }
+    if campaign_title.is_some() && opened.len() != imported.maps.len() {
+        return Err("Some chapters could not be imported. Review the library before installing this campaign.".into());
+    }
     Ok(opened)
 }
 #[tauri::command]
@@ -1521,9 +1527,13 @@ async fn import_paths(app: tauri::AppHandle, paths: Vec<PathBuf>, include_report
     let library_only = include_report && (library_only == Some(true) || paths.len() > 4);
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let report = collect_imports(paths, library_only, |path| {
-            import_file_for_library(&state, path, !library_only)
+        let single = paths.len() == 1;
+        let mut title = None;
+        let mut report = collect_imports(paths, library_only, |path| {
+            title = None;
+            import_file_for_library(&state, path, !library_only, &mut title)
         });
+        if single && report.failures.is_empty() { report.campaign_title = title; }
         import_response(report, include_report)
     })
     .await
@@ -4554,6 +4564,7 @@ pub fn run() {
             storage_native::storage_mod_locations,
             storage_native::storage_read_package_credits,
             storage_native::storage_map_export_options,
+            storage_native::storage_share_campaign,
             storage_native::storage_export_map,
             storage_native::storage_choose_mod_location,
             storage_native::storage_open_mod_location,

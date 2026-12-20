@@ -57,7 +57,7 @@ export default function PlayAndServers({
   useEffect(() => () => { stop.current = true; }, []);
   const sharedMap = choices.find(map => map.id === firstId);
   const [shareBusy, setShareBusy] = useState(false);
-  const [shareStatus, setShareStatus] = useState<{ runtime: RuntimeId; message: string } | null>(null);
+  const [shareStatus, setShareStatus] = useState<{ runtime: RuntimeId; message: string; path?:string } | null>(null);
   const [shareError, setShareError] = useState('');
   const [destinationCheck, setDestinationCheck] = useState<{
     key: string; destination: SharedMapDestination | null; reason?: string;
@@ -123,21 +123,25 @@ export default function PlayAndServers({
     try {
       const failures: string[] = [];
       let ids: string[] | undefined;
+      let title: string | undefined;
       if (source === 'files') {
         const report = await call<ImportReport>('import_dialog', { includeReport: true, libraryOnly: true });
         failures.push(...report.failures.map(f => f.message));
         ids = report.libraryProjectIds ?? [];
+        title = report.campaignTitle;
         if (!ids.length && !failures.length) return;
       } else if (source === 'open') {
         if (!project) return;
         ids = [project.id];
       }
-      const {maps, errors} = await call<{maps: SharedMapChoice[]; errors: string[]}>('shared_map_choices',{ids});
+      const {maps, errors, title:storedTitle} = await call<{maps: SharedMapChoice[]; errors: string[]; title?:string}>('shared_map_choices',{ids});
       setRejected([...failures, ...errors]);
-      setOrdered(false);setCampaignTitle('');
+      if(title && (errors.length || maps.length!==ids?.length)) throw Error('Some campaign chapters are unavailable. Reopen the original ZIP.');
+      title ??= storedTitle;
+      setOrdered(!!title);setCampaignTitle(title??'');
       setChoices(maps);
-      const first = maps.find(m => m.id === project?.id) ?? maps[0];
-      chooseStart(first?.id ?? '', maps, source === 'files' && maps.every(m => m.campaign && m.version === first.version));
+      const first = title ? maps[0] : maps.find(m => m.id === project?.id) ?? maps[0];
+      chooseStart(first?.id ?? '', maps, (!!title || source === 'files') && maps.every(m => m.campaign && m.version === first.version));
       if (!maps.length) setShareError('No compatible maps found. Choose a compiled map or mod ZIP.');
     } catch (reason) {
       setChoices([]);
@@ -145,6 +149,22 @@ export default function PlayAndServers({
       setShareError(String(reason));
     } finally {
       setShareBusy(false);
+    }
+  }
+
+  async function shareCampaign(){
+    if (!ordered || shareBusy) return;
+    setShareBusy(true);setShareError('');setShareStatus(null);
+    setProgress('Packing and verifying '+orderedChapters.length+' chapters…');
+    try {
+      const path=await call<string>('storage_share_campaign',{
+        title:campaignTitle, chapters:orderedChapters.map(m=>[m.id,m.sha256]),
+      });
+      setShareStatus({runtime:shareRuntime,message:'Campaign ZIP ready',path});
+    } catch (reason) {
+      setShareError(String(reason));
+    } finally {
+      setShareBusy(false);setProgress('');
     }
   }
 
@@ -582,7 +602,7 @@ export default function PlayAndServers({
         <div className="button-row"><button onClick={onBrowseMaps}>Browse community maps</button>{project && <button onClick={onShare}>Share this project’s build</button>}</div>
         <details className="compact-invitation">
           <summary>Shared map</summary>
-          <p>Install the original compiled maps. Choose maps or mod ZIPs together to include more chapters. Build any edits before sharing.</p>
+          <p>Install the original compiled maps. Choose a campaign ZIP or select maps together to include more chapters. Build any edits before sharing.</p>
           <div className="button-row">
             <button disabled={!native || shareBusy} onClick={() => void openSharedMap('files')}>Open shared mod</button>
             {project?.source && <button disabled={!native || shareBusy} onClick={() => void openSharedMap('open')}>Use open map</button>}
@@ -621,6 +641,7 @@ export default function PlayAndServers({
               <small>Leave Next map blank in Finish mission to follow this order. Scripted destinations take priority. Use the same name and order on each PC.</small>
             </fieldset>}
           </>}
+          {ordered && <button disabled={shareBusy || !campaignTitle.trim()} onClick={()=>void shareCampaign()}>Create campaign ZIP</button>}
           {progress && <div className="button-row"><span role="status">{progress}</span>
             {!ordered && additional.length > 0 && <button onClick={() => {stop.current=true;setProgress('Stopping after the current map…');}}>Stop after current map</button>}
           </div>}
@@ -648,7 +669,11 @@ export default function PlayAndServers({
             <SharedMapCredits key={sharedMap.id + sharedMap.sha256}
               projectId={sharedMap.id} sha256={sharedMap.sha256} />
           )}
-          {shareStatus?.runtime === shareRuntime && <Notice tone="info">{shareStatus.message}</Notice>}
+          {shareStatus?.runtime === shareRuntime && <Notice tone="info">{shareStatus.message}
+            {shareStatus.path && <><code style={{overflowWrap:'anywhere'}}>{shareStatus.path}</code>
+              <button onClick={()=>void call('storage_open_mod_location',{runtimeId:'openCe'}).catch(e=>setShareError(String(e)))}>Open export folder</button>
+              <small>Send this ZIP to your group. In Shared map, choose Open shared mod to restore the order.</small></>}
+          </Notice>}
           {shareError && <Notice>{shareError}</Notice>}
         </details>
         <details className="compact-invitation"><summary>Join by invitation</summary><InvitationJoin

@@ -45,6 +45,8 @@ pub struct ArchiveMap {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportedArchive {
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub campaign_title: Option<String>,
     pub sha256: String,
     pub original_path: PathBuf,
     pub preserved_path: PathBuf,
@@ -543,6 +545,7 @@ pub fn import_archive(path: &Path, library_root: &Path) -> Result<ImportedArchiv
             )),
         }
     }
+    let campaign_title = read_campaign_index(&mut archive, &inventory, &candidates, &content)?;
     drop(archive);
     let maps = candidates
         .into_iter()
@@ -567,6 +570,7 @@ pub fn import_archive(path: &Path, library_root: &Path) -> Result<ImportedArchiv
         inventory.diagnostics.push("No scenario with a supported Halo header was found; archive is preserved without importing a map.".into());
     }
     let result = ImportedArchive {
+        campaign_title,
         sha256: inventory.sha256.clone(),
         original_path: fs::canonicalize(path)?,
         preserved_path: final_root.join("original.zip"),
@@ -603,9 +607,103 @@ pub fn import_archive(path: &Path, library_root: &Path) -> Result<ImportedArchiv
     }
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CampaignIndex {
+    schema_version: u32,
+    title: String,
+    chapters: Vec<CampaignChapter>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct CampaignChapter {
+    entry: String,
+    sha256: String,
+}
+
+const CAMPAIGN_INDEX: &str = "SparkCampaign.json";
+
+fn read_campaign_index(
+    archive: &mut ZipArchive<File>, inventory: &ArchiveInventory,
+    candidates: &[(PathBuf, String)], content: &Path,
+) -> Result<Option<String>> {
+    let Some((index, item)) = inventory.entries.iter().enumerate().find(|(_, e)| e.name == CAMPAIGN_INDEX)
+        else { return Ok(None) };
+    if item.size > 65536 { return invalid("Campaign index is too large"); }
+    let mut bytes = Vec::new();
+    archive.by_index(index).map_err(zip_error)?.take(item.size + 1).read_to_end(&mut bytes)?;
+    let plan: CampaignIndex = serde_json::from_slice(&bytes)?;
+    if plan.schema_version != 1 || plan.chapters.len() != candidates.len() {
+        return invalid("Campaign chapter list is incomplete or uses an unsupported format");
+    }
+    let mut chapters = Vec::new();
+    for (chapter, (path, entry)) in plan.chapters.iter().zip(candidates) {
+        let Some(member) = inventory.entries.iter().find(|m| m.name == *entry) else {
+            return invalid("A campaign map is missing");
+        };
+        if chapter.entry != *entry || member.sha256.as_ref() != Some(&chapter.sha256) {
+            return invalid("Campaign order or map content changed. Request the original campaign ZIP.");
+        }
+        let source = content.join(path);
+        let header = maps::inspect_header(&source)?;
+        if header.version != 13 || header.scenario_type != 0 || header.extended {
+            return invalid("Campaign ZIP requires standard MCC Halo 1 campaign maps");
+        }
+        chapters.push((header.name, source, chapter.sha256.clone()));
+    }
+    crate::runtime_content::campaign_folder(&plan.title, &chapters)?;
+    Ok(Some(plan.title))
+}
+
+/// Preserve per-map credit scopes and stream the original maps directly into
+/// the same checked, no-overwrite archive writer used for single-map exports.
+pub fn write_campaign_zip(
+    store: &crate::storage::Store, directory: &Path, title: &str,
+    chapters: &[(String, PathBuf, String)], credits: &[Option<String>],
+) -> Result<PathBuf> {
+    use sha2::{Digest, Sha256};
+    let folder = crate::runtime_content::campaign_folder(title, chapters)?;
+    if credits.len() != chapters.len() { return invalid("Missing chapter credit records"); }
+    let mut plan = CampaignIndex { schema_version: 1, title: title.trim().into(), chapters: Vec::new() };
+    let mut stage = StageGuard::new(directory, uuid::Uuid::new_v4().to_string())?;
+    let mut files = Vec::new();
+    let mut total = 0u64;
+    for (index, (name, source, hash)) in chapters.iter().enumerate() {
+        crate::reject_links(source)?;
+        let header = maps::inspect_header(source)?;
+        let len = fs::metadata(source)?.len();
+        if header.name != *name || header.version != 13 || header.scenario_type != 0 || header.extended || len > MAX_MEMBER {
+            return invalid(format!("{name} is not a supported MCC campaign chapter"));
+        }
+        let entry = format!("{index:02}/{name}.map");
+        total += len;
+        files.push((entry.clone(), source.clone(), hash.clone()));
+        plan.chapters.push(CampaignChapter { entry, sha256: hash.clone() });
+        if let Some(text) = &credits[index] {
+            if text.len() > SHARED_MAP_CREDITS_LIMIT || text.lines().nth(1).and_then(|l|l.strip_prefix("Map SHA-256: ")) != Some(hash.as_str()) {
+                return invalid("Chapter credits do not match the selected map");
+            }
+            let digest = crate::hex_bytes(Sha256::digest(text.as_bytes()));
+            let path = stage.path().join(format!("{index}.txt"));
+            stage.copy(&mut text.as_bytes(), &path)?;
+            files.push((format!("{index:02}/CREDITS-{}.txt", &digest[..16]), path, digest));
+            total += text.len() as u64;
+        }
+    }
+    let bytes = serde_json::to_vec_pretty(&plan)?;
+    let path = stage.path().join(CAMPAIGN_INDEX);
+    stage.copy(&mut bytes.as_slice(), &path)?;
+    total += bytes.len() as u64;
+    files.push((CAMPAIGN_INDEX.into(), path, crate::hex_bytes(Sha256::digest(&bytes))));
+    if total + 65536 > MAX_ZIP {
+        return invalid("Campaign exceeds the 1 GiB ZIP limit. Share the chapters separately.");
+    }
+    let inputs = files.iter().map(|(n,p,h)|(n.as_str(),p.as_path(),h.clone())).collect();
+    write_checked_zip(store, directory, &folder, inputs, total)
+}
+
 /** Package one verified export for use by the existing ZIP importer. */
 pub fn write_share_zip(store: &crate::storage::Store, export: &crate::build::MapExport, credits: &Path, mode: &Path) -> Result<PathBuf> {
-    use sha2::{Digest, Sha256};
     let directory = export.output.parent().ok_or_else(|| SparkError::Invalid("Map export has no folder".into()))?;
     let name = export.output.file_stem().and_then(|name| name.to_str()).ok_or_else(||
         SparkError::Invalid("Map export has no native filename".into()))?;
@@ -627,6 +725,14 @@ pub fn write_share_zip(store: &crate::storage::Store, export: &crate::build::Map
     if inputs[0].2 != export.sha256 || fs::metadata(&export.output)?.len() != export.bytes {
         return invalid("The validated map changed before packaging");
     }
+    write_checked_zip(store, directory, name, inputs, export.bytes)
+}
+
+fn write_checked_zip(
+    store: &crate::storage::Store, directory: &Path, name: &str,
+    inputs: Vec<(&str, &Path, String)>, bytes: u64,
+) -> Result<PathBuf> {
+    use sha2::{Digest, Sha256};
     let key = crate::hex_bytes(Sha256::digest(serde_json::to_vec(&inputs.iter().map(|(name, _, sha)| (*name, sha)).collect::<Vec<_>>())?));
     let target = directory.join(format!("{name}-share-{}.zip", &key[..24]));
     if target.try_exists()? {
@@ -634,10 +740,10 @@ pub fn write_share_zip(store: &crate::storage::Store, export: &crate::build::Map
         return Ok(target);
     }
     let mut stage = StageGuard::new(directory, uuid::Uuid::new_v4().to_string())?;
-    let estimated = export.bytes.saturating_add(8 * 1024 * 1024);
+    let estimated = bytes.saturating_add(8 * 1024 * 1024);
     let output = stage.path().join("payload.zip");
-    let lease = store.reserve(&target, Some(&export.output), estimated, crate::storage::Category::Staging,
-        "Share one validated map and its credits")?;
+    let lease = store.reserve(&target, Some(inputs[0].1), estimated, crate::storage::Category::Staging,
+        "Share verified maps and credits")?;
     let mut file = OpenOptions::new().write(true).create_new(true).open(&output)?;
     let identity = crate::storage::unique_file_identity(&output).ok_or_else(||
         SparkError::Invalid("Share ZIP staging file ownership unavailable".into()))?;
@@ -669,7 +775,7 @@ pub fn write_share_zip(store: &crate::storage::Store, export: &crate::build::Map
     }
     fs::remove_file(&output)?;
     stage.files.remove(&output);
-    lease.finish(true, Some(export.sha256.clone()))?;
+    lease.finish(true, Some(inputs[0].2.clone()))?;
     Ok(target)
 }
 
