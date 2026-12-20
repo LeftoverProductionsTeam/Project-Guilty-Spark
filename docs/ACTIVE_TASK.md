@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 6923e527 Windows Latest, SHA-256 a144da27ec4761f52b04c623ac685f14d330330f5540c0e60fecf89f7a29ed2b. Build Latest.bat, temporary NSIS, 99 focused tests and installed connected CE Workshop lighting revision checks passed. D3D11 decoded three nonblack pages per cache. See BSP_WORKSHOP.md.
-Next action: Check the visual Change variable step and threshold sequence through the installed connected-room lighting workflow and observe both revisions in Forerunner. Native logic 26 passed, 6 ignored. Focused frontend 120 passed.
+Latest verified revision: 6f6d1b88 Windows Latest, SHA-256 97f72cd4c6d26087122383990ea525752e8aeeca3b2c2fcf33867a5c91d5ea79. Build Latest.bat, temporary NSIS, 120 focused frontend tests, 26 native logic tests (6 ignored), installed CE counter revision and native D3D11 checks. See CREATOR_HANDOFF.md.
+Next action: Extend the tested local visual counters into gameplay effects and check peer behavior separately. Do not assume local script values are shared.
 
 ## Acceptance
 

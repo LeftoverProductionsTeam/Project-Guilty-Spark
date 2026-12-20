@@ -535,6 +535,14 @@ try {
           await gate.getByLabel('Set variable name').fill('Gate');
           await setNumber(reward,11);
           await gate.getByRole('checkbox',{name:'Once'}).check();
+          await add.click();
+          const countdown=rules.nth(2);
+          await countdown.getByLabel('Logic connection name').fill('Count down');
+          await countdown.getByLabel('Logic event',{exact:true}).selectOption('timer');
+          await countdown.getByLabel('Sequence step 1',{exact:true}).selectOption('changeVariable');
+          await countdown.getByLabel('Change variable name').fill('Countdown');
+          await setNumber(countdown.getByLabel('Variable change'),-20000);
+          await countdown.getByRole('checkbox',{name:'Once'}).uncheck();
         }else{
           await expect(amount).toHaveValue('2');
           await expect(reward).toHaveValue('11');
@@ -549,6 +557,7 @@ try {
         await expect.poll(async()=>(await call('open_project',{id:projectId})).project.quickForge.logic?.rules,{timeout:15000}).toMatchObject([
           {once:false,event:{kind:'timer',seconds:1},actions:[{kind:'changeVariable',name:'Stage',number:revision?1:2}]},
           {once:true,event:{kind:'variable',name:'Stage',atLeast:6},actions:[{kind:'setVariable',name:'Gate',number:revision?22:11}]},
+          {once:false,event:{kind:'timer',seconds:1},actions:[{kind:'changeVariable',name:'Countdown',number:-20000}]},
         ]);
       };
       if(counters)await editCounters(false);

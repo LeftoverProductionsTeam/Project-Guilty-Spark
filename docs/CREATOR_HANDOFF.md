@@ -21,6 +21,21 @@ Windows executable SHA-256 `a144da27ec4761f52b04c623ac685f14d330330f5540c0e60fec
 
 Windows executable SHA-256 `55c8cdf7a87f6790b2e72bcba78fa47bc59d47cb61bf52b0b911c0ebe96a01bc`. Temporary NSIS SHA-256 `29b49c0ef93435aab3360e380d9c3838eda3f78dc18f73c00b46f57a60a7e3b5`.
 
+## Visual counters · Windows build 6f6d1b88
+
+**Level editor → Objects & gameplay → Inspector → Properties → Logic / Events → Add sequence**. Choose **Timer**, set one second and clear **Once**. Choose **Change variable**, name it Stage and enter 2 in **Change by**. Negative values subtract. Counters start at zero and stop at either limit (±32,767). Use **Set variable** to reset a counter.
+
+Add a second sequence. Choose **Variable reaches a value → Stage**, enter 6 under **At least**, and leave **Once** checked. Choose **Set variable**, name it Gate and enter 11. This stores a number for other rules to use. To move a physical door, choose a device action and target a placed door instead. Each game tracks variables locally.
+
+Installed check with SPARK_KIT_LOGIC, SPARK_KIT_LIGHTING and SPARK_KIT_PASSAGE enabled in scripts/release/smoke-windows.mjs. Two connected rooms, recovered pistol, native Draft lighting and visual rules. Saved, reopened, revised the increment through Undo and Redo, changed Gate to 22 and rebuilt. Both CE maps rendered three nonblack lightmap pages in local D3D11 Slayer. Forerunner SHA-256 30c427c3e80646744091e72f969988d252fcfa6197397b15d70baef19b42f124. Native console inspection sampled Stage, Gate and Countdown without assigning gameplay values.
+
+| Map SHA-256 | Stage and Gate before threshold | First sample at threshold |
+| --- | --- | --- |
+| 659d5c6116528251b877d104869026fe681ddc72ed30f874059aba5156b6203f | 4 and 0 at tick 76 | 6 and 11 at tick 106 |
+| 4c9f41715545a5847cbd5845d48aca8a31ac5e08f65fd8d036580b34368373b1 | 5 and 0 at tick 166 | 6 and 22 at tick 196 |
+
+Both countdowns dropped by 20,000 once, stopped at −32,767 on the second step and stayed there. This check covers local native script execution. Peer synchronization, campaign checkpoints and GPU baking remain separate.
+
 ## First-person models and private matches · Windows build 255a744f
 
 **Level editor → Inspector → Shared tag → Preview first-person model** shows the held weapon. On MCC Halo 1, changing **First-person model** opens the preview automatically. Expand **Textures & materials · First person** to edit its surfaces. Choose **Hide first-person model** to return to the world model. The two meshes may use different shaders. The Xbox and Custom Edition model links are read-only.
