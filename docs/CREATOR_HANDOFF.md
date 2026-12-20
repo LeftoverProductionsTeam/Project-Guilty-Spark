@@ -133,6 +133,12 @@ Installed check with SPARK_KIT_LOGIC, SPARK_KIT_LIGHTING and SPARK_KIT_PASSAGE e
 
 Both countdowns dropped by 20,000 once, stopped at −32,767 on the second step and stayed there. This check covers local native script execution. Peer synchronization, campaign checkpoints and GPU baking remain separate.
 
+## First-person model swaps · Windows Latest 4b9f00a9
+
+In **Level editor → Inspector → Shared tag**, choose **Preview first-person model** or change **First-person model** to open it automatically. Open **Textures & materials · First person** to edit the held weapon. Hide the preview to edit the pickup. Check each material in the list. A warning identifies the layer if the replacement fails or loses detail. Local images are previews only.
+
+Installed MCC Blood Gulch verified pistol → plasma cannon, rendered first frames through Undo and Redo, hiding the preview and restoring the original reference. The source map hash stayed unchanged. This check did not verify a native gameplay swap. GPU cutout shadows now use edited base alpha when no separate bump mask exists. Edited mask gameplay readback is still pending.
+
 ## First-person models and private matches · Windows build 255a744f
 
 **Level editor → Inspector → Shared tag → Preview first-person model** shows the held weapon. On MCC Halo 1, changing **First-person model** opens the preview automatically. Expand **Textures & materials · First person** to edit its surfaces. Choose **Hide first-person model** to return to the world model. The two meshes may use different shaders. The Xbox and Custom Edition model links are read-only.
