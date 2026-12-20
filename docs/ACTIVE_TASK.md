@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: a2ee55be Windows Latest SHA-256 c94ba30f9b100187ead0d203a99fa10bece6ed96cb6db4be15da2bd482e93cc2. Build Latest.bat, temporary NSIS, 20 Rust and 134 frontend checks passed. Installed Blood Gulch bump map swap, Undo, Redo, Save, reopen, CE 609 readback of 25 references, mod ZIP reimport and D3D11 tick 690 passed. See CREATOR_HANDOFF.md.
-Next action: Build and verify the Inspector kit roster through a mixed squad campaign compile and private Forerunner gameplay. The a2ee55be installed campaign compiled with custom health and weapon verified, map 2c329909bac2706d849f24e5fe686698801afaf240235aaed0b3294ab1754c67. Glass comparison remains open.
+Latest verified revision: 74ecf6e2 Windows Latest SHA-256 e891cc1e647dc7c6e924132988e707e65a0b1497289fe4e881b257bbc8702e9a. Build Latest.bat, temporary NSIS build, 122 frontend checks, installed campaign build and two-client Forerunner co-op readback passed.
+Next action: Continue Halo 1 creator workflows from the installed campaign spawner check. Reuse the two-peer evidence in CREATOR_HANDOFF.md. Exact damage and respawn timing remain unverified. Glass comparison parked. No active Spark jobs.
 
 ## Acceptance
 
