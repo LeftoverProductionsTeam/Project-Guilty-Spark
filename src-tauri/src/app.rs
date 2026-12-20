@@ -4420,6 +4420,7 @@ pub fn run() {
             runtime_workbench::community_join_preflight,
             runtime_workbench::community_join,
             runtime_workbench::install_downloaded_community_map,
+            runtime_workbench::installed_campaign_levels,
             runtime_workbench::check_shared_multiplayer_map,
             runtime_workbench::install_shared_multiplayer_map,
             runtime_workbench::mcc_owned_content_probe,

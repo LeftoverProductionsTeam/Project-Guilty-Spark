@@ -1884,15 +1884,18 @@ pub fn export_jms(doc: &QuickForgeDocument) -> Result<String> {
     Ok(out)
 }
 
-pub fn scenario_path(doc: &QuickForgeDocument) -> Result<String> {
-    validate_document(doc)?;
-    let slug = doc
-        .name
+pub(crate) fn scenario_stem(name: &str) -> String {
+    let slug = name
         .to_ascii_lowercase()
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect::<String>();
-    let slug = slug.trim_matches('_').chars().take(31).collect::<String>();
+    slug.trim_matches('_').chars().take(31).collect()
+}
+
+pub fn scenario_path(doc: &QuickForgeDocument) -> Result<String> {
+    validate_document(doc)?;
+    let slug = scenario_stem(&doc.name);
     if slug.is_empty() {
         return invalid(
             "QuickForge name needs at least one ASCII letter or number for the Halo scenario path",

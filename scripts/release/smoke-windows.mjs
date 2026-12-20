@@ -175,15 +175,8 @@ try {
     expect(await image('#gs-window-header')).toBe(header);
     receipt.checks.push('Map art matched the header and restored the workspace while keeping the header');
   }
-  if(process.env.SPARK_CAMPAIGN_RECIPIENT){
-    const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
-    const engine=await assertQaOutputPath(path.resolve(process.env.SPARK_CAMPAIGN_RECIPIENT),{reservationBytes:0});
-    const author=JSON.parse(await fs.readFile(path.join(path.dirname(root),'material-test','startup.json'),'utf8'));
-    expect(author.complete).toBe(true);
-    const {zip,zipSha256,sha256}=author.spawnerBuild;
-    expect(hash(await fs.readFile(zip))).toBe(zipSha256);
-    expect(boot.entries).toHaveLength(0);
-    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,preferredHalo:'openCe'}});
+  const campaignTitle=process.env.SPARK_CAMPAIGN_SEQUEL?'Second watch':'Spawner review';
+  const connectCampaignRuntime=async(call,engine)=>{
     const registration={id:'qa-shared-forerunner',runtimeId:'openCe',root:engine,
       executable:path.join(engine,'halo.exe'),dataRoot:engine,version:null,networkVersion:null};
     const identity=await call('inspect_runtime_registration',{registration});
@@ -193,6 +186,18 @@ try {
     await call('register_runtime',{registration:{...registration,reviewedCompanion:{
       executableSha256:review.executableSha256,dependencySha256:review.dependencySha256,capabilities:review.capabilities,
     }}});
+    return {registration,identity};
+  };
+  if(process.env.SPARK_CAMPAIGN_RECIPIENT){
+    const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    const engine=await assertQaOutputPath(path.resolve(process.env.SPARK_CAMPAIGN_RECIPIENT),{reservationBytes:0});
+    const author=JSON.parse(await fs.readFile(path.join(path.dirname(root),process.env.SPARK_CAMPAIGN_SEQUEL?'sequel-test':'material-test','startup.json'),'utf8'));
+    expect(author.complete).toBe(true);
+    const {zip,zipSha256,sha256}=author.spawnerBuild;
+    expect(hash(await fs.readFile(zip))).toBe(zipSha256);
+    expect(boot.entries).toHaveLength(0);
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,preferredHalo:'openCe'}});
+    const {registration,identity}=await connectCampaignRuntime(call,engine);
     const [received]=await call('import_paths',{paths:[zip]});
     expect(received.project.source.archive.sha256).toBe(zipSha256);
     expect(received.inspection.sha256).toBe(sha256);
@@ -228,12 +233,14 @@ try {
   if (process.env.SPARK_SPAWNER === '1') {
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
     const nativeSpawner=process.env.SPARK_SPAWNER_TAGS;
+    if(process.env.SPARK_CAMPAIGN_LINK)await connectCampaignRuntime(call,
+      await assertQaOutputPath(path.resolve(process.env.SPARK_CAMPAIGN_LINK),{reservationBytes:0}));
     const kitSettings=nativeSpawner?{hekDirectory:process.env.SPARK_SPAWNER_KIT,hekFlavor:'h1aEk',
       hekTagsDirectory:await assertQaOutputPath(path.resolve(nativeSpawner),{reservationBytes:0}),invaderDirectory:path.resolve('tools/invader')}:{};
     await call('save_settings',{settings:{...boot.settings,...kitSettings,onboardingCompleted:true,autoBuild:false}});
     await page.reload();
     await page.setViewportSize({width:1600,height:960});
-    await createMultiplayerMap(page,'Spawner review',nativeSpawner?'mccSteam':'haloCustomEdition');
+    await createMultiplayerMap(page,campaignTitle,nativeSpawner?'mccSteam':'haloCustomEdition');
     await chooseTool(page,'Level editor');
     const mode=page.getByRole('group',{name:'Geometry authoring mode'});
     await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
@@ -249,7 +256,7 @@ try {
       }
       await page.keyboard.press('Control+s');
       await expect.poll(async()=>{
-        const entry=(await call('bootstrap')).entries.find(e=>e.title==='Spawner review');
+        const entry=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle);
         return entry&&(await call('open_project',{id:entry.id})).project.quickForge.skyPath;
       },{timeout:12000}).toBe('levels/test/bloodgulch/bloodgulch');
     }
@@ -287,7 +294,7 @@ try {
     await number('Squad amount',2);
     await panel.locator('strong').first().click();
     const read=async()=>{
-      const item=(await call('bootstrap')).entries.find(e=>e.title==='Spawner review');
+      const item=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle);
       return item?(await call('open_project',{id:item.id})).project.quickForge.campaignEncounters:null;
     };
     for(const [key,count] of [['',2],['Control+z',1],['Control+y',2]]){
@@ -341,7 +348,7 @@ try {
       console.log('Viewport click restored correct AI group');
     }
     if(nativeSpawner){
-      const projectId=(await call('bootstrap')).entries.find(e=>e.title==='Spawner review').id;
+      const projectId=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
       console.log('Campaign start groups',JSON.stringify([first,second]));
       await page.reload();
       await chooseTool(page,'Map library');
@@ -433,15 +440,40 @@ try {
           if(i===2)await expect(sequence.getByLabel('Sequence encounter').nth(1)).toHaveValue(first.name);
           if(i===3)await sequence.getByLabel('Sequence encounter').nth(2).selectOption(first.name);
         }
+        if(process.env.SPARK_CAMPAIGN_LINK){
+          const destination=sequence.getByLabel('Next campaign map');
+          await destination.fill('spawner_review.map');
+          await destination.press('Enter');
+          await expect(sequence.getByText(/This is the current mission/)).toBeVisible();
+          await expect(destination).toHaveValue('');
+          await destination.fill('../other');
+          await destination.press('Enter');
+          await expect(destination).toHaveValue('');
+          await destination.fill('Second_Watch.map');
+          await destination.press('Enter');
+          await expect(destination).toHaveValue('second_watch');
+          await page.keyboard.press('Control+z');
+          await expect(destination).toHaveValue('');
+          await page.keyboard.press('Control+y');
+          await expect(destination).toHaveValue('second_watch');
+          await destination.fill('');
+          await destination.press('Enter');
+          await sequence.getByRole('button',{name:'Browse Forerunner campaigns'}).click();
+          await sequence.getByLabel('Installed campaigns',{exact:true}).selectOption('second_watch',{timeout:15000});
+          await expect(destination).toHaveValue('second_watch');
+          console.log('Campaign destination validation, Undo, Redo and installed picker passed');
+        }
         await page.keyboard.press('Control+s');
         const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge.logic?.rules[0]?.actions;
         await expect.poll(async()=>(await saved())?.map(a=>a.kind),{timeout:12000}).toEqual(actions);
         expect((await saved())[1]).toMatchObject({encounterName:second.name,seconds:8});
         expect((await saved())[4]).toEqual({kind:'delay',seconds:1});
+        if(process.env.SPARK_CAMPAIGN_LINK)expect((await saved())[5]).toEqual({kind:'finishMission',nextLevel:'second_watch'});
         await page.reload();
         await chooseTool(page,'Map library');
         await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
         await chooseTool(page,'Level editor');
+        if(process.env.SPARK_CAMPAIGN_LINK)expect((await saved())[5].nextLevel).toBe('second_watch');
         console.log('Reopened timed encounter mission',await saved());
       }
       await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:15000});

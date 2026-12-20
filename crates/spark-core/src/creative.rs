@@ -871,6 +871,11 @@ fn bounded(s: &str, max: usize) -> bool {
 fn valid_id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 72 && s.bytes().all(|x| x.is_ascii_alphanumeric() || x == b'-' || x == b'_')
 }
+pub(crate) fn valid_campaign_level(level:&str)->bool {
+    (1..=31).contains(&level.len()) && level.as_bytes()[0].is_ascii_alphanumeric()
+        && level.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_-".contains(&c))
+}
+
 pub(crate) fn script_ident(s:&str) -> bool {
     !s.is_empty() && s.len() <= 31 && s.bytes().next().is_some_and(|c|c.is_ascii_alphabetic()||c==b'_') &&
     s.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'_')
@@ -968,8 +973,7 @@ impl CreatorStudio {
             if beat.escort_failure.as_deref().is_some_and(|mode|beat.trigger!="escort"||!["stop","continue","retryCheckpoint"].contains(&mode)){return invalid("Rescue failure handling requires a survivor escort");}
             let extraction=self.missions.iter().any(|row|row.trigger=="forerunnerExtractionSettled");
             if let Some(level)=&beat.next_level {
-                let valid_name=(1..=31).contains(&level.len())&&level.as_bytes()[0].is_ascii_alphanumeric()
-                    &&level.bytes().all(|c|c.is_ascii_lowercase()||c.is_ascii_digit()||b"_-".contains(&c));
+                let valid_name=valid_campaign_level(level);
                 if (!level.is_empty()&&!valid_name)||beat.complete_mission!=Some(true)||beat.squad_number.is_some()||extraction
                     ||index+1!=self.missions.len()||beat.checkpoint==Some(true)||beat.condition_volume.is_some()||beat.condition_result.is_some() {
                     return invalid("Choose a valid next map on the final shared campaign objective. Extraction controls its own finish.");

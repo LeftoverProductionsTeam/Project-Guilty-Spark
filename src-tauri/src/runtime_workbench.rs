@@ -1647,6 +1647,21 @@ impl SharedMapDestination {
 }
 
 #[tauri::command]
+pub(super) async fn installed_campaign_levels(app: tauri::AppHandle, version:u32) -> Reply<Vec<String>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let registration = runtime_registration(&state, runtime::RuntimeId::OpenCe)
+            .map_err(|_| "Connect Forerunner in Games & tools or enter the next map name.".to_owned())?;
+        let plan = runtime::prepare_launch(&registration).map_err(error)?;
+        if plan.profile_interface.as_deref() != Some("forerunner") {
+            return Err("Review Forerunner in Games & tools or enter the next map name.".into());
+        }
+        let root = registration.data_root.as_deref().unwrap_or(&registration.root);
+        core::runtime_content::campaign_destinations(root, version).map_err(error)
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn check_shared_multiplayer_map(
     app: tauri::AppHandle, runtime_id: runtime::RuntimeId, project_id: String, expected_sha256: String,
 ) -> Reply<SharedMapDestination> {

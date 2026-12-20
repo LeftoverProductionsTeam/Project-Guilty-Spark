@@ -322,3 +322,25 @@ fn shared_mcc_campaign_respects_the_active_folder_and_originals() {
         assert_eq!(spark_core::maps::hash_file(&root.path().join(result.relative_path)).unwrap(), solo);
     }
 }
+
+#[test]
+fn campaign_picker_reads_only_matching_installed_campaign_headers() {
+    use spark_core::runtime_content::campaign_destinations;
+    let root = tempfile::tempdir().unwrap();
+    for (folder, version) in [("maps_ce",609),("mcc_maps",13)] {
+        let dir = root.path().join(folder);
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("fixture.map");
+        let mut map = common::fixture(version);
+        fs::write(&path,&map).unwrap();
+        assert!(campaign_destinations(root.path(),version).unwrap().is_empty());
+        map[0x60..0x62].fill(0);
+        fs::write(&path,&map).unwrap();
+        fs::write(dir.join("renamed.map"), &map).unwrap();
+        fs::write(dir.join("broken.map"), b"bad").unwrap();
+        assert_eq!(campaign_destinations(root.path(),version).unwrap(),["fixture"]);
+    }
+    fs::create_dir(root.path().join("maps_mcc")).unwrap();
+    assert!(campaign_destinations(root.path(),13).unwrap().is_empty());
+    assert!(campaign_destinations(root.path(),5).is_err());
+}

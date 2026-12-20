@@ -1011,7 +1011,7 @@ fn timed_campaign_waits_for_checkpoint_and_retries_before_success() {
         "name":"guard","actorPath":"characters/grunt/grunt","position":[6.,0.,0.],"startActive":false
     })).unwrap());
     let timed = |seconds| l::Action::TimedEncounter { encounter_name:"guard".into(), seconds };
-    doc.logic.as_mut().unwrap().rules[0].actions = vec![timed(6),l::Action::FinishMission];
+    doc.logic.as_mut().unwrap().rules[0].actions = vec![timed(6),l::Action::FinishMission{next_level:None}];
     assert!(l::generate(&doc).is_err());
     doc.game_mode = "campaign".into();
     let source = l::generate(&doc).unwrap().unwrap().content;
@@ -1025,7 +1025,7 @@ fn timed_campaign_waits_for_checkpoint_and_retries_before_success() {
         seen = seen.split_once(part).unwrap().1;
     }
     for actions in [vec![timed(0)], vec![timed(1093)], vec![timed(1),timed(2)],
-        vec![l::Action::FinishMission,timed(1)],vec![l::Action::AiPlace{encounter_name:"guard".into()},timed(1)]] {
+        vec![l::Action::FinishMission{next_level:None},timed(1)],vec![l::Action::AiPlace{encounter_name:"guard".into()},timed(1)]] {
         doc.logic.as_mut().unwrap().rules[0].actions=actions;
         assert!(l::generate(&doc).is_err());
     }
@@ -1036,4 +1036,26 @@ fn timed_campaign_waits_for_checkpoint_and_retries_before_success() {
     doc.logic.as_mut().unwrap().rules[0].actions=vec![l::Action::SaveAndWait];
     let source=l::generate(&doc).unwrap().unwrap().content;
     assert!(source.contains("(game_saving)") && !source.contains("(ai_place"));
+}
+
+#[test]
+fn campaign_destination_retains_legacy_finish_and_rejects_loops_and_paths() {
+    let mut doc=level();
+    doc.name="River Crossing".into();
+    doc.game_mode="campaign".into();
+    let finish: l::Action=serde_json::from_str(r#"{"kind":"finishMission"}"#).unwrap();
+    assert_eq!(serde_json::to_string(&finish).unwrap(), r#"{"kind":"finishMission"}"#);
+    doc.logic.as_mut().unwrap().rules[0].actions=vec![finish];
+    assert!(l::generate(&doc).unwrap().unwrap().content.contains("(game_won)"));
+    for name in ["", "river_crossing","../escape","bad.map","room\")","_name","a2345678901234567890123456789012"] {
+        doc.logic.as_mut().unwrap().rules[0].actions=vec![l::Action::FinishMission{next_level:Some(name.into())}];
+        assert!(l::generate(&doc).is_err(),"{name}");
+    }
+    doc.logic.as_mut().unwrap().rules[0].actions=vec![serde_json::from_str(r#"{"kind":"finishMission","nextLevel":"river_2"}"#).unwrap()];
+    for target in [spark_core::runtime::RuntimeId::MccSteam,spark_core::runtime::RuntimeId::HaloCustomEdition] {
+        doc.runtime_id=target;
+        let script=l::generate(&doc).unwrap().unwrap().content;
+        assert!(script.contains(r#"(map_name "river_2")"#));
+        assert!(!script.contains("(game_won)"));
+    }
 }

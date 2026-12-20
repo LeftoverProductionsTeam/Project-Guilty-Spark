@@ -1,3 +1,4 @@
+import { CampaignDestination } from './CampaignDestination';
 import {NATIVE_DEVICE_VIEW,deviceMatches,deviceDraft,deviceObjectId} from '../nativeDevicePlacement';
 import type {NativeDeviceView} from '../nativeDevicePlacement';
 import {useWorkspaceFileActions} from './WorkspacePanels';
@@ -757,10 +758,12 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
           <label className="checkbox-label" title="Only the final unconditional beat can request completion; disable its checkpoint and optional condition first.">
             <input type="checkbox" checked={beat.completeMission===true}
               disabled={beat.completeMission!==true&&(i+1!==studio.missions.length||beat.checkpoint===true||beat.conditionVolume!=null||beat.conditionResult!=null)}
-              onChange={event=>updateBeat(beat.id,event.target.checked?{completeMission:true}:{completeMission:undefined,nextLevel:undefined})}/>Request native level completion after this beat
+              onChange={event=>updateBeat(beat.id,event.target.checked?{completeMission:true}:{completeMission:undefined,nextLevel:undefined})}/>Finish the mission after this objective
           </label>{beat.completeMission===true&&<><label>Campaign destination<select aria-label={'Campaign destination '+(i+1)} value={beat.nextLevel==null?'order':'named'} onChange={event=>updateBeat(beat.id,{nextLevel:event.target.value==='named'?'':undefined})}>
-            <option value="order">Use campaign order</option><option value="named">Named map in Forerunner campaign</option>
-          </select></label>{beat.nextLevel!=null&&<label>Next map name<input aria-label={'Next map '+(i+1)} value={beat.nextLevel} maxLength={31} placeholder="black_echo_chapter_2" onChange={event=>updateBeat(beat.id,{nextLevel:event.target.value.toLowerCase()})}/></label>}</>}</div>
+            <option value="order">Use campaign order</option><option value="named">Choose a Forerunner map</option>
+          </select></label>{beat.nextLevel!=null&&<CampaignDestination
+            key={project.id} mapName={project.quickForge?.name} version={project.quickForge?.runtimeId==='mccSteam'||(!project.quickForge&&project.source?.cacheVersion===13)?13:609}
+            label={'Next map '+(i+1)} value={beat.nextLevel} choose={nextLevel=>updateBeat(beat.id,{nextLevel})}/>}</>}</div>
         </details>
       </div>}
       </details>)}

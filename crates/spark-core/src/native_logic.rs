@@ -92,7 +92,10 @@ pub enum Action {
     Checkpoint,
     SaveAndWait,
     TimedEncounter { encounter_name: String, seconds: u16 },
-    FinishMission,
+    FinishMission {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next_level: Option<String>,
+    },
     Alliance { first: String, second: String, allied: bool },
     AwardTicket { team: String },
     SetVariable { name: String, number: i16 },
@@ -476,8 +479,18 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
         }
         for (index, action) in rule.actions.iter().enumerate() {
             match action {
-                Action::FinishMission if !campaign_sequence || !rule.once || index + 1 != rule.actions.len() =>
+                Action::FinishMission { .. } if !campaign_sequence || !rule.once || index + 1 != rule.actions.len() =>
                     return invalid("Finish mission must be the last step of a campaign sequence with Once enabled."),
+                Action::FinishMission { next_level: Some(level) } => {
+                    if !matches!(doc.runtime_id, crate::runtime::RuntimeId::MccSteam |
+                        crate::runtime::RuntimeId::HaloCustomEdition | crate::runtime::RuntimeId::ChupathingyCe)
+                        || !crate::creative::valid_campaign_level(level) {
+                        return invalid("Choose an MCC or Custom Edition campaign and enter a map name without the folder or .map extension.");
+                    }
+                    if level == &crate::quickforge::scenario_stem(&doc.name) {
+                        return invalid("Choose another map. A mission cannot lead back to itself.");
+                    }
+                }
                 Action::TimedEncounter { encounter_name, seconds } => {
                     if !campaign_sequence || !rule.once || !(1..=1092).contains(seconds) {
                         return invalid("A timed encounter needs a campaign sequence with Once enabled and a limit of 1–1092 seconds.");
@@ -796,7 +809,8 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
             }
             lines.push(match action {
                 Action::SaveAndWait | Action::TimedEncounter{..} => unreachable!("handled above"),
-                Action::FinishMission => "  (game_won)".into(),
+                Action::FinishMission { next_level: None } => "  (game_won)".into(),
+                Action::FinishMission { next_level: Some(level) } => format!("  (map_name \"{level}\")"),
                 Action::Checkpoint => "  (game_save)".into(),
                 Action::Alliance { first, second, allied } =>
                     format!("  ({} {first} {second})", if *allied { "ai_allegiance" } else { "ai_allegiance_remove" }),

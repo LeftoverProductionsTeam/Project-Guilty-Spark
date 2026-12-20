@@ -196,6 +196,36 @@ pub fn install_ce_campaign(
     install_checked_map(shared_root, source, expected_sha256, name, 609, Some(ce_installation), 0)
 }
 
+pub fn campaign_destinations(root:&Path, version:u32) -> Result<Vec<String>> {
+    let folder = match version {
+        13 => mcc_map_folder(root),
+        609 => "maps_ce",
+        _ => return invalid("Choose an MCC or Custom Edition campaign."),
+    };
+    let directory = root.join(folder);
+    if !directory.exists() { return Ok(Vec::new()); }
+    reject_links(&directory)?;
+    let mut names = Vec::new();
+    for (index, entry) in fs::read_dir(&directory)?.enumerate() {
+        if index >= 4096 { return invalid("Too many entries in this map folder. Enter the next map name directly."); }
+        let entry = entry?;
+        let path = entry.path();
+        if !path.extension().is_some_and(|s|s.eq_ignore_ascii_case("map"))
+            || !entry.file_type()?.is_file() || reject_links(&path).is_err() { continue; }
+        let Some(stem) = path.file_stem().and_then(|s|s.to_str()) else { continue };
+        let name = stem.to_ascii_lowercase();
+        if !crate::creative::valid_campaign_level(&name) { continue; }
+        // A picker needs the header only. Installation still verifies the complete cache.
+        if let Ok(header) = maps::inspect_header(&path) {
+            if !header.extended && header.version == version && header.scenario_type == 0
+                && header.name.eq_ignore_ascii_case(&name) { names.push(name); }
+        }
+    }
+    names.sort_unstable();
+    names.dedup();
+    Ok(names)
+}
+
 /// Forerunner reads maps_mcc first. Keep the existing Spark destination when
 /// neither folder exists, so older installations still discover the map.
 pub fn mcc_map_folder(root: &Path) -> &'static str {

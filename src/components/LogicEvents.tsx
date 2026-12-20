@@ -1,3 +1,4 @@
+import { CampaignDestination } from './CampaignDestination';
 import {conquestSignals,hillAreas} from '../haloGametypeScenario';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ForgeNode, QuickForgeDocument } from '../forge';
@@ -422,7 +423,7 @@ export default function LogicEvents({
               <option value="all">Entire level ({allRules.length})</option>
             </select>
           </label>}
-          <RuleSequences waves={waves} hillIds={hillAreas(doc.objectives).map(h=>h.usageId)}
+          <RuleSequences mapName={doc.name} mapVersion={doc.runtimeId==='mccSteam'?13:609} waves={waves} hillIds={hillAreas(doc.objectives).map(h=>h.usageId)}
             setStartLock={(hill,initiallyLocked)=>{
               const current=latestDocument.current;
               const next=logicDocument(current);
@@ -686,6 +687,7 @@ function SequenceText({kind,label,value,commit}:{
 }
 
 type SequenceProps = {
+  mapName:string; mapVersion:13|609;
   renameWriter:(id:string,index:number,name:string)=>void;
   allowCrew:boolean;
   waves?: readonly import('../firefight').WaveDefinition[];
@@ -713,7 +715,7 @@ type SequenceProps = {
 };
 
 function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
-  campaign,survival,onSelect,renameWriter,changeRule,addSequence,duplicateRule,removeRule}:SequenceProps) {
+  campaign,mapName,mapVersion,survival,onSelect,renameWriter,changeRule,addSequence,duplicateRule,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
   const variables=sequenceVariables(logic?.rules??[]);
   const variableField=(name:string,atLeast:number,update:(name:string,atLeast:number)=>void)=><>
@@ -888,7 +890,9 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
                   onClick={()=>changeRule(rule.id,r=>({...r,actions:r.actions.filter((_,i)=>i!==index)}))}>×</button>
               </div>
               {action.kind==='saveAndWait'&&<small>Pause this sequence until Halo can save safely. Use before spawning enemies.</small>}
-              {action.kind==='finishMission'&&<small>Ends the mission successfully. Keep this step last.</small>}
+              {action.kind==='finishMission'&&<CampaignDestination key={mapVersion} mapName={mapName} version={mapVersion}
+                optional label="Next campaign map" value={action.nextLevel??''}
+                choose={name=>updateAction(index,name?{kind:'finishMission',nextLevel:name}:{kind:'finishMission'})}/>}
               {action.kind==='timedEncounter'&&<>
                 <label>Time limit (seconds)<NumberField label="Encounter time limit" min={1} max={1092} step={1}
                   value={action.seconds} onCommit={seconds=>updateAction(index,{...action,seconds:Math.round(seconds)})}/></label>

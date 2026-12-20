@@ -1,0 +1,59 @@
+import {useRef, useState} from 'react';
+import {call} from '../api';
+import {validCampaignLevel} from '../creatorStudio';
+import {scenarioSlug} from '../hceekSourcePack';
+
+export function CampaignDestination({version,mapName,value,label,choose,optional=false}:{
+  version:13|609;mapName?:string;value:string;label:string;choose:(name:string)=>void;optional?:boolean;
+}){
+  const [draft,setDraft]=useState<string|null>(null);
+  const [message,setMessage]=useState('');
+  const [levels,setLevels]=useState<string[]>();
+  const [busy,setBusy]=useState(false);
+  const cancel=useRef(false);
+  let current='';
+  if(mapName){try{current=scenarioSlug(mapName);}catch{/* An unfinished project may not have a usable title yet. */}}
+  const scan=async()=>{
+    setBusy(true);setMessage('');setLevels(undefined);
+    try{
+      const matches=(await call<string[]>('installed_campaign_levels',{version})).filter(name=>name!==current);
+      setLevels(matches);
+      if(!matches.length)setMessage('No other '+(version===13?'MCC':'Custom Edition')+' campaign maps found. Install a campaign or enter its map name.');
+    }catch(error){setMessage(String(error));}
+    finally{setBusy(false);}
+  };
+  const apply=(input:string)=>{
+    const name=input.trim().toLowerCase().replace(/\.map$/,'');
+    setDraft(null);
+    if(name===current&&name){setMessage('Choose a different map. This is the current mission.');return;}
+    if(!(optional&&!input.trim())&&!validCampaignLevel(name)){
+      setMessage('Use 1–31 letters, digits, dashes or underscores. Start with a letter or digit. The destination has not changed.');return;
+    }
+    setMessage('');
+    if(name!==value)choose(name);
+  };
+  return <>
+    <label>Next map{optional?' (optional)':''}
+      <input aria-label={label} placeholder={optional?'Use campaign order':'Map name'} value={draft??value}
+        onChange={event=>{setDraft(event.target.value);setMessage('');}}
+        onKeyDown={event=>{
+          if(!event.nativeEvent.isComposing&&(event.key==='Enter'||event.key==='Escape')){
+            event.preventDefault();event.stopPropagation();cancel.current=event.key==='Escape';event.currentTarget.blur();
+          }
+        }}
+        onBlur={()=>{
+          if(!cancel.current&&draft!==null)apply(draft);
+          cancel.current=false;setDraft(null);
+        }}/>
+    </label>
+    <button type="button" disabled={busy} onClick={scan}>{busy?'Checking maps…':levels?'Refresh campaigns':'Browse Forerunner campaigns'}</button>
+    {!!levels?.length&&<label>Installed campaigns
+      <select aria-label="Installed campaigns" value={levels.includes(value)?value:''} onChange={e=>apply(e.target.value)}>
+        <option value="" disabled>Choose a map…</option>
+        {levels.map(name=><option key={name} value={name}>{name}</option>)}
+      </select>
+    </label>}
+    {message&&<small role="status">{message}</small>}
+    <small>{value?'Install '+value+'.map alongside this mission on each player’s PC. Forerunner needs both maps to continue.':optional?'Leave blank to follow the campaign order or end a standalone mission.':'Choose the next campaign map before building.'}</small>
+  </>;
+}
