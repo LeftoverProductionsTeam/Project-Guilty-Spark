@@ -98,6 +98,7 @@ export function PageTitle({
   );
 }
 export function NumberField({
+  validate,
   value,
   onCommit,
   label,
@@ -108,6 +109,7 @@ export function NumberField({
 }: {
   value: number;
   onCommit: (n: number) => void;
+  validate?: (n:number)=>string;
   label: string;
   min?: number;
   max?: number;
@@ -143,7 +145,12 @@ export function NumberField({
       setError(`Enter a value from ${min} to ${max}`);
       return;
     }
-    setError('');
+    commitNumber(n);
+  }
+  function commitNumber(n:number) {
+    const issue=validate?.(n);
+    setError(issue??'');
+    if(issue){setDraft(display(value));return;}
     if (n !== value) onCommit(n);
   }
   return (
@@ -175,7 +182,7 @@ export function NumberField({
         onPointerUp={e=>{
           const drag=scrub.current;if(!drag||drag.pointer!==e.pointerId)return;
           scrub.current=null;
-          if(drag.moved){e.preventDefault();e.stopPropagation();if(drag.next!==value)onCommit(drag.next);}
+          if(drag.moved){e.preventDefault();e.stopPropagation();commitNumber(drag.next);}
         }}
         onPointerCancel={cancelScrub}
         onLostPointerCapture={e=>{if(scrub.current?.pointer===e.pointerId)cancelScrub();}}

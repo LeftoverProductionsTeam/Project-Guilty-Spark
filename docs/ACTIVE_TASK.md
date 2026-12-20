@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 8d0b7e6c Windows Latest SHA-256 43e5a9f5e79763decaa7b6c1d59e4ada9996d9ae157007b6c4a6dc75a6d5973e. Updater and temporary NSIS build passed. Installed timer Undo/Redo, reopen, MCC compilation, ZIP install, two co-op clients through repeated loss and successful postgame. See CREATOR_HANDOFF.md.
-Next action: Check campaign objective and name editing across intermediate invalid text, Undo and Save. Wider co-op lifecycle, mission transitions and exact death agreement remain open.
+Next action: Verify installed Logic / Events variable rename, removal protection, objective edits and timer Undo/Redo through co-op with updated Forerunner. 166 focused frontend tests passed.
 
 ## Acceptance
 

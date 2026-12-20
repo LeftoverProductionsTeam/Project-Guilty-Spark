@@ -554,6 +554,46 @@ export function reservedSequenceTargets(rules:readonly LogicRule[], current:Logi
   return {supplies,crews,timed,spawns,otherTimer,otherSave};
 }
 
+export function sequenceTextIssue(kind:'sequence'|'variable'|'objective',value:string){
+  const field=kind==='objective'?'objective':kind+' name';
+  if(!value.trim())return kind==='objective'?'Enter an objective.':'Enter a '+field+'.';
+  if(/\p{Cc}/u.test(value))return 'Remove control characters from the '+field+'.';
+  if(kind==='objective')return value.includes('%')?'Write “percent” instead of % in the objective.':
+    value.length>254?'Keep the objective within 254 characters.':'';
+  const limit=kind==='sequence'?160:128;
+  return new TextEncoder().encode(value).length>limit?'Shorten the '+field+' to fit the map.':'';
+}
+
+export function sequenceVariables(rules:readonly LogicRule[]){
+  return [...new Set(rules.filter(r=>r.enabled).flatMap(r=>r.actions.flatMap(a=>
+    (a.kind==='setVariable'||a.kind==='changeVariable')&&a.name.trim()?[a.name]:[])))];
+}
+
+// Called only on the cloned logic document. Other writers keep ownership of a
+// shared counter. When its sole writer moves, carry its readers in the same edit.
+export function renameSequenceWriter(rules:LogicRule[],id:string,index:number,name:string){
+  const owner=rules.find(r=>r.id===id),writer=owner?.actions[index];
+  if(!owner||!writer||(writer.kind!=='setVariable'&&writer.kind!=='changeVariable'))return;
+  const previous=writer.name;
+  writer.name=name;
+  if(!owner.enabled||previous===name||sequenceVariables(rules).includes(previous))return;
+  for(const rule of rules){
+    if(rule.event.kind==='variable'&&rule.event.name===previous)rule.event.name=name;
+    for(const step of rule.actions)if(step.kind==='waitForVariable'&&step.name===previous)step.name=name;
+  }
+}
+
+export function variableSequenceIssue(rules:readonly LogicRule[]){
+  const names=new Set(sequenceVariables(rules));
+  for(const rule of rules){
+    if(!rule.enabled)continue;
+    const missing=rule.event.kind==='variable'&&!names.has(rule.event.name)?rule.event:
+      rule.actions.find(a=>a.kind==='waitForVariable'&&!names.has(a.name));
+    if(missing&&'name' in missing)return '“'+rule.name+'” needs “'+missing.name+'”. Keep an enabled Set variable or Change variable step, or change the sequence that uses it first.';
+  }
+  return '';
+}
+
 // Check transitions such as enabling a duplicate before committing to the native undo journal.
 export function campaignSequenceIssue(rules:readonly LogicRule[],groups:NonNullable<QuickForgeDocument['campaignEncounters']>){
   for(const rule of rules){

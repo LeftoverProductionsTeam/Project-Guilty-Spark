@@ -10,7 +10,7 @@ import {
   connectDoor,
   connectVehicleCrew,
   copyDeviceBehavior,
-  isLogicTarget, eligibleCrew, referencesLogicTarget, reservedSequenceTargets, campaignSequenceIssue,
+  isLogicTarget, eligibleCrew, referencesLogicTarget, reservedSequenceTargets, campaignSequenceIssue, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue,
   logicDocument,
   setNativeLogicName,
   setDevicePositionControl,
@@ -156,7 +156,7 @@ export default function LogicEvents({
       if (updated.condition) bindLogicDevice(next, updated.condition.targetId);
       return updated;
     });
-    const issue=campaignSequenceIssue(next.rules,current.campaignEncounters??[]);
+    const issue=variableSequenceIssue(next.rules)||campaignSequenceIssue(next.rules,current.campaignEncounters??[]);
     setError(issue);
     if(!issue)commit({ ...current, logic: next }, 'Edit Logic / Events connection');
   };
@@ -433,6 +433,13 @@ export default function LogicEvents({
             signals={conquestSignals(doc)} rules={rules} logic={logic} trigger={trigger} selectedVehicle={vehicleSelected ? node.value.id : ''}
             allowCrew={campaign&&['haloCustomEdition','chupathingyCe','mccSteam'].includes(doc.runtimeId)} doors={doors} pickups={doc.placements.filter(p=>p.tagClass==='weap'||p.tagClass==='eqip')} selectedDoor={target} vehicles={namedVehicles} groups={groups} inactiveGroups={inactiveGroups}
             dormantScripts={dormantScripts} campaign={campaign} survival={!doc.native && isSoloSurvivalMode(doc.gameMode)} onSelect={onSelect} changeRule={changeRule}
+            renameWriter={(id,index,name)=>{
+              const current=latestDocument.current,next=logicDocument(current);
+              renameSequenceWriter(next.rules,id,index,name);
+              const issue=variableSequenceIssue(next.rules);
+              setError(issue);
+              if(!issue)commit({...current,logic:next},'Rename logic variable');
+            }}
             addSequence={event=>{
               try {
                 const added=addLogicSequence(latestDocument.current,event,{kind:'delay',seconds:1});
@@ -450,7 +457,9 @@ export default function LogicEvents({
             removeRule={id=>{
               const current=latestDocument.current, next=logicDocument(current);
               next.rules=next.rules.filter(rule=>rule.id!==id);
-              commit({...current,logic:next}, 'Remove logic connection');
+              const issue=variableSequenceIssue(next.rules);
+              setError(issue);
+              if(!issue)commit({...current,logic:next}, 'Remove logic connection');
             }} />
           {node?.type === 'placement' &&
             ['mach','ctrl'].includes(node.value.tagClass) &&
@@ -647,7 +656,37 @@ export default function LogicEvents({
   );
 }
 
+function SequenceText({kind,label,value,commit}:{
+  kind:'sequence'|'objective'|'variable';label:string;value:string;commit:(text:string)=>void;
+}){
+  const [draft,setDraft]=useState<string|null>(null);
+  const [error,setError]=useState('');
+  const cancel=useRef(false);
+  const issue=draft===null?error:sequenceTextIssue(kind,draft.trim());
+  return <>
+    <input aria-label={label} maxLength={kind==='objective'?254:kind==='sequence'?160:32}
+      value={draft??value} aria-invalid={!!issue}
+      onChange={e=>{setDraft(e.target.value);setError('');}}
+      onKeyDown={e=>{
+        if(e.nativeEvent.isComposing)return;
+        if(e.key==='Enter'||e.key==='Escape'){
+          e.preventDefault();e.stopPropagation();cancel.current=e.key==='Escape';e.currentTarget.blur();
+        }
+      }}
+      onBlur={()=>{
+        const next=draft?.trim();
+        setDraft(null);
+        if(cancel.current){cancel.current=false;setError('');return;}
+        if(next==null)return;
+        if(issue){setError(issue+' Kept the previous value.');return;}
+        if(next!==value)commit(next);
+      }}/>
+    {issue&&<small role="alert">{issue}</small>}
+  </>;
+}
+
 type SequenceProps = {
+  renameWriter:(id:string,index:number,name:string)=>void;
   allowCrew:boolean;
   waves?: readonly import('../firefight').WaveDefinition[];
   hillIds:number[];
@@ -674,10 +713,9 @@ type SequenceProps = {
 };
 
 function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
-  campaign,survival,onSelect,changeRule,addSequence,duplicateRule,removeRule}:SequenceProps) {
+  campaign,survival,onSelect,renameWriter,changeRule,addSequence,duplicateRule,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
-  const variables=[...new Set((logic?.rules??[]).filter(r=>r.enabled).flatMap(r=>r.actions.flatMap(a=>
-    (a.kind==='setVariable'||a.kind==='changeVariable')&&a.name.trim()?[a.name]:[])))];
+  const variables=sequenceVariables(logic?.rules??[]);
   const variableField=(name:string,atLeast:number,update:(name:string,atLeast:number)=>void)=><>
     <label>Variable<select aria-label="Sequence variable" value={name} onChange={e=>update(e.target.value,atLeast)}>
       {!variables.includes(name)&&<option value={name}>{name} (no active sequence updates this)</option>}
@@ -740,8 +778,8 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
       });
       return <section className="forge-logic-rule" key={rule.id} aria-label={'Logic connection '+rule.name}>
         <div className="forge-logic-rule-heading">
-          <input aria-label="Logic connection name" maxLength={160} value={rule.name}
-            onChange={e=>changeRule(rule.id,r=>({...r,name:e.target.value}))}/>
+          <SequenceText kind="sequence" label="Logic connection name" value={rule.name}
+            commit={name=>changeRule(rule.id,r=>({...r,name}))}/>
           <button type="button" disabled={(logic?.rules.length??0)>=32}
             title={(logic?.rules.length??0)>=32?'Limit of 32 sequences':'Copy with the same targets and variables. Enable the copy when ready.'}
             onClick={()=>duplicateRule(rule.id)}>Duplicate</button>
@@ -757,7 +795,7 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
             <option value="enter" disabled={!trigger}>Player enters volume</option>
             <option value="exit" disabled={!trigger}>Player leaves volume</option>
             <option value="timer">Timer</option>
-            <option value="variable">Variable reaches a value</option>
+            <option value="variable" disabled={!variables.length}>Variable reaches a value{!variables.length&&" · set a variable first"}</option>
             {(signals.length>0||rule.event.kind==="conquest")&&<option disabled={!signals.length} value="conquest">Conquest signal</option>}
             {(survival||rule.event.kind==='waveCleared')&&<option value="waveCleared" disabled={!survival}>Survival wave cleared</option>}
             {(firstVehicle || 'targetId' in rule.event) && <>
@@ -840,9 +878,9 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
                   {!availableActions.some(item=>actionKey(item.action)===key) &&
                     <option value={key}>{action.kind==='aiVehicleLoad'?'Seat AI crew':action.kind==='releaseSupplies'?'Release supplies · needs a wave clear':'Existing step'}</option>}
                   {availableActions.map(item=><option key={actionKey(item.action)} value={actionKey(item.action)}
-                    disabled={(item.action.kind==='timedEncounter'&&(!timedGroups.length||otherSave))||
+                    disabled={(item.action.kind==='waitForVariable'&&!variables.length)||(item.action.kind==='timedEncounter'&&(!timedGroups.length||otherSave))||
                       (item.action.kind==='aiPlace'&&!spawnGroups.length)||
-                      (otherTimer&&(item.action.kind==='checkpoint'||item.action.kind==='saveAndWait'))||(item.action.kind==='finishMission'&&index!==rule.actions.length-1)}>{item.label}</option>)}
+                      (otherTimer&&(item.action.kind==='checkpoint'||item.action.kind==='saveAndWait'))||(item.action.kind==='finishMission'&&index!==rule.actions.length-1)}>{item.label}{item.action.kind==='waitForVariable'&&!variables.length&&' · set a variable first'}</option>)}
                 </select>
                 <button title="Move step up" aria-label={'Move step '+(index+1)+' up'} disabled={!index||action.kind==='finishMission'} onClick={()=>moveAction(index,-1)}>↑</button>
                 <button title="Move step down" aria-label={'Move step '+(index+1)+' down'} disabled={index===rule.actions.length-1||rule.actions[index+1]?.kind==='finishMission'} onClick={()=>moveAction(index,1)}>↓</button>
@@ -869,12 +907,13 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
                 <small>Applies to both teams across the mission. Ending an alliance restores their usual relationship.</small>
               </>}
               {(action.kind==='setVariable'||action.kind==='changeVariable')&&<>
-                <label>Variable name<input aria-label={action.kind==='changeVariable'?'Change variable name':'Set variable name'} maxLength={32} value={action.name}
-                  onChange={e=>updateAction(index,{...action,name:e.target.value})}/></label>
-                <label>{action.kind==='changeVariable'?'Change by':'Set to'}<NumberField label={action.kind==='changeVariable'?'Variable change':'Variable value'} min={-32767} max={32767} value={action.number}
+                <label>Variable name<SequenceText kind="variable" label={action.kind==='changeVariable'?'Change variable name':'Set variable name'}
+                  value={action.name} commit={name=>renameWriter(rule.id,index,name)}/></label>
+                <label>{action.kind==='changeVariable'?'Change by':'Set to'}<NumberField label={action.kind==='changeVariable'?'Variable change':'Variable value'} min={-32767} max={32767} value={action.number} step={1}
+                  validate={n=>!Number.isInteger(n)?'Use a whole number.':action.kind==='changeVariable'&&n===0?'Choose a positive or negative amount.':''}
                   onCommit={n=>updateAction(index,{...action,number:Math.round(n)})}/></label>
                 {action.kind==='changeVariable'&&<small role={action.number===0?'alert':undefined}>{action.number===0?'Choose a nonzero amount. ':''}Positive adds, negative subtracts. Stops at ±32,767.</small>}
-                <small>Starts at 0 each game. Use the same name in another sequence to share a stage. Each client tracks its own value.</small>
+                <small>Starts at 0 on each client. A shared name links steps. Renaming the only step that sets or changes it also updates its links.</small>
               </>}
               {action.kind==='waitForVariable'&&variableField(action.name,action.atLeast,
                 (name,atLeast)=>updateAction(index,{kind:'waitForVariable',name,atLeast}))}
@@ -932,8 +971,8 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
                 <label>Seat label<input aria-label="Connection crew seat text" maxLength={31} value={action.seat}
                   onChange={e=>updateAction(index,{...action,seat:e.target.value})}/></label>
               </div>}
-              {action.kind==='objective' && <label>Objective text<input aria-label="Sequence objective text" maxLength={254}
-                value={action.text} onChange={e=>updateAction(index,{...action,text:e.target.value})}/></label>}
+              {action.kind==='objective' && <label>Objective text<SequenceText kind="objective" label="Sequence objective text"
+                value={action.text} commit={text=>updateAction(index,{...action,text})}/></label>}
               {action.kind==='wakeScript' && <label>Dormant script<select aria-label="Sequence dormant script" value={action.scriptName}
                 onChange={e=>updateAction(index,{...action,scriptName:e.target.value})}>
                 {!dormantScripts.includes(action.scriptName)&&<option value={action.scriptName}>{action.scriptName} · unavailable</option>}

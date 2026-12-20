@@ -371,15 +371,52 @@ try {
         await inspector.getByRole('button',{name:'Properties',exact:true}).click();
         const logic=inspector.locator('.forge-logic-events');
         if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
-        await logic.getByRole('button',{name:'Add sequence',exact:true}).click();
-        const sequence=logic.locator('.forge-logic-rule').first();
-        await sequence.getByLabel('Logic connection name').fill('Clear the room');
+        const addSequence=logic.getByRole('button',{name:'Add sequence',exact:true});
+        const rules=logic.locator('.forge-logic-rule');
+        await addSequence.click();
+        const sequence=rules.first();
+        const title=sequence.getByLabel('Logic connection name');
+        await title.fill('');
+        await title.press('Tab');
+        await expect(title).toHaveValue('New sequence');
+        await title.fill('Clear the room');
+        await title.press('Enter');
         await sequence.getByLabel('Logic event',{exact:true}).selectOption('timer');
+        const firstStep=sequence.getByLabel('Sequence step 1',{exact:true});
+        await firstStep.selectOption('changeVariable');
+        const delta=sequence.getByLabel('Variable change',{exact:true});
+        await delta.fill('0');await delta.press('Enter');
+        await expect(delta).toHaveValue('1');
+        await firstStep.selectOption('setVariable');
+        await addSequence.click();
+        const reader=rules.nth(1);
+        await reader.getByLabel('Logic event',{exact:true}).selectOption('variable');
+        const counter=sequence.getByLabel('Set variable name');
+        await counter.fill('Room stage');
+        await counter.press('Enter');
+        const linked=reader.getByLabel('Sequence variable',{exact:true});
+        await expect(linked).toHaveValue('Room stage');
+        await firstStep.selectOption('delay');
+        await expect(logic.getByText(/Keep an enabled Set variable/)).toBeVisible();
+        await expect(firstStep).toHaveValue('setVariable');
+        await reader.getByRole('button',{name:/Remove logic/}).click();
+        await expect(rules).toHaveCount(1);
+        console.log('Linked variable rename and last-writer protection passed');
         const actions=['objective','timedEncounter','aiPlace','waitForEncounterClear','finishMission'];
         for(const [i,kind] of actions.entries()){
           if(i)await sequence.getByRole('button',{name:'Add step'}).click();
           await sequence.getByLabel('Sequence step '+(i+1),{exact:true}).selectOption(kind);
-          if(kind==='objective')await sequence.getByLabel('Sequence objective text').fill('Clear the first squad in eight seconds, then defeat the guards.');
+          if(kind==='objective'){
+            const objective=sequence.getByLabel('Sequence objective text');
+            await objective.fill('Reach 100%');
+            await objective.press('Tab');
+            await expect(objective).toHaveValue('Objective updated.');
+            await objective.fill('Cancelled edit');
+            await objective.press('Escape');
+            await expect(objective).toHaveValue('Objective updated.');
+            await objective.fill('Clear the first squad in eight seconds, then defeat the guards.');
+            await objective.press('Enter');
+          }
           if(kind==='timedEncounter'){
             await sequence.getByLabel('Sequence encounter').first().selectOption(second.name);
             const limit=sequence.getByLabel('Encounter time limit');

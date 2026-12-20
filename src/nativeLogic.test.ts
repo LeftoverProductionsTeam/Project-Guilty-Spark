@@ -12,7 +12,7 @@ import {
   centerDoorTrigger,
   connectDoor,
   connectVehicleCrew,
-  referencesLogicTarget, reservedSequenceTargets, campaignSequenceIssue, eligibleCrew,
+  referencesLogicTarget, reservedSequenceTargets, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue, campaignSequenceIssue, eligibleCrew,
   type LogicRule,
   copyDeviceBehavior,
   extractionLayout,
@@ -445,4 +445,33 @@ it('keeps retry groups and checkpoints exclusive before journaling a sequence',(
   expect(campaignSequenceIssue([rule],groups.slice(1))).toContain('removing');
   groups[0].startActive=true;
   expect(campaignSequenceIssue([rule],groups)).toContain('map start');
+});
+
+it('keeps variable readers attached to the only active writer and protects their source',()=>{
+  const doc=addLogicSequence(base,{kind:'timer',seconds:1},{kind:'setVariable',name:'Stage',number:2});
+  const rules=addLogicSequence(doc,{kind:'variable',name:'Stage',atLeast:1},{kind:'waitForVariable',name:'Stage',atLeast:2}).logic!.rules;
+  expect(variableSequenceIssue(rules)).toBe('');
+  renameSequenceWriter(rules,rules[0].id,0,'Gates open');
+  expect(sequenceVariables(rules)).toEqual(['Gates open']);
+  expect(rules[1].event).toMatchObject({name:'Gates open'});
+  expect(rules[1].actions[0]).toMatchObject({name:'Gates open'});
+  expect(doc.logic!.rules[0].actions[0]).toMatchObject({name:'Stage'});
+  expect(variableSequenceIssue(rules.slice(1))).toContain('Gates open');
+  rules[0].enabled=false;
+  expect(variableSequenceIssue(rules)).toContain('Gates open');
+  rules[0].enabled=true;
+  rules[0].actions.push({kind:'changeVariable',name:'Gates open',number:1});
+  renameSequenceWriter(rules,rules[0].id,1,'Switches');
+  expect(sequenceVariables(rules)).toEqual(['Gates open','Switches']);
+  expect(rules[1].event).toMatchObject({name:'Gates open'});
+  expect(variableSequenceIssue(rules)).toBe('');
+});
+
+it('checks objective characters and native name byte lengths before history',()=>{
+  expect(sequenceTextIssue('objective','')).toContain('objective');
+  expect(sequenceTextIssue('objective','Reach 90%')).toContain('percent');
+  expect(sequenceTextIssue('objective','Reach 90 percent')).toBe('');
+  expect(sequenceTextIssue('variable','Gate\t1')).toContain('control');
+  expect(sequenceTextIssue('sequence','✦'.repeat(54))).toContain('Shorten');
+  expect(sequenceTextIssue('sequence','✦'.repeat(53))).toBe('');
 });
