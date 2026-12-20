@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: b838aa89 Windows Latest SHA-256 5d37d5703d82ed723fa2c8f111248fbe13ab9c01cbd58229e6de57feaa4f162c. Updater and temporary NSIS passed. Installed linked counter edits, objective recovery, timer history, native MCC compilation, ZIP install and repeated retries. Both Forerunner fa09197d3a clients logged all five deaths and postgame on d0ea2166. See CREATOR_HANDOFF.md.
-Next action: Continue Halo 1 gameplay acceptance with host and late-joining client across a checkpoint or reconnect. Full damage, stale actor and level transition checks remain open. The final one-second delay is optional and only changes the timed test mission.
+Latest verified revision: b838aa89 Windows Latest SHA-256 5d37d5703d82ed723fa2c8f111248fbe13ab9c01cbd58229e6de57feaa4f162c. Updater and temporary NSIS passed. Installed linked counter edits, objective recovery, timer history, native MCC compilation, ZIP install and repeated retries. Both Forerunner fa09197d3a clients logged all five deaths and postgame on d0ea2166. See CREATOR_HANDOFF.md. Forerunner b73809af63 guest joined at tick 409, rejoined at 934 and saw the replacement pair on campaign 2d7e49d3.
+Next action: Continue Halo 1 mission transition support. Separate persistent player state, damage and stale actor rejection from the same-map guest reconnect that passed.
 
 ## Acceptance
 

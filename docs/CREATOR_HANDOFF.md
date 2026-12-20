@@ -317,7 +317,7 @@ Use **Wait for safe checkpoint** before a regular encounter if you want to save 
 
 **Windows Latest b838aa89 with Forerunner fa09197d3a.** The installed editor rejected a blank name, zero change and invalid objective, cancelled an edit, renamed a linked variable and prevented removal of its last writer. The temporary variable steps were then removed. The editor undid and redid the eight-second timer, saved, reopened, compiled and exported a campaign. A separate profile imported the ZIP and installed it in a private runtime. Both co-op peers observed the replacement pair after the third timeout. The next timeout rewound at tick 1430. Immediate completion reached postgame with four of five deaths sampled on both peers.
 
-For a visible pause after the last fight, insert **Wait → 1 second** just before **Finish mission**. This second build went through the same editor and recipient workflow. Both private D3D11 clients recorded the same five actors and five deaths, zero living actors at ticks 153 and 155, then postgame. Sampled desktop VRAM use rose by at most 377 MiB at 640 × 480 and 15 FPS per client. The wait gave the logs time to capture the last death. It is optional. These local checks used the game’s network test entry. Damage per shot, reconnects, separate physical PCs and mission transitions remain open.
+For a visible pause after the last fight, insert **Wait → 1 second** just before **Finish mission**. This second build went through the same editor and recipient workflow. Both private D3D11 clients recorded the same five actors and five deaths, zero living actors at ticks 153 and 155, then postgame. Sampled desktop VRAM use rose by at most 377 MiB at 640 × 480 and 15 FPS per client. The wait gave the logs time to capture the last death. It is optional. These local checks used the game’s network test entry. Damage per shot, separate physical PCs and mission transitions remain open.
 
 | Artifact | SHA-256 |
 | --- | --- |
@@ -328,6 +328,14 @@ For a visible pause after the last fight, insert **Wait → 1 second** just befo
 | Immediate finish campaign | `b6a8cef91c435dd21fee010aeabc3b97595e2090e472dd2ba5055ec3d03f88cd` |
 | One-second pause ZIP | `9063de645570a0439a985ad620180a43555d252e39ef4e89b01baf86bd905ba2` |
 | One-second pause campaign | `d0ea21665e28244ffaa9431018b358b0299d0c2f73bbdbe6b382e5ad4af00cbc` |
+
+**Late join and reconnect, Forerunner b73809af63.** In a separate local run the host started alone. A second client joined at tick 409 after the first rewind, observed the same two enemy identities at tick 413 and exited. The host logged its departure and another rewind. The same guest profile joined again at tick 934, saw the current pair at tick 939 and saw both new enemies after the third timeout at tick 1097. The host sampled those replacements at 1098. The guest left before the next rewind. This covers reconnect during one map, with no claim of inventory restoration, stale message rejection or travel to another level. Sampled desktop VRAM rose by at most 275 MiB.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Forerunner | `da434a6cc8a524be29a43fea9bde414346e90d8f7f55363e3a49c03c95b47166` |
+| Campaign ZIP | `371bdb43778d94a2cabbc77a2a033c027d7fae6528ffefb9bc9121d9077401d8` |
+| Installed campaign | `2d7e49d3687a9afa1b2a6a75dfd2410f65d7369e49cb910d19b0d452607e45ab` |
 
 **Windows Latest d3e1d43d.** The installed editor saved, reopened, compiled and exported a two-group campaign. A fresh library imported the ZIP and installed the matching map into a private Forerunner directory. On an eight-second timeout the co-op host rewound 334 ticks at tick 399. In a separate run both clients saw the same five actors and entered postgame. The host log sampled four deaths and the guest sampled five. That build could stall if Forerunner declined a third rapid rewind.
 
