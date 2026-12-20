@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: d3e1d43d Windows Latest SHA-256 9e9583193b8501c4b5c1a10289920a8269e713b979899036f9ab1babc48f4b76. Installed MCC campaign 1e429397 from ZIP c61eb668 in a fresh profile. Forerunner 3e94ab24 host rewound 334 ticks on timeout. Both peers saw all five actors and entered postgame on success, four death samples matched.
-Next action: Check the repeated loss fallback with installed co-op and the timed group limit through Undo and Redo. Native logic 28 passed, 6 ignored. Frontend 164 passed. Repeated losses could stall the prior script if the host skipped the third rewind.
+Latest verified revision: 8d0b7e6c Windows Latest SHA-256 43e5a9f5e79763decaa7b6c1d59e4ada9996d9ae157007b6c4a6dc75a6d5973e. Updater and temporary NSIS build passed. Installed timer Undo/Redo, reopen, MCC compilation, ZIP install, two co-op clients through repeated loss and successful postgame. See CREATOR_HANDOFF.md.
+Next action: Check campaign objective and name editing across intermediate invalid text, Undo and Save. Wider co-op lifecycle, mission transitions and exact death agreement remain open.
 
 ## Acceptance
 

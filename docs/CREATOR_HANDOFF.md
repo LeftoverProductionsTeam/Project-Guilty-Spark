@@ -304,6 +304,29 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 - **Build map** compiles without launching. **Play** saves, compiles and launches on a connected, reviewed Forerunner installation. If **Connect Forerunner** appears, review the runtime first. Spark remembers your private test player. For a first test it can use the player selected through **Play Halo** for this installation. Choose or create one in Forerunner if prompted. **Stop playtest** ends the private session.
 - To revise the starting equipment, press **Stop playtest**. Open **Inspector → Details → Properties → Campaign starting loadout** with nothing selected. Change **Fragmentation grenades**, press Tab, and save with **Ctrl+S**. Reopen the map from **Map library** and press **Play** again.
 
+### Give a squad a time limit and retry point
+
+1. In **Level editor → Objects & gameplay → Asset Library**, place an **AI spawner** in a campaign room. In **Inspector → Details → AI**, use **Add enemy type to squad** to add a second group. Choose each **Squad group** in turn. Turn off **Random amount**, **Respawn** and **Create actors when the map starts**. The sequence will start the groups.
+2. In **Inspector → Properties → Logic / Events**, choose **Add sequence** and **Timer**. Choose **Set objective** as the first step. Type the goal the players should see. Use **Add step** for each following action.
+3. Choose **Timed encounter · retry on timeout**, select the first group to fight and set **Time limit (seconds)**. Spark waits for a safe checkpoint before spawning this group. You can undo or redo the limit. Keep other checkpoints in this sequence so they cannot overwrite the retry point.
+4. For the second fight, add **Spawn encounter** and **Wait for encounter clear**, both set to the remaining group. Add **Finish mission** last. Save, reopen the project and choose **Build map**. Follow the sharing steps below.
+
+Use **Wait for safe checkpoint** before a regular encounter if you want to save without starting a countdown. **Request checkpoint** lets the sequence continue while the save is pending.
+
+**Windows Latest d3e1d43d.** The installed editor saved, reopened, compiled and exported a two-group campaign. A fresh library imported the ZIP and installed the matching map into a private Forerunner directory. On an eight-second timeout the co-op host rewound 334 ticks at tick 399. In a separate run both clients saw the same five actors and entered postgame. The host log sampled four deaths and the guest sampled five. That build could stall if Forerunner declined a third rapid rewind.
+
+**Windows Latest 8d0b7e6c.** The installed editor changed the timer from 60 seconds to 8, undid and redid the change, saved, reopened all five steps and built an MCC campaign. A fresh recipient profile installed the same compiled map from its ZIP. Two local Forerunner D3D11 clients loaded 1,448 tags with automatic enemy scaling off. The host rewound at ticks 399 and 733. When the game declined the third rewind, Spark’s generated script restarted only the timed group. Both clients saw the same two replacement actors at ticks 1099 and 1100. The host rewound again at tick 1431. No second group or victory triggered during the timeouts.
+
+In the separate success run both peers saw two enemies followed by three and entered postgame. The guest logged all five deaths. The host’s last sample caught four before postgame. Exact death-by-death agreement, reconnects, cross-PC transfer and subsequent mission progression remain open. Testing used the native importer and local network test launch. The two windows ran at 640 × 480 with a 15 FPS cap. Sampled desktop VRAM use rose by at most 373 MiB over baseline across this check. All temporary output was removed.
+
+| SHA-256 | Artifact |
+| --- | --- |
+| `43e5a9f5e79763decaa7b6c1d59e4ada9996d9ae157007b6c4a6dc75a6d5973e` | Spark Latest |
+| `31e723677ba218fd24a76d276361771dd4c8f1753e7803e5efc8d9927b79fba6` | Temporary Windows installer |
+| `aa87d8d19820a7e70ec07d184300ad8554d0442321626bfd1a0c2454257a6643` | Campaign ZIP |
+| `103d3a6f21ec7e33aaea86dd590cde2e616f992241ba55c0098a640114614f06` | Compiled, imported and installed campaign |
+| `4568b6d91d1b4eb56653fbc44441be946979fe545e87bbea3ce737e77c4c384b` | Forerunner used for both runs |
+
 ### Share a playable MCC campaign
 
 1. In **Level editor**, save the project and choose **Build map**. Expand the build details, open **Export map or share…**, select **MCC Halo 1** and choose **Create mod ZIP**. Keep the editable project separately.

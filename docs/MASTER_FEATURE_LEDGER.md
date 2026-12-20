@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Timed encounters · 8d0b7e6c** · [Installed co-op campaign](CREATOR_HANDOFF.md#give-a-squad-a-time-limit-and-retry-point) covers native checkpoint retries, third-loss recovery and two-stage mission completion. Exact death agreement, reconnects and level transitions remain open.
+
 **Pickup game modes · 66d4c03e** · [Installed MCC workflow](CREATOR_HANDOFF.md#pickup-game-modes) covers an original connected arena, two weapons, native lighting, visual counters, ZIP readback, Slayer and two rendered Team King peers. P03-004, C33-lighting and C32-multiplayer retain their wider gates.
 
 **Workshop lighting · 6923e527** · C33-lighting passed [two installed Draft revisions](BSP_WORKSHOP.md#connected-room-lighting-revisions), sky removal and Undo, preview restoration, shared quality and three Forerunner D3D11 pages per revision. GPU baking and multiple skies remain separate.
