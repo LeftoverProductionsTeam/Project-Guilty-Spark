@@ -28,6 +28,22 @@ describe('shared Workshop object authoring',()=>{
     expect(pointInsideForgeRoom(doc,worldVertex(room,[0,0,3]))).toBe(true);
     expect(pointInsideForgeRoom(doc,worldVertex(room,[5,0,1]))).toBe(false);
   });
+  it('uses the selected mode, separate team rooms and optional starts in the connected layout',()=>{
+    const doc={...document,materials:[{id:'m',name:'surface',shaderPath:null,color:[.2,.3,.4] as [number,number,number]}]};
+    expect(workshopExample(doc,false).spawns).toEqual([]);
+    for(const gameMode of ['ctf','teamSlayer','king','slayer','race','oddball','campaign','zombie','firefight'] as const){
+      const next=workshopExample({...doc,gameMode});
+      expect(next.spawns).toHaveLength(['campaign','firefight','zombie'].includes(gameMode)?1:4);
+      for(const start of next.spawns){
+        expect(start.gameModes).toEqual([gameMode]);
+        expect(pointInsideForgeRoom(next,start.position)).toBe(true);
+        if(gameMode==='teamSlayer'||gameMode==='ctf'){
+          expect(start.team).toBe(start.position[0]>20?1:0);
+          expect(Math.cos(start.facing)).toBe(start.team===1?-1:1);
+        }
+      }
+    }
+  });
   it('keeps gameplay when generating example geometry and invalidates mesh only for source changes',()=>{
     const doc={...structuredClone(document),materials:[{id:'m',name:'surface',shaderPath:null,color:[.2,.3,.4] as [number,number,number]}],gameMode:'king' as const,spawns:[{id:'authored-start',name:'Keep me',position:[1,2,1] as [number,number,number],facing:.3,team:1,gameModes:['king'],visible:true,locked:false}],objectives:[{id:'hill',kind:'hill' as const,name:'Keep hill',position:[2,2,1] as [number,number,number],facing:0,team:0,sequence:0,visible:true,locked:false}]};
     const next=workshopExample(doc);expect(next.spawns).toEqual(doc.spawns);expect(next.objectives).toEqual(doc.objectives);expect(next.gameMode).toBe('king');expect(doc.geometry.length).toBe(1);

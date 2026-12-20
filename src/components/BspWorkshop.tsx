@@ -992,7 +992,7 @@ export default function BspWorkshop(props: Props) {
               setSelection({brushId: room.id});
             } catch (e) {setError(String(e));}
           }}>Start with one room</button>
-          {!doc.native&&!doc.spawns.length&&<label title="Place editable starts on the floor of the new room">
+          {!doc.native&&!doc.spawns.length&&<label title="Place editable starts in the single room or connected rooms">
             <input type="checkbox" checked={seedStarts} disabled={disabled} onChange={e=>setSeedStarts(e.target.checked)}/>
             {workshopStartCount(doc.gameMode)===1?'Include a player start':'Include 4 player starts'}
           </label>}
@@ -1013,7 +1013,7 @@ export default function BspWorkshop(props: Props) {
             disabled={disabled || !!doc.native}
             onClick={() => {
               try {
-                void apply(workshopExample(doc), 'Create two-room Workshop source example');
+                void apply(workshopExample(doc,seedStarts), 'Create two-room Workshop source example');
               } catch (e) {
                 setError(String(e));
               }
@@ -1737,6 +1737,12 @@ export default function BspWorkshop(props: Props) {
                           'Move Workshop player start',
                         ),
                     )}
+                    <label>Facing (degrees)
+                      <NumberField label={s.name+' facing'} value={s.facing*180/Math.PI}
+                        min={-360} max={360} step={5} disabled={disabled||s.locked}
+                        onCommit={degrees=>void apply({...doc,spawns:doc.spawns.map(old=>
+                          old.id===s.id?{...old,facing:degrees*Math.PI/180}:old)},'Turn Workshop player start')}/>
+                    </label>
                   </div>
                 ))}
               </details>

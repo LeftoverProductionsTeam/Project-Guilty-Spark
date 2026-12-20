@@ -294,11 +294,40 @@ try {
     await chooseTool(page,'Level editor');
     const mode=page.getByRole('group',{name:'Geometry authoring mode'});
     await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
-    await page.getByRole('button',{name:'Start with one room',exact:true}).click();
+    const passage=process.env.SPARK_KIT_PASSAGE==='1';
+    await page.getByRole('button',{name:passage?'Two rooms + corridor + ramp':'Start with one room',exact:true}).click();
     if(process.env.SPARK_KIT_COMPILE){
       const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
       if(!await sources.evaluate(el=>el.open))await sources.locator(':scope > summary').click();
-      await expect(sources.locator('legend').filter({hasText:/^Player start /})).toHaveCount(4);
+      if(passage){
+        const groups=sources.getByRole('group',{name:/^Player (?:start )?\d+$/});
+        await expect(groups).toHaveCount(4);
+        for(const [i,x,y] of [[0,4,-1],[1,4,1],[2,6,-1],[3,6,1]]){
+          const facing=sources.getByLabel('Player start '+(i+1)+' facing',{exact:true});
+          await expect(facing).toHaveValue(i%2?'180':'0');
+          if(i%2){
+            await facing.fill('0');
+            await facing.press('Tab');
+            await expect(facing).toHaveValue('0');
+          }
+          for(const [axis,value] of [['X',x],['Y',y]]){
+            const input=groups.nth(i).getByLabel(axis,{exact:true});
+            await input.fill(String(value));
+            await input.press('Tab');
+            await expect(input).toHaveValue(String(value));
+            await expect(sources).toBeEnabled();
+          }
+        }
+        const portal=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Doorway portal'})}).last();
+        if(!await portal.evaluate(el=>el.open))await portal.locator(':scope > summary').click();
+        for(const [i,x] of [8,20].entries()){
+          const field=portal.getByLabel('Doorway X',{exact:true});
+          await field.fill(String(x));
+          await field.press('Tab');
+          await portal.getByRole('button',{name:'Add exact doorway portal'}).click();
+          await expect(portal.getByRole('button',{name:/Remove portal/})).toHaveCount(i+1);
+        }
+      }else await expect(sources.locator('legend').filter({hasText:/^Player start /})).toHaveCount(4);
       const shader=sources.getByRole('textbox',{name:'Shader path surface',exact:true});
       await shader.fill('levels/test/bloodgulch/shaders/cap_metal');
       await shader.press('Tab');
@@ -310,6 +339,7 @@ try {
         const entry=(await call('bootstrap')).entries.find(e=>e.title==='Kit placement');
         if(!entry)return null;
         const doc=(await call('open_project',{id:entry.id})).project.quickForge;
+        if(passage&&(doc.workshop?.portals.length!==2||doc.spawns.some((s,i)=>s.position[0]!==4+2*Math.floor(i/2)||s.position[1]!==2*(i%2)-1||s.facing!==0)))return null;
         return [doc.spawns.length,doc.materials[0].shaderPath,doc.skyPath];
       },{timeout:12000}).toEqual([4,'levels/test/bloodgulch/shaders/cap_metal','levels/test/bloodgulch/bloodgulch']);
     }
@@ -367,6 +397,26 @@ try {
       expect(refused).toBe(true);
     }
     receipt.checks.push('Kit pistol with two textured surfaces, shared base and one mask, Save, Undo, Redo, readback and rejected stale folder and unsafe path');
+    if(process.env.SPARK_KIT_DRIVE==='1'){
+      await shelf.getByLabel('Search loaded assets').fill('vehicles/warthog/mp_warthog.vehicle');
+      const truck=shelf.getByRole('button',{name:/mp_warthog.vehicle.*Drag to place/}).first();
+      await truck.dragTo(page.locator('.forge-viewport canvas').first(),{timeout:15000});
+      const panel=page.locator('.forge-inspector');
+      if(!await panel.isVisible())await openDrawer(page,'Inspector');
+      const properties=panel.getByRole('button',{name:'Properties',exact:true});
+      if(await properties.isVisible())await properties.click();
+      await expect(panel.locator('.forge-tag-reference')).toContainText('mp_warthog');
+      for(const [axis,value] of [['X','5'],['Y','0'],['Z','0.5']]){
+        const input=panel.getByLabel('Position '+axis,{exact:true});
+        await input.fill(value);
+        await input.press('Tab');
+        await expect(input).toHaveValue(value);
+      }
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=>(await read()).find(p=>p.tagClass==='vehi')?.position,{timeout:12000}).toEqual([5,0,0.5]);
+      await shelf.getByLabel('Search loaded assets').fill('weapons/pistol/pistol.weapon');
+      await expect(row).toBeVisible();
+    }
     if(process.env.SPARK_KIT_COMPILE){
       if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
       if(!await targets.evaluate(el=>el.open))await targets.locator('summary').first().click();
@@ -383,13 +433,13 @@ try {
       await page.keyboard.press('Control+s');
       await expect.poll(async()=> (await call('open_project',{id:projectId})).project.buildTargets
         .some(t=>t.ceCompatibleTagset&&t.tagsDirectory.includes('ce-source-recoveries')),{timeout:15000}).toBe(true);
-      await expect(page.locator('.forge-model-evidence').first()).toHaveAttribute('data-kit-materials','2',{timeout:15000});
+      await expect(page.locator('.forge-model-evidence').first()).toHaveAttribute('data-kit-materials',process.env.SPARK_KIT_DRIVE==='1'?'7':'2',{timeout:15000});
       await expect(shelf.getByText(/Build folder · .*ce-source-recoveries/).first()).toBeVisible({timeout:20000});
       await page.reload();
       await chooseTool(page,'Map library');
       await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
       await chooseTool(page,'Level editor');
-      await expect(page.locator('.forge-model-evidence').first()).toHaveAttribute('data-kit-materials','2',{timeout:15000});
+      await expect(page.locator('.forge-model-evidence').first()).toHaveAttribute('data-kit-materials',process.env.SPARK_KIT_DRIVE==='1'?'7':'2',{timeout:15000});
       await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:10000});
       let report;
       await expect.poll(async()=>{
@@ -401,6 +451,11 @@ try {
       const {inspection}=await call('open_built_map',{projectId,buildId:report.build.id});
       expect(inspection.header.version).toBe(609);
       expect(inspection.mesh.indices.length).toBeGreaterThan(0);
+      if(passage){
+        expect(inspection.mesh.indices.length/3).toBeGreaterThan(36);
+        if(process.env.SPARK_KIT_DRIVE==='1')expect(inspection.objects.some(o=>o.kind==='Vehicle'&&o.position[0]===5&&o.position[1]===0)).toBe(true);
+        expect(inspection.objects.filter(o=>o.kind==='Player spawn').map(o=>o.position.slice(0,2)).sort()).toEqual([[4,-1],[4,1],[6,-1],[6,1]]);
+      }
       const pistol=inspection.tags.find(tag=>tag.class==='weap'&&tag.path.replaceAll('\\','/')==='weapons/pistol/pistol');
       expect(pistol).toBeTruthy();
       const pickups=inspection.objects.filter(o=>o.kind==='Netgame item');

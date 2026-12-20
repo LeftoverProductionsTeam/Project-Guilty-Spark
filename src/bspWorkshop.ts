@@ -1,5 +1,5 @@
 /** Versioned editable source; derived boolean meshes are never saved as brushes. */
-import { createBrush } from './forge';
+import { createBrush, forgePlayerStart, workshopStartCount } from './forge';
 import type { QuickForgeDocument, ForgeBrush, BrushKind } from './forge';
 import type { Vec3 } from './types';
 export interface BspFace {
@@ -491,7 +491,7 @@ export function clipBrush(b: BspBrush, normal: Vec3, distance: number, capId: st
   faces.push({ ...structuredClone(b.faces[0]), id: capId, vertices: ids });
   return { ...structuredClone(b), vertices, faces };
 }
-export function workshopExample(doc: QuickForgeDocument): QuickForgeDocument {
+export function workshopExample(doc: QuickForgeDocument, seedStarts = true): QuickForgeDocument {
   const d = structuredClone(doc),
     material = d.materials.find((m) => !m.name.startsWith('+'))?.id;
   if (!material) throw Error('Add a Halo surface material first');
@@ -512,22 +512,12 @@ export function workshopExample(doc: QuickForgeDocument): QuickForgeDocument {
     ],
     portals: [],
   };
-  if (!d.spawns.length)
-    d.spawns = [
-      [-5, -4, 0.1],
-      [-5, 4, 0.1],
-      [32, -4, 0.1],
-      [32, 4, 0.1],
-    ].map((position, i) => ({
-      id: `start-${i}`,
-      name: `Player ${i + 1}`,
-      position: position as Vec3,
-      facing: 0,
-      team: 0,
-      gameModes: ['slayer'],
-      visible: true,
-      locked: false,
-    }));
+  if (seedStarts && !d.spawns.length) {
+    // Alternate rooms so the two teams start on opposite sides of the passage.
+    const points: Vec3[] = [[-5,-4,0],[32,-4,0],[-5,4,0],[32,4,0]];
+    d.spawns = points.slice(0,workshopStartCount(d.gameMode)).map((point,i) =>
+      forgePlayerStart(d.gameMode,i,point,i%2 ? Math.PI : 0));
+  }
   return d;
 }
 /** Rebuild the original hollow shell as touching convex solid sectors. */
