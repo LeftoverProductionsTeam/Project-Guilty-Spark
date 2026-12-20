@@ -2088,6 +2088,7 @@ fn read_fields(
                 (80, "actor-variant-crouch-chance", "Initial crouch chance", 1.0, "fraction"),
                 (116, "actor-variant-firing-distance", "Maximum firing distance", 100_000.0, "world units"),
                 (120, "actor-variant-fire-rate", "Actor firing rate", 100_000.0, ""),
+                (512, "actor-variant-health", "Body health", 10_000.0, "points"),
             ] {
                 numeric(r, tag, at + offset, key, label, max, unit)?;
             }

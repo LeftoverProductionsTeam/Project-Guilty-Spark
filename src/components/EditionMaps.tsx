@@ -5,7 +5,10 @@ import { call } from '../api';
 import './editionMaps.css';
 
 type Source = { path: string; member: string | null };
-type Item = { label: string; kind: string; pose: number[] };
+type Item = {
+  label: string; kind: string; pose: number[];
+  ai?: { owners: number; axes: number; choices: { label: string; palette: string; default: number | null }[] };
+};
 type Layout = {
   source: Source;
   game: string;
@@ -78,6 +81,7 @@ export default function EditionMaps() {
   const labels = useMemo(
     () =>
       map?.objects.map((obj, i) => {
+        if (obj.ai) return obj.label;
         const slot = edits.get(i)?.[6];
         if (slot === undefined || slot === obj.pose[6]) return obj.label;
         const name = map.palettes[obj.kind]?.find(([id]) => id === slot)?.[1];
@@ -602,7 +606,31 @@ export default function EditionMaps() {
                           <button disabled={pending} aria-pressed={armed} onClick={() => setArmed(!armed)}>
                             {armed ? 'Cancel move' : 'Move on map'}
                           </button>
-                          {pose.length === 7 && item && (
+                          {item?.ai?.choices.map((choice, k) => {
+                            const axis = item.ai!.axes + k;
+                            const options = map.palettes[choice.palette];
+                            const inherited = choice.default === null ? '' : options[choice.default]?.[1];
+                            return (
+                              <label key={choice.label} className="edition-ai-choice">
+                                {choice.label}
+                                <select
+                                  disabled={pending}
+                                  aria-label={choice.label}
+                                  value={pose[axis]}
+                                  onChange={(e) =>
+                                    apply(pose.map((v, j) => j === axis ? Number(e.target.value) : v))
+                                  }
+                                >
+                                  <option value={-1}>Squad default{inherited ? ' · ' + inherited.split(/[\\/]/).pop() : ''}</option>
+                                  {options.map(([id, path]) => (
+                                    <option key={id} value={id} title={path}>{path.split(/[\\/]/).pop()} · {path}</option>
+                                  ))}
+                                </select>
+                              </label>
+                            );
+                          })}
+                          {item?.ai && <small>{item.ai.owners > 1 ? 'Shared start. Changes affect all ' + item.ai.owners + ' squads.' : 'Changes apply to this start only. The squad still controls when it appears.'}</small>}
+                          {pose.length === 7 && item && !item.ai && (
                             <label>
                               Asset
                               <select
@@ -619,7 +647,7 @@ export default function EditionMaps() {
                               </select>
                             </label>
                           )}
-                          {pose.slice(0, 6).map((value, i) => {
+                          {pose.slice(0, item?.ai?.axes ?? 6).map((value, i) => {
                             const shown = i >= 3 ? (value * 180) / Math.PI : value;
                             return (
                               <label key={map.sha + '-' + index + '-' + step + '-' + i}>

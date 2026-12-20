@@ -132,7 +132,7 @@ import { validateSceneTransform } from '../sourcePreflight';
 import type { ViewMode } from '../renderView';
 import RightMouseFly from './RightMouseFly';
 import EnvironmentControls from './EnvironmentControls';
-import{defaultAssetShelfHeight,LevelPanelShortcuts,LevelToolbarSlot,WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
+import{HeaderTools,defaultAssetShelfHeight,LevelPanelShortcuts,LevelToolbarSlot,WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
 import LevelInspector, { useFollowInspectedSelection, useLevelInspector } from './LevelInspector';
 import NativeTagOperations from './NativeTagOperations';
 import AtlasExtraction,{ExtractionSupply,PassengerFares} from './AtlasExtraction';
@@ -2429,7 +2429,11 @@ export default function World({
   // The renderer independently validates every texture and BSP page above.
   const showMaterials = inspector.view==='scene' && !chosen && (viewMode==='materials'||viewMode==='render');
   const materials = useMemo(() => showMaterials ? shaderLegend(previewMesh) : [], [showMaterials,previewMesh]);
+  const [pageKey,setPageKey]=useState('');
+  const [materialId,setMaterialId]=useState<number>();
+  const selectedMaterial=materials.find(entry=>entry.tagId===materialId)??materials[0];
   const availableLightmapPages = useMemo(() => showMaterials ? inspectLightmapPages(previewMesh) : [], [showMaterials,previewMesh]);
+  const selectedPage=availableLightmapPages.find(page=>page.key===pageKey)??availableLightmapPages[0];
   const terrainShaders=useMemo(()=>new Set(inspection?.renderMesh?.materialRanges?.map(r=>r.shaderTagId)),[inspection?.renderMesh]);
   const materialPlan = useMemo(() => {
     if (!inspection?.renderMesh) return null;
@@ -3258,6 +3262,7 @@ export default function World({
           </div>
           {!cinematic&&<LevelPanelShortcuts placement="viewport" />}
         </div>
+        <HeaderTools target={!cinematic&&activity.active&&activity.scope?.startsWith('level:')?'gs-viewport-strip':''}>
         <footer className="viewport-footer">
           {!pickTarget&&!cinematic&&!chosen&&surfacePick&&inspection&&surfacePick.sourceHash===inspection.sha256&&<div className="viewport-bsp-actions" role="group" aria-label="BSP surface actions" data-native-surface={surfacePick.bspIndex} data-source-hash={surfacePick.sourceHash}
             data-move-pivot={bspMovePoints.length ? JSON.stringify(bspMovePoints) : undefined}>
@@ -3334,19 +3339,19 @@ export default function World({
             )}
             {!cinematic&&<LevelPanelShortcuts placement="status" />}
             {assemblyPlan&&<span data-testid="assembly-source-status" data-joined-triangles={assemblyDonor.preview?.surfaces.reduce((n,s)=>n+s.mesh.indices.length/3,0)??0} data-source-sha={assembly?.open.inspection?.sha256??''} data-ready={!!ownedModels[assemblyTerrainKey]?.ready} data-preview-id={assembly?.open.project.id??''} data-texture-id={Object.values(ownedModels[assemblyTerrainKey]?.shaderTextures??{})[0]?.uuid??''} data-shaders={Object.keys(ownedModels[assemblyTerrainKey]?.shaderTextures??{}).length} data-lightmaps={Object.keys(ownedModels[assemblyTerrainKey]?.lightmapTextures??{}).length} title="Original regions and validated joined source share one renderer. Preview joined seam in Construction displays the rebuilt connection. New native lightmaps and gameplay still require compilation and a Halo test.">{assemblyDonor.error||assembly?.warning||modelIssues[assemblyTerrainKey]||(assemblyDonor.loading?'Reading verified donor source…':!ownedModels[assemblyTerrainKey]?.ready?'Loading donor native materials…':assemblyDonor.preview?'Joined source geometry · native rebuild required':'Source regions · Preview the connection in Construction')}</span>}
-            <span className="viewport-status-detail">{formatNumber((previewMesh?.indices.length ?? 0) / 3)} visible triangles</span>
-            <span className="viewport-status-detail">{Object.keys(inspection?.modelMeshes ?? {}).length} object model types resolved</span>
+            <span className="viewport-status-detail">{formatNumber((previewMesh?.indices.length ?? 0) / 3)} triangles</span>
+            <span className="viewport-status-detail">{Object.keys(inspection?.modelMeshes ?? {}).length} model types</span>
             <span aria-label="Viewport object count">{viewportProject.scene.length} objects</span>
             {drop && !drop.placedId && <span role="status" data-preview-triangles={(dropPreview?.mesh.indices.length??0)/3}>Placing {drop.asset.name}…</span>}
             {regionView&&!regionReport?.memberships&&<span role="status">
               {regionReport?'Placement regions unavailable · showing all objects':'Reading placement regions…'}
             </span>}
-            {!!inspection?.decals?.length && <span>{inspection.decals.length} authored decals</span>}
-            <span className="viewport-status-detail">Halo coordinates · Z up</span>
+            {!!inspection?.decals?.length && <span className="viewport-status-detail">{inspection.decals.length} authored decals</span>}
             <ViewportPerformance projectId={project.id} />
-            <Pill tone="blue">Editor preview</Pill>
+
           </div>
         </footer>
+        </HeaderTools>
       </section>
       {!cinematic && library && (
         <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={defaultAssetShelfHeight} defaultOpen>
@@ -3509,10 +3514,62 @@ export default function World({
             onSelect={id => { setLocalSelected(id); onSelectObject?.(id); }}
             onLivePreview={setForgeLivePreview} sourceDirty={nativeSourceDirty} savedSourceModifiedAt={savedSourceModifiedAt} />
         ) : undefined}
-        scene={<aside className="panel inspector">
+        scene={<aside className="panel inspector gs-scene-inspector">
+          <section className="gs-world-environment-panel">
+            <h3 title={sourceAppearance?.skyPath??undefined}>Lighting &amp; fog</h3>
+            {sourceAppearance?.warnings[0] && <p className="subtle">{sourceAppearance.warnings[0]}</p>}
+            {chosen && !cinematic && <section className="gs-object-lighting-report">
+              <button type="button" aria-pressed={inspectObjectLighting} onClick={() => {
+                if (inspectObjectLighting) setObjectLighting(null);
+                setInspectObjectLighting(!inspectObjectLighting);
+              }}>{inspectObjectLighting ? 'Hide selected object lighting' : 'Inspect selected object lighting'}</button>
+              {inspectObjectLighting && <div aria-live="polite">
+                <strong>{chosen.name}</strong>
+                {objectLighting?.objectId===chosen.id ? <>
+                  <div>{objectLighting.message}</div>
+                  {objectLighting.bspIndex!==undefined && <div title={objectLighting.shader}>
+                    BSP {objectLighting.bspIndex+1} · Lightmap page {objectLighting.page}
+                  </div>}
+                  {objectLighting.primary && <div title="Incoming RGB sampled by the editor preview.">
+                    Incoming RGB {objectLighting.primary.map(channel=>channel.toFixed(2)).join(' / ')}
+                  </div>}
+                </> : <div>Reading baked lighting…</div>}
+                <div className="subtle">Editor preview at the object’s current placement.</div>
+              </div>}
+            </section>}
+            <EnvironmentControls
+              value={environment}
+              persisted
+              skyPath={nativeSky?.skyPath}
+              bakedQuality={project.nativeLighting?.quality} bakedEnvironment={project.nativeLighting?.environment}
+              bakeDisabled={!native?'Native baking requires the desktop application.':!project.bspAssembly&&![13,609].includes(inspection?.header.version??0)?'Preview only. Open an MCC or Custom Edition map to bake.':!nativeSky?.skyPath||nativeSky.skyReferenceCount!==1?'Choose a map with one sky to bake.':hasBspEdits?'Rebuild your geometry before baking.':undefined}
+              onBake={onBakeLighting?async quality=>{
+                if(!nativeSky?.skyPath||nativeSky.skyReferenceCount!==1)throw Error('A native bake needs one source sky.');
+                await onBakeLighting(project.id,{skyPath:nativeSky.skyPath,environment:structuredClone(environment),quality});
+              }:undefined}
+              onChange={(next) => {
+                edit({ ...project, worldEnvironment: next }, 'Change world lighting and fog');
+              }}
+            />
+            {project.worldEnvironment && (
+              <button
+                className="small-button"
+                onClick={() => {
+                  edit({ ...project, worldEnvironment: null }, 'Use map-authored environment');
+                }}
+              >
+                Use map lighting and fog
+              </button>
+            )}
+            <details className="gs-scene-gpu"><summary>GPU lightmap preview</summary>
+            {!cinematic&&inspection&&<GpuLightmapDraft lightmaps={lightmapTextures} textures={shaderTextures} extras={sourceExtraTextures} project={project} dirty={nativeSourceDirty||!immersiveWritable} epoch={nativeSourceEpoch} hasNativeSettings={!!onBakeLighting} renderer={gpuDraftRenderer} mesh={gpuDraftMesh} inspection={inspection}
+              environment={environment} active={activity.active} reserveBytes={reserveGpuDraftBytes}/>}
+            </details>
+          </section>
+          <RenderFeatures project={project} edit={edit} />
           {inspection && !cinematic && (
-            <section className="scene-map-tools" aria-label="Map exports and report">
-              <h3>Map exports and report</h3>
+            <details className="scene-map-tools" aria-label="Map exports and report">
+              <summary>Export &amp; map report</summary>
               <div className="button-row">
                 <button type="button" className="small-button" onClick={async () => {
                   try {
@@ -3537,7 +3594,7 @@ export default function World({
                   Export selected model OBJ
                 </button>
               </div>}
-            </section>
+            </details>
           )}
           {!cinematic && (
             <VisibilityZones
@@ -3547,75 +3604,9 @@ export default function World({
               onSave={onBeforeResources}
             />
           )}
-          <section className="gs-world-environment-panel">
-            <h3 title="Preview sky lights and atmosphere, then bake a native lighting copy.">
-              Lighting Studio
-            </h3>
-            <p>
-              {project.worldEnvironment
-                ? 'Saved editor override'
-                : sourceAppearance?.skyPath
-                  ? `Map sky: ${sourceAppearance.skyPath}`
-                  : sourceAppearance && skyBsp !== undefined
-                    ? clusterIndex === undefined ? 'No sky assigned to this BSP' : 'No sky assigned at the camera position'
-                    : 'Reading the map’s authored environment…'}
-            </p>
-            {sourceAppearance?.warnings[0] && <p className="subtle">{sourceAppearance.warnings[0]}</p>}
-            {chosen && !cinematic && <section className="gs-object-lighting-report">
-              <button type="button" aria-pressed={inspectObjectLighting} onClick={() => {
-                if (inspectObjectLighting) setObjectLighting(null);
-                setInspectObjectLighting(!inspectObjectLighting);
-              }}>{inspectObjectLighting ? 'Hide selected object lighting' : 'Inspect selected object lighting'}</button>
-              {inspectObjectLighting && <div aria-live="polite">
-                <strong>{chosen.name}</strong>
-                {objectLighting?.objectId===chosen.id ? <>
-                  <div>{objectLighting.message}</div>
-                  {objectLighting.bspIndex!==undefined && <div title={objectLighting.shader}>
-                    BSP {objectLighting.bspIndex+1} · Lightmap page {objectLighting.page}
-                  </div>}
-                  {objectLighting.primary && <div title="Incoming RGB sampled by the editor preview.">
-                    Incoming RGB {objectLighting.primary.map(channel=>channel.toFixed(2)).join(' / ')}
-                  </div>}
-                </> : <div>Reading baked lighting…</div>}
-                <div className="subtle">Editor preview at the object’s current placement.</div>
-              </div>}
-            </section>}
-            {!cinematic&&inspection&&<GpuLightmapDraft lightmaps={lightmapTextures} textures={shaderTextures} extras={sourceExtraTextures} project={project} dirty={nativeSourceDirty||!immersiveWritable} epoch={nativeSourceEpoch} hasNativeSettings={!!onBakeLighting} renderer={gpuDraftRenderer} mesh={gpuDraftMesh} inspection={inspection}
-              environment={environment} active={activity.active} reserveBytes={reserveGpuDraftBytes}/>}
-            <EnvironmentControls
-              inline
-              value={environment}
-              persisted
-              skyPath={nativeSky?.skyPath}
-              bakedQuality={project.nativeLighting?.quality}
-              bakeDisabled={!native?'Native baking requires the desktop application.':!nativeSky?.skyPath||nativeSky.skyReferenceCount!==1?'Choose a supported map with one scenario sky.':!project.bspAssembly&&![13,609].includes(inspection?.header.version??0)?'Stock baking supports standard MCC and Custom Edition maps.':hasBspEdits?'Build the geometry edits before relighting the stock BSP.':undefined}
-              onBake={onBakeLighting?async quality=>{
-                if(!nativeSky?.skyPath||nativeSky.skyReferenceCount!==1)throw Error('A native bake needs one source sky.');
-                await onBakeLighting(project.id,{skyPath:nativeSky.skyPath,environment:structuredClone(environment),quality});
-              }:undefined}
-              onChange={(next) => {
-                edit({ ...project, worldEnvironment: next }, 'Change world lighting and fog');
-              }}
-            />
-            {project.worldEnvironment && (
-              <button
-                className="small-button"
-                onClick={() => {
-                  edit({ ...project, worldEnvironment: null }, 'Use map-authored environment');
-                }}
-              >
-                Use map lighting and fog
-              </button>
-            )}
-          </section>
-          <RenderFeatures project={project} edit={edit} inline />
           {showMaterials && materials.length > 0 && (
             <div className="material-lens">
-              <p>
-                Shader IDs originate from this map. Internal mipmaps and exact pixels from pinned classic
-                resources or MCC texture packs are loaded read-only. Missing entries and unsupported formats
-                remain explicit. Engine shader effects and animation can still differ from gameplay.
-              </p>
+              <details><summary>Texture sources &amp; loading</summary>
               {inspection?.header.version === 13 && (
                 <div className="gs-resource-audit">
                   <p>
@@ -3687,8 +3678,7 @@ export default function World({
                 </div>
               )}
               <label className="shader-file-pick">
-                Convert an owned local DDS texture to an uncompressed Halo Editing Kit TIFF source (.tif; no
-                game writes)
+                Convert DDS to TIFF
                 <input
                   type="file"
                   accept=".dds"
@@ -3700,7 +3690,7 @@ export default function World({
                   }}
                 />
               </label>
-              <strong>{materials.length} unique shader tags in visible BSP</strong>
+
               {native && inspection?.renderMesh && (
                 <div className="gs-owned-material-batch" role="status">
                   <label>
@@ -3777,6 +3767,8 @@ export default function World({
                   notify={notify}
                 />
               )}
+              </details>
+              <details><summary>Material checks{textureFailures.length ? " · "+textureFailures.length+" issues" : ""}</summary>
               {textureFailures.length > 0 && (
                 <section className="forge-tool-diagnostics">
                   <h3>View texture details · Advanced Diagnostics</h3>
@@ -3888,19 +3880,16 @@ export default function World({
                   BSP preflight unavailable: {bspAudit.error}. The source cache was not modified.
                 </Notice>
               )}
+              </details>
               {availableLightmapPages.length > 0 && (
-                <div className="gs-lightmap-pages">
-                  <strong>Compiled BSP lightmap pages (local image preview)</strong>
-                  <p>
-                    These page indices and UV coverage come from the imported cache, not guessed lighting.
-                    Choose your own extracted page image. Halo's actual radiosity, blending and animated
-                    shaders still need native rendering work.
-                  </p>
+                <details className="gs-lightmap-pages">
+                  <summary>Lightmap images · {availableLightmapPages.length}</summary>
+                  <small>Local preview only</small>
                   <label
                     className="shader-file-pick"
                     title="Use bsp_0_page_0.png and bsp_1_page_0.png when BSPs share a page number. A filename like page_3.png is accepted only if that page is unique across the entire map."
                   >
-                    Batch match BSP-specific lightmap images
+                    Match multiple pages by filename
                     <input
                       type="file"
                       multiple
@@ -3914,15 +3903,16 @@ export default function World({
                     />
                   </label>
 
-                  {availableLightmapPages.map((page) => (
+                  <select aria-label="Lightmap image page" value={selectedPage?.key??''} onChange={event=>setPageKey(event.target.value)}>
+                    {availableLightmapPages.map(page=><option key={page.key} value={page.key}>BSP {page.bspIndex+1} · Page {page.page}{lightmapTextures[page.key]?' · Loaded':''}</option>)}
+                  </select>
+                  {availableLightmapPages.filter(page=>page===selectedPage).map((page) => (
                     <div className="material-lens-assignment" key={page.key}>
                       <div>
-                        <strong>
-                          BSP {page.bspIndex + 1} · Page {page.page}
-                        </strong>
+
                         <small>
                           {page.triangles} triangles · {page.materials} materials ·{' '}
-                          {page.withRealUvs ? 'real lightmap UVs' : 'secondary UV unavailable'}
+                          {page.withRealUvs ? 'ready' : 'missing lightmap coordinates'}
                         </small>
                       </div>
                       <label className="shader-file-pick">
@@ -3956,15 +3946,16 @@ export default function World({
                             });
                           }}
                         >
-                          Remove page
+                          Clear page preview
                         </button>
                       )}
                     </div>
                   ))}
-                </div>
+                </details>
               )}
+              <details><summary>Material previews · {materials.length}</summary>
               <label className="shader-file-pick">
-                Batch match local exported DDS/PNG/JPEG/WebP textures (exact names only)
+                Match multiple textures by filename
                 <input
                   type="file"
                   multiple
@@ -3978,7 +3969,10 @@ export default function World({
                 />
               </label>
               <div className="material-lens-list">
-                {materials.map((entry) => {
+                <select aria-label="Preview material" value={selectedMaterial?.tagId??''} onChange={event=>setMaterialId(Number(event.target.value))}>
+                  {materials.map(entry=><option key={entry.tagId} value={entry.tagId}>{lookupTag(inspection?.tags,entry.tagId)?.path??entry.tagId}</option>)}
+                </select>
+                {materials.filter(entry=>entry===selectedMaterial).map((entry) => {
                   const tag = lookupTag(inspection?.tags,entry.tagId);
                   const bitmapRef = tag?.references?.find((r) => /^(base map|diffuse map)$/i.test(r.label));
                   const target = lookupTag(inspection?.tags,bitmapRef?.targetId);
@@ -4016,12 +4010,12 @@ export default function World({
                             className="small-button"
                             type="button"
                             disabled={!!loadingOwnedBitmap[entry.tagId]}
-                            title="Read one SHA-256-verified classic Halo bitmap top mipmap. Internal data comes from the preserved cache. External raw data is only read if a matching, unique bitmaps.map index entry fully contains the range and the project pinned its SHA-256. External tag bodies, ambiguous entries, MCC and unsupported pixel layouts fail closed."
+                            title="Preview this map’s original image. External textures need the matching bitmaps.map."
                             onClick={() => void previewInternalBitmap(entry.tagId, bitmapTag.id)}
                           >
                             {loadingOwnedBitmap[entry.tagId]
                               ? 'Verifying bitmap source…'
-                              : 'Preview verified map bitmap'}
+                              : 'Preview original texture'}
                           </button>
                         )}
                       {bitmapTag?.external && (
@@ -4069,13 +4063,7 @@ export default function World({
                   );
                 })}
               </div>
-            </div>
-          )}
-          {!chosen && (
-            <div className="inspector-placeholder">
-              <Move3D size={26} />
-              <p>Select an object in the scene or hierarchy to edit its transform.</p>
-              <small>W · translate &nbsp; E · rotate &nbsp; R · scale</small>
+              </details>
             </div>
           )}
         </aside>}>

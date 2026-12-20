@@ -184,10 +184,7 @@ function Model({
           if (influence >= .5) offsets.push(i);
         }
       }
-      if (!offsets.length) {
-        const chin = box.max.z - (box.max.z - box.min.z) * .14;
-        for (let i = 0; i < positions.length; i += 3) if (positions[i + 2] >= chin) offsets.push(i);
-      }
+      // Without a head joint, frame the whole model instead of guessing from the tallest spike.
       const bounds = new THREE.Box3();
       const follow = (pose: ArrayLike<number>, target: THREE.Vector3) => {
         bounds.makeEmpty();
@@ -197,8 +194,8 @@ function Model({
       const center = new THREE.Vector3();
       follow(positions, center);
       const size = bounds.getSize(new THREE.Vector3());
-      const radius = Math.max(size.z, size.y) * .54;
-      if (radius > .001) return { center, radius, follow };
+      const radius = Math.max(size.z, size.y, size.x * .85) * .57;
+      if (radius > .001) return { center, radius, follow, offsets };
     }
     const center = box.getCenter(new THREE.Vector3());
     let radius = 0.01;
@@ -210,11 +207,14 @@ function Model({
   // Estimate its planar rotation from corresponding bind/pose vertices. Keep
   // hover, pitch and roll while leaving horizontal aim to the pointer alone.
   const stabilize = useMemo(() => {
-    if (!monitor) return;
+    if (!monitor && !fit.offsets) return;
     const bind = view.mesh.positions;
-    const step = 3 * Math.max(1, Math.ceil(bind.length / (3 * 128)));
+    const countVertices=fit.offsets?.length??Math.floor(bind.length/3);
+    const step=Math.max(1,Math.ceil(countVertices/128));
+    const samples:number[]=[];
+    for(let i=0;i<countVertices;i+=step)samples.push(fit.offsets?.[i]??i*3);
     let cx=0, cy=0, cz=0, count=0;
-    for (let i=0; i<bind.length; i+=step) {
+    for (const i of samples) {
       cx+=bind[i]; cy+=bind[i+1]; cz+=bind[i+2]; count++;
     }
     if (!count) return;
@@ -223,7 +223,7 @@ function Model({
       const node=pivot.current;
       if (!node || pose.length!==bind.length) return;
       let dot=0, cross=0, x=0, y=0, z=0;
-      for (let i=0; i<pose.length; i+=step) {
+      for (const i of samples) {
         const a=bind[i]-cx, b=bind[i+1]-cy;
         x+=pose[i]; y+=pose[i+1]; z+=pose[i+2];
         dot+=a*pose[i]+b*pose[i+1];
@@ -244,7 +244,7 @@ function Model({
     const aspect=camera instanceof THREE.PerspectiveCamera?camera.aspect:1;
     const stored=thumbnailFrame?null:readMapSession<unknown>(identity.projectId,sessionKey,null);
     const restore=!showcase&&framing.revision===0&&validModelPreviewCamera(stored,identity.sourceHash,fit.radius)?stored:null;
-    camera.position.fromArray(restore?.position??(portrait?[fit.radius*3.15,0,0]:modelFitPosition(corner?fit.radius*(fit.follow ? .92 : monitor ? .94 : .85):fit.radius,aspect,42,corner?'front':framing.preset)));
+    camera.position.fromArray(restore?.position??(portrait?[fit.radius*3.15,0,0]:modelFitPosition(corner?fit.radius*(fit.follow ? 1.04 : monitor ? .94 : .99):fit.radius,aspect,42,corner?'front':framing.preset)));
     const target=new THREE.Vector3().fromArray(restore?.target??[0,0,0]);
     controls.current?.target.copy(target);camera.lookAt(target);controls.current?.update();
     showcaseRestYaw.current = Math.atan2(camera.position.y - target.y, camera.position.x - target.x);
@@ -324,11 +324,7 @@ function Model({
           collision && <HaloMesh data={collision} wireframe color="#84dddb" />
         ) : animation ? (
           <AnimatedBiped model={view} animation={animation} onError={onAnimationError}
-            onPose={fit.follow ? positions => {
-              if (!pivot.current) return;
-              fit.follow(positions, pivot.current.position);
-              pivot.current.position.negate();
-            } : stabilize} />
+            onPose={stabilize} />
         ) : (
           <HaloMesh
             data={view.mesh}
@@ -412,11 +408,21 @@ export default function NativeModelPreview({
   const { models, failures } = useOwnedForgeModels([placement],{[placement.sourceProjectId??'']:`preview:${retry}`},[],thumbnail);
   const animations = useNativeModelAnimations(placement, animate, firstPersonWeaponId);
   const [pose, setPose] = useState({ frame: 0, revision: 0 });
-  const [clipIndex, setClipIndex] = useState(0);
+  const [selectedClip, setClipIndex] = useState<number>();
+  const clipIndex=useMemo(()=>{
+    if(selectedClip!==undefined)return selectedClip;
+    const clips=animations.value?.clips;
+    if(!cornerControls||!clips)return 0;
+    for(const pattern of [/^stand unarmed idle/i,/^stand .*idle/i,/idle/i]){
+      const index=clips.findIndex(c=>pattern.test(c.name)&&!/passenger|exit|death|enter/i.test(c.name));
+      if(index>=0)return index;
+    }
+    return 0;
+  },[animations.value,selectedClip,cornerControls]);
   const [playing, setPlaying] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [animationError, setAnimationError] = useState('');
   useEffect(() => {
-    setClipIndex(0);
+    setClipIndex(undefined);
     setPose({ frame: 0, revision: 0 });
     setAnimationError('');
     setFraming({preset:'fit',revision:0});
@@ -487,12 +493,16 @@ export default function NativeModelPreview({
   const swap=activity.active&&bitmapSwap?.request===bitmapPreview?bitmapSwap:null;
   const view=useMemo(()=>{
     if (!original) return original;
-    const shaderMetadata = withEditedReflections(original.shaderMetadata, reflectionEdits);
+    let shaderMetadata = withEditedReflections(original.shaderMetadata, reflectionEdits);
+    const visor=original.visorShaderId;
+    if(cornerControls&&visor!==undefined&&shaderMetadata[visor]){
+      shaderMetadata={...shaderMetadata,[visor]:{...shaderMetadata[visor],portraitVisor:true}};
+    }
     if (!swap && shaderMetadata === original.shaderMetadata) return original;
     return {...original, shaderMetadata,
       shaderTextures: swap ? {...original.shaderTextures,...swap.textures} : original.shaderTextures,
       extraTextures: swap ? {...original.extraTextures,...swap.extras} : original.extraTextures};
-  },[original,swap,reflectionEdits]);
+  },[original,swap,reflectionEdits,cornerControls]);
   const materialIds=useMemo(()=>view?[...new Set(view.mesh.materialRanges?.map(range=>range.shaderTagId)??[])]:[],[view?.mesh]);
   const unassignedTriangles=useMemo(()=>view?unassignedNativeTriangles(view.mesh):null,[view?.mesh]);
   const missingShaderCount=view?materialIds.filter(id=>!view.shaderMetadata[id]||!view.shaderTextures[id]&&!glassWithoutDiffuse(view.shaderMetadata[id])||view.shaderMetadata[id]?.kind==='meter'&&!nativeMeterInputs(view.shaderMetadata[id],view.mesh.stationaryFunctionValues)).length:0;
@@ -540,7 +550,7 @@ export default function NativeModelPreview({
     if(thumbnail&&!view&&failures[key])onSnapshot?.('');
   },[thumbnail,view,failures,key,onSnapshot]);
   const continuousFrames = !!onSnapshot || (!cornerControls && surface === 'render' && !!animation?.playing);
-  const usable=!!view?.ready&&!failures[key]&&lightingReady&&animationReady&&!waitingForPose&&(surface!=='collision'||!!collisionValue?.mesh);
+  const usable=!!view?.ready&&(!failures[key]||!!cornerControls&&view.mesh.indices.length>0)&&lightingReady&&animationReady&&!waitingForPose&&(surface!=='collision'||!!collisionValue?.mesh);
   const pendingPhase=failures[key]||poseFailure?null:!view?'Reading native geometry':surface==='collision'&&!collisionValue?'Reading native collision':surface==='collision'&&!collisionValue?.mesh?null:!view.ready?'Loading source textures & reflections':!lightingReady?'Reading source lighting':!animationReady?'Reading native animation':firstFrame!==frameKey?'Preparing first viewport frame':null;
   const animationControls=animate && surface==='render' && (
         <div className="native-model-animation-controls" onClick={cornerControls?e=>e.stopPropagation():undefined} onKeyDown={cornerControls?e=>e.stopPropagation():undefined}>
@@ -691,7 +701,7 @@ export default function NativeModelPreview({
         </select>
         <span>Drag orbit · wheel zoom · right-drag pan</span>
       </div>}
-      {cornerControls?createPortal(animationControls,cornerControls):animationControls}
+      {cornerControls?createPortal(<>{animationControls}{failures[key]&&<small role="status" title={failures[key]}>{usable?'Some materials unavailable':'Preview unavailable'} <button onClick={()=>{setFirstFrame('');setRetry(n=>n+1);}}>Retry</button></small>}</>,cornerControls):animationControls}
     </div>
   );
 }

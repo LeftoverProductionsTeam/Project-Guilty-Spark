@@ -228,12 +228,12 @@ export default function Tags({
   },[project.id,selectedTag?.id,focusTagId]);
   const firstPersonReference = selectedTag?.class === 'weap'
     ? selectedTag.references.find(reference => reference.label === 'First-person model') : undefined;
-  const firstPersonModel = firstPersonReference
-    ? tags.find(tag => tag.id === firstPersonReference.targetId && tag.class === 'mod2' && !tag.external) : undefined;
+  const fpTarget = selectedTag && firstPersonReference ? lookupTag(tags,effectiveReferenceId(project,selectedTag,firstPersonReference)) : undefined;
+  const firstPersonModel = fpTarget && ['mod2','mode'].includes(fpTarget.class) && !fpTarget.external ? fpTarget : undefined;
   const markerModelId = selectedTag?.references.find(reference => reference.label === 'Model')?.targetId;
   const modelTag = lookupTag(tags,markerModelId);
   const markerModel = modelTag?.class==='mod2'&&!modelTag.external?modelTag:undefined;
-  const firstPersonGraph = selectedTag?.references.some(reference =>
+  const firstPersonGraph = firstPersonModel?.id===firstPersonReference?.targetId && selectedTag?.references.some(reference =>
     reference.label === 'First-person animation graph' &&
     tags.some(tag => tag.id === reference.targetId && tag.class === 'antr' && !tag.external));
   const vrPointPreviewTag = selectedTag?.id;
@@ -846,7 +846,7 @@ export default function Tags({
             </div>
             {selectedModel&&<section className="tag-model-preview" aria-label="Actual model preview">
               {canAnimate&&!firstPerson&&<label className="tag-preview-animation-toggle checkbox-label"><input type="checkbox" checked={animatePreview} onChange={event=>setAnimatePreview(event.target.checked)}/> Native animation</label>}
-              <NativeModelPreview key={`${project.id}:${selectedModel.tagId}:${firstPerson ? selectedTag.id : 'world'}`} asset={selectedModel} environment={project.worldEnvironment} animate={!!canAnimate&&(firstPerson||animatePreview)} firstPersonWeaponId={firstPerson ? selectedTag.id : undefined} vrPoint={context === 'Native Output' && vrPointPreview?.tagId === selectedModel.tagId ? vrPointPreview.point : undefined} surface={context==='Collision'&&related?.collision?'collision':'render'} onMaterials={captureMaterials} bitmapPreview={bitmapPreview} reflectionEdits={project.tagEdits}/>
+              <NativeModelPreview key={`${project.id}:${selectedModel.tagId}:${firstPerson ? selectedTag.id : 'world'}`} asset={selectedModel} environment={project.worldEnvironment} animate={!!canAnimate&&(firstPerson||animatePreview)} firstPersonWeaponId={firstPerson && firstPersonGraph ? selectedTag.id : undefined} vrPoint={context === 'Native Output' && vrPointPreview?.tagId === selectedModel.tagId ? vrPointPreview.point : undefined} surface={context==='Collision'&&related?.collision?'collision':'render'} onMaterials={captureMaterials} bitmapPreview={bitmapPreview} reflectionEdits={project.tagEdits}/>
             </section>}
           </div>
         ) : (

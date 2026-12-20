@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { classNames, effectiveReferenceId, setTagValue, shortPath } from '../editor';
+import { lazy, Suspense } from 'react';
+import { fieldValue, classNames, effectiveReferenceId, setTagValue, shortPath } from '../editor';
 import { useMapState } from '../mapSession';
 import MaterialBitmapSwap, { materialBitmapField, materialBitmapFields, materialBitmapRole } from './MaterialBitmapSwap';
 import type { MapInspection, Project, Tag, TagField } from '../types';
@@ -11,6 +12,8 @@ import { Pill } from './ui';
 import '../viewportAssets.css';
 import TagRenamePanel from './TagRenamePanel';
 import { renamedTagPath } from '../tagRenames';
+
+const NativeModelPreview = lazy(() => import('./NativeModelPreview'));
 
 export default function ViewportTags({
   project, inspection, requestedTagId, requestRevision, requestedMaterial, edit, notify, onFullEditor,
@@ -74,6 +77,17 @@ export default function ViewportTags({
   });
   const item = items.find(tag => itemSelection?.request === request && tag.id === itemSelection.id) ?? items[0];
   const tag = item ?? selectedTag;
+  const [previewWeapon,setPreviewWeapon]=useState<number|null>(null);
+  const fpRef=tag?.class==='weap'?tag.references.find(ref=>ref.label==='First-person model'):undefined;
+  const fpModel=tag&&fpRef?tagsById.get(effectiveReferenceId(project,tag,fpRef)):undefined;
+  const bitmapPreview=useMemo(()=>{
+    if(previewWeapon===null)return;
+    const swaps=project.tagEdits.flatMap(edit=>{
+      const role=materialBitmapRole(edit.fieldKey);
+      return role?[{shader:edit.tagId,role,bitmap:edit.value}]:[];
+    });
+    return swaps.length?{project:{id:project.id,source:project.source},swaps}:undefined;
+  },[previewWeapon,project.id,project.source,project.tagEdits]);
   const modelRanges = (id: number | undefined) => id === undefined ? undefined : inspection.modelMeshes?.[id]?.materialRanges;
   const ranges = modelRanges(tag?.id) ?? modelRanges(selectedTag?.id) ?? [];
   const counts = new Map<number, number>();
@@ -129,6 +143,13 @@ export default function ViewportTags({
       notify(String(reason));
     }
   };
+  const editedMaterials=new Set(project.tagEdits.filter(e=>materialBitmapRole(e.fieldKey)).map(e=>e.tagId));
+  const baseField=shader?.fields.find(f=>f.kind==='reference'&&f.key==='shader-base-bitmap'&&f.targetClass==='bitm');
+  const base=shader&&baseField?fieldValue(project,shader,baseField):undefined;
+  const otherSurfaces=materials.flatMap(material=>{
+    const field=material.fields.find(f=>f.kind==='reference'&&f.key==='shader-base-bitmap'&&f.targetClass==='bitm');
+    return field&&base!==undefined&&fieldValue(project,material,field)!==base?[{material,field}]:[];
+  });
   const materialControls = <>
       {items.length > 1 && <label className="viewport-tag-picker">
         <span>Item</span>
@@ -142,10 +163,22 @@ export default function ViewportTags({
           <span>Material</span>
           <select aria-label="Object material" value={shader?.id ?? ''}
             onChange={event => setMaterialSelection({request, id:Number(event.currentTarget.value)})}>
-            {materials.map(shader => <option key={shader.id} value={shader.id} title={shader.path}>{tagName(shader)}</option>)}
+            {materials.map(shader => <option key={shader.id} value={shader.id} title={shader.path}>{editedMaterials.has(shader.id)?'✓ ':''}{tagName(shader)}</option>)}
           </select>
         </label>
       )}
+      {materials.length>1&&<small>{materials.filter(m=>editedMaterials.has(m.id)).length} of {materials.length} materials edited · changes affect all uses</small>}
+      {shader&&!bitmapFields.length&&<small>This material has no editable image slots.</small>}
+      {base!==undefined&&shader&&!localPreview?.(shader)?.file&&tagsById.get(base)?.class==='bitm'&&otherSurfaces.length>0&&
+        <button type="button" className="small-button" title={'Also changes every object using '+otherSurfaces.map(s=>s.material.path).join(', ')}
+          onClick={()=>{
+            try {
+              const next=otherSurfaces.reduce((p,{material,field})=>setTagValue(p,material,field,base),project);
+              edit(next,'Match base textures across shared materials');
+              for(const {material} of otherSurfaces)localPreview?.(material)?.clear();
+              onBitmapChange?.();
+            }catch(reason){notify(String(reason));}
+          }}>Copy base texture to {otherSurfaces.length} other shared {otherSurfaces.length===1?'material':'materials'}</button>}
       {shader && bitmapFields.map(field => <MaterialBitmapSwap key={shader.id + ':' + field.key} project={project} shader={shader}
         field={field} tags={inspection.tags} localPreview={field.key==='shader-base-bitmap'?localPreview?.(shader):undefined}
         nativeEdit={{version:inspection.header.version,dirty,scope:request}}
@@ -173,10 +206,23 @@ export default function ViewportTags({
         <strong title={renamedTagPath(project,tag)}>{tagName(tag)}</strong>
         <Pill>{classNames[tag.class] ?? tag.class}</Pill>
       </div>
-      <p className="viewport-tag-source">This is the object’s reusable definition. Changes apply wherever it is used.</p>
+      <p className="viewport-tag-source">Edits affect every use of this tag.</p>
       {sourceTitle && <div className="viewport-tag-source" title={sourceTitle}>{sourceTitle}</div>}
       {tagBrowser}
-      {materialControls}
+      {fpRef&&fpModel&&project.source&&<div className="gs-first-person">
+        <button type="button" disabled={fpModel.external||!['mod2','mode'].includes(fpModel.class)}
+          aria-expanded={previewWeapon===tag.id} onClick={()=>setPreviewWeapon(previewWeapon===tag.id?null:tag.id)}>
+          {fpModel.external?'First-person model unavailable':previewWeapon===tag.id?'Hide first-person model':'Preview first-person model'}
+        </button>
+        {previewWeapon===tag.id&&!fpModel.external&&<div className="gs-weapon-view">
+          <Suspense fallback={<small>Loading model…</small>}><NativeModelPreview key={fpModel.id}
+            asset={{tagId:fpModel.id,sourceProjectId:project.id,sourceSha256:project.source.sha256}}
+            environment={project.worldEnvironment} bitmapPreview={bitmapPreview} reflectionEdits={project.tagEdits}
+            animate={fpModel.id===fpRef.targetId&&tag.references.some(ref=>ref.label==='First-person animation graph')}
+            firstPersonWeaponId={fpModel.id===fpRef.targetId?tag.id:undefined}/></Suspense>
+        </div>}
+      </div>}
+      {materials.length || bitmapFields.length ? <details key={tag.id} className="viewport-tag-section"><summary>Textures &amp; materials</summary>{materialControls}</details> : materialControls}
       {shader && shader.id !== tag.id && !bitmapFields.length && <button type="button" onClick={() => openTag(shader.id)}>Open material tag</button>}
       {instance && selected===requestedTagId && <button className="viewport-placement-action" title={instance.name} disabled={instance.busy} onClick={instance.onEdit}>{instance.busy?'Opening placement…':'Edit this native placement'}</button>}
       {shader && materialStatus?.[shader.id] && <div role="status" className="viewport-material-status">{materialStatus[shader.id]}</div>}
@@ -188,22 +234,20 @@ export default function ViewportTags({
       </div>}
       {!!tag.fields.length && <div className="viewport-tag-fields"><TagFields project={project} tag={tag} tags={inspection.tags} compact hideMaterialBitmap advanced={advanced} change={(field,value) => change(tag,field,value)} onNavigate={openTag} /></div>}
       {tag.class!=='bitm' && !tag.fields.length && onFullEditor && <button onClick={() => onFullEditor(tag.id)}>Open in full Tag editor</button>}
-      {links.length > 0 && <section className="viewport-tag-section" aria-label="Related tags">
-        <h3>Related tags</h3>
+      {links.length > 0 && <details className="viewport-tag-section"><summary>Related tags · {links.length}</summary>
         <div className="viewport-tag-related">
           {links.map(({ref,target}, index) => <button key={ref.offset ?? index} type="button"
             onClick={() => openTag(target.id)} title={target.path}>{ref.label} · {tagName(target)}</button>)}
         </div>
-      </section>}
+      </details>}
       <section className="viewport-tag-section" aria-label="Tag actions">
-        <h3>Tag actions</h3>
         <div className="viewport-tag-actions">
           {item && selectedTag && onFullEditor && <button type="button" onClick={() => onFullEditor(selectedTag.id)}>Open item collection</button>}
           {onSave && dirty && <button onClick={() => void onSave().catch(reason => notify(String(reason)))}>Save tag changes</button>}
           {onFullEditor && !!tag.fields.length && <button onClick={() => onFullEditor(tag.id)}>Open in full Tag editor</button>}
           {!!tag.fields.length && <label><input type="checkbox" checked={advanced} onChange={event => setAdvanced(event.currentTarget.checked)} /> Show offsets</label>}
         </div>
-        <TagRenamePanel inline key={tag.id} project={project} inspection={inspection} tag={tag} edit={edit}/>
+        <TagRenamePanel key={tag.id} project={project} inspection={inspection} tag={tag} edit={edit}/>
         {(tag.class === 'ctrl' || tag.class === 'mach') && <>
           <button type="button" aria-expanded={workingTag === tag.id}
             onClick={() => setWorkingTag(workingTag === tag.id ? null : tag.id)}>
@@ -211,7 +255,7 @@ export default function ViewportTags({
           </button>
           {workingTag === tag.id && <NativeTagOperations inline key={tag.id} label="Native behavior" project={project} tagId={tag.id} dirty={dirty} />}
         </>}
-        <SmartEditPanel inline project={project} onSave={onSave} onSelectMap={onSelectMap} notify={notify}/>
+        <SmartEditPanel project={project} onSave={onSave} onSelectMap={onSelectMap} notify={notify}/>
       </section>
     </div>
   );

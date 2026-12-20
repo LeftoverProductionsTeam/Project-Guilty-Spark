@@ -761,7 +761,21 @@ mod tests {
             // unmodified native closure in a separate owned source tree. Never
             // overwrite the CE extraction or invent an absent collection.
             let mut source_support=BTreeMap::new();
-            let ce_tags=if let Some(support)=std::env::var_os("SPARK_TEST_SOLO_SUPPORT_TAGS") {
+            let donor=std::env::var_os("SPARK_TEST_SPAWNER_MAP").map(std::path::PathBuf::from);
+            let original=donor.as_deref().map(maps::hash_file).transpose().unwrap();
+            let ce_tags=if let Some(map)=&donor {
+                let combined=tmp.path().join("spawner-tags");
+                let ce_inventory=inventory(&ce.tag_root,&cancel).unwrap();
+                copy(&ce.tag_root,&combined,&ce_inventory,&cancel,|_,_,_,_|{}).unwrap();
+                let runner=crate::build::Runner{id:"solo-actor",project:&target.id,cancel:&cancel,event:&|_|{}};
+                let mut args=vec!["-r".to_owned(),"-t".into(),combined.to_string_lossy().into_owned(),"-m".into(),map.parent().unwrap().to_string_lossy().into_owned()];
+                for path in crate::forge_build::ce_cache_roots(0).unwrap().into_iter().chain(["characters/grunt/grunt minor plasma pistol.actor_variant"]) {
+                    if !combined.join(path).is_file(){args.extend(["-s".into(),path.into()]);}
+                }
+                args.push(map.to_string_lossy().into_owned());
+                runner.run(&tools_dir.join("invader-extract.exe"),&args,tmp.path(),"solo-actor",1).unwrap();
+                combined
+            }else if let Some(support)=std::env::var_os("SPARK_TEST_SOLO_SUPPORT_TAGS") {
                 let support=std::path::PathBuf::from(support);let combined=tmp.path().join("ce-solo-inputs");
                 let ce_inventory=inventory(&ce.tag_root,&cancel).unwrap();copy(&ce.tag_root,&combined,&ce_inventory,&cancel,|_,_,_,_|{}).unwrap();
                 let roots=crate::forge_build::ce_cache_roots(0).unwrap().into_iter().filter(|path|!combined.join(path).is_file()).map(str::to_owned).collect();
@@ -783,7 +797,15 @@ mod tests {
             doc.materials[0].shader_path=Some(shader.path.replace('\\',"/"));
             doc.sky_path=ce_inspection.tags.iter().find(|tag|tag.class.trim_end()=="sky").map(|tag|tag.path.replace('\\',"/"));
             doc.starting_profile=Some(crate::firefight::NativePlayerProfile{primary_weapon:"weapons/pistol/pistol".into(),primary_loaded:12,primary_reserved:60,secondary_weapon:None,secondary_loaded:0,secondary_reserved:0,health:1.0,shields:1.0,fragmentation_grenades:0,plasma_grenades:0});
-            let mut group=target.quick_forge.as_ref().unwrap().campaign_encounters[0].clone();group.position=[-4.0,-2.0,0.1];doc.campaign_encounters.push(group);target.quick_forge=Some(doc);
+            let mut group=target.quick_forge.as_ref().unwrap().campaign_encounters[0].clone();group.position=[-4.0,-2.0,0.1];doc.campaign_encounters.push(group);
+            if donor.is_some(){
+                doc.campaign_encounters.push(serde_json::from_value(serde_json::json!({
+                    "name":"alpha","team":"covenant","actorPath":"characters/grunt/grunt minor plasma pistol","position":[-2,-4,0.1],
+                    "count":3,"spacing":0.75,"startActive":true,
+                    "spawner":{"group":"a","health":135,"weapon":"weapons/needler/needler","minimum":2,"respawnSeconds":15}
+                })).unwrap());
+            }
+            target.quick_forge=Some(doc);
             let profile_id=uuid::Uuid::new_v4().to_string();target.active_build_target=Some(profile_id.clone());
             target.build_targets.push(crate::project::EngineBuildTarget{id:profile_id,name:"Verified CE source for Xbox assets".into(),runtime_id:crate::runtime::RuntimeId::ChupathingyCe,builder:"invader-ce".into(),hek_directory:Some(kit.clone()),hek_flavor:Some("h1aEk".into()),tags_directory:Some(ce_tags.clone()),invader_directory:Some(tools_dir.clone()),ce_compatible_tagset:true,open_sauce:false});
             let forge_tools=crate::forge_build::tools_for_target(&target,crate::forge_build::ForgeToolchain::default()).unwrap();
@@ -798,6 +820,22 @@ mod tests {
             crate::native_asset_imports::verify_compiled(&target,&inspected).unwrap();crate::audio_rules::verify(cache,&inspected).unwrap();
             // Negative input stays in owned scratch. The successful candidate
             // is never patched, selected or replaced by this malformed copy.
+            assert_eq!(original,donor.as_deref().map(maps::hash_file).transpose().unwrap());
+            if donor.is_some(){
+                eprintln!("Spawner cache {} verified 135 health and Needler",inspected.sha256);
+                // Keep the verified candidate only inside this guarded job for the optional
+                // single-client Forerunner run. No writes to the runtime installation.
+                if std::env::var_os("SPARK_TEST_SPAWNER_PLAY").is_some(){
+                    let dir=output.join("spawner-play/maps_ce");
+                    fs::create_dir_all(&dir).unwrap();
+                    copy_file(cache,&dir.join(cache.file_name().unwrap()),fs::metadata(cache).unwrap().len(),Some(&inspected.sha256),&cancel).unwrap();
+                }
+                let mut changed=target.quick_forge.as_ref().unwrap().clone();
+                let settings=changed.campaign_encounters[1].spawner.as_mut().unwrap();settings.health=Some(134.0);
+                assert!(crate::quickforge::verify_campaign_encounters(&changed,&inspected).unwrap_err().to_string().contains("health"));
+                let settings=changed.campaign_encounters[1].spawner.as_mut().unwrap();settings.health=Some(135.0);settings.weapon=Some("weapons/pistol/pistol".into());
+                assert!(crate::quickforge::verify_campaign_encounters(&changed,&inspected).unwrap_err().to_string().contains("weapon"));
+            }
             let bad=tmp.path().join("wrong-solo-start.map");fs::copy(cache,&bad).unwrap();
             let start=inspected.objects.iter().find(|object|object.kind=="Player spawn").unwrap().source_offset.unwrap();
             let mut bytes=fs::read(&bad).unwrap();bytes[start+20..start+22].copy_from_slice(&2u16.to_le_bytes());fs::write(&bad,bytes).unwrap();

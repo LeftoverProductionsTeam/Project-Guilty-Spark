@@ -5,7 +5,7 @@ import { runtimeNames } from '../runtimeWorkbench';
 import { changedEditInputs, editRevisionKey, editRouteNames, intentDescription } from '../smartEdit';
 import type { EditExecution, EditPlan, EditPreference } from '../smartEdit';
 import { useMapState, rememberCompiledSource } from '../mapSession';
-import { Notice, Pill } from './ui';
+import { Notice } from './ui';
 import './smartEdit.css';
 import MapExport from './MapExport';
 
@@ -120,11 +120,8 @@ export default function SmartEditPanel({
       data-smart-edit-project={project.id}
       data-smart-edit-invalidated={invalidated.join(', ')}
     >
-      <Heading>Save a map copy <Pill>Smart routing</Pill></Heading>
-      <p>
-        Keep editing here. Spark checks whether these changes can use a direct copy or need native source
-        tools. The original stays preserved.
-      </p>
+      <Heading>Save a map copy</Heading>
+      <small>Spark checks which tools this copy needs. Your original stays intact.</small>
       <div className="smart-edit-options">
         <label>
           Output runtime

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 2538844d installed Windows Latest. Real AI spawner drag, visible marker click, group selection, settings, Undo, Redo, Save and native project reopen passed. Invader compiled startup and random respawn scripts in an isolated scenario and preserved the donor.
-Next action: Validate full campaign cache and actual combat, respawn and weapon behavior. Halo 2 and Stubbs still require broader authoring and game verification.
+Latest verified revision: 2538844d installed. New isolated CE spawner cache ad228d42 verified 135 body health and Needler. Scene, weapon previews, fullscreen bars and portrait changes passed type checking. No new gameplay acceptance.
+Next action: Verify the Windows package and exercise Shared tag, Scene, fullscreen and spawning. Continue Halo 1. Preserve existing Halo 2 and Stubbs support without deeper integration.
 
 ## Acceptance
 

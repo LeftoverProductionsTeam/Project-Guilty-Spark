@@ -86,6 +86,7 @@ export interface ShaderStage {flags:number;constant0Source:number;constant0Funct
   constant0Lower:[number,number,number,number];constant0Upper:[number,number,number,number];constant1:[number,number,number,number];
   colorInputs:number[];colorOutputs:number[];alphaInputs:number[];alphaOutputs:number[]}
 export interface ShaderPreview {
+  portraitVisor?: boolean; // Studio light for the corner portrait only.
   meter?:{flags:number;gradientMin:Vec3;gradientMax:Vec3;background:Vec3;flash:Vec3;tint:Vec3;meterTransparency:number;backgroundTransparency:number;sources:[number,number,number,number,number]};
   /** Resolved source-preview inputs only, never live runtime telemetry. */
   meterInputs?:[number,number,number,number,number];

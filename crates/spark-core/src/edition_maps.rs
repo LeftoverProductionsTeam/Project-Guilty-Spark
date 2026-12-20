@@ -46,6 +46,34 @@ pub struct Placement {
     pub pose: Vec<f32>,
     #[serde(skip)]
     offset: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ai: Option<AiStart>,
+}
+#[derive(Serialize, Debug)]
+struct AiStart {
+    owners: usize,
+    axes: usize,
+    choices: Vec<AiChoice>,
+}
+#[derive(Serialize, Debug)]
+struct AiChoice {
+    label: &'static str,
+    palette: &'static str,
+    default: Option<usize>,
+    #[serde(skip)]
+    offset: usize,
+}
+impl Placement {
+    fn axis_offset(&self, i: usize) -> usize {
+        // H2 stores the reference frame and padding between position and facing.
+        self.offset
+            + i * 4
+            + if i >= 3 && self.ai.as_ref().is_some_and(|ai| ai.axes == 5) {
+                4
+            } else {
+                0
+            }
+    }
 }
 #[derive(Deserialize, Debug)]
 pub struct Change {
@@ -559,11 +587,152 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
                 kind: kind.into(),
                 label,
                 pose,
+                ai: None,
                 offset,
             });
         }
         if !choices.is_empty() {
             palettes.insert(kind.to_string(), choices);
+        }
+    }
+    // Squad blocks are nested inside the scenario, never flat object instances.
+    // Resolve local palette indices without changing global tag data or squad defaults.
+    let mut occupied: std::collections::BTreeMap<usize, usize> = spans.into_iter().collect();
+    let mut block = |field: usize, stride: usize, limit: usize| -> Result<std::ops::Range<usize>> {
+        let count = u(field)?;
+        if count == 0 {
+            return Ok(0..0);
+        }
+        if count > limit {
+            return Err(bad());
+        }
+        let first = base + u(field + 4)?.checked_sub(addr).ok_or_else(bad)?;
+        let last = first + count * stride;
+        if first < base + if stubbs { 1456 } else { 992 }
+            || last > end
+            || occupied
+                .range(..last)
+                .next_back()
+                .is_some_and(|(_, stop)| *stop > first)
+        {
+            return Err(bad());
+        }
+        occupied.insert(first, last);
+        Ok(first..last)
+    };
+    for (key, field, stride, class) in if stubbs {
+        vec![("AI character", 1056, 16, "actv")]
+    } else {
+        vec![
+            ("AI character", 376, 8, "char"),
+            ("AI weapon", 152, 40, "weap"),
+        ]
+    } {
+        let mut options = vec![];
+        for (index, p) in block(base + field, stride, 32767)?
+            .step_by(stride)
+            .enumerate()
+        {
+            let id = r.u32(p + if stubbs { 12 } else { 4 })?;
+            if let Some((kind, path)) = identities.get(&id) {
+                if kind == class && r.fourcc(p)? == class {
+                    options.push((index as u16, path.clone()));
+                }
+            }
+        }
+        palettes.insert(key.to_owned(), options);
+    }
+    let mut squads = vec![];
+    if stubbs {
+        for encounter in block(base + 1068, 176, 1024)?.step_by(176) {
+            let name = r.string(encounter, 32)?;
+            for squad in block(encounter + 128, 232, 256)?.step_by(232) {
+                squads.push((format!("{} / {}", name, r.string(squad, 32)?), squad));
+            }
+        }
+    } else {
+        for squad in block(base + 352, 116, 8192)?.step_by(116) {
+            squads.push((r.string(squad, 32)?, squad));
+        }
+    }
+    let slots: &[(&str, &str, usize, usize)] = if stubbs {
+        &[("Character", "AI character", 24, 32)]
+    } else {
+        &[
+            ("Character", "AI character", 32, 54),
+            ("Primary weapon", "AI weapon", 34, 60),
+            ("Secondary weapon", "AI weapon", 36, 62),
+        ]
+    };
+    // Retail Floodlab shares entire start blocks between squads. Show one
+    // editable row per physical start, while rejecting partial overlaps.
+    let (field, stride, axes) = if stubbs { (208, 28, 4) } else { (72, 100, 5) };
+    let mut groups = std::collections::BTreeMap::new();
+    for (name, squad) in squads {
+        let key = (u(squad + field + 4)?, u(squad + field)?);
+        if key.1 == 0 {
+            continue;
+        }
+        let (label, _, owners) = groups
+            .entry(key)
+            .or_insert_with(|| (String::new(), squad, 0usize));
+        if *owners < 5 {
+            if *owners > 0 {
+                label.push_str(", ");
+            }
+            label.push_str(&name);
+        } else if *owners == 5 {
+            label.push_str("…");
+        }
+        *owners += 1;
+    }
+    for (name, squad, owners) in groups.into_values() {
+        for (n, p) in block(squad + field, stride, 1024)?
+            .step_by(stride)
+            .enumerate()
+        {
+            if objects.len() >= 131072 {
+                return Err(bad());
+            }
+            let offset = p + if stubbs { 0 } else { 4 };
+            let mut pose = vec![r.f32(offset)?, r.f32(offset + 4)?, r.f32(offset + 8)?];
+            if stubbs {
+                pose.push(r.f32(p + 12)?);
+            } else {
+                pose.extend([r.f32(p + 20)?, r.f32(p + 24)?]);
+            }
+            let mut choices = Vec::new();
+            for &(label, key, local, shared) in slots {
+                let options = &palettes[key];
+                let selected = r.u16(p + local)? as i16;
+                let find = |v: u16| options.binary_search_by_key(&v, |o| o.0).ok();
+                if options.is_empty() || (selected != -1 && find(selected as u16).is_none()) {
+                    continue;
+                }
+                choices.push(AiChoice {
+                    label,
+                    palette: key,
+                    default: if owners == 1 {
+                        find(r.u16(squad + shared)?)
+                    } else {
+                        None
+                    },
+                    offset: p + local,
+                });
+                pose.push(selected as f32);
+            }
+            let label = format!("{} · Start {}", name, n + 1);
+            objects.push(Placement {
+                kind: "AI start".into(),
+                label,
+                pose,
+                offset,
+                ai: Some(AiStart {
+                    axes,
+                    choices,
+                    owners,
+                }),
+            });
         }
     }
     for rec in &mut records {
@@ -753,7 +922,21 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
             if v == item.pose[i] {
                 continue;
             }
-            if i == 6 {
+            if let Some(ai) = item.ai.as_ref().filter(|ai| i >= ai.axes) {
+                let choice = ai.choices.get(i - ai.axes).ok_or_else(bad)?;
+                if v != -1.
+                    && !doc.palettes[choice.palette]
+                        .iter()
+                        .any(|&(id, _)| f32::from(id) == v)
+                {
+                    return invalid("Choose the squad default or a compatible character or weapon from this map.");
+                }
+                let at = choice.offset;
+                decoded[at..at + 2].copy_from_slice(&(v as i16).to_le_bytes());
+                edits.extend(at..at + 2);
+                continue;
+            }
+            if i == 6 && item.ai.is_none() {
                 if !doc
                     .palettes
                     .get(&item.kind)
@@ -776,7 +959,7 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
             {
                 return invalid("Use finite world coordinates and angles within two rotations.");
             }
-            let offset = item.offset + i * 4;
+            let offset = item.axis_offset(i);
             decoded[offset..offset + 4].copy_from_slice(&v.to_le_bytes());
             edits.extend(offset..offset + 4);
         }
@@ -826,6 +1009,24 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn change_ai(doc: &Layout, index: usize, pose: &mut [f32]) {
+        let ai = doc.objects[index].ai.as_ref().unwrap();
+        for (k, choice) in ai.choices.iter().enumerate() {
+            let slot = &mut pose[ai.axes + k];
+            if let Some((id, _)) = doc.palettes[choice.palette]
+                .iter()
+                .find(|(id, _)| f32::from(*id) != *slot)
+            {
+                *slot = f32::from(*id);
+            }
+        }
+        println!(
+            "{} {} AI start edited, {} choices",
+            doc.game,
+            doc.scenario,
+            ai.choices.len()
+        );
+    }
     fn tag_edits(doc: &Layout) -> Vec<Change> {
         let mut classes = std::collections::BTreeSet::new();
         let mut result = vec![];
@@ -890,11 +1091,52 @@ mod tests {
                         path: path.clone().into(),
                         member: Some(entry.clone()),
                     }) {
-                        Ok(d) => println!(
-                            "Xbox {entry} {} tags {} placements",
-                            d.tags.len(),
-                            d.objects.len()
-                        ),
+                        Ok(d) => {
+                            if entry.eq_ignore_ascii_case("04b_floodlab.map") {
+                                assert!(d
+                                    .objects
+                                    .iter()
+                                    .any(|o| o.ai.as_ref().is_some_and(|s| s.owners == 4)));
+                            }
+                            if entry.eq_ignore_ascii_case("01b_spacestation.map") {
+                                let index = d
+                                    .objects
+                                    .iter()
+                                    .position(|o| o.ai.is_some())
+                                    .expect("Xbox squad starts");
+                                let mut pose = d.objects[index].pose.clone();
+                                pose[0] += 0.25;
+                                pose[3] = 0.25;
+                                change_ai(&d, index, &mut pose);
+                                assert_eq!(d.objects[index].ai.as_ref().unwrap().choices.len(), 3);
+                                let tmp = tempfile::tempdir().unwrap();
+                                let copy = save(
+                                    d.source.clone(),
+                                    &d.sha,
+                                    &[Change {
+                                        tag: false,
+                                        index,
+                                        pose,
+                                    }],
+                                    &tmp.path().join("station.map"),
+                                )
+                                .unwrap();
+                                let original = load(&d.source).unwrap();
+                                let revised = load(&copy.source).unwrap();
+                                let p = d.objects[index].offset;
+                                assert_eq!(
+                                    original[p + 12..p + 16],
+                                    revised[p + 12..p + 16],
+                                    "reference frame changed"
+                                );
+                                assert_eq!(hash(&original), d.sha);
+                            }
+                            println!(
+                                "Xbox {entry} {} tags {} placements",
+                                d.tags.len(),
+                                d.objects.len()
+                            );
+                        }
                         Err(e) => errors.push(format!("{entry} {e}")),
                     }
                 }
@@ -983,7 +1225,9 @@ mod tests {
                     if pose.len() >= 4 {
                         pose[3] = 0.25;
                     }
-                    if pose.len() == 7 {
+                    if row.ai.is_some() {
+                        change_ai(&doc, index, &mut pose);
+                    } else if pose.len() == 7 {
                         let options = &doc.palettes[&row.kind];
                         if let Some((slot, _)) =
                             options.iter().find(|(slot, _)| *slot as f32 != pose[6])
@@ -1013,10 +1257,13 @@ mod tests {
                         if *v == obj.pose[i] {
                             continue;
                         }
-                        let area = if i == 6 {
+                        let area = if let Some(ai) = obj.ai.as_ref().filter(|a| i >= a.axes) {
+                            let p = ai.choices[i - ai.axes].offset;
+                            p..p + 2
+                        } else if i == 6 {
                             obj.offset - 8..obj.offset - 6
                         } else {
-                            obj.offset + i * 4..obj.offset + i * 4 + 4
+                            obj.axis_offset(i)..obj.axis_offset(i) + 4
                         };
                         before[area.clone()].copy_from_slice(&after[area]);
                     }

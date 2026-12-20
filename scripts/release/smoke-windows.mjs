@@ -172,6 +172,7 @@ try {
       await expect(field).toHaveValue(String(n));
     };
     await expect(panel).toBeVisible();
+    await panel.getByLabel('Squad faction').selectOption('covenant');
     await number('Squad amount',3);
     await panel.getByLabel('Random amount').check();
     await number('Minimum enemies',2);
@@ -196,6 +197,7 @@ try {
     }
     const [first,second]=await read();
     expect(first.spawner).toMatchObject({minimum:2,health:135,weapon:'weapons/plasma pistol/plasma pistol',respawnSeconds:15});
+    expect(first.team).toBe('covenant');expect(second.team).toBe('covenant');
     expect(second.spawner.group).toBe(first.spawner.group);
     expect(first.actorPath).not.toBe(second.actorPath);
     expect(first.starts).toHaveLength(3);
@@ -289,7 +291,7 @@ try {
       const dialog=page.getByRole('dialog',{name:'Halo 2 and Stubbs map editor'});
       await dialog.getByLabel('Map or Xbox ISO path').fill(file);
       await dialog.getByRole('button',{name:'Open file',exact:true}).click();
-      if(/\.x?iso$/i.test(file))await dialog.getByRole('button',{name:'lockout.map',exact:true}).click({timeout:30000});
+      if(/\.x?iso$/i.test(file))await dialog.getByRole('button',{name:process.env.SPARK_EDITION_AI==='1'?'01b_spacestation.map':'lockout.map',exact:true}).click({timeout:30000});
       const x=dialog.getByRole('spinbutton',{name:'X',exact:true});
       await expect(x).toBeVisible({timeout:60000});
       const initial=Number(await x.inputValue()), edited=+(initial+.25).toFixed(5);
@@ -304,6 +306,38 @@ try {
       await expect(dialog.locator('.edition-list')).toContainText('scnr');
       await dialog.getByRole('button',{name:/^Placements /}).click();
       const category=dialog.getByLabel('Placement type');
+      if (process.env.SPARK_EDITION_AI === '1') {
+        await category.selectOption('AI start');
+        const changes=[];
+        for(const field of ['Character',...(name.includes('Halo 2')?['Primary weapon','Secondary weapon']:[])]){
+          const pick=dialog.getByLabel(field,{exact:true});
+          const old=await pick.inputValue({timeout:10000});
+          const next=await pick.evaluate(s=>Array.from(s.options).find(o=>o.value!=='-1' && o.value!==s.value)?.value);
+          expect(next).toBeTruthy();
+          await pick.selectOption(next);
+          await dialog.getByRole('button',{name:'Undo',exact:true}).click();
+          await expect(pick).toHaveValue(old);
+          await dialog.getByRole('button',{name:'Redo',exact:true}).click();
+          await expect(pick).toHaveValue(next);
+          changes.push([field,next]);
+        }
+        const moved=+(Number(await x.inputValue())+.1).toFixed(5);
+        await x.fill(String(moved));await x.press('Enter');await check(moved);
+        await dialog.getByLabel('Save destination').selectOption('exports');
+        await dialog.getByRole('button',{name:/Save a copy/}).click();
+        await expect(dialog.getByRole('status')).toContainText('Saved and reopened',{timeout:90000});
+        const result=(await dialog.getByRole('status').innerText()).replace('Saved and reopened ','');
+        expect(path.resolve(path.dirname(result))).toBe(path.resolve(root,'library','exports'));
+        const saved=hash(await fs.readFile(result));expect(saved).not.toBe(original);
+        expect(await fingerprint()).toBe(original);
+        await category.selectOption('AI start');
+        await check(moved);
+        for(const [field,value] of changes)await expect(dialog.getByLabel(field,{exact:true})).toHaveValue(value);
+        await dialog.getByRole('button',{name:'Close map editor'}).click();
+        receipt.editionMaps.push({name,original,saved,changes,moved});
+        console.log('AI START COPY',name,path.basename(file),saved);
+        continue;
+      }
       const asset=dialog.getByLabel('Asset from this map');
       await category.selectOption('Scenery');
       await dialog.getByLabel('Top view zoom').selectOption('8');
@@ -362,7 +396,7 @@ try {
       receipt.editionMaps.push({name,original,saved,initial,edited,scenery:[before,alternative],light:[originalRadius,revisedRadius],newItem});
       console.log('EDITION COPY',name,path.basename(file),initial,edited,saved);
     }
-    receipt.checks.push('Edition map tag search, placement, undo, redo, save as, reopen and original hash');
+    receipt.checks.push(process.env.SPARK_EDITION_AI==='1'?'AI start, character and available weapon edits, undo, redo, save as, reopen and original hash':'Edition map tag search, placement, undo, redo, save as, reopen and original hash');
   }
   if (process.env.SPARK_CHECK_WORKSPACE_GLASS === '1') {
     const toggle=page.getByRole('button',{name:'Toggle workspace navigation',exact:true});
@@ -1010,6 +1044,7 @@ try {
     await expect(page.getByTestId('viewport').locator('canvas')).toBeVisible({timeout:60000});
     await openDrawer(page,'Inspector');
     await click('tab','Scene');
+    await page.locator('.gs-scene-gpu > summary').click();
     const lighting=page.getByRole('region',{name:'GPU lighting preview',exact:true});
     await expect(lighting).toBeVisible({timeout:30000});
     const previewPage=lighting.getByRole('button',{name:'Preview lightmap',exact:true});
@@ -1373,7 +1408,8 @@ try {
       await selection.getByRole('button', { name: 'Object tags', exact: true }).click();
       const inspector = page.getByRole('region', { name: 'Inspector panel', exact: true });
       const shared = inspector.getByRole('tabpanel', { name: 'Shared tag', exact: true });
-      const related = shared.getByRole('region', { name: 'Related tags', exact: true });
+      const related = shared.locator('details').filter({has:page.locator('summary',{hasText:'Related tags'})});
+      await related.locator('summary').click();
       await compact(related.getByRole('button').first());
       await compact(shared.getByRole('button', { name: 'Open in full Tag editor', exact: true }));
       await compact(inspector.getByRole('button', { name: 'Close Inspector', exact: true }));
@@ -1682,8 +1718,9 @@ try {
     await expect(tagPane).toBeVisible();
     expect((await viewport.boundingBox()).width).toBe(width);
     await expect(tagPane.getByRole('searchbox', { name: 'Find any map tag', exact: true })).toBeVisible();
-    await expect(tagPane.getByRole('heading', { name: 'Related tags', exact: true })).toBeVisible();
-    await expect(tagPane.locator('details')).toHaveCount(0);
+    await expect(tagPane.locator('summary',{hasText:'Related tags'})).toBeVisible();
+    await expect(tagPane.locator('details details')).toHaveCount(0);
+    await expect(tagPane.locator('.tag-rename-panel summary')).toBeVisible();
     await expect(page.locator('[data-panel-id=object-tags],[data-panel-id=forge-inspector]')).toHaveCount(0);
     const radius = tagPane.getByRole('spinbutton', { name: 'Bounding radius', exact: true });
     const previous = await radius.inputValue(), updated = String(Number((Number(previous) + .125).toPrecision(7)));
@@ -1721,6 +1758,51 @@ try {
     await actions.getByRole('button', { name: 'Deselect object', exact: true }).click();
     await expect(actions).toHaveCount(0);
     await expect(assetToggle).toBeVisible();
+    if(process.env.SPARK_SCENE_ACCEPTANCE==='1'){
+      await expect(page.locator('.runtime-dock #gs-viewport-strip .viewport-footer')).toHaveCount(1);
+      const bottom=page.locator('.runtime-dock .gs-strip-toggle');
+      await bottom.click();
+      await expect(status).toBeHidden();
+      await bottom.click();
+      await expect(status).toBeVisible();
+      await drawer.getByRole('tab',{name:'Scene',exact:true}).click();
+      const scene=drawer.getByRole('tabpanel',{name:'Scene',exact:true});
+      await scene.getByRole('button',{name:'Sunset',exact:true}).click();
+      await expect(scene.getByRole('spinbutton',{name:'Sun brightness',exact:true})).toHaveValue('1.8');
+      await page.keyboard.press('Control+z');
+      await expect(scene.getByRole('spinbutton',{name:'Sun brightness',exact:true})).not.toHaveValue('1.8');
+      await expect(scene.getByRole('button',{name:'Bake lighting & rebuild',exact:true})).toBeVisible();
+      await scene.locator('.gs-lightmap-pages > summary').click();
+      const pages=scene.getByLabel('Lightmap image page',{exact:true});
+      if(await pages.locator('option').count()>1)await pages.selectOption({index:1});
+      await expect(scene.locator('.gs-lightmap-pages .material-lens-assignment')).toHaveCount(1);
+      await scene.locator('summary').filter({hasText:'Material previews'}).click();
+      await scene.getByLabel('Preview material',{exact:true}).selectOption({index:1});
+      await expect(scene.locator('.material-lens-list .material-lens-assignment')).toHaveCount(1);
+      receipt.checks.push('Combined dock collapse, Scene lighting preset and Undo, single material and page controls');
+      await drawer.getByRole('tab',{name:'Shared tag',exact:true}).click();
+      const weapon=opened.inspection.tags.find(tag=>tag.class==='weap'&&tag.path.endsWith('pistol')&&tag.references.some(r=>r.label==='First-person model'));
+      expect(weapon).toBeDefined();
+      await tagPane.getByRole('searchbox',{name:'Find any map tag'}).fill(weapon.path);
+      await tagPane.locator('.viewport-tag-related button').filter({hasText:/pistol · Weapon/i}).first().click();
+      await tagPane.getByRole('button',{name:'Preview first-person model'}).click();
+      const fp=tagPane.locator('.gs-weapon-view .native-model-preview');
+      await expect(fp).toHaveAttribute('data-model-tag',String(weapon.references.find(r=>r.label==='First-person model').targetId));
+      await expect(fp).toHaveAttribute('data-model-first-frame','true',{timeout:45000});
+      receipt.checks.push('Rendered the selected weapon’s first-person model from Shared tag');
+      await page.keyboard.press('F11');
+      await expect(page.locator('.gs-workspace-shell[data-slide-bars]')).toBeVisible({timeout:8000});
+      const size=await page.evaluate(()=>[innerWidth,innerHeight]);
+      await page.mouse.move(size[0]/2,size[1]/2);
+      await expect.poll(()=>page.locator('#gs-window-header').evaluate(h=>h.getBoundingClientRect().bottom)).toBeLessThan(10);
+      await page.mouse.move(size[0]/2,1);
+      await expect.poll(()=>page.locator('#gs-window-header').evaluate(h=>h.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
+      await page.mouse.move(size[0]/2,size[1]-1);
+      await expect.poll(()=>page.locator('.runtime-dock').evaluate(h=>h.getBoundingClientRect().bottom-innerHeight)).toBeLessThan(1);
+      await page.keyboard.press('F11');
+      await expect(page.locator('.gs-workspace-shell[data-slide-bars]')).toHaveCount(0);
+      receipt.checks.push('Fullscreen top and bottom edge reveal and F11 restore');
+    }
     receipt.levelInspector = { sourceSha256: originalHash, tabWidth: width, fieldKey,
       undoRedo: true, savedAndReopened: true, selectedObjectStatusBar: true };
     receipt.checks.push('Selected-object controls in the viewport status bar with a single Inspector, Undo/Redo and Save/reopen');

@@ -23,6 +23,7 @@ export interface OwnedModelView {
   lightmapTextures?: Record<string,THREE.Texture>;
   shaderTextures: Record<number, THREE.Texture>;
   extraTextures: Record<string, THREE.Texture>;
+  visorShaderId?: number;
   shaderMetadata: Record<number, ShaderPreview>;
 }
 export interface OwnedSourceMesh {project:Project;inspection:MapInspection;mesh:MeshData;tagId:number;bsp?:boolean;additionalShaderIds?:readonly number[];}
@@ -83,6 +84,7 @@ export function useOwnedForgeModels(
             (t) => usedShaders.has(t.id) && t.shaderPreview && (t.primaryBitmapStatus === 'resolved'||t.primaryBitmapStatus==='not-required'&&glassWithoutDiffuse(t.shaderPreview)),
           )) {
             view.shaderMetadata[tag.id]=tag.shaderPreview!;
+            if(tag.path.replaceAll('\\','/').toLowerCase()==='characters/cyborg/shaders/visor')view.visorShaderId=tag.id;
             for (const reference of tag.references) {
               const role=nativeShaderTextureRole(reference.label);
               if (role && (!thumbnail || role === 'base') && result.tags.some((t) => t.id === reference.targetId && t.class === 'bitm'))

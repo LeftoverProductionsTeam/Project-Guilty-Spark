@@ -160,7 +160,7 @@ export default function CampaignEncounters({project,edit,onSelectStart,onPlaceSt
     if(!doc)return;
     try{
       const old=campaignEncounterStarts(row),target=Math.round(size);
-      if(old.slice(target).some(p=>p.locked))throw Error('Unlock the starts you want to remove first.');
+      if(!addType&&old.slice(target).some(p=>p.locked))throw Error('Unlock the starts you want to remove first.');
       const occupied=entries.flatMap(campaignEncounterStarts);
       const starts=addType?[]:old.slice(0,target);
       const [x,y,z]=old[0].position;
@@ -178,7 +178,7 @@ export default function CampaignEncounters({project,edit,onSelectStart,onPlaceSt
       const base={...row,spawner:{...row.spawner,group}};
       if(addType){
         const enemy=stockEnemies.find(([,path])=>!entries.some(e=>e.spawner?.group===group&&e.actorPath===path))??stockEnemies[0];
-        const squad={...newEncounter(entries,enemy[1],starts[0].position,{direct:true,active:true}).entry,starts,spawner:{group}};
+        const squad={...newEncounter(entries,enemy[1],starts[0].position,{direct:true,active:true}).entry,starts,team:row.team,spawner:{group}};
         if(commit([...entries.map(e=>e===row?base:e),squad],'Add enemy type to AI spawner'))openGroup(squad);
       }else{
         const squad={...base,starts,count:target,grid:undefined};
@@ -207,6 +207,14 @@ export default function CampaignEncounters({project,edit,onSelectStart,onPlaceSt
       {spawn?.minimum&&<label>Minimum<NumberField label="Minimum enemies" min={1} max={points.length} value={spawn.minimum} step={1} onCommit={n=>changeSpawn({minimum:Math.round(n)})}/></label>}
       <label><input type="checkbox" checked={!!spawn?.minimum} disabled={!entry.startActive||!!entry.difficulty} onChange={e=>changeSpawn({minimum:e.target.checked?1:undefined})}/>Random amount</label>
     </div>
+    <label>Faction<select aria-label="Squad faction" value={entry.team??''} onChange={e=>update({team:(e.target.value||undefined) as NativeEncounterAppend['team']})}>
+      <option value="">Character default</option>
+      <option value="player">Player</option>
+      <option value="human">UNSC</option>
+      <option value="covenant">Covenant</option>
+      <option value="flood">Flood</option>
+      <option value="sentinel">Sentinels</option>
+    </select></label>
     <label>Spawns with<select aria-label="Spawn weapon" value={spawn?.weapon??''} onChange={e=>changeSpawn({weapon:e.target.value||undefined})}>
       <option value="">Enemy default</option>
       {[...new Set([...weapons,...(spawn?.weapon?[spawn.weapon]:[])])].map(w=><option key={w} value={w} title={w}>{nameOf(w)}</option>)}

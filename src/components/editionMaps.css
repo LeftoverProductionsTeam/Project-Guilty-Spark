@@ -156,3 +156,8 @@
     grid-column: 1/-1;
   }
 }
+
+.edition-map .edition-ai-choice {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}

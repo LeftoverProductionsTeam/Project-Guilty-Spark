@@ -1335,8 +1335,8 @@ body .gs-spark-emblem[data-portrait=true]:has(.native-model-preview[data-model-f
 
 /* Soften the neck at the edge of the transparent title-bar portrait. */
 .gs-spark-emblem .native-model-preview[data-head-portrait=true] canvas {
-  mask-image: linear-gradient(#000 62%, transparent 80%),
-    radial-gradient(ellipse 58% 54% at 50% 45%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(#000 77%, transparent 99%),
+    radial-gradient(ellipse 60% 56% at 50% 48%, #000 78%, transparent 100%);
 }
 
 /* Keep tool search and its scope usable in a narrow detached workspace. */
@@ -1349,4 +1349,80 @@ body .gs-spark-emblem[data-portrait=true]:has(.native-model-preview[data-model-f
   .application .gs-finder-field input { flex-basis:70%; }
   .application .gs-finder-field select { flex-basis:100%; }
   .application .gs-finder-footer { display:none; }
+}
+
+/* The active map shares the runtime strip. Parked editors keep their own footer. */
+#gs-viewport-strip:empty { display:none }
+#gs-viewport-strip { min-width:0; max-width:100%; flex:1 1 auto }
+#gs-viewport-strip .viewport-status { flex-wrap:wrap; height:auto; min-height:26px; color:var(--muted); font-size:11px; background:none; border:0; padding:0 }
+#gs-viewport-strip .viewport-footer-actions { position:static; background:none; border:0; padding:0; transform:none }
+#gs-viewport-strip .viewport-footer-actions strong { max-width:18ch; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#gs-viewport-strip:not(:empty) + .runtime-dock-heading { flex:0 1 auto }
+#gs-viewport-strip:not(:empty) + .runtime-dock-heading > :is(strong,span:not([role])) {display:none}
+.application:has(#gs-viewport-strip [data-viewport-status]) .level-editor-body > .level-drawer-rail-bottom {display:none}
+@media(max-width:1650px){ #gs-viewport-strip .viewport-status-detail {display:none} }
+@media(max-width:1300px){ #gs-viewport-strip [aria-label="Viewport object count"] {display:none} }
+.runtime-dock[data-folded=true] > :not(.gs-strip-toggle,.runtime-dock-heading) {display:none}
+.runtime-dock .gs-strip-toggle {padding:1px 4px; min-height:22px}
+.runtime-dock[data-folded=false] .gs-strip-toggle svg {transform:rotate(180deg)}
+
+/* Leave a hit target along each edge. Avoid a transform on the header:
+   the menus and the portrait are positioned relative to the window. */
+:root[data-gs-fullscreen=true] .application.gs-drawers:has(.gs-workspace-shell[data-slide-bars]) {
+  grid-template-rows:0 minmax(0,1fr) 0!important;
+  --gs-reveal:6px;
+}
+:root[data-gs-fullscreen=true] .application.gs-drawers:has(.gs-workspace-shell[data-slide-bars]) > #gs-window-header {
+  position:fixed; inset:calc(var(--gs-reveal) - var(--gs-header-height)) 0 auto;
+}
+:root[data-gs-fullscreen=true] .application.gs-drawers:has(.gs-workspace-shell[data-slide-bars]) > #gs-window-header .gs-spark-navigation {
+  top:calc(var(--gs-header-height) - var(--gs-reveal));
+}
+:root[data-gs-fullscreen=true] .application.gs-drawers:has(.gs-workspace-shell[data-slide-bars]) > .runtime-dock {
+  position:fixed; inset:auto 0 0; z-index:150; transform:translateY(calc(100% - var(--gs-reveal)));
+}
+:root[data-gs-fullscreen=true] .application.gs-drawers:has(.gs-workspace-shell[data-slide-bars]) > .runtime-dock:is(:hover,:has(:focus-visible,details[open],[role=alert],.runtime-dock-details[aria-expanded=true])) {transform:none}
+.gs-workspace-shell[data-slide-bars] .viewport-shell {position:relative}
+.application .gs-workspace-shell[data-slide-bars] .viewport-shell > .viewport-toolbar {
+  position:absolute; inset:0 0 auto; z-index:15; transform:translateY(-100%); opacity:0; pointer-events:none;
+}
+:root[data-gs-fullscreen=true] .application.gs-drawers:has(.gs-workspace-shell[data-slide-bars]):is([data-navigation-open=true],:has(> #gs-window-header:is(:hover,:has(:focus-visible,details[open],[aria-expanded=true])),.viewport-toolbar:is(:hover,:has(:focus-visible,details[open],select:focus)))) {
+  > #gs-window-header { top:0 }
+  > #gs-window-header .gs-spark-navigation {top:0}
+  .gs-workspace-shell[data-slide-bars] .viewport-shell > .viewport-toolbar {
+    top:var(--gs-header-height); transform:none; opacity:1; pointer-events:auto;
+  }
+}
+@media(prefers-reduced-motion:no-preference){
+  :root[data-gs-fullscreen=true]:not([data-gs-reduced-motion=true]) .application:has(.gs-workspace-shell[data-slide-bars]) {
+    > #gs-window-header, > #gs-window-header .gs-spark-navigation {transition:top 150ms ease}
+    > .runtime-dock {transition:transform 150ms ease}
+    .viewport-shell > .viewport-toolbar {transition:top 150ms ease,transform 150ms ease,opacity 120ms}
+  }
+}
+.gs-weapon-view {height:clamp(180px,26vh,320px);min-width:0}
+.viewport-tags details > summary {cursor:pointer;font-size:11px;color:var(--accent)}
+.viewport-tags .viewport-tag-section {min-width:0}
+.viewport-tags .viewport-tag-fields .property-row {padding-block:0}
+
+.gs-scene-inspector > *, .gs-scene-inspector .material-lens { min-width:0; flex:none }
+.gs-scene-inspector details > summary {cursor:pointer; color:var(--accent); font-size:12px; padding:4px 0}
+.gs-scene-inspector :is(input,select,button,label,fieldset,.number-field,.forge-field) {box-sizing:border-box;min-width:0;max-width:100%}
+.gs-scene-inspector .material-lens-list {max-height:none;overflow:visible}
+.gs-scene-inspector .material-lens-assignment {overflow-wrap:anywhere}
+.gs-scene-inspector :is(.gs-lightmap-pages,.material-lens>details)[open] > :is(label,select,button) {display:block;margin-block:4px;width:100%}
+.gs-scene-inspector .gs-world-environment-panel {container-type:inline-size}
+.gs-scene-inspector .gs-env-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr));gap:4px}
+.gs-scene-inspector .gs-env-grid label.forge-field {display:grid;grid-template-columns:minmax(0,1fr) auto 32px;align-items:center;gap:2px;font-size:11px}
+.gs-scene-inspector .gs-env-grid label.forge-field input[type=color] {height:23px;grid-column:3}
+.gs-scene-inspector .gs-env-grid input,.gs-scene-inspector .number-field {width:100%}
+.gs-native-lighting-bake,.gs-scene-presets {display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-block:5px}
+.gs-native-lighting-bake small {flex-basis:100%;color:var(--muted)}
+.gs-scene-presets button {flex:1 1 auto}
+.gs-scene-inspector .gs-environment-controls .gs-env-switch {display:flex;align-items:center;gap:5px;margin:5px 0}
+.gs-scene-inspector .gs-env-switch input[type=checkbox] {width:14px;height:14px}
+
+.gs-spark-emblem[data-portrait=true]::before {
+  content:""; position:absolute; inset:-10%; pointer-events:none; z-index:-1;
+  background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--gs-monitor-eye-color,#57dfff) 42%,transparent) 25%,transparent);
 }

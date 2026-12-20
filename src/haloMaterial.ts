@@ -41,7 +41,7 @@ varying vec3 haloReflectionDirection;varying vec4 haloReflectionFront,haloReflec
 #ifdef USE_COLOR
 varying vec3 haloVertexColor;
 #endif
-uniform samplerCube reflectionCube;uniform bool hasReflection,nativeBumpedReflection;uniform mat3 viewToWorld;uniform vec2 reflectionBrightness,reflectionRange;uniform vec3 reflectionPerpTint,reflectionParallelTint;
+uniform bool portraitVisor;uniform samplerCube reflectionCube;uniform bool hasReflection,nativeBumpedReflection;uniform mat3 viewToWorld;uniform vec2 reflectionBrightness,reflectionRange;uniform vec3 reflectionPerpTint,reflectionParallelTint;
 uniform sampler2D baseMap,lightMap,primaryDetail,secondaryDetail,microDetail,alphaMask,layer1,layer2,layer3;
 uniform bool hasBase,hasLight,hasPrimary,hasSecondary,hasMicro,hasMask,alphaTest,baseEncoded,alphaBlended;
 uniform float reflectionLightmapScale;
@@ -209,6 +209,12 @@ void main(){
     // Compose its latter two stages without treating transparent diffuse RGB
     // as an opaque additive mask. Tint is a separate source-controlled pass.
     float glassOpacity=kind==4?clamp(base.a,0.0,1.0):0.0;
+    if(portraitVisor){
+      vec3 ray=normalize(viewToWorld*reflect(normalize(haloView),n));
+      float sky=smoothstep(-.14,.38,ray.z);
+      float glint=pow(max(0.,dot(ray,normalize(vec3(.87,-.32,.38)))),18.);
+      base.rgb+=mix(vec3(.09,.035,.008),vec3(.72,.34,.042),sky)+glint*vec3(1.,.83,.55);
+    }
     if(kind==4)base.rgb*=glassOpacity;
     if(hasReflection){bool nativeModel=kind==1&&!(hasNormal&&enhancedNormal);vec3 reflectionNormal=(kind==0||nativeBumpedReflection)?nativeReflectionNormal:n;vec3 reflected=viewToWorld*(nativeModel?haloReflectionDirection:reflect(normalize(haloView),reflectionNormal));float facing=reflectionFacing(reflectionNormal);
       // Native glass uses the camera axis and squared facing. Its authored
@@ -318,6 +324,7 @@ export function createHaloMaterial(
         return ripple&&extra[i?'layer'+i:'normalMap']?new THREE.Vector4(ripple.scale,ripple.strength,...ripple.offset):new THREE.Vector4(0,0,0,0);
       })},
       rippleVelocity:{value:Array.from({length:4},(_,i)=>new THREE.Vector2(...(m?.ripples?.[i]?.velocity??[0,0])))},
+      portraitVisor: { value:m?.portraitVisor===true },
       viewToWorld: { value: new THREE.Matrix3() },
       reflectionBrightness: {
         value: new THREE.Vector2(

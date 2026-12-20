@@ -147,6 +147,7 @@ export default function RuntimeDock({
   }
 
   const [operation,setOperation]=useState("");
+  const [folded,setFolded]=useState(false);
   const [showMoreActions,setShowMoreActions]=useState(false);
   const [details, setDetails] = useState(false),
     [busy, setBusy] = useState(false),
@@ -1002,7 +1003,9 @@ export default function RuntimeDock({
   const selected = Object.hasOwn(runtimeNames, runtime) ? runtime : 'mccSteam';
   return (
     <>
-      <footer className="runtime-dock" aria-label="Runtime & Tools Dock">
+      <footer className="runtime-dock" data-folded={folded} aria-label="Runtime & Tools Dock">
+        <button type="button" className="gs-strip-toggle" title={folded?'Show bottom tools':'Collapse bottom tools'} aria-label={folded?'Show bottom tools':'Collapse bottom tools'} aria-expanded={!folded} onClick={()=>setFolded(!folded)}><ChevronUp size={13}/></button>
+        <div id="gs-viewport-strip"/>
         <div className="runtime-dock-heading">
           <strong>Runtime &amp; tools</strong>
           <span>{project?.title ?? 'Choose a map to use its tools'}</span>

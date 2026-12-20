@@ -7,8 +7,8 @@ import { HelpTip, Notice, NumberField } from './ui';
 /** Shared controls for live World inspection and persistent QuickForge source authorship.
  * The caller decides whether changes are saved or intentionally session-only.
  */
-export default function EnvironmentControls({value,onChange,persisted=false,skyPath=null,onBake,bakeDisabled,bakedQuality,inline=false}: {
-  value:EditorEnvironment; onChange:(next:EditorEnvironment)=>void; persisted?:boolean; skyPath?:string|null; onBake?:(quality:"draft"|"final")=>Promise<void>; bakeDisabled?:string; bakedQuality?:"draft"|"final"; inline?:boolean;
+export default function EnvironmentControls({value,onChange,persisted=false,skyPath=null,onBake,bakeDisabled,bakedQuality,bakedEnvironment,inline=false}: {
+  value:EditorEnvironment; onChange:(next:EditorEnvironment)=>void; persisted?:boolean; skyPath?:string|null; onBake?:(quality:"draft"|"final")=>Promise<void>; bakeDisabled?:string; bakedQuality?:"draft"|"final"; bakedEnvironment?:EditorEnvironment; inline?:boolean;
 }) {
   const [error,setError] = useState(''),[baking,setBaking]=useState(false),[quality,setQuality]=useState<'draft'|'final'>(bakedQuality??'draft');
   const edit=<K extends keyof EditorEnvironment>(key:K, newValue:EditorEnvironment[K])=> {
@@ -16,19 +16,31 @@ export default function EnvironmentControls({value,onChange,persisted=false,skyP
     try { validateEnvironment(next);setError('');onChange(next); }
     catch(e) { setError(String(e)); }
   };
+  const blocked=bakeDisabled||(!skyPath?'Choose a map sky before baking.':undefined);
+  const changed=bakedEnvironment&&(quality!==bakedQuality||JSON.stringify(value)!==JSON.stringify(bakedEnvironment));
   const lights=value.additionalLights??[];
   const SkyLights = inline ? "section" : "details", SkyHeading = inline ? "h3" : "summary";
   const changeLight=(index:number,patch:Partial<SkyLight>)=>{
     edit('additionalLights',lights.map((light,at)=>at===index?{...light,...patch}:light));
   };
   return <div className="gs-environment-controls">
-    <p className="forge-hint">{persisted?'Saved project lighting/fog intent.':'Temporary, read-only inspection lighting/fog.'} {onBake?'Choose Bake lighting & rebuild to apply it to native source.':'Visual preview only; native sky/fog tags are not edited.'} PVS and sky model textures are unchanged.</p>
+    <div className="gs-scene-presets" role="group" aria-label="Lighting presets">
+      {(['Daylight','Sunset','Night','Mist'] as const).map(name=><button type="button" key={name} title="Replace lighting and fog. Keep your extra lights."
+        onClick={()=>{
+          const next=structuredClone(DEFAULT_ENVIRONMENT);
+          if(name==='Sunset')Object.assign(next,{skyColor:fromHex('#693b51'),sunColor:fromHex('#ff9b55'),ambientColor:fromHex('#a08dbd'),sunElevation:9,sunIntensity:1.8,ambientIntensity:.44});
+          if(name==='Night')Object.assign(next,{skyColor:fromHex('#07112a'),sunColor:fromHex('#91bbff'),ambientColor:fromHex('#7292cf'),sunElevation:30,sunIntensity:.3,ambientIntensity:.22});
+          if(name==='Mist')Object.assign(next,{skyColor:fromHex('#8dabb3'),fogColor:fromHex('#8dabb3'),fogEnabled:true,fogNear:4,fogFar:70,sunIntensity:.6});
+          setError('');onChange({...next,additionalLights:value.additionalLights});
+        }}>{name}</button>)}
+    </div>
+    {!onBake&&<small>{persisted?'Project preview only':'Temporary preview'}</small>}
     <label className="gs-env-switch" title="Switch between these preview colors and the original editor lighting. This does not touch the game or its files.">
-      <input type="checkbox" checked={value.previewEnabled} onChange={e=>edit('previewEnabled',e.target.checked)}/> Use environment preview
+      <input type="checkbox" checked={value.previewEnabled} onChange={e=>edit('previewEnabled',e.target.checked)}/> Preview in viewport
     </label>
     <div className="gs-env-grid">
-      {([['skyColor','Sky/backdrop','Preview backdrop color; real Halo sky is a 3D model referenced from a .sky tag.'],
-        ['ambientColor','Ambient tint','Approximation of Halo indoor/outdoor ambient radiosity tint.'],
+      {([['skyColor','Backdrop','Preview backdrop color; real Halo sky is a 3D model referenced from a .sky tag.'],
+        ['ambientColor','Ambient tint','Color of the light that fills shadows.'],
         ['sunColor','Sun color',onBake?'Color of the native sky light when baked; viewport lighting is an approximation.':'Editor-only directional source; the real sky tag influences baked lighting.'],
         ['fogColor','Fog color','Preview distance fog; Halo atmospheric fog belongs to the sky tag, planar fog to a fog tag.']] as const).map(([key,label,help])=>
         <label className="forge-field" title={help} key={key}>{label} <HelpTip help={help}/>
@@ -55,29 +67,29 @@ export default function EnvironmentControls({value,onChange,persisted=false,skyP
           <div className="forge-field" key={key}><span>{label}</span>
             <NumberField label={'Sky light '+(index+2)+' '+label} value={light[key]} min={min} max={max} step={step}
               onCommit={n=>changeLight(index,{[key]:n})}/></div>)}
+        <button type="button" onClick={()=>edit('additionalLights',lights.filter((_,at)=>at!==index))}>Remove light</button>
       </fieldset>)}
       <button type="button" disabled={lights.length>=7}
         title="Add a directional sky light. Set intensity to zero to switch it off."
         onClick={()=>edit('additionalLights',[...lights,{color:[1,1,1],intensity:.5,azimuth:45,elevation:45}])}>Add sky light</button>
     </SkyLights>
     <label className="gs-env-switch" title={onBake?'Include atmospheric fog in the native bake. The viewport is an approximation.':'Show a distance-based fog approximation in the editor, not an actual Halo sky or fog tag edit.'}>
-      <input type="checkbox" checked={value.fogEnabled} onChange={e=>edit('fogEnabled',e.target.checked)}/> Enable preview distance fog
+      <input type="checkbox" checked={value.fogEnabled} onChange={e=>edit('fogEnabled',e.target.checked)}/> Distance fog
     </label>
     {value.fogEnabled && <div className="gs-env-grid">
-      <div className="forge-field"><span className="gs-env-field-label">Fog begins · world units</span><NumberField label="Fog begins (world units)" value={value.fogNear} min={0} max={19999} step={1} onCommit={n=>edit('fogNear',n)}/></div>
-      <div className="forge-field"><span className="gs-env-field-label">Fog fully obscures · world units</span><NumberField label="Fog fully obscures (world units)" value={value.fogFar} min={1} max={20000} step={1} onCommit={n=>edit('fogFar',n)}/></div>
+      <div className="forge-field"><span className="gs-env-field-label">Fog starts</span><NumberField label="Fog begins (world units)" value={value.fogNear} min={0} max={19999} step={1} onCommit={n=>edit('fogNear',n)}/></div>
+      <div className="forge-field"><span className="gs-env-field-label">Full fog</span><NumberField label="Fog fully obscures (world units)" value={value.fogFar} min={1} max={20000} step={1} onCommit={n=>edit('fogFar',n)}/></div>
     </div>}
     {error && <Notice tone="warning">{error}</Notice>}
+    {onBake&&<div className="gs-native-lighting-bake">
+      <label>Quality <select aria-label="Native lighting bake quality" value={quality} disabled={baking} onChange={e=>setQuality(e.target.value as 'draft'|'final')}><option value="draft">Draft</option><option value="final">Final</option></select></label>
+      <button className="primary" disabled={baking||!!blocked} title={blocked||'Save a separate native sky, bake real lightmaps and rebuild a map copy.'} onClick={()=>{setBaking(true);setError('');void onBake(quality).catch(e=>setError(String(e))).finally(()=>setBaking(false));}}>{baking?'Starting native bake…':'Bake lighting & rebuild'}</button>
+      <small role="status">{blocked||(changed?'Lighting has changed. Bake again to update the map copy.':'Saves a map copy with your lights and fog. Backdrop color is preview only.')}</small>
+    </div>}
     <div className="analysis-actions">
       <button className="small-button" title="Restore the preview baseline. Does not change any game files." onClick={()=>{setError('');onChange(structuredClone(DEFAULT_ENVIRONMENT));}}>Reset preview</button>
       <button className="small-button" title="Export a JSON authoring intent with a warning that it is not a compiled .sky or .fog tag." onClick={()=>downloadLocalText('guilty-spark-environment-intent.json',
         JSON.stringify({schemaVersion:1,kind:'guilty-spark-environment-intent',status:'AUTHORING_ONLY_NOT_COMPILED',haloSkyTag:skyPath,environment:value},null,2)+'\n','application/json')}>Export preview settings</button>
     </div>
-    {onBake&&<div className="gs-native-lighting-bake">
-      <label>Bake quality <select aria-label="Native lighting bake quality" value={quality} disabled={baking} onChange={e=>setQuality(e.target.value as 'draft'|'final')}><option value="draft">Draft radiosity</option><option value="final">Final radiosity</option></select></label>
-      <button disabled={baking||!!bakeDisabled||!skyPath} title={bakeDisabled||'Save a separate native sky, bake real lightmaps and rebuild a map copy.'} onClick={()=>{setBaking(true);setError('');void onBake(quality).catch(e=>setError(String(e))).finally(()=>setBaking(false));}}>{baking?'Starting native bake…':'Bake lighting & rebuild'}</button>
-      <small>{bakeDisabled||'Uses the selected sky, sun, indoor/outdoor ambient light and atmospheric fog. The backdrop color is preview only. Original tags stay unchanged.'}</small>
-    </div>}
-    <Notice tone="info">{onBake?'Bake writes standard native sky settings and rebuilds lightmaps through the configured Halo toolchain. Verify the result in Halo; the editor preview is an approximation.':"Fog distances and illumination in Three.js will not reproduce Halo's sun/sky shader or baked BSP lightmap. Use matching H1 Guerilla/Sapien/Tool and a real in-engine test for final lighting."}</Notice>
   </div>;
 }

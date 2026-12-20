@@ -87,6 +87,23 @@ pub fn verify_campaign_encounters(doc:&QuickForgeDocument,map:&maps::MapInspecti
     if let Some(operation)=campaign_encounter_operation(doc) {
         operation.validate("scnr","campaign.scenario")?;
         for entry in operation.encounter_appends()? {crate::native_operations::verify_compiled_append(&entry,map)?;}
+        for entry in &doc.campaign_encounters {
+            let Some(settings)=entry.spawner.as_ref().filter(|s|s.customized()) else {continue};
+            let name=spawner_actor_path(entry);
+            let actor=map.tags.iter().find(|t|t.class=="actv" && t.path.eq_ignore_ascii_case(&name))
+                .ok_or_else(||crate::SparkError::Invalid(format!("{} is missing its custom enemy in the compiled map.",entry.name)))?;
+            if let Some(health)=settings.health {
+                let actual=actor.fields.iter().find(|f|f.key=="actor-variant-health").and_then(|f|f.value.as_f64());
+                if actual!=Some(f64::from(health)){return invalid(format!("{} lost its custom health during compilation. Check the actor variant and rebuild.",entry.name));}
+            }
+            if let Some(path)=&settings.weapon {
+                let weapon=actor.references.iter().find(|r|r.label=="Actor weapon" && r.class=="weap")
+                    .and_then(|r|map.tags.iter().find(|t|t.id==r.target_id && t.class=="weap"));
+                if !weapon.is_some_and(|t|t.path.replace('\\',"/").eq_ignore_ascii_case(&path.replace('\\',"/"))){
+                    return invalid(format!("{} lost its selected weapon during compilation. Check {path}.weapon and rebuild.",entry.name));
+                }
+            }
+        }
     }
     Ok(())
 }

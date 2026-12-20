@@ -10,5 +10,5 @@ export function useRendererQuality(projectId:string){
 }
 export default function RendererQuality({projectId}:{projectId:string}){
   const q=useRendererQuality(projectId);
-  return <fieldset className="gs-render-quality"><legend>Viewport image quality</legend><label><input type="checkbox" checked={q.antialias} onChange={e=>q.setAntialias(e.target.checked)}/>Anti-aliasing</label><label>Resolution scale · {Math.round(q.scale*100)}%<input aria-label="Viewport resolution scale" type="range" min="0.5" max="2" step="0.1" value={q.scale} onChange={e=>q.setScale(Number(e.target.value))}/></label><small>Higher scales sharpen geometry and use more GPU memory. Viewport preferences stay local to this map.</small></fieldset>;
+  return <fieldset className="gs-render-quality"><legend>Viewport image quality</legend><label><input type="checkbox" checked={q.antialias} onChange={e=>q.setAntialias(e.target.checked)}/>Anti-aliasing</label><label>Resolution scale · {Math.round(q.scale*100)}%<input aria-label="Viewport resolution scale" type="range" min="0.5" max="2" step="0.1" value={q.scale} onChange={e=>q.setScale(Number(e.target.value))}/></label><small>Higher resolution uses more GPU memory.</small></fieldset>;
 }

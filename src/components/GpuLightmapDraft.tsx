@@ -142,13 +142,12 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   else if(!renderer)unavailable='The viewport must be open.';
   else unavailable=gpuLightmapRendererIssue(renderer,Math.max(size,height),shadowSize);
   return <section className="gs-gpu-lightmap-draft" aria-label="GPU lighting preview">
-    <h4>GPU lighting preview</h4>
-    <p className="forge-hint">{siblings.length>1?'Review and accept each page in working tags. Save and build once after the last page.':'Review this page in working tags.'} Use Bake lighting &amp; rebuild for native radiosity.</p>
+    <small>Accept the pages you want, then save and build once.</small>
     {unavailable && <small role="status">{unavailable}</small>}
     {hasNativeSettings&&unavailable&&<button type="button" className="small-button" onClick={event=>{
       const quality=event.currentTarget.closest('.gs-world-environment-panel')?.querySelector<HTMLSelectElement>('.gs-native-lighting-bake select');
       quality?.scrollIntoView({block:'nearest'});quality?.focus();
-    }}>Native bake settings</button>}
+    }}>Back to bake settings</button>}
     {page&&!unavailable&&<small>GPU preview available · {page.triangles.toLocaleString()} triangles · {page.materials} material ranges</small>}
     {!unavailable&&(original?<label title="Blend indoor light and shadows from this map with the new sky lighting. Set to zero to use only the new lighting.">
       Keep original lighting {retain}% <input aria-label="Keep original lighting" type="range" min="0" max="95" step="5"

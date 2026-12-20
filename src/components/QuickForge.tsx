@@ -4912,7 +4912,7 @@ function ForgeProperties({
             persisted
             skyPath={doc.skyPath}
             onBake={onBakeNative}
-            bakedQuality={doc.nativeLighting?.quality}
+            bakedQuality={doc.nativeLighting?.quality} bakedEnvironment={doc.nativeLighting?.environment}
             bakeDisabled={!native?"Native baking requires the desktop application.":!doc.skyPath?"Select an existing Halo sky tag before baking.":undefined}
             onChange={(next) => {
               try {

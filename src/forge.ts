@@ -314,6 +314,7 @@ export function removeForgeNodes(doc: QuickForgeDocument, ids: string[]): QuickF
       const old=campaignEncounterStarts(entry),starts=old.filter(point=>point.locked||!ids.includes(campaignStartId(entry.name,point.id)));
       const oldPatrol=campaignPatrolPoints(entry),patrol=oldPatrol.filter(p=>p.locked||!ids.includes(campaignPatrolId(entry.name,p.id)));let revised=patrol.length===oldPatrol.length?entry:{...entry,patrol:patrol.length?{points:patrol}:undefined};campaignPatrolPoints(revised);const oldFiring=campaignCombatPoints(entry),firing=oldFiring.filter(p=>p.locked||!ids.includes(campaignFiringId(entry.name,p.id)));if(firing.length!==oldFiring.length){if(!firing.length)throw Error('Keep one firing position, or explicitly Reset firing source in Creator Studio.');revised={...revised,combat:{...entry.combat!,points:firing}};}
       if(starts.length===old.length)return revised;
+      if(entry.spawner?.minimum && starts.length<entry.spawner.minimum)throw Error('Lower Minimum enemies in the AI inspector before removing these starts.');
       if(!starts.length||entry.difficulty&&[entry.difficulty.normal,entry.difficulty.insane].some(count=>count>starts.length))throw Error('Keep at least one campaign start and enough for both difficulty populations. Lower overrides first, or Remove encounter in Creator Studio.');
       return {...revised,starts,count:starts.length};
     })}:{}),

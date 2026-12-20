@@ -73,9 +73,9 @@ export function headerMenuKeyDown(event:ReactKeyboardEvent<HTMLDetailsElement>){
   const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:at<0?(event.key==='ArrowUp'?buttons.length-1:0):(at+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
   if(buttons[next])focusCompositeItem(buttons[next]);
 }
-function HeaderTools({children,target="gs-header-workspace-tools"}:{children:ReactNode;target?:string}){
+export function HeaderTools({children,target="gs-header-workspace-tools"}:{children:ReactNode;target?:string}){
   const [host,setHost]=useState<HTMLElement|null>(null);
-  useEffect(()=>setHost(document.getElementById(target)),[target]);
+  useLayoutEffect(()=>setHost(target?document.getElementById(target):null),[target]);
   return host?createPortal(children,host):children;
 }
 export default function WorkspacePanels({
@@ -136,6 +136,7 @@ export default function WorkspacePanels({
     focus: false,
     panels: {},
   }));
+  const [hideBars,setHideBars]=useMapState(windowLayoutId,'level.hideBars',true);
   const [overlayMode,setOverlayMode]=useMapState(windowLayoutId,'level.mapFirst',false);
   const [overlay,setOverlay]=useMapState<WorkspaceLayout>(windowLayoutId,'level.overlayPanels',{version:1,focus:false,panels:{}});
   const mapFirst=workspace==='level'&&!detached&&overlayMode;
@@ -292,7 +293,7 @@ export default function WorkspacePanels({
   }, []);
   return (
     <Context.Provider value={context}>
-      <div className="gs-workspace-shell" data-fullscreen={fullscreen} data-map-first={mapFirst||undefined} data-workspace={workspace} data-detached-panel={detached??undefined}>
+      <div className="gs-workspace-shell" data-fullscreen={fullscreen} data-slide-bars={fullscreen&&hideBars&&workspace==='level'&&!detached||undefined} data-map-first={mapFirst||undefined} data-workspace={workspace} data-detached-panel={detached??undefined}>
         <HeaderTools target="gs-header-file-tools"><nav className="gs-workspace-menus" aria-label="File and tools">
           <details className="gs-file-menu" onToggle={event=>{if(event.currentTarget.open)closeOtherHeaderMenus(event.currentTarget);}} onKeyDown={headerMenuKeyDown}>
             <summary aria-label="File menu">File <span aria-hidden="true">▾</span></summary>
@@ -328,6 +329,10 @@ export default function WorkspacePanels({
               <div><PagedSurface name="view-menu" label="View menu" maxHeight={420}>
                 <section className="gs-view-commands" aria-label="Window view">
                   <button aria-label={fullscreen?'Exit fullscreen editing':'Fullscreen editing'} aria-pressed={fullscreen} onClick={event=>{event.currentTarget.closest('details')!.open=false;void changeFullscreen();}}>{fullscreen?<Shrink size={15}/>:<Expand size={15}/>}<span>{fullscreen?'Exit fullscreen':'Fullscreen'}</span><kbd>F11</kbd></button>
+                  {workspace==='level'&&!detached&&<button aria-pressed={hideBars} aria-label="Auto-hide fullscreen bars"
+                    onClick={()=>setHideBars(!hideBars)} title="Move to the top or bottom edge to reveal controls. Spark stays in the corner.">
+                    <Shrink size={15}/><span>Auto-hide fullscreen bars</span><small>{hideBars?'On · use screen edges':'Off · bars pinned'}</small>
+                  </button>}
                   {workspace==='level'&&!detached&&<button aria-label="Map first" aria-pressed={mapFirst}
                     title="Use the whole workspace for your map. Pull tools over it from the edges and press Esc to put them away. Turn off to restore your docks."
                     onClick={event=>{
