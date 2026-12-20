@@ -1929,8 +1929,14 @@ try {
             for(const material of changed){
               if(ids.length>1)await surfaces.getByLabel('Object material',{exact:true}).selectOption(String(material.id));
               await surfaces.getByRole('combobox',{name:'Bitmap',exact:true}).selectOption(String(white.id));
-              await expect.poll(async()=>(await swaps())[material.id],{timeout:25000}).toBe(white.id);
             }
+            // Switch surfaces without waiting on the GPU and Save immediately.
+            await page.keyboard.press('Control+s');
+            await expect.poll(async()=>{
+              const {project}=await call('open_project',{id:opened.project.id});
+              return changed.every(t=>project.tagEdits.some(e=>e.tagId===t.id&&e.fieldKey==='shader-base-bitmap'&&e.value===white.id));
+            },{timeout:30000}).toBe(true);
+            await expect.poll(async()=>{const applied=await swaps();return changed.filter(t=>applied[t.id]===white.id).length;},{timeout:25000}).toBe(changed.length);
             await page.keyboard.press('Control+z');
             await expect.poll(async()=>(await swaps())[changed.at(-1).id]).not.toBe(white.id);
             await page.keyboard.press('Control+y');

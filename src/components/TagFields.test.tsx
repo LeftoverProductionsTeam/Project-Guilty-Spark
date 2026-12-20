@@ -1,3 +1,5 @@
+import { bitmapChanges } from '../useBitmapChanges';
+import { afterProjectMutation, projectMutationPending } from '../projectMutation';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { Project, Tag } from '../types';
@@ -78,4 +80,72 @@ it('matches only the displayed mesh and compatible slots, including staged first
   expect(copy([10,13],false)).toEqual([[13,23]]);
   expect(copy([11,12],true)).toEqual([]);
   expect(copy([],true)).toEqual([]);
+});
+
+function pendingTextures(id:string) {
+  const shader={...model(10,'metal'),class:'soso',fields:['shader-base-bitmap','shader-multipurpose-bitmap'].map((key,offset)=>({
+    ...weapon.fields[0], key, offset, targetClass:'bitm', value:20,
+  }))};
+  const loads=new Map<number,()=>void>();
+  const messages:string[]=[];
+  const editor={
+    project:{...project,id},tags:[shader,...[20,21,22].map(id=>({...model(id,'image'),class:'bitm'}))],
+    edit:(next:Project)=>{editor.project=next;},
+    notify:(message:string)=>{messages.push(message);},
+  };
+  const changes=bitmapChanges(()=>editor,(_,bitmap)=>new Promise<void>(resolve=>loads.set(bitmap,resolve)));
+  return {editor,shader,loads,messages,...changes};
+}
+
+it('saves both slots after reverse-order validation without losing other edits',async()=>{
+  const {editor,shader,loads,change}=pendingTextures('concurrent-slots');
+  const base=change(shader,shader.fields[0],21);
+  const mask=change(shader,shader.fields[1],22);
+  const save=afterProjectMutation(editor.project.id,()=>editor.project);
+  editor.project={...editor.project,automaticBackupRetention:4};
+  loads.get(22)!();await Promise.resolve();
+  expect(projectMutationPending(editor.project.id)).toBe(true);
+  loads.get(21)!();await Promise.all([base,mask]);
+  const saved=await save;
+  expect(saved.automaticBackupRetention).toBe(4);
+  expect(saved.tagEdits.map(e=>e.value)).toEqual([4,21,22]);
+  expect(projectMutationPending(editor.project.id)).toBe(false);
+});
+
+it('does not apply a superseded selection or save a cancelled one',async()=>{
+  const {editor,shader,loads,change,cancel}=pendingTextures('changed-slot');
+  const older=change(shader,shader.fields[0],21);
+  const newer=change(shader,shader.fields[0],22);
+  loads.get(22)!();await newer;
+  loads.get(21)!();await older;
+  expect(editor.project.tagEdits.map(e=>e.value)).toEqual([4,22]);
+  const abandoned=change(shader,shader.fields[1],21);
+  const save=afterProjectMutation(editor.project.id,()=>editor.project);
+  cancel();
+  await expect(save).rejects.toThrow(/cancelled/);
+  loads.get(21)!();await abandoned;
+  expect(editor.project.tagEdits.map(e=>e.value)).toEqual([4,22]);
+  expect(projectMutationPending(editor.project.id)).toBe(false);
+});
+
+it('preserves a change made by a second control while a bitmap loads',async()=>{
+  const {editor,shader,loads,change,messages}=pendingTextures('same-slot');
+  const pending=change(shader,shader.fields[0],21);
+  editor.project={...editor.project,tagEdits:[{tagId:shader.id,fieldKey:shader.fields[0].key,value:22}]};
+  loads.get(21)!();await pending;
+  expect(editor.project.tagEdits[0].value).toBe(22);
+  expect(messages[0]).toContain('Select the bitmap again');
+});
+
+it('keeps the prior bitmap and rejects an in-flight Save when decoding fails',async()=>{
+  const {editor,shader,messages}=pendingTextures('failed-decode');
+  const before=editor.project;
+  const {change}=bitmapChanges(()=>editor,async()=>{throw Error('Missing bitmap resources');});
+  const pending=change(shader,shader.fields[0],21);
+  const save=afterProjectMutation(before.id,()=>editor.project);
+  await expect(save).rejects.toThrow(/Missing bitmap resources/);
+  await pending;
+  expect(editor.project).toBe(before);
+  expect(messages[0]).toContain('Missing bitmap resources');
+  expect(projectMutationPending(before.id)).toBe(false);
 });

@@ -1,3 +1,4 @@
+import { useBitmapChanges } from '../useBitmapChanges';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lazy, Suspense } from 'react';
 import { firstPersonClipSource, classNames, effectiveReferenceId, setTagValue, shortPath } from '../editor';
@@ -39,6 +40,10 @@ export default function ViewportTags({
   materialStatus?: Readonly<Record<number, string>>;
   onBitmapChange?: () => void;
 }) {
+  const changeBitmap=useBitmapChanges({project,tags:inspection.tags,edit,notify,applied:(shader,field)=>{
+    if(field.key==='shader-base-bitmap')localPreview?.(shader)?.clear();
+    onBitmapChange?.();
+  }});
   const [savedSelected, select] = useMapState<number | null>(project.id, 'viewport.tags.selected', null);
   const [advanced, setAdvanced] = useMapState(project.id, 'viewport.tags.offsets', false);
   const [materialSelection, setMaterialSelection] = useState<{request:string;id:number} | null>(null);
@@ -181,7 +186,7 @@ export default function ViewportTags({
       {shader && bitmapFields.map(field => <MaterialBitmapSwap key={shader.id + ':' + field.key} project={project} shader={shader}
         field={field} tags={inspection.tags} localPreview={field.key==='shader-base-bitmap'?localPreview?.(shader):undefined}
         nativeEdit={{version:inspection.header.version,dirty,scope:request}}
-        change={(field,value) => change(shader,field,value)} />)}
+        change={changeBitmap} />)}
   </>;
   if(materialsOnly){
     if(!bitmapFields.length&&!materials.length)return null;

@@ -3,7 +3,6 @@ import { useEffect, memo, useRef, useState } from 'react';
 import { RotateCcw, Upload } from 'lucide-react';
 import { call, native } from '../api';
 import { fieldValue, lookupTag, setTagValue } from '../editor';
-import { readOwnedBitmapImage } from '../ownedBitmapPreview';
 import { bitmapChoices } from '../tagRenames';
 import type { Project, Tag, TagField } from '../types';
 import BitmapPreview from './BitmapPreview';
@@ -40,7 +39,7 @@ export default function MaterialBitmapSwap({
   localPreview?: LocalBitmapPreview;
   nativeEdit?: {version:number;dirty:boolean;scope?:string};
   tags: Tag[];
-  change: (field: TagField, value: number) => void;
+  change: (shader: Tag, field: TagField, value: number|null) => Promise<void>;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -55,11 +54,12 @@ export default function MaterialBitmapSwap({
     setLoading(false);
     setError('');
     return () => { latest.current++; };
-  }, [project.source, project.tagEdits, shader.id, value]);
+  }, [project.id, project.source, shader.id, field.key, value]);
 
   async function loadImage(file:()=>Promise<File>) {
     const apply=preview.current?.load;
     if(!apply)return;
+    void change(shader,field,null);
     const revision=++latest.current, valid=()=>revision===latest.current;
     setLoading(true);setError('');
     try {
@@ -85,17 +85,14 @@ export default function MaterialBitmapSwap({
     }
     window.addEventListener('guilty-spark-texture-file-drop',drop);
     return()=>window.removeEventListener('guilty-spark-texture-file-drop',drop);
-  },[!!localPreview,project.id,shader.id]);
+  },[!!localPreview,project.id,shader.id,field.key,change]);
 
   async function swap(replacement: number) {
     const revision = ++latest.current;
     setLoading(true);
     setError('');
     try {
-      if (replacement !== field.value) await readOwnedBitmapImage(project, replacement, 0);
-      if (revision === latest.current) { preview.current?.clear(); change(field, replacement); }
-    } catch {
-      if (revision === latest.current) setError('This bitmap could not be loaded. Choose another 2D bitmap from this map.');
+      await change(shader,field,replacement);
     } finally {
       if (revision === latest.current) setLoading(false);
     }

@@ -1,3 +1,4 @@
+import { useBitmapChanges } from '../useBitmapChanges';
 import OutlinerGroup, { useOutlinerFocus, matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
 import { isReviewedCeSpatialSource } from '../sourcePreflight';
 import {ambienceCluster,inspectAmbience} from '../editorAudio';
@@ -74,7 +75,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import type { MapInspection, MeshData, Project, SceneObject, Tag, TagField, Vec3,ShaderPreview,RuntimeId } from '../types';
+import type { MapInspection, MeshData, Project, SceneObject, Tag, Vec3,ShaderPreview,RuntimeId } from '../types';
 import { extraTextureKey } from '../haloMaterial';
 import {nativeBumpedReflection,withEditedReflections} from '../nativeShaderTextures';
 import {nativeEdgePick,donorPoint} from '../seamEdges';
@@ -2252,13 +2253,12 @@ export default function World({
       ? [{project:row.history.current,inspection:row.inspection}]:[])[0];
   const terrainPart = terrain && (inspection?.mesh.parts ?? inspection?.renderMesh?.parts)?.[terrain.bspIndex];
   const terrainBitmap = terrain && surfacePicks.length === 1 && materialBitmapFields(terrainShader).find(field => field.key === terrainBitmapField);
-  const editTerrainBitmap = (field: TagField, bitmap: number) => {
-    const current = projectValue.current;
-    if (!terrainShader || !terrain || !immersiveWritable || current.source?.sha256 !== terrain.sourceHash) return;
-    if (!inspection?.tags.some(tag => tag.id === bitmap && tag.class === 'bitm')) return;
-    if (edit(setTagValue(current, terrainShader, field, bitmap), 'Replace shared material '+field.label) !== false && renderAvailable)
-      setViewMode('render');
-  };
+  const editTerrainBitmap=useBitmapChanges({project,tags:inspection?.tags,edit,notify,
+    writable:immersiveWritable && project.source?.sha256===inspection?.sha256,
+    applied:(shader,field)=>{
+      if(field.key==='shader-base-bitmap')inspectorBitmapPreview(shader)?.clear();
+      if(renderAvailable)setViewMode('render');
+    }});
   const selectRectangle = (contains: (position: Vec3) => boolean, additive: boolean) => {
     if (boxBspParts && surfacePick && previewMesh && inspection) {
       const next = marqueeBspPicks(previewMesh, inspection.sha256, surfaceMode, contains, additive ? surfacePicks : []);

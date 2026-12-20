@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 4717ed6f Windows Latest, SHA-256 e3b2175c6b5e26f2d7441e142e615d4e1d50306ba4cdea16651ada78ebee25ff. Build Latest.bat and temporary NSIS build passed. CE Blood Gulch Warthog material readback and D3D11 solo gameplay reached 720 ticks. Plasma cannon and plasma pistol preview and edits passed on Radeon.
-Next action: Guarded Windows build when memory permits (last available commit 7482 MiB). Local first-person artwork now shares world previews. Focused 28 tests, typecheck and ledger refresh passed. Run packaged image add/clear, texture copy, animation, Save/reopen and combined native verification. No active job.
+Next action: Guarded Windows build and packaged Blood Gulch image add/clear, rapid material changes and immediate Save, Undo/Redo, animation, combined native verification. 36 focused tests, typecheck and ledger refresh passed. No active job.
 
 ## Acceptance
 

@@ -1,3 +1,4 @@
+import { useBitmapChanges } from '../useBitmapChanges';
 import NativeModelPreview from './NativeModelPreview';
 import type { VrPointPreview } from './NativeModelMarkers';
 import BitmapPreview from './BitmapPreview';
@@ -151,6 +152,7 @@ export default function Tags({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTagId, inspection?.sha256]);
   const tags = inspection?.tags ?? [];
+  const changeBitmap=useBitmapChanges({project,tags,edit,notify});
   const selectedTag = lookupTag(tags,selected);
   const hasHudEdits=project.tagEdits.some(change=>change.fieldKey.startsWith('hud:'));
   async function extractSelectedTag() {
@@ -329,7 +331,7 @@ export default function Tags({
         {material&&<>
           {context==='Materials' && selectedModel && <ModelTextureCopy key={viewKey+':'+material.id}
             project={project} tags={tags} shader={material} surfaces={previewShaderIds} edit={edit} notify={notify}/>}
-          {context==='Materials' && materialBitmapFields(material).map(field => <MaterialBitmapSwap nativeEdit={inspection?{version:inspection.header.version,dirty:hasUnsavedChanges}:undefined} key={material.id + ':' + field.key} project={project} shader={material} field={field} tags={tags} change={(field,value)=>change(material,field,value)} />)}
+          {context==='Materials' && materialBitmapFields(material).map(field => <MaterialBitmapSwap nativeEdit={inspection?{version:inspection.header.version,dirty:hasUnsavedChanges}:undefined} key={material.id + ':' + field.key} project={project} shader={material} field={field} tags={tags} change={changeBitmap} />)}
           {context==='Materials' && material.fields.some(field=>isReflectionField(field.key)) && <details open>
             <summary>Reflection</summary>
             <TagFields project={project} tag={{...material,fields:material.fields.filter(field=>isReflectionField(field.key))}}
@@ -599,7 +601,7 @@ export default function Tags({
               {firstPersonModel && <button type="button" onClick={()=>{setFirstPersonView(true);chooseContext('Materials');}}>Preview first-person model</button>}
               {native && firstPersonModel?.class==='mod2' && <button type="button" onClick={() => navigateToTag(firstPersonModel.id, 'Native Output')}>Edit first-person weapon markers</button>}
               {native && selectedTag.class === 'senv' && <button type="button" onClick={() => chooseContext('Native Output')}>Edit material light emission</button>}
-              {ownBitmapField && context==='Properties' && <MaterialBitmapSwap nativeEdit={inspection?{version:inspection.header.version,dirty:hasUnsavedChanges}:undefined} key={selectedTag.id} project={project} shader={selectedTag} field={ownBitmapField} tags={tags} change={(field,value)=>change(selectedTag,field,value)} />}
+              {ownBitmapField && context==='Properties' && <MaterialBitmapSwap nativeEdit={inspection?{version:inspection.header.version,dirty:hasUnsavedChanges}:undefined} key={selectedTag.id} project={project} shader={selectedTag} field={ownBitmapField} tags={tags} change={changeBitmap} />}
               {isNativeHud(selectedTag)?<HudEditor key={project.id+':'+inspection.sha256+':'+selectedTag.id}
                 project={project} tag={selectedTag} tags={tags} advanced={advanced} edit={edit} notify={notify} onNavigate={navigateToTag}
                 onDuplicate={native?source=>{setHudReview({key:hudReviewKey,source});chooseContext('Native Output');}:undefined}/>:<TagFields
