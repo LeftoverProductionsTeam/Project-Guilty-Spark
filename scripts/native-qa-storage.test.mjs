@@ -21,7 +21,7 @@ import {
   retainGeneratedSchemaState,
   readDevelopmentStorage,
   withDevelopmentWorkspace,
-  withIntensiveLease, capturePlan, editorBudget, radeonCounterName, sharedGraphicsSample, intensivePressure, runDevelopmentCommand,
+  withIntensiveLease, monitorIntensive, capturePlan, editorBudget, radeonCounterName, sharedGraphicsSample, intensivePressure, runDevelopmentCommand,
 } from './native-qa-storage.mjs';
 import { prepareDesktopArguments } from './desktop.mjs';
 import { safeQaCopy } from './qa-safe-copy.mjs';
@@ -1200,6 +1200,28 @@ test('shared intensive limits gate admission, hard pressure and sustained load',
   assert.equal(intensivePressure({...base,cpu:90},false,1),2);
   assert.equal(intensivePressure(base,false,2),0);
   assert.throws(()=>intensivePressure({...base,gpu:95},false,2));
+});
+
+test('a slow Windows build gets one bounded package check window',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let now=0;
+  t.mock.method(performance,'now',()=>now);
+  const advance=ms=>{now+=ms;t.mock.timers.tick(ms);};
+  for(const [compile,remaining] of [[100000,800000],[880000,300000],[900000,0]]){
+    const guard=monitorIntensive(null,900,[],null,false,{vram:4096});
+    try{
+      advance(compile);
+      if(remaining){
+        guard.beginPackageChecks();
+        assert.throws(()=>guard.beginPackageChecks(),/Invalid package/);
+        advance(remaining-1);
+        guard.check();
+        advance(1);
+      }
+      assert.throws(()=>guard.check(),/time limit/);
+      assert.throws(()=>guard.beginPackageChecks(),/time limit/);
+    }finally{await guard.drain();}
+  }
 });
 
 test('Windows QA job drains descendants on success, failure and timeout',

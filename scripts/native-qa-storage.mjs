@@ -1683,7 +1683,7 @@ async function inheritedWorkspace(){
     return directory;
 }
 
-function monitorIntensive(track,seconds,roots,meter,rendering,initial) {
+export function monitorIntensive(track,seconds,roots,meter,rendering,initial) {
   let previous=initial, minimum=initial.vram, burst=0, last=performance.now(),integrated,peakShared=0;
   const children=new Set();
   let failure,pending,streak=0,stopping;
