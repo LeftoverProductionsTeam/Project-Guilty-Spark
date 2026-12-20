@@ -22,7 +22,8 @@ export type LogicEvent =
   | { kind: 'vehicleOccupied' | 'vehicleEmpty'; targetId: string };
 export type LogicAction =
   | {kind:'awardTicket';team:'red'|'blue'}
-  | { kind:'checkpoint' }
+  | { kind:'checkpoint' | 'saveAndWait' | 'finishMission' }
+  | { kind:'timedEncounter'; encounterName:string; seconds:number }
   | { kind:'alliance'; first:string; second:string; allied:boolean }
   | { kind:'setVariable'; name:string; number:number }
   | { kind:'changeVariable'; name:string; number:number }

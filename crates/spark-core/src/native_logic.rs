@@ -90,6 +90,9 @@ pub enum Event {
 )]
 pub enum Action {
     Checkpoint,
+    SaveAndWait,
+    TimedEncounter { encounter_name: String, seconds: u16 },
+    FinishMission,
     Alliance { first: String, second: String, allied: bool },
     AwardTicket { team: String },
     SetVariable { name: String, number: i16 },
@@ -471,9 +474,31 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
             Event::Timer{seconds:s} if !seconds(*s)||(!rule.once&&*s<1./30.)=>return invalid("A repeating timer must yield for at least one native tick; maximum delay is one hour"),
             _=>(),
         }
-        for action in &rule.actions {
+        for (index, action) in rule.actions.iter().enumerate() {
             match action {
-                Action::Checkpoint if !campaign_sequence =>
+                Action::FinishMission if !campaign_sequence || !rule.once || index + 1 != rule.actions.len() =>
+                    return invalid("Finish mission must be the last step of a campaign sequence with Once enabled."),
+                Action::TimedEncounter { encounter_name, seconds } => {
+                    if !campaign_sequence || !rule.once || !(1..=1092).contains(seconds) {
+                        return invalid("A timed encounter needs a campaign sequence with Once enabled and a limit of 1–1092 seconds.");
+                    }
+                    if !crate::creative::script_ident(encounter_name) || !doc.campaign_encounters.iter().any(|group|
+                        group.name == *encounter_name && !group.start_active) {
+                        return invalid("Choose an encounter and turn off Create actors when the map starts before using a timed encounter.");
+                    }
+                    if rule.enabled {
+                        let owners = logic.rules.iter().filter(|r| r.enabled).flat_map(|r| &r.actions)
+                            .filter(|a| matches!(a, Action::TimedEncounter{encounter_name:name,..} | Action::AiPlace{encounter_name:name} if name==encounter_name)).count();
+                        if owners != 1 {
+                            return invalid("The timed encounter spawns its own group. Remove the other spawn step or choose another group.");
+                        }
+                        if logic.rules.iter().any(|other| other.enabled && other.id != rule.id &&
+                            other.actions.iter().any(|a| matches!(a, Action::Checkpoint | Action::SaveAndWait | Action::TimedEncounter{..}))) {
+                            return invalid("Keep checkpoint steps in the timed encounter sequence so another sequence cannot replace its retry point.");
+                        }
+                    }
+                }
+                Action::Checkpoint | Action::SaveAndWait if !campaign_sequence =>
                     return invalid("Checkpoints require an editable campaign"),
                 Action::Alliance { first, second, .. } => {
                     let valid = |team: &str| matches!(team, "player" | "human" | "covenant" | "flood" | "sentinel");
@@ -727,6 +752,19 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
             ));
         }
         for (step, action) in rule.actions.iter().enumerate() {
+            if matches!(action, Action::SaveAndWait | Action::TimedEncounter{..}) {
+                // Match Mission Director's retry checkpoint. Yield before querying the pending save.
+                lines.extend(["  (game_save_no_timeout)".into(), "  (sleep 1)".into(),
+                    "  (sleep_until (not (game_saving)) 1)".into()]);
+                if let Action::TimedEncounter { encounter_name, seconds } = action {
+                    lines.push(format!("  (ai_place {encounter_name})"));
+                    // Never count a failed placement as a cleared encounter.
+                    lines.push(format!("  (sleep_until (> (ai_living_count {encounter_name}) 0) 1)"));
+                    lines.push(format!("  (sleep_until (= (ai_living_count {encounter_name}) 0) 1 {})", u32::from(*seconds)*30));
+                    lines.push(format!("  (if (> (ai_living_count {encounter_name}) 0) (begin (game_lost) (sleep_until false 15)))"));
+                }
+                continue;
+            }
             if let Action::AiVehicleLoad{target_id,encounter_name,seat}=action {
                 let vehicle=doc.placements.iter().find(|p|p.id==*target_id).unwrap().native_name.as_deref().unwrap();
                 lines.push(format!("  (sleep_until (and (> (ai_living_count {encounter_name}) 0) (> (unit_get_health (unit {vehicle})) 0)) 1)"));
@@ -752,6 +790,8 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 continue;
             }
             lines.push(match action {
+                Action::SaveAndWait | Action::TimedEncounter{..} => unreachable!("handled above"),
+                Action::FinishMission => "  (game_won)".into(),
                 Action::Checkpoint => "  (game_save)".into(),
                 Action::Alliance { first, second, allied } =>
                     format!("  ({} {first} {second})", if *allied { "ai_allegiance" } else { "ai_allegiance_remove" }),

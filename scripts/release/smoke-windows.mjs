@@ -360,6 +360,43 @@ try {
         await expect.poll(async()=>(await read())?.[0]?.spawner,{timeout:12000}).toMatchObject({health:90,respawnSeconds:6});
         console.log('Saved revised squad');
       }
+      if(revise&&process.env.SPARK_CAMPAIGN_TIMER==='1'){
+        const start=panel.getByLabel('Create actors when the map starts');
+        await panel.getByLabel('Respawn',{exact:true}).uncheck();
+        await panel.getByLabel('Random amount').uncheck();
+        await start.uncheck();
+        await panel.getByLabel('Squad group').selectOption(second.name);
+        await start.uncheck();
+        const inspector=page.locator('.forge-inspector');
+        await inspector.getByRole('button',{name:'Properties',exact:true}).click();
+        const logic=inspector.locator('.forge-logic-events');
+        if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+        await logic.getByRole('button',{name:'Add sequence',exact:true}).click();
+        const sequence=logic.locator('.forge-logic-rule').first();
+        await sequence.getByLabel('Logic connection name').fill('Clear the room');
+        await sequence.getByLabel('Logic event',{exact:true}).selectOption('timer');
+        const actions=['objective','timedEncounter','aiPlace','waitForEncounterClear','finishMission'];
+        for(const [i,kind] of actions.entries()){
+          if(i)await sequence.getByRole('button',{name:'Add step'}).click();
+          await sequence.getByLabel('Sequence step '+(i+1),{exact:true}).selectOption(kind);
+          if(kind==='objective')await sequence.getByLabel('Sequence objective text').fill('Clear the first squad in eight seconds, then defeat the guards.');
+          if(kind==='timedEncounter'){
+            const limit=sequence.getByLabel('Encounter time limit');
+            await limit.fill('8');await limit.press('Tab');
+            await expect(limit).toHaveValue('8');
+          }
+          if(i>=2&&i<=3)await sequence.getByLabel('Sequence encounter').nth(i-1).selectOption(second.name);
+        }
+        await page.keyboard.press('Control+s');
+        const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge.logic?.rules[0]?.actions;
+        await expect.poll(async()=>(await saved())?.map(a=>a.kind),{timeout:12000}).toEqual(actions);
+        expect((await saved())[1]).toMatchObject({encounterName:first.name,seconds:8});
+        await page.reload();
+        await chooseTool(page,'Map library');
+        await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+        await chooseTool(page,'Level editor');
+        console.log('Reopened timed encounter mission',await saved());
+      }
       await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:15000});
       let job;
       await expect.poll(async()=>{

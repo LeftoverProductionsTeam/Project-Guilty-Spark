@@ -1003,3 +1003,34 @@ fn multiplayer_pickup_filters_preserve_defaults_and_native_slots() {
         assert!(q::scenario_commands(&doc).is_err());
     }
 }
+
+#[test]
+fn timed_campaign_waits_for_checkpoint_and_retries_before_success() {
+    let mut doc = level();
+    doc.campaign_encounters.push(serde_json::from_value(serde_json::json!({
+        "name":"guard","actorPath":"characters/grunt/grunt","position":[6.,0.,0.],"startActive":false
+    })).unwrap());
+    let timed = |seconds| l::Action::TimedEncounter { encounter_name:"guard".into(), seconds };
+    doc.logic.as_mut().unwrap().rules[0].actions = vec![timed(6),l::Action::FinishMission];
+    assert!(l::generate(&doc).is_err());
+    doc.game_mode = "campaign".into();
+    let source = l::generate(&doc).unwrap().unwrap().content;
+    let mut seen = source.as_str();
+    for part in ["(game_save_no_timeout)", "(sleep 1)", "(sleep_until (not (game_saving)) 1)",
+        "(ai_place guard)", "(sleep_until (> (ai_living_count guard) 0) 1)",
+        "(sleep_until (= (ai_living_count guard) 0) 1 180)", "(game_lost)", "(sleep_until false 15)", "(game_won)"] {
+        seen = seen.split_once(part).unwrap().1;
+    }
+    for actions in [vec![timed(0)], vec![timed(1093)], vec![timed(1),timed(2)],
+        vec![l::Action::FinishMission,timed(1)],vec![l::Action::AiPlace{encounter_name:"guard".into()},timed(1)]] {
+        doc.logic.as_mut().unwrap().rules[0].actions=actions;
+        assert!(l::generate(&doc).is_err());
+    }
+    doc.logic.as_mut().unwrap().rules[0].actions=vec![timed(1092)];
+    assert!(l::generate(&doc).unwrap().unwrap().content.contains("1 32760)"));
+    doc.campaign_encounters[0].start_active=true;
+    assert!(l::generate(&doc).is_err());
+    doc.logic.as_mut().unwrap().rules[0].actions=vec![l::Action::SaveAndWait];
+    let source=l::generate(&doc).unwrap().unwrap().content;
+    assert!(source.contains("(game_saving)") && !source.contains("(ai_place"));
+}

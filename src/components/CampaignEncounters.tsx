@@ -221,6 +221,10 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
       {members.map((m,i)=><option key={m.name} value={m.name}>{i+1} · {m.count??1} × {nameOf(m.actorPath)}</option>)}
     </select></label>}
     {kitTarget&&<div><button type="button" onClick={loadRoster} disabled={kit?.message==='Reading tags…'}>{kit?'Refresh kit':'Load kit enemies & weapons'}</button> <small role="status">{kit?.message}</small></div>}
+    <label><input type="checkbox" disabled={scripted} checked={entry.startActive}
+      onChange={event=>update({startActive:event.target.checked})}/>Create actors when the map starts</label>
+    {scripted?<small>Turn off random amount and respawn to control the start.</small>
+      :!entry.startActive&&<small>Start this group in Properties → Logic / Events or Mission Director.</small>}
     <label>Enemy type<select aria-label="Enemy type" value={entry.actorPath} onChange={e=>update({actorPath:e.target.value})}>
       {[...new Set([...stockEnemies.map(([,path])=>path),...actors])].map(path=><option key={path} value={path} title={path}>{nameOf(path)}</option>)}
     </select></label>
@@ -395,8 +399,8 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
         </details>
         <div className="studio-fields">{(['initialState','returnState'] as const).map(key=><label key={key}>{key==='initialState'?'Initial behavior':'Return behavior'}<select aria-label={key==='initialState'?'Campaign initial AI state':'Campaign return AI state'} value={entry.behavior?.[key]??'alert'} onChange={event=>update({behavior:{initialState:entry.behavior?.initialState??'alert',returnState:entry.behavior?.returnState??'alert',[key]:event.target.value as import('../nativeOperations').CampaignAiState}})}>{campaignAiStates.map(state=><option key={state} value={state} disabled={!campaignAiStateReady(state,patrol.length)}>{routeLabel(state)}{campaignAiStateReady(state,patrol.length)?'':' · add patrol points'}</option>)}</select></label>)}</div>
         <p className="studio-hint">Native squad and starting-location states share these settings. Initial applies at creation; return is the authored fallback state. Actor abilities, navigation and scripts determine actual behavior. Moving states require the native patrol points above; native navigation still determines reachability. Reprepare the mission after changing source, then Save and build.</p>
-        <label><input type="checkbox" disabled={scripted} checked={entry.startActive}
-          onChange={event=>update({startActive:event.target.checked})}/>Create actors when the map starts</label>
+        {!onPlaceStart&&<label><input type="checkbox" disabled={scripted} checked={entry.startActive}
+          onChange={event=>update({startActive:event.target.checked})}/>Create actors when the map starts</label>}
         <p className="studio-hint">Leave initial creation off for mission-controlled encounters.
           Starting grids and firing points use the native source recipe; terrain contact, collision and AI navigation require native/game validation.</p>
         <button type="button" disabled={points.some(point=>point.locked)} title="Unlock this group's AI points before removing the encounter." onClick={()=>commit(entries.filter(value=>value.name!==entry.name),'Remove campaign encounter source')}>

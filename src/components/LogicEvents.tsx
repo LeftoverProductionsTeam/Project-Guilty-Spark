@@ -715,6 +715,9 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
   const teams = Object.entries({player:'Player',human:'Marines',covenant:'Covenant',flood:'Flood',sentinel:'Sentinels'});
   if (campaign) actions.push(
     {label:'Request checkpoint',action:{kind:'checkpoint'}},
+    {label:'Wait for safe checkpoint',action:{kind:'saveAndWait'}},
+    {label:'Timed encounter · retry on timeout',action:{kind:'timedEncounter',encounterName:inactiveGroups[0]?.name??'',seconds:60}},
+    {label:'Finish mission',action:{kind:'finishMission'}},
     {label:'Change alliance',action:{kind:'alliance',first:'player',second:'human',allied:true}},
     {label:'Set objective',action:{kind:'objective',text:'Objective updated.'}});
   if (dormantScripts[0]) actions.push({label:'Start dormant script',action:{kind:'wakeScript',scriptName:dormantScripts[0]}});
@@ -725,7 +728,8 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
     ))}>Add sequence</button>
     {rules.map(rule=>{
       const updateAction=(index:number, action:LogicAction)=>changeRule(rule.id,current=>({
-        ...current,actions:current.actions.map((step,i)=>i===index?action:step),
+        ...current,once:current.once||action.kind==='timedEncounter'||action.kind==='finishMission',
+        actions:current.actions.map((step,i)=>i===index?action:step),
       }));
       const moveAction=(index:number, direction:number)=>changeRule(rule.id,current=>{
         const steps=[...current.actions];
@@ -814,7 +818,7 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
             if(craft&&crewGroups[0])availableActions.push({label:'Seat AI crew',
               action:{kind:'aiVehicleLoad',targetId:craft.id,encounterName:crewGroups[0].name,seat:''}});
             const key=actionKey(action);
-            const choices=action.kind==='aiPlace'?inactiveGroups:action.kind==='aiVehicleLoad'?crewGroups:groups;
+            const choices=action.kind==='aiPlace'||action.kind==='timedEncounter'?inactiveGroups:action.kind==='aiVehicleLoad'?crewGroups:groups;
             return <li key={index} className="forge-sequence-step">
               <div className="forge-sequence-controls">
                 <select aria-label={'Sequence step '+(index+1)} value={key} onChange={e=>{
@@ -826,13 +830,21 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
                 }}>
                   {!availableActions.some(item=>actionKey(item.action)===key) &&
                     <option value={key}>{action.kind==='aiVehicleLoad'?'Seat AI crew':action.kind==='releaseSupplies'?'Release supplies · needs a wave clear':'Existing step'}</option>}
-                  {availableActions.map(item=><option key={actionKey(item.action)} value={actionKey(item.action)}>{item.label}</option>)}
+                  {availableActions.map(item=><option key={actionKey(item.action)} value={actionKey(item.action)}
+                    disabled={(item.action.kind==='timedEncounter'&&!inactiveGroups.length)||(item.action.kind==='finishMission'&&index!==rule.actions.length-1)}>{item.label}</option>)}
                 </select>
                 <button title="Move step up" aria-label={'Move step '+(index+1)+' up'} disabled={!index} onClick={()=>moveAction(index,-1)}>↑</button>
                 <button title="Move step down" aria-label={'Move step '+(index+1)+' down'} disabled={index===rule.actions.length-1} onClick={()=>moveAction(index,1)}>↓</button>
                 <button title="Remove step" aria-label={'Remove step '+(index+1)} disabled={rule.actions.length===1}
                   onClick={()=>changeRule(rule.id,r=>({...r,actions:r.actions.filter((_,i)=>i!==index)}))}>×</button>
               </div>
+              {action.kind==='saveAndWait'&&<small>Pause this sequence until Halo can save safely. Use before spawning enemies.</small>}
+              {action.kind==='finishMission'&&<small>Ends the mission successfully. Keep this step last.</small>}
+              {action.kind==='timedEncounter'&&<>
+                <label>Time limit (seconds)<NumberField label="Encounter time limit" min={1} max={1092} step={1}
+                  value={action.seconds} onCommit={seconds=>updateAction(index,{...action,seconds:Math.round(seconds)})}/></label>
+                <small>Saves when safe, then spawns this group. Defeat it in time to continue. Timeout retries from the checkpoint.</small>
+              </>}
               {action.kind==='checkpoint'&&<small>Halo saves when the area is safe. Place this after combat ends.</small>}
               {action.kind==='alliance'&&<>
                 {(['first','second'] as const).map(side=><label key={side}>{side==='first'?'First team':'Second team'}
@@ -920,11 +932,12 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
           })}
         </ol>
         <div className="button-row">
-          <button type="button" disabled={rule.actions.length>=8} onClick={()=>changeRule(rule.id,r=>({
+          {campaign&&!inactiveGroups.length&&<small>For timed encounters, open AI encounters and turn off “Create actors when the map starts” for a group.</small>}
+          <button type="button" disabled={rule.actions.length>=8||rule.actions.at(-1)?.kind==='finishMission'} onClick={()=>changeRule(rule.id,r=>({
             ...r,actions:[...r.actions,{kind:'delay',seconds:1}],
           }))}>Add step</button>
           <label><input type="checkbox" checked={rule.enabled} onChange={e=>changeRule(rule.id,r=>({...r,enabled:e.target.checked}))}/>Enabled</label>
-          <label><input type="checkbox" checked={rule.once} disabled={rule.event.kind==='waveCleared'} onChange={e=>changeRule(rule.id,r=>({...r,once:e.target.checked}))}/>Once</label>
+          <label><input type="checkbox" checked={rule.once} disabled={rule.event.kind==='waveCleared'||rule.actions.some(step=>step.kind==='timedEncounter'||step.kind==='finishMission')} onChange={e=>changeRule(rule.id,r=>({...r,once:e.target.checked}))}/>Once</label>
         </div>
         {(selectedDoor || rule.condition) && <label title="Evaluate this door's position when the event starts">
           <input type="checkbox" checked={!!rule.condition} disabled={!selectedDoor && !rule.condition}
