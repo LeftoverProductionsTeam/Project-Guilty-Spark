@@ -188,6 +188,62 @@ try {
     }}});
     return {registration,identity};
   };
+  if(process.env.SPARK_FORGE_EXCHANGE){
+    const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    const engine=await assertQaOutputPath(path.resolve(process.env.SPARK_FORGE_EXCHANGE),{reservationBytes:0});
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+    const {registration}=await connectCampaignRuntime(call,engine);
+    const [opened]=await call('import_paths',{paths:[path.join(engine,'maps','bloodgulch.map')]});
+    await page.reload();
+    await page.setViewportSize({width:1600,height:960});
+    await chooseTool(page,'Map library');
+    await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+    await chooseTool(page,'Level editor');
+    const vehicle=opened.project.scene.find(o=>o.kind==='Vehicle' && o.scale.every(v=>v===1) &&
+      opened.inspection.tags.some(t=>t.id===o.tagId && t.class==='vehi' && !t.external));
+    expect(vehicle).toBeDefined();
+    const outliner=page.getByRole('complementary',{name:'World Outliner',exact:true});
+    await outliner.getByRole('textbox',{name:'Search scene objects',exact:true}).fill(vehicle.name);
+    await outliner.getByRole('button',{name:vehicle.name,exact:true}).first().click();
+    const tab=page.getByRole('button',{name:'Forge layouts',exact:true});
+    await tab.click();
+    const panel=page.locator('.forge-sidecar-panel');
+    const button=name=>panel.getByRole('button',{name,exact:true});
+    await button('Create HMV from selected object').click();
+    await tab.click();
+    const folder=path.join(root,'library','runtime-state',registration.id,'saves','forge','bloodgulch');
+    const target=path.join(folder,'import.hmv'),save=path.join(folder,'forerunner.hmv');
+    const send=async()=>{
+      await button('Send to Forge…').click();
+      await button('Confirm send').click({timeout:15000});
+      await expect(button('Launch Forerunner')).toBeEnabled({timeout:20000});
+      return fs.readFile(target);
+    };
+    const first=await send();
+    await fs.copyFile(target,save,fs.constants.COPYFILE_EXCL);
+    await panel.getByLabel('Forge destination').selectOption('host');
+    await panel.getByRole('group',{name:'Placement properties'}).getByLabel('Physics').selectOption('fixed');
+    const revised=await send();
+    expect(hash(first)).not.toBe(hash(revised));
+    expect(hash(await fs.readFile(save))).toBe(hash(first));
+    const previous=(await fs.readdir(folder)).filter(f=>f.startsWith('import.hmv.bak-'));
+    expect(previous).toHaveLength(1);
+    expect(hash(await fs.readFile(path.join(folder,previous[0])))).toBe(hash(first));
+    await button('Read game save').click();
+    await button('Apply game save').click({timeout:15000});
+    for(const [key,expected] of [['',first],['Control+z',revised],['Control+y',first]]){
+      if(key)await page.keyboard.press(key);
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=>{
+        const layout=(await call('open_project',{id:opened.project.id})).project.forgeSidecar;
+        return layout && hash(Buffer.from(layout.bytes));
+      },{timeout:12000}).toBe(hash(expected));
+    }
+    expect(hash(await fs.readFile(target))).toBe(hash(revised));
+    receipt.forgeExchange={original:hash(first),revised:hash(revised),gameSaveFixture:true,gameplay:false};
+    console.log('Forge exchange',receipt.forgeExchange);
+    receipt.checks.push('Xbox vehicle, Local and hosted physics export, previous import backup, fixture readback, Undo, Redo and Save');
+  }
   if(process.env.SPARK_CAMPAIGN_RECIPIENT){
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
     const engine=await assertQaOutputPath(path.resolve(process.env.SPARK_CAMPAIGN_RECIPIENT),{reservationBytes:0});

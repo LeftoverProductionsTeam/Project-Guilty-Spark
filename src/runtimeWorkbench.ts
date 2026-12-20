@@ -7,6 +7,10 @@ const localForgeFeature = 'forge.hmv_local_devices.v1';
 const localForgePhysicsFeature = 'forge.hmv_local_physics.v1';
 const hostForgePhysicsFeature = 'forge.hmv_host_physics.v1';
 
+export function verifyForerunnerLayout() {
+  return verifyForerunnerFeatures(['forge.hmv_base_placements.v1'], 'Forge', 'Forge layout exchange');
+}
+
 export function verifyForerunnerLocalForge(requiresPhysics = false) {
   const required = requiresPhysics ? [localForgeFeature, localForgePhysicsFeature] : [localForgeFeature];
   return verifyForerunnerFeatures(required, 'Local Forge', requiresPhysics ? 'Local Forge Fixed and Phased physics' : 'Local Forge support');

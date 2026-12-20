@@ -265,6 +265,41 @@ fn compiled_player_starts_reject_extra_missing_changed_and_unreadable_coordinate
 }
 
 #[test]
+fn forge_exchange_checks_map_and_preserves_both_sides_of_a_revision() {
+    use spark_core::project::{forge_import_revision,send_forge_import};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("forge").join("wizard");
+    let create = forge_import_revision(&folder).unwrap();
+    let mut bytes = vec![0u8;116];
+    bytes[..4].copy_from_slice(b"HFRG");
+    bytes[4]=7; bytes[6]=64; bytes[12..18].copy_from_slice(b"wizard");
+    bytes[44]=42; bytes[52]=1; bytes[54]=4; bytes[56]=52;
+    let sign = |b:&mut [u8]| {
+        let mut crc = flate2::Crc::new();
+        crc.update(&b[64..]);
+        b[60..64].copy_from_slice(&crc.sum().to_le_bytes());
+    };
+    sign(&mut bytes);
+    assert!(send_forge_import(&folder,&bytes,"longest",42,&create).is_err());
+    assert!(send_forge_import(&folder,&bytes,"wizard",43,&create).is_err());
+    std::fs::create_dir_all(&folder).unwrap();
+    let saved = folder.join("forerunner.hmv");
+    std::fs::write(&saved,b"game save").unwrap();
+    assert_eq!(send_forge_import(&folder,&bytes,"wizard",42,&create).unwrap(),None);
+    let first=bytes.clone();
+    let checked=forge_import_revision(&folder).unwrap();
+    bytes[72]=1;
+    assert!(send_forge_import(&folder,&bytes,"wizard",42,&checked).is_err());
+    sign(&mut bytes);
+    assert!(send_forge_import(&folder,&bytes,"wizard",42,&create).is_err());
+    let backup=send_forge_import(&folder,&bytes,"wizard",42,&checked).unwrap().unwrap();
+    assert_eq!(std::fs::read(backup).unwrap(),first);
+    assert!(send_forge_import(&folder,&first,"wizard",42,&checked).is_err());
+    assert_eq!(std::fs::read(folder.join("import.hmv")).unwrap(),bytes);
+    assert_eq!(std::fs::read(saved).unwrap(),b"game save");
+}
+
+#[test]
 fn sparklink_draft_roundtrip_validates_source_and_resolves_only_local_ids() {
     use serde_json::json;
     let mut doc = arena();

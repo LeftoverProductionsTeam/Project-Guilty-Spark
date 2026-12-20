@@ -738,6 +738,55 @@ impl FileRevision {
     }
 }
 
+/// Forerunner treats import.hmv as input and forerunner.hmv as the creator's
+/// save. Only the former can be replaced, against a previously reviewed revision.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all="camelCase", deny_unknown_fields)]
+pub struct ForgeImportRevision {
+    revision: FileRevision,
+}
+
+pub fn forge_import_revision(folder: &Path) -> Result<ForgeImportRevision> {
+    let path = folder.join("import.hmv");
+    let revision = FileRevision::capture(&path)?;
+    if revision.sha256.is_some() && fs::metadata(&path)?.len() > 65536 {
+        return invalid("The existing Forge import is too large. Move it to a safe location before sending a layout.");
+    }
+    Ok(ForgeImportRevision { revision })
+}
+
+pub fn check_forge_exchange(bytes: &[u8], name: &str, checksum: u32) -> Result<()> {
+    if !(68..=65536).contains(&bytes.len()) || &bytes[..4] != b"HFRG"
+        || !(1..=7).contains(&u16::from_le_bytes([bytes[4],bytes[5]]))
+        || bytes[6..8] != [64,0] || bytes[48..50] != [0,0] || !(1..=128).contains(&u16::from_le_bytes([bytes[52],bytes[53]]))
+        || name.is_empty() || name.len() > 31 || bytes[12..12+name.len()] != *name.as_bytes()
+        || bytes[12+name.len()..44].iter().any(|&b| b!=0)
+        || bytes[44..48] != checksum.to_le_bytes()
+        || bytes[56..60] != ((bytes.len()-64) as u32).to_le_bytes() {
+        return invalid("Choose a compatible Forerunner Forge layout for this exact map.");
+    }
+    let mut crc = flate2::Crc::new();
+    crc.update(&bytes[64..]);
+    if bytes[60..64] != crc.sum().to_le_bytes() {
+        return invalid("The Forge layout changed or is damaged. Save it again and retry.");
+    }
+    Ok(())
+}
+
+pub fn send_forge_import(folder: &Path, bytes: &[u8], name: &str, checksum: u32,
+    expected: &ForgeImportRevision) -> Result<Option<PathBuf>> {
+    use sha2::{Digest, Sha256};
+    check_forge_exchange(bytes, name, checksum)?;
+    let path = folder.join("import.hmv");
+    expected.revision.verify(&path)?;
+    if expected.revision.sha256.as_ref() == Some(&crate::hex_bytes(Sha256::digest(bytes))) {
+        return Ok(None);
+    }
+    let backup = atomic_write_checked(&path, bytes, true, Some(&expected.revision))?;
+    if fs::read(&path)? != bytes { return invalid("The Forge import changed after writing. Review it before loading."); }
+    Ok(backup)
+}
+
 /// Sync a sibling temporary file, then publish a new name or replace a reviewed existing one.
 /// A new name never overwrites an arriving file; replacement retains the requested exact backup.
 pub fn atomic_write(path: &Path, bytes: &[u8], backup: bool) -> Result<Option<PathBuf>> {

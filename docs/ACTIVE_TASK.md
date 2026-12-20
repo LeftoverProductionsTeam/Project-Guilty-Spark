@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 3312a161 Windows Latest SHA-256 06f773320c901d5276678a67f2842f6e51257120b04895b22df69bf182b05543. Build Latest and temporary NSIS passed. SparkLink recovery passed Undo/Redo, Save, reopening, native MCC compilation and two independent editors over loopback.
-Next action: Continue the next unfinished Halo 1 workflow. SparkLink draft recovery passed Windows local and two-process host isolation. Single campaign ZIP installed recipient check, cold guest mission transfer and separate-PC acceptance remain open.
+Next action: Validate installed Forge exchange and the pending single campaign ZIP recipient workflow. Native 12 and frontend 43 checks passed. First ZIP smoke refused a source mismatch while the new UI was being developed. Native game save and gameplay acceptance remain distinct.
 
 ## Acceptance
 

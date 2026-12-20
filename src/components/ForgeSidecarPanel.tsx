@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { call } from "../api";
+import { call, native } from "../api";
 import { downloadMedia } from '../machinimaCapture';
 import { addHmvObjective, addHmvPlacement, addHmvTeleporterPair, canPlaceHmvSpawn, changeHmvObjectiveSlot, changeHmvTeleporterChannel, exportForerunnerTextHmv, exportForgeSidecar, FORGE_SIDECAR_LIMIT, hmvPlacementTag, importForgeSidecar, inspectForgeSidecar, removeForgeSidecar, showHmvDevices, showHmvMarkers, updateHmvAdvancedPose, updateHmvLayoutDetails, updateHmvPlacementProperties, updateHmvSpawnProperties } from '../forgeSidecar';
 import { readHmv, HMV_LIMIT, HMV_NAME, HMV_OBJECTIVES, HMV_SPAWN_MODES, HMV_TELEPORTER_CHANNELS, hmvObjectiveDefinition, isHmvDeviceGroup, supportsChupathingyForge, supportsHmvMap, type ForgeLayoutTarget, type HmvObjectiveType, type HmvPlacementProperties, type HmvSpawnProperties } from '../forgeHmv';
@@ -8,7 +8,7 @@ import { isEditingText } from '../editorFlight';
 import { readHistoryLimit } from '../historyPreferences';
 import { validateSceneTransform } from '../sourcePreflight';
 import { useWorkspaceActivity } from './WorkspaceActivity';
-import { verifyForerunnerCampaignScenery, verifyForerunnerHostPhysics, verifyForerunnerLivePlacement, verifyForerunnerLocalForge } from '../runtimeWorkbench';
+import { verifyForerunnerLayout, verifyForerunnerCampaignScenery, verifyForerunnerHostPhysics, verifyForerunnerLivePlacement, verifyForerunnerLocalForge } from '../runtimeWorkbench';
 import ForerunnerGuestForge from './ForerunnerGuestForge';
 import { Notice, NumberField } from './ui';
 
@@ -450,6 +450,64 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
     } catch (error) { setProblem(String(error)); }
   }
 
+  const [sentProfile,setSentProfile] = useState('');
+  const [transferBusy,setTransferBusy] = useState(false);
+  const [transferStatus,setTransferStatus] = useState('');
+  const [transfer,setTransfer] = useState<{
+    project:Project; registrationId:string; layout:number[]; review?:string; exists?:boolean; hosted?:boolean;
+  }|null>(null);
+  const [hosted,setHosted] = useState(false);
+  useEffect(()=>{setTransfer(null);setTransferStatus('');setSentProfile('');},[project,map,hosted,live]);
+
+  async function checkTransfer(receive:boolean){
+    const request=++ticket.current;
+    setTransferBusy(true);setProblem('');setTransfer(null);setTransferStatus('');setSentProfile('');
+    try {
+      if(!receive && hosted && summary?.forerunner?.hasScenery)throw Error('Hosted Forge cannot load scenery. Choose Local Forge.');
+      const target=hosted && summary?.forerunnerHostPhysicsIssue===null ? 'forerunner-host-physics'
+        : hosted ? 'forerunner' : 'forerunner-local';
+      const profile=receive || target==='forerunner' ? await verifyForerunnerLayout()
+        : hosted ? await verifyForerunnerHostPhysics() : await verifyForerunnerLocalForge(summary?.forerunnerLocalNeedsPhysics);
+      if(ticket.current!==request || current.current.project!==project) return;
+      const args={projectId:project.id,registrationId:profile.id,expectedSha256:map.sha256};
+      if(receive){
+        const {layout:bytes}=await call<{layout:number[]}>('exchange_forge_layout',{...args,action:'receive'});
+        if(ticket.current!==request || current.current.project!==project)return;
+        importForgeSidecar(project,map,'forerunner.hmv',Uint8Array.from(bytes),!!layout);
+        setTransfer({project,registrationId:profile.id,layout:bytes});
+      }else{
+        const output=exportForgeSidecar(project,map,target);
+        if(typeof output==='string')throw Error('Create or import a binary Forge layout first.');
+        const bytes=Array.from(output);
+        const result=await call<{review:string;exists:boolean}>('exchange_forge_layout',{...args,action:'review',layout:bytes});
+        if(ticket.current!==request || current.current.project!==project)return;
+        setTransfer({project,registrationId:profile.id,layout:bytes,hosted,...result});
+      }
+    }catch(e){if(ticket.current===request)setProblem(String(e));}
+    finally{setTransferBusy(false);}
+  }
+
+  async function applyTransfer(){
+    if(!transfer || transfer.project!==current.current.project || live || transferBusy)return;
+    setTransferBusy(true);setProblem('');
+    try{
+      if(transfer.review){
+        const result=await call<{backup?:string}>('exchange_forge_layout',{projectId:project.id,
+          registrationId:transfer.registrationId,expectedSha256:map.sha256,action:'send',
+          layout:transfer.layout,review:transfer.review});
+        setSentProfile(transfer.registrationId);
+        setTransferStatus('Sent. Launch Forerunner from Spark. Open '+map.header.name+' in '+
+          (transfer.hosted?'hosted Forge':'Local Forge')+' and choose Forge Tools → Load Layout (.HMV).'+
+          (result.backup?' Previous import backed up at '+result.backup:''));
+      }else{
+        const result=importForgeSidecar(project,map,'forerunner.hmv',Uint8Array.from(transfer.layout),!!layout);
+        if(edit(result.project,'Recover Forerunner Forge layout')===false)throw Error('Use the editing window to import this layout.');
+        if(selected && !result.project.scene.includes(selected))onSelect(null);
+      }
+    }catch(e){setProblem(String(e));}
+    finally{setTransfer(null);setTransferBusy(false);}
+  }
+
   async function exportForerunner(target: ForgeLayoutTarget) {
     const snapshot = current.current;
     const request = ticket.current;
@@ -808,6 +866,37 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
         setProblem('');
       }}>Remove layout from project</button>
     </> : null}
+    {native && compatible && map.header.version===5 && !live && <fieldset disabled={transferBusy}>
+      <legend>Forerunner · {map.header.name}</legend>
+      <small>Uses the profile launched from Spark. In Forge Tools, choose Save Layout (.HMV) to bring game edits back.</small>
+      <div className="button-row">
+        <button type="button" onClick={()=>void checkTransfer(true)}>Read game save</button>
+        {summary?.forerunner && <>
+          <select aria-label="Forge destination" value={hosted?'host':'local'} onChange={e=>setHosted(e.target.value==='host')}>
+            <option value="local">Local Forge</option><option value="host">Hosted Forge</option>
+          </select>
+          <button type="button" onClick={()=>void checkTransfer(false)}>Send to Forge…</button>
+        </>}
+      </div>
+      {transferBusy && <small role="status">Checking the map and layout…</small>}
+      {transfer && transfer.project===project && <div>
+        <p>{transfer.layout[52]+256*transfer.layout[53]} placements · {transfer.review ?
+          transfer.exists?'Back up and replace the current import? Your game save stays intact.':'Prepare this layout for the game?':
+          layout?'Replace the editor layout? Undo restores your edits.':'Add this saved layout to the editor?'}</p>
+        <div className="button-row">
+          <button type="button" onClick={()=>void applyTransfer()}>{transfer.review?'Confirm send':'Apply game save'}</button>
+          <button type="button" onClick={()=>setTransfer(null)}>Cancel</button>
+        </div>
+      </div>}
+      {sentProfile && <button type="button" onClick={async()=>{
+        setTransferBusy(true);setProblem('');
+        try{
+          const warnings=await call<string>('launch_registered_runtime',{runtimeId:'openCe',expectedRegistrationId:sentProfile});
+          setSentProfile('');if(warnings)setTransferStatus(previous=>previous+' '+warnings);
+        }catch(e){setProblem(String(e));}finally{setTransferBusy(false);}
+      }}>Launch Forerunner</button>}
+      {transferStatus && <p role="status" style={{overflowWrap:'anywhere'}}>{transferStatus}</p>}
+    </fieldset>}
     {compatible && <label key={layout ? 'replace-layout' : 'import-layout'}>
       {layout ? 'Replace current Forge layout' : 'Import Forge layout'}
       <input type="file" accept={map.header.scenarioType === 1 ? '.txt,.hmv' : '.hmv'} onChange={event => {

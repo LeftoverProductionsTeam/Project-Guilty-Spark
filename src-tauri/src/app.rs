@@ -3458,6 +3458,7 @@ fn registered_runtime_command_at(state:&AppState,registration:&runtime::RuntimeR
 async fn launch_registered_runtime(
     app: tauri::AppHandle,
     runtime_id: runtime::RuntimeId,
+    expected_registration_id: Option<String>,
 ) -> Reply<String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
@@ -3468,6 +3469,9 @@ async fn launch_registered_runtime(
             return Ok("Opened MCC's Steam launch workflow. Choose Play Halo: MCC Anti-Cheat Disabled (Mods and Limited Services). No map was deployed or selected; game loading remains unverified.".into());
         }
         let registration = runtime_registration(&state, runtime_id)?;
+        if expected_registration_id.as_ref().is_some_and(|id| id!=&registration.id) {
+            return Err("The active game profile changed. Send the layout to the new profile first.".into());
+        }
         let plan = runtime::prepare_launch(&registration).map_err(error)?;
         let canonical_data = fs::canonicalize(&state.root).map_err(error)?;
         if plan.executable.starts_with(canonical_data.join("archives")) || plan.executable.starts_with(canonical_data.join("Inbox")) {
@@ -3566,6 +3570,72 @@ fn live_forge_admits_only_fixed_scenery_and_network_placement_groups() {
     hmv[64..68].copy_from_slice(b"ihev");
     hmv[record + 34] = 0x21;
     assert!(forge_live_header(&hmv).is_err());
+}
+
+/// Exchange HMV files only with the private profile used by a normal Spark
+/// launch. Live Link owns a separate temporary profile and its own protocol.
+#[tauri::command]
+async fn exchange_forge_layout(
+    app: tauri::AppHandle, project_id: String, registration_id: String,
+    expected_sha256: String, action: String, layout: Option<Vec<u8>>, review: Option<String>,
+) -> Reply<serde_json::Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Read;
+        let state = app.state::<AppState>();
+        let library = lock(&state.library)?;
+        let project = library.get(&project_id).map_err(error)?;
+        let registrations: Vec<runtime::RuntimeRegistration> = library.setting("runtimeRegistrations").map_err(error)?;
+        drop(library);
+        let source = project.source.as_ref().ok_or("Open an original Xbox multiplayer map.")?;
+        let header = maps::inspect_header(&source.preserved_path).map_err(error)?;
+        let name = header.name.to_ascii_lowercase();
+        if source.sha256 != expected_sha256 || header.version != 5 || header.scenario_type != 1 ||
+            name.is_empty() || name.len() > 31 || !name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') {
+            return Err("Reopen the matching original Xbox multiplayer map.".into());
+        }
+        let profile = registrations.into_iter().find(|r| r.runtime_id==runtime::RuntimeId::OpenCe).filter(|r|r.id==registration_id)
+            .ok_or("Connect Forerunner in Games & tools first.")?;
+        let plan = runtime::prepare_launch(&profile).map_err(error)?;
+        if plan.profile_interface.as_deref()!=Some("forerunner") || Path::new(&profile.id).components().count()!=1 {
+            return Err("Review a Forerunner profile in Games & tools.".into());
+        }
+        core::safe_relative(&profile.id).map_err(error)?;
+        let companion = profile.reviewed_companion.as_ref().ok_or("Review Forerunner first.")?;
+        companion.capabilities.require_native_features(&["forge.hmv_base_placements.v1".into()]).map_err(error)?;
+        let root = plan.environment.get("HALO_DATA_ROOT").map(PathBuf::from).unwrap_or(profile.root);
+        let cache = root.join("maps").join(format!("{name}.map"));
+        core::reject_links(&cache).map_err(error)?;
+        if maps::hash_file(&cache).map_err(error)? != source.sha256 {
+            return Err("Open this profile’s matching map. The installed copy differs from your project.".into());
+        }
+        let folder = state.root.join("runtime-state").join(&profile.id).join("saves").join("forge").join(&name);
+        core::reject_links(&folder).map_err(error)?;
+        if action == "receive" {
+            let path = folder.join("forerunner.hmv");
+            core::reject_links(&path).map_err(error)?;
+            let file = fs::File::open(&path).map_err(|e| if e.kind()==std::io::ErrorKind::NotFound {
+                format!("Launch Forerunner from Spark, open {name} and choose Forge Tools → Save Layout (.HMV) first.")
+            } else { error(e) })?;
+            if !file.metadata().map_err(error)?.is_file() {return Err("Select a regular Forge save.".into());}
+            let mut bytes = Vec::new();
+            file.take(65537).read_to_end(&mut bytes).map_err(error)?;
+            project::check_forge_exchange(&bytes, &name, header.crc32).map_err(error)?;
+            return Ok(serde_json::json!({"layout":bytes}));
+        }
+        let bytes=layout.ok_or("Choose a Forge layout first.")?;
+        project::check_forge_exchange(&bytes, &name, header.crc32).map_err(error)?;
+        let revision=project::forge_import_revision(&folder).map_err(error)?;
+        // Preserve 64-bit file identities across the WebView boundary.
+        let token=serde_json::to_string(&(&profile.id,&expected_sha256,&revision,core::hex_bytes(sha2::Sha256::digest(&bytes)))).map_err(error)?;
+        let exists=folder.join("import.hmv").try_exists().map_err(error)?;
+        if action=="review" {return Ok(serde_json::json!({"review":token,"exists":exists}));}
+        if action!="send" || review.as_deref()!=Some(&token) {
+            return Err("The Forge import changed. Review the layout again before sending.".into());
+        }
+        fs::create_dir_all(&folder).map_err(error)?;
+        let backup=project::send_forge_import(&folder, &bytes, &name, header.crc32, &revision).map_err(error)?;
+        Ok(serde_json::json!({"backup":backup}))
+    }).await.map_err(error)?
 }
 
 #[tauri::command]
@@ -4673,6 +4743,7 @@ pub fn run() {
             runtime_inventory,
             choose_runtime_path,
             launch_registered_runtime,
+            exchange_forge_layout,
             start_forge_live,
             exchange_forge_live,
             runtime_mods_native::runtime_mod_packs,
