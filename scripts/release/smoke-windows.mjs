@@ -246,18 +246,41 @@ try {
       await expect(page.getByRole('checkbox',{name:/spawner_review/})).toBeChecked();
       await first.selectOption(projectId);
       await expect(next).toBeChecked();
-      await page.getByRole('button',{name:'Install 2 chapters',exact:true}).click({timeout:30000});
-      await expect(page.getByText(/2 chapters ready\. Campaign installed\. Choose MCC Singleplayer → spawner_review/)).toBeVisible({timeout:60000});
-      expect(hash(await fs.readFile(path.join(engine,destination.mccFolder,'second_watch.map')))).toBe(other.sha256);
-      receipt.checks.push('Library chapters, revised start, selected content hashes and two-chapter installation');
+      if(process.env.SPARK_CAMPAIGN_ORDER){
+        await page.getByLabel('Install as one ordered campaign').check();
+        await page.getByLabel('Campaign name',{exact:true}).fill('Night shift');
+        await page.getByRole('button',{name:'Move second_watch earlier'}).click();
+        await expect(first).toHaveValue(secondId);
+        await page.getByRole('button',{name:'Move second_watch later'}).click();
+        await expect(first).toHaveValue(projectId);
+        const install=page.getByRole('button',{name:'Install ordered campaign',exact:true});
+        await install.click();
+        await expect(page.getByText(/Campaign installed in night_shift/)).toBeVisible({timeout:60000});
+        const dir=path.join(engine,destination.mccFolder,'night_shift');
+        const meta=JSON.parse(await fs.readFile(path.join(dir,'CampaignInfo.json'),'utf8'));
+        const order=await Promise.all(meta.CampaignMaps.map(async file=>JSON.parse(await fs.readFile(path.join(dir,file),'utf8')).ScenarioFile));
+        expect(order).toEqual(['spawner_review','second_watch']);
+        await install.click();
+        await expect(page.getByText(/night_shift already exists/)).toBeVisible({timeout:60000});
+        expect(hash(await fs.readFile(path.join(dir,'second_watch.map')))).toBe(other.sha256);
+        expect(hash(await fs.readFile(path.join(dir,'spawner_review.map')))).toBe(sha256);
+        receipt.checks.push('Ordered campaign, reorder both ways, native metadata, exact caches and conflict preservation');
+      }else{
+        await page.getByRole('button',{name:'Install 2 chapters',exact:true}).click({timeout:30000});
+        await expect(page.getByText(/2 chapters ready\. Campaign installed\. Choose MCC Singleplayer → spawner_review/)).toBeVisible({timeout:60000});
+        expect(hash(await fs.readFile(path.join(engine,destination.mccFolder,'second_watch.map')))).toBe(other.sha256);
+        receipt.checks.push('Library chapters, revised start, selected content hashes and two-chapter installation');
+      }
     }else{
       await page.getByRole('button',{name:'Use open map',exact:true}).click();
       await page.getByRole('button',{name:'Install campaign',exact:true}).click({timeout:30000});
       await expect(page.getByText(/Campaign installed\. Choose MCC Singleplayer/)).toBeVisible({timeout:60000});
     }
-    expect(hash(await fs.readFile(installed))).toBe(sha256);
-    expect((await call('install_shared_multiplayer_map',{...request,expectedDestination:destination})).reused).toBe(true);
-    receipt.campaignInstall={sha256,zipSha256,installed};
+    if(!(batch&&process.env.SPARK_CAMPAIGN_ORDER)){
+      expect(hash(await fs.readFile(installed))).toBe(sha256);
+      expect((await call('install_shared_multiplayer_map',{...request,expectedDestination:destination})).reused).toBe(true);
+    }
+    receipt.campaignInstall={sha256,zipSha256,installed:batch&&process.env.SPARK_CAMPAIGN_ORDER?path.join(path.dirname(installed),'night_shift',path.basename(installed)):installed};
     console.log('Fresh recipient campaign installed',receipt.campaignInstall);
     receipt.checks.push('MCC campaign ZIP, fresh library, stale destination rejected, Online installation and identical reuse');
   }

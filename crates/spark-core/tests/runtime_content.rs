@@ -350,3 +350,38 @@ fn campaign_picker_reads_only_matching_installed_campaign_headers() {
     assert!(campaign_destinations(root.path(),13).unwrap().is_empty());
     assert!(campaign_destinations(root.path(),5).is_err());
 }
+
+#[test]
+fn ordered_campaign_publishes_once_after_all_chapters_match() {
+    use spark_core::runtime_content::install_campaign_set;
+    let root = tempfile::tempdir().unwrap();
+    content(root.path(), 5);
+    let mut maps = Vec::new();
+    for name in ["chapter", "another"] {
+        let mut bytes = common::fixture(13);
+        bytes[0x60..0x62].fill(0);
+        bytes[0x20..0x27].copy_from_slice(name.as_bytes());
+        let path = root.path().join(format!("{name}.map"));
+        fs::write(&path, &bytes).unwrap();
+        maps.push((name.to_owned(), path.clone(), spark_core::maps::hash_file(&path).unwrap()));
+    }
+    let dest = root.path().join("mcc_maps/night_shift");
+    let mut bad = maps.clone();
+    bad[1].2.clear();
+    assert!(install_campaign_set(root.path(), "Night shift", &bad).is_err());
+    assert!(!dest.exists());
+    assert!(install_campaign_set(root.path(), "../night", &maps).is_err());
+    assert!(install_campaign_set(root.path(), "Night shift", &[maps[0].clone(), maps[0].clone()]).is_err());
+    assert_eq!(install_campaign_set(root.path(), "Night shift", &maps).unwrap(), "night_shift");
+    maps.reverse();
+    assert!(install_campaign_set(root.path(), "Night shift", &maps).is_err());
+    let read = |file: &str| -> serde_json::Value {
+        serde_json::from_slice(&fs::read(dest.join(file)).unwrap()).unwrap()
+    };
+    assert_eq!(read("ModInfo.json")["GameModContents"]["HasCampaign"], true);
+    let order = read("CampaignInfo.json");
+    for (index, (name, _, hash)) in maps.iter().rev().enumerate() {
+        assert_eq!(read(order["CampaignMaps"][index].as_str().unwrap())["ScenarioFile"], name.as_str());
+        assert_eq!(&spark_core::maps::hash_file(&dest.join(format!("{name}.map"))).unwrap(), hash);
+    }
+}

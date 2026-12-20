@@ -67,11 +67,23 @@ export default function PlayAndServers({
   const campaign = sharedMap?.campaign;
   const mccCampaign = campaign && sharedMap?.version === 13;
   const chapters = campaign ? choices.filter(map => map.campaign && map.version === sharedMap.version && map.id !== firstId) : [];
+  const [orderedMode,setOrdered] = useState(false);
+  const [campaignTitle,setCampaignTitle] = useState('');
+  const ordered = Boolean(orderedMode && mccCampaign && additional.length);
+  const orderedChapters = ordered && sharedMap ? [sharedMap,...additional.flatMap(id=>chapters.filter(m=>m.id===id))] : [];
+  function moveChapter(index:number, delta:number) {
+    const ids=orderedChapters.map(m=>m.id);
+    const next=index+delta;
+    if(next<0||next>=ids.length)return;
+    [ids[index],ids[next]]=[ids[next],ids[index]];
+    setFirstId(ids[0]);setAdditional(ids.slice(1));
+    setShareStatus(null);setShareError('');
+  }
   const shareRuntime = campaign ? 'openCe' : runtime;
   const canInstall = campaign || nativeMultiplayer;
   const sharedId = sharedMap?.id;
   const sharedSha256 = sharedMap?.sha256;
-  const checkKey = JSON.stringify([sharedId, sharedSha256, shareRuntime, checkRevision]);
+  const checkKey = JSON.stringify([sharedId, sharedSha256, shareRuntime, checkRevision, ordered]);
   const check = destinationCheck?.key === checkKey ? destinationCheck : null;
   const destination = check?.destination;
 
@@ -85,14 +97,14 @@ export default function PlayAndServers({
     if (!native || !canInstall || !sharedId || !sharedSha256) return;
     let current = true;
     void call<SharedMapDestination>('check_shared_multiplayer_map', {
-      projectId: sharedId, expectedSha256: sharedSha256, runtimeId: shareRuntime,
+      projectId: sharedId, expectedSha256: sharedSha256, runtimeId: shareRuntime, ordered,
     }).then(destination => {
       if (current) setDestinationCheck({key: checkKey, destination});
     }).catch(reason => {
       if (current) setDestinationCheck({key: checkKey, destination: null, reason: String(reason)});
     });
     return () => { current = false; };
-  }, [checkKey, canInstall, shareRuntime, sharedId, sharedSha256]);
+  }, [checkKey, canInstall, shareRuntime, sharedId, sharedSha256, ordered]);
 
   function chooseStart(id: string, maps: SharedMapChoice[], includeAll?:boolean) {
     const start = maps.find(m => m.id === id);
@@ -122,6 +134,7 @@ export default function PlayAndServers({
       }
       const {maps, errors} = await call<{maps: SharedMapChoice[]; errors: string[]}>('shared_map_choices',{ids});
       setRejected([...failures, ...errors]);
+      setOrdered(false);setCampaignTitle('');
       setChoices(maps);
       const first = maps.find(m => m.id === project?.id) ?? maps[0];
       chooseStart(first?.id ?? '', maps, source === 'files' && maps.every(m => m.campaign && m.version === first.version));
@@ -143,6 +156,14 @@ export default function PlayAndServers({
     stop.current = false;
     try {
       const maps = sharedInstallOrder(sharedMap, chapters.filter(m => additional.includes(m.id)));
+      if (ordered) {
+        setProgress('Checking and installing '+orderedChapters.length+' missions…');
+        const folder=await call<string>('install_ordered_campaign',{
+          title:campaignTitle, chapters:orderedChapters.map(m=>[m.id,m.sha256]), expectedDestination:destination,
+        });
+        setShareStatus({runtime:shareRuntime,message:'Campaign installed in '+folder+'. Choose MCC Singleplayer → '+campaignTitle.trim()+' → '+sharedMap.name+' in Forerunner.'});
+        return;
+      }
       const request = (m:SharedMapChoice) => ({projectId:m.id,expectedSha256:m.sha256,runtimeId:shareRuntime});
       await installSharedSet(maps, launch, async map => {
         if (maps.length === 1) return; // Already reviewed in the destination panel.
@@ -584,8 +605,24 @@ export default function PlayAndServers({
               {m.name} <small>{m.sha256.slice(0,8)}</small>
             </label>)}
           </fieldset>}
+          {mccCampaign && additional.length>0 && <>
+            <label><span><input type="checkbox" disabled={shareBusy} checked={ordered} onChange={e=>{
+              setOrdered(e.target.checked);setShareError('');setShareStatus(null);
+            }}/> Install as one ordered campaign</span></label>
+            {ordered && <fieldset className="shared-chapters" disabled={shareBusy}>
+              <legend>Mission order</legend>
+              <label>Campaign name<input value={campaignTitle} maxLength={22} placeholder="Night shift"
+                onChange={e=>{setCampaignTitle(e.target.value);setShareError('');setShareStatus(null);}}/></label>
+              {orderedChapters.map((chapter,i)=><div key={chapter.id} className="button-row">
+                <span style={{flex:1,overflowWrap:'anywhere'}}>{i+1}. {chapter.name}</span>
+                <button disabled={i===0} aria-label={'Move '+chapter.name+' earlier'} onClick={()=>moveChapter(i,-1)}>↑</button>
+                <button disabled={i===orderedChapters.length-1} aria-label={'Move '+chapter.name+' later'} onClick={()=>moveChapter(i,1)}>↓</button>
+              </div>)}
+              <small>Leave Next map blank in Finish mission to follow this order. Scripted destinations take priority. Use the same name and order on each PC.</small>
+            </fieldset>}
+          </>}
           {progress && <div className="button-row"><span role="status">{progress}</span>
-            {additional.length > 0 && <button onClick={() => {stop.current=true;setProgress('Stopping after the current map…');}}>Stop after current map</button>}
+            {!ordered && additional.length > 0 && <button onClick={() => {stop.current=true;setProgress('Stopping after the current map…');}}>Stop after current map</button>}
           </div>}
           {sharedMap && <div className="button-row">
             {choices.length===1 && <strong>{sharedMap.name}</strong>}
@@ -599,8 +636,8 @@ export default function PlayAndServers({
               <option value="openCe">OpenCE / Forerunner</option>
               <option value="chupathingyCe">ChupathingyCE</option>
             </select></label>}
-            <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(false)}>{campaign ? additional.length ? 'Install '+(additional.length+1)+' chapters' : 'Install campaign' : 'Set up for invitation'}</button>
-            <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(true)}>{mccCampaign ? 'Install & open Forerunner' : campaign ? 'Install & play' : 'Set up & open game'}</button>
+            <button disabled={!destination || shareBusy || (ordered && !campaignTitle.trim())} onClick={() => void prepareSharedMap(false)}>{ordered ? "Install ordered campaign" : campaign ? additional.length ? 'Install '+(additional.length+1)+' chapters' : 'Install campaign' : 'Set up for invitation'}</button>
+            {!ordered && <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(true)}>{mccCampaign ? 'Install & open Forerunner' : campaign ? 'Install & play' : 'Set up & open game'}</button>}
           </div>}
           {campaign && destination && <small>Install in <code style={{overflowWrap:'anywhere'}}>{destination.dataRoot}/{destination.mccFolder??'maps_ce'}</code>. Existing maps are preserved.</small>}
           {native && sharedMap && canInstall && (

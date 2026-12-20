@@ -1725,14 +1725,52 @@ pub(super) async fn installed_campaign_levels(app: tauri::AppHandle, version:u32
 }
 
 #[tauri::command]
+pub(super) async fn install_ordered_campaign(
+    app: tauri::AppHandle, title: String, chapters: Vec<(String, String)>,
+    expected_destination: SharedMapDestination,
+) -> Reply<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !(2..=64).contains(&chapters.len()) { return Err("Select 2–64 campaign maps.".into()); }
+        let state = app.state::<AppState>();
+        let mut inputs = Vec::new();
+        let mut features = Vec::new();
+        let (registration, plan, installed, _) = shared_map_client(
+            &state, runtime::RuntimeId::OpenCe, &shared_map_source(&state, &chapters[0].0, &chapters[0].1)?.1,
+        )?;
+        if expected_destination != SharedMapDestination::from_launch(&registration, &plan, &installed, 13) {
+            return Err("Forerunner changed. Check the campaign destination again.".into());
+        }
+        for (id, sha) in chapters {
+            let (source, header) = shared_map_source(&state, &id, &sha)?;
+            if header.version != 13 || header.scenario_type != 0 {
+                return Err("Choose MCC campaign maps only.".into());
+            }
+            let inspection = maps::inspect_map(&source.preserved_path, None).map_err(error)?;
+            if inspection.sha256 != sha { return Err(format!("{} changed. Reopen the map.", header.name)); }
+            if let Some(required) = core::creative::compiled_extraction_requirements(&source.preserved_path, &inspection).map_err(error)? {
+                features.push(required);
+            }
+            inputs.push((header.name, source.preserved_path, sha));
+        }
+        if !features.is_empty() {
+            let caps = runtime_connections::query_companion_capabilities(&registration.executable, &plan.executable_sha256)?;
+            for required in features { caps.require_native_features(&required).map_err(error)?; }
+        }
+        let folder = core::runtime_content::install_campaign_set(&installed.data_root, &title, &inputs).map_err(error)?;
+        let _ = app.emit("spark:runtime-connections-changed", ());
+        Ok(folder)
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn check_shared_multiplayer_map(
-    app: tauri::AppHandle, runtime_id: runtime::RuntimeId, project_id: String, expected_sha256: String,
+    app: tauri::AppHandle, runtime_id: runtime::RuntimeId, project_id: String, expected_sha256: String, ordered: Option<bool>,
 ) -> Reply<SharedMapDestination> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let (_, header) = shared_map_source(&state, &project_id, &expected_sha256)?;
         let (registration, plan, installed, _) = shared_map_client(&state, runtime_id, &header)?;
-        if header.scenario_type == 0 {
+        if header.scenario_type == 0 && ordered != Some(true) {
             core::runtime_content::check_campaign_target(
                 &installed.data_root, &header.name, header.version, &expected_sha256,
             ).map_err(error)?;

@@ -271,6 +271,69 @@ pub fn check_campaign_target(root: &Path, name: &str, version: u32, expected: &s
     Ok(())
 }
 
+/// Forerunner's local MCC package reader uses CampaignInfo.CampaignMaps in
+/// order. Keep its metadata beside the original caches in a new package.
+pub fn install_campaign_set(
+    root: &Path, title: &str, chapters: &[(String, PathBuf, String)],
+) -> Result<String> {
+    let title = title.trim();
+    let folder = title.to_ascii_lowercase().replace(' ', "_");
+    if !crate::creative::valid_campaign_level(&folder) || folder.len() > 22 {
+        return invalid("Use a campaign name of 1–22 letters, numbers, spaces, dashes or underscores. Start with a letter or number.");
+    }
+    crate::safe_relative(&folder)?;
+    if !(2..=64).contains(&chapters.len()) {
+        return invalid("Select between 2 and 64 campaign maps.");
+    }
+    let mut names = std::collections::HashSet::new();
+    for (name, _, _) in chapters {
+        let key = name.to_ascii_lowercase();
+        if !crate::creative::valid_campaign_level(&key) || matches!(key.as_str(), "bitmaps"|"loc"|"sounds") || !names.insert(key) {
+            return invalid(format!("Choose a unique playable mission name for {name}."));
+        }
+        crate::safe_relative(&format!("{name}.map"))?;
+    }
+    let root = directory(root)?;
+    native_ui(&root, 5)?;
+    let maps = root.join(mcc_map_folder(&root));
+    reject_links(&maps)?;
+    let target = maps.join(&folder);
+    reject_links(&target)?;
+    if target.try_exists()? {
+        return invalid(format!("{folder} already exists. Choose a new campaign name to keep that version."));
+    }
+    // Stage outside the runtime's map search path. A failed chapter, write or
+    // final rename leaves no partial campaign in the catalog.
+    let stage = tempfile::Builder::new().prefix(".spark-campaign-").tempdir_in(&root)?;
+    let mut missions = Vec::new();
+    let write = |file: &str, value: serde_json::Value| -> Result<()> {
+        let mut out = fs::OpenOptions::new().create_new(true).write(true).open(stage.path().join(file))?;
+        out.write_all(&serde_json::to_vec_pretty(&value)?)?;
+        out.sync_all()?;
+        Ok(())
+    };
+    for (index, (name, source, sha)) in chapters.iter().enumerate() {
+        install_into(&root, stage.path(), &folder, source, sha, name, 13, None, 0)?;
+        let file = format!("mission-{}.json", index + 1);
+        write(&file, serde_json::json!({
+            "Title":{"Neutral":name.replace('_', " ")},
+            "ScenarioFile":name, "CampaignMapKind":"Default"
+        }))?;
+        missions.push(file);
+    }
+    write("ModInfo.json", serde_json::json!({
+        "Title":{"Neutral":title}, "Engine":"Halo1", "GameModContents":{"HasCampaign":true}
+    }))?;
+    write("CampaignInfo.json", serde_json::json!({
+        "Title":{"Neutral":title}, "CampaignMaps":missions
+    }))?;
+    fs::create_dir_all(&maps)?;
+    reject_links(&maps)?;
+    if target.try_exists()? { return invalid("Campaign folder changed during installation."); }
+    fs::rename(stage.path(), &target)?;
+    Ok(folder)
+}
+
 fn install_checked_map(
     shared_root: &Path, source: &Path, expected_sha256: &str, name: &str,
     version: u32, ce_installation: Option<&Path>, scenario_type: u16,
@@ -281,6 +344,13 @@ fn install_checked_map(
     let folder = map_target_folder(shared_root, name, version)?;
     let root = directory(shared_root)?;
     native_ui(&root, 5)?;
+    install_into(&root, &root.join(folder), folder, source, expected_sha256, name, version, ce_installation, scenario_type)
+}
+
+fn install_into(
+    root: &Path, dir: &Path, folder: &str, source: &Path, expected_sha256: &str, name: &str,
+    version: u32, ce_installation: Option<&Path>, scenario_type: u16,
+) -> Result<PreparedMap> {
     reject_links(source)?;
     if fs::metadata(source)?.len() > 768 * 1024 * 1024 {
         return invalid("Imported map exceeds the 768 MiB setup bound");
@@ -297,8 +367,7 @@ fn install_checked_map(
     if hash != expected_sha256 {
         return invalid("Imported map changed before setup");
     }
-    let dir = root.join(folder);
-    reject_links(&dir)?;
+    reject_links(dir)?;
     let target = dir.join(format!("{name}.map"));
     reject_links(&target)?;
     let relative_path = format!("{folder}/{name}.map");

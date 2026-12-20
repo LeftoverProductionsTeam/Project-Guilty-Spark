@@ -4423,6 +4423,7 @@ pub fn run() {
             runtime_workbench::install_downloaded_community_map,
             runtime_workbench::installed_campaign_levels,
             runtime_workbench::shared_map_choices,
+            runtime_workbench::install_ordered_campaign,
             runtime_workbench::check_shared_multiplayer_map,
             runtime_workbench::install_shared_multiplayer_map,
             runtime_workbench::mcc_owned_content_probe,
