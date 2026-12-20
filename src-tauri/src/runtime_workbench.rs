@@ -621,9 +621,12 @@ fn owned_source_context(state: &AppState, project: &Project, build: BuildRecord)
         {
             return Err("Working-tag source receipt does not match this map build".into());
         }
-        let workspace = owned_child(&job, &receipt.workspace)?;
-        if fs::canonicalize(&receipt.tags_directory).map_err(error)?
-            != fs::canonicalize(workspace.join("tags")).map_err(error)?
+        // New H1A builds use the job root like initial conversions. Legacy
+        // receipts point to a nested workspace. Tags must always be a child.
+        let workspace = canonical_directory(&receipt.workspace)?;
+        if !workspace.starts_with(canonical_directory(&job)?)
+            || owned_child(&job, &receipt.tags_directory)?
+                != owned_child(&workspace, &workspace.join("tags"))?
         {
             return Err("Working-tag source folder changed".into());
         }

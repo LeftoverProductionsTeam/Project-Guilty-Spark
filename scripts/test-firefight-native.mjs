@@ -309,6 +309,9 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     record.output=await hash(changed.output);expect(record.output).not.toBe(record.parent);
     const evidence=JSON.parse(await fs.readFile(path.join(library,'jobs',changed.id,'native-squad-readback.json'),'utf8'));
     expect(evidence.outputSha256).toBe(record.output);
+    expect(evidence.reviewedSourceSha256).toBe(record.ff_spirit);
+    record.stage='open rebuilt source';
+    expect((await read()).tagSha256).toBe(record.ff_spirit);
     expect(evidence.firefightAirlifts.map(a=>a.name).sort()).toEqual(['ff_pelican','ff_spirit']);
     expect(await hash(source)).toBe(original);expect(await hash(tag)).toBe(stock);
     record.stage='compiled';await close();return;

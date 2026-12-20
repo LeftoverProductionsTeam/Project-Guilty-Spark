@@ -1398,8 +1398,16 @@ fn run_with(
     crate::reject_links(&directory)?;
     fs::create_dir(&directory)?; // exclusive: existing jobs are never reused
     storage_lease.mark_owned()?;
-    let workspace = directory.join("workspace");
-    fs::create_dir(&workspace)?;
+    // Use the same depth as initial H1A conversion. An extra workspace
+    // component puts stock player profile UI tags beyond Tool's path limit.
+    // The job directory is already exclusively created and leased above.
+    let workspace = if input.parent_build.target == "mcc-cea" {
+        directory.clone()
+    } else {
+        let child = directory.join("workspace");
+        fs::create_dir(&child)?;
+        child
+    };
     for folder in ["data", "maps"] {
         fs::create_dir(workspace.join(folder))?;
     }
@@ -2198,6 +2206,8 @@ mod tests {
         .unwrap();
         assert_eq!(input, before);
         assert_eq!(final_tags, before);
+        assert_eq!(receipt.workspace, c.jobs.join(&id).canonicalize().unwrap());
+        assert_eq!(receipt.tags_directory, receipt.workspace.join("tags"));
         assert_eq!(receipt.parent_build_id, c.input.parent_build.id);
         assert_eq!(receipt.scenario_type, 2);
         c.project.builds.push(record.clone());

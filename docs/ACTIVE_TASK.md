@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest 00815560 opened a30 in installed Spark and validated 1ea4ba13, the same parent cache as 2b6a7495. SDK stage fell from about 173 seconds to 68.761 seconds for 11538 files. Preview ff_pelican passed, source fork exceeded 60 s. Bounded copying extended to forks and 15 tests passed, one ignored.
-Next action: Build Latest, then guarded desktop-playtest SPARK_NATIVE_AIRLIFT_MAP using matching isolated a30 source. Check acceptance, restart, working rebuild and gameplay. Do not change installed maps.
+Latest verified revision: Latest d6cd89fd verified a30 parent 1ea4ba13 and 11,538 source files. Both aircraft accepted in the desktop editor. Save and restart retained ea1be883. Tool reported missing deeply nested UI files during the longer working rebuild. Shorter isolated MCC paths and prior workspace support passed 20 focused tests, one ignored.
+Next action: Run installed updater and guarded a30 aircraft test including changed cache and reopened source. Flight gameplay still pending. Keep only Restored and MegaWorld in Forerunner Latest mcc_maps.
 
 ## Acceptance
 

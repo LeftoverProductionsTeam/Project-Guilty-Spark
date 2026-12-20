@@ -32,7 +32,7 @@ pub(crate) fn prepare_command(
     // MAX_PATH even when Invader already verified the file.
     let prefers_short_root = tool == "invader-refactor.exe"
         || matches!(phase, "bsp-structure" | "bsp-lightmaps" | "bsp-isolated-lightmaps")
-        || tool == "tool.exe" && matches!(phase, "structure" | "lightmaps" | "compile");
+        || tool == "tool.exe" && matches!(phase, "structure" | "lightmaps" | "compile" | "scenario");
     let working_directory = prefers_short_root.then(|| short_physical_directory(workspace)).flatten();
     Ok((normalized, working_directory))
 }
