@@ -214,7 +214,11 @@ export default function ViewportTags({
       {sourceTitle && <div className="viewport-tag-source" title={sourceTitle}>{sourceTitle}</div>}
       {tagBrowser}
       {fpRef && tag.fields.some(field=>field.offset===fpRef.offset) && <div className="viewport-tag-fields"><TagFields project={project} tag={tag} tags={inspection.tags} compact
-        advanced={advanced} firstPersonField="only" change={(field,value) => change(tag,field,value)} onNavigate={openTag} /></div>}
+        advanced={advanced} firstPersonField="only" change={(field,value) => {
+          change(tag,field,value);
+          const model=tagsById.get(value);
+          if(project.source && model && !model.external && ['mod2','mode'].includes(model.class))setPreviewWeapon(tag.id);
+        }} onNavigate={openTag} /></div>}
       {fpRef&&fpModel&&project.source&&<div className="gs-first-person">
         <button type="button" disabled={fpModel.external||!['mod2','mode'].includes(fpModel.class)}
           aria-expanded={previewWeapon===tag.id} onClick={()=>setPreviewWeapon(previewWeapon===tag.id?null:tag.id)}>

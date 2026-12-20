@@ -3673,7 +3673,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           </button>
           <LevelPanelShortcuts placement="status" />
           <div className="forge-build-actions">
-            {!multiplayer&&['haloCustomEdition','chupathingyCe'].includes(buildRuntime)&&
+            {['haloCustomEdition','chupathingyCe'].includes(buildRuntime)&&
               <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
                 connect:()=>props.onSetupFlavor('forerunner'),
                 blocked:buildBlocked||assetBusy||studioRole==='viewer'?

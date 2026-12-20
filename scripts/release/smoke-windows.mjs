@@ -278,6 +278,16 @@ try {
     const globalTags=path.join(root,'empty-global-tags');
     await fs.mkdir(globalTags);
     await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,hekTagsDirectory:globalTags}});
+    if(process.env.SPARK_KIT_PLAY){
+      const engine=path.resolve(process.env.SPARK_KIT_PLAY),ce=path.resolve('Runtimes/Halo Custom Edition');
+      const registration={id:'creator-runtime-check',runtimeId:'openCe',root:engine,executable:path.join(engine,'forerunner.exe'),dataRoot:engine,version:null,networkVersion:null};
+      const expectedExecutableSha256=hash(await fs.readFile(registration.executable));
+      expect(expectedExecutableSha256).toBe(process.env.SPARK_QA_EXPECTED_RUNTIME);
+      await call('register_runtime',{registration});
+      const {executableSha256,dependencySha256,capabilities}=await call('inspect_companion_runtime',{registrationId:registration.id,expectedExecutableSha256});
+      await call('register_runtime',{registration:{...registration,reviewedCompanion:{executableSha256,dependencySha256,capabilities}}});
+      await call('register_runtime',{registration:{id:'qa-ce',runtimeId:'haloCustomEdition',root:ce,executable:path.join(ce,'haloce.exe'),dataRoot:ce,version:null,networkVersion:null}});
+    }
     await page.reload();
     await page.setViewportSize({width:1600,height:960});
     await createMultiplayerMap(page,'Kit placement','haloCustomEdition');
@@ -401,6 +411,45 @@ try {
       for(let axis=0;axis<3;axis++)expect(pickups[0].position[axis]).toBeCloseTo(placed.position[axis],4);
       receipt.kitRoom={output:report.build.output,sha256:hash(await fs.readFile(report.build.output)),triangles:inspection.mesh.indices.length/3,pistol:pistol.id,objects:inspection.objects?.map(o=>[o.kind,o.name,o.position])};
       receipt.checks.push('Kit pistol room compiled and reopened as a CE 609 map');
+      if(process.env.SPARK_KIT_PLAY){
+        await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+        const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
+        if(!await sources.evaluate(el=>el.open))await sources.locator(':scope > summary').click();
+        const x=sources.locator('fieldset').filter({has:page.locator('legend',{hasText:/^Player start /})}).first().locator('input').first();
+        const moved=Number(await x.inputValue())+0.5;
+        await x.fill(String(moved));
+        await x.press('Tab');
+        await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+        const actions=page.locator('.forge-build-actions');
+        await actions.getByRole('button',{name:'Play',exact:true}).click({timeout:15000});
+        let session;
+        try{
+          await expect.poll(async()=>{
+            session=await call('runtime_rebuild_status');
+            const issue=await actions.locator('.forge-play-status[role=alert]').first().textContent({timeout:200}).catch(()=>null);
+            return issue?'failed':session?.phase;
+          },{timeout:300000,intervals:[1200]}).toMatch(/^(running|failed|stopped)$/);
+          expect(session?.phase,session?.error||await actions.innerText()).toBe('running');
+          expect(session.projectId).toBe(projectId);
+          expect(session.gameBuildId).toBe(session.compiledBuildId);
+          expect(session.gameBuildId).not.toBe(report.build.id);
+          expect(session.gameSha256).toBe(session.compiledSha256);
+          expect(session.gameSha256).not.toBe(receipt.kitRoom.sha256);
+          expect((await call('open_project',{id:projectId})).project.quickForge.spawns[0].position[0]).toBeCloseTo(moved,4);
+          const revised=await call('open_built_map',{projectId,buildId:session.gameBuildId});
+          expect(revised.inspection.sha256).toBe(session.gameSha256);
+          expect(revised.inspection.objects.some(o=>/player/i.test(o.kind)&&Math.abs(o.position[0]-moved)<0.0001)).toBe(true);
+          receipt.kitPlay={sha256:session.gameSha256,engine:session.engineSha256,map:session.stagedMap,moved,detail:session.detail};
+          await actions.getByRole('button',{name:'Stop playtest',exact:true}).click();
+          await expect.poll(async()=>(await call('runtime_rebuild_status'))?.phase,{timeout:20000}).toBe('stopped');
+          session=null;
+        }finally{
+          if(session){
+            console.log('Local playtest',session.phase,session.error,session.consoleTail?.slice(-900));
+            if(session.projectId===projectId&&session.processId)await call('runtime_rebuild_stop',{sessionId:session.id});
+          }
+        }
+      }
     }
   }
   if (process.env.SPARK_EDITION_MAPS) {
