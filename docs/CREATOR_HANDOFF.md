@@ -1,12 +1,28 @@
 # Spark creator handoff
 
-## Private Windows build 8d04e22d
+## Private Windows build 45295f5a
 
 - Click the upper-left character to switch workspaces. Right-click to select a model or animation. The packaged drawer fit all entries at 950 pixels high.
 - Choose **Map library → Create a map → Starting geometry → Solo campaign · desktop or VR → Create editable map**. The editor opens on **Properties**. Drag a shape from **Asset Library**. When the shelf is closed, use **Inspector → Details → Palette**. Reopening the shelf moves the shape choices back there.
 - On a new solo project, **Level editor → Set up campaign build → Engine build targets → Add runtime target** lets you select your Custom Edition source, authoring kit and Invader folder. Select **Use this target**. For reviewed CE sources, use the compatibility checkbox only after checking the source. A multiplayer-only extraction can lack the solo UI tag collection. Supply matching solo dependencies in your editable tagset.
 - **Build map** compiles without launching. **Play** saves, compiles and launches on a connected, reviewed Forerunner installation. If **Connect Forerunner** appears, review the runtime first. Spark remembers your private test player. For a first test it can use the player selected through **Play Halo** for this installation. Choose or create one in Forerunner if prompted. **Stop playtest** ends the private session.
 - To revise the starting equipment, press **Stop playtest**. Open **Inspector → Details → Properties → Campaign starting loadout** with nothing selected. Change **Fragmentation grenades**, press Tab, and save with **Ctrl+S**. Reopen the map from **Map library** and press **Play** again.
+
+### Share a playable Custom Edition campaign
+
+1. Play the saved revision, then choose **Stop playtest**. Open **Online → Browse games → Share this project’s build**. Select **OpenCE** under **Map export runtime**, then **Create mod ZIP**. Share the ZIP with its credits. It delivers the playable map. Keep your editable project separately.
+2. On the receiving installation, connect Custom Edition for its resource banks and review the Forerunner build in Settings. With the received map open, choose **Online → Browse games → Shared map → Use open map**. Check the destination. The campaign opens in Forerunner without a multiplayer invitation.
+3. **Install campaign** copies the map into **maps_ce**. **Install & play** sets up the map and starts it. Choose a player if prompted. Identical files can be reused. If a different map already uses the name, Spark preserves it. Use a separate installation or ask the creator to export with a distinct native map name.
+
+**Windows check**. Build Latest.bat installed Spark 45295f5afcad8ab52e797d2c92c35e55cc6f2d86 (SHA-256 3a7c9eda3e612ab4595a9f5632cd2621c3721569834d62bfa801d16b47f5d180). Forerunner 5c2fc20d (SHA-256 a89f1ca95d796bf5d8a3bf945376bcc11670101f2ffb381cdbfd1142624909a5) confirmed the original solo map and the revised loadout after Undo, Redo, Save, close and reopen.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| First gameplay tick before editing | f226b5d25627efd999af92ac288baaa27f882dfa59186a09865eea521ea65f27 |
+| Revised map at creator and recipient gameplay ticks | 7fb629032945b9068ec89322571e6bd0877c0a3b215581b773c9836a6a64aff8 |
+| Mod ZIP before and after delivery | c916d5b126608ea5a4dee8eaec6dead3c1ed8efb17687da5f10612a2dcef1976 |
+
+The desktop test used Spark’s native import command with a fresh library on the same PC, a separate runtime folder and the existing QA player. It exercised both install buttons. All 13 checks passed. Whole-desktop free VRAM fell by up to 336 MiB during the run. The ZIP picker, a second physical machine, campaign progression and the grenade count in the HUD were outside this test.
 
 ### Verified solo revision cycle
 

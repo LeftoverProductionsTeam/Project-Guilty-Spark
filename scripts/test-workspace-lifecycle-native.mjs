@@ -231,9 +231,9 @@ async function checkToolOverlay(page,brush){
 }
 // Only the shared Forerunner QA player may seed an isolated Spark library.
 // Never import checkpoints, global player settings or online identities.
-async function seedQaPlayer(engine,id){
+async function seedQaPlayer(engine,id,library='library'){
   const saves=path.resolve(engine,'../playtest-data/saves');
-  const target=path.join(root,'library','runtime-state',id,'saves');
+  const target=path.join(root,library,'runtime-state',id,'saves');
   async function read(file,limit){
     const source=path.join(saves,file);
     const stat=await fs.lstat(source);
@@ -250,6 +250,83 @@ async function seedQaPlayer(engine,id){
     const to=path.join(target,relative);
     await fs.mkdir(path.dirname(to),{recursive:true});
     await fs.writeFile(to,contents,{flag:'wx'});
+  }
+}
+async function receiveSoloRevision(engine,revision){
+  await chooseTool(main,'Online');
+  const browse=async()=>main.getByRole('button',{name:'Browse games',exact:true}).click();
+  await browse();
+  await main.getByRole('button',{name:'Share this project’s build',exact:true}).click();
+  const share=main.locator('section.map-export');
+  await share.getByLabel('Map export runtime').selectOption('openCe');
+  await share.getByRole('button',{name:'Create mod ZIP',exact:true}).click();
+  const zipFile=share.locator('code').filter({hasText:/\.zip$/});
+  await expect(zipFile).toBeVisible({timeout:60000});
+  const zip=(await zipFile.innerText()).trim();
+  const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+  const archiveSha=await digest(zip);
+  step('Created campaign mod ZIP '+archiveSha);
+  await close(main,'save');await waitForQaExit(child);await browser.close();
+  for(const dir of ['guest-library','guest-webview'])await finishStorage.createScratch(dir);
+  await launchNative('guest-library','guest-webview');
+  const boot=await invoke(main,'bootstrap');
+  expect(boot.entries).toHaveLength(0);
+  await invoke(main,'save_settings',{settings:{...boot.settings,onboardingCompleted:true,preferredHalo:'openCe'}});
+  const [received]=await invoke(main,'import_paths',{paths:[zip]});
+  expect(received.project.id).not.toBe(revision.projectId);
+  expect(received.inspection.sha256).toBe(revision.gameSha256);
+  const {name,version,scenarioType}=received.inspection.header;
+  expect({version,scenarioType}).toEqual({version:609,scenarioType:0});
+  step('Fresh recipient library imported the same playable solo cache');
+  const runtime=await finishStorage.createScratch('asset-runtime');
+  await fs.mkdir(path.join(runtime,'maps'));
+  const executable=path.basename(await companionExecutable(engine));
+  for(const file of [executable,'SDL3.dll','openxr_loader.dll','maps/ui.map']){
+    const dest=path.join(runtime,file),src=path.join(engine,file);
+    await fs.copyFile(src,dest,fs.constants.COPYFILE_EXCL);
+    expect(await digest(dest)).toBe(await digest(src));
+  }
+  const ce=path.dirname(path.dirname(path.resolve(nativeMap)));
+  const registration={id:'recipient-solo',runtimeId:'openCe',root:runtime,executable:path.join(runtime,executable),dataRoot:runtime,version:null,networkVersion:null};
+  await invoke(main,'register_runtime',{registration:{id:'recipient-ce',runtimeId:'haloCustomEdition',root:ce,executable:path.join(ce,'haloce.exe'),dataRoot:ce,version:null,networkVersion:null}});
+  await invoke(main,'register_runtime',{registration});
+  const {executableSha256,dependencySha256,capabilities}=await invoke(main,'inspect_companion_runtime',{registrationId:registration.id,expectedExecutableSha256:process.env.SPARK_QA_EXPECTED_RUNTIME});
+  await invoke(main,'register_runtime',{registration:{...registration,reviewedCompanion:{executableSha256,dependencySha256,capabilities}}});
+  const profile=path.join(root,'guest-library','runtime-state',registration.id);
+  await seedQaPlayer(engine,registration.id,'guest-library');
+  await fs.writeFile(path.join(profile,'config.toml'),'[debug]\nhidden_window = true\nexit_after = 30.0\nupdate_answer = "never"\n[display]\nmode = "windowed"\nwindow_size = "640x480"\nmax_fps = 30\n[audio]\nenabled = false\n',{flag:'wx'});
+  await main.reload();
+  await chooseTool(main,'Map library');
+  await main.locator('.map-card[data-project-id="'+received.project.id+'"]').click();
+  await chooseTool(main,'Online');
+  await browse();
+  const panel=main.locator('details.compact-invitation').filter({hasText:'Shared map'});
+  await panel.locator('summary').click();
+  await panel.getByRole('button',{name:'Use open map',exact:true}).click();
+  const install=panel.getByRole('button',{name:'Install campaign',exact:true});
+  try{
+    await install.click({timeout:15000});
+    await expect(panel.getByText('Installed '+name+'.',{exact:false})).toBeVisible();
+    const installed=path.join(runtime,'maps_ce',name+'.map');
+    expect(await digest(installed)).toBe(revision.gameSha256);
+    step('Shared map installed the exact cache in the recipient runtime');
+    await panel.getByRole('button',{name:'Install & play',exact:true}).click();
+    await expect(panel.getByText('Forerunner opened.',{exact:false})).toBeVisible();
+    const log=()=>fs.readFile(path.join(profile,'logs','debug.txt'),'utf8').catch(()=>'');
+    await expect.poll(log,{timeout:45000,intervals:[1000]}).toContain('spark-playtest-ready-v1 '+name+'@ce '+revision.gameSha256);
+    expect(await digest(zip)).toBe(archiveSha);
+    expect(await digest(installed)).toBe(revision.gameSha256);
+    step('Recipient Install & play reached the shared revision first tick '+revision.gameSha256);
+  }catch(error){
+    const log=await fs.readFile(path.join(profile,'logs','debug.txt'),'utf8').catch(()=>'');
+    throw Error((await panel.innerText())+' '+String(error).slice(0,500)+' '+log.split(/\r?\n/).filter(line=>/startup map|spark-playtest|failed to load/i.test(line)).slice(-6).join(' '));
+  }finally{
+    // Only the disposable runtime is launched with a bounded native exit.
+    // Let it flush its logs before the scratch directory is sealed.
+    const query="@(Get-Process -Name forerunner,halo -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $env:SPARK_RECEIVER_EXE}).Count";
+    await expect.poll(async()=> (await runOwned('powershell.exe',['-NoProfile','-NonInteractive','-Command',query],{
+      env:{...process.env,SPARK_RECEIVER_EXE:registration.executable},windowsHide:true,timeout:10000
+    })).stdout.trim(),{timeout:55000,intervals:[3500]}).toBe('0');
   }
 }
 async function companionExecutable(engine){
@@ -3149,8 +3226,9 @@ try{
         await chooseTool(main,'Level editor');
         await expect(grenades).toHaveValue('3');
         step('Revised starting loadout survived Undo, Redo, Save, close and reopen');
-        await verifyPlay(first);
+        const revision=await verifyPlay(first);
         step('Play loaded a distinct compiled revision of the same project and stopped both sessions');
+        if(process.env.SPARK_QA_RECEIVE_SOLO==='1')await receiveSoloRevision(engine,revision);
       }
     }
     if(process.env.SPARK_QA_STAGED_SOLO==='1'){

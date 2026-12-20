@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**45295f5a · P08-002, P8-04 and P7-02** · [Revised solo campaign delivery](CREATOR_HANDOFF.md#share-a-playable-custom-edition-campaign). A clean recipient library on the same PC installed the campaign and Forerunner confirmed the creator’s exact revised cache at first tick. Second-machine verification and general package lifecycle remain open.
+
 **8d04e22d · P7-02** · [Solo revision cycle](CREATOR_HANDOFF.md#verified-solo-revision-cycle). Two distinct compiled CE revisions reached matching gameplay ticks on Forerunner d8839a80. Full arena acceptance remains open.
 
 **Private Windows e9ac5b7f and 57ded8f4** · C35-drawers, C37-space, C51-011, P03-007 and P7-02 have [desktop evidence](CREATOR_HANDOFF.md). Native solo startup reached profile creation. No new gameplay acceptance or status changes.

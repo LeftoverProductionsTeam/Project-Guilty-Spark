@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Installed Windows Latest 8d04e22dabe018acd6ab4fb3a335c65121b6be5d SHA256 60e32cb22f1dc8a4debf825d808ed5185d13e584078eaed0114d84346efc0bcd. Build Latest.bat passed from Latest. Forerunner d8839a80 confirmed both CE solo gameplay receipts in CREATOR_HANDOFF.md. Guard disposed temporary output. Prior installer applies to e9ac5b7f only.
-Next action: Continue the creator gauntlet from the verified two-launch Play workflow. Verify package export and recipient reimport of the revised solo cache, then native inventory and multiplayer separately. Keep one shared QA player and no test packages in Latest or Downloads.
+Latest verified revision: Installed Windows Latest 45295f5afcad8ab52e797d2c92c35e55cc6f2d86 SHA256 3a7c9eda3e612ab4595a9f5632cd2621c3721569834d62bfa801d16b47f5d180. Build Latest.bat passed. Forerunner 5c2fc20d confirmed two solo revisions plus recipient gameplay on the same PC. 13 checks passed and scratch disposed. Exact hashes in CREATOR_HANDOFF.md. Prior installer applies to e9ac5b7f only.
+Next action: Continue the creator gauntlet with native inventory and multiplayer, especially authored wave progression and victory. Reuse the accepted solo package check. File picker and second-machine delivery remain unverified. Only use the shared QA player and disposable test maps. Preserve Latest maps and Downloads.
 
 ## Acceptance
 
