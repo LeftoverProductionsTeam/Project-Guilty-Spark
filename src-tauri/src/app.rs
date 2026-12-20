@@ -1254,7 +1254,7 @@ async fn quickforge_export(app:tauri::AppHandle,window:tauri::WebviewWindow,proj
         let receipt=forge_build::run_job(&project,&forge_build::tools_for_target(&project,forge_tools(&state)?).map_err(error)?,&state.root.join("jobs"),&uuid::Uuid::new_v4().to_string(),true,forge_provenance_blockers(&state,&project),Arc::new(AtomicBool::new(false)),|e|event(&app,e)).map_err(error)?;
         save_forge_receipt(&state,&receipt)?;
         let mut receipt=receipt;
-        attach_retained_build(&state,&project,&mut receipt,&project.fingerprint().map_err(error)?);
+        attach_retained_build(&state,&project,&mut receipt,&project.fingerprint().map_err(error)?)?;
         Ok(receipt)
     }).await.map_err(error)?
 }
@@ -1313,21 +1313,27 @@ fn quickforge_build(app:tauri::AppHandle,project_id:String)->Reply<String> {
 }
 // A source export or failed attempt has its own status and diagnostics.
 // Keep a matching playable map available independently of that status.
-fn attach_retained_build(state:&AppState,project:&Project,r:&mut forge_build::QuickForgeBuildReceipt,fingerprint:&str) {
-    if r.schema_version!=1 || r.project_id!=project.id || r.status=="validated" {return;}
-    let Some(doc)=project.quick_forge.as_ref() else{return};
-    let Ok((target,_))=forge_build::target(doc.runtime_id) else{return};
-    let Some(build)=project.builds.iter().rev().find(|b|b.status=="validated" && b.target==target && b.project_fingerprint==fingerprint) else{return};
+fn attach_retained_build(state:&AppState,project:&Project,r:&mut forge_build::QuickForgeBuildReceipt,fingerprint:&str) -> Reply<()> {
+    r.retained_build_id=None;
+    if r.schema_version!=1 || r.project_id!=project.id {return Ok(());}
+    let Some(doc)=project.quick_forge.as_ref() else{return Ok(())};
+    let Ok((target,_))=forge_build::target(doc.runtime_id) else{return Ok(())};
+    let Some(build)=project.builds.iter().rev().find(|b|b.status=="validated" && b.target==target && b.project_fingerprint==fingerprint) else{return Ok(())};
+    // Keep the geometry receipt intact. Native working-tag rebuilds have
+    // their own receipts and must take precedence for export and editing.
+    if r.status=="validated" && build.id==r.job_id {return Ok(());}
     match verify_build_for_revision(state,project,&build.id,fingerprint) {
         Ok(actual) if actual.target==target && actual.sha256==build.sha256 && actual.output==build.output => r.retained_build_id=Some(actual.id),
+        _ if r.status=="validated"=>return Err("The newest map revision is missing or changed. Rebuild working tags before exporting or playing.".into()),
         _=>r.warnings.push("The previous map is missing or changed. Build again before exporting or playing.".into()),
     }
+    Ok(())
 }
 fn quickforge_report(state:&AppState,project:&Project)->Reply<Option<forge_build::QuickForgeBuildReceipt>> {
     let mut receipt=lock(&state.library)?.quickforge_receipt(&project.id).map_err(error)?;
     if receipt.is_none(){return Ok(None);}
     let fingerprint=project.fingerprint().map_err(error)?;
-    if let Some(r)=receipt.as_mut(){attach_retained_build(state,project,r,&fingerprint);}
+    if let Some(r)=receipt.as_mut(){attach_retained_build(state,project,r,&fingerprint)?;}
     Ok(receipt.map(|mut r|{
         let identity=r.schema_version==1&&r.project_id==project.id&&r.project_fingerprint==fingerprint;
         let reviewed=if !identity {Err("This receipt belongs to another source revision or unsupported schema".into())}

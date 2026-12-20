@@ -1810,12 +1810,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     ? receipt.retainedBuildId : undefined;
   const attemptProblem = !props.activeJob && receipt?.projectId===project.id && buildReview?.epoch===props.epoch &&
     (receipt.status==='failed'||receipt.status==='blocked'||receipt.status==='cancelled') ? receipt : null;
-  const playableId = receipt?.status==='validated' && !staleReceipt ? receipt.build?.id : retainedId;
+  const playableId = retainedId ?? (receipt?.status==='validated' && !staleReceipt ? receipt.build?.id : undefined);
   const [lastLighting,setLastLighting]=useState<{buildId:string;key:string;message:string}>();
   const [gpuBuild,setGpuBuild]=useState<string>();
   const [lightingRenderer,setLightingRenderer]=useState<import('three').WebGLRenderer|null>(null);
   const lightingId=native&&!props.activeJob&&!props.dirty&&!staleReceipt&&!project.source&&studioRole!=='viewer'&&
-    receipt?.status==='validated'&&receipt.build?.id===playableId?playableId:undefined;
+    receipt?.status==='validated'?playableId:undefined;
   const showLighting=!!lightingId&&gpuBuild===lightingId&&expandedBuild;
   // A failed build is never marked current. Match its input geometry separately.
   const structureMatches=!!receipt?.structureWrl&&receipt.projectId===project.id&&preflight.sameDocument&&!!report&&
@@ -3854,7 +3854,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 )}
               </div>
             </div>
-            {retainedId && !attemptProblem && <Notice tone="info">{receipt?.status==='exported'
+            {retainedId && !attemptProblem && <Notice tone="info">{receipt?.status==='validated'
+              ? 'Lighting, export and Connect this build use the latest verified map revision.'
+              : receipt?.status==='exported'
               ? 'JMS sources exported. Your verified map is still available below.'
               : 'The latest attempt did not produce a map. The previous verified build matches this saved project.'}</Notice>}
             {playableId ? (

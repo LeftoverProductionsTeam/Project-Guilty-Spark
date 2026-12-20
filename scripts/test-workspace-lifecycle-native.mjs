@@ -457,6 +457,24 @@ async function verifyCreatorMatch(build,exported){
           expect(bytes.subarray(18).some((v,k)=>k%4!==3&&v>0)).toBeTruthy();
           lights.push([key,crypto.createHash('sha256').update(bytes).digest('hex')]);
         }
+        if(exported.gpuPage){
+          const {key,width,height,pixels}=exported.gpuPage;
+          expect(pages).toContain(key);
+          const tga=await fs.readFile(path.join(peers[i],'creator.obj-'+key+'.tga'));
+          expect([tga.readUInt16LE(12),tga.readUInt16LE(14)]).toEqual([width,height]);
+          const mismatch=flip=>{
+            let errors=0;
+            for(let k=0;k<width*height;k++){
+              const p=18+4*(flip?(height-1-Math.floor(k/width))*width+k%width:k);
+              const rgb=(tga[p]>>3)|((tga[p+1]>>2)<<5)|((tga[p+2]>>3)<<11);
+              if(rgb!==pixels.readUInt16LE(k*2))errors++;
+            }
+            return errors;
+          };
+          const errors=Math.min(mismatch(false),mismatch(true));
+          console.log('MCC peer RGB565',i,key,width*height,errors);
+          expect(errors).toBe(0);
+        }
         console.log('Peer lightmaps',i,lights);
         if(i)expect(lights).toEqual(evidence.lights);
         else evidence.lights=lights;
@@ -2916,6 +2934,68 @@ try{
     expect(await digestFile(job.build.output)).toBe(job.build.sha256);
     console.log('Workshop identity',JSON.stringify({source:job.sources.sourceSha256,jms:job.sources.jmsSha256,tool:job.toolIdentities.haloTool,cache:job.build.sha256}));
     step('New MCC room passed native compilation with phantom collision repair and source identity checks');
+    let exportBuild=job.build,gpuPage;
+    if(process.env.SPARK_LIFECYCLE_MCC_GPU==='1'){
+      const mode=main.getByRole('group',{name:'Geometry authoring mode'});
+      await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+      await main.getByRole('button',{name:'GPU lightmaps',exact:true}).click({timeout:12000});
+      const gpu=main.getByRole('region',{name:'GPU lighting preview',exact:true});
+      const map=await invoke(main,'workshop_lighting_source',{projectId:id,buildId:job.build.id});
+      expect(map.sha256).toBe(job.build.sha256);
+      const tagId=map.renderMesh.materialRanges.find(r=>r.bspIndex===0&&r.lightmapPage===0).lightmapBitmapTagId;
+      const context=()=>invoke(main,'native_tag_context',{projectId:id,tagId});
+      const hashes=async(map,buildId)=>{
+        const requests=[...new Set(map.renderMesh.materialRanges.filter(r=>r.bspIndex===0&&r.lightmapPage>=0).map(r=>r.lightmapPage))]
+          .sort((a,b)=>a-b).map(imageIndex=>({bitmapTagId:map.renderMesh.materialRanges.find(r=>r.bspIndex===0&&r.lightmapPage===imageIndex).lightmapBitmapTagId,imageIndex}));
+        const batch=await invoke(main,'preview_owned_cache_bitmap_batch',{projectId:id,workshopBuildId:buildId,requests});
+        expect(batch.sourceSha256).toBe(map.sha256);
+        if(buildId!==job.build.id){
+          const preview=batch.items[0].preview;
+          expect(preview.format).toBe('R5G6B5');
+          gpuPage={key:preview.bitmapTagId.toString(16).padStart(8,'0')+'-0',width:preview.width,height:preview.height,
+            pixels:Buffer.from(preview.ddsBase64,'base64').subarray(128)};
+          expect(gpuPage.pixels.length).toBe(gpuPage.width*gpuPage.height*2);
+        }
+        return batch.items.map(item=>crypto.createHash('sha256').update(Buffer.from(item.preview.ddsBase64,'base64')).digest('hex'));
+      };
+      const before=await context();
+      console.log('MCC page source',tagId,before.tag,before.lightmapPages,before.bitmapArtworkDimensions);
+      expect(before.buildId).toBe(job.build.id);
+      const prior=await hashes(map,job.build.id);
+      await gpu.getByLabel('GPU draft native lightmap page').selectOption('bsp0:page0');
+      await expect(gpu.getByLabel('Keep original lighting')).toHaveValue('80',{timeout:15000});
+      await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click({timeout:10000});
+      await expect(gpu).toContainText('Lighting preview ready.',{timeout:20000});
+      console.log('MCC GPU preview',await gpu.locator('figcaption').innerText());
+      await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click({timeout:15000});
+      await gpu.getByRole('button',{name:'Accept as new source revision',exact:true}).click({timeout:15000});
+      await expect(main.locator('.forge-build-content')).toContainText('Page 0 accepted.',{timeout:90000});
+      const changed=(await context()).tagSha256;
+      expect(changed).not.toBe(before.tagSha256);
+      await main.keyboard.press('Control+s');
+      await main.reload();
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+id+'"]').click();
+      await chooseTool(main,'Level editor');
+      expect((await context()).tagSha256).toBe(changed);
+      await main.locator('.runtime-dock').getByRole('button',{name:'Runtime and tool details',exact:true}).click();
+      await main.getByRole('button',{name:'Build working tag edits',exact:true}).click({timeout:15000});
+      await expect.poll(async()=>{
+        const last=(await invoke(main,'open_project',{id})).project.builds.at(-1);
+        if(last&&last.id!==job.build.id)exportBuild=last;
+        return exportBuild.id===job.build.id?'waiting':exportBuild.status;
+      },{timeout:180000,intervals:[1500]}).toBe('validated');
+      expect(exportBuild.sha256).not.toBe(job.build.sha256);
+      expect(await digestFile(job.build.output)).toBe(job.build.sha256);
+      const updated=await invoke(main,'workshop_lighting_source',{projectId:id,buildId:exportBuild.id});
+      expect(updated.sha256).toBe(exportBuild.sha256);
+      const revised=await hashes(updated,exportBuild.id);
+      console.log('MCC GPU rebuild',exportBuild.sha256,revised,(await read())?.retainedBuildId);
+      expect((await read()).retainedBuildId).toBe(exportBuild.id);
+      expect(revised[0]).not.toBe(prior[0]);
+      expect(revised.slice(1)).toEqual(prior.slice(1));
+      step('Workshop MCC GPU lighting accepted, reopened and compiled with other pages unchanged');
+    }
     if(withPickup)await chooseTool(main,'Build & playtest');
     if(process.env.SPARK_LIFECYCLE_WORKSHOP_RESTART==='1'){
       await main.getByRole('button',{name:'Export JMS sources',exact:true}).click({timeout:6000});
@@ -3005,10 +3085,10 @@ try{
       step('Packaged export checked the pair with the reviewed Forerunner executable');
       if(connected){
         const [received]=await invoke(main,'import_paths',{paths:[shareZip]});
-        expect(received.inspection.sha256).toBe(job.build.sha256);
+        expect(received.inspection.sha256).toBe(exportBuild.sha256);
         step('ZIP readback recovered the same compiled multiplayer cache');
       }
-      const match=await verifyCreatorMatch(job.build,{shareZip,output,modeMetadata});
+      const match=await verifyCreatorMatch(exportBuild,{shareZip,output,modeMetadata,gpuPage});
       console.log('First room match',JSON.stringify(match));
       if(process.env.SPARK_LIFECYCLE_WORKSHOP_RESTART==='1'){
         await chooseTool(main,'Level editor');

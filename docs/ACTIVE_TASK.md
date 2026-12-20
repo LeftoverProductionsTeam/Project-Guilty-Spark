@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 8fc60795 Windows Latest SHA-256 e8179865265e41aa7d2772f5ab4c3f97a049e996587277147852bbef1228d8e6. Build Latest.bat and temporary NSIS passed. Installed Workshop 80% native lighting accepted on pages 0 and 1 with unique panel, saved, reopened and compiled. Forerunner D3D11 rendered both builds and preserved page 2 exactly. See CREATOR_HANDOFF.md.
-Next action: Exercise installed Workshop cutout shadows and MCC lighting, including external resource handling and native revision compatibility. Use the existing CE two-page check as evidence. No active Spark jobs.
+Next action: Build and run SPARK_LIFECYCLE_MCC_GPU on the connected MCC fixture. 8fc60795 had no review for 128 by 64 H1A single page and empty tail sequence. Five Rust lightmap tests passed, one ignored. Verify updated export revision and both clients.
 
 ## Acceptance
 

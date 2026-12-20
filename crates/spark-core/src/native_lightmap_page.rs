@@ -32,7 +32,9 @@ fn pages(tag: &[u8], replacement: bool) -> Result<Vec<Page>> {
     let (plate, bytes, sequences, count) = (long(92), long(112), long(148), long(160));
     if !(1..=256).contains(&count)
         || sequences > 257
-        || replacement != (count == 1)
+        // H1A Tool can emit one page in a bordered source plate followed
+        // by an empty sequence. Only an incoming replacement must be single.
+        || (replacement && count != 1)
         || 172u64 + plate as u64 + bytes as u64 + (sequences * 64 + count * 48) as u64
             != tag.len() as u64
     {
@@ -362,6 +364,40 @@ mod tests {
         seal(&mut expected);
         assert_eq!(next, expected);
         assert_eq!(dimensions(&next).unwrap(), [[256; 2], [64; 2], [128; 2]]);
+    }
+
+    #[test]
+    fn single_workshop_page_keeps_empty_sequence_and_source_plate_borders() {
+        let mut original = fixture(&[64], 10);
+        let table = 172 + 64 * 64 * 2;
+        let mut tail = [0u8; 64];
+        tail[32..34].copy_from_slice(&u16::MAX.to_be_bytes());
+        original.splice(table + 64..table + 64, tail);
+        original[151] = 2;
+        original[89] = 66;
+        original[91] = 68;
+        let mut plate = [255, 0, 0, 0].repeat(66 * 68);
+        replace_plate(&mut original, 172, &plate).unwrap();
+        seal(&mut original);
+        let mut encoded = fixture(&[64], 20);
+        encoded[89] = 64;
+        encoded[91] = 64;
+        replace_plate(&mut encoded, 172, &vec![20; 64 * 64 * 4]).unwrap();
+        seal(&mut encoded);
+        assert_eq!(dimensions(&original).unwrap(), [[64, 64]]);
+        assert!(merge(&original, &encoded, 1, [64; 2]).is_err());
+        let changed = merge(&original, &encoded, 0, [64; 2]).unwrap();
+        let layout = pages(&changed, false).unwrap();
+        assert_eq!(&changed[layout[0].pixels.end..], &original[original.len() - 176..]);
+        assert!(changed[layout[0].pixels.clone()].iter().all(|&n| n == 20));
+        for row in 1..65 {
+            plate[(row * 66 + 1) * 4..(row * 66 + 65) * 4].fill(20);
+        }
+        assert_eq!(stacked(&changed, &layout).unwrap().0, plate);
+        let end = original.len();
+        original[end - 48 - 64 + 35] = 1;
+        seal(&mut original);
+        assert!(dimensions(&original).is_err());
     }
 
     #[test]
