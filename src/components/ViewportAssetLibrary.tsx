@@ -1,3 +1,5 @@
+import {prepareAssetImport} from '../nativeAssetImport';
+import {beginProjectMutation} from '../projectMutation';
 import { Star, ArrowLeftRight, Scaling, Box, Crosshair, Car, UserRound, Package, Boxes, Settings2, DoorOpen, Volume2, Music, Image, Paintbrush, FileBox, Layers } from 'lucide-react';
 import tagCategories from '../assetTagGroups.json';
 import { searchMapTags } from '../tagRenames';
@@ -53,6 +55,8 @@ export default function ViewportAssetLibrary({
   kitTarget,
   pendingKit,
   actorDrops=false,
+  repairProject,
+  onRepairBusy,
   documents,
   openTag,
   assets,
@@ -75,6 +79,8 @@ export default function ViewportAssetLibrary({
   kitTarget?:string|null;
   pendingKit?:boolean;
   actorDrops?:boolean;
+  repairProject?:import('../types').Project;
+  onRepairBusy?:(busy:boolean)=>void;
   documents: AssetSourceDocument[];
   openTag: ViewportLibraryControls['onOpenSourceTag'];
   assets: ViewportAsset[];
@@ -95,6 +101,25 @@ export default function ViewportAssetLibrary({
 }) {
   const [inventory, setInventory] = useState<AssetSourceInventory | null>(null), [sourceBusy, setSourceBusy] = useState(false), [sourceError, setSourceError] = useState('');
   const loading = useRef(false);
+  const [repairId,setRepairId]=useState<string|null>(null);
+  const [repairStatus,setRepairStatus]=useState('');
+  const imports=repairProject?.nativeAssetImports;
+  const selectedImport=imports?.find(b=>b.id===repairId);
+  useEffect(()=>{setRepairId(null);setRepairStatus('');},[projectId]);
+  async function repair(){
+    if(!repairProject||!selectedImport||!active||unavailable||loading.current)return;
+    const release=beginProjectMutation(projectId);
+    loading.current=true;
+    onRepairBusy?.(true);
+    setRepairStatus('Checking imported files…');
+    try {
+      const binding=await prepareAssetImport(repairProject,{...selectedImport,class:selectedImport.tagClass,path:selectedImport.tagPath});
+      if(binding.id!==selectedImport.id||binding.receiptSha256!==selectedImport.receiptSha256)
+        throw Error('The import changed. Reopen the map and select the asset again.');
+      setRepairStatus('Verified '+binding.fileCount+' files. All dependencies are present.');
+    }catch(e){setRepairStatus(String(e));}
+    finally{loading.current=false;onRepairBusy?.(false);release();}
+  }
   const {active} = useWorkspaceActivity();
   const [indexSearch,setIndexSearch] = useState<{key:string;maps:AssetSourceCandidate[];hits:IndexedHit[];scanning:boolean;unavailable:number}|null>(null);
   async function chooseSource(value: string, selected?:AssetIndexEntry) {
@@ -399,6 +424,9 @@ export default function ViewportAssetLibrary({
         </>}
         {browser}
         {(importModel || importSound) && <div className="asset-library-imports" title="Build the map to include supported models. Added sounds play in the editor mix.">
+          {!!imports?.length&&<button type="button" disabled={unavailable} aria-expanded={!!selectedImport}
+            title="Check an imported asset and recover missing files from its original map"
+            onClick={()=>{setRepairStatus('');setRepairId(selectedImport?null:imports[0].id);}}>Repair import</button>}
           {importModel && <button type="button" aria-label="Import OBJ model" disabled={unavailable} onClick={importModel} title="Import OBJ model"><Box size={15}/><span>Import OBJ</span></button>}
           {importSound && <button type="button" aria-label="Import WAV / OGG sound" disabled={unavailable} onClick={importSound} title="Import WAV or OGG sound"><Music size={15}/><span>Import audio</span></button>}
         </div>}
@@ -409,7 +437,15 @@ export default function ViewportAssetLibrary({
             onChange={event => setPreviewSize(Number(event.target.value))} />
         </label>}
       </div>
-      {importing && <small role="status">Checking asset dependencies…</small>}
+      {selectedImport&&<div className="button-row">
+        <select aria-label="Imported asset to repair" style={{minWidth:0,maxWidth:'min(100%,32rem)'}} disabled={unavailable}
+          title={selectedImport.tagPath} value={selectedImport.id} onChange={e=>{setRepairId(e.target.value);setRepairStatus('');}}>
+          {imports?.map(b=><option key={b.id} value={b.id}>{b.tagPath} · {b.tagClass} · {documents.find(d=>d.history.current?.id===b.sourceProjectId)?.history.current?.title??b.sourceSha256.slice(0,8)}</option>)}
+        </select>
+        <button type="button" disabled={unavailable} onClick={()=>void repair()}>Restore missing files</button>
+        <small role="status">{repairStatus||'Uses the original map. Changed files stay untouched.'}</small>
+      </div>}
+      {importing && !selectedImport && <small role="status">Checking asset dependencies…</small>}
       {editing&&<form className="button-row" onSubmit={event=>{
         event.preventDefault();
         if(group.trim())updateBookmarks({collection:group.trim(),identity:identity(editing),source:editing.sourceId,title:editing.sourceTitle,name:editing.name},false);

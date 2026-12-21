@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 992f90e0 Windows Latest unchanged. CE 609 offset sloped passage 4a80db57 walked and driven in local Forerunner 05edebff. Assigned driver seat. BSP_WORKSHOP.md has hashes and trace. Guard disposed workspace and no jobs remain. Peer and MCC traversal separate.
-Next action: Advance assets and tags. Focus on cross-map placement with dependency recovery from the Asset Library and native build, using existing Invader and kit compatibility paths. Skip accepted traversal and simple kit pistol tests.
+Next action: Asset Library Repair import and repeat drop recovery implemented. Build Latest and run guarded SPARK_REPAIR_IMPORT desktop test with original CE donor, missing extraction, weapon and bitmap, MCC compilation and ZIP readback.
 
 ## Acceptance
 

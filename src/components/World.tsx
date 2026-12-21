@@ -3301,6 +3301,7 @@ export default function World({
       {!cinematic && library && (
         <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={defaultAssetShelfHeight} defaultOpen>
           <ViewportAssetLibrary
+            repairProject={immersiveWritable?project:undefined} onRepairBusy={setAssetBusy}
             documents={librarySources}
             openTag={library.onOpenSourceTag}
             projectId={project.id}

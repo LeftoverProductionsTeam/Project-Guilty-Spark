@@ -4371,7 +4371,7 @@ try {
         expect(hash(await fs.readFile(full))).toBe(file.sha256);
         withheld.push([full,file.sha256]);
       }
-      recovery={withheld,binding,original};
+      recovery={withheld,binding,original,extraction:manifest.extractionJobId};
     }
     await call('save_project',{project});
     const id=project.id;
@@ -4589,7 +4589,21 @@ try {
         if(recovery){
           expect(reopened.nativeAssetImports).toContainEqual(recovery.binding);
           for(const [full] of recovery.withheld)await fs.rename(full,path.join(root,path.basename(full)+'.withheld'));
-          console.log('Withheld two verified imported tags before Build map',recovery.binding.fileCount);
+          if(process.env.SPARK_REPAIR_IMPORT==='1'){
+            const exchange=path.join(root,'library','tag-exchanges',recovery.extraction);
+            expect(path.dirname(path.resolve(exchange))).toBe(path.resolve(root,'library','tag-exchanges'));
+            await assertQaOutputPath(exchange,{reservationBytes:0});
+            await fs.rename(exchange,path.join(root,'withheld-extraction'));
+            const repair=page.getByRole('button',{name:'Repair import',exact:true});
+            if(!await repair.isVisible())await openDrawer(page,'Asset Library');
+            await repair.click({timeout:12000});
+            await page.getByLabel('Imported asset to repair').selectOption(recovery.binding.id);
+            await page.getByRole('button',{name:'Restore missing files',exact:true}).click();
+            await expect(page.getByText('Verified '+recovery.binding.fileCount+' files. All dependencies are present.',{exact:true})).toBeVisible({timeout:120000});
+            for(const [full,sum] of recovery.withheld)expect(hash(await fs.readFile(full))).toBe(sum);
+            expect((await call('open_project',{id})).project.nativeAssetImports).toEqual(reopened.nativeAssetImports);
+            console.log('Recovered both files from original donor through Asset Library',recovery.binding.fileCount);
+          }else console.log('Withheld two verified imported tags before Build map',recovery.binding.fileCount);
         }
         await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:15000});
         let job;

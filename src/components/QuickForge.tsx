@@ -2094,6 +2094,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       {library && (
         <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={defaultAssetShelfHeight} defaultOpen>
           <ViewportAssetLibrary
+            repairProject={studioRole!=='viewer'?project:undefined} onRepairBusy={setAssetBusy}
             actorDrops={!doc.native&&!bspMode&&studioRole!=='viewer'}
             kitTarget={previewRoot}
             pendingKit={pendingKit}

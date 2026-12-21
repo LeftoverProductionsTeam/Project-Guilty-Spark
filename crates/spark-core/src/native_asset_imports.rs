@@ -43,12 +43,20 @@ pub fn require_native_source(source: &Project) -> Result<()> {
 /// An already imported closure may be reused before another extraction, but
 /// only after checking current source state and the immutable owned receipt.
 pub fn reuse(
+    target:&Project, source:&Project, inspection:&maps::MapInspection, binding:&Binding, root:&Path,
+) -> Result<Binding> {
+    reusable_import(target,source,inspection,binding,root)?.ok_or_else(||
+        SparkError::Invalid("Imported files are missing. Choose Repair import in the Asset Library.".into()))
+}
+
+/// A missing file can be reconstructed. A changed or unexpected file cannot.
+pub fn reusable_import(
     target: &Project,
     source: &Project,
     inspection: &maps::MapInspection,
     binding: &Binding,
     root: &Path,
-) -> Result<Binding> {
+) -> Result<Option<Binding>> {
     require_native_source(source)?;
     let tag = inspection.tags.iter().find(|tag| tag.id == binding.tag_id)
         .ok_or_else(|| SparkError::Invalid("Imported source tag is unavailable".into()))?;
@@ -59,8 +67,11 @@ pub fn reuse(
     {
         return invalid("The existing asset import belongs to another source revision");
     }
-    receipt(root, target, binding)?;
-    Ok(binding.clone())
+    let (tags, saved) = read_manifest(root, target, binding)?;
+    let existing = if tags.try_exists()? { tag_exchange::inventory(&tags)?.0 } else { vec![] };
+    if existing == saved.files { return Ok(Some(binding.clone())); }
+    missing_files(&saved.files, &existing)?;
+    Ok(None)
 }
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -666,7 +677,71 @@ fn refactor_files(directory: &Path, checked: &TagExtractReceipt, id: &str, tag_p
     }
     Ok((native_path, files, identities))
 }
-/// Build-only recovery. Read-only inspection and retained build checks never write.
+/// A repeat drop may recover the original import from a new verified extraction.
+/// Keep the old namespace and receipt, including any reviewed compatibility repair.
+pub fn restore_from_extraction(
+    root: &Path, project: &Project, binding: &Binding, tools: &Toolchain,
+    job_id: &str, cancel: &AtomicBool, extracted: &TagExtractReceipt,
+    on_event: impl Fn(build::JobEvent) + Send + Sync,
+) -> Result<Binding> {
+    let runner = Runner { id:job_id, project:&project.id, cancel, event:&on_event };
+    let checked = tag_exchange::load_receipt(root, &extracted.job_id)?;
+    restore_import(root, project, binding, tools, &runner, Some(&checked))?;
+    Ok(binding.clone())
+}
+
+fn restore_import(root:&Path, project:&Project, binding:&Binding, tools:&Toolchain,
+    runner:&Runner<'_>, replacement:Option<&TagExtractReceipt>) -> Result<usize> {
+    let (tags, saved) = read_manifest(root, project, binding)?;
+    let existing = if tags.try_exists()? { tag_exchange::inventory(&tags)?.0 } else { vec![] };
+    if existing == saved.files { return Ok(0); }
+    let missing = missing_files(&saved.files, &existing)?;
+    let original;
+    let checked = if let Some(receipt) = replacement { receipt } else {
+        original = tag_exchange::load_receipt(root, &saved.extraction_job_id)
+            .map_err(|error| SparkError::Invalid(format!("Cannot restore {}. In the Asset Library, choose Repair import with the original map available. {error}", binding.tag_path)))?;
+        &original
+    };
+    if checked.source_project_id != binding.source_project_id || checked.source_sha256 != binding.source_sha256
+        || checked.inventory(&checked.tag_root)? != (checked.files.clone(), checked.total_bytes)
+        || checked.files.iter().any(|file| file.path.len() + 43 > 254)
+    {
+        return invalid("The original extraction changed. Choose Repair import in the Asset Library with the original map available.");
+    }
+    // Keep Invader's scratch paths short even under a deeply nested Windows library.
+    let scratch = root.join(format!("restore-{}", uuid::Uuid::new_v4().simple()));
+    let lease = crate::storage::Store::for_output(&scratch)?.reserve(
+        &scratch, Some(&checked.tag_root),
+        crate::storage::estimate_copy(checked.files.len(), checked.total_bytes).saturating_mul(3).saturating_add(16 * 1024 * 1024),
+        crate::storage::Category::Staging, "Restore missing imported tags from verified extraction",
+    )?;
+    fs::create_dir(&scratch)?;
+    lease.mark_owned()?;
+    runner.emit("asset-recovery", format!("Restoring {} missing files for {}", missing.len(), binding.tag_path), 4, "info");
+    let result = (|| -> Result<()> {
+        let (path, files, _) = refactor_files(&scratch, checked, &binding.id, &binding.tag_path, &binding.tag_class,
+            tools, runner, saved.compatibility.as_deref() == Some(PISTOL_SOUND_REPAIR))
+            .map_err(|err| SparkError::Invalid(format!("Could not reconstruct {} with Invader: {err}", binding.tag_path)))?;
+        if path != binding.native_path || files != saved.files {
+            return invalid("The recovered tags differ from the original import. Restore the matching extraction and Invader version.");
+        }
+        let prefix = format!("gs_assets_{}/", binding.id.replace('-', ""));
+        for file in &missing {
+            if runner.cancel.load(std::sync::atomic::Ordering::Relaxed) { return invalid("Import recovery cancelled"); }
+            if !file.path.starts_with(&prefix) { return invalid("Recovered tag is outside this import"); }
+            restore_missing_file(&scratch.join("tags"), &tags, file)
+                .map_err(|err| SparkError::Invalid(format!("Could not restore {}: {err}", file.path)))?;
+        }
+        receipt(root, project, binding)?;
+        Ok(())
+    })();
+    let cleanup = lease.finish_disposable();
+    result?;
+    cleanup.map_err(|err| SparkError::Invalid(format!("Could not retire temporary recovery files: {err}")))?;
+    Ok(missing.len())
+}
+
+/// Read-only inspection and retained build checks never write.
 pub(crate) fn build_inventory(root: &Path, project: &Project, tools: &Toolchain, runner: &Runner<'_>) -> Result<crate::native_staging::Inventory> {
     let original = match staging_inventory(root, project) {
         Ok(inventory) => return Ok(inventory),
@@ -674,49 +749,7 @@ pub(crate) fn build_inventory(root: &Path, project: &Project, tools: &Toolchain,
     };
     let mut restored = 0;
     for binding in &project.native_asset_imports {
-        let (tags, saved) = read_manifest(root, project, binding)?;
-        let existing = if tags.try_exists()? { tag_exchange::inventory(&tags)?.0 } else { vec![] };
-        if existing == saved.files { continue; }
-        let missing = missing_files(&saved.files, &existing)?;
-        let checked = tag_exchange::load_receipt(root, &saved.extraction_job_id)
-            .map_err(|error| SparkError::Invalid(format!("Cannot restore {}. Restore its original tag extraction from backup or import from the original map in a new project. {error}", binding.tag_path)))?;
-        if checked.source_project_id != binding.source_project_id || checked.source_sha256 != binding.source_sha256
-            || checked.inventory(&checked.tag_root)? != (checked.files.clone(), checked.total_bytes)
-            || checked.files.iter().any(|file| file.path.len() + 43 > 254)
-        {
-            return invalid("The original extraction changed. Restore the matching extraction before rebuilding.");
-        }
-        // Keep Invader's scratch paths short even under a deeply nested Windows library.
-        let scratch = root.join(format!("restore-{}", uuid::Uuid::new_v4().simple()));
-        let lease = crate::storage::Store::for_output(&scratch)?.reserve(
-            &scratch, Some(&checked.tag_root),
-            crate::storage::estimate_copy(checked.files.len(), checked.total_bytes).saturating_mul(3).saturating_add(16 * 1024 * 1024),
-            crate::storage::Category::Staging, "Restore missing imported tags from verified extraction",
-        )?;
-        fs::create_dir(&scratch)?;
-        lease.mark_owned()?;
-        runner.emit("asset-recovery", format!("Restoring {} missing files for {}", missing.len(), binding.tag_path), 4, "info");
-        let result = (|| -> Result<()> {
-            let (path, files, _) = refactor_files(&scratch, &checked, &binding.id, &binding.tag_path, &binding.tag_class,
-                tools, runner, saved.compatibility.as_deref() == Some(PISTOL_SOUND_REPAIR))
-                .map_err(|err| SparkError::Invalid(format!("Could not reconstruct {} with Invader: {err}", binding.tag_path)))?;
-            if path != binding.native_path || files != saved.files {
-                return invalid("The recovered tags differ from the original import. Restore the matching extraction and Invader version.");
-            }
-            let prefix = format!("gs_assets_{}/", binding.id.replace('-', ""));
-            for file in &missing {
-                if runner.cancel.load(std::sync::atomic::Ordering::Relaxed) { return invalid("Import recovery cancelled"); }
-                if !file.path.starts_with(&prefix) { return invalid("Recovered tag is outside this import"); }
-                restore_missing_file(&scratch.join("tags"), &tags, file)
-                    .map_err(|err| SparkError::Invalid(format!("Could not restore {}: {err}", file.path)))?;
-            }
-            receipt(root, project, binding)?;
-            Ok(())
-        })();
-        let cleanup = lease.finish_disposable();
-        result?;
-        cleanup.map_err(|err| SparkError::Invalid(format!("Could not retire temporary recovery files: {err}")))?;
-        restored += missing.len();
+        restored += restore_import(root, project, binding, tools, runner, None)?;
     }
     if restored == 0 { return Err(original); }
     runner.emit("asset-recovery", format!("Restored and verified {restored} missing import files."), 5, "success");

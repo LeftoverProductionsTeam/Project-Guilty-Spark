@@ -85,11 +85,12 @@ pub(super) async fn prepare_native_asset_import(
         if preserved.sha256!=source_sha256{return Err("The dragged asset's source hash changed before extraction".into());}
         core::native_asset_imports::require_native_source(&source).map_err(error)?;
         let inspection=inspect(&state,&source)?;
-        if let Some(binding)=existing {
+        if let Some(binding)=existing.as_ref() {
             if binding.tag_id!=tag_id{return Err("The existing import identifies another source tag".into());}
-            let reused=core::native_asset_imports::reuse(&target,&source,&inspection,&binding,&state.root).map_err(error)?;
-            core::native_asset_imports::require_native_source(&source_for_import(&state,&source_project_id)?).map_err(error)?;
-            return Ok(reused);
+            if let Some(reused)=core::native_asset_imports::reusable_import(&target,&source,&inspection,binding,&state.root).map_err(error)? {
+                core::native_asset_imports::require_native_source(&source_for_import(&state,&source_project_id)?).map_err(error)?;
+                return Ok(reused);
+            }
         }
         let mut source=native_resources_native::for_extraction(&state,&source,&inspection)?;
         if let Some(native) = source.source.as_mut().filter(|native| native.audio_resources.is_none()) {
@@ -109,12 +110,14 @@ pub(super) async fn prepare_native_asset_import(
         let result:Reply<core::native_asset_imports::Binding>=(||{
             event(&app,JobEvent{job_id:id.clone(),project_id:project_id.clone(),phase:"asset-extract".into(),message:"Extracting the selected tag and its real recursive dependencies".into(),progress:5,severity:"info".into(),timestamp:chrono::Utc::now().to_rfc3339()});
             let receipt=tag_exchange::extract_selected_tag(&source,&inspection,&tools,&state.root,&extraction,tag_id,cancel.clone(),|mut e|{e.project_id=project_id.clone();e.job_id=id.clone();event(&app,e);}).map_err(error)?;
-            let binding=core::native_asset_imports::prepare_with_legacy_pistol_sound(&target,&source,&inspection,&receipt,&tools,&state.root,&id,tag_id,&cancel,repair_legacy_pistol_sound.unwrap_or(false),|e|event(&app,e)).map_err(error)?;
+            let binding=if let Some(binding)=existing.as_ref(){
+                core::native_asset_imports::restore_from_extraction(&state.root,&target,binding,&tools,&id,&cancel,&receipt,|e|event(&app,e)).map_err(error)?
+            }else{core::native_asset_imports::prepare_with_legacy_pistol_sound(&target,&source,&inspection,&receipt,&tools,&state.root,&id,tag_id,&cancel,repair_legacy_pistol_sound.unwrap_or(false),|e|event(&app,e)).map_err(error)?};
             core::native_asset_imports::require_native_source(&source_for_import(&state,&source_project_id)?).map_err(error)?;
             retain_source_reference(&state,&owner,&source,&inspection)?;
             check_document_owner(&state,&project_id,&owner)?;
             if lock(&state.forge_session)?.as_ref().is_some_and(|s|s.project_id==project_id){return Err("The project joined a shared session during extraction; no local placement was committed".into());}
-            event(&app,JobEvent{job_id:id.clone(),project_id:project_id.clone(),phase:"asset-imported".into(),message:format!("{} real native tags copied, references updated and read back. Ready for its supported authoring workflow and a native build.",binding.file_count),progress:100,severity:"success".into(),timestamp:chrono::Utc::now().to_rfc3339()});
+            event(&app,JobEvent{job_id:id.clone(),project_id:project_id.clone(),phase:"asset-imported".into(),message:if existing.is_some(){format!("Missing files restored. Verified all {} imported files.",binding.file_count)}else{format!("Imported and verified {} files.",binding.file_count)},progress:100,severity:"success".into(),timestamp:chrono::Utc::now().to_rfc3339()});
             Ok(binding)
         })();
         if let Ok(mut jobs)=state.jobs.lock(){jobs.remove(&id);}
