@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**c4640b02** · [Ordered MCC campaign co-op](CREATOR_HANDOFF.md#play-an-ordered-campaign-in-co-op) passed from fresh ZIP delivery through two chapters and five matching deaths per mission on Forerunner f06af41847. The local lobby replayed the last chapter. Separate PCs remain unverified.
+
 **82022c05** · [Reusable Firefight waves](CREATOR_HANDOFF.md#reuse-firefight-waves-across-maps) passed cross-project native compilation and two-client victory with 400 points on both screens. Larger multiplayer groups remain open.
 
 **1491c4a9** · [Forge exchange](CREATOR_HANDOFF.md#exchange-a-forge-layout-with-forerunner) passed installed editing and native HMV format round trip. [One campaign ZIP](CREATOR_HANDOFF.md#share-a-campaign-as-one-zip) passed through fresh local recipient installation. In-game replication and separate machines remain open.

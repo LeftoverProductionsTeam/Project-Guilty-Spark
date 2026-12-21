@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 82022c05 Windows Latest SHA-256 d3de46aa859cb8a57d994a82ea061ce40b46c12e15c5b13c58ecb3e256d36d98. Updater, temporary NSIS, cross-project wave presets, native build, both loopback peers reached 400-point victory.
-Next action: Continue campaign checkpoint recovery from the existing timed encounter workflow. A30 Spirit reached unload then failed phase 3. See CREATOR_HANDOFF.md.
+Latest verified revision: c4640b02 Windows Latest SHA-256 bf9740ef8756824a884bb13a75751012f223a8b0082dc7440af06267a7a45b68. Ordered campaign ZIP, two local co-op clients and both postgames verified with Forerunner f06af41847. See CREATOR_HANDOFF.md.
+Next action: Check ordinary death recovery after a completed objective separately from the verified timed retry. A30 Spirit phase 3 remains open.
 
 ## Acceptance
 

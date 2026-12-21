@@ -346,6 +346,21 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Play an ordered campaign in co-op
+
+Use **Finish mission** with **Next map** blank and set the order in **Online → Browse games → Shared map**. Share one campaign ZIP as described below. Install it under the same campaign name on both machines before starting co-op on chapter one. Forerunner checks the next map on each client before continuing. No second invite was needed in the local test.
+
+**Two local players verified** · Spark Windows Latest c4640b02 (SHA-256 `bf9740ef8756824a884bb13a75751012f223a8b0082dc7440af06267a7a45b68`, temporary NSIS `397c31f55f95aa193cb9203b95fa9ab856a673d848a1a6325223b2a55be539a5`) and Forerunner f06af41847 (`8610754fcf49f9575112ccfb6036750feb3666887c44baa68689792e60d07cd4`). Two blank projects with revised squads and timed encounters passed Save, reopen, H1A compilation, ordered ZIP export, fresh recipient import and installation into separate runtime folders. File selection and initial game launch were automated. Fresh profiles, downloads off, D3D11 loopback at 640×480 capped at 24 fps. Peak sampled desktop VRAM delta 378 MiB.
+
+| Night shift chapter | Native map SHA-256 | Matched AI deaths | Both reached postgame |
+|---|---|---:|---|
+| spawner_review | `67ce1edc1dc225168e579b241f5e20e45acc069dff020128e910ca980076849f` | 5 | 19:27:48 |
+| second_watch | `417afc3015f3cd0a19adbade364d1176893e3546250c528cc611a236dc7bc1a9` | 5 | 19:27:58 |
+
+The rebuilt Windows Latest executables (`979c3337273ec1c08add3b8fa708a71a7ac313bdb14448d54987b48049f14bf0`) passed the same two-client workflow on fresh maps `656b9cf0508f0d7bfc8f62c6dd63f118b6b5154884eab85372a47a69cc574b61` and `142c0b1581f87f0e78d2315c58f431295ef046e7aeb5d703c68eb0744848fa25`. Five matched deaths each, both postgames at 19:43:36 and 19:43:47. Peak desktop VRAM delta 480 MiB. Original inputs unchanged.
+
+Both loaded chapter two at 19:27:52. The test lobby replayed the final chapter after postgame. Automatic campaign exit, explicit destinations, manual menu launch and separate PCs remain unverified by this run.
+
 ### Share a campaign as one ZIP
 
 Follow **Install an ordered MCC campaign** below through the chapter order controls. Choose **Create campaign ZIP → Open export folder**. Give the resulting ZIP to the recipient. It holds the compiled missions, their order, title and available map credits. Use separate chapter ZIPs if the total exceeds 1 GiB.
@@ -384,11 +399,11 @@ This publishes a new local folder with the original maps, ModInfo.json, Campaign
 
 **Installed workflow** · Two campaigns built from blank projects with timed encounters and plain Finish mission actions. Native compilation, ZIP import (automated file paths), Library campaigns, both reorder directions, metadata readback and duplicate-folder refusal passed. Both isolated runtime folders contained identical copies of night_shift/spawner_review.map (`8dc10d5d73b40cffa4f441e074f9e494c88ab2446f6b20b62c5053e01b719d73`) and night_shift/second_watch.map (`839317a411d8f433f9695c25315cda6afb8520976704ac136cdbcf0186834ea1`).
 
-**Co-op limitation** · Forerunner Windows `6bd018698557b8b894615255781fe47ea6acec8f1deed03396eef7f733a18ec8`, two D3D11 loopback peers at 640×480, 24 fps cap, 384 MiB peak desktop VRAM delta. Both matched five deaths and postgame at 16:23:11. The host matched second_watch at 16:23:11, loaded at 16:23:15, saw five deaths and postgame at 16:23:25. The guest had no second identity match or second load. This reproduces the ordinary-start guest failure below through native manifest order with no explicit map_name. Use separate sessions for co-op chapters until guest travel is fixed. The harness launched the session, so manual menu selection remains unverified. Temporary outputs were disposed.
+**Historical co-op limitation · resolved for two local peers in f06af41847** · Forerunner Windows `6bd018698557b8b894615255781fe47ea6acec8f1deed03396eef7f733a18ec8`, two D3D11 loopback peers at 640×480, 24 fps cap, 384 MiB peak desktop VRAM delta. Both matched five deaths and postgame at 16:23:11. The host matched second_watch at 16:23:11, loaded at 16:23:15, saw five deaths and postgame at 16:23:25. The guest had no second identity match or second load. This reproduces the ordinary-start guest failure below through native manifest order with no explicit map_name. See the ordered campaign co-op result above. The harness launched the session, so manual menu selection remains unverified. Temporary outputs were disposed.
 
 ### Link two campaign maps
 
-In **Level editor → Objects & gameplay → Inspector → Properties → Logic / Events**, add a sequence and choose **Finish mission**. Leave **Next map (optional)** empty to end the campaign. To continue, enter the next map's filename or use **Browse Forerunner campaigns → Installed campaigns**. Press Enter or click away. The current map and folder paths are rejected. In **Creator Studio → Mission Director**, enable **Finish the mission after this objective** on the last shared objective and choose the **Campaign destination**.
+In **Level editor → Objects & gameplay → Inspector → Properties → Logic / Events**, add a sequence and choose **Finish mission**. Leave **Next map (optional)** empty to follow the installed campaign order or finish a standalone mission. To continue, enter the next map's filename or use **Browse Forerunner campaigns → Installed campaigns**. Press Enter or click away. The current map and folder paths are rejected. In **Creator Studio → Mission Director**, enable **Finish the mission after this objective** on the last shared objective and choose the **Campaign destination**.
 
 Build each chapter and create a mod ZIP for each. In **Online → Browse games → Shared map**, choose **Open shared mod** and select the maps or ZIPs together. For chapters already imported, choose **Library campaigns**. Select **Start with**, check the other chapters under **Also install**, then choose **Install 2 chapters** (the number follows your selection). Only compiled maps from the same edition can be installed together. The starting chapter is installed last. This choice doesn't rewrite the links in the maps.
 
@@ -407,7 +422,7 @@ The installed editor authored two timed encounters from blank projects. The firs
 
 **Native co-op** · Forerunner Windows c402e1c487, SHA-256 `57906669e270399fd86d2d0a9e9a7ecae7e35cc7413d96cf86d7eddc346d8e59`. Two rendered D3D11 clients on the same PC used separate game folders at 640×480, capped at 24 fps. Direct start on second_watch reached postgame with five matching enemy deaths. A second session selected second_watch in the lobby before switching to spawner_review. The host logged the scripted move at 15:36:32. Both peers loaded both maps and agreed on five deaths in each. Peak observed desktop VRAM delta was 408 MiB. The native test harness drove the players. Separate physical machines and stale messages remain unverified.
 
-**Ordinary first-chapter start still fails for guests.** A separate run used new exports, two independent game folders and updated Forerunner SHA-256 `6bd018698557b8b894615255781fe47ea6acec8f1deed03396eef7f733a18ec8`. The lobby started directly on spawner_review. Both peers matched all five first-chapter deaths. At 15:44:49 the script requested second_watch. The host loaded it at 15:44:53, the guest never logged a second identity match or a second load. Peak desktop VRAM delta was 435 MiB. This also occurred on 19f4af0cd7 below. The successful lobby sequence had validated both identities in the same session. It used a different runtime revision and different exports, so it does not identify the underlying fault. Both guarded 526989b5 jobs disposed of their outputs.
+**Earlier guest failure on ordinary first-chapter start.** A separate run used new exports, two independent game folders and updated Forerunner SHA-256 `6bd018698557b8b894615255781fe47ea6acec8f1deed03396eef7f733a18ec8`. The lobby started directly on spawner_review. Both peers matched all five first-chapter deaths. At 15:44:49 the script requested second_watch. The host loaded it at 15:44:53, the guest never logged a second identity match or a second load. Peak desktop VRAM delta was 435 MiB. This also occurred on 19f4af0cd7 below. The successful lobby sequence had validated both identities in the same session. It used a different runtime revision and different exports, so it does not identify the underlying fault. Both guarded 526989b5 jobs disposed of their outputs.
 
 | Direct-start check | MCC map SHA-256 | Mod ZIP SHA-256 |
 | --- | --- | --- |
