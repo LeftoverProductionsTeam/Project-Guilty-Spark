@@ -1584,16 +1584,30 @@ pub(super) struct JoinHandoff {
     detail: String,
 }
 
-pub(super) fn shared_map_source(state: &AppState, project_id: &str, expected_sha256: &str) -> Reply<(core::project::Source, maps::MapHeader)> {
-    let source = lock(&state.library)?.get(project_id).map_err(error)?.source
-        .ok_or("Open the shared map first")?;
-    if source.sha256 != expected_sha256 { return Err("The imported map changed after review".into()); }
-    let header = shared_map_header(&source)?;
-    Ok((source, header))
+fn campaign_output(state: &AppState, project: &Project) -> Reply<(PathBuf, maps::MapHeader, String)> {
+    if project.source.is_some() || !project.quick_forge.as_ref().is_some_and(|doc| doc.game_mode == "campaign") {
+        return Err("Choose a campaign project.".into());
+    }
+    let build = current_build(state, project)?;
+    let path = build.output.ok_or("Build output missing")?;
+    let header = shared_map_header(&path)?;
+    if header.scenario_type != 0 { return Err("Rebuild this map as a campaign.".into()); }
+    Ok((path, header, build.sha256.ok_or("Build checksum missing")?))
 }
 
-fn shared_map_header(source: &core::project::Source) -> Reply<maps::MapHeader> {
-    let header = maps::inspect_header(&source.preserved_path).map_err(error)?;
+pub(super) fn shared_map_source(state: &AppState, project_id: &str, expected_sha256: &str) -> Reply<(PathBuf, maps::MapHeader, Project)> {
+    let project = lock(&state.library)?.get(project_id).map_err(error)?;
+    let (path, header, sha) = if let Some(source) = &project.source {
+        (source.preserved_path.clone(), shared_map_header(&source.preserved_path)?, source.sha256.clone())
+    } else {
+        campaign_output(state, &project)?
+    };
+    if sha != expected_sha256 { return Err("The selected map changed. Choose the chapters again.".into()); }
+    Ok((path, header, project))
+}
+
+fn shared_map_header(path: &std::path::Path) -> Reply<maps::MapHeader> {
+    let header = maps::inspect_header(path).map_err(error)?;
     if header.extended || !matches!((header.version, header.scenario_type), (5 | 13 | 609, 1) | (13 | 609, 0)) {
         return Err("Choose an MCC or Custom Edition campaign or an Xbox, Custom Edition or MCC multiplayer map.".into());
     }
@@ -1609,6 +1623,8 @@ pub(super) struct SharedMapChoice {
     version: u32,
     campaign: bool,
     archived: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    destinations: Option<Vec<String>>,
 }
 
 #[derive(Default, Serialize)]
@@ -1618,21 +1634,22 @@ pub(super) struct SharedMapChoices {
     errors: Vec<String>,
 }
 
-/// List preserved inputs, never uncompiled edits. Opening every project in a
+/// List preserved inputs or explicitly requested, revision-checked campaign builds. Opening every project in a
 /// campaign just to select a chapter would retain all of their tag tables.
 #[tauri::command]
 pub(super) async fn shared_map_choices(
-    app: tauri::AppHandle, ids: Option<Vec<String>>,
+    app: tauri::AppHandle, ids: Option<Vec<String>>, builds: Option<bool>,
 ) -> Reply<SharedMapChoices> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let mut result = SharedMapChoices::default();
-        let from_library = ids.is_none();
+        let builds = builds.unwrap_or(false);
+        let from_library = ids.is_none() && !builds;
         let mut origins = Vec::new();
         let ids = match ids {
             Some(ids) => ids,
             None => lock(&state.library)?.list().map_err(error)?.into_iter()
-                .filter(|e| e.scenario_type == Some(0) && matches!(e.version, Some(13 | 609)) && e.sha256.is_some())
+                .filter(|e| (builds && e.sha256.is_none()) || (e.scenario_type == Some(0) && matches!(e.version, Some(13 | 609)) && e.sha256.is_some()))
                 .map(|e| e.id).collect(),
         };
         let mut seen = std::collections::HashSet::new();
@@ -1641,18 +1658,37 @@ pub(super) async fn shared_map_choices(
                 Ok(project) => project,
                 Err(reason) => { result.errors.push(error(reason)); continue; }
             };
+            if builds && project.source.is_none() {
+                let Some(doc) = project.quick_forge.as_ref().filter(|doc| doc.game_mode == "campaign") else { continue; };
+                match campaign_output(&state, &project) {
+                    Ok((_, header, sha256)) if seen.insert(sha256.clone()) => {
+                        let mut destinations = Vec::new();
+                        for action in doc.logic.iter().flat_map(|d| &d.rules).filter(|r| r.enabled).flat_map(|r| &r.actions) {
+                            if let core::native_logic::Action::FinishMission { next_level: Some(level) } = action {
+                                if !destinations.contains(level) { destinations.push(level.clone()); }
+                            }
+                        }
+                        result.maps.push(SharedMapChoice {
+                            id, name: header.name, sha256, version: header.version, campaign: true, archived: false, destinations: Some(destinations),
+                        });
+                    }
+                    Ok(_) => {}
+                    Err(reason) => result.errors.push(format!("{}: {reason}", project.title)),
+                }
+                continue;
+            }
             let Some(source) = project.source else {
                 result.errors.push(format!("{} needs a compiled map first.", project.title));
                 continue;
             };
             if seen.contains(&source.sha256) { continue; }
-            match shared_map_header(&source) {
+            match shared_map_header(&source.preserved_path) {
                 Ok(header) => {
                     seen.insert(source.sha256.clone());
                     if let Some(origin) = source.archive.clone() { origins.push(origin); }
                     result.maps.push(SharedMapChoice {
                         id, name: header.name, sha256: source.sha256, version: header.version,
-                        campaign: header.scenario_type == 0, archived: source.archive.is_some(),
+                        campaign: header.scenario_type == 0, archived: source.archive.is_some(), destinations: None,
                     });
                 }
                 Err(reason) => result.errors.push(format!("{}: {reason}",project.title)),
@@ -1765,16 +1801,16 @@ pub(super) async fn install_ordered_campaign(
             return Err("Forerunner changed. Check the campaign destination again.".into());
         }
         for (id, sha) in chapters {
-            let (source, header) = shared_map_source(&state, &id, &sha)?;
+            let (source, header, _) = shared_map_source(&state, &id, &sha)?;
             if header.version != 13 || header.scenario_type != 0 {
                 return Err("Choose MCC campaign maps only.".into());
             }
-            let inspection = maps::inspect_map(&source.preserved_path, None).map_err(error)?;
+            let inspection = maps::inspect_map(&source, None).map_err(error)?;
             if inspection.sha256 != sha { return Err(format!("{} changed. Reopen the map.", header.name)); }
-            if let Some(required) = core::creative::compiled_extraction_requirements(&source.preserved_path, &inspection).map_err(error)? {
+            if let Some(required) = core::creative::compiled_extraction_requirements(&source, &inspection).map_err(error)? {
                 features.push(required);
             }
-            inputs.push((header.name, source.preserved_path, sha));
+            inputs.push((header.name, source, sha));
         }
         if !features.is_empty() {
             let caps = runtime_connections::query_companion_capabilities(&registration.executable, &plan.executable_sha256)?;
@@ -1792,7 +1828,7 @@ pub(super) async fn check_shared_multiplayer_map(
 ) -> Reply<SharedMapDestination> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let (_, header) = shared_map_source(&state, &project_id, &expected_sha256)?;
+        let (_, header, _) = shared_map_source(&state, &project_id, &expected_sha256)?;
         let (registration, plan, installed, _) = shared_map_client(&state, runtime_id, &header)?;
         if header.scenario_type == 0 && ordered != Some(true) {
             core::runtime_content::check_campaign_target(
@@ -1810,7 +1846,7 @@ pub(super) async fn install_shared_multiplayer_map(
 ) -> Reply<core::runtime_content::PreparedMap> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let (source, header) = shared_map_source(&state, &project_id, &expected_sha256)?;
+        let (source, header, _) = shared_map_source(&state, &project_id, &expected_sha256)?;
         let (registration, plan, installed, ce) = shared_map_client(&state, runtime_id, &header)?;
         if header.scenario_type == 0 && expected_destination.is_none() {
             return Err("Check the campaign destination before installation.".into());
@@ -1822,9 +1858,9 @@ pub(super) async fn install_shared_multiplayer_map(
         if plan.environment.is_empty() { community_data_environment(&mut command, runtime_id, &installed.data_root); }
         // Derive campaign settings from the verified cache, never ZIP-supplied launch options.
         let result = if header.scenario_type == 0 {
-            let inspection = maps::inspect_map(&source.preserved_path, None).map_err(error)?;
+            let inspection = maps::inspect_map(&source, None).map_err(error)?;
             if inspection.sha256 != expected_sha256 { return Err("The shared campaign changed. Reopen the package.".into()); }
-            let requirements = core::creative::compiled_extraction_requirements(&source.preserved_path, &inspection).map_err(error)?;
+            let requirements = core::creative::compiled_extraction_requirements(&source, &inspection).map_err(error)?;
             if let Some(features) = &requirements {
                 runtime_connections::query_companion_capabilities(&registration.executable, &plan.executable_sha256)?
                     .require_native_features(features).map_err(error)?;
@@ -1835,7 +1871,7 @@ pub(super) async fn install_shared_multiplayer_map(
                     .env("HALO_EXTRACTION", "false").env("HALO_NET_ONLINE", "false")
                     .env("HALO_NET_JOIN_FROM_CLIPBOARD", "never").env("HALO_NET_FIREFIGHT_ENCOUNTER", "false");
                 core::runtime_content::install_mcc_campaign(
-                    &installed.data_root, &source.preserved_path, &expected_sha256, &header.name,
+                    &installed.data_root, &source, &expected_sha256, &header.name,
                 )
             } else {
                 let selector = runtime::forerunner_registration_startup_selector(&registration, &plan.executable_sha256, &header.name)
@@ -1845,13 +1881,13 @@ pub(super) async fn install_shared_multiplayer_map(
                     .env("HALO_NET_ONLINE", "false").env("HALO_NET_JOIN_FROM_CLIPBOARD", "never")
                     .env("HALO_NET_FIREFIGHT_ENCOUNTER", "false").env("HALO_CUSTOM_EDITION", "true");
                 core::runtime_content::install_ce_campaign(
-                    &installed.data_root, &source.preserved_path, &expected_sha256, &header.name,
+                    &installed.data_root, &source, &expected_sha256, &header.name,
                     ce.as_deref().ok_or("Connect Custom Edition for campaign resources")?,
                 )
             }
         } else {
             core::runtime_content::install_map_with_resources(
-                &installed.data_root, &source.preserved_path, &expected_sha256, &header.name, header.version, ce.as_deref(),
+                &installed.data_root, &source, &expected_sha256, &header.name, header.version, ce.as_deref(),
             )
         }.map_err(error)?;
         let _ = app.emit("spark:runtime-connections-changed", ());

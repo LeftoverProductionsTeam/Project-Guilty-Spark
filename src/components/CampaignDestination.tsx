@@ -1,4 +1,5 @@
 import {useRef, useState} from 'react';
+import type {SharedMapChoice} from '../sharedMaps';
 import {call} from '../api';
 import {validCampaignLevel} from '../creatorStudio';
 import {scenarioSlug} from '../hceekSourcePack';
@@ -9,6 +10,18 @@ export function CampaignDestination({version,mapName,value,label,choose,optional
   const [draft,setDraft]=useState<string|null>(null);
   const [message,setMessage]=useState('');
   const [levels,setLevels]=useState<string[]>();
+  const [local,setLocal]=useState<string[]>();
+  const browseLocal=async()=>{
+    setBusy(true);setMessage('');setLocal(undefined);
+    try{
+      const {maps,errors}=await call<{maps:SharedMapChoice[];errors:string[]}>('shared_map_choices',{builds:true});
+      const names=maps.filter(m=>m.campaign&&m.version===version).map(m=>m.name.toLowerCase())
+        .filter(name=>name!==current&&validCampaignLevel(name));
+      setLocal([...new Set(names)].sort());
+      if(!names.length)setMessage('Build or import another '+(version===13?'MCC':'Custom Edition')+' campaign map. '+(errors[0]??''));
+    }catch(error){setMessage(String(error));}
+    finally{setBusy(false);}
+  };
   const [busy,setBusy]=useState(false);
   const cancel=useRef(false);
   let current='';
@@ -47,6 +60,13 @@ export function CampaignDestination({version,mapName,value,label,choose,optional
         }}/>
     </label>
     <button type="button" disabled={busy} onClick={scan}>{busy?'Checking maps…':levels?'Refresh campaigns':'Browse Forerunner campaigns'}</button>
+    <button type="button" disabled={busy} onClick={browseLocal}>{local?'Refresh Spark maps':'Browse Spark maps'}</button>
+    {!!local?.length&&<label>Built and imported campaigns
+      <select aria-label="Spark campaign map" value={local.includes(value)?value:''} onChange={e=>apply(e.target.value)}>
+        <option value="" disabled>Choose a map…</option>
+        {local.map(name=><option key={name} value={name}>{name}</option>)}
+      </select>
+    </label>}
     {!!levels?.length&&<label>Installed campaigns
       <select aria-label="Installed campaigns" value={levels.includes(value)?value:''} onChange={e=>apply(e.target.value)}>
         <option value="" disabled>Choose a map…</option>

@@ -5,6 +5,29 @@ export interface SharedMapChoice {
   version: number;
   campaign: boolean;
   archived: boolean;
+  destinations?: string[];
+}
+
+// Preserve manually chosen versions and chapter order. Follow both paths of
+// enabled mission rules once, even when two missions link back to each other.
+export function campaignLinks(selected: SharedMapChoice[], choices: SharedMapChoice[]) {
+  const included = new Map(selected.map(m => [m.name.toLowerCase(), m]));
+  const additions: SharedMapChoice[] = [];
+  const issues = new Set<string>();
+  for (const map of included.values()) {
+    for (const level of map.destinations ?? []) {
+      const name = level.toLowerCase();
+      if (included.has(name)) continue;
+      const matches = choices.filter(m => m.campaign && m.version === map.version && m.name.toLowerCase() === name);
+      if (matches.length !== 1) {
+        issues.add(matches.length ? 'Choose one version of '+name+'.map.' : 'Build or import '+name+'.map for the same edition as '+map.name+'.');
+        continue;
+      }
+      included.set(name, matches[0]);
+      additions.push(matches[0]);
+    }
+  }
+  return {additions, issues:[...issues]};
 }
 
 export function sharedInstallOrder(first: SharedMapChoice, others: SharedMapChoice[]) {

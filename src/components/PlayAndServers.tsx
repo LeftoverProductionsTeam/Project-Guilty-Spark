@@ -11,7 +11,7 @@ import InvitationJoin from './InvitationJoin';
 import ExternalBrowserLink from './ExternalBrowserLink';
 import CommunityMapSetup from './CommunityMapSetup';
 import { matchesLobbyFilter, type LobbyFilter } from '../lobbyFilters';
-import {installSharedSet, sharedInstallOrder, type SharedMapChoice} from '../sharedMaps';
+import {campaignLinks, installSharedSet, sharedInstallOrder, type SharedMapChoice} from '../sharedMaps';
 import '../runtimeWorkbench.css';
 
 interface SharedMapDestination {
@@ -71,6 +71,8 @@ export default function PlayAndServers({
   const [campaignTitle,setCampaignTitle] = useState('');
   const ordered = Boolean(orderedMode && mccCampaign && additional.length);
   const orderedChapters = ordered && sharedMap ? [sharedMap,...additional.flatMap(id=>chapters.filter(m=>m.id===id))] : [];
+  const links = campaignLinks(sharedMap ? [sharedMap,...chapters.filter(m=>additional.includes(m.id))] : [],choices);
+  const incomplete = links.additions.length>0 || links.issues.length>0;
   function moveChapter(index:number, delta:number) {
     const ids=orderedChapters.map(m=>m.id);
     const next=index+delta;
@@ -116,7 +118,7 @@ export default function PlayAndServers({
     setCheckRevision(r => r + 1);
   }
 
-  async function openSharedMap(source: 'files' | 'open' | 'library') {
+  async function openSharedMap(source: 'files' | 'open' | 'library' | 'builds') {
     setShareBusy(true);
     setShareError('');
     setShareStatus(null);
@@ -134,7 +136,7 @@ export default function PlayAndServers({
         if (!project) return;
         ids = [project.id];
       }
-      const {maps, errors, title:storedTitle} = await call<{maps: SharedMapChoice[]; errors: string[]; title?:string}>('shared_map_choices',{ids});
+      const {maps, errors, title:storedTitle} = await call<{maps: SharedMapChoice[]; errors: string[]; title?:string}>('shared_map_choices',{ids,builds:source==='builds'});
       setRejected([...failures, ...errors]);
       if(title && (errors.length || maps.length!==ids?.length)) throw Error('Some campaign chapters are unavailable. Reopen the original ZIP.');
       title ??= storedTitle;
@@ -153,7 +155,7 @@ export default function PlayAndServers({
   }
 
   async function shareCampaign(){
-    if (!ordered || shareBusy) return;
+    if (!ordered || shareBusy || incomplete) return;
     setShareBusy(true);setShareError('');setShareStatus(null);
     setProgress('Packing and verifying '+orderedChapters.length+' chapters…');
     try {
@@ -169,7 +171,7 @@ export default function PlayAndServers({
   }
 
   async function prepareSharedMap(launch: boolean) {
-    if (shareBusy || !canInstall || !sharedMap || !destination) return;
+    if (shareBusy || (ordered && incomplete) || !canInstall || !sharedMap || !destination) return;
     setShareBusy(true);
     setShareError('');
     setShareStatus(null);
@@ -602,17 +604,18 @@ export default function PlayAndServers({
         <div className="button-row"><button onClick={onBrowseMaps}>Browse community maps</button>{project && <button onClick={onShare}>Share this project’s build</button>}</div>
         <details className="compact-invitation">
           <summary>Shared map</summary>
-          <p>Install the original compiled maps. Choose a campaign ZIP or select maps together to include more chapters. Build any edits before sharing.</p>
+          <p>Choose Campaign builds for saved, compiled missions and their linked maps. Library campaigns uses imported originals.</p>
           <div className="button-row">
             <button disabled={!native || shareBusy} onClick={() => void openSharedMap('files')}>Open shared mod</button>
             {project?.source && <button disabled={!native || shareBusy} onClick={() => void openSharedMap('open')}>Use open map</button>}
             <button disabled={!native || shareBusy} onClick={() => void openSharedMap('library')}>Library campaigns</button>
+            <button disabled={!native || shareBusy} onClick={()=>void openSharedMap('builds')}>Campaign builds</button>
             <button onClick={onSetup}>Connect a runtime</button>
           </div>
           {rejected.length > 0 && <Notice>{rejected.length} skipped. {rejected.join(' ')}</Notice>}
           {choices.length > 1 && <label>Start with
             <select disabled={shareBusy} value={firstId} onChange={e => chooseStart(e.target.value, choices)}>
-              {choices.map(m => <option key={m.id} value={m.id}>{m.name} · {m.version===13?'MCC':m.version===609?'CE':'Xbox'} · {m.sha256.slice(0,8)}</option>)}
+              {choices.map(m => <option key={m.id} value={m.id}>{m.name}{m.destinations?' · Build':''} · {m.version===13?'MCC':m.version===609?'CE':'Xbox'} · {m.sha256.slice(0,8)}</option>)}
             </select>
           </label>}
           {chapters.length > 0 && <fieldset className="shared-chapters" disabled={shareBusy}>
@@ -622,9 +625,14 @@ export default function PlayAndServers({
                 setAdditional(e.target.checked ? [...additional,m.id] : additional.filter(id => id !== m.id));
                 setShareError(''); setShareStatus(null);
               }}/>
-              {m.name} <small>{m.sha256.slice(0,8)}</small>
+              {m.name} <small>{m.destinations?'Build · ':''}{m.sha256.slice(0,8)}</small>
             </label>)}
           </fieldset>}
+          {links.additions.length>0 && <button disabled={shareBusy} onClick={()=>{
+            setAdditional([...additional,...links.additions.map(m=>m.id)]);
+            setShareStatus(null);setShareError('');
+          }}>Include linked maps · {links.additions.map(m=>m.name).join(', ')}</button>}
+          {links.issues.map(issue=><Notice key={issue}>{issue}</Notice>)}
           {mccCampaign && additional.length>0 && <>
             <label><span><input type="checkbox" disabled={shareBusy} checked={ordered} onChange={e=>{
               setOrdered(e.target.checked);setShareError('');setShareStatus(null);
@@ -641,7 +649,7 @@ export default function PlayAndServers({
               <small>Leave Next map blank in Finish mission to follow this order. Scripted destinations take priority. Use the same name and order on each PC.</small>
             </fieldset>}
           </>}
-          {ordered && <button disabled={shareBusy || !campaignTitle.trim()} onClick={()=>void shareCampaign()}>Create campaign ZIP</button>}
+          {ordered && <button disabled={shareBusy || incomplete || !campaignTitle.trim()} onClick={()=>void shareCampaign()}>Create campaign ZIP</button>}
           {progress && <div className="button-row"><span role="status">{progress}</span>
             {!ordered && additional.length > 0 && <button onClick={() => {stop.current=true;setProgress('Stopping after the current map…');}}>Stop after current map</button>}
           </div>}
@@ -657,7 +665,7 @@ export default function PlayAndServers({
               <option value="openCe">OpenCE / Forerunner</option>
               <option value="chupathingyCe">ChupathingyCE</option>
             </select></label>}
-            <button disabled={!destination || shareBusy || (ordered && !campaignTitle.trim())} onClick={() => void prepareSharedMap(false)}>{ordered ? "Install ordered campaign" : campaign ? additional.length ? 'Install '+(additional.length+1)+' chapters' : 'Install campaign' : 'Set up for invitation'}</button>
+            <button disabled={!destination || shareBusy || (ordered && (incomplete || !campaignTitle.trim()))} onClick={() => void prepareSharedMap(false)}>{ordered ? "Install ordered campaign" : campaign ? additional.length ? 'Install '+(additional.length+1)+' chapters' : 'Install campaign' : 'Set up for invitation'}</button>
             {!ordered && <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(true)}>{mccCampaign ? 'Install & open Forerunner' : campaign ? 'Install & play' : 'Set up & open game'}</button>}
           </div>}
           {campaign && destination && <small>Install in <code style={{overflowWrap:'anywhere'}}>{destination.dataRoot}/{destination.mccFolder??'maps_ce'}</code>. Existing maps are preserved.</small>}

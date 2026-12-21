@@ -188,6 +188,79 @@ try {
     }}});
     return {registration,identity};
   };
+  if(process.env.SPARK_LINKED_CHAPTERS){
+    const engine=await assertQaOutputPath(path.resolve(process.env.SPARK_LINKED_CHAPTERS),{reservationBytes:0});
+    const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    await connectCampaignRuntime(call,engine);
+    const tags=await assertQaOutputPath(path.resolve(process.env.SPARK_SPAWNER_TAGS),{reservationBytes:0});
+    await call('save_settings',{settings:{...boot.settings,hekDirectory:process.env.SPARK_SPAWNER_KIT,hekFlavor:'h1aEk',
+      hekTagsDirectory:tags,invaderDirectory:path.resolve('tools/invader'),onboardingCompleted:true,autoBuild:false}});
+    await page.reload();
+    await page.setViewportSize({width:1600,height:960});
+    const chapters=[];
+    for(const title of ['Second watch','First watch']){
+      await createMultiplayerMap(page,title);
+      await chooseTool(page,'Level editor');
+      const mode=page.getByRole('group',{name:'Geometry authoring mode'});
+      await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+      await page.getByRole('button',{name:'Start with one room',exact:true}).click();
+      await mode.getByRole('button',{name:/^(QuickForge|Objects & gameplay)$/}).click();
+      await chooseTool(page,'Creator Studio');
+      await page.getByRole('tab',{name:'Game modes',exact:true}).click();
+      await page.getByLabel('Map mode',{exact:true}).selectOption('campaign');
+      if(chapters.length){
+        await page.getByRole('tab',{name:'Logic / Events',exact:true}).click();
+        const logic=page.locator('.forge-logic-events:visible').first();
+        await logic.getByRole('button',{name:'Add sequence',exact:true}).click({timeout:10000});
+        const seq=logic.locator('.forge-logic-rule').first();
+        await seq.getByLabel('Logic event',{exact:true}).selectOption('timer');
+        await seq.getByLabel('Sequence step 1',{exact:true}).selectOption('finishMission');
+        await seq.getByRole('button',{name:'Browse Spark maps'}).click();
+        await seq.getByLabel('Spark campaign map').selectOption('second_watch',{timeout:15000});
+        await expect(seq.getByLabel('Next campaign map')).toHaveValue('second_watch');
+      }
+      await page.keyboard.press('Control+s');
+      const projectId=(await call('bootstrap')).entries.find(e=>e.title===title).id;
+      const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge;
+      await expect.poll(async()=>(await saved()).gameMode).toBe('campaign');
+      if(chapters.length)await expect.poll(async()=>(await saved()).logic?.rules[0].actions[0].nextLevel).toBe('second_watch');
+      await page.reload();
+      await chooseTool(page,'Map library');
+      await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+      await chooseTool(page,'Level editor');
+      await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:15000});
+      let job;
+      await expect.poll(async()=>{
+        job=await call('quickforge_build_report',{projectId});
+        return job?.status;
+      },{timeout:240000,intervals:[1500]}).toMatch(/^(validated|failed|blocked|cancelled)$/);
+      expect(job.status,JSON.stringify([job.blockers,job.build?.message])).toBe('validated');
+      const map=(await call('shared_map_choices',{builds:true})).maps.find(m=>m.id===projectId);
+      expect(map.sha256).toBe(job.build.sha256);
+      expect(map.destinations).toEqual(chapters.length?['second_watch']:[]);
+      chapters.unshift(map);
+      console.log('Built chapter',map);
+    }
+    await chooseTool(page,'Online');
+    const browse=page.getByRole('button',{name:'Browse games',exact:true});
+    if(await browse.isVisible())await browse.click();
+    await page.locator('details.compact-invitation').getByText('Shared map',{exact:true}).click({timeout:12000});
+    await page.getByRole('button',{name:'Campaign builds',exact:true}).click();
+    await page.getByLabel('Start with',{exact:true}).selectOption(chapters[0].id);
+    await page.getByRole('button',{name:/Include linked maps.*second_watch/}).click({timeout:15000});
+    await page.getByLabel('Install as one ordered campaign').check();
+    await page.getByLabel('Campaign name',{exact:true}).fill('Night shift');
+    await page.getByRole('button',{name:'Create campaign ZIP',exact:true}).click();
+    await expect(page.getByText(/Campaign ZIP ready/)).toBeVisible({timeout:60000});
+    const output=await page.locator('.compact-invitation code').filter({hasText:/\.zip$/i}).innerText();
+    const file=await assertQaOutputPath(path.resolve(output),{reservationBytes:0});
+    await page.getByRole('button',{name:'Install ordered campaign',exact:true}).click();
+    await expect(page.getByText(/Campaign installed in night_shift/)).toBeVisible({timeout:60000});
+    const dir=path.join(engine,'mcc_maps','night_shift');
+    for(const chapter of chapters)expect(hash(await fs.readFile(path.join(dir,chapter.name+'.map')))).toBe(chapter.sha256);
+    receipt.linkedChapters={chapters,zip:hash(await fs.readFile(file))};
+    receipt.checks.push('Saved and compiled linked chapters, ZIP and exact installed maps');
+  }
   if(process.env.SPARK_FORGE_EXCHANGE){
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
     const engine=await assertQaOutputPath(path.resolve(process.env.SPARK_FORGE_EXCHANGE),{reservationBytes:0});

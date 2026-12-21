@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {installSharedSet, sharedInstallOrder} from './sharedMaps';
+import {campaignLinks, installSharedSet, sharedInstallOrder} from './sharedMaps';
 
 const start = {id:'1',name:'start',version:13,sha256:'a',campaign:true,archived:true};
 const next = {...start,id:'2',name:'next',sha256:'b'};
@@ -7,6 +7,17 @@ const maps = sharedInstallOrder(start,[next]);
 const noop = async () => {};
 
 describe('shared campaign chapters', () => {
+  it('follows both visual outcomes, nested links and cycles without crossing editions',()=>{
+    const first={...start,destinations:['next','other']};
+    const other={...start,id:'3',name:'other',destinations:['START','last']};
+    const last={...next,id:'4',name:'last'};
+    const choices=[first,next,other,last,{...next,version:609}];
+    expect(campaignLinks([first],choices)).toEqual({additions:[next,other,last],issues:[]});
+    const conflict=campaignLinks([first],[next,{...next,id:'5'},{...other,campaign:false}]);
+    expect(conflict.additions).toEqual([]);
+    expect(conflict.issues).toEqual([expect.stringContaining('one version'),expect.stringContaining('other.map')]);
+    expect(campaignLinks([first,next],[...choices,{...next,id:'5'}]).additions).toEqual([other,last]);
+  });
   it('rejects name collisions, other editions and multiplayer extras', () => {
     expect(() => sharedInstallOrder(start,[{...next,name:'START'}])).toThrow('Two versions');
     expect(() => sharedInstallOrder(start,[{...next,version:609}])).toThrow('same campaign');

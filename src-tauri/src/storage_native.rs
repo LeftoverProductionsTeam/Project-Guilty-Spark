@@ -113,11 +113,31 @@ fn append_provenance(lines: &mut Vec<String>, provenance: &core::project::Proven
     lines.push(label("Recorded permissions", &provenance.permissions));
 }
 
-fn map_export_credits(library: &Library, project: &Project, export: &build::MapExport) -> (String, Vec<core::project::Source>) {
+fn complete_credits(state: &AppState, mut credit_text: String, source_packages: Vec<core::project::Source>, output: &std::path::Path) -> Reply<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    for source in &source_packages {
+        let Some(origin) = &source.archive else { continue; };
+        if !seen.insert((&origin.sha256, &origin.entry_path)) { continue; }
+        let inherited = preserved_package_credits(state, source).map_err(|reason| {
+            format!("Map {}. Source package credits could not be verified: {reason}", output.display())
+        })?;
+        if let Some(inherited) = inherited {
+            const HEADING: &str = "\nAttribution from the preserved source ZIP\n";
+            if credit_text.len().saturating_add(HEADING.len()).saturating_add(inherited.len()) > archive::SHARED_MAP_CREDITS_LIMIT {
+                return Err(format!("Map {}. Combined attribution exceeds the Share ZIP credit limit.", output.display()));
+            }
+            credit_text.push_str(HEADING);
+            credit_text.push_str(&inherited);
+        }
+    }
+    Ok(credit_text)
+}
+
+fn map_export_credits(library: &Library, project: &Project, output: &std::path::Path, sha: &str) -> (String, Vec<core::project::Source>) {
     let mut packages = Vec::new();
     let mut lines = vec![
-        format!("Credits for {}", export.output.file_name().unwrap_or_default().to_string_lossy()),
-        format!("Map SHA-256: {}", export.sha256),
+        format!("Credits for {}", output.file_name().unwrap_or_default().to_string_lossy()),
+        format!("Map SHA-256: {}", sha),
         "Use the original authors’ terms when sharing. Credit and local export do not grant redistribution rights.".into(),
         String::new(),
         format!("Project: {}", project.title),
@@ -320,10 +340,18 @@ pub(super) async fn storage_share_campaign(
         let mut maps = Vec::new();
         let mut credits = Vec::new();
         for (id, sha) in chapters {
-            let (source, header) = runtime_workbench::shared_map_source(&state, &id, &sha)?;
+            let (path, header, project) = runtime_workbench::shared_map_source(&state, &id, &sha)?;
             if header.version != 13 || header.scenario_type != 0 { return Err("Choose MCC campaign maps only.".into()); }
-            credits.push(preserved_package_credits(&state, &source)?);
-            maps.push((header.name, source.preserved_path, sha));
+            credits.push(if let Some(source) = &project.source {
+                preserved_package_credits(&state, source)?
+            } else {
+                let (text, packages) = {
+                    let library = lock(&state.library)?;
+                    map_export_credits(&library, &project, &path, &sha)
+                };
+                Some(complete_credits(&state, text, packages, &path)?)
+            });
+            maps.push((header.name, path, sha));
         }
         archive::write_campaign_zip(&store(&state)?, &base, &title, &maps, &credits).map_err(error)
     }).await.map_err(error)?
@@ -348,7 +376,7 @@ pub(super) async fn storage_export_map(
             &base, project.megaworld_layout.as_ref(), &project.extraction_supply, &project.extraction_passenger_fares).map_err(error)?;
         // An edit in another window cannot make a completed export appear to
         // describe a newer revision. Its receipt retains the exact old hash.
-        let (mut credit_text, source_packages) = {
+        let (credit_text, source_packages) = {
             let library = lock(&state.library)?;
             let current = library.get(&project_id).map_err(error)?;
             if current.fingerprint().map_err(error)? != record.project_fingerprint
@@ -358,24 +386,9 @@ pub(super) async fn storage_export_map(
 
                 return Err(format!("The map changed during export. The verified earlier revision is retained at {}; rebuild before exporting the current edits.", result.output.display()));
             }
-            map_export_credits(&library, &current, &result)
+            map_export_credits(&library, &current, &result.output, &result.sha256)
         };
-        let mut seen = std::collections::BTreeSet::new();
-        for source in &source_packages {
-            let Some(origin) = &source.archive else { continue; };
-            if !seen.insert((&origin.sha256, &origin.entry_path)) { continue; }
-            let inherited = preserved_package_credits(&state, source).map_err(|reason| {
-                format!("Map exported to {}. Source package credits could not be verified: {reason}", result.output.display())
-            })?;
-            if let Some(inherited) = inherited {
-                const HEADING: &str = "\nAttribution from the preserved source ZIP\n";
-                if credit_text.len().saturating_add(HEADING.len()).saturating_add(inherited.len()) > archive::SHARED_MAP_CREDITS_LIMIT {
-                    return Err(format!("Map exported to {}. Combined attribution exceeds the Share ZIP credit limit.", result.output.display()));
-                }
-                credit_text.push_str(HEADING);
-                credit_text.push_str(&inherited);
-            }
-        }
+        let credit_text = complete_credits(&state, credit_text, source_packages, &result.output)?;
         let credits = build::write_map_export_credits(&result, &credit_text).map_err(|reason| {
             format!("Map exported to {}. Its credit file could not be saved: {reason}", result.output.display())
         })?;
