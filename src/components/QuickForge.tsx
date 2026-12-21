@@ -144,7 +144,7 @@ import Firefight from './Firefight';
 import { sculptJoinedTerrain, terrainGridAt } from '../terrain';
 import { analyzeCaveJoins } from '../caveJoinAnalysis';
 import { auditCaveExtensions, applyCaveSeamSnap } from '../caveSeamRepair';
-import { exactTerrainJoins, describeTerrainJoins, terrainBlendTargets, blendTerrainBorder, stitchTerrain } from '../terrainJoinAnalysis';
+import { exactTerrainJoins, describeTerrainJoins, terrainBlendTargets, blendTerrainBorder, stitchTerrain, extendTerrain, type TerrainSide } from '../terrainJoinAnalysis';
 import { preflightSourceExport } from '../sourcePreflight';
 import { makeHaloBspSourceReport } from '../haloBspSourceReport';
 import { parseHaloWrl } from '../haloWrl';
@@ -3714,6 +3714,20 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         radius:terrainRadius,setRadius:setTerrainRadius,
                         strength:terrainStrength,setStrength:setTerrainStrength,
                         startHeights,alignTerrainStarts,
+                        extend:(side,rise)=>{
+                          if(!terrainTile)return;
+                          try{
+                            const tile=extendTerrain(doc.geometry,terrainTile.id,side,rise);
+                            const room=doc.geometry.find(b=>b.kind==='room');
+                            if(room&&room.rotation.every(v=>v===0)&&(
+                              [0,1].some(i=>Math.abs(tile.position[i]-room.position[i])+tile.dimensions[i]/2>=room.dimensions[i]/2-.001)
+                              ||tile.position[2]+tile.dimensions[2]/2+Math.max(...tile.heights!)>=room.position[2]+room.dimensions[2]/2-.001))
+                              throw Error('Enlarge the room on this side before extending the terrain.');
+                            if(commit({...doc,geometry:[...doc.geometry,tile]},'Extend terrain')){
+                              setSculptError('');select(tile.id,false,false);
+                            }
+                          }catch(error){setSculptError(String(error));}
+                        },
                         stitch:()=>{
                           if(!terrainTile)return;
                           try{
@@ -4482,6 +4496,7 @@ function ForgeProperties({
     setMode:(mode:SculptMode|null)=>void;
     startHeights?:Record<string,number>;
     alignTerrainStarts:(id?:string)=>void;
+    extend:(side:TerrainSide,rise:number)=>void;
     stitch:()=>void;
     blend:(target:string)=>void;
     apply:(x:number,y:number,mode:SculptMode)=>void;
@@ -4493,6 +4508,8 @@ function ForgeProperties({
   const blends=useMemo(()=>terrainId?terrainBlendTargets(doc.geometry,terrainId):[],[doc.geometry,terrainId]);
   const [terrainX, setTerrainX] = useState(4);
   const [terrainY, setTerrainY] = useState(4);
+  const [extensionSide,setExtensionSide]=useState<TerrainSide>(1);
+  const [extensionRise,setExtensionRise]=useState(0);
   const position = node?.value.position ?? [0, 0, 0],
     rotation = node ? nodeRotation(node) : [0, 0, 0];
   function transform(axis: number, value: number, property: 'position' | 'rotation' | 'dimensions') {
@@ -4680,6 +4697,15 @@ function ForgeProperties({
                         {mode}
                       </button>
                     ))}
+                  </div>
+                  <div className="button-row">
+                    <select aria-label="Extend from edge" value={extensionSide} disabled={readOnly}
+                      onChange={e=>setExtensionSide(Number(e.target.value) as TerrainSide)}>
+                      {['West −X','East +X','South −Y','North +Y'].map((name,i)=><option key={name} value={i}>{name}</option>)}
+                    </select>
+                    <label>Height change<NumberField label="Terrain height change" value={extensionRise} step={0.25} onCommit={setExtensionRise}/></label>
+                    <button type="button" disabled={readOnly||node.value.locked} onClick={()=>sculpt.extend(extensionSide,extensionRise)}
+                      title="Add a matching tile on this edge. Positive heights climb, negative heights descend. Use 0 to bridge a gap.">Extend terrain</button>
                   </div>
                   <button type="button" disabled={readOnly||node.value.locked} onClick={sculpt.stitch}
                     title="Average all touching borders on this grid. The brush radius controls the blend. Locked tiles stay fixed.">Stitch connected terrain</button>

@@ -1,7 +1,7 @@
 import {expect, test} from 'vitest';
 import type {ForgeBrush} from './forge';
 import {terrainGridAt, sculptJoinedTerrain, terrainVertexHeight} from './terrain';
-import {stitchTerrain,blendTerrainBorder,terrainBlendTargets,exactTerrainJoins} from './terrainJoinAnalysis';
+import {extendTerrain,stitchTerrain,blendTerrainBorder,terrainBlendTargets,exactTerrainJoins} from './terrainJoinAnalysis';
 
 const tile = (id: string, x: number, y: number, locked = false): ForgeBrush => ({
   id, name: id, kind: 'terrain', dimensions: [8, 8, 2], position: [x, y, 0],
@@ -95,4 +95,32 @@ test('stitching respects fixed neighbors and rejects conflicting corner pins and
   expect(()=>stitchTerrain([a,b,tile('c',0,8,true)],'a',2)).toThrow(/Locked heights/);
   expect(()=>stitchTerrain([a,b,{...b,id:'copy'}],'a',2)).toThrow(/duplicate/);
   expect(a.heights).toBeUndefined();
+});
+
+test('extend sculpted edges in every direction without changing existing tiles',()=>{
+  const start={...tile('first',0,0),heights:Array.from({length:25},(_,i)=>i/10)};
+  const original=structuredClone(start);
+  for(const side of [0,1,2,3] as const){
+    const added=extendTerrain([start],start.id,side,1);
+    expect(exactTerrainJoins([start,added])).toHaveLength(1);
+    expect(added.materialId).toBe(start.materialId);
+    const at=[10,14,2,22][side];
+    expect(added.heights![at]).toBeCloseTo(start.heights[at]+1);
+    expect(()=>extendTerrain([start,added],start.id,side,0)).toThrow(/occupied/);
+  }
+  expect(start).toEqual(original);
+});
+test('span a gap with a locked landing and a sculpted side',()=>{
+  const west=tile('west',0,0);
+  const east={...tile('east',16,0,true),heights:Array(25).fill(2)};
+  const north={...tile('north',8,8),heights:Array(25).fill(0)};
+  north.heights.splice(0,5,0,.25,.5,1,2);
+  const region=[west,east,north];
+  const next=extendTerrain(region,'west',1,0);
+  expect(exactTerrainJoins([...region,next])).toHaveLength(3);
+  expect(next.heights![12]).toBeCloseTo(.75);
+  expect(()=>extendTerrain(region,'west',1,1)).toThrow(/far edge/);
+  north.heights[0]=2;
+  expect(()=>extendTerrain(region,'west',1,0)).toThrow(/corners/);
+  expect(()=>extendTerrain([west],'west',1,-3)).toThrow(/thickness/);
 });

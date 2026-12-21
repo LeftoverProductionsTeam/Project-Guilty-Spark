@@ -221,3 +221,58 @@ export function stitchTerrain(geometry:ForgeBrush[],id:string,radius:number){
     throw Error('A shared edge could not be joined. Check duplicate tiles or conflicting locked heights.');
   return {geometry:next,borders,tiles:positions.size};
 }
+
+/** Continue a full border or span a one-tile gap. Existing tiles stay untouched. */
+export function extendTerrain(geometry:ForgeBrush[],id:string,side:TerrainSide,rise:number):ForgeBrush {
+  const source=geometry.find(t=>t.id===id);
+  if(!source||!eligible(source)||!Number.isInteger(source.steps)||!Number.isFinite(rise)||![0,1,2,3].includes(side))
+    throw Error('Select a level terrain grid and enter a height change.');
+  if(geometry.length>=256)throw Error('Remove a volume before adding another. The map has 256 volumes.');
+  const axis=side<2?0:1, sign=side%2?1:-1, n=source.steps;
+  const position:Vec3=[...source.position];
+  position[axis]+=sign*source.dimensions[axis];
+  const names=new Set(geometry.map(b=>b.name.toLowerCase()));
+  let name='Terrain extension';
+  for(let i=2;names.has(name.toLowerCase());i++)name='Terrain extension '+i;
+  const next:ForgeBrush={...structuredClone(source),position,id:crypto.randomUUID(),name,visible:true,locked:false};
+  const fixed=new Map<number,number>();
+  let opposite=false;
+  for(const other of geometry){
+    if(!eligible(other))continue;
+    const sides=touching(next,other);
+    if(sides&&sameGrid(next,other)){
+      if(sides[0]===side)opposite=true;
+      for(let k=0;k<=n;k++){
+        const index=terrainEdgeIndex(n,sides[0],k),value=sample(other,sides[1],k);
+        if(fixed.has(index)&&!near(fixed.get(index)!,value))
+          throw Error('Neighboring corners disagree. Stitch the existing terrain first.');
+        fixed.set(index,value);
+      }
+    }else if([0,1].every(i=>Math.abs(position[i]-other.position[i])<(other.dimensions[i]+source.dimensions[i])/2-1e-5)
+      && Math.abs(position[2]-other.position[2])<(other.dimensions[2]+source.dimensions[2])/2)
+      throw Error('This space is occupied by '+other.name+'. Choose another edge.');
+  }
+  if(opposite&&rise!==0)throw Error('The far edge already meets terrain. Set height change to 0 to match it.');
+  const index=(distance:number,k:number)=>{
+    const along=sign>0?distance:n-distance;
+    return axis===0?k*(n+1)+along:along*(n+1)+k;
+  };
+  const strip=(d:number,k:number)=>{
+    const a=sample(source,side,k),b=fixed.get(index(n,k))??a+rise;
+    return a+(b-a)*d/n;
+  };
+  const heights=Array<number>((n+1)**2);
+  for(let d=0;d<=n;d++){
+    // Blend side constraints into the strip without changing its end profiles.
+    const offset=(k:number)=>(fixed.get(index(d,k))??strip(d,k))-strip(d,k);
+    const left=offset(0),right=offset(n);
+    for(let k=0;k<=n;k++){
+      const i=index(d,k);
+      const h=fixed.get(i)??(strip(d,k)+left*(1-k/n)+right*k/n);
+      if(h< -source.dimensions[2]+0.1||h>64)throw Error('Reduce the height change or increase terrain thickness.');
+      heights[i]=h;
+    }
+  }
+  next.heights=heights;
+  return next;
+}

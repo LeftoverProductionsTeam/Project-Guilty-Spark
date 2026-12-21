@@ -3965,6 +3965,7 @@ try {
   if (process.env.SPARK_TERRAIN_BLEND === '1'||process.env.SPARK_TERRAIN_STITCH==='1') {
     const stitch=process.env.SPARK_TERRAIN_STITCH==='1';
     const nativeTerrain=stitch&&process.env.SPARK_TERRAIN_TAGS;
+    const crossing=nativeTerrain&&process.env.SPARK_TERRAIN_CROSSING==='1';
     const groundStarts=nativeTerrain&&process.env.SPARK_TERRAIN_STARTS==='1';
     const kitSettings=nativeTerrain?{hekDirectory:process.env.SPARK_TERRAIN_KIT,hekFlavor:'h1aEk',
       hekTagsDirectory:await assertQaOutputPath(path.resolve(nativeTerrain),{reservationBytes:0}),invaderDirectory:path.resolve('tools/invader')}:{};
@@ -3984,6 +3985,10 @@ try {
       doc.materials.find(m=>m.id===materialId).shaderPath='levels/test/bloodgulch/shaders/cap_metal';
       doc.geometry.push({...room,position:[4,4,2],dimensions:[32,32,14]});
       doc.spawns.forEach((spawn,i)=>{spawn.position=[i%2?9:-1,i<2?-1:9,(i%2)+(i<2?0:2)+.15];});
+    }
+    if(crossing){
+      doc.geometry=[doc.geometry[0],doc.geometry.at(-1)];
+      doc.spawns.forEach((spawn,i)=>{spawn.position=[-2,i*1.5-2.25,.1];spawn.facing=0;});
     }
     if(groundStarts){
       for(const b of doc.geometry.slice(0,4)){
@@ -4014,7 +4019,24 @@ try {
     };
     await open();
     if(stitch){
-      if(groundStarts){
+      if(crossing){
+        const rise=page.getByLabel('Terrain height change',{exact:true});
+        await revealPagedControl(rise);
+        await rise.fill('1');await rise.press('Tab');
+        await page.getByLabel('Extend from edge',{exact:true}).selectOption('1');
+        await page.getByRole('button',{name:'Extend terrain',exact:true}).click();
+        const checkTiles=async(expected)=>{
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>{
+            const {project}=await call('open_project',{id});
+            return project.quickForge.geometry.filter(b=>b.kind==='terrain').map(b=>b.position[0]);
+          },{timeout:15000}).toEqual(expected);
+        };
+        await expect(page.getByText('1 terrain source seam',{exact:true})).toBeVisible();
+        await checkTiles([0,8]);
+        await page.keyboard.press('Control+z');await checkTiles([0]);
+        await page.keyboard.press('Control+y');await checkTiles([0,8]);
+      }else if(groundStarts){
         const before=await call('quickforge_validate',{document:doc});
         expect(before.issues.filter(i=>i.code==='SPAWN_SOLID_COLLISION')).toHaveLength(2);
         const align=page.getByRole('button',{name:'Align starts to terrain · 3',exact:true});
@@ -4048,11 +4070,11 @@ try {
       await readCorner([1.5,1.5,1.5,1.5]);
       }
       await open();
-      await expect(page.getByText('4 terrain source seams',{exact:true})).toBeVisible();
+      await expect(page.getByText(crossing?'1 terrain source seam':'4 terrain source seams',{exact:true})).toBeVisible();
       const {project:reopened}=await call('open_project',{id});
       const mesh=await call('quickforge_preview',{document:reopened.quickForge});
       expect(mesh.positions.length).toBeGreaterThan(0);
-      receipt.checks.push(groundStarts?'Aligned unlocked terrain starts with Undo, Redo, Save and reopen':'Stitched four terrain tiles with shared corner, Undo, Redo, Save, reopen and native source preview');
+      receipt.checks.push(crossing?'Extended slope, undo, redo, save and reopen':groundStarts?'Aligned unlocked terrain starts with Undo, Redo, Save and reopen':'Stitched four terrain tiles with shared corner, Undo, Redo, Save, reopen and native source preview');
       console.log('Terrain region stitching passed',mesh.positions.length);
       if(nativeTerrain){
         const report=await call('quickforge_validate',{document:reopened.quickForge});
@@ -4067,7 +4089,21 @@ try {
         expect(job.status,JSON.stringify([job.blockers,job.build?.message])).toBe('validated');
         expect(job.current).toBe(true);
         const {inspection}=await call('open_built_map',{projectId:id,buildId:job.build.id});
-        if(groundStarts){
+        if(crossing){
+          const summary=page.locator('.forge-build-summary');
+          if(await summary.getAttribute('aria-expanded')==='false')await summary.click();
+          const share=page.locator('.map-export').first();
+          await expect(share).toBeAttached({timeout:30000});
+          if(await share.locator('summary').count())await share.locator('summary').click();
+          await share.getByRole('button',{name:'Create mod ZIP',exact:true}).click();
+          const files=share.getByRole('status').locator('code');
+          await expect(files.first()).toBeVisible({timeout:60000});
+          const [zip,output,modeMetadata]=await files.allTextContents();
+          const metadata=JSON.parse(await fs.readFile(modeMetadata,'utf8'));
+          expect(hash(await fs.readFile(output))).toBe(job.build.sha256);
+          expect(metadata).toMatchObject({cacheSha256:job.build.sha256,mode:'multiplayer',cacheVersion:13,scenarioType:1});
+          receipt.terrainBuild={sha256:job.build.sha256,output,modeMetadata,zipSha256:hash(await fs.readFile(zip)),modeSha256:hash(await fs.readFile(modeMetadata))};
+        }else if(groundStarts){
           const starts=inspection.objects.filter(o=>o.kind==='Player spawn');
           expect(starts.map(s=>Math.round(s.position[2]*1000))).toEqual([975,2225,975,2250]);
           expect(reopened.quickForge.spawns[3].locked).toBe(true);
