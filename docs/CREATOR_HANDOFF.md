@@ -447,6 +447,20 @@ SHA-256 Spark `d69edce29054e53595d67aeadce6069092fc35cb72896de6c1441b0c44d072fc`
 
 SHA-256 Spark `2f5ca90c23a974b59bc39b0d7b355987a76ef8cc1022960b6c7cd975aaeec6ff`, map `8841e531e1b2aad9fb5830f5b45cdd4c7791c3d394dcd16f81a4639ce714d582`, mode `7bbf87895ab1493eb873ea25fc4ef7177b380ade9a8069023501c8c62d02b7d2`, ZIP `823e632fbc0a2fb022f5ee168e01c71b388ef5ebb4f0b74bff90eb7ed7faa4b0`, Forerunner `d75a4274ec22f74bc2967f35ce7935e63c806983070325b91b9acd04e30f130b`. Temporary output disposed.
 
+### Place the same imported weapon twice
+
+In an editable MCC level, open **Level Editor → Objects & gameplay → Asset Library → All sources → Weapons**. Search for **pistol**. Drag the Custom Edition Blood Gulch result from **Other matches** onto the floor. Adjust **Inspector → Properties → Position** and save. Drag its loaded preview to a second spot. Each pickup can move independently. Save, reopen, then choose **Build map → Create mod ZIP**.
+
+**Windows Latest 81ccc3f5** · The installed test withheld one imported bitmap in the disposable project before the second drop. The second placement restored it and reused all 252 files. Undo, Redo and reopening preserved the placements. H1A compiled one imported weapon definition and two pickups at (1, −1, 0.15) and (3, 1, 0.15). Both local D3D11 Slayer peers saw loose items 6 and 7 at tick 31 and holder 3 for item 6 at tick 91 after the joining client picked it up. The earlier solo test established ground placement only. Firing, other asset classes and remote machines remain outside this result. Original inputs were unchanged, peak desktop VRAM delta was 388 MiB and the guard disposed of the test files.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| CE Blood Gulch | 81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c |
+| MCC map | 93e637459a80913d45af185f1d90ffc29c1cea845e1ea0227bea32dada3807ac |
+| Mode | 821116d406c41175c290f5b98613d6a6c44e5e1ab9ae174b9e0264f09222fc17 |
+| Mod ZIP | 78779063629f96444d97dc42b1faccd2d68470fc69b22a6573c5571d6ce4d920 |
+| Forerunner | e8238de523f450c0494fec081c6bffa624ac51fdc45e98ac0a6890beb051455b |
+
 ### Repair an imported asset
 
 Open **Level editor → Asset Library → Repair import**. Choose the imported asset and select **Restore missing files**. Keep the original source map and its resources available. Spark checks the saved import record, reuses a verified extraction when available, and otherwise extracts from the same source revision. It restores only missing files after the complete reconstructed set matches the saved hashes. Added or modified files stop the repair. Keep intentional changes separately before retrying. Repair preserves existing placements. Dropping the same asset again uses the same checks and also requests another placement.

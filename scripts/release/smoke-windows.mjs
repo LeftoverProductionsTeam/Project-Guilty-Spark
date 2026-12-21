@@ -4309,6 +4309,9 @@ try {
     const nativeTerrain=stitch&&process.env.SPARK_TERRAIN_TAGS;
     const crossing=nativeTerrain&&process.env.SPARK_TERRAIN_CROSSING==='1';
     const branching=crossing&&process.env.SPARK_TERRAIN_BRANCH==='1';
+    const repeatDrop=crossing&&process.env.SPARK_REPEAT_DROP;
+    const donorHash=repeatDrop?hash(await fs.readFile(repeatDrop)):null;
+    let repeatEvidence;
     const recover=crossing&&process.env.SPARK_TERRAIN_RECOVER;
     const drive=crossing&&process.env.SPARK_TERRAIN_DRIVE==='1';
     const hill=!drive&&crossing&&process.env.SPARK_TERRAIN_HILL==='1';
@@ -4318,6 +4321,10 @@ try {
     const call = (command, args = {}) => page.evaluate(({command,args}) => window.__TAURI_INTERNALS__.invoke(command,args), {command,args});
     await call('save_settings',{settings:{...boot.settings,...kitSettings,onboardingCompleted:true,autoBuild:false}});
     await page.setViewportSize({width:1440,height:900});
+    if(repeatDrop){
+      const ce=path.dirname(path.dirname(repeatDrop));
+      await call('register_runtime',{registration:{id:'qa-ce',runtimeId:'haloCustomEdition',root:ce,executable:path.join(ce,'haloce.exe'),dataRoot:ce,version:null,networkVersion:null}});
+    }
     const {project} = await call('create_quickforge_project',{title:'Terrain boundary QA',template:nativeTerrain?'emptyArena':'customBlank',target:nativeTerrain?'mccSteam':'haloCustomEdition'});
     const doc = project.quickForge;
     const materialId = doc.materials.find(m=>!m.name.startsWith('+')).id;
@@ -4410,6 +4417,60 @@ try {
         await checkTiles([0,drive?16:8]);
         await page.keyboard.press('Control+z');await checkTiles([0]);
         await page.keyboard.press('Control+y');await checkTiles([0,drive?16:8]);
+        if(repeatDrop){
+          const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+          if(!await shelf.isVisible())await openDrawer(page,'Asset library');
+          await shelf.getByLabel('Asset library type').selectOption('weap');
+          await shelf.getByLabel('Search loaded assets').fill('pistol');
+          const canvas=page.locator('.forge-viewport canvas').first();
+          const rows=page.locator('.forge-tree-select').filter({hasText:/^.*pistol/i});
+          const panel=page.locator('.forge-inspector');
+          for(const i of [0,1]){
+            const indexed=shelf.locator('.indexed-asset-results button[title*="weap"]').filter({hasText:/^pistolbloodgulch/i}).first();
+            const loaded=shelf.locator('.asset-preview-drag[title*="bloodgulch" i]').filter({has:shelf.page().getByRole('button',{name:/^Collections for pistol from/i})}).first();
+            const card=i&&await loaded.isVisible()?loaded:indexed;
+            try{await expect(card).toBeVisible({timeout:35000});}
+            catch(e){console.log('Shelf', (await shelf.innerText()).slice(-900));throw e;}
+            console.log('Drop',i,await card.getAttribute('title'));
+            const box=await canvas.boundingBox();
+            await card.dragTo(canvas,{targetPosition:{x:box.width*(.45+i*.1),y:box.height*.54},timeout:15000});
+            await expect(rows).toHaveCount(i+1,{timeout:90000});
+            if(i){
+              await page.keyboard.press('Control+z');await expect(rows).toHaveCount(1);
+              await page.keyboard.press('Control+y');await expect(rows).toHaveCount(2);
+              await rows.last().click();
+            }
+            if(!await panel.isVisible())await openDrawer(page,'Inspector');
+            const properties=panel.getByRole('button',{name:'Properties',exact:true});
+            if(await properties.isVisible())await properties.click();
+            for(const [axis,value] of [['X',i?'3':'1'],['Y',i?'1':'-1'],['Z','0.15']]){
+              const field=panel.getByLabel('Position '+axis,{exact:true});
+              await field.fill(value);await field.press('Tab');await expect(field).toHaveValue(value);
+            }
+            await page.keyboard.press('Control+s');
+            await expect.poll(async()=> (await call('open_project',{id})).project.quickForge.placements.map(p=>p.position),{timeout:12000}).toEqual([[1,-1,.15],[3,1,.15]].slice(0,i+1));
+            const saved=(await call('open_project',{id})).project;
+            expect(saved.nativeAssetImports).toHaveLength(1);
+            const binding=saved.nativeAssetImports[0];
+            expect(binding.sourceSha256).toBe(await donorHash);
+            if(!i){
+              const folder=path.join(root,'library','asset-imports',id,binding.id);
+              const raw=await fs.readFile(path.join(folder,'import.json'));
+              expect(hash(raw)).toBe(binding.receiptSha256);
+              const bitmap=JSON.parse(raw).files.find(f=>f.path.endsWith('.bitmap'));
+              const full=path.resolve(folder,'tags',bitmap.path);
+              if(!full.startsWith(path.resolve(folder,'tags')+path.sep))throw Error('Outside fixture');
+              await assertQaOutputPath(full,{reservationBytes:0});
+              expect(hash(await fs.readFile(full))).toBe(bitmap.sha256);
+              await fs.rename(full,path.join(root,'withheld-dependency'));
+              repeatEvidence={binding,full,sha:bitmap.sha256};
+            }else{
+              expect(binding).toEqual(repeatEvidence.binding);
+              expect(hash(await fs.readFile(repeatEvidence.full))).toBe(repeatEvidence.sha);
+              console.log('Both placements share one restored import',binding.nativePath,binding.fileCount);
+            }
+          }
+        }
         if(branching||process.env.SPARK_TERRAIN_LOGIC==='1'){
           const inspector=page.locator('.forge-inspector');
           await inspector.getByRole('button',{name:'Properties',exact:true}).click();
@@ -4624,6 +4685,15 @@ try {
         expect(job.status,JSON.stringify([job.blockers,job.build?.message])).toBe('validated');
         expect(job.current).toBe(true);
         const {inspection}=await call('open_built_map',{projectId:id,buildId:job.build.id});
+        if(repeatEvidence){
+          expect(reopened.nativeAssetImports).toEqual([repeatEvidence.binding]);
+          const pickups=inspection.objects.filter(o=>o.kind==='Netgame item');
+          expect(pickups).toHaveLength(2);
+          expect(inspection.tags.filter(t=>t.class==='weap'&&t.path.replaceAll('\\','/')===repeatEvidence.binding.nativePath)).toHaveLength(1);
+          for(const p of reopened.quickForge.placements)expect(pickups.some(o=>o.position.every((v,k)=>Math.abs(v-p.position[k])<.001))).toBe(true);
+          expect(hash(await fs.readFile(repeatDrop))).toBe(donorHash);
+          console.log('Compiled pickups',JSON.stringify(pickups.map(p=>p.position)));
+        }
         if(recovery){
           for(const [full,sum] of recovery.withheld)expect(hash(await fs.readFile(full))).toBe(sum);
           expect(hash(await fs.readFile(recover))).toBe(recovery.original);

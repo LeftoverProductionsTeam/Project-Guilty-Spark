@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 81ccc3f5 Windows Latest SHA-256 204770231e088fb6b29820d9a44ec07aa870f24f13fb3eb18dd072d265543b60. Asset Library repair from CE donor passed after withholding cached extraction. MCC 6675223d native weapon, ZIP, local Forerunner 336f1f60 traversal. Guard disposed test workspaces. See CREATOR_HANDOFF.md.
-Next action: Continue cross-map assets. Exercise actual indexed Asset Library drag from CE into an empty editable MCC level including a repeat drop to a second location, sharing one recovered import. Verify native placements and item behavior. Skip accepted Repair import check and do not edit Forerunner.
+Latest verified revision: 81ccc3f5 Windows Latest SHA-256 204770231e088fb6b29820d9a44ec07aa870f24f13fb3eb18dd072d265543b60. Indexed CE pistol and second placement recovered one bitmap. Native MCC 93e63745 and ZIP passed. Both local Forerunner e8238de5 peers agreed on pickup. Temporary data disposed.
+Next action: Move on to custom gameplay. Resolve mission completion after the last encounter in the existing visual AI sequence and preserve timeout recovery. Skip the accepted CE pistol run.
 
 ## Acceptance
 
