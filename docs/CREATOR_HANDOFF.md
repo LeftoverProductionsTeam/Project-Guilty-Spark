@@ -346,6 +346,24 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Link and share campaign builds
+
+1. Build the destination mission first. In **Level editor → BSP Workshop → Halo material paths & player starts**, choose a shader and sky. Switch to **Objects & gameplay → Inspector → Properties**, choose **Campaign** and enable the native starting loadout. Save and choose **Build map**.
+2. In the earlier mission open **Inspector → Properties → Logic / Events → Add sequence**. Choose when it fires and end the path with **Finish mission → Browse Spark maps**. Choose the destination by its compiled name. Leave it blank to follow the campaign order. Save and build.
+3. Open **Online → Browse games → Shared map → Campaign builds**. Check **Start with**, choose **Include linked maps** and select any other chapters you need. For duplicate names, select the intended hash. For MCC, choose **Install as one ordered campaign**, name it and check the order. Use **Create campaign ZIP** to share or **Install ordered campaign** to play.
+
+Campaign builds includes current compiled campaign projects and imported originals. Spark follows explicit Finish mission links in enabled visual rules on built projects, including both outcomes and nested links. Select chapters reached through handwritten scripts, imported maps or order alone yourself. Rebuild after edits and reopen Campaign builds to refresh the selection.
+
+**Installed Windows 45474419** · SPARK_LINKED_CHAPTERS created two blank MCC missions with room geometry, materials and loadouts. Save, reopen, H1A compilation, destination selection, linked chapter inclusion, ZIP creation and installation passed. Both installed hashes matched. One isolated local co-op game on D3D11 loaded first_watch, advanced to second_watch and continued beyond tick 420. The named destination was also next in order. Skipping an intervening chapter and separate-client synchronization remain unverified here. The guard disposed of temporary output and confirmed original inputs unchanged.
+
+| Artifact | SHA-256 |
+|---|---|
+| Spark Latest | `9c7267ea9b94600da8ace96dc99fcf18ffb60c6555add42313058a1dc5ccb7db` |
+| Forerunner | `4667c6c12d3703e9cc73555552629f71da908cc2b5578737826d0ab5621ea53b` |
+| first_watch | `4be5cccfc2fe52cfdbe56a432a507f580608fe269b59b176548540acd60040a7` |
+| second_watch | `e603a568d7525258b336ced34be7d708d65f494d777e8cf0fc2958cbc6a6b771` |
+| Night shift ZIP | `a83279e7bd9b89a19404aa0e4e8fba220f93f8f8cb6e2c1cd6ef0dc23d089c10` |
+
 ### Branch a gameplay sequence
 
 1. Open **Level editor → Objects & gameplay → Inspector → Properties → Logic / Events → Add sequence**. Define a counter with **Set variable** or **Change variable** in an enabled sequence.

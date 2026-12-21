@@ -204,13 +204,21 @@ try {
       const mode=page.getByRole('group',{name:'Geometry authoring mode'});
       await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
       await page.getByRole('button',{name:'Start with one room',exact:true}).click();
+      const materials=page.locator('.bsp-source-fields:visible details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
+      if(!await materials.evaluate(el=>el.open))await materials.locator(':scope > summary').click();
+      for(const [label,value] of [['Shader path surface','levels/test/bloodgulch/shaders/cap_metal'],['Halo sky tag','levels/test/bloodgulch/bloodgulch']]){
+        const field=materials.getByLabel(label,{exact:true});
+        await field.fill(value);
+        await field.press('Tab');
+      }
       await mode.getByRole('button',{name:/^(QuickForge|Objects & gameplay)$/}).click();
-      await chooseTool(page,'Creator Studio');
-      await page.getByRole('tab',{name:'Game modes',exact:true}).click();
-      await page.getByLabel('Map mode',{exact:true}).selectOption('campaign');
+      const properties=page.locator('.forge-inspector:visible');
+      await properties.getByRole('button',{name:'Properties',exact:true}).click({timeout:12000});
+      await properties.getByLabel('QuickForge game mode').selectOption('campaign',{timeout:12000});
+      await properties.getByLabel('Use campaign starting loadout',{exact:true}).check({timeout:12000});
       if(chapters.length){
-        await page.getByRole('tab',{name:'Logic / Events',exact:true}).click();
-        const logic=page.locator('.forge-logic-events:visible').first();
+        const logic=properties.locator('.forge-logic-events');
+        if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
         await logic.getByRole('button',{name:'Add sequence',exact:true}).click({timeout:10000});
         const seq=logic.locator('.forge-logic-rule').first();
         await seq.getByLabel('Logic event',{exact:true}).selectOption('timer');
@@ -240,13 +248,14 @@ try {
       expect(map.destinations).toEqual(chapters.length?['second_watch']:[]);
       chapters.unshift(map);
       console.log('Built chapter',map);
+      if(chapters.length===1)await page.reload();
     }
     await chooseTool(page,'Online');
     const browse=page.getByRole('button',{name:'Browse games',exact:true});
     if(await browse.isVisible())await browse.click();
     await page.locator('details.compact-invitation').getByText('Shared map',{exact:true}).click({timeout:12000});
     await page.getByRole('button',{name:'Campaign builds',exact:true}).click();
-    await page.getByLabel('Start with',{exact:true}).selectOption(chapters[0].id);
+    await expect(page.getByRole('combobox',{name:'Start with',exact:true})).toHaveValue(chapters[0].id,{timeout:15000});
     await page.getByRole('button',{name:/Include linked maps.*second_watch/}).click({timeout:15000});
     await page.getByLabel('Install as one ordered campaign').check();
     await page.getByLabel('Campaign name',{exact:true}).fill('Night shift');

@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**45474419** · [Link and share campaign builds](CREATOR_HANDOFF.md#link-and-share-campaign-builds). Two saved MCC chapters built, packaged, installed and played in sequence locally. Branch precedence over order remains open.
+
 **a4b3cd8a** · [Branch a gameplay sequence](CREATOR_HANDOFF.md#branch-a-gameplay-sequence). Both paths exercised through installed visual authoring, H1A build, ZIP and local Slayer.
 
 **3dff51e6** · [Variable comparisons](CREATOR_HANDOFF.md#compare-variables-in-visual-sequences). Installed equality event and greater-than wait step through H1A export and local Forerunner variable readback. Multiplayer acceptance stays separate.
