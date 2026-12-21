@@ -835,7 +835,7 @@ try {
       await workshop.getByLabel('Fit passage to shared wall area').check();
       if(diagonal)await workshop.getByLabel('Diagonal passage between wall centers').check();
       await workshop.getByLabel('Slope to the other floor').check();
-      await expect(workshop.getByText(/Grade 8%/)).toBeVisible();
+      await expect(workshop.getByText(diagonal?/Grade 6%/:/Grade 8%/)).toBeVisible();
       await button('Create connecting corridor').click();
       await count(3);
       const footer=workshop.locator('footer');

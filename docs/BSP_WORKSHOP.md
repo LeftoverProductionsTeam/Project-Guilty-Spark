@@ -1,5 +1,32 @@
 # Native BSP Workshop
 
+## Connect offset rooms at different heights
+
+Open **Level editor → BSP Workshop**. Select a room, choose an upright **Source face**, then open **Join source faces**. Select the second room and the opposing parallel wall. Turn on **Fit passage to shared wall area → Diagonal passage between wall centers**. Set the width you need across the path. Spark widens the openings where the passage meets the walls at an angle. If the openings do not fit, reduce the width or extend the walls.
+
+Turn on **Slope to the other floor** and **Fit visibility portals at both ends**, then choose **Create connecting corridor**. The connection and both portals undo together. Save and reopen before **Objects & gameplay → Build map** with your configured target.
+
+### Installed diagonal crossing
+
+Windows Latest 37fc4dff. In a new Custom Edition project, the packaged test removed the starter ramp and corridor, moved Room B by Y +12 and Z −1, then joined the walls at X 8 and X 20. The walls shared no usable width. The four-unit path needed 5.66-unit openings. Undo, Redo, saving both fitted portal polygons, reopening, CE source recovery, pistol placement and native compilation passed. The CE609 cache contained 52 collision triangles, four starts facing 45° and the pistol pickup.
+
+In a private 640 × 480 D3D11 local match capped at 30 FPS, forward input from the start left the first player stationary. Starting input after 10 seconds on the new build produced this crossing. No teleport was used. Peak desktop VRAM change was 311 MiB.
+
+| Tick | X | Y | Z |
+|---|---|---|---|
+| 210 | 7.977 | −0.023 | 0 |
+| 330 | 14.330 | 6.330 | −0.527 |
+| 480 | 22.268 | 14.274 | −1 |
+
+This verifies on-foot collision in one BSP. Vehicle clearance, multiplayer agreement, portal culling and regional switches need separate evidence. Temporary QA data was removed.
+
+| Artifact | SHA-256 |
+|---|---|
+| Spark | 1fbd5aba8e904177b87c9abec92c3e5a41acffc2847f13ef1bfaa8895cd91ac6 |
+| Temporary NSIS | e3b2202aa6dfc904c789f33eabd467a5ebd7e9bcc5aa4e6038edd57a1ccd6064 |
+| CE map traversed | 7bf2d814e8b47ecbd0b7a8ecbfd6460ea115e55f0b287ef72814da461c672d4d |
+| Forerunner | 121dfc16a255b255ee603b17cd72e9941c97239804f8eaefcff7d72b464289b1 |
+
 ## Connected room lighting revisions
 
 Windows Spark `6923e527c046ff2e85b48ae03432610a9ef7ce93` ran the installed two-room workflow with **SPARK_KIT_PASSAGE=1** and **SPARK_KIT_LIGHTING=1** in the existing release smoke test. Two portals, four edited starts, an editing-kit pistol and the corrected Blood Gulch sky and surface were saved and reopened. The first Draft bake used Sunset. After reopening, the test cleared the sky, saved, verified the old bake request was gone, used Undo, previewed Night, restored Sunset, saved Final quality and switched back to Draft through the build panel. The Night bake created a distinct cache and left the first file unchanged.
@@ -55,7 +82,7 @@ Forerunner SHA-256 for the walking and ramp checks was `da06954f6ac94d5fb9dc4130
 
 ## Fit a corridor and blend a terrain edge
 
-**Inside one BSP.** Start with two playable rooms in Level editor → BSP Workshop. Select the first room, choose a wall under **Source face**, then open **Join source faces**. Pick the second room and its opposing wall. For unequal or offset walls, select **Fit passage to shared wall area**. Set width and height or choose **Use Warthog opening · 6 × 4**. Click **Create connecting corridor**. The corridor inherits the first wall’s material and overlaps each room by 0.125 world units. Move the rooms sideways if there is no shared width. If the floor elevations differ, align them or draw a ramp. The preset sizes the opening only. Check approaches and turns in game.
+**Inside one BSP.** Start with two playable rooms in Level editor → BSP Workshop. Select the first room, choose a wall under **Source face**, then open **Join source faces**. Pick the second room and its opposing wall. For unequal or offset walls, select **Fit passage to shared wall area**. Set width and height or choose **Use Warthog opening · 6 × 4**. Click **Create connecting corridor**. The corridor inherits the first wall’s material and overlaps each room by 0.125 world units. Use **Diagonal passage between wall centers** if there is no shared width. Select **Slope to the other floor** for different elevations. The preset sizes the opening only. Check approaches and turns in game.
 
 Select the corridor’s **end** face. Choose **Fit passage portal**, set the position inside the passage, then **Place fitted portal**. Save and reopen before **Build & check playtest**. This portal divides visibility within one BSP. Use **BSP Connections** for separate imported regions.
 
