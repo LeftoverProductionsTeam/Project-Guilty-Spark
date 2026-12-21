@@ -13,7 +13,8 @@ import {PREFERRED_RUNTIME, runtimeNames, type OpenCeFlavor} from '../runtimeWork
 import HeaderRuntime from './HeaderRuntime';
 import { isHmvPlacementGroup, type HmvPlacementProperties } from '../forgeHmv';
 import { loadAssetSource } from '../assetSources';
-import { matchingAssetSource, kitActorPath, resolveIndexedAsset, type IndexedAsset } from '../viewportAssets';
+import { readKits } from '../kitAssets';
+import { matchingAssetSource, kitActorKey, kitActorPath, resolveIndexedAsset, type IndexedAsset } from '../viewportAssets';
 import { useAssetLibrarySources } from '../useAssetLibrarySources';
 import {openMapPreviewSource} from '../mapPreviewSource';
 import { publishTextureResources, useTextureResourceScope } from '../textureResourceScope';
@@ -518,7 +519,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   );
   const [actorId, setActorId] = useState('');
   const [encounterPlacement,setEncounterPlacement] = useState<{place:(position:Vec3)=>boolean}|null>(null);
-  const [pendingSpawner,setPendingSpawner]=useState<{point:Vec3;source:QuickForgeDocument;actor?:{key:string;indexed?:IndexedAsset}}|null>(null);
+  const [pendingSpawner,setPendingSpawner]=useState<{point:Vec3;source:QuickForgeDocument;kitAlternative?:string;actor?:{key:string;indexed?:IndexedAsset}}|null>(null);
   const [encounterMessage,setEncounterMessage] = useState('');
   const encounterPointer = useRef<[number,number]|null>(null);
   useEffect(()=>{if(activity.active&&nativeVolume?.active&&nativeVolume.focus){setBspMode(false);setCameraMode("orbit");setMode(nativeVolume.mode??"translate");setSelected([]);setSelectedZone(null);setWorkshopSelected(null);setNativeAiStart(null);}},[activity.active,nativeVolume?.focus]);
@@ -684,7 +685,23 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             const sources=indexed?await loadAssetSource(id):loaded?.history.current?[{project:loaded.history.current,inspection:loaded.inspection}]:[];
             const source=matchingAssetSource(sources,{class:'actv',id:tagId,path});
             if(!valid()||latestProject.current.quickForge!==doc)return false;
-            binding=await prepareCampaignActor({...latestProject.current,quickForge:{...doc,gameMode:'campaign'}},source,tagId);
+            try{
+              binding=await prepareCampaignActor({...latestProject.current,quickForge:{...doc,gameMode:'campaign'}},source,tagId);
+            }catch(reason){
+              if(!valid()||latestProject.current.quickForge!==doc)return false;
+              if(!previewRoot||!/original sound permutations|original MCC classic ADPCM bank/i.test(String(reason)))throw reason;
+              const kits=await readKits(project.id,previewRoot).catch(()=>[]);
+              if(!valid()||latestProject.current.quickForge!==doc)return false;
+              const expected=path.replaceAll('\\','/').toLowerCase()+'.actor_variant';
+              const choices=kits.flatMap(([root,listing])=>listing.tags.flatMap(([id,file])=>{
+                if(file.toLowerCase()!==expected)return [];
+                const choice=kitActorKey(previewRoot,root,id,file);
+                return choice?[choice]:[];
+              }));
+              if(choices.length!==1)throw reason;
+              setPendingSpawner({point:position,source:doc,kitAlternative:path,actor:{key:choices[0]}});
+              return false;
+            }
             actor=binding.nativePath;
           }
           if(!valid()||latestProject.current.quickForge!==doc)throw Error('The map changed during import. Drop the actor again.');
@@ -2623,8 +2640,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 }}
               >
                 {pendingSpawner?.source===doc&&!bspMode&&<div className="forge-source-actions" role="status">
-                  AI spawners use Campaign rules. The current mode will change. Undo restores it.
-                  <button onClick={()=>{setPendingSpawner(null);if(pendingSpawner.actor)void dropLibraryAsset(pendingSpawner.actor.key,pendingSpawner.point,undefined,pendingSpawner.actor.indexed,false,true);else add({type:'spawner'},pendingSpawner.point,true);}}>Switch to Campaign and place</button>
+                  {pendingSpawner.kitAlternative?<span>Some sounds couldn’t be copied. Your editing kit has <strong>{pendingSpawner.kitAlternative}</strong>. Its equipment and sounds may differ from the map.{doc.gameMode!=='campaign'?' This switches the map to Campaign.':''}</span>:'AI spawners use Campaign rules. The current mode will change. Undo restores it.'}
+                  <button onClick={()=>{setPendingSpawner(null);if(pendingSpawner.actor)void dropLibraryAsset(pendingSpawner.actor.key,pendingSpawner.point,undefined,pendingSpawner.actor.indexed,false,true);else add({type:'spawner'},pendingSpawner.point,true);}}>{pendingSpawner.kitAlternative?'Place kit version':'Switch to Campaign and place'}</button>
                   <button onClick={()=>setPendingSpawner(null)}>Cancel</button>
                 </div>}
                 {encounterPlacement&&<div className="forge-source-actions" role="status">

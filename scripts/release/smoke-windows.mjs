@@ -226,9 +226,16 @@ try {
         await button.dragTo(canvas,{targetPosition:{x:box.width*.5,y:box.height*.56},timeout:15000});
         await page.getByRole('button',{name:'Switch to Campaign and place',exact:true}).click({timeout:12000});
         const panel=page.getByRole('region',{name:'AI spawner settings'});
+        const alternative=page.getByRole('button',{name:'Place kit version',exact:true});
+        let usedKit=false;
         try{
           await expect.poll(async()=>{
             if(await panel.isVisible())return 'placed';
+            if(!usedKit&&await alternative.isVisible()){
+              console.log('Confirmed matching kit alternative',await alternative.locator('..').innerText());
+              await alternative.click();
+              usedKit=true;
+            }
             const issue=(await shelf.locator('.asset-placement-unavailable').allTextContents()).join(' ');
             if(issue)return 'failed';
             return '';
@@ -249,11 +256,17 @@ try {
         await page.locator('.map-card[data-project-id="'+id+'"]').click();
         await chooseTool(page,'Level editor');
         const saved=await read();
-        const actor=saved.nativeAssetImports.find(b=>b.tagClass==='actv');
+        const actor=saved.nativeAssetImports?.find(b=>b.tagClass==='actv');
+        if(usedKit){
+          expect(actor).toBeUndefined();
+          expect(saved.quickForge.campaignEncounters[0].actorPath).toBe('characters/grunt/grunt minor plasma pistol');
+          console.log('Reopened kit actor',saved.quickForge.campaignEncounters[0].actorPath);
+        }else{
         expect(actor.tagPath).toMatch(/grunt minor plasma pistol$/);
         expect(actor.fileCount).toBeGreaterThan(1);
         expect(saved.quickForge.campaignEncounters[0].actorPath).toEqual(actor.nativePath);
         console.log('Reopened actor',actor.nativePath,actor.fileCount,actor.sourceSha256);
+        }
       }else if(title!=='Play room'){
       const properties=page.locator('.forge-inspector:visible');
       await properties.getByRole('button',{name:'Properties',exact:true}).click({timeout:12000});
@@ -281,9 +294,9 @@ try {
           expect(build.sha256).toBe(session.gameSha256);
           expect(build.target).toBe('mcc-cea');
           if(actorDrop){
-            const actor=(await call('open_project',{id:projectId})).project.nativeAssetImports.find(b=>b.tagClass==='actv');
+            const actorPath=(await call('open_project',{id:projectId})).project.quickForge.campaignEncounters[0].actorPath;
             const built=await call('open_built_map',{projectId,buildId:build.id});
-            expect(built.inspection.tags.some(t=>t.class==='actv'&&t.path.replaceAll('\\','/')===actor.nativePath.replaceAll('\\','/'))).toBe(true);
+            expect(built.inspection.tags.some(t=>t.class==='actv'&&t.path.replaceAll('\\','/')===actorPath.replaceAll('\\','/'))).toBe(true);
           }
           const proof={title,sha:session.gameSha256,engine:session.engineSha256,map:session.stagedMap,
             log:session.consoleTail.split(/\r?\n/).filter(line=>/mcc: loaded|network test: (game|tick)/.test(line)).slice(0,5)};
