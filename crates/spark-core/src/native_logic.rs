@@ -72,7 +72,7 @@ pub struct Rule {
     deny_unknown_fields
 )]
 pub enum Event {
-    Variable { name: String, at_least: i16 },
+    Variable { name: String, at_least: i16, #[serde(default, skip_serializing_if = "Option::is_none")] comparison: Option<Comparison> },
     Enter { trigger_id: String },
     Exit { trigger_id: String },
     Timer { seconds: f32 },
@@ -100,7 +100,7 @@ pub enum Action {
     AwardTicket { team: String },
     SetVariable { name: String, number: i16 },
     ChangeVariable { name: String, number: i16 },
-    WaitForVariable { name: String, at_least: i16 },
+    WaitForVariable { name: String, at_least: i16, #[serde(default, skip_serializing_if = "Option::is_none")] comparison: Option<Comparison> },
     HillLock { hill: u16, locked: bool, initially_locked: bool },
     DevicePosition { target_id: String, value: f32 },
     DevicePower { target_id: String, value: f32 },
@@ -643,8 +643,23 @@ fn variables(logic: &Document) -> BTreeSet<&str> {
         }).collect()
 }
 
-fn variable_condition(name: &str, at_least: i16) -> String {
-    format!("(>= {} {at_least})", native_name("var", name))
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Comparison {
+    AtLeast, Above, Equal, NotEqual, Below, AtMost,
+}
+
+fn variable_condition(name: &str, threshold: i16, comparison: Option<Comparison>) -> String {
+    let variable = native_name("var", name);
+    let operator = match comparison.unwrap_or(Comparison::AtLeast) {
+        Comparison::AtLeast => ">=",
+        Comparison::Above => ">",
+        Comparison::Equal => "=",
+        Comparison::NotEqual => return format!("(not (= {variable} {threshold}))"),
+        Comparison::Below => "<",
+        Comparison::AtMost => "<=",
+    };
+    format!("({operator} {variable} {threshold})")
 }
 
 fn scripted_ai(doc:&QuickForgeDocument)->bool {
@@ -743,8 +758,8 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 format!("  (sleep_until {} 1)", volume(logic, trigger_id)),
                 format!("  (sleep_until (not {}) 1)", volume(logic, trigger_id)),
             ]),
-            Event::Variable { name, at_least } =>
-                lines.push(format!("  (sleep_until {} 1)", variable_condition(name, *at_least))),
+            Event::Variable { name, at_least, comparison } =>
+                lines.push(format!("  (sleep_until {} 1)", variable_condition(name, *at_least, *comparison))),
             Event::Conquest { signal, percent } => lines.push(format!("  (sleep_until {} 1)", conquest_condition(signal, *percent))),
             Event::Timer { seconds } => lines.extend(sleep_lines(*seconds)),
             Event::WaveCleared { wave } => lines.push(format!(
@@ -824,8 +839,8 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                     let amount = number.unsigned_abs();
                     format!("  (if ({compare} {id} {edge}) (set {id} {limit}) (set {id} ({op} {id} {amount})))")
                 }
-                Action::WaitForVariable { name, at_least } =>
-                    format!("  (sleep_until {} 1)", variable_condition(name, *at_least)),
+                Action::WaitForVariable { name, at_least, comparison } =>
+                    format!("  (sleep_until {} 1)", variable_condition(name, *at_least, *comparison)),
                 Action::HillLock { hill, locked, .. } => format!("  (device_group_set gs_hill_{hill}_locked {})", if *locked { "1.0" } else { "0.0" }),
                 Action::DevicePosition { target_id, value } => format!(
                     "  (device_set_position {} {})",
@@ -851,7 +866,7 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
         }
         if !rule.once {
             let reset = match &rule.event {
-                Event::Variable { name, at_least } => Some(variable_condition(name, *at_least)),
+                Event::Variable { name, at_least, comparison } => Some(variable_condition(name, *at_least, *comparison)),
                 Event::Conquest { signal, percent } => Some(conquest_condition(signal, *percent)),
                 Event::Enter { trigger_id } => Some(volume(logic, trigger_id)),
                 Event::VehicleOccupied { target_id } => Some(vehicle_occupied(doc, target_id)),

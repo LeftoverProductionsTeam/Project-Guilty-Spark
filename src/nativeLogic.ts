@@ -13,8 +13,9 @@ export interface LogicTrigger {
   visible: boolean;
   locked: boolean;
 }
+export type VariableComparison = 'atLeast'|'above'|'equal'|'notEqual'|'below'|'atMost';
 export type LogicEvent =
-  | { kind:'variable'; name:string; atLeast:number }
+  | { kind:'variable'; name:string; atLeast:number; comparison?:VariableComparison }
   | { kind: 'enter' | 'exit'; triggerId: string }
   | { kind: 'timer'; seconds: number }
   | { kind: 'waveCleared'; wave: number }
@@ -28,7 +29,7 @@ export type LogicAction =
   | { kind:'alliance'; first:string; second:string; allied:boolean }
   | { kind:'setVariable'; name:string; number:number }
   | { kind:'changeVariable'; name:string; number:number }
-  | { kind:'waitForVariable'; name:string; atLeast:number }
+  | { kind:'waitForVariable'; name:string; atLeast:number; comparison?:VariableComparison }
   | { kind: 'hillLock'; hill: number; locked: boolean; initiallyLocked: boolean }
   | { kind: 'devicePosition' | 'devicePower'; targetId: string; value: number }
   | { kind: 'releaseSupplies'; targetId: string }

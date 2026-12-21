@@ -4067,6 +4067,45 @@ try {
         await checkTiles([0,drive?16:8]);
         await page.keyboard.press('Control+z');await checkTiles([0]);
         await page.keyboard.press('Control+y');await checkTiles([0,drive?16:8]);
+        if(process.env.SPARK_TERRAIN_LOGIC==='1'){
+          const inspector=page.locator('.forge-inspector');
+          await inspector.getByRole('button',{name:'Properties',exact:true}).click();
+          const logic=inspector.locator('.forge-logic-events');
+          if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+          const add=logic.getByRole('button',{name:'Add sequence',exact:true});
+          const rules=logic.locator('.forge-logic-rule');
+          const timer=rules.nth(0),gate=rules.nth(1);
+          const set=async(input,n)=>{await input.fill(String(n));await input.press('Tab');await expect(input).toHaveValue(String(n));};
+          await add.click();
+          await timer.getByLabel('Logic connection name').fill('Count time');
+          await timer.getByLabel('Logic event',{exact:true}).selectOption('timer');
+          await timer.getByLabel('Sequence step 1',{exact:true}).selectOption('changeVariable');
+          await set(timer.getByLabel('Variable change',{exact:true}),2);
+          await timer.getByRole('checkbox',{name:'Once'}).uncheck();
+          await add.click();
+          await gate.getByLabel('Logic connection name').fill('Open at eight');
+          await gate.getByLabel('Logic event',{exact:true}).selectOption('variable');
+          const comparison=gate.getByLabel('Variable comparison').first();
+          await comparison.selectOption('equal');
+          await page.keyboard.press('Control+z');
+          await expect(comparison).toHaveValue('atLeast');
+          await page.keyboard.press('Control+y');
+          await expect(comparison).toHaveValue('equal');
+          await set(gate.getByLabel('Variable threshold'),4);
+          await gate.getByLabel('Sequence step 1',{exact:true}).selectOption('waitForVariable');
+          await gate.getByLabel('Variable comparison').nth(1).selectOption('above');
+          await set(gate.getByLabel('Variable threshold').nth(1),6);
+          await gate.getByRole('button',{name:'Add step',exact:true}).click();
+          await gate.getByLabel('Sequence step 2',{exact:true}).selectOption('setVariable');
+          await gate.getByLabel('Set variable name').fill('Gate');
+          await set(gate.getByLabel('Variable value',{exact:true}),11);
+          await gate.getByRole('checkbox',{name:'Once'}).check();
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>(await call('open_project',{id})).project.quickForge.logic?.rules[1],{timeout:15000}).toMatchObject({
+            event:{kind:'variable',comparison:'equal',name:'Stage',atLeast:4},
+            actions:[{kind:'waitForVariable',name:'Stage',comparison:'above',atLeast:6},{kind:'setVariable',name:'Gate',number:11}]
+          });
+        }
         if(drive){
           const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
           if(!await shelf.isVisible())await openDrawer(page,'Asset Library');
@@ -4156,6 +4195,11 @@ try {
       await open();
       await expect(page.getByText(crossing?'1 terrain source seam':'4 terrain source seams',{exact:true})).toBeVisible();
       const {project:reopened}=await call('open_project',{id});
+      if(process.env.SPARK_TERRAIN_LOGIC==='1'){
+        expect(reopened.quickForge.logic.rules[1].event.comparison).toBe('equal');
+        expect(reopened.quickForge.logic.rules[1].actions[0].comparison).toBe('above');
+        receipt.checks.push('Variable comparisons in event and wait step, Undo, Redo, Save and reopen');
+      }
       if(drive)expect(reopened.quickForge.placements.find(p=>p.tagClass==='vehi')).toMatchObject({position:[-2,0,.5],vehicleSpawnFlags:0x301});
       if(hill)expect(reopened.quickForge.geometry.find(b=>b.position[0]===8).heights).toEqual(receipt.terrainHill);
       const mesh=await call('quickforge_preview',{document:reopened.quickForge});

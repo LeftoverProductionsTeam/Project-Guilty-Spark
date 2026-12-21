@@ -3,7 +3,7 @@ import {conquestSignals,hillAreas} from '../haloGametypeScenario';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ForgeNode, QuickForgeDocument } from '../forge';
 import {
-  addLogicTrigger,
+  type VariableComparison, addLogicTrigger,
   addLogicSequence, duplicateLogicSequence, addCampaignFight, campaignFightIssue, type CampaignFight,
   bindLogicDevice,
   addHandwrittenSource,
@@ -760,13 +760,20 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
   campaign,mapName,mapVersion,survival,onSelect,renameWriter,changeRule,addSequence,duplicateRule,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
   const variables=sequenceVariables(logic?.rules??[]);
-  const variableField=(name:string,atLeast:number,update:(name:string,atLeast:number)=>void)=><>
-    <label>Variable<select aria-label="Sequence variable" value={name} onChange={e=>update(e.target.value,atLeast)}>
+  const variableField=(name:string,atLeast:number,comparison:VariableComparison|undefined,
+    update:(name:string,atLeast:number,comparison?:VariableComparison)=>void)=><>
+    <label>Variable<select aria-label="Sequence variable" value={name} onChange={e=>update(e.target.value,atLeast,comparison)}>
       {!variables.includes(name)&&<option value={name}>{name} (no active sequence updates this)</option>}
       {variables.map(v=><option key={v} value={v}>{v}</option>)}
     </select></label>
-    <label>At least<NumberField label="Variable threshold" value={atLeast} min={-32767} max={32767}
-      onCommit={n=>update(name,Math.round(n))}/></label>
+    <label>Comparison<select aria-label="Variable comparison" value={comparison??'atLeast'}
+      onChange={e=>update(name,atLeast,e.target.value==='atLeast'?undefined:e.target.value as VariableComparison)}>
+      <option value="atLeast">At least</option><option value="above">Greater than</option>
+      <option value="equal">Equal to</option><option value="notEqual">Different from</option>
+      <option value="below">Less than</option><option value="atMost">At most</option>
+    </select></label>
+    <label>Value<NumberField label="Variable threshold" value={atLeast} min={-32767} max={32767}
+      onCommit={n=>update(name,Math.round(n),comparison)}/></label>
     {!variables.includes(name)&&<small role="alert">Add a Set variable or Change variable step with this name in an enabled sequence.</small>}
   </>;
   const eventFor = (kind:LogicEvent['kind']):LogicEvent => {
@@ -850,8 +857,8 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
           {rule.event.kind==='timer' ? <label>Seconds<NumberField label="Logic timer seconds"
             value={rule.event.seconds} min={0.034} max={3600}
             onCommit={seconds=>changeRule(rule.id,r=>({...r,event:{kind:'timer',seconds}}))}/></label>
-            : rule.event.kind==='variable' ? variableField(rule.event.name,rule.event.atLeast,
-                (name,atLeast)=>changeRule(rule.id,r=>({...r,event:{kind:'variable',name,atLeast}})))
+            : rule.event.kind==='variable' ? variableField(rule.event.name,rule.event.atLeast,rule.event.comparison,
+                (name,atLeast,comparison)=>changeRule(rule.id,r=>({...r,event:{kind:'variable',name,atLeast,comparison}})))
             : rule.event.kind==='conquest' ? <>
               <label>Signal<select aria-label="Conquest signal" value={rule.event.signal}
                 onChange={e=>changeRule(rule.id,r=>({...r,event:{kind:'conquest',signal:e.target.value,percent:50}}))}>
@@ -971,8 +978,8 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
                 {action.kind==='changeVariable'&&<small role={action.number===0?'alert':undefined}>{action.number===0?'Choose a nonzero amount. ':''}Positive adds, negative subtracts. Stops at ±32,767.</small>}
                 <small>Starts at 0 on each client. A shared name links steps. Renaming the only step that sets or changes it also updates its links.</small>
               </>}
-              {action.kind==='waitForVariable'&&variableField(action.name,action.atLeast,
-                (name,atLeast)=>updateAction(index,{kind:'waitForVariable',name,atLeast}))}
+              {action.kind==='waitForVariable'&&variableField(action.name,action.atLeast,action.comparison,
+                (name,atLeast,comparison)=>updateAction(index,{kind:'waitForVariable',name,atLeast,comparison}))}
               {action.kind==='awardTicket'&&<>
                 <label>Reward team<select aria-label="Conquest reward team" value={action.team}
                   onChange={e=>updateAction(index,{kind:'awardTicket',team:e.target.value==='red'?'red':'blue'})}>

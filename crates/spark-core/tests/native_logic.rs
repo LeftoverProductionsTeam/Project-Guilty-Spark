@@ -901,9 +901,9 @@ fn visual_variables_link_sequences_and_rearm_without_injecting_labels() {
     let name = "Gate 1) (game_won".to_string();
     let rules = &mut d.logic.as_mut().unwrap().rules;
     rules[0].actions = vec![l::Action::SetVariable {name:name.clone(), number:2}];
-    rules[1].event = l::Event::Variable {name:name.clone(), at_least:2};
+    rules[1].event = l::Event::Variable {name:name.clone(), at_least:2, comparison:None};
     rules[1].once = false;
-    rules[1].actions = vec![l::Action::WaitForVariable {name:name.clone(),at_least:1},
+    rules[1].actions = vec![l::Action::WaitForVariable {name:name.clone(),at_least:1, comparison:None},
         l::Action::SetVariable {name:name.clone(),number:0}];
     let source = l::generate(&d).unwrap().unwrap().content;
     let id = l::native_name("var",&name);
@@ -964,7 +964,7 @@ fn visual_counters_share_one_bounded_short_and_require_an_active_writer() {
     let change = |number| l::Action::ChangeVariable { name: name.clone(), number };
     let rules = &mut d.logic.as_mut().unwrap().rules;
     rules[0].actions = vec![change(2), change(-3)];
-    rules[1].event = l::Event::Variable { name: name.clone(), at_least: 6 };
+    rules[1].event = l::Event::Variable { name: name.clone(), at_least: 6 , comparison:None};
     let source = l::generate(&d).unwrap().unwrap().content;
     assert_eq!(source.matches(&format!("(global short {id} 0)")).count(), 1);
     assert!(source.contains(&format!("(if (> {id} 32765) (set {id} 32767) (set {id} (+ {id} 2)))")));
@@ -1083,6 +1083,28 @@ fn vehicle_modes_preserve_independent_defaults_and_variant_rules() {
                 assert!(commands.iter().any(|cmd| cmd.args.windows(2).any(|pair|
                     pair[0].ends_with(&key) && pair[1] == value)), "{key} expected {value}");
             }
+        }
+    }
+}
+
+#[test]
+fn visual_variables_compile_comparisons_for_event_wait_and_rearm() {
+    let mut doc = conquest_level();
+    let id = l::native_name("var", "Stage");
+    for (comparison, op) in [("atLeast", ">="), ("above", ">"), ("equal", "="), ("notEqual", "="), ("below", "<"), ("atMost", "<=")] {
+        let rules = &mut doc.logic.as_mut().unwrap().rules;
+        rules[0].actions = vec![l::Action::SetVariable {name:"Stage".into(), number:2}];
+        rules[1].event = serde_json::from_value(serde_json::json!({"kind":"variable","name":"Stage","atLeast":2,"comparison":comparison})).unwrap();
+        rules[1].once = false;
+        rules[1].actions = vec![serde_json::from_value(serde_json::json!({"kind":"waitForVariable","name":"Stage","atLeast":3,"comparison":comparison})).unwrap()];
+        let reopened = serde_json::from_slice(&serde_json::to_vec(&doc).unwrap()).unwrap();
+        let source = l::generate(&reopened).unwrap().unwrap().content;
+        let predicate = |n| {
+            let test = format!("({op} {id} {n})");
+            if comparison == "notEqual" { format!("(not {test})") } else { test }
+        };
+        for condition in [predicate(2), predicate(3), format!("(not {})", predicate(2))] {
+            assert!(source.contains(&format!("(sleep_until {condition} 1)")), "{source}");
         }
     }
 }
