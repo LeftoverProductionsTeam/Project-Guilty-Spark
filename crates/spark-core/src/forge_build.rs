@@ -459,7 +459,7 @@ pub fn run_prepared_job(
     let native_inputs=if !export_only && extra_blockers.is_empty() && source_blockers.is_empty() && !cancel.load(Ordering::Relaxed) {
         if let (Some(tags),Some(dependency_tool))=(selected_tags.as_ref().filter(|p|p.is_dir()),invader(tools,"invader-dependency")) {
             let import_root=jobs_root.parent().ok_or_else(||SparkError::Invalid("Managed jobs folder has no library root".into()))?;
-            let imported=crate::native_asset_imports::staging_inventory(import_root,project)?;
+            let imported=crate::native_asset_imports::build_inventory(import_root,project,&build::Toolchain{invader_directory:tools.invader_directory.clone(),..Default::default()},&runner)?;
             let imported_names=imported.files.iter().map(|file|file.path.clone()).collect();
             let all=crate::native_staging::inventory(tags,&cancel)?;
             requirements.extend(custom.shader_dependencies(all.files.iter().chain(imported.files.iter()).map(|file| &file.path))?);

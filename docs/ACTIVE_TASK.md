@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: f4a21a6b Windows Latest SHA-256 4b5dc4ed078b37581b0a1e325d3f286796ca6fd0554d9f038d3a7101320786fd. Installed Warthog placement, mode rules, H1A build, ZIP and local D3D11 vehicle traversal with automatic seating passed on Forerunner e33681b4. Temporary output disposed. See CREATOR_HANDOFF.md.
-Next action: Continue cross-map dependency recovery and placement in Halo 1. Preserve accepted terrain evidence and avoid Forerunner changes.
+Next action: Guarded Blood Gulch CE 252-file recovery, stage and conflict refusal passed. Build Latest then run SPARK_TERRAIN_RECOVER in installed Spark, H1A Build map, export and private local D3D11. No Forerunner edits.
 
 ## Acceptance
 

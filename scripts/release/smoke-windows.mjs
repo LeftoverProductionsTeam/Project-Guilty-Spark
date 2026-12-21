@@ -3966,10 +3966,11 @@ try {
     const stitch=process.env.SPARK_TERRAIN_STITCH==='1';
     const nativeTerrain=stitch&&process.env.SPARK_TERRAIN_TAGS;
     const crossing=nativeTerrain&&process.env.SPARK_TERRAIN_CROSSING==='1';
+    const recover=crossing&&process.env.SPARK_TERRAIN_RECOVER;
     const drive=crossing&&process.env.SPARK_TERRAIN_DRIVE==='1';
     const hill=!drive&&crossing&&process.env.SPARK_TERRAIN_HILL==='1';
     const groundStarts=nativeTerrain&&process.env.SPARK_TERRAIN_STARTS==='1';
-    const kitSettings=nativeTerrain?{hekDirectory:process.env.SPARK_TERRAIN_KIT,hekFlavor:'h1aEk',
+    const kitSettings=nativeTerrain?{...(recover?{resourceDirectory:path.dirname(recover)}:{}),hekDirectory:process.env.SPARK_TERRAIN_KIT,hekFlavor:'h1aEk',
       hekTagsDirectory:await assertQaOutputPath(path.resolve(nativeTerrain),{reservationBytes:0}),invaderDirectory:path.resolve('tools/invader')}:{};
     const call = (command, args = {}) => page.evaluate(({command,args}) => window.__TAURI_INTERNALS__.invoke(command,args), {command,args});
     await call('save_settings',{settings:{...boot.settings,...kitSettings,onboardingCompleted:true,autoBuild:false}});
@@ -4004,6 +4005,30 @@ try {
         spawn.position=[i%2?9:-1,i<2?-1:9,i===3?2.25:i===0?3:0.2];
         spawn.locked=i===3;
       });
+    }
+    let recovery;
+    if(recover){
+      const original=hash(await fs.readFile(recover));
+      const [donor]=await call('import_paths',{paths:[recover]});
+      const pistol=donor.inspection.tags.find(t=>t.class==='weap'&&t.path.replaceAll('\\','/')==='weapons/pistol/pistol');
+      const binding=await call('prepare_native_asset_import',{projectId:project.id,sourceProjectId:donor.project.id,sourceSha256:original,tagId:pistol.id,existing:null});
+      project.nativeAssetImports=[binding];
+      doc.placements.push({id:crypto.randomUUID(),name:'Imported pistol',tagId:pistol.id,tagPath:pistol.path,tagClass:pistol.class,
+        sourceProjectId:donor.project.id,sourceSha256:original,position:[1,0,.15],rotation:[0,0,0],team:-1,respawnSeconds:30,visible:true,locked:false});
+      const folder=path.join(root,'library','asset-imports',project.id,binding.id);
+      const raw=await fs.readFile(path.join(folder,'import.json'));
+      expect(hash(raw)).toBe(binding.receiptSha256);
+      const manifest=JSON.parse(raw);
+      const withheld=[];
+      for(const suffix of ['.weapon','.bitmap']){
+        const file=manifest.files.find(f=>f.path.endsWith(suffix));
+        const full=path.join(folder,'tags',file.path);
+        if(!path.resolve(full).startsWith(path.resolve(folder,'tags')+path.sep))throw Error('Outside disposable import');
+        await assertQaOutputPath(full,{reservationBytes:0});
+        expect(hash(await fs.readFile(full))).toBe(file.sha256);
+        withheld.push([full,file.sha256]);
+      }
+      recovery={withheld,binding,original};
     }
     await call('save_project',{project});
     const id=project.id;
@@ -4141,6 +4166,11 @@ try {
         const report=await call('quickforge_validate',{document:reopened.quickForge});
         expect(report.valid,JSON.stringify(report.issues.filter(i=>i.severity==='error'))).toBe(true);
         expect(report.closedComponents).toBe(2);
+        if(recovery){
+          expect(reopened.nativeAssetImports).toContainEqual(recovery.binding);
+          for(const [full] of recovery.withheld)await fs.rename(full,path.join(root,path.basename(full)+'.withheld'));
+          console.log('Withheld two verified imported tags before Build map',recovery.binding.fileCount);
+        }
         await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:15000});
         let job;
         await expect.poll(async()=>{
@@ -4150,6 +4180,14 @@ try {
         expect(job.status,JSON.stringify([job.blockers,job.build?.message])).toBe('validated');
         expect(job.current).toBe(true);
         const {inspection}=await call('open_built_map',{projectId:id,buildId:job.build.id});
+        if(recovery){
+          for(const [full,sum] of recovery.withheld)expect(hash(await fs.readFile(full))).toBe(sum);
+          expect(hash(await fs.readFile(recover))).toBe(recovery.original);
+          const imported=inspection.tags.find(t=>t.class==='weap'&&t.path.replaceAll('\\','/')===recovery.binding.nativePath);
+          expect(imported).toBeTruthy();
+          console.log('Recovered weapon in compiled map',imported.path,imported.id,recovery.original);
+          receipt.checks.push('Missing weapon and bitmap restored during Build map, compiled and source unchanged');
+        }
         if(drive){
           const field=inspection.tags.find(t=>t.class==='scnr').fields.find(f=>f.key==='vehicle-spawn-flags-0');
           expect(field?.value).toBe(0x301);

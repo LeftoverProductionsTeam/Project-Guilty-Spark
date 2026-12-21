@@ -439,6 +439,41 @@ pub fn prepare_with_legacy_pistol_sound(
     )?;
     fs::create_dir_all(&directory)?;
     lease.mark_owned()?;
+    let (native_path, files, identities) = refactor_files(&directory, &checked, id, &tag.path, &tag.class, tools, &runner, repair_pistol_sound)?;
+    let receipt = Receipt {
+        schema_version: 1,
+        target_project_id: target.id.clone(),
+        source_project_id: source.id.clone(),
+        source_sha256: inspection.sha256.clone(),
+        source_tag_id: tag_id,
+        source_tag_path: tag.path.clone(),
+        source_tag_class: tag.class.clone(),
+        native_path: native_path.clone(),
+        extraction_job_id: checked.job_id,
+        files,
+        tools: identities,
+        compatibility: repair_pistol_sound.then(|| PISTOL_SOUND_REPAIR.into()),
+    };
+    let bytes = serde_json::to_vec_pretty(&receipt)?;
+    project::atomic_write(&directory.join("import.json"), &bytes, false)?;
+    let binding = Binding {
+        id: id.into(),
+        source_project_id: source.id.clone(),
+        source_sha256: inspection.sha256.clone(),
+        tag_id,
+        tag_class: tag.class.clone(),
+        tag_path: tag.path.clone(),
+        native_path,
+        receipt_sha256: crate::hex_bytes(Sha256::digest(&bytes)),
+        file_count: receipt.files.len(),
+    };
+    validate(std::slice::from_ref(&binding))?;
+    lease.finish(true, Some(binding.receipt_sha256.clone()))?;
+    Ok(binding)
+}
+fn refactor_files(directory: &Path, checked: &TagExtractReceipt, id: &str, tag_path: &str, class: &str,
+    tools: &Toolchain, runner: &Runner<'_>, repair_pistol_sound: bool,
+) -> Result<(String, Vec<ExtractedFile>, BTreeMap<String, String>)> {
     let tags = directory.join("tags");
     fs::create_dir(&tags)?;
     copy_new(&checked.tag_root, &tags, &checked.files)?;
@@ -466,11 +501,11 @@ pub fn prepare_with_legacy_pistol_sound(
         identities.insert(name.into(), maps::hash_file(path)?);
     }
     if repair_pistol_sound {
-        repair_legacy_pistol_sound(&runner, &edit, &directory)?;
+        repair_legacy_pistol_sound(runner, &edit, directory)?;
     }
-    let original_native = format!("{prefix}/{}", tag.path.replace('\\', "/").to_ascii_lowercase());
-    let native_path = native_path(id, &tag.path, &tag.class);
-    let ext = tag_exchange::extension(&tag.class)?;
+    let original_native = format!("{prefix}/{}", tag_path.replace('\\', "/").to_ascii_lowercase());
+    let native_path = native_path(id, tag_path, class);
+    let ext = tag_exchange::extension(class)?;
     let original_tag_file = format!("{original_native}.{ext}");
     let renamed_tag_file = format!("{native_path}.{ext}");
     let destinations = checked.files.iter().map(|file| {
@@ -489,14 +524,14 @@ pub fn prepare_with_legacy_pistol_sound(
         for (file, destination) in checked.files.iter().zip(&destinations) {
             let size = file.path.len() + destination.len() + 12;
             if chars + size > 12_000 {
-                runner.run(&refactor, &args, &directory, "asset-references", 74)?;
+                runner.run(&refactor, &args, directory, "asset-references", 74)?;
                 args = base.clone();
                 chars = 0;
             }
             args.extend(["-T".into(), file.path.clone(), destination.clone()]);
             chars += size;
         }
-        if chars != 0 { runner.run(&refactor, &args, &directory, "asset-references", 74)?; }
+        if chars != 0 { runner.run(&refactor, &args, directory, "asset-references", 74)?; }
         for (file, destination) in checked.files.iter().zip(&destinations) {
             let original = tags.join(safe_relative(&file.path)?);
             let destination = tags.join(safe_relative(destination)?);
@@ -545,7 +580,7 @@ pub fn prepare_with_legacy_pistol_sound(
                     destination,
                 ]
             };
-            let output = runner.run(&refactor, &args, &directory, "asset-references", 74)?;
+            let output = runner.run(&refactor, &args, directory, "asset-references", 74)?;
             if output
                 .lines()
                 .any(|line| line.trim().to_ascii_lowercase().starts_with("error:"))
@@ -554,7 +589,7 @@ pub fn prepare_with_legacy_pistol_sound(
             }
         }
         if native_path != original_native {
-            let ext = tag_exchange::extension(&tag.class)?;
+            let ext = tag_exchange::extension(class)?;
             let output = runner.run(
                 &refactor,
                 &[
@@ -566,7 +601,7 @@ pub fn prepare_with_legacy_pistol_sound(
                     format!("{original_native}.{ext}"),
                     format!("{native_path}.{ext}"),
                 ],
-                &directory,
+                directory,
                 "asset-references",
                 78,
             )?;
@@ -579,12 +614,12 @@ pub fn prepare_with_legacy_pistol_sound(
         }
     }
     if repair_pistol_sound &&
-        pistol_sound_field(&runner, &edit, &directory, &format!("{prefix}/{PISTOL_MELEE}"))?
+        pistol_sound_field(runner, &edit, directory, &format!("{prefix}/{PISTOL_MELEE}"))?
             != format!("{prefix}/{PISTOL_MELEE_SOUND}")
     {
         return invalid("The repaired melee sound was lost during native import.");
     }
-    let relative = format!("{native_path}.{}", tag_exchange::extension(&tag.class)?);
+    let relative = format!("{native_path}.{}", tag_exchange::extension(class)?);
     let fields = runner.run(
         &edit,
         &[
@@ -593,7 +628,7 @@ pub fn prepare_with_legacy_pistol_sound(
             "-L".into(),
             relative.clone(),
         ],
-        &directory,
+        directory,
         "asset-native-readback",
         80,
     )?;
@@ -608,7 +643,7 @@ pub fn prepare_with_legacy_pistol_sound(
             "-r".into(),
             relative,
         ],
-        &directory,
+        directory,
         "asset-dependencies",
         83,
     )?;
@@ -629,38 +664,97 @@ pub fn prepare_with_legacy_pistol_sound(
     if tag_exchange::inventory(&checked.tag_root)?.0 != checked.files {
         return invalid("Original extracted tags changed during native refactoring");
     }
-    let receipt = Receipt {
-        schema_version: 1,
-        target_project_id: target.id.clone(),
-        source_project_id: source.id.clone(),
-        source_sha256: inspection.sha256.clone(),
-        source_tag_id: tag_id,
-        source_tag_path: tag.path.clone(),
-        source_tag_class: tag.class.clone(),
-        native_path: native_path.clone(),
-        extraction_job_id: checked.job_id,
-        files,
-        tools: identities,
-        compatibility: repair_pistol_sound.then(|| PISTOL_SOUND_REPAIR.into()),
-    };
-    let bytes = serde_json::to_vec_pretty(&receipt)?;
-    project::atomic_write(&directory.join("import.json"), &bytes, false)?;
-    let binding = Binding {
-        id: id.into(),
-        source_project_id: source.id.clone(),
-        source_sha256: inspection.sha256.clone(),
-        tag_id,
-        tag_class: tag.class.clone(),
-        tag_path: tag.path.clone(),
-        native_path,
-        receipt_sha256: crate::hex_bytes(Sha256::digest(&bytes)),
-        file_count: receipt.files.len(),
-    };
-    validate(std::slice::from_ref(&binding))?;
-    lease.finish(true, Some(binding.receipt_sha256.clone()))?;
-    Ok(binding)
+    Ok((native_path, files, identities))
 }
-fn receipt(root: &Path, project: &Project, binding: &Binding) -> Result<(PathBuf, Receipt)> {
+/// Build-only recovery. Read-only inspection and retained build checks never write.
+pub(crate) fn build_inventory(root: &Path, project: &Project, tools: &Toolchain, runner: &Runner<'_>) -> Result<crate::native_staging::Inventory> {
+    let original = match staging_inventory(root, project) {
+        Ok(inventory) => return Ok(inventory),
+        Err(error) => error,
+    };
+    let mut restored = 0;
+    for binding in &project.native_asset_imports {
+        let (tags, saved) = read_manifest(root, project, binding)?;
+        let existing = if tags.try_exists()? { tag_exchange::inventory(&tags)?.0 } else { vec![] };
+        if existing == saved.files { continue; }
+        let missing = missing_files(&saved.files, &existing)?;
+        let checked = tag_exchange::load_receipt(root, &saved.extraction_job_id)
+            .map_err(|error| SparkError::Invalid(format!("Cannot restore {}. Restore its original tag extraction from backup or import from the original map in a new project. {error}", binding.tag_path)))?;
+        if checked.source_project_id != binding.source_project_id || checked.source_sha256 != binding.source_sha256
+            || checked.inventory(&checked.tag_root)? != (checked.files.clone(), checked.total_bytes)
+            || checked.files.iter().any(|file| file.path.len() + 43 > 254)
+        {
+            return invalid("The original extraction changed. Restore the matching extraction before rebuilding.");
+        }
+        // Keep Invader's scratch paths short even under a deeply nested Windows library.
+        let scratch = root.join(format!("restore-{}", uuid::Uuid::new_v4().simple()));
+        let lease = crate::storage::Store::for_output(&scratch)?.reserve(
+            &scratch, Some(&checked.tag_root),
+            crate::storage::estimate_copy(checked.files.len(), checked.total_bytes).saturating_mul(3).saturating_add(16 * 1024 * 1024),
+            crate::storage::Category::Staging, "Restore missing imported tags from verified extraction",
+        )?;
+        fs::create_dir(&scratch)?;
+        lease.mark_owned()?;
+        runner.emit("asset-recovery", format!("Restoring {} missing files for {}", missing.len(), binding.tag_path), 4, "info");
+        let result = (|| -> Result<()> {
+            let (path, files, _) = refactor_files(&scratch, &checked, &binding.id, &binding.tag_path, &binding.tag_class,
+                tools, runner, saved.compatibility.as_deref() == Some(PISTOL_SOUND_REPAIR))
+                .map_err(|err| SparkError::Invalid(format!("Could not reconstruct {} with Invader: {err}", binding.tag_path)))?;
+            if path != binding.native_path || files != saved.files {
+                return invalid("The recovered tags differ from the original import. Restore the matching extraction and Invader version.");
+            }
+            let prefix = format!("gs_assets_{}/", binding.id.replace('-', ""));
+            for file in &missing {
+                if runner.cancel.load(std::sync::atomic::Ordering::Relaxed) { return invalid("Import recovery cancelled"); }
+                if !file.path.starts_with(&prefix) { return invalid("Recovered tag is outside this import"); }
+                restore_missing_file(&scratch.join("tags"), &tags, file)
+                    .map_err(|err| SparkError::Invalid(format!("Could not restore {}: {err}", file.path)))?;
+            }
+            receipt(root, project, binding)?;
+            Ok(())
+        })();
+        let cleanup = lease.finish_disposable();
+        result?;
+        cleanup.map_err(|err| SparkError::Invalid(format!("Could not retire temporary recovery files: {err}")))?;
+        restored += missing.len();
+    }
+    if restored == 0 { return Err(original); }
+    runner.emit("asset-recovery", format!("Restored and verified {restored} missing import files."), 5, "success");
+    staging_inventory(root, project)
+}
+
+fn missing_files<'a>(expected: &'a [ExtractedFile], present: &[ExtractedFile]) -> Result<Vec<&'a ExtractedFile>> {
+    let expected_by_path: BTreeMap<_, _> = expected.iter().map(|file| (&file.path, file)).collect();
+    for file in present {
+        if expected_by_path.get(&file.path).copied() != Some(file) {
+            return invalid(format!("Imported file {} was added or modified. Preserve your changes separately and restore the original import before building.", file.path));
+        }
+    }
+    let paths: BTreeSet<_> = present.iter().map(|file| &file.path).collect();
+    Ok(expected.iter().filter(|file| !paths.contains(&file.path)).collect())
+}
+
+fn restore_missing_file(source: &Path, target: &Path, file: &ExtractedFile) -> Result<()> {
+    let path = safe_relative(&file.path)?;
+    let from = source.join(&path);
+    let to = target.join(path);
+    reject_links(&from)?;
+    reject_links(&to)?;
+    let parent = to.parent().unwrap();
+    fs::create_dir_all(parent)?;
+    // Windows tempfile publication calls MoveFileExW directly. Canonicalize
+    // the existing parent so long dependency paths retain the verbatim prefix.
+    let parent = fs::canonicalize(parent)?;
+    let to = parent.join(to.file_name().unwrap());
+    let mut copy = tempfile::NamedTempFile::new_in(&parent)?;
+    if std::io::copy(&mut fs::File::open(from)?, &mut copy)? != file.bytes || maps::hash_file(copy.path())? != file.sha256 {
+        return invalid("The recovered tag changed before restoration");
+    }
+    copy.persist_noclobber(to).map_err(|error| error.error)?;
+    Ok(())
+}
+
+fn read_manifest(root: &Path, project: &Project, binding: &Binding) -> Result<(PathBuf, Receipt)> {
     validate(std::slice::from_ref(binding))?;
     let directory = folder(root, &project.id, &binding.id)?;
     let path = directory.join("import.json");
@@ -684,6 +778,11 @@ fn receipt(root: &Path, project: &Project, binding: &Binding) -> Result<(PathBuf
         return invalid("Native asset import receipt identity mismatch");
     }
     let tags = directory.join("tags");
+    reject_links(&tags)?;
+    Ok((tags, receipt))
+}
+fn receipt(root: &Path, project: &Project, binding: &Binding) -> Result<(PathBuf, Receipt)> {
+    let (tags, receipt) = read_manifest(root, project, binding)?;
     if tag_exchange::inventory(&tags)?.0 != receipt.files {
         return invalid("Imported native tags changed or are incomplete; rebuild the asset import before compiling");
     }
@@ -1091,6 +1190,48 @@ mod tests {
         assert_eq!(edited.tag_edits[0].value,serde_json::json!(0.75));
         require_native_source(&clean).unwrap();
     }
+    #[test]
+    #[ignore = "Requires owned CE Blood Gulch, matching resources, Invader and a guarded disposable workspace"]
+    fn recover_native_asset_build_inputs() {
+        let output = PathBuf::from(std::env::var_os("SPARK_GENERATED_ROOT").unwrap());
+        let map = PathBuf::from(std::env::var_os("SPARK_RECOVERY_MAP").unwrap());
+        let original = maps::hash_file(&map).unwrap();
+        let tmp = tempfile::tempdir_in(output).unwrap();
+        let root = tmp.path();
+        let library = crate::library::Library::open(root).unwrap();
+        let (source, inspection) = library.import_map(&map, map.parent()).unwrap();
+        let tag = inspection.tags.iter().find(|t| t.class == "weap" && t.path.replace('\\', "/") == "weapons/pistol/pistol").unwrap();
+        let mut target = Project::new("Restore imported pistol");
+        let tools = Toolchain { invader_directory: Some(PathBuf::from(std::env::var_os("SPARK_TEST_INVADER").unwrap())), ..Default::default() };
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let job = || uuid::Uuid::new_v4().to_string();
+        let extracted = tag_exchange::extract_selected_tag(&source, &inspection, &tools, root, &job(), tag.id, cancel.clone(), |_|{}).unwrap();
+        let binding = prepare(&target, &source, &inspection, &extracted, &tools, root, &job(), tag.id, &cancel, |_|{}).unwrap();
+        target.native_asset_imports.push(binding.clone());
+        let (tags, saved) = receipt(root, &target, &binding).unwrap();
+        let expected = source_hashes(root, &target).unwrap();
+        let weapon = tags.join(root_file(&binding).unwrap());
+        let bitmap = tags.join(&saved.files.iter().find(|f| f.path.ends_with(".bitmap")).unwrap().path);
+        let runner = Runner { id: &job(), project: &target.id, cancel: &cancel, event: &|e|if e.phase == "asset-recovery" { println!("{}", e.message) } };
+        fs::remove_file(&weapon).unwrap();
+        fs::remove_file(&bitmap).unwrap();
+        assert!(staging_inventory(root, &target).is_err());
+        let result = build_inventory(root, &target, &tools, &runner).unwrap();
+        assert_eq!(result.files.len(), expected.len());
+        assert_eq!(source_hashes(root, &target).unwrap(), expected);
+        let stage_dir = root.join("test-stage");
+        fs::create_dir(&stage_dir).unwrap();
+        assert_eq!(stage(root, &target, &stage_dir).unwrap(), expected);
+        assert!(restore_missing_file(&tags, &tags, &saved.files[0]).is_err());
+        fs::remove_file(&bitmap).unwrap();
+        fs::write(&weapon, b"preserve changes").unwrap();
+        assert!(build_inventory(root, &target, &tools, &runner).is_err());
+        assert!(!bitmap.exists());
+        assert_eq!(fs::read(&weapon).unwrap(), b"preserve changes");
+        assert_eq!(original, maps::hash_file(&map).unwrap());
+        println!("Verified {} files after restoring weapon and bitmap, staging and conflict refusal. Source {original}", expected.len());
+    }
+
     #[test]
     fn reusable_import_inputs_require_exact_receipt_bytes_owned_paths_and_fresh_file_hashes() {
         // Identity fixture only. Real Invader extraction/compilation is covered

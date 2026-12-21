@@ -1343,7 +1343,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     materials.select(base, &mut selected)?;
     let inventory=crate::native_staging::selected_inventory(&all,&selected)?;
     let library = jobs.parent().ok_or_else(|| SparkError::Invalid("Native jobs have no owned library".into()))?;
-    let imports = crate::native_asset_imports::staging_inventory(library, project)?;
+    let imports = crate::native_asset_imports::build_inventory(library, project, tools, &runner)?;
     let dir = jobs.join(id);
     let lease = crate::storage::Store::for_output(&dir)?.reserve(
         &dir,

@@ -628,13 +628,14 @@ pub fn run_with_reviewed_runtime(
     crate::reject_links(jobs)?;fs::create_dir_all(jobs)?;let dir=jobs.join(id);
     let base=tools.base_tags_directory.as_ref().unwrap();let inputs=crate::native_staging::inventory(base,&cancel)?;
     let import_root=jobs.parent().ok_or_else(||SparkError::Invalid("Managed import root is missing".into()))?;
-    let imported=crate::native_asset_imports::staging_inventory(import_root,project)?;
+    let runner=Runner{id,project:&project.id,cancel:&cancel,event:&event};
+    let imported=crate::native_asset_imports::build_inventory(import_root,project,&tools,&runner)?;
     let additions=crate::bsp_compile::connected_additions(project,inspection)?;
     let added_scenery=additions.iter().filter(|object|object.source_model.as_ref().is_some_and(|model|model.class=="scen")).count();
     let additions=additions.len();
     let storage_lease=crate::storage::Store::for_output(&dir)?.reserve(&dir,Some(base),crate::storage::estimate_copy(inputs.files.len(),inputs.bytes).saturating_add(crate::storage::estimate_copy(imported.files.len(),imported.bytes)).saturating_add(2*1024*1024*1024),crate::storage::Category::Staging,"Connected native BSP build; source copy and bounded dependency/compiler allowance")?;
     crate::reject_links(&dir)?;fs::create_dir(&dir)?;storage_lease.mark_owned()?;let dir=fs::canonicalize(dir)?;
-    let runner=Runner{id,project:&project.id,cancel:&cancel,event:&event};
+
     let edit=build::tool_path(&tools,"invader-edit").unwrap();let base_tags=tools.base_tags_directory.as_ref().unwrap();
     // Rebuilding painted detail transforms is not implemented. Refuse before
     // generating replacement geometry rather than dropping authored instances.
