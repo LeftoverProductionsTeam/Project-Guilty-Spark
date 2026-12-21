@@ -556,7 +556,7 @@ try {
         await expect.poll(async()=>(await read())?.[0]?.spawner,{timeout:12000}).toMatchObject({health:90,respawnSeconds:6});
         console.log('Saved revised squad');
       }
-      if(revise&&process.env.SPARK_CAMPAIGN_TIMER==='1'){
+      if(revise&&(process.env.SPARK_CAMPAIGN_TIMER==='1'||process.env.SPARK_CAMPAIGN_COMBAT==='1')){
         const start=panel.getByLabel('Create actors when the map starts');
         await panel.getByLabel('Respawn',{exact:true}).uncheck();
         await panel.getByLabel('Random amount').uncheck();
@@ -569,8 +569,26 @@ try {
         if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
         const addSequence=logic.getByRole('button',{name:'Add sequence',exact:true});
         const rules=logic.locator('.forge-logic-rule');
-        await addSequence.click();
         const sequence=rules.first();
+        const combat=process.env.SPARK_CAMPAIGN_COMBAT==='1';
+        let actions;
+        if(combat){
+          actions=['objective','aiPlace','waitForEncounterClear','saveAndWait','objective','aiPlace','waitForEncounterClear','finishMission'];
+          const setup=logic.locator('details').filter({has:page.getByText('Build a combat objective',{exact:true})}).last();
+          await setup.getByText('Build a combat objective',{exact:true}).click();
+          await setup.getByLabel('First group').selectOption(second.name);
+          await setup.getByLabel('First objective').fill('Clear the entrance.');
+          await setup.getByLabel('Second group').selectOption(first.name);
+          await setup.getByLabel('Second objective').fill('Defeat the guards.');
+          await setup.getByRole('button',{name:'Add combat sequence'}).click();
+          await expect(sequence.getByLabel('Sequence step 8',{exact:true})).toHaveValue('finishMission');
+          await page.evaluate(()=>document.activeElement?.blur());
+          await page.keyboard.press('Control+z');
+          await expect(rules).toHaveCount(0);
+          await page.keyboard.press('Control+y');
+          await expect(sequence.getByLabel('Sequence step 4',{exact:true})).toHaveValue('saveAndWait');
+        }else{
+          await addSequence.click();
         const title=sequence.getByLabel('Logic connection name');
         await title.fill('');
         await title.press('Tab');
@@ -599,7 +617,7 @@ try {
         await expect(rules).toHaveCount(1);
         console.log('Linked variable rename and last-writer protection passed');
         // Leave the final actor state observable by both peers before postgame stops sampling.
-        const actions=['objective','timedEncounter','aiPlace','waitForEncounterClear','delay','finishMission'];
+        actions=['objective','timedEncounter','aiPlace','waitForEncounterClear','delay','finishMission'];
         for(const [i,kind] of actions.entries()){
           if(i)await sequence.getByRole('button',{name:'Add step'}).click();
           await sequence.getByLabel('Sequence step '+(i+1),{exact:true}).selectOption(kind);
@@ -638,6 +656,7 @@ try {
           if(i===2)await expect(sequence.getByLabel('Sequence encounter').nth(1)).toHaveValue(first.name);
           if(i===3)await sequence.getByLabel('Sequence encounter').nth(2).selectOption(first.name);
         }
+        }
         if(process.env.SPARK_CAMPAIGN_LINK){
           const destination=sequence.getByLabel('Next campaign map');
           await destination.fill('spawner_review.map');
@@ -664,15 +683,22 @@ try {
         await page.keyboard.press('Control+s');
         const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge.logic?.rules[0]?.actions;
         await expect.poll(async()=>(await saved())?.map(a=>a.kind),{timeout:12000}).toEqual(actions);
-        expect((await saved())[1]).toMatchObject({encounterName:second.name,seconds:8});
-        expect((await saved())[4]).toEqual({kind:'delay',seconds:1});
-        if(process.env.SPARK_CAMPAIGN_LINK)expect((await saved())[5]).toEqual({kind:'finishMission',nextLevel:'second_watch'});
+        if(combat){
+          expect((await saved())[1]).toMatchObject({encounterName:second.name});
+          expect((await saved())[4]).toEqual({kind:'objective',text:'Defeat the guards.'});
+          expect((await saved())[5]).toMatchObject({encounterName:first.name});
+        }else{
+          expect((await saved())[1]).toMatchObject({encounterName:second.name,seconds:8});
+          expect((await saved())[4]).toEqual({kind:'delay',seconds:1});
+        }
+        if(process.env.SPARK_CAMPAIGN_LINK)expect((await saved()).at(-1)).toEqual({kind:'finishMission',nextLevel:'second_watch'});
         await page.reload();
         await chooseTool(page,'Map library');
         await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
         await chooseTool(page,'Level editor');
-        if(process.env.SPARK_CAMPAIGN_LINK)expect((await saved())[5].nextLevel).toBe('second_watch');
-        console.log('Reopened timed encounter mission',await saved());
+        if(process.env.SPARK_CAMPAIGN_LINK)expect((await saved()).at(-1).nextLevel).toBe('second_watch');
+        expect((await saved()).map(a=>a.kind)).toEqual(actions);
+        console.log('Reopened campaign mission',await saved());
       }
       await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:15000});
       let job;

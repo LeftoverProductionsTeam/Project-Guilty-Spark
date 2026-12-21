@@ -74,6 +74,58 @@ export function addLogicSequence(doc: QuickForgeDocument, event: LogicEvent, act
   return { ...doc, logic };
 }
 
+export interface CampaignFight {
+  triggerId:string;
+  first:string;
+  objective:string;
+  second:string;
+  nextObjective:string;
+  finish:boolean;
+}
+
+export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight) {
+  if(doc.gameMode!=='campaign'||doc.native)return 'Open an editable campaign first.';
+  if(doc.logic?.manualSource!=null)return 'Return to generated logic to add a fight.';
+  const rules=doc.logic?.rules??[];
+  if(rules.length>=32)return 'Remove a sequence before adding another. The limit is 32.';
+  if(plan.triggerId&&!doc.logic?.triggers.some(t=>t.id===plan.triggerId))return 'Choose an existing starting area.';
+  if(plan.second&&plan.second===plan.first)return 'Choose a different group for the second fight.';
+  for(const [name,text] of [[plan.first,plan.objective],...(plan.second?[[plan.second,plan.nextObjective]]:[])]){
+    const group=doc.campaignEncounters?.find(g=>g.name===name);
+    if(!group)return 'Choose an existing group in AI encounters.';
+    if(group.spawner?.minimum!=null||group.spawner?.respawnSeconds!=null)
+      return 'Turn off Random amount and Respawn for '+name+' in AI encounters first.';
+    const owner=rules.find(r=>r.enabled&&r.actions.some(a=>'encounterName' in a&&a.encounterName===name));
+    if(owner)return name+' is already used in “'+owner.name+'”. Choose another group or disable that sequence.';
+    const issue=sequenceTextIssue('objective',text);
+    if(issue)return name+' · '+issue;
+  }
+  if((plan.second||!plan.finish)&&rules.some(r=>r.enabled&&r.actions.some(a=>a.kind==='timedEncounter')))
+    return 'Keep checkpoints in the timed sequence. Add the fight there or disable that sequence first.';
+  return '';
+}
+
+export function addCampaignFight(doc:QuickForgeDocument,plan:CampaignFight):QuickForgeDocument {
+  const issue=campaignFightIssue(doc,plan);
+  if(issue)throw Error(issue);
+  const next=addLogicSequence(doc,plan.triggerId?{kind:'enter',triggerId:plan.triggerId}:{kind:'timer',seconds:1},
+    {kind:'objective',text:plan.objective.trim()});
+  const rule=next.logic!.rules.at(-1)!;
+  rule.name='Clear '+plan.first;
+  const fight=(encounterName:string)=>rule.actions.push({kind:'aiPlace',encounterName},{kind:'waitForEncounterClear',encounterName});
+  fight(plan.first);
+  if(plan.second){
+    rule.actions.push({kind:'saveAndWait'},{kind:'objective',text:plan.nextObjective.trim()});
+    fight(plan.second);
+  }
+  rule.actions.push(plan.finish?{kind:'finishMission'}:{kind:'saveAndWait'});
+  next.campaignEncounters=doc.campaignEncounters!.map(group=>
+    group.name===plan.first||group.name===plan.second?{...group,startActive:false}:group);
+  const problem=campaignSequenceIssue(next.logic!.rules,next.campaignEncounters);
+  if(problem)throw Error(problem);
+  return next;
+}
+
 export function duplicateLogicSequence(doc: QuickForgeDocument, id: string): QuickForgeDocument {
   const logic = logicDocument(doc);
   if (logic.manualSource != null) throw Error('Return to generated logic before copying a sequence.');

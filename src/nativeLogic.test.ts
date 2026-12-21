@@ -13,7 +13,7 @@ import {
   connectDoor,
   connectVehicleCrew,
   referencesLogicTarget, reservedSequenceTargets, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue, campaignSequenceIssue, eligibleCrew,
-  type LogicRule, type LogicAction, checkpointAfterFight,
+  type LogicRule, type LogicAction, checkpointAfterFight, addCampaignFight,
   copyDeviceBehavior,
   extractionLayout,
 } from './nativeLogic';
@@ -428,6 +428,30 @@ it('keeps pickup filters independent from map changes and compresses five modes 
   expect(spawnModeFilters({gameModes:['allGames']},'ctf',false)).toEqual(['slayer','oddball','king','race']);
   expect(pickupModeFilter({...base,gameMode:'campaign'},item)).toBeNull();
   expect(pickupModeFilter(base,{tagClass:'vehi'})).toBeNull();
+});
+
+it('builds two editable combat objectives in one document change and preserves other squads',()=>{
+  const doc:QuickForgeDocument={...base,gameMode:'campaign',campaignEncounters:['alpha','bravo','other'].map(name=>({
+    name,position:[0,0,0],actorPath:'characters/grunt/grunt',startActive:true}))};
+  const plan={first:'alpha',second:'bravo',objective:'Secure the gate',nextObjective:'Clear the hangar',triggerId:'',finish:true};
+  const added=addCampaignFight(doc,plan);
+  expect(doc.campaignEncounters!.every(g=>g.startActive)).toBe(true);
+  expect(added.campaignEncounters!.map(g=>g.startActive)).toEqual([false,false,true]);
+  const rule=added.logic!.rules.at(-1)!;
+  expect(rule.event).toEqual({kind:'timer',seconds:1});
+  expect(rule.actions).toEqual([{kind:'objective',text:plan.objective},{kind:'aiPlace',encounterName:'alpha'},
+    {kind:'waitForEncounterClear',encounterName:'alpha'},{kind:'saveAndWait'},{kind:'objective',text:plan.nextObjective},
+    {kind:'aiPlace',encounterName:'bravo'},{kind:'waitForEncounterClear',encounterName:'bravo'},{kind:'finishMission'}]);
+  expect(()=>addCampaignFight(added,plan)).toThrow(/already used/);
+  expect(()=>addCampaignFight(doc,{...plan,second:'alpha'})).toThrow(/different/);
+  expect(()=>addCampaignFight(doc,{...plan,nextObjective:'50%'})).toThrow(/percent/);
+  expect(()=>addCampaignFight(doc,{...plan,triggerId:'gone'})).toThrow(/starting area/);
+  const area=addLogicTrigger(doc,[1,2,3]);
+  const single=addCampaignFight(area.document,{...plan,triggerId:area.id,second:'',finish:false});
+  expect(single.logic!.rules.at(-1)!.event.kind).toBe('enter');
+  expect(single.logic!.rules.at(-1)!.actions.at(-1)).toEqual({kind:'saveAndWait'});
+  doc.campaignEncounters![0].spawner={group:'a',respawnSeconds:10};
+  expect(()=>addCampaignFight(doc,plan)).toThrow(/Respawn/);
 });
 
 it('adds one editable post-fight checkpoint without changing the original sequence',()=>{

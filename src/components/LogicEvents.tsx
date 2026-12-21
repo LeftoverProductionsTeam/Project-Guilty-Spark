@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ForgeNode, QuickForgeDocument } from '../forge';
 import {
   addLogicTrigger,
-  addLogicSequence, duplicateLogicSequence,
+  addLogicSequence, duplicateLogicSequence, addCampaignFight, campaignFightIssue, type CampaignFight,
   bindLogicDevice,
   addHandwrittenSource,
   centerDoorTrigger,
@@ -423,6 +423,12 @@ export default function LogicEvents({
               <option value="all">Entire level ({allRules.length})</option>
             </select>
           </label>}
+          {campaign&&<CampaignFightSetup doc={doc} commit={plan=>{
+            const next=addCampaignFight(latestDocument.current,plan);
+            if(filterId&&!referencesLogicTarget(next.logic!.rules.at(-1)!,filterId))setAllSequences(true);
+            commit(next,'Add combat objective');
+            setError('');
+          }}/>}
           <RuleSequences mapName={doc.name} mapVersion={doc.runtimeId==='mccSteam'?13:609} waves={waves} hillIds={hillAreas(doc.objectives).map(h=>h.usageId)}
             setStartLock={(hill,initiallyLocked)=>{
               const current=latestDocument.current;
@@ -713,6 +719,42 @@ type SequenceProps = {
   duplicateRule: (id:string)=>void;
   removeRule: (id:string)=>void;
 };
+
+function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:CampaignFight)=>void}){
+  const groups=doc.campaignEncounters??[];
+  const [plan,setPlan]=useState<CampaignFight>({first:'',second:'',objective:'',nextObjective:'',triggerId:'',finish:true});
+  const [open,setOpen]=useState(false);
+  const [failure,setFailure]=useState('');
+  const update=(patch:Partial<CampaignFight>)=>{setFailure('');setPlan(p=>({...p,...patch}));};
+  const issue=open?campaignFightIssue(doc,plan):'';
+  const options=open&&groups.map(g=><option key={g.name} value={g.name}>{g.name} · {g.actorPath.split(/[\\/]/).at(-1)}</option>);
+  return <details open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>Build a combat objective</summary>
+    {open&&(!groups.length?<small>Place an AI spawner or add a group in AI encounters first.</small>:<>
+      <label>Start<select value={plan.triggerId} onChange={e=>update({triggerId:e.target.value})}>
+        <option value="">At mission start</option>
+        {doc.logic?.triggers.map(t=><option key={t.id} value={t.id}>Enter {t.name}</option>)}
+      </select></label>
+      <label>First group<select value={plan.first} onChange={e=>update({first:e.target.value})}>
+        <option value="">Choose a group</option>{options}
+      </select></label>
+      <label>First objective<input value={plan.objective} maxLength={254} placeholder="Clear the landing zone" onChange={e=>update({objective:e.target.value})}/></label>
+      <label>Second group<select value={plan.second} onChange={e=>update({second:e.target.value})}>
+        <option value="">No second fight</option>{options}
+      </select></label>
+      {plan.second&&<label>Second objective<input value={plan.nextObjective} maxLength={254} placeholder="Defeat the reinforcements" onChange={e=>update({nextObjective:e.target.value})}/></label>}
+      <label>After the last fight<select value={plan.finish?'finish':'save'} onChange={e=>update({finish:e.target.value==='finish'})}>
+        <option value="finish">Finish mission</option><option value="save">Save a checkpoint and continue</option>
+      </select></label>
+      <small>Selected groups will spawn only at their step. {plan.second?'Halo waits for a safe checkpoint between fights. ':''}You can edit each step afterward.</small>
+      {(failure||issue)&&<small role="status">{failure||issue}</small>}
+      <button type="button" disabled={!!issue} onClick={()=>{
+        try{commit(plan);setOpen(false);update({first:'',second:'',objective:'',nextObjective:'',triggerId:'',finish:true});}
+        catch(error){setFailure(String(error));}
+      }}>Add combat sequence</button>
+    </>)}
+  </details>;
+}
 
 function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
   campaign,mapName,mapVersion,survival,onSelect,renameWriter,changeRule,addSequence,duplicateRule,removeRule}:SequenceProps) {
