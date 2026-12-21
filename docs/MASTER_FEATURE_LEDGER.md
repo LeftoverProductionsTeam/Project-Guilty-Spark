@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**b413cba6** · [Recover missing imported files during a build](CREATOR_HANDOFF.md#recover-missing-imported-files-during-a-build). CE weapon and bitmap reconstructed on installed H1A Build map, exported and observed in local Forerunner. Broader cross-edition and gameplay checks remain open.
+
 **f4a21a6b** · [Vehicle game modes on connected terrain](CREATOR_HANDOFF.md#vehicle-game-modes-on-connected-terrain). Installed H1A rules readback and automatic driver crossing in local Slayer. Broader requirements remain open.
 
 **aa113e89 · NEW-009 verified** · [Extend and sculpt a playable hill](CREATOR_HANDOFF.md#extend-and-sculpt-a-playable-hill). Installed editing and H1A export through local Forerunner infantry traversal. 24 verified, 446 incomplete, 5 blocked, 0 explicitly deferred.

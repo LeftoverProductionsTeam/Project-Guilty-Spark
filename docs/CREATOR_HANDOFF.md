@@ -346,6 +346,21 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Recover missing imported files during a build
+
+In **Level editor → Build map**, Spark checks imported assets before compiling. With the original extraction and import record intact, Spark uses Invader to reconstruct missing files and checks the full set against the original hashes. No second drop is needed. An added or edited file stops automatic repair for that import. Preserve any intentional edits separately before restoring the matching originals. A missing extraction or changed import record requires the matching backup.
+
+**Installed Windows b413cba6** · SPARK_TERRAIN_RECOVER prepared an empty arena fixture and a CE Blood Gulch pistol via Spark’s native import and placement data. The installed editor extended the terrain, exercised Undo and Redo, saved and reopened. With the imported weapon and one bitmap withheld from the disposable library, **Build map** restored both, checked all 252 files and compiled the H1A map. **Create mod ZIP** exported the pair. Forerunner D3D11 local Slayer reported the imported weapon `gs_assets_3c07458b875841d48c465caff99e03ea/weapons/pistol/pistol` at (1.00, 0.04, 0.01) at ticks 30–120. The player walked to X 11.44 on the slope with full health and shields. The focused native test also refused to overwrite a changed weapon. No donor changes. Temporary output disposed. This check used scripted donor setup. Dragging, firing, pickup and multiplayer replication were outside this run. CE source and connected-region builds share recovery but were not exercised here.
+
+| File | SHA-256 |
+| --- | --- |
+| Spark Latest | `b264dc3bfb7b712231e5449a92a318055ed1777afb160a25b360fa5606bd0347` |
+| CE donor | `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c` |
+| MCC map | `d32735615eaf11c327d6b87bbf7a08b913eb50898b71e5870e73bde3cb6325d9` |
+| Mode | `94bd882bfef5035b39eefa75241a3695448e87b39eaaca48f8ae23bc46869ef4` |
+| ZIP | `d5096d56d44bc11fc63fe694dd46d4f6ca3411c49731d841b962b3eb0dbf4cff` |
+| Forerunner | `3d692f52942f185229786ffd1c5bbc5cac3f23ebc2ef953221bb69db6957d833` |
+
 ### Vehicle game modes on connected terrain
 
 In **Level editor → Objects & gameplay → Asset Library → Editing kit tags**, search for `vehicles/warthog/mp_warthog.vehicle` and drag it onto the terrain. Select the vehicle and open **Inspector → Properties → Vehicle game modes**. Use **Default** for standard games and **Allowed** for variants that enable that placement. Clear both to exclude a mode. **Reset to all modes** restores the original four-mode defaults. Each vehicle has independent settings.

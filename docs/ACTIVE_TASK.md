@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: f4a21a6b Windows Latest SHA-256 4b5dc4ed078b37581b0a1e325d3f286796ca6fd0554d9f038d3a7101320786fd. Installed Warthog placement, mode rules, H1A build, ZIP and local D3D11 vehicle traversal with automatic seating passed on Forerunner e33681b4. Temporary output disposed. See CREATOR_HANDOFF.md.
-Next action: Installed SPARK_TERRAIN_RECOVER reopened CE placement but failed original receipt path validation after QuickForge canonicalized jobs. Rebuild with original library spelling and verify H1A Build map, export and private local runtime.
+Latest verified revision: b413cba6 Windows Latest SHA-256 b264dc3bfb7b712231e5449a92a318055ed1777afb160a25b360fa5606bd0347. CE pistol and bitmap restored, H1A build, ZIP, local D3D11 imported item and slope traversal passed. See CREATOR_HANDOFF.md. Temporary output disposed.
+Next action: Move to custom gameplay and native visual rule conditions. No repeats of verified terrain or import checks.
 
 ## Acceptance
 
