@@ -144,7 +144,7 @@ import Firefight from './Firefight';
 import { sculptJoinedTerrain, terrainGridAt } from '../terrain';
 import { analyzeCaveJoins } from '../caveJoinAnalysis';
 import { auditCaveExtensions, applyCaveSeamSnap } from '../caveSeamRepair';
-import { exactTerrainJoins, describeTerrainJoins, terrainBlendTargets, blendTerrainBorder } from '../terrainJoinAnalysis';
+import { exactTerrainJoins, describeTerrainJoins, terrainBlendTargets, blendTerrainBorder, stitchTerrain } from '../terrainJoinAnalysis';
 import { preflightSourceExport } from '../sourcePreflight';
 import { makeHaloBspSourceReport } from '../haloBspSourceReport';
 import { parseHaloWrl } from '../haloWrl';
@@ -184,6 +184,37 @@ const shapeIcons = {ceiling:Layers3,bridge:Layers3,cliff:Mountain,corridor:Cuboi
   archedTunnel:DoorOpen,cavern:Mountain,sphere:Circle,sphereCut:CircleDashed,boxCut:SquareDashed,
   caveTunnel:DoorOpen,terrain:Mountain,platform:Layers3};
 
+function VolumeSetPicker({source,anchor,save}:{source:NonNullable<QuickForgeDocument['workshop']>;anchor:BspBrush;
+  save:(volumes:string[],portals:string[],name:string)=>boolean}){
+  const [volumes,setVolumes]=useState<string[]>([]),[portals,setPortals]=useState<string[]>([]);
+  const [name,setName]=useState('');
+  const panel=useRef<HTMLDetailsElement>(null);
+  const toggle=(values:string[],id:string)=>values.includes(id)?values.filter(v=>v!==id):[...values,id];
+  const rest=source.brushes.filter(b=>b.id!==anchor.id);
+  if(!rest.length&&!source.portals.length)return null;
+  return <details className="volume-set-picker" ref={panel}>
+    <summary>Save a set of volumes</summary>
+    <small>Drop point is the base of {anchor.name}. Each piece stays editable.</small>
+    <div className="button-row">
+      <input aria-label="Set name" placeholder="Set name" maxLength={48} value={name} onChange={e=>setName(e.target.value)}/>
+      <button type="button" onClick={()=>{setVolumes(rest.map(b=>b.id));setPortals(source.portals.map(p=>p.id));}}>Select all</button>
+      <button type="button" onClick={()=>{setVolumes([]);setPortals([]);}}>Clear</button>
+    </div>
+    <div className="volume-set-items">
+      <label><input type="checkbox" checked disabled/>{anchor.name} · anchor</label>
+      {rest.map(b=><label key={b.id}><input type="checkbox" checked={volumes.includes(b.id)}
+        onChange={()=>setVolumes(toggle(volumes,b.id))}/>{b.name}</label>)}
+      {source.portals.map((p,i)=><label key={p.id}><input type="checkbox" checked={portals.includes(p.id)}
+        onChange={()=>setPortals(toggle(portals,p.id))}/>Portal {i+1} · {p.id.slice(0,8)}</label>)}
+    </div>
+    <button type="button" disabled={!volumes.length&&!portals.length} onClick={()=>{
+      if(save(volumes,portals,name.trim())){
+        setVolumes([]);setPortals([]);setName('');
+        if(panel.current)panel.current.open=false;
+      }
+    }}>Save set · {volumes.length+1} volume{volumes.length?'s':''} · {portals.length} portal{portals.length===1?'':'s'}</button>
+  </details>;
+}
 const templates = [
   {
     id:'vrCampaign',
@@ -698,20 +729,25 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }
   const [tunnel,setTunnel]=useMapState(project.id,'bsp.tunnelOptions',()=>({...tunnelDefaults}));
   const [prefabs,setPrefabs]=useState(readVolumePrefabs);
-  const construction={tunnel,prefabs};
+  const [prefabHeading,setPrefabHeading]=useMapState(project.id,'bsp.prefabHeading',0);
+  const construction=useMemo(()=>({tunnel,prefabs,prefabHeading}),[tunnel,prefabs,prefabHeading]);
   const rememberPrefabs=(next:VolumePrefab[])=>{
-    try{localStorage.setItem(prefabStorage,JSON.stringify(next));setPrefabs(next);}
-    catch{notify('Could not save volumes on this device. Free local storage and try again.','error');}
+    try{localStorage.setItem(prefabStorage,JSON.stringify(next));setPrefabs(next);return true;}
+    catch{notify('Could not save volumes on this device. Free local storage and try again.','error');return false;}
   };
   const selectedVolume=doc.workshop?.brushes.find(b=>b.id===(bspMode?workshopSelection:surfaceSelection)?.brushId);
-  function saveSelectedVolume(){
-    if(!selectedVolume)return;
+  function saveSelectedVolume(volumes:string[]=[],portals:string[]=[],name=""){
+    if(!selectedVolume)return false;
     try{
-      const prefab=saveVolumePrefab(doc,selectedVolume.id);
+      const prefab=saveVolumePrefab(doc,selectedVolume.id,volumes,portals);
       const saved=readVolumePrefabs();
-      prefab.brush.name=nextWorkshopName(saved.map(p=>p.brush),selectedVolume.name.slice(0,26)+' copy');
-      rememberPrefabs([prefab,...saved]);
-    }catch(error){notify(String(error),'error');}
+      const labels=saved.map(p=>({...p.brush,name:p.label??p.brush.name}));
+      if(volumes.length||portals.length){
+        const label=name||selectedVolume.name.slice(0,24)+' set';
+        prefab.label=labels.some(b=>b.name.toLowerCase()===label.toLowerCase())?nextWorkshopName(labels,label):label;
+      }else prefab.brush.name=nextWorkshopName(labels,selectedVolume.name.slice(0,26)+' copy');
+      return rememberPrefabs([prefab,...saved]);
+    }catch(error){notify(String(error),'error');return false;}
   }
   const libraryShapes=useRef<ReturnType<typeof useViewportAssetDrop>|null>(null);
   const assetDrag = useViewportAssetDrop(
@@ -1997,14 +2033,17 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               <small>Next drop · 0° points along +Y. Bend applies to Curved tunnel only. Overlap both ends with rooms. Each bend section is editable.</small>
               <div className="button-row forge-logic-drop-tools">
                 {sectionButton('archedTunnel','Straight')}{sectionButton('bend','Bend')}
-                <button type="button" disabled={!selectedVolume||studioRole==='viewer'} onClick={saveSelectedVolume}>
+                <button type="button" disabled={!selectedVolume||studioRole==='viewer'} onClick={()=>saveSelectedVolume()}>
                   {selectedVolume?'Save volume · '+selectedVolume.name:'Select a volume to save'}
                 </button>
-                {prefabs.map(({brush,id})=><span className="volume-prefab" key={id}>
-                  {sectionButton('prefab:'+id,brush.name,'Drag to reuse the shape and its materials. Building needs the referenced Halo shaders.')}
-                  <button type="button" aria-label={'Remove saved volume '+brush.name} title="Remove from this library only" onClick={()=>rememberPrefabs(readVolumePrefabs().filter(p=>p.id!==id))}>×</button>
+                {!!prefabs.length&&<label>Rotate saved shapes °<NumberField label="Saved shape rotation" value={prefabHeading}
+                  min={-360} max={360} step={15} onCommit={setPrefabHeading}/></label>}
+                {prefabs.map(({brush,id,label,companions})=><span className="volume-prefab" key={id}>
+                  {sectionButton('prefab:'+id,label?label+' · '+(1+(companions?.length??0)):brush.name,'Drag to reuse the shape and its materials. Building needs the referenced Halo shaders.')}
+                  <button type="button" aria-label={'Remove saved volume '+(label??brush.name)} title="Remove from this library only" onClick={()=>rememberPrefabs(readVolumePrefabs().filter(p=>p.id!==id))}>×</button>
                 </span>)}
               </div>
+              {selectedVolume&&studioRole!=='viewer'&&<VolumeSetPicker key={project.id+selectedVolume.id} anchor={selectedVolume} source={doc.workshop} save={saveSelectedVolume}/>}
             </details>}
             </>}
             acceptClick={assetDrag.acceptClick}
@@ -3630,6 +3669,18 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       sculpt={{
                         radius:terrainRadius,setRadius:setTerrainRadius,
                         strength:terrainStrength,setStrength:setTerrainStrength,
+                        stitch:()=>{
+                          if(!terrainTile)return;
+                          try{
+                            const result=stitchTerrain(doc.geometry,terrainTile.id,terrainRadius);
+                            setSculptError('');
+                            if(result.geometry.every((t,i)=>t===doc.geometry[i])){
+                              notify('All adjoining borders already match.','success');
+                            }else if(commit({...doc,geometry:result.geometry},'Stitch connected terrain')){
+                              notify('Joined '+result.borders+' borders across '+result.tiles+' terrain tiles.','success');
+                            }
+                          }catch(error){setSculptError(String(error));}
+                        },
                         blend:target=>{
                           if(!terrainTile)return;
                           try {
@@ -4384,6 +4435,7 @@ function ForgeProperties({
     strength:number; setStrength:(value:number)=>void;
     error:string; mode?:SculptMode;
     setMode:(mode:SculptMode|null)=>void;
+    stitch:()=>void;
     blend:(target:string)=>void;
     apply:(x:number,y:number,mode:SculptMode)=>void;
   };
@@ -4582,6 +4634,8 @@ function ForgeProperties({
                       </button>
                     ))}
                   </div>
+                  <button type="button" disabled={readOnly||node.value.locked} onClick={sculpt.stitch}
+                    title="Average all touching borders on this grid. The brush radius controls the blend. Locked tiles stay fixed.">Stitch connected terrain</button>
                   {blends.length>0 && <>
                     <small>Match a border and fade the change over the brush radius. Only this tile changes.</small>
                     {blends.map(({target,side,difference})=><button key={target.id} disabled={readOnly}

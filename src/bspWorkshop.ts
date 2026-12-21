@@ -700,16 +700,28 @@ export const sectionNames = {
 } as const;
 export const tunnelDefaults={width:4,height:3.5,length:8,bend:60,heading:0};
 export type TunnelOptions=typeof tunnelDefaults;
-export type VolumePrefab={id:string;brush:BspBrush;materials:QuickForgeDocument['materials']};
-export interface ConstructionOptions { tunnel:TunnelOptions; prefabs:VolumePrefab[] }
+export type VolumePrefab={
+  id:string;
+  brush:BspBrush;
+  materials:QuickForgeDocument['materials'];
+  companions?:BspBrush[];
+  portals?:BspPortal[];
+  label?:string;
+};
+export interface ConstructionOptions { tunnel:TunnelOptions; prefabs:VolumePrefab[]; prefabHeading?:number }
 
-export function saveVolumePrefab(doc:QuickForgeDocument,id:string):VolumePrefab {
-  const brush=doc.workshop?.brushes.find(b=>b.id===id);
-  if(!brush)throw Error('Select a Workshop volume first.');
-  const used=new Set(brush.faces.map(f=>f.materialId));
+export function saveVolumePrefab(doc:QuickForgeDocument,id:string,additionalIds:string[]=[],portalIds:string[]=[]):VolumePrefab {
+  const source=doc.workshop,brush=source?.brushes.find(b=>b.id===id);
+  if(!source||!brush)throw Error('Select a Workshop volume first.');
+  const companions=source.brushes.filter(b=>b!==brush&&additionalIds.includes(b.id));
+  const portals=source.portals.filter(p=>portalIds.includes(p.id));
+  if(companions.length!==additionalIds.length||portals.length!==portalIds.length)
+    throw Error('The selection changed. Choose the volumes and portals again.');
+  const used=new Set([...companions,brush].flatMap(b=>b.faces.map(f=>f.materialId)));
+  for(const p of portals)used.add(p.materialId);
   const materials=doc.materials.filter(m=>used.has(m.id));
   if(materials.length!==used.size)throw Error('Repair missing materials before saving this volume.');
-  return structuredClone({id:crypto.randomUUID(),brush,materials});
+  return structuredClone({id:crypto.randomUUID(),brush,materials,...(companions.length?{companions}:{}),...(portals.length?{portals}:{})});
 }
 
 // One convex brush per chord. Interior joints overlap along each chord
@@ -751,20 +763,20 @@ function passageParts(point:Vec3,material:string,options:TunnelOptions,curved:bo
 
 // Carry references with the brush in the same undoable Workshop edit. The
 // native Workshop validator checks shader paths before accepting the edit.
-function applyPrefabMaterials(doc:QuickForgeDocument,prefab:VolumePrefab,brush:BspBrush) {
+function applyPrefabMaterials(doc:QuickForgeDocument,prefab:VolumePrefab,surfaces:{materialId:string}[]) {
   const materials=doc.materials.slice();
   const sources=new Map(prefab.materials.map(m=>[m.id,m]));
   if(sources.size!==prefab.materials.length||sources.size>64)
     throw Error('This saved volume has invalid materials. Save it again from the original map.');
   const bindings=new Map<string,string>();
   const normalize=(path:string)=>path.replaceAll('\\','/').toLowerCase();
-  for(const face of brush.faces){
+  for(const face of surfaces){
     const source=sources.get(face.materialId);
     if(!source)throw Error('This volume is missing a face material. Save it again from the original map.');
     let id=bindings.get(source.id);
     if(!id){
       const path=source.shaderPath;
-      const match=materials.find(m=>path?m.shaderPath&&normalize(m.shaderPath)===normalize(path):
+      const match=materials.find(m=>source.name.startsWith('+')?m.name===source.name:path?m.shaderPath&&normalize(m.shaderPath)===normalize(path):
         m.name===source.name&&!m.shaderPath&&m.color.every((v,i)=>source.color[i]===v));
       if(match)id=match.id;
       else {
@@ -791,17 +803,35 @@ export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3
   if(!doc.workshop||doc.native||!point.every(Number.isFinite)||!doc.materials.some(m=>m.id===material))
     throw Error('Choose a Workshop surface and a valid material.');
   let brushes:BspBrush[];
-  let materials=doc.materials;
+  let materials=doc.materials,portals=doc.workshop.portals;
   if(key==='bend'||key==='archedTunnel')brushes=passageParts(point,material,options.tunnel,key==='bend');
   else if(key.startsWith('prefab:')){
     const prefab=options.prefabs.find(p=>'prefab:'+p.id===key);
     if(!prefab)throw Error('This saved volume is no longer available.');
-    const brush=structuredClone(prefab.brush);
-    brush.id=crypto.randomUUID();
-    const center=workshopPivot(brush),floor=Math.min(...brush.vertices.map(v=>worldVertex(brush,v)[2]));
-    brush.position=brush.position.map((n,i)=>n+point[i]-(i===2?floor:center[i])) as Vec3;
-    materials=applyPrefabMaterials(doc,prefab,brush);
-    brushes=[brush];
+    const angle=(options.prefabHeading??0)*Math.PI/180;
+    if(!Number.isFinite(angle))throw Error('Enter a rotation in degrees.');
+    if(!Array.isArray(prefab.companions??[])||!Array.isArray(prefab.portals??[]))
+      throw Error('Save this shape again from the original map.');
+    if((prefab.companions?.length??0)+1+doc.workshop.brushes.length>64)
+      throw Error('This set would exceed 64 volumes. Remove unused volumes first.');
+    if((prefab.portals?.length??0)+portals.length>32)
+      throw Error('This set would exceed 32 portals. Remove unused portals first.');
+    brushes=structuredClone([prefab.brush,...prefab.companions??[]]);
+    const anchor=brushes[0],pivot=workshopPivot(anchor);
+    pivot[2]=Math.min(...anchor.vertices.map(v=>worldVertex(anchor,v)[2]));
+    const transform=(p:Vec3)=>add(point,rotateVertex(sub(p,pivot),[0,0,angle],[2]));
+    for(const brush of brushes){
+      brush.id=crypto.randomUUID();
+      brush.position=transform(brush.position);
+      brush.rotation[2]+=angle;
+    }
+    const copies=structuredClone(prefab.portals??[]);
+    for(const portal of copies){
+      portal.id=crypto.randomUUID();
+      portal.points=portal.points.map(transform);
+    }
+    if(copies.length)portals=[...portals,...copies];
+    materials=applyPrefabMaterials(doc,prefab,[...brushes.flatMap(b=>b.faces),...copies]);
   }else if(Object.hasOwn(sectionNames,key)){
     const id=crypto.randomUUID();
     let brush:BspBrush;
@@ -826,7 +856,7 @@ export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3
   if(doc.workshop.brushes.length+brushes.length>64)throw Error('Workshop allows 64 volumes. Reduce the bend or remove unused volumes.');
   const all=[...doc.workshop.brushes];
   for(const b of brushes){b.name=nextWorkshopName(all,b.name.slice(0,30));all.push(b);}
-  return {document:{...doc,materials,workshop:{...doc.workshop,brushes:all}},brushId:brushes[0].id};
+  return {document:{...doc,materials,workshop:{...doc.workshop,brushes:all,portals}},brushId:brushes[0].id};
 }
 
 export function placeWorkshopPrimitive(doc:QuickForgeDocument,kind:WorkshopPrimitive,point:Vec3,materialId:string) {

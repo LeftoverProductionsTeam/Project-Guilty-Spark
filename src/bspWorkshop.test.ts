@@ -424,6 +424,31 @@ describe('Asset Library construction',()=>{
    }
    expect(()=>placeLibrarySection(doc,'bend',[0,0,0],'metal',{...options,tunnel:{...tunnelDefaults,length:1}})).toThrow(/tight/);
  });
+ it('moves a saved room, corridor and portal as a rigid set with fresh identities and shared materials',()=>{
+   const room=boxBrush('a','space',[-4,-4,0],[4,4,4],'metal');
+   room.position=[15,2,4];
+   const corridor=boxBrush('b','space',[18,-0.5,4],[28,4.5,8],'metal');
+   const original=addWorkshopPortal({...doc,workshop:{schemaVersion:1,brushes:[room,corridor],portals:[]}},
+     workshopPortalSection(corridor,'face-3',0.5));
+   const portal=original.workshop!.portals[0];
+   const prefab=saveVolumePrefab(original,'a',['b'],[portal.id]);
+   const before=JSON.stringify(prefab);
+   const target={...doc,materials:[{...doc.materials[0],id:'local'}]};
+   const place=(d:QuickForgeDocument)=>placeLibrarySection(d,'prefab:'+prefab.id,[0,0,1],'local',
+     {...options,prefabHeading:90,prefabs:[JSON.parse(before)]}).document;
+   const out=place(target),[a,b]=out.workshop!.brushes;
+   expect(workshopPivot(a)[2]).toBeCloseTo(3);
+   expect(workshopPivot(b)[1]).toBeCloseTo(8);
+   expect(out.workshop!.portals[0].points.every(p=>Math.abs(p[1]-8)<1e-6)).toBe(true);
+   expect(out.workshop!.portals[0].id).not.toBe(portal.id);
+   expect(out.materials.find(m=>m.id===out.workshop!.portals[0].materialId)?.name).toBe('+exactportal');
+   expect([a,b].every(b=>b.faces.every(f=>f.materialId==='local'))).toBe(true);
+   expect(place(out).materials).toBe(out.materials);
+   expect(JSON.stringify(prefab)).toBe(before);
+   expect(target.workshop!.brushes).toHaveLength(0);
+   expect(()=>place({...target,workshop:{...target.workshop!,portals:Array(32).fill(portal)}})).toThrow(/32 portals/);
+   expect(()=>saveVolumePrefab(original,'a',['missing'])).toThrow(/selection changed/);
+ });
  it('brings materials into another project once and preserves a local shader with the same name',()=>{
    const floor=placeLibrarySection(doc,'floor',[0,0,0],'metal',options);
    const prefab=saveVolumePrefab(floor.document,floor.brushId);

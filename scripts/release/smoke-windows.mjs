@@ -388,12 +388,68 @@ try {
     await call('save_settings',{settings:{...boot.settings,...kitSettings,onboardingCompleted:true,autoBuild:false}});
     await page.reload();
     await page.setViewportSize({width:1600,height:960});
+    const reuse=process.env.SPARK_WORKSHOP_SET==='1';
+    if(reuse){
+      await createMultiplayerMap(page,'Passage source','mccSteam');
+      await chooseTool(page,'Level editor');
+      await page.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'BSP Workshop',exact:true}).click();
+      await page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();
+      const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
+      const pick=name=>workshop.locator('.bsp-source-list').getByRole('button',{name}).click();
+      await pick(/Corridor$/);
+      await workshop.getByLabel('BSP source face',{exact:true}).selectOption('face-3');
+      await workshop.getByRole('button',{name:'Fit passage portal',exact:true}).click();
+      await workshop.getByRole('button',{name:'Place fitted portal',exact:true}).click();
+      await expect(workshop.locator('footer')).toContainText('1 authored portals');
+      await pick(/Room A$/);
+      const shelf=page.locator('.construction-options');
+      await expect(shelf).toBeAttached();
+      if(!await shelf.evaluate(el=>el.open))await shelf.locator(':scope > summary').click();
+      const picker=shelf.locator('.volume-set-picker');
+      await picker.locator('summary').click();
+      await picker.getByLabel('Set name').fill('East wing');
+      await picker.getByRole('button',{name:'Select all',exact:true}).click();
+      await picker.getByLabel('Ramp',{exact:true}).uncheck();
+      await picker.getByRole('button',{name:'Save set · 3 volumes · 1 portal'}).click();
+      await expect(shelf.getByRole('button',{name:'East wing · 3',exact:true})).toBeAttached();
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=>{
+        const item=(await call('bootstrap')).entries.find(e=>e.title==='Passage source');
+        return item&&(await call('open_project',{id:item.id})).project.quickForge.workshop?.portals.length;
+      }).toBe(1);
+      await page.reload();
+      console.log('Saved three volumes and one portal in the local Asset Library');
+    }
     await createMultiplayerMap(page,campaignTitle,nativeSpawner?'mccSteam':'haloCustomEdition');
     await chooseTool(page,'Level editor');
     const mode=page.getByRole('group',{name:'Geometry authoring mode'});
     await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
     const sloped=process.env.SPARK_WORKSHOP_SLOPE==='1';
     await page.getByRole('button',{name:sloped?'Two rooms + corridor + ramp':'Start with one room',exact:true}).click();
+    if(reuse){
+      const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
+      const shelf=page.locator('.construction-options');
+      await expect(shelf).toBeAttached();
+      if(!await shelf.evaluate(el=>el.open))await shelf.locator(':scope > summary').click();
+      const rotation=shelf.getByLabel('Saved shape rotation',{exact:true});
+      await rotation.fill('90');await rotation.press('Tab');
+      const shape=shelf.getByRole('button',{name:'East wing · 3',exact:true});
+      await shape.scrollIntoViewIfNeeded();
+      const top=workshop.getByLabel('top orthographic editing view');
+      const pos=await top.evaluate(svg=>{
+        const p=new DOMPoint(0,-10).matrixTransform(svg.getScreenCTM());
+        const r=svg.getBoundingClientRect();
+        return {x:p.x-r.left,y:p.y-r.top};
+      });
+      await shape.dragTo(top,{targetPosition:pos});
+      const count=n=>expect(workshop.locator('footer')).toContainText(n+' editable volumes');
+      await count(4);
+      await page.keyboard.press('Control+z');await count(1);
+      await expect(workshop.locator('footer')).toContainText('0 authored portals');
+      await page.keyboard.press('Control+y');await count(4);
+      await expect(workshop.locator('footer')).toContainText('1 authored portals');
+      console.log('Placed a rotated set in a second project. Undo and Redo preserved its portal.');
+    }
     if(sloped){
       const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
       const pick=name=>workshop.locator('.bsp-source-list').getByRole('button',{name}).click();
@@ -770,17 +826,20 @@ try {
       expect(job.current).toBe(true);
       const {inspection}=await call('open_built_map',{projectId,buildId:job.build.id});
       expect(inspection.header.scenarioType).toBe(0);
-      if(sloped){
+      if(sloped||reuse){
         const source=(await call('open_project',{id:projectId})).project.quickForge.workshop;
-        expect(source.brushes.find(b=>b.id==='room-b').faces.some(f=>f.id.startsWith('cap-'))).toBe(true);
+        if(reuse){
+          expect(source.brushes).toHaveLength(4);
+          expect(source.portals[0].points.every(p=>Math.abs(p[1]-24)<0.01)).toBe(true);
+        }else expect(source.brushes.find(b=>b.id==='room-b').faces.some(f=>f.id.startsWith('cap-'))).toBe(true);
         expect(source.portals).toHaveLength(1);
         const native={};
         for(const [label,mesh] of [['collision',inspection.mesh],['render',inspection.renderMesh]]){
           expect(mesh?.indices.length).toBeGreaterThan(0);
           const {positions:p,indices}=mesh;
           const heights=[];
-          for(const x of [9,14,19]){
-            const y=.25,hits=[];
+          for(const sample of [9,14,19]){
+            const x=reuse ? 0.25 : sample,y=reuse ? 10+sample : 0.25,hits=[];
             for(let i=0;i<indices.length;i+=3){
               const a=3*indices[i],b=3*indices[i+1],c=3*indices[i+2];
               const bx=p[b]-p[a],by=p[b+1]-p[a+1],cx=p[c]-p[a],cy=p[c+1]-p[a+1];
@@ -791,7 +850,7 @@ try {
             }
             expect(hits.length).toBeGreaterThan(0);
             heights.push(Math.min(...hits));
-            expect(heights.at(-1)).toBeCloseTo((8-x)/12,2);
+            expect(heights.at(-1)).toBeCloseTo(reuse?0:(8-x)/12,2);
           }
           native[label]=heights;
         }
@@ -3895,7 +3954,8 @@ try {
     expect(hash(await fs.readFile(map))).toBe(original);
     receipt.checks.push('Centered workspace names with an open map and unchanged original');
   }
-  if (process.env.SPARK_TERRAIN_BLEND === '1') {
+  if (process.env.SPARK_TERRAIN_BLEND === '1'||process.env.SPARK_TERRAIN_STITCH==='1') {
+    const stitch=process.env.SPARK_TERRAIN_STITCH==='1';
     const call = (command, args = {}) => page.evaluate(({command,args}) => window.__TAURI_INTERNALS__.invoke(command,args), {command,args});
     await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
     await page.setViewportSize({width:1440,height:900});
@@ -3905,6 +3965,7 @@ try {
     const tile = (name,x,height) => ({id:crypto.randomUUID(),name,materialId,kind:'terrain',position:[x,0,-1],
       rotation:[0,0,0],dimensions:[8,8,2],steps:4,heights:Array(25).fill(height),visible:true,locked:false});
     doc.geometry=[tile('West',0,0),tile('East',8,1)];
+    if(stitch)doc.geometry.push({...tile('NW',0,2),position:[0,8,-1]},{...tile('NE',8,3),position:[8,8,-1]});
     await call('save_project',{project});
     const id=project.id;
     const open=async()=>{
@@ -3924,6 +3985,30 @@ try {
       },{timeout:15000}).toEqual([value,1]);
     };
     await open();
+    if(stitch){
+      const button=page.getByRole('button',{name:'Stitch connected terrain',exact:true});
+      await revealPagedControl(button);
+      await button.click();
+      const readCorner=async(expected)=>{
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>{
+          const {project}=await call('open_project',{id});
+          return project.quickForge.geometry.map((t,i)=>t.heights[[24,20,4,0][i]]);
+        },{timeout:15000}).toEqual(expected);
+      };
+      await readCorner([1.5,1.5,1.5,1.5]);
+      await page.keyboard.press('Control+z');
+      await readCorner([0,1,2,3]);
+      await page.keyboard.press('Control+y');
+      await readCorner([1.5,1.5,1.5,1.5]);
+      await open();
+      await expect(page.getByText('4 terrain source seams',{exact:true})).toBeVisible();
+      const {project:reopened}=await call('open_project',{id});
+      const mesh=await call('quickforge_preview',{document:reopened.quickForge});
+      expect(mesh.positions.length).toBeGreaterThan(0);
+      receipt.checks.push('Stitched four terrain tiles with shared corner, Undo, Redo, Save, reopen and native source preview');
+      console.log('Terrain region stitching passed',mesh.positions.length);
+    }else{
     const blend=page.getByRole('button',{name:/Blend .* to East/});
     await revealPagedControl(blend);
     await blend.click();
@@ -3936,6 +4021,7 @@ try {
     await expect(page.getByText('1 terrain source seam',{exact:true})).toBeVisible();
     await expect(blend).toHaveCount(0);
     receipt.checks.push('Terrain border blend, Undo, Redo, Save and reopen with one joined seam');
+    }
   }
   if (process.env.SPARK_CE_TAG_EXCHANGE === '1') {
     const directory = path.resolve('Runtimes/Halo Custom Edition/maps');

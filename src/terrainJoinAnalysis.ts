@@ -132,3 +132,92 @@ export function blendTerrainBorder(geometry:ForgeBrush[], id:string, targetId:st
   if(!preserved) throw Error('This would split another seam. Match the shared corners first or blend from the other tile.');
   return next;
 }
+
+/** Fit every shared edge in the selected grid component in one source edit.
+ * Integer tile coordinates give all four copies of a corner the same address. */
+export function stitchTerrain(geometry:ForgeBrush[],id:string,radius:number){
+  const seed=geometry.find(t=>t.id===id);
+  if(!seed||!eligible(seed)||seed.locked||!Number.isInteger(seed.steps)||!Number.isFinite(radius))
+    throw Error('Select an unlocked, level terrain tile.');
+  if(geometry.length>256)throw Error('Terrain source exceeds geometry safety bound');
+  const tiles=geometry.filter(t=>eligible(t)&&sameGrid(t,seed));
+  const positions=new Map<ForgeBrush,[number,number]>([[seed,[0,0]]]);
+  const occupied=new Set(['0:0']);
+  const n=seed.steps,size=n+1,depth=Math.max(1,Math.min(n,Math.round(radius)));
+  const groups=new Map<string,Map<ForgeBrush,number>>();
+  const sides=new Map<ForgeBrush,TerrainSide[]>();
+  let borders=0;
+  for(const [tile,[x,y]] of positions){
+    const edges:TerrainSide[]=[];
+    sides.set(tile,edges);
+    for(const other of tiles){
+      if(tile===other)continue;
+      const pair=touching(tile,other);
+      if(!pair)continue;
+      const side=pair[0];
+      const u=x+[-1,1,0,0][side],v=y+[0,0,-1,1][side];
+      if(edges.includes(side))throw Error('Remove duplicate terrain tiles next to '+tile.name+' before stitching.');
+      edges.push(side);
+      const at=positions.get(other);
+      if(!at){
+        if(occupied.has(u+':'+v))throw Error('Overlapping terrain tiles need separate positions.');
+        positions.set(other,[u,v]);occupied.add(u+':'+v);
+      }else if(at[0]!==u||at[1]!==v)throw Error('Align terrain tiles to the same grid before stitching.');
+      if(side===1||side===3)borders++;
+      for(let k=0;k<=n;k++){
+        const index=terrainEdgeIndex(n,side,k);
+        const key=(x*n+index%size)+':'+(y*n+Math.floor(index/size));
+        const group=groups.get(key)??new Map<ForgeBrush,number>();
+        group.set(tile,index);groups.set(key,group);
+      }
+    }
+  }
+  if(!borders)throw Error('Place another tile edge to edge with the same grid, dimensions and base height.');
+  const targets=new Map<ForgeBrush,Map<number,number>>();
+  for(const group of groups.values()){
+    let pinned:number|undefined,sum=0;
+    for(const [tile,index] of group){
+      const value=tile.heights?.[index]??0;
+      sum+=value;
+      if(tile.locked){
+        if(pinned!==undefined&&!near(value,pinned))throw Error('Locked heights conflict at '+tile.name+'. Unlock one of the tiles first.');
+        pinned=value;
+      }
+    }
+    for(const [tile,index] of group){
+      if(tile.locked)continue;
+      const changes=targets.get(tile)??new Map<number,number>();
+      changes.set(index,pinned??sum/group.size);
+      targets.set(tile,changes);
+    }
+  }
+  const next=geometry.map(tile=>{
+    const desired=targets.get(tile);
+    if(!desired)return tile;
+    const old=tile.heights?.length?tile.heights:Array<number>(size*size).fill(0);
+    const heights=old.slice();
+    // Combine overlapping brush falloffs before assigning any heights. Seam
+    // samples are pinned, including seams that were already welded.
+    const sums=new Float64Array(old.length),weights=new Float64Array(old.length);
+    for(const side of sides.get(tile)!)for(let k=0;k<=n;k++){
+      const edge=terrainEdgeIndex(n,side,k),delta=desired.get(edge)!-old[edge];
+      if(delta===0)continue;
+      for(let d=1;d<depth;d++){
+        const t=d/depth,weight=1-t*t*(3-2*t),index=edge+d*[1,-1,size,-size][side];
+        sums[index]+=weight*delta;weights[index]+=weight;
+      }
+    }
+    let changed=false;
+    for(let i=0;i<old.length;i++){
+      heights[i]=desired.get(i)??(old[i]+sums[i]/Math.max(1,weights[i]));
+      if(heights[i]<-tile.dimensions[2]+0.1-1e-6||heights[i]>64)
+        throw Error('The blend exceeds the height limits on '+tile.name+'. Reduce the brush radius.');
+      if(heights[i]!==old[i])changed=true;
+    }
+    return changed?{...tile,heights}:tile;
+  });
+  const ids=new Set([...positions.keys()].map(t=>t.id));
+  if(exactTerrainJoins(next).filter(edge=>ids.has(edge.firstId)&&ids.has(edge.secondId)).length!==borders)
+    throw Error('A shared edge could not be joined. Check duplicate tiles or conflicting locked heights.');
+  return {geometry:next,borders,tiles:positions.size};
+}

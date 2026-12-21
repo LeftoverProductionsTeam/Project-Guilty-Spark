@@ -1,7 +1,7 @@
 import {expect, test} from 'vitest';
 import type {ForgeBrush} from './forge';
 import {terrainGridAt, sculptJoinedTerrain, terrainVertexHeight} from './terrain';
-import {blendTerrainBorder,terrainBlendTargets,exactTerrainJoins} from './terrainJoinAnalysis';
+import {stitchTerrain,blendTerrainBorder,terrainBlendTargets,exactTerrainJoins} from './terrainJoinAnalysis';
 
 const tile = (id: string, x: number, y: number, locked = false): ForgeBrush => ({
   id, name: id, kind: 'terrain', dimensions: [8, 8, 2], position: [x, y, 0],
@@ -70,4 +70,29 @@ test('refuse a blend that pulls a third tile apart or introduces an ambiguous se
   expect(()=>blendTerrainBorder([a,b,tile('c',0,8)],'a','b',2)).toThrow(/split another seam/);
   expect(()=>blendTerrainBorder([a,b,{...b,id:'c'}],'a','b',2)).toThrow(/duplicate tiles/);
   expect(terrainBlendTargets([a,{...b,steps:8}],'a')).toEqual([]);
+});
+
+test('stitching blends the entire grid once and keeps unrelated tiles and the source intact',()=>{
+  const grid=[tile('a',0,0),tile('b',8,0),tile('c',0,8),tile('d',8,8)]
+    .map((b,i)=>({...b,heights:Array(25).fill(i*2)}));
+  const far=tile('alone',40,0);
+  const out=stitchTerrain([...grid,far],'a',2);
+  expect(out).toMatchObject({tiles:4,borders:4});
+  expect(exactTerrainJoins(out.geometry)).toHaveLength(4);
+  expect([24,20,4,0].map((corner,i)=>out.geometry[i].heights![corner])).toEqual([3,3,3,3]);
+  expect(out.geometry[0].heights![13]).toBe(.5);
+  expect(out.geometry[0].heights![12]).toBe(0);
+  expect(out.geometry[4]).toBe(far);
+  expect(grid[0].heights[24]).toBe(0);
+  expect(stitchTerrain(out.geometry,'c',2).geometry.every((t,i)=>t===out.geometry[i])).toBe(true);
+});
+
+test('stitching respects fixed neighbors and rejects conflicting corner pins and duplicates atomically',()=>{
+  const a=tile('a',0,0),b={...tile('b',8,0,true),heights:Array(25).fill(1)};
+  const out=stitchTerrain([a,b],'a',2);
+  expect(out.geometry[1]).toBe(b);
+  expect(out.geometry[0].heights![4]).toBe(1);
+  expect(()=>stitchTerrain([a,b,tile('c',0,8,true)],'a',2)).toThrow(/Locked heights/);
+  expect(()=>stitchTerrain([a,b,{...b,id:'copy'}],'a',2)).toThrow(/duplicate/);
+  expect(a.heights).toBeUndefined();
 });
