@@ -240,6 +240,28 @@ describe('editable Workshop source', () => {
       }
     }
   });
+  it.each([['arch',11],['gallery',6]] as const)('fits a sloped %s under clipped shoulders and cuts matching portals',(shape,count)=>{
+    const a=boxBrush('a','space',[-8,-6,0],[8,6,6],'stone');
+    const b=boxBrush('b','space',[20,6,1],[36,18,7],'stone');
+    const fit=(brush:BspBrush,style:'arch'|'gallery'|'rectangle')=>
+      joinWorkshopFaces(brush,'face-3',b,'face-5','link','Link',0.125,{width:4,height:4,ramp:true,diagonal:true,shape:style});
+    const bevel=clipBrush(clipBrush(a,[0,1,1],6,'bevel'),[0,-1,1],6,'bevel');
+    expect(()=>fit(bevel,'rectangle')).toThrow(/Opening fits/);
+    const brush=fit(bevel,shape);
+    expect(manifold(brush)).toBe(true);
+    expect(volume(brush)).toBeGreaterThan(0);
+    expect(brush.vertices).toHaveLength(count*2);
+    const doc={workshop:{schemaVersion:1,brushes:[bevel,b],portals:[]},materials:[]} as unknown as QuickForgeDocument;
+    const {portals}=connectWorkshopRooms(doc,brush,true).workshop!;
+    expect(portals).toHaveLength(2);
+    for(const {points} of portals){
+      expect(points).toHaveLength(count);
+      const heights=points.map(([x,,z])=>z-(x-8)/12);
+      expect(Math.min(...heights)).toBeCloseTo(0);
+      expect(Math.max(...heights)).toBeCloseTo(4);
+      expect(Math.max(...points.map(([x,y])=>Math.abs(x-8-y)/Math.SQRT2))).toBeCloseTo(2);
+    }
+  });
   it('fits a ramp through clipped wall spans with exact floor heights at both thresholds',()=>{
     const a=clipBrush(boxBrush('a','space',[-8,-6,0],[8,6,5],'stone'),[0,1,1],7,'bevel');
     const b=clipBrush(boxBrush('b','space',[20,-6,2],[36,6,7],'stone'),[0,1,1],9,'bevel');

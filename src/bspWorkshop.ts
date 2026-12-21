@@ -156,6 +156,20 @@ export function workshopFaceLabel(brush: BspBrush, face: BspFace) {
   const axis = [0, 1, 2].reduce((best, i) => (Math.abs(normal[i]) > Math.abs(normal[best]) ? i : best), 0);
   return `${normal[axis] < 0 ? '−' : '+'}${'XYZ'[axis]} ${axis === 2 ? (normal[axis] < 0 ? 'floor' : 'ceiling') : 'wall'} · ${face.id}`;
 }
+export type PassageShape='rectangle'|'arch'|'gallery';
+// The shelf and automatic connections share one outline, normalized to
+// half-width and floor-to-crown height. The first edge is always the floor.
+function passageOutline(shape:PassageShape='rectangle'):number[][] {
+  if(shape==='gallery')return [[-1,0],[1,0],[1,2.5/4],[1.6/3,1],[-1.6/3,1],[-1,2.5/4]];
+  if(shape==='rectangle')return [[-1,0],[1,0],[1,1],[-1,1]];
+  const profile=[[-1,0],[1,0]];
+  for(let i=0;i<=8;i++){
+    const angle=Math.PI*i/8;
+    profile.push([i===4?0:Math.cos(angle),(1.5+2*Math.sin(angle))/3.5]);
+  }
+  return profile;
+}
+
 /** Bridge matching, opposed convex source faces. Overlap into both rooms cuts
  * real openings through the existing boolean builder; Tool still builds physics. */
 export function joinWorkshopFaces(
@@ -166,7 +180,7 @@ export function joinWorkshopFaces(
   id: string,
   name: string,
   overlap = 0.125,
-  opening?: {width:number; height:number; ramp?:boolean; diagonal?:boolean},
+  opening?: {width:number; height:number; ramp?:boolean; diagonal?:boolean; shape?:PassageShape},
 ): BspBrush {
   const a = from.faces.find((f) => f.id === fromFace),
     b = to.faces.find((f) => f.id === toFace);
@@ -194,8 +208,9 @@ export function joinWorkshopFaces(
     if (Math.abs(n[2]) > 1e-6 || Math.hypot(...add(n, otherNormal)) > 1e-6)
       throw Error('Choose two parallel upright walls to fit a passage.');
     const across = cross([0, 0, 1], n);
-    // For a convex wall, fitting both the floor and lintel intervals guarantees
-    // every corner of the rectangular opening stays inside the wall.
+    const profile=passageOutline(opening.shape);
+    // For each outline vertex, the center must put it inside the wall's
+    // horizontal span. Convexity then keeps every edge inside too.
     const bounds = (corners: Vec3[]) => {
       const x = corners.map(p => dot(p, across)), z = corners.map(p => p[2]);
       const floor = Math.min(...z), top = Math.max(...z);
@@ -209,20 +224,34 @@ export function joinWorkshopFaces(
         }
         return [Math.min(...hits),Math.max(...hits)];
       };
-      const base=span(floor),lintel=span(Math.min(top,floor+height));
-      return {left:Math.max(base[0],lintel[0]),right:Math.min(base[1],lintel[1]),floor,top};
+      const limits=profile.map(([side,level])=>{
+        const [left,right]=span(Math.min(top,floor+level*height));
+        return {left,right,side};
+      });
+      return {limits,floor,top};
     };
-    const start = bounds(points), finish = bounds(other);
-    const left = Math.max(start.left,finish.left), right = Math.min(start.right,finish.right);
+    // A left constraint and a right constraint bound the maximum half-width.
+    // Solve them together so an arch can fit a wall with a narrow crown.
+    const fit=(limits:ReturnType<typeof bounds>['limits'])=>{
+      let half=Infinity;
+      for(const a of limits)for(const b of limits){
+        if(b.side>a.side)half=Math.min(half,(b.right-a.left)/(b.side-a.side));
+      }
+      const left=Math.max(...limits.map(p=>p.left-p.side*half));
+      const right=Math.min(...limits.map(p=>p.right-p.side*half));
+      return {mid:(left+right)/2,width:right+1e-6<left?0:2*half};
+    };
+    const start=bounds(points),finish=bounds(other);
     const headroom = Math.min(start.top-start.floor,finish.top-finish.floor);
     // Measure clearance across the travel direction. An oblique wall cut
     // must be wider, and both overlap caps follow the same centerline.
     const diagonal=opening.diagonal;
-    const startMid=diagonal?(start.left+start.right)/2:(left+right)/2;
-    const endMid=diagonal?(finish.left+finish.right)/2:startMid;
+    const first=fit(diagonal?start.limits:[...start.limits,...finish.limits]);
+    const last=diagonal?fit(finish.limits):first;
+    const startMid=first.mid,endMid=last.mid;
     const drift=(endMid-startMid)/separation;
     const stretch=Math.hypot(1,drift);
-    const available=diagonal?Math.min(start.right-start.left,finish.right-finish.left)/stretch:right-left;
+    const available=Math.min(first.width,last.width)/stretch;
     if(available<=0)throw Error(diagonal?'Lower the opening to fit both wall shapes.':'No shared opening. Use a diagonal passage or move the rooms sideways.');
     if (width > available+1e-6 || height > headroom+1e-6)
       throw Error(`Opening fits up to ${Math.floor((available+1e-6)*100)/100} wide × ${Math.floor((headroom+1e-6)*100)/100} high. Reduce the size, widen the walls or try a diagonal passage.`);
@@ -231,7 +260,7 @@ export function joinWorkshopFaces(
 
     const grade=(finish.floor-start.floor)/separation;
     const openingAt = (origin: Vec3,floor:number,mid:number): Vec3[] =>
-      [[-1,0],[1,0],[1,1],[-1,1]].map(([side,level]) => {
+      profile.map(([side,level]) => {
         const offset = mid + side*width*stretch/2 - dot(origin,across);
         return [origin[0]+offset*across[0],origin[1]+offset*across[1],floor+level*height];
       });
@@ -744,13 +773,9 @@ function sphereBrush(id: string, position: Vec3, material: string, role: 'space'
   return {id,name:flatFloor?'Cavern':role==='cut'?'Sphere cut':'Sphere cave',role,position:[...position],rotation:[0,0,0],scale:[1,1,1],
     worldUv:true,vertices,faces};
 }
-function archedTunnelBrush(id:string, position:Vec3, material:string,section?:number[][]):BspBrush {
-  const radius = 2, springHeight = 1.5, halfLength = 4, segments = 8;
-  const profile = section??[[-radius, 0], [radius, 0]];
-  if(!section)for (let i = 0; i <= segments; i++) {
-    const angle = Math.PI * i / segments;
-    profile.push([radius * Math.cos(angle), springHeight + radius * Math.sin(angle)]);
-  }
+function archedTunnelBrush(id:string, position:Vec3, material:string,shape:'arch'|'gallery'='arch'):BspBrush {
+  const halfLength=4;
+  const profile=passageOutline(shape).map(([x,z])=>[x*(shape==='arch'?2:3),z*(shape==='arch'?3.5:4)]);
   const count = profile.length;
   const vertices:Vec3[] = [-halfLength, halfLength].flatMap(y =>
     profile.map(([x, z]):Vec3 => [x, y, z]));
@@ -929,7 +954,7 @@ export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3
         break;
       case 'doorway': brush=boxBrush(id,'cut',[-1,-1,-.05],[1,1,2.6],material);break;
       case 'gallery':
-        brush=archedTunnelBrush(id,point,material,[[-3,0],[3,0],[3,2.5],[1.6,4],[-1.6,4],[-3,2.5]]);
+        brush=archedTunnelBrush(id,point,material,'gallery');
         brush.scale=[1,1.5,1];
         break;
       default:brush=boxBrush(id,'space',[-2,-5,0],[2,5,3.5],material);

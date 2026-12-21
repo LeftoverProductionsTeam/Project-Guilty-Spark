@@ -777,7 +777,7 @@ try {
     console.log('Fresh recipient campaign installed',receipt.campaignInstall);
     receipt.checks.push('MCC campaign ZIP, fresh library, stale destination rejected, Online installation and identical reuse');
   }
-  async function joinOffsetSlope(diagonal=false){
+  async function joinOffsetSlope(diagonal=false,shape='rectangle'){
       const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
       const pick=name=>workshop.locator('.bsp-source-list').getByRole('button',{name}).click();
       const button=name=>workshop.getByRole('button',{name,exact:true});
@@ -833,6 +833,7 @@ try {
       await workshop.getByLabel('Join target volume').selectOption('room-b');
       await workshop.getByLabel('Join target face').selectOption('face-5');
       await workshop.getByLabel('Fit passage to shared wall area').check();
+      if(shape!=='rectangle')await workshop.getByLabel('Passage shape').selectOption(shape);
       if(diagonal)await workshop.getByLabel('Diagonal passage between wall centers').check();
       await workshop.getByLabel('Slope to the other floor').check();
       await expect(workshop.getByText(diagonal?/Grade 6%/:/Grade 8%/)).toBeVisible();
@@ -1349,7 +1350,8 @@ try {
     const mode=page.getByRole('group',{name:'Geometry authoring mode'});
     await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
     const ramp=process.env.SPARK_KIT_PASSAGE==='ramp';
-    const diagonal=process.env.SPARK_KIT_PASSAGE==='diagonal';
+    const shape=process.env.SPARK_KIT_PASSAGE==='arch'?'arch':process.env.SPARK_KIT_PASSAGE==='gallery'?'gallery':'rectangle';
+    const diagonal=shape!=='rectangle'||process.env.SPARK_KIT_PASSAGE==='diagonal';
     const offsetSlope=diagonal||process.env.SPARK_KIT_PASSAGE==='offsetSlope';
     const passage=ramp||offsetSlope||process.env.SPARK_KIT_PASSAGE==='1';
     const starts=diagonal?[[4,-4],[5,-3],[6,-2],[7,-1]]:offsetSlope?[[3,2],[4,2.5],[5,2],[6,2.5]]:ramp?[[-2,-4],[-1,-4],[1,-4],[2,-4]]:[[4,-1],[4,1],[6,-1],[6,1]];
@@ -1378,7 +1380,7 @@ try {
           }
         }
         if(offsetSlope){
-          await joinOffsetSlope(diagonal);
+          await joinOffsetSlope(diagonal,shape);
         }else{
         const portal=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Doorway portal'})}).last();
         if(!await portal.evaluate(el=>el.open))await portal.locator(':scope > summary').click();
@@ -1404,7 +1406,16 @@ try {
         if(!entry)return null;
         const doc=(await call('open_project',{id:entry.id})).project.quickForge;
         if(passage&&(doc.workshop?.portals.length!==2||doc.spawns.some((s,i)=>s.position[0]!==starts[i][0]||s.position[1]!==starts[i][1]||Math.abs(s.facing-heading*Math.PI/180)>0.0001)))return null;
-        if(diagonal&&!doc.workshop.portals.every(p=>p.fit?.brushId&&p.points.every(([x,y,z])=>
+        if(shape!=='rectangle'){
+          const expectedCorners=shape==='arch'?11:6;
+          if(!doc.workshop.portals.every(p=>{
+            if(!p.fit?.brushId||p.points.length!==expectedCorners)return false;
+            const heights=p.points.map(([x,y,z])=>z+(x-8)/12);
+            const offsets=p.points.map(([x,y])=>(x-8-y)/Math.SQRT2);
+            return Math.abs(Math.min(...heights))<0.0001&&Math.abs(Math.max(...heights)-3)<0.0001&&
+              Math.abs(Math.max(...offsets)-2)<0.0001&&Math.abs(Math.min(...offsets)+2)<0.0001;
+          }))return null;
+        }else if(diagonal&&!doc.workshop.portals.every(p=>p.fit?.brushId&&p.points.every(([x,y,z])=>
           Math.abs(Math.abs(x-8-y)-2*Math.SQRT2)<0.0001&&Math.abs(Math.abs(z+(x-8)/12-1.5)-1.5)<0.0001)))return null;
         if(offsetSlope&&!diagonal&&!doc.workshop.portals.every(p=>p.fit?.brushId&&Math.min(...p.points.map(v=>v[1]))===-2&&Math.max(...p.points.map(v=>v[1]))===4))return null;
         return [doc.spawns.length,doc.materials[0].shaderPath,doc.skyPath];

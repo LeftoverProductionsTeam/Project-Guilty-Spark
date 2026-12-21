@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 37fc4dff Windows Latest SHA-256 1fbd5aba8e904177b87c9abec92c3e5a41acffc2847f13ef1bfaa8895cd91ac6. Build Latest.bat and temporary NSIS passed. Diagonal passage, paired portals, save, reopen, native CE609 compile and Forerunner on-foot crossing verified. See BSP_WORKSHOP.md#installed-diagonal-crossing. QA disposed. 475 IDs checked, 25 verified, 445 incomplete, 5 blocked.
-Next action: Continue world construction with curved or arched connections between different elevations. Reuse existing Workshop brush and portal tools. Skip accepted diagonal crossing.
+Next action: Verify installed arched tunnel between offset floors using SPARK_KIT_PASSAGE=arch. Both arch and gallery passed clipped-wall tests and type check. Native build and traversal still pending.
 
 ## Acceptance
 
