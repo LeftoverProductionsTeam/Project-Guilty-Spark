@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 2fd12463 Windows Latest SHA-256 cf14046de9c50506311ad37ef63a974a515bef98074f648d3fae3b50ebb17934. Test AI combat in a fresh authored MCC campaign observed all four first actors and four matching deaths across three stages. Checkpoint reload and mission victory unverified. Stop and QA cleanup passed. See CREATOR_HANDOFF.md.
-Next action: Check checkpoint reload using existing native campaign test inputs on a changed fixture. Move on if unavailable. Do not repeat the accepted staged combat test or change Forerunner.
+Latest verified revision: 7ec6a968 Windows Latest SHA-256 dc920500a30938b13277f20b098ae1bfa9d2cf0158e61341cf92dc71367fff93. Two-group timed fight saved, reopened and compiled. Local Forerunner restored the checkpoint and resumed both groups. Stop and cleanup passed. See CREATOR_HANDOFF.md.
+Next action: Return to world construction. Join playable rooms with fitted portal pairs in one operation, validate and read back the new native connection. Keep co-op guest agreement and victory separate. Do not repeat accepted local combat.
 
 ## Acceptance
 

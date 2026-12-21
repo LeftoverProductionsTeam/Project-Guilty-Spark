@@ -346,6 +346,18 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Retry a fight on timeout
+
+In **Inspector → Properties → Logic / Events → Build a combat objective**, choose the first group and enter the objective. Use **Add group to this fight** for enemies that fight together. Enable **Retry on timeout**, enter 1–1092 seconds and choose **Add combat sequence**. The groups share one deadline and checkpoint. Undo and Redo apply to the sequence together.
+
+Save, reopen and choose **Test AI combat**. Expand **Checkpoint restored** to see which groups were active after the rewind.
+
+Windows Latest `7ec6a968` passed with two patrols and a two-second deadline in a new MCC campaign. The desktop check placed a B40 Grunt through the Asset Library using the matching kit variant, edited the squad, undid and redid the sequence, saved, reopened and compiled. Both groups ran at tick 69. Forerunner restored 154 ticks of state at clock tick 219. Both groups ran again at tick 237 and the editor reported one restore. This covers local recovery. Guest synchronization, repeated losses and mission victory remain unverified.
+
+- Spark SHA-256 `dc920500a30938b13277f20b098ae1bfa9d2cf0158e61341cf92dc71367fff93`
+- Compiled and loaded map SHA-256 `115c89db0a0ea7d9d2fc5d8e5b82f6d3faaf5a9c620446dd185b856ba810aeb4`
+- Forerunner SHA-256 `0a02ded0b24859aca8a09a583d40746b8abbac98404f3205bbea16e038029bbb`
+
 ### Test AI combat
 
 For an editable MCC campaign with AI spawners, choose **Level editor → Test AI combat** beside **Play**. This saves and compiles the map, launches a private local Forerunner campaign and uses Forerunner’s test controls to aim and fire at visible enemies. Move through the map to reach new fights. **Play** keeps manual controls.
@@ -371,7 +383,7 @@ In **Level editor → Objects & gameplay**, place AI spawners. Use **Add enemy t
 2. Pick the first group and write its objective. **Add group to this fight** puts another group in the same fight. The sequence waits for every selected group to clear.
 3. Choose a **Second group** for a later fight. **Add reinforcement stage** adds further fights. Each fight after the first waits for a safe checkpoint. Choose **Finish mission** or **Save a checkpoint and continue**, then **Add combat sequence**. Review or edit the generated steps before pressing **Play**.
 
-The editor and native validator support 16 steps per sequence. A single-group fight costs four steps. Each additional group in a fight costs two. Groups in this sequence no longer appear automatically at map start. Undo restores the previous start settings.
+The editor and native validator support 16 steps per sequence. An untimed single-group fight costs four steps. Each additional group in a fight costs two. Groups in this sequence no longer appear automatically at map start. Undo restores the previous start settings.
 
 Installed Windows Latest 9aa43d91 (SHA-256 6d2bea58c67686cf43f6bf381938bc0337c4e41e2d2ae92dd39f385ebe674b38) passed the Build Latest updater and the SPARK_STAGED_COMBAT desktop check. A blank MCC room used the B40 kit alternative below and four Grunt groups. Two groups opened together in the authored sequence, followed by two individual reinforcement stages. Undo, Redo, Save, reopen and readback preserved 14 actions, two checkpoints and four inactive starts. The H1A map d5eb4d0b752b294ba6646302ae54760a600347bad7b2a2d0515d4dce4953fa00 contained gs_patrol_1 through gs_patrol_4 and gs_evt_4bffd29cb1d1. Forerunner f1585229198bc0ff12d885da162c029c0eb965ca7be30c7d2a4d9cff30fd0350 loaded the matching 1,448-tag map and reached co-op tick 30. Stop, source preservation and QA cleanup passed. In-game kills, reinforcement arrival, checkpoint reload and mission completion were not observed.
 

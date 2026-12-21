@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**7ec6a968** · [Retry a fight on timeout](CREATOR_HANDOFF.md#retry-a-fight-on-timeout). Installed local MCC recovery verified for two groups sharing one deadline. Guest synchronization remains open.
+
 **2fd12463** · [Test AI combat](CREATOR_HANDOFF.md#test-ai-combat). Installed local MCC combat verified three stages, four active groups and all four single-actor deaths. Checkpoint reload and final victory remain open.
 
 **9aa43d91** · [Combine enemy groups and reinforcements](CREATOR_HANDOFF.md#combine-enemy-groups-and-reinforcements). Four encounters, three stages, installed history, persistence, compiled event and matching runtime startup passed. Combat progression remains open.
