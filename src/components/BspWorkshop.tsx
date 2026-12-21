@@ -73,6 +73,7 @@ export const WORKSHOP_SHAPES: readonly [WorkshopPrimitive, string, string, strin
   ['boxCut','Box cut','Place BSP box cut','Carve a rectangular opening through solid brushes inside an editable room. Scale adjusts width, depth and height.'],
 ];
 interface Props {
+  onPlacePrefab:(key:string,point:Vec3,material:string)=>Promise<string|undefined>;
   construction?: import('../bspWorkshop').ConstructionOptions;
   libraryShapes?: React.Ref<ReturnType<typeof useViewportAssetDrop>>;
   atlasLayout?: import('../megaworldLayout').MegaworldLayout | null;
@@ -670,6 +671,13 @@ export default function BspWorkshop(props: Props) {
   const placeShape = (key: string, point: Vec3) => {
     if(!activity.active||props.readOnly||operation.current)return;
     try{
+      if(key.startsWith('library:prefab:')){
+        if(shapeMenu.current)shapeMenu.current.open=false;
+        void props.onPlacePrefab(key.slice(8),point,materialId).then(brushId=>{
+          if(brushId&&alive.current){setSelection({brushId});setTool('move');}
+        });
+        return;
+      }
       const placed=key.startsWith('library:')&&props.construction
         ?placeLibrarySection(latest.current,key.slice(8),point,materialId,props.construction)
         :placeWorkshopPrimitive(latest.current,key as WorkshopPrimitive,point,materialId);

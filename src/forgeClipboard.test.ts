@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { appendForgeNodes, forgeNodes } from './forge';
-import { applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
+import { prepareVolumeMaterials, applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
 import { historyReducer, initialHistory } from './editor';
 import type { Project, NativeAssetImport } from './types';
 const project = (): Project => ({
@@ -272,4 +272,21 @@ it('copies native patrol source within its encounter and rejects malformed waits
 
 it('firing points preserve native group on same-map paste and refuse cross-map ownership or malformed groups',async()=>{
  const original=project();original.quickForge!.gameMode='campaign';original.quickForge!.campaignEncounters=[{name:'guards',actorPath:'characters/grunt',position:[0,0,0],startActive:false,count:1,combat:{points:[{id:'f',position:[1,2,3],group:'z'}],groups:{attacking:['z'],attackingSearch:[],attackingGuard:['z'],defending:[],defendingSearch:[],defendingGuard:[]}}}];const point=forgeNodes(original.quickForge!).find(n=>n.type==='campaignFiring')!;copyForgeSelection(original,[point.value.id]);const clip=readForgeSelection()!;const next=applyForgePaste(original,await prepareForgePaste(original,clip));expect(next.project.quickForge!.campaignEncounters![0].combat!.points[1].group).toBe('z');await expect(prepareForgePaste({...original,id:'elsewhere'},clip)).rejects.toThrow(/belong to their source encounter/);const raw=JSON.parse(storage.get('guilty-spark:forge-clipboard-v1')!);raw.nodes[0].value.group='bad';storage.set('guilty-spark:forge-clipboard-v1',JSON.stringify(raw));expect(readForgeSelection()).toBeNull();
+});
+
+it('admits a foreign set shader once and refuses missing or mismatched sources before placing anything',async()=>{
+  const source={...binding,tagClass:'senv',nativePath:'gs_assets_source/metal',tagPath:'metal'};
+  const material={id:'m',name:'metal',color:[0,0,0],shaderPath:source.nativePath};
+  const prefab={materials:[material,{...material,id:'n'}],shaderSources:[source]} as unknown as import('./bspWorkshop').VolumePrefab;
+  const target=project(), before=structuredClone(target);
+  const local={...source,id:'destination',nativePath:'gs_assets_destination/metal'};
+  const prepare=vi.fn(async()=>local);
+  const result=await prepareVolumeMaterials(target,prefab,prepare);
+  expect(prepare).toHaveBeenCalledTimes(1);
+  expect(result.bindings).toEqual([local]);
+  expect(result.prefab.materials.map(m=>m.shaderPath)).toEqual([local.nativePath,local.nativePath]);
+  expect(material.shaderPath).toBe(source.nativePath);
+  await expect(prepareVolumeMaterials(target,{...prefab,shaderSources:[]},prepare)).rejects.toThrow(/original map/);
+  await expect(prepareVolumeMaterials(target,prefab,async()=>({...local,tagId:111}))).rejects.toThrow(/identity/);
+  expect(target).toEqual(before);
 });

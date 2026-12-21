@@ -1,7 +1,7 @@
 /** Versioned editable source; derived boolean meshes are never saved as brushes. */
 import { createBrush, forgePlayerStart, workshopStartCount } from './forge';
 import type { QuickForgeDocument, ForgeBrush, BrushKind } from './forge';
-import type { Vec3 } from './types';
+import type { Vec3, NativeAssetImport } from './types';
 export interface BspFace {
   id: string;
   vertices: number[];
@@ -704,13 +704,14 @@ export type VolumePrefab={
   id:string;
   brush:BspBrush;
   materials:QuickForgeDocument['materials'];
+  shaderSources?:NativeAssetImport[];
   companions?:BspBrush[];
   portals?:BspPortal[];
   label?:string;
 };
 export interface ConstructionOptions { tunnel:TunnelOptions; prefabs:VolumePrefab[]; prefabHeading?:number }
 
-export function saveVolumePrefab(doc:QuickForgeDocument,id:string,additionalIds:string[]=[],portalIds:string[]=[]):VolumePrefab {
+export function saveVolumePrefab(doc:QuickForgeDocument,id:string,additionalIds:string[]=[],portalIds:string[]=[],imports:NativeAssetImport[]=[]):VolumePrefab {
   const source=doc.workshop,brush=source?.brushes.find(b=>b.id===id);
   if(!source||!brush)throw Error('Select a Workshop volume first.');
   const companions=source.brushes.filter(b=>b!==brush&&additionalIds.includes(b.id));
@@ -721,7 +722,8 @@ export function saveVolumePrefab(doc:QuickForgeDocument,id:string,additionalIds:
   for(const p of portals)used.add(p.materialId);
   const materials=doc.materials.filter(m=>used.has(m.id));
   if(materials.length!==used.size)throw Error('Repair missing materials before saving this volume.');
-  return structuredClone({id:crypto.randomUUID(),brush,materials,...(companions.length?{companions}:{}),...(portals.length?{portals}:{})});
+  const shaderSources=imports.filter(b=>b.tagClass==='senv'&&materials.some(m=>m.shaderPath===b.nativePath));
+  return structuredClone({id:crypto.randomUUID(),brush,materials,...(shaderSources.length?{shaderSources}:{}),...(companions.length?{companions}:{}),...(portals.length?{portals}:{})});
 }
 
 // One convex brush per chord. Interior joints overlap along each chord

@@ -17,7 +17,7 @@ import {openMapPreviewSource} from '../mapPreviewSource';
 import { publishTextureResources, useTextureResourceScope } from '../textureResourceScope';
 import { prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard, useAssetPlacementFailures } from '../nativeAssetImport';
 import { draggedAsset } from '../assetDragRegistry';
-import {copyForgeSelection,readForgeSelection,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
+import {copyForgeSelection,readForgeSelection,prepareVolumeMaterials,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
 import MapExport from './MapExport';
 import BuildTargets from './BuildTargets';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
@@ -739,7 +739,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   function saveSelectedVolume(volumes:string[]=[],portals:string[]=[],name=""){
     if(!selectedVolume)return false;
     try{
-      const prefab=saveVolumePrefab(doc,selectedVolume.id,volumes,portals);
+      const prefab=saveVolumePrefab(doc,selectedVolume.id,volumes,portals,project.nativeAssetImports);
       const saved=readVolumePrefabs();
       const labels=saved.map(p=>({...p.brush,name:p.label??p.brush.name}));
       if(volumes.length||portals.length){
@@ -774,8 +774,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       const material=doc.materials.find(m=>!m.name.startsWith('+'));
       if(!material){notify('Choose a BSP material before placing shapes.','error');return;}
       try {
+        if(shape.startsWith('prefab:')){
+          void placeSavedVolume(shape,snapPoint(point,gridSnap?snap:0),material.id).then(brushId=>{
+            if(brushId)setSurfaceSelection({brushId});
+          });
+          return;
+        }
         const placed=placeLibrarySection(doc,shape,snapPoint(point,gridSnap?snap:0),material.id,construction);
-        void applyWorkshopSource(placed.document,shape.startsWith('prefab:')?'Place saved volume':'Place Workshop '+shape).then(ok=>{if(ok)setSurfaceSelection({brushId:placed.brushId});});
+        void applyWorkshopSource(placed.document,'Place Workshop '+shape).then(ok=>{if(ok)setSurfaceSelection({brushId:placed.brushId});});
       }catch(error){notify(String(error),'error');}
     },
     library ? (paths, point) => void dropFiles(paths, point) : undefined,
@@ -1873,6 +1879,35 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const source = doc.workshop!;
     return {...doc, workshop:{...source, brushes:source.brushes.map(item=>item.id===brush.id?brush:item)}};
   }
+  async function placeSavedVolume(key:string,point:Vec3,material:string){
+    if(!doc.workshop||doc.native||studioRole==='viewer'||surfaceEditing.current||bspBusy||assetBusy)return;
+    const source=construction.prefabs.find(p=>'prefab:'+p.id===key);
+    if(!source){notify('This saved volume is no longer available.','error');return;}
+    surfaceEditing.current=true;
+    setSurfaceBusy(true);
+    const release=beginProjectMutation(project.id);
+    let failure:Error|undefined;
+    try{
+      const {prefab,bindings}=await prepareVolumeMaterials(latestProject.current,source);
+      if(!assetAlive.current||latestProject.current.quickForge!==doc)throw Error('The map changed while loading shaders. Drop the set again.');
+      const placed=placeLibrarySection(doc,key,point,material,{...construction,prefabs:[prefab]});
+      await validateWorkshopEdit(placed.document,'Place saved volume',bindings);
+      return placed.brushId;
+    }catch(error){
+      failure=new Error('The saved volume could not be placed.');
+      notify(String(error),'error');
+    }finally{release(failure);surfaceEditing.current=false;setSurfaceBusy(false);}
+  }
+  async function validateWorkshopEdit(candidate:QuickForgeDocument,description:string,bindings:import('../types').NativeAssetImport[]=[]){
+    const result=await call<GeometryReport>('quickforge_validate',{document:candidate});
+    if(!assetAlive.current||latestProject.current.quickForge!==doc)
+      throw Error('The map changed during validation. Select the geometry again.');
+    const blockers=result.issues.filter(blocksWorkshopEdit);
+    if(blockers.length)throw Error(blockers.map(issue=>issue.message).join('\n'));
+    const target=bindings.reduce(attachAssetImport,latestProject.current);
+    if(studioRole==='viewer'||edit({...target,quickForge:candidate},description)===false)
+      throw Error('The current window can no longer edit the map.');
+  }
   async function applyWorkshopSource(candidate: QuickForgeDocument, description: string) {
     if (!doc.workshop || surfaceEditing.current || bspBusy || studioRole === 'viewer') return false;
     surfaceEditing.current = true;
@@ -1880,12 +1915,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const release = beginProjectMutation(project.id);
     let failure: Error | undefined;
     try {
-      const result = await call<GeometryReport>('quickforge_validate', {document:candidate});
-      if (!assetAlive.current || latestProject.current.quickForge !== doc)
-        throw Error('The map changed during validation. Select the geometry again.');
-      const blockers = result.issues.filter(blocksWorkshopEdit);
-      if (blockers.length) throw Error(blockers.map(issue => issue.message).join('\n'));
-      if (!commit(candidate, description)) throw Error('The current window can no longer edit the map.');
+      await validateWorkshopEdit(candidate,description);
       return true;
     } catch (error) {
       failure = new Error('The BSP edit could not be saved.');
@@ -2258,7 +2288,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         {bspMode ? (
           <>
           <BspWorkshop
-            libraryShapes={libraryShapes} construction={construction}
+            libraryShapes={libraryShapes} construction={construction} onPlacePrefab={placeSavedVolume}
             projectId={project.id}
             frameBrush={frameBrush}
             frameErrors={wrlFocus}

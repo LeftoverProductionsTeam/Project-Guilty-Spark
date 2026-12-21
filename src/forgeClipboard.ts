@@ -128,6 +128,62 @@ export function readForgeSelection(): ForgeClipboard | null {
     return null;
   }
 }
+function importResolver(project:Project,bindings:NativeAssetImport[],prepare:typeof prepareAssetImport) {
+  let staged = project;
+  return async (asset: Omit<ForgeAsset, 'class'> & { class: string }) => {
+    if (
+      !text(asset.sourceProjectId, 128) ||
+      !text(asset.sourceSha256) ||
+      !/^[a-f0-9]{64}$/i.test(asset.sourceSha256) ||
+      !Number.isSafeInteger(asset.tagId) ||
+      asset.tagId < 0 ||
+      asset.tagId > 0xffffffff
+    )
+      throw Error(
+        'This copied asset has no verified original native identity. Load its source in Asset library.',
+      );
+    const binding = await prepare(staged, asset);
+    const path = (value: string) => value.replaceAll('\\', '/').toLowerCase();
+    if (
+      binding.sourceProjectId !== asset.sourceProjectId ||
+      binding.sourceSha256 !== asset.sourceSha256 ||
+      binding.tagId !== asset.tagId ||
+      binding.tagClass !== asset.class ||
+      path(binding.tagPath) !== path(asset.path)
+    )
+      throw Error(
+        'The admitted native dependency differs from the copied asset identity. No objects were pasted.',
+      );
+    staged = attachAssetImport(staged, binding);
+    if (!bindings.some((b) => b.id === binding.id)) bindings.push(binding);
+    return binding;
+  };
+}
+
+// The saved paths belong to the original project. Only destination receipts can authorize staging.
+export async function prepareVolumeMaterials(project:Project, prefab:import('./bspWorkshop').VolumePrefab,
+  prepare=prepareAssetImport) {
+  const bindings:NativeAssetImport[]=[];
+  const resolve=importResolver(project,bindings,prepare);
+  if(!Array.isArray(prefab.materials)||prefab.materials.length>64)throw Error('Save this volume again from its original map.');
+  const materials=structuredClone(prefab.materials);
+  const replacements=new Map<string,string>();
+  for(const material of materials){
+    const path=material.shaderPath;
+    if(!path||!/^gs_assets_/i.test(path))continue;
+    if(project.nativeAssetImports?.some(b=>b.tagClass==='senv'&&b.nativePath===path))continue;
+    const source=prefab.shaderSources?.find(b=>b.tagClass==='senv'&&b.nativePath===path);
+    if(!source)throw Error('Save this volume again from its original map to include the shader for '+material.name+'.');
+    if(!replacements.has(path)){
+      const admitted=await resolve({key:'saved-shader',name:material.name,path:source.tagPath,class:'senv',
+        tagId:source.tagId,sourceProjectId:source.sourceProjectId,sourceSha256:source.sourceSha256,cacheVersion:0});
+      replacements.set(path,admitted.nativePath);
+    }
+    material.shaderPath=replacements.get(path)!;
+  }
+  return {prefab:{...prefab,materials},bindings};
+}
+
 export interface PreparedForgePaste {
   targetId: string;
   targetRuntime: RuntimeId;
@@ -155,35 +211,7 @@ export async function prepareForgePaste(
   };
   const sameMap = clip.sourceProjectId === project.id;
   if(!sameMap&&clip.nodes.some(node=>(node.type==='campaignStart'||node.type==='campaignPatrol'||node.type==='campaignFiring')))throw Error('Campaign AI points belong to their source encounter. Include the actor and create a campaign encounter in the other map first; same-map Copy/Paste and Duplicate remain available.');
-  let staged = project;
-  const resolve = async (asset: Omit<ForgeAsset, 'class'> & { class: string }) => {
-    if (
-      !text(asset.sourceProjectId, 128) ||
-      !text(asset.sourceSha256) ||
-      !/^[a-f0-9]{64}$/i.test(asset.sourceSha256) ||
-      !Number.isSafeInteger(asset.tagId) ||
-      asset.tagId < 0 ||
-      asset.tagId > 0xffffffff
-    )
-      throw Error(
-        'This copied asset has no verified original native identity. Load its source in Asset library.',
-      );
-    const binding = await prepare(staged, asset);
-    const path = (value: string) => value.replaceAll('\\', '/').toLowerCase();
-    if (
-      binding.sourceProjectId !== asset.sourceProjectId ||
-      binding.sourceSha256 !== asset.sourceSha256 ||
-      binding.tagId !== asset.tagId ||
-      binding.tagClass !== asset.class ||
-      path(binding.tagPath) !== path(asset.path)
-    )
-      throw Error(
-        'The admitted native dependency differs from the copied asset identity. No objects were pasted.',
-      );
-    staged = attachAssetImport(staged, binding);
-    if (!result.bindings.some((b) => b.id === binding.id)) result.bindings.push(binding);
-    return binding;
-  };
+  const resolve=importResolver(project,result.bindings,prepare);
   for (const node of result.nodes) {
     if (node.type !== 'placement') continue;
     const v = node.value;

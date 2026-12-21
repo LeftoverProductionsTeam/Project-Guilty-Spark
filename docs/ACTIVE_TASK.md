@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: ba9feabe Windows Latest SHA-256 e19df05c7af8ad0bc0f39cc602651dc1656732f605745d848e27215a63d68abe. Installed sloped passage, combat sequence, H1A compilation, native render/collision samples and ZIP passed. See CREATOR_HANDOFF.md.
-Next action: Continue Halo 1 world construction with terrain seams and reusable connected geometry. Keep native traversal, navigation and PVS distinct from sampled collision. No overlapping Forerunner builds.
+Next action: Verify the cross-project shader fix via installed rotated volume set and terrain stitching. 73d184fb placed, undid and redid the set but failed compilation on a foreign shader path. The fix passed 41 focused checks.
 
 ## Acceptance
 

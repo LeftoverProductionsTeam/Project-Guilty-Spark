@@ -513,6 +513,7 @@ try {
       const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
       if(!await sources.evaluate(el=>el.open))await sources.locator(':scope > summary').click();
       for(const [label,value] of [['Shader path surface','levels/test/bloodgulch/shaders/cap_metal'],['Halo sky tag','levels/test/bloodgulch/bloodgulch']]){
+        if(reuse&&label==='Shader path surface')continue;
         const field=sources.getByLabel(label,{exact:true});
         await field.fill(value);
         await field.press('Tab');
@@ -829,6 +830,13 @@ try {
       if(sloped||reuse){
         const source=(await call('open_project',{id:projectId})).project.quickForge.workshop;
         if(reuse){
+          const target=(await call('open_project',{id:projectId})).project;
+          const original=(await call('bootstrap')).entries.find(e=>e.title==='Passage source');
+          const donor=(await call('open_project',{id:original.id})).project;
+          const metal=p=>p.quickForge.materials.find(m=>m.id==='surface').shaderPath;
+          expect(metal(target)).not.toBe(metal(donor));
+          expect(target.nativeAssetImports.some(b=>b.nativePath===metal(target)&&b.tagClass==='senv')).toBe(true);
+          expect(source.brushes.slice(1).every(b=>b.faces.every(f=>f.materialId==='surface'))).toBe(true);
           expect(source.brushes).toHaveLength(4);
           expect(source.portals[0].points.every(p=>Math.abs(p[1]-24)<0.01)).toBe(true);
         }else expect(source.brushes.find(b=>b.id==='room-b').faces.some(f=>f.id.startsWith('cap-'))).toBe(true);
