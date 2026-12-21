@@ -17,6 +17,7 @@ import {
   renameWorkshopBrush,
   moveWorkshopVertices,
   joinWorkshopFaces,
+  connectWorkshopRooms,
   workshopPortalSection,
   addWorkshopPortal,
 } from './bspWorkshop';
@@ -223,6 +224,24 @@ describe('editable Workshop source', () => {
     const b=clipBrush(boxBrush('b','space',[20,-6,2],[36,6,7],'stone'),[0,1,1],9,'bevel');
     const join=(width:number)=>joinWorkshopFaces(a,'face-3',b,'face-5','link','Link',0.125,{width,height:4,ramp:true});
     const ramp=join(6);
+    const doc={workshop:{schemaVersion:1,brushes:[a,b],portals:[]},materials:[]} as unknown as QuickForgeDocument;
+    const joined=connectWorkshopRooms(doc,ramp,true);
+    expect(joined.workshop!.brushes).toHaveLength(3);
+    expect(joined.materials.map(m=>m.name)).toEqual(['+exactportal']);
+    expect(joined.workshop!.portals).toHaveLength(2);
+    joined.workshop!.portals.forEach(({points},i)=>{
+      expect(points).toHaveLength(4);
+      const ys=points.map(p=>p[1]);
+      expect(Math.max(...ys)-Math.min(...ys)).toBeCloseTo(6);
+      for(const [x,,z] of points){
+        expect(x).toBeCloseTo(i?18.5:9.5);
+        expect(z-(x-8)/6).toBeCloseTo(z>3?4:0);
+      }
+    });
+    expect(doc.workshop!.portals).toEqual([]);
+    const fullDoc={...doc,workshop:{...doc.workshop!,portals:Array(31).fill(joined.workshop!.portals[0])}};
+    expect(()=>connectWorkshopRooms(fullDoc,ramp,true)).toThrow(/slots/);
+    expect(connectWorkshopRooms(fullDoc,ramp,false).workshop!.portals).toHaveLength(31);
     expect(manifold(ramp)).toBe(true);
     expect(volume(ramp)).toBeCloseTo(12.25*6*4);
     for(const i of [0,1,4,5]){

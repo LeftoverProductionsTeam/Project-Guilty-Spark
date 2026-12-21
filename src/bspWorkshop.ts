@@ -310,6 +310,26 @@ export function workshopPortalSection(brush: BspBrush, faceId: string, fraction:
   return ring.sort((a, b) => bearing(a) - bearing(b));
 }
 
+/** Keep both portal cuts inside the clear span, outside the overlap with each room. */
+export function connectWorkshopRooms(doc: QuickForgeDocument, corridor: BspBrush, portals: boolean, overlap = 0.125): QuickForgeDocument {
+  const w = doc.workshop;
+  if (!w) throw Error('Open an editable BSP Workshop source.');
+  let next: QuickForgeDocument = {...doc, workshop: {...w, brushes: [...w.brushes, corridor]}};
+  if (!portals) return next;
+  if (w.portals.length > 30) throw Error('Two free portal slots are needed. Remove unused portals or turn off automatic portals.');
+  const base = corridor.faces.find(f => f.id === 'base');
+  const end = corridor.faces.find(f => f.id === 'end');
+  if (!base || !end) throw Error('Choose a corridor with two open ends.');
+  const span = dot(sub(corridor.vertices[end.vertices[0]], corridor.vertices[base.vertices[0]]), worldFaceNormal(corridor, end));
+  const gap = span - 2 * overlap;
+  if (gap < 0.1) throw Error('Move the rooms farther apart or turn off automatic portals for this short gap.');
+  const inset = (overlap + gap / 8) / span;
+  for (const face of [base, end]) {
+    next = addWorkshopPortal(next, workshopPortalSection(corridor, face.id, inset));
+  }
+  return next;
+}
+
 export function addWorkshopPortal(doc: QuickForgeDocument, points: Vec3[]): QuickForgeDocument {
   if (!doc.workshop) throw Error('Open an editable BSP Workshop source.');
   const portalMaterial = doc.materials.find(material => material.name === '+exactportal');

@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 7ec6a968 Windows Latest SHA-256 dc920500a30938b13277f20b098ae1bfa9d2cf0158e61341cf92dc71367fff93. Two-group timed fight saved, reopened and compiled. Local Forerunner restored the checkpoint and resumed both groups. Stop and cleanup passed. See CREATOR_HANDOFF.md.
-Next action: Return to world construction. Join playable rooms with fitted portal pairs in one operation, validate and read back the new native connection. Keep co-op guest agreement and victory separate. Do not repeat accepted local combat.
+Next action: Paired corridor portals implemented. 29 workshop tests passed. Run Build Latest then guarded SPARK_WORKSHOP_SLOPE on installed revision to check native output.
 
 ## Acceptance
 

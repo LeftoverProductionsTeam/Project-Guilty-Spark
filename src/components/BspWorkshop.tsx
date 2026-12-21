@@ -46,6 +46,7 @@ import {
   renameWorkshopBrush,
   moveWorkshopVertices,
   joinWorkshopFaces,
+  connectWorkshopRooms,
   workshopPortalSection,
   addWorkshopPortal,
   nextWorkshopName,
@@ -703,6 +704,7 @@ export default function BspWorkshop(props: Props) {
     return element?.closest('canvas')?perspectiveDrop.current?.(x,y)??null:null;
   };
   const [rampJoin,setRampJoin]=useState(false);
+  const [pairedPortals,setPairedPortals] = useState(true);
   const [fitOpening,setFitOpening] = useState(false);
   const [opening,setOpening] = useState({width:4,height:3});
   const [seamTargetId, setSeamTargetId] = useState(''), [seamFaceId, setSeamFaceId] = useState('');
@@ -1519,11 +1521,12 @@ export default function BspWorkshop(props: Props) {
                           <small>{joinInfo?.issue??(joinInfo?.grade!==undefined?
                             'Grade '+Math.round(joinInfo.grade*100)+'%'+(joinInfo.grade>0.35?' · Steep. Increase the gap or reduce the height difference.':' · Check vehicle clearance in playtest.'):'Choose facing walls.')}</small>
                         </>}
+                        <label><input type="checkbox" checked={pairedPortals} onChange={e=>setPairedPortals(e.target.checked)}/>Fit visibility portals at both ends</label>
                         <button disabled={!seamTarget || !seamEnd||!!joinInfo?.issue} onClick={async() => {
                           try {
                             const next = joinWorkshopFaces(brush, face.id, seamTarget!, seamEnd!.id,
                               crypto.randomUUID(), nextWorkshopName(w.brushes, 'Corridor'), undefined, fitOpening ? {...opening,ramp:rampJoin} : undefined);
-                            if(await apply({...doc, workshop: {...w, brushes: [...w.brushes, next]}}, 'Join BSP source faces with corridor'))setSelection({brushId: next.id});
+                            if(await apply(connectWorkshopRooms(doc,next,pairedPortals), pairedPortals ? 'Join rooms with corridor and two portals' : 'Join BSP source faces with corridor'))setSelection({brushId: next.id});
                           } catch (error) {setError(String(error));}
                         }}>Create connecting corridor</button>
                       </details>}

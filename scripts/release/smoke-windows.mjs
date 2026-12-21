@@ -818,12 +818,15 @@ try {
       await expect(workshop.getByText(/Grade 8%/)).toBeVisible();
       await button('Create connecting corridor').click();
       await count(3);
-      await pick(/Corridor 1$/);
-      await face.selectOption('end');
-      await button('Fit passage portal').click();
-      await button('Place fitted portal').click();
-      await expect(workshop.locator('footer')).toContainText('1 authored portals');
-      console.log('Workshop split, Undo, Redo, trim, slope and portal placed');
+      const footer=workshop.locator('footer');
+      await expect(footer).toContainText('2 authored portals');
+      await page.keyboard.press('Control+z');
+      await count(2);
+      await expect(footer).toContainText('0 authored portals');
+      await page.keyboard.press('Control+y');
+      await count(3);
+      await expect(footer).toContainText('2 authored portals');
+      console.log('Sloped corridor and two fitted portals restored together');
     }
     if(nativeSpawner){
       const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
@@ -1156,7 +1159,7 @@ try {
           expect(source.brushes).toHaveLength(4);
           expect(source.portals[0].points.every(p=>Math.abs(p[1]-24)<0.01)).toBe(true);
         }else expect(source.brushes.find(b=>b.id==='room-b').faces.some(f=>f.id.startsWith('cap-'))).toBe(true);
-        expect(source.portals).toHaveLength(1);
+        expect(source.portals).toHaveLength(reuse ? 1 : 2);
         const native={};
         for(const [label,mesh] of [['collision',inspection.mesh],['render',inspection.renderMesh]]){
           expect(mesh?.indices.length).toBeGreaterThan(0);
