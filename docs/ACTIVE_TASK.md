@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: e3e6c538 Windows Latest SHA-256 2b8b813e41138eff40f5fcbbe7b704ad470c02bacfcd8cf3c7076f38499ea768. Resolved 73d184fb foreign shader failure. Installed cross-map set, portal, native campaign, collision/render floor samples, ZIP and separate four-tile source preview passed. Temporary jobs disposed. See CREATOR_HANDOFF.md.
-Next action: Continue Halo 1 world construction with compiled terrain and traversal. Keep portal visibility, AI navigation and vehicle traversal separate from sampled collision. Leave Forerunner runtime changes to its maintainer.
+Next action: Build and verify native four-way terrain contact. 13 native terrain/cave checks passed with 3-tile inside corner, 4-tile grid, diagonal rejection and JMS export. Installed mesh comparison pending.
 
 ## Acceptance
 

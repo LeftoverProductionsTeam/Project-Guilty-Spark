@@ -180,3 +180,32 @@ fn coincident_triangle_in_separate_brush_geometry_fails_closed() {
     assert!(issues.iter().any(|i|i.code=="DUPLICATE_COLLISION_FACE"),
         "coordinate-coincident faces must fail in the native validator");
 }
+
+#[test]
+fn welded_terrain_grid_and_inside_corner_export_as_one_solid_inside_room() {
+    let mut doc = quickforge::create_arena("Terrain region", "emptyArena").unwrap();
+    doc.geometry[0].position = [0.; 3];
+    doc.geometry[0].dimensions = [60., 60., 20.];
+    for start in &mut doc.spawns { start.position[2] = 5.; }
+    for (id, x, y) in [("sw",-6.,-7.), ("ne",6.,7.), ("se",6.,-7.), ("nw",-6.,7.)] {
+        let mut b = primitive(BrushKind::Terrain, 4);
+        b.id = id.into();
+        b.position = [x, y, 0.];
+        b.heights = vec![0.; 25];
+        b.heights[if y < 0. {20} else {0} + if x < 0. {4} else {0}] = 0.5;
+        doc.geometry.push(b);
+        if id == "sw" { continue; }
+        let report = quickforge::validate(&doc).unwrap();
+        if id == "ne" {
+            assert!(report.issues.iter().any(|i| i.code == "BRUSH_OVERLAP"));
+        } else {
+            assert!(report.valid, "{:?}", report.issues);
+            assert_eq!(report.closed_components, 2);
+            quickforge::export_jms(&doc).unwrap();
+        }
+    }
+    doc.geometry[4].heights[4] = 0.;
+    let report = quickforge::validate(&doc).unwrap();
+    assert!(report.issues.iter().any(|i| i.code == "BRUSH_OVERLAP"));
+    assert!(quickforge::export_jms(&doc).is_err());
+}

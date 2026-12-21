@@ -1335,10 +1335,13 @@ fn terrain_weld_pairs(doc:&QuickForgeDocument)->Vec<(usize,usize,usize,usize)> {
             }
         }
     }
-    candidates.iter().copied().filter(|&(a,sa,b,sb)|{
-        candidates.iter().filter(|&&(x,sx,y,sy)|(x==a&&sx==sa)||(y==a&&sy==sa)).count()==1 &&
-        candidates.iter().filter(|&&(x,sx,y,sy)|(x==b&&sx==sb)||(y==b&&sy==sb)).count()==1
-    }).collect()
+    let mut counts = vec![[0usize; 4]; doc.geometry.len()];
+    for &(a, sa, b, sb) in &candidates {
+        counts[a][sa] += 1;
+        counts[b][sb] += 1;
+    }
+    candidates.retain(|&(a, sa, b, sb)| counts[a][sa] == 1 && counts[b][sb] == 1);
+    candidates
 }
 
 pub fn preview_mesh(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
@@ -1782,6 +1785,23 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
     // the axis-aligned AABBs meet on a plane rather than overlap in volume.
     let welded=tunnel_weld_pairs(doc);
     let joined_terrain=terrain_weld_pairs(doc);
+    // Two diagonal tiles can share the vertical corner of a welded L or grid.
+    // A continuous pair of perpendicular seams proves the shared corner.
+    // Mere proximity, or membership in a distant connected region, does not.
+    let mut neighbors = vec![[None; 4]; doc.geometry.len()];
+    let mut terrain_contacts = std::collections::HashSet::new();
+    for &(a, sa, b, sb) in &joined_terrain {
+        neighbors[a][sa] = Some(b);
+        neighbors[b][sb] = Some(a);
+        terrain_contacts.insert((a, b));
+    }
+    for sides in neighbors {
+        for &x in sides[..2].iter().flatten() {
+            for &y in sides[2..].iter().flatten() {
+                terrain_contacts.insert((x.min(y), x.max(y)));
+            }
+        }
+    }
     for &(a,_,b,_) in &joined_terrain {
         let mut note=issue("TERRAIN_SOURCE_SEAM", "Matched sculpted terrain heightfield edges; removed duplicate internal walls from source mesh. Final Halo collision must be compiled/tested",vec![doc.geometry[a].id.clone(),doc.geometry[b].id.clone()]);
         note.severity="warning".into(); issues.push(note);
@@ -1790,11 +1810,9 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
         let mut note=issue("TUNNEL_SOURCE_SEAM", "Joined a matching cave seam in source geometry. Halo structure/portal/PVS/nav/collision still require compiler validation",vec![doc.geometry[a].id.clone(),doc.geometry[b].id.clone()]);
         note.severity="warning".into();issues.push(note);
     }
-    let solids: Vec<_> = doc
-        .geometry
-        .iter()
-        .filter(|b| b.kind != BrushKind::Room)
-        .collect();
+    let solid_indices: Vec<_> = doc.geometry.iter().enumerate()
+        .filter_map(|(i, b)| (b.kind != BrushKind::Room).then_some(i)).collect();
+    let solids: Vec<_> = solid_indices.iter().map(|&i| &doc.geometry[i]).collect();
     let mut bounds = vec![];
     for b in &solids {
         let mut lo = [f32::INFINITY; 3];
@@ -1821,10 +1839,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
                     (bounds[i].1[axis]-bounds[j].0[axis]).abs()<0.001
                     || (bounds[j].1[axis]-bounds[i].0[axis]).abs()<0.001
                 });
-                let joined_terrain_pair=joined_terrain.iter().any(|&(a,_,b,_)|{
-                    (doc.geometry[a].id==solids[i].id && doc.geometry[b].id==solids[j].id)
-                     || (doc.geometry[b].id==solids[i].id && doc.geometry[a].id==solids[j].id)
-                });
+                let joined_terrain_pair = terrain_contacts.contains(&(solid_indices[i], solid_indices[j]));
                 // Matching cave rims prove a common plane, with the straight
                 // extrusions on opposite sides. An angled seam can have
                 // overlapping world-axis boxes even with zero shared volume.
@@ -1837,7 +1852,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
     issues.extend(scenario_issues(doc));
     let valid = !issues.iter().any(|i| i.severity == "error");
     let mut roots=(0..doc.geometry.len()).collect::<Vec<_>>();
-    for (a,_,b,_) in &welded {
+    for (a,_,b,_) in welded.iter().chain(&joined_terrain) {
         let ra=roots[*a];let rb=roots[*b];
         for root in &mut roots {if *root==rb {*root=ra;}}
     }
