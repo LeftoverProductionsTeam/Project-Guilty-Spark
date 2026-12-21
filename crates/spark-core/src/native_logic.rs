@@ -124,6 +124,7 @@ pub enum Action {
     DevicePower { target_id: String, value: f32 },
     AiVehicleLoad { target_id: String, encounter_name: String, seat: String },
     ReleaseSupplies { target_id: String },
+    WaitForArea { trigger_id: String },
     Delay { seconds: f32 },
     AiPlace { encounter_name: String },
     WaitForEncounterClear { encounter_name: String },
@@ -596,6 +597,9 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
                         return invalid("Use generated logic and one release action per supply placement");
                     }
                 }
+                Action::WaitForArea { trigger_id }
+                    if !campaign_sequence || !logic.triggers.iter().any(|t| &t.id == trigger_id) =>
+                    return invalid(format!("Choose a destination trigger in an editable campaign for '{}'", rule.name)),
                 Action::Delay { seconds: s } if !seconds(*s) => {
                     return invalid("Logic delays must be finite within one hour")
                 }
@@ -878,6 +882,8 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
             }
             lines.push(match action {
                 Action::SaveAndWait | Action::TimedEncounter{..} => unreachable!("handled above"),
+                Action::WaitForArea { trigger_id } =>
+                    format!("  (sleep_until {} 1)", volume(logic, trigger_id)),
                 Action::FinishMission { next_level: None } => "  (game_won)".into(),
                 Action::FinishMission { next_level: Some(level) } => format!("  (map_name \"{level}\")"),
                 Action::Checkpoint => "  (game_save)".into(),

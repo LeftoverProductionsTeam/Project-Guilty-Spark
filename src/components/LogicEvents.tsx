@@ -776,13 +776,21 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
         <option value="">No second fight</option>{options}
       </select></label>}
       {plan.second&&unused&&steps+4<=sequenceStepLimit&&<button type="button" onClick={()=>update({reinforcements:[...(plan.reinforcements??[]),{groups:[unused.name],objective:''}]})}>Add reinforcement stage</button>}
-      <label>After the last fight<select value={plan.finish?'finish':'save'} onChange={e=>update({finish:e.target.value==='finish'})}>
+      {(doc.logic?.triggers.length||plan.destinationId)?<>
+        <label>After the last fight<select value={plan.destinationId??''} onChange={e=>update({destinationId:e.target.value})}>
+          <option value="">Continue immediately</option>
+          {doc.logic?.triggers.map(t=><option key={t.id} value={t.id}>Reach {t.name}</option>)}
+        </select></label>
+        {plan.destinationId&&<label>Destination objective<input value={plan.destinationObjective??''} maxLength={254}
+          placeholder="Reach the landing pad" onChange={e=>update({destinationObjective:e.target.value})}/></label>}
+      </>:<small>Add a trigger volume to require a destination after the last fight.</small>}
+      <label>Mission outcome<select value={plan.finish?'finish':'save'} onChange={e=>update({finish:e.target.value==='finish'})}>
         <option value="finish">Finish mission</option><option value="save">Save a checkpoint and continue</option>
       </select></label>
       <small>{steps}/{sequenceStepLimit} steps. Groups in each fight appear together. Defeat all of them to advance. {plan.second?'Halo waits for a safe checkpoint between fights. ':''}{plan.retrySeconds?.some(Boolean)?'Timed fights save before spawning. All selected groups share one deadline.':'You can edit each step afterward.'}</small>
       {(failure||issue)&&<small role="status">{failure||issue}</small>}
       <button type="button" disabled={!!issue} onClick={()=>{
-        try{commit(plan);setOpen(false);update({...empty,retrySeconds:[],additionalFirst:[],additionalSecond:[],reinforcements:[]});}
+        try{commit(plan);setOpen(false);update({...empty,destinationId:undefined,destinationObjective:undefined,retrySeconds:[],additionalFirst:[],additionalSecond:[],reinforcements:[]});}
         catch(error){setFailure(String(error));}
       }}>Add combat sequence</button>
     </>)}
@@ -837,6 +845,7 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
   if (inactiveGroups[0]) actions.push({label:'Spawn encounter',action:{kind:'aiPlace',encounterName:inactiveGroups[0].name}});
   if (groups[0]) actions.push({label:'Wait for encounter clear',action:{kind:'waitForEncounterClear',encounterName:groups[0].name}});
   const teams = Object.entries({player:'Player',human:'Marines',covenant:'Covenant',flood:'Flood',sentinel:'Sentinels'});
+  if(campaign&&logic?.triggers.length)actions.push({label:'Wait for a player in area',action:{kind:'waitForArea',triggerId:logic.triggers[0].id}});
   if (campaign) actions.push(
     {label:'Request checkpoint',action:{kind:'checkpoint'}},
     {label:'Wait for safe checkpoint',action:{kind:'saveAndWait'}},
@@ -1070,6 +1079,10 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
                   onChange={e=>setStartLock(action.hill,e.target.checked)}/>Hill {action.hill} starts locked (all sequences)</label>
                 <small>Locked hills keep their owner. Capture and ticket drain pause until unlocked.</small>
               </>}
+              {action.kind==='waitForArea'&&<label>Destination area<select value={action.triggerId}
+                onChange={e=>updateAction(index,{kind:'waitForArea',triggerId:e.target.value})}>
+                {logic?.triggers.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+              </select><small>Continues when any player is inside, including a player already there.</small></label>}
               {action.kind==='delay' && <label>Seconds<NumberField label="Logic delay seconds"
                 value={action.seconds} min={0} max={3600} onCommit={seconds=>updateAction(index,{...action,seconds})}/></label>}
               {'value' in action && <div className="forge-sequence-target">

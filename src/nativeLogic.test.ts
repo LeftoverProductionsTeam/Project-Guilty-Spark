@@ -447,6 +447,13 @@ it('builds two editable combat objectives in one document change and preserves o
   expect(()=>addCampaignFight(doc,{...plan,nextObjective:'50%'})).toThrow(/percent/);
   expect(()=>addCampaignFight(doc,{...plan,triggerId:'gone'})).toThrow(/starting area/);
   const area=addLogicTrigger(doc,[1,2,3]);
+  const destination={...plan,destinationId:area.id,destinationObjective:'Reach the hangar'};
+  expect(()=>addCampaignFight(doc,destination)).toThrow(/destination area/);
+  expect(()=>addCampaignFight(area.document,{...destination,destinationObjective:''})).toThrow(/Destination/);
+  const exit=addCampaignFight(area.document,destination).logic!.rules.at(-1)!;
+  expect(exit.actions.slice(-3)).toEqual([{kind:'objective',text:'Reach the hangar'},
+    {kind:'waitForArea',triggerId:area.id},{kind:'finishMission'}]);
+  expect(referencesLogicTarget(exit,area.id)).toBe(true);
   const single=addCampaignFight(area.document,{...plan,triggerId:area.id,second:'',finish:false});
   expect(single.logic!.rules.at(-1)!.event.kind).toBe('enter');
   expect(single.logic!.rules.at(-1)!.actions.at(-1)).toEqual({kind:'saveAndWait'});

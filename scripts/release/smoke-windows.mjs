@@ -202,6 +202,7 @@ try {
     const actorDrop=directPlay&&process.env.SPARK_ACTOR_DROP==='1';
     const retryCombat=actorDrop&&process.env.SPARK_CHECKPOINT_TRACE==='1';
     const stagedCombat=!retryCombat&&actorDrop&&process.env.SPARK_STAGED_COMBAT==='1';
+    const exitCombat=stagedCombat&&process.env.SPARK_COMBAT_DESTINATION==='1';
     const traceCombat=stagedCombat&&process.env.SPARK_COMBAT_TRACE==='1';
     for(const title of actorDrop?['Actor drop']:directPlay?['Play room','Play mission']:['Second watch','First watch']){
       await createMultiplayerMap(page,title);
@@ -288,6 +289,10 @@ try {
           await inspector.getByRole('button',{name:'Properties',exact:true}).click();
           const logic=inspector.locator('.forge-logic-events');
           if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+          if(exitCombat){
+            await logic.getByRole('button',{name:'Add trigger volume'}).click();
+            if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+          }
           const setup=logic.locator('details').filter({has:page.getByText('Build a combat objective',{exact:true})}).last();
           await setup.getByText('Build a combat objective',{exact:true}).click();
           await setup.getByRole('combobox',{name:'First group',exact:true}).selectOption('gs_patrol_1');
@@ -297,15 +302,19 @@ try {
           await setup.getByLabel('Second objective').fill('Stop the patrol.');
           await setup.getByRole('button',{name:'Add reinforcement stage'}).click();
           await setup.getByLabel('Stage 3 objective').fill('Clear the last group.');
+          if(exitCombat){
+            await setup.getByLabel('After the last fight').selectOption({index:1});
+            await setup.getByLabel('Destination objective').fill('Reach the landing pad.');
+          }
           await setup.getByRole('button',{name:'Add combat sequence'}).click();
-          const last=logic.getByLabel('Sequence step 14',{exact:true});
+          const last=logic.getByLabel(exitCombat?'Sequence step 16':'Sequence step 14',{exact:true});
           await expect(last).toHaveValue('finishMission');
           await page.evaluate(()=>document.activeElement?.blur());
           await page.keyboard.press('Control+z');
           await expect(last).toHaveCount(0);
           await page.keyboard.press('Control+y');
           await expect(last).toHaveValue('finishMission');
-          if(traceCombat){
+          if(traceCombat&&!exitCombat){
             // Leave one second of simulation after the last kill so the native
             // actor sampler can observe it before game_won unloads the scene.
             await last.selectOption('delay');
@@ -335,7 +344,13 @@ try {
           expect(saved.quickForge.campaignEncounters.every(e=>!e.startActive)).toBe(true);
           expect(saved.quickForge.logic.rules[0].actions.map(a=>a.kind)).toEqual([
             'objective','aiPlace','aiPlace','waitForEncounterClear','waitForEncounterClear','saveAndWait',
-            'objective','aiPlace','waitForEncounterClear','saveAndWait','objective','aiPlace','waitForEncounterClear',...(traceCombat?['delay']:[]),'finishMission']);
+            'objective','aiPlace','waitForEncounterClear','saveAndWait','objective','aiPlace','waitForEncounterClear',...(exitCombat?['objective','waitForArea']:traceCombat?['delay']:[]),'finishMission']);
+          if(exitCombat){
+            const {rules,triggers}=saved.quickForge.logic;
+            expect(rules[0].actions[13].text).toBe('Reach the landing pad.');
+            expect(rules[0].actions[14].triggerId).toBe(triggers[0].id);
+            console.log('Reopened destination',triggers[0]);
+          }
         }
         const actor=saved.nativeAssetImports?.find(b=>b.tagClass==='actv');
         if(usedKit){

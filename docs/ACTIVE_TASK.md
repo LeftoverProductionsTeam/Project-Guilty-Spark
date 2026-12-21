@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 81ccc3f5 Windows Latest SHA-256 204770231e088fb6b29820d9a44ec07aa870f24f13fb3eb18dd072d265543b60. Indexed CE pistol and second placement recovered one bitmap. Native MCC 93e63745 and ZIP passed. Both local Forerunner e8238de5 peers agreed on pickup. Temporary data disposed.
-Next action: Move on to custom gameplay. Resolve mission completion after the last encounter in the existing visual AI sequence and preserve timeout recovery. Skip the accepted CE pistol run.
+Next action: Build and validate the new campaign destination step through Latest/Build Latest.bat, then run guarded installed SPARK_COMBAT_DESTINATION with staged combat and trace. TypeScript and 31 nativeLogic cases passed. Previous accepted CE pistol test stays separate.
 
 ## Acceptance
 

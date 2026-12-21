@@ -34,6 +34,7 @@ export type LogicAction =
   | { kind: 'devicePosition' | 'devicePower'; targetId: string; value: number }
   | { kind: 'releaseSupplies'; targetId: string }
   | { kind: 'aiVehicleLoad'; targetId: string; encounterName: string; seat: string }
+  | { kind:'waitForArea'; triggerId:string }
   | { kind: 'delay'; seconds: number }
   | { kind: 'aiPlace' | 'waitForEncounterClear'; encounterName: string }
   | { kind: 'objective'; text: string }
@@ -89,6 +90,8 @@ export interface CampaignFight {
   second:string;
   nextObjective:string;
   finish:boolean;
+  destinationId?:string;
+  destinationObjective?:string;
 }
 
 export function combatStages(plan:CampaignFight):CombatStage[]{
@@ -99,7 +102,7 @@ export function combatStages(plan:CampaignFight):CombatStage[]{
 export function combatSteps(plan:CampaignFight) {
   // Each timed step owns its checkpoint. Ordinary fights need a separate
   // checkpoint before reinforcements and explicit spawn / wait pairs.
-  return 1+combatStages(plan).reduce((n,stage,i)=>n+(plan.retrySeconds?.[i]!=null?2:1+(i?1:0)+2*stage.groups.length),0);
+  return 1+(plan.destinationId?2:0)+combatStages(plan).reduce((n,stage,i)=>n+(plan.retrySeconds?.[i]!=null?2:1+(i?1:0)+2*stage.groups.length),0);
 }
 
 function actionGroups(action:LogicAction){
@@ -112,6 +115,11 @@ export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight) {
   const rules=doc.logic?.rules??[];
   if(rules.length>=32)return 'Remove a sequence before adding another. The limit is 32.';
   if(plan.triggerId&&!doc.logic?.triggers.some(t=>t.id===plan.triggerId))return 'Choose an existing starting area.';
+  if(plan.destinationId){
+    if(!doc.logic?.triggers.some(t=>t.id===plan.destinationId))return 'Choose an existing destination area.';
+    const issue=sequenceTextIssue('objective',plan.destinationObjective??'');
+    if(issue)return 'Destination · '+issue;
+  }
   if(plan.second&&plan.second===plan.first)return 'Choose a different group for the second fight.';
   if(!plan.second&&(plan.additionalSecond?.length||plan.reinforcements?.length))return 'Choose the second group before adding reinforcements.';
   const stages=combatStages(plan);
@@ -167,6 +175,9 @@ export function addCampaignFight(doc:QuickForgeDocument,plan:CampaignFight):Quic
     }
     for(const encounterName of stage.groups)rule.actions.push({kind:'waitForEncounterClear',encounterName});
   }
+  if(plan.destinationId)rule.actions.push(
+    {kind:'objective',text:plan.destinationObjective!.trim()},
+    {kind:'waitForArea',triggerId:plan.destinationId});
   rule.actions.push(plan.finish?{kind:'finishMission'}:{kind:'saveAndWait'});
   next.campaignEncounters=doc.campaignEncounters!.map(group=>
     selected.has(group.name)?{...group,startActive:false}:group);
@@ -622,6 +633,7 @@ export function removeLogicReferences(
       (r) =>
         !('triggerId' in r.event && removed.has(r.event.triggerId)) &&
         !('targetId' in r.event && removed.has(r.event.targetId)) &&
+        !r.actions.some(a=>a.kind==='waitForArea'&&removed.has(a.triggerId)) &&
         !r.actions.some((a) => 'targetId' in a && removed.has(a.targetId)) &&
         !(r.condition && removed.has(r.condition.targetId)),
     ),
@@ -631,7 +643,7 @@ export function referencesLogicTarget(rule:LogicRule,id:string):boolean {
   return rule.condition?.targetId===id ||
     ('triggerId' in rule.event && rule.event.triggerId===id) ||
     ('targetId' in rule.event && rule.event.targetId===id) ||
-    rule.actions.some(action=>'targetId' in action && action.targetId===id);
+    rule.actions.some(action=>action.kind==='waitForArea'?action.triggerId===id:'targetId' in action && action.targetId===id);
 }
 
 // The object filter only changes what the creator sees. Ownership is level-wide.
