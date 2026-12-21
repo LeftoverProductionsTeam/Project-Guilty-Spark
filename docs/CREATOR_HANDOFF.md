@@ -511,6 +511,14 @@ The installed run saved and reopened the second project with four volumes, one r
 
 Separately, **World Outliner → terrain tile → Inspector → Stitch connected terrain** joined four seeded tiles at 1.5 from 0, 1, 2 and 3. Undo restored all four values. Redo, Save, reopen and native mesh preview passed. Terrain gameplay, vehicle clearance, portal visibility and AI navigation remain unverified for these fixtures.
 
+### Resize a passage with its portals
+
+In **Level editor → BSP Workshop**, select the corridor. The fitted portal count appears under **Scale**. Change **Scale** to resize the openings and **Position** to move them. For the example passage running along X, set **Scale → Y** to 1.5 and **Position → Y** to 1. The four-unit passage becomes six units wide, offset one unit.
+
+New fitted portals follow the selected volume. In **Doorway portal**, use **Detach** to keep a portal fixed. For older projects, select the passage and use **Attach to** when a fixed portal matches a full cross-section. Duplicating or deleting a volume includes its linked portals. A cut that would discard a fitted portal requires removing it first. When saving a set, select the portals to include with their volumes.
+
+Installed Windows `992f90e0` (SHA-256 `8554ef24f13b742ce4f79eec41d3d40a4a194483c1d7f3dc4310350a2548e4e2`) passed the sloped join, Undo, Redo, resize, offset, Save, reopen and campaign build. Native readback of `44ed6e5007ac00bece2f91411d97507c723fa8f633e0fc79fbd7663c60cfecf7` found both portals spanning Y −2 to 4 at X 9.5 and 18.5, connecting clusters 2–0–1. Collision agreed with the visible floor within 0.000001 at X 9, 14 and 19. Peak desktop VRAM change was 305 MiB. Original inputs were unchanged. Gameplay traversal and visibility remain unverified.
+
 ### Join rooms with two visibility portals
 
 In **Level editor → BSP Workshop**, select the facing wall of the first room. Under **Join source faces**, select the second room and opposite wall. For a doorway, enable **Fit passage to shared wall area** and enter width and height. Enable **Slope to the other floor** for different elevations. Leave **Fit visibility portals at both ends** checked and choose **Create connecting corridor**. Undo removes the corridor and both portals together. Clear the checkbox for an uninterrupted space or to fit portals manually.
