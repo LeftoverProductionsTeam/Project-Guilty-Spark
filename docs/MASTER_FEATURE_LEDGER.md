@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**baf16425** · [Play a new MCC map in Forerunner](CREATOR_HANDOFF.md#play-a-new-mcc-map-in-forerunner). Installed Play and Stop passed on authored Slayer and campaign maps with exact running revisions.
+
 **45474419** · [Link and share campaign builds](CREATOR_HANDOFF.md#link-and-share-campaign-builds). Two saved MCC chapters built, packaged, installed and played in sequence locally. Branch precedence over order remains open.
 
 **a4b3cd8a** · [Branch a gameplay sequence](CREATOR_HANDOFF.md#branch-a-gameplay-sequence). Both paths exercised through installed visual authoring, H1A build, ZIP and local Slayer.

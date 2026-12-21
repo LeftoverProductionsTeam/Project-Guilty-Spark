@@ -346,6 +346,21 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Play a new MCC map in Forerunner
+
+With a reviewed Windows x64 Forerunner connection and MCC Halo 1 editing kit configured, open **Level editor → BSP Workshop → Start with one room**. In **Halo material paths & player starts**, choose a shader and sky from the kit. Switch to **Objects & gameplay**. For a mission, open **Inspector → Properties → Game mode → Campaign** and enable **Use native starting loadout**.
+
+Click **Play** on the build strip. Spark saves the current project, builds the map, stages a private copy and starts Forerunner. The status changes to Playing after Spark sees the map load, a player tick and a matching file hash. Click **Stop playtest** before editing and playing again. This tests one map. Use campaign installation for chapter transitions. Native Extraction settlement needs its dedicated launch workflow.
+
+**Installed Windows baf16425** · SPARK_MCC_PLAY exercised Play and Stop from two editable blank projects. Setup automation configured the kit and reviewed a private copy of Forerunner. Both H1A builds reached tick 30 with player 0 alive and matched their compiled build IDs and SHA-256. Slayer loaded 2,248 tags and local campaign co-op loaded 1,181. Each session stopped through Spark. Peak sampled desktop VRAM change was 417 MiB. Inputs unchanged and temporary output disposed. This run did not exercise separate network peers, first-time setup, VR, or all gametypes.
+
+| Artifact | SHA-256 |
+|---|---|
+| Spark Latest | `72a47127e2038fda7125315fde614b03eccb15100114d46eb97ea9e8e85accce` |
+| Forerunner | `c7f0d0b208abcf83a7b652cc4404641dc25be2e7f88dc75433a13bf2bcf7daf2` |
+| play_room | `00bf221dd5fe8aa4681dfb945cb76eed792ee1eb0c7fd78a7558ed59dd910af3` |
+| play_mission | `3ad1279164c98e61fe45d4927ad92c4e2e4fcc2c3fc398e57988fcd54ae3b82d` |
+
 ### Link and share campaign builds
 
 1. Build the destination mission first. In **Level editor → BSP Workshop → Halo material paths & player starts**, choose a shader and sky. Switch to **Objects & gameplay → Inspector → Properties**, choose **Campaign** and enable the native starting loadout. Save and choose **Build map**.

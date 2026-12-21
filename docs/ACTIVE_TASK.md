@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 45474419 Windows Latest SHA-256 9c7267ea9b94600da8ace96dc99fcf18ffb60c6555add42313058a1dc5ccb7db. Linked campaign builds, ZIP, install and local D3D11 transition passed. See CREATOR_HANDOFF.md.
-Next action: Validate private Play for MCC multiplayer and campaign maps from the Windows editor, with exact cache and simulation readback.
+Latest verified revision: baf16425 Windows Latest SHA-256 72a47127e2038fda7125315fde614b03eccb15100114d46eb97ea9e8e85accce. Direct MCC Play on Slayer and campaign maps from blank projects, matching native game revisions, ticks and Stop passed. See CREATOR_HANDOFF.md.
+Next action: Continue creator independence with cross-map asset placement and native dependency recovery. Reuse accepted direct MCC Play evidence. No Forerunner changes.
 
 ## Acceptance
 
