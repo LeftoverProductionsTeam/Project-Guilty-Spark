@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**81ccc3f5** · [Repair an imported asset](CREATOR_HANDOFF.md#repair-an-imported-asset). CE donor recovery without cached extraction, changed-file refusal, MCC compilation, ZIP and Forerunner local traversal passed. Peer parity remains open.
+
 **992f90e0** · [Offset slope traversal](BSP_WORKSHOP.md#offset-sloped-passage-in-forerunner). Native CE local walking and driving passed on the same new map. Driver seat assigned by the test.
 
 **992f90e0** · [Resize a passage with its portals](CREATOR_HANDOFF.md#resize-a-passage-with-its-portals). Installed transforms survived Save, reopen and native campaign compilation. Runtime traversal and visibility remain open.

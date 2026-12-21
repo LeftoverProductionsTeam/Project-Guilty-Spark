@@ -447,9 +447,24 @@ SHA-256 Spark `d69edce29054e53595d67aeadce6069092fc35cb72896de6c1441b0c44d072fc`
 
 SHA-256 Spark `2f5ca90c23a974b59bc39b0d7b355987a76ef8cc1022960b6c7cd975aaeec6ff`, map `8841e531e1b2aad9fb5830f5b45cdd4c7791c3d394dcd16f81a4639ce714d582`, mode `7bbf87895ab1493eb873ea25fc4ef7177b380ade9a8069023501c8c62d02b7d2`, ZIP `823e632fbc0a2fb022f5ee168e01c71b388ef5ebb4f0b74bff90eb7ed7faa4b0`, Forerunner `d75a4274ec22f74bc2967f35ce7935e63c806983070325b91b9acd04e30f130b`. Temporary output disposed.
 
+### Repair an imported asset
+
+Open **Level editor → Asset Library → Repair import**. Choose the imported asset and select **Restore missing files**. Keep the original source map and its resources available. Spark checks the saved import record, reuses a verified extraction when available, and otherwise extracts from the same source revision. It restores only missing files after the complete reconstructed set matches the saved hashes. Added or modified files stop the repair. Keep intentional changes separately before retrying. Repair preserves existing placements. Dropping the same asset again uses the same checks and also requests another placement.
+
+**Windows Latest 81ccc3f5** · A disposable MCC arena used a Custom Edition Blood Gulch pistol prepared through the native import command. After Save and reopen, the test withheld the extracted folder, imported weapon and bitmap. The installed repair control preserved a replacement weapon and left the bitmap missing. After the test moved that replacement aside, repair restored both missing files, verified 252 files and retained the original import identity. **Build map → Create mod ZIP** produced a cache containing the restored weapon. The first runtime check stopped at a changed executable hash. A fresh export passed local Slayer in Forerunner D3D11 at 640 × 480 and 30 FPS. The player reached X 11.44 with full health and shields. Desktop VRAM change peaked at 318 MiB. Original inputs were unchanged and temporary data disposed. This verifies the repair control, compiled weapon and playable map. Repeat drag, pickup, firing and peer replication were outside the check.
+
+| File | SHA-256 |
+| --- | --- |
+| Spark Latest | `204770231e088fb6b29820d9a44ec07aa870f24f13fb3eb18dd072d265543b60` |
+| CE Blood Gulch | `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c` |
+| MCC map | `6675223db30eb6e187a03861525faeba6cd300e99930243f47b5482d583e2fdd` |
+| Mode | `fe2cd598295d1b9e030fdd7daf419d5a109c26f6ef388d688a782f822307eb20` |
+| ZIP | `a1fac1d34c3f1c2f85dc269e0170c6087dfbdfb18f1a72d79969a8d8055f2bb7` |
+| Forerunner | `336f1f604f2ecb747e55153dbc53bf182fef368b7751d6f281deb339420fd2f7` |
+
 ### Recover missing imported files during a build
 
-In **Level editor → Build map**, Spark checks imported assets before compiling. With the original extraction and import record intact, Spark uses Invader to reconstruct missing files and checks the full set against the original hashes. No second drop is needed. An added or edited file stops automatic repair for that import. Preserve any intentional edits separately before restoring the matching originals. A missing extraction or changed import record requires the matching backup.
+In **Level editor → Build map**, Spark checks imported assets before compiling. With the original extraction and import record intact, Spark uses Invader to reconstruct missing files and checks the full set against the original hashes. No second drop is needed. An added or edited file stops automatic repair for that import. Preserve any intentional edits separately before restoring the matching originals. For missing extractions use **Asset Library → Repair import**. A changed import record requires the matching backup.
 
 **Installed Windows b413cba6** · SPARK_TERRAIN_RECOVER prepared an empty arena fixture and a CE Blood Gulch pistol via Spark’s native import and placement data. The installed editor extended the terrain, exercised Undo and Redo, saved and reopened. With the imported weapon and one bitmap withheld from the disposable library, **Build map** restored both, checked all 252 files and compiled the H1A map. **Create mod ZIP** exported the pair. Forerunner D3D11 local Slayer reported the imported weapon `gs_assets_3c07458b875841d48c465caff99e03ea/weapons/pistol/pistol` at (1.00, 0.04, 0.01) at ticks 30–120. The player walked to X 11.44 on the slope with full health and shields. The focused native test also refused to overwrite a changed weapon. No donor changes. Temporary output disposed. This check used scripted donor setup. Dragging, firing, pickup and multiplayer replication were outside this run. CE source and connected-region builds share recovery but were not exercised here.
 
