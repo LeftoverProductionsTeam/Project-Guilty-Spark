@@ -209,3 +209,40 @@ fn welded_terrain_grid_and_inside_corner_export_as_one_solid_inside_room() {
     assert!(report.issues.iter().any(|i| i.code == "BRUSH_OVERLAP"));
     assert!(quickforge::export_jms(&doc).is_err());
 }
+
+#[test]
+fn player_starts_follow_actual_terrain_and_preserve_locked_starts() {
+    let mut doc = quickforge::create_arena("Heights", "emptyArena").unwrap();
+    doc.geometry[0].position = [0.;3];
+    doc.geometry[0].dimensions = [30.,30.,20.];
+    let mut b = primitive(BrushKind::Terrain, 4);
+    b.dimensions = [16.,16.,4.];
+    b.heights = vec![1.;25];
+    b.heights[12] = 2.;
+    doc.geometry.push(b);
+    doc.spawns[0].position = [-2.,-2.,2.1];
+    doc.spawns[1].position = [2.,2.,2.1];
+    doc.spawns[1].locked = true;
+    let report = quickforge::validate(&doc).unwrap();
+    assert_eq!(report.issues.iter().filter(|i|i.code=="SPAWN_SOLID_COLLISION").count(),2);
+    assert_eq!(report.terrain_start_heights.len(),1);
+    let z = report.terrain_start_heights[&doc.spawns[0].id];
+    assert!((z-3.6).abs()<0.001);
+    doc.spawns[0].position[2]=z;
+    doc.spawns[1].position[2]=z;
+    assert!(quickforge::validate(&doc).unwrap().valid);
+    doc.geometry[1].heights.fill(-1.);
+    doc.spawns[0].position[2]=1.1;
+    let valley=quickforge::validate(&doc).unwrap();
+    assert!(valley.valid);
+    assert!(valley.terrain_start_heights.is_empty());
+    doc.geometry[1].rotation[2]=std::f32::consts::FRAC_PI_2;
+    doc.spawns[0].position[2]=0.5;
+    assert!((quickforge::validate(&doc).unwrap().terrain_start_heights[&doc.spawns[0].id]-1.1).abs()<0.001);
+    let mut roof=primitive(BrushKind::Platform,4);
+    roof.id="roof".into();
+    roof.dimensions=[8.,8.,0.2];
+    roof.position=[0.,0.,1.7];
+    doc.geometry.push(roof);
+    assert!(quickforge::validate(&doc).unwrap().terrain_start_heights.is_empty());
+}

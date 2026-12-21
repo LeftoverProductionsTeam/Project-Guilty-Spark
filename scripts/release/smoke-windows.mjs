@@ -3965,6 +3965,7 @@ try {
   if (process.env.SPARK_TERRAIN_BLEND === '1'||process.env.SPARK_TERRAIN_STITCH==='1') {
     const stitch=process.env.SPARK_TERRAIN_STITCH==='1';
     const nativeTerrain=stitch&&process.env.SPARK_TERRAIN_TAGS;
+    const groundStarts=nativeTerrain&&process.env.SPARK_TERRAIN_STARTS==='1';
     const kitSettings=nativeTerrain?{hekDirectory:process.env.SPARK_TERRAIN_KIT,hekFlavor:'h1aEk',
       hekTagsDirectory:await assertQaOutputPath(path.resolve(nativeTerrain),{reservationBytes:0}),invaderDirectory:path.resolve('tools/invader')}:{};
     const call = (command, args = {}) => page.evaluate(({command,args}) => window.__TAURI_INTERNALS__.invoke(command,args), {command,args});
@@ -3983,6 +3984,15 @@ try {
       doc.materials.find(m=>m.id===materialId).shaderPath='levels/test/bloodgulch/shaders/cap_metal';
       doc.geometry.push({...room,position:[4,4,2],dimensions:[32,32,14]});
       doc.spawns.forEach((spawn,i)=>{spawn.position=[i%2?9:-1,i<2?-1:9,(i%2)+(i<2?0:2)+.15];});
+    }
+    if(groundStarts){
+      for(const b of doc.geometry.slice(0,4)){
+        b.heights=b.heights.map((_,i)=>1+(b.position[0]+(i%5-2)*2)/8);
+      }
+      doc.spawns.forEach((spawn,i)=>{
+        spawn.position=[i%2?9:-1,i<2?-1:9,i===3?2.25:i===0?3:0.2];
+        spawn.locked=i===3;
+      });
     }
     await call('save_project',{project});
     const id=project.id;
@@ -4004,6 +4014,23 @@ try {
     };
     await open();
     if(stitch){
+      if(groundStarts){
+        const before=await call('quickforge_validate',{document:doc});
+        expect(before.issues.filter(i=>i.code==='SPAWN_SOLID_COLLISION')).toHaveLength(2);
+        const align=page.getByRole('button',{name:'Align starts to terrain · 3',exact:true});
+        await revealPagedControl(align);
+        await align.click();
+        const checkStarts=async(expected)=>{
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>{
+            const {project}=await call('open_project',{id});
+            return project.quickForge.spawns.map(s=>Math.round(s.position[2]*1000));
+          },{timeout:15000}).toEqual(expected);
+        };
+        await checkStarts([975,2225,975,2250]);
+        await page.keyboard.press('Control+z');await checkStarts([3000,200,200,2250]);
+        await page.keyboard.press('Control+y');await checkStarts([975,2225,975,2250]);
+      }else{
       const button=page.getByRole('button',{name:'Stitch connected terrain',exact:true});
       await revealPagedControl(button);
       await button.click();
@@ -4019,12 +4046,13 @@ try {
       await readCorner([0,1,2,3]);
       await page.keyboard.press('Control+y');
       await readCorner([1.5,1.5,1.5,1.5]);
+      }
       await open();
       await expect(page.getByText('4 terrain source seams',{exact:true})).toBeVisible();
       const {project:reopened}=await call('open_project',{id});
       const mesh=await call('quickforge_preview',{document:reopened.quickForge});
       expect(mesh.positions.length).toBeGreaterThan(0);
-      receipt.checks.push('Stitched four terrain tiles with shared corner, Undo, Redo, Save, reopen and native source preview');
+      receipt.checks.push(groundStarts?'Aligned unlocked terrain starts with Undo, Redo, Save and reopen':'Stitched four terrain tiles with shared corner, Undo, Redo, Save, reopen and native source preview');
       console.log('Terrain region stitching passed',mesh.positions.length);
       if(nativeTerrain){
         const report=await call('quickforge_validate',{document:reopened.quickForge});
@@ -4039,6 +4067,14 @@ try {
         expect(job.status,JSON.stringify([job.blockers,job.build?.message])).toBe('validated');
         expect(job.current).toBe(true);
         const {inspection}=await call('open_built_map',{projectId:id,buildId:job.build.id});
+        if(groundStarts){
+          const starts=inspection.objects.filter(o=>o.kind==='Player spawn');
+          expect(starts.map(s=>Math.round(s.position[2]*1000))).toEqual([975,2225,975,2250]);
+          expect(reopened.quickForge.spawns[3].locked).toBe(true);
+          receipt.terrainBuild={sha256:job.build.sha256,starts:starts.map(s=>s.position)};
+          expect(hash(await fs.readFile(job.build.output))).toBe(job.build.sha256);
+          console.log('Aligned native terrain starts',receipt.terrainBuild);
+        }else{
         const floor=({positions:p,indices},x,y)=>{
           const hits=[];
           for(let i=0;i<indices.length;i+=3){
@@ -4067,6 +4103,7 @@ try {
         expect(hash(await fs.readFile(job.build.output))).toBe(job.build.sha256);
         receipt.terrainBuild={sha256:job.build.sha256,points:new Set(samples.map(String)).size,corner:heights[0]};
         console.log('Native stitched terrain',receipt.terrainBuild);
+        }
       }
     }else{
     const blend=page.getByRole('button',{name:/Blend .* to East/});

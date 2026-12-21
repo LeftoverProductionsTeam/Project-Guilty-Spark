@@ -360,6 +360,8 @@ pub struct GeometryIssue {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GeometryReport {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub terrain_start_heights: std::collections::BTreeMap<String, f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logic_preview: Option<crate::native_logic::Source>,
     pub valid: bool,
@@ -1682,6 +1684,64 @@ fn scenario_issues(doc:&QuickForgeDocument)->Vec<GeometryIssue> {
     issues
 }
 
+// Sample the same SW-to-NE triangle diagonal as terrain_tris. The maximum
+// under a player's footprint occurs at a clipped cell corner or where that
+// diagonal meets the footprint. Only visit cells touched by the footprint.
+fn terrain_support(b: &ForgeBrush, p: [f32; 3]) -> (f32, Option<f32>) {
+    let n = b.steps as usize;
+    let mut limits = [[0.; 3]; 2];
+    for axis in 0..2 {
+        for (slot, offset) in [-0.3, 0., 0.3].iter().enumerate() {
+            limits[axis][slot] = (((p[axis] + offset) / b.dimensions[axis] + 0.5) * n as f32)
+                .clamp(0., n as f32);
+        }
+    }
+    let [lx, cx, hx] = limits[0];
+    let [ly, cy, hy] = limits[1];
+    let vertex = |i: usize, j: usize| b.heights.get(j * (n + 1) + i).copied().unwrap_or(0.);
+    let mut highest = f32::NEG_INFINITY;
+    let mut center = None;
+    let inside = (0..2).all(|i| p[i].abs() <= b.dimensions[i] * 0.5);
+    for j in (ly as usize).min(n-1)..=(hy as usize).min(n-1) {
+        for i in (lx as usize).min(n-1)..=(hx as usize).min(n-1) {
+            let [a, east, north, d] = [vertex(i,j), vertex(i+1,j), vertex(i,j+1), vertex(i+1,j+1)];
+            let sample = |u: f32, v: f32| {
+                b.dimensions[2] * 0.5 + a * (1. - u.max(v)) + d * u.min(v)
+                    + east * (u-v).max(0.) + north * (v-u).max(0.)
+            };
+            let x = (lx - i as f32).max(0.);
+            let y = (ly - j as f32).max(0.);
+            let r = (hx - i as f32).min(1.);
+            let t = (hy - j as f32).min(1.);
+            for (u,v) in [(x,y),(x,t),(r,y),(r,t)] {
+                highest = highest.max(sample(u,v));
+            }
+            let (low, high) = (x.max(y), r.min(t));
+            if low <= high {
+                highest = highest.max(sample(low,low)).max(sample(high,high));
+            }
+            if inside && i == (cx as usize).min(n-1) && j == (cy as usize).min(n-1) {
+                center = Some(sample(cx - i as f32, cy - j as f32));
+            }
+        }
+    }
+    (highest, center)
+}
+
+fn spawn_in_room(p: [f32; 3], room: &ForgeBrush) -> bool {
+    let p = local(p, room);
+    p[0].abs() <= room.dimensions[0] * 0.5 - 0.5
+        && p[1].abs() <= room.dimensions[1] * 0.5 - 0.5
+        && p[2] >= -room.dimensions[2] * 0.5 + 0.01
+        && p[2] <= room.dimensions[2] * 0.5 - 0.8
+}
+
+fn spawn_near(p: [f32; 3], solid: &ForgeBrush) -> bool {
+    p[0].abs() < solid.dimensions[0] * 0.5 + 0.3
+        && p[1].abs() < solid.dimensions[1] * 0.5 + 0.3
+        && p[2] > -solid.dimensions[2] * 0.5 - 0.7
+}
+
 pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
     validate_document(doc)?;
     if doc.workshop.is_some() {
@@ -1723,6 +1783,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
             ));
         }
     }
+    let mut terrain_start_heights = std::collections::BTreeMap::new();
     if let Some(room) = rooms.first() {
         for b in doc.geometry.iter().filter(|b| b.kind != BrushKind::Room) {
             if brush_triangles(b)?.iter().flatten().any(|v| {
@@ -1737,30 +1798,64 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
             }
         }
         for spawn in &doc.spawns {
-            let p = local(spawn.position, room);
-            if p[0].abs() > room.dimensions[0] * 0.5 - 0.5
-                || p[1].abs() > room.dimensions[1] * 0.5 - 0.5
-                || p[2] < -room.dimensions[2] * 0.5 + 0.01
-                || p[2] > room.dimensions[2] * 0.5 - 0.8
-            {
-                issues.push(issue(
-                    "UNSAFE_SPAWN",
-                    format!("Spawn '{}' lacks room clearance", spawn.id),
-                    vec![spawn.id.clone()],
-                ));
+            if !spawn_in_room(spawn.position, room) {
+                issues.push(issue("UNSAFE_SPAWN", format!("Spawn '{}' lacks room clearance", spawn.id),
+                    vec![spawn.id.clone()]));
             }
+            let mut support = f32::NEG_INFINITY;
+            let mut center = None;
+            let mut ambiguous = false;
             for solid in doc.geometry.iter().filter(|b| b.kind != BrushKind::Room) {
                 let p = local(spawn.position, solid);
-                if p[0].abs() < solid.dimensions[0] * 0.5 + 0.3
-                    && p[1].abs() < solid.dimensions[1] * 0.5 + 0.3
-                    && p[2] > -solid.dimensions[2] * 0.5 - 0.7
-                    && p[2] < solid.dimensions[2] * 0.5 + 0.01
-                {
-                    issues.push(issue(
-                        "SPAWN_SOLID_COLLISION",
-                        "Spawn overlaps a solid's conservative collision bounds",
-                        vec![spawn.id.clone(), solid.id.clone()],
-                    ));
+                if !spawn_near(p, solid) { continue; }
+                let terrain = solid.kind == BrushKind::Terrain;
+                let top = if terrain && solid.rotation[0] == 0. && solid.rotation[1] == 0. {
+                    let (peak, floor) = terrain_support(solid, p);
+                    support = support.max(peak + solid.position[2]);
+                    if let Some(z) = floor {
+                        let height = z + solid.position[2];
+                        if let Some(previous) = center.replace(height) {
+                            ambiguous |= (previous - height).abs() > 0.001;
+                        }
+                    }
+                    peak
+                } else if terrain {
+                    ambiguous = true;
+                    solid.dimensions[2] * 0.5 + solid.heights.iter().copied().fold(0., f32::max)
+                } else {
+                    solid.dimensions[2] * 0.5
+                };
+                if p[2] < top + 0.01 {
+                    let message = if terrain {
+                        format!("{} intersects {}. Move the start to clear ground or align it in the terrain Inspector.", spawn.name, solid.name)
+                    } else {
+                        format!("{} overlaps {}. Move the start clear of the solid.", spawn.name, solid.name)
+                    };
+                    issues.push(issue("SPAWN_SOLID_COLLISION", message,
+                        vec![spawn.id.clone(), solid.id.clone()]));
+                }
+            }
+            if let Some(z) = center.filter(|_| !spawn.locked && !ambiguous) {
+                let mut proposed = spawn.position;
+                proposed[2] = (z + 0.1).max(support + 0.02);
+                // Avoid lifting a player over a cliff, across a platform, or into the ceiling.
+                if (proposed[2] - spawn.position[2]).abs() < 0.001 || proposed[2] - z > 0.3
+                    || !spawn_in_room(proposed, room) { continue; }
+                let blocked = doc.geometry.iter().filter(|b| b.kind != BrushKind::Room).any(|b| {
+                    let p = local(proposed, b);
+                    if b.kind == BrushKind::Terrain {
+                        if !spawn_near(p, b) { return false; }
+                        return b.rotation[0] != 0. || b.rotation[1] != 0. || p[2] < terrain_support(b,p).0 + 0.01;
+                    }
+                    let before = local(spawn.position, b);
+                    (0..3).all(|axis| {
+                        let margin = if axis == 2 { 0.7 } else { 0.3 };
+                        p[axis].max(before[axis]) > -b.dimensions[axis] * 0.5 - margin
+                            && p[axis].min(before[axis]) < b.dimensions[axis] * 0.5 + if axis == 2 { 0.01 } else { margin }
+                    })
+                });
+                if !blocked {
+                    terrain_start_heights.insert(spawn.id.clone(), proposed[2]);
                 }
             }
         }
@@ -1858,6 +1953,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
     }
     let components=roots.iter().collect::<std::collections::BTreeSet<_>>().len();
     Ok(GeometryReport {
+        terrain_start_heights,
         logic_preview: crate::native_logic::generate(doc)?,
         valid,
         issues,

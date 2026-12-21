@@ -681,6 +681,7 @@ pub fn report(doc: &QuickForgeDocument) -> Result<GeometryReport> {
         }
     }
     Ok(GeometryReport {
+        terrain_start_heights: Default::default(),
         logic_preview: None,
         valid: !issues.iter().any(|i| i.severity == "error"),
         issues,

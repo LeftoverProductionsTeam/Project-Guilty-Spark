@@ -116,6 +116,7 @@ export function blocksWorkshopEdit(issue: Pick<GeometryIssue,'severity'|'code'>)
 }
 
 export interface GeometryReport {
+  terrainStartHeights?:Record<string,number>;
   logicPreview?:NativeLogicSource;
   valid: boolean;
   issues: GeometryIssue[];

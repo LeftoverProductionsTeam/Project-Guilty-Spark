@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: de81ca1f Windows Latest SHA-256 49a6b13ada4d311780aef7896823b53b520d9f4f3b44d1c52d3a6c732e301fee. 13 terrain/cave tests passed. Installed stitched grid through H1A native compilation and 29 collision/render samples passed, originals unchanged, QA disposed. See CREATOR_HANDOFF.md.
-Next action: Continue terrain spawn clearance and traversable connections. Use a changed native playtest fixture with a Spark mode pair when checking traversal. Do not repeat the 29-point test on unchanged inputs or change Forerunner.
+Next action: Verify terrain start alignment in installed Spark with native multiplayer readback. Targeted Rust and eight terrain frontend checks passed. Preserve previously verified grid evidence.
 
 ## Acceptance
 

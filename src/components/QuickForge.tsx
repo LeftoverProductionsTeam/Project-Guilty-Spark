@@ -921,6 +921,20 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const [viewportSculpt, setViewportSculpt] = useState<{id: string; mode: SculptMode} | null>(null);
   const terrainTile = chosen.length === 1 && chosen[0].type === 'brush' &&
     chosen[0].value.kind === 'terrain' && !chosen[0].value.locked ? chosen[0].value : null;
+  const startHeights = validatedDoc === doc && !doc.native ? report?.terrainStartHeights : undefined;
+  function alignTerrainStarts(id?:string){
+    if(!startHeights||latestProject.current.quickForge!==doc||studioRole==='viewer')return;
+    let count=0;
+    const spawns=doc.spawns.map(start=>{
+      const z=startHeights[start.id];
+      if(start.locked||(id!==undefined&&start.id!==id)||!Number.isFinite(z))return start;
+      count++;
+      const position:Vec3=[start.position[0],start.position[1],z];
+      return {...start,position};
+    });
+    if(count&&commit({...doc,spawns},'Align player starts to terrain'))
+      notify(count===1?'Aligned one player start.':'Aligned '+count+' player starts.','success');
+  }
   const activeSculpt = terrainTile && viewportSculpt?.id === terrainTile.id && !bspMode &&
     !xrActive && !assetBusy && !encounterPlacement && tab === 'properties' && activity.active &&
     cameraMode === 'orbit' && studioRole !== 'viewer' ? viewportSculpt : null;
@@ -3699,6 +3713,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       sculpt={{
                         radius:terrainRadius,setRadius:setTerrainRadius,
                         strength:terrainStrength,setStrength:setTerrainStrength,
+                        startHeights,alignTerrainStarts,
                         stitch:()=>{
                           if(!terrainTile)return;
                           try{
@@ -4465,6 +4480,8 @@ function ForgeProperties({
     strength:number; setStrength:(value:number)=>void;
     error:string; mode?:SculptMode;
     setMode:(mode:SculptMode|null)=>void;
+    startHeights?:Record<string,number>;
+    alignTerrainStarts:(id?:string)=>void;
     stitch:()=>void;
     blend:(target:string)=>void;
     apply:(x:number,y:number,mode:SculptMode)=>void;
@@ -4666,6 +4683,11 @@ function ForgeProperties({
                   </div>
                   <button type="button" disabled={readOnly||node.value.locked} onClick={sculpt.stitch}
                     title="Average all touching borders on this grid. The brush radius controls the blend. Locked tiles stay fixed.">Stitch connected terrain</button>
+                  {sculpt.startHeights&&Object.keys(sculpt.startHeights).length>0&&
+                    <button type="button" disabled={readOnly} onClick={()=>sculpt.alignTerrainStarts()}
+                      title="Adjust the height of unlocked player starts across the map. Skip steep or obstructed ground. Undo restores all heights.">
+                      Align starts to terrain · {Object.keys(sculpt.startHeights).length}
+                    </button>}
                   {blends.length>0 && <>
                     <small>Match a border and fade the change over the brush radius. Only this tile changes.</small>
                     {blends.map(({target,side,difference})=><button key={target.id} disabled={readOnly}
@@ -4879,6 +4901,10 @@ function ForgeProperties({
               course and test vehicle clearance in-game. Its native usage ID is ignored.
             </p>
           )}
+          {node.type==='spawn'&&Number.isFinite(sculpt.startHeights?.[node.value.id])&&
+            <button type="button" disabled={readOnly||node.value.locked} onClick={()=>sculpt.alignTerrainStarts(node.value.id)}>
+              Align to terrain · Z {sculpt.startHeights![node.value.id].toFixed(2)}
+            </button>}
           {node.type === 'spawn' && (
             <fieldset disabled={node.value.locked||['campaign','firefight','zombie'].includes(doc.gameMode)}>
               <legend>Spawn game modes</legend>
