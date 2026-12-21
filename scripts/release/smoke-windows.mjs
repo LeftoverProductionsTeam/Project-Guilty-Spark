@@ -3966,7 +3966,8 @@ try {
     const stitch=process.env.SPARK_TERRAIN_STITCH==='1';
     const nativeTerrain=stitch&&process.env.SPARK_TERRAIN_TAGS;
     const crossing=nativeTerrain&&process.env.SPARK_TERRAIN_CROSSING==='1';
-    const hill=crossing&&process.env.SPARK_TERRAIN_HILL==='1';
+    const drive=crossing&&process.env.SPARK_TERRAIN_DRIVE==='1';
+    const hill=!drive&&crossing&&process.env.SPARK_TERRAIN_HILL==='1';
     const groundStarts=nativeTerrain&&process.env.SPARK_TERRAIN_STARTS==='1';
     const kitSettings=nativeTerrain?{hekDirectory:process.env.SPARK_TERRAIN_KIT,hekFlavor:'h1aEk',
       hekTagsDirectory:await assertQaOutputPath(path.resolve(nativeTerrain),{reservationBytes:0}),invaderDirectory:path.resolve('tools/invader')}:{};
@@ -3989,7 +3990,11 @@ try {
     }
     if(crossing){
       doc.geometry=[doc.geometry[0],doc.geometry.at(-1)];
-      doc.spawns.forEach((spawn,i)=>{spawn.position=[-2,hill?i-1.5:i*1.5-2.25,.1];spawn.facing=0;});
+      if(drive){
+        doc.geometry[0].dimensions=[16,12,2];
+        Object.assign(doc.geometry[1],{position:[8,0,2],dimensions:[40,24,14]});
+      }
+      doc.spawns.forEach((spawn,i)=>{spawn.position=[drive?-5:-2,hill?i-1.5:i*1.5-2.25,.1];spawn.facing=0;});
     }
     if(groundStarts){
       for(const b of doc.geometry.slice(0,4)){
@@ -4034,9 +4039,39 @@ try {
           },{timeout:15000}).toEqual(expected);
         };
         await expect(page.getByText('1 terrain source seam',{exact:true})).toBeVisible();
-        await checkTiles([0,8]);
+        await checkTiles([0,drive?16:8]);
         await page.keyboard.press('Control+z');await checkTiles([0]);
-        await page.keyboard.press('Control+y');await checkTiles([0,8]);
+        await page.keyboard.press('Control+y');await checkTiles([0,drive?16:8]);
+        if(drive){
+          const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+          if(!await shelf.isVisible())await openDrawer(page,'Asset Library');
+          await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits');
+          await shelf.getByLabel('Search loaded assets').fill('vehicles/warthog/mp_warthog.vehicle');
+          const truck=shelf.getByRole('button',{name:/mp_warthog.vehicle.*Drag to place/}).first();
+          await truck.dragTo(page.locator('.forge-viewport canvas').first(),{timeout:15000});
+          const panel=page.locator('.forge-inspector');
+          if(!await panel.isVisible())await openDrawer(page,'Inspector');
+          const properties=panel.getByRole('button',{name:'Properties',exact:true});
+          if(await properties.isVisible())await properties.click();
+          await expect(panel.locator('.forge-tag-reference')).toContainText('mp_warthog');
+          for(const [axis,value] of [['X','-2'],['Y','0'],['Z','0.5']]){
+            const input=panel.getByLabel('Position '+axis,{exact:true});
+            await input.fill(value);
+            await input.press('Tab');
+            await expect(input).toHaveValue(value);
+          }
+
+          const rules=panel.locator('.vehicle-placement-rules');
+          for(const label of ['Capture the Flag default','King of the Hill default','King of the Hill allowed','Oddball default','Oddball allowed']){
+            await rules.getByLabel(label,{exact:true}).uncheck();
+          }
+          await page.keyboard.press('Control+z');
+          await expect(rules.getByLabel('Oddball allowed')).toBeChecked();
+          await page.keyboard.press('Control+y');
+          await expect(rules.getByLabel('Oddball allowed')).not.toBeChecked();
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>(await call('open_project',{id})).project.quickForge.placements.find(p=>p.tagClass==='vehi')?.vehicleSpawnFlags,{timeout:15000}).toBe(0x301);
+        }
         if(hill){
           await page.locator('.forge-tree-select').filter({hasText:'Terrain extension'}).click();
           const set=async(name,value)=>{
@@ -4096,6 +4131,7 @@ try {
       await open();
       await expect(page.getByText(crossing?'1 terrain source seam':'4 terrain source seams',{exact:true})).toBeVisible();
       const {project:reopened}=await call('open_project',{id});
+      if(drive)expect(reopened.quickForge.placements.find(p=>p.tagClass==='vehi')).toMatchObject({position:[-2,0,.5],vehicleSpawnFlags:0x301});
       if(hill)expect(reopened.quickForge.geometry.find(b=>b.position[0]===8).heights).toEqual(receipt.terrainHill);
       const mesh=await call('quickforge_preview',{document:reopened.quickForge});
       expect(mesh.positions.length).toBeGreaterThan(0);
@@ -4114,6 +4150,11 @@ try {
         expect(job.status,JSON.stringify([job.blockers,job.build?.message])).toBe('validated');
         expect(job.current).toBe(true);
         const {inspection}=await call('open_built_map',{projectId:id,buildId:job.build.id});
+        if(drive){
+          const field=inspection.tags.find(t=>t.class==='scnr').fields.find(f=>f.key==='vehicle-spawn-flags-0');
+          expect(field?.value).toBe(0x301);
+          receipt.checks.push('Warthog drag, transform, mode filters, Undo, Redo, reopen and native flags 0x0301');
+        }
         if(crossing){
           const summary=page.locator('.forge-build-summary');
           if(await summary.getAttribute('aria-expanded')==='false')await summary.click();

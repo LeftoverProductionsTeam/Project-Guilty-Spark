@@ -1,3 +1,4 @@
+import { VehicleModeTable } from './TagFields';
 import {useOutlinerFocus} from './OutlinerGroup';
 import OutlinerGroup, { matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
@@ -4780,7 +4781,7 @@ function ForgeProperties({
                 </> : <small>Editing kit · uses the saved build tags folder</small>}
               </div>
               <label className="forge-field">
-                Respawn (seconds)
+                {node.value.tagClass==='vehi'?'HMV respawn (seconds)':'Respawn (seconds)'}
                 <NumberField
                   label="Respawn seconds"
                   value={node.value.respawnSeconds}
@@ -4798,6 +4799,19 @@ function ForgeProperties({
                   }
                 />
               </label>
+              {node.value.tagClass==='vehi'&&!doc.native&&!['campaign','zombie','firefight'].includes(doc.gameMode)&&
+                <fieldset className="vehicle-placement-rules" disabled={readOnly||node.value.locked}>
+                  <legend>Vehicle game modes</legend>
+                  <small>Default places this vehicle in standard games. Allowed lets custom variants use it.</small>
+                  <VehicleModeTable value={node.value.vehicleSpawnFlags??0x0f0f} change={vehicleSpawnFlags=>
+                    changeNode(n=>n.type==='placement'?{...n,value:{...n.value,vehicleSpawnFlags}}:n,'Set vehicle modes')} />
+                  {node.value.vehicleSpawnFlags!==undefined&&<button type="button" onClick={()=>changeNode(n=>{
+                    if(n.type!=='placement')return n;
+                    const value={...n.value};
+                    delete value.vehicleSpawnFlags;
+                    return {...n,value};
+                  },'Reset vehicle modes')}>Reset to all modes</button>}
+                </fieldset>}
               {pickup&&<fieldset className="forge-pickup-modes" disabled={readOnly}>
                 <legend>Pickup game modes</legend>
                 {CLASSIC_GAME_MODES.map(mode=>{

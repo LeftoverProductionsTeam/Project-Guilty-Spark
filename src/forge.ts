@@ -46,6 +46,7 @@ export interface ForgePlacement extends ForgeEntity {
   respawnSeconds: number;
   /** Omit to follow the selected map mode on native multiplayer builds. */
   pickupModes?: string[];
+  vehicleSpawnFlags?: number;
   /** Placement physics for HMV export only. */
   hmvPhysics?: HmvPlacementProperties['physics'];
 }

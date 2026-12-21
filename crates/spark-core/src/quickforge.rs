@@ -130,6 +130,18 @@ pub fn verify_player_starts(doc:&QuickForgeDocument,objects:&[maps::SceneObject]
 /// with multiplayer-only starts can compile successfully but spawn no player.
 pub fn verify_player_starts_in_cache(doc:&QuickForgeDocument,map:&maps::MapInspection,path:&Path)->Result<()> {
     verify_player_starts(doc,&map.objects,&map.diagnostics)?;
+    if doc.native.is_none() && native_scenario_type(doc) == 1 {
+        let scenario = map.tags.iter().find(|tag| tag.class == "scnr");
+        for (row, vehicle) in doc.placements.iter().filter(|p| p.tag_class == "vehi").enumerate() {
+            let Some(expected) = vehicle.vehicle_spawn_flags else { continue };
+            let key = format!("{}{row}", maps::VEHICLE_SPAWN_FLAGS_KEY_PREFIX);
+            let actual = scenario.and_then(|tag| tag.fields.iter().find(|field| field.key == key))
+                .and_then(|field| field.value.as_u64());
+            if actual != Some(u64::from(expected)) {
+                return invalid(format!("The compiled map did not preserve multiplayer rules for {} (vehicle {}). Check its game modes and rebuild.", vehicle.name, row + 1));
+            }
+        }
+    }
     if doc.native.is_some()||native_scenario_type(doc)!=0{return Ok(());}
     let (_,bytes,hash)=maps::read_cache_snapshot(path)?;
     if hash!=map.sha256{return invalid("Compiled map changed after player-start inspection");}
@@ -260,6 +272,9 @@ pub struct ForgeMaterial {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ForgePlacement {
+    /// Multiplayer default and allowed bits. Legacy vehicles use all modes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vehicle_spawn_flags: Option<u16>,
     /// Absent on legacy placements, which follow the map mode.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pickup_modes: Option<Vec<String>>,
@@ -711,6 +726,11 @@ fn validate_document_scope(doc: &QuickForgeDocument, portable: bool) -> Result<(
             || p.respawn_seconds > 32767
         {
             return invalid("Invalid asset placement class, transform or scenario values");
+        }
+        if let Some(flags) = p.vehicle_spawn_flags {
+            if p.tag_class != "vehi" || flags & !maps::VEHICLE_SPAWN_FLAGS_MASK != 0 {
+                return invalid("Only vehicle placements can use the four supported multiplayer vehicle rules.");
+            }
         }
         if let Some(modes) = &p.pickup_modes {
             if !matches!(p.tag_class.as_str(), "weap" | "eqip" | "itmc") {
@@ -2276,16 +2296,18 @@ pub fn scenario_commands(doc: &QuickForgeDocument) -> Result<Vec<ForgeCommand>> 
                     format!("{prefix}.multiplayer_team_index"),
                     p.team.to_string(),
                 );
-                for key in ["slayer", "ctf", "king", "oddball"] {
+                let flags = p.vehicle_spawn_flags.filter(|_| native_scenario_type(doc) == 1 && doc.native.is_none())
+                    .unwrap_or(maps::VEHICLE_SPAWN_FLAGS_MASK);
+                for (bit, key) in ["slayer", "ctf", "king", "oddball"].into_iter().enumerate() {
                     add_set(
                         &mut args,
                         format!("{prefix}.multiplayer_spawn_flags.{key}_default"),
-                        "1",
+                        ((flags >> bit) & 1).to_string(),
                     );
                     add_set(
                         &mut args,
                         format!("{prefix}.multiplayer_spawn_flags.{key}_allowed"),
-                        "1",
+                        ((flags >> (bit + 8)) & 1).to_string(),
                     );
                 }
             }

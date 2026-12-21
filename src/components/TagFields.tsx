@@ -10,6 +10,21 @@ const isVehicleRule = (field: TagField) => field.key.startsWith('vehicle-spawn-f
 const unitTeams = ['None', 'Player', 'Human', 'Covenant', 'Flood', 'Sentinel', 'Unused 6', 'Unused 7', 'Unused 8', 'Unused 9'];
 const vehicleModes = ['Slayer', 'Capture the Flag', 'King of the Hill', 'Oddball'];
 
+export function VehicleModeTable({value, change}: {value:number; change:(next:number)=>void}) {
+  return <table>
+      <thead><tr><th scope="col">Mode</th><th scope="col">Default</th><th scope="col">Allowed</th></tr></thead>
+      <tbody>{vehicleModes.map((mode, bit) => <tr key={mode}>
+        <th scope="row">{mode}</th>
+        {['Default', 'Allowed'].map((rule, column) => {
+          const mask = 1 << (bit + column * 8);
+          return <td key={rule}><input type="checkbox" aria-label={mode + ' ' + rule.toLowerCase()}
+            checked={!!(value & mask)}
+            onChange={event => change(event.currentTarget.checked ? value | mask : value & ~mask)} /></td>;
+        })}
+      </tr>)}</tbody>
+    </table>;
+}
+
 function VehicleRules({ project, tag, rules, compact, change }: {
   project: Project;
   tag: Tag;
@@ -26,18 +41,7 @@ function VehicleRules({ project, tag, rules, compact, change }: {
     <label>Vehicle placement <select value={field.key} onChange={event => select(event.target.value)}>
       {rules.map(rule => <option key={rule.key} value={rule.key}>{rule.label}</option>)}
     </select></label>
-    <table>
-      <thead><tr><th scope="col">Mode</th><th scope="col">Default</th><th scope="col">Allowed</th></tr></thead>
-      <tbody>{vehicleModes.map((mode, bit) => <tr key={mode}>
-        <th scope="row">{mode}</th>
-        {['Default', 'Allowed'].map((rule, column) => {
-          const mask = 1 << (bit + column * 8);
-          return <td key={rule}><input type="checkbox" aria-label={mode + ' ' + rule.toLowerCase()}
-            checked={!!(value & mask)}
-            onChange={event => change(field, event.currentTarget.checked ? value | mask : value & ~mask)} /></td>;
-        })}
-      </tr>)}</tbody>
-    </table>
+    <VehicleModeTable value={value} change={next=>change(field,next)} />
     <button type="button" disabled={value === field.value} onClick={() => change(field, field.value)}>Reset this placement’s rules</button>
   </fieldset>;
 }
