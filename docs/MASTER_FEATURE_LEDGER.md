@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**a4b3cd8a** · [Branch a gameplay sequence](CREATOR_HANDOFF.md#branch-a-gameplay-sequence). Both paths exercised through installed visual authoring, H1A build, ZIP and local Slayer.
+
 **3dff51e6** · [Variable comparisons](CREATOR_HANDOFF.md#compare-variables-in-visual-sequences). Installed equality event and greater-than wait step through H1A export and local Forerunner variable readback. Multiplayer acceptance stays separate.
 
 **b413cba6** · [Recover missing imported files during a build](CREATOR_HANDOFF.md#recover-missing-imported-files-during-a-build). CE weapon and bitmap reconstructed on installed H1A Build map, exported and observed in local Forerunner. Broader cross-edition and gameplay checks remain open.

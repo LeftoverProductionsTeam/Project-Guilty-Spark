@@ -346,6 +346,17 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Branch a gameplay sequence
+
+1. Open **Level editor → Objects & gameplay → Inspector → Properties → Logic / Events → Add sequence**. Define a counter with **Set variable** or **Change variable** in an enabled sequence.
+2. Add a second sequence and choose its event. Enable **Check a variable**, choose the counter, comparison and value. Spark checks once when the event fires. The **If true** steps run only when that check passes.
+3. Choose **Add otherwise step** for the other outcome. To divide an existing list, set **If false → Start at step**. The steps before that point run on true, the rest on false. **Skip these steps** leaves only a true path. Disabling the check joins the steps. Both paths share eight steps.
+4. Save, reopen and choose **Build map**. For a repeating check, use a timer and clear **Once**. A variable event instead waits for the event condition to become false before it can fire again.
+
+**Installed Windows a4b3cd8a** · SPARK_TERRAIN_BRANCH used an editable terrain fixture. In the Inspector a timer added 2 to Stage each second. A second repeating timer tested Stage less than 6, setting Gate to 11 if true or 22 otherwise. Undo and Redo restored the split. Save, reopen, H1A build and **Create mod ZIP** passed. In a private D3D11 local Slayer match the console sampled Gate at 0, then 11, then 22 between the Stage 4 and Stage 6 observations. It stayed 22 through Stage 26. Reads were sequential, without assigning values. This proves both outcomes for the local counter example. Cooperative replication and branching campaign transitions remain separate. Original inputs unchanged. Temporary output disposed.
+
+SHA-256 Spark `d69edce29054e53595d67aeadce6069092fc35cb72896de6c1441b0c44d072fc`, map `1aaf307851f2b01cb9a55430a9b7850c091b3b1d34f5d5f76edd3e55ba76ac7d`, mode `bb0f1c971c8872d8781274becb67b9ce818151142a75e71e29e5432b7c38eb6a`, ZIP `17a0cb5f82fea354a1e0e1421e7e92e83ff9608377051c02f10b9d8c814c0dac`, Forerunner `9eb69d3201ddf053aba79ebd82382ca8623fa4724fa96f6b51b6d246b3fbe3c1`.
+
 ### Compare variables in visual sequences
 
 **Level editor → Objects & gameplay → Inspector → Properties → Logic / Events → Add sequence**. Choose **Set variable** or **Change variable** in an enabled sequence to define a counter. In another sequence, choose **Variable reaches a value** or add **Wait for variable** as a step. Select the variable, comparison and value. A repeating event waits for its comparison to become false before firing again. Older sequences use **At least**. Variables start at zero, so a condition such as “less than 3” can be true immediately.

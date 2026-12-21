@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 3dff51e6 Windows Latest SHA-256 2f5ca90c23a974b59bc39b0d7b355987a76ef8cc1022960b6c7cd975aaeec6ff. Installed variable event and wait comparisons, Save, Undo/Redo, H1A build, ZIP and native local Slayer Gate transition passed. Temporary jobs disposed. See CREATOR_HANDOFF.md.
-Next action: Native branching and 29 frontend checks plus typecheck passed. Build Windows Latest and run SPARK_TERRAIN_BRANCH. Read Stage and Gate on local D3D11 to verify both outcomes.
+Latest verified revision: a4b3cd8a Windows Latest SHA-256 d69edce29054e53595d67aeadce6069092fc35cb72896de6c1441b0c44d072fc. Both visual paths, history, reopen, H1A build, ZIP and local D3D11 Slayer Gate transition 0 to 11 to 22 passed. Temporary output disposed. See CREATOR_HANDOFF.md.
+Next action: Next pursue creator-defined branching campaign outcomes with actual native transitions or move to seamless playtesting if blocked. No repeats of accepted local variable checks. No Forerunner changes.
 
 ## Acceptance
 
