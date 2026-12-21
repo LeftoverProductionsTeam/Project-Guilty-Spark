@@ -200,7 +200,8 @@ try {
     const chapters=[];
     const directPlay=process.env.SPARK_MCC_PLAY==='1';
     const actorDrop=directPlay&&process.env.SPARK_ACTOR_DROP==='1';
-    const stagedCombat=actorDrop&&process.env.SPARK_STAGED_COMBAT==='1';
+    const retryCombat=actorDrop&&process.env.SPARK_CHECKPOINT_TRACE==='1';
+    const stagedCombat=!retryCombat&&actorDrop&&process.env.SPARK_STAGED_COMBAT==='1';
     const traceCombat=stagedCombat&&process.env.SPARK_COMBAT_TRACE==='1';
     for(const title of actorDrop?['Actor drop']:directPlay?['Play room','Play mission']:['Second watch','First watch']){
       await createMultiplayerMap(page,title);
@@ -246,7 +247,39 @@ try {
           console.log('Actor import',(await shelf.locator('.asset-placement-unavailable').allTextContents()).join(' ').slice(-900));
         }
         await expect(panel).toBeVisible({timeout:5000});
-        if(stagedCombat){
+        if(retryCombat){
+          for(let i=0;i<2;i++){
+            if(i){
+              await panel.getByRole('button',{name:'Add enemy type to squad'}).click();
+              await panel.getByLabel('Enemy type',{exact:true}).selectOption('characters/grunt/grunt minor plasma pistol');
+            }
+            await panel.getByLabel('Custom health').check();
+            const health=panel.getByLabel('Spawn health',{exact:true});
+            await health.fill('5000');
+            await health.press('Tab');
+          }
+          const inspector=page.locator('.forge-inspector:visible');
+          await inspector.getByRole('button',{name:'Properties',exact:true}).click();
+          const logic=inspector.locator('.forge-logic-events');
+          if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+          const setup=logic.locator('details').filter({has:page.getByText('Build a combat objective',{exact:true})}).last();
+          await setup.getByText('Build a combat objective',{exact:true}).click();
+          await setup.getByRole('combobox',{name:'First group',exact:true}).selectOption('gs_patrol_1');
+          await setup.getByLabel('First objective').fill('Stop both patrols.');
+          await setup.getByRole('button',{name:'Add group to this fight'}).click();
+          await setup.getByLabel('Retry on timeout').check();
+          const seconds=setup.getByLabel('First fight seconds');
+          await seconds.fill('2');
+          await seconds.press('Tab');
+          await setup.getByRole('button',{name:'Add combat sequence'}).click();
+          const limit=logic.getByLabel('Encounter time limit');
+          await expect(limit).toHaveValue('2');
+          await page.evaluate(()=>document.activeElement?.blur());
+          await page.keyboard.press('Control+z');
+          await expect(limit).toHaveCount(0);
+          await page.keyboard.press('Control+y');
+          await expect(limit).toHaveValue('2');
+        }else if(stagedCombat){
           for(let i=0;i<3;i++){
             await panel.getByRole('button',{name:'Add enemy type to squad'}).click();
             await panel.getByLabel('Enemy type',{exact:true}).selectOption('characters/grunt/grunt minor plasma pistol');
@@ -287,12 +320,17 @@ try {
         await page.keyboard.press('Control+s');
         const id=(await call('bootstrap')).entries.find(e=>e.title===title).id;
         const read=async()=>(await call('open_project',{id})).project;
-        await expect.poll(async()=>(await read()).quickForge.campaignEncounters?.length,{timeout:15000}).toBe(stagedCombat?4:1);
+        await expect.poll(async()=>(await read()).quickForge.campaignEncounters?.length,{timeout:15000}).toBe(stagedCombat?4:retryCombat?2:1);
         await page.reload();
         await chooseTool(page,'Map library');
         await page.locator('.map-card[data-project-id="'+id+'"]').click();
         await chooseTool(page,'Level editor');
         const saved=await read();
+        if(retryCombat){
+          expect(saved.quickForge.campaignEncounters[0]).toMatchObject({startActive:false,spawner:{health:5000}});
+          expect(saved.quickForge.logic.rules[0].actions[1]).toMatchObject({kind:'timedEncounter',seconds:2,encounterName:'gs_patrol_1',additionalGroups:['gs_patrol_2']});
+          console.log('Saved retry',saved.quickForge.logic.rules[0]);
+        }
         if(stagedCombat){
           expect(saved.quickForge.campaignEncounters.every(e=>!e.startActive)).toBe(true);
           expect(saved.quickForge.logic.rules[0].actions.map(a=>a.kind)).toEqual([
@@ -319,7 +357,7 @@ try {
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===title).id;
       if(directPlay){
         const actions=page.locator('.forge-build-actions:visible');
-        const play=actions.getByRole('button',{name:traceCombat?'Test AI combat':'Play',exact:true});
+        const play=actions.getByRole('button',{name:traceCombat||retryCombat?'Test AI combat':'Play',exact:true});
         await play.click({timeout:15000});
         let session;
         try{
@@ -346,7 +384,29 @@ try {
               for(let n=1;n<=4;n++)expect(names).toContain('gs_patrol_'+n);
               expect(events).toHaveLength(1);
             }
-            expect(built.inspection.tags.some(t=>t.class==='actv'&&t.path.replaceAll('\\','/')===actorPath.replaceAll('\\','/'))).toBe(true);
+            if(retryCombat){
+              expect(built.inspection.encounters.map(g=>g.name)).toEqual(['gs_patrol_1','gs_patrol_2']);
+              expect(built.inspection.scripts.some(s=>s.name.startsWith('gs_evt_'))).toBe(true);
+              expect(built.inspection.tags.some(t=>t.class==='actv'&&t.path==='gs_actor_gs_patrol_1')).toBe(true);
+            }else expect(built.inspection.tags.some(t=>t.class==='actv'&&t.path.replaceAll('\\','/')===actorPath.replaceAll('\\','/'))).toBe(true);
+          }
+          if(retryCombat){
+            console.log('Checkpoint revision',session.gameSha256,session.engineSha256);
+            let previous='';
+            await expect.poll(async()=>{
+              session=await call('runtime_rebuild_status');
+              expect(session.gameSha256).toBe(build.sha256);
+              const {combatGroups:groups,checkpointReload:reload}=session;
+              const current=JSON.stringify({reload,groups});
+              if(current!==previous){previous=current;console.log('Retry evidence',current);}
+              return !!reload&&reload.rewoundTicks>0&&groups.length===2&&groups.every(g=>
+                g.firstActiveTick!=null&&g.firstActiveTick<reload.atTick&&g.lastActiveTick>reload.atTick);
+            },{timeout:35000,intervals:[750]}).toBe(true);
+            const report=actions.locator('.forge-combat-report');
+            await expect(report.locator('summary')).toContainText('Checkpoint restored');
+            await report.locator('summary').click();
+            await expect(report.getByText(/Active after restore/)).toHaveCount(2);
+            await report.locator('summary').click();
           }
           if(traceCombat){
             let last='';

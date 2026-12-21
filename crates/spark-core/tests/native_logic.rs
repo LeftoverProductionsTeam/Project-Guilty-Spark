@@ -1010,7 +1010,7 @@ fn timed_campaign_waits_for_checkpoint_and_retries_before_success() {
     doc.campaign_encounters.push(serde_json::from_value(serde_json::json!({
         "name":"guard","actorPath":"characters/grunt/grunt","position":[6.,0.,0.],"startActive":false
     })).unwrap());
-    let timed = |seconds| l::Action::TimedEncounter { encounter_name:"guard".into(), seconds };
+    let timed = |seconds| l::Action::TimedEncounter { encounter_name:"guard".into(), additional_groups:vec![], seconds };
     doc.logic.as_mut().unwrap().rules[0].actions = vec![timed(6),l::Action::FinishMission{next_level:None}];
     assert!(l::generate(&doc).is_err());
     doc.game_mode = "campaign".into();
@@ -1024,6 +1024,17 @@ fn timed_campaign_waits_for_checkpoint_and_retries_before_success() {
         "(begin (game_lost) (sleep 120) (ai_erase guard) (sleep 1) false))) 1)", "(game_won)"] {
         seen = seen.split_once(part).unwrap().1;
     }
+    let mut second=doc.campaign_encounters[0].clone();
+    second.name="reserve".into();
+    doc.campaign_encounters.push(second);
+    let pair=l::Action::TimedEncounter {encounter_name:"guard".into(),additional_groups:vec!["reserve".into()],seconds:6};
+    doc.logic.as_mut().unwrap().rules[0].actions=vec![pair.clone()];
+    let output=l::generate(&doc).unwrap().unwrap().content;
+    assert!(output.contains("(ai_place guard)\n    (ai_place reserve)"));
+    assert!(output.contains("(and (= (ai_living_count guard) 0) (= (ai_living_count reserve) 0)) 1 180"));
+    assert!(output.contains("(ai_erase guard) (ai_erase reserve)"));
+    doc.logic.as_mut().unwrap().rules[0].actions.push(l::Action::AiPlace{encounter_name:"reserve".into()});
+    assert!(l::generate(&doc).is_err());
     for actions in [vec![timed(0)], vec![timed(1093)], vec![timed(1),timed(2)],
         vec![l::Action::FinishMission{next_level:None},timed(1)],vec![l::Action::AiPlace{encounter_name:"guard".into()},timed(1)]] {
         doc.logic.as_mut().unwrap().rules[0].actions=actions;

@@ -104,7 +104,12 @@ pub enum Event {
 pub enum Action {
     Checkpoint,
     SaveAndWait,
-    TimedEncounter { encounter_name: String, seconds: u16 },
+    TimedEncounter {
+        encounter_name: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        additional_groups: Vec<String>,
+        seconds: u16,
+    },
     FinishMission {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         next_level: Option<String>,
@@ -510,20 +515,30 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
                         return invalid("Choose another map. A mission cannot lead back to itself.");
                     }
                 }
-                Action::TimedEncounter { encounter_name, seconds } => {
+                Action::TimedEncounter { encounter_name, additional_groups, seconds } => {
                     if !campaign_sequence || !rule.once || !(1..=1092).contains(seconds) {
                         return invalid("A timed encounter needs a campaign sequence with Once enabled and a limit of 1–1092 seconds.");
                     }
-                    if !crate::creative::script_ident(encounter_name) || !doc.campaign_encounters.iter().any(|group|
-                        group.name == *encounter_name && !group.start_active) {
-                        return invalid("Choose an encounter and turn off Create actors when the map starts before using a timed encounter.");
+                    let mut selected=std::collections::BTreeSet::new();
+                    for name in std::iter::once(encounter_name).chain(additional_groups) {
+                        if !selected.insert(name) || !crate::creative::script_ident(name) ||
+                            !doc.campaign_encounters.iter().any(|group| group.name == *name && !group.start_active) {
+                            return invalid("Choose distinct groups and turn off Create actors when the map starts before using a timed encounter.");
+                        }
+                        if rule.enabled {
+                            let owners = logic.rules.iter().filter(|r| r.enabled).flat_map(|r| &r.actions)
+                                .filter(|a| match a {
+                                    Action::TimedEncounter{encounter_name,additional_groups,..} =>
+                                        encounter_name==name || additional_groups.contains(name),
+                                    Action::AiPlace{encounter_name} => encounter_name==name,
+                                    _=>false,
+                                }).count();
+                            if owners != 1 {
+                                return invalid("Another step spawns a group used in this timed encounter. Choose a different group.");
+                            }
+                        }
                     }
                     if rule.enabled {
-                        let owners = logic.rules.iter().filter(|r| r.enabled).flat_map(|r| &r.actions)
-                            .filter(|a| matches!(a, Action::TimedEncounter{encounter_name:name,..} | Action::AiPlace{encounter_name:name} if name==encounter_name)).count();
-                        if owners != 1 {
-                            return invalid("The timed encounter spawns its own group. Remove the other spawn step or choose another group.");
-                        }
                         if logic.rules.iter().any(|other| other.enabled && other.id != rule.id &&
                             other.actions.iter().any(|a| matches!(a, Action::Checkpoint | Action::SaveAndWait | Action::TimedEncounter{..}))) {
                             return invalid("Keep checkpoint steps in the timed encounter sequence so another sequence cannot replace its retry point.");
@@ -811,17 +826,29 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 // Match Mission Director's retry checkpoint. Yield before querying the pending save.
                 lines.extend(["  (game_save_no_timeout)".into(), "  (sleep 1)".into(),
                     "  (sleep_until (not (game_saving)) 1)".into()]);
-                if let Action::TimedEncounter { encounter_name, seconds } = action {
+                if let Action::TimedEncounter { encounter_name, additional_groups, seconds } = action {
                     // A normal revert restores this thread before the spawn. Forerunner
                     // can instead respawn only the players after three rapid losses.
                     // If this thread survives the 92-tick loss timer, reset just its
                     // reserved encounter and give the next attempt a fresh deadline.
                     lines.push("  (sleep_until (begin".into());
-                    lines.push(format!("    (ai_place {encounter_name})"));
-                    lines.push(format!("    (sleep_until (> (ai_living_count {encounter_name}) 0) 1)"));
-                    lines.push(format!("    (sleep_until (= (ai_living_count {encounter_name}) 0) 1 {})", u32::from(*seconds)*30));
-                    lines.push(format!("    (if (= (ai_living_count {encounter_name}) 0) true"));
-                    lines.push(format!("      (begin (game_lost) (sleep 120) (ai_erase {encounter_name}) (sleep 1) false))) 1)"));
+                    let names=std::iter::once(encounter_name).chain(additional_groups);
+                    let mut alive=Vec::new();
+                    let mut clear=Vec::new();
+                    let mut erase=Vec::new();
+                    for name in names {
+                        lines.push(format!("    (ai_place {name})"));
+                        alive.push(format!("(> (ai_living_count {name}) 0)"));
+                        clear.push(format!("(= (ai_living_count {name}) 0)"));
+                        erase.push(format!("(ai_erase {name})"));
+                    }
+                    let predicate=|op:&str,terms:Vec<String>| if terms.len()==1 {terms[0].clone()} else {format!("({op} {})", terms.join(" "))};
+                    let started=predicate("or",alive);
+                    let cleared=predicate("and",clear);
+                    lines.push(format!("    (sleep_until {started} 1)"));
+                    lines.push(format!("    (sleep_until {cleared} 1 {})", u32::from(*seconds)*30));
+                    lines.push(format!("    (if {cleared} true"));
+                    lines.push(format!("      (begin (game_lost) (sleep 120) {} (sleep 1) false))) 1)",erase.join(" ")));
                 }
                 continue;
             }

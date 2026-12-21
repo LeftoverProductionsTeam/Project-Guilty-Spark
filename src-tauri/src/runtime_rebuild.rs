@@ -98,6 +98,7 @@ fn playtest_profile_key(reg: &runtime::RuntimeRegistration) -> String {
 struct CombatGroup {
     name:String,
     first_active_tick:Option<u32>,
+    last_active_tick:Option<u32>,
     #[serde(skip)]
     first_actor:Option<u32>,
     first_actor_death_tick:Option<u32>,
@@ -130,13 +131,35 @@ fn observe_combat(groups:&mut [CombatGroup],text:&str) {
         if handle.len()!=8 || id==u32::MAX ||
             !fields.take(4).eq(["active","1","dormant","0"]) {continue;}
         group.first_active_tick.get_or_insert(tick);
+        group.last_active_tick=Some(group.last_active_tick.unwrap_or_default().max(tick));
         group.first_actor.get_or_insert(id);
     }
 }
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct CheckpointReload {
+    at_tick:u32,
+    rewound_ticks:u32,
+    count:u32,
+}
+
+// A timeout, respawn or map restart is not evidence of a restored save.
+// The co-op host keeps a forward clock across rewinds. Polls overlap.
+fn observe_reload(last:&mut Option<CheckpointReload>,output:&str){
+    for row in output.lines().filter_map(|line|line.split_once("co-op: reverted ").map(|(_,row)|row)){
+        let Some((delta,at))=row.split_once(" ticks, clock kept at ") else {continue};
+        let (Ok(rewound_ticks),Ok(at_tick))=(delta.parse::<u32>(),at.trim().parse::<u32>()) else {continue};
+        if rewound_ticks==0 || rewound_ticks>at_tick || last.as_ref().is_some_and(|old|old.at_tick>=at_tick){continue;}
+        let count=last.as_ref().map_or(1,|old|old.count.saturating_add(1));
+        *last=Some(CheckpointReload{at_tick,rewound_ticks,count});
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct View {
+    checkpoint_reload:Option<CheckpointReload>,
     id: String,
     runtime_id: runtime::RuntimeId,
     staged_map: String,
@@ -836,6 +859,9 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
             }
             if run.stage.local_variant.is_none() && fault.is_none() { confirm_forerunner_startup(&mut view, ready_log, &output); }
 
+            if run.stage.combat_test && view.game_sha256.is_some() && fault.is_none(){
+                observe_reload(&mut view.checkpoint_reload,&output);
+            }
             view.console_tail=output;
             if let Some(fault)=fault{return Err(format!("Native playtest reported: {fault}"));}
         }
@@ -854,7 +880,10 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                     rest.split_once(" tags, ").is_some_and(|(count,parts)|count.parse::<u32>().is_ok_and(|n|n>0) && parts.ends_with(" bytes of runtime tags)"))));
                 if local_map_loaded {
                     observe_combat(&mut combat,&tail);
-                    if view.game_sha256.is_some() { view.combat_groups.clone_from(&combat); }
+                    if view.game_sha256.is_some() {
+                        observe_reload(&mut view.checkpoint_reload,&tail);
+                        view.combat_groups.clone_from(&combat);
+                    }
                 }
             }
             // Preserve the last bounded file tail between its two-second reads.
@@ -975,7 +1004,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
                     doc.native.is_none() && !doc.campaign_encounters.is_empty()) {
                 return Err("AI combat tests require a local MCC campaign with authored AI spawners.".into());
             }
-            encounter_names.into_iter().map(|name|CombatGroup{name,first_active_tick:None,first_actor:None,first_actor_death_tick:None}).collect()
+            encounter_names.into_iter().map(|name|CombatGroup{name,first_active_tick:None,last_active_tick:None,first_actor:None,first_actor_death_tick:None}).collect()
         } else {Vec::new()};
         let local_variant = if mcc_desktop {
             let sha = expected_executable_sha256.as_deref().ok_or("Review Forerunner before starting this map.")?;
@@ -994,7 +1023,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         // Reserve the existing owned playtest slot before staging; retain the single Chupathingy loopback-host restriction.
         let mut workbench=lock(&state.runtime_workbench)?;
         if workbench.rebuilds.values().any(|s|s.view.lock().is_ok_and(|v|!matches!(v.phase.as_str(),"stopped"|"failed"))) { return Err("Stop the existing Live Rebuild playtest before starting another; other windows keep their own work".into()); }
-        let view=View{combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
+        let view=View{checkpoint_reload:None,combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         workbench.rebuilds.insert(owner.clone(),session.clone());drop(workbench);
         let result=(||{let mut staged=if mcc_desktop {
@@ -1071,8 +1100,19 @@ pub(crate) fn runtime_rebuild_stop(state: State<AppState>, window: tauri::Webvie
 mod tests {
     use super::*;
     #[test]
+    fn reload_counts_only_distinct_native_rewinds(){
+        let mut last=None;
+        observe_reload(&mut last,"co-op: a third revert in a minute: the players respawn at the checkpoint instead\nco-op: reverted 101 ticks, clock kept at 100");
+        assert!(last.is_none());
+        for tick in [219,219,390,219] {
+            observe_reload(&mut last,&format!("time  co-op: reverted 154 ticks, clock kept at {tick}"));
+        }
+        let last=last.unwrap();
+        assert_eq!((last.count,last.at_tick,last.rewound_ticks),(2,390,154));
+    }
+    #[test]
     fn combat_readback_needs_an_active_controller_in_the_compiled_encounter(){
-        let mut groups=[CombatGroup{name:"gate".into(),first_active_tick:None,first_actor:None,first_actor_death_tick:None}];
+        let mut groups=[CombatGroup{name:"gate".into(),first_active_tick:None,last_active_tick:None,first_actor:None,first_actor_death_tick:None}];
         for row in ["1 abcd1234 active 0 dormant 0 encounter 0","2 abcd1234 active 1 dormant 1 encounter 0",
             "3 abcd1234 active 1 dormant 0 encounter -1","4 abcd1234 active 1 dormant 0 encounter 1"] {
             observe_combat(&mut groups,&format!("network test: ai control {row}"));
@@ -1090,7 +1130,7 @@ mod tests {
         assert_eq!(groups[0].first_actor_death_tick,Some(60));
     }
     fn session(id: &str, project: &str) -> Arc<Session> {
-        Arc::new(Session { view:Mutex::new(View{combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
+        Arc::new(Session { view:Mutex::new(View{checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
     }
     #[test]fn console_reader_retains_final_fatal_bytes_and_keeps_its_original_bound(){
         let tail=Arc::new(Mutex::new(Vec::new()));let mut bytes=vec![b'x';65536];bytes.extend_from_slice(b"\nEXCEPTION halt final native diagnostic\n");

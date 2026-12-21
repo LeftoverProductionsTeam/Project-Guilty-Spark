@@ -469,6 +469,19 @@ it('spawns each stage together, waits for every group, then checkpoints before r
   expect(()=>addCampaignFight(doc,{...plan,additionalSecond:['d','f']})).toThrow(/18 steps/);
 });
 
+it('shares one deadline across a mixed fight and reserves every participant',()=>{
+  const doc:QuickForgeDocument={...base,gameMode:'campaign',campaignEncounters:['front','side','reserve'].map(name=>({
+    name,position:[0,0,0],actorPath:'characters/grunt/grunt',startActive:true}))};
+  const plan={first:'front',additionalFirst:['side'],second:'reserve',objective:'Hold',nextObjective:'Push',triggerId:'',finish:true,retrySeconds:[30,15]};
+  const next=addCampaignFight(doc,plan);
+  const rules=next.logic!.rules;
+  expect(rules[0].actions).toEqual([{kind:'objective',text:'Hold'},{kind:'timedEncounter',seconds:30,encounterName:'front',additionalGroups:['side']},
+    {kind:'objective',text:'Push'},{kind:'timedEncounter',seconds:15,encounterName:'reserve'},{kind:'finishMission'}]);
+  expect(reservedSequenceTargets(rules,rules[0],0).timed.has('side')).toBe(true);
+  expect(campaignSequenceIssue(rules,next.campaignEncounters!.filter(g=>g.name!=='side'))).toContain('removing');
+  expect(()=>addCampaignFight(doc,{...plan,retrySeconds:[0]})).toThrow(/deadline/);
+});
+
 it('adds one editable post-fight checkpoint without changing the original sequence',()=>{
   const rule:LogicRule={id:'a',name:'Hall',enabled:true,once:true,event:{kind:'timer',seconds:1},
     actions:[{kind:'aiPlace',encounterName:'guards'},{kind:'finishMission'}]};

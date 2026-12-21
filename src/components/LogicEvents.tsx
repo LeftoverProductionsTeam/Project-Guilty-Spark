@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ForgeNode, QuickForgeDocument } from '../forge';
 import {
   type VariableComparison, addLogicTrigger,
-  addLogicSequence, duplicateLogicSequence, addCampaignFight, campaignFightIssue, combatStages, sequenceStepLimit, type CampaignFight,
+  addLogicSequence, duplicateLogicSequence, addCampaignFight, campaignFightIssue, combatStages, combatSteps, sequenceStepLimit, type CampaignFight,
   bindLogicDevice,
   addHandwrittenSource,
   centerDoorTrigger,
@@ -730,7 +730,7 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
   const stages=combatStages(plan);
   const used=new Set(stages.flatMap(stage=>stage.groups));
   const unused=groups.find(g=>!used.has(g.name)&&!g.spawner?.minimum&&!g.spawner?.respawnSeconds);
-  const steps=stages.reduce((sum,stage)=>sum+2+2*stage.groups.length,0);
+  const steps=combatSteps(plan);
   const issue=open?campaignFightIssue(doc,plan):'';
   const options=open&&groups.map(g=><option key={g.name} value={g.name}>{g.name} · {g.actorPath.split(/[\\/]/).at(-1)}</option>);
   return <details open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
@@ -743,6 +743,13 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
       {stages.map((stage,index)=>{
         const label=['First','Second'][index]??'Stage '+(index+1);
         const extra=plan.reinforcements??[];
+        const seconds=plan.retrySeconds?.[index];
+        const setLimit=(value?:number)=>{
+          const retrySeconds=[...(plan.retrySeconds??[])];
+          retrySeconds[index]=value;
+          update({retrySeconds});
+        };
+        const removed=plan.retrySeconds?.slice(0,index);
         const change=(names:string[],objective=stage.objective)=>{
           const [name,...others]=names;
           if(index===0)update({first:name,additionalFirst:others,objective});
@@ -758,8 +765,10 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
           </div>)}
           <label>{label} objective<input value={stage.objective} maxLength={254} placeholder={index?'Defeat the reinforcements':'Clear the landing zone'} onChange={e=>change(stage.groups,e.target.value)}/></label>
           <div className="button-row">
-            {unused&&steps+2<=sequenceStepLimit&&<button type="button" onClick={()=>change([...stage.groups,unused.name])}>Add group to this fight</button>}
-            {index>0&&index===stages.length-1&&<button type="button" onClick={()=>index===1?update({second:'',additionalSecond:[],nextObjective:''}):update({reinforcements:extra.slice(0,-1)})}>Remove last fight</button>}
+            <label><input type="checkbox" checked={seconds!=null} onChange={e=>setLimit(e.target.checked?60:undefined)}/>Retry on timeout</label>
+            {seconds!=null&&<label>Seconds<NumberField label={label+' fight seconds'} value={seconds} min={1} max={1092} step={1} onCommit={n=>setLimit(Math.round(n))}/></label>}
+            {unused&&(seconds!=null||steps+2<=sequenceStepLimit)&&<button type="button" onClick={()=>change([...stage.groups,unused.name])}>Add group to this fight</button>}
+            {index>0&&index===stages.length-1&&<button type="button" onClick={()=>index===1?update({retrySeconds:removed,second:'',additionalSecond:[],nextObjective:''}):update({retrySeconds:removed,reinforcements:extra.slice(0,-1)})}>Remove last fight</button>}
           </div>
         </div>;
       })}
@@ -770,10 +779,10 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
       <label>After the last fight<select value={plan.finish?'finish':'save'} onChange={e=>update({finish:e.target.value==='finish'})}>
         <option value="finish">Finish mission</option><option value="save">Save a checkpoint and continue</option>
       </select></label>
-      <small>{steps}/{sequenceStepLimit} steps. Groups in each fight appear together. Defeat all of them to advance. {plan.second?'Halo waits for a safe checkpoint between fights. ':''}You can edit each step afterward.</small>
+      <small>{steps}/{sequenceStepLimit} steps. Groups in each fight appear together. Defeat all of them to advance. {plan.second?'Halo waits for a safe checkpoint between fights. ':''}{plan.retrySeconds?.some(Boolean)?'Timed fights save before spawning. All selected groups share one deadline.':'You can edit each step afterward.'}</small>
       {(failure||issue)&&<small role="status">{failure||issue}</small>}
       <button type="button" disabled={!!issue} onClick={()=>{
-        try{commit(plan);setOpen(false);update({...empty,additionalFirst:[],additionalSecond:[],reinforcements:[]});}
+        try{commit(plan);setOpen(false);update({...empty,retrySeconds:[],additionalFirst:[],additionalSecond:[],reinforcements:[]});}
         catch(error){setFailure(String(error));}
       }}>Add combat sequence</button>
     </>)}
@@ -1005,7 +1014,15 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
               {action.kind==='timedEncounter'&&<>
                 <label>Time limit (seconds)<NumberField label="Encounter time limit" min={1} max={1092} step={1}
                   value={action.seconds} onCommit={seconds=>updateAction(index,{...action,seconds:Math.round(seconds)})}/></label>
-                <small>Defeat this group in time to continue. A timeout restores the checkpoint. If co-op skips the rewind after repeated losses, the group respawns with a fresh timer.</small>
+                {(action.additionalGroups??[]).map((name,i)=><div key={name} className="button-row">
+                  <span>{name}</span><button type="button" onClick={()=>updateAction(index,{...action,additionalGroups:action.additionalGroups?.filter((_,j)=>j!==i)})}>Remove group</button>
+                </div>)}
+                {choices.some(g=>g.name!==action.encounterName&&!action.additionalGroups?.includes(g.name))&&<label>Add to timed fight<select value="" onChange={e=>{
+                  if(e.target.value)updateAction(index,{...action,additionalGroups:[...(action.additionalGroups??[]),e.target.value]});
+                }}><option value="">Choose another group</option>
+                  {choices.filter(g=>g.name!==action.encounterName&&!action.additionalGroups?.includes(g.name)).map(g=><option key={g.name} value={g.name}>{g.name}</option>)}
+                </select></label>}
+                <small>Defeat every group before time runs out. A timeout restores the checkpoint. If co-op skips the rewind after repeated losses, the groups respawn with a fresh timer.</small>
               </>}
               {action.kind==='checkpoint'&&<small>Halo saves when the area is safe. Place this after combat ends.</small>}
               {action.kind==='alliance'&&<>
@@ -1073,7 +1090,7 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
               {'encounterName' in action && <label>Encounter<select aria-label={action.kind==='aiVehicleLoad'?'Connection AI crew':'Sequence encounter'}
                 value={action.encounterName} onChange={e=>updateAction(index,{...action,encounterName:e.target.value})}>
                   {!choices.some(group=>group.name===action.encounterName)&&<option value={action.encounterName}>{action.encounterName} · unavailable</option>}
-                  {choices.map(group=><option key={group.name} value={group.name}>{group.name}</option>)}
+                  {choices.map(group=><option key={group.name} disabled={action.kind==='timedEncounter'&&action.additionalGroups?.includes(group.name)} value={group.name}>{group.name}</option>)}
               </select></label>}
               {action.kind==='aiVehicleLoad' && <div className="forge-logic-pair">
                 <label>Vehicle<select aria-label="Connection crew vehicle" value={action.targetId} onChange={e=>updateAction(index,{...action,targetId:e.target.value})}>
