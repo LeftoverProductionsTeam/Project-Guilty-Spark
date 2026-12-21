@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**de81ca1f** · [Compiled terrain region](CREATOR_HANDOFF.md#compile-a-stitched-terrain-region). H1A collision and render readback matched the stitched source at 29 points. Traversal remains open.
+
 **e3e6c538** · [Reusable connected rooms and terrain stitching](CREATOR_HANDOFF.md#reuse-rooms-across-maps-and-stitch-terrain). Installed cross-map shader transfer, H1A collision/render samples and ZIP passed. Four-tile editing verified through source preview. Gameplay remains open.
 
 **ba9feabe** · [Sloped passage and two-stage fight](CREATOR_HANDOFF.md#build-a-sloped-passage-and-a-two-stage-fight) passed installed split, trim, slope, portal placement, campaign authoring, history, reopen, H1A compilation and ZIP export. Render and collision agreed at three ramp points. Traversal and visibility remain open.

@@ -346,6 +346,12 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Compile a stitched terrain region
+
+In **Level editor → World Outliner**, select one terrain tile. In **Inspector**, choose **Stitch connected terrain**. Adjacent tiles need the same size, grid and base elevation. Use a shared edge to connect each tile. An isolated corner contact is insufficient. Keep the terrain inside the enclosing room, clear of its walls and floor. Save and choose **Build map**.
+
+**Installed Windows evidence · de81ca1fbe48a09c62823dedbec09c2f6581d56a.** Build Latest.bat installed SHA-256 `49a6b13ada4d311780aef7896823b53b520d9f4f3b44d1c52d3a6c732e301fee`. A seeded MCC multiplayer arena with four terrain tiles and a sealed room passed stitching, Undo, Redo, Save, reopen and H1A compilation. Native readback matched source heights within 0.005 world units at 29 distinct points across both seams, including the 1.5-unit center. The geometry check counted two closed components, the terrain and enclosing shell. Temporary map SHA-256 `21fc3e68c8fe4c79ec2d22b00ad8b24a523139a56f8e46f48fa6e86a80999323`. Original inputs unchanged. This check covered sampled collision and render surfaces. Infantry, vehicle and AI traversal remain open.
+
 ### Reuse rooms across maps and stitch terrain
 
 **Installed Windows evidence · e3e6c53832eaeda01cc9fd1bb5d2ad4e90f14152.** Latest → Build Latest.bat passed. GuiltySpark.exe SHA-256 `2b8b813e41138eff40f5fcbbe7b704ad470c02bacfcd8cf3c7076f38499ea768`.

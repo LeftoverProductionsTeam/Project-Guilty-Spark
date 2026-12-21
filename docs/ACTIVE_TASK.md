@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: e3e6c538 Windows Latest SHA-256 2b8b813e41138eff40f5fcbbe7b704ad470c02bacfcd8cf3c7076f38499ea768. Resolved 73d184fb foreign shader failure. Installed cross-map set, portal, native campaign, collision/render floor samples, ZIP and separate four-tile source preview passed. Temporary jobs disposed. See CREATOR_HANDOFF.md.
-Next action: Build and verify native four-way terrain contact. 13 native terrain/cave checks passed with 3-tile inside corner, 4-tile grid, diagonal rejection and JMS export. Installed mesh comparison pending.
+Latest verified revision: de81ca1f Windows Latest SHA-256 49a6b13ada4d311780aef7896823b53b520d9f4f3b44d1c52d3a6c732e301fee. 13 terrain/cave tests passed. Installed stitched grid through H1A native compilation and 29 collision/render samples passed, originals unchanged, QA disposed. See CREATOR_HANDOFF.md.
+Next action: Continue terrain spawn clearance and traversable connections. Use a changed native playtest fixture with a Spark mode pair when checking traversal. Do not repeat the 29-point test on unchanged inputs or change Forerunner.
 
 ## Acceptance
 
