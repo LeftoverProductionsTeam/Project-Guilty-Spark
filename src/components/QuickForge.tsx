@@ -3860,6 +3860,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           <div className="forge-build-actions">
             {['mccSteam','haloCustomEdition','chupathingyCe'].includes(buildRuntime)&&
               <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
+                allowCombat:buildRuntime==='mccSteam'&&!doc.native&&doc.gameMode==='campaign'&&!!doc.campaignEncounters?.length,
                 connect:()=>props.onSetupFlavor('forerunner'),
                 blocked:buildBlocked||assetBusy||studioRole==='viewer'?
                   (preflight.blockers[0]||'Finish active edits and resolve build checks in the editing window.'):''

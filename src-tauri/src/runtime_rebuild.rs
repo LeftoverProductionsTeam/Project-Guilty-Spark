@@ -95,12 +95,35 @@ fn playtest_profile_key(reg: &runtime::RuntimeRegistration) -> String {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct CombatGroup {
+    name:String,
+    first_active_tick:Option<u32>,
+}
+
+// A runtime actor points at a compiled scenario index. Never infer activity from
+// the authored start flag, an objective change, or a missing actor sample.
+fn observe_combat(groups:&mut [CombatGroup],text:&str) {
+    for row in text.lines().filter_map(|line|line.split_once("network test: ai control ").map(|(_,row)|row)) {
+        let Some((sample,index))=row.rsplit_once(" encounter ") else {continue};
+        let Some(group)=index.trim().parse::<usize>().ok().and_then(|i|groups.get_mut(i)) else {continue};
+        let mut fields=sample.split_ascii_whitespace();
+        let Some(tick)=fields.next().and_then(|value|value.parse::<u32>().ok()) else {continue};
+        let Some(handle)=fields.next() else {continue};
+        if handle.len()!=8 || u32::from_str_radix(handle,16).is_err() ||
+            !fields.take(4).eq(["active","1","dormant","0"]) {continue;}
+        group.first_active_tick.get_or_insert(tick);
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct View {
     id: String,
     runtime_id: runtime::RuntimeId,
     staged_map: String,
     startup_map:Option<String>,
     vehicle_test: bool,
+    combat_groups: Vec<CombatGroup>,
     required_native_features:Vec<String>,
     engine_sha256: std::collections::BTreeMap<String,String>,
     project_id: String,
@@ -136,6 +159,7 @@ struct Stage {
     executable_name: String,
     staged_sha256: std::collections::BTreeMap<String,String>,
     forerunner_extraction:bool,
+    combat_test:bool,
     local_variant:Option<&'static str>,
     forerunner_startup:Option<String>,
     forerunner_vr:bool,
@@ -199,7 +223,7 @@ fn registration(state: &AppState) -> Reply<runtime::RuntimeRegistration> {
     Ok(registration)
 }
 pub(crate) fn checked_build(state: &AppState, project: &Project, build_id: Option<&str>) -> Reply<BuildRecord> {
-    checked_build_for(state,project,build_id,1,false).map(|(build,_,_)|build)
+    checked_build_for(state,project,build_id,1,false).map(|(build,_,_,_)|build)
 }
 fn workshop_variant(project:&Project) -> Reply<Option<&'static str>> {
     match project.quick_forge.as_ref().map(|doc|doc.game_mode.as_str()) {
@@ -214,7 +238,7 @@ fn workshop_variant(project:&Project) -> Reply<Option<&'static str>> {
     }
 }
 
-fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>, scenario_type:u16, desktop:bool) -> Reply<(BuildRecord,bool,Vec<String>)> {
+fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>, scenario_type:u16, desktop:bool) -> Reply<(BuildRecord,bool,Vec<String>,Vec<String>)> {
     let build = if let Some(id) = build_id { verified_build(state, project, id)? } else { current_build(state, project)? };
     let mcc = desktop && project.quick_forge.is_some() && build.target == "mcc-cea";
     if !mcc && !matches!(build.target.as_str(),"gbx-custom"|"ce-existing"|"ce-spatial") { return Err(if scenario_type==0{"Build the saved project as standard Custom Edition solo content for Forerunner first"}else{"Build the saved project as standard Custom Edition content for Chupathingy first"}.into()); }
@@ -239,7 +263,7 @@ fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>
     let requirements=core::creative::compiled_extraction_requirements(output,&inspection).map_err(error)?;
     let extraction=requirements.is_some();
     if mcc && extraction { return Err("Use the reviewed Extraction launch workflow for this mission. Local co-op cannot settle a deployment.".into()); }
-    Ok((build,extraction,requirements.unwrap_or_default()))
+    Ok((build,extraction,requirements.unwrap_or_default(),inspection.encounters.into_iter().map(|e|e.name).collect()))
 }
 const VEHICLE_TEST_MAP: &str = "spark_vehicle_playtest";
 
@@ -434,7 +458,7 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     fs::create_dir_all(&root).map_err(error)?;lease.mark_owned().map_err(error)?;
     let budget=store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
     let name=executable.file_name().and_then(|n|n.to_str()).ok_or("Invalid Forerunner executable name")?.to_owned();
-    let mut result=Stage{local_variant:None,forerunner_startup:startup,forerunner_vr:vr,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
+    let mut result=Stage{combat_test:false,local_variant:None,forerunner_startup:startup,forerunner_vr:vr,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
     prepare_runtime_roots(&result.root)?;let mut total=0;
     for(source,relative,sha)in[(executable.to_path_buf(),format!("engine/{name}"),executable_sha.to_owned()),(library,"engine/SDL3.dll".into(),library_sha)]{
         copy_pin(&source,&result.root.join(&relative),&sha,&mut total)?;result.staged_sha256.insert(relative,sha);
@@ -519,6 +543,12 @@ fn forerunner_command(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&S
         } else {
             format!("{}@ce", stage.map)
         };
+        if stage.combat_test {
+            if variant!="coop" || stage.build.target!="mcc-cea" {
+                return Err("AI combat tests only run on private local MCC campaigns.".into());
+            }
+            command.env("HALO_NETWORK_TEST_ACTORS","0.5").env("HALO_NETWORK_TEST_AIM_AI","1");
+        }
         command.env("HALO_NETWORK_TEST", format!("local:{selector}:{variant}"))
             .env("HALO_NETWORK_TEST_START","2").env("HALO_TEST_INPUT","")
             .env("HALO_NETWORK_TEST_KILL","0").env("HALO_NETWORK_TEST_SHOOT","0")
@@ -555,7 +585,7 @@ fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecor
     fs::create_dir_all(&root).map_err(error)?;
     lease.mark_owned().map_err(error)?;
     let budget = store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
-    let mut result = Stage { local_variant:None,forerunner_startup:None,forerunner_vr:false,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
+    let mut result = Stage { combat_test:false,local_variant:None,forerunner_startup:None,forerunner_vr:false,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
     prepare_runtime_roots(&result.root)?;
     let mut total = 0;
     let engine_source=installed.executable.as_deref().and_then(Path::parent).ok_or("Runtime executable has no package folder")?;
@@ -783,6 +813,9 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 }
             }
             if run.stage.local_variant.is_none() && fault.is_none() { confirm_forerunner_startup(&mut view, ready_log, &output); }
+            if run.stage.combat_test && view.game_sha256.is_some() && fault.is_none() {
+                observe_combat(&mut view.combat_groups,&output);
+            }
             view.console_tail=output;
             if let Some(fault)=fault{return Err(format!("Native playtest reported: {fault}"));}
         }
@@ -861,7 +894,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
 }
 
 #[tauri::command]
-pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, desktop_build_id:Option<String>, vr_manual_reload:Option<bool>, vr_two_hands:Option<bool>, vr_world_grip:Option<bool>) -> Reply<View> {
+pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, desktop_build_id:Option<String>, combat_test:Option<bool>, vr_manual_reload:Option<bool>, vr_two_hands:Option<bool>, vr_world_grip:Option<bool>) -> Reply<View> {
     let owner=window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move||{
         if !confirmed_restart { return Err("Confirm the window-owned private playtest before starting".into()); }
@@ -890,7 +923,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         }
         let local_variant = if desktop_build_id.is_some() { workshop_variant(&project)? } else { None };
         let vehicle_test = vehicle_build_id.is_some();
-        let (build, compiled_extraction, required_native_features) = if let Some(id) = vehicle_build_id {
+        let (build, compiled_extraction, required_native_features, encounter_names) = if let Some(id) = vehicle_build_id {
             let sha = expected_executable_sha256.as_deref().ok_or("Inspect Forerunner before starting the vehicle playtest")?;
             if runtime_id != runtime::RuntimeId::OpenCe || mission_extraction
                 || runtime::forerunner_registration_machine(&reg, sha).map_err(error)? != Some(0x8664) {
@@ -900,13 +933,22 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             if !capability.map_targets.iter().any(|target| target.cache_version == 13) {
                 return Err("This Forerunner build does not advertise MCC13 map support".into());
             }
-            (checked_vehicle_build(&state, &project, &id)?, false, vec![])
+            (checked_vehicle_build(&state, &project, &id)?, false, vec![],vec![])
         } else if runtime_id == runtime::RuntimeId::OpenCe {
             checked_build_for(&state, &project, vr_build_id.as_deref().or(desktop_build_id.as_deref()), u16::from(local_variant.is_some()), desktop_build_id.is_some())?
         } else {
-            (checked_build(&state, &project, None)?, false, vec![])
+            (checked_build(&state, &project, None)?, false, vec![],vec![])
         };
         let mcc_desktop = desktop_build_id.is_some() && build.target == "mcc-cea";
+        let combat_test = combat_test.unwrap_or(false);
+        let combat_groups = if combat_test {
+            if !mcc_desktop || local_variant.is_some() || compiled_extraction || encounter_names.is_empty()
+                || !project.quick_forge.as_ref().is_some_and(|doc|doc.game_mode=="campaign" &&
+                    doc.native.is_none() && !doc.campaign_encounters.is_empty()) {
+                return Err("AI combat tests require a local MCC campaign with authored AI spawners.".into());
+            }
+            encounter_names.into_iter().map(|name|CombatGroup{name,first_active_tick:None}).collect()
+        } else {Vec::new()};
         let local_variant = if mcc_desktop {
             let sha = expected_executable_sha256.as_deref().ok_or("Review Forerunner before starting this map.")?;
             let capabilities = runtime_connections::query_companion_capabilities(&reg.executable, sha)?;
@@ -924,13 +966,14 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         // Reserve the existing owned playtest slot before staging; retain the single Chupathingy loopback-host restriction.
         let mut workbench=lock(&state.runtime_workbench)?;
         if workbench.rebuilds.values().any(|s|s.view.lock().is_ok_and(|v|!matches!(v.phase.as_str(),"stopped"|"failed"))) { return Err("Stop the existing Live Rebuild playtest before starting another; other windows keep their own work".into()); }
-        let view=View{id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
+        let view=View{combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         workbench.rebuilds.insert(owner.clone(),session.clone());drop(workbench);
         let result=(||{let mut staged=if mcc_desktop {
                 stage_forerunner(&state,&reg,build,false,true)?
             } else { stage(&state,&reg,build,vr_build_id.is_some())? };staged.forerunner_extraction=compiled_extraction;
             staged.local_variant=local_variant;
+            staged.combat_test=combat_test;
             staged.vr_controls=controls;
             if vehicle_test { seal_vehicle_mode(&mut staged, &project)?; }
             if runtime_id == runtime::RuntimeId::OpenCe && !vehicle_test && local_variant.is_none() {
@@ -997,8 +1040,21 @@ pub(crate) fn runtime_rebuild_stop(state: State<AppState>, window: tauri::Webvie
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn combat_readback_needs_an_active_controller_in_the_compiled_encounter(){
+        let mut groups=[CombatGroup{name:"gate".into(),first_active_tick:None}];
+        for row in ["1 abcd1234 active 0 dormant 0 encounter 0","2 abcd1234 active 1 dormant 1 encounter 0",
+            "3 abcd1234 active 1 dormant 0 encounter -1","4 abcd1234 active 1 dormant 0 encounter 1"] {
+            observe_combat(&mut groups,&format!("network test: ai control {row}"));
+        }
+        assert_eq!(groups[0].first_active_tick,None);
+        for tick in [30,45] {
+            observe_combat(&mut groups,&format!("prefix network test: ai control {tick} abcd1234 active 1 dormant 0 action 7 encounter 0"));
+        }
+        assert_eq!(groups[0].first_active_tick,Some(30));
+    }
     fn session(id: &str, project: &str) -> Arc<Session> {
-        Arc::new(Session { view:Mutex::new(View{id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
+        Arc::new(Session { view:Mutex::new(View{combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
     }
     #[test]fn console_reader_retains_final_fatal_bytes_and_keeps_its_original_bound(){
         let tail=Arc::new(Mutex::new(Vec::new()));let mut bytes=vec![b'x';65536];bytes.extend_from_slice(b"\nEXCEPTION halt final native diagnostic\n");

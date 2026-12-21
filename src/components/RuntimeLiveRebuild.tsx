@@ -5,11 +5,12 @@ import type {Project,RuntimeId,RuntimeRegistration} from '../types';
 import {DesktopPlaytest,useWorkspaceActivity} from './WorkspaceActivity';
 import {Notice} from './ui';
 interface Session {
+  combatGroups?:{name:string;firstActiveTick:number|null}[];
   id:string;runtimeId?:RuntimeId;stagedMap?:string;startupMap?:string|null;vehicleTest?:boolean;engineSha256?:Record<string,string>;projectId:string;phase:string;sourceFingerprint:string;
   compiledBuildId:string;compiledSha256:string;gameBuildId:string|null;gameSha256:string|null;
   processId:number|null;pendingJobId:string|null;detail:string;error:string|null;consoleTail:string;ceResourceSha256?:Record<string,string>;requiredNativeFeatures?:string[];
 }
-export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathingyCe',vehicleBuildId,compact=false,toolbar}:{toolbar?:{blocked:string;connect:()=>void};project:Project|null;onSave?:()=>Promise<void>;runtimeId?:'chupathingyCe'|'openCe';vehicleBuildId?:string|null;compact?:boolean}) {
+export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathingyCe',vehicleBuildId,compact=false,toolbar}:{toolbar?:{allowCombat?:boolean;blocked:string;connect:()=>void};project:Project|null;onSave?:()=>Promise<void>;runtimeId?:'chupathingyCe'|'openCe';vehicleBuildId?:string|null;compact?:boolean}) {
   const compile=useContext(DesktopPlaytest),pending=useRef<AbortController|null>(null);
   const [progress,setProgress]=useState('');
   const {active}=useWorkspaceActivity(),[session,setSession]=useState<Session|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -42,14 +43,14 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   },[active,project?.id,runtimeId,profileEpoch]);
   const running=!!session&&!['stopped','failed'].includes(session.phase),matching=session?.projectId===project?.id;
   if(vehicleTest&&!canStart&&!(running&&session?.vehicleTest))return null;
-  async function perform(action:'compile'|'start'|'rebuild'|'stop') {
+  async function perform(action:'compile'|'start'|'rebuild'|'stop',combatTest=false) {
     if(acting.current||(action==='start'&&!canStart))return;
     const epoch=generation.current;version.current++;acting.current=true;setBusy(true);setError('');
     try {
       if(action==='compile'&&compile&&project&&profile&&forerunner&&!vehicleTest){
         const controller=new AbortController();
         pending.current=controller;
-        await compile(project.id,profile,text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
+        await compile(project.id,{...profile,combatTest},text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
         const next=await call<Session|null>('runtime_rebuild_status');
         if(epoch===generation.current)setSession(next);
         return;
@@ -66,6 +67,8 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
     if(!native||!compile||!project||!forerunner||vehicleTest)return null;
     const checking=profileIssue.startsWith('Checking')||(!profile&&!profileIssue);
     const status=error||progress||(matching&&session?(session.error||session.detail):'');
+    const groups=matching&&session?.gameSha256&&session.gameSha256===session.compiledSha256?session.combatGroups:undefined;
+    const observed=groups?.filter(g=>g.firstActiveTick!=null).length??0;
     const connect=!running&&!profile&&!checking;
     return <>
       <button type="button" className="primary"
@@ -75,6 +78,14 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         {running?<Square size={14}/>:<Play size={14}/>}
         {running?'Stop playtest':connect?'Connect Forerunner':busy?'Preparing…':'Play'}
       </button>
+      {toolbar.allowCombat&&!running&&profile&&<button type="button" disabled={busy||!!toolbar.blocked}
+        title={toolbar.blocked||'Private campaign test. Forerunner aims and fires at enemies using your starting weapon. Move to reach the next fight. Use Play for manual control.'}
+        onClick={()=>void perform('compile',true)}>Test AI combat</button>}
+      {!!groups?.length&&!busy&&<details className="forge-combat-report">
+        <summary>{running?'AI test':'Last AI test'} · {observed}/{groups.length} groups seen</summary>
+        <small>{running?'Automatic aim and fire. Move to reach enemies. ':''}First observed activity in the tested build. Unseen groups may still appear or have been missed between samples.</small>
+        {groups.map((group,index)=><div key={index}>{group.name} · {group.firstActiveTick==null?'Not seen':(group.firstActiveTick/30).toFixed(1)+' s'}</div>)}
+      </details>}
       {status&&<span className="forge-play-status" role={error||session?.phase==='failed'?'alert':'status'} title={status}>{status}</span>}
     </>;
   }

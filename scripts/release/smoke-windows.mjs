@@ -311,7 +311,8 @@ try {
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===title).id;
       if(directPlay){
         const actions=page.locator('.forge-build-actions:visible');
-        const play=actions.getByRole('button',{name:'Play',exact:true});
+        const traceCombat=stagedCombat&&process.env.SPARK_COMBAT_TRACE==='1';
+        const play=actions.getByRole('button',{name:traceCombat?'Test AI combat':'Play',exact:true});
         await play.click({timeout:15000});
         let session;
         try{
@@ -339,6 +340,26 @@ try {
               expect(events).toHaveLength(1);
             }
             expect(built.inspection.tags.some(t=>t.class==='actv'&&t.path.replaceAll('\\','/')===actorPath.replaceAll('\\','/'))).toBe(true);
+          }
+          if(traceCombat){
+            let last='';
+            try{
+              await expect.poll(async()=>{
+                session=await call('runtime_rebuild_status');
+                const groups=session.combatGroups;
+                const now=JSON.stringify(groups);
+                if(now!==last){console.log('Combat groups',now);last=now;}
+                if(session.phase!=='running')return 'ended';
+                return groups?.length===4&&groups.every(g=>g.firstActiveTick!=null)?'seen':'waiting';
+              },{timeout:70000,intervals:[1500]}).toMatch(/^(seen|ended)$/);
+              const [a,b,c,d]=session.combatGroups.map(g=>g.firstActiveTick);
+              expect([a,b,c,d].every(Number.isInteger)).toBe(true);
+              expect(Math.max(a,b)).toBeLessThan(c);
+              expect(c).toBeLessThan(d);
+              await expect(actions.locator('.forge-combat-report summary')).toContainText('4/4 groups seen');
+            }finally{
+              console.log('Combat samples',session.consoleTail.split(/\r?\n/).filter(l=>/network test: (actor |actors |ai control|tick )/.test(l)).slice(-10));
+            }
           }
           const proof={title,sha:session.gameSha256,engine:session.engineSha256,map:session.stagedMap,
             log:session.consoleTail.split(/\r?\n/).filter(line=>/mcc: loaded|network test: (game|tick)/.test(line)).slice(0,5)};
