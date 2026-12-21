@@ -76,13 +76,23 @@ export function addLogicSequence(doc: QuickForgeDocument, event: LogicEvent, act
   return { ...doc, logic };
 }
 
+export const sequenceStepLimit=16;
+export interface CombatStage {groups:string[];objective:string}
 export interface CampaignFight {
+  additionalFirst?:string[];
+  additionalSecond?:string[];
+  reinforcements?:CombatStage[];
   triggerId:string;
   first:string;
   objective:string;
   second:string;
   nextObjective:string;
   finish:boolean;
+}
+
+export function combatStages(plan:CampaignFight):CombatStage[]{
+  return [{groups:[plan.first,...(plan.additionalFirst??[])],objective:plan.objective},
+    ...(plan.second?[{groups:[plan.second,...(plan.additionalSecond??[])],objective:plan.nextObjective},...(plan.reinforcements??[])]:[])];
 }
 
 export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight) {
@@ -92,15 +102,25 @@ export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight) {
   if(rules.length>=32)return 'Remove a sequence before adding another. The limit is 32.';
   if(plan.triggerId&&!doc.logic?.triggers.some(t=>t.id===plan.triggerId))return 'Choose an existing starting area.';
   if(plan.second&&plan.second===plan.first)return 'Choose a different group for the second fight.';
-  for(const [name,text] of [[plan.first,plan.objective],...(plan.second?[[plan.second,plan.nextObjective]]:[])]){
-    const group=doc.campaignEncounters?.find(g=>g.name===name);
-    if(!group)return 'Choose an existing group in AI encounters.';
-    if(group.spawner?.minimum!=null||group.spawner?.respawnSeconds!=null)
-      return 'Turn off Random amount and Respawn for '+name+' in AI encounters first.';
-    const owner=rules.find(r=>r.enabled&&r.actions.some(a=>'encounterName' in a&&a.encounterName===name));
-    if(owner)return name+' is already used in “'+owner.name+'”. Choose another group or disable that sequence.';
-    const issue=sequenceTextIssue('objective',text);
-    if(issue)return name+' · '+issue;
+  if(!plan.second&&(plan.additionalSecond?.length||plan.reinforcements?.length))return 'Choose the second group before adding reinforcements.';
+  const stages=combatStages(plan);
+  const cost=stages.reduce((sum,stage)=>sum+2+stage.groups.length*2,0);
+  if(cost>sequenceStepLimit)return 'This fight needs '+cost+' steps. Remove a group or stage to fit '+sequenceStepLimit+'.';
+  const selected=new Set<string>();
+  for(const {groups,objective:text} of stages){
+    if(!groups.length)return 'Choose an enemy group for every stage.';
+    for(const name of groups){
+      if(selected.has(name))return 'Choose a different group. '+name+' already appears in this fight.';
+      selected.add(name);
+      const group=doc.campaignEncounters?.find(g=>g.name===name);
+      if(!group)return 'Choose an existing group in AI encounters.';
+      if(group.spawner?.minimum!=null||group.spawner?.respawnSeconds!=null)
+        return 'Turn off Random amount and Respawn for '+name+' in AI encounters first.';
+      const owner=rules.find(r=>r.enabled&&r.actions.some(a=>'encounterName' in a&&a.encounterName===name));
+      if(owner)return name+' is already used in “'+owner.name+'”. Choose another group or disable that sequence.';
+      const issue=sequenceTextIssue('objective',text);
+      if(issue)return name+' · '+issue;
+    }
   }
   if((plan.second||!plan.finish)&&rules.some(r=>r.enabled&&r.actions.some(a=>a.kind==='timedEncounter')))
     return 'Keep checkpoints in the timed sequence. Add the fight there or disable that sequence first.';
@@ -114,15 +134,18 @@ export function addCampaignFight(doc:QuickForgeDocument,plan:CampaignFight):Quic
     {kind:'objective',text:plan.objective.trim()});
   const rule=next.logic!.rules.at(-1)!;
   rule.name='Clear '+plan.first;
-  const fight=(encounterName:string)=>rule.actions.push({kind:'aiPlace',encounterName},{kind:'waitForEncounterClear',encounterName});
-  fight(plan.first);
-  if(plan.second){
-    rule.actions.push({kind:'saveAndWait'},{kind:'objective',text:plan.nextObjective.trim()});
-    fight(plan.second);
+  const selected=new Set<string>();
+  for(const [index,stage] of combatStages(plan).entries()){
+    if(index)rule.actions.push({kind:'saveAndWait'},{kind:'objective',text:stage.objective.trim()});
+    for(const encounterName of stage.groups){
+      selected.add(encounterName);
+      rule.actions.push({kind:'aiPlace',encounterName});
+    }
+    for(const encounterName of stage.groups)rule.actions.push({kind:'waitForEncounterClear',encounterName});
   }
   rule.actions.push(plan.finish?{kind:'finishMission'}:{kind:'saveAndWait'});
   next.campaignEncounters=doc.campaignEncounters!.map(group=>
-    group.name===plan.first||group.name===plan.second?{...group,startActive:false}:group);
+    selected.has(group.name)?{...group,startActive:false}:group);
   const problem=campaignSequenceIssue(next.logic!.rules,next.campaignEncounters);
   if(problem)throw Error(problem);
   return next;
@@ -614,7 +637,7 @@ export function checkpointAfterFight(rule:LogicRule,index:number,otherTimer:bool
   if(next?.kind==='timedEncounter'||next?.kind==='saveAndWait'||next?.kind==='checkpoint'){
     if(!insert.length)return null;
   }else insert.push({kind:'saveAndWait'});
-  const extra=rule.actions.length+insert.length-8;
+  const extra=rule.actions.length+insert.length-sequenceStepLimit;
   const issue=otherTimer?'Keep checkpoints in the sequence with the timed encounter.':
     extra>0?'Free '+extra+(extra===1?' step':' steps')+' to save after this fight.':'';
   const actions=[...rule.actions];

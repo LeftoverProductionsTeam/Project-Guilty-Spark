@@ -454,6 +454,21 @@ it('builds two editable combat objectives in one document change and preserves o
   expect(()=>addCampaignFight(doc,plan)).toThrow(/Respawn/);
 });
 
+it('spawns each stage together, waits for every group, then checkpoints before reinforcements',()=>{
+  const doc:QuickForgeDocument={...base,gameMode:'campaign',campaignEncounters:['a','b','c','d','e','f'].map(name=>({
+    name,position:[0,0,0],actorPath:'characters/grunt/grunt',startActive:true}))};
+  const plan={first:'a',additionalFirst:['b'],second:'c',additionalSecond:['d'],objective:'Hold',nextObjective:'Push',triggerId:'',finish:true,
+    reinforcements:[{groups:['e'],objective:'Escape'}]};
+  const next=addCampaignFight(doc,plan);
+  expect(next.logic!.rules.at(-1)!.actions.map(a=>a.kind+('encounterName' in a?':'+a.encounterName:''))).toEqual([
+    'objective','aiPlace:a','aiPlace:b','waitForEncounterClear:a','waitForEncounterClear:b','saveAndWait',
+    'objective','aiPlace:c','aiPlace:d','waitForEncounterClear:c','waitForEncounterClear:d','saveAndWait',
+    'objective','aiPlace:e','waitForEncounterClear:e','finishMission']);
+  expect(next.campaignEncounters!.filter(g=>g.startActive).map(g=>g.name)).toEqual(['f']);
+  expect(()=>addCampaignFight(doc,{...plan,additionalSecond:['b']})).toThrow(/already appears/);
+  expect(()=>addCampaignFight(doc,{...plan,additionalSecond:['d','f']})).toThrow(/18 steps/);
+});
+
 it('adds one editable post-fight checkpoint without changing the original sequence',()=>{
   const rule:LogicRule={id:'a',name:'Hall',enabled:true,once:true,event:{kind:'timer',seconds:1},
     actions:[{kind:'aiPlace',encounterName:'guards'},{kind:'finishMission'}]};
@@ -468,10 +483,10 @@ it('adds one editable post-fight checkpoint without changing the original sequen
   expect(checkpointAfterFight(existing,0,false)).toBeNull();
   expect(checkpointAfterFight(existing,1,false)).toBeNull();
   expect(checkpointAfterFight(rule,0,true)?.issue).toContain('timed encounter');
-  const full={...rule,actions:Array<LogicAction>(6).fill({kind:'delay',seconds:1}).concat(rule.actions[0])};
-  expect(checkpointAfterFight(full,6,false)?.issue).toContain('Free 1 step');
-  full.actions[6]={kind:'timedEncounter',encounterName:'guards',seconds:30};
-  expect(checkpointAfterFight(full,6,false)?.actions).toHaveLength(8);
+  const full={...rule,actions:Array<LogicAction>(14).fill({kind:'delay',seconds:1}).concat(rule.actions[0])};
+  expect(checkpointAfterFight(full,14,false)?.issue).toContain('Free 1 step');
+  full.actions[14]={kind:'timedEncounter',encounterName:'guards',seconds:30};
+  expect(checkpointAfterFight(full,14,false)?.actions).toHaveLength(16);
   expect(checkpointAfterFight({...rule,actions:[after.actions[1],rule.actions[1]]},0,false)?.actions)
     .toEqual(after.actions.slice(1));
 });

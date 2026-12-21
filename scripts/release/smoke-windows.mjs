@@ -200,6 +200,7 @@ try {
     const chapters=[];
     const directPlay=process.env.SPARK_MCC_PLAY==='1';
     const actorDrop=directPlay&&process.env.SPARK_ACTOR_DROP==='1';
+    const stagedCombat=actorDrop&&process.env.SPARK_STAGED_COMBAT==='1';
     for(const title of actorDrop?['Actor drop']:directPlay?['Play room','Play mission']:['Second watch','First watch']){
       await createMultiplayerMap(page,title);
       await chooseTool(page,'Level editor');
@@ -244,18 +245,52 @@ try {
           console.log('Actor import',(await shelf.locator('.asset-placement-unavailable').allTextContents()).join(' ').slice(-900));
         }
         await expect(panel).toBeVisible({timeout:5000});
+        if(stagedCombat){
+          for(let i=0;i<3;i++){
+            await panel.getByRole('button',{name:'Add enemy type to squad'}).click();
+            await panel.getByLabel('Enemy type',{exact:true}).selectOption('characters/grunt/grunt minor plasma pistol');
+          }
+          const inspector=page.locator('.forge-inspector:visible');
+          await inspector.getByRole('button',{name:'Properties',exact:true}).click();
+          const logic=inspector.locator('.forge-logic-events');
+          if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+          const setup=logic.locator('details').filter({has:page.getByText('Build a combat objective',{exact:true})}).last();
+          await setup.getByText('Build a combat objective',{exact:true}).click();
+          await setup.getByLabel('First group',{exact:true}).selectOption('gs_patrol_1');
+          await setup.getByLabel('First objective').fill('Secure both approaches.');
+          await setup.getByRole('button',{name:'Add group to this fight'}).click();
+          await setup.getByLabel('Second group',{exact:true}).selectOption('gs_patrol_3');
+          await setup.getByLabel('Second objective').fill('Stop the patrol.');
+          await setup.getByRole('button',{name:'Add reinforcement stage'}).click();
+          await setup.getByLabel('Stage 3 objective').fill('Clear the last group.');
+          await setup.getByRole('button',{name:'Add combat sequence'}).click();
+          const last=logic.getByLabel('Sequence step 14',{exact:true});
+          await expect(last).toHaveValue('finishMission');
+          await page.evaluate(()=>document.activeElement?.blur());
+          await page.keyboard.press('Control+z');
+          await expect(last).toHaveCount(0);
+          await page.keyboard.press('Control+y');
+          await expect(last).toHaveValue('finishMission');
+        }else{
         await page.keyboard.press('Control+z');
         await expect(panel).toBeHidden();
         await page.keyboard.press('Control+y');
+        }
         await page.keyboard.press('Control+s');
         const id=(await call('bootstrap')).entries.find(e=>e.title===title).id;
         const read=async()=>(await call('open_project',{id})).project;
-        await expect.poll(async()=>(await read()).quickForge.campaignEncounters?.length,{timeout:15000}).toBe(1);
+        await expect.poll(async()=>(await read()).quickForge.campaignEncounters?.length,{timeout:15000}).toBe(stagedCombat?4:1);
         await page.reload();
         await chooseTool(page,'Map library');
         await page.locator('.map-card[data-project-id="'+id+'"]').click();
         await chooseTool(page,'Level editor');
         const saved=await read();
+        if(stagedCombat){
+          expect(saved.quickForge.campaignEncounters.every(e=>!e.startActive)).toBe(true);
+          expect(saved.quickForge.logic.rules[0].actions.map(a=>a.kind)).toEqual([
+            'objective','aiPlace','aiPlace','waitForEncounterClear','waitForEncounterClear','saveAndWait',
+            'objective','aiPlace','waitForEncounterClear','saveAndWait','objective','aiPlace','waitForEncounterClear','finishMission']);
+        }
         const actor=saved.nativeAssetImports?.find(b=>b.tagClass==='actv');
         if(usedKit){
           expect(actor).toBeUndefined();
@@ -296,6 +331,13 @@ try {
           if(actorDrop){
             const actorPath=(await call('open_project',{id:projectId})).project.quickForge.campaignEncounters[0].actorPath;
             const built=await call('open_built_map',{projectId,buildId:build.id});
+            if(stagedCombat){
+              const names=built.inspection.encounters.map(e=>e.name);
+              const events=built.inspection.scripts.map(e=>e.name).filter(name=>name.startsWith('gs_evt_'));
+              console.log('Native combat',names,events);
+              for(let n=1;n<=4;n++)expect(names).toContain('gs_patrol_'+n);
+              expect(events).toHaveLength(1);
+            }
             expect(built.inspection.tags.some(t=>t.class==='actv'&&t.path.replaceAll('\\','/')===actorPath.replaceAll('\\','/'))).toBe(true);
           }
           const proof={title,sha:session.gameSha256,engine:session.engineSha256,map:session.stagedMap,

@@ -464,9 +464,9 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
             || !ids.insert(&rule.id)
             || !text(&rule.name, 160)
             || rule.actions.is_empty()
-            || rule.actions.len() > 8
+            || rule.actions.len() > 16
         {
-            return invalid("Logic rules need unique identities, a name and 1–8 typed actions");
+            return invalid("Logic rules need unique identities, a name and 1–16 typed actions");
         }
         let check_variable = |name: &str, read: bool| -> Result<()> {
             if !text(name, 128) || name.trim() != name {

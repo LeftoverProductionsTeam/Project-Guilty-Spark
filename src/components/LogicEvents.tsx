@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ForgeNode, QuickForgeDocument } from '../forge';
 import {
   type VariableComparison, addLogicTrigger,
-  addLogicSequence, duplicateLogicSequence, addCampaignFight, campaignFightIssue, type CampaignFight,
+  addLogicSequence, duplicateLogicSequence, addCampaignFight, campaignFightIssue, combatStages, sequenceStepLimit, type CampaignFight,
   bindLogicDevice,
   addHandwrittenSource,
   centerDoorTrigger,
@@ -722,10 +722,15 @@ type SequenceProps = {
 
 function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:CampaignFight)=>void}){
   const groups=doc.campaignEncounters??[];
-  const [plan,setPlan]=useState<CampaignFight>({first:'',second:'',objective:'',nextObjective:'',triggerId:'',finish:true});
+  const empty:CampaignFight={first:'',second:'',objective:'',nextObjective:'',triggerId:'',finish:true};
+  const [plan,setPlan]=useState<CampaignFight>(empty);
   const [open,setOpen]=useState(false);
   const [failure,setFailure]=useState('');
   const update=(patch:Partial<CampaignFight>)=>{setFailure('');setPlan(p=>({...p,...patch}));};
+  const stages=combatStages(plan);
+  const used=new Set(stages.flatMap(stage=>stage.groups));
+  const unused=groups.find(g=>!used.has(g.name)&&!g.spawner?.minimum&&!g.spawner?.respawnSeconds);
+  const steps=stages.reduce((sum,stage)=>sum+2+2*stage.groups.length,0);
   const issue=open?campaignFightIssue(doc,plan):'';
   const options=open&&groups.map(g=><option key={g.name} value={g.name}>{g.name} · {g.actorPath.split(/[\\/]/).at(-1)}</option>);
   return <details open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
@@ -735,21 +740,40 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
         <option value="">At mission start</option>
         {doc.logic?.triggers.map(t=><option key={t.id} value={t.id}>Enter {t.name}</option>)}
       </select></label>
-      <label>First group<select value={plan.first} onChange={e=>update({first:e.target.value})}>
-        <option value="">Choose a group</option>{options}
-      </select></label>
-      <label>First objective<input value={plan.objective} maxLength={254} placeholder="Clear the landing zone" onChange={e=>update({objective:e.target.value})}/></label>
-      <label>Second group<select value={plan.second} onChange={e=>update({second:e.target.value})}>
+      {stages.map((stage,index)=>{
+        const label=['First','Second'][index]??'Stage '+(index+1);
+        const extra=plan.reinforcements??[];
+        const change=(names:string[],objective=stage.objective)=>{
+          const [name,...others]=names;
+          if(index===0)update({first:name,additionalFirst:others,objective});
+          else if(index===1)update({second:name,additionalSecond:others,nextObjective:objective});
+          else update({reinforcements:extra.map((v,i)=>i===index-2?{groups:names,objective}:v)});
+        };
+        return <div key={index}>
+          {stage.groups.map((name,i)=><div className="button-row" key={i}>
+            <label>{label} group{i?' '+(i+1):''}<select value={name} onChange={e=>change(stage.groups.map((g,j)=>j===i?e.target.value:g))}>
+              <option value="">Choose a group</option>{options}
+            </select></label>
+            {i>0&&<button type="button" onClick={()=>change(stage.groups.filter((_,j)=>i!==j))}>Remove group</button>}
+          </div>)}
+          <label>{label} objective<input value={stage.objective} maxLength={254} placeholder={index?'Defeat the reinforcements':'Clear the landing zone'} onChange={e=>change(stage.groups,e.target.value)}/></label>
+          <div className="button-row">
+            {unused&&steps+2<=sequenceStepLimit&&<button type="button" onClick={()=>change([...stage.groups,unused.name])}>Add group to this fight</button>}
+            {index>0&&index===stages.length-1&&<button type="button" onClick={()=>index===1?update({second:'',additionalSecond:[],nextObjective:''}):update({reinforcements:extra.slice(0,-1)})}>Remove last fight</button>}
+          </div>
+        </div>;
+      })}
+      {!plan.second&&<label>Second group<select value="" onChange={e=>update({second:e.target.value})}>
         <option value="">No second fight</option>{options}
-      </select></label>
-      {plan.second&&<label>Second objective<input value={plan.nextObjective} maxLength={254} placeholder="Defeat the reinforcements" onChange={e=>update({nextObjective:e.target.value})}/></label>}
+      </select></label>}
+      {plan.second&&unused&&steps+4<=sequenceStepLimit&&<button type="button" onClick={()=>update({reinforcements:[...(plan.reinforcements??[]),{groups:[unused.name],objective:''}]})}>Add reinforcement stage</button>}
       <label>After the last fight<select value={plan.finish?'finish':'save'} onChange={e=>update({finish:e.target.value==='finish'})}>
         <option value="finish">Finish mission</option><option value="save">Save a checkpoint and continue</option>
       </select></label>
-      <small>Selected groups will spawn only at their step. {plan.second?'Halo waits for a safe checkpoint between fights. ':''}You can edit each step afterward.</small>
+      <small>{steps}/{sequenceStepLimit} steps. Groups in each fight appear together. Defeat all of them to advance. {plan.second?'Halo waits for a safe checkpoint between fights. ':''}You can edit each step afterward.</small>
       {(failure||issue)&&<small role="status">{failure||issue}</small>}
       <button type="button" disabled={!!issue} onClick={()=>{
-        try{commit(plan);setOpen(false);update({first:'',second:'',objective:'',nextObjective:'',triggerId:'',finish:true});}
+        try{commit(plan);setOpen(false);update({...empty,additionalFirst:[],additionalSecond:[],reinforcements:[]});}
         catch(error){setFailure(String(error));}
       }}>Add combat sequence</button>
     </>)}
@@ -915,7 +939,7 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
             <option value="">Skip these steps</option>
             {rule.actions.slice(1).map((_,i)=><option key={i} value={i+1}>Start at step {i+2}</option>)}
           </select></label>
-          {split===undefined&&<button type="button" disabled={rule.actions.length>=8}
+          {split===undefined&&<button type="button" disabled={rule.actions.length>=sequenceStepLimit}
             onClick={()=>changeRule(rule.id,r=>({...r,branch:{...r.branch!,otherwiseFrom:r.actions.length},
               actions:[...r.actions,{kind:'delay',seconds:1}]}))}>Add otherwise step</button>}
           {split!==undefined&&<small>Turning off this check joins both paths into one sequence.</small>}
@@ -1072,10 +1096,10 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
         </ol>
         <div className="button-row">
           {campaign&&!inactiveGroups.length&&<small>For timed encounters, open AI encounters and turn off “Create actors when the map starts” for a group.</small>}
-          {split!==undefined&&<button type="button" disabled={rule.actions.length>=8||rule.actions[split-1]?.kind==='finishMission'}
+          {split!==undefined&&<button type="button" disabled={rule.actions.length>=sequenceStepLimit||rule.actions[split-1]?.kind==='finishMission'}
             onClick={()=>changeRule(rule.id,r=>({...r,branch:{...r.branch!,otherwiseFrom:split+1},
               actions:[...r.actions.slice(0,split),{kind:'delay',seconds:1},...r.actions.slice(split)]}))}>Add true step</button>}
-          <button type="button" disabled={rule.actions.length>=8||rule.actions.at(-1)?.kind==='finishMission'} onClick={()=>changeRule(rule.id,r=>({
+          <button type="button" disabled={rule.actions.length>=sequenceStepLimit||rule.actions.at(-1)?.kind==='finishMission'} onClick={()=>changeRule(rule.id,r=>({
             ...r,actions:[...r.actions,{kind:'delay',seconds:1}],
           }))}>{split===undefined?'Add step':'Add otherwise step'}</button>
           <label><input type="checkbox" checked={rule.enabled} onChange={e=>changeRule(rule.id,r=>({...r,enabled:e.target.checked}))}/>Enabled</label>
