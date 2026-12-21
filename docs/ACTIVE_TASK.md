@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: aa113e89 Windows Latest SHA-256 434276b6586716cb668158915042014f77c71c1b186c4c98bcdb194bc483eebc. NEW-009 installed extension, four brush edits, reopen, H1A build, export and local D3D11 infantry walk on Forerunner df2e901a passed. All temporary jobs disposed. See CREATOR_HANDOFF.md.
-Next action: Vehicle mode writer and Inspector connected. Focused native_logic vehicle_modes passed. Build Latest then verify installed SPARK_TERRAIN_DRIVE with isolated local D3D11 runtime and native flag readback. No Forerunner edits.
+Latest verified revision: f4a21a6b Windows Latest SHA-256 4b5dc4ed078b37581b0a1e325d3f286796ca6fd0554d9f038d3a7101320786fd. Installed Warthog placement, mode rules, H1A build, ZIP and local D3D11 vehicle traversal with automatic seating passed on Forerunner e33681b4. Temporary output disposed. See CREATOR_HANDOFF.md.
+Next action: Continue cross-map dependency recovery and placement in Halo 1. Preserve accepted terrain evidence and avoid Forerunner changes.
 
 ## Acceptance
 

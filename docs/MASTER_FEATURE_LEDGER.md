@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**f4a21a6b** · [Vehicle game modes on connected terrain](CREATOR_HANDOFF.md#vehicle-game-modes-on-connected-terrain). Installed H1A rules readback and automatic driver crossing in local Slayer. Broader requirements remain open.
+
 **aa113e89 · NEW-009 verified** · [Extend and sculpt a playable hill](CREATOR_HANDOFF.md#extend-and-sculpt-a-playable-hill). Installed editing and H1A export through local Forerunner infantry traversal. 24 verified, 446 incomplete, 5 blocked, 0 explicitly deferred.
 
 **d708d7f0** · [Align player starts after sculpting](CREATOR_HANDOFF.md#align-player-starts-after-sculpting). Installed Inspector batch action through H1A multiplayer readback passed. Gameplay remains open.

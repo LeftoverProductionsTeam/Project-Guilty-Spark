@@ -346,6 +346,14 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Vehicle game modes on connected terrain
+
+In **Level editor → Objects & gameplay → Asset Library → Editing kit tags**, search for `vehicles/warthog/mp_warthog.vehicle` and drag it onto the terrain. Select the vehicle and open **Inspector → Properties → Vehicle game modes**. Use **Default** for standard games and **Allowed** for variants that enable that placement. Clear both to exclude a mode. **Reset to all modes** restores the original four-mode defaults. Each vehicle has independent settings.
+
+Installed Spark f4a21a6b (SHA-256 `4b5dc4ed078b37581b0a1e325d3f286796ca6fd0554d9f038d3a7101320786fd`) with SPARK_TERRAIN_DRIVE used an empty arena fixture with a prepared west tile. Extend its east edge by one tile with a rise of 1, place the Warthog at (−2, 0, 0.5), leave Slayer checked, keep only Allowed for Capture the Flag and clear King and Oddball. Undo, Redo, Save, reopen, **Build map** and **Create mod ZIP** passed. H1A cache readback returned 0x0301. Local Forerunner D3D11 Slayer at 640×480 loaded the exported pair. Native automatic driver seating at the west end and forward input crossed X 8 from X 3.569 to 9.643 between ticks 180 and 210. The vehicle settled on the slope at X 18.808, Z 1.030 with full health and shields. Manual boarding, other mode gameplay and wider vehicle clearance remain unverified here.
+
+SHA-256 map `440ef3407d3dc64261bc5dd39e40a2439e22ee0fd5bc05f0ed880e84c98a0be1`, mode `cc740d2c6fcd9bb7a9e0eebf1ba9276cf43d132761709cc1530d99d5b376a95e`, ZIP `5717f0da2e57c5d67d3725d319e591deba4e37cede8107ac4de56bb51fe2a100`, Forerunner `e33681b49149d03dd95687cf06d8e6288488c17b2d9a7691a7e6649ddf7e9aab`. Original inputs unchanged. Temporary outputs disposed.
+
 ### Extend and sculpt a playable hill
 
 In **Level editor → Objects & gameplay → World Outliner**, select an unlocked terrain tile. In **Inspector → Properties → Terrain sculpt**, choose **Extend from edge** and set **Height change** in world units. Choose **Extend terrain**. A positive change climbs and a negative change descends. Use zero to continue the current edge or match the landing across a one-tile gap. Matching adjacent tiles need the same dimensions, resolution and base elevation. The new tile inherits the material and can be edited independently. Enlarge the enclosing room first if the extension would reach its wall.
