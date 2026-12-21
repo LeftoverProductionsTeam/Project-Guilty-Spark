@@ -1,5 +1,20 @@
 # Spark creator handoff
 
+## Bake additive lamps
+
+In a saved Custom Edition project with matching editable source, select **Level editor → Inspector → Scene → GPU lightmap preview**. Pick the page and native resolution. Set **Emitting surfaces** to 100% to use the lamps’ authored power and color. **Sunlight bounce** controls reflected sunlight separately. Keep some original lighting to preserve existing shading.
+
+Choose **Preview lightmap → Review GPU lightmap in working tags → Accept as new source revision**. Save, then choose **Runtime & tools → Details → Build CE working tag edits**. If Invader rejects the stock Longest extraction, open **Build & playtest → Engine build targets → Stock CE source recovery → Review known CE corrections**. Create and select the separate corrected source before editing.
+
+Windows Latest 40089f2e used CE Longest with extracted source and a prepared Invader profile. With 80% original lighting and zero sunlight bounce, switching emission from 0% to 100% brightened 6,667 texels. The 916 ms preview sampled eight lamp directions over 2,140 triangles. After acceptance, Save, reopen and compilation, Forerunner D3D11 decoded page e4c50351-0 with zero mismatches across 65,536 RGB565 texels. The original inputs were preserved. Peak desktop VRAM change was 219 MiB. This covers one CE page with existing UVs. Other shader blends, automatic UV generation and multi-bounce transport remain outside this check.
+
+| Private artifact | SHA-256 |
+|---|---|
+| Spark | 8f8e5ebc8076cbfc069aceadfeac00b05bb53872c636342384a4e84e8481ac02 |
+| Temporary installer | 391c7bc127655f89d66aac83693748232b9dcbe3b305e423544d937184addcbd |
+| Rebuilt Longest | b7fa6523e84ec424e61f68ca169d9a5c2d5b85be8590adc6af0e53c1181fd1d1 |
+| Forerunner | 31bd7dbba88c18231dad7d8561fa1199f728774d63343aab1188ed031a28b912 |
+
 ## Workshop lighting and revised exports · Windows Latest 4cd45cc9
 
 For a saved MCC Halo 1 Workshop project, use **Level editor → BSP Workshop → Halo material paths & player starts → Lighting & fog → Bake lighting & rebuild**. Return to **Objects & gameplay → GPU lightmaps**. Keep the native resolution. **Keep original lighting** blends the compiled page into the preview. Choose **Preview lightmap → Review GPU lightmap in working tags → Accept as new source revision**.
@@ -1866,7 +1881,7 @@ Windows Latest 8b21e2c9 completed these steps on Longest. Start with an imported
 
 **Prisoner native check.** Invader compiled a separate CE cache after the reviewed stock CE corrections. On extraction, page 1 matched the encoded test image and page 0 matched the original bytes. This check used deterministic image rows. The later edca1b run used actual GPU output and three Forerunner renderers.
 
-**Limits.** The Longest check covers the original lighting blend, direct sun, shadows and ambient light on one existing single-page bitmap. Additional sky lights have a separate GPU shadow pass. A controlled red light produced the expected pixel in the browser test. The GPU does not calculate new indoor bounce or emissive transport. It does not generate UVs. Blood Gulch listed 15 pages and reported unsupported materials. Lowering resolution cannot resolve unsupported materials. Use **Bake lighting & rebuild** with the matching native toolchain when eligible. Native radiosity has its own acceptance requirements.
+**Limits.** The Longest check covers the original lighting blend, direct sun, shadows and ambient light on one existing single-page bitmap. Additional sky lights have a separate GPU shadow pass. A controlled red light produced the expected pixel in the browser test. That build predates the [additive lamp check](#bake-additive-lamps). It does not generate UVs. Blood Gulch listed 15 pages and reported unsupported materials. Lowering resolution cannot resolve unsupported materials. Use **Bake lighting & rebuild** with the matching native toolchain when eligible. Native radiosity has its own acceptance requirements.
 
 **Windows Latest 8b21e2c9.** Longest preview took 1.19 seconds for 2,140 triangles across nine ranges. The packaged application saved, reopened and compiled the accepted edit. Invader extracted 794 RGB565 colors. All 65,536 pixels matched the OpenGL local match on Forerunner 998a0448f7. The previous flat ambient value went from 45,280 pixels to zero. Both versions had 19,071 black pixels. Forerunner confirmed all 131,072 bytes on D3D11 and Vulkan with the same map and runtime hashes. In the same corridor view, the median of per-pixel mean RGB rose from 5.33 to 35.33 out of 255. The walkway and doorway became visible. The earlier Vulkan and newer D3D11 captures used different builds, so this comparison only establishes legibility. The later two-page check covers Prisoner. Regional seams remain open. The original map and editable source bitmap retained their hashes.
 

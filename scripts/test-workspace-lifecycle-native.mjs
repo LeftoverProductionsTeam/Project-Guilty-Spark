@@ -1740,7 +1740,9 @@ try{
       await chooseTool(main,'Level editor');
       await openDrawer(main,'Inspector');
       await main.getByRole('tab',{name:'Scene',exact:true}).click();
-      const gpu=main.getByRole('region',{name:'GPU lighting preview',exact:true});
+      const lightingPanel=main.locator('.gs-scene-gpu:visible');
+      if(await lightingPanel.getAttribute('open')===null)await lightingPanel.locator(':scope > summary').click();
+      const gpu=lightingPanel.getByRole('region',{name:'GPU lighting preview',exact:true});
       await expect(main.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible();
       const selector=gpu.getByLabel('GPU draft native lightmap page');
       for(const index of targetsToBake){

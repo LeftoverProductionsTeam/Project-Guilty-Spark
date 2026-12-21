@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**40089f2e** · [Bake additive lamps](CREATOR_HANDOFF.md#bake-additive-lamps). Longest CE recovered source, lamp comparison, Save, reopen, Invader build and D3D11 readback passed. Broader lighting acceptance remains open.
+
 **dba0c707 · P07-002 verified** · [Play changes during a private match](CREATOR_HANDOFF.md#play-changes-during-a-private-match). Two revisions of an original MCC campaign reached native gameplay with matching cache hashes. Installed trigger editing, H1A compilation, runtime restart and Stop passed. 25 verified, 445 incomplete, 5 blocked, 0 deferred.
 
 **8c63a530** · [Reach a destination after combat](CREATOR_HANDOFF.md#reach-a-destination-after-combat). Installed visual composition, history, persistence, compiled MCC trigger, four combat deaths and occupied-zone completion into local round two passed. Peer agreement and late entry remain open.

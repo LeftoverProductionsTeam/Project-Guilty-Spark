@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: dba0c707 Windows Latest SHA-256 136770ee85e2d43317fa0e92a0dd4f12892f3917f36a076c78896fa15e4a0672. Build Latest.bat and temporary NSIS passed. Runtime pin changed before first test. Installed Play changes passed after checking both Forerunner 9c53c3a3 executable hashes. Original campaign 9b047803 and changed 500c8977 matched native game revisions. P07-002 accepted. Ledger verified 475 IDs, 25 verified, 445 incomplete, 5 blocked. Test outputs disposed. No active Spark jobs.
-Next action: Build Windows Latest for additive lamp radiosity after focused tests and type check. Compare emission off and on with bounce disabled, then native tag accept, reopen, CE compile and Forerunner D3D11 page readback using SPARK_LIFECYCLE_SURFACE_LIGHTS=lamps.
+Latest verified revision: 40089f2e Windows Latest SHA-256 8f8e5ebc8076cbfc069aceadfeac00b05bb53872c636342384a4e84e8481ac02. Build Latest.bat and temporary NSIS passed. Installed CE Longest corrected source, emission off/on, Save, reopen, native rebuild and D3D11 65536/65536 texels matched on Forerunner 31bd7dbb. See CREATOR_HANDOFF.md#bake-additive-lamps. QA scratch disposed. 475 IDs checked, 25 verified, 445 incomplete, 5 blocked.
+Next action: Return to world construction. Check connecting Workshop rooms at different elevations using existing passage fitting and native collision. Skip accepted level joins and lamp checks.
 
 ## Acceptance
 
