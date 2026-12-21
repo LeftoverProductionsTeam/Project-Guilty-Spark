@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**e3e6c538** · [Reusable connected rooms and terrain stitching](CREATOR_HANDOFF.md#reuse-rooms-across-maps-and-stitch-terrain). Installed cross-map shader transfer, H1A collision/render samples and ZIP passed. Four-tile editing verified through source preview. Gameplay remains open.
+
 **ba9feabe** · [Sloped passage and two-stage fight](CREATOR_HANDOFF.md#build-a-sloped-passage-and-a-two-stage-fight) passed installed split, trim, slope, portal placement, campaign authoring, history, reopen, H1A compilation and ZIP export. Render and collision agreed at three ramp points. Traversal and visibility remain open.
 
 **c4640b02** · [Ordered MCC campaign co-op](CREATOR_HANDOFF.md#play-an-ordered-campaign-in-co-op) passed from fresh ZIP delivery through two chapters and five matching deaths per mission on Forerunner f06af41847. The local lobby replayed the last chapter. Separate PCs remain unverified.

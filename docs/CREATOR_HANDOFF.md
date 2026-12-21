@@ -346,6 +346,16 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Reuse rooms across maps and stitch terrain
+
+**Installed Windows evidence · e3e6c53832eaeda01cc9fd1bb5d2ad4e90f14152.** Latest → Build Latest.bat passed. GuiltySpark.exe SHA-256 `2b8b813e41138eff40f5fcbbe7b704ad470c02bacfcd8cf3c7076f38499ea768`.
+
+In **Level editor → BSP Workshop**, choose **Two rooms + corridor + ramp**. Select Corridor, use **Fit passage portal → Place fitted portal**, then select Room A. In **Asset Library → Tunnel settings & saved volumes → Save a set of volumes**, name it, select all and clear Ramp. Save the set and project. In another map choose **Start with one room**, set **Rotate saved shapes** to 90° and drag the saved set into Top view. Undo and Redo cover the whole drop.
+
+The installed run saved and reopened the second project with four volumes, one rotated portal and a destination-owned metal shader. It placed two AI groups and revised the first group. **Build map** produced an H1A campaign cache with the selected weapon and revised health of 90. Collision and visible floor heights both measured [0, 0, 0] along the passage. Temporary map SHA-256 `451fd06c7db0e1d9bdcd3728ebca27f2cf0f1cee7e25459bfdff3cda44851096`, share ZIP `8639b2bcce2488d77537234bf9d20e7dcf6b7eaca86a450b14d06fe7f30a83de`. Original inputs were unchanged.
+
+Separately, **World Outliner → terrain tile → Inspector → Stitch connected terrain** joined four seeded tiles at 1.5 from 0, 1, 2 and 3. Undo restored all four values. Redo, Save, reopen and native mesh preview passed. Terrain gameplay, vehicle clearance, portal visibility and AI navigation remain unverified for these fixtures.
+
 ### Build a sloped passage and a two-stage fight
 
 In **Level editor → BSP Workshop**, start with **Two rooms + corridor + ramp**. Remove the example ramp. Select Room B, choose **Clip**, draw a diagonal across an outside corner in Top view, choose **Both as separate volumes → Split volume** and delete the offcut. Remove the original corridor. Lower Room B by one unit using **Position → Z**. Select Room A’s facing wall, then **Join source faces → Room B** and its opposite wall. Turn on **Fit passage to shared wall area** and **Slope to the other floor**. Choose **Create connecting corridor**, select the new corridor’s end face and use **Fit passage portal → Place fitted portal**.
