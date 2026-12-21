@@ -346,6 +346,23 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Reach a destination after combat
+
+In an editable MCC campaign, open **Level editor → Inspector → Properties → Logic / Events → Add trigger volume**. Position and resize it at the exit. Under **Build a combat objective**, choose the enemy groups and their objectives. Set **After the last fight → Reach Trigger 1** (or your named area), write the **Destination objective**, choose **Mission outcome → Finish mission** or **Save a checkpoint and continue**, then select **Add combat sequence**. Undo removes the sequence in one step.
+
+For an existing sequence, choose **Wait for a player in area** on a step and select **Destination area**. Any player inside when the step runs satisfies it immediately. Keep the zone clear of the starting positions if players must travel there. The shortcut uses two extra steps for the objective and the wait. The sequence limit is 16.
+
+**Windows Latest 8c63a530** · The installed test used a B40 Grunt with explicit kit substitution for unavailable sounds. Three fights, four encounters and a destination filled 16 steps. Undo, Redo, Save, reopen, H1A compilation and **Test AI combat** passed. Forerunner observed deaths at ticks 48, 66, 165 and 264 with the player outside the exit. In a separate local rotation the player spawned at (4, −3, 0), outside the 3 × 3 × 3 exit at (4, 3, 1), and the next round did not start. Resizing the trigger to 11 × 9 × 3 at (0, 0, 1) covered all four starts. The native readback contained one volume (`gs_tv_ae0cf394f783`) and four encounters. The single local player spawned at (−4, −3, 0). D3D11 logged game 2, loaded the same 1,448-tag map again and reached tick 30. This verifies occupied-zone completion in local co-op rotation. Walking in after combat, multiple peers and different next maps were outside this check.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Installed Spark | 66b2f5c2b9223703ff97cbafc993d0d398d9a6d5bf5b1727a16192146e1740bc |
+| Temporary NSIS installer | 1e5933466fd55f8629eeafbba0da97b16bf1f1b7720d0004af13a18593dec8fa |
+| Forerunner | f9782ccb27897b52609615801aaa22c6fcdb8977cb12fc34db4478be07caa85c |
+| Test AI combat | 85b8ad1b935d27450b51624650564f5452f5320a197b41340910207e7291bfeb |
+| Outside zone | 1dac7a7ed9647e6afeaa8e29310c301505c8d25f09d48dcfe2233a540213d881 |
+| Occupied zone | 408fd34d32a6e78cf68070fdd61dc5bfc44c55c212cc904dfb6be80238e7d299 |
+
 ### Retry a fight on timeout
 
 In **Inspector → Properties → Logic / Events → Build a combat objective**, choose the first group and enter the objective. Use **Add group to this fight** for enemies that fight together. Enable **Retry on timeout**, enter 1–1092 seconds and choose **Add combat sequence**. The groups share one deadline and checkpoint. Undo and Redo apply to the sequence together.

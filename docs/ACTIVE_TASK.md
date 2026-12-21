@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 81ccc3f5 Windows Latest SHA-256 204770231e088fb6b29820d9a44ec07aa870f24f13fb3eb18dd072d265543b60. Indexed CE pistol and second placement recovered one bitmap. Native MCC 93e63745 and ZIP passed. Both local Forerunner e8238de5 peers agreed on pickup. Temporary data disposed.
-Next action: Build and validate the new campaign destination step through Latest/Build Latest.bat, then run guarded installed SPARK_COMBAT_DESTINATION with staged combat and trace. TypeScript and 31 nativeLogic cases passed. Previous accepted CE pistol test stays separate.
+Latest verified revision: 8c63a530 Windows Latest SHA-256 66b2f5c2b9223703ff97cbafc993d0d398d9a6d5bf5b1727a16192146e1740bc. Build Latest.bat with temporary NSIS passed. 31 logic cases, types, installed trigger authoring, history, reopen, MCC 85b8ad1b AI gameplay and 408fd34d occupied zone round two on Forerunner f9782ccb passed. Outside zone stayed active. Guard disposed all tests. Ledger check passed. No active Spark jobs.
+Next action: Move on to seamless playtesting. Check revision synchronization for a changed campaign or custom map after Play, then exercise the uncovered editor path using a new revision. No repeat of occupied destination, pistol or prior combat checks. Late zone entry and peer agreement remain open.
 
 ## Acceptance
 

@@ -202,7 +202,8 @@ try {
     const actorDrop=directPlay&&process.env.SPARK_ACTOR_DROP==='1';
     const retryCombat=actorDrop&&process.env.SPARK_CHECKPOINT_TRACE==='1';
     const stagedCombat=!retryCombat&&actorDrop&&process.env.SPARK_STAGED_COMBAT==='1';
-    const exitCombat=stagedCombat&&process.env.SPARK_COMBAT_DESTINATION==='1';
+    const occupiedExit=stagedCombat&&process.env.SPARK_COMBAT_DESTINATION==='occupied';
+    const exitCombat=occupiedExit||stagedCombat&&process.env.SPARK_COMBAT_DESTINATION==='1';
     const traceCombat=stagedCombat&&process.env.SPARK_COMBAT_TRACE==='1';
     for(const title of actorDrop?['Actor drop']:directPlay?['Play room','Play mission']:['Second watch','First watch']){
       await createMultiplayerMap(page,title);
@@ -291,6 +292,15 @@ try {
           if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
           if(exitCombat){
             await logic.getByRole('button',{name:'Add trigger volume'}).click();
+            if(occupiedExit){
+              // The campaign chooses between several starts at (±4, ±3).
+              for(const [label,value] of [['Position X','0'],['Position Y','0'],['Position Z','1'],['Trigger width','11'],['Trigger depth','9']]){
+                const field=inspector.getByLabel(label,{exact:true});
+                await field.fill(value);
+                await field.press('Tab');
+                await expect(field).toHaveValue(value);
+              }
+            }
             if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
           }
           const setup=logic.locator('details').filter({has:page.getByText('Build a combat objective',{exact:true})}).last();
@@ -349,6 +359,7 @@ try {
             const {rules,triggers}=saved.quickForge.logic;
             expect(rules[0].actions[13].text).toBe('Reach the landing pad.');
             expect(rules[0].actions[14].triggerId).toBe(triggers[0].id);
+            if(occupiedExit)expect(triggers[0]).toMatchObject({position:[0,0,1],dimensions:[11,9,3]});
             console.log('Reopened destination',triggers[0]);
           }
         }
@@ -370,6 +381,23 @@ try {
       await properties.getByLabel('Use campaign starting loadout',{exact:true}).check({timeout:12000});
       }
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===title).id;
+      if(occupiedExit){
+        await page.getByRole('button',{name:'Build map',exact:true}).click({timeout:15000});
+        let job;
+        await expect.poll(async()=>{
+          job=await call('quickforge_build_report',{projectId});
+          return job?.status;
+        },{timeout:240000,intervals:[1500]}).toMatch(/^(validated|failed|blocked|cancelled)$/);
+        expect(job.status,JSON.stringify([job.blockers,job.build?.message])).toBe('validated');
+        const {output,sha256}=job.build;
+        expect(hash(await fs.readFile(output))).toBe(sha256);
+        const built=await call('open_built_map',{projectId,buildId:job.build.id});
+        expect(built.inspection.triggerVolumes).toHaveLength(1);
+        expect(built.inspection.encounters).toHaveLength(4);
+        receipt.combatExit={output,sha256,volumes:built.inspection.triggerVolumes};
+        console.log('Compiled destination',receipt.combatExit);
+        continue;
+      }
       if(directPlay){
         const actions=page.locator('.forge-build-actions:visible');
         const play=actions.getByRole('button',{name:traceCombat||retryCombat?'Test AI combat':'Play',exact:true});
@@ -497,7 +525,7 @@ try {
       console.log('Built chapter',map);
       if(chapters.length===1)await page.reload();
     }
-    if(directPlay){receipt.checks.push(actorDrop?'Unopened map actor drop through native MCC Play':'MCC Play from editable multiplayer and campaign maps');}else{
+    if(occupiedExit){receipt.checks.push('Occupied destination compiled and inspected');}else if(directPlay){receipt.checks.push(actorDrop?'Unopened map actor drop through native MCC Play':'MCC Play from editable multiplayer and campaign maps');}else{
     await chooseTool(page,'Online');
     const browse=page.getByRole('button',{name:'Browse games',exact:true});
     if(await browse.isVisible())await browse.click();

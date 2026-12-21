@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**8c63a530** · [Reach a destination after combat](CREATOR_HANDOFF.md#reach-a-destination-after-combat). Installed visual composition, history, persistence, compiled MCC trigger, four combat deaths and occupied-zone completion into local round two passed. Peer agreement and late entry remain open.
+
 **81ccc3f5** · [Repeat weapon placement](CREATOR_HANDOFF.md#place-the-same-imported-weapon-twice). Indexed CE pistol, second-drop bitmap recovery, Undo/Redo, reopen, two compiled MCC pickups and synchronized local Slayer pickup passed. Other asset classes remain open.
 
 **81ccc3f5** · [Repair an imported asset](CREATOR_HANDOFF.md#repair-an-imported-asset). CE donor recovery without cached extraction, changed-file refusal, MCC compilation, ZIP and Forerunner local traversal passed. The subsequent pickup check above covers one weapon.
