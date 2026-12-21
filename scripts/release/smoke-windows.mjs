@@ -198,7 +198,8 @@ try {
     await page.reload();
     await page.setViewportSize({width:1600,height:960});
     const chapters=[];
-    for(const title of ['Second watch','First watch']){
+    const directPlay=process.env.SPARK_MCC_PLAY==='1';
+    for(const title of directPlay?['Play room','Play mission']:['Second watch','First watch']){
       await createMultiplayerMap(page,title);
       await chooseTool(page,'Level editor');
       const mode=page.getByRole('group',{name:'Geometry authoring mode'});
@@ -212,10 +213,48 @@ try {
         await field.press('Tab');
       }
       await mode.getByRole('button',{name:/^(QuickForge|Objects & gameplay)$/}).click();
+      if(title!=='Play room'){
       const properties=page.locator('.forge-inspector:visible');
       await properties.getByRole('button',{name:'Properties',exact:true}).click({timeout:12000});
       await properties.getByLabel('QuickForge game mode').selectOption('campaign',{timeout:12000});
       await properties.getByLabel('Use campaign starting loadout',{exact:true}).check({timeout:12000});
+      }
+      const projectId=(await call('bootstrap')).entries.find(e=>e.title===title).id;
+      if(directPlay){
+        const actions=page.locator('.forge-build-actions:visible');
+        const play=actions.getByRole('button',{name:'Play',exact:true});
+        await play.click({timeout:15000});
+        let session;
+        try{
+          await expect.poll(async()=>{
+            session=await call('runtime_rebuild_status');
+            if(await actions.locator('.forge-play-status[role=alert]').count())return 'failed';
+            return session?.projectId===projectId?session.phase:null;
+          },{timeout:290000,intervals:[1200]}).toMatch(/^(running|failed|stopped)$/);
+          expect(session?.phase,session?.error||await actions.innerText()).toBe('running');
+          expect(session.projectId).toBe(projectId);
+          expect(session.gameBuildId).toBe(session.compiledBuildId);
+          expect(session.gameSha256).toBe(session.compiledSha256);
+          expect(session.consoleTail).toContain('network test: tick ');
+          const build=(await call('quickforge_build_report',{projectId})).build;
+          expect(build.sha256).toBe(session.gameSha256);
+          expect(build.target).toBe('mcc-cea');
+          const proof={title,sha:session.gameSha256,engine:session.engineSha256,map:session.stagedMap,
+            log:session.consoleTail.split(/\r?\n/).filter(line=>/mcc: loaded|network test: (game|tick)/.test(line)).slice(0,5)};
+          console.log('Direct MCC Play',JSON.stringify(proof));
+          (receipt.mccPlay??=[]).push(proof);
+          await actions.getByRole('button',{name:'Stop playtest',exact:true}).click();
+          await expect.poll(async()=>(await call('runtime_rebuild_status'))?.phase,{timeout:20000}).toBe('stopped');
+          session=null;
+        }finally{
+          if(session?.projectId===projectId){
+            console.log('Play status',session.phase,session.error,session.consoleTail?.slice(-1400));
+            if(session.processId)await call('runtime_rebuild_stop',{sessionId:session.id});
+          }
+        }
+        await page.reload();
+        continue;
+      }
       if(chapters.length){
         const logic=properties.locator('.forge-logic-events');
         if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
@@ -228,7 +267,6 @@ try {
         await expect(seq.getByLabel('Next campaign map')).toHaveValue('second_watch');
       }
       await page.keyboard.press('Control+s');
-      const projectId=(await call('bootstrap')).entries.find(e=>e.title===title).id;
       const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge;
       await expect.poll(async()=>(await saved()).gameMode).toBe('campaign');
       if(chapters.length)await expect.poll(async()=>(await saved()).logic?.rules[0].actions[0].nextLevel).toBe('second_watch');
@@ -250,6 +288,7 @@ try {
       console.log('Built chapter',map);
       if(chapters.length===1)await page.reload();
     }
+    if(directPlay){receipt.checks.push('MCC Play from editable multiplayer and campaign maps');}else{
     await chooseTool(page,'Online');
     const browse=page.getByRole('button',{name:'Browse games',exact:true});
     if(await browse.isVisible())await browse.click();
@@ -269,6 +308,7 @@ try {
     for(const chapter of chapters)expect(hash(await fs.readFile(path.join(dir,chapter.name+'.map')))).toBe(chapter.sha256);
     receipt.linkedChapters={chapters,zip:hash(await fs.readFile(file))};
     receipt.checks.push('Saved and compiled linked chapters, ZIP and exact installed maps');
+    }
   }
   if(process.env.SPARK_FORGE_EXCHANGE){
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});

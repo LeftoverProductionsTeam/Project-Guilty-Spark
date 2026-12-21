@@ -199,7 +199,7 @@ fn registration(state: &AppState) -> Reply<runtime::RuntimeRegistration> {
     Ok(registration)
 }
 pub(crate) fn checked_build(state: &AppState, project: &Project, build_id: Option<&str>) -> Reply<BuildRecord> {
-    checked_build_for(state,project,build_id,1).map(|(build,_,_)|build)
+    checked_build_for(state,project,build_id,1,false).map(|(build,_,_)|build)
 }
 fn workshop_variant(project:&Project) -> Reply<Option<&'static str>> {
     match project.quick_forge.as_ref().map(|doc|doc.game_mode.as_str()) {
@@ -214,9 +214,10 @@ fn workshop_variant(project:&Project) -> Reply<Option<&'static str>> {
     }
 }
 
-fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>, scenario_type:u16) -> Reply<(BuildRecord,bool,Vec<String>)> {
+fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>, scenario_type:u16, desktop:bool) -> Reply<(BuildRecord,bool,Vec<String>)> {
     let build = if let Some(id) = build_id { verified_build(state, project, id)? } else { current_build(state, project)? };
-    if !matches!(build.target.as_str(),"gbx-custom"|"ce-existing"|"ce-spatial") { return Err(if scenario_type==0{"Build the saved project as standard Custom Edition solo content for Forerunner first"}else{"Build the saved project as standard Custom Edition content for Chupathingy first"}.into()); }
+    let mcc = desktop && project.quick_forge.is_some() && build.target == "mcc-cea";
+    if !mcc && !matches!(build.target.as_str(),"gbx-custom"|"ce-existing"|"ce-spatial") { return Err(if scenario_type==0{"Build the saved project as standard Custom Edition solo content for Forerunner first"}else{"Build the saved project as standard Custom Edition content for Chupathingy first"}.into()); }
     let output = build.output.as_ref().ok_or("Validated native output is missing")?;
     let inspection = maps::inspect_map(output, None).map_err(error)?;
     let header = &inspection.header;
@@ -225,17 +226,19 @@ fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>
     {
         return Err("This compiled mission uses Forerunner’s native Extraction settlement. Select the reviewed Forerunner profile and Start staged solo test.".into());
     }
-    if header.version != 609 || header.scenario_type != scenario_type || header.extended
+    let version = if mcc { 13 } else { 609 };
+    if header.version != version || header.scenario_type != scenario_type || header.extended
         || !core::ce_host::map_selector(&header.name)
         || output.file_stem().and_then(|n|n.to_str()) != Some(header.name.as_str()) {
-        return Err(format!("This private playtest needs a standard version-609 {} cache with its native filename; no header rewriting is performed",if scenario_type==0{"solo"}else{"multiplayer"}));
+        return Err(format!("This private playtest needs a standard version-{version} {} cache with its native filename; no header rewriting is performed",if scenario_type==0{"solo"}else{"multiplayer"}));
     }
     if inspection.resources.iter().any(|r|r.required) || inspection.tags.iter().any(|t|t.external) {
-        return Err("This playtest needs a self-contained CE build. Rebuild with native embedded resources; no unrelated bitmap/sound bank is substituted".into());
+        return Err("This playtest needs a self-contained build. Rebuild with native embedded resources; no unrelated bitmap/sound bank is substituted".into());
     }
     if build.sha256.as_deref() != Some(inspection.sha256.as_str()) { return Err("Native output changed during inspection; the running game was left alone".into()); }
     let requirements=core::creative::compiled_extraction_requirements(output,&inspection).map_err(error)?;
     let extraction=requirements.is_some();
+    if mcc && extraction { return Err("Use the reviewed Extraction launch workflow for this mission. Local co-op cannot settle a deployment.".into()); }
     Ok((build,extraction,requirements.unwrap_or_default()))
 }
 const VEHICLE_TEST_MAP: &str = "spark_vehicle_playtest";
@@ -386,10 +389,10 @@ pub(crate) async fn runtime_rebuild_check_vr(
         let project = lock(&state.library)?.get(&project_id).map_err(error)?;
         let local = desktop == Some(true) && workshop_variant(&project)?.is_some();
         if let Some(build_id) = vr_build_id {
-            checked_build_for(&state, &project, Some(&build_id), u16::from(local))?;
+            checked_build_for(&state, &project, Some(&build_id), u16::from(local), desktop == Some(true))?;
         } else if !local && baboon_native::has_accepted_source(&state, &project_id)? {
             let (parent, tags) = runtime_workbench::native_operation_source(&state, &project)?;
-            checked_build_for(&state, &project, Some(&parent.id), 0)?;
+            checked_build_for(&state, &project, Some(&parent.id), 0, false)?;
             return Ok(Some(VrWorkingSource {
                 expected_build_id: parent.id,
                 expected_source_directory: tags,
@@ -399,7 +402,7 @@ pub(crate) async fn runtime_rebuild_check_vr(
     }).await.map_err(error)?
 }
 
-fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:BuildRecord,vr:bool)->Reply<Stage>{
+fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:BuildRecord,vr:bool,desktop:bool)->Reply<Stage>{
     let installed=runtime::inspect_registration(reg).map_err(error)?;
     let executable_sha=installed.executable_sha256.as_deref().ok_or("Forerunner identity is missing")?;
     let machine=runtime::forerunner_registration_machine(reg,executable_sha).map_err(error)?.ok_or("Forerunner changed or has no reviewed Windows profile; inspect the build before staging")?;
@@ -416,13 +419,15 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     let library_sha=core::hex_bytes(sha2::Sha256::digest(&bytes));drop(bytes);
     let output=build.output.as_ref().ok_or("Build output is missing")?;
     let header=maps::inspect_header(output).map_err(error)?;
-    let vehicle_test = build.target == "mcc-cea" && header.version == 13 && header.scenario_type == 1;
+    let mcc = build.target == "mcc-cea" && header.version == 13;
+    let vehicle_test = mcc && !desktop && header.scenario_type == 1;
+    let mcc_local = mcc && desktop && !vr && header.scenario_type <= 1;
     let local = !vr && header.version == 609 && header.scenario_type == 1;
-    if !vehicle_test && !local && (header.version != 609 || header.scenario_type != 0) {
+    if !vehicle_test && !mcc_local && !local && (header.version != 609 || header.scenario_type != 0) {
         return Err("Forerunner needs a validated CE solo, CE multiplayer or MCC multiplayer vehicle build".into());
     }
     let map = if vehicle_test { VEHICLE_TEST_MAP.into() } else { header.name.clone() };
-    let startup = if vehicle_test || local { None } else { runtime::forerunner_registration_startup_selector(reg, executable_sha, &map).map_err(error)? };
+    let startup = if mcc || local { None } else { runtime::forerunner_registration_startup_selector(reg, executable_sha, &map).map_err(error)? };
     let root=state.root.join("runtime-playtests").join(uuid::Uuid::new_v4().to_string());
     let store=core::storage::Store::for_output(&root).map_err(error)?;
     let lease=store.reserve(&root,Some(&installed.data_root),RESERVATION,core::storage::Category::Staging,"Bounded Forerunner authored playtest").map_err(error)?;
@@ -446,12 +451,12 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
         let sha=maps::hash_file(&ui).map_err(error)?;let relative=format!("data/maps/{name}");
         copy_pin(&ui,&result.root.join(&relative),&sha,&mut total)?;result.staged_sha256.insert(relative,sha);
     }
-    let directory = if vehicle_test { "mcc_maps" } else { "maps_ce" };
+    let directory = if mcc { "mcc_maps" } else { "maps_ce" };
     let relative = format!("data/{directory}/{}.map", result.map);
     let sha = build.sha256.clone().ok_or("Build has no SHA-256")?;
     copy_pin(output, &result.root.join(&relative), &sha, &mut total)?;
     result.staged_sha256.insert(relative, sha);
-    if vehicle_test {
+    if mcc {
         result.budget.check().map_err(error)?;
         return Ok(result);
     }
@@ -497,7 +502,7 @@ fn forerunner_command(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&S
     // only this staged cache; no debug/test startup is inherited.
     for(key,value)in[("HALO_NET_ONLINE","false"),("HALO_NET_PUBLIC_LOBBY","false"),("HALO_NET_JOIN_FROM_CLIPBOARD","never"),("HALO_NET_FIREFIGHT_ENCOUNTER","false"),("HALO_CUSTOM_EDITION","true"),("HALO_CRASH_REPORTS","no"),("HALO_DISCORD_PRESENCE","off")]{command.env(key,value);}
     if stage.forerunner_extraction&&runtime::forerunner_registration_machine(reg,&original.executable_sha256).map_err(error)?!=Some(0x8664){return Err("This older Forerunner build is not reviewed for native Extraction settlement; select the current verified x64 profile".into());}
-    let vehicle_test = stage.build.target == "mcc-cea";
+    let vehicle_test = stage.build.target == "mcc-cea" && stage.local_variant.is_none();
     let startup = if vehicle_test || stage.local_variant.is_some() { None } else {
         runtime::forerunner_registration_startup_selector(reg, &original.executable_sha256, &stage.map).map_err(error)?
     };
@@ -508,7 +513,13 @@ fn forerunner_command(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&S
             return Err("This map cannot start as a private local match.".into());
         }
         // Forerunner's local match selector, with normal player input and no public host.
-        command.env("HALO_NETWORK_TEST", format!("local:{}@ce:{variant}",stage.map))
+        let selector = if stage.build.target == "mcc-cea" {
+            command.env("HALO_MCC_CAMPAIGNS","true").env("HALO_NET_COOP_SCRIPT_ADAPTATIONS","false");
+            format!("mcc_maps\\{}",stage.map)
+        } else {
+            format!("{}@ce", stage.map)
+        };
+        command.env("HALO_NETWORK_TEST", format!("local:{selector}:{variant}"))
             .env("HALO_NETWORK_TEST_START","2").env("HALO_TEST_INPUT","")
             .env("HALO_NETWORK_TEST_KILL","0").env("HALO_NETWORK_TEST_SHOOT","0")
             .env("HALO_NET_HOST_PUBLIC","false").env("HALO_NET_ALLOW_UPNP","false")
@@ -534,7 +545,7 @@ fn forerunner_command(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&S
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());Ok(command)
 }
 fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecord, vr:bool) -> Reply<Stage> {
-    if reg.runtime_id==runtime::RuntimeId::OpenCe{return stage_forerunner(state,reg,build,vr);}
+    if reg.runtime_id==runtime::RuntimeId::OpenCe{return stage_forerunner(state,reg,build,vr,false);}
     let installed = runtime::inspect_registration(reg).map_err(error)?;
     let output = build.output.as_ref().ok_or("Build output is missing")?;
     let header = maps::inspect_header(output).map_err(error)?;
@@ -751,11 +762,16 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 }
             }
             if run.stage.local_variant.is_some() && view.game_build_id.is_none() && fault.is_none() {
-                let prefix=format!("Custom Edition map {}@ce: ",run.stage.map);
+                let mcc = run.stage.build.target == "mcc-cea";
+                let prefix = if mcc {
+                    format!("mcc: loaded mcc_maps\\{} (", run.stage.map)
+                } else {
+                    format!("Custom Edition map {}@ce: ",run.stage.map)
+                };
                 local_map_loaded |= output.lines().any(|line|line.split_once(&prefix).is_some_and(|(_,rest)|
-                    rest.split_once(" tags, ").is_some_and(|(count,parts)|count.parse::<u32>().is_ok_and(|n|n>0) && parts.contains(" model parts ("))));
+                    rest.split_once(" tags, ").is_some_and(|(count,parts)|count.parse::<u32>().is_ok_and(|n|n>0) && if mcc { parts.ends_with(" bytes of runtime tags)") } else { parts.contains(" model parts (") })));
                 if local_map_loaded && output.lines().any(|line|line.contains("network test: tick ") && line.contains(" player 0: (")) {
-                    let path=run.stage.root.join("data/maps_ce").join(format!("{}.map",run.stage.map));
+                    let path=run.stage.root.join(if mcc { "data/mcc_maps" } else { "data/maps_ce" }).join(format!("{}.map",run.stage.map));
                     core::reject_links(&path).map_err(error)?;
                     if maps::hash_file(&path).map_err(error)?!=view.compiled_sha256 {
                         return Err("The private map changed while loading. Build and play again.".into());
@@ -886,10 +902,20 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             }
             (checked_vehicle_build(&state, &project, &id)?, false, vec![])
         } else if runtime_id == runtime::RuntimeId::OpenCe {
-            checked_build_for(&state, &project, vr_build_id.as_deref().or(desktop_build_id.as_deref()), u16::from(local_variant.is_some()))?
+            checked_build_for(&state, &project, vr_build_id.as_deref().or(desktop_build_id.as_deref()), u16::from(local_variant.is_some()), desktop_build_id.is_some())?
         } else {
             (checked_build(&state, &project, None)?, false, vec![])
         };
+        let mcc_desktop = desktop_build_id.is_some() && build.target == "mcc-cea";
+        let local_variant = if mcc_desktop {
+            let sha = expected_executable_sha256.as_deref().ok_or("Review Forerunner before starting this map.")?;
+            let capabilities = runtime_connections::query_companion_capabilities(&reg.executable, sha)?;
+            if capabilities.profile_machine().map_err(error)? != 0x8664 ||
+                !capabilities.map_targets.iter().any(|target| target.cache_version == 13) {
+                return Err("Connect a reviewed Windows 64-bit Forerunner build with MCC map support.".into());
+            }
+            Some(local_variant.unwrap_or("coop"))
+        } else { local_variant };
         if !required_native_features.is_empty(){
             let sha=expected_executable_sha256.as_deref().ok_or("Inspect the required Forerunner build before starting")?;
             runtime_connections::query_companion_capabilities(&reg.executable,sha)?.require_native_features(&required_native_features).map_err(error)?;
@@ -901,7 +927,9 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         let view=View{id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         workbench.rebuilds.insert(owner.clone(),session.clone());drop(workbench);
-        let result=(||{let mut staged=stage(&state,&reg,build,vr_build_id.is_some())?;staged.forerunner_extraction=compiled_extraction;
+        let result=(||{let mut staged=if mcc_desktop {
+                stage_forerunner(&state,&reg,build,false,true)?
+            } else { stage(&state,&reg,build,vr_build_id.is_some())? };staged.forerunner_extraction=compiled_extraction;
             staged.local_variant=local_variant;
             staged.vr_controls=controls;
             if vehicle_test { seal_vehicle_mode(&mut staged, &project)?; }
@@ -1162,7 +1190,7 @@ mod tests {
         build.output=Some(map);build.sha256=Some(hashes[3].clone());build.target="gbx-custom".into();
         let inspection=maps::inspect_map(build.output.as_ref().unwrap(),None).unwrap();assert_eq!((inspection.header.version,inspection.header.scenario_type,inspection.header.extended),(609,0,false));assert!(!inspection.resources.iter().any(|r|r.required)&&!inspection.tags.iter().any(|tag|tag.external),"Real candidate must meet the production self-contained-cache gate");let required=core::creative::compiled_extraction_requirements(build.output.as_ref().unwrap(),&inspection).unwrap().unwrap();
         runtime_connections::query_companion_capabilities(&executable,&original).unwrap().require_native_features(&required).unwrap();
-        let mut staged=stage_forerunner(&state,&registration,build,false).unwrap();let root=staged.root.clone();
+        let mut staged=stage_forerunner(&state,&registration,build,false,false).unwrap();let root=staged.root.clone();
         assert_eq!(staged.ce_resource_sha256.len(),3);for (name,sha) in &staged.ce_resource_sha256{assert_eq!(*sha,maps::hash_file(&staged.root.join("data/maps_ce").join(name)).unwrap());}
         staged.forerunner_extraction=true;let command=forerunner_command(&state,&registration,&staged).unwrap();
         let environment=command.get_envs().filter_map(|(key,value)|value.map(|value|(key.to_string_lossy().into_owned(),value.to_string_lossy().into_owned()))).collect::<std::collections::BTreeMap<_,_>>();

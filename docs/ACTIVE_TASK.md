@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 45474419 Windows Latest SHA-256 9c7267ea9b94600da8ace96dc99fcf18ffb60c6555add42313058a1dc5ccb7db. Linked campaign builds, ZIP, install and local D3D11 transition passed. See CREATOR_HANDOFF.md.
-Next action: Move to seamless playtesting from saved creator projects. Skip accepted chapter packaging. Nonsequential routing remains separate. No Forerunner changes.
+Next action: Validate private Play for MCC multiplayer and campaign maps from the Windows editor, with exact cache and simulation readback.
 
 ## Acceptance
 
