@@ -165,6 +165,7 @@ pub(crate) struct View {
     staged_map: String,
     startup_map:Option<String>,
     vehicle_test: bool,
+    local_match: bool,
     combat_groups: Vec<CombatGroup>,
     required_native_features:Vec<String>,
     engine_sha256: std::collections::BTreeMap<String,String>,
@@ -854,7 +855,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                     view.game_build_id=Some(view.compiled_build_id.clone());
                     view.game_sha256=Some(view.compiled_sha256.clone());
                     view.phase="running".into();
-                    view.detail=format!("Playing {} locally. Stop the match to test another edit.",run.stage.map);
+                    view.detail=format!("Playing {} · build {:.8} verified.",run.stage.map,view.compiled_sha256);
                 }
             }
             if run.stage.local_variant.is_none() && fault.is_none() { confirm_forerunner_startup(&mut view, ready_log, &output); }
@@ -951,7 +952,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
 }
 
 #[tauri::command]
-pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, desktop_build_id:Option<String>, combat_test:Option<bool>, vr_manual_reload:Option<bool>, vr_two_hands:Option<bool>, vr_world_grip:Option<bool>) -> Reply<View> {
+pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, desktop_build_id:Option<String>, replace_session_id:Option<String>, combat_test:Option<bool>, vr_manual_reload:Option<bool>, vr_two_hands:Option<bool>, vr_world_grip:Option<bool>) -> Reply<View> {
     let owner=window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move||{
         if !confirmed_restart { return Err("Confirm the window-owned private playtest before starting".into()); }
@@ -1022,10 +1023,27 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         if mission_extraction&&!compiled_extraction{return Err("The saved mission requires native settled Extraction, but this compiled revision has no admitted callback and hub layout. Rebuild the reviewed mission first".into());}
         // Reserve the existing owned playtest slot before staging; retain the single Chupathingy loopback-host restriction.
         let mut workbench=lock(&state.runtime_workbench)?;
-        if workbench.rebuilds.values().any(|s|s.view.lock().is_ok_and(|v|!matches!(v.phase.as_str(),"stopped"|"failed"))) { return Err("Stop the existing Live Rebuild playtest before starting another; other windows keep their own work".into()); }
-        let view=View{checkpoint_reload:None,combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
+        let previous=if let Some(id)=replace_session_id {
+            if desktop_build_id.is_none() || local_variant.is_none() {
+                return Err("Stop the current match before switching to a different playtest type.".into());
+            }
+            let prior=owned_session(&workbench,&owner,&id)?;
+            {
+                let old=lock(&prior.view)?;
+                if !old.local_match || old.project_id!=project_id || old.phase!="running"
+                    || old.game_build_id.as_ref()!=Some(&old.compiled_build_id)
+                    || old.engine_sha256.get(&format!("engine/{}",reg.executable.file_name().unwrap_or_default().to_string_lossy())).map(String::as_str)!=expected_executable_sha256.as_deref()
+                    || prior.stopping.load(Ordering::Acquire) {
+                    return Err("The active map or Forerunner build changed. Check the current playtest before restarting.".into());
+                }
+            }
+            Some(prior)
+        }else{None};
+        if workbench.rebuilds.values().any(|s|!previous.as_ref().is_some_and(|old|Arc::ptr_eq(old,s)) && s.view.lock().is_ok_and(|v|!matches!(v.phase.as_str(),"stopped"|"failed"))) { return Err("Stop the existing Live Rebuild playtest before starting another; other windows keep their own work".into()); }
+        let view=View{local_match:desktop_build_id.is_some() && local_variant.is_some(),checkpoint_reload:None,combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
-        workbench.rebuilds.insert(owner.clone(),session.clone());drop(workbench);
+        if previous.is_none(){workbench.rebuilds.insert(owner.clone(),session.clone());}
+        drop(workbench);
         let result=(||{let mut staged=if mcc_desktop {
                 stage_forerunner(&state,&reg,build,false,true)?
             } else { stage(&state,&reg,build,vr_build_id.is_some())? };staged.forerunner_extraction=compiled_extraction;
@@ -1041,7 +1059,48 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
                     profile.restore(&staged.root.join("profile/saves"))?;
                 }
             }
-            if app.get_webview_window(&owner).is_none()||session.stopping.load(Ordering::Relaxed){return Err("The requesting window closed".into());}check_document_owner(&state,&project.id,&owner)?;if lock(&state.library)?.get(&project.id).map_err(error)?.fingerprint().map_err(error)?!=project.fingerprint().map_err(error)?{return Err("Source changed while staging; prepare the saved revision again".into());}if runtime_id==runtime::RuntimeId::OpenCe{forerunner_registration(&state,expected_registration.as_ref(),expected_executable_sha256.as_deref())?;}let run=launch(&state,&reg,staged)?;publish(&session,&run)?;Ok::<_,String>(run)})();
+            if app.get_webview_window(&owner).is_none()||session.stopping.load(Ordering::Relaxed){return Err("The requesting window closed".into());}check_document_owner(&state,&project.id,&owner)?;if lock(&state.library)?.get(&project.id).map_err(error)?.fingerprint().map_err(error)?!=project.fingerprint().map_err(error)?{return Err("Source changed while staging; prepare the saved revision again".into());}if runtime_id==runtime::RuntimeId::OpenCe{forerunner_registration(&state,expected_registration.as_ref(),expected_executable_sha256.as_deref())?;}
+            if let Some(old)=previous {
+                // The old session stays visible and stoppable until all candidate checks pass.
+                play_command(&state,&reg,&staged)?;
+                let verify_source=||->Reply<()>{
+                    if app.get_webview_window(&owner).is_none(){return Err("The editing window closed.".into());}
+                    check_document_owner(&state,&project.id,&owner)?;
+                    if lock(&state.library)?.get(&project.id).map_err(error)?.fingerprint().map_err(error)?!=lock(&session.view)?.source_fingerprint {
+                        return Err("The map changed during preparation. Save and play the latest edits.".into());
+                    }
+                    Ok(())
+                };
+                verify_source()?;
+                {
+                    let mut view=lock(&old.view)?;
+                    if view.phase!="running" || old.stopping.swap(true,Ordering::AcqRel){
+                        return Err("The previous match already stopped. Choose Play to start again.".into());
+                    }
+                    view.phase="restarting".into();
+                    view.detail="Map checked. Closing the previous match…".into();
+                }
+                let deadline=Instant::now()+Duration::from_secs(12);
+                while !matches!(lock(&old.view)?.phase.as_str(),"stopped"|"failed"){
+                    if Instant::now()>=deadline{return Err("The previous match is still closing. Wait for it to stop before playing again.".into());}
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                verify_source()?;
+                {
+                    let mut workbench=lock(&state.runtime_workbench)?;
+                    if !workbench.rebuilds.get(&owner).is_some_and(|s|Arc::ptr_eq(s,&old))
+                        || workbench.rebuilds.values().any(|s|!s.view.lock().is_ok_and(|v|matches!(v.phase.as_str(),"stopped"|"failed"))){
+                        return Err("A different playtest started. Stop it before playing this revision.".into());
+                    }
+                    workbench.rebuilds.insert(owner.clone(),session.clone());
+                }
+                if session.stopping.load(Ordering::Acquire){return Err("Restart cancelled.".into());}
+                forerunner_registration(&state,expected_registration.as_ref(),expected_executable_sha256.as_deref())?;
+            }
+            let run=launch(&state,&reg,staged)?;
+            publish(&session,&run)?;
+            Ok::<_,String>(run)
+        })();
         match result {
             Ok(run)=>{let answer=lock(&session.view)?.clone();std::thread::spawn(move||{let result=drive(app,owner,reg,session.clone(),run);finish_session(&session,result);});Ok(answer)}
             Err(problem)=>{let mut view=lock(&session.view)?;view.phase="failed".into();view.error=Some(problem.clone());Err(problem)}
@@ -1130,7 +1189,7 @@ mod tests {
         assert_eq!(groups[0].first_actor_death_tick,Some(60));
     }
     fn session(id: &str, project: &str) -> Arc<Session> {
-        Arc::new(Session { view:Mutex::new(View{checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
+        Arc::new(Session { view:Mutex::new(View{local_match:false,checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
     }
     #[test]fn console_reader_retains_final_fatal_bytes_and_keeps_its_original_bound(){
         let tail=Arc::new(Mutex::new(Vec::new()));let mut bytes=vec![b'x';65536];bytes.extend_from_slice(b"\nEXCEPTION halt final native diagnostic\n");

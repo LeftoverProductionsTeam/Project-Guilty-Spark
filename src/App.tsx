@@ -1664,7 +1664,7 @@ export default function App() {
       update('Map verified. Switching to Forerunner…');
       await release();
       checkCurrent();
-      const session=await call<{detail:string}>('runtime_rebuild_start',{projectId,confirmedRestart:true,runtimeId:'openCe',...(desktop?{desktopBuildId:jobId,combatTest:desktop.combatTest}:{vrBuildId:jobId}),...expected});
+      const session=await call<{detail:string}>('runtime_rebuild_start',{projectId,confirmedRestart:true,runtimeId:'openCe',...(desktop?{desktopBuildId:jobId,combatTest:desktop.combatTest,replaceSessionId:desktop.replaceSessionId}:{vrBuildId:jobId}),...expected});
       update(session.detail);
       notice(session.detail,'success');
     }catch(error){

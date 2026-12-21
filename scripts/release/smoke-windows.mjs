@@ -199,13 +199,14 @@ try {
     await page.setViewportSize({width:1600,height:960});
     const chapters=[];
     const directPlay=process.env.SPARK_MCC_PLAY==='1';
+    const revise=directPlay&&process.env.SPARK_PLAY_CHANGES==='1';
     const actorDrop=directPlay&&process.env.SPARK_ACTOR_DROP==='1';
     const retryCombat=actorDrop&&process.env.SPARK_CHECKPOINT_TRACE==='1';
     const stagedCombat=!retryCombat&&actorDrop&&process.env.SPARK_STAGED_COMBAT==='1';
     const occupiedExit=stagedCombat&&process.env.SPARK_COMBAT_DESTINATION==='occupied';
     const exitCombat=occupiedExit||stagedCombat&&process.env.SPARK_COMBAT_DESTINATION==='1';
     const traceCombat=stagedCombat&&process.env.SPARK_COMBAT_TRACE==='1';
-    for(const title of actorDrop?['Actor drop']:directPlay?['Play room','Play mission']:['Second watch','First watch']){
+    for(const title of revise?['Play mission']:actorDrop?['Actor drop']:directPlay?['Play room','Play mission']:['Second watch','First watch']){
       await createMultiplayerMap(page,title);
       await chooseTool(page,'Level editor');
       const mode=page.getByRole('group',{name:'Geometry authoring mode'});
@@ -480,6 +481,45 @@ try {
             log:session.consoleTail.split(/\r?\n/).filter(line=>/mcc: loaded|network test: (game|tick)/.test(line)).slice(0,5)};
           console.log('Direct MCC Play',JSON.stringify(proof));
           (receipt.mccPlay??=[]).push(proof);
+          if(revise){
+            const first=session;
+            expect(first.localMatch).toBe(true);
+            const inspector=page.locator('.forge-inspector:visible');
+            const logic=inspector.locator('.forge-logic-events');
+            if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+            await logic.getByRole('button',{name:'Add trigger volume'}).click();
+            const edit=inspector.getByLabel('Position X',{exact:true});
+            await edit.fill('2');
+            await edit.press('Tab');
+            await expect(edit).toHaveValue('2');
+            await actions.getByRole('button',{name:'Play changes',exact:true}).click({timeout:15000});
+            await expect.poll(async()=>{
+              session=await call('runtime_rebuild_status');
+              if(await actions.locator('.forge-play-status[role=alert]').count())return 'failed';
+              if(session?.id===first.id){
+                expect(session.gameSha256===first.gameSha256||session.phase==='stopped').toBe(true);
+                return 'previous';
+              }
+              if(session?.phase==='loading')expect(session.gameSha256).toBeNull();
+              return session?.phase;
+            },{timeout:290000,intervals:[750]}).toMatch(/^(running|failed)$/);
+            expect(session.phase,await actions.innerText()).toBe('running');
+            expect(session.id).not.toBe(first.id);
+            expect(session.projectId).toBe(projectId);
+            expect(session.compiledBuildId).not.toBe(first.compiledBuildId);
+            expect(session.gameBuildId).toBe(session.compiledBuildId);
+            expect(session.gameSha256).toBe(session.compiledSha256);
+            expect(session.gameSha256).not.toBe(first.gameSha256);
+            expect(session.engineSha256).toEqual(first.engineSha256);
+            expect(session.consoleTail).toContain('network test: tick ');
+            const saved=(await call('open_project',{id:projectId})).project;
+            expect(saved.quickForge.logic.triggers[0].position[0]).toBe(2);
+            const revision=await call('open_built_map',{projectId,buildId:session.gameBuildId});
+            expect(revision.inspection.triggerVolumes).toHaveLength(1);
+            await expect(actions.locator('.forge-play-status')).toContainText(session.gameSha256.slice(0,8));
+            console.log('Changed campaign verified',first.gameSha256,session.gameSha256,first.processId,session.processId,JSON.stringify(revision.inspection.triggerVolumes));
+            receipt.checks.push('Play changes saved, compiled and loaded the changed campaign');
+          }
           await actions.getByRole('button',{name:'Stop playtest',exact:true}).click();
           await expect.poll(async()=>(await call('runtime_rebuild_status'))?.phase,{timeout:20000}).toBe('stopped');
           session=null;

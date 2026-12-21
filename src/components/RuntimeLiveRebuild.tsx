@@ -5,6 +5,7 @@ import type {Project,RuntimeId,RuntimeRegistration} from '../types';
 import {DesktopPlaytest,useWorkspaceActivity} from './WorkspaceActivity';
 import {Notice} from './ui';
 interface Session {
+  localMatch?:boolean;
   checkpointReload?:{atTick:number;rewoundTicks:number;count:number}|null;
   combatGroups?:{name:string;lastActiveTick:number|null;firstActiveTick:number|null;firstActorDeathTick:number|null}[];
   id:string;runtimeId?:RuntimeId;stagedMap?:string;startupMap?:string|null;vehicleTest?:boolean;engineSha256?:Record<string,string>;projectId:string;phase:string;sourceFingerprint:string;
@@ -44,19 +45,19 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   },[active,project?.id,runtimeId,profileEpoch]);
   const running=!!session&&!['stopped','failed'].includes(session.phase),matching=session?.projectId===project?.id;
   if(vehicleTest&&!canStart&&!(running&&session?.vehicleTest))return null;
-  async function perform(action:'compile'|'start'|'rebuild'|'stop',combatTest=false) {
+  async function perform(action:'compile'|'replace'|'start'|'rebuild'|'stop',combatTest=false) {
     if(acting.current||(action==='start'&&!canStart))return;
     const epoch=generation.current;version.current++;acting.current=true;setBusy(true);setError('');
     try {
-      if(action==='compile'&&compile&&project&&profile&&forerunner&&!vehicleTest){
+      if((action==='compile'||action==='replace')&&compile&&project&&profile&&forerunner&&!vehicleTest){
         const controller=new AbortController();
         pending.current=controller;
-        await compile(project.id,{...profile,combatTest},text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
+        await compile(project.id,{...profile,combatTest,replaceSessionId:action==='replace'?session!.id:undefined},text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
         const next=await call<Session|null>('runtime_rebuild_status');
         if(epoch===generation.current)setSession(next);
         return;
       }
-      if(action==='compile')throw Error('Select a reviewed Forerunner profile and a solo map.');
+      if(action==='compile'||action==='replace')throw Error('Select a reviewed Forerunner profile and a solo map.');
       if(action==='start'&&forerunner&&!profile)throw Error(profileIssue||'Inspect the selected Forerunner profile first.');
       if(action!=='stop'){if(!project||!onSave)throw Error('Open and save this project before starting its native playtest.');await onSave();if(epoch!==generation.current)throw Error('The workspace changed while saving. Start the playtest from its map.');}
       if(action==='stop'){await call('runtime_rebuild_stop',{sessionId:session!.id});}
@@ -80,6 +81,12 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         {running?<Square size={14}/>:<Play size={14}/>}
         {running?'Stop playtest':connect?'Connect Forerunner':busy?'Preparing…':'Play'}
       </button>
+      {matching&&session?.localMatch&&session.phase==='running'&&<button type="button"
+        disabled={busy||!profile||!!toolbar.blocked}
+        title={profileIssue||toolbar.blocked||'Save and build while you play. Restart this match from the beginning once the new map passes checks.'}
+        onClick={()=>void perform('replace',!!groups?.length&&!!toolbar.allowCombat)}>
+        <RefreshCw size={14}/>Play changes
+      </button>}
       {toolbar.allowCombat&&!running&&profile&&<button type="button" disabled={busy||!!toolbar.blocked}
         title={toolbar.blocked||'Private campaign test. Forerunner aims and fires at enemies using your starting weapon. Move to reach the next fight. Use Play for manual control.'}
         onClick={()=>void perform('compile',true)}>Test AI combat</button>}

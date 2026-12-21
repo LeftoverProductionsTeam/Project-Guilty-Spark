@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 8c63a530 Windows Latest SHA-256 66b2f5c2b9223703ff97cbafc993d0d398d9a6d5bf5b1727a16192146e1740bc. Build Latest.bat with temporary NSIS passed. 31 logic cases, types, installed trigger authoring, history, reopen, MCC 85b8ad1b AI gameplay and 408fd34d occupied zone round two on Forerunner f9782ccb passed. Outside zone stayed active. Guard disposed all tests. Ledger check passed. No active Spark jobs.
-Next action: Move on to seamless playtesting. Check revision synchronization for a changed campaign or custom map after Play, then exercise the uncovered editor path using a new revision. No repeat of occupied destination, pistol or prior combat checks. Late zone entry and peer agreement remain open.
+Next action: Build guarded Windows Latest for Play changes, then exercise installed SPARK_PLAY_CHANGES from new MCC campaign, after TypeScript passed. Check two matching native gameplay revisions, stage cleanup and no stale ownership. No runtime edits.
 
 ## Acceptance
 
