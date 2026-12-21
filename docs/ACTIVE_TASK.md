@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: c4640b02 Windows Latest SHA-256 bf9740ef8756824a884bb13a75751012f223a8b0082dc7440af06267a7a45b68. Ordered campaign ZIP, two local co-op clients and both postgames verified with Forerunner f06af41847. See CREATOR_HANDOFF.md.
-Next action: Check ordinary death recovery after a completed objective separately from the verified timed retry. A30 Spirit phase 3 remains open.
+Latest verified revision: ba9feabe Windows Latest SHA-256 e19df05c7af8ad0bc0f39cc602651dc1656732f605745d848e27215a63d68abe. Installed sloped passage, combat sequence, H1A compilation, native render/collision samples and ZIP passed. See CREATOR_HANDOFF.md.
+Next action: Continue Halo 1 world construction with terrain seams and reusable connected geometry. Keep native traversal, navigation and PVS distinct from sampled collision. No overlapping Forerunner builds.
 
 ## Acceptance
 

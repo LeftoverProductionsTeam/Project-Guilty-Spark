@@ -346,6 +346,16 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Build a sloped passage and a two-stage fight
+
+In **Level editor → BSP Workshop**, start with **Two rooms + corridor + ramp**. Remove the example ramp. Select Room B, choose **Clip**, draw a diagonal across an outside corner in Top view, choose **Both as separate volumes → Split volume** and delete the offcut. Remove the original corridor. Lower Room B by one unit using **Position → Z**. Select Room A’s facing wall, then **Join source faces → Room B** and its opposite wall. Turn on **Fit passage to shared wall area** and **Slope to the other floor**. Choose **Create connecting corridor**, select the new corridor’s end face and use **Fit passage portal → Place fitted portal**.
+
+In **Objects & gameplay**, drag **AI spawner** from the Asset Library, switch to Campaign and add a second enemy type. Turn off Respawn and Random amount. In **Inspector → Properties → Logic / Events → Build a combat objective**, choose the groups in fight order, give each an objective and choose **Finish mission → Add combat sequence**. Save, reopen, then use **Build map → Create mod ZIP**.
+
+**Packaged Windows evidence · ba9feabe5bbd7b7304604e563523e84375c5a5d5.** Build Latest passed with 5m51s release compilation. Executable SHA-256 `e19df05c7af8ad0bc0f39cc602651dc1656732f605745d848e27215a63d68abe`. A fresh MCC project used the steps above, including Undo and Redo on both the split and the eight-step combat sequence. The reopened sequence had two objective/spawn/wait groups with a safe checkpoint between and Finish mission last. The native map contained the revised 90-health actor and chosen weapon reference. The trimmed face and one portal persisted in project source. The 12-unit passage dropped one unit. At X = 9, 14 and 19, Y = 0.25, compiled collision heights were −0.083333, −0.500000 and −0.916667. Render heights agreed within 0.000001. Map SHA-256 `9b179b8f945d7afa6609ca919078db4f057240ef58c5e2a727ea0f0f3591e52f`. ZIP SHA-256 `20ce7e527814ed49fe6bcb0687bd2b9912569caab6b39727e08a4659078caaf1`. Original inputs unchanged. Disposable outputs removed. Peak desktop VRAM delta 356 MiB.
+
+The check used prepared H1A source dependencies. Native portal visibility, lighting quality, AI navigation, in-game checkpoint recovery and infantry or vehicle traversal of this particular slope remain unverified.
+
 ### Play an ordered campaign in co-op
 
 Use **Finish mission** with **Next map** blank and set the order in **Online → Browse games → Shared map**. Share one campaign ZIP as described below. Install it under the same campaign name on both machines before starting co-op on chapter one. Forerunner checks the next map on each client before continuing. No second invite was needed in the local test.

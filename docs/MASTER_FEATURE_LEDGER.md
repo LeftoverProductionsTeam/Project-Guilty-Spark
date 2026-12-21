@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**ba9feabe** · [Sloped passage and two-stage fight](CREATOR_HANDOFF.md#build-a-sloped-passage-and-a-two-stage-fight) passed installed split, trim, slope, portal placement, campaign authoring, history, reopen, H1A compilation and ZIP export. Render and collision agreed at three ramp points. Traversal and visibility remain open.
+
 **c4640b02** · [Ordered MCC campaign co-op](CREATOR_HANDOFF.md#play-an-ordered-campaign-in-co-op) passed from fresh ZIP delivery through two chapters and five matching deaths per mission on Forerunner f06af41847. The local lobby replayed the last chapter. Separate PCs remain unverified.
 
 **82022c05** · [Reusable Firefight waves](CREATOR_HANDOFF.md#reuse-firefight-waves-across-maps) passed cross-project native compilation and two-client victory with 400 points on both screens. Larger multiplayer groups remain open.
