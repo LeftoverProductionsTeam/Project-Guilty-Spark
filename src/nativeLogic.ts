@@ -45,6 +45,7 @@ export interface LogicRule {
   once: boolean;
   event: LogicEvent;
   actions: LogicAction[];
+  branch?: { name:string; comparison:VariableComparison; value:number; otherwiseFrom?:number };
   condition?: { targetId: string; atLeast: number } | null;
 }
 export interface NativeLogicDocument {
@@ -588,16 +589,28 @@ export function referencesLogicTarget(rule:LogicRule,id:string):boolean {
 
 // The object filter only changes what the creator sees. Ownership is level-wide.
 // Compose ordinary editable steps so save, undo and the native compiler share one representation.
+export function removeSequenceStep(rule:LogicRule,index:number):LogicRule {
+  const split=rule.branch?.otherwiseFrom;
+  if(rule.actions.length<=1||index<0||index>=rule.actions.length||(split===1&&index===0))return rule;
+  const actions=rule.actions.filter((_,i)=>i!==index);
+  if(!rule.branch||split===undefined)return {...rule,actions};
+  const otherwiseFrom=index<split?split-1:split===actions.length?undefined:split;
+  return {...rule,actions,branch:{...rule.branch,otherwiseFrom}};
+}
+
 export function checkpointAfterFight(rule:LogicRule,index:number,otherTimer:boolean) {
   const step=rule.actions[index];
   if(step?.kind!=='aiPlace'&&step?.kind!=='timedEncounter'&&step?.kind!=='waitForEncounterClear')return null;
+  const split=rule.branch?.otherwiseFrom;
+  const inFirst=split!==undefined&&index<split;
+  const end=inFirst?split:rule.actions.length;
   const insert:LogicAction[]=[];
   if(step.kind==='aiPlace'){
     // Offer the shortcut at the existing wait instead. Moving it might skip scripted combat.
-    if(rule.actions.slice(index+1).some(a=>a.kind==='waitForEncounterClear'&&a.encounterName===step.encounterName))return null;
+    if(rule.actions.slice(index+1,end).some(a=>a.kind==='waitForEncounterClear'&&a.encounterName===step.encounterName))return null;
     insert.push({kind:'waitForEncounterClear',encounterName:step.encounterName});
   }
-  const next=rule.actions[index+1];
+  const next=index+1<end?rule.actions[index+1]:undefined;
   if(next?.kind==='timedEncounter'||next?.kind==='saveAndWait'||next?.kind==='checkpoint'){
     if(!insert.length)return null;
   }else insert.push({kind:'saveAndWait'});
@@ -606,7 +619,7 @@ export function checkpointAfterFight(rule:LogicRule,index:number,otherTimer:bool
     extra>0?'Free '+extra+(extra===1?' step':' steps')+' to save after this fight.':'';
   const actions=[...rule.actions];
   actions.splice(index+1,0,...insert);
-  return {issue,actions};
+  return {issue,actions,branch:inFirst&&rule.branch?{...rule.branch,otherwiseFrom:split+insert.length}:rule.branch};
 }
 
 export function reservedSequenceTargets(rules:readonly LogicRule[], current:LogicRule, index:number) {
@@ -654,6 +667,7 @@ export function renameSequenceWriter(rules:LogicRule[],id:string,index:number,na
   writer.name=name;
   if(!owner.enabled||previous===name||sequenceVariables(rules).includes(previous))return;
   for(const rule of rules){
+    if(rule.branch?.name===previous)rule.branch.name=name;
     if(rule.event.kind==='variable'&&rule.event.name===previous)rule.event.name=name;
     for(const step of rule.actions)if(step.kind==='waitForVariable'&&step.name===previous)step.name=name;
   }
@@ -663,7 +677,8 @@ export function variableSequenceIssue(rules:readonly LogicRule[]){
   const names=new Set(sequenceVariables(rules));
   for(const rule of rules){
     if(!rule.enabled)continue;
-    const missing=rule.event.kind==='variable'&&!names.has(rule.event.name)?rule.event:
+    const missing=rule.branch&&!names.has(rule.branch.name)?rule.branch:
+      rule.event.kind==='variable'&&!names.has(rule.event.name)?rule.event:
       rule.actions.find(a=>a.kind==='waitForVariable'&&!names.has(a.name));
     if(missing&&'name' in missing)return '“'+rule.name+'” needs “'+missing.name+'”. Keep an enabled Set variable or Change variable step, or change the sequence that uses it first.';
   }
@@ -674,7 +689,7 @@ export function variableSequenceIssue(rules:readonly LogicRule[]){
 export function campaignSequenceIssue(rules:readonly LogicRule[],groups:NonNullable<QuickForgeDocument['campaignEncounters']>){
   for(const rule of rules){
     for(const [index,action] of rule.actions.entries()){
-      if(action.kind==='finishMission'&&(index!==rule.actions.length-1||!rule.once))return 'Keep Finish mission last and enable Once.';
+      if(action.kind==='finishMission'&&((index!==rule.actions.length-1&&index+1!==rule.branch?.otherwiseFrom)||!rule.once))return 'Keep Finish mission last in its path and enable Once.';
       if('encounterName' in action){
         const group=groups.find(value=>value.name===action.encounterName);
         if(!group)return 'Change the encounter in “'+rule.name+'” before removing or renaming its group.';

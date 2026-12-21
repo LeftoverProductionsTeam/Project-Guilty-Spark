@@ -1108,3 +1108,25 @@ fn visual_variables_compile_comparisons_for_event_wait_and_rearm() {
         }
     }
 }
+
+#[test]
+fn visual_branch_evaluates_once_before_actions_and_rejects_broken_paths() {
+    let mut doc = conquest_level();
+    let rules = &mut doc.logic.as_mut().unwrap().rules;
+    rules[0].actions = vec![l::Action::SetVariable {name:"Tickets".into(),number:5}];
+    rules[1].branch = Some(l::VariableBranch {name:"Tickets".into(),comparison:l::Comparison::Below,value:6,otherwise_from:Some(1)});
+    rules[1].actions = vec![l::Action::SetVariable {name:"Tickets".into(),number:10},
+                            l::Action::SetVariable {name:"Tickets".into(),number:0}];
+    let mut reopened: q::QuickForgeDocument = serde_json::from_slice(&serde_json::to_vec(&doc).unwrap()).unwrap();
+    let id = l::native_name("var","Tickets");
+    let source = l::generate(&reopened).unwrap().unwrap().content;
+    assert!(source.contains(&format!("(if (< {id} 6) (begin\n  (set {id} 10)\n  ) (begin\n  (set {id} 0)\n  ))")), "{source}");
+    for index in [0,2,3] {
+        reopened.logic.as_mut().unwrap().rules[1].branch.as_mut().unwrap().otherwise_from=Some(index);
+        assert!(l::generate(&reopened).is_err());
+    }
+    reopened.logic.as_mut().unwrap().rules[1].branch.as_mut().unwrap().otherwise_from=None;
+    assert!(l::generate(&reopened).is_ok());
+    reopened.logic.as_mut().unwrap().rules[1].branch.as_mut().unwrap().name="Missing".into();
+    assert!(l::generate(&reopened).is_err());
+}

@@ -63,6 +63,19 @@ pub struct Rule {
     pub actions: Vec<Action>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<Condition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<VariableBranch>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VariableBranch {
+    pub name: String,
+    pub comparison: Comparison,
+    pub value: i16,
+    /// First action in the false branch. Both paths share the existing step budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub otherwise_from: Option<usize>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -464,6 +477,12 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
             }
             Ok(())
         };
+        if let Some(branch) = &rule.branch {
+            check_variable(&branch.name, true)?;
+            if branch.otherwise_from.is_some_and(|at| at == 0 || at >= rule.actions.len()) {
+                return invalid("Keep at least one step on each side of Otherwise.");
+            }
+        }
         match &rule.event {
             Event::Variable { name, .. } => check_variable(name, true)?,
             Event::Enter{trigger_id}|Event::Exit{trigger_id} if !logic.triggers.iter().any(|t|&t.id==trigger_id)=>return invalid(format!("Logic rule '{}' references a missing trigger",rule.name)),
@@ -479,7 +498,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
         }
         for (index, action) in rule.actions.iter().enumerate() {
             match action {
-                Action::FinishMission { .. } if !campaign_sequence || !rule.once || index + 1 != rule.actions.len() =>
+                Action::FinishMission { .. } if !campaign_sequence || !rule.once || (index + 1 != rule.actions.len() && rule.branch.as_ref().and_then(|b| b.otherwise_from) != Some(index + 1)) =>
                     return invalid("Finish mission must be the last step of a campaign sequence with Once enabled."),
                 Action::FinishMission { next_level: Some(level) } => {
                     if !matches!(doc.runtime_id, crate::runtime::RuntimeId::MccSteam |
@@ -779,7 +798,15 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 real(condition.at_least)
             ));
         }
+        // Evaluate exactly once. A step can change the tested variable or yield.
+        if let Some(branch) = &rule.branch {
+            let predicate = variable_condition(&branch.name, branch.value, Some(branch.comparison));
+            lines.push(format!("  (if {predicate} (begin"));
+        }
         for (step, action) in rule.actions.iter().enumerate() {
+            if rule.branch.as_ref().and_then(|b| b.otherwise_from) == Some(step) {
+                lines.push("  ) (begin".into());
+            }
             if matches!(action, Action::SaveAndWait | Action::TimedEncounter{..}) {
                 // Match Mission Director's retry checkpoint. Yield before querying the pending save.
                 lines.extend(["  (game_save_no_timeout)".into(), "  (sleep 1)".into(),
@@ -861,6 +888,7 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 Action::AwardTicket { .. } | Action::Delay { .. } | Action::AiVehicleLoad { .. } => unreachable!("handled above"),
             });
         }
+        if rule.branch.is_some() { lines.push("  ))".into()); }
         if rule.condition.is_some() {
             lines.push("  ))".into());
         }

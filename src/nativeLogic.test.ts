@@ -13,7 +13,7 @@ import {
   connectDoor,
   connectVehicleCrew,
   referencesLogicTarget, reservedSequenceTargets, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue, campaignSequenceIssue, eligibleCrew,
-  type LogicRule, type LogicAction, checkpointAfterFight, addCampaignFight,
+  type LogicRule, type LogicAction, removeSequenceStep, checkpointAfterFight, addCampaignFight,
   copyDeviceBehavior,
   extractionLayout,
 } from './nativeLogic';
@@ -520,4 +520,22 @@ it('checks objective characters and native name byte lengths before history',()=
   expect(sequenceTextIssue('variable','Gate\t1')).toContain('control');
   expect(sequenceTextIssue('sequence','✦'.repeat(54))).toContain('Shorten');
   expect(sequenceTextIssue('sequence','✦'.repeat(53))).toBe('');
+});
+
+it('keeps the false path separate when editing combat steps or renaming the counter',()=>{
+  const rule:LogicRule={id:'r',name:'Gate',enabled:true,once:true,event:{kind:'timer',seconds:1},
+    branch:{name:'Stage',comparison:'equal',value:1,otherwiseFrom:1},
+    actions:[{kind:'aiPlace',encounterName:'West'},{kind:'saveAndWait'}]};
+  const plan=checkpointAfterFight(rule,0,false)!;
+  expect(plan.branch?.otherwiseFrom).toBe(3);
+  expect(plan.actions.map(a=>a.kind)).toEqual(['aiPlace','waitForEncounterClear','saveAndWait','saveAndWait']);
+  expect(removeSequenceStep(rule,0)).toBe(rule);
+  expect(removeSequenceStep(rule,1).branch?.otherwiseFrom).toBeUndefined();
+  expect(removeSequenceStep({...rule,...plan},1).branch?.otherwiseFrom).toBe(2);
+  const writer:LogicRule={id:'w',name:'Count',enabled:true,once:true,event:{kind:'timer',seconds:1},
+    actions:[{kind:'setVariable',name:'Stage',number:1}]};
+  expect(variableSequenceIssue([rule])).toContain('Stage');
+  renameSequenceWriter([writer,rule],'w',0,'Score');
+  expect(rule.branch?.name).toBe('Score');
+  expect(variableSequenceIssue([writer,rule])).toBe('');
 });

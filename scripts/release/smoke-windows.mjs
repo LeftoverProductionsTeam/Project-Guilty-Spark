@@ -3966,6 +3966,7 @@ try {
     const stitch=process.env.SPARK_TERRAIN_STITCH==='1';
     const nativeTerrain=stitch&&process.env.SPARK_TERRAIN_TAGS;
     const crossing=nativeTerrain&&process.env.SPARK_TERRAIN_CROSSING==='1';
+    const branching=crossing&&process.env.SPARK_TERRAIN_BRANCH==='1';
     const recover=crossing&&process.env.SPARK_TERRAIN_RECOVER;
     const drive=crossing&&process.env.SPARK_TERRAIN_DRIVE==='1';
     const hill=!drive&&crossing&&process.env.SPARK_TERRAIN_HILL==='1';
@@ -4067,7 +4068,7 @@ try {
         await checkTiles([0,drive?16:8]);
         await page.keyboard.press('Control+z');await checkTiles([0]);
         await page.keyboard.press('Control+y');await checkTiles([0,drive?16:8]);
-        if(process.env.SPARK_TERRAIN_LOGIC==='1'){
+        if(branching||process.env.SPARK_TERRAIN_LOGIC==='1'){
           const inspector=page.locator('.forge-inspector');
           await inspector.getByRole('button',{name:'Properties',exact:true}).click();
           const logic=inspector.locator('.forge-logic-events');
@@ -4083,30 +4084,58 @@ try {
           await set(timer.getByLabel('Variable change',{exact:true}),2);
           await timer.getByRole('checkbox',{name:'Once'}).uncheck();
           await add.click();
-          await gate.getByLabel('Logic connection name').fill('Open at eight');
-          await gate.getByLabel('Logic event',{exact:true}).selectOption('variable');
-          const comparison=gate.getByLabel('Variable comparison').first();
-          await comparison.focus();
-          await comparison.selectOption('equal');
-          await expect(comparison).toHaveValue('equal');
-          await page.keyboard.press('Control+z');
-          await expect(comparison).toHaveValue('atLeast');
-          await page.keyboard.press('Control+y');
-          await expect(comparison).toHaveValue('equal');
-          await set(gate.getByLabel('Variable threshold'),4);
-          await gate.getByLabel('Sequence step 1',{exact:true}).selectOption('waitForVariable');
-          await gate.getByLabel('Variable comparison').nth(1).selectOption('above');
-          await set(gate.getByLabel('Variable threshold').nth(1),6);
-          await gate.getByRole('button',{name:'Add step',exact:true}).click();
-          await gate.getByLabel('Sequence step 2',{exact:true}).selectOption('setVariable');
-          await gate.getByLabel('Set variable name').fill('Gate');
-          await set(gate.getByLabel('Variable value',{exact:true}),11);
-          await gate.getByRole('checkbox',{name:'Once'}).check();
-          await page.keyboard.press('Control+s');
-          await expect.poll(async()=>(await call('open_project',{id})).project.quickForge.logic?.rules[1],{timeout:15000}).toMatchObject({
-            event:{kind:'variable',comparison:'equal',name:'Stage',atLeast:4},
-            actions:[{kind:'waitForVariable',name:'Stage',comparison:'above',atLeast:6},{kind:'setVariable',name:'Gate',number:11}]
-          });
+          if(branching){
+            await gate.getByLabel('Logic connection name').fill('Change reward');
+            await gate.getByLabel('Logic event',{exact:true}).selectOption('timer');
+            await gate.getByRole('checkbox',{name:'Once'}).uncheck();
+            await gate.getByRole('checkbox',{name:/Check a variable/}).check();
+            await gate.getByLabel('Variable comparison').selectOption('below');
+            await set(gate.getByLabel('Variable threshold'),6);
+            await gate.getByLabel('Sequence step 1',{exact:true}).selectOption('setVariable');
+            await gate.getByLabel('Set variable name').fill('Gate');
+            await set(gate.getByLabel('Variable value',{exact:true}),11);
+            await gate.getByRole('button',{name:'Add otherwise step'}).click();
+            const split=gate.getByLabel('If false',{exact:true});
+            await expect(split).toHaveValue('1');
+            await split.focus();
+            await page.keyboard.press('Control+z');
+            await expect(split).toHaveValue('');
+            await page.keyboard.press('Control+y');
+            await expect(split).toHaveValue('1');
+            await gate.getByLabel('Sequence step 2',{exact:true}).selectOption('setVariable');
+            await gate.getByLabel('Set variable name').nth(1).fill('Gate');
+            await set(gate.getByLabel('Variable value',{exact:true}).nth(1),22);
+            await page.keyboard.press('Control+s');
+            await expect.poll(async()=>(await call('open_project',{id})).project.quickForge.logic?.rules[1],{timeout:15000}).toMatchObject({
+              once:false,branch:{name:'Stage',comparison:'below',value:6,otherwiseFrom:1},
+              actions:[{kind:'setVariable',name:'Gate',number:11},{kind:'setVariable',name:'Gate',number:22}]
+            });
+          }else{
+            await gate.getByLabel('Logic connection name').fill('Open at eight');
+            await gate.getByLabel('Logic event',{exact:true}).selectOption('variable');
+            const comparison=gate.getByLabel('Variable comparison').first();
+            await comparison.focus();
+            await comparison.selectOption('equal');
+            await expect(comparison).toHaveValue('equal');
+            await page.keyboard.press('Control+z');
+            await expect(comparison).toHaveValue('atLeast');
+            await page.keyboard.press('Control+y');
+            await expect(comparison).toHaveValue('equal');
+            await set(gate.getByLabel('Variable threshold'),4);
+            await gate.getByLabel('Sequence step 1',{exact:true}).selectOption('waitForVariable');
+            await gate.getByLabel('Variable comparison').nth(1).selectOption('above');
+            await set(gate.getByLabel('Variable threshold').nth(1),6);
+            await gate.getByRole('button',{name:'Add step',exact:true}).click();
+            await gate.getByLabel('Sequence step 2',{exact:true}).selectOption('setVariable');
+            await gate.getByLabel('Set variable name').fill('Gate');
+            await set(gate.getByLabel('Variable value',{exact:true}),11);
+            await gate.getByRole('checkbox',{name:'Once'}).check();
+            await page.keyboard.press('Control+s');
+            await expect.poll(async()=>(await call('open_project',{id})).project.quickForge.logic?.rules[1],{timeout:15000}).toMatchObject({
+              event:{kind:'variable',comparison:'equal',name:'Stage',atLeast:4},
+              actions:[{kind:'waitForVariable',name:'Stage',comparison:'above',atLeast:6},{kind:'setVariable',name:'Gate',number:11}]
+            });
+          }
         }
         if(drive){
           const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
@@ -4197,7 +4226,10 @@ try {
       await open();
       await expect(page.getByText(crossing?'1 terrain source seam':'4 terrain source seams',{exact:true})).toBeVisible();
       const {project:reopened}=await call('open_project',{id});
-      if(process.env.SPARK_TERRAIN_LOGIC==='1'){
+      if(branching){
+        expect(reopened.quickForge.logic.rules[1].branch).toMatchObject({name:'Stage',value:6,comparison:'below',otherwiseFrom:1});
+        receipt.checks.push('If true and Otherwise steps, Undo, Redo, Save and reopen');
+      }else if(process.env.SPARK_TERRAIN_LOGIC==='1'){
         expect(reopened.quickForge.logic.rules[1].event.comparison).toBe('equal');
         expect(reopened.quickForge.logic.rules[1].actions[0].comparison).toBe('above');
         receipt.checks.push('Variable comparisons in event and wait step, Undo, Redo, Save and reopen');

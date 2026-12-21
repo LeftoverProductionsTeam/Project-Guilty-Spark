@@ -11,7 +11,7 @@ import {
   connectDoor,
   connectVehicleCrew,
   copyDeviceBehavior,
-  isLogicTarget, eligibleCrew, referencesLogicTarget, reservedSequenceTargets, checkpointAfterFight, campaignSequenceIssue, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue,
+  isLogicTarget, eligibleCrew, referencesLogicTarget, reservedSequenceTargets, removeSequenceStep, checkpointAfterFight, campaignSequenceIssue, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue,
   logicDocument,
   setNativeLogicName,
   setDevicePositionControl,
@@ -818,6 +818,7 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
       selectedVehicle && firstVehicle?.id===selectedVehicle ? 'vehicleOccupied' : trigger ? 'enter' : 'timer',
     ))}>Add sequence</button>
     {rules.map(rule=>{
+      const split=rule.branch?.otherwiseFrom;
       const updateAction=(index:number, action:LogicAction)=>changeRule(rule.id,current=>({
         ...current,once:current.once||action.kind==='timedEncounter'||action.kind==='finishMission',
         actions:current.actions.map((step,i)=>i===index?action:step),
@@ -896,6 +897,29 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
               </select>
             </label>}
         </div>
+        <label title="Check a variable once when this event happens">
+          <input type="checkbox" checked={!!rule.branch} disabled={!rule.branch&&!variables.length}
+            onChange={e=>changeRule(rule.id,r=>({...r,branch:e.target.checked
+              ?{name:variables[0],comparison:'atLeast',value:1}:undefined}))}/>
+          Check a variable{!variables.length&&!rule.branch&&' · set a variable first'}
+        </label>
+        {rule.branch&&<>
+          <div className="forge-logic-pair">
+            {variableField(rule.branch.name,rule.branch.value,rule.branch.comparison,
+              (name,value,comparison)=>changeRule(rule.id,r=>({...r,branch:{...r.branch!,name,value,comparison:comparison??'atLeast'}})))}
+          </div>
+          <label>If false<select aria-label="If false" value={split??''} onChange={e=>{
+            const value=e.target.value;
+            changeRule(rule.id,r=>({...r,branch:{...r.branch!,otherwiseFrom:value?Number(value):undefined}}));
+          }}>
+            <option value="">Skip these steps</option>
+            {rule.actions.slice(1).map((_,i)=><option key={i} value={i+1}>Start at step {i+2}</option>)}
+          </select></label>
+          {split===undefined&&<button type="button" disabled={rule.actions.length>=8}
+            onClick={()=>changeRule(rule.id,r=>({...r,branch:{...r.branch!,otherwiseFrom:r.actions.length},
+              actions:[...r.actions,{kind:'delay',seconds:1}]}))}>Add otherwise step</button>}
+          {split!==undefined&&<small>Turning off this check joins both paths into one sequence.</small>}
+        </>}
         <ol className="forge-sequence">
           {rule.actions.map((action,index)=>{
             const {supplies:assignedPickups,crews,timed,spawns,otherTimer,otherSave}=reservedSequenceTargets(logic?.rules??rules,rule,index);
@@ -919,6 +943,8 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
             const key=actionKey(action);
             const choices=action.kind==='aiPlace'?spawnGroups:action.kind==='timedEncounter'?timedGroups:action.kind==='aiVehicleLoad'?crewGroups:groups;
             return <li key={index} className="forge-sequence-step">
+              {rule.branch&&index===0&&<strong>If true</strong>}
+              {index===split&&<strong>Otherwise</strong>}
               <div className="forge-sequence-controls">
                 <select aria-label={'Sequence step '+(index+1)} value={key} onChange={e=>{
                   const selected=availableActions.find(item=>actionKey(item.action)===e.target.value)?.action;
@@ -932,19 +958,19 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
                   {availableActions.map(item=><option key={actionKey(item.action)} value={actionKey(item.action)}
                     disabled={(item.action.kind==='waitForVariable'&&!variables.length)||(item.action.kind==='timedEncounter'&&(!timedGroups.length||otherSave))||
                       (item.action.kind==='aiPlace'&&!spawnGroups.length)||
-                      (otherTimer&&(item.action.kind==='checkpoint'||item.action.kind==='saveAndWait'))||(item.action.kind==='finishMission'&&index!==rule.actions.length-1)}>{item.label}{item.action.kind==='waitForVariable'&&!variables.length&&' · set a variable first'}</option>)}
+                      (otherTimer&&(item.action.kind==='checkpoint'||item.action.kind==='saveAndWait'))||(item.action.kind==='finishMission'&&index!==rule.actions.length-1&&index+1!==split)}>{item.label}{item.action.kind==='waitForVariable'&&!variables.length&&' · set a variable first'}</option>)}
                 </select>
                 <button title="Move step up" aria-label={'Move step '+(index+1)+' up'} disabled={!index||action.kind==='finishMission'} onClick={()=>moveAction(index,-1)}>↑</button>
                 <button title="Move step down" aria-label={'Move step '+(index+1)+' down'} disabled={index===rule.actions.length-1||rule.actions[index+1]?.kind==='finishMission'} onClick={()=>moveAction(index,1)}>↓</button>
-                <button title="Remove step" aria-label={'Remove step '+(index+1)} disabled={rule.actions.length===1}
-                  onClick={()=>changeRule(rule.id,r=>({...r,actions:r.actions.filter((_,i)=>i!==index)}))}>×</button>
+                <button title="Remove step" aria-label={'Remove step '+(index+1)} disabled={rule.actions.length===1||(split===1&&index===0)}
+                  onClick={()=>changeRule(rule.id,r=>removeSequenceStep(r,index))}>×</button>
               </div>
               {checkpoint&&<div className="button-row">
                 <button type="button" disabled={!!checkpoint.issue}
                   title="Wait until the group is defeated, then save when safe before continuing."
                   onClick={()=>changeRule(rule.id,current=>{
                     const plan=checkpointAfterFight(current,index,otherTimer);
-                    return plan&&!plan.issue?{...current,actions:plan.actions}:current;
+                    return plan&&!plan.issue?{...current,actions:plan.actions,branch:plan.branch}:current;
                   })}>Checkpoint after fight</button>
                 {checkpoint.issue&&<small>{checkpoint.issue}</small>}
               </div>}
@@ -1046,9 +1072,12 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
         </ol>
         <div className="button-row">
           {campaign&&!inactiveGroups.length&&<small>For timed encounters, open AI encounters and turn off “Create actors when the map starts” for a group.</small>}
+          {split!==undefined&&<button type="button" disabled={rule.actions.length>=8||rule.actions[split-1]?.kind==='finishMission'}
+            onClick={()=>changeRule(rule.id,r=>({...r,branch:{...r.branch!,otherwiseFrom:split+1},
+              actions:[...r.actions.slice(0,split),{kind:'delay',seconds:1},...r.actions.slice(split)]}))}>Add true step</button>}
           <button type="button" disabled={rule.actions.length>=8||rule.actions.at(-1)?.kind==='finishMission'} onClick={()=>changeRule(rule.id,r=>({
             ...r,actions:[...r.actions,{kind:'delay',seconds:1}],
-          }))}>Add step</button>
+          }))}>{split===undefined?'Add step':'Add otherwise step'}</button>
           <label><input type="checkbox" checked={rule.enabled} onChange={e=>changeRule(rule.id,r=>({...r,enabled:e.target.checked}))}/>Enabled</label>
           <label><input type="checkbox" checked={rule.once} disabled={rule.event.kind==='waveCleared'||rule.actions.some(step=>step.kind==='timedEncounter'||step.kind==='finishMission')} onChange={e=>changeRule(rule.id,r=>({...r,once:e.target.checked}))}/>Once</label>
         </div>
