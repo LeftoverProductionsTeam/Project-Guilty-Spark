@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**992f90e0** · [Offset slope traversal](BSP_WORKSHOP.md#offset-sloped-passage-in-forerunner). Native CE local walking and driving passed on the same new map. Driver seat assigned by the test.
+
 **992f90e0** · [Resize a passage with its portals](CREATOR_HANDOFF.md#resize-a-passage-with-its-portals). Installed transforms survived Save, reopen and native campaign compilation. Runtime traversal and visibility remain open.
 
 **3aa5c773** · [Join rooms with two visibility portals](CREATOR_HANDOFF.md#join-rooms-with-two-visibility-portals). Native cluster links and slope collision verified. Runtime traversal and visibility remain open.

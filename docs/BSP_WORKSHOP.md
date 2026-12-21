@@ -24,6 +24,25 @@ Luma uses 0.2126 R + 0.7152 G + 0.0722 B on decoded bytes, excluding black pixel
 
 ## Rendered Custom Edition traversal
 
+### Offset sloped passage in Forerunner
+
+Windows Latest `992f90e024b14cf37953526b3a4486dac444e490` created a Custom Edition multiplayer project through **Level editor → BSP Workshop → Two rooms + corridor + ramp**. The installed check removed the ramp, clipped Room B, removed the starter corridor and lowered Room B one unit. It joined the facing walls with **Fit passage to shared wall area**, **Slope to the other floor** and both visibility portals. Undo and Redo restored the connection. **Scale → Y = 1.5** and **Position → Y = 1** widened the passage to Y −2 through 4.
+
+The test used four starts facing +X, the editing-kit pistol and a multiplayer Warthog at (5, 0, 0.5). Save, reopen and **Build map** produced one CE 609 map with 56 collision triangles. Two sequential private local Slayer runs used that same map with held forward input at 640 × 480, D3D11, 30 FPS cap. Each produced complete native frames 240, 480 and 720.
+
+| Route | Room A | Sloped passage | Room B |
+| --- | --- | --- | --- |
+| Walk at Y 2.5 | Tick 30, X 7.349, Z 0 | Tick 120, X 14.078, Z −0.506 | Tick 210, X 20.791, Z −1 |
+| Warthog at Y 0 | Tick 180, X 5.806, Z 0.354 | Tick 240, X 13.831, Z −0.130 | Tick 270, X 20.938, Z −0.676 |
+
+The native test assigned the driver seat. This verifies local off-center driving and walking through a sloped connection within one BSP. Normal boarding, peer agreement, visibility culling, other lanes and separate BSP transitions remain unverified here. Peak desktop VRAM change was 362 MiB. The temporary workspace was disposed.
+
+- CE map SHA-256 `4a80db57eee53f6a67ce2165375c1754bf12718ed2d0dd8e0983eabc32999958`
+- Forerunner SHA-256 `05edebff9cc7c1b8d59ba2d900b14f3141832c3be6200074b803d6924ca152ff`
+- Original Blood Gulch SHA-256 `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c` unchanged
+
+### Earlier flat corridor and ramp checks
+
 The installed editor created the two-room example with portals at X 8 and 20, added editing-kit assets, saved, reopened, compiled a CE 609 cache and read back the starts and pickup. Forerunner ran the fresh cache in a private D3D11 local Slayer match at 640 × 480 capped at 30 FPS. The test used held forward input and sampled the native player log every 30 ticks. Source hashes matched after testing. Temporary test data was disposed.
 
 | Installed Spark | Route | Native observations |

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 992f90e0 Windows Latest SHA-256 8554ef24f13b742ce4f79eec41d3d40a4a194483c1d7f3dc4310350a2548e4e2. Installed widened and shifted sloped corridor saved, reopened and compiled. Native 44ed6e50 kept both portal links. Guarded jobs exited and disposed. See CREATOR_HANDOFF.md.
-Next action: Close traversal of creator-built connections through existing Forerunner playtest controls. Reuse installed paired slope evidence. Check existing SPARK_KIT_PASSAGE runtime evidence and advance vehicle/infantry traversal without repeating accepted checks or editing Forerunner.
+Latest verified revision: 992f90e0 Windows Latest unchanged. CE 609 offset sloped passage 4a80db57 walked and driven in local Forerunner 05edebff. Assigned driver seat. BSP_WORKSHOP.md has hashes and trace. Guard disposed workspace and no jobs remain. Peer and MCC traversal separate.
+Next action: Advance assets and tags. Focus on cross-map placement with dependency recovery from the Asset Library and native build, using existing Invader and kit compatibility paths. Skip accepted traversal and simple kit pistol tests.
 
 ## Acceptance
 
