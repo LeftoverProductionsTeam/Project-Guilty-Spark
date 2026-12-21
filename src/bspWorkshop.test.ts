@@ -3,7 +3,7 @@ import {
   placeWorkshopPrimitive,placeLibrarySection,saveVolumePrefab,tunnelDefaults,sectionNames,
   pointInsideWorkshop,
   boxBrush,
-  clipBrush,
+  clipBrush, workshopCutLine, cutWorkshopVolume,
   extrudeFace,
   rampBrush,
   worldVertex,
@@ -140,6 +140,49 @@ describe('editable Workshop source', () => {
     expect(() => clipBrush(b, [1, 0, 0], 50, 'cap')).toThrow();
     expect(() => clipBrush(b, [1, 0, 0], -50, 'cap')).toThrow();
   });
+  it('splits rotated and scaled volumes on a drawn world line in every flat view',()=>{
+    const b=boxBrush('source','space',[-2,-2,-2],[2,2,2],'old');
+    b.position=[3,5,7];b.rotation=[0.12,0.6,-0.22];b.scale=[2,0.7,1.1];b.worldUv=true;
+    const source={schemaVersion:1 as const,brushes:[b],portals:[]};
+    for(const view of ['top','front','side'] as const){
+      const [x,y]=viewAxes[view];
+      const start:[number,number,number]=[...b.position],end:[number,number,number]=[...b.position];
+      start[x]-=3;start[y]-=1;end[x]+=3;end[y]+=1;
+      const plane=workshopCutLine(b,view,start,end);
+      const result=cutWorkshopVolume(source,b.id,plane,'both','stone');
+      expect(result.brushes).toHaveLength(2);
+      expect(result.brushes[0].id).toBe(b.id);
+      expect(result.brushes[1].id).not.toBe(b.id);
+      expect(result.portals).toBe(source.portals);
+      expect(volume(result.brushes[0])+volume(result.brushes[1])).toBeCloseTo(volume(b),8);
+      for(const [index,part] of result.brushes.entries()){
+        expect(manifold(part)).toBe(true);
+        expect(part.worldUv).toBe(true);
+        expect(part.faces.at(-1)?.materialId).toBe('stone');
+        expect(part.faces.slice(0,-1).every(f=>f.materialId==='old')).toBe(true);
+        for(const v of part.vertices){
+          const p=worldVertex(part,v);
+          const side=3*(p[y]-start[y])-(p[x]-start[x]);
+          expect(side*(index?1:-1)).toBeGreaterThanOrEqual(-1e-7);
+        }
+      }
+      const single=cutWorkshopVolume(source,b.id,plane,'positive','stone');
+      expect(single.brushes[0].vertices).toEqual(result.brushes[1].vertices);
+    }
+    expect(b.faces).toHaveLength(6);
+    expect(()=>workshopCutLine(b,'top',[0,0,0],[0,0,1])).toThrow();
+    expect(()=>cutWorkshopVolume({...source,brushes:Array(64).fill(b)},b.id,{normal:[1,0,0],distance:0},'both','stone')).toThrow(/free volume/);
+  });
+  it('closes diagonal cuts through existing edges and refuses tangencies',()=>{
+    const b=boxBrush('s','solid',[-1,-1,-1],[1,1,1],'metal');
+    const source={schemaVersion:1 as const,brushes:[b],portals:[]};
+    const cut=cutWorkshopVolume(source,'s',{normal:[1,-1,0],distance:0},'both','wood');
+    for(const part of cut.brushes){
+      expect(volume(part)).toBeCloseTo(4);
+      expect(manifold(part)).toBe(true);
+    }
+    expect(()=>cutWorkshopVolume(source,'s',{normal:[1,0,0],distance:1},'both','wood')).toThrow();
+  });
   it('extrudes the selected polygon into a separate convex source brush', () => {
     const b = boxBrush('b', 'space', [-1, -1, 0], [1, 1, 2], 'm'),
       e = extrudeFace(b, 'face-3', 5, 'extruded');
@@ -149,6 +192,17 @@ describe('editable Workshop source', () => {
     expect(e.faces.every((f) => f.materialId === 'm')).toBe(true);
     expect(() => extrudeFace(b, 'missing', 2, 'e')).toThrow();
     expect(() => extrudeFace(b, 'face-3', 0, 'e')).toThrow();
+  });
+  it('extrudes a scaled sloped face along its world normal by the requested distance',()=>{
+    const b=rampBrush('s',[-1,-1,0],[1,1,2],'metal');
+    b.rotation=[.17,-.35,.6];b.scale=[2,3,.5];b.position=[5,-10,2];
+    const e=extrudeFace(b,'face-1',4,'ramp');
+    const [a,c,d]=e.vertices.map(v=>worldVertex(e,v));
+    const delta=sub(worldVertex(e,e.vertices[4]),a);
+    expect(Math.hypot(...delta)).toBeCloseTo(4);
+    expect(dot(delta,sub(c,a))).toBeCloseTo(0);
+    expect(dot(delta,sub(d,a))).toBeCloseTo(0);
+    expect(manifold(e)).toBe(true);
   });
   it('fits a smaller opening to the shared span of unequal offset walls and keeps portal winding', () => {
     const a = boxBrush('a','space',[-8,-6,0],[8,6,5],'m');
@@ -163,6 +217,24 @@ describe('editable Workshop source', () => {
     expect(()=>fit(4,5)).toThrow(/4 high/);
     b.position[2]+=1;
     expect(()=>fit(4,3)).toThrow(/floor heights/);
+  });
+  it('fits a ramp through clipped wall spans with exact floor heights at both thresholds',()=>{
+    const a=clipBrush(boxBrush('a','space',[-8,-6,0],[8,6,5],'stone'),[0,1,1],7,'bevel');
+    const b=clipBrush(boxBrush('b','space',[20,-6,2],[36,6,7],'stone'),[0,1,1],9,'bevel');
+    const join=(width:number)=>joinWorkshopFaces(a,'face-3',b,'face-5','link','Link',0.125,{width,height:4,ramp:true});
+    const ramp=join(6);
+    expect(manifold(ramp)).toBe(true);
+    expect(volume(ramp)).toBeCloseTo(12.25*6*4);
+    for(const i of [0,1,4,5]){
+      const [x,,z]=ramp.vertices[i];
+      expect(z).toBeCloseTo((x-8)/6);
+    }
+    expect(workshopPortalSection(ramp,'base',0.5)).toHaveLength(4);
+    expect(()=>join(10)).toThrow(/9 wide/);
+    const full=joinWorkshopFaces(a,'face-3',b,'face-5','link','Link');
+    expect(manifold(full)).toBe(true);
+    expect(full.faces).toHaveLength(7);
+    expect(workshopPortalSection(full,'base',0.5)).toHaveLength(5);
   });
   it('joins matching opposed source walls with a closed overlapping corridor and refuses incompatible seams', () => {
     const a = boxBrush('a', 'space', [-8, -6, 0], [8, 6, 5], 'm');

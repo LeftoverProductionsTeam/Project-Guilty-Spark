@@ -33,7 +33,7 @@ import { mergeForge } from '../forgeSession';
 import type { WorkshopPreview } from '../studioClient';
 import {
   placeWorkshopPrimitive, placeLibrarySection,
-  clipBrush,
+  clipBrush, workshopCutLine, cutWorkshopVolume, type CutResult, type WorkshopCut,
   extrudeFace,
   worldVertex,
   workshopPivot,
@@ -158,7 +158,7 @@ const toolList: [BspTool, string, string][] = [
   ['vertex', 'Vertex', 'Select and drag a vertex. Invalid/nonconvex results are rejected atomically.'],
   ['edge', 'Edge', 'Select an edge and drag both vertices.'],
   ['face', 'Face', 'Select a face to move its vertices or extrude a new brush.'],
-  ['clip', 'Clip', 'Keep one side of an explicit local plane; a new closing face is generated.'],
+  ['clip', 'Clip', 'Drag a cut in Top, Front or Side. Keep either piece or split into two volumes.'],
   ['material', 'Material', 'Select a source face; assign a Halo shader and adjust its UVs.'],
   ['measure', 'Measure', 'Drag between points in an orthographic view to measure Halo world units.'],
 ];
@@ -279,7 +279,7 @@ function Ortho({
   onBrush,
   onMove,
   onGesture,
-  ghosts,
+  ghosts, cutParts, keepCut, onCut,
 }: {
   projectId: string;
   view: Exclude<BspView, 'perspective'>;
@@ -294,6 +294,9 @@ function Ortho({
   onMove: (b: BspBrush) => void;
   onGesture: (v: boolean) => void;
   ghosts: BspBrush[];
+  cutParts?:BspBrush[];
+  keepCut:CutResult;
+  onCut:(brush:BspBrush,plane:WorkshopCut)=>void;
 }) {
   useEffect(() => () => onGesture(false), []);
   const axes = viewAxes[view],
@@ -382,7 +385,7 @@ function Ortho({
       return;
     }
     if (e.button !== 0) return;
-    if (['drawSpace', 'drawPassage', 'drawSolid', 'drawRamp', 'measure'].includes(tool)) {
+    if ((tool==='clip'&&selectedBrush)||['drawSpace', 'drawPassage', 'drawSolid', 'drawRamp', 'measure'].includes(tool)) {
       e.currentTarget.setPointerCapture(e.pointerId);
       setDrag({ start: p, end: p });
       onGesture(true);
@@ -408,7 +411,13 @@ function Ortho({
     const end = point(e),
       d = movement(end, drag);
     setDrag(null);
-    if (!drag.pan && tool !== 'measure') {
+    if(!drag.pan&&tool==='clip'&&selectedBrush){
+      if(Math.hypot(...d)>0.01)onCut(selectedBrush,workshopCutLine(selectedBrush,view,drag.start,end));
+      else{
+        const hit=pickWorkshopOrtho(pickSurface,view,point(e,false));
+        if(hit)onSelect({brushId:hit.brush.id});
+      }
+    }else if (!drag.pan && tool !== 'measure') {
       if (drag.brush) {
         if (Math.hypot(...d) > 1e-6) onMove(movedBrush(drag,end));
       } else if (Math.hypot(...d) > 0.01) {
@@ -590,7 +599,18 @@ function Ortho({
           <rect x={-5} y={-5} width={10} height={10} fill="#c5ede2" stroke="#102a34" strokeWidth={1}/>
         </g>
       </g>}
-      {preview && (
+      {tool==='clip'&&!drag&&cutParts?.map((part,i)=>{
+        const color=i?'#ffcb68':'#50e8f4';
+        const kept=keepCut==='both'||keepCut===(i?'positive':'negative');
+        const vertices=part.vertices.map(v=>worldVertex(part,v));
+        return <g key={i} pointerEvents="none" opacity={kept?1:0.45}>
+          {part.faces.map((f,index)=><polygon key={index}
+            points={f.vertices.map(k=>vertices[k][axes[0]]+','+(-vertices[k][axes[1]])).join(' ')}
+            stroke={color} fill={kept?color:'none'} fillOpacity={0.09} strokeWidth={kept?1.8:1}
+            strokeDasharray={kept?undefined:'4 3'} vectorEffect="non-scaling-stroke"/>)}
+        </g>;
+      })}
+      {preview && tool!=='clip' && (
         <rect
           x={preview.x}
           y={preview.y}
@@ -601,7 +621,7 @@ function Ortho({
           strokeWidth={0.05}
         />
       )}
-      {tool === 'measure' && drag && (
+      {(tool === 'measure'||tool==='clip') && drag && !drag.pan && (
         <>
           <line
             x1={drag.start[axes[0]]}
@@ -674,6 +694,7 @@ export default function BspWorkshop(props: Props) {
     if(svg){const matrix=svg.getScreenCTM();if(!matrix)return null;const local=new DOMPoint(x,y).matrixTransform(matrix.inverse()),view=svg.dataset.bspView as Exclude<BspView,'perspective'>,axes=viewAxes[view];if(!axes)return null;const point:Vec3=[0,0,0];point[axes[0]]=snapNumber(local.x,grid);point[axes[1]]=snapNumber(-local.y,grid);return point;}
     return element?.closest('canvas')?perspectiveDrop.current?.(x,y)??null:null;
   };
+  const [rampJoin,setRampJoin]=useState(false);
   const [fitOpening,setFitOpening] = useState(false);
   const [opening,setOpening] = useState({width:4,height:3});
   const [seamTargetId, setSeamTargetId] = useState(''), [seamFaceId, setSeamFaceId] = useState('');
@@ -826,6 +847,24 @@ export default function BspWorkshop(props: Props) {
   const brush = w?.brushes.find((b) => b.id === selection?.brushId),
     face = brush?.faces.find((f) => f.id === selection?.faceId),
     disabled = busy || props.readOnly;
+  const [keepCut,setKeepCut]=useState<CutResult>('negative');
+  const [cutMaterial,setCutMaterial]=useState('');
+  const [cutLine,setCutLine]=useState<{brush:BspBrush;plane:WorkshopCut}|null>(null);
+  const drawn=cutLine?.brush===brush?cutLine?.plane:null;
+  const capMaterial=doc.materials.find(m=>m.id===cutMaterial&&!m.name.startsWith('+'))?.id??
+    doc.materials.find(m=>m.id===brush?.faces[0]?.materialId&&!m.name.startsWith('+'))?.id??
+    doc.materials.find(m=>!m.name.startsWith('+'))?.id??'';
+  const cutPreview=useMemo(()=>{
+    if(tool!=='clip'||!brush)return null;
+    const plane=drawn??{normal:[0,1,2].map(i=>i===clipAxis?1:0) as Vec3,distance:clipDistance};
+    try{
+      const parts=[clipBrush(brush,plane.normal,plane.distance,'previewA'),
+        clipBrush(brush,plane.normal.map(v=>-v) as Vec3,-plane.distance,'previewB')];
+      if(keepCut==='both'&&w&&w.brushes.length>=64)return {parts,issue:'Keep one side or remove a volume. Splitting needs a free slot.'};
+      return {parts,plane};
+    }catch{return {issue:'Draw a line through the inside of the volume or adjust the plane distance.'};}
+  },[brush,drawn,clipAxis,clipDistance,tool,keepCut,w]);
+  useEffect(()=>{if(tool!=='clip'||cutLine?.brush!==brush)setCutLine(null);},[brush,tool,cutLine]);
   const sharedMaterial=doc.materials.find(m=>m.id===(face?.materialId??materialId));
   const sharedShader=resolveWorkshopShader(sharedMaterial?.shaderPath??null,props.materialSource,props.materialBindings);
   const imported=props.materialBindings?.find(b=>b.tagClass==='senv'&&b.nativePath===sharedMaterial?.shaderPath);
@@ -898,6 +937,14 @@ export default function BspWorkshop(props: Props) {
   const seamTarget = seamTargets.find(b => b.id === seamTargetId) ?? seamTargets[0];
   const seamEnd = seamTarget?.faces.find(f => f.id === seamFaceId) ?? seamTarget?.faces.find(f =>
     !!brush && !!face && dot(worldFaceNormal(brush, face), worldFaceNormal(seamTarget, f)) < -0.99999);
+  const joinInfo=useMemo(()=>{
+    if(!fitOpening||!brush||!face||!seamTarget||!seamEnd)return null;
+    try{
+      const preview=joinWorkshopFaces(brush,face.id,seamTarget,seamEnd.id,'preview','Preview',undefined,{...opening,ramp:rampJoin});
+      const [x,y,z]=sub(preview.vertices[4],preview.vertices[0]);
+      return {grade:Math.abs(z)/Math.hypot(x,y)};
+    }catch(e){return {issue:e instanceof Error?e.message:String(e)};}
+  },[fitOpening,brush,face,seamTarget,seamEnd,opening,rampJoin]);
   function chooseTool(next: BspTool) {
     setTool(next);
     if (selection && brush) setSelection({...selection,
@@ -1230,6 +1277,9 @@ export default function BspWorkshop(props: Props) {
                     height={height}
                     disabled={!!disabled}
                     onSelect={setSelection}
+                    keepCut={keepCut}
+                    cutParts={cutPreview?.parts}
+                    onCut={(brush,plane)=>{setCutLine({brush,plane});setError('');}}
                     onBrush={newBrush}
                     onMove={(b) => updateBrush(b, 'Drag BSP geometry')}
                     onGesture={gesture}
@@ -1426,14 +1476,13 @@ export default function BspWorkshop(props: Props) {
                         onCommit={setDepth}
                       />
                       <button
-                        onClick={() => {
+                        onClick={async() => {
                           try {
                             const next = extrudeFace(brush, face.id, depth, crypto.randomUUID());
-                            void apply(
+                            if(await apply(
                               { ...doc, workshop: { ...w, brushes: [...w.brushes, next] } },
                               'Extrude BSP face into connected brush',
-                            );
-                            setSelection({ brushId: next.id });
+                            ))setSelection({ brushId: next.id });
                           } catch (e) {
                             setError(String(e));
                           }
@@ -1443,7 +1492,7 @@ export default function BspWorkshop(props: Props) {
                       </button>
                       {brush.role === 'space' && <details className="bsp-seam-tools">
                         <summary>Join source faces</summary>
-                        <p>Join matching faces in full, or fit a smaller passage between rectangular walls with level floors.</p>
+                        <p>Join matching ends, or fit a smaller opening between upright walls.</p>
                         <label>To volume<select aria-label="Join target volume" value={seamTarget?.id ?? ''}
                           onChange={event => {setSeamTargetId(event.target.value); setSeamFaceId('');}}>
                           {!seamTargets.length && <option value="">Add another room first</option>}
@@ -1458,14 +1507,15 @@ export default function BspWorkshop(props: Props) {
                           <label>Passage width<input type="number" min="0.01" step="any" value={opening.width||''} onChange={e=>setOpening({...opening,width:Number(e.target.value)})}/></label>
                           <label>Passage height<input type="number" min="0.01" step="any" value={opening.height||''} onChange={e=>setOpening({...opening,height:Number(e.target.value)})}/></label>
                           <button onClick={()=>setOpening({width:6,height:4})}>Use Warthog opening · 6 × 4</button>
-                          <small>Centered where the walls overlap. Check turns, obstacles and vehicle clearance in playtest.</small>
+                          <label><input type="checkbox" checked={rampJoin} onChange={e=>setRampJoin(e.target.checked)}/>Slope to the other floor</label>
+                          <small>{joinInfo?.issue??(joinInfo?.grade!==undefined?
+                            'Grade '+Math.round(joinInfo.grade*100)+'%'+(joinInfo.grade>0.35?' · Steep. Increase the gap or reduce the height difference.':' · Check vehicle clearance in playtest.'):'Choose facing walls.')}</small>
                         </>}
-                        <button disabled={!seamTarget || !seamEnd} onClick={() => {
+                        <button disabled={!seamTarget || !seamEnd||!!joinInfo?.issue} onClick={async() => {
                           try {
                             const next = joinWorkshopFaces(brush, face.id, seamTarget!, seamEnd!.id,
-                              crypto.randomUUID(), nextWorkshopName(w.brushes, 'Corridor'), undefined, fitOpening ? opening : undefined);
-                            void apply({...doc, workshop: {...w, brushes: [...w.brushes, next]}}, 'Join BSP source faces with corridor');
-                            setSelection({brushId: next.id});
+                              crypto.randomUUID(), nextWorkshopName(w.brushes, 'Corridor'), undefined, fitOpening ? {...opening,ramp:rampJoin} : undefined);
+                            if(await apply({...doc, workshop: {...w, brushes: [...w.brushes, next]}}, 'Join BSP source faces with corridor'))setSelection({brushId: next.id});
                           } catch (error) {setError(String(error));}
                         }}>Create connecting corridor</button>
                       </details>}
@@ -1486,42 +1536,37 @@ export default function BspWorkshop(props: Props) {
                   ) : null}
                   {tool === 'clip' && (
                     <fieldset>
-                      <legend>Local clip plane · keep axis ≤ distance</legend>
-                      <select
-                        aria-label="BSP clip normal"
-                        value={clipAxis}
-                        onChange={(e) => setClipAxis(Number(e.target.value))}
-                      >
-                        {['X', 'Y', 'Z'].map((a, i) => (
-                          <option key={a} value={i}>
-                            {a}
-                          </option>
-                        ))}
-                      </select>
-                      <NumberField
-                        label="Plane distance"
-                        value={clipDistance}
-                        step={grid || 0.1}
-                        onCommit={setClipDistance}
-                      />
-                      <button
-                        onClick={() => {
-                          try {
-                            updateBrush(
-                              clipBrush(
-                                brush,
-                                [0, 1, 2].map((i) => (i === clipAxis ? 1 : 0)) as Vec3,
-                                clipDistance,
-                                `cap-${crypto.randomUUID()}`,
-                              ),
-                              'Clip BSP brush',
-                            );
-                          } catch (e) {
-                            setError(String(e));
-                          }
-                        }}
-                      >
-                        Clip and cap brush
+                      <legend>Cut volume</legend>
+                      <small>Drag across the selected volume in Top, Front or Side. The line snaps to the grid.</small>
+                      {drawn ? <button type="button" onClick={()=>setCutLine(null)}>Use axis instead</button> :
+                        <div className="bsp-inline">
+                          <select aria-label="BSP clip normal" value={clipAxis} onChange={e=>setClipAxis(Number(e.target.value))}>
+                            {['X','Y','Z'].map((axis,i)=><option key={axis} value={i}>Local {axis}</option>)}
+                          </select>
+                          <NumberField label="Plane distance" value={clipDistance} step={grid||0.1} onCommit={setClipDistance}/>
+                        </div>}
+                      <label>Keep<select aria-label="Keep cut pieces" value={keepCut} onChange={e=>setKeepCut(e.target.value as CutResult)}>
+                        <option value="negative">A · cyan</option>
+                        <option value="positive">B · gold</option>
+                        <option value="both">Both as separate volumes</option>
+                      </select></label>
+                      <label>Cut surface<select value={capMaterial} onChange={e=>setCutMaterial(e.target.value)}>
+                        {doc.materials.filter(m=>!m.name.startsWith('+')).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+                      </select></label>
+                      {cutPreview?.issue&&<small role="status">{cutPreview.issue}</small>}
+                      <button type="button" disabled={!!disabled||!cutPreview?.plane||!capMaterial}
+                        onClick={async()=>{
+                          if(!cutPreview?.plane||latest.current!==doc)return;
+                          try{
+                            const workshop=cutWorkshopVolume(w,brush.id,cutPreview.plane,keepCut,capMaterial);
+                            if(await apply({...doc,workshop},keepCut==='both'?'Split BSP volume':'Clip BSP brush')){
+                              setCutLine(null);
+                              setSelection({brushId:brush.id});
+                              setTool('select');
+                            }
+                          }catch(e){setError(String(e));}
+                        }}>
+                        {keepCut==='both'?'Split volume':'Clip and cap brush'}
                       </button>
                     </fieldset>
                   )}

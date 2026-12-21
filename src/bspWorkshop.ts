@@ -165,14 +165,15 @@ export function joinWorkshopFaces(
   id: string,
   name: string,
   overlap = 0.125,
-  opening?: {width:number; height:number},
+  opening?: {width:number; height:number; ramp?:boolean},
 ): BspBrush {
   const a = from.faces.find((f) => f.id === fromFace),
     b = to.faces.find((f) => f.id === toFace);
   if (from.id === to.id || from.role !== 'space' || to.role !== 'space' || !a || !b)
     throw Error('Choose faces on two different playable room / passage volumes.');
-  if (a.vertices.length !== 4 || b.vertices.length !== 4 || !(overlap >= 0.01 && overlap <= 1))
-    throw Error('Source face joins need two matching four-corner faces and a small overlap.');
+  if (!(overlap >= 0.01 && overlap <= 1)) throw Error('Use an overlap from 0.01 to 1 unit.');
+  if (!opening && (a.vertices.length!==b.vertices.length||a.vertices.length>64))
+    throw Error('Choose two matching end shapes with at most 64 corners, or fit a smaller passage.');
   const n = worldFaceNormal(from, a),
     otherNormal = worldFaceNormal(to, b);
   if (dot(n, otherNormal) > -0.99999) throw Error('Choose parallel faces that face toward each other.');
@@ -192,35 +193,46 @@ export function joinWorkshopFaces(
     if (Math.abs(n[2]) > 1e-6 || Math.hypot(...add(n, otherNormal)) > 1e-6)
       throw Error('Choose two parallel upright walls to fit a passage.');
     const across = cross([0, 0, 1], n);
+    // For a convex wall, fitting both the floor and lintel intervals guarantees
+    // every corner of the rectangular opening stays inside the wall.
     const bounds = (corners: Vec3[]) => {
       const x = corners.map(p => dot(p, across)), z = corners.map(p => p[2]);
-      const left = Math.min(...x), right = Math.max(...x), floor = Math.min(...z), top = Math.max(...z);
-      for (const u of [left, right]) for (const v of [floor, top])
-        if (!corners.some((p,i) => Math.abs(x[i]-u)<1e-5 && Math.abs(p[2]-v)<1e-5 &&
-          Math.abs(dot(sub(p,corners[0]),n))<1e-5))
-          throw Error('Choose rectangular walls. For a clipped wall, draw a corridor manually.');
-      return {left, right, floor, top};
+      const floor = Math.min(...z), top = Math.max(...z);
+      const span=(level:number)=>{
+        const hits:number[]=[];
+        for(let i=0;i<x.length;i++){
+          const j=(i+1)%x.length;
+          if(Math.abs(z[i]-level)<1e-7)hits.push(x[i]);
+          if((z[i]-level)*(z[j]-level)<0)
+            hits.push(x[i]+(x[j]-x[i])*(level-z[i])/(z[j]-z[i]));
+        }
+        return [Math.min(...hits),Math.max(...hits)];
+      };
+      const base=span(floor),lintel=span(Math.min(top,floor+height));
+      return {left:Math.max(base[0],lintel[0]),right:Math.min(base[1],lintel[1]),floor,top};
     };
     const start = bounds(points), finish = bounds(other);
     const left = Math.max(start.left,finish.left), right = Math.min(start.right,finish.right);
     const headroom = Math.min(start.top-start.floor,finish.top-finish.floor);
-    if (right <= left) throw Error('Slide the rooms sideways until the selected walls overlap.');
+    if (right <= left) throw Error('No shared opening at this height. Lower the passage or move the rooms sideways.');
     if (width > right-left+1e-6 || height > headroom+1e-6)
       throw Error(`Opening fits up to ${Math.floor((right-left+1e-6)*100)/100} wide × ${Math.floor((headroom+1e-6)*100)/100} high. Reduce the size or extend the walls.`);
-    if (Math.abs(start.floor-finish.floor)>1e-5)
+    if (!opening.ramp&&Math.abs(start.floor-finish.floor)>1e-5)
       throw Error('Align the two floor heights or use a ramp between the rooms.');
     const mid = (left+right)/2;
-    const openingAt = (origin: Vec3): Vec3[] =>
+    const grade=(finish.floor-start.floor)/separation;
+    const openingAt = (origin: Vec3,floor:number): Vec3[] =>
       [[-1,0],[1,0],[1,1],[-1,1]].map(([side,level]) => {
         const offset = mid + side*width/2 - dot(origin,across);
-        return [origin[0]+offset*across[0],origin[1]+offset*across[1],start.floor+level*height];
+        return [origin[0]+offset*across[0],origin[1]+offset*across[1],floor+level*height];
       });
-    points = openingAt(firstCenter);
-    other = openingAt(secondCenter);
+    points = openingAt(firstCenter,start.floor-grade*overlap);
+    other = openingAt(secondCenter,finish.floor+grade*overlap);
   }
+  const count=points.length;
   let ring: Vec3[] | null = opening ? other : null;
-  for (let shift = 0; !ring && shift < 4; shift++) {
-    const candidate = other.map((_, i) => other[(i + shift) % 4]);
+  for (let shift = 0; !ring && shift < count; shift++) {
+    const candidate = other.map((_, i) => other[(i + shift) % count]);
     if (
       points.every((p, i) => Math.hypot(...sub(sub(p, firstCenter), sub(candidate[i], secondCenter))) < 1e-4)
     ) {
@@ -245,12 +257,12 @@ export function joinWorkshopFaces(
       ...ring.map((p) => sub(p, otherNormal.map((v) => v * overlap) as Vec3)),
     ],
     faces: [
-      { ...structuredClone(a), id: 'base', vertices: [3, 2, 1, 0] },
-      { ...structuredClone(a), id: 'end', vertices: [4, 5, 6, 7] },
+      { ...structuredClone(a), id: 'base', vertices: points.map((_,i)=>count-1-i) },
+      { ...structuredClone(a), id: 'end', vertices: points.map((_,i)=>count+i) },
       ...points.map((_, i) => ({
         ...structuredClone(a),
         id: `side-${i}`,
-        vertices: [i, (i + 1) % 4, ((i + 1) % 4) + 4, i + 4],
+        vertices: [i, (i + 1) % count, ((i + 1) % count) + count, i + count],
       })),
     ],
   };
@@ -420,14 +432,16 @@ export function extrudeFace(b: BspBrush, faceId: string, depth: number, id: stri
     throw Error('Extrusion depth must be 0.01–512 units');
   const f = b.faces.find((f) => f.id === faceId);
   if (!f) throw Error('Select a face to extrude');
-  const n = faceNormal(b, f),
-    base = f.vertices.map((i) => b.vertices[i]),
+  if(f.vertices.length>64)throw Error('Split this face before extruding. The new volume can have up to 128 corners.');
+  const normal = worldFaceNormal(b,f),
+    delta = localVertex(b,add(b.position,normal.map(value=>value*depth) as Vec3)),
+    base = f.vertices.map((i) => [...b.vertices[i]] as Vec3),
     count = base.length;
   return {
     ...structuredClone(b),
     id,
-    name: `${b.name} extrusion`,
-    vertices: [...base, ...base.map((v) => add(v, n.map((x) => x * depth) as Vec3))],
+    name: new TextEncoder().encode(b.name).length<=90 ? `${b.name} extrusion` : "Extrusion",
+    vertices: [...base, ...base.map(v=>add(v,delta))],
     faces: [
       { ...structuredClone(f), id: 'base', vertices: base.map((_, i) => i).reverse() },
       { ...structuredClone(f), id: 'end', vertices: base.map((_, i) => i + count) },
@@ -442,10 +456,13 @@ export function extrudeFace(b: BspBrush, faceId: string, depth: number, id: stri
 /** Convex half-space clip. Retained faces keep stable IDs/UVs; the new cap is explicit. */
 export function clipBrush(b: BspBrush, normal: Vec3, distance: number, capId: string): BspBrush {
   const l = Math.hypot(...normal);
-  if (l < 1e-6 || !Number.isFinite(distance))
+  if (!Number.isFinite(l) || l < 1e-6 || !Number.isFinite(distance))
     throw Error('Clip plane needs a nonzero normal and finite distance');
   const n = normal.map((v) => v / l) as Vec3,
     d = distance / l;
+  const offsets=b.vertices.map(p=>dot(p,n)-d);
+  if(Math.min(...offsets)>=-1e-8||Math.max(...offsets)<=1e-8)
+    throw Error('Draw the cut through the volume, away from its outer edges.');
   const vertices: Vec3[] = [],
     faces: BspFace[] = [],
     cap: Vec3[] = [];
@@ -453,7 +470,7 @@ export function clipBrush(b: BspBrush, normal: Vec3, distance: number, capId: st
     let i = vertices.findIndex((v) => Math.hypot(...sub(p, v)) < 1e-7);
     if (i < 0) {
       i = vertices.length;
-      vertices.push(p);
+      vertices.push([...p]);
     }
     return i;
   };
@@ -491,6 +508,44 @@ export function clipBrush(b: BspBrush, normal: Vec3, distance: number, capId: st
   faces.push({ ...structuredClone(b.faces[0]), id: capId, vertices: ids });
   return { ...structuredClone(b), vertices, faces };
 }
+export type WorkshopCut = {normal:Vec3;distance:number};
+export type CutResult = 'both'|'negative'|'positive';
+
+// Pull a world-space plane back through the brush's transform. The normal is
+// a covector, so each component is the signed distance along a transformed basis.
+export function workshopCutLine(b:BspBrush,view:Exclude<BspView,'perspective'>,start:Vec3,end:Vec3):WorkshopCut {
+  const [x,y]=viewAxes[view],delta=sub(end,start),length=Math.hypot(delta[x],delta[y]);
+  if(!Number.isFinite(length)||length<1e-6)throw Error('Drag a longer line across the selected volume.');
+  const world:Vec3=[0,0,0];
+  world[x]=-delta[y]/length;
+  world[y]=delta[x]/length;
+  const normal=([0,1,2] as const).map(axis=>{
+    const unit:Vec3=[0,0,0];unit[axis]=1;
+    return dot(world,sub(worldVertex(b,unit),b.position));
+  }) as Vec3;
+  return {normal,distance:dot(world,sub(start,b.position))};
+}
+
+export function cutWorkshopVolume(source:BspWorkshopSource,id:string,plane:WorkshopCut,
+  keep:CutResult,materialId:string):BspWorkshopSource {
+  const brush=source.brushes.find(b=>b.id===id);
+  if(!brush)throw Error('Select a volume before cutting.');
+  if(keep==='both'&&source.brushes.length>=64)throw Error('Splitting needs one free volume. Keep one side or remove a volume.');
+  const parts:BspBrush[]=[];
+  for(const sign of [-1,1]){
+    if((sign===1&&keep==='negative')||(sign===-1&&keep==='positive'))continue;
+    const n=plane.normal.map(v=>-sign*v) as Vec3;
+    const part=clipBrush(brush,n,-sign*plane.distance,'cap-'+crypto.randomUUID());
+    part.faces.at(-1)!.materialId=materialId;
+    if(parts.length){
+      part.id=crypto.randomUUID();
+      part.name=nextWorkshopName(source.brushes,'Split');
+    }
+    parts.push(part);
+  }
+  return {...source,brushes:source.brushes.flatMap(b=>b===brush?parts:[b])};
+}
+
 export function workshopExample(doc: QuickForgeDocument, seedStarts = true): QuickForgeDocument {
   const d = structuredClone(doc),
     material = d.materials.find((m) => !m.name.startsWith('+'))?.id;
