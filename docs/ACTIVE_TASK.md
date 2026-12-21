@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 5d9b93b0 Windows Latest SHA-256 c1756809cbebbed0d001298ff09ad05ab8223cacf066727a803b2638948ae089. B40 AI drop using confirmed editing kit actor, Undo/Redo, reopen, compiled tag and matching Forerunner tick 30 passed. Original celebration dialogue unrecovered. QA cleaned up. See CREATOR_HANDOFF.md.
-Next action: Move on to creator-authored encounter activation and progression in a new map. Keep original MCC dialogue recovery separate from the accepted kit workflow.
+Latest verified revision: 9aa43d91 Windows Latest SHA-256 6d2bea58c67686cf43f6bf381938bc0337c4e41e2d2ae92dd39f385ebe674b38. Three combat stages, 14 saved actions, four native encounters and one event, Forerunner matching map tick 30 and Stop passed. Combat clearance and checkpoint reload open. QA cleaned up. See CREATOR_HANDOFF.md.
+Next action: Use existing Forerunner gameplay traces for encounter activation and checkpoint progression if available. Move to the next missing creator operation if blocked. Preserve deferred secondary game scope.
 
 ## Acceptance
 

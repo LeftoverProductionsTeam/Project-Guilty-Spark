@@ -346,6 +346,18 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Combine enemy groups and reinforcements
+
+In **Level editor → Objects & gameplay**, place AI spawners. Use **Add enemy type to squad** for more groups at the same location. Turn off **Random amount** and **Respawn** for the groups you want to sequence.
+
+1. Open **Inspector → Properties → Logic / Events → Build a combat objective**. Choose mission start or entry into an existing trigger area.
+2. Pick the first group and write its objective. **Add group to this fight** puts another group in the same fight. The sequence waits for every selected group to clear.
+3. Choose a **Second group** for a later fight. **Add reinforcement stage** adds further fights. Each fight after the first waits for a safe checkpoint. Choose **Finish mission** or **Save a checkpoint and continue**, then **Add combat sequence**. Review or edit the generated steps before pressing **Play**.
+
+The editor and native validator support 16 steps per sequence. A single-group fight costs four steps. Each additional group in a fight costs two. Groups in this sequence no longer appear automatically at map start. Undo restores the previous start settings.
+
+Installed Windows Latest 9aa43d91 (SHA-256 6d2bea58c67686cf43f6bf381938bc0337c4e41e2d2ae92dd39f385ebe674b38) passed the Build Latest updater and the SPARK_STAGED_COMBAT desktop check. A blank MCC room used the B40 kit alternative below and four Grunt groups. Two groups opened together in the authored sequence, followed by two individual reinforcement stages. Undo, Redo, Save, reopen and readback preserved 14 actions, two checkpoints and four inactive starts. The H1A map d5eb4d0b752b294ba6646302ae54760a600347bad7b2a2d0515d4dce4953fa00 contained gs_patrol_1 through gs_patrol_4 and gs_evt_4bffd29cb1d1. Forerunner f1585229198bc0ff12d885da162c029c0eb965ca7be30c7d2a4d9cff30fd0350 loaded the matching 1,448-tag map and reached co-op tick 30. Stop, source preservation and QA cleanup passed. In-game kills, reinforcement arrival, checkpoint reload and mission completion were not observed.
+
 ### Drag an AI actor onto a map
 
 1. Open an editable map in **Level editor → Objects & gameplay**. Open **Asset Library → AI & dialogue** and search for the enemy, such as `grunt minor plasma pistol`.

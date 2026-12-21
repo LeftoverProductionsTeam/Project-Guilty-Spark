@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**9aa43d91** · [Combine enemy groups and reinforcements](CREATOR_HANDOFF.md#combine-enemy-groups-and-reinforcements). Four encounters, three stages, installed history, persistence, compiled event and matching runtime startup passed. Combat progression remains open.
+
 **5d9b93b0** · [Drag an AI actor onto a map](CREATOR_HANDOFF.md#drag-an-ai-actor-onto-a-map). B40 actor drop with explicit kit substitution passed installed Undo/Redo, reopen, native MCC Play and Stop. Exact donor dialogue remains open.
 
 **baf16425** · [Play a new MCC map in Forerunner](CREATOR_HANDOFF.md#play-a-new-mcc-map-in-forerunner). Installed Play and Stop passed on authored Slayer and campaign maps with exact running revisions.

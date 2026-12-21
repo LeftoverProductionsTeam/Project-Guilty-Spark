@@ -256,10 +256,10 @@ try {
           if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
           const setup=logic.locator('details').filter({has:page.getByText('Build a combat objective',{exact:true})}).last();
           await setup.getByText('Build a combat objective',{exact:true}).click();
-          await setup.getByLabel('First group',{exact:true}).selectOption('gs_patrol_1');
+          await setup.getByRole('combobox',{name:'First group',exact:true}).selectOption('gs_patrol_1');
           await setup.getByLabel('First objective').fill('Secure both approaches.');
           await setup.getByRole('button',{name:'Add group to this fight'}).click();
-          await setup.getByLabel('Second group',{exact:true}).selectOption('gs_patrol_3');
+          await setup.getByRole('combobox',{name:'Second group',exact:true}).selectOption('gs_patrol_3');
           await setup.getByLabel('Second objective').fill('Stop the patrol.');
           await setup.getByRole('button',{name:'Add reinforcement stage'}).click();
           await setup.getByLabel('Stage 3 objective').fill('Clear the last group.');
