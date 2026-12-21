@@ -412,6 +412,9 @@ pub fn run_prepared_job(
         crate::firefight::format_native_hud_append(hud_messages, None, &[])?
     };
     let started=Instant::now();
+    // Extraction receipts pin the library's original path spelling. Canonical
+    // verbatim Windows paths are needed for compiler output, not receipt lookup.
+    let import_library = jobs_root.parent().ok_or_else(|| SparkError::Invalid("Managed jobs folder has no library root".into()))?;
     let jobs_root=future_jobs_root(jobs_root)?;
     if !export_only&&prepared.is_none()&&extra_blockers.is_empty()&&mission.is_ok(){
         if let Some(receipt)=crate::forge_reuse::find(project,tools,&jobs_root).filter(|receipt|reuse_has_scene_sources(tools,receipt,document)){
@@ -458,8 +461,7 @@ pub fn run_prepared_job(
     if let Some(plan)=&native_round {requirements.extend(plan.dependencies.clone());}
     let native_inputs=if !export_only && extra_blockers.is_empty() && source_blockers.is_empty() && !cancel.load(Ordering::Relaxed) {
         if let (Some(tags),Some(dependency_tool))=(selected_tags.as_ref().filter(|p|p.is_dir()),invader(tools,"invader-dependency")) {
-            let import_root=jobs_root.parent().ok_or_else(||SparkError::Invalid("Managed jobs folder has no library root".into()))?;
-            let imported=crate::native_asset_imports::build_inventory(import_root,project,&build::Toolchain{invader_directory:tools.invader_directory.clone(),..Default::default()},&runner)?;
+            let imported=crate::native_asset_imports::build_inventory(import_library,project,&build::Toolchain{invader_directory:tools.invader_directory.clone(),..Default::default()},&runner)?;
             let imported_names=imported.files.iter().map(|file|file.path.clone()).collect();
             let all=crate::native_staging::inventory(tags,&cancel)?;
             requirements.extend(custom.shader_dependencies(all.files.iter().chain(imported.files.iter()).map(|file| &file.path))?);
