@@ -703,6 +703,7 @@ export default function BspWorkshop(props: Props) {
     if(svg){const matrix=svg.getScreenCTM();if(!matrix)return null;const local=new DOMPoint(x,y).matrixTransform(matrix.inverse()),view=svg.dataset.bspView as Exclude<BspView,'perspective'>,axes=viewAxes[view];if(!axes)return null;const point:Vec3=[0,0,0];point[axes[0]]=snapNumber(local.x,grid);point[axes[1]]=snapNumber(-local.y,grid);return point;}
     return element?.closest('canvas')?perspectiveDrop.current?.(x,y)??null:null;
   };
+  const [diagonalJoin,setDiagonalJoin]=useState(false);
   const [rampJoin,setRampJoin]=useState(false);
   const [pairedPortals,setPairedPortals] = useState(true);
   const [fitOpening,setFitOpening] = useState(false);
@@ -951,11 +952,12 @@ export default function BspWorkshop(props: Props) {
   const joinInfo=useMemo(()=>{
     if(!fitOpening||!brush||!face||!seamTarget||!seamEnd)return null;
     try{
-      const preview=joinWorkshopFaces(brush,face.id,seamTarget,seamEnd.id,'preview','Preview',undefined,{...opening,ramp:rampJoin});
+      const preview=joinWorkshopFaces(brush,face.id,seamTarget,seamEnd.id,'preview','Preview',undefined,{...opening,ramp:rampJoin,diagonal:diagonalJoin});
       const [x,y,z]=sub(preview.vertices[4],preview.vertices[0]);
-      return {grade:Math.abs(z)/Math.hypot(x,y)};
+      const wallWidth=Math.hypot(...sub(preview.vertices[1],preview.vertices[0]));
+      return {grade:Math.abs(z)/Math.hypot(x,y),wallWidth};
     }catch(e){return {issue:e instanceof Error?e.message:String(e)};}
-  },[fitOpening,brush,face,seamTarget,seamEnd,opening,rampJoin]);
+  },[fitOpening,brush,face,seamTarget,seamEnd,opening,rampJoin,diagonalJoin]);
   function chooseTool(next: BspTool) {
     setTool(next);
     if (selection && brush) setSelection({...selection,
@@ -1515,6 +1517,8 @@ export default function BspWorkshop(props: Props) {
                         </select></label>
                         <label><input type="checkbox" checked={fitOpening} onChange={e=>setFitOpening(e.target.checked)}/>Fit passage to shared wall area</label>
                         {fitOpening && <>
+                          <label><input type="checkbox" checked={diagonalJoin} onChange={e=>setDiagonalJoin(e.target.checked)}/>Diagonal passage between wall centers</label>
+                          {diagonalJoin&&<small>Width is measured across the path.{joinInfo?.wallWidth!==undefined?' Each wall opening is '+joinInfo.wallWidth.toFixed(2)+' units wide.':''}</small>}
                           <label>Passage width<input type="number" min="0.01" step="any" value={opening.width||''} onChange={e=>setOpening({...opening,width:Number(e.target.value)})}/></label>
                           <label>Passage height<input type="number" min="0.01" step="any" value={opening.height||''} onChange={e=>setOpening({...opening,height:Number(e.target.value)})}/></label>
                           <button onClick={()=>setOpening({width:6,height:4})}>Use Warthog opening · 6 × 4</button>
@@ -1526,7 +1530,7 @@ export default function BspWorkshop(props: Props) {
                         <button disabled={!seamTarget || !seamEnd||!!joinInfo?.issue} onClick={async() => {
                           try {
                             const next = joinWorkshopFaces(brush, face.id, seamTarget!, seamEnd!.id,
-                              crypto.randomUUID(), nextWorkshopName(w.brushes, 'Corridor'), undefined, fitOpening ? {...opening,ramp:rampJoin} : undefined);
+                              crypto.randomUUID(), nextWorkshopName(w.brushes, 'Corridor'), undefined, fitOpening ? {...opening,ramp:rampJoin,diagonal:diagonalJoin} : undefined);
                             if(await apply(connectWorkshopRooms(doc,next,pairedPortals), pairedPortals ? 'Join rooms with corridor and two portals' : 'Join BSP source faces with corridor'))setSelection({brushId: next.id});
                           } catch (error) {setError(String(error));}
                         }}>Create connecting corridor</button>

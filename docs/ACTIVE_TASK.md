@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 40089f2e Windows Latest SHA-256 8f8e5ebc8076cbfc069aceadfeac00b05bb53872c636342384a4e84e8481ac02. Build Latest.bat and temporary NSIS passed. Installed CE Longest corrected source, emission off/on, Save, reopen, native rebuild and D3D11 65536/65536 texels matched on Forerunner 31bd7dbb. See CREATOR_HANDOFF.md#bake-additive-lamps. QA scratch disposed. 475 IDs checked, 25 verified, 445 incomplete, 5 blocked.
-Next action: Return to world construction. Check connecting Workshop rooms at different elevations using existing passage fitting and native collision. Skip accepted level joins and lamp checks.
+Next action: Verify diagonal Workshop passage on installed Windows build with SPARK_KIT_PASSAGE=diagonal. 30 geometry tests and type check passed. Save, reopen, compilation and traversal pending.
 
 ## Acceptance
 

@@ -166,7 +166,7 @@ export function joinWorkshopFaces(
   id: string,
   name: string,
   overlap = 0.125,
-  opening?: {width:number; height:number; ramp?:boolean},
+  opening?: {width:number; height:number; ramp?:boolean; diagonal?:boolean},
 ): BspBrush {
   const a = from.faces.find((f) => f.id === fromFace),
     b = to.faces.find((f) => f.id === toFace);
@@ -215,20 +215,28 @@ export function joinWorkshopFaces(
     const start = bounds(points), finish = bounds(other);
     const left = Math.max(start.left,finish.left), right = Math.min(start.right,finish.right);
     const headroom = Math.min(start.top-start.floor,finish.top-finish.floor);
-    if (right <= left) throw Error('No shared opening at this height. Lower the passage or move the rooms sideways.');
-    if (width > right-left+1e-6 || height > headroom+1e-6)
-      throw Error(`Opening fits up to ${Math.floor((right-left+1e-6)*100)/100} wide × ${Math.floor((headroom+1e-6)*100)/100} high. Reduce the size or extend the walls.`);
+    // Measure clearance across the travel direction. An oblique wall cut
+    // must be wider, and both overlap caps follow the same centerline.
+    const diagonal=opening.diagonal;
+    const startMid=diagonal?(start.left+start.right)/2:(left+right)/2;
+    const endMid=diagonal?(finish.left+finish.right)/2:startMid;
+    const drift=(endMid-startMid)/separation;
+    const stretch=Math.hypot(1,drift);
+    const available=diagonal?Math.min(start.right-start.left,finish.right-finish.left)/stretch:right-left;
+    if(available<=0)throw Error(diagonal?'Lower the opening to fit both wall shapes.':'No shared opening. Use a diagonal passage or move the rooms sideways.');
+    if (width > available+1e-6 || height > headroom+1e-6)
+      throw Error(`Opening fits up to ${Math.floor((available+1e-6)*100)/100} wide × ${Math.floor((headroom+1e-6)*100)/100} high. Reduce the size, widen the walls or try a diagonal passage.`);
     if (!opening.ramp&&Math.abs(start.floor-finish.floor)>1e-5)
       throw Error('Align the two floor heights or use a ramp between the rooms.');
-    const mid = (left+right)/2;
+
     const grade=(finish.floor-start.floor)/separation;
-    const openingAt = (origin: Vec3,floor:number): Vec3[] =>
+    const openingAt = (origin: Vec3,floor:number,mid:number): Vec3[] =>
       [[-1,0],[1,0],[1,1],[-1,1]].map(([side,level]) => {
-        const offset = mid + side*width/2 - dot(origin,across);
+        const offset = mid + side*width*stretch/2 - dot(origin,across);
         return [origin[0]+offset*across[0],origin[1]+offset*across[1],floor+level*height];
       });
-    points = openingAt(firstCenter,start.floor-grade*overlap);
-    other = openingAt(secondCenter,finish.floor+grade*overlap);
+    points = openingAt(firstCenter,start.floor-grade*overlap,startMid-drift*overlap);
+    other = openingAt(secondCenter,finish.floor+grade*overlap,endMid+drift*overlap);
   }
   const count=points.length;
   let ring: Vec3[] | null = opening ? other : null;

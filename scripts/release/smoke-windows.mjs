@@ -777,7 +777,7 @@ try {
     console.log('Fresh recipient campaign installed',receipt.campaignInstall);
     receipt.checks.push('MCC campaign ZIP, fresh library, stale destination rejected, Online installation and identical reuse');
   }
-  async function joinOffsetSlope(){
+  async function joinOffsetSlope(diagonal=false){
       const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
       const pick=name=>workshop.locator('.bsp-source-list').getByRole('button',{name}).click();
       const button=name=>workshop.getByRole('button',{name,exact:true});
@@ -787,6 +787,7 @@ try {
       await button('Delete volume').click();
       await count(3);
       await pick(/Room B$/);
+      if(!diagonal){
       await button('Clip').click();
       const top=workshop.getByLabel('top orthographic editing view');
       await top.scrollIntoViewIfNeeded();
@@ -810,10 +811,17 @@ try {
       await pick(/Split 1$/);
       await button('Delete volume').click();
       await count(3);
+      }
       await pick(/Corridor$/);
       await button('Delete volume').click();
       await count(2);
       await pick(/Room B$/);
+      if(diagonal){
+        const y=workshop.getByRole('group',{name:'Position',exact:true}).getByLabel('Y',{exact:true});
+        await y.fill('12');await y.press('Tab');
+        await expect(workshop.locator('.bsp-source-fields')).toHaveAttribute('aria-busy','false');
+        await expect(y).toHaveValue('12');
+      }
       const z=workshop.getByRole('group',{name:'Position',exact:true}).getByLabel('Z',{exact:true});
       await z.fill('-1');await z.press('Tab');
       await expect(z).toHaveValue('-1');
@@ -825,6 +833,7 @@ try {
       await workshop.getByLabel('Join target volume').selectOption('room-b');
       await workshop.getByLabel('Join target face').selectOption('face-5');
       await workshop.getByLabel('Fit passage to shared wall area').check();
+      if(diagonal)await workshop.getByLabel('Diagonal passage between wall centers').check();
       await workshop.getByLabel('Slope to the other floor').check();
       await expect(workshop.getByText(/Grade 8%/)).toBeVisible();
       await button('Create connecting corridor').click();
@@ -840,6 +849,7 @@ try {
       console.log('Sloped corridor and two fitted portals restored together');
       await pick(/Corridor 1$/);
       await expect(workshop.getByText('2 fitted portals move with this volume.')).toBeVisible();
+      if(diagonal)return;
       for(const [group,value] of [['Scale','1.5'],['Position','1']]){
         const y=workshop.getByRole('group',{name:group,exact:true}).getByLabel('Y',{exact:true});
         await y.fill(value);await y.press('Tab');
@@ -1339,10 +1349,11 @@ try {
     const mode=page.getByRole('group',{name:'Geometry authoring mode'});
     await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
     const ramp=process.env.SPARK_KIT_PASSAGE==='ramp';
-    const offsetSlope=process.env.SPARK_KIT_PASSAGE==='offsetSlope';
+    const diagonal=process.env.SPARK_KIT_PASSAGE==='diagonal';
+    const offsetSlope=diagonal||process.env.SPARK_KIT_PASSAGE==='offsetSlope';
     const passage=ramp||offsetSlope||process.env.SPARK_KIT_PASSAGE==='1';
-    const starts=offsetSlope?[[3,2],[4,2.5],[5,2],[6,2.5]]:ramp?[[-2,-4],[-1,-4],[1,-4],[2,-4]]:[[4,-1],[4,1],[6,-1],[6,1]];
-    const heading=ramp?90:0;
+    const starts=diagonal?[[4,-4],[5,-3],[6,-2],[7,-1]]:offsetSlope?[[3,2],[4,2.5],[5,2],[6,2.5]]:ramp?[[-2,-4],[-1,-4],[1,-4],[2,-4]]:[[4,-1],[4,1],[6,-1],[6,1]];
+    const heading=diagonal?45:ramp?90:0;
     await page.getByRole('button',{name:passage?'Two rooms + corridor + ramp':'Start with one room',exact:true}).click();
     if(process.env.SPARK_KIT_COMPILE){
       const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
@@ -1353,7 +1364,7 @@ try {
         for(const [i,[x,y]] of starts.entries()){
           const facing=sources.getByLabel('Player start '+(i+1)+' facing',{exact:true});
           await expect(facing).toHaveValue(i%2?'180':'0');
-          if(ramp||i%2){
+          if(diagonal||ramp||i%2){
             await facing.fill(String(heading));
             await facing.press('Tab');
             await expect(facing).toHaveValue(String(heading));
@@ -1367,7 +1378,7 @@ try {
           }
         }
         if(offsetSlope){
-          await joinOffsetSlope();
+          await joinOffsetSlope(diagonal);
         }else{
         const portal=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Doorway portal'})}).last();
         if(!await portal.evaluate(el=>el.open))await portal.locator(':scope > summary').click();
@@ -1393,7 +1404,9 @@ try {
         if(!entry)return null;
         const doc=(await call('open_project',{id:entry.id})).project.quickForge;
         if(passage&&(doc.workshop?.portals.length!==2||doc.spawns.some((s,i)=>s.position[0]!==starts[i][0]||s.position[1]!==starts[i][1]||Math.abs(s.facing-heading*Math.PI/180)>0.0001)))return null;
-        if(offsetSlope&&!doc.workshop.portals.every(p=>p.fit?.brushId&&Math.min(...p.points.map(v=>v[1]))===-2&&Math.max(...p.points.map(v=>v[1]))===4))return null;
+        if(diagonal&&!doc.workshop.portals.every(p=>p.fit?.brushId&&p.points.every(([x,y,z])=>
+          Math.abs(Math.abs(x-8-y)-2*Math.SQRT2)<0.0001&&Math.abs(Math.abs(z+(x-8)/12-1.5)-1.5)<0.0001)))return null;
+        if(offsetSlope&&!diagonal&&!doc.workshop.portals.every(p=>p.fit?.brushId&&Math.min(...p.points.map(v=>v[1]))===-2&&Math.max(...p.points.map(v=>v[1]))===4))return null;
         return [doc.spawns.length,doc.materials[0].shaderPath,doc.skyPath];
       },{timeout:12000}).toEqual([4,surface,'levels/test/bloodgulch/bloodgulch']);
     }

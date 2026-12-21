@@ -219,6 +219,27 @@ describe('editable Workshop source', () => {
     b.position[2]+=1;
     expect(()=>fit(4,3)).toThrow(/floor heights/);
   });
+  it('connects disjoint walls in either direction with full diagonal clearance and sloped portals',()=>{
+    const a=boxBrush('a','space',[-8,-6,0],[8,6,6],'stone');
+    const b=boxBrush('b','space',[28,9,2],[44,21,8],'stone');
+    const opening={width:6,height:4,ramp:true};
+    expect(()=>joinWorkshopFaces(a,'face-3',b,'face-5','c','Hall',0.125,opening)).toThrow(/diagonal/);
+    const diagonal={...opening,diagonal:true};
+    expect(()=>joinWorkshopFaces(a,'face-3',b,'face-5','c','Hall',0.125,{...diagonal,width:10})).toThrow(/9.6 wide/);
+    for(const hall of [joinWorkshopFaces(a,'face-3',b,'face-5','c','Hall',0.125,diagonal),
+      joinWorkshopFaces(b,'face-5',a,'face-3','c','Hall',0.125,diagonal)]){
+      expect(manifold(hall)).toBe(true);
+      expect(volume(hall)).toBeCloseTo(20.25*7.5*4);
+      const doc={workshop:{schemaVersion:1,brushes:[a,b],portals:[]},materials:[]} as unknown as QuickForgeDocument;
+      const portals=connectWorkshopRooms(doc,hall,true).workshop!.portals;
+      expect(portals).toHaveLength(2);
+      for(const p of [...hall.vertices,...portals.flatMap(portal=>portal.points)]){
+        const [x,y,z]=p;
+        expect(Math.abs((x-8)*0.6-y*0.8)).toBeCloseTo(3);
+        expect(Math.abs(z-(x-8)/10-2)).toBeCloseTo(2);
+      }
+    }
+  });
   it('fits a ramp through clipped wall spans with exact floor heights at both thresholds',()=>{
     const a=clipBrush(boxBrush('a','space',[-8,-6,0],[8,6,5],'stone'),[0,1,1],7,'bevel');
     const b=clipBrush(boxBrush('b','space',[20,-6,2],[36,6,7],'stone'),[0,1,1],9,'bevel');
