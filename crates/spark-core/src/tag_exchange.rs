@@ -4,7 +4,7 @@ use crate::{build::{self,JobEvent,Runner,Toolchain},invalid,maps::{self,MapInspe
 use serde::{Deserialize,Serialize};
 use std::{fs,path::{Path,PathBuf},sync::{Arc,atomic::AtomicBool}};
 
-const MAX_FILES: usize = 4096;
+pub(crate) const MAX_FILES: usize = 4096;
 const MAX_MCC_SCENARIO_FILES: usize = 16_384;
 const MAX_ASSET_RECEIPT_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_MCC_SCENARIO_RECEIPT_BYTES: u64 = 4 * 1024 * 1024;

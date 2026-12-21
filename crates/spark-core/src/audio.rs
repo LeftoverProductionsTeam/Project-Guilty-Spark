@@ -151,13 +151,18 @@ fn sound_data(path: &Path, expected_sha256: &str, tag_id: u32,resources:Option<(
     sound_data_snapshot(header,bytes,sha256,tag_id,resources,audio)
 }
 fn sound_data_snapshot(header:maps::MapHeader,bytes:std::sync::Arc<Vec<u8>>,sha256:String,tag_id:u32,resources:Option<(&Path,&str)>,audio:Option<&crate::mcc_audio::Binding>)->Result<SoundData>{
+    let mut bank=None;
+    let data=read_sound_with_bank(header,bytes,sha256,tag_id,resources,audio,&mut bank)?;
+    if let Some(Ok(bank))=&mut bank {bank.verify()?;}
+    Ok(data)
+}
+fn read_sound_with_bank(header:maps::MapHeader,bytes:std::sync::Arc<Vec<u8>>,sha256:String,tag_id:u32,resources:Option<(&Path,&str)>,audio:Option<&crate::mcc_audio::Binding>,mcc_bank:&mut Option<Result<crate::mcc_audio::Bank>>)->Result<SoundData>{
     if ![5,6, 7, 609,13].contains(&header.version) || header.extended {
         return invalid("Audio preview requires an unextended classic or MCC Halo 1 cache with supported sound metadata");
     }
     if let Some(binding)=audio { binding.validate(header.version)?; }
     let classic_path=audio.filter(|binding|binding.kind=="classic").map(|binding|binding.directory.join("sounds.map"));
     let resources=classic_path.as_ref().zip(audio.and_then(|binding|binding.sha256.get("sounds.map"))).map(|(path,hash)|(path.as_path(),hash.as_str())).or(resources);
-    let mut mcc_bank:Option<Result<crate::mcc_audio::Bank>>=None;
     let r = Reader(&bytes);
     let start = header.tag_offset as usize;
     let end = start + header.tag_size as usize;
@@ -354,7 +359,6 @@ fn sound_data_snapshot(header:maps::MapHeader,bytes:std::sync::Arc<Vec<u8>>,sha2
         }
     }
     if let Ok(Some((file,_)))=&mut resource {crate::resource_map::verify_open_handle_hash(file,resources.unwrap().1)?;}
-    if let Some(Ok(bank))=&mut mcc_bank {bank.verify()?;}
     if audio.is_some_and(|binding|binding.kind=="mccClassicAdpcm") {report.warnings.push("Installed MCC classic ADPCM bank/index are hash-pinned; source tag, pitch, permutation, rate, channels and encoded length must match. CELT music/dialogue and native sound functions remain separate.".into());}
     report.warnings.push("Source samples are SHA-256 checked. Shared samples require an exact sounds.map permutation span. Individual sample playback does not apply native sound classes, scripts, acoustic clusters or looping-track transitions. The spatial mixer can follow linked sample segments.".into());
     Ok(SoundData {
@@ -395,22 +399,27 @@ pub(crate) fn mcc_extraction_input_for_roots(
     let Some(bank)=source.audio_resources.as_ref().filter(|b|b.kind=="mccClassicAdpcm") else {return Ok(None)};
     bank.validate(13)?;
     if std::fs::metadata(&source.preserved_path)?.len()>128*1024*1024 {return invalid("Native bank materialization currently supports source caches up to 128 MiB");}
+    // Actor dialogue contributes many independent sounds. Bound the whole batch by
+    // the native asset file limit and retain the small single-loop guard.
+    let limit=if roots.len()>1 {crate::tag_exchange::MAX_FILES} else {64};
     let mut todo=roots.to_vec();let mut seen=std::collections::BTreeSet::new();let mut sounds=vec![];
     while let Some(id)=todo.pop() {
         if !seen.insert(id){continue;}
-        if seen.len()>64{return invalid("A native sound extraction is limited to 64 sound/loop dependencies");}
+        if seen.len()>limit{return invalid(format!("Native sound extraction exceeds {limit} distinct sound dependencies"));}
         let tag=inspection.tags.iter().find(|t|t.id==id).ok_or_else(||SparkError::Invalid("Missing native sound dependency identity".into()))?;
         if !matches!(tag.class.as_str(),"lsnd"|"snd!"){return invalid("This sound dependency class needs a separate native extraction path");}
         if tag.class=="snd!"{sounds.push(id);}
         todo.extend(tag.references.iter().map(|r|r.target_id));
     }
-    let (header,mut bytes,hash)=maps::read_cache_snapshot(&source.preserved_path)?;
+    let (header,snapshot,hash)=maps::read_cache_snapshot_shared(&source.preserved_path)?;
     if hash!=source.sha256 || hash!=inspection.sha256 || header.legacy_tag_size_repair || header.extended {
         return invalid("Native sound extraction source identity or layout changed");
     }
+    let mut bytes=snapshot.as_ref().clone();
+    let mut shared_bank=None;
     let original_len=bytes.len();let mut descriptors=vec![];let mut sample_hashes=vec![];let mut encoded=0usize;
     for id in &sounds {
-        let data=sound_data(&source.preserved_path,&source.sha256,*id,None,Some(bank))?;
+        let data=read_sound_with_bank(header.clone(),snapshot.clone(),hash.clone(),*id,None,Some(bank),&mut shared_bank)?;
         if data.report.permutations.is_empty() || data.report.permutations.iter().any(|p|!p.available) {
             return invalid(format!("{}: all original sound permutations must be recoverable from the pinned bank; CELT and unsupported codecs remain blocked",data.report.tag_path));
         }
@@ -420,7 +429,7 @@ pub(crate) fn mcc_extraction_input_for_roots(
                 return invalid("Only exact MCC classic ADPCM sample descriptors can be materialized");
             }
             encoded=encoded.checked_add(sample.len()).ok_or_else(||SparkError::Invalid("Native audio byte count overflow".into()))?;
-            if encoded>64*1024*1024 || sample_hashes.len()>=512 {return invalid("Native sound extraction exceeds 64 MiB or 512 bank samples");}
+            if encoded>64*1024*1024 || sample_hashes.len()>=limit*8 {return invalid(format!("Native sound extraction exceeds 64 MiB or {} bank samples",limit*8));}
             while bytes.len()%4!=0{bytes.push(0);}
             let offset=u32::try_from(bytes.len()).map_err(|_|SparkError::Invalid("Native sound file offset overflow".into()))?;
             bytes.extend_from_slice(sample);
@@ -432,6 +441,8 @@ pub(crate) fn mcc_extraction_input_for_roots(
             sample_hashes.push(crate::hex_bytes(Sha256::digest(sample)));
         }
     }
+    if let Some(Ok(reader))=&mut shared_bank { reader.verify()?; }
+    drop(snapshot);
     let size=u32::try_from(bytes.len()).map_err(|_|SparkError::Invalid("Native sound extraction size overflow".into()))?;
     bytes[8..12].copy_from_slice(&size.to_le_bytes());
     let (_,original,current_hash)=maps::read_cache_snapshot(&source.preserved_path)?;
