@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
+import { kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project } from './types';
 import type { ForgeAsset } from './forge';
 import type { MapDocument } from './mapDocuments';
@@ -177,4 +177,21 @@ it('places local kit references only in editable worlds with the matching tag ro
   expect(JSON.parse(JSON.stringify(result.project)).quickForge.placements[0]).toMatchObject({
     id:result.selectedId,tagPath:'weapons/test',tagClass:'weap',tagId:null,sourceProjectId:null,sourceSha256:null,position:[1,2,3]
   });
+});
+
+it('ties an AI spawner reference to the active kit and rejects non-actor or unsafe paths',()=>{
+  const root='D:/kit/tags',file='characters/grunt/grunt minor plasma pistol.actor_variant';
+  const key=kitActorKey(root,root,'actv',file)!;
+  expect(kitActorPath(root,key)).toBe('characters/grunt/grunt minor plasma pistol');
+  expect(()=>kitActorPath('D:/other',key)).toThrow(/folder changed/);
+  expect(kitActorKey(root,root,'actr',file)).toBeUndefined();
+  expect(kitActorKey(root,root,'actv','../'+file)).toBeUndefined();
+});
+it('identifies the matching archive member and rejects missing or ambiguous donors',()=>{
+  const tag={id:145,class:'actv',path:'characters/grunt/grunt minor plasma pistol'};
+  const source=(path:string)=>({inspection:{tags:[{...tag,path}]}} as unknown as import('./types').OpenProject);
+  const right=source(tag.path),wrong=source('other');
+  expect(matchingAssetSource([wrong,right],tag)).toBe(right);
+  expect(()=>matchingAssetSource([wrong],tag)).toThrow(/changed/);
+  expect(()=>matchingAssetSource([right,source(tag.path)],tag)).toThrow(/Several/);
 });

@@ -199,7 +199,8 @@ try {
     await page.setViewportSize({width:1600,height:960});
     const chapters=[];
     const directPlay=process.env.SPARK_MCC_PLAY==='1';
-    for(const title of directPlay?['Play room','Play mission']:['Second watch','First watch']){
+    const actorDrop=directPlay&&process.env.SPARK_ACTOR_DROP==='1';
+    for(const title of actorDrop?['Actor drop']:directPlay?['Play room','Play mission']:['Second watch','First watch']){
       await createMultiplayerMap(page,title);
       await chooseTool(page,'Level editor');
       const mode=page.getByRole('group',{name:'Geometry authoring mode'});
@@ -213,7 +214,38 @@ try {
         await field.press('Tab');
       }
       await mode.getByRole('button',{name:/^(QuickForge|Objects & gameplay)$/}).click();
-      if(title!=='Play room'){
+      if(actorDrop){
+        const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+        await shelf.getByLabel('Asset library type').selectOption('actors');
+        await shelf.getByLabel('Search loaded assets').fill('grunt minor plasma pistol');
+        const button=shelf.locator('.indexed-asset-results button[title*="actv"]').filter({hasText:/b40/i}).first();
+        await expect(button).toBeVisible({timeout:60000});
+        const canvas=page.locator('.forge-viewport canvas').first();
+        const box=await canvas.boundingBox();
+        await button.dragTo(canvas,{targetPosition:{x:box.width*.5,y:box.height*.56},timeout:15000});
+        await page.getByRole('button',{name:'Switch to Campaign and place',exact:true}).click({timeout:12000});
+        const panel=page.getByRole('region',{name:'AI spawner settings'});
+        await expect.poll(async()=>await panel.isVisible()?'placed':
+          (await shelf.locator('.asset-placement-unavailable').allTextContents()).join(' '),{timeout:150000,intervals:[1000]}).not.toBe('');
+        await expect(panel,await shelf.innerText()).toBeVisible({timeout:5000});
+        await page.keyboard.press('Control+z');
+        await expect(panel).toBeHidden();
+        await page.keyboard.press('Control+y');
+        await page.keyboard.press('Control+s');
+        const id=(await call('bootstrap')).entries.find(e=>e.title===title).id;
+        const read=async()=>(await call('open_project',{id})).project;
+        await expect.poll(async()=>(await read()).quickForge.campaignEncounters?.length,{timeout:15000}).toBe(1);
+        await page.reload();
+        await chooseTool(page,'Map library');
+        await page.locator('.map-card[data-project-id="'+id+'"]').click();
+        await chooseTool(page,'Level editor');
+        const saved=await read();
+        const actor=saved.nativeAssetImports.find(b=>b.tagClass==='actv');
+        expect(actor.tagPath).toMatch(/grunt minor plasma pistol$/);
+        expect(actor.fileCount).toBeGreaterThan(1);
+        expect(saved.quickForge.campaignEncounters[0].actorPath).toEqual(actor.nativePath);
+        console.log('Reopened actor',actor.nativePath,actor.fileCount,actor.sourceSha256);
+      }else if(title!=='Play room'){
       const properties=page.locator('.forge-inspector:visible');
       await properties.getByRole('button',{name:'Properties',exact:true}).click({timeout:12000});
       await properties.getByLabel('QuickForge game mode').selectOption('campaign',{timeout:12000});
@@ -239,6 +271,11 @@ try {
           const build=(await call('quickforge_build_report',{projectId})).build;
           expect(build.sha256).toBe(session.gameSha256);
           expect(build.target).toBe('mcc-cea');
+          if(actorDrop){
+            const actor=(await call('open_project',{id:projectId})).project.nativeAssetImports.find(b=>b.tagClass==='actv');
+            const built=await call('open_built_map',{projectId,buildId:build.id});
+            expect(built.inspection.tags.some(t=>t.class==='actv'&&t.path.replaceAll('\\','/')===actor.nativePath.replaceAll('\\','/'))).toBe(true);
+          }
           const proof={title,sha:session.gameSha256,engine:session.engineSha256,map:session.stagedMap,
             log:session.consoleTail.split(/\r?\n/).filter(line=>/mcc: loaded|network test: (game|tick)/.test(line)).slice(0,5)};
           console.log('Direct MCC Play',JSON.stringify(proof));
@@ -288,7 +325,7 @@ try {
       console.log('Built chapter',map);
       if(chapters.length===1)await page.reload();
     }
-    if(directPlay){receipt.checks.push('MCC Play from editable multiplayer and campaign maps');}else{
+    if(directPlay){receipt.checks.push(actorDrop?'Unopened map actor drop through native MCC Play':'MCC Play from editable multiplayer and campaign maps');}else{
     await chooseTool(page,'Online');
     const browse=page.getByRole('button',{name:'Browse games',exact:true});
     if(await browse.isVisible())await browse.click();

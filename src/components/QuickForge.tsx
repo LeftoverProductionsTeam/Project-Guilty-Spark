@@ -12,11 +12,12 @@ import {beginProjectMutation} from '../projectMutation';
 import {PREFERRED_RUNTIME, runtimeNames, type OpenCeFlavor} from '../runtimeWorkbench';
 import HeaderRuntime from './HeaderRuntime';
 import { isHmvPlacementGroup, type HmvPlacementProperties } from '../forgeHmv';
-import { resolveIndexedAsset, type IndexedAsset } from '../viewportAssets';
+import { loadAssetSource } from '../assetSources';
+import { matchingAssetSource, kitActorPath, resolveIndexedAsset, type IndexedAsset } from '../viewportAssets';
 import { useAssetLibrarySources } from '../useAssetLibrarySources';
 import {openMapPreviewSource} from '../mapPreviewSource';
 import { publishTextureResources, useTextureResourceScope } from '../textureResourceScope';
-import { prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard, useAssetPlacementFailures } from '../nativeAssetImport';
+import { prepareCampaignActor, prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard, useAssetPlacementFailures } from '../nativeAssetImport';
 import { draggedAsset } from '../assetDragRegistry';
 import {copyForgeSelection,readForgeSelection,prepareVolumeMaterials,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
 import MapExport from './MapExport';
@@ -517,7 +518,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   );
   const [actorId, setActorId] = useState('');
   const [encounterPlacement,setEncounterPlacement] = useState<{place:(position:Vec3)=>boolean}|null>(null);
-  const [pendingSpawner,setPendingSpawner]=useState<{point:Vec3;source:QuickForgeDocument}|null>(null);
+  const [pendingSpawner,setPendingSpawner]=useState<{point:Vec3;source:QuickForgeDocument;actor?:{key:string;indexed?:IndexedAsset}}|null>(null);
   const [encounterMessage,setEncounterMessage] = useState('');
   const encounterPointer = useRef<[number,number]|null>(null);
   useEffect(()=>{if(activity.active&&nativeVolume?.active&&nativeVolume.focus){setBspMode(false);setCameraMode("orbit");setMode(nativeVolume.mode??"translate");setSelected([]);setSelectedZone(null);setWorkshopSelected(null);setNativeAiStart(null);}},[activity.active,nativeVolume?.focus]);
@@ -658,11 +659,46 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setTagRevision((value) => value + 1);
     inspector.show('tag');
   }
-  async function dropLibraryAsset(key: string, point: Vec3, replaceId?: string | null, indexed?: IndexedAsset, repairMelee=false) {
+  async function dropLibraryAsset(key: string, point: Vec3, replaceId?: string | null, indexed?: IndexedAsset, repairMelee=false, switchMode=false) {
     if (!activity.active || !library || assetBusy || library.busy) return;
     const valid=beginAssetImport();
     setAssetBusy(true);
     try {
+      if(indexed?.tag.class==='actv'||key.startsWith('actor-map:')||key.startsWith('actor-kit:')){
+        if(doc.native||studioRole==='viewer'||bspMode||bspBusy||surfaceBusy)throw Error('Use Objects & gameplay in an editable level to place a spawner.');
+        const position=snapPoint(point,gridSnap?snap:0);
+        if(!pointInsideForgeRoom(doc,[position[0],position[1],position[2]+.1]))throw Error('Drop the actor on a floor inside the playable area.');
+        if(doc.gameMode!=='campaign'&&!switchMode){
+          setPendingSpawner({point,source:doc,actor:{key,indexed}});
+          return;
+        }
+        const release=beginProjectMutation(project.id);
+        try{
+          let actor:string;
+          let binding;
+          if(key.startsWith('actor-kit:'))actor=kitActorPath(previewRoot,key);
+          else{
+            const [id,tagId,path]=indexed?[indexed.map.id,indexed.tag.id,indexed.tag.path] as const:
+              JSON.parse(key.slice('actor-map:'.length)) as [string,number,string];
+            const loaded=librarySources.find(row=>row.history.current?.id===id);
+            const sources=indexed?await loadAssetSource(id):loaded?.history.current?[{project:loaded.history.current,inspection:loaded.inspection}]:[];
+            const source=matchingAssetSource(sources,{class:'actv',id:tagId,path});
+            if(!valid()||latestProject.current.quickForge!==doc)return false;
+            binding=await prepareCampaignActor({...latestProject.current,quickForge:{...doc,gameMode:'campaign'}},source,tagId);
+            actor=binding.nativePath;
+          }
+          if(!valid()||latestProject.current.quickForge!==doc)throw Error('The map changed during import. Drop the actor again.');
+          const entries=doc.campaignEncounters??[];
+          const {entry,point:start}=newEncounter(entries,actor,position,{direct:true,active:true});
+          const campaignEncounters=checkedEncounters([...entries,{...entry,spawner:{group:crypto.randomUUID()}}]);
+          const target=binding?attachAssetImport(latestProject.current,binding):latestProject.current;
+          if(edit({...target,quickForge:{...doc,gameMode:'campaign',campaignEncounters,startingProfile:doc.startingProfile??defaultNativePlayerProfile()}},'Place AI spawner')===false)return false;
+          placementFailures.dismiss(key);
+          selectEncounterStart(campaignStartId(entry.name,start.id),false);
+          inspector.show('details');
+          return true;
+        }finally{release();}
+      }
       const item = indexed ? await resolveIndexedAsset(indexed) : catalog.find(value=>value.key===key) ?? draggedAsset(key);
       if(!valid())return false;
       placementFailures.dismiss(key);
@@ -711,7 +747,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       return true;
     } catch (reason) {
       if (valid()) {
-        placementFailures.record(key,reason,point,replaceId,key.startsWith('indexed:')?indexed:undefined);
+        if(key.startsWith('actor-'))notify(String(reason),'error');
+        else placementFailures.record(key,reason,point,replaceId,key.startsWith('indexed:')?indexed:undefined);
       }
     } finally {
       if (valid()) {
@@ -2039,6 +2076,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       {library && (
         <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={defaultAssetShelfHeight} defaultOpen>
           <ViewportAssetLibrary
+            actorDrops={!doc.native&&!bspMode&&studioRole!=='viewer'}
             kitTarget={previewRoot}
             pendingKit={pendingKit}
             documents={librarySources}
@@ -2586,7 +2624,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               >
                 {pendingSpawner?.source===doc&&!bspMode&&<div className="forge-source-actions" role="status">
                   AI spawners use Campaign rules. The current mode will change. Undo restores it.
-                  <button onClick={()=>{setPendingSpawner(null);add({type:'spawner'},pendingSpawner.point,true);}}>Switch to Campaign and place</button>
+                  <button onClick={()=>{setPendingSpawner(null);if(pendingSpawner.actor)void dropLibraryAsset(pendingSpawner.actor.key,pendingSpawner.point,undefined,pendingSpawner.actor.indexed,false,true);else add({type:'spawner'},pendingSpawner.point,true);}}>Switch to Campaign and place</button>
                   <button onClick={()=>setPendingSpawner(null)}>Cancel</button>
                 </div>}
                 {encounterPlacement&&<div className="forge-source-actions" role="status">

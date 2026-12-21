@@ -1,5 +1,5 @@
 import type { MapDocument } from './mapDocuments';
-import type { Asset, Project, SceneObject, Vec3, MapInspection } from './types';
+import type { Asset, OpenProject, Project, SceneObject, Vec3, MapInspection } from './types';
 import { catalogAssets, placeAsset, pointInsideForgeRoom } from './forge';
 import type { ForgeAsset, ForgeModel, ForgePlacement } from './forge';
 import { isHmvPlacementGroup } from './forgeHmv';
@@ -48,8 +48,17 @@ export type IndexedAsset = {map: AssetSourceCandidate; tag: AssetIndexEntry};
 
 // Only resolve the source after the pointer hits a valid surface. The cached
 // index is a hint, never authority for placing an asset from a changed map.
+export function matchingAssetSource(sources:OpenProject[],tag:AssetIndexEntry):OpenProject {
+  const matches=sources.filter(s=>s.inspection?.tags.some(t=>t.id===tag.id&&t.class===tag.class&&t.path===tag.path));
+  if(matches.length!==1)throw Error(matches.length
+    ?'Several maps contain that tag. Load the exact source map and drag from there.'
+    :'The map changed. Refresh Browse sources and drag the asset again.');
+  return matches[0];
+}
+
 export async function resolveIndexedAsset({map,tag}:IndexedAsset):Promise<ViewportAsset> {
-  const [open]=await loadAssetSource(map.id);
+  const sources=await loadAssetSource(map.id);
+  const open=sources.length===1?sources[0]:matchingAssetSource(sources,tag);
   const item=viewportAssetCatalog([{history:{current:open.project},inspection:open.inspection}]).find(row=>
     row.path===tag.path && (row.kind==='model'
       ? row.asset.tagId===tag.id && row.asset.class===tag.class
@@ -375,6 +384,17 @@ function kitFolder(root:string) {
 }
 export function sameKitFolder(target:string|null|undefined,root:string) {
   return !!target && !!root && kitFolder(target)===kitFolder(root);
+}
+export function kitActorKey(target:string|null|undefined,root:string,id:string,file:string) {
+  if(id!=='actv'||!sameKitFolder(target,root)||!file.toLowerCase().endsWith('.actor_variant'))return;
+  const path=file.slice(0,-'.actor_variant'.length);
+  if(!path||path.length>240||path.startsWith('-')||path.split('/').some(p=>!p||/[. ]$/.test(p)||!/^[a-zA-Z0-9_. -]+$/.test(p)))return;
+  return 'actor-kit:'+JSON.stringify([root,file]);
+}
+export function kitActorPath(target:string|null|undefined,key:string) {
+  const [root,file]=JSON.parse(key.slice('actor-kit:'.length)) as [string,string];
+  if(kitActorKey(target,root,'actv',file)!==key)throw Error('The build folder changed. Select the actor again from the current kit.');
+  return file.slice(0,-'.actor_variant'.length);
 }
 export function kitObjectKey(target:string|null|undefined,root:string,id:string,file:string) {
   if(!sameKitFolder(target,root)||!Object.hasOwn(kitExtensions,id))return;

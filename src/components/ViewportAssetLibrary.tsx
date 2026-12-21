@@ -10,7 +10,7 @@ import { call, native } from '../api';
 import type { RefObject, CSSProperties, PointerEvent, ReactNode } from 'react';
 import { useMapState } from '../mapSession';
 import { useWorkspaceActivity } from './WorkspaceActivity';
-import { sameKitFolder, kitObjectKey, assetGroups, viewportNativeAssetMatchesType, assetSearchText, filterViewportAssets } from '../viewportAssets';
+import { sameKitFolder, kitActorKey, kitObjectKey, assetGroups, viewportNativeAssetMatchesType, assetSearchText, filterViewportAssets } from '../viewportAssets';
 import type { AssetSourceDocument } from '../assetSources';
 import type { ViewportAsset } from '../viewportAssets';
 import type { MapDocument } from '../mapDocuments';
@@ -52,6 +52,7 @@ export default function ViewportAssetLibrary({
   projectId,
   kitTarget,
   pendingKit,
+  actorDrops=false,
   documents,
   openTag,
   assets,
@@ -73,6 +74,7 @@ export default function ViewportAssetLibrary({
   projectId: string;
   kitTarget?:string|null;
   pendingKit?:boolean;
+  actorDrops?:boolean;
   documents: AssetSourceDocument[];
   openTag: ViewportLibraryControls['onOpenSourceTag'];
   assets: ViewportAsset[];
@@ -329,14 +331,15 @@ export default function ViewportAssetLibrary({
   const handlers=useRef({begin,replace,activate,openTag,acceptClick});
   useLayoutEffect(()=>{handlers.current={begin,replace,activate,openTag,acceptClick};},[begin,replace,activate,openTag,acceptClick]);
   const tagButtons=useMemo(()=>tagRows.map(({tag,id,title,renamed})=>{
-          const key=id+':'+tag.id, item=byTag.get(key),Icon=tagIcons.get(tag.class)??FileBox;
+          const key=id+':'+tag.id, actor=actorDrops&&tag.class==='actv';
+          const item=actor?{key:'actor-map:'+JSON.stringify([id,tag.id,tag.path])}:byTag.get(key),Icon=tagIcons.get(tag.class)??FileBox;
           return <button key={key} type="button" disabled={unavailable}
-            title={title+' · '+(renamed?renamed+' (original: '+tag.path+')':tag.path)+' · '+tag.references.length+' direct references'+(tag.external?' · External resources':'')+(item?' · Drag to place':' · Open tag')}
+            title={title+' · '+(renamed?renamed+' (original: '+tag.path+')':tag.path)+' · '+tag.references.length+' direct references'+(tag.external?' · External resources':'')+(actor?' · Drag to create an AI spawner':item?' · Drag to place':' · Open tag')}
             onPointerDown={item?event=>handlers.current.begin(item,event):undefined}
             onClick={event=>{if(!item||handlers.current.acceptClick(event))void handlers.current.openTag(id,tag.id).catch(error=>setSourceError(String(error)))}}>
             <code><Icon size={13} aria-hidden="true"/>{tag.class}</code><span>{renamed??tag.path}</span><small>{title}{renamed?' · Renamed':''}</small>
           </button>;
-        }),[tagRows,byTag,unavailable]);
+        }),[tagRows,byTag,unavailable,actorDrops]);
   const CategoryIcon=tagIcons.get(kind)??(kind==='sounds'?Volume2:kind==='models'?Box:kind==='doors'?DoorOpen:tagMode?FileBox:Boxes);
   const edit=useMemo(()=>(item:ViewportAsset)=>{setGroup(collection||'Favorites');setEditing(item);},[collection]);
   const cards=useMemo(()=>displayed.map(item=><AssetCard key={item.key} item={item} handlers={handlers}
@@ -429,6 +432,7 @@ export default function ViewportAssetLibrary({
       {sourceError && <small role="alert">{sourceError}</small>}
       {activeSource==='all'&&tooLong&&searchableMaps.length>0&&<small role="status">Searching loaded maps only. Shorten the path to 240 UTF-8 bytes to include unopened maps.</small>}
       {materialTools}
+      {actorDrops&&(kind==='actors'||(kitMode&&kitPage.some(row=>row.id==='actv')))&&<small>Drag an actor variant (actv) onto the floor to create an AI spawner. Select it to edit the squad.</small>}
       {kind==='doors'&&<p className="subtle">Drag a door preview onto the map, then drop a Trigger volume nearby. Select either to connect an action in the Inspector.</p>}
       {sourceIssues.map(issue=><small className="asset-placement-unavailable" key={issue}>{issue}</small>)}
       {failedItems.map(item=><div className="asset-placement-unavailable" role="status" key={item.key}>
@@ -458,11 +462,12 @@ export default function ViewportAssetLibrary({
             {indexed?.hits.slice(0,indexedHitLimit).map(({map,tag})=>{
               const name=tag.path.split(/[\\/]/).at(-1)??tag.path;
               const Icon=tagIcons.get(tag.class)??FileBox;
-              const placeable=Object.hasOwn(assetGroups,tag.class)||tag.class==='snd!'||tag.class==='lsnd';
+              const actor=actorDrops&&tag.class==='actv';
+              const placeable=actor||Object.hasOwn(assetGroups,tag.class)||tag.class==='snd!'||tag.class==='lsnd';
               return <button type="button" key={map.id+':'+tag.id} disabled={unavailable}
                 onPointerDown={placeable?event=>begin({key:'indexed:'+map.id+':'+tag.id,indexed:{map,tag}},event):undefined}
                 onClick={event=>{if(!placeable||acceptClick(event))void chooseSource('discovered:'+map.id,placeable?undefined:tag)}}
-                title={tag.path+' · '+tag.class+' · '+map.name+' · '+map.location+(placeable?' · Drag to place or click to load map previews':' · Open in Tag editor')} aria-label={`Load ${name} from ${map.name} · ${map.location}`}>
+                title={tag.path+' · '+tag.class+' · '+map.name+' · '+map.location+(actor?' · Drag to create an AI spawner':placeable?' · Drag to place or click to load map previews':' · Open in Tag editor')} aria-label={`Load ${name} from ${map.name} · ${map.location}`}>
                 <Icon aria-hidden="true" size={16}/><strong>{tagMode?tag.class+' · ':''}{name}</strong><small>{map.name} · {map.location}</small>
               </button>;
             })}
@@ -486,12 +491,13 @@ export default function ViewportAssetLibrary({
               {listing.truncated?' · Scan limit reached. Choose a smaller tags folder.':''}</small>)}
             {kitPage.map(({root,id,path})=>{
               const Icon=tagIcons.get(id)??FileBox;
-              const key=kitObjectKey(kitTarget,root,id,path);
+              const actor=actorDrops?kitActorKey(kitTarget,root,id,path):undefined;
+              const key=actor??kitObjectKey(kitTarget,root,id,path);
               return <button key={JSON.stringify([root,id,path])} title={root+' / '+path+(key?' · Drag to place a reference or click to find in maps':' · Find in maps')}
                 disabled={unavailable} onPointerDown={key?event=>begin({key},event):undefined} onClick={event=>{
                 if(key&&!acceptClick(event))return;
                 setQuery(path.slice(0,path.lastIndexOf('.')));setKind('tags');setSource('all');setLocation('');
-              }}><code><Icon aria-hidden="true" size={13}/>{id}</code><span>{path}</span><small>{key?'Drag to place':'Find in maps'}</small></button>;
+              }}><code><Icon aria-hidden="true" size={13}/>{id}</code><span>{path}</span><small>{actor?'Drag to spawn':key?'Drag to place':'Find in maps'}</small></button>;
             })}
           </section>}
           {tagMode&&!kitMode&&<section className="library-tag-results" aria-label="Loaded map tags">
