@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**d708d7f0** · [Align player starts after sculpting](CREATOR_HANDOFF.md#align-player-starts-after-sculpting). Installed Inspector batch action through H1A multiplayer readback passed. Gameplay remains open.
+
 **de81ca1f** · [Compiled terrain region](CREATOR_HANDOFF.md#compile-a-stitched-terrain-region). H1A collision and render readback matched the stitched source at 29 points. Traversal remains open.
 
 **e3e6c538** · [Reusable connected rooms and terrain stitching](CREATOR_HANDOFF.md#reuse-rooms-across-maps-and-stitch-terrain). Installed cross-map shader transfer, H1A collision/render samples and ZIP passed. Four-tile editing verified through source preview. Gameplay remains open.

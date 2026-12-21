@@ -346,6 +346,14 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Align player starts after sculpting
+
+In **Level editor → Objects & gameplay → World Outliner**, select a terrain tile. In **Inspector → Properties**, choose **Align starts to terrain** to update eligible unlocked player starts across the map. The number on the button shows how many will move. Undo restores all their previous heights in one step. To adjust just one, select the player start instead and choose **Align to terrain**.
+
+These buttons appear when Spark finds a height adjustment. Spark checks the ground under the player, using the same triangle diagonals as the terrain mesh. It skips locked starts, overlapping ground at different heights, steep drops underfoot, overhead obstructions and tiles tilted off horizontal. For a skipped start, check the lock and move the marker onto open ground. Review the build checks before playing.
+
+**Installed Windows evidence · d708d7f01ced9fe4df172cdc7e71e86bee11defc.** Build Latest.bat installed SHA-256 `b4f488cd6c948fda8c8c3c1aef24f9bab811a03acc8e544834a3df5c2e6e5415`. A seeded MCC multiplayer slope had two buried starts, one floating start and one locked start. The Inspector batch action, Undo, Redo, Save, reopen and H1A compilation passed. Native player heights were 0.975, 2.225, 0.975 and 2.25, with the last start unchanged. Temporary map SHA-256 `6110b46162e84e1a81d2b43781763f3569e2df00aa39524e709df1407663e3aa`. Original inputs unchanged. Single-start UI and gameplay remain unverified.
+
 ### Compile a stitched terrain region
 
 In **Level editor → World Outliner**, select one terrain tile. In **Inspector**, choose **Stitch connected terrain**. Adjacent tiles need the same size, grid and base elevation. Use a shared edge to connect each tile. An isolated corner contact is insufficient. Keep the terrain inside the enclosing room, clear of its walls and floor. Save and choose **Build map**.
