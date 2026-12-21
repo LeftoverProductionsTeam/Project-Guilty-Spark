@@ -350,12 +350,16 @@ try {
                 const now=JSON.stringify(groups);
                 if(now!==last){console.log('Combat groups',now);last=now;}
                 if(session.phase!=='running')return 'ended';
-                return groups?.length===4&&groups.every(g=>g.firstActiveTick!=null)?'seen':'waiting';
+                return groups?.length===4&&groups.every(g=>g.firstActiveTick!=null&&g.firstActorDeathTick!=null)?'seen':'waiting';
               },{timeout:70000,intervals:[1500]}).toMatch(/^(seen|ended)$/);
               const [a,b,c,d]=session.combatGroups.map(g=>g.firstActiveTick);
               expect([a,b,c,d].every(Number.isInteger)).toBe(true);
               expect(Math.max(a,b)).toBeLessThan(c);
               expect(c).toBeLessThan(d);
+              const deaths=session.combatGroups.map(g=>g.firstActorDeathTick);
+              expect(deaths.every(Number.isInteger)).toBe(true);
+              expect(Math.max(deaths[0],deaths[1])).toBeLessThanOrEqual(c);
+              expect(deaths[2]).toBeLessThanOrEqual(d);
               await expect(actions.locator('.forge-combat-report summary')).toContainText('4/4 groups seen');
             }finally{
               console.log('Combat samples',session.consoleTail.split(/\r?\n/).filter(l=>/network test: (actor |actors |ai control|tick )/.test(l)).slice(-10));

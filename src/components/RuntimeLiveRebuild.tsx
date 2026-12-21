@@ -5,7 +5,7 @@ import type {Project,RuntimeId,RuntimeRegistration} from '../types';
 import {DesktopPlaytest,useWorkspaceActivity} from './WorkspaceActivity';
 import {Notice} from './ui';
 interface Session {
-  combatGroups?:{name:string;firstActiveTick:number|null}[];
+  combatGroups?:{name:string;firstActiveTick:number|null;firstActorDeathTick:number|null}[];
   id:string;runtimeId?:RuntimeId;stagedMap?:string;startupMap?:string|null;vehicleTest?:boolean;engineSha256?:Record<string,string>;projectId:string;phase:string;sourceFingerprint:string;
   compiledBuildId:string;compiledSha256:string;gameBuildId:string|null;gameSha256:string|null;
   processId:number|null;pendingJobId:string|null;detail:string;error:string|null;consoleTail:string;ceResourceSha256?:Record<string,string>;requiredNativeFeatures?:string[];
@@ -83,8 +83,8 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         onClick={()=>void perform('compile',true)}>Test AI combat</button>}
       {!!groups?.length&&!busy&&<details className="forge-combat-report">
         <summary>{running?'AI test':'Last AI test'} · {observed}/{groups.length} groups seen</summary>
-        <small>{running?'Automatic aim and fire. Move to reach enemies. ':''}First observed activity in the tested build. Unseen groups may still appear or have been missed between samples.</small>
-        {groups.map((group,index)=><div key={index}>{group.name} · {group.firstActiveTick==null?'Not seen':(group.firstActiveTick/30).toFixed(1)+' s'}</div>)}
+        <small>{running?'Automatic aim and fire. Move to reach enemies. ':''}Times show the first actor seen in each group and its death if observed. Other actors may still be alive.</small>
+        {groups.map((group,index)=><div key={index}>{group.name} · {group.firstActiveTick==null?'Not seen':(group.firstActiveTick/30).toFixed(1)+' s'}{group.firstActorDeathTick!=null&&' · Down at '+(group.firstActorDeathTick/30).toFixed(1)+' s'}</div>)}
       </details>}
       {status&&<span className="forge-play-status" role={error||session?.phase==='failed'?'alert':'status'} title={status}>{status}</span>}
     </>;
