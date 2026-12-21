@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 8c63a530 Windows Latest SHA-256 66b2f5c2b9223703ff97cbafc993d0d398d9a6d5bf5b1727a16192146e1740bc. Build Latest.bat with temporary NSIS passed. 31 logic cases, types, installed trigger authoring, history, reopen, MCC 85b8ad1b AI gameplay and 408fd34d occupied zone round two on Forerunner f9782ccb passed. Outside zone stayed active. Guard disposed all tests. Ledger check passed. No active Spark jobs.
-Next action: Build guarded Windows Latest for Play changes, then exercise installed SPARK_PLAY_CHANGES from new MCC campaign, after TypeScript passed. Check two matching native gameplay revisions, stage cleanup and no stale ownership. No runtime edits.
+Latest verified revision: dba0c707 Windows Latest SHA-256 136770ee85e2d43317fa0e92a0dd4f12892f3917f36a076c78896fa15e4a0672. Build Latest.bat and temporary NSIS passed. Runtime pin changed before first test. Installed Play changes passed after checking both Forerunner 9c53c3a3 executable hashes. Original campaign 9b047803 and changed 500c8977 matched native game revisions. P07-002 accepted. Ledger verified 475 IDs, 25 verified, 445 incomplete, 5 blocked. Test outputs disposed. No active Spark jobs.
+Next action: Move to native lighting and material fidelity. Use remaining material compatibility gaps in GPU bake and verify a changed native page, skipping prior accepted runs. CE restart and network acceptance remain distinct.
 
 ## Acceptance
 

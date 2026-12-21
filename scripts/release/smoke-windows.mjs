@@ -565,7 +565,7 @@ try {
       console.log('Built chapter',map);
       if(chapters.length===1)await page.reload();
     }
-    if(occupiedExit){receipt.checks.push('Occupied destination compiled and inspected');}else if(directPlay){receipt.checks.push(actorDrop?'Unopened map actor drop through native MCC Play':'MCC Play from editable multiplayer and campaign maps');}else{
+    if(occupiedExit){receipt.checks.push('Occupied destination compiled and inspected');}else if(directPlay){receipt.checks.push(revise?'MCC campaign revision and Stop':actorDrop?'Unopened map actor drop through native MCC Play':'MCC Play from editable multiplayer and campaign maps');}else{
     await chooseTool(page,'Online');
     const browse=page.getByRole('button',{name:'Browse games',exact:true});
     if(await browse.isVisible())await browse.click();

@@ -412,11 +412,27 @@ Installed Windows Latest 9aa43d91 (SHA-256 6d2bea58c67686cf43f6bf381938bc0337c4e
 
 Installed Windows Latest 5d9b93b0 (SHA-256 c1756809cbebbed0d001298ff09ad05ab8223cacf066727a803b2638948ae089), built with Latest/Build Latest.bat. SPARK_ACTOR_DROP installed desktop check started with a blank map and a BSP Workshop room. The unopened Forerunner mcc_maps copy of B40 (bf4dd5148f967253c229fbbf1613c6a3dbb7a41fbc9867d8f698084008cd7c44) had no adjacent bitmap bank. Spark matched the installed stock donor, then could not recover every celebration dialogue permutation. Explicit kit substitution, Inspector, Undo/Redo, Save, reload and reopen passed with characters/grunt/grunt minor plasma pistol and no false source import. Native MCC build 455905fcd37f7a343045d7a98a48dcc515120b3213cb8b110f74d59214d408dc contained the actor variant. Forerunner a0cb087ec6c8844328aeaba047fcd8746c555a865f08824b4b32538391e0279f loaded the same hash, 1,447 tags, co-op tick 30. Stop and temporary workspace cleanup passed. This does not establish original dialogue recovery, visible actor behavior or multiplayer synchronization.
 
+### Play changes during a private match
+
+With the map running, return to **Level editor → Objects & gameplay** and make your edit. Choose **Play changes** beside **Stop playtest**. Spark saves, builds and checks a private copy while the old match runs. If those checks fail, correct the reported problem and try again. A successful check closes the old match and starts the new one from the beginning. Wait for **Playing** and the eight-character build hash before checking your change. Use **Stop playtest** to finish.
+
+This control appears after Spark confirms a local desktop match it owns for this map. A restart resets the round. A launch failure after closing the game requires starting Play again. VR, remote servers and menu-driven solo launches use separate controls.
+
+**Windows Latest dba0c707** · In a fresh one-room MCC campaign the installed test chose **Play**, then **Inspector → Properties → Logic / Events → Add trigger volume**, set **Position X** to 2 and chose **Play changes**. Both revisions reached Forerunner player ticks and matched their own compiled IDs and hashes. The saved project contained X = 2. The second H1A cache contained one volume, `gs_tv_3e869cc7e309`, with corner (0.5, −1.5, 0) and dimensions (3, 3, 3). The replacement used a different process and the same runtime binaries. Stop passed, original inputs were unchanged and temporary output was disposed. Peak desktop VRAM change was 439 MiB. This run covers a successful local campaign revision. Failed builds, multiplayer peers and CE restart were outside this test.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Installed Spark | 136770ee85e2d43317fa0e92a0dd4f12892f3917f36a076c78896fa15e4a0672 |
+| Temporary NSIS installer | a8f86d7b7a9658e7655de3ac903cfc41510f6e885a6b58c2ca2ce6b6404e0972 |
+| Forerunner | 9c53c3a3b3855716f5f3aae8363b1ce44290033b7a062e17c9f994abd14fcda4 |
+| Initial campaign | 9b04780360a64b29744ec68b8cb88e57227bbd898637e6d64f0e6b7e44af72a3 |
+| Revised campaign | 500c8977c665a1839c8e9309cc2dad173ef8dc94cc7718f68e06e507901df909 |
+
 ### Play a new MCC map in Forerunner
 
 With a reviewed Windows x64 Forerunner connection and MCC Halo 1 editing kit configured, open **Level editor → BSP Workshop → Start with one room**. In **Halo material paths & player starts**, choose a shader and sky from the kit. Switch to **Objects & gameplay**. For a mission, open **Inspector → Properties → Game mode → Campaign** and enable **Use native starting loadout**.
 
-Click **Play** on the build strip. Spark saves the current project, builds the map, stages a private copy and starts Forerunner. The status changes to Playing after Spark sees the map load, a player tick and a matching file hash. Click **Stop playtest** before editing and playing again. This tests one map. Use campaign installation for chapter transitions. Native Extraction settlement needs its dedicated launch workflow.
+Click **Play** on the build strip. Spark saves the current project, builds the map, stages a private copy and starts Forerunner. The status changes to Playing after Spark sees the map load, a player tick and a matching file hash. Edit and choose **Play changes** to restart with the new revision, or **Stop playtest** to finish. This tests one map. Use campaign installation for chapter transitions. Native Extraction settlement needs its dedicated launch workflow.
 
 **Installed Windows baf16425** · SPARK_MCC_PLAY exercised Play and Stop from two editable blank projects. Setup automation configured the kit and reviewed a private copy of Forerunner. Both H1A builds reached tick 30 with player 0 alive and matched their compiled build IDs and SHA-256. Slayer loaded 2,248 tags and local campaign co-op loaded 1,181. Each session stopped through Spark. Peak sampled desktop VRAM change was 417 MiB. Inputs unchanged and temporary output disposed. This run did not exercise separate network peers, first-time setup, VR, or all gametypes.
 
