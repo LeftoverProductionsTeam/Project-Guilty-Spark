@@ -166,6 +166,7 @@ pub(super) fn inspect(
     tag.primary_bitmap_status = Some("resolved".into());
     tag.shader_preview = Some(ShaderPreview {
         kind: "generic".into(),
+        emitted_radiance: shader_radiance(r, at),
         first_map_screenspace:flags&8!=0,
         scale_first_map_with_distance:flags&64!=0,
         alpha_test: flags & 1 != 0,

@@ -71,12 +71,18 @@ export interface GpuLightmapDraft {
   height?:number;
   pixels:Float32Array;
   surfaceLights?:number;
+  lampSamples?:number;
   coveredTexels:number;
   triangles:number;
   release:()=>void;
 }
 
+function additive(shader:ShaderPreview|undefined) {
+  return (shader?.kind==='chicago'||shader?.kind==='generic')&&shader.framebufferBlend===3&&!shader.alphaTest;
+}
+
 export function supportsGpuLightmapMaterial(shader: ShaderPreview | undefined, hasMask=false): boolean {
+  if(additive(shader))return !!shader?.emittedRadiance;
   if(shader?.kind==='glass')return !!shader.alphaBlended&&!shader.alphaTest&&!shader.decal;
   return shader?.kind === 'environment' && (!shader.alphaTest||hasMask) && !shader.alphaBlended && !shader.decal;
 }
@@ -94,7 +100,7 @@ function nonOccludingOverlay(page:number|undefined,shader:ShaderPreview|undefine
   // Its native tint and reflections stay in the runtime material pass.
   if(page!==-1||!shader||shader.alphaTest)return false;
   return (shader.kind==='glass'&&shader.alphaBlended&&!shader.decal)||
-    (shader.kind==='chicago'&&shader.framebufferBlend===3);
+    additive(shader);
 }
 
 /** Check the whole BSP for shadow casters, including other lightmap pages. */
@@ -276,7 +282,7 @@ function isolated<T>(renderer:THREE.WebGLRenderer,run:()=>T):T {
 }
 const yieldUi=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
 
-type PatchLight={point:THREE.Vector3; axis:THREE.Vector3; area:number; color:THREE.Vector3};
+type PatchLight={lamp:boolean;point:THREE.Vector3; axis:THREE.Vector3; area:number; color:THREE.Vector3};
 type PatchInput={
   positions:Float32Array; normals:Float32Array; indices:MeshData['indices'];
   ranges:NonNullable<MeshData['materialRanges']>;
@@ -299,9 +305,11 @@ export async function sampleBspLights(input:PatchInput):Promise<PatchLight[]> {
     let cumulative=0;
     for(const range of ranges){
       const shader=shaders[range.shaderTagId];
-      if(shader?.kind!=='environment'||shader.alphaTest||shader.decal||shader.alphaBlended)continue;
-      const emitted=shader.emittedRadiance;
-      if(!emitted&&!input.bounce)continue;
+      const lamp=additive(shader);
+      const diffuse=shader?.kind==='environment'&&!shader.alphaTest&&!shader.decal&&!shader.alphaBlended;
+      if(!lamp&&!diffuse)continue;
+      const emitted=input.emission?shader.emittedRadiance:undefined;
+      if(!emitted&&!(diffuse&&input.bounce))continue;
       for(let i=range.indexStart;i<range.indexStart+range.indexCount;i+=3){
         if(++visits%8192===0){await yieldUi();input.signal.throwIfAborted();}
         const ia=indices[i]*3,ib=indices[i+1]*3,ic=indices[i+2]*3;
@@ -315,7 +323,7 @@ export async function sampleBspLights(input:PatchInput):Promise<PatchLight[]> {
         rgb.set(0,0,0);
         if(emitted)rgb.fromArray(emitted).multiplyScalar(input.emission);
         const facing=axis.dot(sun);
-        if(input.bounce&&facing>0){
+        if(diffuse&&input.bounce&&facing>0){
           q.copy(point).addScaledVector(axis,bias).applyMatrix4(projection);
           const x=Math.floor((q.x+1)*.5*size),y=Math.floor((q.y+1)*.5*size);
           if(x>=0&&x<size&&y>=0&&y<size&&(q.z+1)*.5<=depth[y*size+x]+.00001)
@@ -324,11 +332,16 @@ export async function sampleBspLights(input:PatchInput):Promise<PatchLight[]> {
         const power=Math.max(rgb.x,rgb.y,rgb.z);
         if(!Number.isFinite(power)||power<0)throw Error('Invalid emitted color. Check the shader light power.');
         if(!power)continue;
-        cumulative+=area*power;
-        if(!pass)continue;
-        let hits=0;
-        while(next<count&&cumulative>=(next+.5)*step){hits++;next++;}
-        if(hits)samples.push({point:point.clone(),axis:axis.clone(),area:step*hits/power,color:rgb.clone()});
+        // A double-sided lamp radiates into both hemispheres. Keep the
+        // existing sample budget and never reflect sunlight off an overlay.
+        const sides=lamp&&shader.twoSided?2:1;
+        for(let side=0;side<sides;side++){
+          cumulative+=area*power;
+          if(!pass)continue;
+          let hits=0;
+          while(next<count&&cumulative>=(next+.5)*step){hits++;next++;}
+          if(hits)samples.push({lamp,point:point.clone(),axis:axis.clone().multiplyScalar(side?-1:1),area:step*hits/power,color:rgb.clone()});
+        }
       }
     }
     if(!pass){
@@ -397,7 +410,8 @@ export async function bakeGpuLightmapDraft(
         throw Error('Invalid or overlapping BSP material index ranges.');
       end=range.indexStart+range.indexCount;
       const shader=shaders[range.shaderTagId];
-      if(nonOccludingOverlay(range.lightmapPage,shader))continue;
+      const overlay=nonOccludingOverlay(range.lightmapPage,shader);
+      if(overlay&&!(emission&&additive(shader)&&shader?.emittedRadiance))continue;
       const cutout=shader?.alphaTest?request.cutouts?.[range.shaderTagId]:undefined;
       if(!supportsGpuLightmapMaterial(shader,!!cutout))
         throw Error('GPU draft cannot bake shader #'+range.shaderTagId+'. Use the native baker for this BSP.');
@@ -431,7 +445,7 @@ export async function bakeGpuLightmapDraft(
       // Transparent glass receives irradiance at its native UVs but must not
       // black out the room below it. Keep the index gap between opaque spans.
       if(receiver)pageGroups.push({start,count:range.indexCount});
-      if(shader?.kind==='glass')continue;
+      if(shader?.kind==='glass'||additive(shader))continue;
       const shadowShader=cutout?range.shaderTagId:-1;
       const previous=shadowGroups.at(-1);
       if(previous?.shader===shadowShader&&previous.start+previous.count===start)previous.count+=range.indexCount;
@@ -605,7 +619,7 @@ export async function bakeGpuLightmapDraft(
     cancelled(request,renderer);
     if(!coveredTexels)throw Error('No native page texels were rasterized.');
     accepted=true;
-    return {sourceSha256:request.sourceSha256,key,size:request.size,height,pixels,coveredTexels,surfaceLights:patches.length,
+    return {sourceSha256:request.sourceSha256,key,size:request.size,height,pixels,coveredTexels,surfaceLights:patches.length,lampSamples:patches.filter(p=>p.lamp).length,
       triangles:receivers.reduce((n,r)=>n+r.indexCount/3,0),release};
   } finally {
     geometry.dispose();materials.forEach(m=>m.dispose());pageTarget?.dispose();shadowTarget?.dispose();

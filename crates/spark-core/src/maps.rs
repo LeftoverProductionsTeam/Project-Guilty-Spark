@@ -1924,13 +1924,7 @@ fn shader_bitmap_references(
         if source>4||function>11||!period.is_finite()||!(0.0..=86400.).contains(&period)||lower.iter().chain(&upper).any(|v|!v.is_finite()||!(0.0..=1.0).contains(v)){return invalid("Model self-illumination metadata is invalid");}
         Some(ShaderSelfIllumination{source,function,period:if period==0.{1.}else{period},lower,upper})
     }else{None};
-    // Halo shader_base.radiosity: flags, detail level, power and linear emitted RGB.
-    // Do not confuse this source term with the animated self-illumination bitmap.
-    let emitted_radiance = if tag.class=="senv" {
-        let power=r.f32(at+4).unwrap_or_default();
-        let rgb=[8,12,16].map(|offset|r.f32(at+offset).unwrap_or(f32::NAN)*power);
-        (power>0. && rgb.iter().all(|c|c.is_finite()&&*c>=0.) && rgb.iter().any(|c|*c>0.)).then_some(rgb)
-    }else{None};
+    let emitted_radiance = if tag.class=="senv" { shader_radiance(r,at) } else { None };
     tag.shader_preview=Some(ShaderPreview{emitted_radiance,self_illumination,glass_diffuse_absent:glass_diffuse_absent.then_some(true),change_color_source:if tag.class=="soso"{Some(r.u16(at+76)?).filter(|v|*v<=4)}else{None},reflection,glass_tint,glass_tint_scale:if glass&&tag.references.iter().any(|v|v.label=="Background tint map"){Some(shader_scale(r,at+0x60)?)}else{None},detail_after_reflection:tag.class=="soso"&&flags&1!=0,detail_mask:if model_detail{r.u16(at+0xd6)?}else{0},detail_v_scale:if model_detail{shader_scale(r,at+0xec)?}else{1.},bump_is_specular:if glass{flags&8!=0}else{tag.class=="senv"&&flags&2!=0},alpha_test:if tag.class=="soso"{flags&12==0}else{flags&1!=0},
         multipurpose_xbox:tag.class=="soso"&&flags&64!=0,bump_scale:if tag.class=="senv"{r.f32(at+0x124).ok().filter(|v|v.abs()<=1024.&&*v!=0.).unwrap_or(1.)}else{1.},
         two_sided:if glass{flags&4!=0}else{tag.class=="soso"&&flags&2!=0},uv_scale:if glass{[shader_scale(r,at+0x154)?;2]}else{uv_scale},
@@ -1950,6 +1944,14 @@ pub(crate) fn read_kit_shader(body:&[u8],tag:&mut Tag,ids:&std::collections::Has
     shader_bitmap_references(&Reader(body),&Space{begin:0,end:body.len(),address:0},tag,ids,0)
 }
 fn shader_scale(r:&Reader,at:usize)->Result<f32>{let v=r.f32(at)?;if v.abs()>1024.{return invalid("Shader UV scale exceeds supported range");}Ok(if v==0.{1.}else{v})}
+// Invader shader.json: the common Shader header stores radiosity power and
+// linear RGB separately from the animated texture and framebuffer controls.
+fn shader_radiance(r: &Reader, at: usize) -> Option<[f32; 3]> {
+    let power = r.f32(at + 4).ok()?;
+    if !power.is_finite() || power <= 0.0 { return None; }
+    let rgb = [8, 12, 16].map(|offset| r.f32(at + offset).unwrap_or(f32::NAN) * power);
+    (rgb.iter().all(|c| c.is_finite() && *c >= 0.0) && rgb.iter().any(|c| *c > 0.0)).then_some(rgb)
+}
 fn chicago_bitmap_references(r:&Reader,space:&Space,tag:&mut Tag,ids:&std::collections::HashMap<u32,String>,at:usize)->Result<()> {
     let body=if tag.class=="schi"{108}else{120};
     if at<space.begin||at.checked_add(body).is_none_or(|end|end>space.end){return invalid("Chicago shader body escapes tag region");}
@@ -1973,7 +1975,7 @@ fn chicago_bitmap_references(r:&Reader,space:&Space,tag:&mut Tag,ids:&std::colle
         references.push(TagReference{label:if index==0{"Base map".into()}else{format!("Chicago layer {index}")},target_id:datum,class:"bitm".into(),offset:reference});
     }
     add_editable_shader_layers(tag, references);
-    tag.primary_bitmap_status=Some("resolved".into());tag.shader_preview=Some(ShaderPreview{kind:"chicago".into(),
+    tag.primary_bitmap_status=Some("resolved".into());tag.shader_preview=Some(ShaderPreview{kind:"chicago".into(),emitted_radiance:shader_radiance(r,at),
         alpha_test:r.bytes(at+0x29,1)?[0]&1!=0,uv_scale:[1.,1.],two_sided:r.bytes(at+0x29,1)?[0]&4!=0,decal:r.bytes(at+0x29,1)?[0]&2!=0,framebuffer_blend:r.u16(at+0x2c)?,layers,..Default::default()});Ok(())
 }
 
@@ -3670,6 +3672,9 @@ mod shader_dependency_tests {
         bytes[64+0x54..64+0x58].copy_from_slice(&2u32.to_le_bytes());
         bytes[64+0x58..64+0x5c].copy_from_slice(&512u32.to_le_bytes());
         bytes[64+0x29]=5;
+        bytes[68..72].copy_from_slice(&35f32.to_le_bytes());
+        bytes[72..76].copy_from_slice(&0.25f32.to_le_bytes());
+        bytes[80..84].copy_from_slice(&1f32.to_le_bytes());
         for (index,id) in [44u32,45].into_iter().enumerate(){
             let at=512+index*220;install_ref(&mut bytes,at+0x6c,id,b"mtib");
             bytes[at+0x54..at+0x58].copy_from_slice(&(if index==0{1f32}else{6f32}).to_le_bytes());
@@ -3681,6 +3686,7 @@ mod shader_dependency_tests {
         let metadata=tag.shader_preview.unwrap();assert_eq!(metadata.layers.len(),2);
         assert_eq!(metadata.layers[1].bitmap_tag_id,45);assert_eq!(metadata.layers[1].uv_scale,[6.,2.]);
         assert!(metadata.alpha_test&&metadata.two_sided);
+        assert_eq!(metadata.emitted_radiance, Some([8.75, 0., 35.]));
         // An unsupported array size or stage datum cannot authorize a bitmap.
         bytes[64+0x54..64+0x58].copy_from_slice(&5u32.to_le_bytes());
         assert!(chicago_bitmap_references(&Reader(&bytes),&region,&mut shader_fixture("schi"),&ids,64).is_err());

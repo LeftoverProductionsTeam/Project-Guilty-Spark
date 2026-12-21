@@ -220,7 +220,7 @@ export default function GpuLightmapDraft({previousPage,onPageApplied,workshopBui
       controller.signal.throwIfAborted();
       url=URL.createObjectURL(blob);
       held.current={...output,url,blob};
-      setPreview({url,label:(emission||bounce?(output.surfaceLights??0)+' surface lights · ':'')+output.triangles+' triangles · '+output.coveredTexels+' covered texels · '+output.size+' × '+height});
+      setPreview({url,label:(emission||bounce?(output.surfaceLights??0)+' surface lights · '+(output.lampSamples?output.lampSamples+' lamp samples · ':''):'')+output.triangles+' triangles · '+output.coveredTexels+' covered texels · '+output.size+' × '+height});
       setProgress(100);
       setStatus('Lighting preview ready.');
       output=undefined;url=undefined;
@@ -264,7 +264,7 @@ export default function GpuLightmapDraft({previousPage,onPageApplied,workshopBui
     {!unavailable&&<div className="action-row" style={{display:'flex',flexWrap:'wrap',gap:5}}>
       <label>Emitting surfaces {emission}% <input aria-label="Emitting surfaces" type="range" min="0" max="400" step="5" value={emission} disabled={busy} onChange={e=>setEmission(Number(e.target.value))}/></label>
       <label>Sunlight bounce {bounce}% <input aria-label="Sunlight bounce" type="range" min="0" max="100" step="5" value={bounce} disabled={busy} onChange={e=>setBounce(Number(e.target.value))}/></label>
-      <small>Sample glowing BSP surfaces and one neutral sunlight bounce. Higher shadow quality adds samples. Use native radiosity for full indoor lighting.</small>
+      <small>Emitting surfaces use the light power and color of walls and additive lamps. Bounce adds sunlight reflected once. Higher shadow quality adds samples.</small>
     </div>}
     {!!pages.length && <div className="action-row" style={{display:'flex',flexWrap:'wrap',gap:5}}>
       <select aria-label="GPU draft native lightmap page" value={page?.key??''} disabled={busy}

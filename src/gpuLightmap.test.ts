@@ -131,6 +131,17 @@ it('integrates area once, rejects shadowed sun bounce and keeps native emission'
   input.depth[0]=1;
   expect((await sampleBspLights(input))[0].color.toArray()).toEqual([2.5,1.5,1]);
   expect(await sampleBspLights({...input,shaders:{1:{...shader,alphaTest:true}}})).toEqual([]);
+  for(const kind of ['chicago','generic']){
+    const lamp={...shader,kind,framebufferBlend:3,twoSided:true,decal:true};
+    const scene={...input,shaders:{1:lamp},ranges:[{...input.ranges[0],lightmapPage:-1}]};
+    const samples=await sampleBspLights(scene);
+    expect(samples.map(s=>s.axis.z)).toEqual([1,-1]);
+    expect(samples.map(s=>s.area)).toEqual([.5,.5]);
+    expect(samples[0].color.toArray()).toEqual([2,1,.5]);
+    expect(await sampleBspLights({...scene,emission:0})).toEqual([]);
+    expect(await sampleBspLights({...scene,shaders:{1:{...lamp,alphaTest:true}}})).toEqual([]);
+    expect(gpuPageOptions({materialRanges:input.ranges},scene.shaders).blocked.size).toBe(0);
+  }
 });
 
 it('reuses live sampler variants and disposes only the last reference',()=>{

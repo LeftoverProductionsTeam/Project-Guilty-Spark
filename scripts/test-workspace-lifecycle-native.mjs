@@ -1749,6 +1749,26 @@ try{
         else await gpu.getByRole('button',{name:'Next page',exact:true}).click();
         await expect(selector).toHaveValue('bsp0:page'+index);
         await gpu.getByLabel('GPU draft resolution').selectOption(size===height?String(size):'native');
+        const lamps=process.env.SPARK_LIFECYCLE_SURFACE_LIGHTS==='lamps';
+        const readPage=()=>gpu.locator('figure img').evaluate(async img=>{
+          await img.decode();
+          const canvas=document.createElement('canvas');
+          canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+          const context=canvas.getContext('2d');
+          context.drawImage(img,0,0);
+          return Array.from(context.getImageData(0,0,canvas.width,canvas.height).data);
+        });
+        let baseline;
+        if(lamps){
+          console.log('Lamp compatibility',await gpu.innerText());
+          await gpu.getByLabel('Sunlight bounce',{exact:true}).fill('0');
+          await gpu.getByLabel('Emitting surfaces',{exact:true}).fill('0');
+          await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click({timeout:10000});
+          await expect(gpu).toContainText('Lighting preview ready.');
+          baseline=await readPage();
+          await gpu.getByLabel('Emitting surfaces',{exact:true}).fill('100');
+          await expect(gpu.locator('figure')).toHaveCount(0);
+        }
         if(process.env.SPARK_LIFECYCLE_SURFACE_LIGHTS==='1'){
           await gpu.getByLabel('Emitting surfaces',{exact:true}).fill('100');
           await gpu.getByLabel('Sunlight bounce',{exact:true}).fill('35');
@@ -1758,6 +1778,16 @@ try{
         await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click({timeout:10000});
         await expect(gpu).toContainText('Lighting preview ready.');
         console.log('GPU preview ms',Math.round(performance.now()-lightingStart),await gpu.locator('figcaption').innerText());
+        if(lamps){
+          await expect(gpu.locator('figcaption')).toContainText('lamp samples');
+          const lit=await readPage();
+          expect(lit.length).toBe(baseline.length);
+          let brighter=0;
+          for(let i=0;i<lit.length;i+=4)
+            if(lit[i]>baseline[i]||lit[i+1]>baseline[i+1]||lit[i+2]>baseline[i+2])brighter++;
+          console.log('Brighter lamp texels with bounce disabled',brighter);
+          expect(brighter).toBeGreaterThan(0);
+        }
         await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click();
         const accept=gpu.getByRole('button',{name:'Accept as new source revision',exact:true});
         await accept.click();

@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: dba0c707 Windows Latest SHA-256 136770ee85e2d43317fa0e92a0dd4f12892f3917f36a076c78896fa15e4a0672. Build Latest.bat and temporary NSIS passed. Runtime pin changed before first test. Installed Play changes passed after checking both Forerunner 9c53c3a3 executable hashes. Original campaign 9b047803 and changed 500c8977 matched native game revisions. P07-002 accepted. Ledger verified 475 IDs, 25 verified, 445 incomplete, 5 blocked. Test outputs disposed. No active Spark jobs.
-Next action: Move to native lighting and material fidelity. Use remaining material compatibility gaps in GPU bake and verify a changed native page, skipping prior accepted runs. CE restart and network acceptance remain distinct.
+Next action: Build Windows Latest for additive lamp radiosity after focused tests and type check. Compare emission off and on with bounce disabled, then native tag accept, reopen, CE compile and Forerunner D3D11 page readback using SPARK_LIFECYCLE_SURFACE_LIGHTS=lamps.
 
 ## Acceptance
 
