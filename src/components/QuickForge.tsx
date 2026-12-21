@@ -120,7 +120,7 @@ import BspWorkshop, {WORKSHOP_SHAPES} from './BspWorkshop';
 import LogicEvents from './LogicEvents';
 import { addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
 import {workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
-  addWorkshopPortal, workshopPortalSection, extrudeFace, placeWorkshopPrimitive, placeLibrarySection, nextWorkshopName, saveVolumePrefab, sectionNames, tunnelDefaults, tunnelRings, type VolumePrefab} from '../bspWorkshop';
+  addWorkshopPortal, updateWorkshopVolume, workshopPortalSection, extrudeFace, placeWorkshopPrimitive, placeLibrarySection, nextWorkshopName, saveVolumePrefab, sectionNames, tunnelDefaults, tunnelRings, type VolumePrefab} from '../bspWorkshop';
 import type {BspBrush,WorkshopPrimitive,WorkshopSelection} from '../bspWorkshop';
 import {nearestWorkshopPart} from '../bspPicking';
 import type {BspTool} from '../bspWorkshop';
@@ -208,7 +208,7 @@ function VolumeSetPicker({source,anchor,save}:{source:NonNullable<QuickForgeDocu
       {rest.map(b=><label key={b.id}><input type="checkbox" checked={volumes.includes(b.id)}
         onChange={()=>setVolumes(toggle(volumes,b.id))}/>{b.name}</label>)}
       {source.portals.map((p,i)=><label key={p.id}><input type="checkbox" checked={portals.includes(p.id)}
-        onChange={()=>setPortals(toggle(portals,p.id))}/>Portal {i+1} · {p.id.slice(0,8)}</label>)}
+        onChange={()=>setPortals(toggle(portals,p.id))}/>Portal {i+1} · {source.brushes.find(b=>b.id===p.fit?.brushId)?.name??'Fixed'}</label>)}
     </div>
     <button type="button" disabled={!volumes.length&&!portals.length} onClick={()=>{
       if(save(volumes,portals,name.trim())){
@@ -791,13 +791,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     catch{notify('Could not save volumes on this device. Free local storage and try again.','error');return false;}
   };
   const selectedVolume=doc.workshop?.brushes.find(b=>b.id===(bspMode?workshopSelection:surfaceSelection)?.brushId);
-  function saveSelectedVolume(volumes:string[]=[],portals:string[]=[],name=""){
+  function saveSelectedVolume(volumes:string[]=[],portals?:string[],name=""){
     if(!selectedVolume)return false;
     try{
-      const prefab=saveVolumePrefab(doc,selectedVolume.id,volumes,portals,project.nativeAssetImports);
+      const included=portals??doc.workshop?.portals.filter(p=>p.fit?.brushId===selectedVolume.id).map(p=>p.id)??[];
+      const prefab=saveVolumePrefab(doc,selectedVolume.id,volumes,included,project.nativeAssetImports);
       const saved=readVolumePrefabs();
       const labels=saved.map(p=>({...p.brush,name:p.label??p.brush.name}));
-      if(volumes.length||portals.length){
+      if(volumes.length||portals?.length){
         const label=name||selectedVolume.name.slice(0,24)+' set';
         prefab.label=labels.some(b=>b.name.toLowerCase()===label.toLowerCase())?nextWorkshopName(labels,label):label;
       }else prefab.brush.name=nextWorkshopName(labels,selectedVolume.name.slice(0,26)+' copy');
@@ -1946,7 +1947,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     : undefined;
   function workshopWithBrush(brush: BspBrush): QuickForgeDocument {
     const source = doc.workshop!;
-    return {...doc, workshop:{...source, brushes:source.brushes.map(item=>item.id===brush.id?brush:item)}};
+    return {...doc, workshop:updateWorkshopVolume(source,brush)};
   }
   async function placeSavedVolume(key:string,point:Vec3,material:string){
     if(!doc.workshop||doc.native||studioRole==='viewer'||surfaceEditing.current||bspBusy||assetBusy)return;
@@ -2019,7 +2020,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   async function addPortalInVr() {
     if (!xrEditable || !vrWorkshopBrush || !pickedFace || surfaceMode!=='face') return false;
     const section = workshopPortalSection(vrWorkshopBrush,pickedFace.id,0.5);
-    return applyWorkshopSource(addWorkshopPortal(doc,section),'Place fitted passage portal');
+    return applyWorkshopSource(addWorkshopPortal(doc,section,{brushId:vrWorkshopBrush.id,faceId:pickedFace.id,fraction:0.5}),'Place fitted passage portal');
   }
   function editSurface(tool: BspTool) {
     const selection = workshopSurfaceSelection(doc.workshop, surfaceSelection);

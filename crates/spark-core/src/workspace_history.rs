@@ -457,6 +457,7 @@ impl Session {
         commit(dir.path(),&good,0,h,vec![Snapshot{key:first,project:good.clone()}]).unwrap();
         let accepted=fs::read(dir.path().join("head.json")).unwrap();
         let mut bad=good.clone();bad.quick_forge.as_mut().unwrap().workshop.as_mut().unwrap().portals.push(crate::bsp_workshop::Portal{
+        fit: None,
             id:"door".into(),material_id:"missing".into(),points:vec![[8.,-2.,0.],[8.,2.,0.],[8.,2.,3.],[8.,-2.,3.]]});
         let key=uuid::Uuid::new_v4().to_string();let h=head(key.clone());let snapshots=vec![Snapshot{key:key.clone(),project:bad.clone()}];
         assert!(commit(dir.path(),&good,1,h.clone(),snapshots.clone()).is_err());

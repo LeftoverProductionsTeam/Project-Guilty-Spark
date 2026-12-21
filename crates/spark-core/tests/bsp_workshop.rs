@@ -125,6 +125,7 @@ fn authored_portal_seals_actual_corridor_and_invalid_plane_never_exports() {
         color: [0., 1., 1.],
     });
     d.workshop.as_mut().unwrap().portals.push(w::Portal {
+        fit: None,
         id: "door-a".into(),
         material_id: "portal".into(),
         points: vec![[8., -2., 0.], [8., 2., 0.], [8., 2., 3.], [8., -2., 3.]],

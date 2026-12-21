@@ -827,6 +827,15 @@ try {
       await count(3);
       await expect(footer).toContainText('2 authored portals');
       console.log('Sloped corridor and two fitted portals restored together');
+      await pick(/Corridor 1$/);
+      await expect(workshop.getByText('2 fitted portals move with this volume.')).toBeVisible();
+      for(const [group,value] of [['Scale','1.5'],['Position','1']]){
+        const y=workshop.getByRole('group',{name:group,exact:true}).getByLabel('Y',{exact:true});
+        await y.fill(value);await y.press('Tab');
+        await expect(workshop.locator('.bsp-source-fields')).toHaveAttribute('aria-busy','false');
+        await expect(y).toHaveValue(value);
+      }
+      console.log('Widened both openings and shifted the passage');
     }
     if(nativeSpawner){
       const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
@@ -1160,6 +1169,13 @@ try {
           expect(source.portals[0].points.every(p=>Math.abs(p[1]-24)<0.01)).toBe(true);
         }else expect(source.brushes.find(b=>b.id==='room-b').faces.some(f=>f.id.startsWith('cap-'))).toBe(true);
         expect(source.portals).toHaveLength(reuse ? 1 : 2);
+        if(sloped){
+          const corridor=source.brushes.find(b=>b.name==='Corridor 1');
+          for(const portal of source.portals){
+            expect(portal.fit?.brushId).toBe(corridor.id);
+            expect([...new Set(portal.points.map(p=>p[1]))].sort((a,b)=>a-b)).toEqual([-2,4]);
+          }
+        }
         const native={};
         for(const [label,mesh] of [['collision',inspection.mesh],['render',inspection.renderMesh]]){
           expect(mesh?.indices.length).toBeGreaterThan(0);

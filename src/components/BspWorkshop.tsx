@@ -46,7 +46,7 @@ import {
   renameWorkshopBrush,
   moveWorkshopVertices,
   joinWorkshopFaces,
-  connectWorkshopRooms,
+  connectWorkshopRooms, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
   workshopPortalSection,
   addWorkshopPortal,
   nextWorkshopName,
@@ -840,13 +840,13 @@ export default function BspWorkshop(props: Props) {
   function updateBrush(brush: BspBrush, label = 'Edit BSP brush') {
     const basis = gestureBasis.current ?? doc;
     if (!basis.workshop) return;
-    const draft = {
-      ...basis,
-      workshop: {
-        ...basis.workshop,
-        brushes: basis.workshop.brushes.map((b) => (b.id === brush.id ? brush : b)),
-      },
-    };
+    let draft: QuickForgeDocument;
+    try {
+      draft = {...basis, workshop:updateWorkshopVolume(basis.workshop, brush)};
+    } catch(e) {
+      setError(String(e));
+      return;
+    }
     try {
       return apply(mergeForge(basis, draft, latest.current), label);
     } catch (e) {
@@ -857,6 +857,7 @@ export default function BspWorkshop(props: Props) {
   const brush = w?.brushes.find((b) => b.id === selection?.brushId),
     face = brush?.faces.find((f) => f.id === selection?.faceId),
     disabled = busy || props.readOnly;
+  const linkedCount=w?.portals.filter(p=>p.fit?.brushId===brush?.id&&p.fit).length??0;
   const [keepCut,setKeepCut]=useState<CutResult>('negative');
   const [cutMaterial,setCutMaterial]=useState('');
   const [cutLine,setCutLine]=useState<{brush:BspBrush;plane:WorkshopCut}|null>(null);
@@ -1417,6 +1418,7 @@ export default function BspWorkshop(props: Props) {
                     (v) => updateBrush({ ...brush, scale: v }, 'Scale BSP brush'),
                     0.1,
                   )}
+                  {linkedCount>0 && <small>{linkedCount} fitted {linkedCount===1?'portal moves':'portals move'} with this volume.</small>}
                   <label className="bsp-texture-density" title="Keep texture repetitions at a fixed world size when extending or resizing geometry. Older volumes retain their saved local UV layout until you enable this.">
                     <input type="checkbox" checked={brush.worldUv ?? false}
                       onChange={event => updateBrush({...brush, worldUv: event.target.checked}, 'Change BSP texture tiling space')}/>
@@ -1431,11 +1433,10 @@ export default function BspWorkshop(props: Props) {
                           name: `${brush.name} copy`,
                           position: brush.position.map((v, k) => v + (k === 0 ? grid || 1 : 0)) as Vec3,
                         };
-                        void apply(
-                          { ...doc, workshop: { ...w, brushes: [...w.brushes, b] } },
-                          'Duplicate BSP brush',
-                        );
-                        setSelection({ brushId: b.id });
+                        try {
+                          void apply({...doc, workshop:duplicateWorkshopVolume(w,brush.id,b)},'Duplicate BSP brush')
+                            .then(saved=>{if(saved)setSelection({brushId:b.id});});
+                        } catch(e){setError(String(e));}
                       }}
                     >
                       Duplicate
@@ -1443,12 +1444,12 @@ export default function BspWorkshop(props: Props) {
                     <button
                       onClick={() => {
                         void apply(
-                          { ...doc, workshop: { ...w, brushes: w.brushes.filter((b) => b.id !== brush.id) } },
+                          { ...doc, workshop: { ...w, brushes: w.brushes.filter((b) => b.id !== brush.id), portals:w.portals.filter(p=>p.fit?.brushId!==brush.id) } },
                           'Delete BSP brush',
                         );
                       }}
                     >
-                      Delete volume
+                      Delete volume{linkedCount>0 && " + "+linkedCount+" portal"+(linkedCount===1?"":"s")}
                     </button>
                   </div>
                   <label>
@@ -1592,7 +1593,7 @@ export default function BspWorkshop(props: Props) {
                   onChange={event=>setPortalDraft({...portalDraft,fraction:Number(event.target.value)/100})}/></label>
                 <button type="button" disabled={disabled||!portalPoints} onClick={()=>{
                   if (!portalPoints) return;
-                  void apply(addWorkshopPortal(doc,portalPoints),'Place fitted passage portal').then(saved=>{
+                  void apply(addWorkshopPortal(doc,portalPoints,portalDraft),'Place fitted passage portal').then(saved=>{
                     if(saved) setPortalDraft(null);
                   });
                 }}>Place fitted portal</button>
@@ -1848,19 +1849,21 @@ export default function BspWorkshop(props: Props) {
                 >
                   Add exact doorway portal
                 </button>
-                {w.portals.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() =>
-                      void apply(
-                        { ...doc, workshop: { ...w, portals: w.portals.filter((old) => old.id !== p.id) } },
-                        'Remove doorway portal',
-                      )
-                    }
-                  >
-                    Remove portal {p.id.slice(0, 8)}
-                  </button>
-                ))}
+                {w.portals.map((p,i) => {
+                  const owner=w.brushes.find(b=>b.id===p.fit?.brushId);
+                  const fit=!p.fit&&brush?.role==='space'?matchPortalFit(brush,p.points):undefined;
+                  return <div key={p.id} className="bsp-actions">
+                    <span>Portal {i+1} · {owner?.name??'Fixed'}</span>
+                    {(owner||fit)&&<button onClick={()=>void apply({...doc, workshop:{...w,
+                      portals:w.portals.map(old=>old===p?{...p,fit}:old)}},
+                      owner?'Detach passage portal':'Attach passage portal')}>
+                      {owner?'Detach':'Attach to '+brush?.name}
+                    </button>}
+                    <button onClick={()=>void apply(
+                      {...doc,workshop:{...w,portals:w.portals.filter(old=>old.id!==p.id)}},
+                      'Remove doorway portal')}>Remove portal {i+1}</button>
+                  </div>;
+                })}
               </details>
             </fieldset>
           </div>

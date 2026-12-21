@@ -23,6 +23,7 @@ export interface BspBrush {
   faces: BspFace[];
 }
 export interface BspPortal {
+  fit?: {brushId:string;faceId:string;fraction:number};
   id: string;
   points: Vec3[];
   materialId: string;
@@ -325,12 +326,48 @@ export function connectWorkshopRooms(doc: QuickForgeDocument, corridor: BspBrush
   if (gap < 0.1) throw Error('Move the rooms farther apart or turn off automatic portals for this short gap.');
   const inset = (overlap + gap / 8) / span;
   for (const face of [base, end]) {
-    next = addWorkshopPortal(next, workshopPortalSection(corridor, face.id, inset));
+    next = addWorkshopPortal(next, workshopPortalSection(corridor, face.id, inset), {brushId:corridor.id,faceId:face.id,fraction:inset});
   }
   return next;
 }
 
-export function addWorkshopPortal(doc: QuickForgeDocument, points: Vec3[]): QuickForgeDocument {
+/** Recover a fit only when the entire existing polygon matches a volume section. */
+export function matchPortalFit(brush:BspBrush, points:Vec3[]):BspPortal['fit'] {
+  if(brush.role!=='space'||points.length<3)return;
+  for(const face of brush.faces){
+    const normal=worldFaceNormal(brush,face);
+    const start=worldVertex(brush,brush.vertices[face.vertices[0]]);
+    const depth=Math.min(...brush.vertices.map(v=>dot(sub(worldVertex(brush,v),start),normal)));
+    if(depth>=-1e-6)continue;
+    const fraction=dot(sub(points[0],start),normal)/depth;
+    if(fraction<0.05-1e-7||fraction>0.95+1e-7)continue;
+    const fit={brushId:brush.id,faceId:face.id,fraction:Math.max(.05,Math.min(.95,fraction))};
+    try{
+      const ring=workshopPortalSection(brush,face.id,fit.fraction);
+      if(ring.length===points.length && ring.some((_,i)=>points.every((p,j)=>Math.hypot(...sub(p,ring[(i+j)%ring.length]))<1e-5)))return fit;
+    }catch{continue;}
+  }
+}
+
+export function updateWorkshopVolume(source:BspWorkshopSource, brush:BspBrush):BspWorkshopSource {
+  const portals=source.portals.map(p=>{
+    if(p.fit?.brushId!==brush.id)return p;
+    return {...p,points:workshopPortalSection(brush,p.fit.faceId,p.fit.fraction)};
+  });
+  return {...source,brushes:source.brushes.map(b=>b.id===brush.id?brush:b),portals};
+}
+
+export function duplicateWorkshopVolume(source:BspWorkshopSource, originalId:string, copy:BspBrush):BspWorkshopSource {
+  const linked=source.portals.filter(p=>p.fit?.brushId===originalId);
+  if(linked.length+source.portals.length>32)throw Error('This copy would exceed 32 portals. Remove unused portals first.');
+  const copies=linked.map(p=>{
+    const fit={...p.fit!,brushId:copy.id};
+    return {...p,id:crypto.randomUUID(),fit,points:workshopPortalSection(copy,fit.faceId,fit.fraction)};
+  });
+  return {...source,brushes:[...source.brushes,copy],portals:[...source.portals,...copies]};
+}
+
+export function addWorkshopPortal(doc: QuickForgeDocument, points: Vec3[], fit?:BspPortal['fit']): QuickForgeDocument {
   if (!doc.workshop) throw Error('Open an editable BSP Workshop source.');
   const portalMaterial = doc.materials.find(material => material.name === '+exactportal');
   const material = portalMaterial ?? {
@@ -338,7 +375,7 @@ export function addWorkshopPortal(doc: QuickForgeDocument, points: Vec3[]): Quic
   };
   return {...doc, materials: portalMaterial ? doc.materials : [...doc.materials, material],
     workshop: {...doc.workshop, portals: [...doc.workshop.portals, {
-      id: crypto.randomUUID(), materialId: material.id, points,
+      id: crypto.randomUUID(), materialId: material.id, points, ...(fit?{fit}:{}),
     }]},
   };
 }
@@ -563,7 +600,15 @@ export function cutWorkshopVolume(source:BspWorkshopSource,id:string,plane:Works
     }
     parts.push(part);
   }
-  return {...source,brushes:source.brushes.flatMap(b=>b===brush?parts:[b])};
+  const portals=source.portals.some(p=>p.fit?.brushId===id)?source.portals.map(p=>{
+    if(p.fit?.brushId!==id)return p;
+    for(const part of parts){
+      const fit=matchPortalFit(part,p.points);
+      if(fit)return {...p,fit};
+    }
+    throw Error('This cut crosses or removes a fitted portal. Remove that portal before cutting.');
+  }):source.portals;
+  return {...source,portals,brushes:source.brushes.flatMap(b=>b===brush?parts:[b])};
 }
 
 export function workshopExample(doc: QuickForgeDocument, seedStarts = true): QuickForgeDocument {
@@ -842,8 +887,11 @@ export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3
     const anchor=brushes[0],pivot=workshopPivot(anchor);
     pivot[2]=Math.min(...anchor.vertices.map(v=>worldVertex(anchor,v)[2]));
     const transform=(p:Vec3)=>add(point,rotateVertex(sub(p,pivot),[0,0,angle],[2]));
+    const newIds=new Map<string,string>();
     for(const brush of brushes){
+      const oldId=brush.id;
       brush.id=crypto.randomUUID();
+      newIds.set(oldId,brush.id);
       brush.position=transform(brush.position);
       brush.rotation[2]+=angle;
     }
@@ -851,6 +899,11 @@ export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3
     for(const portal of copies){
       portal.id=crypto.randomUUID();
       portal.points=portal.points.map(transform);
+      if(portal.fit){
+        const id=newIds.get(portal.fit.brushId);
+        if(id)portal.fit.brushId=id;
+        else delete portal.fit;
+      }
     }
     if(copies.length)portals=[...portals,...copies];
     materials=applyPrefabMaterials(doc,prefab,[...brushes.flatMap(b=>b.faces),...copies]);

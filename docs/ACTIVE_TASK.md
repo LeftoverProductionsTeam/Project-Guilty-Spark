@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 3aa5c773 Windows Latest SHA-256 a8a98c5b9532f4fa4123dcdefa37640144973e950567279e3133e88b3189bcf6. Installed sloped corridor paired portals, Undo/Redo and native cluster readback passed on d58ebc0c. QA scratch disposed, no active jobs. Runtime traversal and visibility remain open. See CREATOR_HANDOFF.md.
-Next action: Continue world construction. Carry exact visibility portals along with a passage when it is moved or resized, preserving existing standalone portals and avoiding invalid seals. Verify native traversal separately. Skip accepted single slope compile checks.
+Next action: Fitted portal links implemented on desktop and VR edit paths. 29 focused tests passed. Build and check installed SPARK_WORKSHOP_SLOPE with width 6 and offset 1, read native portal rings using qa_bsp_audio.
 
 ## Acceptance
 

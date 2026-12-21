@@ -17,7 +17,7 @@ import {
   renameWorkshopBrush,
   moveWorkshopVertices,
   joinWorkshopFaces,
-  connectWorkshopRooms,
+  connectWorkshopRooms, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
   workshopPortalSection,
   addWorkshopPortal,
 } from './bspWorkshop';
@@ -238,6 +238,21 @@ describe('editable Workshop source', () => {
         expect(z-(x-8)/6).toBeCloseTo(z>3?4:0);
       }
     });
+    const source=joined.workshop!;
+    const moved=updateWorkshopVolume(source,{...ramp,position:[1,2,3],rotation:[0,0,Math.PI/2],scale:[1,2,1]});
+    for(const [i,p] of moved.portals.entries()){
+      expect(p.points.every(v=>Math.abs(v[1]-(i?20.5:11.5))<1e-5)).toBe(true);
+      expect(matchPortalFit(moved.brushes[2],p.points)?.brushId).toBe(ramp.id);
+      expect(matchPortalFit(a,p.points)).toBeUndefined();
+    }
+    const standalone={id:'fixed',points:source.portals[0].points,materialId:source.portals[0].materialId};
+    expect(updateWorkshopVolume({...source,portals:[standalone]},moved.brushes[2]).portals[0]).toBe(standalone);
+    const copy=duplicateWorkshopVolume(source,ramp.id,{...ramp,id:'copy',position:[0,8,0]});
+    expect(copy.portals.map(p=>p.fit?.brushId)).toEqual(['link','link','copy','copy']);
+    expect(new Set(copy.portals.map(p=>p.id)).size).toBe(4);
+    const split=cutWorkshopVolume(source,ramp.id,{normal:[1,0,0],distance:14},'both','stone');
+    expect(split.portals.map(p=>p.fit?.brushId)).toEqual(split.brushes.slice(2).map(b=>b.id));
+    expect(()=>cutWorkshopVolume(source,ramp.id,{normal:[1,0,0],distance:14},'negative','stone')).toThrow(/portal/);
     expect(doc.workshop!.portals).toEqual([]);
     const fullDoc={...doc,workshop:{...doc.workshop!,portals:Array(31).fill(joined.workshop!.portals[0])}};
     expect(()=>connectWorkshopRooms(fullDoc,ramp,true)).toThrow(/slots/);
@@ -448,7 +463,7 @@ describe('Asset Library construction',()=>{
    room.position=[15,2,4];
    const corridor=boxBrush('b','space',[18,-0.5,4],[28,4.5,8],'metal');
    const original=addWorkshopPortal({...doc,workshop:{schemaVersion:1,brushes:[room,corridor],portals:[]}},
-     workshopPortalSection(corridor,'face-3',0.5));
+     workshopPortalSection(corridor,'face-3',0.5),{brushId:'b',faceId:'face-3',fraction:0.5});
    const portal=original.workshop!.portals[0];
    const prefab=saveVolumePrefab(original,'a',['b'],[portal.id]);
    const before=JSON.stringify(prefab);
@@ -460,6 +475,7 @@ describe('Asset Library construction',()=>{
    expect(workshopPivot(b)[1]).toBeCloseTo(8);
    expect(out.workshop!.portals[0].points.every(p=>Math.abs(p[1]-8)<1e-6)).toBe(true);
    expect(out.workshop!.portals[0].id).not.toBe(portal.id);
+   expect(out.workshop!.portals[0].fit?.brushId).toBe(b.id);
    expect(out.materials.find(m=>m.id===out.workshop!.portals[0].materialId)?.name).toBe('+exactportal');
    expect([a,b].every(b=>b.faces.every(f=>f.materialId==='local'))).toBe(true);
    expect(place(out).materials).toBe(out.materials);

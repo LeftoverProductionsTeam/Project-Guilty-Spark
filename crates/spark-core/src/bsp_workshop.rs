@@ -49,7 +49,16 @@ pub struct Face {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PortalFit {
+    pub brush_id: String,
+    pub face_id: String,
+    pub fraction: f64,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Portal {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fit: Option<PortalFit>,
     pub id: String,
     pub points: Vec<V>,
     pub material_id: String,
@@ -240,6 +249,14 @@ pub fn validate_source(doc: &QuickForgeDocument) -> Result<()> {
     }
     let mut planes = BTreeSet::new();
     for p in &w.portals {
+        if let Some(fit) = &p.fit {
+            if !(0.05..=0.95).contains(&fit.fraction)
+                || !w.brushes.iter().any(|b| b.id == fit.brush_id && b.role == "space"
+                    && b.faces.iter().any(|face| face.id == fit.face_id))
+            {
+                return invalid("A fitted portal lost its passage or end face. Remove the portal and fit it again");
+            }
+        }
         if !safe_id(&p.id)
             || !ids.insert(p.id.clone())
             || !(3..=16).contains(&p.points.len())

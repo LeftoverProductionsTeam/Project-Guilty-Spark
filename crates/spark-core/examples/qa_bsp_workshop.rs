@@ -98,6 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .iter()
         .enumerate()
         .map(|(i, x)| w::Portal {
+        fit: None,
             id: format!("door-{i}"),
             material_id: "portal".into(),
             points: vec![[*x, -portal_width, 0.], [*x, portal_width, 0.], [*x, portal_width, portal_height], [*x, -portal_width, portal_height]],
