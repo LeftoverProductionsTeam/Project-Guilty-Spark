@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: baf16425 Windows Latest SHA-256 72a47127e2038fda7125315fde614b03eccb15100114d46eb97ea9e8e85accce. Direct MCC Play on Slayer and campaign maps from blank projects, matching native game revisions, ticks and Stop passed. See CREATOR_HANDOFF.md.
-Next action: Validate actor variant drag to AI spawner, dependency inclusion, Undo/Redo, reopen and native MCC Play.
+Latest verified revision: 5d9b93b0 Windows Latest SHA-256 c1756809cbebbed0d001298ff09ad05ab8223cacf066727a803b2638948ae089. B40 AI drop using confirmed editing kit actor, Undo/Redo, reopen, compiled tag and matching Forerunner tick 30 passed. Original celebration dialogue unrecovered. QA cleaned up. See CREATOR_HANDOFF.md.
+Next action: Move on to creator-authored encounter activation and progression in a new map. Keep original MCC dialogue recovery separate from the accepted kit workflow.
 
 ## Acceptance
 

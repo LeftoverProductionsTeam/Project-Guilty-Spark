@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**5d9b93b0** · [Drag an AI actor onto a map](CREATOR_HANDOFF.md#drag-an-ai-actor-onto-a-map). B40 actor drop with explicit kit substitution passed installed Undo/Redo, reopen, native MCC Play and Stop. Exact donor dialogue remains open.
+
 **baf16425** · [Play a new MCC map in Forerunner](CREATOR_HANDOFF.md#play-a-new-mcc-map-in-forerunner). Installed Play and Stop passed on authored Slayer and campaign maps with exact running revisions.
 
 **45474419** · [Link and share campaign builds](CREATOR_HANDOFF.md#link-and-share-campaign-builds). Two saved MCC chapters built, packaged, installed and played in sequence locally. Branch precedence over order remains open.

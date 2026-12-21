@@ -346,6 +346,14 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Drag an AI actor onto a map
+
+1. Open an editable map in **Level editor → Objects & gameplay**. Open **Asset Library → AI & dialogue** and search for the enemy, such as `grunt minor plasma pistol`.
+2. Drag the actor variant onto a floor. Choose **Switch to Campaign and place** if the map uses multiplayer rules. If Spark cannot recover the original sounds, **Place kit version** uses the actor at the same path in your selected editing kit. Equipment and sounds can differ. Cancel to leave the map unchanged.
+3. Select the spawn point to edit **AI spawner settings** in Inspector. Save and press **Play**. Use **Stop playtest** to return.
+
+Installed Windows Latest 5d9b93b0 (SHA-256 c1756809cbebbed0d001298ff09ad05ab8223cacf066727a803b2638948ae089), built with Latest/Build Latest.bat. SPARK_ACTOR_DROP installed desktop check started with a blank map and a BSP Workshop room. The unopened Forerunner mcc_maps copy of B40 (bf4dd5148f967253c229fbbf1613c6a3dbb7a41fbc9867d8f698084008cd7c44) had no adjacent bitmap bank. Spark matched the installed stock donor, then could not recover every celebration dialogue permutation. Explicit kit substitution, Inspector, Undo/Redo, Save, reload and reopen passed with characters/grunt/grunt minor plasma pistol and no false source import. Native MCC build 455905fcd37f7a343045d7a98a48dcc515120b3213cb8b110f74d59214d408dc contained the actor variant. Forerunner a0cb087ec6c8844328aeaba047fcd8746c555a865f08824b4b32538391e0279f loaded the same hash, 1,447 tags, co-op tick 30. Stop and temporary workspace cleanup passed. This does not establish original dialogue recovery, visible actor behavior or multiplayer synchronization.
+
 ### Play a new MCC map in Forerunner
 
 With a reviewed Windows x64 Forerunner connection and MCC Halo 1 editing kit configured, open **Level editor → BSP Workshop → Start with one room**. In **Halo material paths & player starts**, choose a shader and sky from the kit. Switch to **Objects & gameplay**. For a mission, open **Inspector → Properties → Game mode → Campaign** and enable **Use native starting loadout**.
