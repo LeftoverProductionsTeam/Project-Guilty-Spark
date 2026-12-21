@@ -346,6 +346,23 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Extend and sculpt a playable hill
+
+In **Level editor → Objects & gameplay → World Outliner**, select an unlocked terrain tile. In **Inspector → Properties → Terrain sculpt**, choose **Extend from edge** and set **Height change** in world units. Choose **Extend terrain**. A positive change climbs and a negative change descends. Use zero to continue the current edge or match the landing across a one-tile gap. Matching adjacent tiles need the same dimensions, resolution and base elevation. The new tile inherits the material and can be edited independently. Enlarge the enclosing room first if the extension would reach its wall.
+
+Select the new tile and set **Grid X**, **Grid Y**, **Radius** and **Sculpt strength**. Use **raise**, **lower**, **flatten** or **smooth**. Save, reopen and choose **Build map**. In the build summary use **Create mod ZIP** for the map and multiplayer mode.
+
+**NEW-009 · Windows Latest aa113e89884d9c0fa8db88b6b80c6138577ad781.** Build Latest.bat installed SHA-256 `434276b6586716cb668158915042014f77c71c1b186c4c98bcdb194bc483eebc`. The packaged desktop check started with one 8×8 tile in a sealed multiplayer arena. Extend east +1, Undo, Redo and Save produced the second tile. At grid (2,2), radius 2, the four edits above used strengths 0.55, 0.12, 0.45 and 0.8. Center/west heights changed from (0.5,0.25) through (1.05,0.6625), (0.93,0.5725), (0.93,0.6932) to (0.8844,0.6088). Save and reopen preserved the full grid. H1A compilation and ZIP export passed.
+
+The guarded private Forerunner copy checked the exact pair, loaded mcc_maps\\terrain_boundary_qa (cache 13) in D3D11 local Slayer at 640×480, 30 FPS cap. Six seconds of forward input crossed X=4. Tick 90 (3.549,1.5,0), 120 (5.727,1.501,0.477), 150 (7.948,1.501,0.817), 210 (11.394,1.5,0.996). The changed hill lifted the player above the original linear grade. All nine samples had full health and shields. Peak observed desktop VRAM delta 293 MiB. Original inputs unchanged, disposable output removed. Separate launch after export. This covers local infantry on the authored hill. Vehicle, AI, peer traversal and retail MCC remain separate.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Forerunner | `df2e901a04199d783adb661677d8dee39ec999b75759d10a27d525a5d30ce7a1` |
+| Map | `495df082af451632ad379b8458a9e463195db98bc0f07d99062f0f87e2e2a456` |
+| Mode | `22df0e261c01a93a7c837e790d091c25b63dff16737a7591201097817e84448f` |
+| ZIP | `1e2b237183bf9f602982a5bb03ccc8f9610dbb98b99c12f2ab81ce923869cab3` |
+
 ### Align player starts after sculpting
 
 In **Level editor → Objects & gameplay → World Outliner**, select a terrain tile. In **Inspector → Properties**, choose **Align starts to terrain** to update eligible unlocked player starts across the map. The number on the button shows how many will move. Undo restores all their previous heights in one step. To adjust just one, select the player start instead and choose **Align to terrain**.

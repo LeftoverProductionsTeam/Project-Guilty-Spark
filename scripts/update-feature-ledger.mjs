@@ -174,7 +174,7 @@ async function reconcileCurrent(){
   reviews.push({id:row[0],family,commands:trace.length,missing});
   const prompts=[...new Set([...workflow.prompts,...(testLinks.get(row[0])??[])])].map(number=>'docs/Master Engineering Prompts/'+manifest.find(item=>item.index===number).filename).join('; ');
   const related=table.filter(other=>other[0]!==row[0]&&(workflowTopicAliases[other[3]]??other[3])===family).map(other=>other[0]).join('; ');
-  return [...before[index],prompts,workflow.screen,workflow.state+'; '+roots.join('; '),trace.join('\n')||'No direct native command in this UI slice',core.join('; ')||'See preserved Implementation files; native implementation is not established by this row',workflow.result,related||'No overlapping family row',review];
+  return [...before[index],prompts,workflow.screens?.[row[0]]??workflow.screen,workflow.state+'; '+roots.join('; '),trace.join('\n')||'No direct native command in this UI slice',core.join('; ')||'See preserved Implementation files; native implementation is not established by this row',workflow.result,related||'No overlapping family row',review];
  });
  if(identity(out)!==originalIdentity||out.some((row,index)=>JSON.stringify(row.slice(0,19))!==JSON.stringify(before[index])))throw Error('Integration changed an original requirement or evidence field');
  const unlinked=manifest.filter(item=>!covered.has(item.index));

@@ -3966,6 +3966,7 @@ try {
     const stitch=process.env.SPARK_TERRAIN_STITCH==='1';
     const nativeTerrain=stitch&&process.env.SPARK_TERRAIN_TAGS;
     const crossing=nativeTerrain&&process.env.SPARK_TERRAIN_CROSSING==='1';
+    const hill=crossing&&process.env.SPARK_TERRAIN_HILL==='1';
     const groundStarts=nativeTerrain&&process.env.SPARK_TERRAIN_STARTS==='1';
     const kitSettings=nativeTerrain?{hekDirectory:process.env.SPARK_TERRAIN_KIT,hekFlavor:'h1aEk',
       hekTagsDirectory:await assertQaOutputPath(path.resolve(nativeTerrain),{reservationBytes:0}),invaderDirectory:path.resolve('tools/invader')}:{};
@@ -3988,7 +3989,7 @@ try {
     }
     if(crossing){
       doc.geometry=[doc.geometry[0],doc.geometry.at(-1)];
-      doc.spawns.forEach((spawn,i)=>{spawn.position=[-2,i*1.5-2.25,.1];spawn.facing=0;});
+      doc.spawns.forEach((spawn,i)=>{spawn.position=[-2,hill?i-1.5:i*1.5-2.25,.1];spawn.facing=0;});
     }
     if(groundStarts){
       for(const b of doc.geometry.slice(0,4)){
@@ -4036,6 +4037,29 @@ try {
         await checkTiles([0,8]);
         await page.keyboard.press('Control+z');await checkTiles([0]);
         await page.keyboard.press('Control+y');await checkTiles([0,8]);
+        if(hill){
+          await page.locator('.forge-tree-select').filter({hasText:'Terrain extension'}).click();
+          const set=async(name,value)=>{
+            const input=page.getByLabel('Terrain '+name,{exact:true});
+            await input.fill(String(value));await input.press('Tab');
+          };
+          await set('grid X',2);await set('grid Y',2);await set('brush radius',2);
+          const surface=async()=> (await call('open_project',{id})).project.quickForge.geometry.find(b=>b.position[0]===8).heights;
+          const history=[await surface()];
+          for(const [brush,strength] of [['raise',.55],['lower',.12],['flatten',.45],['smooth',.8]]){
+            await set('sculpt strength',strength);
+            await page.locator('.forge-brush-palette').getByRole('button',{name:brush,exact:true}).click();
+            await page.keyboard.press('Control+s');
+            await expect.poll(surface,{timeout:15000}).not.toEqual(history.at(-1));
+            history.push(await surface());
+          }
+          expect(history[1][12]).toBeGreaterThan(history[0][12]);
+          expect(history[2][12]).toBeLessThan(history[1][12]);
+          expect(history[3][11]).toBeGreaterThan(history[2][11]);
+          expect(history[4][12]).toBeLessThan(history[3][12]);
+          receipt.terrainHill=history.at(-1);
+          console.log('Sculpt center and west sample',history.map(h=>[h[12],h[11]]));
+        }
       }else if(groundStarts){
         const before=await call('quickforge_validate',{document:doc});
         expect(before.issues.filter(i=>i.code==='SPAWN_SOLID_COLLISION')).toHaveLength(2);
@@ -4072,6 +4096,7 @@ try {
       await open();
       await expect(page.getByText(crossing?'1 terrain source seam':'4 terrain source seams',{exact:true})).toBeVisible();
       const {project:reopened}=await call('open_project',{id});
+      if(hill)expect(reopened.quickForge.geometry.find(b=>b.position[0]===8).heights).toEqual(receipt.terrainHill);
       const mesh=await call('quickforge_preview',{document:reopened.quickForge});
       expect(mesh.positions.length).toBeGreaterThan(0);
       receipt.checks.push(crossing?'Extended slope, undo, redo, save and reopen':groundStarts?'Aligned unlocked terrain starts with Undo, Redo, Save and reopen':'Stitched four terrain tiles with shared corner, Undo, Redo, Save, reopen and native source preview');

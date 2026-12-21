@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: d708d7f0 Windows Latest SHA-256 b4f488cd6c948fda8c8c3c1aef24f9bab811a03acc8e544834a3df5c2e6e5415. Installed terrain Inspector batch alignment, Undo, Redo, Save, reopen and native H1A four-start readback passed. Original inputs unchanged, temporary output disposed. See CREATOR_HANDOFF.md.
-Next action: Verify Inspector Extend terrain on installed Spark and test a new graded multiplayer crossing in isolated Forerunner. 10 terrain checks and type checks passed.
+Latest verified revision: aa113e89 Windows Latest SHA-256 434276b6586716cb668158915042014f77c71c1b186c4c98bcdb194bc483eebc. NEW-009 installed extension, four brush edits, reopen, H1A build, export and local D3D11 infantry walk on Forerunner df2e901a passed. All temporary jobs disposed. See CREATOR_HANDOFF.md.
+Next action: Continue world construction with playable vehicle clearance and cross-map assets. Preserve the NEW-009 local infantry result. Pin a private runtime copy at the beginning of guarded native acceptance before compiling new content.
 
 ## Acceptance
 
