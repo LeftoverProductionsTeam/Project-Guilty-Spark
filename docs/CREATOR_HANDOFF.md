@@ -346,6 +346,23 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
 
+### Test AI combat
+
+For an editable MCC campaign with AI spawners, choose **Level editor → Test AI combat** beside **Play**. This saves and compiles the map, launches a private local Forerunner campaign and uses Forerunner’s test controls to aim and fire at visible enemies. Move through the map to reach new fights. **Play** keeps manual controls.
+
+Expand **AI test** beside **Stop playtest** to see each group’s first observed active actor and when that actor went down. After stopping, expand **Last AI test** to review the tested build. These are samples. A group may appear between samples or the game may unload before the last death is recorded. In a group with multiple actors, one death does not establish that the group is clear.
+
+**Installed verification** · Latest/Build Latest.bat installed Windows 2fd12463 with SHA-256 cf14046de9c50506311ad37ef63a974a515bef98074f648d3fae3b50ebb17934. The installed desktop test used the B40 kit alternative and the staged combat workflow below, adding a one-second Wait before Finish mission to keep the last death observable. Undo/Redo of the sequence, saving the revision, reopening, native MCC compilation and single-client Forerunner combat passed. Compiled event gs_evt_57ddf4822e5d, map ec229d327be503fd8a39ae5c14b086fc4858fc5980917856a2416bf1fe550be9, matching running map hash, engine 0a02ded0b24859aca8a09a583d40746b8abbac98404f3205bbea16e038029bbb. SPARK_COMBAT_TRACE read active controllers and native death flags for the same unit handles.
+
+| Encounter | First active tick | Death tick |
+| --- | ---: | ---: |
+| gs_patrol_1 | 36 | 57 |
+| gs_patrol_2 | 36 | 75 |
+| gs_patrol_3 | 165 | 174 |
+| gs_patrol_4 | 252 | 264 |
+
+The editor showed 4/4 groups. The game advanced through both scripted checkpoint waits. Restoring a checkpoint, final victory and multiplayer agreement were not verified. Stop and cleanup passed, original inputs unchanged. Observed peak desktop VRAM delta 362 MiB.
+
 ### Combine enemy groups and reinforcements
 
 In **Level editor → Objects & gameplay**, place AI spawners. Use **Add enemy type to squad** for more groups at the same location. Turn off **Random amount** and **Respawn** for the groups you want to sequence.

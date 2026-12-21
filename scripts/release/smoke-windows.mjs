@@ -201,6 +201,7 @@ try {
     const directPlay=process.env.SPARK_MCC_PLAY==='1';
     const actorDrop=directPlay&&process.env.SPARK_ACTOR_DROP==='1';
     const stagedCombat=actorDrop&&process.env.SPARK_STAGED_COMBAT==='1';
+    const traceCombat=stagedCombat&&process.env.SPARK_COMBAT_TRACE==='1';
     for(const title of actorDrop?['Actor drop']:directPlay?['Play room','Play mission']:['Second watch','First watch']){
       await createMultiplayerMap(page,title);
       await chooseTool(page,'Level editor');
@@ -271,6 +272,13 @@ try {
           await expect(last).toHaveCount(0);
           await page.keyboard.press('Control+y');
           await expect(last).toHaveValue('finishMission');
+          if(traceCombat){
+            // Leave one second of simulation after the last kill so the native
+            // actor sampler can observe it before game_won unloads the scene.
+            await last.selectOption('delay');
+            await logic.getByRole('button',{name:'Add step',exact:true}).click();
+            await logic.getByLabel('Sequence step 15',{exact:true}).selectOption('finishMission');
+          }
         }else{
         await page.keyboard.press('Control+z');
         await expect(panel).toBeHidden();
@@ -289,7 +297,7 @@ try {
           expect(saved.quickForge.campaignEncounters.every(e=>!e.startActive)).toBe(true);
           expect(saved.quickForge.logic.rules[0].actions.map(a=>a.kind)).toEqual([
             'objective','aiPlace','aiPlace','waitForEncounterClear','waitForEncounterClear','saveAndWait',
-            'objective','aiPlace','waitForEncounterClear','saveAndWait','objective','aiPlace','waitForEncounterClear','finishMission']);
+            'objective','aiPlace','waitForEncounterClear','saveAndWait','objective','aiPlace','waitForEncounterClear',...(traceCombat?['delay']:[]),'finishMission']);
         }
         const actor=saved.nativeAssetImports?.find(b=>b.tagClass==='actv');
         if(usedKit){
@@ -311,7 +319,6 @@ try {
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===title).id;
       if(directPlay){
         const actions=page.locator('.forge-build-actions:visible');
-        const traceCombat=stagedCombat&&process.env.SPARK_COMBAT_TRACE==='1';
         const play=actions.getByRole('button',{name:traceCombat?'Test AI combat':'Play',exact:true});
         await play.click({timeout:15000});
         let session;
@@ -343,6 +350,7 @@ try {
           }
           if(traceCombat){
             let last='';
+            console.log('Combat revision',session.gameSha256,session.engineSha256);
             try{
               await expect.poll(async()=>{
                 session=await call('runtime_rebuild_status');

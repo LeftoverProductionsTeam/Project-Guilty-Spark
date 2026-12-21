@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**2fd12463** · [Test AI combat](CREATOR_HANDOFF.md#test-ai-combat). Installed local MCC combat verified three stages, four active groups and all four single-actor deaths. Checkpoint reload and final victory remain open.
+
 **9aa43d91** · [Combine enemy groups and reinforcements](CREATOR_HANDOFF.md#combine-enemy-groups-and-reinforcements). Four encounters, three stages, installed history, persistence, compiled event and matching runtime startup passed. Combat progression remains open.
 
 **5d9b93b0** · [Drag an AI actor onto a map](CREATOR_HANDOFF.md#drag-an-ai-actor-onto-a-map). B40 actor drop with explicit kit substitution passed installed Undo/Redo, reopen, native MCC Play and Stop. Exact donor dialogue remains open.

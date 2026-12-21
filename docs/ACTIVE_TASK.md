@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 9aa43d91 Windows Latest SHA-256 6d2bea58c67686cf43f6bf381938bc0337c4e41e2d2ae92dd39f385ebe674b38. Three combat stages, 14 saved actions, four native encounters and one event, Forerunner matching map tick 30 and Stop passed. Combat clearance and checkpoint reload open. QA cleaned up. See CREATOR_HANDOFF.md.
-Next action: Use existing Forerunner gameplay traces for encounter activation and checkpoint progression if available. Move to the next missing creator operation if blocked. Preserve deferred secondary game scope.
+Latest verified revision: 2fd12463 Windows Latest SHA-256 cf14046de9c50506311ad37ef63a974a515bef98074f648d3fae3b50ebb17934. Test AI combat in a fresh authored MCC campaign observed all four first actors and four matching deaths across three stages. Checkpoint reload and mission victory unverified. Stop and QA cleanup passed. See CREATOR_HANDOFF.md.
+Next action: Check checkpoint reload using existing native campaign test inputs on a changed fixture. Move on if unavailable. Do not repeat the accepted staged combat test or change Forerunner.
 
 ## Acceptance
 
