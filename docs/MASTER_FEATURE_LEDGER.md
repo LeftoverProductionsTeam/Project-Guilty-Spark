@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**3aa5c773** · [Join rooms with two visibility portals](CREATOR_HANDOFF.md#join-rooms-with-two-visibility-portals). Native cluster links and slope collision verified. Runtime traversal and visibility remain open.
+
 **7ec6a968** · [Retry a fight on timeout](CREATOR_HANDOFF.md#retry-a-fight-on-timeout). Installed local MCC recovery verified for two groups sharing one deadline. Guest synchronization remains open.
 
 **2fd12463** · [Test AI combat](CREATOR_HANDOFF.md#test-ai-combat). Installed local MCC combat verified three stages, four active groups and all four single-actor deaths. Checkpoint reload and final victory remain open.
