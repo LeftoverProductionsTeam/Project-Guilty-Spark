@@ -13,7 +13,7 @@ import {
   connectDoor,
   connectVehicleCrew,
   referencesLogicTarget, reservedSequenceTargets, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue, campaignSequenceIssue, eligibleCrew,
-  type LogicRule,
+  type LogicRule, type LogicAction, checkpointAfterFight,
   copyDeviceBehavior,
   extractionLayout,
 } from './nativeLogic';
@@ -428,6 +428,28 @@ it('keeps pickup filters independent from map changes and compresses five modes 
   expect(spawnModeFilters({gameModes:['allGames']},'ctf',false)).toEqual(['slayer','oddball','king','race']);
   expect(pickupModeFilter({...base,gameMode:'campaign'},item)).toBeNull();
   expect(pickupModeFilter(base,{tagClass:'vehi'})).toBeNull();
+});
+
+it('adds one editable post-fight checkpoint without changing the original sequence',()=>{
+  const rule:LogicRule={id:'a',name:'Hall',enabled:true,once:true,event:{kind:'timer',seconds:1},
+    actions:[{kind:'aiPlace',encounterName:'guards'},{kind:'finishMission'}]};
+  const after=checkpointAfterFight(rule,0,false)!;
+  expect(after.issue).toBe('');
+  expect(after.actions).toEqual([rule.actions[0],{kind:'waitForEncounterClear',encounterName:'guards'},
+    {kind:'saveAndWait'},rule.actions[1]]);
+  expect(rule.actions).toHaveLength(2);
+  expect(checkpointAfterFight({...rule,actions:[rule.actions[0],{kind:'saveAndWait'}]},0,false)?.actions)
+    .toEqual(after.actions.slice(0,3));
+  const existing={...rule,actions:after.actions};
+  expect(checkpointAfterFight(existing,0,false)).toBeNull();
+  expect(checkpointAfterFight(existing,1,false)).toBeNull();
+  expect(checkpointAfterFight(rule,0,true)?.issue).toContain('timed encounter');
+  const full={...rule,actions:Array<LogicAction>(6).fill({kind:'delay',seconds:1}).concat(rule.actions[0])};
+  expect(checkpointAfterFight(full,6,false)?.issue).toContain('Free 1 step');
+  full.actions[6]={kind:'timedEncounter',encounterName:'guards',seconds:30};
+  expect(checkpointAfterFight(full,6,false)?.actions).toHaveLength(8);
+  expect(checkpointAfterFight({...rule,actions:[after.actions[1],rule.actions[1]]},0,false)?.actions)
+    .toEqual(after.actions.slice(1));
 });
 
 it('keeps retry groups and checkpoints exclusive before journaling a sequence',()=>{

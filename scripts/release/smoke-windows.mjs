@@ -626,6 +626,15 @@ try {
             await expect(limit).toHaveValue('8');
             console.log('Timed encounter limit Undo and Redo passed');
           }
+          if(i===2){
+            const spawn=sequence.getByLabel('Sequence step 3',{exact:true}).locator('xpath=ancestor::li[1]');
+            await spawn.getByRole('button',{name:'Checkpoint after fight'}).click();
+            await expect(sequence.getByLabel('Sequence step 4',{exact:true})).toHaveValue('waitForEncounterClear');
+            await expect(sequence.getByLabel('Sequence step 5',{exact:true})).toHaveValue('saveAndWait');
+            await page.evaluate(()=>document.activeElement?.blur());
+            await page.keyboard.press('Control+z');
+            await expect(sequence.getByLabel('Sequence step 4',{exact:true})).toHaveCount(0);
+          }
           if(i===2)await expect(sequence.getByLabel('Sequence encounter').nth(1)).toHaveValue(first.name);
           if(i===3)await sequence.getByLabel('Sequence encounter').nth(2).selectOption(first.name);
         }

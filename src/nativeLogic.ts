@@ -534,6 +534,28 @@ export function referencesLogicTarget(rule:LogicRule,id:string):boolean {
 }
 
 // The object filter only changes what the creator sees. Ownership is level-wide.
+// Compose ordinary editable steps so save, undo and the native compiler share one representation.
+export function checkpointAfterFight(rule:LogicRule,index:number,otherTimer:boolean) {
+  const step=rule.actions[index];
+  if(step?.kind!=='aiPlace'&&step?.kind!=='timedEncounter'&&step?.kind!=='waitForEncounterClear')return null;
+  const insert:LogicAction[]=[];
+  if(step.kind==='aiPlace'){
+    // Offer the shortcut at the existing wait instead. Moving it might skip scripted combat.
+    if(rule.actions.slice(index+1).some(a=>a.kind==='waitForEncounterClear'&&a.encounterName===step.encounterName))return null;
+    insert.push({kind:'waitForEncounterClear',encounterName:step.encounterName});
+  }
+  const next=rule.actions[index+1];
+  if(next?.kind==='timedEncounter'||next?.kind==='saveAndWait'||next?.kind==='checkpoint'){
+    if(!insert.length)return null;
+  }else insert.push({kind:'saveAndWait'});
+  const extra=rule.actions.length+insert.length-8;
+  const issue=otherTimer?'Keep checkpoints in the sequence with the timed encounter.':
+    extra>0?'Free '+extra+(extra===1?' step':' steps')+' to save after this fight.':'';
+  const actions=[...rule.actions];
+  actions.splice(index+1,0,...insert);
+  return {issue,actions};
+}
+
 export function reservedSequenceTargets(rules:readonly LogicRule[], current:LogicRule, index:number) {
   const supplies=new Set<string>(), crews=new Set<string>();
   const timed=new Set<string>(),spawns=new Set<string>();

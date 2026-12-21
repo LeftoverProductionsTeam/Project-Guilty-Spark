@@ -11,7 +11,7 @@ import {
   connectDoor,
   connectVehicleCrew,
   copyDeviceBehavior,
-  isLogicTarget, eligibleCrew, referencesLogicTarget, reservedSequenceTargets, campaignSequenceIssue, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue,
+  isLogicTarget, eligibleCrew, referencesLogicTarget, reservedSequenceTargets, checkpointAfterFight, campaignSequenceIssue, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue,
   logicDocument,
   setNativeLogicName,
   setDevicePositionControl,
@@ -850,6 +850,7 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
         <ol className="forge-sequence">
           {rule.actions.map((action,index)=>{
             const {supplies:assignedPickups,crews,timed,spawns,otherTimer,otherSave}=reservedSequenceTargets(logic?.rules??rules,rule,index);
+            const checkpoint=campaign&&checkpointAfterFight(rule,index,otherTimer);
             const timedGroups=inactiveGroups.filter(group=>!spawns.has(group.name));
             const spawnGroups=inactiveGroups.filter(group=>!timed.has(group.name));
             const availablePickups=pickups.filter(pickup=>!assignedPickups.has(pickup.id)||
@@ -889,6 +890,15 @@ function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic
                 <button title="Remove step" aria-label={'Remove step '+(index+1)} disabled={rule.actions.length===1}
                   onClick={()=>changeRule(rule.id,r=>({...r,actions:r.actions.filter((_,i)=>i!==index)}))}>×</button>
               </div>
+              {checkpoint&&<div className="button-row">
+                <button type="button" disabled={!!checkpoint.issue}
+                  title="Wait until the group is defeated, then save when safe before continuing."
+                  onClick={()=>changeRule(rule.id,current=>{
+                    const plan=checkpointAfterFight(current,index,otherTimer);
+                    return plan&&!plan.issue?{...current,actions:plan.actions}:current;
+                  })}>Checkpoint after fight</button>
+                {checkpoint.issue&&<small>{checkpoint.issue}</small>}
+              </div>}
               {action.kind==='saveAndWait'&&<small>Pause this sequence until Halo can save safely. Use before spawning enemies.</small>}
               {action.kind==='finishMission'&&<CampaignDestination key={mapVersion} mapName={mapName} version={mapVersion}
                 optional label="Next campaign map" value={action.nextLevel??''}
