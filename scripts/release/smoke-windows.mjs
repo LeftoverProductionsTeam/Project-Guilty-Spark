@@ -4086,7 +4086,9 @@ try {
           await gate.getByLabel('Logic connection name').fill('Open at eight');
           await gate.getByLabel('Logic event',{exact:true}).selectOption('variable');
           const comparison=gate.getByLabel('Variable comparison').first();
+          await comparison.focus();
           await comparison.selectOption('equal');
+          await expect(comparison).toHaveValue('equal');
           await page.keyboard.press('Control+z');
           await expect(comparison).toHaveValue('atLeast');
           await page.keyboard.press('Control+y');

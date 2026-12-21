@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**3dff51e6** · [Variable comparisons](CREATOR_HANDOFF.md#compare-variables-in-visual-sequences). Installed equality event and greater-than wait step through H1A export and local Forerunner variable readback. Multiplayer acceptance stays separate.
+
 **b413cba6** · [Recover missing imported files during a build](CREATOR_HANDOFF.md#recover-missing-imported-files-during-a-build). CE weapon and bitmap reconstructed on installed H1A Build map, exported and observed in local Forerunner. Broader cross-edition and gameplay checks remain open.
 
 **f4a21a6b** · [Vehicle game modes on connected terrain](CREATOR_HANDOFF.md#vehicle-game-modes-on-connected-terrain). Installed H1A rules readback and automatic driver crossing in local Slayer. Broader requirements remain open.

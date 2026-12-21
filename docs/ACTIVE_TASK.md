@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: b413cba6 Windows Latest SHA-256 b264dc3bfb7b712231e5449a92a318055ed1777afb160a25b360fa5606bd0347. CE pistol and bitmap restored, H1A build, ZIP, local D3D11 imported item and slope traversal passed. See CREATOR_HANDOFF.md. Temporary output disposed.
-Next action: Visual variable comparisons added. Two focused native tests passed. Build and check installed SPARK_TERRAIN_LOGIC sequence timing on local Forerunner via read-only variables.
+Latest verified revision: 3dff51e6 Windows Latest SHA-256 2f5ca90c23a974b59bc39b0d7b355987a76ef8cc1022960b6c7cd975aaeec6ff. Installed variable event and wait comparisons, Save, Undo/Redo, H1A build, ZIP and native local Slayer Gate transition passed. Temporary jobs disposed. See CREATOR_HANDOFF.md.
+Next action: Continue custom gameplay with conditional action branching and independent authoring. Leave verified vehicle, dependency recovery and comparison checks intact. No Forerunner changes.
 
 ## Acceptance
 

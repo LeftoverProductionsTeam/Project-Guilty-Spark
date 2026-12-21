@@ -122,7 +122,7 @@ Installed Windows acceptance used the existing workspace lifecycle check with SP
 
 **Level editor → Objects & gameplay → Inspector → Properties → Logic / Events → Add sequence**. Choose **Timer**, set one second and clear **Once**. Choose **Change variable**, name it Stage and enter 2 in **Change by**. Negative values subtract. Counters start at zero and stop at either limit (±32,767). Use **Set variable** to reset a counter.
 
-Add a second sequence. Choose **Variable reaches a value → Stage**, enter 6 under **At least**, and leave **Once** checked. Choose **Set variable**, name it Gate and enter 11. This stores a number for other rules to use. To move a physical door, choose a device action and target a placed door instead. Each game tracks variables locally.
+Add a second sequence. Choose **Variable reaches a value → Stage**, choose **At least** and enter 6 under **Value**, and leave **Once** checked. Choose **Set variable**, name it Gate and enter 11. This stores a number for other rules to use. To move a physical door, choose a device action and target a placed door instead. Each game tracks variables locally.
 
 Installed check with SPARK_KIT_LOGIC, SPARK_KIT_LIGHTING and SPARK_KIT_PASSAGE enabled in scripts/release/smoke-windows.mjs. Two connected rooms, recovered pistol, native Draft lighting and visual rules. Saved, reopened, revised the increment through Undo and Redo, changed Gate to 22 and rebuilt. Both CE maps rendered three nonblack lightmap pages in local D3D11 Slayer. Forerunner SHA-256 30c427c3e80646744091e72f969988d252fcfa6197397b15d70baef19b42f124. Native console inspection sampled Stage, Gate and Countdown without assigning gameplay values.
 
@@ -345,6 +345,14 @@ Enable **Native Firefight HUD messages** for progress and victory. Choose **Prep
 | Normal | `015eb9f20660249e6eba16013fd1ed5104ae68fd2ccddcd654dfba8b8336eb9a` |
 | Hosted Fixed | `a6dfc365ddf412775be1f8ca2b0492ef73f92b108be4e3594c16d04f16abc720` |
 | Returned | `6038dc9e53636648fc7fa575ce6d9a74513edbad8be79da45e8dd2e3b127760d` |
+
+### Compare variables in visual sequences
+
+**Level editor → Objects & gameplay → Inspector → Properties → Logic / Events → Add sequence**. Choose **Set variable** or **Change variable** in an enabled sequence to define a counter. In another sequence, choose **Variable reaches a value** or add **Wait for variable** as a step. Select the variable, comparison and value. A repeating event waits for its comparison to become false before firing again. Older sequences use **At least**. Variables start at zero, so a condition such as “less than 3” can be true immediately.
+
+**Installed Windows 3dff51e6** · A timer added 2 to Stage each second. The second sequence used **Equal to** 4, then **Wait for variable → Stage → Greater than** 6 and **Set variable → Gate → 11**. The installed UI exercised Undo and Redo on the comparison, Save and reopen, H1A **Build map** and **Create mod ZIP**. Local D3D11 Forerunner Slayer ran the exported map. Alternating console reads showed Gate 0 through a Stage 6 sample, then 11 before the next Stage 8 reading and through Stage 24. Reads before map load were unavailable and excluded. No console writes to variables. These are sequential observations, not same-tick telemetry. All six comparisons passed generation and serialization checks. This runtime check exercised two of them in single-player local Slayer.
+
+SHA-256 Spark `2f5ca90c23a974b59bc39b0d7b355987a76ef8cc1022960b6c7cd975aaeec6ff`, map `8841e531e1b2aad9fb5830f5b45cdd4c7791c3d394dcd16f81a4639ce714d582`, mode `7bbf87895ab1493eb873ea25fc4ef7177b380ade9a8069023501c8c62d02b7d2`, ZIP `823e632fbc0a2fb022f5ee168e01c71b388ef5ebb4f0b74bff90eb7ed7faa4b0`, Forerunner `d75a4274ec22f74bc2967f35ce7935e63c806983070325b91b9acd04e30f130b`. Temporary output disposed.
 
 ### Recover missing imported files during a build
 
