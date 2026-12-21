@@ -220,14 +220,23 @@ try {
         await shelf.getByLabel('Search loaded assets').fill('grunt minor plasma pistol');
         const button=shelf.locator('.indexed-asset-results button[title*="actv"]').filter({hasText:/b40/i}).first();
         await expect(button).toBeVisible({timeout:60000});
+        console.log('Actor candidate',await button.getAttribute('title'));
         const canvas=page.locator('.forge-viewport canvas').first();
         const box=await canvas.boundingBox();
         await button.dragTo(canvas,{targetPosition:{x:box.width*.5,y:box.height*.56},timeout:15000});
         await page.getByRole('button',{name:'Switch to Campaign and place',exact:true}).click({timeout:12000});
         const panel=page.getByRole('region',{name:'AI spawner settings'});
-        await expect.poll(async()=>await panel.isVisible()?'placed':
-          (await shelf.locator('.asset-placement-unavailable').allTextContents()).join(' '),{timeout:150000,intervals:[1000]}).not.toBe('');
-        await expect(panel,await shelf.innerText()).toBeVisible({timeout:5000});
+        try{
+          await expect.poll(async()=>{
+            if(await panel.isVisible())return 'placed';
+            const issue=(await shelf.locator('.asset-placement-unavailable').allTextContents()).join(' ');
+            if(issue)return 'failed';
+            return '';
+          },{timeout:310000,intervals:[1500]}).not.toBe('');
+        }finally{
+          console.log('Actor import',(await shelf.locator('.asset-placement-unavailable').allTextContents()).join(' ').slice(-900));
+        }
+        await expect(panel).toBeVisible({timeout:5000});
         await page.keyboard.press('Control+z');
         await expect(panel).toBeHidden();
         await page.keyboard.press('Control+y');

@@ -91,7 +91,7 @@ pub(super) async fn prepare_native_asset_import(
             core::native_asset_imports::require_native_source(&source_for_import(&state,&source_project_id)?).map_err(error)?;
             return Ok(reused);
         }
-        let mut source=native_resources_native::for_project(&state,&source,&inspection)?;
+        let mut source=native_resources_native::for_extraction(&state,&source,&inspection)?;
         if let Some(native) = source.source.as_mut().filter(|native| native.audio_resources.is_none()) {
             let needs_mcc_probe = inspection.tags.iter().find(|tag| tag.id == tag_id)
                 .is_some_and(|tag| tag_exchange::supports_mcc_asset_audio_recovery(native.cache_version, &tag.class));

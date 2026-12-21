@@ -2156,7 +2156,7 @@ async fn extract_selected_tag_tree(app: tauri::AppHandle, project_id: String, ta
         let state = app.state::<AppState>();
         let project = lock(&state.library)?.get(&project_id).map_err(error)?;
         let inspection = inspect(&state, &project)?;
-        let project=native_resources_native::for_project(&state,&project,&inspection)?;
+        let project=native_resources_native::for_extraction(&state,&project,&inspection)?;
         let tools = editing_tools(&state, &project)?;
         let job_id = uuid::Uuid::new_v4().to_string();
         let cancel = Arc::new(AtomicBool::new(false));
