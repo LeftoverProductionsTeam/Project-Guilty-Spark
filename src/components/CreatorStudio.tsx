@@ -98,7 +98,8 @@ function SquadBriefingCheck({beat}:{beat:MissionBeat}) {
 }
 
 /** Project-backed design tools; none of these controls execute commands in a game. */
-export default function CreatorStudio({ project, inspection, edit, notify, onOpenRuntimes, onBuild, onLevelEditor, onMachinima, entries, onSave, readOnly, onScenario }: {
+export default function CreatorStudio({ kitTarget, project, inspection, edit, notify, onOpenRuntimes, onBuild, onLevelEditor, onMachinima, entries, onSave, readOnly, onScenario }: {
+  kitTarget?: string|null;
   project: Project;
   inspection: MapInspection | null;
   entries: LibraryEntry[];
@@ -443,7 +444,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
       onSelectObject={onLevelEditor?selectSourceObject:undefined}
       onBuild={onBuild} onLevelEditor={onLevelEditor} onObjectives={()=>setPane('mission')} onScenario={onScenario}
       onTransport={native?()=>openCampaignSource('transport'):undefined}/>}
-    {pane==='powerups'&&<PowerupStudio project={project} inspection={inspection} edit={edit} onBuild={onBuild}/>}
+    {pane==='powerups'&&<PowerupStudio kitTarget={kitTarget} project={project} inspection={inspection} edit={edit} onBuild={onBuild}/>}
     {pane === 'mission' && <section className="analysis-card">
       <div className="studio-heading"><div><h2><Flag size={18}/> Mission director</h2><p>Order objectives and choose what completes each step. {project.quickForge?.gameMode==='campaign'&&!recoveredSource&&onLevelEditor&&'To add a destination, drag a Trigger volume onto the map and choose Add objective in the Inspector.'}</p></div>
         <button className="primary" type="button" disabled={studio.missions.length >= 128} onClick={() => {const id=freshId();change({ ...studio,

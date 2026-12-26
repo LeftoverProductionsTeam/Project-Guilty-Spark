@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPowerup, duplicatePowerup, validatePowerups } from './powerups';
+import { createPowerup, duplicatePowerup, pickupFileMatches, validatePowerups } from './powerups';
 describe('custom native power-ups', () => {
   it('keeps independent recipe positions and rejects duplicate identities and escaping tags', () => {
     const position: [number, number, number] = [1, 2, 3],
@@ -33,6 +33,15 @@ describe('custom native power-ups', () => {
     copy.pickupModes?.pop();
     expect(item.pickupModes).toHaveLength(4);
     expect(validatePowerups([item,copy,{...createPowerup(),pickupModes:['allGames']}])).toEqual([]);
+  });
+  it('filters kit files before limiting results and keeps the complete tag path',()=>{
+    const tags:[string,string][]=Array.from({length:108},(_,i)=>['snd!','audio/test'+i+'.sound']);
+    tags.push(['mode','objects/example.model'],['mod2','objects/alternate.gbxmodel'],['snd!','../outside.sound'],
+      ['lsnd','ambience.sound_looping'],['snd!','mismatch.model']);
+    expect(pickupFileMatches(tags,'sound','').more).toBe(true);
+    expect(pickupFileMatches(tags,'sound','AUDIO\\test107')).toEqual({files:['audio/test107.sound'],more:false});
+    expect(pickupFileMatches(tags,'sound','outside').files).toEqual([]);
+    expect(pickupFileMatches(tags,'model','').files).toEqual(['objects/example.model','objects/alternate.gbxmodel']);
   });
   it('accepts real model and sound dependencies while rejecting nonfinite timing and incomplete paths', () => {
     const p = createPowerup();

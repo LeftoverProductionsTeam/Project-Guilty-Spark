@@ -46,6 +46,22 @@ export function duplicatePowerup(item:CustomPowerup,offset=0):CustomPowerup {
   copy.name=name.join('')+' copy';
   return copy;
 }
+export function pickupFileMatches(tags:readonly [string,string][],kind:'model'|'sound',query:string){
+  const needle=query.trim().toLowerCase().replaceAll('\\','/');
+  const files:string[]=[];
+  const encoder=new TextEncoder();
+  for(const [id,file] of tags){
+    if(kind==='model'?id!=='mod2'&&id!=='mode':id!=='snd!')continue;
+    const path=file.replaceAll('\\','/');
+    const ext=id==='mod2'?'.gbxmodel':id==='mode'?'.model':'.sound';
+    if(!path.toLowerCase().endsWith(ext)||!path.toLowerCase().includes(needle)||path.length<=ext.length||
+      encoder.encode(path).length>240||/[:\x00-\x1f\x7f]/.test(path)||path.split('/').some(part=>!part||part==='.'||part==='..'))continue;
+    if(files.length===40)return {files,more:true};
+    files.push(path);
+  }
+  return {files,more:false};
+}
+
 export function validatePowerups(items: CustomPowerup[]): string[] {
   const errors: string[] = [],
     ids = new Set<string>();

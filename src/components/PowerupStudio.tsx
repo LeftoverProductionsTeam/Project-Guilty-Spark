@@ -1,8 +1,11 @@
+import { native } from '../api';
+import { readKits, type KitListing } from '../kitAssets';
+import { sameKitFolder } from '../viewportAssets';
 import { CLASSIC_GAME_MODES, spawnModeFilters, validSpawnForMode } from '../haloGametypeScenario';
 import { forgeModes } from '../forge';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { MapInspection, Project, Vec3 } from '../types';
-import { createPowerup, duplicatePowerup, POWERUP_EFFECTS, validatePowerups } from '../powerups';
+import { createPowerup, duplicatePowerup, pickupFileMatches, POWERUP_EFFECTS, validatePowerups } from '../powerups';
 import type { CustomPowerup } from '../powerups';
 import { useMapState } from '../mapSession';
 import { Notice, NumberField } from './ui';
@@ -53,17 +56,56 @@ export function PickupModeChoices({gameModes,onChange}:{gameModes:string[];onCha
   })}</>;
 }
 
+function PickupFiles({projectId,root,onPick}:{projectId:string;root:string;onPick:(key:'modelTag'|'pickupSound',file:string)=>void}){
+  const [kind,setKind]=useState<'model'|'sound'>('model');
+  const [query,setQuery]=useState('');
+  const [listing,setListing]=useState<KitListing[1]>();
+  const [error,setError]=useState('');
+  const [revision,refresh]=useState(0);
+  useEffect(()=>{
+    let current=true;
+    setListing(undefined);setError('');
+    readKits(projectId,root).then(rows=>{
+      if(!current)return;
+      const found=rows.find(([path])=>sameKitFolder(root,path));
+      if(found)setListing(found[1]);
+      else setError('Save your build target and check its tags folder in Build & playtest.');
+    },err=>{if(current)setError(String(err))});
+    return ()=>{current=false};
+  },[projectId,root,revision]);
+  const results=useMemo(()=>pickupFileMatches(listing?.tags??[],kind,query),[listing,kind,query]);
+  return <div className="pickup-files">
+    <div className="analysis-actions">
+      <select aria-label="Pickup file type" value={kind} onChange={e=>{setKind(e.target.value==='model'?'model':'sound');setQuery('')}}>
+        <option value="model">Models</option><option value="sound">Sounds</option>
+      </select>
+      <button type="button" disabled={!listing&&!error} onClick={()=>refresh(n=>n+1)}>Rescan</button>
+    </div>
+    <input type="search" aria-label="Search pickup files" placeholder="Search name or folder…" value={query} onChange={e=>setQuery(e.target.value)}/>
+    {error?<Notice tone="error">{error}</Notice>:!listing?<small role="status">Reading build folder…</small>:<>
+      <div className="pickup-file-list">{results.files.map(path=>
+        <button type="button" key={path} title={path} onClick={()=>onPick(kind==='model'?'modelTag':'pickupSound',path)}>{path}</button>)}</div>
+      {!results.files.length&&<small>No matching {kind} files in this build folder.</small>}
+      {results.more&&<small>Showing the first 40 matches. Narrow your search to see more.</small>}
+      {listing.truncated&&<small>The folder scan was incomplete. Enter a known relative path below.</small>}
+    </>}
+  </div>;
+}
+
 export default function PowerupStudio({
+  kitTarget, pendingKit,
   project,
   inspection,
   edit,
   onBuild, inlineId, onSelect, onDuplicate,
 }: {
+  kitTarget?:string|null; pendingKit?:boolean;
   project: Project;
   inspection: MapInspection | null;
   edit: (next: Project, description: string) => boolean|void;
   onBuild: () => void; inlineId?:string; onDuplicate?:()=>void; onSelect?:(id:string)=>void;
 }) {
+  const [browse,setBrowse]=useState(false);
   const items = project.powerups ?? [],
     [selected, select] = useMapState(project.id, 'custom-powerup-selection', ''),
     [error, setError] = useState('');
@@ -198,6 +240,11 @@ export default function PowerupStudio({
             Levitate at this position
           </label>
           <button onClick={() => update({ position: [...origin] })}>Use first player spawn position</button>
+          {native&&(pendingKit?<small>Save your build target to browse its tags.</small>:kitTarget?<button type="button"
+            aria-expanded={browse} onClick={()=>setBrowse(!browse)}>{browse?'Close file browser':'Browse models and sounds'}</button>
+            :<button type="button" onClick={onBuild}>Set up build tags</button>)}
+          {native&&browse&&kitTarget&&!pendingKit&&<PickupFiles key={kitTarget} projectId={project.id} root={kitTarget}
+            onPick={(key,file)=>{update({[key]:file});setBrowse(false)}}/>}
           <TextField
             label="Power-up model tag"
             list={modelList}

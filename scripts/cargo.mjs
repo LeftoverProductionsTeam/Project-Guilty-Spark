@@ -30,6 +30,10 @@ try {
   // can use the existing single-process-tree memory cap.
   const coreCheck = process.platform==='win32' && existsSync(executable) &&
     isCoreTypeCheck(process.argv.slice(2));
+  // spark-core's offline library tests do not embed Tauri assets. Keep the
+  // full Cargo lease and job monitoring for compilation, linking and tests.
+  const coreTests = ['test','-p','spark-core','--lib','--locked','--offline','--']
+    .every((value,index)=>process.argv[index+2]===value);
   await withDevelopmentWorkspace(coreCheck?'core-types':'cargo', async (context) => {
     context.env = {
       ...env,
@@ -42,7 +46,7 @@ try {
       CARGO_INCREMENTAL: env.CARGO_INCREMENTAL,
     };
     context.env.TAURI_CONFIG = JSON.stringify(embeddedFrontendConfig(context.env.SPARK_FRONTEND_DIST));
-    if (!coreCheck && !rustup && ['build', 'test', 'check', 'clippy', 'run', 'rustc'].includes(process.argv[2]))
+    if (!coreCheck && !coreTests && !rustup && ['build', 'test', 'check', 'clippy', 'run', 'rustc'].includes(process.argv[2]))
       await runDevelopmentCommand(
         process.execPath,
         [path.join(projectRoot, 'scripts/build-web.mjs')],

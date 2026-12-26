@@ -1,3 +1,4 @@
+import { buildTagFolder } from './kitAssets';
 import {releaseNativePreviewResources} from './nativePreviewResources';
 import PagedSurface from './components/PagedSurface';
 import {PREFERRED_RUNTIME} from './runtimeWorkbench';
@@ -1924,7 +1925,7 @@ export default function App() {
     if (!current) return commonEmpty;
     switch (workspace) {
       case 'firefight': return <Firefight key={current.id} project={current} entries={data.entries} edit={edit} onSave={!activeJob&&windowWriters[current.id]!==false?()=>save(false,current.id):undefined} />;
-      case 'creator': return <CreatorStudio project={current} inspection={inspection} entries={data.entries} readOnly={windowWriters[current.id]===false}
+      case 'creator': return <CreatorStudio kitTarget={buildTagFolder(current,data.settings)} project={current} inspection={inspection} entries={data.entries} readOnly={windowWriters[current.id]===false}
         onSave={!activeJob&&windowWriters[current.id]!==false?()=>save(true,current.id):undefined} onScenario={()=>setWorkspace('scenario')} edit={edit} notify={notice} onOpenRuntimes={() => setWorkspace('runtimes')} onBuild={()=>setWorkspace('build')} onLevelEditor={()=>setWorkspace('quickforge')} onMachinima={()=>setWorkspace('machinima')}/>;
       case 'machinima': if(dockedDirectorProject===current.id)return <DockedDirector key={current.id} projectId={current.id} embedded onPopout={()=>void openRecordingDirector()} onClose={()=>setDockedDirectorProject(null)} onEditLevel={()=>{setDockedDirectorProject(null);setWorkspace('world');}}/>;return <MachinimaWorkspace key={current.id} project={current} inspection={inspection} assetMeshes={meshes} data={data} edit={edit} notify={notice} onResourcesConnected={applyResourceMetadata} onSave={save} onLive={()=>setWorkspace('live')} onEditor={()=>setWorkspace('quickforge')} onDirector={shots=>void openRecordingDirector(shots)} onBuild={()=>setWorkspace('build')}/>;
       case 'tags':

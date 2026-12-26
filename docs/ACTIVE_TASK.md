@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest f20cf327. Installed 38 Halo 3, 11 ODST and 42 Reach MCC level directories passed read-only inspection. Wind and fog accepted, explosion sound beyond first 100 halted desktop QA. Search step corrected. 35 focused frontend tests and TypeScript passed. Offline Rust core check passed (61 s, peak commit 2047 MiB). Custom pickup filters and compiled settings readback await installed verification. QA disposed.
-Next action: Next grouped build check SPARK_CHECK_PICKUP_SHELF and SPARK_CHECK_MONITOR_ROWS, compile mode-filtered pickups and verify collection in gameplay. Resume SPARK_LIFECYCLE_WEATHER with corrected search. Native effect row and pickup Rust tests pending. Leave shared slot to Forerunner.
+Latest verified revision: Latest f20cf327. 15 frontend checks and types passed. Five Rust checks passed including CE equipment readback and effect rows. Invader compiled six Blood Gulch pickups, b2deb56e passed settings and placement checks, job 81 s peak commit 3528 MiB, private compile 3458 MiB. Disposable QA cleaned. No pickup gameplay or new installed UI acceptance.
+Next action: Group Windows validation for monitor spacing, pickup shelf, mode filters, kit search and weather. Check gameplay collection separately.
 
 ## Acceptance
 

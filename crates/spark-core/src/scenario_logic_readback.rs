@@ -281,6 +281,47 @@ pub(crate) struct NativeItemCollection {
     pub permutations: Vec<(u32, String)>,
 }
 
+/// Resolve only generated Halo equipment in the same hash-bound tag space as
+/// the scenario. Equipment inherits Item (0x308 bytes) in HEK and H1A.
+pub(crate) fn pickup_equipment(
+    path: &Path, inspection: &MapInspection, names: &std::collections::BTreeSet<String>,
+) -> Result<std::collections::BTreeMap<String, PickupEquipment>> {
+    with_scenario(path, inspection, |reader, space, _| {
+        let by_id = inspection.tags.iter().map(|t| (t.id, t)).collect::<std::collections::HashMap<_,_>>();
+        let mut result = std::collections::BTreeMap::new();
+        for tag in inspection.tags.iter().filter(|t| t.class == "eqip" && !t.external) {
+            let name = tag.path.replace('\\', "/").to_ascii_lowercase();
+            if !names.contains(&name) { continue; }
+            let at = tag.data_offset.filter(|offset| *offset >= space.begin
+                && offset.checked_add(0x320).is_some_and(|end| end <= space.end))
+                .ok_or_else(|| SparkError::Invalid(format!("Equipment outside the tag window: {name}")))?;
+            let dependency = |offset| -> Result<Option<String>> {
+                let id = reader.u32(at + offset + 12)?;
+                if id == u32::MAX { return Ok(None); }
+                let target = by_id.get(&id).ok_or_else(|| SparkError::Invalid(format!("Missing equipment reference in {name}")))?;
+                let extension = crate::tag_exchange::extension(&target.class)?;
+                Ok(Some(format!("{}.{}", target.path.replace('\\', "/").to_ascii_lowercase(), extension)))
+            };
+            let item = PickupEquipment {
+                kind: reader.u16(at + 0x308)?, grenade: reader.u16(at + 0x30a)?,
+                duration: reader.f32(at + 0x30c)?, model: dependency(0x28usize)?, sound: dependency(0x310usize)?,
+            };
+            if result.insert(name.clone(), item).is_some() {
+                return invalid(format!("Duplicate compiled equipment: {name}"));
+            }
+        }
+        Ok(result)
+    })
+}
+
+pub(crate) struct PickupEquipment {
+    pub kind: u16,
+    pub grenade: u16,
+    pub duration: f32,
+    pub model: Option<String>,
+    pub sound: Option<String>,
+}
+
 /// Read collection contents directly from the final cache tag window.
 pub(crate) fn native_item_collections(
     path: &Path, inspection: &MapInspection, names: &std::collections::BTreeSet<String>,

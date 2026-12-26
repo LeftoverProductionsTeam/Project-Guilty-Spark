@@ -16,7 +16,7 @@ import {PREFERRED_RUNTIME, runtimeNames, type OpenCeFlavor} from '../runtimeWork
 import HeaderRuntime from './HeaderRuntime';
 import { isHmvPlacementGroup, type HmvPlacementProperties } from '../forgeHmv';
 import { loadAssetSource } from '../assetSources';
-import { readKits } from '../kitAssets';
+import { buildTagFolder, readKits } from '../kitAssets';
 import { matchingAssetSource, kitActorKey, kitActorPath, resolveIndexedAsset, type IndexedAsset } from '../viewportAssets';
 import { useAssetLibrarySources } from '../useAssetLibrarySources';
 import {openMapPreviewSource} from '../mapPreviewSource';
@@ -502,13 +502,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   },[]);
   const activeBuildTarget = project.buildTargets?.find((target) => target.id === project.activeBuildTarget);
   const [playRuntime,setPlayRuntime]=useMapState<RuntimeId>(project.id,'hosting.runtime',props.document.runtimeId);
-  function tagsFolder(target:typeof activeBuildTarget){
-    const kit=target ? target.hekDirectory : data.settings.hekDirectory;
-    return (target ? target.tagsDirectory : data.settings.hekTagsDirectory) || (kit ? kit.replace(/[\\/]+$/, '')+'/tags' : null);
-  }
-  const kitTarget=tagsFolder(activeBuildTarget);
+  const configureBuildTools=() => {
+    if (!activeBuildTarget) { props.onSettings(); return; }
+    writeMapSession(project.id, 'tools.open', true);
+    writeMapSession(project.id, 'tools.targetsOpen', true);
+    revealPanel('project-setup');
+  };
+  const kitTarget=buildTagFolder(project,data.settings);
   const saved=props.library?.documents.find(d=>d.id===project.id)?.history.saved;
-  const savedRoot=saved ? tagsFolder(saved.buildTargets?.find(t=>t.id===saved.activeBuildTarget)) : kitTarget;
+  const savedRoot=saved ? buildTagFolder(saved,data.settings) : kitTarget;
   const pendingKit=!!kitTarget&&!sameKitFolder(savedRoot,kitTarget);
   const previewRoot=doc.native||pendingKit?null:kitTarget;
   const buildRuntime = activeBuildTarget?.runtimeId ?? props.document.runtimeId;
@@ -3854,9 +3856,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   )}
                   {tab==='properties'&&pickup&&<>
                     {!multiplayer&&<p role="alert">Power-ups need a multiplayer scenario. Switch modes or remove these pickups before building.</p>}
-                    {studioRole!==null?<p>Edit power-ups outside Live Studio.</p>:<PowerupStudio inlineId={pickup.id} onDuplicate={duplicate} project={project} onSelect={selectPickup}
+                    {studioRole!==null?<p>Edit power-ups outside Live Studio.</p>:<PowerupStudio kitTarget={kitTarget} pendingKit={pendingKit} inlineId={pickup.id} onDuplicate={duplicate} project={project} onSelect={selectPickup}
                       inspection={library?.documents.find(d=>d.id===project.id)?.inspection??null}
-                      edit={(next,label)=>savePickups(next.powerups??[],label)} onBuild={()=>void props.onBuild()}/>}
+                      edit={(next,label)=>savePickups(next.powerups??[],label)} onBuild={configureBuildTools}/>}
                   </>}
                   {tab === 'properties' && !pickup && chosen.length <= 1 && (
                     <ForgeProperties waves={project.firefight?.waves}
@@ -4097,12 +4099,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   className="forge-play-runtime" value={playRuntime} onChange={setPlayRuntime} onSetupFlavor={props.onSetupFlavor}/>
               </div>
               <div className="analysis-actions">
-                <button className="small-button" aria-label="Configure build tools" onClick={() => {
-                  if (!activeBuildTarget) { props.onSettings(); return; }
-                  writeMapSession(project.id, 'tools.open', true);
-                  writeMapSession(project.id, 'tools.targetsOpen', true);
-                  revealPanel('project-setup');
-                }}>
+                <button className="small-button" aria-label="Configure build tools" onClick={configureBuildTools}>
                   Build tools
                 </button>
                 <button className="small-button" aria-label="Runtime & host options" onClick={props.onRuntimes}>

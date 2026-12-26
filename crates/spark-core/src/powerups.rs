@@ -59,6 +59,35 @@ impl Effect {
 pub(crate) fn source_dependencies(project:&Project)->Vec<String>{
     project.powerups.iter().flat_map(|p|std::iter::once(p.effect.template().to_owned()).chain(p.model_tag.clone()).chain(p.pickup_sound.clone())).collect()
 }
+impl Powerup {
+    fn verify_equipment(&self, item: &maps::PickupEquipment) -> Result<()> {
+        // Invader EquipmentPowerupType and GrenadeType. Both grenades share
+        // the power-up code, so checking that code alone loses the variant.
+        let effect_matches = match self.effect {
+            Effect::DoubleSpeed => item.kind == 1,
+            Effect::Overshield => item.kind == 2,
+            Effect::Camouflage => item.kind == 3,
+            Effect::Health => item.kind == 5,
+            Effect::FragGrenade => item.kind == 6 && item.grenade == 0,
+            Effect::PlasmaGrenade => item.kind == 6 && item.grenade == 1,
+        };
+        if !effect_matches || !item.duration.is_finite() || (item.duration - self.duration_seconds).abs() > 0.0001 {
+            return invalid(format!("Compiled pickup '{}' changed its effect or duration", self.name));
+        }
+        for (label,expected,actual) in [
+            ("model",&self.model_tag,&item.model), ("pickup sound",&self.pickup_sound,&item.sound)
+        ] {
+            if let Some(expected) = expected {
+                let normalized = expected.replace('\\', "/").to_ascii_lowercase();
+                if actual.as_ref() != Some(&normalized) {
+                    return invalid(format!("Compiled pickup '{}' lost its {label}: {expected}", self.name));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 fn pickup_slots(p: &Powerup) -> [&'static str; 4] {
     let Some(modes) = &p.pickup_modes else { return ["all_games", "none", "none", "none"]; };
     std::array::from_fn(|i| modes.get(i).map_or("none", |m| crate::quickforge::spawn_type(m)))
@@ -366,6 +395,7 @@ pub(crate) fn verify_compiled(
         return invalid("Two power-ups share a generated collection");
     }
     let collections = maps::native_item_collections(output, inspection, &names)?;
+    let definitions = maps::pickup_equipment(output, inspection, &names)?;
     for (record, recipe) in records.iter().zip(&project.powerups) {
         if serde_json::from_value::<Powerup>(record["recipe"].clone())? != *recipe {
             return invalid("Power-up build receipt does not match the saved project");
@@ -382,6 +412,9 @@ pub(crate) fn verify_compiled(
         {
             return invalid(format!("Compiled pickup '{}' changed its equipment or respawn time", recipe.name));
         }
+        let definition = definitions.get(&row.collection).ok_or_else(||
+            SparkError::Invalid(format!("Compiled map lost equipment for '{}'", recipe.name)))?;
+        recipe.verify_equipment(definition)?;
         let delta = row.facing - recipe.facing_degrees.to_radians();
         if row.position.iter().zip(recipe.position).any(|(a,b)| (a-b).abs() > 0.001)
             || delta.sin().atan2(delta.cos()).abs() > 0.001
@@ -431,6 +464,40 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires SPARK_CE_PICKUP_MAP pointing to stock CE Blood Gulch"]
+    fn owned_ce_equipment_readback() {
+        let file = std::path::PathBuf::from(std::env::var_os("SPARK_CE_PICKUP_MAP").unwrap());
+        let map = maps::inspect_map(&file, None).unwrap();
+        assert_eq!(map.header.version, 609);
+        let cases = [
+            (Effect::Camouflage,45.0), (Effect::Overshield,60.0), (Effect::Health,1.0),
+            (Effect::DoubleSpeed,60.0), (Effect::FragGrenade,0.0), (Effect::PlasmaGrenade,0.0),
+        ];
+        let paths = cases.iter().map(|(effect,_)| effect.template().trim_end_matches(".equipment").to_owned()).collect();
+        let reads = maps::pickup_equipment(&file, &map, &paths).unwrap();
+        assert_eq!(reads.len(), cases.len());
+        for (effect, duration) in cases {
+            let item = &reads[effect.template().trim_end_matches(".equipment")];
+            let mut p = recipe();
+            p.effect = effect;
+            p.duration_seconds = duration;
+            p.verify_equipment(item).unwrap();
+            p.duration_seconds += 1.0;
+            assert!(p.verify_equipment(item).is_err());
+            p.duration_seconds = duration;
+            p.effect = if effect == Effect::FragGrenade { Effect::PlasmaGrenade } else { Effect::FragGrenade };
+            assert!(p.verify_equipment(item).is_err());
+            p.effect = effect;
+            p.model_tag = Some("missing/model.gbxmodel".into());
+            assert!(p.verify_equipment(item).is_err());
+            p.model_tag = None;
+            p.pickup_sound = Some("missing/pickup.sound".into());
+            assert!(p.verify_equipment(item).is_err());
+        }
+        assert_eq!(maps::hash_file(&file).unwrap(), map.sha256);
+    }
+
+    #[test]
     fn recipes_reject_duplicate_identity_nonfinite_values_and_path_escape() {
         let mut p = recipe();
         assert!(validate(&[p.clone()]).is_ok());
@@ -460,42 +527,26 @@ mod tests {
     #[test]
     #[ignore = "requires SPARK_POWERUP_TAGS, SPARK_POWERUP_KIT and SPARK_POWERUP_INVADER"]
     fn owned_mcc_powerup_cache_compiles_and_contains_every_custom_pickup() {
+        compile_pickups(false);
+    }
+    #[test]
+    #[ignore = "requires stock SPARK_CE_PICKUP_MAP and SPARK_POWERUP_INVADER"]
+    fn owned_ce_powerup_cache() {
+        compile_pickups(true);
+    }
+    fn compile_pickups(ce: bool) {
         use std::sync::atomic::AtomicBool;
-        let source = std::path::PathBuf::from(
-            std::env::var_os("SPARK_POWERUP_TAGS").expect("owned editable SDK tags"),
-        );
-        let kit = std::path::PathBuf::from(
-            std::env::var_os("SPARK_POWERUP_KIT").expect("MCC H1A editing kit"),
-        );
         let invader = std::path::PathBuf::from(
             std::env::var_os("SPARK_POWERUP_INVADER").expect("Invader tools"),
         );
         let id = uuid::Uuid::new_v4().to_string();
-        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .canonicalize()
-            .unwrap()
-            .join(".local/continuation33/native-gameplay");
-        let reuse = std::env::var_os("SPARK_POWERUP_WORKSPACE").map(std::path::PathBuf::from);
-        let workspace = if let Some(path) = reuse {
-            let path = path.canonicalize().unwrap();
-            assert_eq!(path.parent().unwrap(), root.canonicalize().unwrap());
-            assert!(path
-                .file_name()
-                .unwrap()
-                .to_string_lossy()
-                .starts_with("powerup-native-"));
-            path
-        } else {
-            let path = root.join(format!("powerup-native-{id}"));
-            fs::create_dir(&path).unwrap();
-            path
-        };
+        let root = std::path::PathBuf::from(std::env::var_os("SPARK_GENERATED_ROOT")
+            .expect("Run through the guarded development workspace")).canonicalize().unwrap();
+        let scratch = tempfile::tempdir_in(&root).unwrap();
+        let workspace = scratch.path().to_path_buf();
         let tags = workspace.join("tags");
         let cancel = AtomicBool::new(false);
-        if !tags.exists() {
-            crate::forge_build::stage_tags(&source, &tags, &cancel, |_, _, _, _| {}).unwrap();
-        }
+
         fs::create_dir_all(workspace.join("data")).unwrap();
         fs::create_dir_all(workspace.join("maps")).unwrap();
         let edit = invader.join("invader-edit.exe");
@@ -525,6 +576,31 @@ mod tests {
             cancel: &cancel,
             event: &event,
         };
+        if ce {
+            use crate::ce_source_recovery as recovery;
+            let input = std::path::PathBuf::from(std::env::var_os("SPARK_CE_PICKUP_MAP").unwrap());
+            let hash = maps::hash_file(&input).unwrap();
+            fs::create_dir(&tags).unwrap();
+            let extract = vec!["-m".into(),input.parent().unwrap().display().to_string(),
+                "-t".into(),tags.display().to_string(),input.display().to_string()];
+            runner.run(&invader.join("invader-extract.exe"), &extract, &workspace, "extract", 10).unwrap();
+            let plan = recovery::review(&tags).unwrap();
+            for recipe in recovery::recipes(&tags) {
+                let tool = match recipe.tool {
+                    recovery::Tool::Edit => "invader-edit.exe",
+                    recovery::Tool::Repair => "invader-bludgeon.exe",
+                };
+                let args = recipe.args.iter().map(|s| s.replace('/', "\\")).collect::<Vec<_>>();
+                runner.run(&invader.join(tool), &args, &workspace, "recovery", 20).unwrap();
+            }
+            recovery::check_output(&plan, &crate::tool_transaction::inventory(&tags).unwrap()).unwrap();
+            assert_eq!(maps::hash_file(&input).unwrap(), hash);
+        } else {
+            let source = std::path::PathBuf::from(std::env::var_os("SPARK_POWERUP_TAGS")
+                .expect("owned editable SDK tags")).canonicalize().unwrap();
+            assert!(source.starts_with(&root) && source != root, "Provide staged multiplayer dependencies in this job");
+            crate::forge_build::stage_tags(&source, &tags, &cancel, |_, _, _, _| {}).unwrap();
+        }
         let source_scenario = "levels/test/bloodgulch/bloodgulch.scenario";
         let position_text = get(
             &edit,
@@ -554,6 +630,9 @@ mod tests {
         {
             let mut item = recipe();
             item.effect = effect;
+            item.facing_degrees = 30.0 * i as f32;
+            item.levitate = i % 2 == 0;
+            if i == 1 { item.pickup_modes = Some(vec!["slayer".into(), "king".into()]); }
             item.position = [values[0] + i as f32, values[1], values[2] + 0.5];
             p.powerups.push(item);
         }
@@ -570,6 +649,18 @@ mod tests {
         };
         prepare(&p, scenario, &workspace, &tags, &edit, &runner).unwrap();
         let native_scenario = scenario.replace('/', "\\");
+        if ce {
+            let output = workspace.join("maps/powerup_acceptance.map");
+            let args = vec!["-g".into(),"gbx-custom".into(),"-r".into(),"none".into(),
+                "-t".into(),tags.display().to_string(),"-m".into(),workspace.join("maps").display().to_string(),native_scenario];
+            runner.run(&invader.join("invader-build.exe"), &args, &workspace, "compile-ce", 82).unwrap();
+            let inspection = maps::inspect_map(&output,None).unwrap();
+            assert_eq!(inspection.header.version,609);
+            verify_compiled(&p,&inspection,&output,&workspace).unwrap();
+            println!("CE cache {} verified {} pickups",inspection.sha256,p.powerups.len());
+            return;
+        }
+        let kit = std::path::PathBuf::from(std::env::var_os("SPARK_POWERUP_KIT").expect("MCC H1A editing kit"));
         let args = [
             "-data_dir",
             "data",
@@ -591,7 +682,7 @@ mod tests {
             .contains("successfully built cache file."));
         let output = workspace.join("maps/powerup_acceptance.map");
         let inspection = maps::inspect_map(&output, None).unwrap();
-        verify_compiled(&p, &inspection, &workspace).unwrap();
+        verify_compiled(&p, &inspection, &output, &workspace).unwrap();
         assert_eq!(inspection.header.version, 13);
         let mut audio_available = 0;
         let mut audio_checked = 0;

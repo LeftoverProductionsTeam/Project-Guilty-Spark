@@ -294,3 +294,7 @@
 .native-camera-controls .vector-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--gs-ui-gap);}
 .powerup-fields {display:grid;gap:var(--gs-ui-gap);max-width:780px;}
 .powerup-fields>label {display:grid;gap:var(--gs-ui-gap);}
+
+.pickup-files,.pickup-file-list{display:grid;gap:4px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.pickup-file-list{max-height:10rem;overflow:auto}
+.pickup-file-list button{white-space:normal;overflow-wrap:anywhere;text-align:left;height:auto}
