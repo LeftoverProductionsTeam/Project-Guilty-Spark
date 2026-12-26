@@ -222,6 +222,105 @@ async function editPadBitmap(main: Page, opened: OpenProject, revision: boolean,
   return {path,tagId:shaderId,fieldKey:'shader-base-bitmap',value:bitmap[0].id};
 }
 
+/** Both boards use the same placed asset. Only the first sets the shader and
+ * detail pair, so the second must inherit them from the project. */
+export async function editLodBoards(main: Page, opened: OpenProject, nearAssetId: string, farAssetId: string) {
+  const positions = [[67.8, -120.68, 4.6], [71.4, -117.96, 4.6]];
+  const objectIds: string[] = [];
+  const read = () => main.evaluate(async id => {
+    const saved: OpenProject = await (window as any).__TAURI_INTERNALS__.invoke('open_project', {id});
+    return saved.project;
+  }, opened.project.id);
+  const initial = await read();
+  const far = initial.assets.find(a => a.id === farAssetId);
+  const near = initial.assets.find(a => a.id === nearAssetId);
+  if (!far || !near) throw Error('Both sign models must be in this project before placement.');
+  expect(far).toMatchObject({name:'far_sign.obj', kind:'obj', hasUvs:true, materials:[padMaterial]});
+  expect(near).toMatchObject({name:'near_sign.obj', kind:'obj', hasUvs:true, materials:[padMaterial]});
+  expect(near.triangles).toBeGreaterThan(far.triangles);
+  expect(initial.scene.some(o => o.assetId === farAssetId || o.assetId === nearAssetId)).toBe(false);
+  const shaders = opened.inspection!.tags.filter(t => !t.external && t.class === 'soso' && normalize(t.path) === shader);
+  expect(shaders).toHaveLength(1);
+
+  await chooseTool(main, 'Level editor');
+  const library = main.locator('.viewport-asset-library:visible');
+  const outliner = main.getByRole('complementary', {name:'World Outliner', exact:true});
+  const details = main.locator('.world-inspector-selection');
+  const group = details.getByRole('group', {name:'CE scenery materials', exact:true});
+  const surface = group.getByRole('combobox', {name:'Halo shader for '+padMaterial, exact:true});
+  const model = group.getByRole('combobox', {name:'Near model', exact:true});
+  const pixels = group.getByRole('spinbutton', {name:'Switch size (pixels)', exact:true});
+  for (const position of positions) {
+    if (!await library.isVisible()) {
+      const shelf = main.locator('.level-drawer-rail-bottom').getByRole('button', {name:'Asset Library', exact:true});
+      await expect(shelf).toBeAttached({timeout:15000});
+      if (await shelf.getAttribute('aria-expanded') === 'false') await shelf.click();
+    }
+    const search = library.getByRole('searchbox', {name:'Search loaded assets'});
+    await search.fill(far.name);
+    const add = library.getByRole('button', {name:'Add '+far.name+' at view', exact:true});
+    await expect(add).toBeEnabled({timeout:30000});
+    await add.click();
+    await search.clear();
+    const shortcut = main.getByRole('button', {name:'World Outliner', exact:true});
+    await expect(shortcut).toBeAttached();
+    if (await shortcut.getAttribute('aria-expanded') === 'false') await shortcut.click();
+    await outliner.getByLabel('Search scene objects').fill(far.name);
+    const rows = outliner.locator('.object-row[data-asset-id="' + farAssetId + '"]');
+    await expect(rows).toHaveCount(objectIds.length + 1, {timeout:30000});
+    const ids = await rows.evaluateAll(elements => elements.map(row => row.getAttribute('data-object-id')));
+    const fresh = ids.filter(id => id && !objectIds.includes(id));
+    expect(fresh).toHaveLength(1);
+    const objectId = fresh[0];
+    if (!objectId) throw Error('The new sign is missing its placement ID.');
+    const name = outliner.locator('.object-row[data-object-id="' + objectId + '"] button.object-name');
+    await name.click();
+    await expect(name).toHaveAttribute('aria-pressed','true');
+    await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
+    await expect(group).toHaveAttribute('data-asset-id', farAssetId);
+    if (!objectIds.length) {
+      await revealPagedControl(surface);
+      await expect(surface).toHaveValue('');
+      await surface.selectOption(shader);
+      await revealPagedControl(model);
+      await expect(model).toHaveValue('');
+      await model.selectOption(nearAssetId);
+      await revealPagedControl(pixels);
+      await pixels.fill('230');
+      await pixels.press('Enter');
+    }
+    await expect(surface).toHaveValue(shader);
+    await expect(model).toHaveValue(nearAssetId);
+    await expect(pixels).toHaveValue('230');
+    for (const [i, axis] of ['X','Y','Z'].entries()) {
+      const field = details.getByRole('spinbutton', {name:'Position '+axis, exact:true});
+      await revealPagedControl(field);
+      await field.fill(String(position[i]));
+      await field.press('Enter');
+      await expect(field).toHaveValue(display(position[i]));
+    }
+    objectIds.push(objectId);
+  }
+  await main.keyboard.press('Control+s');
+  await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', {timeout:30000});
+  const artwork = await editPadBitmap(main, opened, false, shaders[0].id);
+  const saved = await read();
+  expect(saved.scene.filter(o => o.assetId === farAssetId)).toHaveLength(2);
+  expect(saved.scene.some(o => o.assetId === nearAssetId)).toBe(false);
+  for (const [i, id] of objectIds.entries()) {
+    expect(saved.scene.find(o => o.id === id)).toMatchObject({
+      assetId:farAssetId, kind:'Workshop mesh', visible:true,
+      position:positions[i], rotation:[0,0,0], scale:[1,1,1],
+    });
+  }
+  expect(saved.ceSceneryMaterials?.[farAssetId]).toEqual({[padMaterial]:shader});
+  expect(saved.ceSceneryLods?.[farAssetId]).toEqual({
+    nearAssetId, nearSha256:near.sha256, farSha256:far.sha256, switchPixels:230,
+  });
+  expect(saved.tagEdits).toContainEqual({tagId:artwork.tagId, fieldKey:artwork.fieldKey, value:artwork.value});
+  return {objectIds, artwork};
+}
+
 /** The caller owns the reviewed CE target, reopening the project and the two Play sessions. */
 export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false, artPad?: string, highPolyPath?: string, extra?: ExtraModel, lod = false) {
   if (highPolyPath && (!platform || artPad)) throw Error('The reduced pad requires platform mode without bitmap swaps.');

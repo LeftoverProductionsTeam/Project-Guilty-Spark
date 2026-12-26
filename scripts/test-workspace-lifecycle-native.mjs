@@ -30,12 +30,13 @@ if (source==='--installed') {
   const vehicles=destination==='ce-vehicles';
   const surface=destination==='ce-surface';
   const contact=surface||reduced||destination==='ce-contact';
-  const scenery=contact||destination==='ce-scenery';
+  const lodView=destination==='ce-lod-view';
+  const scenery=lodView||contact||destination==='ce-scenery';
   const arena=destination==='ce-arena';
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -97,6 +98,7 @@ if (source==='--installed') {
       env.SPARK_LIFECYCLE_CE_REDUCED=reduced?'1':'0';
       env.SPARK_LIFECYCLE_CE_WORKSHOP_ONLY=workshopOnly?'1':'0';
       env.SPARK_LIFECYCLE_CE_LOD=lod?'1':'0';
+      env.SPARK_LIFECYCLE_CE_LOD_VIEW=lodView?'1':'0';
       env.SPARK_LIFECYCLE_CE_FORMATS=formats?'1':'0';
     }
     if(traced){
@@ -133,7 +135,9 @@ if (source==='--installed') {
     if(surface&&result.ceLocal?.padFrames?.length!==2)throw Error('Missing native red and blue pad comparisons');
     if(contact&&(!result.ceLocal?.scenery?.standing||!result.ceLocal?.revision?.scenery?.standing))
       throw Error('Both private matches must confirm collision height');
-    if(scenery&&(!result.ceLocal?.scenery?.collisionTriangles||!result.ceLocal?.revision?.scenery?.collisionTriangles))
+    if(lodView&&(!result.ceLocal?.lodView?.comparison?.far||result.ceLocal.lodView.frames.length!==2))
+      throw Error('Missing rendered near and far model comparison');
+    if(scenery&&!lodView&&(!result.ceLocal?.scenery?.collisionTriangles||!result.ceLocal?.revision?.scenery?.collisionTriangles))
       throw Error('Missing compiled scenery evidence');
     if(vehicles&&(result.ceLocal?.vehicle?.observed?.count==null||result.ceLocal?.revision?.vehicle?.observed?.count==null))
       throw Error('Missing live vehicle evidence');
@@ -171,6 +175,7 @@ const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
 const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
 const ceScenery=ceLocal&&process.env.SPARK_LIFECYCLE_CE_SCENERY;
+const ceLodView=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_LOD_VIEW==='1';
 const ceContact=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_CONTACT==='1';
 const ceSurface=ceContact&&process.env.SPARK_LIFECYCLE_CE_SURFACE==='1';
 const ceVehicles=ceLocal&&process.env.SPARK_LIFECYCLE_CE_VEHICLES==='1';
@@ -562,12 +567,12 @@ async function padArtworkUv(opened){
 
 // A stationary player looking down at a contact-tested pad provides a
 // surface-only comparison. Do not count a texture upload or a map load.
-async function verifyPadCaptures(first,second,proof,banks,hash){
+async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
   const {data,engine,files,copy}=await privateCeFiles(first,proof,banks,hash);
   const staged=path.join(data,'maps_ce/bloodgulch.map');
-  const results=[];
-  for(const [i,build] of [first,second].entries()){
-    if(i){
+  const results=[],frames=[];
+  for(const [i,build] of [first,detail?first:second].entries()){
+    if(i&&!detail){
       expect(await hash(staged)).toBe(proof.cache);
       const previous=path.join(data,'original-surface.bin');
       await fs.rename(staged,previous);
@@ -591,6 +596,7 @@ async function verifyPadCaptures(first,second,proof,banks,hash){
       HALO_TEST_INPUT:'menu:'+Array(22).fill('aim:0:900').join(','),
       HALO_MOUSE_VERTICAL_SENSITIVITY:'1',HALO_EXIT_AFTER:'18',
       HALO_SCREENSHOT_EVERY:'150',HALO_SCREENSHOT_LIMIT:'4'});
+    if(detail)Object.assign(env,{HALO_TEST_INPUT:'menu:wait',HALO_FULL_MODEL_DETAIL:i?'true':'false',HALO_MODEL_DETAIL:'stock'});
     const sample=await windowsResources([data],finishStorage.commandGuard);
     intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
     if(Math.min(sample.ram,sample.commit)<5120+2550)throw Error('Insufficient headroom for one rendered client');
@@ -604,7 +610,8 @@ async function verifyPadCaptures(first,second,proof,banks,hash){
     // first_person_camera.c uses aiming_vector. The independently animated
     // looking_vector stops at -45 degrees even with the camera at -85.
     const resting=view.filter(([tick,x,y,z,h,aimPitch,,throttle])=>tick>=90&&Math.abs(z-4)<.025&&h>0&&
-      Math.abs(x-66)<47.5&&Math.abs(y+120)<57.5&&aimPitch<=-80&&throttle===0);
+      throttle===0&&(detail ? Math.abs(x-66)<.03&&Math.abs(y+120)<.03&&Math.abs(aimPitch)<5 :
+        Math.abs(x-66)<47.5&&Math.abs(y+120)<57.5&&aimPitch<=-80));
     console.log('Surface view',i,marker,view.slice(-2),log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')).at(-1)?.slice(0,230));
     expect(marker).toBeTruthy();
     expect(log).toContain('renderer=bgfx-d3d11');
@@ -614,6 +621,7 @@ async function verifyPadCaptures(first,second,proof,banks,hash){
     const width=bmp.readInt32LE(18),height=Math.abs(bmp.readInt32LE(22)),offset=bmp.readUInt32LE(10);
     expect([width,height,bmp.readUInt16LE(28)]).toEqual([640,480,32]);
     expect(bmp.length).toBe(offset+width*height*4);
+    if(detail)frames.push(bmp);
     // Left of the weapon and crosshair, away from HUD and screen edges.
     let red=0,blue=0,total=0;
     for(let y=160;y<320;y++)for(let x=120;x<270;x++){
@@ -631,6 +639,12 @@ async function verifyPadCaptures(first,second,proof,banks,hash){
     expect(await hash(staged)).toBe(build.sha256);
   }
   for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
+  if(detail){
+    const {compareLodFrames}=await import('../tests/ui/helpers/ceLodPixels.mjs');
+    const comparison=compareLodFrames(...frames);
+    console.log('Rendered detail comparison',JSON.stringify(comparison));
+    return {comparison,frames:results};
+  }
   for(const [i,{red,blue,total}] of results.entries()){
     const [wanted,other]=i?[blue,red]:[red,blue];
     expect(wanted).toBeGreaterThan(total*.10);
@@ -2325,6 +2339,31 @@ try{
     const tag=opened.inspection.tags.find(row=>row.class==='wphi'&&row.path.replaceAll('\\','/')==='weapons/pistol/pistol');
     expect(tag).toBeTruthy();
     let project=opened.project;
+    let signFixture;
+    if(ceLodView){
+      // Stage a fixed viewer in the disposable map. Both signs are placed,
+      // shaded and paired through the installed editor after source recovery.
+      const {lodFloorObj,lodSignObj}=await import('../tests/ui/helpers/ceLodView.ts');
+      const template=await fs.readFile('crates/spark-core/tests/fixtures/landing_pad.obj','utf8');
+      const chooseUv=await padArtworkUv(opened);
+      const dir=await finishStorage.createScratch('lod-signs');
+      const stage=async(name,obj,libraryOnly=true)=>{
+        const file=path.join(dir,name+'.obj');
+        await fs.writeFile(file,obj,{flag:'wx'});
+        const imported=await invoke(main,'import_asset',{id:project.id,path:file,libraryOnly});
+        project=imported.project;
+        return imported.asset;
+      };
+      const near=await stage('near_sign',lodSignObj(template,true,chooseUv));
+      const far=await stage('far_sign',lodSignObj(template,false,chooseUv));
+      const floor=await stage('view_floor',lodFloorObj(template),false);
+      signFixture={near,far,floor};
+      for(const row of project.scene){
+        if(row.kind==='Player spawn')Object.assign(row,{position:[66,-120,5],rotation:[0,0,0]});
+        if(row.assetId===floor.id)row.position=[66,-120,4];
+      }
+      project.ceSceneryMaterials={[floor.id]:{example_tutorial_metal_floor:'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide'}};
+    }
     const target=crypto.randomUUID(), tagName='weapons/pistol/pistol.weapon_hud_interface';
     const hashTag=()=>hash(path.join(tags,tagName)),originalTagSha=await hashTag();
     project.activeBuildTarget=null;
@@ -2334,7 +2373,7 @@ try{
         const {settings}=await invoke(main,'bootstrap');
         await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
       }
-      report.scope=ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=ceLodView?'native-ce-lod-view':ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -2485,7 +2524,19 @@ try{
         const {tagId,fieldKey,mask}=state;
         expect((await read()).project.tagEdits).toContainEqual({tagId,fieldKey,value:mask});
       };
-      if(ceScenery){
+      if(ceLodView){
+        const {editLodBoards}=await import('../tests/ui/helpers/ceScenery.ts');
+        const {near,far}=signFixture;
+        initialScenery=await editLodBoards(main,opened,near.id,far.id);
+        await main.reload();
+        await openProject();
+        await chooseTool(main,'Level editor');
+        const restored=(await read()).project;
+        expect(restored.ceSceneryLods?.[far.id]).toEqual({nearAssetId:near.id,nearSha256:near.sha256,farSha256:far.sha256,switchPixels:230});
+        signFixture.positions=initialScenery.objectIds.map(id=>restored.scene.find(row=>row.id===id&&row.assetId===far.id).position);
+        const {tagId,fieldKey,value}=initialScenery.artwork;
+        expect(restored.tagEdits).toContainEqual({tagId,fieldKey,value});
+      }else if(ceScenery){
         const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
         initialScenery=await editCeScenery(main,opened,false,ceContact,artPad,highPolyPath,undefined,ceLod);
         console.log('Saved custom scenery',JSON.stringify(initialScenery));
@@ -2620,7 +2671,28 @@ try{
         const runtimeSha=running.engineSha256['engine/forerunner.exe'];
         expect(runtimeSha).toBe(process.env.SPARK_QA_EXPECTED_RUNTIME);
         Object.assign(evidence,{runtimeSha,map:running.stagedMap,buildId:build.id,cache:build.sha256,gameSha256:running.gameSha256});
-        if(ceArena){
+        if(ceLodView){
+          const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+          expect(inspection.sha256).toBe(build.sha256);
+          const models=JSON.parse(await fs.readFile(path.join(path.dirname(build.output),'custom-model-verification.json'),'utf8'));
+          expect(models).toHaveLength(2);
+          const {near,far,floor,positions}=signFixture;
+          const sign=models.find(m=>m.sourceSha256===far.sha256);
+          expect(sign).toMatchObject({renderTriangles:12,collisionTriangles:12,near:{sourceSha256:near.sha256,renderTriangles:24,switchPixels:230}});
+          expect(models.find(m=>m.sourceSha256===floor.sha256)?.collisionTriangles).toBe(12);
+          const normalize=s=>s.replaceAll('\\','/').toLowerCase();
+          const tag=inspection.tags.find(t=>t.class==='scen'&&normalize(t.path)===normalize(sign.tag));
+          expect(tag).toBeTruthy();
+          const placements=inspection.objects.filter(o=>o.kind==='Scenery'&&o.tagId===tag.id);
+          expect(placements).toHaveLength(2);
+          for(const pos of positions)expect(placements.some(o=>pos.every((v,i)=>Math.abs(v-o.position[i])<.001))).toBe(true);
+          const shader='scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
+          for(const model of [sign,sign.near])expect(model.fidelity).toMatchObject({windingPreserved:true,shaderPaths:[shader]});
+          const surface=inspection.tags.find(t=>t.class==='soso'&&normalize(t.path)===shader);
+          const bitmapId=surface.fields.find(f=>f.key===initialScenery.artwork.fieldKey).value;
+          expect(normalize(inspection.tags.find(t=>t.class==='bitm'&&t.id===bitmapId).path)).toBe(initialScenery.artwork.path);
+          evidence.signs={positions,model:sign.tag,near:near.sha256,far:far.sha256,cutoff:sign.near.switchPixels};
+        }else if(ceArena){
           const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
           expect(inspection.header).toMatchObject({version:609,scenarioType:1});
           expect(inspection.sha256).toBe(build.sha256);
@@ -2694,7 +2766,10 @@ try{
         await expect.poll(status,{timeout:20000}).toMatchObject({id:running.id,phase:'stopped',processId:null});
         evidence.stopped=true;
         console.log('Local match verified',JSON.stringify(evidence));
-        if(ceSurface){
+        if(ceLodView){
+          evidence.lodView=await verifyPadCaptures(build,null,evidence,running.ceResourceSha256,hash,true);
+          step('The distant sign alone changed silhouette under forced full detail',evidence.lodView);
+        }else if(ceSurface){
           evidence.padFrames=await verifyPadCaptures(build,revisedSurface,evidence,running.ceResourceSha256,hash);
           step('Both CE pad revisions showed the assigned artwork under a stationary player',{frames:evidence.padFrames});
         }else if(cePair){

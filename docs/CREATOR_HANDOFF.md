@@ -55,12 +55,21 @@ The GLB platform went from 4,352 to 1,024 triangles. Native readback verified th
 
 The placed mesh supports up to 4,096 triangles. The near model supports up to 32,768. Each supports up to 65,535 vertices. Both are static. Use a single source map with compatible Custom Edition tags, H1A Tool and Invader including invader-model.
 
-Windows **932837c7** preserved the 192-pixel choice after Undo, Redo, Save and reopen. Both native maps contained the 4,352-triangle original and 1,024-triangle copy, identical assigned shader, zero measured position and UV error, unchanged normals and winding, and 1,024 collision triangles. Host and guest in a local Private50 Oddball match stood on the platform with full health at height 4 from ticks 90 to 120, then at height 5 from ticks 90 to 150 after **Play changes**. This flat platform proves physical contact and both compiled geometries. Automatic visual switching at distance remains unverified.
+Windows **932837c7** preserved the 192-pixel choice after Undo, Redo, Save and reopen. Both native maps contained the 4,352-triangle original and 1,024-triangle copy, identical assigned shader, zero measured position and UV error, unchanged normals and winding, and 1,024 collision triangles. Host and guest in a local Private50 Oddball match stood on the platform with full health at height 4 from ticks 90 to 120, then at height 5 from ticks 90 to 150 after **Play changes**. This flat platform proves physical contact and both compiled geometries. The separate sign check below covers the visual switch.
 
 | CE609 map | SHA-256 |
 | --- | --- |
 | Two levels at height 4 | `46d38a275e72a81aa39d5b19131813f12f40fd222423982ea18e4d66e3f5be54` |
 | Two levels at height 5 | `00e8ac6d4f746e7ae45f3cddbb0a053099f68207d893640acf4eeaa6f75f4244` |
+
+**Rendered check on Windows 932837c7.** In the installed editor, two placements shared one model and a 230-pixel switch size. After Save and reopen, **Play** compiled CE609 `a7af6321ea18ac6f7f2669dbe7435e27323f6db2b90edb66a69ae9fdf5230dd0` and spawned the player at (66, −120, 4). The fixture supplied a floor, fixed starts and two OBJ sources. The signs, material, detail pairing, cutoff and bitmap change went through the editor. The source geometry has two separated bars up close (24 triangles) and a solid face at distance (12 triangles). Collision uses 12 triangles.
+
+Forerunner `15ccb7476362bc4daac1ef1a55f9e39b8371cb8f25afe829d33773273fa4dafa`, D3D11, 640 × 480, frame 300. At stock detail the closer sign showed two bars and the distant sign was solid. Forcing full detail left the near bars in place and cleared the center of the distant sign from 87.25% red to 0%. Both distant bars retained all previously red sample pixels. This is an automated rendered comparison in one local client. The two-player contact run above used a separate map.
+
+| Detail | Frame SHA-256 |
+| --- | --- |
+| Stock | `9db375a746bca39a789b78e5447a56a592aeb0e5f84ed89efb27d9d4765184d5` |
+| Full | `f0c8b733c51b742dfbb26048086b4650d7e5eb3d44d997ebd8a127723c660e57` |
 
 ### Place a saved model again
 
