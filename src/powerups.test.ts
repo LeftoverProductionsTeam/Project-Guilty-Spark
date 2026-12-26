@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPowerup, validatePowerups } from './powerups';
+import { createPowerup, duplicatePowerup, validatePowerups } from './powerups';
 describe('custom native power-ups', () => {
   it('keeps independent recipe positions and rejects duplicate identities and escaping tags', () => {
     const position: [number, number, number] = [1, 2, 3],
@@ -11,6 +11,17 @@ describe('custom native power-ups', () => {
     expect(validatePowerups([a, b])).toEqual([]);
     expect(validatePowerups([a, a])).not.toEqual([]);
     expect(validatePowerups([{ ...a, modelTag: '../private.gbxmodel' }])).not.toEqual([]);
+  });
+  it('duplicates a positioned pickup with an independent transform and bounded name',()=>{
+    const item={...createPowerup([2,4,6]),name:'星'.repeat(26),facingDegrees:45,pickupSound:'audio/pickup.sound'};
+    const copy=duplicatePowerup(item,.5);
+    expect(copy.id).not.toBe(item.id);
+    expect(copy.position).toEqual([2.5,4,6]);
+    expect(copy.facingDegrees).toBe(45);
+    expect(copy.pickupSound).toBe(item.pickupSound);
+    expect(validatePowerups([item,copy])).toEqual([]);
+    copy.position[2]=4;
+    expect(item.position).toEqual([2,4,6]);
   });
   it('accepts real model and sound dependencies while rejecting nonfinite timing and incomplete paths', () => {
     const p = createPowerup();

@@ -35,6 +35,15 @@ export function createPowerup(position: Vec3 = [0, 0, 0]): CustomPowerup {
     pickupSound: null,
   };
 }
+export function duplicatePowerup(item:CustomPowerup,offset=0):CustomPowerup {
+  const copy=structuredClone(item);
+  copy.id=crypto.randomUUID();
+  copy.position[0]+=offset;
+  const name=Array.from(item.name);
+  while(new TextEncoder().encode(name.join('')).length>75)name.pop();
+  copy.name=name.join('')+' copy';
+  return copy;
+}
 export function validatePowerups(items: CustomPowerup[]): string[] {
   const errors: string[] = [],
     ids = new Set<string>();

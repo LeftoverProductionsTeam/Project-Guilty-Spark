@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { MapInspection, Project, Vec3 } from '../types';
-import { createPowerup, POWERUP_EFFECTS, validatePowerups } from '../powerups';
+import { createPowerup, duplicatePowerup, POWERUP_EFFECTS, validatePowerups } from '../powerups';
 import type { CustomPowerup } from '../powerups';
 import { useMapState } from '../mapSession';
 import { Notice, NumberField } from './ui';
@@ -43,17 +43,17 @@ export default function PowerupStudio({
   project,
   inspection,
   edit,
-  onBuild,
+  onBuild, inlineId, onSelect, onDuplicate,
 }: {
   project: Project;
   inspection: MapInspection | null;
-  edit: (next: Project, description: string) => void;
-  onBuild: () => void;
+  edit: (next: Project, description: string) => boolean|void;
+  onBuild: () => void; inlineId?:string; onDuplicate?:()=>void; onSelect?:(id:string)=>void;
 }) {
   const items = project.powerups ?? [],
     [selected, select] = useMapState(project.id, 'custom-powerup-selection', ''),
     [error, setError] = useState('');
-  const current = items.find((p) => p.id === selected) ?? items[0];
+  const current = items.find((p) => p.id === (inlineId??selected)) ?? items[0];
   function save(next: CustomPowerup[], description: string) {
     const problems = validatePowerups(next);
     if (problems.length) {
@@ -61,7 +61,7 @@ export default function PowerupStudio({
       return;
     }
     setError('');
-    edit({ ...project, powerups: next }, description);
+    return edit({ ...project, powerups: next }, description)!==false;
   }
   function update(patch: Partial<CustomPowerup>) {
     if (current)
@@ -76,6 +76,7 @@ export default function PowerupStudio({
     soundList = `powerup-sounds-${project.id}`;
   return (
     <section className="analysis-card powerup-studio" aria-label="Custom power-ups">
+      {!inlineId&&<>
       <h2>Custom power-ups</h2>
       <p>
         Create a real Halo 1 equipment pickup with its own effect, duration, respawn, model and sound. Each
@@ -112,6 +113,7 @@ export default function PowerupStudio({
           </select>
         </label>
       )}
+      </>}
       {current && (
         <div key={current.id} className="powerup-fields">
           <TextField label="Power-up name" value={current.name} onCommit={(name) => update({ name })} />
@@ -129,14 +131,14 @@ export default function PowerupStudio({
               ))}
             </select>
           </label>
-          <NumberField
+          {!['health','fragGrenade','plasmaGrenade'].includes(current.effect)&&<NumberField
             label="Power-up duration (seconds)"
             value={current.durationSeconds}
             min={1}
             max={600}
             step={1}
             onCommit={(durationSeconds) => update({ durationSeconds })}
-          />
+          />}
           <NumberField
             label="Power-up respawn (seconds)"
             value={current.respawnSeconds}
@@ -212,24 +214,20 @@ export default function PowerupStudio({
             <button
               disabled={items.length >= 64}
               onClick={() => {
-                const copy = {
-                  ...structuredClone(current),
-                  id: crypto.randomUUID(),
-                  name: `${current.name.slice(0, 70)} copy`,
-                };
-                save([...items, copy], 'Duplicate custom power-up');
-                select(copy.id);
+                if(onDuplicate){onDuplicate();return;}
+                const copy=duplicatePowerup(current);
+                if(save([...items,copy],'Duplicate custom power-up')){select(copy.id);onSelect?.(copy.id);}
               }}
             >
               Duplicate power-up
             </button>
             <button
               onClick={() => {
-                save(
+                if(!save(
                   items.filter((p) => p.id !== current.id),
                   'Remove custom power-up',
-                );
-                select('');
+                ))return;
+                select('');onSelect?.('');
               }}
             >
               Remove power-up
@@ -238,12 +236,12 @@ export default function PowerupStudio({
         </div>
       )}
       {error && <Notice tone="error">{error}</Notice>}
-      <Notice>
+      {!inlineId&&<Notice>
         Halo 1 multiplayer builds generate separate equipment and item-collection tags and append pickups to
         the scenario. Rebuild and load the map to use new pickups. Effects use native Halo rules; duration
         does not turn health or grenades into timed buffs. Native double speed and pickup behavior still need
         target-game acceptance.
-      </Notice>
+      </Notice>}
     </section>
   );
 }

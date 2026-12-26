@@ -1,5 +1,11 @@
 # Spark creator handoff
 
+## Place a multiplayer power-up
+
+Pending installed verification. In a new multiplayer QuickForge map, choose **Level editor → Objects & gameplay → Asset Library → Power-up**. Drag it onto the floor. If the shelf is closed, use **Inspector → Palette**. Select its diamond or find it in **World Outliner → Power-ups**. Use **W** to move, **E** to turn and **F** to frame it. **Inspector → Properties** edits the effect, time where applicable, respawn, position, facing, levitation, model and sound. **Ctrl+D** duplicates the selected pickup.
+
+**Creator Studio → Custom power-ups** edits the same pickups. Save and build the multiplayer map with the matching editing kit and Invader. These pickups cannot be compiled into a solo scenario. Power-up edits are unavailable during a Live Studio session.
+
 ## Browse installed MCC levels
 
 Source changes pending Windows acceptance. In the new build, choose **Map library → Other Halo games & Stubbs → Installed MCC maps**. Pick a level under its game. To browse a map outside the installation, choose **Open map or Xbox ISO** and select the map file.

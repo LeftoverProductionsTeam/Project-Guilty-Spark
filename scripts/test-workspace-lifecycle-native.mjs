@@ -4097,6 +4097,55 @@ try{
     expect(await hash()).toBe(original);
     step('Machinima actor turn, keep, Undo, Redo, Save and restart with '+recorded.length+' timed poses');
   }
+  if(process.env.SPARK_CHECK_PICKUP_SHELF==='1'){
+    if(!launchOnly)throw Error('Use the isolated desktop library');
+    await chooseTool(main,'Map library');
+    await main.getByRole('button',{name:'Create a map',exact:true}).click();
+    const wizard=main.locator('.new-map-modal');
+    const title='Pickup authoring check';
+    await wizard.getByLabel('New map name').fill(title);
+    await wizard.getByLabel('New map template').selectOption('smallIndoorArena');
+    await wizard.getByRole('button',{name:'Create editable map'}).click();
+    await wizard.waitFor({state:'hidden'});
+    await chooseTool(main,'Level editor');
+    const shelf=main.locator('.viewport-asset-library:visible');
+    const pickup=shelf.getByRole('button',{name:'Power-up',exact:true});
+    await expect(pickup).toBeVisible();
+    const canvas=main.locator('.forge-viewport canvas:visible').first();
+    await expect(canvas).toBeVisible();
+    await pickup.scrollIntoViewIfNeeded();
+    const from=await pickup.boundingBox(),to=await canvas.boundingBox();
+    await main.mouse.move(from.x+from.width/2,from.y+from.height/2);
+    await main.mouse.down();
+    try{await main.mouse.move(to.x+to.width*.5,to.y+to.height*.56,{steps:18});}finally{await main.mouse.up()}
+    const panel=main.locator('.forge-inspector .powerup-studio:visible');
+    const name=panel.getByLabel('Power-up name',{exact:true});
+    await expect(name).toBeVisible();
+    await name.fill('Arena health');await name.press('Tab');
+    await panel.getByLabel('Power-up effect').selectOption('health');
+    await expect(panel.getByLabel('Power-up duration (seconds)')).toHaveCount(0);
+    const facing=panel.getByLabel('Power-up facing (degrees)');
+    await facing.fill('45');await facing.press('Tab');
+    await panel.getByRole('button',{name:'Duplicate power-up'}).click();
+    await expect(name).toHaveValue('Arena health copy');
+    await main.keyboard.press('Control+z');
+    await expect(panel).toHaveCount(0);
+    await main.keyboard.press('Control+y');
+    await expect(name).toHaveValue('Arena health copy');
+    await main.keyboard.press('Control+s');
+    const saved=async()=>{
+      const entry=(await invoke(main,'bootstrap')).entries.find(row=>row.title===title);
+      return entry?(await invoke(main,'open_project',{id:entry.id})).project.powerups:[];
+    };
+    await expect.poll(async()=>(await saved())?.length).toBe(2);
+    const items=await saved();
+    expect(items[0].id).not.toBe(items[1].id);
+    for(const item of items)expect(item).toMatchObject({effect:'health',facingDegrees:45});
+    await main.reload();
+    expect(await saved()).toEqual(items);
+    report.pickups=items;
+    step('Multiplayer pickup drag, inspector settings, duplication, undo, redo and saved project readback',items);
+  }
   if(process.env.SPARK_CHECK_CONSTRUCTION_SHELF==='1'){
     if(!launchOnly)throw Error('Use the isolated desktop library');
     await chooseTool(main,'Map library');

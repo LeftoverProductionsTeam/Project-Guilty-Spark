@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest e8caeb57 unchanged. Invader edited 10 flight and timer fields on an isolated CE Beaver Creek plasma bolt, with 11 changed listing lines including two enum rows. Rust production core check passed at 2039 MiB and frontend types at 1113 MiB. Desktop script syntax passed. Tauri, Rust tests, installed editing, compilation and gameplay remain unverified. No active Spark QA.
-Next action: When full build headroom returns run guarded Rust effect_rows_tests, Latest/Build Latest.bat --no-pause with temporary NSIS verification, then SPARK_LIFECYCLE_IMPACTS including flight/fuse, SPARK_LIFECYCLE_WEATHER including part edits, and SPARK_LIFECYCLE_MCC_DIRECTORY.
+Latest verified revision: Latest e8caeb57 unchanged. QuickForge multiplayer power-up placement shares Creator Studio project recipes. Three focused tests and frontend types passed (1081 MiB final). Desktop script syntax passed. Installed drag, transforms, save, native compilation and gameplay pending. Rust core through a388a7e9 passed. No active Spark QA.
+Next action: When memory allows run guarded effect_rows_tests and Latest/Build Latest.bat --no-pause with temporary NSIS verification. Run installed SPARK_CHECK_PICKUP_SHELF with launch-only, verify multiplayer pickup compilation, SPARK_LIFECYCLE_IMPACTS including flight/fuse, SPARK_LIFECYCLE_WEATHER and SPARK_LIFECYCLE_MCC_DIRECTORY.
 
 ## Acceptance
 

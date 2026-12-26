@@ -1,3 +1,6 @@
+import PowerupStudio from './PowerupStudio';
+import HaloTransformControls from './HaloTransformControls';
+import {createPowerup,duplicatePowerup,validatePowerups,type CustomPowerup} from '../powerups';
 import { VehicleModeTable } from './TagFields';
 import {useOutlinerFocus} from './OutlinerGroup';
 import OutlinerGroup, { matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
@@ -272,6 +275,7 @@ type PaletteItem =
   | { type: 'spawn' }
   | { type: 'trigger' }
   | { type: 'spawner' }
+  | { type:'powerup' }
   | { type: 'hillPolygon' }
   | { type: 'teleportPair' }
   | { type: 'objective'; kind: ForgeObjective['kind'] }
@@ -308,6 +312,37 @@ interface Props {
   epoch: number;
   dirty: boolean;
 }
+function PickupMarker({item,active,mode,snap,choose,change,start,end}:{
+  item:CustomPowerup;active:boolean;mode:'translate'|'rotate'|'scale';snap:number;
+  choose:()=>void;change:(next:CustomPowerup)=>boolean;start:()=>void;end:()=>void;
+}){
+  const ref=useRef<import('three').Group>(null);
+  const drag=useRef<CustomPowerup|null>(null);
+  useEffect(()=>()=>{if(drag.current)end()},[]);
+  const yaw=item.facingDegrees*Math.PI/180;
+  const color=active?'#fcdb75':item.effect==='health'?'#ffa098':'#60e7da';
+  return <>
+    <group ref={ref} position={item.position} rotation={[0,0,yaw]} name={'powerup:'+item.id}
+      onClick={e=>{e.stopPropagation();choose()}}>
+      <mesh position={[0,0,.12]}><octahedronGeometry args={[.12]}/><meshBasicMaterial color={color}/></mesh>
+      <mesh position={[.16,0,.12]} rotation={[0,0,-Math.PI/2]}><coneGeometry args={[.04,.12,6]}/><meshBasicMaterial color={color}/></mesh>
+    </group>
+    {active&&<HaloTransformControls object={ref as React.MutableRefObject<import('three').Group>}
+      mode={mode==='rotate'?'rotate':'translate'} space="world" size={.8}
+      showX={mode!=='rotate'} showY={mode!=='rotate'} showZ translationSnap={snap||null} rotationSnap={snap?Math.PI/12:null}
+      onMouseDown={()=>{drag.current=item;start()}}
+      onMouseUp={()=>{
+        const group=ref.current,original=drag.current;
+        drag.current=null;end();
+        if(!group||!original)return;
+        const next=mode==='rotate'?{...item,facingDegrees:group.rotation.z*180/Math.PI}:{...item,position:group.position.toArray() as Vec3};
+        if(original!==item||!change(next)){
+          group.position.set(...item.position);group.rotation.set(0,0,yaw);
+        }
+      }}/>}
+  </>;
+}
+
 export default function QuickForge(props: Props) {
   const [wizard, setWizard] = useState(false);
   if (!props.project?.quickForge || wizard)
@@ -859,6 +894,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const cancelledPointer = useRef<number | null>(null);
   const pointerDrop = useRef<(item: PaletteItem, point: Vec3 | null) => void>(() => {});
   pointerDrop.current = (item, point) => {
+    if(item.type==='powerup'&&!point){notify('Drop the power-up on a playable floor.','error');return;}
     if(item.type==='spawner'&&!point){notify('Drop the AI spawner on a playable floor.','error');return;}
     if ((item.type === 'hillPolygon'||item.type === 'teleportPair') && !point) {
       notify('Point to an editable map surface to place this objective.', 'error');
@@ -1220,6 +1256,29 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     if(edit({...attachAssetImport(latestProject.current,binding),quickForge:next},'Include source shader and dependencies')===false)
       throw Error('The shader could not be applied. Check project access and try again.');
   }
+  const pickups=project.powerups??[];
+  const pickup=selected.length===1?pickups.find(p=>'pickup:'+p.id===selected[0]):undefined;
+  const pickupRows=pickups.filter(p=>matchesOutlinerSearch(outlinerQuery,'Power-ups',p.name));
+  function selectPickup(id:string){
+    if(!id){setSelected([]);setTab('properties');return}
+    setBspMode(false);setNativeVolume(null);setNativeAiStart(null);setSurfaceSelection(null);
+    setWorkshopSelected(null);setSelectedZone(null);setSelected(['pickup:'+id]);setTab('properties');
+    setMode('translate');inspector.show('details');writeMapSession(project.id,'custom-powerup-selection',id);
+  }
+  function savePickups(items:CustomPowerup[],label:string){
+    if(studioRole!==null||latestProject.current.powerups!==project.powerups){
+      notify('Edit power-ups outside Live Studio on the current map revision.','error');return false;
+    }
+    const errors=validatePowerups(items);
+    if(errors.length){notify(errors[0],'error');return false}
+    return edit({...latestProject.current,powerups:items},label)!==false;
+  }
+  function movePickup(next:CustomPowerup){
+    if(!pointInsideForgeRoom(doc,[next.position[0],next.position[1],next.position[2]+.1])){
+      notify('Move the power-up inside the playable space.','error');return false;
+    }
+    return savePickups(pickups.map(p=>p.id===next.id?next:p),'Transform power-up');
+  }
   function commit(next: QuickForgeDocument, description: string) {
     if (studioRole === 'viewer') {
       notify('This Live Studio participant is a viewer. Camera and selection remain available.', 'info');
@@ -1335,6 +1394,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
   }
   function duplicate() {
+    if(pickup){
+      const copy=duplicatePowerup(pickup,gridSnap?snap||.5:.5);
+      if(!pointInsideForgeRoom(doc,[copy.position[0],copy.position[1],copy.position[2]+.1]))copy.position=[...pickup.position];
+      if(!savePickups([...pickups,copy],'Duplicate power-up'))return false;
+      selectPickup(copy.id);return true;
+    }
     const copy = duplicateForgeNodes(doc, selected);
     if (copy.ids.length) {
       commit(copy.document, `Duplicate ${copy.ids.length} QuickForge object(s)`);
@@ -1352,6 +1417,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     catch(error){if(valid())notify(String(error),'error');}finally{if(valid())setAssetBusy(false);}
   }
   function remove() {
+    if(pickup){
+      if(savePickups(pickups.filter(p=>p.id!==pickup.id),'Remove power-up'))selectPickup('');
+      return;
+    }
     if (selectedZone && project.firefight) {
       edit(
         {
@@ -1424,7 +1493,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [activity.active,doc, selected, selectedZone, project.firefight, cameraMode, bspMode, workshop,assetBusy,studioRole,nativeAiStart,nativeVolume,encounterPlacement,activeSculpt]);
+  }, [activity.active,doc, selected, selectedZone, project.firefight, project.powerups, snap, gridSnap, cameraMode, bspMode, workshop,assetBusy,studioRole,nativeAiStart,nativeVolume,encounterPlacement,activeSculpt]);
   function nextHillCenter(): Vec3 {
     const occupied=hillAreas(doc.objectives).map(({polygon})=>({
       left:Math.min(...polygon.map(p=>p[0])),right:Math.max(...polygon.map(p=>p[0])),
@@ -1522,6 +1591,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         'error',
       );
       return;
+    }
+    if(item.type==='powerup'){
+      if(doc.native||!multiplayer||assetBusy||bspMode||studioRole!==null)return false;
+      const next=createPowerup(point);
+      next.name='Power-up '+(pickups.length+1);
+      if(!savePickups([...pickups,next],'Place custom power-up'))return false;
+      selectPickup(next.id);return true;
     }
     if(item.type==='spawner'){
       if(doc.native||assetBusy||studioRole==='viewer'||bspMode)return false;
@@ -1687,6 +1763,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     if(!xrEditable&&(xrActive||xrOpening))void xrControl?.stop().catch(error=>notify(String(error),'error'));
   },[xrEditable,xrActive,xrOpening,xrControl,notify]);
   const multiplayer=!['campaign','firefight','zombie'].includes(doc.gameMode);
+  const pickupTool=!doc.native&&multiplayer&&!bspMode&&<button type="button" disabled={studioRole!==null||assetBusy||pickups.length>=64||library?.busy} {...draggable({type:'powerup'})}
+    title="Drag to a floor, then select the diamond to edit the effect, model and respawn time."
+    onClick={()=>pointerDrop.current({type:'powerup'},viewPoint()??null)}><Box size={15}/>Power-up</button>;
   const vrCanPlay=!!props.onImmersivePlaytest&&['campaign','firefight','zombie'].includes(doc.gameMode);
   const vrCampaign=doc.gameMode==='campaign'&&!doc.native&&!encounterPlacement;
   const actors=new Map<string,string>(stockEnemies.map(([name,path])=>[path,name]));
@@ -1750,7 +1829,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     catch(error){notify(error instanceof Error?error.message:String(error),'error');}
     finally {setAddingArrival(false);}
   }
-  const buildBlocked=exporting||!!props.activeJob||!preflight.ready||scenarioRiskErrors||netgameBlocked;
+  const pickupIssue=!multiplayer&&pickups.length?'Custom power-ups require multiplayer. Switch modes or remove them in the Outliner.':'';
+  const sourceBlocked=exporting||!!props.activeJob||!preflight.ready||scenarioRiskErrors||netgameBlocked;
+  const buildBlocked=!!pickupIssue||sourceBlocked;
   const vrSquad=vrCampaign&&vrNode?.type==='campaignStart'
     ?doc.campaignEncounters?.find(row=>row.name===vrNode.value.encounterName):undefined;
   const vrDims=vrNode&&(vrNode.type==='brush'||vrNode.type==='trigger')?vrNode.value.dimensions:undefined;
@@ -2110,6 +2191,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               {!doc.native&&doc.workshop&&WORKSHOP_SHAPES.map(([kind,label,,hint])=>sectionButton(kind,label,hint))}
               {!doc.native&&doc.workshop&&Object.entries(sectionNames).map(([kind,label])=>sectionButton(kind,label))}
               {!bspMode&&<>
+                {pickupTool}
                 {!doc.native&&<button type="button" disabled={studioRole==='viewer'||assetBusy||library.busy} {...draggable({type:'spawner'})} title="Drag onto a floor. Select the marker to set enemies, group size, weapons and respawning in the Inspector." onClick={()=>add({type:'spawner'},viewPoint())}><Box size={15}/>AI spawner</button>}
                 <button type="button" {...draggable({type:'spawn'})} onClick={()=>add({type:'spawn'},viewPoint())}>Player start</button>
                 {project.firefight&&<button type="button" {...draggable({type:'zone'})} onClick={()=>add({type:'zone'},viewPoint())}>AI spawn zone</button>}
@@ -2272,6 +2354,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 ))}
             </OutlinerGroup>;
           })}
+          {pickupRows.length>0&&<OutlinerGroup projectId={project.id} searching={!!outlinerQuery.trim()} label="Power-ups" count={pickupRows.length}>
+            {pickupRows.map(item=><button key={item.id} className={'forge-tree-row'+(pickup===item?' selected':'')} aria-pressed={pickup===item}
+              onClick={()=>selectPickup(item.id)} onDoubleClick={()=>{setCameraMode('orbit');setFrame(v=>v+1)}}>{item.name}</button>)}
+          </OutlinerGroup>}
           {project.scene.some(object => object.assetId && matchesOutlinerSearch(outlinerQuery,'Custom models',object.name)) && (
             <OutlinerGroup projectId={project.id} searching={!!outlinerQuery.trim()} label="Custom models" count={project.scene.filter(object => object.assetId && matchesOutlinerSearch(outlinerQuery,'Custom models',object.name)).length}>
               {project.scene
@@ -2341,13 +2427,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           )}
           {!nodes.length && <p className="forge-hint">Add a sealed room from the palette to begin.</p>}
           <div className="forge-hierarchy-footer">
-            <button className="small-button" disabled={!mutableNodes.length} onClick={duplicate}>
+            <button className="small-button" disabled={!mutableNodes.length&&!pickup} onClick={duplicate}>
               <Copy size={13} />
               Duplicate
             </button>
             <button
               className="small-button"
-              disabled={!mutableNodes.length && !selectedZone}
+              disabled={!mutableNodes.length && !selectedZone&&!pickup}
               onClick={remove}
             >
               <Trash2 size={13} />
@@ -2618,6 +2704,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         'spawn',
                         'trigger',
                         'spawner',
+                        'powerup',
                         'objective',
                         'asset',
                         'zone',
@@ -2626,6 +2713,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       ].includes(item.type)
                     ) {
                       const hit = dropPoint.current?.(event.clientX, event.clientY) ?? ghost;
+                      if(item.type==='powerup'&&!hit)throw Error('Drop the power-up on a playable floor.');
                       if(item.type==='spawner'&&!hit)throw Error('Drop the AI spawner on a playable floor.');
                       if ((item.type === 'hillPolygon'||item.type === 'teleportPair') && !hit)
                         throw new Error(
@@ -2884,6 +2972,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         mode={mode}
                         snap={gridSnap ? snap : 0}
                       />
+                      {!xrActive&&pickups.map(item=><PickupMarker key={item.id} item={item} active={pickup===item&&studioRole===null&&cameraMode==='orbit'&&!assetBusy&&activity.active}
+                        mode={mode} snap={gridSnap?snap:0} choose={()=>selectPickup(item.id)} change={movePickup}
+                        start={()=>{nativeAiSelectionGuard.current=Infinity}} end={()=>{nativeAiSelectionGuard.current=performance.now()+250}}/>)}
                       {project.audioPreview?.emitters
                         .filter((emitter) => emitter.spatial)
                         .map((emitter) => (
@@ -2906,7 +2997,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   showGameRoutes={showGameRoutes}
                   snapshot={snapshot}
                   selected={selected}
-                  framePoint={workshop?.position ?? project.firefight?.spawnZones.find(zone => zone.id===selectedZone)?.position}
+                  framePoint={pickup?.position ?? workshop?.position ?? project.firefight?.spawnZones.find(zone => zone.id===selectedZone)?.position}
                   onSelect={(id,additive) => select(id,additive,!outlinerOpen)}
                   geometrySelection={sourceSurface}
                   geometryPart={sourceBrush && partVertices && !surfaceBusy && !bspBusy && studioRole !== 'viewer'
@@ -3188,7 +3279,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               ) : (
               <aside className="forge-inspector">
                 <div className="selection-details-header" aria-live="polite">
-                  <strong>{chosen.length>1 ? `${chosen.length} objects selected` : chosen[0]?.value.name ?? (selectedZone ? 'AI spawn zone' : pickedFace ? 'Terrain surface' : 'Map properties')}</strong>
+                  <strong>{chosen.length>1 ? `${chosen.length} objects selected` : pickup?.name ?? chosen[0]?.value.name ?? (selectedZone ? 'AI spawn zone' : pickedFace ? 'Terrain surface' : 'Map properties')}</strong>
                   {chosen.length===1 && <small>Placed instance · {nodeCategory(chosen[0])}</small>}
                   {chosen.length>1 && <small>Select one object to edit its properties.</small>}
                   {canSnapSelection && chosen.some(node => node.value.visible && !node.value.locked) &&
@@ -3283,6 +3374,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   )}
                   {tab === 'palette' && (
                     <>
+                      {!shelfTools&&pickupTool}
                       {(!shelfTools||doc.native||doc.workshop)&&<>
                       <div className="forge-panel-heading">
                         <strong>{doc.workshop ? 'Workshop geometry' : 'Original geometry'}</strong>
@@ -3760,7 +3852,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       }}>Open Mission Director</button>}
                     </section>
                   )}
-                  {tab === 'properties' && chosen.length <= 1 && (
+                  {tab==='properties'&&pickup&&<>
+                    {!multiplayer&&<p role="alert">Power-ups need a multiplayer scenario. Switch modes or remove these pickups before building.</p>}
+                    {studioRole!==null?<p>Edit power-ups outside Live Studio.</p>:<PowerupStudio inlineId={pickup.id} onDuplicate={duplicate} project={project} onSelect={selectPickup}
+                      inspection={library?.documents.find(d=>d.id===project.id)?.inspection??null}
+                      edit={(next,label)=>savePickups(next.powerups??[],label)} onBuild={()=>void props.onBuild()}/>}
+                  </>}
+                  {tab === 'properties' && !pickup && chosen.length <= 1 && (
                     <ForgeProperties waves={project.firefight?.waves}
                       readOnly={studioRole === 'viewer'}
                       missionGatedExtraction={project.studio?.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}
@@ -3860,12 +3958,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           </button>
           <LevelPanelShortcuts placement="status" />
           <div className="forge-build-actions">
+            {pickupIssue&&<button type="button" onClick={()=>selectPickup(pickups[0].id)} title={pickupIssue}>Review multiplayer pickups</button>}
             {['mccSteam','haloCustomEdition','chupathingyCe'].includes(buildRuntime)&&
               <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
                 allowCombat:buildRuntime==='mccSteam'&&!doc.native&&doc.gameMode==='campaign'&&!!doc.campaignEncounters?.length,
                 connect:()=>props.onSetupFlavor('forerunner'),
                 blocked:buildBlocked||assetBusy||studioRole==='viewer'?
-                  (preflight.blockers[0]||'Finish active edits and resolve build checks in the editing window.'):''
+                  (pickupIssue||preflight.blockers[0]||'Finish active edits and resolve build checks in the editing window.'):''
               }}/>}
 
             {doc.template==='vrCampaign' && doc.gameMode==='campaign' && !activeBuildTarget && (
@@ -3876,7 +3975,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               }}>Set up campaign build</button>
             )}
             <button
-              disabled={buildBlocked}
+              disabled={sourceBlocked}
               title={
                 preflight.ready && !scenarioRiskErrors && !netgameBlocked
                   ? 'Export validated JMS sources in an isolated staging folder; not a playable Halo cache.'
@@ -3891,7 +3990,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               className={multiplayer?'primary':undefined}
               disabled={buildBlocked}
               title={
-                preflight.ready && !scenarioRiskErrors && !netgameBlocked
+                pickupIssue ? pickupIssue : preflight.ready && !scenarioRiskErrors && !netgameBlocked
                   ? 'Run the configured Halo Tool against an isolated build; compiler and game evidence remain required.'
                   : preflight.blockers.join(' ')
               }
