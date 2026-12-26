@@ -1,5 +1,17 @@
 # Spark creator handoff
 
+## Browse installed MCC levels
+
+Source changes pending Windows acceptance. In the new build, choose **Map library → Other Halo games & Stubbs → Installed MCC maps**. Pick a level under its game. To browse a map outside the installation, choose **Open map or Xbox ISO** and select the map file.
+
+Halo 3, ODST and Reach show a read-only tag list for recognized MCC builds. Type part of the tag path, or choose a class such as `scnr` for the scenario or `sbsp` for level geometry. The index is the original entry number. Shared resource files do not contain a level directory. Xbox 360 disc maps and Ark conversions are outside this reader.
+
+## Edit CE wind and fog
+
+Source changes pending Windows acceptance. Start with editable Halo Custom Edition working tags and a validated Invader build. In **Tag editor**, choose **Wind** or **Fog**, select a tag, then choose **Properties → Edit wind** or **Edit fog**. Wind varies around the level's base direction. Fog changes affect areas assigned to that fog tag. If the source contains weather particles, choose **Weather particles → Properties → Edit weather particles** and select a weather type.
+
+Choose **Preview weather changes → Accept as new source revision**. To reverse the edit use **Restore before-edit tag**. Save and choose **Runtime and tool details → Build CE working tag edits**. These controls change existing tags. They do not add a new weather volume.
+
 ## Edit effect timing and particles
 
 Start with a Halo Custom Edition project that has a validated Invader build and editable working tags.
@@ -317,7 +329,7 @@ Campaign map SHA-256 `99890dfbf0c6ff3af106be3c71c210f8c82d9494f3f9cf63e50100fb54
 
 ## Halo 2 and Stubbs
 
-Open **Map library → Halo 2 & Stubbs**. Choose a local map or open an Xbox game image and select a map. Spark reads the image directly and saves a standalone map. Use **Tags** to look up paths or **Placements** to select an existing object. Filter by type and zoom around a selection. Use **Move on map** to change horizontal position or enter coordinates and angles. When available, **Asset from this map** swaps the placement to another entry from its own palette.
+Open **Map library → Other Halo games & Stubbs**. Choose a local map or open an Xbox game image and select a map. Spark reads the image directly and saves a standalone map. Use **Tags** to look up paths or **Placements** to select an existing object. Filter by type and zoom around a selection. Use **Move on map** to change horizontal position or enter coordinates and angles. When available, **Asset from this map** swaps the placement to another entry from its own palette.
 
 For shared properties open **Tags → Editable tags**. Select a light to change its radius, or a local weapon or projectile to adjust timing, targeting or speed. In Halo 2, **Pickup collections** lets you substitute another indexed item of the same type. A tag edit affects every instance using that definition in the copy. **External** means the definition lives outside this map. **View** means Spark only shows the path. A light property change does not rebake baked lighting.
 
@@ -329,7 +341,7 @@ Windows build 90791ff2 verified a player start change and scenery swap through s
 
 For an installed Forerunner profile, use **Games & tools → Read Forerunner capabilities → Review and save this Forerunner build**. The profile must advertise Halo 2 inspection. Older saved reviews may need refreshing.
 
-Choose **Map library → Halo 2 & Stubbs → Open map or Xbox ISO**. Edit placements or tag fields and select **Save a copy → Check with Forerunner**. For disc maps, save a standalone copy first. Keep matching shared resources nearby if the level needs them. The check displays the saved file's hash prefix and the BSP count. It runs offline and grants no launch or live editing permission.
+Choose **Map library → Other Halo games & Stubbs → Open map or Xbox ISO**. Edit placements or tag fields and select **Save a copy → Check with Forerunner**. For disc maps, save a standalone copy first. Keep matching shared resources nearby if the level needs them. The check displays the saved file's hash prefix and the BSP count. It runs offline and grants no launch or live editing permission.
 
 Windows 7e8d12b3 used an isolated reviewed runtime profile. On both Lockout maps the packaged editor moved a player start from X 7.03357 to 7.28357, switched scenery index 10 to 0, set a light radius to 3.75 and replaced a pickup. Undo/Redo, Save a copy, editor reload and field readback passed. The native checker read one BSP per copy. Both originals and both checked copies retained their hashes during inspection. No native recompilation or gameplay was attempted.
 

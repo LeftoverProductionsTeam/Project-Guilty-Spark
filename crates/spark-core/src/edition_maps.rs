@@ -1280,3 +1280,46 @@ mod tests {
         }
     }
 }
+
+/// Map picker candidates only. The game-specific reader validates the selected file.
+pub fn installed_maps(root: &Path) -> Result<Vec<(&'static str, Vec<std::path::PathBuf>)>> {
+    let mut groups = Vec::new();
+    for (game, folder) in [
+        ("Halo 2", "halo2/h2_maps_win64_dx11"),
+        ("Halo 3", "halo3/maps"),
+        ("Halo 3: ODST", "halo3odst/maps"),
+        ("Halo: Reach", "haloreach/maps"),
+    ] {
+        let dir = root.join(folder);
+        if !dir.is_dir() || crate::reject_links(&dir).is_err() {
+            continue;
+        }
+        let mut levels = Vec::new();
+        let Ok(files) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in files.flatten() {
+            let path = entry.path();
+            if !path
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("map"))
+                || !entry.file_type().is_ok_and(|k| k.is_file())
+            {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if matches!(
+                name.as_str(),
+                "campaign.map" | "shared.map" | "single_player_shared.map" | "mainmenu.map"
+            ) {
+                continue;
+            }
+            levels.push(path);
+        }
+        if !levels.is_empty() {
+            levels.sort();
+            groups.push((game, levels));
+        }
+    }
+    Ok(groups)
+}

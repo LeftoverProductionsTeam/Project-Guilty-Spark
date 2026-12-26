@@ -13,10 +13,13 @@ Each column records the demonstrated scope. A dash means no verified Spark workf
 | Halo 2 Xbox | Map and disc | Spark and Forerunner | Standalone map from ISO | [Lockout copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | — | — | — | — | — |
 | Halo 2 MCC | Local map | Spark and Forerunner | — | [Lockout copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | — | — | — | — | — |
 | Stubbs PC | Local map | Spark | — | [Plaza copy](CREATOR_HANDOFF.md#halo-2-and-stubbs) | — | — | — | — | — |
-| Halo 3 Xbox 360 / MCC | — | — | — | — | — | — | — | — | — |
-| ODST Xbox 360 / MCC | — | — | — | — | — | — | — | — | — |
-| Reach Xbox 360 / MCC | — | — | — | — | — | — | — | — | — |
+| Halo 3 MCC | 38 level files | Directory probe only¹ | — | — | — | — | — | — | — |
+| ODST MCC | 11 level files | Directory probe only¹ | — | — | — | — | — | — | — |
+| Reach MCC | 42 level files | Directory probe only¹ | — | — | — | — | — | — | — |
+| Halo 3, ODST and Reach Xbox 360 | — | — | — | — | — | — | — | — | — |
 | Shadowrun prototype | — | — | — | — | — | — | — | — | — |
+
+¹ A separate read-only check found scenario entries in 91 installed MCC maps and six shared resource containers. The [new picker and reader](CREATOR_HANDOFF.md#browse-installed-mcc-levels) await desktop acceptance. Layout references from Reclaimer at 36224d7a include [Halo 3](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Blam/MccHalo3/CacheFileU6.cs) and [Reach](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Blam/MccHaloReach/CacheFileU8.cs). No upstream code or game assets were bundled.
 
 Windows Spark 7e8d12b3 reads the optional game_runtimes list from the Forerunner capability contract. The reviewed build 70abaafa provides Halo 2 inspection only. Stubbs experimental pack discovery alone cannot establish loading or live editing. ChupathingyCE and Project Ark do not inherit Forerunner results.
 
@@ -136,7 +139,7 @@ C35 r9 adds native rebuilt BSP audio selections and repairs nonmodal drawer/wind
 | OpenCE `f2597b7…` | Separate registration/provider identity | Upstream owned Xbox `.iso`/`.xiso` base-data path; PC maps are not base data; optional CE content separate | No MCC-only startup/build/join acceptance; do not alias OpenCE to Chupathingy |
 | Experimental Remix `f9ef816…` | Separate experimental descriptor and content probe | Upstream experimental MCC loading is a research lead; Xbox XISO still recommended | No Spark native adapter/startup acceptance. Fork-specific solo-only warning overrides inherited multiplayer text |
 | CE + Chimera / OpenSauce / Balltze / SAPP / Mimic; dedicated builds | Separate extension/build research profiles | Each needs pinned implementation/license/API/content/tool/protocol evidence | A CE extension is not an MCC plugin; CE cache compatibility is not executable wire compatibility |
-| Halo 2 / 3 / ODST / Reach / 4 / Infinite | Explicit future engine-family profiles | No H1 layouts/offsets/converter applied; no implemented new-family adapter | Unknown/unsupported operations remain unavailable while safe setup/research continues |
+| Halo 2 / 3 / ODST / Reach / 4 / Infinite | Explicit future engine-family profiles | No H1 layouts/offsets/converter applied; see the game-specific acceptance table above | Unknown/unsupported operations remain unavailable while safe setup/research continues |
 
 The owned MCC probe examined **203 files / 212 directory entries**, read **2,667,446 bytes**, and found **30 valid v13 index candidates, four resource headers, 31 imeta, three ipak, 14 FSB and 33 shader files**. These are bounded observations, not full-file hashes, completeness, native decoding/parity, startup or wire proof. See [content research, exact pins and prerequisites](research/C34_MCC_CONTENT.md).
 

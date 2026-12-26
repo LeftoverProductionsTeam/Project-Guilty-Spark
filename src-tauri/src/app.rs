@@ -1617,6 +1617,11 @@ async fn import_map_sources(app: tauri::AppHandle, paths: Option<Vec<PathBuf>>, 
     }).await.map_err(error)?
 }
 #[tauri::command]
+async fn edition_installed_maps(state:State<'_,AppState>) -> Reply<Vec<(&'static str, Vec<PathBuf>)>> {
+    let Some(root)=lock(&state.installation)?.mcc_path.clone() else {return Ok(Vec::new())};
+    tauri::async_runtime::spawn_blocking(move || core::edition_maps::installed_maps(&root).map_err(error)).await.map_err(error)?
+}
+#[tauri::command]
 async fn edition_map_open(source: Option<core::edition_maps::Source>) -> Reply<Option<serde_json::Value>> {
     let source = if let Some(source) = source {source} else {
         let Some(file)=rfd::AsyncFileDialog::new().set_title("Open Halo or Stubbs map")
@@ -4701,6 +4706,7 @@ pub fn run() {
             firefight_validate,
             firefight_preview,
             import_paths,
+            edition_installed_maps,
             edition_map_open,
             edition_map_save,
             edition_map_check,

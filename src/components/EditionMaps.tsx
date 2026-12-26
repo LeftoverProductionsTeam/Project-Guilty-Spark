@@ -73,6 +73,19 @@ const tagKinds: Record<string, string> = {
 const axes = ['X', 'Y', 'Z', 'Yaw', 'Pitch', 'Roll'];
 
 export default function EditionMaps() {
+  const [installed, setInstalled] = useState<[string, string[]][]>([]);
+  const [discoveryError, setDiscoveryError] = useState(false);
+  const request = useRef(0);
+  function showMaps() {
+    dialog.current?.showModal();
+    const id = ++request.current;
+    setDiscoveryError(false);
+    setInstalled([]);
+    void call<[string, string[]][]>('edition_installed_maps').then(
+      rows => { if (id === request.current) setInstalled(rows); },
+      () => { if (id === request.current) setDiscoveryError(true); }
+    );
+  }
   const dialog = useRef<HTMLDialogElement>(null);
   const [map, setMap] = useState<Layout>();
   const [catalog, setCatalog] = useState<Catalog>();
@@ -194,7 +207,7 @@ export default function EditionMaps() {
     try {
       const result = await call<OpenResult | null>('edition_map_open', { source });
       if (!result) return;
-      if ('catalog' in result) { replace(); setCatalog(result.catalog); }
+      if ('catalog' in result) { replace(); setCatalog(result.catalog); setInput(source?.path ?? ""); }
       else if ('map' in result) replace(result.map);
       else {
         replace();
@@ -270,7 +283,7 @@ export default function EditionMaps() {
   return (
     <>
       <button
-        onClick={() => dialog.current?.showModal()}
+        onClick={showMaps}
         title="Edit Halo 2 and Stubbs copies or browse MCC Halo 3, ODST and Reach tags"
       >
         <Move size={15} />
@@ -310,6 +323,16 @@ export default function EditionMaps() {
               <FolderOpen size={15} />
               Open map or Xbox ISO
             </button>
+            {installed.length > 0 && (
+              <select aria-label="Installed MCC maps" disabled={pending} value="" style={{maxWidth:'100%'}}
+                onChange={e => { if (e.target.value) void open({ path:e.target.value, member:null }); }}>
+                <option value="">Installed MCC maps…</option>
+                {installed.map(([game, paths]) => <optgroup key={game} label={game}>
+                  {paths.map(path => <option key={path} value={path}>{path.split(/[\\/]/).pop()}</option>)}
+                </optgroup>)}
+              </select>
+            )}
+            {discoveryError && <span role="status">MCC list unavailable. Open a map directly.</span>}
             {map?.source.member && (
               <button disabled={pending} onClick={() => void open({ path: map.source.path, member: null })}>
                 Back to disc maps
@@ -360,7 +383,7 @@ export default function EditionMaps() {
           {pending && <p role="status">Checking map data…</p>}
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
-          {catalog && <CatalogView key={catalog.game+catalog.scenario} catalog={catalog} />}
+          {catalog && <CatalogView key={catalog.game+catalog.scenario+input} catalog={catalog} />}
           {!map && !disc && !catalog && (
             <section>
               <h2>Open an existing map</h2>

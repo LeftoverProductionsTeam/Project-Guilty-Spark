@@ -1549,7 +1549,7 @@ try{
       };
       await open('shared');
       await expect(dialog.getByRole('alert')).toContainText('resource file');
-      await open(file);
+      await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'});
       await dialog.getByLabel('Map tag class').selectOption('scnr',{timeout:12000});
       await dialog.getByLabel('Search map tags').fill(file);
       await expect(dialog.locator('tbody')).toContainText(file);
