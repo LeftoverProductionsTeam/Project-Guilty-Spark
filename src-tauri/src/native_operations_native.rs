@@ -280,6 +280,7 @@ pub(super) struct Context {
     vehicle_seats:Option<Vec<String>>,vehicle_seat_issue:Option<String>,
     model_markers:Option<recipes::ModelMarkerSource>,
     model_marker_issue:Option<String>,
+    projectile_impacts: Vec<recipes::ImpactResponse>,
     material_emission: Option<recipes::MaterialEmission>,
     scenario_command_lists:Vec<recipes::ScenarioCommandListChoice>,
     command_list_issue:Option<String>,
@@ -1054,6 +1055,7 @@ pub(super) async fn native_tag_context(
                 Err(issue) => (None, Some(error(issue))),
             }
         } else { (None, None) };
+        let projectile_impacts = if source.class=="proj" { recipes::native_projectile_impacts(&values).map_err(error)? } else {vec![]};
         let material_emission = if source.class == "senv" {
             recipes::native_material_emission(&values).ok()
         } else { None };
@@ -1155,6 +1157,7 @@ pub(super) async fn native_tag_context(
             control_settings,control_settings_issue,control_requires_player_activation,machine_settings,machine_settings_issue,
             model_markers,
             model_marker_issue,
+            projectile_impacts,
             material_emission,
             bounding_radius: radius,
             lens_flare_scale: flare,

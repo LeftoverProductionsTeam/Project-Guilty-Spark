@@ -19,6 +19,7 @@ const assetReuse=process.env.SPARK_LIFECYCLE_ASSET_REUSE==='1';
 const weaponHudOnly=process.env.SPARK_LIFECYCLE_HUD_WEAPON==='1';
 const counterHudOnly=process.env.SPARK_LIFECYCLE_HUD_COUNTER==='1';
 const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
+const impactTest=process.env.SPARK_LIFECYCLE_IMPACTS==='1';
 const lightingSource=process.env.SPARK_LIFECYCLE_LIGHTMAP_TAGS;
 const hudSourceTags=lightingSource||process.env.SPARK_LIFECYCLE_HUD_TAGS;
 const vrReloadMarker=process.env.SPARK_LIFECYCLE_VR_RELOAD_MARKER==='1';
@@ -68,7 +69,7 @@ if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw 
 const reservationBytes=lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1'?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
-const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
+const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':impactTest?'native-projectile-impacts':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
 const finishStorage=await beginQaStorage(root,{workflow:geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':repeatedEdits?`native-${editCount}-edits`:nativeOnly?'native-edit-export':'workspace-lifecycle',appSha256:report.appSha256,reservationBytes,nativeAllocation:process.env.SPARK_LIFECYCLE_FIRST_ROOM==='1'});
 await finishStorage.createScratch('application');
 await fs.copyFile(path.resolve(source),app,fs.constants.COPYFILE_EXCL);
@@ -1644,7 +1645,65 @@ try{
       expect(level).toMatch(/^[a-z0-9_]+$/);
       const art=['1','inspector'].includes(process.env.SPARK_LIFECYCLE_NATIVE_ART);
       let built,dimensions,targetsToBake,scratch,file;
-      if(donorMap){
+      if(impactTest){
+        const bolt=opened.inspection.tags.find(row=>row.class==='proj'&&row.path.replaceAll('\\','/')==='weapons/plasma pistol/bolt');
+        expect(bolt).toBeTruthy();
+        const tagFile=bolt.path.replaceAll('\\','/')+'.projectile';
+        const sourceHash=await hash(path.join(tags,tagFile));
+        const impacts=async()=>(await invoke(main,'native_tag_context',{projectId:project.id,tagId:bolt.id})).projectileImpacts;
+        const before=await impacts();
+        expect(before).toHaveLength(33);
+        expect(before[2].name).toBe('Stone');
+        await chooseTool(main,'Tag editor');
+        await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('proj');
+        await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(bolt.path);
+        await main.locator('.tag-row').click();
+        await main.getByRole('tab',{name:'Properties',exact:true}).click();
+        await main.getByRole('button',{name:'Edit projectile impacts',exact:true}).click();
+        const panel=main.getByRole('tabpanel',{name:'Native Output',exact:true});
+        const select=async(name,value)=>{
+          const field=panel.getByRole('combobox',{name,exact:true});
+          await revealPagedControl(field);
+          await field.selectOption(value);
+        };
+        await select('Impact material','2');
+        await select('Normal impact','reflect');
+        await select('Alternate impact','detonate');
+        await panel.getByRole('spinbutton',{name:'Skip alternate (%)'}).fill('25');
+        await panel.getByRole('button',{name:'Preview impact change'}).click();
+        const preview=panel.getByRole('region',{name:'Native edit preview',exact:true});
+        const accept=preview.getByRole('button',{name:'Accept as new source revision',exact:true});
+        const expected=structuredClone(before);
+        Object.assign(expected[2],{defaultResponse:'reflect',potentialResponse:'detonate',skipFraction:0.25});
+        await accept.click();
+        await expect.poll(impacts).toEqual(expected);
+        await preview.getByRole('button',{name:'Restore before-edit tag',exact:true}).click();
+        await expect.poll(impacts).toEqual(before);
+        await accept.click();
+        await expect.poll(impacts).toEqual(expected);
+        await main.keyboard.press('Control+s');
+        await main.reload();
+        await openProject();
+        await expect.poll(impacts).toEqual(expected);
+        built=await buildReviewedTags(parent);
+        const out=await finishStorage.createScratch('impact-readback');
+        await runOwned(path.resolve(invaderDirectory,'invader-extract.exe'),['-t',out,'-s',tagFile,built.output],{windowsHide:true,timeout:30000});
+        const compiled=await runOwned(path.resolve(invaderDirectory,'invader-edit.exe'),['-t',out,'-L',tagFile],{windowsHide:true,timeout:15000,maxBuffer:8*1024**2});
+        const rows=compiled.stdout.split(/projectile_material_response\[\d+\]\s+struct/).slice(1);
+        expect(rows).toHaveLength(expected.length);
+        rows.forEach((row,i)=>{
+          for(const [field,value] of [['default_response',expected[i].defaultResponse],['potential_response',expected[i].potentialResponse]]){
+            expect(row.split(field)[1].match(/(\w+) \(\*\)/)?.[1]).toBe(value);
+          }
+          expect(Number(row.match(/potential_skip_fraction \(([^)]+)\)/)?.[1])).toBeCloseTo(expected[i].skipFraction,5);
+        });
+        expect(await hash(path.join(tags,tagFile))).toBe(sourceHash);
+        expect(await hash(map)).toBe(originalSha);
+        dimensions=[];
+        report.impacts={tagFile,sourceHash,originalSha,parent:parent.sha256,cache:built.sha256,response:expected[2],rows:rows.length};
+        console.log('IMPACTS',JSON.stringify(report.impacts));
+        step('Projectile edit, restore, save, reopen and independent CE response readback',report.impacts);
+      }else if(donorMap){
         const [compiled]=await invoke(main,'import_paths',{paths:[parent.output]});
         expect(compiled.inspection.tags.some(t=>t.class===binding.tagClass&&t.path.replaceAll('\\','/')===binding.nativePath.replaceAll('\\','/'))).toBe(true);
         expect(await hash(map)).toBe(originalSha);
@@ -1847,7 +1906,8 @@ try{
         for(const file of ['maps/ui.map','maps_ce/loc.map','maps_ce/bitmaps.map','maps_ce/sounds.map','forerunner.exe','openxr_loader.dll','SDL3.dll'])await fs.copyFile(path.join(base,file),path.join(dir,file));
         await fs.copyFile(built.output,path.join(dir,installed));
         const renderers=(process.env.SPARK_LIFECYCLE_RENDERERS??'gl').split(',');
-        report.lighting.captures=[];
+        const captureReport=impactTest?report.impacts:report.lighting;
+        captureReport.captures=[];
         for(const renderer of new Set(renderers)){
           if(!['gl','d3d11','vulkan'].includes(renderer))throw Error('Unknown capture renderer');
           const compact=(await finishStorage.beginRendering?.(dimensions.length>1?'large':'capture'))?.compact??true;
@@ -1869,15 +1929,15 @@ try{
           expect(log).not.toContain('(incomplete capture)');
           expect(log.match(/renderer=([\w-]+)/)?.[1]).toBe(renderer==='gl'?'gl':'bgfx-'+renderer);
           expect(log).toContain('scene capture: '+level+'@ce BSP 0');
-          if(donorMap){
+          if(donorMap||impactTest){
             const frame=path.join(shots,compact?'frame00360.bmp':'frame00720.bmp');
             const pixels=await fs.readFile(frame);
             expect(pixels.toString('ascii',0,2)).toBe('BM');
             expect(pixels.readUInt32LE(2)).toBe(pixels.length);
             expect(new Set(pixels.subarray(pixels.readUInt32LE(10))).size).toBeGreaterThan(40);
             const capture={renderer,frame:await hash(frame),runtime:await hash(path.join(dir,'forerunner.exe')),cache:built.sha256};
-            console.log('DONOR capture',JSON.stringify(capture));
-            report.lighting.captures.push(capture);
+            console.log(impactTest?'IMPACT capture':'DONOR capture',JSON.stringify(capture));
+            captureReport.captures.push(capture);
             continue;
           }
           if(art){
@@ -1944,8 +2004,9 @@ try{
           }
         }
       }
-      if(!donorMap&&!art)console.log('GPU runtime evidence',JSON.stringify(report.lighting));
-      if(!donorMap)step(art?'Native DDS artwork reviewed, reopened and compiled':'Selected CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
+      if(!impactTest&&!donorMap&&!art)console.log('GPU runtime evidence',JSON.stringify(report.lighting));
+      if(impactTest){if(report.impacts.captures?.length)step('Forerunner rendered the revised projectile cache',report.impacts);}
+      else if(!donorMap)step(art?'Native DDS artwork reviewed, reopened and compiled':'Selected CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
       else if(report.lighting.captures?.length)step('Private CE gameplay captured on the cross-edition cache',report.lighting);
       if(donorMap&&process.env.SPARK_LIFECYCLE_DONOR_ZIP==='1'){
         await chooseTool(main,'Online');

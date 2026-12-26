@@ -119,9 +119,11 @@ export interface NativeModelMarker {
   rotation: [number, number, number, number];
 }
 
+export type ProjectileImpact = { material:number; name:string; defaultResponse:string; potentialResponse:string; skipFraction:number };
 export type NativeOperation =
   | {kind:'bitmapArtwork';lightmapPage?:number;sourceSha256:string;artworkSha256:string;width:number;height:number}
   | { kind: 'modelMarker'; marker: NativeModelMarker; sourceSha256: string }
+  | { kind: 'projectileImpact'; response: ProjectileImpact; sourceSha256: string }
   | { kind: 'materialEmission'; emission: { power: number; color: [number, number, number] }; sourceSha256: string }
   | {kind:'machineSettings';settings:NativeMachineSettings;sourceSha256:string}
   | {kind:'controlSettings';settings:NativeControlSettings;sourceSha256:string}
@@ -188,6 +190,7 @@ export interface NativeTagContext {
     groups: { region: number; permutation: number; label: string; markers: NativeModelMarker[] }[];
   } | null;
   modelMarkerIssue?: string | null;
+  projectileImpacts?: ProjectileImpact[];
   materialEmission?: { power: number; color: [number, number, number] } | null;
   commandSource?:NativeCommandSource|null;
   commandSourceIssue?:string|null;

@@ -45,6 +45,48 @@ import {useMapState} from '../mapSession';
 import {NATIVE_AI_START_VIEW,nativeAiStartMatches} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
 
+function NativeProjectileImpacts({ context, blocked, onPreview, onDraftChange }: {
+  context: NativeTagContext;
+  blocked: boolean;
+  onPreview: (operation: NativeOperation) => void;
+  onDraftChange: () => void;
+}) {
+  const rows = context.projectileImpacts ?? [];
+  const [draft, setDraft] = useState(rows[0]);
+  const [chance, setChance] = useState(String(Number(((draft?.skipFraction ?? 0) * 100).toFixed(4))));
+  if (!draft) return <p>No material responses were found in this projectile.</p>;
+  const original = rows[draft.material];
+  const valid = chance.trim() !== '' && Number(chance) >= 0 && Number(chance) <= 100;
+  const skipFraction = Number(chance) / 100;
+  const changed = draft.defaultResponse !== original.defaultResponse || draft.potentialResponse !== original.potentialResponse
+    || Math.abs(skipFraction - original.skipFraction) > 0.0000005;
+  const choices = {disappear:'Disappear', detonate:'Detonate', reflect:'Bounce', overpenetrate:'Pass through', attach:'Stick'};
+  return <fieldset className="native-control-settings" disabled={blocked || !!context.editIssue}>
+    <legend>Projectile impacts</legend>
+    <label>Impact material<select value={draft.material} onChange={event => {
+      const row = rows[Number(event.target.value)];
+      setDraft(row);
+      setChance(String(Number((row.skipFraction * 100).toFixed(4))));
+      onDraftChange();
+    }}>{rows.map(row => <option key={row.material} value={row.material}>{row.name}</option>)}</select></label>
+    <div className="studio-fields">
+      {(['defaultResponse','potentialResponse'] as const).map(key => <label key={key}>
+        {key === 'defaultResponse' ? 'Normal impact' : 'Alternate impact'}
+        <select value={draft[key]} onChange={event => {
+          setDraft({...draft,[key]:event.target.value});
+          onDraftChange();
+        }}>{Object.entries(choices).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select>
+      </label>)}
+      <label>Skip alternate (%)<input type="number" min={0} max={100} step="any" value={chance}
+        onChange={event => {setChance(event.target.value); onDraftChange();}}/></label>
+    </div>
+    <p className="subtle">The alternate impact uses the existing angle, speed and target rules. Set skip to 100% to always use the normal impact. Accept each material before switching.</p>
+    <button type="button" disabled={!valid || !changed || !context.tagSha256} onClick={() => {
+      if (context.tagSha256) onPreview({kind:'projectileImpact', sourceSha256:context.tagSha256, response:{...draft,skipFraction}});
+    }}>Preview impact change</button>
+  </fieldset>;
+}
+
 function NativeLightEmission({ context, blocked, onPreview, onDraftChange }: {
   context: NativeTagContext;
   blocked: boolean;
@@ -621,6 +663,7 @@ export default function NativeTagOperations({
           </details>}
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onVrPointPreview={onVrPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
+          {context.class==='proj'&&<NativeProjectileImpacts key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.materialEmission&&<NativeLightEmission key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='bitm'&&!artworkDimensions&&<p className="subtle">{gpuArtwork?'This working tag needs a matching 2D page. For multi-page lightmaps use extracted RGB565 pages without mipmaps, or Bake lighting & rebuild.':'Choose a supported single 2D bitmap to replace its artwork.'}</p>}
           {gpuArtwork&&artworkDimensions&&(

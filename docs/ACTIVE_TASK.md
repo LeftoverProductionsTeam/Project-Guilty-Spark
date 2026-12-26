@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows Latest 7e8d12b3 SHA-256 4cc39b842d61d2c449bf5471bbf3121edae12d57dade667dc6d75fc5899e6e83. Build Latest and temporary NSIS passed. Saved Xbox and MCC Lockout copies checked by Forerunner 70abaafa, inspection only. Arched CE traversal verified separately on 8bf2a464. Guard cleaned temporary workspaces. Ledger check passed 475 original IDs and 25 prompts.
-Next action: Keep Halo CE primary. Check next supported native editing gap with the existing game adapters and upstream tools. See COMPATIBILITY_MATRIX.md for distinct per-game evidence. Do not replay accepted Lockout copies or arched infantry crossing.
+Latest verified revision: Windows Latest 7e8d12b3. Invader CE Blood Gulch extracted plasma pistol bolt material edit probe passed. Installed editor and gameplay pending.
+Next action: Validate projectile impacts through Tag editor, restore, Save, reopen and CE rebuild using SPARK_LIFECYCLE_IMPACTS. Continue Halo CE first.
 
 ## Acceptance
 
