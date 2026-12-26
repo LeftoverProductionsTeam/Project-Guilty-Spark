@@ -14,7 +14,7 @@ Windows 6a872fc1, Forerunner edd7a52e. The installed editor retained the six bru
 ## Build an OBJ into an existing CE map
 
 1. Open a Custom Edition map. In **Build & playtest → Engine build targets** select the matching editable CE tags, H1A Map Builder and Invader. Choose **Use this target**. For supported stock source repairs, use **Stock CE source recovery** to make a separate corrected set.
-2. In **Level editor**, drop a closed OBJ with UVs into the viewport, or choose **Asset Library → Import OBJ**. To return to it later, search **World Outliner** by filename and choose **Selected properties**.
+2. In **Level editor**, drop a closed OBJ with UVs into the viewport, or choose **Asset Library → Import model**. To return to it later, search **World Outliner** by filename and choose **Selected properties**.
 3. In **Inspector → Details → CE scenery materials**, choose one Halo shader for each material. Every placement of that OBJ uses the same assignments. For a shader outside the open map, choose **Enter a source tag path…** and use its path relative to the editable tags, without the extension. Use a model or environment shader with a unique filename.
 4. Position the object, press **Ctrl+S** and use **Play**. Change its position, save and choose **Play changes** to reload the new map. Use **Stop playtest** to close the private session.
 
@@ -36,6 +36,15 @@ In **Level editor → Asset Library → Import model**, choose an OBJ, GLB, glTF
 - **FBX** uses the installed Halo CE Mod Tools from your selected build target. Parent the static meshes to one empty object named `frame` and export with Z up. Use the picker for geometry. Dropping FBX opens animation import.
 - **JMS** expects Halo CE version 8200 with one identity root, one region and no markers or skin weights. Native JMS uses 100 source units per Halo unit. A 3.048-metre cube in the tested Blender exports became a one-unit cube in both glTF and FBX.
 - **Source files** stay unchanged. Conversion stores a separate OBJ with the source hash, geometry, normals, UVs and material groups. Assign Halo shaders separately. Unassigned shapes or meshes with holes or missing UVs need correction before a native CE build. Keep the source and converted OBJ within 64 MiB each and all project assets within 128 MiB.
+
+**Installed check on 5335aec7.** The Level editor placed a converted FBX through **Asset Library → Add at view**, plus a glTF with a separate BIN, a JMS and an oversized GLB via viewport drops. The check supplied the FBX path to the importer directly and simulated file drops at the viewport event boundary. It exercised the real project, material, Undo/Redo, Save, **Play** and **Play changes** paths. Windows file selection remains untested.
+
+The GLB platform went from 4,352 to 1,024 triangles. Native readback verified the assigned boulder shader, UVs, winding, geometry and collision on all four models in both versions. The other three models had 12 triangles each. In Private50 Oddball, two local Forerunner clients stood on the platform with full health from ticks 90 to 120 in each match. After the placement rose one unit, both stood one unit higher. This checks platform contact. It does not establish remote sharing, automatic changes of detail or skeletal animation.
+
+| CE609 map | SHA-256 |
+| --- | --- |
+| Initial build at height 4 | `4561a5af685a844b29ef7bdfe7b17d284893f9ce3f3ebc255e4733b150200d6d` |
+| Revised build at height 5 | `7ea9f9da7ebd86e8eee6cb49adf585b884894cf347bc17d0fad5f25096828088` |
 
 ### Make a smaller CE copy
 

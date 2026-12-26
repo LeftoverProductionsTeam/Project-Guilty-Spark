@@ -9,7 +9,8 @@ import { chooseTool, revealPagedControl } from './navigation.ts';
 const wedge = { name: 'static_wedge.obj', triangles: 8, scale: [1, 1, 1] };
 const pad = { name: 'landing_pad.obj', triangles: 12, scale: [2, 2, 1] };
 const glbPad = { ...pad, name: 'landing_pad.glb' };
-const material = 'example_tutorial_metal_floor';
+const padMaterial = 'example_tutorial_metal_floor';
+type ExtraModel = { file: string; x: number; slot: string; importedNatively?: boolean };
 const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
 const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
 const display = (value: number) => Number(value.toPrecision(7)).toString();
@@ -46,7 +47,7 @@ export function highPolyPad(): string {
   face([1,0,0],1,(u,v)=>[24,58*u-29,(v-1)/4]);
   face([0,1,0],1,(u,v)=>[24-48*u,29,(v-1)/4]);
   face([-1,0,0],1,(u,v)=>[-24,29-58*u,(v-1)/4]);
-  return [...Array.from(vertices.keys(), p=>'v '+p), ...uvs, ...normals, 'usemtl '+material, ...faces, ''].join('\n');
+  return [...Array.from(vertices.keys(), p=>'v '+p), ...uvs, ...normals, 'usemtl '+padMaterial, ...faces, ''].join('\n');
 }
 
 /** Encode the same closed pad as a single indexed glTF primitive without a renderer. */
@@ -87,7 +88,7 @@ export function highPolyPadGlb(): Uint8Array {
   const bounds = [0, 1, 2].map(axis => positions.filter((_, i) => i % 3 === axis).map(Math.fround));
   const json = Buffer.from(JSON.stringify({
     asset:{version:'2.0'}, scene:0, scenes:[{nodes:[0]}], nodes:[{mesh:0}],
-    materials:[{name:material}],
+    materials:[{name:padMaterial}],
     meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2}, indices:3, material:0}]}],
     buffers:[{byteLength:bin.length}], bufferViews,
     accessors:[
@@ -116,23 +117,25 @@ async function fileHash(path: string) {
   return createHash('sha256').update(await readFile(path)).digest('hex');
 }
 
-async function savedScenery(main: Page, opened: OpenProject, sourceSha256: string, platform: boolean, revision: boolean, reduced = false, glbPath?: string) {
+async function savedScenery(main: Page, opened: OpenProject, sourceSha256: string, platform: boolean, revision: boolean, reduced = false, glbPath?: string, extra?: ExtraModel) {
   const projectId = opened.project.id;
-  const fixture = glbPath ? glbPad : platform ? pad : wedge;
+  const material = extra?.slot ?? padMaterial;
+  const fixture = extra ? {...pad,name:normalize(extra.file).split('/').at(-1)!,scale:[1,1,1]} : glbPath ? glbPad : platform ? pad : wedge;
   const project = await main.evaluate(async id => {
     const opened: OpenProject = await (window as any).__TAURI_INTERNALS__.invoke('open_project', { id });
     return opened.project;
   }, projectId);
-  const assets = project.assets.filter(a => glbPath ? a.name === glbPad.name : a.sha256 === sourceSha256);
+  const assets = project.assets.filter(a => glbPath || extra ? a.name === fixture.name : a.sha256 === sourceSha256);
   expect(assets).toHaveLength(1);
   const [original] = assets;
   const originalSha256 = original.sha256;
-  if (glbPath) {
-    expect(await fileHash(glbPath)).toBe(sourceSha256);
+  const converted = glbPath ?? extra?.file;
+  if (converted) {
+    expect(await fileHash(converted)).toBe(sourceSha256);
     expect(originalSha256).not.toBe(sourceSha256);
     expect(original.path).toMatch(/\.obj$/i);
     const firstLine = (await readFile(original.path, 'utf8')).split('\n', 1)[0];
-    expect(firstLine).toBe('# Spark static glb source SHA-256 ' + sourceSha256);
+    expect(firstLine).toBe('# Spark static ' + fixture.name.split('.').at(-1) + ' source SHA-256 ' + sourceSha256);
   }
   expect(original).toMatchObject({ kind:'obj', name:fixture.name, triangles:reduced ? originalTriangles : fixture.triangles,
     hasUvs:true, materials:[material] });
@@ -163,6 +166,7 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
   expect(placements).toHaveLength(1);
   const [object] = placements;
   expect(object).toMatchObject({ kind: 'Workshop mesh', visible: true, rotation: [0, 0, 0], scale:fixture.scale });
+  if (extra) expect(object.position).toEqual([extra.x,-120,8]);
   if (platform) {
     expect(object.position).toEqual([66, -120, revision ? 5 : 4]);
     const starts = opened.inspection!.objects.filter(o => o.kind === 'Player spawn');
@@ -188,7 +192,7 @@ async function editPadBitmap(main: Page, opened: OpenProject, revision: boolean,
   const path = revision ? 'weapons/flag/bitmaps/flags_blue' : 'weapons/flag/bitmaps/flag_red';
   const bitmap = opened.inspection!.tags.filter(tag => tag.class==='bitm' && normalize(tag.path)===path);
   expect(bitmap).toHaveLength(1);
-  const edit = main.getByRole('button',{name:'Edit shared shader for '+material, exact:true});
+  const edit = main.getByRole('button',{name:'Edit shared shader for '+padMaterial, exact:true});
   await revealPagedControl(edit);
   await edit.click();
   const properties = main.getByRole('tab',{name:'Properties',exact:true});
@@ -215,11 +219,12 @@ async function editPadBitmap(main: Page, opened: OpenProject, revision: boolean,
 }
 
 /** The caller owns the reviewed CE target, reopening the project and the two Play sessions. */
-export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false, artPad?: string, highPolyPath?: string) {
+export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false, artPad?: string, highPolyPath?: string, extra?: ExtraModel) {
   if (highPolyPath && (!platform || artPad)) throw Error('The reduced pad requires platform mode without bitmap swaps.');
   const glbPath = highPolyPath && normalize(highPolyPath).split('/').at(-1) === glbPad.name ? highPolyPath : undefined;
-  const { name } = glbPath ? glbPad : platform ? pad : wedge;
-  const fixture = highPolyPath ?? artPad ?? fileURLToPath(new URL('../../../crates/spark-core/tests/fixtures/' + name, import.meta.url));
+  const material = extra?.slot ?? padMaterial;
+  const name = extra ? normalize(extra.file).split('/').at(-1)! : (glbPath ? glbPad : platform ? pad : wedge).name;
+  const fixture = extra?.file ?? highPolyPath ?? artPad ?? fileURLToPath(new URL('../../../crates/spark-core/tests/fixtures/' + name, import.meta.url));
   const sourceSha256 = await fileHash(fixture);
   const shaders = opened.inspection?.tags.filter(tag => !tag.external && ['soso', 'senv'].includes(tag.class) &&
     normalize(tag.path).split('/').at(-1) === 'boulder_doublewide');
@@ -236,15 +241,24 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
       if (await shelf.getAttribute('aria-expanded') === 'false') await shelf.click();
     }
     await expect(library.getByRole('button', { name: /^Import (?:OBJ )?model$/ })).toBeEnabled({ timeout: 30000 });
-    // Supply the OS file-drop payload at the same boundary as App.onDragDropEvent.
-    // World must claim the hit and invoke the real native import through App.importAsset.
-    const claimed = await main.locator('[data-testid="viewport"]:visible').evaluate((viewport, file) => {
-      const rect = viewport.getBoundingClientRect();
-      return !window.dispatchEvent(new CustomEvent('guilty-spark-asset-file-drop', {
-        cancelable: true, detail: { paths: [file], x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
-      }));
-    }, fixture);
-    expect(claimed, 'The Level Editor must accept the model drop inside its viewport').toBe(true);
+    if (extra?.importedNatively) {
+      const search = library.getByRole('searchbox', {name:'Search loaded assets'});
+      await search.fill(name);
+      const add = library.getByRole('button', {name:'Add '+name+' at view', exact:true});
+      await expect(add).toBeEnabled({timeout:30000});
+      await add.click();
+      await search.clear();
+    } else {
+      // Supply the OS file-drop payload at the same boundary as App.onDragDropEvent.
+      // World must claim the hit and invoke the real native import through App.importAsset.
+      const claimed = await main.locator('[data-testid="viewport"]:visible').evaluate((viewport, file) => {
+        const rect = viewport.getBoundingClientRect();
+        return !window.dispatchEvent(new CustomEvent('guilty-spark-asset-file-drop', {
+          cancelable: true, detail: { paths: [file], x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+        }));
+      }, fixture);
+      expect(claimed, 'The Level Editor must accept the model drop inside its viewport').toBe(true);
+    }
   }
 
   const shortcut = main.getByRole('button', { name: 'World Outliner', exact: true });
@@ -325,8 +339,10 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
       await main.keyboard.press('Control+y');
       await checkCopy(assetId);
     }
-    if (platform) {
-      for (const [label, value] of Object.entries({
+    if (platform || extra) {
+      for (const [label, value] of Object.entries(extra ? {
+        'Position X': extra.x, 'Position Y': -120, 'Position Z': 8,
+      } : {
         'Position X': 66, 'Position Y': -120, 'Position Z': 4, 'Scale X': 2, 'Scale Y': 2,
       })) {
         const input = field(label);
@@ -355,7 +371,7 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
   const artwork = artPad ? await editPadBitmap(main, opened, revision, shaders[0].id) : null;
-  const saved = await savedScenery(main, opened, sourceSha256, platform, !artPad && revision, !!highPolyPath, glbPath);
+  const saved = await savedScenery(main, opened, sourceSha256, platform, !artPad && revision, !!highPolyPath, glbPath, extra);
   expect(saved).toMatchObject({ objectId, assetId });
   if (highPolyPath && before) expect(saved.assetSha256).toBe(before.assetSha256);
   if (before && !platform) {
@@ -365,10 +381,10 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   return {...saved,artwork};
 }
 
-export function verifyCompiledScenery(inspection: MapInspection, expected: Awaited<ReturnType<typeof editCeScenery>>) {
+export function verifyCompiledScenery(inspection: MapInspection, expected: Awaited<ReturnType<typeof editCeScenery>>, tagPath?: string) {
   expect(inspection.header).toMatchObject({ version: 609, scenarioType: 1 });
   const prefix = 'scenery/spark_' + expected.projectId.replaceAll('-', '').slice(0, 12).toLowerCase() + '/';
-  const generated = inspection.tags.filter(t => t.class === 'scen' && !t.external && normalize(t.path).startsWith(prefix));
+  const generated = inspection.tags.filter(t => t.class === 'scen' && !t.external && normalize(t.path).startsWith(prefix) && (!tagPath || normalize(t.path)===normalize(tagPath)));
   expect(generated).toHaveLength(1);
   const [scenery] = generated;
   const tag = normalize(scenery.path);

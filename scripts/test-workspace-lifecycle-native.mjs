@@ -130,6 +130,9 @@ if (source==='--installed') {
     if(moves&&(!result.ceLocal?.placements?.spawn?.tick||!result.ceLocal?.revision?.placements?.spawn?.tick))
       throw Error('Missing moved CE spawn in the native session');
     if(pickup&&(result.ceLocal?.donorSha!==pickupSha||result.ceLocal?.pickup?.firstTick==null||result.ceLocal?.revision?.pickup?.firstTick==null))throw Error('Missing live CE pickup evidence');
+    if(formats&&(!result.ceLocal?.scenery?.reduction?.sourceSha256 ||
+      result.ceLocal.scenery.extraModels?.length!==3 || result.ceLocal.revision?.scenery?.extraModels?.length!==3))
+      throw Error('Missing GLB, separate glTF, static FBX or CE JMS evidence');
     if(reduced&&(!result.ceLocal?.guestPid||result.ceLocal?.revision?.peers?.length!==2||
       !(result.ceLocal?.scenery?.reduction?.originalTriangles>4096)||!(result.ceLocal.scenery.renderTriangles<=4096)))
       throw Error('Missing high-poly platform or paired revision evidence');
@@ -2384,11 +2387,40 @@ try{
       const status=()=>invoke(main,'runtime_rebuild_status');
       let expectedGame,hostRules,initialPickup,initialMoves,initialVehicle,initialScenery,artPad,revisedSurface;
       let highPolyPath;
+      const companions=[];
       if(ceReduced){
         const {highPolyPad,highPolyPadGlb}=await import('../tests/ui/helpers/ceScenery.ts');
         const glb=process.env.SPARK_LIFECYCLE_CE_FORMATS==='1';
         highPolyPath=path.join(await finishStorage.createScratch('reduction-fixture'),glb?'landing_pad.glb':'landing_pad.obj');
         await fs.writeFile(highPolyPath,glb?highPolyPadGlb():highPolyPad(),{flag:'wx'});
+        if(glb){
+          const cwd=path.dirname(highPolyPath);
+          const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
+          const script="import bpy, pathlib\nout = pathlib.Path.cwd()\nbpy.ops.wm.read_factory_settings(use_empty=True)\nbpy.ops.mesh.primitive_cube_add(size=3.048)\ncube=bpy.context.object\ncube.name=\"platform\"\ncube.data.materials.append(bpy.data.materials.new(\"metal2\"))\nbpy.ops.export_scene.gltf(filepath=str(out/'platform.glb'), export_format=\"GLB\", export_animations=False)\nbpy.ops.export_scene.gltf(filepath=str(out/'platform.gltf'), export_format=\"GLTF_SEPARATE\", export_animations=False)\nroot=bpy.data.objects.new(\"frame\",None)\nbpy.context.collection.objects.link(root)\ncube.parent=root\nbpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY','MESH'}, bake_anim=False, use_triangles=True, axis_up='Z',axis_forward='-Y')\n";
+          await fs.writeFile(path.join(cwd,'export.py'),script,{flag:'wx'});
+          const env={...process.env,BLENDER_USER_RESOURCES:path.join(cwd,'blender-user')};
+          const options={cwd,windowsHide:true,timeout:45000,env};
+          const blender=process.env.SPARK_GEOMETRY_BLENDER||'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe';
+          await runOwned(blender,['--background','--factory-startup','--disable-autoexec','--threads','1','--python-exit-code','1','--python','export.py'],options);
+          for(const name of ['tags','data'])await fs.mkdir(path.join(cwd,name));
+          const fbx=path.join(cwd,'platform.fbx');
+          await runOwned(path.join(ceScenery,'tool.exe'),['fbx-to-jms',fbx,path.join(cwd,'platform.jms')],options);
+          // The native file chooser is outside this isolated WebView. Supply
+          // the selected FBX path directly. Subsequent editing uses the UI.
+          const selected=await invoke(main,'import_asset',{id:project.id,path:fbx,libraryOnly:true});
+          expect(selected.asset.name).toBe('platform.fbx');
+          await invoke(main,'save_project',{project:selected.project});
+          await main.reload();
+          await openProject();
+          const bin=path.join(cwd,'platform.bin'),before=await hash(bin);
+          for(const [i,ext] of ['fbx','gltf','jms'].entries()){
+            const file=path.join(cwd,'platform.'+ext);
+            const model=await editCeScenery(main,opened,false,false,undefined,undefined,{file,x:60+6*i,slot:'metal2',importedNatively:ext==='fbx'});
+            companions.push(model);
+            console.log('Converted scenery saved',ext,JSON.stringify(model));
+          }
+          expect(await hash(bin)).toBe(before);
+        }
       }
       if(ceSurface){
         const dir=await finishStorage.createScratch('surface-fixture');
@@ -2401,19 +2433,30 @@ try{
         const {verifyCompiledScenery}=await import('../tests/ui/helpers/ceScenery.ts');
         const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
         expect(inspection.sha256).toBe(build.sha256);
-        const row=verifyCompiledScenery(inspection,state);
-        const receipt=JSON.parse(await fs.readFile(path.join(path.dirname(build.output),'custom-model-verification.json'),'utf8'));
-        expect(receipt).toHaveLength(1);
-        expect(receipt[0]).toMatchObject({tag:row.tag,sourceSha256:state.assetSha256,renderTriangles:state.triangles});
-        expect(receipt[0].collisionTriangles).toBeGreaterThan(0);
+        const models=JSON.parse(await fs.readFile(path.join(path.dirname(build.output),'custom-model-verification.json'),'utf8'));
+        expect(models).toHaveLength(1+companions.length);
+        const verify=model=>{
+          const matched=models.filter(item=>item.sourceSha256===model.assetSha256);
+          expect(matched).toHaveLength(1);
+          const native=matched[0];
+          const row=verifyCompiledScenery(inspection,model,companions.length?native.tag:undefined);
+          expect(native).toMatchObject({tag:row.tag,sourceSha256:model.assetSha256,renderTriangles:model.triangles});
+          expect(native.collisionTriangles).toBeGreaterThan(0);
+          expect(native.fidelity.windingPreserved).toBe(true);
+          expect(native.fidelity.shaderPaths).toEqual([model.shader]);
+          return {row,native};
+        };
+        const extraModels=companions.map(item=>verify(item).native);
+        if(extraModels.length)console.log('Additional native models verified',build.sha256,JSON.stringify(extraModels));
+        const {row,native}=verify(state);
         if(ceReduced){
           const manifest=JSON.parse(await fs.readFile(path.resolve(path.dirname(build.output),'..','conversion-manifest.json'),'utf8'));
           expect(manifest.tiledModelToolSha256).toBe(await hash(path.join(invaderDirectory,'invader-model.exe')));
-          expect(receipt[0].fidelity.maxUvError).toBeLessThanOrEqual(.00005);
-          console.log('Tiled model verified',JSON.stringify({compiler:manifest.tiledModelToolSha256,cache:build.sha256,model:receipt[0]}));
+          expect(native.fidelity.maxUvError).toBeLessThanOrEqual(.00005);
+          console.log('Tiled model verified',JSON.stringify({compiler:manifest.tiledModelToolSha256,cache:build.sha256,model:native}));
         }
         const standing=ceContact?await observedPadHeight(status,build,state,opened.inspection.objects,inspection):undefined;
-        return {...row,sourceSha256:state.assetSha256,renderTriangles:state.triangles,collisionTriangles:receipt[0].collisionTriangles,standing};
+        return {...row,sourceSha256:state.assetSha256,renderTriangles:state.triangles,collisionTriangles:native.collisionTriangles,standing,...(extraModels.length?{extraModels}: {})};
       };
       const checkSavedVehicle=async state=>{
         const {tagId,fieldKey,mask}=state;
@@ -2432,6 +2475,10 @@ try{
           expect(restored.tagEdits).toContainEqual({tagId,fieldKey,value});
           await expect.poll(async()=>JSON.parse(await main.getByTestId('viewport').getAttribute('data-viewport-bitmap-swaps')||'{}')[tagId],
             {timeout:30000}).toBe(value);
+        }
+        for(const item of companions){
+          expect(restored.ceSceneryMaterials?.[item.assetId]?.[item.material]).toBe(item.shader);
+          expect(restored.scene.find(row=>row.id===item.objectId)?.position).toEqual(item.position);
         }
         expect(restored.ceSceneryMaterials?.[initialScenery.assetId]?.[initialScenery.material]).toBe(initialScenery.shader);
         expect(restored.scene.find(row=>row.id===initialScenery.objectId)?.position).toEqual(initialScenery.position);

@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**5335aec7** · 34 verified, 436 incomplete, 5 blocked, 0 explicitly deferred. **P04-006** passed for [static CE models](CREATOR_HANDOFF.md#import-a-static-model). Both local clients stood on the optimized GLB platform at both heights. FBX, separate glTF and JMS retained native materials and collision alongside it. Oversized OBJ evidence remains at c4d43e7e.
+
 **c4d43e7e** · 33 verified, 437 incomplete, 5 blocked, 0 explicitly deferred. **P04-007** and **P4-03** passed the [oversized OBJ source-to-game test](CREATOR_HANDOFF.md#make-a-smaller-ce-copy). The rebuilt CE609 platform supported two local Forerunner clients at both heights. Automatic LOD generation, other formats, remote sharing and the four-map traversal case remain separate.
 
 **d5bfb679** · 31 verified, 439 incomplete, 5 blocked, 0 explicitly deferred. **P07-004** passed for a [closed static OBJ in CE](CREATOR_HANDOFF.md#change-a-models-appearance). Actual Forerunner captures showed the platform change from red to blue while supporting the player at the same height. Earlier gameplay verified the change from Z4 to Z5. High-poly reduction, animated meshes, other editions and multiplayer remain open.
