@@ -17,11 +17,13 @@ Windows Spark 993b847c and Forerunner edd7a52e verified both choices on a new CE
 
 Saved game types need a Forerunner build that advertises `custom_mode.gametype_file`. The installed Forerunner edd7a52e supports the default match. Use a reviewed compatible build for custom matches. The separate host export below is optional for a local test. These rules apply to the match and leave the original map and player saves alone.
 
-### Customize a private match (next build)
+### Customize a private match
 
 In the same Workshop entry, expand **Match options**. Leave a setting on **Use base rule** to inherit the mode’s behavior. Turn on **Teams** to see team options. For a specific starting pair, choose **Equipment intent → Custom weapons**, then pick **Primary weapon** and **Secondary weapon**. The map must contain the selected weapons. Choosing the same weapon twice gives one copy.
 
-To check both sides of a match, choose the saved game type beside **Play**, keep **Default renderer**, select **Two players on this PC** and click **Play**. This opens two small Forerunner windows. Only the host receives the rules file. Use **Stop playtest** to close both. This test stays on your computer.
+To check both sides of a match, choose the saved game type beside **Play**, keep **Default renderer**, select **Two players on this PC** and click **Play**. This opens two small Forerunner windows. Only the host receives the rules file. Use **Stop playtest** to close both. This test stays on your computer. To change the goal, return to the Workshop, edit **Score goal**, save and choose **Level editor → Play changes**. Both windows restart with the new rules.
+
+[Verified in Spark 72efd3a8 with private Forerunner 156fb65145](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements) on CE Blood Gulch. The installed Forerunner edd7a52e still needs the saved rules capability.
 
 ## Export classic Forerunner rules
 

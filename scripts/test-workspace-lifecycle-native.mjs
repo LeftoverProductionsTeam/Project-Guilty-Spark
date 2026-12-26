@@ -534,6 +534,27 @@ async function verifyCustomPeers(build,rules,proof,banks,hash){
   return results;
 }
 
+// The engine prints map/rules identity once. Preserve those lines across the
+// rolling tails while keeping the two players and two build revisions isolated.
+function observedPair(){
+  let id;
+  const startup=[new Map(),new Map()];
+  const separator='\n--- Private second player ---\n';
+  return view=>{
+    id??=view.id;
+    expect(view.id).toBe(id);
+    const logs=(view.consoleTail??'').split(separator);
+    expect(logs.length).toBeLessThanOrEqual(2);
+    return logs.map((text,i)=>{
+      for(const marker of ['Custom Edition map bloodgulch@ce: ','game types: loaded gs_private50.toml as Private50','network test: game 1, file:gs_private50']){
+        const line=text.split(/\r?\n/).find(row=>row.includes(marker));
+        if(line)startup[i].set(marker,line.slice(0,512));
+      }
+      return [...startup[i].values(),text].join('\n');
+    }).join(separator);
+  };
+}
+
 // Inspect the freshly compiled cache rather than relying on donor tag IDs.
 // Each player must actually carry both requested weapons in their local inventory.
 async function checkPlayedLoadouts(main,projectId,build,consoleTail,goal=50){
@@ -595,13 +616,16 @@ async function revisePair(main,bar,projectId,first,proof,status,read,hash){
   expect(await status()).toMatchObject({id:first.id,phase:'running',gameTypeSha256:first.gameTypeSha256});
   await again.click();
   let second;
+  const observe=observedPair();
   await expect.poll(async()=>{
     const error=bar.locator('.forge-play-status[role="alert"]');
     if(await error.count())throw Error('Play changes blocked: '+await error.innerText());
     const view=await status();
     if(view?.phase==='failed'||view?.error)throw Error(view.error||view.detail);
-    if(!view||view.id===first.id||view.phase!=='running')return false;
-    second=view;
+    if(!view||view.id===first.id)return false;
+    const consoleTail=observe(view);
+    if(view.phase!=='running')return false;
+    second={...view,consoleTail};
     return true;
   },{timeout:180000,intervals:[1000,1600]}).toBe(true);
   expect(second).toMatchObject({projectId,localPair:true,gameTypeId:first.gameTypeId,gameTypeSha256,
@@ -1965,6 +1989,7 @@ try{
         intensivePressure(sample,true,0,true,2*capturePlan(sample.vram,true).planned);
         if(Math.min(sample.ram,sample.commit)<5120+2*2550)throw Error('Insufficient headroom for both players');
       }
+      const observe=observedPair();
       const evidence=report.ceLocal={originalSha,stopped:false};
       try{
         await play.click({timeout:10000});
@@ -1979,7 +2004,7 @@ try{
             if(cePair)console.error('Last peer logs',session.consoleTail?.split('\n--- Private second player ---\n').map(s=>s.split(/\r?\n/).filter(l=>/error|game types:|network test:|Custom Edition map/.test(l)).slice(-3)));
             throw Error(session.error||session.detail);
           }
-          const log=session.consoleTail??'';
+          const log=cePair?observe(session):session.consoleTail??'';
           if(cePair&&session.phase==='loading'&&!evidence.loading){
             evidence.loading=true;
             console.log('Pair starting',session.processId,session.guestProcessId);
@@ -1995,7 +2020,7 @@ try{
           const spawn=log.match(/network test: tick [1-9]\d* player 0: \(-?\d+\.\d+ -?\d+\.\d+ -?\d+\.\d+\) h(\d+\.\d+)\/\d+\.\d+/);
           if(spawn&&Number(spawn[1])>0)evidence.spawn??=spawn[0];
           if(!evidence.mode||!evidence.spawn||!session.gameSha256||ceCustom&&(!evidence.selector||!evidence.score))return false;
-          running=session;
+          running={...session,consoleTail:log};
           return true;
         },{timeout:180000,intervals:[750,1200]}).toBe(true);
         expect(running).toMatchObject({runtimeId:'openCe',phase:'running',localMatch:true,

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 837a0b6c installed via Build Latest.bat. 59 frontend, 13 Rust checks, 132 native parses. Private 156fb65145 reached host and guest startup with saved Workshop rules. The one-client disk guard stopped both as expected at over 1536 MiB. Paired play pending. d7232164 single-player and separate System Link tests retained.
-Next action: Build with the two-profile disk reservation and run --installed ce-pair, including Play changes to 60. Leave all single-player evidence in place.
+Latest verified revision: 72efd3a8 via Build Latest.bat, NSIS verified. Installed ce-pair on private Forerunner 156fb65145 passed Workshop custom weapons, Undo/Redo, Save/reopen, native CE Blood Gulch b4eebe29, two-player Play, goal revision 50 to 60 and Stop. 277.6s, 7678 MiB peak commit, scratch disposed. Installed Forerunner edd7a52e lacks saved rules. No jobs active. See COMPATIBILITY_MATRIX.md for exact scope.
+Next action: Use the verified CE pair for a changed gameplay or asset dependency only. Prioritize the next creator gap, cross-map native asset placement and revision through compilation. Avoid replaying accepted CE rules. Forerunner maintains its own release.
 
 ## Acceptance
 
