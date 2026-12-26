@@ -148,7 +148,7 @@ import { makeFiveModeTestPlan } from '../haloModeTestPlan';
 import { auditMultiplayerSpawns } from '../multiplayerSpawnAudit';
 import type { ForgeCamera, ForgeSnapshot } from './ForgeViewport';
 import Firefight from './Firefight';
-import { sculptJoinedTerrain, terrainGridAt } from '../terrain';
+import { sculptJoinedTerrain, terrainGridAt, terrainRefinementPlan, refineTerrain, terrainSideName } from '../terrain';
 import { analyzeCaveJoins } from '../caveJoinAnalysis';
 import { auditCaveExtensions, applyCaveSeamSnap } from '../caveSeamRepair';
 import { exactTerrainJoins, describeTerrainJoins, terrainBlendTargets, blendTerrainBorder, stitchTerrain, extendTerrain, type TerrainSide } from '../terrainJoinAnalysis';
@@ -3902,13 +3902,23 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         radius:terrainRadius,setRadius:setTerrainRadius,
                         strength:terrainStrength,setStrength:setTerrainStrength,
                         startHeights,alignTerrainStarts,
+                        refine:steps=>{
+                          if(!terrainTile)return false;
+                          try{
+                            const geometry=refineTerrain(doc.geometry,terrainTile.id,steps);
+                            if(!commit({...doc,geometry},'Refine terrain grid'))return false;
+                            setSculptError('');
+                            return true;
+                          }catch(error){setSculptError(String(error));return false;}
+                        },
                         extend:(side,rise)=>{
                           if(!terrainTile)return;
                           try{
                             const tile=extendTerrain(doc.geometry,terrainTile.id,side,rise);
                             const room=doc.geometry.find(b=>b.kind==='room');
                             if(room&&room.rotation.every(v=>v===0)&&(
-                              [0,1].some(i=>Math.abs(tile.position[i]-room.position[i])+tile.dimensions[i]/2>=room.dimensions[i]/2-.001)
+                              [0,1].some(i=>Math.abs(tile.position[i]-room.position[i])+
+                                (Math.abs(Math.cos(tile.rotation[2]))*tile.dimensions[i]+Math.abs(Math.sin(tile.rotation[2]))*tile.dimensions[1-i])/2>=room.dimensions[i]/2-.001)
                               ||tile.position[2]+tile.dimensions[2]/2+Math.max(...tile.heights!)>=room.position[2]+room.dimensions[2]/2-.001))
                               throw Error('Enlarge the room on this side before extending the terrain.');
                             if(commit({...doc,geometry:[...doc.geometry,tile]},'Extend terrain')){
@@ -4687,6 +4697,7 @@ function ForgeProperties({
     setMode:(mode:SculptMode|null)=>void;
     startHeights?:Record<string,number>;
     alignTerrainStarts:(id?:string)=>void;
+    refine:(steps:number)=>boolean;
     extend:(side:TerrainSide,rise:number)=>void;
     stitch:()=>void;
     blend:(target:string)=>void;
@@ -4697,6 +4708,7 @@ function ForgeProperties({
   const pickup=node?.type==='placement'?pickupModeFilter(doc,node.value):null;
   const terrainId=node?.type==='brush'&&node.value.kind==='terrain'?node.value.id:null;
   const blends=useMemo(()=>terrainId?terrainBlendTargets(doc.geometry,terrainId):[],[doc.geometry,terrainId]);
+  const refinement=useMemo(()=>terrainId?terrainRefinementPlan(doc.geometry,terrainId):null,[doc.geometry,terrainId]);
   const [terrainX, setTerrainX] = useState(4);
   const [terrainY, setTerrainY] = useState(4);
   const [extensionSide,setExtensionSide]=useState<TerrainSide>(1);
@@ -4834,8 +4846,18 @@ function ForgeProperties({
                 <div className="forge-sculpt-panel">
                   <h4>Terrain sculpt</h4>
                   <p className="forge-hint">
-                    Sculpting a shared edge updates both joined tiles.
+                    Brushes carry across joined edges. Refine to add detail without changing the slope.
                   </p>
+                  {refinement?.error && <p className="forge-hint">{refinement.error}</p>}
+                  {refinement && refinement.steps>0 && <button type="button" disabled={readOnly||node.value.locked}
+                    title={'Subdivide '+refinement.tiles.length+' terrain tile(s) together. Keep existing heights, materials and joins.'}
+                    onClick={()=>{
+                      const n=node.value.steps;
+                      if(sculpt.refine(refinement.steps)){
+                        setTerrainX(Math.min(terrainX,n)*refinement.steps/n);
+                        setTerrainY(Math.min(terrainY,n)*refinement.steps/n);
+                      }
+                    }}>Refine terrain to {refinement.steps} × {refinement.steps}</button>}
                   <div className="forge-vector">
                     <label>
                       Grid X
@@ -4892,7 +4914,7 @@ function ForgeProperties({
                   <div className="button-row">
                     <select aria-label="Extend from edge" value={extensionSide} disabled={readOnly}
                       onChange={e=>setExtensionSide(Number(e.target.value) as TerrainSide)}>
-                      {['West −X','East +X','South −Y','North +Y'].map((name,i)=><option key={name} value={i}>{name}</option>)}
+                      {([0,1,2,3] as const).map(i=><option key={i} value={i}>{terrainSideName(i,node.value.rotation[2])}</option>)}
                     </select>
                     <label>Height change<NumberField label="Terrain height change" value={extensionRise} step={0.25} onCommit={setExtensionRise}/></label>
                     <button type="button" disabled={readOnly||node.value.locked} onClick={()=>sculpt.extend(extensionSide,extensionRise)}

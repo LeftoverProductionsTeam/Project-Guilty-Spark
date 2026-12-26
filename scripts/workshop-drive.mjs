@@ -1,5 +1,51 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+// The CE hill has a flat approach at X=-5, a crest at X=0 and a flat
+// turnaround beyond X=5. Native player telemetry is sampled once a second.
+function terrainController(send) {
+  const path = [], crossings = [];
+  let returning = false, turn;
+  return async function walk({ tick, body, position, health, shield, riding }) {
+    const previous = path.at(-1);
+    const current = { tick, position, health, shield };
+    const [x, y, z] = position;
+    path.push(current);
+    const fail = reason => new Error('Terrain traversal ' + reason + ' ' +
+      JSON.stringify({ body, turn, crossings, recent: path.slice(-5) }));
+    if (riding || ![...position, health, shield].every(Number.isFinite) ||
+        Math.abs(y) > 2 || z < -.02 || z > .95) throw fail('left the walking lane');
+    if (!previous) {
+      if (Math.abs(x + 5) > .25 || z > .15) throw fail('unexpected start');
+    } else {
+      const dt = tick - previous.tick;
+      const [px, py, pz] = previous.position;
+      if (dt <= 0 || dt > 45 || Math.hypot(x - px, y - py) > dt * .1 + .2 ||
+          Math.abs(y - path[0].position[1]) > .35 || Math.abs(z - pz) > .7)
+        throw fail('discontinuous walk');
+      const sign = returning ? -1 : 1;
+      if (px * sign <= 0 && x * sign > 0) {
+        const nearest = Math.abs(px) < Math.abs(x) ? previous : current;
+        if (crossings.length !== Number(returning) || Math.abs(nearest.position[0]) > 1.8 ||
+            nearest.position[2] < .35 || Math.min(z, pz) < .1)
+          throw fail('missing elevated samples across the ridge');
+        crossings.push({ x: 0, direction: returning ? 'back' : 'out', before: previous, after: current, nearest });
+      }
+    }
+    if (!returning && x >= 5) {
+      if (crossings.length !== 1 || z > .2) throw fail('missing descent to east tile');
+      returning = true;
+      turn = current;
+    }
+    if (returning && x <= -3) {
+      if (crossings.length !== 2 || z >= crossings[1].nearest.position[2] - .08)
+        throw fail('missing descent to west tile');
+      return { terrain: true, body, first: path[0], turn, last: current, crossings, samples: path.length, path };
+    }
+    const key = returning ? 'hold:S' : 'hold:W';
+    await send(key, key);
+  };
+}
+
 // The arched branch leaves Room B at (28, 6), turns at (28, 22) and
 // enters Room C at (44, 22). Verify physical transit with live samples
 // either side of the fitted cuts, not just endpoint proximity.
@@ -115,10 +161,12 @@ function branchController(send) {
 
 // Forerunner follow: each newline replaces the active sequence. One token
 // lasts one second. Use short renewable holds so stalled telemetry cuts power.
-export async function driveWorkshopRoute({ append, log, alive, branch = false }) {
-  const deadline = performance.now() + (branch ? 120000 : 72000);
+export async function driveWorkshopRoute({ append, log, alive, branch = false, terrain = false }) {
+  if (terrain && branch) throw Error('Choose one Workshop route.');
+  const deadline = performance.now() + (terrain ? 48000 : branch ? 120000 : 72000);
   const send = (...keys) => append(keys.join(' ') + '\n');
   const advance = branch && branchController(send);
+  const walk = terrain && terrainController(send);
   const crossings = [];
   let drive, parkTick, exitTick;
   const items = new Map();
@@ -148,16 +196,26 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false })
         }
         if (fields[0] !== 'tick') continue;
         startTick ??= tick;
-        if (tick - startTick > (branch ? 3500 : 2050)) throw failure('tick budget reached');
-        const player = row.match(/player 0: \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\/[\d.]+( riding)?/);
+        if (tick - startTick > (terrain ? 1200 : branch ? 3500 : 2050)) throw failure('tick budget reached');
+        const player = row.match(/player 0: \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\/([\d.]+)( riding)?/);
         if (!player || !(Number(player[4]) > 0) || unit?.tick !== tick) {
           if (body) throw failure('lost player or body telemetry');
           continue;
         }
         const position = player.slice(1, 4).map(Number);
         const [x, y, z] = position;
+        const riding = !!player[6];
+        if (walk) {
+          phase = 'terrain';
+          body ??= unit.id;
+          if (!body || unit.id !== body) throw failure('changed player body');
+          const trip = await walk({ tick, body, position, health: Number(player[4]), shield: Number(player[5]),
+            riding: riding || seat?.tick === tick });
+          if (trip) return trip;
+          continue;
+        }
         if (phase === 'approach') {
-          if (player[5]) throw failure('started seated');
+          if (riding) throw failure('started seated');
           body = unit.id;
           console.log('Workshop player start', JSON.stringify({ tick, body, position, boarding }));
           await send('hold:D', 'hold:E', 'hold:E');
@@ -165,18 +223,18 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false })
           continue;
         }
         if (unit.id !== body) throw failure('changed player body');
-        if (phase === 'boarding' && !player[5]) {
+        if (phase === 'boarding' && !riding) {
           if (tick - startTick > 210) throw failure('could not board at ' + position);
           if (tick - startTick === 120 && (branch ? x < 27 : y > 1)) await send('hold:D', 'hold:E');
           continue;
         }
         if (advance) {
           phase = 'branch';
-          const trip = await advance({row,tick,body,position,seat,riding:!!player[5],items});
+          const trip = await advance({row,tick,body,position,seat,riding,items});
           if (trip?.onFoot) return trip;
           continue;
         }
-        if (phase === 'exit' && !player[5]) {
+        if (phase === 'exit' && !riding) {
           if (tick <= exitTick || x >= 8) throw failure('exit outside first room');
           phase = 'walk';
           first = turn = last = undefined;
@@ -185,9 +243,9 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false })
         }
         const walking = drive && phase !== 'park' && phase !== 'exit';
         if (walking) {
-          if (player[5] || seat?.tick === tick) throw failure('unexpectedly seated while walking');
+          if (riding || seat?.tick === tick) throw failure('unexpectedly seated while walking');
         } else {
-          if (!player[5] || seat?.tick !== tick || seat.index !== 0) throw failure('lost driver seat');
+          if (!riding || seat?.tick !== tick || seat.index !== 0) throw failure('lost driver seat');
           vehicle ??= seat.id;
           if (seat.id !== vehicle) throw failure('changed vehicle');
           tag ??= items.get(parseInt(vehicle, 16) & 0xffff);
@@ -245,7 +303,7 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false })
         const key = phase === 'back' ? 'hold:S' : 'hold:W';
         await send(key, key);
       }
-      await delay(50);
+      await delay(terrain ? 150 : 50);
     }
     throw failure(alive() ? 'timed out' : 'session ended');
   } finally {

@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 import type {ForgeBrush} from './forge';
-import {terrainGridAt, sculptJoinedTerrain, terrainVertexHeight} from './terrain';
+import {terrainRefinementPlan, refineTerrain, terrainSideName, terrainGridAt, sculptJoinedTerrain, terrainVertexHeight} from './terrain';
 import {extendTerrain,stitchTerrain,blendTerrainBorder,terrainBlendTargets,exactTerrainJoins} from './terrainJoinAnalysis';
 
 const tile = (id: string, x: number, y: number, locked = false): ForgeBrush => ({
@@ -123,4 +123,50 @@ test('span a gap with a locked landing and a sculpted side',()=>{
   north.heights[0]=2;
   expect(()=>extendTerrain(region,'west',1,0)).toThrow(/corners/);
   expect(()=>extendTerrain([west],'west',1,-3)).toThrow(/thickness/);
+});
+
+test('carry the stroke across a turned, deeper neighbor using the original brush scale',()=>{
+  const w=tile('w',0,0), e=tile('e',10,0);
+  e.dimensions=[8,12,2];e.rotation[2]=-Math.PI/2;
+  const a=sculptJoinedTerrain([w,e],'w',4,1,2,1,'raise');
+  expect(terrainVertexHeight(a[1],3,0)).toBe(1);
+  expect(terrainVertexHeight(a[1],3,1)).toBe(.4375);
+  expect(terrainVertexHeight(a[1],1,0)).toBe(0);
+  expect(exactTerrainJoins(a)).toHaveLength(1);
+  const b=sculptJoinedTerrain(a,'e',3,0,2,1,'flatten');
+  expect(terrainVertexHeight(b[0],3,1)).toBe(.9722);
+  expect(terrainSideName(2,e.rotation[2])).toBe('West · local −Y');
+  expect(terrainSideName(1,0)).toBe('East +X');
+});
+test('smooth shares a single stencil across tile corners without double weighting seam vertices',()=>{
+  const tiles=[tile('a',0,0),tile('b',8,0),tile('c',0,8),tile('d',8,8)];
+  const up=sculptJoinedTerrain(tiles,'a',4,4,2,1,'raise');
+  expect(terrainVertexHeight(up[3],1,1)).toBe(.5);
+  const smooth=sculptJoinedTerrain(up,'d',0,0,0,1,'smooth');
+  expect(terrainVertexHeight(smooth[0],4,4)).toBe(.8);
+  expect(exactTerrainJoins(smooth)).toHaveLength(4);
+  expect(()=>sculptJoinedTerrain([...up.slice(0,3),{...up[3],locked:true}],'a',4,4,2,1,'lower')).toThrow(/Unlock/);
+  expect(terrainVertexHeight(up[0],4,4)).toBe(1);
+});
+test('refinement samples the native triangle diagonal and preserves existing samples on reversed seams',()=>{
+  const w=tile('w',0,0),e=tile('e',8,0);
+  e.rotation[2]=-Math.PI/2;
+  const up=sculptJoinedTerrain([w,e],'w',4,1,0,1,'raise');
+  const out=refineTerrain(up,'w',8);
+  expect(terrainVertexHeight(out[0],7,1)).toBe(.5);
+  expect(terrainVertexHeight(out[0],7,3)).toBe(0);
+  expect(terrainVertexHeight(out[1],6,0)).toBe(1);
+  expect(exactTerrainJoins(out)).toHaveLength(1);
+  for(let i=0;i<2;i++)for(let y=0;y<=4;y++)for(let x=0;x<=4;x++)
+    expect(terrainVertexHeight(out[i],x*2,y*2)).toBe(terrainVertexHeight(up[i],x,y));
+});
+test('bring mismatched grids to a common multiple without changing a matching locked tile',()=>{
+  const grid=[tile('a',0,0),{...tile('b',8,0),steps:6},{...tile('c',16,0,true),steps:12}];
+  expect(terrainRefinementPlan(grid,'a')).toMatchObject({steps:12,tiles:[0,1]});
+  const out=refineTerrain(grid,'a',12);
+  expect(out[2]).toBe(grid[2]);
+  expect(exactTerrainJoins(out)).toHaveLength(2);
+  expect(()=>refineTerrain(out,'a',24)).toThrow(/Unlock/);
+  expect(()=>refineTerrain(grid,'a',8)).toThrow(/available/);
+  expect(terrainRefinementPlan([grid[0],{...grid[1],steps:11}],'b').error).toMatch(/32/);
 });

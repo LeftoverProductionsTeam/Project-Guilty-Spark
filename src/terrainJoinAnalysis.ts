@@ -10,14 +10,18 @@ export interface TerrainJoin {
   secondId:string;
   firstSide:TerrainSide;
   secondSide:TerrainSide;
+  reversed?:true;
 }
 const near=(a:number,b:number,eps=1e-5)=>Math.abs(a-b)<eps;
-function eligible(b:ForgeBrush): boolean {
-  return b.kind==='terrain' && b.steps>=2 && b.steps<=32 &&
+function validFootprint(b:ForgeBrush): boolean {
+  return b.kind==='terrain' && Number.isInteger(b.steps) && b.steps>=1 && b.steps<=32 &&
     [...b.position,...b.rotation,...b.dimensions].every(Number.isFinite) &&
-    b.rotation.every(v=>Math.abs(v)<=1e-6) && b.dimensions.every(v=>v>0) &&
+    b.rotation[0]===0 && b.rotation[1]===0 && b.dimensions.every(v=>v>0) &&
     ((b.heights?.length??0)===0 || b.heights?.length===(b.steps+1)**2) &&
     (b.heights??[]).every(Number.isFinite);
+}
+function eligible(b:ForgeBrush): boolean {
+  return b.steps>=2 && validFootprint(b);
 }
 export function terrainEdgeIndex(n:number,side:TerrainSide,k:number):number {
   const i=side===0?0:side===1?n:k;
@@ -27,61 +31,99 @@ export function terrainEdgeIndex(n:number,side:TerrainSide,k:number):number {
 function sample(b:ForgeBrush,side:TerrainSide,k:number):number {
   return b.heights?.[terrainEdgeIndex(b.steps,side,k)]??0;
 }
-function sameGrid(a:ForgeBrush,b:ForgeBrush) {
-  return a.steps===b.steps && a.dimensions.every((v,i)=>near(v,b.dimensions[i])) && near(a.position[2],b.position[2]);
+type XY = [number,number];
+const epsilon=1e-4;
+const dot=(a:XY,b:XY)=>a[0]*b[0]+a[1]*b[1];
+function bordersOf(tile:ForgeBrush) {
+  const c=Math.cos(tile.rotation[2]),s=Math.sin(tile.rotation[2]);
+  const axes:XY[]=[[c,s],[-s,c]];
+  return ([0,1,2,3] as const).map(side=>{
+    const axis=side<2?0:1, sign=side%2?1:-1;
+    const normal:XY=[sign*axes[axis][0],sign*axes[axis][1]];
+    const tangent=axes[1-axis], half=tile.dimensions[1-axis]/2;
+    const center:XY=[tile.position[0]+normal[0]*tile.dimensions[axis]/2,
+      tile.position[1]+normal[1]*tile.dimensions[axis]/2];
+    return {tile,side,normal,tangent,half,center,uses:0};
+  });
 }
-function sameSurface(a:ForgeBrush,sideA:TerrainSide,b:ForgeBrush,sideB:TerrainSide):boolean {
-  if(!sameGrid(a,b)) return false;
-  for(let k=0;k<=a.steps;k++) if(!near(sample(a,sideA,k),sample(b,sideB,k))) return false;
-  return true;
+type Border=ReturnType<typeof bordersOf>[number];
+function sameBase(a:ForgeBrush,b:ForgeBrush) {
+  return Math.abs(a.position[2]-b.position[2])<=1e-5 && Math.abs(a.dimensions[2]-b.dimensions[2])<=1e-5;
 }
-function touching(a:ForgeBrush,b:ForgeBrush):[TerrainSide,TerrainSide]|null {
-  const dx=b.position[0]-a.position[0],dy=b.position[1]-a.position[1];
-  if(near(dx,a.dimensions[0])&&near(dy,0))return [1,0];
-  if(near(dx,-a.dimensions[0])&&near(dy,0))return [0,1];
-  if(near(dy,a.dimensions[1])&&near(dx,0))return [3,2];
-  if(near(dy,-a.dimensions[1])&&near(dx,0))return [2,3];
-  return null;
+// 0 = separate, 1 = partial contact, 2 = full forward, 3 = full reversed.
+function contact(a:Border,b:Border) {
+  if(dot(a.normal,b.normal)>-0.999999)return 0;
+  const offset:XY=[b.center[0]-a.center[0],b.center[1]-a.center[1]];
+  const plane=dot(offset,a.normal), skew=dot(a.normal,b.tangent)*b.half;
+  if(Math.max(Math.abs(plane+skew),Math.abs(plane-skew))>epsilon)return 0;
+  const direction=dot(a.tangent,b.tangent);
+  const sign=direction<0?-1:1;
+  const dx=a.tangent[0]*a.half-sign*b.tangent[0]*b.half;
+  const dy=a.tangent[1]*a.half-sign*b.tangent[1]*b.half;
+  if(Math.hypot(offset[0]+dx,offset[1]+dy)<=epsilon &&
+     Math.hypot(offset[0]-dx,offset[1]-dy)<=epsilon)return sign<0?3:2;
+  const mid=dot(offset,a.tangent), half=Math.abs(direction)*b.half;
+  return Math.min(a.half,mid+half)-Math.max(-a.half,mid-half)>epsilon?1:0;
 }
-/** Ambiguous three-way source seams are refused rather than falsely welded. */
-export function exactTerrainJoins(geometry:ForgeBrush[]):TerrainJoin[] {
-  if(geometry.length>256)throw new Error('Terrain source exceeds geometry safety bound');
-  const matches:TerrainJoin[]=[];
-  // Eligibility scans the entire heightfield. Check each tile once per edit.
-  const tiles=geometry.filter(eligible);
-  const uses=new Map<string,number[]>();
-  const sidesFor=(id:string)=>{
-    let counts=uses.get(id);
-    if(!counts)uses.set(id,counts=[0,0,0,0]);
-    return counts;
-  };
-  for(let i=0;i<tiles.length;i++) {
-    const a=tiles[i];
-    for(let j=i+1;j<tiles.length;j++) {
-      const b=tiles[j];
-      const sides=touching(a,b);if(!sides||!sameSurface(a,sides[0],b,sides[1]))continue;
-      sidesFor(a.id)[sides[0]]++;
-      sidesFor(b.id)[sides[1]]++;
-      matches.push({firstId:a.id,secondId:b.id,firstSide:sides[0],secondSide:sides[1]});
+function analyzeBorders(geometry:ForgeBrush[]) {
+  if(geometry.length>256)throw Error('Terrain source exceeds geometry safety bound');
+  // Native one-step terrain can occupy an edge but cannot weld it.
+  const tiles=geometry.filter(validFootprint).map(bordersOf);
+  const matches:{a:Border;b:Border;reversed:boolean}[]=[];
+  const blocked=new Set<string>();
+  for(let i=0;i<tiles.length;i++)for(let j=i+1;j<tiles.length;j++){
+    if(!sameBase(tiles[i][0].tile,tiles[j][0].tile))continue;
+    for(const a of tiles[i])for(const b of tiles[j]){
+      const type=contact(a,b);
+      if(!type)continue;
+      a.uses++;b.uses++;
+      if(type===1){blocked.add(a.tile.id);blocked.add(b.tile.id);}
+      else matches.push({a,b,reversed:type===3});
     }
   }
-  return matches.filter(m=>sidesFor(m.firstId)[m.firstSide]===1&&sidesFor(m.secondId)[m.secondSide]===1);
+  const joins:TerrainJoin[]=[];
+  for(const {a,b,reversed} of matches){
+    if(a.uses!==1||b.uses!==1){
+      blocked.add(a.tile.id);blocked.add(b.tile.id);
+    }else joins.push({firstId:a.tile.id,secondId:b.tile.id,firstSide:a.side,secondSide:b.side,
+      ...(reversed?{reversed:true as const}:{})});
+  }
+  return {joins,blocked};
 }
-/** Required exact center for a moving terrain tile to meet a target by a full border. */
+
+/** Full unambiguous geometry only. A caller must still check grid steps before copying samples. */
+export function matchedTerrainSides(geometry:ForgeBrush[]):TerrainJoin[] {
+  return analyzeBorders(geometry).joins;
+}
+function edgeDifference(a:ForgeBrush,side:TerrainSide,b:ForgeBrush,other:TerrainSide,reversed=false) {
+  if(a.steps<2||a.steps!==b.steps)return Infinity;
+  let difference=0;
+  for(let k=0;k<=a.steps;k++)
+    difference=Math.max(difference,Math.abs(sample(a,side,k)-sample(b,other,reversed?a.steps-k:k)));
+  return difference;
+}
+export function exactTerrainJoins(geometry:ForgeBrush[]):TerrainJoin[] {
+  const joins=matchedTerrainSides(geometry);
+  const byId=new Map(geometry.map(b=>[b.id,b]));
+  return joins.filter(j=>near(edgeDifference(byId.get(j.firstId)!,j.firstSide,
+    byId.get(j.secondId)!,j.secondSide,j.reversed),0));
+}
+
+/** Translate the moving tile so both ends of its border meet the target. */
 export function terrainSnapCandidates(moving:ForgeBrush,target:ForgeBrush,maxDistance:number):{position:Vec3;axis:'x'|'y';distance:number}[]{
-  if(!eligible(moving)||!eligible(target)||moving.id===target.id||
-      moving.steps!==target.steps||moving.dimensions.some((v,i)=>!near(v,target.dimensions[i]))||
-      !near(moving.position[2],target.position[2]))return [];
+  if(moving.locked||!eligible(moving)||!eligible(target)||moving.id===target.id||
+    moving.steps!==target.steps||!sameBase(moving,target)||!(maxDistance>0))return [];
   const moves:{position:Vec3;axis:'x'|'y';distance:number}[]=[];
-  for(const [axis,sign] of [[0,-1],[0,1],[1,-1],[1,1]] as const) {
-    const position=[...moving.position] as Vec3;
-    position[axis]=target.position[axis]+sign*target.dimensions[axis];
-    const change=Math.hypot(...position.map((v,i)=>v-moving.position[i]));
-    if(change<1e-7||change>maxDistance)continue;
-    const moved={...moving,position};
-    const pair=touching(target,moved);
-    if(!pair||!sameSurface(target,pair[0],moved,pair[1]))continue;
-    moves.push({position,axis:axis===0?'x':'y',distance:change});
+  const edges=bordersOf(moving);
+  for(const a of bordersOf(target))for(const b of edges){
+    if(dot(a.normal,b.normal)>-0.999999)continue;
+    const dx=a.center[0]-b.center[0],dy=a.center[1]-b.center[1];
+    const distance=Math.hypot(dx,dy);
+    if(distance<1e-7||distance>maxDistance)continue;
+    const type=contact(a,{...b,center:a.center});
+    if(type<2||!near(edgeDifference(target,a.side,moving,b.side,type===3),0))continue;
+    const position:Vec3=[moving.position[0]+dx,moving.position[1]+dy,moving.position[2]];
+    moves.push({position,axis:Math.abs(a.normal[0])>=Math.abs(a.normal[1])?'x':'y',distance});
   }
   return moves;
 }
@@ -94,27 +136,28 @@ export function describeTerrainJoins(document:QuickForgeDocument):string {
 export function terrainBlendTargets(geometry:ForgeBrush[], id:string) {
   const a=geometry.find(tile=>tile.id===id);
   if (!a || a.locked || !eligible(a) || !Number.isInteger(a.steps)) return [];
-  return geometry.flatMap(b=>{
-    if (b.id===id || !eligible(b) || !sameGrid(a,b)) return [];
-    const sides=touching(a,b);
-    if(!sides || sameSurface(a,sides[0],b,sides[1])) return [];
-    const [side,opposite]=sides;
-    let difference=0;
-    for(let k=0;k<=a.steps;k++) difference=Math.max(difference,Math.abs(sample(a,side,k)-sample(b,opposite,k)));
-    return [{target:b,side,opposite,difference}];
+  const byId=new Map(geometry.map(b=>[b.id,b]));
+  return matchedTerrainSides(geometry).flatMap(join=>{
+    const first=join.firstId===id;
+    if(!first&&join.secondId!==id)return [];
+    const target=byId.get(first?join.secondId:join.firstId)!;
+    if(a.steps!==target.steps)return [];
+    const side=first?join.firstSide:join.secondSide,opposite=first?join.secondSide:join.firstSide;
+    const difference=edgeDifference(a,side,target,opposite,join.reversed);
+    return near(difference,0)?[]:[{target,side,opposite,difference,...(join.reversed?{reversed:true}:{})}];
   });
 }
 export function blendTerrainBorder(geometry:ForgeBrush[], id:string, targetId:string, radius:number):ForgeBrush[] {
   const source=geometry.find(b=>b.id===id);
   const fit=terrainBlendTargets(geometry,id).find(row=>row.target.id===targetId);
   if(!source || !fit || !Number.isFinite(radius))
-    throw Error('Select an unlocked tile beside a matching grid at the same base height.');
+    throw Error('Select an unlocked tile with matching steps and base height. Remove duplicate tiles or partial overlaps.');
   const {side,opposite,target}=fit;
   const n=source.steps, depth=Math.max(1,Math.min(n,Math.round(radius)));
   const heights=source.heights?.length ? [...source.heights] : Array((n+1)**2).fill(0);
   const stride=[1,-1,n+1,-n-1][side];
   for(let k=0;k<=n;k++){
-    const edge=terrainEdgeIndex(n,side,k), desired=sample(target,opposite,k);
+    const edge=terrainEdgeIndex(n,side,k), desired=sample(target,opposite,fit.reversed?n-k:k);
     const delta=desired-heights[edge];
     for(let d=0;d<depth;d++){
       const index=edge+d*stride, t=d/depth;
@@ -134,45 +177,59 @@ export function blendTerrainBorder(geometry:ForgeBrush[], id:string, targetId:st
 }
 
 /** Fit every shared edge in the selected grid component in one source edit.
- * Integer tile coordinates give all four copies of a corner the same address. */
+ * Link sample indices transitively so corners agree across rotated neighbors. */
 export function stitchTerrain(geometry:ForgeBrush[],id:string,radius:number){
   const seed=geometry.find(t=>t.id===id);
   if(!seed||!eligible(seed)||seed.locked||!Number.isInteger(seed.steps)||!Number.isFinite(radius))
     throw Error('Select an unlocked, level terrain tile.');
   if(geometry.length>256)throw Error('Terrain source exceeds geometry safety bound');
-  const tiles=geometry.filter(t=>eligible(t)&&sameGrid(t,seed));
-  const positions=new Map<ForgeBrush,[number,number]>([[seed,[0,0]]]);
-  const occupied=new Set(['0:0']);
+  const {joins,blocked}=analyzeBorders(geometry);
+  const byId=new Map(geometry.map(tile=>[tile.id,tile]));
+  const ids=new Set([id]);
   const n=seed.steps,size=n+1,depth=Math.max(1,Math.min(n,Math.round(radius)));
-  const groups=new Map<string,Map<ForgeBrush,number>>();
   const sides=new Map<ForgeBrush,TerrainSide[]>();
-  let borders=0;
-  for(const [tile,[x,y]] of positions){
-    const edges:TerrainSide[]=[];
-    sides.set(tile,edges);
-    for(const other of tiles){
-      if(tile===other)continue;
-      const pair=touching(tile,other);
-      if(!pair)continue;
-      const side=pair[0];
-      const u=x+[-1,1,0,0][side],v=y+[0,0,-1,1][side];
-      if(edges.includes(side))throw Error('Remove duplicate terrain tiles next to '+tile.name+' before stitching.');
-      edges.push(side);
-      const at=positions.get(other);
-      if(!at){
-        if(occupied.has(u+':'+v))throw Error('Overlapping terrain tiles need separate positions.');
-        positions.set(other,[u,v]);occupied.add(u+':'+v);
-      }else if(at[0]!==u||at[1]!==v)throw Error('Align terrain tiles to the same grid before stitching.');
-      if(side===1||side===3)borders++;
-      for(let k=0;k<=n;k++){
-        const index=terrainEdgeIndex(n,side,k);
-        const key=(x*n+index%size)+':'+(y*n+Math.floor(index/size));
-        const group=groups.get(key)??new Map<ForgeBrush,number>();
-        group.set(tile,index);groups.set(key,group);
-      }
+  for(const key of ids){
+    if(blocked.has(key))throw Error('Remove duplicate terrain tiles or partial edge overlaps before stitching.');
+    if(byId.get(key)!.steps!==n)throw Error('Match the grid steps on neighboring terrain before stitching.');
+    for(const join of joins){
+      if(join.firstId===key)ids.add(join.secondId);
+      if(join.secondId===key)ids.add(join.firstId);
     }
   }
-  if(!borders)throw Error('Place another tile edge to edge with the same grid, dimensions and base height.');
+  type Group=Map<ForgeBrush,number>;
+  const groups=new Set<Group>();
+  const samples=new Map<ForgeBrush,Map<number,Group>>();
+  for(const key of ids){
+    const tile=byId.get(key)!;
+    samples.set(tile,new Map());
+    sides.set(tile,[]);
+  }
+  let borders=0;
+  for(const join of joins){
+    if(!ids.has(join.firstId))continue;
+    const a=byId.get(join.firstId)!,b=byId.get(join.secondId)!;
+    sides.get(a)!.push(join.firstSide);
+    sides.get(b)!.push(join.secondSide);
+    borders++;
+    for(let k=0;k<=n;k++){
+      const ia=terrainEdgeIndex(n,join.firstSide,k);
+      const ib=terrainEdgeIndex(n,join.secondSide,join.reversed?n-k:k);
+      const left=samples.get(a)!.get(ia),right=samples.get(b)!.get(ib);
+      if(left&&left===right)continue;
+      const group:Group=left??right??new Map();
+      if(left&&right){
+        for(const [tile,index] of right){
+          group.set(tile,index);
+          samples.get(tile)!.set(index,group);
+        }
+        groups.delete(right);
+      }
+      group.set(a,ia);group.set(b,ib);
+      samples.get(a)!.set(ia,group);samples.get(b)!.set(ib,group);
+      groups.add(group);
+    }
+  }
+  if(!borders)throw Error('Place another tile along a full edge with matching steps, thickness and base height.');
   const targets=new Map<ForgeBrush,Map<number,number>>();
   for(const group of groups.values()){
     let pinned:number|undefined,sum=0;
@@ -216,13 +273,24 @@ export function stitchTerrain(geometry:ForgeBrush[],id:string,radius:number){
     }
     return changed?{...tile,heights}:tile;
   });
-  const ids=new Set([...positions.keys()].map(t=>t.id));
   if(exactTerrainJoins(next).filter(edge=>ids.has(edge.firstId)&&ids.has(edge.secondId)).length!==borders)
     throw Error('A shared edge could not be joined. Check duplicate tiles or conflicting locked heights.');
-  return {geometry:next,borders,tiles:positions.size};
+  return {geometry:next,borders,tiles:ids.size};
 }
 
-/** Continue a full border or span a one-tile gap. Existing tiles stay untouched. */
+// A yawed footprint is occupied only when the rectangles overlap on all
+// four local axes. Touching edges and corners are allowed.
+function overlaps(a:Border[],b:Border[]) {
+  const p=a[0].tile,q=b[0].tile;
+  if(Math.abs(p.position[2]-q.position[2])>=(p.dimensions[2]+q.dimensions[2])/2)return false;
+  const offset:XY=[p.position[0]-q.position[0],p.position[1]-q.position[1]];
+  const radius=(edges:Border[],axis:XY)=>Math.abs(dot(edges[0].tangent,axis))*edges[0].half+
+    Math.abs(dot(edges[2].tangent,axis))*edges[2].half;
+  return [a[0],a[2],b[0],b[2]].every(({normal})=>
+    Math.abs(dot(offset,normal))<radius(a,normal)+radius(b,normal)-epsilon);
+}
+
+/** Extend along the tile's local X or Y axis. Existing tiles stay untouched. */
 export function extendTerrain(geometry:ForgeBrush[],id:string,side:TerrainSide,rise:number):ForgeBrush {
   const source=geometry.find(t=>t.id===id);
   if(!source||!eligible(source)||!Number.isInteger(source.steps)||!Number.isFinite(rise)||![0,1,2,3].includes(side))
@@ -230,27 +298,34 @@ export function extendTerrain(geometry:ForgeBrush[],id:string,side:TerrainSide,r
   if(geometry.length>=256)throw Error('Remove a volume before adding another. The map has 256 volumes.');
   const axis=side<2?0:1, sign=side%2?1:-1, n=source.steps;
   const position:Vec3=[...source.position];
-  position[axis]+=sign*source.dimensions[axis];
+  const normal=bordersOf(source)[side].normal;
+  position[0]+=normal[0]*source.dimensions[axis];
+  position[1]+=normal[1]*source.dimensions[axis];
   const names=new Set(geometry.map(b=>b.name.toLowerCase()));
   let name='Terrain extension';
   for(let i=2;names.has(name.toLowerCase());i++)name='Terrain extension '+i;
   const next:ForgeBrush={...structuredClone(source),position,id:crypto.randomUUID(),name,visible:true,locked:false};
   const fixed=new Map<number,number>();
   let opposite=false;
+  const footprint=bordersOf(next);
   for(const other of geometry){
-    if(!eligible(other))continue;
-    const sides=touching(next,other);
-    if(sides&&sameGrid(next,other)){
-      if(sides[0]===side)opposite=true;
-      for(let k=0;k<=n;k++){
-        const index=terrainEdgeIndex(n,sides[0],k),value=sample(other,sides[1],k);
-        if(fixed.has(index)&&!near(fixed.get(index)!,value))
-          throw Error('Neighboring corners disagree. Stitch the existing terrain first.');
-        fixed.set(index,value);
-      }
-    }else if([0,1].every(i=>Math.abs(position[i]-other.position[i])<(other.dimensions[i]+source.dimensions[i])/2-1e-5)
-      && Math.abs(position[2]-other.position[2])<(other.dimensions[2]+source.dimensions[2])/2)
+    if(validFootprint(other)&&overlaps(footprint,bordersOf(other)))
       throw Error('This space is occupied by '+other.name+'. Choose another edge.');
+  }
+  const {joins,blocked}=analyzeBorders([...geometry,next]);
+  if(blocked.has(next.id))throw Error('Remove duplicate terrain or align partial edges before extending.');
+  for(const join of joins){
+    if(join.secondId!==next.id)continue;
+    const other=geometry.find(t=>t.id===join.firstId)!;
+    if(other.steps!==n)throw Error('Match the grid steps on neighboring terrain before extending.');
+    if(join.secondSide===side)opposite=true;
+    for(let k=0;k<=n;k++){
+      const index=terrainEdgeIndex(n,join.secondSide,k);
+      const value=sample(other,join.firstSide,join.reversed?n-k:k);
+      if(fixed.has(index)&&!near(fixed.get(index)!,value))
+        throw Error('Neighboring corners disagree. Stitch the existing terrain first.');
+      fixed.set(index,value);
+    }
   }
   if(opposite&&rise!==0)throw Error('The far edge already meets terrain. Set height change to 0 to match it.');
   const index=(distance:number,k:number)=>{

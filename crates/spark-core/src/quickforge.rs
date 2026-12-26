@@ -1085,18 +1085,18 @@ fn quad(out: &mut Vec<Tri>, vertices: &[[f32; 3]], q: [usize; 4]) {
 fn quad_pts(out: &mut Vec<Tri>, a:[f32;3], c:[f32;3], d:[f32;3], e:[f32;3]) {
     quad(out, &[a,c,d,e], [0,1,2,3]);
 }
-fn terrain_tris(b:&ForgeBrush, out:&mut Vec<Tri>, joined:[bool;4]) {
+fn terrain_point(b: &ForgeBrush, i: usize, j: usize, top: bool) -> [f32; 3] {
     let n=b.steps as usize;
     let [x,y,z]=b.dimensions.map(|v|v*0.5);
-    let top=|i:usize,j:usize| -> [f32;3] {
-        let dx=i as f32/n as f32;
-        let dy=j as f32/n as f32;
-        let h=b.heights.get(j*(n+1)+i).copied().unwrap_or(0.);
-        [-x+2.*x*dx,-y+2.*y*dy,z+h]
-    };
-    let bottom=|i:usize,j:usize| -> [f32;3] {
-        [-x+2.*x*i as f32/n as f32,-y+2.*y*j as f32/n as f32,-z]
-    };
+    let dx=i as f32/n as f32;
+    let dy=j as f32/n as f32;
+    let height = if top { z + b.heights.get(j*(n+1)+i).copied().unwrap_or(0.) } else { -z };
+    [-x+2.*x*dx,-y+2.*y*dy,height]
+}
+fn terrain_tris(b:&ForgeBrush, out:&mut Vec<Tri>, joined:[bool;4]) {
+    let n=b.steps as usize;
+    let top=|i,j| terrain_point(b,i,j,true);
+    let bottom=|i,j| terrain_point(b,i,j,false);
     for j in 0..n { for i in 0..n {
         quad_pts(out,top(i,j),top(i+1,j),top(i+1,j+1),top(i,j+1));
         quad_pts(out,bottom(i,j),bottom(i,j+1),bottom(i+1,j+1),bottom(i+1,j));
@@ -1320,47 +1320,160 @@ fn tunnel_weld_pairs(doc:&QuickForgeDocument)->Vec<(usize,usize,usize,usize)> {
     }
     pairs
 }
-// Match only full terrain-tile border edges at equal source heights. Removing
-// internal perimeter walls creates one source manifold across adjacent tiles.
-// No Boolean cut, automatic nav mesh, portals, lighting or compiled Halo collision.
-// Side order: 0=x-, 1=x+, 2=y-, 3=y+.
-fn terrain_weld_pairs(doc:&QuickForgeDocument)->Vec<(usize,usize,usize,usize)> {
-    let mut candidates: Vec<(usize,usize,usize,usize)>=Vec::new();
-    for i in 0..doc.geometry.len() {
-        let a=&doc.geometry[i];
-        if a.kind!=BrushKind::Terrain || a.rotation.iter().any(|x|x.abs()>1e-6) {continue;}
-        for j in i+1..doc.geometry.len() {
-            let b=&doc.geometry[j];
-            if b.kind!=BrushKind::Terrain || b.rotation.iter().any(|x|x.abs()>1e-6)
-                || a.steps!=b.steps || a.steps<2
-                || (0..3).any(|axis|(a.dimensions[axis]-b.dimensions[axis]).abs()>1e-5)
-                || (a.position[2]-b.position[2]).abs()>1e-5 {continue;}
-            let near=|v:f32,w:f32|(v-w).abs()<1e-5;
-            let dx=b.position[0]-a.position[0];
-            let dy=b.position[1]-a.position[1];
-            let side=if near(dx,a.dimensions[0]) && near(dy,0.) {Some((1usize,0usize))}
-                else if near(dx,-a.dimensions[0]) && near(dy,0.) {Some((0usize,1usize))}
-                else if near(dy,a.dimensions[1]) && near(dx,0.) {Some((3usize,2usize))}
-                else if near(dy,-a.dimensions[1]) && near(dx,0.) {Some((2usize,3usize))}
-                else {None};
-            let Some((sa,sb))=side else {continue};
-            let n=a.steps as usize;
-            let height=|brush:&ForgeBrush,side:usize,k:usize|->f32 {
-                let (x,y)=match side {0=>(0,k),1=>(n,k),2=>(k,0),_=>(k,n)};
-                brush.heights.get(y*(n+1)+x).copied().unwrap_or(0.)
-            };
-            if (0..=n).all(|k|(height(a,sa,k)-height(b,sb,k)).abs()<1e-5) {
-                candidates.push((i,sa,j,sb));
+// Compare horizontal edges in world space. Sample order is increasing local
+// Y on X sides, increasing local X on Y sides, regardless of the outward normal.
+const TERRAIN_EDGE_EPS: f64 = 0.0001;
+type TerrainXY = [f64; 2];
+struct TerrainSide {
+    start: TerrainXY,
+    end: TerrainXY,
+    outward: TerrainXY,
+}
+fn terrain_offset(a: TerrainXY, b: TerrainXY) -> TerrainXY {
+    [a[0] - b[0], a[1] - b[1]]
+}
+fn terrain_dot(a: TerrainXY, b: TerrainXY) -> f64 {
+    a[0] * b[0] + a[1] * b[1]
+}
+fn terrain_sides(b: &ForgeBrush) -> Option<[TerrainSide; 4]> {
+    if b.kind != BrushKind::Terrain || b.rotation[0] != 0. || b.rotation[1] != 0. {
+        return None;
+    }
+    let (sin, cos) = f64::from(b.rotation[2]).sin_cos();
+    let axes = [[cos, sin], [-sin, cos]];
+    Some(std::array::from_fn(|side| {
+        let axis = side / 2;
+        let sign = if side % 2 == 0 { -1. } else { 1. };
+        let outward = axes[axis].map(|x| sign * x);
+        let endpoint = |dir: f64| std::array::from_fn(|i|
+            f64::from(b.position[i]) + outward[i] * f64::from(b.dimensions[axis]) * 0.5
+                + dir * axes[1-axis][i] * f64::from(b.dimensions[1-axis]) * 0.5
+        );
+        TerrainSide { start: endpoint(-1.), end: endpoint(1.), outward }
+    }))
+}
+
+enum TerrainContact {
+    Partial,
+    Full { reversed: bool },
+}
+impl TerrainSide {
+    fn contact(&self, other: &Self) -> Option<TerrainContact> {
+        if terrain_dot(self.outward, other.outward) > -0.999999 { return None; }
+        let near = |a, b| {
+            let v = terrain_offset(a, b);
+            terrain_dot(v, v) <= TERRAIN_EDGE_EPS.powi(2)
+        };
+        if near(self.start, other.start) && near(self.end, other.end) { return Some(TerrainContact::Full { reversed: false }); }
+        if near(self.start, other.end) && near(self.end, other.start) { return Some(TerrainContact::Full { reversed: true }); }
+        let offsets = [other.start, other.end].map(|p| terrain_offset(p, self.start));
+        if offsets.iter().any(|&v| terrain_dot(v, self.outward).abs() > TERRAIN_EDGE_EPS) {
+            return None;
+        }
+        let edge = terrain_offset(self.end, self.start);
+        let length = terrain_dot(edge, edge).sqrt();
+        let [u, v] = offsets.map(|p| terrain_dot(p, edge) / length);
+        (u.max(v).min(length) - u.min(v).max(0.) > TERRAIN_EDGE_EPS).then_some(TerrainContact::Partial)
+    }
+}
+
+fn terrain_grid(side: usize, n: usize, k: usize) -> (usize, usize) {
+    match side { 0 => (0, k), 1 => (n, k), 2 => (k, 0), _ => (k, n) }
+}
+
+struct TerrainJoin {
+    a: usize, sa: usize, b: usize, sb: usize, reversed: bool,
+}
+impl TerrainJoin {
+    fn samples(&self, n: usize) -> impl Iterator<Item = ((usize, usize), (usize, usize))> + '_ {
+        (0..=n).map(move |k| (
+            terrain_grid(self.sa, n, k),
+            terrain_grid(self.sb, n, if self.reversed { n - k } else { k }),
+        ))
+    }
+}
+
+fn terrain_weld_pairs(doc: &QuickForgeDocument) -> Vec<TerrainJoin> {
+    let mut candidates = Vec::new();
+    let mut counts = vec![[0usize; 4]; doc.geometry.len()];
+    let tiles: Vec<_> = doc.geometry.iter().enumerate()
+        .filter_map(|(i, b)| Some((i, b, terrain_sides(b)?))).collect();
+    for (at, (i, a, left)) in tiles.iter().enumerate() {
+        for (j, b, right) in &tiles[at + 1..] {
+            if (a.dimensions[2]-b.dimensions[2]).abs() > 1e-5
+                || (a.position[2]-b.position[2]).abs() > 1e-5 { continue; }
+            for (sa, side) in left.iter().enumerate() {
+                for (sb, other) in right.iter().enumerate() {
+                    let Some(contact) = side.contact(other) else { continue };
+                    counts[*i][sa] += 1;
+                    counts[*j][sb] += 1;
+                    let TerrainContact::Full { reversed } = contact else { continue };
+                    if a.steps != b.steps || a.steps < 2 { continue; }
+                    let join = TerrainJoin { a: *i, sa, b: *j, sb, reversed };
+                    let n = a.steps as usize;
+                    let h = |brush: &ForgeBrush, (x, y): (usize, usize)| {
+                        brush.heights.get(y*(n+1)+x).copied().unwrap_or(0.)
+                    };
+                    if join.samples(n).all(|(u,v)| (h(a,u)-h(b,v)).abs() < 1e-5) {
+                        candidates.push(join);
+                    }
+                }
             }
         }
     }
-    let mut counts = vec![[0usize; 4]; doc.geometry.len()];
-    for &(a, sa, b, sb) in &candidates {
-        counts[a][sa] += 1;
-        counts[b][sb] += 1;
-    }
-    candidates.retain(|&(a, sa, b, sb)| counts[a][sa] == 1 && counts[b][sb] == 1);
+    candidates.retain(|p| counts[p.a][p.sa] == 1 && counts[p.b][p.sb] == 1);
     candidates
+}
+
+// A corner can be shared by two, three or four tiles. Resolve the complete
+// equivalence class before copying coordinates, independent of seam order.
+type TerrainVertex = (usize, usize, usize);
+fn terrain_root(parents: &BTreeMap<TerrainVertex, TerrainVertex>, mut v: TerrainVertex) -> TerrainVertex {
+    while let Some(&parent) = parents.get(&v) { v = parent; }
+    v
+}
+fn weld_terrain(
+    doc: &QuickForgeDocument,
+    vertices: &mut BTreeMap<usize, BTreeMap<[u32; 3], [f32; 3]>>,
+) -> Vec<[bool; 4]> {
+    let mut masks = vec![[false; 4]; doc.geometry.len()];
+    let mut parents = BTreeMap::new();
+    for join in terrain_weld_pairs(doc) {
+        masks[join.a][join.sa] = true;
+        masks[join.b][join.sb] = true;
+        for ((x,y),(u,v)) in join.samples(doc.geometry[join.a].steps as usize) {
+            let a = terrain_root(&parents, (join.a,x,y));
+            let b = terrain_root(&parents, (join.b,u,v));
+            if a != b { parents.insert(a.max(b), a.min(b)); }
+        }
+    }
+    for &vertex in parents.keys() {
+        let (tile, x, y) = vertex;
+        let (root, u, v) = terrain_root(&parents, vertex);
+        let from = &doc.geometry[tile];
+        let to = &doc.geometry[root];
+        for top in [true, false] {
+            let key = transform(terrain_point(from,x,y,top), from).map(f32::to_bits);
+            let point = transform(terrain_point(to,u,v,top), to);
+            vertices.entry(tile).or_default().insert(key, point);
+        }
+    }
+    masks
+}
+
+// A rotated rectangle can overlap its neighbor's world-axis bounding box
+// even across a gap. Only excuse contact proven by an actual joined edge
+// or a pair of perpendicular joins meeting at the same corner.
+fn terrain_clear(a: &[TerrainSide; 4], b: &[TerrainSide; 4], joined: bool) -> bool {
+    let limit = if joined { -2. * TERRAIN_EDGE_EPS } else { 0.001 };
+    let separated = |left: &[TerrainSide; 4], right: &[TerrainSide; 4]| {
+        left.iter().any(|edge| right[..2].iter().all(|side|
+            [side.start, side.end].iter().all(|&p|
+                terrain_dot(terrain_offset(p, edge.start), edge.outward) > limit
+            )
+        ))
+    };
+    separated(a,b) || separated(b,a)
 }
 
 pub fn preview_mesh(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
@@ -1387,10 +1500,7 @@ pub fn preview_mesh(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
         masks[a][ea]=true;
         masks[b][eb]=true;
     }
-    let mut terrain_masks=vec![[false;4];doc.geometry.len()];
-    for (a,ea,b,eb) in terrain_weld_pairs(doc) {
-        terrain_masks[a][ea]=true;terrain_masks[b][eb]=true;
-    }
+    let terrain_masks = weld_terrain(doc, &mut welded_vertices);
     for (brush_index,b) in doc.geometry.iter().enumerate() {
         let start = mesh.indices.len();
         let welds=welded_vertices.get(&brush_index);
@@ -1718,7 +1828,9 @@ fn terrain_support(b: &ForgeBrush, p: [f32; 3]) -> (f32, Option<f32>) {
     let vertex = |i: usize, j: usize| b.heights.get(j * (n + 1) + i).copied().unwrap_or(0.);
     let mut highest = f32::NEG_INFINITY;
     let mut center = None;
-    let inside = (0..2).all(|i| p[i].abs() <= b.dimensions[i] * 0.5);
+    // Inverse yaw can put a point on a welded edge just outside either
+    // source rectangle. The sample coordinates above clamp it to the rim.
+    let inside = (0..2).all(|i| p[i].abs() <= b.dimensions[i] * 0.5 + TERRAIN_EDGE_EPS as f32);
     for j in (ly as usize).min(n-1)..=(hy as usize).min(n-1) {
         for i in (lx as usize).min(n-1)..=(hx as usize).min(n-1) {
             let [a, east, north, d] = [vertex(i,j), vertex(i+1,j), vertex(i,j+1), vertex(i+1,j+1)];
@@ -1892,9 +2004,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
             }
         }
     }
-    // A matched tunnel seam has coincident boundaries with removed duplicate
-    // caps. Only exempt that contact from the old overlapping-brush check if
-    // the axis-aligned AABBs meet on a plane rather than overlap in volume.
+    // Contact exemptions apply only to proven welds, not entire components.
     let welded=tunnel_weld_pairs(doc);
     let joined_terrain=terrain_weld_pairs(doc);
     // Two diagonal tiles can share the vertical corner of a welded L or grid.
@@ -1902,7 +2012,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
     // Mere proximity, or membership in a distant connected region, does not.
     let mut neighbors = vec![[None; 4]; doc.geometry.len()];
     let mut terrain_contacts = std::collections::HashSet::new();
-    for &(a, sa, b, sb) in &joined_terrain {
+    for &TerrainJoin {a, sa, b, sb, ..} in &joined_terrain {
         neighbors[a][sa] = Some(b);
         neighbors[b][sb] = Some(a);
         terrain_contacts.insert((a, b));
@@ -1914,7 +2024,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
             }
         }
     }
-    for &(a,_,b,_) in &joined_terrain {
+    for &TerrainJoin {a,b,..} in &joined_terrain {
         let mut note=issue("TERRAIN_SOURCE_SEAM", "Matched sculpted terrain heightfield edges; removed duplicate internal walls from source mesh. Final Halo collision must be compiled/tested",vec![doc.geometry[a].id.clone(),doc.geometry[b].id.clone()]);
         note.severity="warning".into(); issues.push(note);
     }
@@ -1925,6 +2035,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
     let solid_indices: Vec<_> = doc.geometry.iter().enumerate()
         .filter_map(|(i, b)| (b.kind != BrushKind::Room).then_some(i)).collect();
     let solids: Vec<_> = solid_indices.iter().map(|&i| &doc.geometry[i]).collect();
+    let footprints: Vec<_> = solids.iter().map(|b| terrain_sides(b)).collect();
     let mut bounds = vec![];
     for b in &solids {
         let mut lo = [f32::INFINITY; 3];
@@ -1947,15 +2058,15 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
                     (doc.geometry[a].id==solids[i].id && doc.geometry[b].id==solids[j].id)
                         || (doc.geometry[b].id==solids[i].id && doc.geometry[a].id==solids[j].id)
                 });
-                let only_meet= (0..3).any(|axis| {
-                    (bounds[i].1[axis]-bounds[j].0[axis]).abs()<0.001
-                    || (bounds[j].1[axis]-bounds[i].0[axis]).abs()<0.001
-                });
                 let joined_terrain_pair = terrain_contacts.contains(&(solid_indices[i], solid_indices[j]));
+                let clear_terrain = match (&footprints[i], &footprints[j]) {
+                    (Some(a), Some(b)) => terrain_clear(a, b, joined_terrain_pair),
+                    _ => false,
+                };
                 // Matching cave rims prove a common plane, with the straight
                 // extrusions on opposite sides. An angled seam can have
                 // overlapping world-axis boxes even with zero shared volume.
-                if !joined_tunnel && !(joined_terrain_pair && only_meet) {
+                if !joined_tunnel && !clear_terrain {
                     issues.push(issue("BRUSH_OVERLAP","Solid brush bounds overlap or touch without a proven source seam. Separate unsupported brushes before BSP export",vec![solids[i].id.clone(),solids[j].id.clone()]));
                 }
             }
@@ -1964,8 +2075,8 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
     issues.extend(scenario_issues(doc));
     let valid = !issues.iter().any(|i| i.severity == "error");
     let mut roots=(0..doc.geometry.len()).collect::<Vec<_>>();
-    for (a,_,b,_) in welded.iter().chain(&joined_terrain) {
-        let ra=roots[*a];let rb=roots[*b];
+    for (a,b) in welded.iter().map(|&(a,_,b,_)| (a,b)).chain(joined_terrain.iter().map(|p| (p.a,p.b))) {
+        let ra=roots[a];let rb=roots[b];
         for root in &mut roots {if *root==rb {*root=ra;}}
     }
     let components=roots.iter().collect::<std::collections::BTreeSet<_>>().len();
@@ -1979,6 +2090,106 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
         closed_components: if valid { components } else { 0 },
         source_sha256: hash(doc)?,
     })
+}
+
+#[cfg(test)]
+mod terrain_seams {
+    use super::*;
+
+    const YAW: f32 = 0.47;
+    fn tile(id: &str, x: f32, y: f32, width: f32, depth: f32) -> ForgeBrush {
+        ForgeBrush {
+            id: id.into(), name: id.into(), kind: BrushKind::Terrain,
+            position: rotate_axis([x, y, 0.], 2, YAW), rotation: [0., 0., YAW],
+            dimensions: [width, depth, 2.], material_id: "surface".into(),
+            visible: true, locked: false, steps: 3, heights: vec![0.; 16],
+        }
+    }
+    fn pair() -> QuickForgeDocument {
+        let mut doc = create_arena("Terrain seams", "emptyArena").unwrap();
+        doc.geometry[0].position = [0.; 3];
+        doc.geometry[0].dimensions = [64., 64., 20.];
+        for start in &mut doc.spawns { start.position[2] = 6.; }
+        let mut west = tile("west", -3., 0., 6., 8.);
+        let mut east = tile("east", 5., 0., 10., 8.);
+        east.rotation[2] += std::f32::consts::PI;
+        for k in 0..4 {
+            west.heights[4*k+3] = k as f32 * 0.125;
+            east.heights[4*(3-k)+3] = west.heights[4*k+3];
+        }
+        doc.geometry.extend([west, east]);
+        doc
+    }
+
+    fn exact_shell(doc: &QuickForgeDocument, seams: usize) {
+        let report = validate(doc).unwrap();
+        assert!(report.valid, "{:?}", report.issues);
+        assert_eq!(report.closed_components, 2);
+        assert_eq!(report.issues.iter().filter(|i| i.code == "TERRAIN_SOURCE_SEAM").count(), seams);
+        let mesh = preview_mesh(doc).unwrap();
+        let mut edges = BTreeMap::new();
+        for tri in mesh.indices.chunks_exact(3) {
+            let vertex = |i: usize| -> [u32; 3] {
+                std::array::from_fn(|k| mesh.positions[tri[i] as usize * 3 + k].to_bits())
+            };
+            for i in 0..3 {
+                let (a,b) = (vertex(i), vertex((i+1)%3));
+                *edges.entry((a.min(b), a.max(b))).or_insert(0) += 1;
+            }
+        }
+        assert!(edges.values().all(|&count| count == 2), "unwelded f32 edges");
+        export_jms(doc).unwrap();
+    }
+
+    #[test]
+    fn reversed_samples_and_unequal_rotated_depths_have_exact_top_and_bottom() {
+        let mut doc = pair();
+        doc.geometry[2].position[0] += 0.00004;
+        exact_shell(&doc, 1);
+        doc.spawns[0].position = [0., 0., 0.5];
+        let report = validate(&doc).unwrap();
+        assert!((report.terrain_start_heights[&doc.spawns[0].id] - 1.2875).abs() < 0.001);
+        doc.geometry[2].heights.swap(3, 15);
+        assert!(terrain_weld_pairs(&doc).is_empty());
+        assert!(!validate(&doc).unwrap().valid);
+    }
+
+    #[test]
+    fn rotated_grid_welds_corners_transitively_across_perpendicular_local_axes() {
+        let mut doc = pair();
+        doc.geometry.truncate(1);
+        let mut ne = tile("ne", 5., 11., 14., 10.);
+        ne.rotation[2] += std::f32::consts::FRAC_PI_2;
+        ne.position[1] += 0.00003;
+        doc.geometry.extend([
+            tile("sw", -3., 0., 6., 8.), ne,
+            tile("se", 5., 0., 10., 8.), tile("nw", -3., 11., 6., 14.),
+        ]);
+        exact_shell(&doc, 4);
+    }
+
+    #[test]
+    fn partial_or_competing_contacts_preserve_walls_even_if_heights_differ() {
+        for depth in [4., 8.] {
+            let mut doc = pair();
+            doc.geometry.push(tile("third", 2., 0., 4., depth));
+            assert!(terrain_weld_pairs(&doc).is_empty());
+            let report = validate(&doc).unwrap();
+            assert!(report.issues.iter().any(|i| i.code == "BRUSH_OVERLAP"));
+        }
+        for alter in [
+            (|b: &mut ForgeBrush| b.rotation[0] = 0.1) as fn(&mut ForgeBrush),
+            |b| b.position[2] += 0.1,
+            |b| b.dimensions[2] += 0.1,
+            |b| { b.steps = 4; b.heights.clear(); },
+            |b| b.position = rotate_axis([5., 1., 0.], 2, YAW),
+        ] {
+            let mut doc = pair();
+            alter(&mut doc.geometry[2]);
+            assert!(terrain_weld_pairs(&doc).is_empty());
+            assert!(!validate(&doc).unwrap().valid);
+        }
+    }
 }
 
 pub fn export_jms(doc: &QuickForgeDocument) -> Result<String> {

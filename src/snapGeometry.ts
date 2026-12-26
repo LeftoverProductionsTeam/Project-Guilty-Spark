@@ -79,18 +79,35 @@ export function snapBrushToAuthoredMesh(moving:ForgeBrush,geometry:ForgeBrush[],
     throw new Error('Cannot snap non-finite geometry');
   if (moving.locked) return null;
   const targets=geometry.filter(target=>target.id!==moving.id && target.visible);
+  const terrainNeighbors=(position:Vec3)=>{
+    const placed=[...geometry.filter(b=>b.id!==moving.id),{...moving,position}];
+    const neighbors=new Set<string>();
+    for(const join of exactTerrainJoins(placed)){
+      if(join.firstId===moving.id)neighbors.add(join.secondId);
+      if(join.secondId===moving.id)neighbors.add(join.firstId);
+    }
+    return neighbors;
+  };
   const candidates=targets.flatMap(target=>[
     ...candidateFaces(moving,target,maxDistance),
     ...candidateRims(moving,target,geometry,maxDistance),
     ...terrainSnapCandidates(moving,target,maxDistance).filter(item =>
-      exactTerrainJoins([...geometry.filter(b=>b.id!==moving.id),{...moving,position:item.position}]).some(join =>
-        new Set([join.firstId,join.secondId]).has(moving.id) && new Set([join.firstId,join.secondId]).has(target.id)))
+      item.position.every(n=>Number.isFinite(n)&&Math.abs(n)<=2048) &&
+      terrainNeighbors(item.position).has(target.id))
       .map(item=>({position:item.position,targetBrushId:target.id,kind:'terrain-edge' as const,distance:item.distance,axis:item.axis})),
   ]).sort((a,b)=>a.distance-b.distance || a.targetBrushId.localeCompare(b.targetBrushId));
   if (!candidates.length) return null;
   const best=candidates[0];
-  // A tie can represent different faces (or targets) and is ambiguous.
-  if (candidates.some(c=>c!==best && Math.abs(c.distance-best.distance)<0.001 &&
-      (c.targetBrushId!==best.targetBrushId || distance(c.position,best.position)>0.001))) return null;
+  // Two sides of an empty grid corner can point to the same placement.
+  // Accept that tie only if the chosen pose actually welds every tied tile.
+  let joined:Set<string>|undefined;
+  for(const candidate of candidates.slice(1)){
+    if(candidate.distance-best.distance>=0.001)break;
+    if(distance(candidate.position,best.position)>0.001)return null;
+    if(candidate.targetBrushId===best.targetBrushId)continue;
+    if(best.kind!=='terrain-edge')return null;
+    joined??=terrainNeighbors(best.position);
+    if(!joined.has(candidate.targetBrushId))return null;
+  }
   return best;
 }
