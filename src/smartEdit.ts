@@ -115,10 +115,15 @@ export function changedEditInputs(before: string, after: string): string[] {
     next = JSON.parse(after) as unknown[];
   return names.filter((_, i) => JSON.stringify(old[i]) !== JSON.stringify(next[i]));
 }
+const objectFieldLabels: Record<string,string> = {
+  'render-bounding-radius': 'Render radius', 'bounding-radius': 'Bounding radius',
+  'acceleration-scale': 'Acceleration scale', 'ready-time': 'Ready time', 'autoaim-range': 'Autoaim range',
+};
+
 export function intentDescription(intent: EditIntent): string {
   switch (intent.kind) {
     case 'setTagNumber':
-      return `${intent.tagPath} · ${intent.fieldKey}: ${intent.before} → ${intent.after}`;
+      return `${intent.tagPath} · ${objectFieldLabels[intent.fieldKey] ?? intent.fieldKey}: ${intent.before} → ${intent.after}`;
     case 'transformPlacement':
       return `Placement ${intent.objectId}: [${intent.beforePosition.join(', ')}] → [${intent.position.join(', ')}]; rotation [${intent.beforeRotation.join(', ')}] → [${intent.rotation.join(', ')}]`;
     case 'moveLiveObject':

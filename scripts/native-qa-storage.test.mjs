@@ -25,6 +25,7 @@ import {
   withIntensiveLease, monitorIntensive, capturePlan, editorBudget, radeonCounterName, sharedGraphicsSample, compileWorkers, intensivePressure, runDevelopmentCommand,
 } from './native-qa-storage.mjs';
 import { prepareDesktopArguments } from './desktop.mjs';
+import { isOfflineCoreTest } from './cargo.mjs';
 import { safeQaCopy } from './qa-safe-copy.mjs';
 
 test('inline owned operations record their actual origin and clean their disposable output', () => {
@@ -1176,6 +1177,25 @@ test('Radeon editor reads the selected adapter and shared headroom without borro
   assert.throws(()=>sample([0,1,'',3,4]));
   assert.throws(()=>sample([0,1,2,3,4],radeonCounterName('0,10')));
   assert.deepEqual(sample([2097152,20.5,21,40,100]),{gpu:41.5,sharedUsedMiB:2,vram:9000});
+});
+
+test('only locked offline core library or named integration tests skip the web build', () => {
+  const prefix = ['test', '-p', 'spark-core'];
+  const suffix = ['--locked', '--offline', '--'];
+  const matches = (...targets) => isOfflineCoreTest([...prefix, ...targets, ...suffix, '--nocapture']);
+  assert.ok(matches('--lib'));
+  assert.ok(matches('--test', 'one'));
+  assert.ok(matches('--test', 'one', '--test', 'two_2', '--test', 'three'));
+  for (const targets of [[], ['--lib', '--test', 'one'], ['--test', 'one', '--lib'],
+    ['--test', 'one', '--workspace'], ['--test', 'one', '--test'], ['--tests']])
+    assert.equal(matches(...targets), false);
+  for (const name of ['', '--lib', '../test', 'two words', '*', 'bad-name'])
+    assert.equal(matches('--test', 'one', '--test', name), false);
+  const args = [...prefix, '--test', 'one', '--test', 'two', ...suffix];
+  for (const [i, value] of [[0, 'build'], [1, '--package'], [2, 'other'], [7, '--workspace'],
+    [8, '--features'], [9, '--release']])
+    assert.equal(isOfflineCoreTest(args.with(i, value)), false);
+  assert.equal(isOfflineCoreTest(args.slice(0, -1)), false);
 });
 
 test('only the offline single-worker core library check can use the focused Rust limit',()=>{

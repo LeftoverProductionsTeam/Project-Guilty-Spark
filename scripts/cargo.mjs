@@ -1,12 +1,27 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   withDevelopmentWorkspace,
   runDevelopmentCommand,
   embeddedFrontendConfig,
   isCoreTypeCheck,
 } from './native-qa-storage.mjs';
+
+export function isOfflineCoreTest(args) {
+  if (args[0] !== 'test' || args[1] !== '-p' || args[2] !== 'spark-core') return false;
+  let i = 3;
+  if (args[i] === '--lib') {
+    i++;
+  } else {
+    do {
+      if (args[i] !== '--test' || !/^\w+$/.test(args[i + 1] ?? '')) return false;
+      i += 2;
+    } while (args[i] === '--test');
+  }
+  return args[i] === '--locked' && args[i + 1] === '--offline' && args[i + 2] === '--';
+}
+
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const local = path.join(projectRoot, '.toolchain');
 const bin = path.join(local, 'cargo/bin');
@@ -33,7 +48,7 @@ const env = existsSync(executable)
 env.CARGO_PROFILE_DEV_DEBUG ??= '0';
 env.CARGO_PROFILE_TEST_DEBUG ??= '0';
 env.CARGO_INCREMENTAL ??= '0';
-try {
+async function main() {
   // This package does not embed the desktop UI. Keep full builds and test
   // execution on the full reservation. Only this exact offline type check
   // can use the existing single-process-tree memory cap.
@@ -42,9 +57,7 @@ try {
   // Offline core unit and integration tests do not embed Tauri assets.
   // Only skip the web build for a core-only invocation. Retain the full
   // Cargo lease and job monitoring for compilation, linking and tests.
-  const coreTests = args[0]==='test' && args[1]==='-p' && args[2]==='spark-core' &&
-    (args[3]==='--lib' || args[3]==='--test' && /^\w+$/.test(args[4]??'')) &&
-    ['--locked','--offline','--'].every((value,index)=>args[(args[3]==='--lib'?4:5)+index]===value);
+  const coreTests = isOfflineCoreTest(args);
   await withDevelopmentWorkspace(coreCheck?'core-types':'cargo', async (context) => {
     context.env = {
       ...env,
@@ -75,7 +88,13 @@ try {
       context,
     );
   });
-} catch (error) {
-  console.error(String(error));
-  process.exitCode = 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(String(error));
+    process.exitCode = 1;
+  }
 }

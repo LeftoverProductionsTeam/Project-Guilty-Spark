@@ -1207,7 +1207,8 @@ pub(crate) fn ce_source_reference_supported(inspection: &MapInspection) -> bool 
 }
 
 /// Cache field keys with a verified counterpart in an editable native tag.
-pub const NATIVE_PROJECT_NUMBER_FIELDS: [(&str, &str); 4] = [
+pub const NATIVE_PROJECT_NUMBER_FIELDS: [(&str, &str); 5] = [
+    ("render-bounding-radius", "render_bounding_radius"),
     ("bounding-radius", "bounding_radius"),
     ("acceleration-scale", "acceleration_scale"),
     ("ready-time", "ready_time"),

@@ -21,6 +21,19 @@ const weapon: Tag = {
 const tags = [weapon, model(2,'weapons\\pistol\\fp\\fp'), model(3,'weapons/pistol/pistol'), model(4,'weapons/plasma pistol/fp/fp')];
 const project = {tagEdits: [{tagId: 1, fieldKey: 'ref-24', value: 4}]} as Project;
 
+it.each([false,true])('explains the CE visibility bound before saving a copy, compact=%s',compact=>{
+  const tag = {...weapon,fields:['bounding-radius','render-bounding-radius'].map((key,i)=>({
+    key, label:i?'Render radius':'Bounding radius', kind:'f32' as const, offset:i?260:4, min:0, max:10000, unit:'world units', value:1, targetClass:null,
+  }))};
+  const tagEdits = [{tagId:1,fieldKey:'bounding-radius',value:2}];
+  const render = () => renderToStaticMarkup(<TagFields project={{...project,tagEdits}} tag={tag} tags={[tag]} compact={compact} change={()=>{}} />);
+  expect(render()).toContain('will raise Render radius to 2');
+  tagEdits.push({tagId:1,fieldKey:'render-bounding-radius',value:1.5});
+  expect(render()).toContain('Set Render radius to at least 2');
+  tagEdits[1].value=3;
+  expect(render()).not.toContain('role="status"');
+});
+
 it.each([false,true])('keeps one identified model field next to the preview, compact=%s',compact=>{
   const props = {project, tag: weapon, tags, compact, change: ()=>{}, onNavigate: ()=>{}};
   const picker = renderToStaticMarkup(<TagFields {...props} firstPersonField="only"/>);

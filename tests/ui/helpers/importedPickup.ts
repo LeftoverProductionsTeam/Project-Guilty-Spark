@@ -41,7 +41,14 @@ async function editPickup(main: Page, step: 'place' | 'revise') {
 }
 
 /** The caller has opened a writable CE Blood Gulch map. Leave Sidewinder unopened for indexed placement. */
-export async function placeImportedPickup(main: Page) {
+export async function placeImportedPickup(main: Page, editedSourceId?:string) {
+  if (editedSourceId) {
+    const {dragEditedTag} = await import('./typedScenery.ts');
+    await dragEditedTag(main,editedSourceId,'weap');
+    await expect(main.locator('.viewport-object-actions strong').filter({hasText:/^shotgun$/i})).toBeVisible({timeout:90000});
+    await editPickup(main,'place');
+    return;
+  }
   await chooseTool(main, 'Level editor');
   const library = main.locator('.viewport-asset-library:visible');
   if (!await library.isVisible()) await openDrawer(main, 'Asset Library');

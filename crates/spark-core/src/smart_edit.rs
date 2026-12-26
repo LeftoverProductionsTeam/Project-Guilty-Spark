@@ -9,8 +9,8 @@ use crate::{
 use serde::{Deserialize, Serialize};
 pub const MAX_DIRECT_BYTES: u64 = 256 * 1024 * 1024;
 
-/// A runtime choice never changes the source edition. CE609 currently admits
-/// only embedded scenery bounding-radius edits; MCC13 retains its own allowlist.
+/// A runtime choice never changes the source edition. CE609 and MCC13
+/// each have their own reviewed native fields.
 pub fn direct_runtime_compatible(runtime: crate::runtime::RuntimeId, version: u32) -> bool {
     use crate::runtime::RuntimeId;
     matches!((version,runtime),(13,RuntimeId::MccSteam)|(609,RuntimeId::HaloCustomEdition|RuntimeId::ChupathingyCe))
@@ -156,6 +156,17 @@ fn push_float(cells: &mut Vec<Cell>, offset: usize, before: f32, after: f32) {
 }
 /// This deliberately narrower writer allowlist is independent of the inspector's
 /// read schema. Being visible or float-sized does not grant cache write support.
+// Only these embedded CE tag families have independently checked layouts.
+// Keep all MCC-only fields out of the CE path, even when their names match.
+fn ce_scalar_layout(class: &str, key: &str) -> Option<usize> {
+    match (class, key) {
+        ("weap" | "scen" | "vehi" | "bipd" | "eqip", "render-bounding-radius") => Some(0x104),
+        ("weap" | "scen" | "vehi" | "bipd" | "eqip", "bounding-radius" | "acceleration-scale")
+        | ("weap", "ready-time" | "autoaim-range") => scalar_layout(class, key),
+        _ => None,
+    }
+}
+
 fn scalar_layout(class: &str, key: &str) -> Option<usize> {
     match key {
         "maximum-body-vitality" if class == "coll" => Some(0x08),
@@ -201,7 +212,7 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
         || map.header.extended
         || map.header.legacy_tag_size_repair
     {
-        a.direct_blockers.push("Direct writes require an unextended, uncompressed MCC13 cache or a CE609 scenery-radius edit. Other editions retain their native source routes.".into());
+        a.direct_blockers.push("Save a direct copy of an uncompressed, standard MCC or Custom Edition map. For other formats, use the matching source tools.".into());
     }
     if project.quick_forge.is_some() {
         a.intents.push(Intent::GeneratedGeometry);
@@ -274,12 +285,16 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
             a.cells.push(Cell { offset: field.offset, before: before.to_le_bytes().to_vec(), after: after.to_le_bytes().to_vec() });
             continue;
         }
-        let supported = (map.header.version != 609 || tag.class == "scen" && field.key == "bounding-radius")
-            && field.kind == "f32"
+        let layout = match map.header.version {
+            609 => ce_scalar_layout(&tag.class, &field.key),
+            13 => scalar_layout(&tag.class, &field.key),
+            _ => None,
+        };
+        let supported = field.kind == "f32"
             && !tag.external
             && tag
                 .data_offset
-                .zip(scalar_layout(&tag.class, &field.key))
+                .zip(layout)
                 .is_some_and(|(base, relative)| base.checked_add(relative) == Some(field.offset));
         if !supported {
             a.intents.push(Intent::StructuralSourceChange {
@@ -298,6 +313,34 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
             .ok_or_else(|| crate::SparkError::Invalid("Requested scalar is not numeric".into()))?;
         if !before.is_finite() || !(after as f32).is_finite() {
             return invalid("Cache scalar must be finite in its native float32 representation");
+        }
+        if map.header.version == 609 && matches!(field.key.as_str(), "bounding-radius" | "render-bounding-radius") {
+            // Match Invader compile/object.cpp fix_render_bounding_radius.
+            // Include the companion cell in the reviewed plan and footprint.
+            let paired = |key: &str| {
+                let offset = tag.data_offset?.checked_add(ce_scalar_layout(&tag.class, key)?)?;
+                let old = tag.fields.iter().find(|f| f.key == key && f.offset == offset && f.kind == "f32")?.value.as_f64()? as f32;
+                let requested = project.tag_edits.iter().find(|e| e.tag_id == tag.id && e.field_key == key)
+                    .and_then(|e| e.value.as_f64()).map(|v| v as f32);
+                Some((offset, old, requested))
+            };
+            let (Some((_, radius, new_radius)), Some((offset, render, new_render))) =
+                (paired("bounding-radius"), paired("render-bounding-radius")) else {
+                a.direct_blockers.push(format!("{}: Reopen the original map to check both object radii before saving.", tag.path));
+                continue;
+            };
+            let required = new_radius.unwrap_or(radius);
+            if new_render.unwrap_or(render) < required {
+                if new_render.is_some_and(|v| v != render) {
+                    a.direct_blockers.push(format!("{}: Set Render radius to at least {required} or reset it to match Bounding radius automatically.", tag.path));
+                    continue;
+                }
+                a.intents.push(Intent::SetTagNumber {
+                    tag_id: tag.id, tag_path: tag.path.clone(), class: tag.class.clone(),
+                    field_key: "render-bounding-radius".into(), before: render.into(), after: required.into(),
+                });
+                push_float(&mut a.cells, offset, render, required);
+            }
         }
         a.intents.push(Intent::SetTagNumber {
             tag_id: tag.id,
@@ -331,7 +374,7 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
             continue;
         }
         if map.header.version == 609 {
-            a.direct_blockers.push("CE placement changes require the supported native scenario rebuild; this CE copy route only writes scenery bounding radius.".into());
+            a.direct_blockers.push("Rebuild the scenario to save moved objects. Direct Custom Edition copies support tag settings only.".into());
             continue;
         }
         if !["Scenery", "Vehicle", "Player spawn", "Netgame item"].contains(&old.kind.as_str())

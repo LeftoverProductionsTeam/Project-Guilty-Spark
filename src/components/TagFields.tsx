@@ -6,6 +6,13 @@ import type { Project, Tag, TagField } from '../types';
 import { NumberField } from './ui';
 import { renamedTagPath } from '../tagRenames';
 
+const objectHelp: Record<string,string> = {
+  'bounding-radius': 'Size of the object’s outer bounds. This does not resize the model or its collision mesh.',
+  'render-bounding-radius': 'Keeps the object visible near the edge of the view. This must cover the bounding radius.',
+  'acceleration-scale': 'Scales the effect of forces on the object.',
+  'ready-time': 'Seconds it takes to ready this weapon.',
+  'autoaim-range': 'Maximum distance for aim assistance, in world units.',
+};
 const isVehicleRule = (field: TagField) => field.key.startsWith('vehicle-spawn-flags-');
 const unitTeams = ['None', 'Player', 'Human', 'Covenant', 'Flood', 'Sentinel', 'Unused 6', 'Unused 7', 'Unused 8', 'Unused 9'];
 const vehicleModes = ['Slayer', 'Capture the Flag', 'King of the Hill', 'Oddball'];
@@ -94,6 +101,8 @@ export default function TagFields({
     ref.label === 'Collision model' || ref.label === 'Physics') : [];
   const carrierCollision = carrierLinks.some(ref => ref.label === 'Collision model' && ref.class === 'coll');
   const fields = tag.fields.filter(field => (modelOnly ? field === modelField : field !== modelField) && !isVehicleRule(field) && (!hideMaterialBitmap || !materialBitmapRole(field.key)));
+  const radiusField = fields.find(f => f.key === 'bounding-radius');
+  const radius = radiusField && fieldValue(project, tag, radiusField);
   if (compact) fields.sort((a,b) => Number(b.kind === 'reference') - Number(a.kind === 'reference'));
   return tag.fields.length ? (
     <>
@@ -146,7 +155,7 @@ export default function TagFields({
         return (
           <div className={['property-row', changed && 'changed', detailedReference && 'property-row--projectile'].filter(Boolean).join(' ')} key={field.key}>
             <div>
-              <label htmlFor={`${prefix}-${field.key}`} title={compact ? [field.label, field.unit].filter(Boolean).join(" · ") : undefined}>{field.label}</label>
+              <label htmlFor={`${prefix}-${field.key}`} title={objectHelp[field.key] ?? (compact ? [field.label, field.unit].filter(Boolean).join(" · ") : undefined)}>{field.label}</label>
               {(!compact || advanced) && <small>
                 {field.unit ||
                   (field.kind === 'reference'
@@ -193,6 +202,11 @@ export default function TagFields({
                 <RotateCcw size={13} />
               </button>
             </div>
+            {field.key === 'render-bounding-radius' && radiusField && radius !== undefined &&
+              (changed || radius !== radiusField.value) && Math.fround(value) < Math.fround(radius) &&
+              <small className="property-diff" role="status">{changed
+                ? 'Set Render radius to at least ' + formatNumber(radius) + ' or reset it to match automatically.'
+                : 'The map copy will raise Render radius to ' + formatNumber(radius) + '.'}</small>}
             {changed && !compact && (
               <div className="property-diff">
                 <span>

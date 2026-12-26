@@ -186,7 +186,7 @@ fn plan(
     let tools = editing_tools(state, &p)?;
     let mut choices = Vec::new();
     let direct_issue = if !inspection.as_ref().is_some_and(|map|router::direct_runtime_compatible(runtime_id,map.header.version)) {
-        Some("Choose MCC for an MCC13 source, or Custom Edition/Chupathingy for the reviewed CE609 scenery-radius route. Runtime selection never converts the cache format.".into())
+        Some("Choose MCC for an MCC13 source, or Custom Edition/Chupathingy for the reviewed CE609 object and weapon settings. Runtime selection never converts the cache format.".into())
     } else if let Some(issue) = analysis.direct_blockers.first() {
         Some(issue.clone())
     } else if inspection.is_none() {
@@ -706,7 +706,7 @@ fn direct(app: &tauri::AppHandle, owner: &str, plan: Plan, analysis: Analysis) -
             return Err("Output map name must be a single native filename.".into());
         }
         let output = output_dir.join(relative);
-        let record=BuildRecord{id:id.clone(),timestamp:chrono::Utc::now().to_rfc3339(),status:"validated".into(),target:(if inspected.header.version==609{"ce-direct"}else{"mcc-direct"}).into(),output:Some(output.clone()),sha256:Some(inspected.sha256.clone()),message:format!("Direct {} cache copy validated: exact native cells, complete byte footprint, format-specific CRC and independent Invader checks. No extraction or source compilation ran. Target-game testing remains separate.",if inspected.header.version==609{"Custom Edition scenery-radius"}else{"MCC"}),project_fingerprint:plan.project_fingerprint.clone()};
+        let record=BuildRecord{id:id.clone(),timestamp:chrono::Utc::now().to_rfc3339(),status:"validated".into(),target:(if inspected.header.version==609{"ce-direct"}else{"mcc-direct"}).into(),output:Some(output.clone()),sha256:Some(inspected.sha256.clone()),message:format!("Direct {} cache copy validated: exact native cells, complete byte footprint, format-specific CRC and independent Invader checks. No extraction or source compilation ran. Target-game testing remains separate.",if inspected.header.version==609{"Custom Edition object"}else{"MCC"}),project_fingerprint:plan.project_fingerprint.clone()};
         let evidence = serde_json::json!({"schemaVersion":1,"route":"directCache","projectId":p.id,"projectFingerprint":plan.project_fingerprint,"sourceSha256":sha,"outputSha256":inspected.sha256,"cacheVersion":inspected.header.version,"intents":plan.intents,"cells":analysis.cells,"changedNativeBytes":changed,"crcToolSha256":CRC_SHA,"infoToolSha256":INFO_SHA,"crcOutput":crc_output,"nativeChecks":native_checks,"allOtherBytesPreserved":true,"extractedTags":false,"compilerRan":false,"gameplayTested":false});
         project::atomic_write(
             &job.join("smart-edit-receipt.json"),

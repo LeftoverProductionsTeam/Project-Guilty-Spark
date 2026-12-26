@@ -2223,6 +2223,11 @@ fn read_fields(
             1000.0,
             "",
         )?;
+        // Invader HEK Object::render_bounding_radius. A CE object can use
+        // a larger visibility bound than its gameplay bound.
+        if version == 609 && matches!(tag.class.as_str(), "weap" | "scen" | "vehi" | "bipd" | "eqip") {
+            numeric(r, tag, at + 0x104, "render-bounding-radius", "Render radius", 10000.0, "world units")?;
+        }
         for (o, label) in [
             (0x28, "Model"),
             (0x38, "Animation graph"),

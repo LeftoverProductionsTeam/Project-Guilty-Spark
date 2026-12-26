@@ -115,7 +115,8 @@ fn ce609_scenery_radius_uses_exact_native_layout_and_preserves_every_other_byte(
     project.tag_edits=vec![TagEdit{tag_id:0xe0000001,field_key:"bounding-radius".into(),value:0.75.into()}];
     let analysis=smart_edit::analyze(&project,&inspection).unwrap();
     assert!(analysis.direct_blockers.is_empty(),"{:?}",analysis.direct_blockers);
-    assert_eq!(analysis.cells.len(),1);assert_eq!(analysis.cells[0].offset,0x1804);
+    assert_eq!(analysis.cells.iter().map(|cell| cell.offset).collect::<Vec<_>>(),[0x1804,0x1904]);
+    assert_eq!(analysis.cells[1].after,0.75f32.to_le_bytes());
     let copied=smart_edit::apply(&bytes,&analysis.cells).unwrap();
     assert!(smart_edit::verify_footprint(&bytes,&copied,&analysis.cells).unwrap()>0);
     let output=root.path().join("copy.map");std::fs::write(&output,&copied).unwrap();
@@ -139,17 +140,39 @@ fn ce609_scenery_radius_uses_exact_native_layout_and_preserves_every_other_byte(
         assert!(!smart_edit::analyze(&project,&altered).unwrap().direct_blockers.is_empty());
     }
     project.tag_edits[0].field_key="acceleration-scale".into();
-    let rejected=smart_edit::analyze(&project,&inspection).unwrap();assert!(!rejected.direct_blockers.is_empty());assert!(rejected.cells.is_empty());
+    let accepted=smart_edit::analyze(&project,&inspection).unwrap();
+    assert!(accepted.direct_blockers.is_empty());
+    assert_eq!(accepted.cells.len(),1);
+    assert_eq!(accepted.cells[0].offset,0x1820);
     project.tag_edits.clear();project.scene[0].position[0]+=1.;
     let rejected=smart_edit::analyze(&project,&inspection).unwrap();assert!(!rejected.direct_blockers.is_empty());assert!(rejected.cells.is_empty());
 }
 #[test]
-fn ce_direct_copy_never_inherits_the_mcc_scalar_or_hosting_runtime_permissions() {
+fn ce_direct_copy_checks_render_bounds_and_never_inherits_mcc_or_hosting_permissions() {
     use spark_core::runtime::RuntimeId;
     let root=tempfile::tempdir().unwrap();let input=root.path().join("weapon-fixture.map");common::write_map(&input,609);
     let library=Library::open(&root.path().join("library")).unwrap();let(mut project,inspection)=library.import_map(&input,None).unwrap();
     project.tag_edits=vec![TagEdit{tag_id:0xe0000001,field_key:"bounding-radius".into(),value:0.75.into()}];
-    let analysis=smart_edit::analyze(&project,&inspection).unwrap();assert!(!analysis.direct_blockers.is_empty());assert!(analysis.cells.is_empty(),"Readable CE weapons are not in the scenery-only writer");
+    let mut wider=inspection.clone();
+    let field=wider.tags.iter_mut().find(|t|t.id==0xe0000001).unwrap().fields.iter_mut().find(|f|f.key=="render-bounding-radius").unwrap();
+    field.value=1.5.into();
+    let plan=smart_edit::analyze(&project,&wider).unwrap();
+    assert!(plan.direct_blockers.is_empty());
+    assert_eq!(plan.cells.len(),1,"Keep the larger native render radius");
+    let mut spoof=wider.clone();
+    spoof.tags.iter_mut().find(|t|t.id==0xe0000001).unwrap().fields.iter_mut().find(|f|f.key=="render-bounding-radius").unwrap().offset+=8;
+    assert!(!smart_edit::analyze(&project,&spoof).unwrap().direct_blockers.is_empty());
+    project.tag_edits.push(TagEdit{tag_id:0xe0000001,field_key:"render-bounding-radius".into(),value:0.25.into()});
+    assert!(!smart_edit::analyze(&project,&wider).unwrap().direct_blockers.is_empty());
+    project.tag_edits[1].value=1.25.into();
+    project.tag_edits.reverse();
+    let plan=smart_edit::analyze(&project,&wider).unwrap();
+    assert!(plan.direct_blockers.is_empty());
+    assert_eq!(plan.cells.len(),2,"Explicit radius edits are order independent");
+    project.tag_edits.pop();
+    let mut unrelated=inspection.clone();
+    unrelated.tags.iter_mut().find(|t|t.id==0xe0000001).unwrap().class="proj".into();
+    assert!(!smart_edit::analyze(&project,&unrelated).unwrap().direct_blockers.is_empty());
     for (runtime,version,accepted) in [(RuntimeId::MccSteam,13,true),(RuntimeId::MccSteam,609,false),(RuntimeId::ChupathingyCe,609,true),(RuntimeId::HaloCustomEdition,609,true),(RuntimeId::ChupathingyCe,13,false),(RuntimeId::OpenCe,609,false),(RuntimeId::HaloPc,7,false),(RuntimeId::HaloXbox,5,false)]{
         assert_eq!(smart_edit::direct_runtime_compatible(runtime,version),accepted);
     }

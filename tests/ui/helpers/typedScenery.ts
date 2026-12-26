@@ -1,30 +1,59 @@
 import { expect, type Page } from '@playwright/test';
 import { chooseTool, openDrawer, revealPagedControl } from './navigation.ts';
 
-/** Change a real scenery tag, open the corrected cache as another document
- * and extract it with the File command. Return the exact edited source ID. */
 export async function exportEditedScenery(main: Page, donorId: string) {
+  const after = 1.325;
+  const {sourceId, previous} = await exportEditedTag(main, donorId, 'scen', [['Bounding radius', after]]);
+  return {sourceId, before:previous[0], after};
+}
+
+export async function exportEditedShotgun(main: Page, donorId: string) {
+  const after = {readyTime:0.625, autoaimRange:8.25};
+  const {sourceId, previous} = await exportEditedTag(main, donorId, 'weap', [
+    ['Ready time', after.readyTime], ['Autoaim range', after.autoaimRange],
+  ]);
+  return {sourceId, before:{readyTime:previous[0], autoaimRange:previous[1]}, after};
+}
+
+/** Edit the donor, open its validated cache as another document and extract
+ * the same tag from that copy through the File command. */
+async function exportEditedTag(main: Page, donorId: string, kind: 'scen' | 'weap', fields: [string, number][]) {
   await chooseTool(main, 'Tag editor');
   const select = main.getByLabel('Select Halo map', { exact:true });
   await expect(select).toHaveValue(donorId,{timeout:30000});
   const findTag = async () => {
-    await main.getByRole('textbox',{name:'Search tags',exact:true}).fill('snowrocksmall');
-    await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('scen');
-    await main.locator('.tag-row').filter({has:main.locator('strong',{hasText:/^snowrocksmall$/i})}).click();
+    const query = kind === 'weap' ? 'weapons/shotgun/shotgun' : 'snowrocksmall';
+    await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(query);
+    await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption(kind);
+    if (kind === 'weap') {
+      await main.locator('#tag-class-weap').getByTitle(/^weapons[\\/]shotgun[\\/]shotgun$/i).click();
+    } else {
+      await main.locator('.tag-row').filter({has:main.locator('strong',{hasText:/^snowrocksmall$/i})}).click();
+    }
     await main.getByRole('tab',{name:'Properties',exact:true}).click();
-    return main.getByRole('spinbutton',{name:'Bounding radius',exact:true});
   };
-  const input=await findTag();
-  await revealPagedControl(input);
-  const before=await input.inputValue();
-  expect(Number(before)).not.toBe(1.325);
-  await input.fill('1.325');
-  await input.blur();
-  await expect(input).toHaveValue('1.325');
+  const input = (name:string) => main.getByRole('spinbutton',{name,exact:true});
+  const checkValues = async (undoLast = false) => {
+    for (const [i, [label, value]] of fields.entries()) {
+      await expect(input(label)).toHaveValue(undoLast && i === fields.length - 1 ? before[i] : String(value));
+    }
+  };
+  const before: string[] = [];
+  await findTag();
+  for (const [label, value] of fields) {
+    const field = input(label);
+    await revealPagedControl(field);
+    const original = await field.inputValue();
+    expect(Number(original)).not.toBe(value);
+    before.push(original);
+    await field.fill(String(value));
+    await field.blur();
+    await expect(field).toHaveValue(String(value));
+  }
   await main.keyboard.press('Control+z');
-  await expect(input).toHaveValue(before);
+  await checkValues(true);
   await main.keyboard.press('Control+y');
-  await expect(input).toHaveValue('1.325');
+  await checkValues();
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved',{timeout:30000});
   const smart=main.locator('.smart-edit:visible').first();
@@ -38,31 +67,37 @@ export async function exportEditedScenery(main: Page, donorId: string) {
   await smart.getByRole('button',{name:'Open edited copy in a new tab',exact:true}).click();
   await expect.poll(async()=>{const current=await select.inputValue().catch(()=>'');return !!current&&current!==donorId;},{timeout:45000}).toBe(true);
   const sourceId=await select.inputValue();
-  await expect(await findTag()).toHaveValue('1.325');
+  await findTag();
+  await checkValues();
   await main.getByLabel('File menu',{exact:true}).click();
   await main.getByRole('menu',{name:'File commands',exact:true}).getByRole('menuitem',{name:'Export tag + dependencies…',exact:true}).click();
-  return {sourceId,before:Number(before),after:1.325};
+  return {sourceId,previous:before.map(Number)};
 }
 
-export async function dragEditedScenery(main: Page, sourceId:string) {
+export async function dragEditedTag(main: Page, sourceId:string, kind:'scen'|'weap') {
+  const label=kind==='scen'?'snowrocksmall':'shotgun';
   await chooseTool(main,'Level editor');
   const library=main.locator('.viewport-asset-library:visible');
   if(!await library.isVisible())await openDrawer(main,'Asset Library');
   await library.getByLabel('Asset library map',{exact:true}).selectOption(sourceId);
-  await library.getByLabel('Asset library type').selectOption('scen');
+  await library.getByLabel('Asset library type').selectOption(kind);
   const search=library.getByLabel('Search loaded assets');
-  await search.fill('snowrocksmall');
+  await search.fill(label);
   await search.blur();
-  const card=library.getByRole('button',{name:/^Add snowrocksmall at view$/i});
+  const card=library.getByRole('button',{name:new RegExp('^Add '+label+' at view$','i')});
   await expect(card).toBeEnabled({timeout:30000});
   const hit=card.locator('..').locator('.asset-preview-drag');
   await revealPagedControl(hit);
   const source=await hit.boundingBox(),view=await main.getByTestId('viewport').boundingBox();
-  if(!source||!view)throw Error('Missing edited snowrocksmall preview or viewport.');
+  if(!source||!view)throw Error('Missing edited '+label+' preview or viewport.');
   await main.mouse.move(source.x+source.width/2,source.y+source.height/2);
   await main.mouse.down();
   try{await main.mouse.move(view.x+view.width/2,view.y+view.height/2,{steps:12});}
   finally{await main.mouse.up();}
+}
+
+export async function dragEditedScenery(main: Page, sourceId:string) {
+  await dragEditedTag(main,sourceId,'scen');
   const toolbar=main.getByRole('button',{name:'World Outliner',exact:true});
   await expect(toolbar).toBeAttached();
   if(await toolbar.getAttribute('aria-expanded')==='false')await toolbar.click();
