@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: c4d43e7e5c931a8db1caf9f2ac22356a2f4145fe Windows via Latest/Build Latest.bat and packaged startup. SHA-256 ada5e80864defc51e518905d26a26ef3cb6a9169a4454b778ef7bf6db735b3a1. NSIS generated in private QA, then disposed. 502.478 s, peak commit 3725 MiB. Seven native model/material tests, two reduction and persistence tests, twelve UI and mesh tests and type check passed. Installed ce-reduced with Forerunner 313b4b9447 passed. 4352 to 1024 triangles, 23a2c153 Z4 to 51737400 Z5 on both clients, all scratch disposed. Previous d5bfb679 surface evidence retained. 33 verified, 437 incomplete, 5 blocked, 0 explicitly deferred.
-Next action: P04-006 static GLB, embedded glTF, JMS and FBX adapters. Check H1A output in isolated storage and verify converted materials, collision and native compilation before packaging. Preserve c4d43e7e gameplay evidence.
+Latest verified revision: c4d43e7e5c931a8db1caf9f2ac22356a2f4145fe Windows via Latest/Build Latest.bat and packaged startup. SHA-256 ada5e80864defc51e518905d26a26ef3cb6a9169a4454b778ef7bf6db735b3a1. NSIS generated in private QA, then disposed. 502.478 s, peak commit 3725 MiB. Seven native model/material tests, two reduction and persistence tests, twelve UI and mesh tests and type check passed. Installed ce-reduced with Forerunner 313b4b9447 passed. 4352 to 1024 triangles, 23a2c153 Z4 to 51737400 Z5 on both clients, all scratch disposed. Previous d5bfb679 surface evidence retained. 33 verified, 437 incomplete, 5 blocked, 0 explicitly deferred. Additional source checks passed for GLB, separate glTF, FBX and JMS in Blender, H1A Tool and Invader. 12 native, 24 focused UI and type check.
+Next action: Group static-source support into the Windows build. Verify from Latest with --installed ce-formats. Prior OBJ and surface evidence retained. Separate unsupported rig and multi-LOD gates.
 
 ## Acceptance
 

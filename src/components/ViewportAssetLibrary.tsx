@@ -1,4 +1,5 @@
 import {prepareAssetImport} from '../nativeAssetImport';
+import { modelImportHelp, modelImportScope } from '../modelImport';
 import {beginProjectMutation} from '../projectMutation';
 import { Star, ArrowLeftRight, Scaling, Box, Crosshair, Car, UserRound, Package, Boxes, Settings2, DoorOpen, Volume2, Music, Image, Paintbrush, FileBox, Layers } from 'lucide-react';
 import tagCategories from '../assetTagGroups.json';
@@ -428,7 +429,8 @@ export default function ViewportAssetLibrary({
           {!!imports?.length&&<button type="button" disabled={unavailable} aria-expanded={!!selectedImport}
             title="Check an imported asset and recover missing files from its original map"
             onClick={()=>{setRepairStatus('');setRepairId(selectedImport?null:imports[0].id);}}>Repair import</button>}
-          {importModel && <button type="button" aria-label="Import OBJ model" disabled={unavailable} onClick={importModel} title="Import OBJ model"><Box size={15}/><span>Import OBJ</span></button>}
+          {importModel && <button type="button" aria-label="Import model" disabled={unavailable} onClick={importModel}
+            title={modelImportHelp+' '+modelImportScope}><Box size={15}/><span>Import model</span></button>}
           {importSound && <button type="button" aria-label="Import WAV / OGG sound" disabled={unavailable} onClick={importSound} title="Import WAV or OGG sound"><Music size={15}/><span>Import audio</span></button>}
         </div>}
         {!tagMode&&<label className="asset-preview-size" title="Preview size">

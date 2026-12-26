@@ -4,6 +4,21 @@
 
 ## Reusable upstream evidence and build measurements
 
+Static model import uses the gltf-rs 1.4.1 reader and validator (MIT or Apache-2.0) with names and utility readers enabled. Spark handles local reads and accepts only embedded buffers or one adjacent same-name BIN. No image decoding, URL resolution or external runtime installation is delegated to the reader. The installed H1A Tool supplies FBX-to-JMS conversion. The editor does not redistribute the tool. See THIRD_PARTY_NOTICES.md and docs/DEPENDENCY_LICENSES.json.
+
+Guarded `model_build::ce_tests::owned_ce_static_formats` used Blender 5.2.0 LTS fbe6228777e7 with factory settings to export GLB, separate glTF and FBX. The fourth input was a CE 8200 JMS exported from the converted GLB. Each imported asset survived Save and reopen, then compiled with Halo Tool. Invader read back the assigned `objects/metal.shader_model` and six collision surfaces in every case. All four cubes had 12 triangles and bounds ±0.5 within 0.00001. These are actual native tags, with separate full-map gameplay evidence where available.
+
+| Source | Fixture SHA-256 |
+| --- | --- |
+| glb | `14cb75e57a23b7dfaf4090b7253407024fa1d7f34977467fb77b1189c66c0c17` |
+| gltf | `dc4d8f0df403df9a9331786a2ecd613549ee6f6947cc4ce63eb7b9795a0f3d13` |
+| fbx | `87ce47f03b8c9953dd5b745bd4e77d8552f68f62cb351b9d8e7a8de5ce222d69` |
+| jms | `eb8ba565d597af969056de060af5adadaec67ceec8551c8b581df47e2e837d99` |
+
+Twelve focused native checks passed in 89.95 s including compilation and actual tool execution. Peak job commit was 3,566 MiB. The isolated build was disposed. Initial Halo Tool probes established that the converter returns success without a JMS when the actor lacks a frame parent or the tool workspace lacks data and tags directories. Spark creates those folders privately and checks the actual output.
+
+The import routing, scenery and reduction frontend checks passed 24 tests plus TypeScript in 4.76 s. The guard removed the temporary outputs.
+
 **c4d43e7e5c931a8db1caf9f2ac22356a2f4145fe** · Windows SHA-256 `ada5e80864defc51e518905d26a26ef3cb6a9169a4454b778ef7bf6db735b3a1`. Build Latest.bat in Latest took 502.48 s including 464 s Rust release, NSIS generation and packaged startup. Temporary x64 installer `8280f675b55be8115c564ad3db4c963d94844850aab724bf8a1494219bc8d81f`. Peak job commit 3,725 MiB, sampled compiler and linker private peaks 3,689 and 954 MiB. Minimum available RAM 12,452 MiB, commit headroom 18,664 MiB. The guard retired the scratch output.
 
 [CE model reduction](CREATOR_HANDOFF.md#make-a-smaller-ce-copy) uses the bundled Three.js meshoptimizer 1.1 simplifier (MIT) in an on-demand 44.75 kB worker. The guarded comparison of five settings for two 1,024-triangle targets found that locking borders with light regularization produced zero collinear triangles on the open grid and closed pad within the requested 1% error. The editor retains material and UV boundaries. Rust reopens the registered source, checks the hash, recreates the new OBJ and validates closed collision before adding it to the library.

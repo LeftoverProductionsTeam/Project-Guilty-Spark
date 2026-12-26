@@ -1,4 +1,5 @@
 import PowerupStudio, { PickupModeChoices } from './PowerupStudio';
+import { isModelDrop } from '../modelImport';
 import HaloTransformControls from './HaloTransformControls';
 import {createPowerup,duplicatePowerup,validatePowerups,type CustomPowerup} from '../powerups';
 import { VehicleModeTable } from './TagFields';
@@ -815,7 +816,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     if (!library || library.busy) return;
     for (const path of paths) {
       if (!assetAlive.current) return;
-      if (/\.obj$/i.test(path)) await library.onImportModel(point, path);
+      if (isModelDrop(path)) await library.onImportModel(point, path);
       else if (await library.onImportSound(point, path)) revealPanel('map-sounds');
     }
   }

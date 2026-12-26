@@ -4,15 +4,15 @@ use crate::{
     assets, invalid,
     library::Library,
     model_build,
-    project::{self, Asset, FileRevision, Project},
+    project::{Asset, Project},
     Result, SparkError,
 };
-use sha2::{Digest, Sha256};
+
 use std::{
     collections::{HashMap, HashSet},
     fmt::Write,
     fs,
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 fn reduced_obj(
@@ -91,17 +91,6 @@ fn reduced_obj(
     Ok((vertices, imported))
 }
 
-// Only roll back files created by this call and still matching identity and bytes.
-fn preserve(path: &Path, bytes: &[u8], created: &mut Vec<(PathBuf, FileRevision)>) -> Result<()> {
-    project::atomic_write_checked(path, bytes, false, Some(&FileRevision::default()))?;
-    let revision = FileRevision::capture(path)?;
-    if revision.sha256 != Some(crate::hex_bytes(Sha256::digest(bytes))) {
-        return invalid("Reduced asset failed SHA-256 readback; changed file retained");
-    }
-    created.push((path.to_owned(), revision));
-    Ok(())
-}
-
 /// Register a second library asset. The editor owns the undoable placement swap.
 pub fn reduce_obj(
     lib: &Library,
@@ -112,7 +101,7 @@ pub fn reduce_obj(
     part_counts: Vec<usize>,
 ) -> Result<(Project, Asset, assets::ObjImport)> {
     uuid::Uuid::parse_str(asset_id).map_err(|_| SparkError::Invalid("Invalid asset ID".into()))?;
-    let mut p = lib.get(project_id)?;
+    let p = lib.get(project_id)?;
     let original =
         p.assets.iter().find(|a| a.id == asset_id).ok_or_else(|| {
             SparkError::Invalid("Save the source OBJ in this project first".into())
@@ -133,71 +122,20 @@ pub fn reduce_obj(
     }
     let (text, imported) =
         reduced_obj(&model_build::read_source(original)?, &indices, &part_counts)?;
-    let id = uuid::Uuid::new_v4().to_string();
-    let stem = Path::new(&original.name)
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy();
-    let asset = Asset {
-        name: format!("{stem} reduced.obj"),
-        kind: "obj".into(),
-        path: dir.join(format!("{id}.obj")),
-        id,
-        sha256: crate::hex_bytes(Sha256::digest(text.as_bytes())),
-        vertices: imported.mesh.positions.len() / 3,
-        triangles: imported.mesh.indices.len() / 3,
-        has_uvs: imported.has_uvs,
-        materials: imported.materials.clone(),
-    };
-    // Explicit Save re-admits all referenced inputs, including the original.
-    let mut total = text.len() as u64;
-    for input in &p.assets {
-        crate::library::validate_local_input_path(&input.path)?;
-        crate::reject_links(&input.path)?;
-        total = total.saturating_add(fs::metadata(&input.path)?.len());
-        if total > 128 * 1024 * 1024 {
-            return invalid("Reduced copy would exceed the project's 128 MiB asset budget");
-        }
-    }
-    p.assets.push(asset.clone());
-    p.modified_at = chrono::Utc::now().to_rfc3339();
-    p.validate()?;
-    crate::reject_links(&dir)?;
-    fs::create_dir_all(&dir)?;
-    crate::reject_links(&dir)?;
-    let mut created = Vec::new();
-    let publish = (|| -> Result<()> {
-        // A generated OBJ needs durable backing even in a memory-first workspace.
-        preserve(&asset.path, text.as_bytes(), &mut created)?;
-        if !lib.is_memory_first() {
-            preserve(
-                &dir.join(format!("{}.mesh.json", asset.id)),
-                &serde_json::to_vec(&imported.mesh)?,
-                &mut created,
-            )?;
-        }
-        lib.save(&p, None)?;
-        Ok(())
-    })();
-    if let Err(error) = publish {
-        // A descriptor may have reached disk before an index commit failed.
-        if lib
-            .get(project_id)
-            .is_ok_and(|current| !current.assets.iter().any(|a| a.id == asset.id))
-        {
-            for (path, revision) in created {
-                revision.verify(&path)?;
-                fs::remove_file(path)?;
-            }
-        }
-        return Err(error);
-    }
-    Ok((p, asset, imported))
+    let name = format!(
+        "{} reduced.obj",
+        Path::new(&original.name)
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+    );
+    crate::asset_sources::store_obj(lib, p, name, text.as_bytes(), imported, None, true)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::project;
 
     // Outward tetrahedron, base split into three triangles. Tuple 2 is the
     // omitted center. Tuple 4 belongs only to Side.

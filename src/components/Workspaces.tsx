@@ -1,4 +1,5 @@
 import {PREFERRED_RUNTIME} from '../runtimeWorkbench';
+import { modelImportHelp, modelImportScope } from '../modelImport';
 import HeaderRuntime from './HeaderRuntime';
 import ProjectSnapshots from './ProjectSnapshots';
 import NativeTagOperations from './NativeTagOperations';
@@ -134,18 +135,18 @@ export function Assets({
               <Box size={15} />
               Place in scene
             </button>
-            <button className="primary" title="Import an OBJ geometry source file. UVs, normals and material groups are preserved where supported; this is not a compiled Halo .tag." onClick={onImport}>
+            <button className="primary" title={modelImportHelp} onClick={onImport}>
               <Upload size={15} />
-              Import OBJ
+              Import model
             </button>
           </>
         }
       />
       <Notice tone="info">
-        OBJ import now preserves vertex normals, UV seams and material-group boundaries in the preview mesh.
-        For closed OBJ scenery with UVs, select the placement in Level editor and assign Halo shaders in
-        {project.quickForge?' the Custom model drawer.':' Inspector → Details with a compatible Custom Edition source target.'}
-        {' '}External MTL textures, rigging and glTF are not imported. Add WAV/OGG sounds through the Level editor’s Asset library.
+        {modelImportHelp} {modelImportScope}
+        <br/>CE scenery requires closed, outward-facing geometry with complete UVs, up to 4,096 triangles and 65,535 vertices.
+        Keep each scaled and rotated model within ±64 Halo units of its origin on each axis.
+        Assign a Halo shader per material in {project.quickForge?'Custom model.':'Inspector → Details on a compatible CE source target.'}
       </Notice>
       {partOpen!==null && <MeshPartEditor key={project.shapeDraft?.id ?? "new"} selectedMesh={mesh} visible={partOpen}
         draft={project.shapeDraft} projectId={project.id} inspection={inspection} onApplyDraft={onApplyShapeDraft} /> }
@@ -220,7 +221,7 @@ export function Assets({
               Export selected mesh JMS source
             </button>
             {exchangeFeedback && <p className="subtle" role="status">{exchangeFeedback}</p>}
-            <p className="subtle">Wavefront geometry only. Import the OBJ into another Guilty Spark project with Import OBJ; shader tags and Halo collision data are not extracted.</p>
+            <p className="subtle">Use Import model in another project to open the OBJ. The export omits shader tags and Halo collision data.</p>
             <div className="section-label">Mesh-to-mesh snap &amp; seam welding</div>
             <p className="subtle">Select two user-imported source meshes. Face snapping is optional and explicit; welding only accepts matching, opposite-facing <strong>open</strong> edges with compatible UVs/normals.</p>
             <div className="mesh-assembly-controls">
@@ -283,8 +284,8 @@ export function Assets({
         </div>
       ) : (
         <Empty icon={<Box size={32} />} title="Your geometry belongs here">
-          Import a Wavefront OBJ to inspect its mesh, place it in a 3D scene, and save your work.
-          <button className="primary" title="Import an OBJ geometry source file. UVs, normals and material groups are preserved where supported; this is not a compiled Halo .tag." onClick={onImport}>
+          Import a static model to inspect its mesh and place it in a 3D scene.
+          <button className="primary" title={modelImportHelp} onClick={onImport}>
             <Plus size={15} />
             Import your first mesh
           </button>

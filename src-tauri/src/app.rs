@@ -2572,85 +2572,26 @@ async fn copy_project_asset(app:tauri::AppHandle,window:tauri::WebviewWindow,sou
 async fn import_asset(app: tauri::AppHandle, window: tauri::WebviewWindow, id: String, path: Option<PathBuf>, expected_sha256: Option<String>, library_only: Option<bool>) -> Reply<Option<AssetResult>> {
     let owner=window.label().to_string();
     let path=if let Some(path)=path{path}else{let file = rfd::AsyncFileDialog::new()
-        .set_title("Import OBJ geometry into the Asset Workshop")
-        .add_filter("Wavefront OBJ", &["obj"])
+        .set_title("Import a static model")
+        .add_filter("Static models", &["obj","glb","gltf","jms","fbx"])
         .pick_file()
         .await;
     let Some(file) = file else { return Ok(None) };
     file.path().to_path_buf()};
-    if !path.extension().is_some_and(|extension|extension.eq_ignore_ascii_case("obj")){return Err("Choose a Wavefront OBJ file".into());}
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         check_document_owner(&state,&id,&owner)?;
-        core::reject_links(&path).map_err(error)?;
-        let meta = fs::metadata(&path).map_err(error)?;
-        if meta.len() > 64 * 1024 * 1024 {
-            return Err("OBJ exceeds 64 MiB".into());
-        }
-        let mut bytes=Vec::new();
-        std::io::Read::read_to_end(&mut std::io::Read::take(fs::File::open(&path).map_err(error)?,64*1024*1024+1),&mut bytes).map_err(error)?;
-        if bytes.len()>64*1024*1024{return Err("OBJ exceeds 64 MiB".into());}
-        if expected_sha256.as_ref().is_some_and(|expected|expected.len()!=64||!expected.bytes().all(|b|b.is_ascii_hexdigit())||core::hex_bytes(sha2::Sha256::digest(&bytes))!=*expected){return Err("External geometry changed after review. Review the completed save again before importing; no asset was added.".into());}
-        let imported=assets::parse_obj(std::str::from_utf8(&bytes).map_err(error)?).map_err(error)?;
-        let lib = lock(&state.library)?;
-        let mut p = lib.get(&id).map_err(error)?;
-        let asset_id = uuid::Uuid::new_v4().to_string();
-        let dir = lib.project_dir(&id).map_err(error)?.join("assets");
-        let raw=if lib.is_memory_first(){
-            core::library::validate_local_input_path(&path).map_err(error)?;
-            fs::canonicalize(&path).map_err(error)?
-        }else{
-        core::reject_links(&dir).map_err(error)?;
-        fs::create_dir_all(&dir).map_err(error)?;
-        let raw = dir.join(format!("{asset_id}.obj"));
-        project::atomic_write(&raw,&bytes,false).map_err(error)?;
-        raw};
-        let asset = Asset {
-            id: asset_id.clone(),
-            name: path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string(),
-            kind: "obj".into(),
-            sha256: {let expected=core::hex_bytes(sha2::Sha256::digest(&bytes));if maps::hash_file(&raw).map_err(error)?!=expected{return Err("Model source changed during admission; no asset was registered".into());}expected},
-            path: raw,
-            vertices: imported.mesh.positions.len() / 3,
-            triangles: imported.mesh.indices.len() / 3,
-            has_uvs: imported.has_uvs,
-            materials: imported.materials,
-        };
-        if !lib.is_memory_first(){project::atomic_write(
-            &dir.join(format!("{asset_id}.mesh.json")),
-            &serde_json::to_vec(&imported.mesh).map_err(error)?,
-            false,
-        )
-        .map_err(error)?;}
-        p.assets.push(asset.clone());
-        if library_only != Some(true) {
-            p.scene.push(maps::SceneObject {
-                id: format!("asset-{}", uuid::Uuid::new_v4()),
-                name: asset.name.clone(),
-                kind: "Workshop mesh".into(),
-                tag_id: None,
-                position: [0.; 3],
-                rotation: [0.; 3],
-                scale: [1.; 3],
-                visible: true,
-                source_offset: None,
-                rotation_offset: None,
-                asset_id: Some(asset_id),
-                source_model: None,
-            });
-        }
-        p.modified_at = chrono::Utc::now().to_rfc3339();
-        lib.save(&p, None).map_err(error)?;
-        Ok(Some(AssetResult {
-            project: p,
-            asset,
-            mesh: imported.mesh,
-            warnings: imported.warnings,
-        }))
+        let tools=if path.extension().is_some_and(|ext|ext.eq_ignore_ascii_case("fbx")) {
+            let project=lock(&state.library)?.get(&id).map_err(error)?;
+            editing_tools(&state,&project)?
+        }else{Toolchain::default()};
+        // Parsing and external conversion must not hold the editor library lock.
+        let workspace=lock(&state.library)?.root.clone();
+        let model=core::asset_sources::prepare(&workspace,&path,expected_sha256.as_deref(),&tools,&id,|e|event(&app,e)).map_err(error)?;
+        check_document_owner(&state,&id,&owner)?;
+        let lib=lock(&state.library)?;
+        let (project,asset,imported)=core::asset_sources::register(&lib,&id,model,library_only==Some(true)).map_err(error)?;
+        Ok(Some(AssetResult{project,asset,mesh:imported.mesh,warnings:imported.warnings}))
     })
     .await
     .map_err(error)?

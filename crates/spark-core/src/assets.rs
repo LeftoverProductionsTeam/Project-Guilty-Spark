@@ -133,7 +133,11 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
             }
             Some("mtllib") => has_external_material_library = true,
             Some("usemtl") => {
-                let next = words.next().unwrap_or("default");
+                // Material names in exported models may contain spaces. A second word
+                // must not collapse two independently assigned shader slots.
+                let name = line.trim_start()["usemtl".len()..].split('#').next().unwrap_or("").trim();
+                let next = if name.is_empty() { "default" } else { name };
+                if next.chars().any(char::is_control) {return invalid("Invalid character in OBJ material name");}
                 if next.len()>128 {return invalid("OBJ material name exceeds 128 bytes");}
                 if !known_materials.contains(next) {
                     if known_materials.len()>=MAX_MATERIALS{return invalid("OBJ exceeds 256 materials; consolidate unused material directives");}

@@ -1,4 +1,5 @@
 import { useBitmapChanges } from '../useBitmapChanges';
+import { isModelDrop } from '../modelImport';
 import OutlinerGroup, { useOutlinerFocus, matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
 import { isReviewedCeSpatialSource } from '../sourcePreflight';
 import {ambienceCluster,inspectAmbience} from '../editorAudio';
@@ -1328,7 +1329,7 @@ export default function World({
     const id=await library.onImportModel(position,path);
     if(valid()&&id&&ceSourceBuild)showScenery(id);
   }
-  async function dropFiles(paths:string[],position:Vec3){if(!library||library.busy)return;for(const path of paths){if(!alive.current)return;if(/\.obj$/i.test(path))await importMesh(position,path);else if(await library.onImportSound(position,path))revealPanel('map-sounds');}}
+  async function dropFiles(paths:string[],position:Vec3){if(!library||library.busy)return;for(const path of paths){if(!alive.current)return;if(isModelDrop(path))await importMesh(position,path);else if(await library.onImportSound(position,path))revealPanel('map-sounds');}}
   const assetDrag=useViewportAssetDrop(project.id,viewportElement,dropPoint,(key,position,indexed)=>void dropAsset(key,position,undefined,indexed),library?(paths,position)=>void dropFiles(paths,position):undefined);
   const viewPoint=()=>{const rect=viewportElement.current?.getBoundingClientRect();return rect?dropPoint.current?.(rect.x+rect.width/2,rect.y+rect.height/2)??undefined:undefined;};
   const [query, setQuery] = useMapState(project.id,'world.query','');

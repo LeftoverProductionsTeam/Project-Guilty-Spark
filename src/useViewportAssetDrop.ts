@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MutableRefObject, PointerEvent as ReactPointerEvent } from 'react';
 import type { IndexedAsset } from './viewportAssets';
 import type { Vec3 } from './types';
+import { isAssetDrop } from './modelImport';
 
 /** Pointer-driven drags also work when WebView2's native file drop owns HTML5 DnD. */
 export function useViewportAssetDrop(
@@ -81,7 +82,7 @@ export function useViewportAssetDrop(
         !Array.isArray(detail.paths) ||
         !detail.paths.length ||
         detail.paths.length > 16 ||
-        !detail.paths.every((path: unknown) => typeof path === 'string' && /\.(obj|wav|ogg)$/i.test(path)) ||
+        !detail.paths.every(isAssetDrop) ||
         !Number.isFinite(detail.x) ||
         !Number.isFinite(detail.y) ||
         !viewport.current?.contains(document.elementFromPoint(detail.x, detail.y))

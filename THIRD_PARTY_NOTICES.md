@@ -4,6 +4,13 @@ The original Project Guilty Spark code is [MIT](LICENSE). This does not relicens
 
 ## Distributed application and build dependencies
 
+Static glTF and GLB model import uses the following Rust crates.
+
+- `gltf` and `gltf-json` 1.4.1. Copyright (c) 2017 The gltf Library Developers. [MIT](docs/licenses/0e6c282dfcb08a031c37b8f851fe5813fad63612e88a29dbe5121d727d67bbf2.txt) or [Apache-2.0](docs/licenses/3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026.txt).
+- `gltf-derive` 1.4.1 declares [MIT](docs/licenses/f71fd5946d6674af304514dc7b3b4272aa9117052dd347fb3a9dc9679f33d95f.txt) or [Apache-2.0](docs/licenses/3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026.txt). It adapts `validator_derive`, copyright (c) 2016 Vincent Prouillet, under the linked MIT notice.
+- `inflections` 1.1.1. Copyright (c) 2016 Caleb Meredith. [MIT](docs/licenses/fe5c9498374de7953275f83f35565b289f377ceab4a28d04c7da87723e02a372.txt).
+- Embedded buffer decoding reuses `base64` 0.21.7. Copyright (c) 2015 Alice Maz. [MIT](docs/licenses/0dd882e53de11566d50f8e8e2d5a651bcf3fabee4987d70f306233cf39094ba7.txt) or [Apache-2.0](docs/licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt).
+
 CE scenery reduction uses the meshoptimizer 1.1 simplifier included with Three.js. Copyright (C) 2016–2026 Arseny Kapoulkine. [MIT license and notice](docs/licenses/f03037ca7bad1e3eb7f4a63fa6084a8baabd5ba30d3c239a9a7f35705d873e26.txt).
 
 React, Three.js, React Three Fiber/Drei, Lucide, Tauri, Vite, TypeScript and their transitive packages retain their upstream licenses. Rust dependencies include serde, SHA-2, chrono, rusqlite, ZIP/Deflate and native platform bindings. SQLite's engine is public domain; its Rust wrapper and other bundled code have their own notices.

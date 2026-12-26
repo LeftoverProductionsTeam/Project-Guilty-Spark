@@ -804,6 +804,90 @@ mod ce_tests {
     use super::*;
     const WEDGE: &str = include_str!("../tests/fixtures/static_wedge.obj");
 
+
+    #[test]
+    #[ignore = "Requires the guarded workspace, Blender 5.2, H1A Tool and Invader"]
+    fn owned_ce_static_formats() -> Result<()> {
+        use crate::{asset_sources, build::Toolchain, library::Library};
+        use std::sync::atomic::AtomicBool;
+        let dir = |key: &str| PathBuf::from(std::env::var_os(key).expect(key));
+        let tools=Toolchain{h1a_directory:Some(dir("SPARK_DIRECT_PLAY_HEK")), ..Default::default()};
+        let temp=tempfile::tempdir_in(dir("SPARK_GENERATED_ROOT"))?;
+        let root=temp.path();
+        let blender=dir("SPARK_GEOMETRY_BLENDER");
+        let invader=dir("SPARK_CE_INVADER");
+        let edit=invader.join("invader-edit.exe");
+        let compiler=invader.join("invader-model.exe");
+        let kit=crate::conversion::native_tool(&tools).unwrap();
+        let script=root.join("export.py");
+        fs::write(&script, r#"import bpy, pathlib
+out = pathlib.Path.cwd()
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_cube_add(size=3.048)
+cube=bpy.context.object
+cube.name="platform"
+cube.data.materials.append(bpy.data.materials.new("metal2"))
+bpy.ops.export_scene.gltf(filepath=str(out/'platform.glb'), export_format="GLB", export_animations=False)
+bpy.ops.export_scene.gltf(filepath=str(out/'platform.gltf'), export_format="GLTF_SEPARATE", export_animations=False)
+root=bpy.data.objects.new("frame",None)
+bpy.context.collection.objects.link(root)
+cube.parent=root
+bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY','MESH'}, bake_anim=False, use_triangles=True, axis_up='Z',axis_forward='-Y')
+"#)?;
+        let runner=Runner{id:"static-formats",project:"formats",cancel:&AtomicBool::new(false),event:&|e|eprintln!("{}",e.message)};
+        runner.run(&blender,&["--background","--factory-startup","--disable-autoexec","--threads","1","--python-exit-code","1","--python","export.py"].map(String::from),root,"export-fixture",10)?;
+        let source=scene(root).source.unwrap();
+        let mut previous=None;
+        for ext in ["glb","gltf","fbx","jms"] {
+            let file=root.join(format!("platform.{ext}"));
+            let hash=maps::hash_file(&file)?;
+            let workspace=root.join(ext);
+            let library=workspace.join("lib");
+            let lib=Library::workspace(&library)?;
+            let id=lib.create("Static source model")?.id;
+            let model=asset_sources::prepare(&library,&file,None,&tools,&id,|e|eprintln!("{}",e.message))?;
+            let (mut p,asset,imported)=asset_sources::register(&lib,&id,model,false)?;
+            assert_eq!(asset.triangles,12,"{ext}");
+            assert!(imported.complete_uvs);
+            assert_eq!(asset.materials,["metal2"]);
+            if ext=="glb"{previous=Some(imported.mesh.positions.clone());}
+            if ext=="gltf"{assert_eq!(Some(&imported.mesh.positions),previous.as_ref());}
+            lib.save_explicit(&p,None)?;
+            drop(lib);
+            p=Library::workspace(&library)?.get(&id)?;
+            p.source=Some(source.clone());
+            p.ce_scenery_materials.insert(asset.id.clone(),[("metal2".into(),"objects/metal".into())].into());
+            let plan=plan_ce(&p)?;
+            let stage=workspace.join("tags");
+            fs::create_dir_all(stage.join("objects"))?;
+            plan.export(&workspace)?;
+            let model=&plan.models[0];
+            for (axis,min) in model.bounds[0].iter().enumerate() {
+                assert!((min+0.5).abs()<0.00001 && (model.bounds[1][axis]-0.5).abs()<0.00001,"{ext} {:?}",model.bounds);
+            }
+            if ext=="glb"{
+                // The next native JMS input has its own authored material slot.
+                fs::write(root.join("platform.jms"),model.jms.replace("\nmetal\n","\nmetal2\n"))?;
+            }
+            let query = |args:&[&str]| {
+                let mut flags=vec!["-t".into(),"tags".into()];
+                flags.extend(args.iter().map(|s|s.to_string()));
+                runner.run(&edit,&flags,&workspace,"custom-model",25)
+            };
+            query(&["-N","objects/metal.shader_model"])?;
+            let prefix=crate::forge_build::halo_tool_prefix(Some("h1aEk"),&workspace,&stage)?;
+            plan.compile(&workspace,&kit,&prefix,&edit,Some(&compiler),&runner)?;
+            plan.verify_sources()?;
+            let shader=query(&["-G","shaders[0].shader",&format!("{}.gbxmodel",model.tag)])?;
+            assert_eq!(shader.trim().replace('\\',"/"),"objects/metal.shader_model");
+            let surfaces=query(&["-C","nodes[0].bsps[0].surfaces",&format!("{}.model_collision_geometry",model.tag)])?;
+            assert_eq!(surfaces.trim(),"6");
+            assert_eq!(maps::hash_file(&file)?,hash);
+            eprintln!("CE format passed {ext} {hash} 12 triangles, 6 surfaces, bounds {:?}",model.bounds);
+        }
+        Ok(())
+    }
+
     fn scene(root: &Path) -> Project {
         let mut p = Project::new("CE custom scenery");
         p.source = Some(project::Source {

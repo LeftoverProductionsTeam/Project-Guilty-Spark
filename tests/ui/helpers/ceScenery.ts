@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +8,7 @@ import { chooseTool, revealPagedControl } from './navigation.ts';
 
 const wedge = { name: 'static_wedge.obj', triangles: 8, scale: [1, 1, 1] };
 const pad = { name: 'landing_pad.obj', triangles: 12, scale: [2, 2, 1] };
+const glbPad = { ...pad, name: 'landing_pad.glb' };
 const material = 'example_tutorial_metal_floor';
 const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
 const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
@@ -47,20 +49,91 @@ export function highPolyPad(): string {
   return [...Array.from(vertices.keys(), p=>'v '+p), ...uvs, ...normals, 'usemtl '+material, ...faces, ''].join('\n');
 }
 
+/** Encode the same closed pad as a single indexed glTF primitive without a renderer. */
+export function highPolyPadGlb(): Uint8Array {
+  const points: number[][] = [], normals: number[][] = [], uvs: number[][] = [];
+  const vertices = new Map<string, number>(), indices: number[] = [];
+  const positions: number[] = [], directions: number[] = [], coords: number[] = [];
+  for (const line of highPolyPad().split('\n')) {
+    const [kind, ...values] = line.split(' ');
+    if (kind === 'v') points.push(values.map(Number));
+    if (kind === 'vn') normals.push(values.map(Number));
+    if (kind === 'vt') uvs.push(values.map(Number));
+    if (kind !== 'f') continue;
+    for (const tuple of values) {
+      // glTF has one index per corner. Share identical tuples without welding hard edges.
+      if (!vertices.has(tuple)) {
+        vertices.set(tuple, vertices.size);
+        const [p, t, n] = tuple.split('/').map(value => Number(value) - 1);
+        const [x, y, z] = points[p], [i, j, k] = normals[n], [u, v] = uvs[t];
+        positions.push(x * 3.048, z * 3.048, -y * 3.048);
+        directions.push(i, k, -j);
+        coords.push(u, 1 - v);
+      }
+      indices.push(vertices.get(tuple)!);
+    }
+  }
+  if (indices.length !== originalTriangles * 3 || vertices.size > 65535) throw Error('Unexpected pad topology.');
+  const bin = Buffer.alloc(vertices.size * 32 + indices.length * 2);
+  const bufferViews: { buffer:number; byteOffset:number; byteLength:number; target:number }[] = [];
+  let offset = 0;
+  for (const stream of [positions, directions, coords, indices]) {
+    const start = offset;
+    for (const value of stream) {
+      offset = stream === indices ? bin.writeUInt16LE(value, offset) : bin.writeFloatLE(value, offset);
+    }
+    bufferViews.push({ buffer:0, byteOffset:start, byteLength:offset-start, target:stream === indices ? 34963 : 34962 });
+  }
+  const bounds = [0, 1, 2].map(axis => positions.filter((_, i) => i % 3 === axis).map(Math.fround));
+  const json = Buffer.from(JSON.stringify({
+    asset:{version:'2.0'}, scene:0, scenes:[{nodes:[0]}], nodes:[{mesh:0}],
+    materials:[{name:material}],
+    meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2}, indices:3, material:0}]}],
+    buffers:[{byteLength:bin.length}], bufferViews,
+    accessors:[
+      {bufferView:0, componentType:5126, count:vertices.size, type:'VEC3',
+        min:bounds.map(axis => Math.min(...axis)), max:bounds.map(axis => Math.max(...axis))},
+      {bufferView:1, componentType:5126, count:vertices.size, type:'VEC3'},
+      {bufferView:2, componentType:5126, count:vertices.size, type:'VEC2'},
+      {bufferView:3, componentType:5123, count:indices.length, type:'SCALAR'},
+    ],
+  }));
+  const jsonSize = Math.ceil(json.length / 4) * 4;
+  const glb = Buffer.alloc(28 + jsonSize + bin.length, 0x20);
+  glb.write('glTF', 0);
+  glb.writeUInt32LE(2, 4);
+  glb.writeUInt32LE(glb.length, 8);
+  glb.writeUInt32LE(jsonSize, 12);
+  glb.write('JSON', 16);
+  json.copy(glb, 20);
+  glb.writeUInt32LE(bin.length, 20 + jsonSize);
+  glb.write('BIN\0', 24 + jsonSize);
+  bin.copy(glb, 28 + jsonSize);
+  return glb;
+}
+
 async function fileHash(path: string) {
   return createHash('sha256').update(await readFile(path)).digest('hex');
 }
 
-async function savedScenery(main: Page, opened: OpenProject, originalSha256: string, platform: boolean, revision: boolean, reduced = false) {
+async function savedScenery(main: Page, opened: OpenProject, sourceSha256: string, platform: boolean, revision: boolean, reduced = false, glbPath?: string) {
   const projectId = opened.project.id;
-  const fixture = platform ? pad : wedge;
+  const fixture = glbPath ? glbPad : platform ? pad : wedge;
   const project = await main.evaluate(async id => {
     const opened: OpenProject = await (window as any).__TAURI_INTERNALS__.invoke('open_project', { id });
     return opened.project;
   }, projectId);
-  const assets = project.assets.filter(a => a.sha256 === originalSha256);
+  const assets = project.assets.filter(a => glbPath ? a.name === glbPad.name : a.sha256 === sourceSha256);
   expect(assets).toHaveLength(1);
   const [original] = assets;
+  const originalSha256 = original.sha256;
+  if (glbPath) {
+    expect(await fileHash(glbPath)).toBe(sourceSha256);
+    expect(originalSha256).not.toBe(sourceSha256);
+    expect(original.path).toMatch(/\.obj$/i);
+    const firstLine = (await readFile(original.path, 'utf8')).split('\n', 1)[0];
+    expect(firstLine).toBe('# Spark static glb source SHA-256 ' + sourceSha256);
+  }
   expect(original).toMatchObject({ kind:'obj', name:fixture.name, triangles:reduced ? originalTriangles : fixture.triangles,
     hasUvs:true, materials:[material] });
   let asset = original;
@@ -105,7 +178,8 @@ async function savedScenery(main: Page, opened: OpenProject, originalSha256: str
     }
   }
   return { projectId, assetId: asset.id, objectId: object.id, assetSha256:asset.sha256, material, shader, triangles:asset.triangles, platform,
-    reduction: reduced ? {originalAssetId:original.id,originalSha256,originalTriangles,targetTriangles} : undefined,
+    reduction: reduced ? {originalAssetId:original.id,originalSha256,originalTriangles,targetTriangles,
+      ...(glbPath ? {sourceSha256} : {})} : undefined,
     position: object.position, scale: object.scale };
 }
 
@@ -143,15 +217,16 @@ async function editPadBitmap(main: Page, opened: OpenProject, revision: boolean,
 /** The caller owns the reviewed CE target, reopening the project and the two Play sessions. */
 export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false, artPad?: string, highPolyPath?: string) {
   if (highPolyPath && (!platform || artPad)) throw Error('The reduced pad requires platform mode without bitmap swaps.');
-  const { name } = platform ? pad : wedge;
+  const glbPath = highPolyPath && normalize(highPolyPath).split('/').at(-1) === glbPad.name ? highPolyPath : undefined;
+  const { name } = glbPath ? glbPad : platform ? pad : wedge;
   const fixture = highPolyPath ?? artPad ?? fileURLToPath(new URL('../../../crates/spark-core/tests/fixtures/' + name, import.meta.url));
-  const originalSha256 = await fileHash(fixture);
+  const sourceSha256 = await fileHash(fixture);
   const shaders = opened.inspection?.tags.filter(tag => !tag.external && ['soso', 'senv'].includes(tag.class) &&
     normalize(tag.path).split('/').at(-1) === 'boulder_doublewide');
   if (shaders?.length !== 1 || normalize(shaders[0].path) !== shader || shaders[0].class !== 'soso') {
     throw Error('Expected the unique Blood Gulch boulder_doublewide model shader.');
   }
-  const before = revision ? await savedScenery(main, opened, originalSha256, platform, false, !!highPolyPath) : null;
+  const before = revision ? await savedScenery(main, opened, sourceSha256, platform, false, !!highPolyPath, glbPath) : null;
   if (!revision) {
     await chooseTool(main, 'Level editor');
     const library = main.locator('.viewport-asset-library:visible');
@@ -169,7 +244,7 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
         cancelable: true, detail: { paths: [file], x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
       }));
     }, fixture);
-    expect(claimed, 'The Level Editor must accept the OBJ drop inside its viewport').toBe(true);
+    expect(claimed, 'The Level Editor must accept the model drop inside its viewport').toBe(true);
   }
 
   const shortcut = main.getByRole('button', { name: 'World Outliner', exact: true });
@@ -280,7 +355,7 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
   const artwork = artPad ? await editPadBitmap(main, opened, revision, shaders[0].id) : null;
-  const saved = await savedScenery(main, opened, originalSha256, platform, !artPad && revision, !!highPolyPath);
+  const saved = await savedScenery(main, opened, sourceSha256, platform, !artPad && revision, !!highPolyPath, glbPath);
   expect(saved).toMatchObject({ objectId, assetId });
   if (highPolyPath && before) expect(saved.assetSha256).toBe(before.assetSha256);
   if (before && !platform) {

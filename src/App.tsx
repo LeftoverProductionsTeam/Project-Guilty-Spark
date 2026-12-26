@@ -1,4 +1,5 @@
 import {getForerunnerPreview} from './forerunnerPreview';
+import {isAnimationDrop, isAssetDrop, isModelDrop} from './modelImport';
 import {localCeMultiplayer} from './multiplayerSetup';
 import {isCeSourceBuild, transferCeMaterials} from './ceScenery';
 import {librarySource} from './useAssetLibrarySources';
@@ -272,7 +273,7 @@ export default function App() {
     return()=>window.removeEventListener('gs:return-panel-to-origin',returning);
   },[]);
   const [newTitle, setNewTitle] = useState('Untitled workshop');
-  const [dragging, setDragging] = useState<'batch' | 'files' | 'texture' | null>(null);
+  const [dragging, setDragging] = useState<'batch' | 'files' | 'texture' | 'fbx' | null>(null);
   const [mapImportStatus, setMapImportStatus] = useState<string>();
   const mapImports = useRef<Promise<void>>(Promise.resolve());
   const [help, setHelp] = useState(false);
@@ -890,13 +891,18 @@ export default function App() {
     unsubs.push(
       getCurrentWindow().onDragDropEvent(({ payload }) => {
         if (payload.type === 'enter' || payload.type === 'over') {
+          if (payload.type === 'enter' && payload.paths.some(path => /\.fbx$/i.test(path)) && payload.paths.every(isAnimationDrop)) {
+            setDragging('fbx');
+            return;
+          }
           const hit = document.elementFromPoint(payload.position.x / window.devicePixelRatio, payload.position.y / window.devicePixelRatio);
-          setDragging(hit?.closest('.material-image-drop') ? 'texture' : hit?.closest('[data-batch-source-drop]') ? 'batch' : 'files');
+          const area = hit?.closest('.material-image-drop') ? 'texture' : hit?.closest('[data-batch-source-drop]') ? 'batch' : 'files';
+          setDragging(previous => payload.type === 'over' && previous === 'fbx' ? previous : area);
         } else if (payload.type === 'leave') setDragging(null);
         else if (payload.type === 'drop') {
           setDragging(null);
-          const animations=payload.paths.filter(path=>/\.(jma|jmm|jmo|jmr|jmt|jmz|fbx|model_animations)$/i.test(path));
-          const assets=payload.paths.filter(path=>/\.(obj|wav|ogg)$/i.test(path));
+          const animations=payload.paths.filter(isAnimationDrop);
+          const assets=payload.paths.filter(isAssetDrop);
           const containsMap = payload.paths.some(path => /\.(map|yelo|gsproject|zip)$/i.test(path));
           const texture=payload.paths.length===1&&/\.(dds|png|jpe?g|webp)$/i.test(payload.paths[0]);
           if(texture){
@@ -1545,8 +1551,9 @@ export default function App() {
           id:'asset-'+crypto.randomUUID(),name:result.asset.name,kind:'Workshop mesh',tagId:null,assetId:result.asset.id,
           position:position??[0,0,0],rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:null,rotationOffset:null,
         }:result.project.scene.find(object=>object.assetId===result.asset.id);
-        const placed=latest&&imported&&edit({...latest,assets:result.project.assets,scene:[...latest.scene,{...imported,position:position??imported.position}]},'Place imported OBJ '+result.asset.name);
-        notice(result.warnings.join(' ')||(scenery?'Assign a Halo shader to each OBJ material in Inspector → Details.':'Model imported into this map. Its source preview can be moved and replaced.'),'info');
+        const placed=latest&&imported&&edit({...latest,assets:result.project.assets,scene:[...latest.scene,{...imported,position:position??imported.position}]},'Place imported model '+result.asset.name);
+        const guidance=scenery?'Assign a Halo shader to each material in Inspector → Details.':'Model imported into this map. Its source preview can be moved and replaced.';
+        notice([guidance,...result.warnings].join(' '),'info');
         await refresh();
         if(placed)return imported?.id;
       }
@@ -1660,7 +1667,7 @@ export default function App() {
   }
   async function importDroppedAssets(paths:string[],point?:Vec3){
     const target=historyRef.current.current?.id;if(!target){notice('Open a map or asset project before importing custom files.','info');return;}
-    for(const path of paths){if(historyRef.current.current?.id!==target){notice('Remaining files were not imported because the active map changed.','info');break;}if(/\.obj$/i.test(path))await importAsset(point,path);else await importSound(point,path);}
+    for(const path of paths){if(historyRef.current.current?.id!==target){notice('Remaining files were not imported because the active map changed.','info');break;}if(isModelDrop(path))await importAsset(point,path);else await importSound(point,path);}
   }
   async function placeLibraryMesh(item:ViewportAsset,position:Vec3,replaceId?:string|null,fromPanel?:OpenProject|null){
     if(item.kind!=='mesh')return;
@@ -2564,7 +2571,8 @@ export default function App() {
           {toast && <Toast {...toast} onClose={() => setToast(null)} />}
           {dragging && (
             <div className="file-drop-hint" data-drop-area={dragging}>
-              {dragging === 'texture' ? 'Release to open texture artwork' : dragging === 'batch' ? 'Release to add batch source maps' : 'Release to open maps or import supported files'}
+              {dragging === 'fbx' ? 'Drop for animation. For static FBX, use Import model.' :
+               dragging === 'texture' ? 'Release to open texture artwork' : dragging === 'batch' ? 'Release to add batch source maps' : 'Release to open maps or import supported files'}
             </div>
           )}
           {showFinder && !help && !createModal && (

@@ -1467,7 +1467,7 @@ test('Runtime & Tools matches control and shelf heights across workspaces and fu
   await expect(page.locator('.gs-workspace-shell:visible')).toHaveAttribute('data-workspace',workspace);
   await expect.poll(sizes).toEqual(expected);
   if(workspace==='library')await expect(page.getByRole('button',{name:'Import map or archive',exact:true})).toHaveCSS('min-height','24px');
-  if(workspace==='level')await expect(page.getByRole('button',{name:'Import OBJ model',exact:true})).toHaveCSS('min-height','24px');
+  if(workspace==='level')await expect(page.getByRole('button',{name:'Import model',exact:true})).toHaveCSS('min-height','24px');
  }
  await chooseTool(page,'Build & playtest');
  await expect(page.getByRole('button',{name:'Refresh checks',exact:true})).toHaveCSS('min-height','24px');

@@ -28,6 +28,15 @@ This adds static scenery with its own collision. It does not cut or join BSP sur
 - Play changes `44178d92365f652b47acc040f3a3f0058190fc2642034b3bf31534d62c6d7fb8`
 - Forerunner edd7a52e `088bd276418848d56aafee5bfb4254e215f361affcfbadb18a33cca668724dbc`
 
+### Import a static model
+
+In **Level editor → Asset Library → Import model**, choose an OBJ, GLB, glTF, Halo CE JMS 8200 or static FBX. The same picker is in **Asset workshop**. For a map with editable Custom Edition source, select the new object in **World Outliner → Selected properties → Inspector → Details → CE scenery materials**. Assign one Halo shader per material slot. Use **Create simplified copy** if the model exceeds 4,096 triangles. **Save** the project and use **Play** to compile. After editing the placement use **Play changes**.
+
+- **GLB and glTF** accept a static triangle scene with embedded data. Blender’s separate glTF export also works with one matching `.bin` in the same folder. Embed or remove external images. Spark uses the default scene, applies node transforms and imports the first UV set. Export without compression, skins, animations or shape keys.
+- **FBX** uses the installed Halo CE Mod Tools from your selected build target. Parent the static meshes to one empty object named `frame` and export with Z up. Use the picker for geometry. Dropping FBX opens animation import.
+- **JMS** expects Halo CE version 8200 with one identity root, one region and no markers or skin weights. Native JMS uses 100 source units per Halo unit. A 3.048-metre cube in the tested Blender exports became a one-unit cube in both glTF and FBX.
+- **Source files** stay unchanged. Conversion stores a separate OBJ with the source hash, geometry, normals, UVs and material groups. Assign Halo shaders separately. Unassigned shapes or meshes with holes or missing UVs need correction before a native CE build. Keep the source and converted OBJ within 64 MiB each and all project assets within 128 MiB.
+
 ### Make a smaller CE copy
 
 Open a map with a reviewed Custom Edition build target. Drop a closed OBJ with complete texture coordinates into **Level editor**. Select it in **World Outliner → Selected properties**. In **Inspector → Details → CE scenery materials**, choose the Halo shaders. For models over 4,096 triangles, set **Target triangles** and **Max error (%)**, then choose **Create simplified copy**.

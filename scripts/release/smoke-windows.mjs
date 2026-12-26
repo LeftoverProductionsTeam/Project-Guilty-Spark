@@ -2942,7 +2942,7 @@ try {
       await compact(related.getByRole('button').first());
       await compact(shared.getByRole('button', { name: 'Open in full Tag editor', exact: true }));
       await compact(inspector.getByRole('button', { name: 'Close Inspector', exact: true }));
-      await compact(page.getByRole('button', { name: 'Import OBJ model', exact: true }));
+      await compact(page.getByRole('button', { name: 'Import model', exact: true }));
       await compact(page.getByRole('button', { name: 'Runtime and tool details', exact: true }));
       await page.screenshot({ path: path.join(root, 'compact-shared-tag-buttons.png') });
       await chooseTool(page, 'Build & playtest');

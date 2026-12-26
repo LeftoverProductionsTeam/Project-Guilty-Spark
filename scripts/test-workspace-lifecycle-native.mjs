@@ -18,7 +18,8 @@ if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='
 // Run installed acceptance without rebuilding or retaining a second application.
 if (source==='--installed') {
   const weather=destination==='ce-weather';
-  const reduced=destination==='ce-reduced';
+  const formats=destination==='ce-formats';
+  const reduced=formats||destination==='ce-reduced';
   const pair=reduced||destination==='ce-pair';
   const custom=pair||destination==='ce-custom';
   const pickup=destination==='ce-pickup';
@@ -32,7 +33,7 @@ if (source==='--installed') {
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-formats, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -92,6 +93,7 @@ if (source==='--installed') {
       env.SPARK_LIFECYCLE_CE_CONTACT=contact?'1':'0';
       env.SPARK_LIFECYCLE_CE_SURFACE=surface?'1':'0';
       env.SPARK_LIFECYCLE_CE_REDUCED=reduced?'1':'0';
+      env.SPARK_LIFECYCLE_CE_FORMATS=formats?'1':'0';
     }
     if(traced){
       if(donorSha!=='bce7a0a352338c9e34b94cfae0cf84bcd950b4d5052dff33887369f8a41f4d90')
@@ -2383,9 +2385,10 @@ try{
       let expectedGame,hostRules,initialPickup,initialMoves,initialVehicle,initialScenery,artPad,revisedSurface;
       let highPolyPath;
       if(ceReduced){
-        const {highPolyPad}=await import('../tests/ui/helpers/ceScenery.ts');
-        highPolyPath=path.join(await finishStorage.createScratch('reduction-fixture'),'landing_pad.obj');
-        await fs.writeFile(highPolyPath,highPolyPad(),{flag:'wx'});
+        const {highPolyPad,highPolyPadGlb}=await import('../tests/ui/helpers/ceScenery.ts');
+        const glb=process.env.SPARK_LIFECYCLE_CE_FORMATS==='1';
+        highPolyPath=path.join(await finishStorage.createScratch('reduction-fixture'),glb?'landing_pad.glb':'landing_pad.obj');
+        await fs.writeFile(highPolyPath,glb?highPolyPadGlb():highPolyPad(),{flag:'wx'});
       }
       if(ceSurface){
         const dir=await finishStorage.createScratch('surface-fixture');

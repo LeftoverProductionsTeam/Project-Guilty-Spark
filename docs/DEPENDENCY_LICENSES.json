@@ -1320,6 +1320,36 @@
     },
     {
       "ecosystem": "cargo",
+      "name": "gltf-derive",
+      "version": "1.4.1",
+      "license": "MIT OR Apache-2.0",
+      "notices": [
+        "docs/licenses/3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026.txt",
+        "docs/licenses/f71fd5946d6674af304514dc7b3b4272aa9117052dd347fb3a9dc9679f33d95f.txt"
+      ]
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "gltf-json",
+      "version": "1.4.1",
+      "license": "MIT OR Apache-2.0",
+      "notices": [
+        "docs/licenses/0e6c282dfcb08a031c37b8f851fe5813fad63612e88a29dbe5121d727d67bbf2.txt",
+        "docs/licenses/3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026.txt"
+      ]
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "gltf",
+      "version": "1.4.1",
+      "license": "MIT OR Apache-2.0",
+      "notices": [
+        "docs/licenses/0e6c282dfcb08a031c37b8f851fe5813fad63612e88a29dbe5121d727d67bbf2.txt",
+        "docs/licenses/3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026.txt"
+      ]
+    },
+    {
+      "ecosystem": "cargo",
       "name": "gobject-sys",
       "version": "0.18.0",
       "license": "MIT",
@@ -1660,6 +1690,15 @@
       "license": "MIT",
       "notices": [
         "docs/licenses/270b0d81891aa44c7e8726cf9432dade9556a01c848bacd2f3ef839c9c1a1859.txt"
+      ]
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "inflections",
+      "version": "1.1.1",
+      "license": "MIT",
+      "notices": [
+        "docs/licenses/fe5c9498374de7953275f83f35565b289f377ceab4a28d04c7da87723e02a372.txt"
       ]
     },
     {

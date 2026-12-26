@@ -413,14 +413,15 @@ export const SPARK_FEATURES: readonly SparkFeature[] = [
   ),
   f(
     'interchange',
-    'OBJ, JMS & source meshes',
+    'Static models · OBJ, GLB, glTF, JMS & FBX',
     'Editing',
     'Import and export supported geometry and inspect joins, UVs and compiler diagnostics.',
     'Built in',
     'assets',
     true,
     [
-      'Open Asset workshop and import an OBJ or supported source mesh.',
+      'Choose Import model in the Asset library or Asset workshop. Drop OBJ, GLB, glTF or JMS 8200 directly into the viewport. For static FBX, use the picker with Halo CE Mod Tools installed. Dropping FBX opens the animation workflow.',
+      'Use embedded buffers for GLB and glTF. Spark converts 3.048 metres to one Halo unit and imports static geometry, normals, UVs and material groups. Assign Halo shaders separately.',
       'Inspect orientation, materials and seams.',
       'Export the required source format, then compile through Halo tools.',
     ],

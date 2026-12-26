@@ -1,0 +1,354 @@
+//! Convert a static model once. All downstream editor, preview and CE build
+//! operations use the same versioned OBJ used for a native Wavefront import.
+use crate::{
+    assets::{self, ObjImport},
+    build::{JobEvent, Runner, Toolchain},
+    invalid,
+    library::{validate_local_input_path, Library},
+    maps,
+    project::{self, Asset, FileRevision, Project},
+    Result, SparkError,
+};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
+};
+
+const BYTE_LIMIT: u64 = 64 * 1024 * 1024;
+
+pub struct ModelSource {
+    name: String,
+    original: Option<PathBuf>,
+    bytes: Vec<u8>,
+    imported: ObjImport,
+}
+
+fn read_local(path: &Path) -> Result<Vec<u8>> {
+    validate_local_input_path(path)?;
+    crate::reject_links(path)?;
+    let input = fs::File::open(path)?;
+    let meta = input.metadata()?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > BYTE_LIMIT {
+        return invalid("Choose a nonempty model file up to 64 MiB");
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    input.take(BYTE_LIMIT + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != meta.len() {
+        return invalid(
+            "The model changed while Spark was reading it. Finish saving and try again.",
+        );
+    }
+    Ok(bytes)
+}
+
+fn convert_fbx(
+    workspace: &Path,
+    bytes: &[u8],
+    tools: &Toolchain,
+    project_id: &str,
+    on_event: impl Fn(JobEvent) + Send + Sync,
+) -> Result<String> {
+    let tool=crate::conversion::native_tool(tools).ok_or_else(||SparkError::Invalid(
+        "To import static FBX geometry, choose Halo CE Mod Tools (H1A) in Engine build targets, or export a static GLB or OBJ.".into()))?;
+    crate::reject_links(workspace)?;
+    let dir = tempfile::Builder::new()
+        .prefix("Spark-FBX-")
+        .tempdir_in(workspace)?;
+    fs::create_dir(dir.path().join("tags"))?;
+    fs::create_dir(dir.path().join("data"))?;
+    let original = dir.path().join("source.fbx");
+    let output = dir.path().join("static.jms");
+    project::atomic_write(&original, bytes, false)?;
+    let cancel = AtomicBool::new(false);
+    let job_id = uuid::Uuid::new_v4().to_string();
+    let runner = Runner {
+        id: &job_id,
+        project: project_id,
+        cancel: &cancel,
+        event: &on_event,
+    };
+    let result = (|| {
+        runner.run(
+            &tool,
+            &[
+                "fbx-to-jms".into(),
+                original.to_string_lossy().into_owned(),
+                output.to_string_lossy().into_owned(),
+            ],
+            dir.path(),
+            "static-fbx",
+            25,
+        )?;
+        if !output.is_file() {
+            return invalid("Halo Tool needs one parent named frame with static meshes underneath it. Check the UVs and materials, or export a static GLB.");
+        }
+        crate::asset_jms::converted_fbx_to_obj(&read_local(&output)?)
+    })();
+    match &result {
+        Ok(_) => runner.emit("model-ready", "Static FBX converted", 100, "success"),
+        Err(e) => runner.emit("model-failed", e.to_string(), 100, "error"),
+    }
+    result
+}
+
+pub fn prepare(
+    workspace: &Path,
+    path: &Path,
+    expected_sha256: Option<&str>,
+    tools: &Toolchain,
+    project_id: &str,
+    on_event: impl Fn(JobEvent) + Send + Sync,
+) -> Result<ModelSource> {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !matches!(ext.as_str(), "obj" | "jms" | "glb" | "gltf" | "fbx") {
+        return invalid("Choose an OBJ, static CE JMS, embedded GLB or glTF, or static FBX");
+    }
+    let input = read_local(path)?;
+    if let Some(expected) = expected_sha256 {
+        if ext != "obj" || expected != crate::hex_bytes(Sha256::digest(&input)) {
+            return invalid("External geometry changed after review. Review the completed save again before importing. No asset was added.");
+        }
+    }
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+    let original = (ext == "obj").then(|| fs::canonicalize(path)).transpose()?;
+    let bytes = if original.is_some() {
+        input
+    } else {
+        let mut companion = None;
+        let obj = match ext.as_str() {
+            "fbx" => convert_fbx(workspace, &input, tools, project_id, on_event)?,
+            "jms" => crate::asset_jms::static_jms_to_obj(&input)?,
+            _ => crate::asset_gltf::static_gltf_with_buffer(&input, |uri, size| {
+                // Blender's "glTF Separate" writes the adjacent .bin. The URI
+                // is never used to construct a path, even after decoding.
+                let bin = path.with_extension("bin");
+                let expected = bin.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                if companion.is_some()
+                    || ext != "gltf"
+                    || expected.is_empty()
+                    || (uri != expected && uri != expected.replace(' ', "%20"))
+                    || uri.contains(['/', '\\', ':'])
+                    || size == 0
+                    || input.len().saturating_add(size) > BYTE_LIMIT as usize
+                {
+                    return invalid("Keep one matching .bin beside the .gltf (64 MiB total), or export a GLB with embedded data.");
+                }
+                crate::reject_links(&bin)?;
+                if fs::metadata(&bin).map_or(true, |m| !m.is_file() || m.len() != size as u64) {
+                    return invalid("The companion .bin is missing or its size has changed. Export both files together or choose GLB.");
+                }
+                let bytes = read_local(&bin)?;
+                companion = Some(crate::hex_bytes(Sha256::digest(&bytes)));
+                Ok(bytes)
+            })?,
+        };
+        if obj.len() as u64 > BYTE_LIMIT {
+            return invalid("Converted model exceeds the 64 MiB OBJ limit. Split the model into smaller pieces.");
+        }
+        // Retain source provenance in the normalized copy, with no machine-local path.
+        let mut data = format!(
+            "# Spark static {ext} source SHA-256 {}\n",
+            crate::hex_bytes(Sha256::digest(&input))
+        )
+        .into_bytes();
+        if let Some(hash) = companion {
+            data.extend_from_slice(format!("# Companion buffer SHA-256 {hash}\n").as_bytes());
+        }
+        if data.len().saturating_add(obj.len()) as u64 > BYTE_LIMIT {
+            return invalid("Converted model exceeds 64 MiB");
+        }
+        data.extend_from_slice(obj.as_bytes());
+        data
+    };
+    let mut imported = assets::parse_obj(
+        std::str::from_utf8(&bytes)
+            .map_err(|_| SparkError::Invalid("OBJ must be UTF-8 text".into()))?,
+    )?;
+    if original.is_none() {
+        imported
+            .warnings
+            .retain(|s| !s.starts_with("OBJ source preserved."));
+        imported.warnings.push("Saved a separate OBJ with material slots. Images and animation stay in the original file.".into());
+    }
+    Ok(ModelSource {
+        name,
+        original,
+        bytes,
+        imported,
+    })
+}
+
+pub fn register(
+    lib: &Library,
+    project_id: &str,
+    source: ModelSource,
+    library_only: bool,
+) -> Result<(Project, Asset, ObjImport)> {
+    let p = lib.get(project_id)?;
+    let ModelSource {
+        name,
+        original,
+        bytes,
+        imported,
+    } = source;
+    let existing = original.filter(|_| lib.is_memory_first());
+    store_obj(lib, p, name, &bytes, imported, existing, library_only)
+}
+
+pub(crate) fn store_obj(
+    lib: &Library,
+    mut p: Project,
+    name: String,
+    bytes: &[u8],
+    imported: ObjImport,
+    existing: Option<PathBuf>,
+    library_only: bool,
+) -> Result<(Project, Asset, ObjImport)> {
+    let id = uuid::Uuid::new_v4().to_string();
+    let dir = lib.project_dir(&p.id)?.join("assets");
+    let preserve_copy = existing.is_none();
+    let asset = Asset {
+        name,
+        kind: "obj".into(),
+        path: existing.unwrap_or_else(|| dir.join(format!("{id}.obj"))),
+        id,
+        sha256: crate::hex_bytes(Sha256::digest(bytes)),
+        vertices: imported.mesh.positions.len() / 3,
+        triangles: imported.mesh.indices.len() / 3,
+        has_uvs: imported.has_uvs,
+        materials: imported.materials.clone(),
+    };
+    if !preserve_copy && maps::hash_file(&asset.path)? != asset.sha256 {
+        return invalid("Model changed during import. Finish saving and try again.");
+    }
+    if !library_only {
+        p.scene.push(maps::SceneObject {
+            id: format!("asset-{}", uuid::Uuid::new_v4()),
+            name: asset.name.clone(),
+            kind: "Workshop mesh".into(),
+            tag_id: None,
+            position: [0.; 3],
+            rotation: [0.; 3],
+            scale: [1.; 3],
+            visible: true,
+            source_offset: None,
+            rotation_offset: None,
+            asset_id: Some(asset.id.clone()),
+            source_model: None,
+        });
+    }
+    // Explicit Save re-admits all referenced inputs, including the original.
+    let mut total = bytes.len() as u64;
+    for input in &p.assets {
+        crate::library::validate_local_input_path(&input.path)?;
+        crate::reject_links(&input.path)?;
+        total = total.saturating_add(fs::metadata(&input.path)?.len());
+        if total > 128 * 1024 * 1024 {
+            return invalid("This model would exceed the project's 128 MiB asset budget");
+        }
+    }
+    p.assets.push(asset.clone());
+    p.modified_at = chrono::Utc::now().to_rfc3339();
+    p.validate()?;
+    if preserve_copy {
+        crate::reject_links(&dir)?;
+        fs::create_dir_all(&dir)?;
+        crate::reject_links(&dir)?;
+    }
+    let mut created = Vec::new();
+    let publish = (|| -> Result<()> {
+        // A generated OBJ needs durable backing even in a memory-first workspace.
+        if preserve_copy {
+            preserve(&asset.path, bytes, &mut created)?;
+        }
+        if !lib.is_memory_first() {
+            preserve(
+                &dir.join(format!("{}.mesh.json", asset.id)),
+                &serde_json::to_vec(&imported.mesh)?,
+                &mut created,
+            )?;
+        }
+        lib.save(&p, None)?;
+        Ok(())
+    })();
+    if let Err(error) = publish {
+        // A descriptor may have reached disk before an index commit failed.
+        if lib
+            .get(&p.id)
+            .is_ok_and(|current| !current.assets.iter().any(|a| a.id == asset.id))
+        {
+            for (path, revision) in created {
+                revision.verify(&path)?;
+                fs::remove_file(path)?;
+            }
+        }
+        return Err(error);
+    }
+    Ok((p, asset, imported))
+}
+
+// Only roll back files created by this call and still matching identity and bytes.
+fn preserve(path: &Path, bytes: &[u8], created: &mut Vec<(PathBuf, FileRevision)>) -> Result<()> {
+    project::atomic_write_checked(path, bytes, false, Some(&FileRevision::default()))?;
+    let revision = FileRevision::capture(path)?;
+    if revision.sha256 != Some(crate::hex_bytes(Sha256::digest(bytes))) {
+        return invalid("Model failed SHA-256 readback; changed file retained");
+    }
+    created.push((path.to_owned(), revision));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model_build;
+
+    #[test]
+    fn multiword_slots_save_reopen_and_keep_source_separate() -> Result<()> {
+        const PLANE:&str="8200\n0\n1\nframe\n-1\n-1\n0 0 0 1\n0 0 0\n2\nblue steel\n<none>\nblue stone\n<none>\n0\n1\nbase\n4\n0 0 0 0 0 0 1 -1 0 0 0 0\n0 100 0 0 0 0 1 -1 0 1 0 0\n0 100 100 0 0 0 1 -1 0 1 1 0\n0 0 100 0 0 0 1 -1 0 0 1 0\n2\n0 0 0 1 2\n0 1 0 2 3\n";
+        for ephemeral in [true, false] {
+            let temp = tempfile::tempdir()?;
+            let root = temp.path().join("lib");
+            let lib = if ephemeral {
+                Library::workspace(&root)?
+            } else {
+                Library::open(&root)?
+            };
+            let id = lib.create("Materials")?.id;
+            let path = temp.path().join("Blue.JMS");
+            fs::write(&path, PLANE)?;
+            let parse = |sha| prepare(&root, &path, sha, &Toolchain::default(), &id, |_| {});
+            assert!(parse(Some("stale")).is_err());
+            let (p, asset, imported) = register(&lib, &id, parse(None)?, true)?;
+            assert!(p.scene.is_empty());
+            assert!(asset.path.ends_with(format!("{}.obj", asset.id)));
+            assert_eq!(asset.materials, ["blue steel", "blue stone"]);
+            assert!(imported.complete_uvs);
+            assert_eq!(imported.mesh.parts.len(), 2);
+            assert!(fs::read_to_string(&asset.path)?.contains(&maps::hash_file(&path)?));
+            assert_eq!(fs::read_to_string(&path)?, PLANE);
+            if ephemeral {
+                lib.save_explicit(&p, None)?;
+            }
+            drop(lib);
+            fs::rename(path, temp.path().join("offline.jms"))?;
+            let p = Library::workspace(&root)?.get(&id)?;
+            let restored = model_build::read_source(&p.assets[0])?;
+            assert_eq!(restored.mesh.indices, imported.mesh.indices);
+            assert_eq!(restored.mesh.positions, imported.mesh.positions);
+            assert_eq!(restored.materials, asset.materials);
+        }
+        Ok(())
+    }
+}

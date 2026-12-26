@@ -121,7 +121,7 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
   const count = asset.materials.filter(binding).length;
   return <fieldset data-asset-id={asset.id} disabled={disabled} style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
     <legend>CE scenery materials</legend>
-    <small>{count}/{asset.materials.length} assigned · Applies to every placement of this OBJ.</small>
+    <small>{count}/{asset.materials.length} assigned · Applies to every placement of this model.</small>
     {setupRequired && <Notice tone="warning">In Build &amp; playtest, set the CE target to MCC H1A kit and connect the kit, Invader and matching editable CE tags.</Notice>}
     {asset.kind === 'obj' && asset.hasUvs && asset.triangles > 4096 && onReduce ?
       <ReduceCopy key={asset.id} triangles={asset.triangles} onReduce={onReduce}/> :
