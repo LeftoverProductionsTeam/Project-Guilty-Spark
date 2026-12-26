@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**1412cbb7** · P4-06, C33-recursive, C33W-asset-transfer · [Cross-map pickup editing](CREATOR_HANDOFF.md#place-a-pickup-from-another-map). Native CE multiplayer placement and revision passed on installed Blood Gulch. Separate gates include collecting the item, timing its reappearance, other classes, cross-edition conversion and multiplayer replication. All three rows remain incomplete.
+
 **72efd3a8** · P07-002, P03-010, C32-multiplayer · [Two players on this PC](CREATOR_HANDOFF.md#customize-a-private-match). Installed Spark launched both private 156fb65145 game clients. Oddball 50 → 60 through Save and Play changes preserved the same CE map b4eebe29 and both compiled weapon IDs on each client. Stop passed. This covers local game peers. Separate PCs, four players and shared AI remain open. [Results and limits](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements).
 
 **d7232164** · P07-002, P03-010, C32-multiplayer · [Saved Custom Edition rules](CREATOR_HANDOFF.md#play-a-saved-ce-game-type). Installed Workshop score Undo and Redo, Save, reload, Play, exact CE cache identity and Stop passed. The new Oddball rules loaded on private Forerunner 54c486cbaa. Host and guest saw the same goal at ticks 630 and 631 with only the host file. LAN staging used the test harness. Complete multiplayer and co-op acceptance remains open. See [runtime measurements](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements).

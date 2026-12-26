@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 72efd3a8 installed with verified NSIS and CE pair receipt retained. Cross-map pickup work in source passed 8 focused Rust tests (1 ignored real-fixture test), 42 frontend cases and type checks. Native staging, installed pickup and revision pending.
-Next action: Group Windows build, then run the guarded installed ce-pickup lifecycle. Confirm Sidewinder shotgun on Blood Gulch through 45s Undo/Redo, Save, reopen, Play with Check pickups, revision to 70s floating Slayer, Play changes, Stop and both source hashes. Keep later engine adapters separate.
+Latest verified revision: 1412cbb7 via Build Latest.bat, verified NSIS. Installed ce-pickup passed on Forerunner edd7a52e. 244-file Sidewinder weapon into Blood Gulch, Undo/Redo, Save, reopen, 45s all modes to 70s floating Slayer, exact CE609 52a487e0 then d818858f. Both imported weapons seen at tick 90. 266.7s, 4553 MiB peak commit, scratch disposed. Retain previous CE pair evidence.
+Next action: Verify and integrate the pinned Halo 3, ODST and Reach MCC scenery and crate editor using one disposable placement copy per game. Reuse the completed CE session. Keep native map edits, gameplay and engine compilation claims separate.
 
 ## Acceptance
 

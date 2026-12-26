@@ -1,5 +1,28 @@
 # Spark creator handoff
 
+## Place a pickup from another map
+
+1. Open a Custom Edition multiplayer map. Choose **Set up CE build → Build for → Custom Edition**. Use a matching, reviewed CE tag set. Spark keeps the original map intact.
+2. In **Level editor → Asset Library**, choose **Weapons** or **Equipment**. Under **Other maps**, pick a connected map folder. Search and drag an item onto the ground. Wait for Spark to finish copying its dependencies.
+3. In **Inspector → Details → Imported pickup**, set the respawn delay, choose which game modes include it, and optionally turn on **Float above ground**. Rotate it around the vertical axis. Save with **Ctrl+S**.
+4. Turn on **Check pickups** beside **Play** for a solo CE test. Open **Pickups** to see which imported weapon and equipment types Forerunner reported. A missing type can mean the mode excludes it or the game has yet to spawn it. The count covers distinct item types, so two placements of the same weapon count once.
+5. Select the item again in **World Outliner → Selected properties**, make another change and choose **Play changes**. Spark checks the new cache before restarting the match. **Stop playtest** closes the private client.
+
+The check does not track individual placements, prove collection by a player, or measure the time until an item reappears. Native item collections retain their own choices and are outside this live type report.
+
+**Verified on Windows** with Spark 1412cbb7 and Forerunner edd7a52e. An indexed Sidewinder shotgun brought in 244 files. The first build used 45 seconds and all modes. After Undo, Redo, Save, reopen and Play, the next edit set 70 seconds, floating and Slayer only. Play changes produced a different CE609 map. Both compiled scenarios passed placement and item collection readback, and Forerunner reported the exact imported item at tick 90 on each. Stop closed the owned client. The fixture prepared matching CE source and registrations before UI interaction.
+
+| File | SHA-256 |
+|---|---|
+| Blood Gulch source | `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c` |
+| Sidewinder source | `ac8580a914f96249fa10fd95ee10065a4513fd6147f1d1e2d768adae59407b4a` |
+| Import receipt | `147c7744bde263f1fd89db6675e990799d4fb4ed30ceab28bafc970b22ab5597` |
+| First map compiled and loaded | `52a487e0753d5d5a6aaf02ecb58757db9d01319711d92472c5a68dcf6ae85016` |
+| Revised map compiled and loaded | `d818858f22d785518232f1ac7dbed95ad77fd49812a7b91735f6a27c117b1360` |
+| Installed Spark | `325756f92fd115e1d5199aeadcaa680b5541ec91b27a002bf5988887e3c7c7b5` |
+| Disposable NSIS installer | `033a608971123a4ddfb39f73f6acb4e23c8e9d404493d462639de5857fc53ce8` |
+| Installed Forerunner | `088bd276418848d56aafee5bfb4254e215f361affcfbadb18a33cca668724dbc` |
+
 ## Preview world lighting in Forerunner
 
 With a connected Windows x64 Forerunner installation, choose **Level Editor → Default renderer** beside **Play**. For a standard imported Custom Edition map, configure a Custom Edition build target first. A multiplayer import starts with local Slayer unless you select saved rules. Choose **Ray tracing** for direct light or **Path tracing** for indirect light, then **Play**. The choice lasts for this window. The preview uses the game’s NVIDIA Vulkan and OpenRemix renderer. The editor viewport and baked lighting remain unchanged. Check the playtest status for a rendered frame or fallback. Choose **Default renderer** if the package is unavailable.
