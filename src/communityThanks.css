@@ -107,6 +107,37 @@
   height: auto;
   filter: brightness(1.22) drop-shadow(0 0 14px #66dafa65);
 }
+.gs-notice-toggle, .gs-notice-reader {
+  margin-top: var(--gs-ui-gap);
+  min-width: 0;
+}
+.gs-notice-toggle > button[aria-expanded="true"] { color: var(--thanks-signal); }
+.gs-notice-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
+}
+.gs-notice-controls label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  color: var(--thanks-muted);
+}
+.gs-notice-controls :is(input, select) { width: 100%; min-width: 0; }
+.gs-notice-reader small { overflow-wrap: anywhere; color: var(--thanks-muted); }
+.gs-notice-reader pre {
+  margin: 6px 0 0;
+  max-height: min(42vh, 460px);
+  padding: 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  background: #0a141b;
+  border: 1px solid var(--thanks-line);
+  line-height: 1.5;
+}
 .gs-thanks-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(255px, 295px);

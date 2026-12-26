@@ -4,6 +4,40 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
+// Verified license files omitted from published package archives. The inventory
+// retains their source pins, so regeneration is offline and version exact.
+const inventory='docs/DEPENDENCY_LICENSES.json';
+const prior=JSON.parse(await fs.readFile(inventory,'utf8'));
+const sources=prior.upstreamNotices??[];
+async function addReviewedNotices(packages){
+  const matched=new Set();
+  for(const {packages:ids,source,notice} of sources){
+    if(!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[a-f0-9]{40}\/[\w.-]+$/.test(source)||
+       !/^docs\/licenses\/[a-f0-9]{64}\.txt$/.test(notice))throw Error('Invalid source pin for '+source);
+    for(const id of ids){
+      const targets=packages.filter(p=>p.name+'@'+p.version===id);
+      if(targets.length!==1||matched.has(id))throw Error('Review the version and attribution for '+id);
+      matched.add(id);
+      const [p]=targets;
+      if(!p.notices.includes(notice))p.notices.push(notice);
+    }
+  }
+  const paths=new Set([...packages.flatMap(p=>p.notices),...Object.values(prior.standardTexts??{})]);
+  for(const file of paths){
+    if(!/^docs\/licenses\/[a-f0-9]{64}\.txt$/.test(file))throw Error('Invalid notice path '+file);
+    const bytes=await fs.readFile(file);
+    if(crypto.createHash('sha256').update(bytes).digest('hex')!==path.basename(file,'.txt'))
+      throw Error('License text changed. Review '+file);
+  }
+}
+if(process.argv.includes('--verify')){
+  const snapshot=JSON.stringify(prior.packages);
+  await addReviewedNotices(prior.packages);
+  if(snapshot!==JSON.stringify(prior.packages))throw Error('The inventory is missing a reviewed notice');
+  console.log(JSON.stringify({packages:prior.packages.length,upstreamPins:sources.length,
+    withoutText:prior.packages.filter(p=>!p.notices.length).map(p=>p.name+'@'+p.version)}));
+  process.exit(0);
+}
 const metadataFile=process.env.GS_CARGO_METADATA;
 let metadata;
 if(metadataFile)metadata=JSON.parse(await fs.readFile(metadataFile,'utf8'));
@@ -36,6 +70,7 @@ for(const entry of await fs.readdir('node_modules/.pnpm',{withFileTypes:true})) 
 }
 packages.sort((a,b)=>`${a.ecosystem}/${a.name}/${a.version}`.localeCompare(`${b.ecosystem}/${b.name}/${b.version}`));
 await fs.mkdir('docs/licenses',{recursive:true});for(const [file,bytes] of texts)await fs.writeFile(file,bytes);
-const report={schemaVersion:1,description:'Declared package licenses and available texts from resolved Cargo metadata and installed pnpm packages. Includes build/platform/dev packages; not all are distributed in the Windows app.',packages};
+await addReviewedNotices(packages);
+const report={schemaVersion:1,upstreamNotices:sources,description:'Declared package licenses and available texts from resolved Cargo metadata and installed pnpm packages. Includes build/platform/dev packages; not all are distributed in the Windows app.',packages,standardTexts:prior.standardTexts};
 await fs.writeFile('docs/DEPENDENCY_LICENSES.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify({packages:packages.length,noticeTexts:texts.size,unknownLicenses:packages.filter(p=>p.license==='UNKNOWN').length,withoutRootNoticeText:packages.filter(p=>!p.notices.length).length}));

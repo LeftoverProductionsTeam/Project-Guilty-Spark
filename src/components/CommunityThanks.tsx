@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentType } from 'react';
 import { BookOpen, ExternalLink, HeartHandshake, PlusCircle, Search } from 'lucide-react';
 import applicationMonitor from '../../src-tauri/icons/icon.png';
 import { COMMUNITY_CREDITS, exportCommunitySuggestions, readCommunitySuggestions, saveCommunitySuggestions, validateCommunitySuggestion } from '../communityCredits';
@@ -14,6 +14,7 @@ const creditGroups: {category: CommunityCredit['category']; label: string}[] = [
   {category: 'Documentation', label: 'Guides & research'},
   {category: 'Runtime development', label: 'Game runtimes'},
   {category: 'Artwork', label: 'Artwork'},
+  {category: 'Interface & rendering', label: 'Interface & rendering'},
 ];
 
 const sparkRepository = 'https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark';
@@ -33,6 +34,21 @@ export default function CommunityThanks() {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('');
   const [category, setCategory] = useState<CommunityCredit['category'] | ''>('');
+  const [readerOpen, setReaderOpen] = useState(false);
+  const [Reader, setReader] = useState<ComponentType | null>(null);
+  const [readerError, setReaderError] = useState(false);
+
+  async function toggleReader() {
+    setReaderOpen(!readerOpen);
+    if (readerOpen || Reader) return;
+    setReaderError(false);
+    try {
+      const {default: Notices} = await import('./DependencyNotices');
+      setReader(() => Notices);
+    } catch {
+      setReaderError(true);
+    }
+  }
 
   const terms = filter.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const groups = creditGroups.filter(group => !category || group.category === category)
@@ -92,6 +108,15 @@ export default function CommunityThanks() {
         </div>
       </div>
     </section>
+
+    <div className="gs-notice-toggle">
+      <button type="button" aria-expanded={readerOpen} onClick={toggleReader}>
+        <BookOpen size={14} aria-hidden="true"/> Offline licenses and notices
+      </button>
+      {readerOpen && (Reader ? <Reader/> : readerError
+        ? <Notice tone="error">Could not open the bundled notices. Close and reopen this section to retry.</Notice>
+        : <span role="status">Opening notices…</span>)}
+    </div>
 
     <div className="gs-thanks-layout">
       <section className="gs-credits-directory" aria-labelledby="community-contributors">

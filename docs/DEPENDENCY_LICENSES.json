@@ -1,5 +1,188 @@
 {
   "schemaVersion": 1,
+  "upstreamNotices": [
+    {
+      "packages": [
+        "@react-three/fiber@9.8.2"
+      ],
+      "source": "https://github.com/pmndrs/react-three-fiber/blob/d74622ea8ed717f7212d7e19d65ff3e325508389/LICENSE",
+      "notice": "docs/licenses/9c35b5de7b7493a707fffe4eb23bd2f7f449153c1911f7c6eefb4e591fd5349a.txt"
+    },
+    {
+      "packages": [
+        "webview2-com-macros@0.8.1"
+      ],
+      "source": "https://github.com/wravery/webview2-rs/blob/dffa41a8a46d3f5565eefbff2de57d38d399f158/LICENSE",
+      "notice": "docs/licenses/0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73.txt"
+    },
+    {
+      "packages": [
+        "webview2-com-sys@0.39.1",
+        "webview2-com@0.39.1"
+      ],
+      "source": "https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE",
+      "notice": "docs/licenses/0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73.txt"
+    },
+    {
+      "packages": [
+        "@esbuild/win32-x64@0.28.2"
+      ],
+      "source": "https://github.com/evanw/esbuild/blob/609683d892977362a0f99026cb74b96263d728a9/LICENSE.md",
+      "notice": "docs/licenses/b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681.txt"
+    },
+    {
+      "packages": [
+        "alloc-stdlib@0.3.0"
+      ],
+      "source": "https://github.com/dropbox/rust-alloc-no-stdlib/blob/0a81fd6928ea3b33c8cd484aa4575d50ffb98012/LICENSE",
+      "notice": "docs/licenses/c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae.txt"
+    },
+    {
+      "packages": [
+        "asn1-rs-impl@0.2.0"
+      ],
+      "source": "https://github.com/rusticata/asn1-rs/blob/a20e5f7319c896737ad0f2557037817b91ad854f/LICENSE-MIT",
+      "notice": "docs/licenses/a5c61b93b6ee1d104af9920cf020ff3c7efe818e31fe562c72261847a728f513.txt"
+    },
+    {
+      "packages": [
+        "dashu-base@0.5.1",
+        "dashu-ratio@0.5.1"
+      ],
+      "source": "https://github.com/cmpute/dashu/blob/95575b987e3b9c77c250e2f908ee7b100e0d5155/LICENSE-MIT",
+      "notice": "docs/licenses/d37bf20752fdde8a74dfeee8cdbedef6b168fede0a4c7a9bd132db191367ef5c.txt"
+    },
+    {
+      "packages": [
+        "steamworks-sys@0.13.0"
+      ],
+      "source": "https://github.com/Noxime/steamworks-rs/blob/bfb3326d13c7c6d773adbb1d7c731cc131c433c7/LICENSE-MIT",
+      "notice": "docs/licenses/645df971aceeb3d7317c95a14d41c75991478722204d5d8c247905e68de08989.txt"
+    },
+    {
+      "packages": [
+        "@tauri-apps/cli-win32-x64-msvc@2.12.4"
+      ],
+      "source": "https://github.com/tauri-apps/tauri/blob/993038c49185307dfc895ab7657d77ca0d5ed7c7/LICENSE-MIT",
+      "notice": "docs/licenses/9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d.txt"
+    },
+    {
+      "packages": [
+        "@rolldown/binding-win32-x64-msvc@1.2.16"
+      ],
+      "source": "https://github.com/rolldown/rolldown/blob/de6facf2228279718e042b801dd6b60dd6503918/LICENSE",
+      "notice": "docs/licenses/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt"
+    },
+    {
+      "packages": [
+        "draco3d@1.5.9"
+      ],
+      "source": "https://github.com/google/draco/blob/554628821c3448319d7d4ae48db170b8c63e1aaf/LICENSE",
+      "notice": "docs/licenses/d3709b0fb4b8a94bbb1d02b8a2e484f258b0d9c5c5a01f940391f3fe662cd1a4.txt"
+    },
+    {
+      "packages": [
+        "block2@0.6.2"
+      ],
+      "source": "https://github.com/madsmtm/objc2/blob/b4167b582b2f75f9a1be75495c41b765344fd03c/LICENSE.md",
+      "notice": "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+    },
+    {
+      "packages": [
+        "dispatch2@0.3.1"
+      ],
+      "source": "https://github.com/madsmtm/objc2/blob/8852b424193ca41602281b3d7540d7c8ed51e49a/LICENSE.md",
+      "notice": "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+    },
+    {
+      "packages": [
+        "dlopen2_derive@0.4.3",
+        "dlopen2@0.8.2"
+      ],
+      "source": "https://github.com/OpenByteDev/dlopen2/blob/cc80e4a0a90d499b677fdf7743699b4b3a43a989/LICENSE",
+      "notice": "docs/licenses/39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2.txt"
+    },
+    {
+      "packages": [
+        "jni-sys-macros@0.4.1"
+      ],
+      "source": "https://github.com/jni-rs/jni-sys/blob/64d77b7a5f119d7b55b4e2c169a4668067ff59e6/LICENSE-MIT",
+      "notice": "docs/licenses/1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1.txt"
+    },
+    {
+      "packages": [
+        "ndk-context@0.1.1"
+      ],
+      "source": "https://github.com/rust-mobile/ndk/blob/10f2ba388fca20f7349996ebae26ccda7a6fda5c/LICENSE-MIT",
+      "notice": "docs/licenses/508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1.txt"
+    },
+    {
+      "packages": [
+        "ndk-sys@0.6.0+11769913",
+        "ndk@0.9.0"
+      ],
+      "source": "https://github.com/rust-mobile/ndk/blob/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-MIT",
+      "notice": "docs/licenses/508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1.txt"
+    },
+    {
+      "packages": [
+        "objc2-app-kit@0.3.2",
+        "objc2-cloud-kit@0.3.2",
+        "objc2-core-data@0.3.2",
+        "objc2-core-foundation@0.3.2",
+        "objc2-core-graphics@0.3.2",
+        "objc2-core-image@0.3.2",
+        "objc2-core-location@0.3.2",
+        "objc2-core-services@0.3.2",
+        "objc2-core-text@0.3.2",
+        "objc2-foundation@0.3.2",
+        "objc2-io-surface@0.3.2",
+        "objc2-quartz-core@0.3.2",
+        "objc2-ui-kit@0.3.2",
+        "objc2-user-notifications@0.3.2",
+        "objc2-web-kit@0.3.2"
+      ],
+      "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+      "notice": "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+    },
+    {
+      "packages": [
+        "objc2-encode@4.1.0",
+        "objc2-exception-helper@0.1.1"
+      ],
+      "source": "https://github.com/madsmtm/objc2/blob/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md",
+      "notice": "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+    },
+    {
+      "packages": [
+        "objc2@0.6.5"
+      ],
+      "source": "https://github.com/madsmtm/objc2/blob/d7d2fa23ceaa5e6096c923b081040e5d81b3b9df/LICENSE.md",
+      "notice": "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+    },
+    {
+      "packages": [
+        "libappindicator-sys@0.9.0"
+      ],
+      "source": "https://github.com/tauri-apps/libappindicator-rs/blob/eafd1e3682a1247f595410266091e9684021cb6f/LICENSE-MIT",
+      "notice": "docs/licenses/eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b.txt"
+    },
+    {
+      "packages": [
+        "winapi-i686-pc-windows-gnu@0.4.0",
+        "winapi-x86_64-pc-windows-gnu@0.4.0"
+      ],
+      "source": "https://github.com/retep998/winapi-rs/blob/796a8e6c2971dc2ff1bcff166e6671284f9b5b6b/LICENSE-MIT",
+      "notice": "docs/licenses/ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b.txt"
+    },
+    {
+      "packages": [
+        "rsqlite-vfs@0.1.1"
+      ],
+      "source": "https://github.com/Spxg/sqlite-wasm-rs/blob/1bb309784f25c401ddf95131dcde4c4cdad7aee7/LICENSE",
+      "notice": "docs/licenses/e1c1975c3474cce31722836f101a40ffaf1cc784e4d2f38ce3e77b9712934e78.txt"
+    }
+  ],
   "description": "Declared package licenses and available texts from resolved Cargo metadata and installed pnpm packages. Includes build/platform/dev packages; not all are distributed in the Windows app.",
   "packages": [
     {
@@ -37,7 +220,9 @@
       "name": "alloc-stdlib",
       "version": "0.3.0",
       "license": "BSD-3-Clause",
-      "notices": []
+      "notices": [
+        "docs/licenses/c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -74,7 +259,9 @@
       "name": "asn1-rs-impl",
       "version": "0.2.0",
       "license": "MIT/Apache-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/a5c61b93b6ee1d104af9920cf020ff3c7efe818e31fe562c72261847a728f513.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -221,7 +408,9 @@
       "name": "block2",
       "version": "0.6.2",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -625,7 +814,9 @@
       "name": "dashu-base",
       "version": "0.5.1",
       "license": "MIT OR Apache-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/d37bf20752fdde8a74dfeee8cdbedef6b168fede0a4c7a9bd132db191367ef5c.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -641,7 +832,9 @@
       "name": "dashu-ratio",
       "version": "0.5.1",
       "license": "MIT OR Apache-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/d37bf20752fdde8a74dfeee8cdbedef6b168fede0a4c7a9bd132db191367ef5c.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -775,7 +968,9 @@
       "name": "dispatch2",
       "version": "0.3.1",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -801,14 +996,18 @@
       "name": "dlopen2_derive",
       "version": "0.4.3",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "dlopen2",
       "version": "0.8.2",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -1812,7 +2011,9 @@
       "name": "jni-sys-macros",
       "version": "0.4.1",
       "license": "MIT OR Apache-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -1917,7 +2118,9 @@
       "name": "libappindicator-sys",
       "version": "0.9.0",
       "license": "Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -2144,21 +2347,27 @@
       "name": "ndk-context",
       "version": "0.1.1",
       "license": "MIT OR Apache-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "ndk-sys",
       "version": "0.6.0+11769913",
       "license": "MIT OR Apache-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "ndk",
       "version": "0.9.0",
       "license": "MIT OR Apache-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -2282,126 +2491,162 @@
       "name": "objc2-app-kit",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-cloud-kit",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-core-data",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-core-foundation",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-core-graphics",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-core-image",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-core-location",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-core-services",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-core-text",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-encode",
       "version": "4.1.0",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-exception-helper",
       "version": "0.1.1",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-foundation",
       "version": "0.3.2",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-io-surface",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-quartz-core",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-ui-kit",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-user-notifications",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2-web-kit",
       "version": "0.3.2",
       "license": "Zlib OR Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "objc2",
       "version": "0.6.5",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -2897,7 +3142,9 @@
       "name": "rsqlite-vfs",
       "version": "0.1.1",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/e1c1975c3474cce31722836f101a40ffaf1cc784e4d2f38ce3e77b9712934e78.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -3395,7 +3642,9 @@
       "name": "steamworks-sys",
       "version": "0.13.0",
       "license": "MIT / Apache-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/645df971aceeb3d7317c95a14d41c75991478722204d5d8c247905e68de08989.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -4280,28 +4529,36 @@
       "name": "webview2-com-macros",
       "version": "0.8.1",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "webview2-com-sys",
       "version": "0.39.1",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "webview2-com",
       "version": "0.39.1",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "winapi-i686-pc-windows-gnu",
       "version": "0.4.0",
       "license": "MIT/Apache-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -4318,7 +4575,9 @@
       "name": "winapi-x86_64-pc-windows-gnu",
       "version": "0.4.0",
       "license": "MIT/Apache-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -4880,7 +5139,9 @@
       "name": "@esbuild/win32-x64",
       "version": "0.28.2",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681.txt"
+      ]
     },
     {
       "ecosystem": "npm",
@@ -4958,14 +5219,18 @@
       "name": "@react-three/fiber",
       "version": "9.8.2",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/9c35b5de7b7493a707fffe4eb23bd2f7f449153c1911f7c6eefb4e591fd5349a.txt"
+      ]
     },
     {
       "ecosystem": "npm",
       "name": "@rolldown/binding-win32-x64-msvc",
       "version": "1.2.16",
       "license": "MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt"
+      ]
     },
     {
       "ecosystem": "npm",
@@ -4992,7 +5257,9 @@
       "name": "@tauri-apps/cli-win32-x64-msvc",
       "version": "2.12.4",
       "license": "Apache-2.0 OR MIT",
-      "notices": []
+      "notices": [
+        "docs/licenses/9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d.txt"
+      ]
     },
     {
       "ecosystem": "npm",
@@ -5280,7 +5547,9 @@
       "name": "draco3d",
       "version": "1.5.9",
       "license": "Apache-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/d3709b0fb4b8a94bbb1d02b8a2e484f258b0d9c5c5a01f940391f3fe662cd1a4.txt"
+      ]
     },
     {
       "ecosystem": "npm",
@@ -5893,5 +6162,9 @@
         "docs/licenses/c1e6e266563517467b1bf874817d23e426f3149252bd7d42758cd697514b8417.txt"
       ]
     }
-  ]
+  ],
+  "standardTexts": {
+    "Apache-2.0": "docs/licenses/3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026.txt",
+    "MPL-2.0": "docs/licenses/1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5.txt"
+  }
 }
