@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 535049e0 installed SHA-256 9dfdc883dd6ac44c9e5743f7732bd051cf9792dce1dd1bd1f3a7b19314bcc09b. CE vehicle modes and revised gameplay passed at tick 90 with Forerunner edd7a52e. Retain original placement results on 76450045. 27 verified, 443 incomplete, 5 blocked, 0 explicitly deferred. See CREATOR_HANDOFF.md and COMPATIBILITY_MATRIX.md.
-Next action: CE OBJ scenery, per-asset shader assignment, native placement and collision on reviewed source maps implemented. 17 focused Rust tests and 16 frontend tests plus type checking passed. Run guarded Latest/Build Latest.bat --no-pause with SPARK_PRIVATE_NSIS_EXPORT=:verify, then node scripts/test-workspace-lifecycle-native.mjs --installed ce-scenery. Require real native geometry and revised placement receipts. Keep C41 open pending proof.
+Latest verified revision: 6a872fc1bc23c121def01b0357cfe2c774f1cd7c via Build Latest.bat and packaged startup. Windows SHA-256 ded06ca73f9b143bdc2c70dc66142b4f754b8c5cfcee5d03cbae458a3dd0a261. Blood Gulch OBJ scenery plus moved revision c9e869ec and 44178d92 loaded in Forerunner edd7a52e, native render and collision readback passed. No camera or physical contact claim. Named arena 53f67d25 compiled and played in Slayer at a saved start. P03-004, P3-04 and P3-06 verified with retained H1A evidence. 30 verified, 440 incomplete, 5 blocked, 0 explicitly deferred. QA jobs stopped and disposed. See CREATOR_HANDOFF.md and COMPATIBILITY_MATRIX.md.
+Next action: Continue CE import and placement work at the unverified boundary of C41-visual-persistence and C41-native-assets-peers. Reuse --installed ce-scenery and ce-arena results. Verify a model located in player view, rendered and contacted in play, or advance peer identity and placement if the runtime currently lacks that observation. No replays of unchanged tests. Later-game editing stays format-specific.
 
 ## Acceptance
 

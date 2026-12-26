@@ -1,5 +1,33 @@
 # Spark creator handoff
 
+## Play the Guilty Spark Test Arena
+
+1. In **Map library → Create a map**, choose **Guilty Spark · Five-mode Test Arena**, select **Halo Custom Edition** and click **Create editable map**.
+2. In **Level editor → QuickForge**, expand the build summary and **Engine build targets**. Add a Custom Edition target, select H1A, and connect the Map Builder, matching CE tags and Invader folders. Review the CE tagset and choose **Use this target**.
+3. Under **Inspector → Properties → Materials & world settings**, assign an existing environment shader and sky. The test used `levels/test/bloodgulch/shaders/cap_metal` and `levels/test/bloodgulch/bloodgulch` from a separate recovered CE tagset.
+4. In **Asset Library**, choose the editing kit as the source, search for `weapons/shotgun/shotgun.weapon` and drag it onto the arena floor. Save and reopen from **Map library**. With Forerunner connected, choose **Play** and then **Stop playtest** when finished.
+
+Windows 6a872fc1, Forerunner edd7a52e. The installed editor retained the six brushes, 32 player starts, 21 objective markers and one placed shotgun. Its CE609 cache had 68 collision triangles and one pickup at (−4, 4.5, 0.01). The exact map loaded into local Slayer. At tick 30 a player had full health at (−9, 6, 0), matching a saved start. This check did not cover weapon collection, a complete match or the template’s other four modes.
+
+- Map SHA-256 `53f67d258b9f9a844a17234c881f3c8d9e12b52430845d6aafd165bc5d28de29`
+
+## Build an OBJ into an existing CE map
+
+1. Open a Custom Edition map. In **Build & playtest → Engine build targets** select the matching editable CE tags, H1A Map Builder and Invader. Choose **Use this target**. For supported stock source repairs, use **Stock CE source recovery** to make a separate corrected set.
+2. In **Level editor**, drop a closed OBJ with UVs into the viewport, or choose **Asset Library → Import OBJ**. To return to it later, search **World Outliner** by filename and choose **Selected properties**.
+3. In **Inspector → Details → CE scenery materials**, choose one Halo shader for each material. Every placement of that OBJ uses the same assignments. For a shader outside the open map, choose **Enter a source tag path…** and use its path relative to the editable tags, without the extension. Use a model or environment shader with a unique filename.
+4. Position the object, press **Ctrl+S** and use **Play**. Change its position, save and choose **Play changes** to reload the new map. Use **Stop playtest** to close the private session.
+
+This adds static scenery with its own collision. It does not cut or join BSP surfaces. Rotation and scale are baked into the render and collision meshes. Use up to 4,096 triangles per closed model, 32,768 across distinct compiled models, 64 distinct model recipes and 128 placements. Keep the source OBJ available.
+
+**Installed Windows 6a872fc1** · The automated check supplied the viewport file-drop event for the original Spark wedge and used the real importer, Inspector and native tools. It selected the Blood Gulch double-wide boulder shader, tested Undo and Redo, saved and reopened, then built and loaded two CE609 revisions. Both kept eight render triangles and eight collision triangles on Scenery-47. X changed from 98.884315 to 99.1343. Forerunner reported a live Slayer player and the exact loaded map hashes. The test did not capture the wedge on screen or drive a player into it.
+
+- Original Blood Gulch `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c`
+- Wedge OBJ `f8b400a173a1eb6275325ebcd7751efefaa79bc1c4acf909a8ed24a08d49d7e1`
+- Play `c9e869ec85ebdd9c476e3a302452da751c7198d93e1196698aca73cc418f65e6`
+- Play changes `44178d92365f652b47acc040f3a3f0058190fc2642034b3bf31534d62c6d7fb8`
+- Forerunner edd7a52e `088bd276418848d56aafee5bfb4254e215f361affcfbadb18a33cca668724dbc`
+
 ## Choose vehicles for a CE match
 
 1. Open a Custom Edition multiplayer map with a reviewed CE build target and matching editable tags. In **Level editor → World Outliner**, search for **Vehicle**, click an original placement and choose **Properties**.

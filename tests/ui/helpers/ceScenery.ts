@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { MapInspection, OpenProject } from '../../../src/types';
-import { chooseTool, openDrawer, revealPagedControl } from './navigation.ts';
+import { chooseTool, revealPagedControl } from './navigation.ts';
 
 const fixture = fileURLToPath(new URL('../../../crates/spark-core/tests/fixtures/static_wedge.obj', import.meta.url));
 const material = 'example_tutorial_metal_floor';
@@ -42,11 +42,15 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   if (!revision) {
     await chooseTool(main, 'Level editor');
     const library = main.locator('.viewport-asset-library:visible');
-    if (!await library.isVisible()) await openDrawer(main, 'Asset Library');
+    if (!await library.isVisible()) {
+      const shelf = main.locator('.level-drawer-rail-bottom').getByRole('button', { name: 'Asset Library', exact: true });
+      await expect(shelf).toBeAttached({ timeout: 15000 });
+      if (await shelf.getAttribute('aria-expanded') === 'false') await shelf.click();
+    }
     await expect(library.getByRole('button', { name: 'Import OBJ model', exact: true })).toBeEnabled({ timeout: 30000 });
     // Supply the OS file-drop payload at the same boundary as App.onDragDropEvent.
     // World must claim the hit and invoke the real native import through App.importAsset.
-    const claimed = await main.getByTestId('viewport').evaluate((viewport, file) => {
+    const claimed = await main.locator('[data-testid="viewport"]:visible').evaluate((viewport, file) => {
       const rect = viewport.getBoundingClientRect();
       return !window.dispatchEvent(new CustomEvent('guilty-spark-asset-file-drop', {
         cancelable: true, detail: { paths: [file], x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
