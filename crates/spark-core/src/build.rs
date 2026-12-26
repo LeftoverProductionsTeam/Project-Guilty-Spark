@@ -1360,6 +1360,13 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         crate::reject_links(&tool)?;
         Some((tool.clone(), maps::hash_file(&tool)?))
     };
+    let tiled_model_tool = if custom.needs_invader_model() {
+        let tool = tool_path(tools, "invader-model").ok_or_else(|| SparkError::Invalid(
+            "This OBJ uses repeating textures. In Build & playtest → Engine build targets, choose an Invader folder containing invader-model so the texture spacing survives compilation.".into()
+        ))?;
+        crate::reject_links(&tool)?;
+        Some((tool.clone(), maps::hash_file(&tool)?))
+    } else { None };
     let (edits, materials) = ce_project_edits(project, inspection)?;
     let source=project.source.as_ref().unwrap();if maps::hash_file(&source.preserved_path)?!=source.sha256{return invalid("Preserved CE source changed before compilation");}
     // Preserve Windows' canonical verbatim spelling for Invader. Ordinary paths
@@ -1400,7 +1407,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     let runner=Runner{id,project:&project.id,cancel:&cancel,event:&event};
     let executables=["invader-build","invader-info","invader-edit","invader-recover","invader-dependency"].into_iter().map(|name|{let file=tool_path(tools,name).unwrap();crate::reject_links(&file)?;Ok((name,(file.clone(),maps::hash_file(&file)?)))}).collect::<Result<std::collections::BTreeMap<_,_>>>()?;
     let recheck = || -> Result<()> {
-        for (file, hash) in executables.values().chain(model_tool.iter()) {
+        for (file, hash) in executables.values().chain(model_tool.iter()).chain(tiled_model_tool.iter()) {
             if maps::hash_file(file)? != *hash { return invalid("Native CE tool changed during build"); }
         }
         Ok(())
@@ -1460,7 +1467,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
             let prefix = crate::forge_build::halo_tool_prefix(Some("h1aEk"), &workspace, &tags)?;
             let edit = &executables["invader-edit"].0;
             custom.export(&workspace)?;
-            custom.compile(&workspace, tool, &prefix, edit, &runner)?;
+            custom.compile(&workspace, tool, &prefix, edit, tiled_model_tool.as_ref().map(|(path, _)| path.as_path()), &runner)?;
             // Insert before cross-map additions. Every original scenario index stays stable.
             crate::bsp_compile::append_scenery(&scenery, &scenario,
                 inspection.objects.iter().filter(|row| row.kind == "Scenery").count(),
@@ -1515,7 +1522,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         if maps::hash_file(&source.preserved_path)?!=source.sha256||maps::hash_file(&output)?!=compiled.sha256{return invalid("Original CE cache or compiled output changed during readback");}
         let compiled_hashes = crate::working_tags::tree_hashes(&tags, &cancel)?;
         let compiled_tags = crate::working_tags::save_hash_manifest(&dir, "compiled-tag-hashes.json", &compiled_hashes)?;
-        project::atomic_write(&dir.join("conversion-manifest.json"),&serde_json::to_vec_pretty(&serde_json::json!({"compiledTagHashes":compiled_tags,"schemaVersion":1,"nativeTarget":"gbx-custom","sourceSha256":source.sha256,"sourcePreserved":true,"compilerSha256":executables["invader-build"].1,"cacheVersion":609,"sourceCacheVersion":inspection.header.version,"selectedEditableSource":true,"inputTagsSha256":maps::hash_file(&dir.join("input-tags.json"))?,"recoveredScriptModules":modules,"customSceneryPlacements":scenery.len(),"customModels":custom.models.len(),"modelToolSha256":model_tool.as_ref().map(|(_, hash)| hash),"selectedTagFiles":inventory.files.len(),"selectedTagBytes":inventory.bytes,"availableTagFiles":all.files.len(),"dependencyToolSha256":dependency_sha256,"gameplayVerified":false}))?,false)?;
+        project::atomic_write(&dir.join("conversion-manifest.json"),&serde_json::to_vec_pretty(&serde_json::json!({"compiledTagHashes":compiled_tags,"schemaVersion":1,"nativeTarget":"gbx-custom","sourceSha256":source.sha256,"sourcePreserved":true,"compilerSha256":executables["invader-build"].1,"cacheVersion":609,"sourceCacheVersion":inspection.header.version,"selectedEditableSource":true,"inputTagsSha256":maps::hash_file(&dir.join("input-tags.json"))?,"recoveredScriptModules":modules,"customSceneryPlacements":scenery.len(),"customModels":custom.models.len(),"modelToolSha256":model_tool.as_ref().map(|(_, hash)| hash),"tiledModelToolSha256":tiled_model_tool.as_ref().map(|(_, hash)| hash),"selectedTagFiles":inventory.files.len(),"selectedTagBytes":inventory.bytes,"availableTagFiles":all.files.len(),"dependencyToolSha256":dependency_sha256,"gameplayVerified":false}))?,false)?;
         let semantic=crate::portability::compare(inspection,&compiled)?;project::atomic_write(&dir.join("semantic-changes.json"),&serde_json::to_vec_pretty(&semantic)?,false)?;
         Ok((output,compiled.sha256))
     })();

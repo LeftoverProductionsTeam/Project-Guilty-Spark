@@ -4,6 +4,8 @@ The original Project Guilty Spark code is [MIT](LICENSE). This does not relicens
 
 ## Distributed application and build dependencies
 
+CE scenery reduction uses the meshoptimizer 1.1 simplifier included with Three.js. Copyright (C) 2016–2026 Arseny Kapoulkine. [MIT license and notice](docs/licenses/f03037ca7bad1e3eb7f4a63fa6084a8baabd5ba30d3c239a9a7f35705d873e26.txt).
+
 React, Three.js, React Three Fiber/Drei, Lucide, Tauri, Vite, TypeScript and their transitive packages retain their upstream licenses. Rust dependencies include serde, SHA-2, chrono, rusqlite, ZIP/Deflate and native platform bindings. SQLite's engine is public domain; its Rust wrapper and other bundled code have their own notices.
 
 C39 adds rustls 0.23.46, rcgen 0.14.10, their ring-based cryptographic provider and resolved certificate/cryptographic dependencies for private session TLS. Their individual license expressions and available notices are included in the regenerated inventory; Spark's MIT license does not replace those terms. Unreal Multi-User, Blender Multi-User, Automerge and Yjs were architecture references, not embedded implementations.

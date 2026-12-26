@@ -1556,6 +1556,57 @@ export default function App() {
       setBusy(false);
     }
   }
+  async function reduceCePlacement(projectId:string, placementId:string, assetId:string, targetTriangles:number, maxError:number, signal:AbortSignal) {
+    const document=()=>documentsRef.current.documents.find(row=>row.id===projectId);
+    const initial=document();
+    const project=initial?.history.current;
+    const original=project?.assets.find(asset=>asset.id===assetId&&asset.kind==='obj');
+    const mesh=initial?.meshes[assetId];
+    if(!project||!original||!mesh)throw Error('Wait for the OBJ preview to load before simplifying it.');
+    const current=()=>{
+      const latest=document()?.history.current;
+      if(!latest||latest.source?.sha256!==project.source?.sha256||!matchesAssetMesh(latest,assetMeshScope(project,original))||
+        !latest.scene.some(row=>row.id===placementId&&row.assetId===assetId)||
+        !isCeSourceBuild(latest,document()?.inspection)||latest.bspAssembly||closingDocuments.current.has(projectId)||
+        !windowHistories.current.writable(projectId))throw Error('The selection or editing window changed. Select the original model and try again.');
+      return latest;
+    };
+    current();
+    const {reduceCeMeshInWorker}=await import('./ceModelReduction');
+    if(signal.aborted)return;
+    const result=await reduceCeMeshInWorker(mesh,targetTriangles,maxError,signal);
+    if(signal.aborted)return;
+    current();
+    if(projectMutationPending(projectId))throw Error('Wait for the current geometry change to finish, then try again.');
+    const release=beginProjectMutation(projectId);
+    try {
+      const copy=await call<AssetResult>('reduce_ce_obj',{id:projectId,assetId,expectedSha256:original.sha256,
+        indices:result.indices,partCounts:result.partCounts});
+      const latest=document()?.history.current;
+      if(!latest||latest.source?.sha256!==project.source?.sha256||copy.project.id!==projectId||
+        copy.project.source?.sha256!==project.source?.sha256)return;
+      // Keep additions from concurrent imports and never resurrect an old project snapshot.
+      const assets=latest.assets.some(a=>a.id===copy.asset.id)?latest.assets:[...latest.assets,copy.asset];
+      const merged={...copy,project:{...copy.project,assets}};
+      flushSync(()=>{
+        dispatchDocument({type:'history',id:projectId,action:{type:'assets',project:merged.project}});
+        dispatchDocument({type:'mesh',id:projectId,...assetMeshScope(copy.project,copy.asset),mesh:copy.mesh});
+      });
+      if(signal.aborted){
+        notice('The copy is in the Asset Library. The original placement is unchanged.','info');
+        return;
+      }
+      const {project:next}=reviewedGeometryRevision(current(),assetId,merged,copy.asset.sha256,placementId);
+      if(!edit(next,'Use simplified OBJ for this placement'))throw Error('The copy is in the Asset Library. Select the model in the editing window to place it.');
+      notice('Simplified to '+copy.asset.triangles.toLocaleString()+' triangles. The original is in the Asset Library.','info');
+    } catch(reason) {
+      const problem=reason instanceof Error?reason:new Error(String(reason));
+      release(problem);
+      throw problem;
+    } finally {
+      release();
+    }
+  }
   async function applyGeometryRevision(projectId:string,handoffId:string,sha256:string) {
     if(historyRef.current.current?.id!==projectId) throw Error('Return to the reviewed project before applying this geometry.');
     setBusy(true);
@@ -1799,7 +1850,7 @@ export default function App() {
     setDockedDirectorProject(null);
     setWorkspace('machinima');
   }
-  function sourceView(map?:MapDocument){const project=map?.history.current;return project?.quickForge?forgeView(project,map):project?<Suspense fallback={<div className="loading">Loading map viewer…</div>}><World activeJob={activeJob} onSetupForerunner={()=>openCommunityFlavorSetup('forerunner')} savedSourceModifiedAt={map?.history.saved?.modifiedAt} nativeSourceDirty={map?.history.dirty??false} nativeSourceEpoch={epoch+(map?.savedRevision??0)} onImmersiveWorkspace={setWorkspace} onImmersiveHistory={type=>applyHistory(type,project.id)} onImmersiveBuild={()=>setWorkspace('build')} onImmersivePlaytest={(...args)=>immersivePlaytest(project.id,...args)} immersiveWritable={!native||windowWriters[project.id]===true} library={{documents:documents.documents,onImportModel:importAsset,onImportSound:importSound,onPlaceMesh:placeLibraryMesh,onSaveMap:id=>save(true,id),onOpenSourceTag:openSourceTag,busy}} key={project.id} project={project} inspection={map.inspection} assetMeshes={map.meshes} edit={edit} notify={notice} onSelectMap={id=>{void openProject(id,'quickforge');}} onBipedAnimations={tagId=>openBipedAnimations(project.id,tagId)} onReviewAiStart={()=>reviewAiStart(project.id)} onReviewCamera={()=>reviewAiStart(project.id,'world.cutscene-camera')} onReviewTrigger={()=>reviewAiStart(project.id,'world.trigger-volume')} onReviewDevice={()=>reviewAiStart(project.id,'world.device-placement')} onReviewCommand={()=>reviewAiStart(project.id,'world.command-list')} onBeforeResources={persist=>save(persist===true,project.id)} onBakeBuild={startBuild} onBakeLighting={bakeProjectLighting} onResourcesConnected={applyResourceMetadata} onDetachTags={detachTagPanel} onOpenTag={(tagId,sourceId)=>{void openSourceTag(sourceId??project.id,tagId);}}/></Suspense>:forgeView(null);}
+  function sourceView(map?:MapDocument){const project=map?.history.current;return project?.quickForge?forgeView(project,map):project?<Suspense fallback={<div className="loading">Loading map viewer…</div>}><World activeJob={activeJob} onSetupForerunner={()=>openCommunityFlavorSetup('forerunner')} savedSourceModifiedAt={map?.history.saved?.modifiedAt} nativeSourceDirty={map?.history.dirty??false} nativeSourceEpoch={epoch+(map?.savedRevision??0)} onImmersiveWorkspace={setWorkspace} onImmersiveHistory={type=>applyHistory(type,project.id)} onImmersiveBuild={()=>setWorkspace('build')} onImmersivePlaytest={(...args)=>immersivePlaytest(project.id,...args)} immersiveWritable={!native||windowWriters[project.id]===true} library={{documents:documents.documents,onImportModel:importAsset,onImportSound:importSound,onPlaceMesh:placeLibraryMesh,onReduceModel:native?reduceCePlacement:undefined,onSaveMap:id=>save(true,id),onOpenSourceTag:openSourceTag,busy}} key={project.id} project={project} inspection={map.inspection} assetMeshes={map.meshes} edit={edit} notify={notice} onSelectMap={id=>{void openProject(id,'quickforge');}} onBipedAnimations={tagId=>openBipedAnimations(project.id,tagId)} onReviewAiStart={()=>reviewAiStart(project.id)} onReviewCamera={()=>reviewAiStart(project.id,'world.cutscene-camera')} onReviewTrigger={()=>reviewAiStart(project.id,'world.trigger-volume')} onReviewDevice={()=>reviewAiStart(project.id,'world.device-placement')} onReviewCommand={()=>reviewAiStart(project.id,'world.command-list')} onBeforeResources={persist=>save(persist===true,project.id)} onBakeBuild={startBuild} onBakeLighting={bakeProjectLighting} onResourcesConnected={applyResourceMetadata} onDetachTags={detachTagPanel} onOpenTag={(tagId,sourceId)=>{void openSourceTag(sourceId??project.id,tagId);}}/></Suspense>:forgeView(null);}
   async function openRecordingDirector(shots?: readonly import('./creatorStudio').CameraShot[]) {
     const project=historyRef.current.current;
     if(!project)return;

@@ -44,6 +44,7 @@ export interface ViewportLibraryControls {
   documents: MapDocument[];
   onImportModel: (position?: Vec3, path?: string) => Promise<string | void>;
   onImportSound: (position?: Vec3, path?: string) => Promise<boolean>;
+  onReduceModel?: (projectId:string, placementId:string, assetId:string, target:number, maxError:number, signal:AbortSignal) => Promise<void>;
   onPlaceMesh: (item: ViewportAsset, position: Vec3, replaceId?: string | null) => Promise<string | void>;
   onSaveMap: (id: string) => Promise<void>;
   onOpenSourceTag: (id: string, tagId: number) => Promise<void>;

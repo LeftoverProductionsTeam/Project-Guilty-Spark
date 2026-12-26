@@ -18,20 +18,21 @@ if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='
 // Run installed acceptance without rebuilding or retaining a second application.
 if (source==='--installed') {
   const weather=destination==='ce-weather';
-  const pair=destination==='ce-pair';
+  const reduced=destination==='ce-reduced';
+  const pair=reduced||destination==='ce-pair';
   const custom=pair||destination==='ce-custom';
   const pickup=destination==='ce-pickup';
   const placements=destination==='mcc-placements';
   const moves=destination==='ce-placements';
   const vehicles=destination==='ce-vehicles';
   const surface=destination==='ce-surface';
-  const contact=surface||destination==='ce-contact';
+  const contact=surface||reduced||destination==='ce-contact';
   const scenery=contact||destination==='ce-scenery';
   const arena=destination==='ce-arena';
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -46,8 +47,9 @@ if (source==='--installed') {
     const sidewinder=path.join(path.dirname(map),'sidewinder.map');
     const pickupSha=pickup?await digest(sidewinder):null;
     const installed=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
-    const runtime=custom?path.join(context.directory,'custom-runtime'):installed;
-    if(custom){
+    const privateVariant=custom&&!reduced;
+    const runtime=privateVariant?path.join(context.directory,'custom-runtime'):installed;
+    if(privateVariant){
       const candidate='D:/Project Forerunner/build/windows64/halo.exe';
       const pin='d7781c2cf61cd1fe09c2bcac97c7019c907ea2eada474082fa471a38ae538198'; // private 156fb65145
       const prior='ed787bebfd0a20da3cb480720982e4d89b8c73a353d691546e344eded0ae7b18';
@@ -89,6 +91,7 @@ if (source==='--installed') {
       else env.SPARK_LIFECYCLE_CE_SCENERY=kit;
       env.SPARK_LIFECYCLE_CE_CONTACT=contact?'1':'0';
       env.SPARK_LIFECYCLE_CE_SURFACE=surface?'1':'0';
+      env.SPARK_LIFECYCLE_CE_REDUCED=reduced?'1':'0';
     }
     if(traced){
       if(donorSha!=='bce7a0a352338c9e34b94cfae0cf84bcd950b4d5052dff33887369f8a41f4d90')
@@ -125,7 +128,10 @@ if (source==='--installed') {
     if(moves&&(!result.ceLocal?.placements?.spawn?.tick||!result.ceLocal?.revision?.placements?.spawn?.tick))
       throw Error('Missing moved CE spawn in the native session');
     if(pickup&&(result.ceLocal?.donorSha!==pickupSha||result.ceLocal?.pickup?.firstTick==null||result.ceLocal?.revision?.pickup?.firstTick==null))throw Error('Missing live CE pickup evidence');
-    if(pair&&(!result.ceLocal?.guestPid||result.ceLocal?.revision?.score!==60||result.ceLocal.revision.peers?.length!==2||result.ceLocal.peers?.some(p=>p.ids?.length!==2)))throw Error('Missing paired loadouts');
+    if(reduced&&(!result.ceLocal?.guestPid||result.ceLocal?.revision?.peers?.length!==2||
+      !(result.ceLocal?.scenery?.reduction?.originalTriangles>4096)||!(result.ceLocal.scenery.renderTriangles<=4096)))
+      throw Error('Missing high-poly platform or paired revision evidence');
+    if(pair&&!reduced&&(!result.ceLocal?.guestPid||result.ceLocal?.revision?.score!==60||result.ceLocal.revision.peers?.length!==2||result.ceLocal.peers?.some(p=>p.ids?.length!==2)))throw Error('Missing paired loadouts');
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
         placements?result.placements?.length!==3:traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==2))
@@ -153,6 +159,7 @@ const ceMoves=ceLocal&&process.env.SPARK_LIFECYCLE_CE_MOVES==='1';
 const cePickup=ceLocal&&!!process.env.SPARK_CE_PICKUP_SHA;
 const ceCustom=process.env.SPARK_LIFECYCLE_CE_CUSTOM==='1';
 const cePair=ceCustom&&process.env.SPARK_LIFECYCLE_CE_PAIR==='1';
+const ceReduced=ceContact&&cePair&&process.env.SPARK_LIFECYCLE_CE_REDUCED==='1';
 const particleTest=weatherTest||process.env.SPARK_LIFECYCLE_PARTICLES==='1';
 const impactTest=process.env.SPARK_LIFECYCLE_IMPACTS==='1';
 const lightingSource=process.env.SPARK_LIFECYCLE_LIGHTMAP_TAGS;
@@ -878,10 +885,49 @@ async function observedPadHeight(status,build,expected,originals,compiled){
   return {start:start.id,spawn:start.position,first,second};
 }
 
+// The server alone cannot demonstrate guest contact. Require the local
+// player on each trace standing still on this build's raised platform.
+async function checkPairedPad(status,session,build,top){
+  const rows=[new Map(),new Map()];
+  await expect.poll(async()=>{
+    const view=await status();
+    expect(view).toMatchObject({id:session.id,phase:'running',localPair:true,
+      gameBuildId:build.id,gameSha256:build.sha256,gameTypeSha256:session.gameTypeSha256});
+    const traces=view.consoleTail.split('\n--- Private second player ---\n');
+    expect(traces).toHaveLength(2);
+    for(const [i,trace] of traces.entries()){
+      for(const line of trace.split(/\r?\n/)){
+        const tick=Number(line.match(/network test: tick (\d+) /)?.[1]);
+        const local=line.match(/\| local ([01]) camera/)?.[1];
+        if(!local||!(tick>=90)||!line.includes('| playing to 50 |')||
+            !line.includes(' player 0: (')||!line.includes(' player 1: ('))continue;
+        const hit=line.split(' player '+local+': ')[1]?.match(/^\((-?[\d.]+) (-?[\d.]+) (-?[\d.]+)\) h([\d.]+)\//);
+        if(!hit)continue;
+        const [x,y,z,health]=hit.slice(1).map(Number);
+        if(Math.abs(z-top)<.025&&health>0&&Math.abs(x-66)<47.5&&Math.abs(y+120)<57.5)
+          rows[i].set(tick,{tick,local,x,y,z,health});
+      }
+    }
+    return rows.every(r=>r.size>=2);
+  },{timeout:30000,intervals:[400,750]}).toBe(true);
+  const readings=rows.map((ticks,i)=>{
+    const data=[...ticks.values()].sort((a,b)=>a.tick-b.tick);
+    const first=data[0],last=data.at(-1);
+    expect(last.tick-first.tick).toBeGreaterThanOrEqual(30);
+    expect(last.local).toBe(first.local);
+    expect(Math.hypot(first.x-last.x,first.y-last.y,first.z-last.z)).toBeLessThan(.025);
+    return {role:i?'guest':'host',first,last};
+  });
+  expect(readings[0].first.local).not.toBe(readings[1].first.local);
+  console.log('Both clients standing on compiled OBJ',build.sha256,JSON.stringify(readings));
+  return readings;
+}
+
 async function playCeRevision(main,bar,projectId,first,proof,status,hash){
   const again=bar.getByRole('button',{name:'Play changes',exact:true});
   await expect(again).toBeEnabled({timeout:15000});
   expect(await status()).toMatchObject({id:first.id,phase:'running'});
+  const observe=observedPair();
   await again.click();
   let second;
   await expect.poll(async()=>{
@@ -889,11 +935,13 @@ async function playCeRevision(main,bar,projectId,first,proof,status,hash){
     if(await error.count())throw Error('Play changes blocked: '+await error.innerText());
     const view=await status();
     if(view?.phase==='failed'||view?.error)throw Error(view.error||view.detail);
-    if(!view||view.id===first.id||view.phase!=='running')return false;
-    second=view;
+    if(!view||view.id===first.id)return false;
+    const consoleTail=ceReduced?observe(view):view.consoleTail;
+    if(view.phase!=='running')return false;
+    second={...view,consoleTail};
     return true;
   },{timeout:180000,intervals:[1000,1600]}).toBe(true);
-  expect(second).toMatchObject({projectId,localMatch:true,localPair:false,gameSha256:second.compiledSha256,
+  expect(second).toMatchObject({projectId,localMatch:true,localPair:ceReduced,gameSha256:second.compiledSha256,
     gameBuildId:second.compiledBuildId,engineSha256:first.engineSha256});
   expect(second.processId).toBeGreaterThan(0);
   expect(second.gameBuildId).not.toBe(first.gameBuildId);
@@ -903,6 +951,12 @@ async function playCeRevision(main,bar,projectId,first,proof,status,hash){
   expect(build).toMatchObject({status:'validated',target:'gbx-custom',sha256:second.gameSha256});
   expect(await hash(build.output)).toBe(second.gameSha256);
   proof.revision={sessionId:second.id,cache:build.sha256,gameSha256:second.gameSha256,buildId:build.id};
+  if(ceReduced){
+    expect(second.guestProcessId).toBeGreaterThan(0);
+    expect(second.guestProcessId).not.toBe(second.processId);
+    expect(second.gameTypeSha256).toBe(first.gameTypeSha256);
+    proof.revision.peers=await checkPairedPad(status,second,build,5);
+  }
   return {second,build};
 }
 
@@ -2257,7 +2311,7 @@ try{
         const {settings}=await invoke(main,'bootstrap');
         await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
       }
-      report.scope=ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -2323,6 +2377,12 @@ try{
       const previous=(await invoke(main,'project_build_history',{id:project.id})).builds.map(b=>b.id);
       const status=()=>invoke(main,'runtime_rebuild_status');
       let expectedGame,hostRules,initialPickup,initialMoves,initialVehicle,initialScenery,artPad,revisedSurface;
+      let highPolyPath;
+      if(ceReduced){
+        const {highPolyPad}=await import('../tests/ui/helpers/ceScenery.ts');
+        highPolyPath=path.join(await finishStorage.createScratch('reduction-fixture'),'landing_pad.obj');
+        await fs.writeFile(highPolyPath,highPolyPad(),{flag:'wx'});
+      }
       if(ceSurface){
         const dir=await finishStorage.createScratch('surface-fixture');
         const raw=await fs.readFile('crates/spark-core/tests/fixtures/landing_pad.obj','utf8');
@@ -2339,6 +2399,11 @@ try{
         expect(receipt).toHaveLength(1);
         expect(receipt[0]).toMatchObject({tag:row.tag,sourceSha256:state.assetSha256,renderTriangles:state.triangles});
         expect(receipt[0].collisionTriangles).toBeGreaterThan(0);
+        if(ceReduced){
+          const manifest=JSON.parse(await fs.readFile(path.join(path.dirname(build.output),'conversion-manifest.json'),'utf8'));
+          expect(manifest.tiledModelToolSha256).toBe(await hash(path.join(invaderDirectory,'invader-model.exe')));
+          expect(receipt[0].fidelity.maxUvError).toBeLessThanOrEqual(.00005);
+        }
         const standing=ceContact?await observedPadHeight(status,build,state,opened.inspection.objects,inspection):undefined;
         return {...row,sourceSha256:state.assetSha256,renderTriangles:state.triangles,collisionTriangles:receipt[0].collisionTriangles,standing};
       };
@@ -2348,7 +2413,7 @@ try{
       };
       if(ceScenery){
         const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
-        initialScenery=await editCeScenery(main,opened,false,ceContact,artPad);
+        initialScenery=await editCeScenery(main,opened,false,ceContact,artPad,highPolyPath);
         console.log('Saved custom scenery',JSON.stringify(initialScenery));
         await main.reload();
         await openProject();
@@ -2389,7 +2454,8 @@ try{
         await openProject();
         await chooseTool(main,'Level editor');
         expect(pickupState((await read()).project,process.env.SPARK_CE_PICKUP_SHA,false)).toEqual(initialPickup);
-      }else if(ceCustom){
+      }
+      if(ceCustom){
         const {authorCustomMatch}=await import('../tests/ui/helpers/customMatch.ts');
         const {forerunnerGameType}=await import('../src/multiplayerSetup.ts');
         expect(await status()).toBeNull();
@@ -2405,7 +2471,7 @@ try{
         hostRules={stem:rules.stem,text:preview};
         expectedGame={gameTypeId,gameTypeName:'Private50',gameTypeSha256:crypto.createHash('sha256').update(rules.text).digest('hex')};
         expect(await status()).toBeNull();
-      }else if(!ceArena)await chooseTool(main,'Level editor');
+      }else if(!ceArena&&!ceScenery&&!ceVehicles&&!ceMoves&&!cePickup)await chooseTool(main,'Level editor');
       const bar=main.locator(ceArena?'.forge-build-actions:visible':'.viewport-toolbar:visible');
       const play=bar.getByRole('button',{name:'Play',exact:true});
       await expect(play).toBeEnabled({timeout:30000});
@@ -2491,15 +2557,16 @@ try{
           expect(starts.some(row=>Math.hypot(row.position[0]-Number(spawn[1]),row.position[1]-Number(spawn[2]))<0.02)).toBe(true);
           evidence.arena={starts:starts.length,weapon:weapon.path,collisionTriangles,scenario:inspection.scenarioPath,pickup:pickups[0].position};
           step('Verified the CE arena BSP, native starts and weapon with a live Slayer spawn',evidence.arena);
-        }else if(cePair){
+        }else if(cePair&&!ceReduced){
           evidence.peers=await checkPlayedLoadouts(main,project.id,build,running.consoleTail);
           console.log('Initial CE pair verified',JSON.stringify(evidence));
           running=await revisePair(main,bar,project.id,running,evidence,status,read,hash);
         }else if(ceScenery){
           const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
+          if(ceReduced)evidence.peers=await checkPairedPad(status,running,build,4);
           evidence.scenery=await checkScenery(build,initialScenery);
           console.log('First custom scenery build',JSON.stringify(evidence));
-          const next=await editCeScenery(main,opened,true,ceContact,artPad);
+          const next=await editCeScenery(main,opened,true,ceContact,artPad,highPolyPath);
           const revision=await playCeRevision(main,bar,project.id,running,evidence,status,hash);
           running=revision.second;
           evidence.revision.scenery=await checkScenery(revision.build,next);

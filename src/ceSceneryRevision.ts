@@ -4,6 +4,7 @@ import type { AssetResult, Project } from './types';
  * Keep both library assets so Undo and later placements retain their own shaders. */
 export function reviewedGeometryRevision(
   latest: Project, originalId: string, result: Pick<AssetResult, 'project' | 'asset'>, reviewedSha256: string,
+  placementId?: string,
 ) {
   const { project: imported, asset } = result;
   const original = latest.assets.find(a => a.id === originalId);
@@ -14,9 +15,13 @@ export function reviewedGeometryRevision(
       latest.assets.some(a => a.id === asset.id && (a.kind !== 'obj' || a.sha256 !== reviewedSha256)) ||
       !stored || stored.kind !== 'obj' || asset.kind !== 'obj' ||
       stored.sha256 !== reviewedSha256 || asset.sha256 !== reviewedSha256) {
-    throw Error('The project or OBJ changed. Review the Blender geometry again before applying it.');
+    throw Error(placementId ? 'The project or OBJ changed. Select the original model and try again.' :
+      'The project or OBJ changed. Review the Blender geometry again before applying it.');
   }
-  const count = latest.scene.filter(object => object.assetId === originalId).length;
+  const selected = (object: Project['scene'][number]) =>
+    object.assetId === originalId && (placementId === undefined || object.id === placementId);
+  const count = latest.scene.filter(selected).length;
+  if (placementId !== undefined && count !== 1) throw Error('The original placement changed. Select it and try again.');
   const bindings = latest.ceSceneryMaterials;
   const source = bindings?.[originalId];
   const target = { ...imported.ceSceneryMaterials?.[asset.id], ...bindings?.[asset.id] };
@@ -27,7 +32,7 @@ export function reviewedGeometryRevision(
   const project: Project = {
     ...latest,
     assets: imported.assets,
-    scene: latest.scene.map(object => object.assetId === originalId ? { ...object, assetId: asset.id } : object),
+    scene: latest.scene.map(object => selected(object) ? { ...object, assetId: asset.id } : object),
   };
   if (source && matches.length) {
     project.ceSceneryMaterials = {

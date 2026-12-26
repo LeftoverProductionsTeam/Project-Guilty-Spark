@@ -2,6 +2,7 @@ pub mod archive;
 pub mod batch_edit;
 pub mod appearance;
 pub mod assets;
+pub mod asset_reduction;
 pub mod asset_transfer;
 pub mod audio;
 pub mod looping_audio;

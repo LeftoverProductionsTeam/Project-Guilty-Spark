@@ -11,23 +11,85 @@ const material = 'example_tutorial_metal_floor';
 const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
 const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
 const display = (value: number) => Number(value.toPrecision(7)).toString();
+const targetTriangles = 1024;
+const subdivisions = 32;
+const originalTriangles = 4 * subdivisions ** 2 + 8 * subdivisions;
 
-async function savedScenery(main: Page, opened: OpenProject, assetSha256: string, platform: boolean, revision: boolean) {
+/** Closed box with shared edge positions and separate UV and normal indices at hard edges. */
+export function highPolyPad(): string {
+  type Point = [number,number,number];
+  const vertices = new Map<string,number>(), uvs: string[] = [], normals: string[] = [], faces: string[] = [];
+  function face(normal: Point, rows: number, point: (u:number, v:number) => Point) {
+    const n = normals.push('vn ' + normal.join(' '));
+    const grid: string[][] = [];
+    for (let j=0; j<=rows; j++) {
+      const row: string[] = [];
+      grid.push(row);
+      for (let i=0; i<=subdivisions; i++) {
+        const u = i / subdivisions, v = j / rows;
+        const position = point(u,v).join(' ');
+        if (!vertices.has(position)) vertices.set(position, vertices.size+1);
+        const uv = uvs.push(`vt ${4*u} ${4*v}`);
+        row.push(`${vertices.get(position)}/${uv}/${n}`);
+        if (i && j) {
+          const a = grid[j-1][i-1], b = grid[j-1][i], c = row[i], d = row[i-1];
+          faces.push(`f ${a} ${b} ${c}`, `f ${a} ${c} ${d}`);
+        }
+      }
+    }
+  }
+  face([0,0,1],subdivisions,(u,v)=>[48*u-24,58*v-29,0]);
+  face([0,0,-1],subdivisions,(u,v)=>[24-48*u,58*v-29,-.25]);
+  face([0,-1,0],1,(u,v)=>[48*u-24,-29,(v-1)/4]);
+  face([1,0,0],1,(u,v)=>[24,58*u-29,(v-1)/4]);
+  face([0,1,0],1,(u,v)=>[24-48*u,29,(v-1)/4]);
+  face([-1,0,0],1,(u,v)=>[-24,29-58*u,(v-1)/4]);
+  return [...Array.from(vertices.keys(), p=>'v '+p), ...uvs, ...normals, 'usemtl '+material, ...faces, ''].join('\n');
+}
+
+async function fileHash(path: string) {
+  return createHash('sha256').update(await readFile(path)).digest('hex');
+}
+
+async function savedScenery(main: Page, opened: OpenProject, originalSha256: string, platform: boolean, revision: boolean, reduced = false) {
   const projectId = opened.project.id;
-  const { name, triangles, scale } = platform ? pad : wedge;
+  const fixture = platform ? pad : wedge;
   const project = await main.evaluate(async id => {
     const opened: OpenProject = await (window as any).__TAURI_INTERNALS__.invoke('open_project', { id });
     return opened.project;
   }, projectId);
-  const assets = project.assets.filter(a => a.sha256 === assetSha256);
+  const assets = project.assets.filter(a => a.sha256 === originalSha256);
   expect(assets).toHaveLength(1);
-  const [asset] = assets;
-  expect(asset).toMatchObject({ kind: 'obj', name, triangles, hasUvs: true, materials: [material] });
+  const [original] = assets;
+  expect(original).toMatchObject({ kind:'obj', name:fixture.name, triangles:reduced ? originalTriangles : fixture.triangles,
+    hasUvs:true, materials:[material] });
+  let asset = original;
+  if (reduced) {
+    const copies = project.assets.filter(a => a.name === 'landing_pad reduced.obj');
+    expect(copies).toHaveLength(1);
+    asset = copies[0];
+    expect(asset).toMatchObject({ kind:'obj', hasUvs:true, materials:[material] });
+    expect(asset.id).not.toBe(original.id);
+    expect(asset.sha256).not.toBe(originalSha256);
+    expect(asset.triangles).toBeGreaterThanOrEqual(12);
+    expect(asset.triangles).toBeLessThanOrEqual(targetTriangles);
+    expect(await fileHash(original.path)).toBe(originalSha256);
+    const bytes = await readFile(asset.path);
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(asset.sha256);
+    const coordinates = [...bytes.toString('utf8').matchAll(/^vt (\S+) (\S+)/gm)];
+    for (const axis of [1,2]) {
+      const values = coordinates.map(entry => Number(entry[axis]));
+      expect(Math.min(...values)).toBe(0);
+      expect(Math.max(...values)).toBe(4);
+    }
+    expect(project.ceSceneryMaterials?.[original.id]).toEqual({ [material]: shader });
+    expect(project.scene.some(o => o.assetId === original.id)).toBe(false);
+  }
   expect(project.ceSceneryMaterials?.[asset.id]).toEqual({ [material]: shader });
   const placements = project.scene.filter(o => o.assetId === asset.id);
   expect(placements).toHaveLength(1);
   const [object] = placements;
-  expect(object).toMatchObject({ kind: 'Workshop mesh', visible: true, rotation: [0, 0, 0], scale });
+  expect(object).toMatchObject({ kind: 'Workshop mesh', visible: true, rotation: [0, 0, 0], scale:fixture.scale });
   if (platform) {
     expect(object.position).toEqual([66, -120, revision ? 5 : 4]);
     const starts = opened.inspection!.objects.filter(o => o.kind === 'Player spawn');
@@ -42,7 +104,8 @@ async function savedScenery(main: Page, opened: OpenProject, assetSha256: string
       expect(saved.rotation).toEqual(start.rotation);
     }
   }
-  return { projectId, assetId: asset.id, objectId: object.id, assetSha256, material, shader, triangles, platform,
+  return { projectId, assetId: asset.id, objectId: object.id, assetSha256:asset.sha256, material, shader, triangles:asset.triangles, platform,
+    reduction: reduced ? {originalAssetId:original.id,originalSha256,originalTriangles,targetTriangles} : undefined,
     position: object.position, scale: object.scale };
 }
 
@@ -78,16 +141,17 @@ async function editPadBitmap(main: Page, opened: OpenProject, revision: boolean,
 }
 
 /** The caller owns the reviewed CE target, reopening the project and the two Play sessions. */
-export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false, artPad?: string) {
+export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false, artPad?: string, highPolyPath?: string) {
+  if (highPolyPath && (!platform || artPad)) throw Error('The reduced pad requires platform mode without bitmap swaps.');
   const { name } = platform ? pad : wedge;
-  const fixture = artPad ?? fileURLToPath(new URL('../../../crates/spark-core/tests/fixtures/' + name, import.meta.url));
-  const assetSha256 = createHash('sha256').update(await readFile(fixture)).digest('hex');
+  const fixture = highPolyPath ?? artPad ?? fileURLToPath(new URL('../../../crates/spark-core/tests/fixtures/' + name, import.meta.url));
+  const originalSha256 = await fileHash(fixture);
   const shaders = opened.inspection?.tags.filter(tag => !tag.external && ['soso', 'senv'].includes(tag.class) &&
     normalize(tag.path).split('/').at(-1) === 'boulder_doublewide');
   if (shaders?.length !== 1 || normalize(shaders[0].path) !== shader || shaders[0].class !== 'soso') {
     throw Error('Expected the unique Blood Gulch boulder_doublewide model shader.');
   }
-  const before = revision ? await savedScenery(main, opened, assetSha256, platform, false) : null;
+  const before = revision ? await savedScenery(main, opened, originalSha256, platform, false, !!highPolyPath) : null;
   if (!revision) {
     await chooseTool(main, 'Level editor');
     const library = main.locator('.viewport-asset-library:visible');
@@ -130,7 +194,7 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
     await search.fill(name);
   }
   const objectId = await row.getAttribute('data-object-id');
-  const assetId = await row.getAttribute('data-asset-id');
+  let assetId = await row.getAttribute('data-asset-id');
   if (!objectId || !assetId) throw Error('Missing OBJ placement identity in the World Outliner.');
   if (before) expect(before).toMatchObject({ objectId, assetId });
   await row.locator('button.object-name').click();
@@ -150,6 +214,42 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
     await expect(choice).toHaveValue('');
     await main.keyboard.press('Control+y');
     await expect(choice).toHaveValue(shader);
+    if (highPolyPath) {
+      const originalId = assetId;
+      await main.keyboard.press('Control+s');
+      await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', {timeout:30000});
+      const axes = ['Position X','Position Y','Position Z','Rotation Yaw','Rotation Pitch','Rotation Roll','Scale X','Scale Y','Scale Z'];
+      const pose = () => Promise.all(axes.map(label => field(label).inputValue()));
+      const prior = await pose();
+      const target = group.getByRole('spinbutton',{name:'Target triangles',exact:true});
+      await revealPagedControl(target);
+      await target.fill(String(targetTriangles));
+      await expect(group.getByRole('spinbutton',{name:'Max error (%)',exact:true})).toHaveValue('1');
+      const create = group.getByRole('button',{name:'Create simplified copy',exact:true});
+      await revealPagedControl(create);
+      await create.click();
+      await expect.poll(async()=>{
+        const problem = await group.getByRole('alert').allTextContents();
+        if (problem.length) return true;
+        const current = await group.getAttribute('data-asset-id');
+        return !!current && current !== originalId;
+      },{timeout:75000}).toBe(true);
+      expect(await group.getByRole('alert').allTextContents()).toEqual([]);
+      assetId = await group.getAttribute('data-asset-id');
+      if (!assetId || assetId === originalId) throw Error('Simplifying the pad did not create a new OBJ asset.');
+      const checkCopy = async (id:string) => {
+        await expect(group).toHaveAttribute('data-asset-id',id);
+        await expect(row).toHaveAttribute('data-object-id',objectId);
+        await expect(row).toHaveAttribute('data-asset-id',id);
+        await expect(choice).toHaveValue(shader);
+        expect(await pose()).toEqual(prior);
+      };
+      await checkCopy(assetId);
+      await main.keyboard.press('Control+z');
+      await checkCopy(originalId);
+      await main.keyboard.press('Control+y');
+      await checkCopy(assetId);
+    }
     if (platform) {
       for (const [label, value] of Object.entries({
         'Position X': 66, 'Position Y': -120, 'Position Z': 4, 'Scale X': 2, 'Scale Y': 2,
@@ -180,8 +280,9 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
   const artwork = artPad ? await editPadBitmap(main, opened, revision, shaders[0].id) : null;
-  const saved = await savedScenery(main, opened, assetSha256, platform, !artPad && revision);
+  const saved = await savedScenery(main, opened, originalSha256, platform, !artPad && revision, !!highPolyPath);
   expect(saved).toMatchObject({ objectId, assetId });
+  if (highPolyPath && before) expect(saved.assetSha256).toBe(before.assetSha256);
   if (before && !platform) {
     expect(saved.position[0] - before.position[0]).toBeCloseTo(0.25, 3);
     expect(saved.position.slice(1)).toEqual(before.position.slice(1));
@@ -222,6 +323,6 @@ export function verifyCompiledScenery(inspection: MapInspection, expected: Await
       .reduce((total, range) => total + range.indexCount, 0)).toBe(expected.triangles * 3);
   }
   return { tag, tagId: scenery.id, row: row.id, position: row.position, shader: expected.shader, artwork:expected.artwork?.path,
-    platform: expected.platform, triangles: expected.triangles,
+    platform: expected.platform, triangles: expected.triangles, reduction: expected.reduction,
     previewTriangles: mesh ? mesh.indices.length / 3 : null };
 }

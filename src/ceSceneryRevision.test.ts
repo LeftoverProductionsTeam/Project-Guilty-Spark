@@ -51,3 +51,18 @@ it('rejects a different map, missing original asset or mismatched reviewed revis
   expect(()=>reviewedGeometryRevision(original,old.id,result,'stale')).toThrow();
   expect(()=>reviewedGeometryRevision(original,asset.id,result,asset.sha256)).toThrow();
 });
+
+it('simplifies just one placement, preserving transforms, shared assignments and both library copies across history', () => {
+  const {count,project}=reviewedGeometryRevision(imported,old.id,result,asset.sha256,'two');
+  expect(count).toBe(1);
+  expect(project.scene[0]).toBe(original.scene[0]);
+  expect(project.scene[1]).toEqual({...original.scene[1],assetId:asset.id});
+  expect(project.ceSceneryMaterials?.new).toEqual({Trim:'props/metal',Stone:'props/rock'});
+  const loaded=historyReducer(initialHistory,{type:'load',project:imported});
+  const applied=historyReducer(loaded,{type:'edit',project,description:'Simplify selected model'});
+  const undo=historyReducer(applied,{type:'undo'});
+  expect(undo.current?.assets).toEqual(imported.assets);
+  expect(undo.current?.scene).toEqual(original.scene);
+  expect(historyReducer(undo,{type:'redo'}).current?.scene).toEqual(project.scene);
+  expect(()=>reviewedGeometryRevision(imported,old.id,result,asset.sha256,'missing')).toThrow(/placement/);
+});

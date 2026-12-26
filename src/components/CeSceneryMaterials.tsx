@@ -1,7 +1,68 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ceShaderChoices, ceShaderPath, type CeMapShaders } from '../ceScenery';
 import type { Asset } from '../types';
 import { Notice } from './ui';
+
+type ReduceScenery = (targetTriangles: number, maxError: number, signal: AbortSignal) => Promise<void>;
+
+function ReduceCopy({ triangles, onReduce }: { triangles: number; onReduce: ReduceScenery }) {
+  const [target, setTarget] = useState('4096');
+  const [percent, setPercent] = useState('1');
+  const [status, setStatus] = useState<'idle' | 'running' | 'cancelling'>('idle');
+  const busy = status !== 'idle';
+  const [error, setError] = useState('');
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    pending.current?.abort();
+    pending.current = null;
+  }, []);
+  const validTarget = Number.isInteger(Number(target)) && Number(target) >= 4 && Number(target) <= 4096;
+  const validError = Number(percent) > 0 && Number(percent) <= 100;
+  async function reduce() {
+    if (pending.current || !validTarget || !validError) return;
+    const task = new AbortController();
+    pending.current = task;
+    setStatus('running');
+    setError('');
+    try {
+      await onReduce(Number(target), Number(percent) / 100, task.signal);
+    } catch (reason) {
+      if (!task.signal.aborted) setError((reason instanceof Error ? reason.message : String(reason ?? '')) ||
+        'Check that the OBJ is closed and has complete UVs, then try again.');
+    } finally {
+      if (pending.current === task) {
+        pending.current = null;
+        setStatus('idle');
+      }
+    }
+  }
+  return <div style={{display:'grid',gap:4,minWidth:0}}>
+    <strong>{triangles.toLocaleString()} triangles · CE limit 4,096</strong>
+    <small>Only this placement uses the copy. Undo restores the original and keeps the new OBJ in the Asset Library.</small>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:6}}>
+      <label>Target triangles
+        <input type="number" style={{width:'100%'}} min={4} max={4096} step={1} value={target} disabled={busy}
+          aria-invalid={!validTarget} onChange={event => setTarget(event.target.value)}/>
+      </label>
+      <label>Max error (%)
+        <input type="number" style={{width:'100%'}} min={0} max={100} step="any" value={percent} disabled={busy}
+          aria-invalid={!validError} onChange={event => setPercent(event.target.value)}/>
+      </label>
+    </div>
+    {!validTarget ? <small role="alert">Enter a whole number from 4 to 4,096.</small>
+      : !validError ? <small role="alert">Enter a percentage above 0 and up to 100.</small>
+      : <small>Lower error preserves more detail and may prevent reaching the target.</small>}
+    <button type="button" disabled={busy || !validTarget || !validError} onClick={reduce}>Create simplified copy</button>
+    {busy && <div className="button-row">
+      <small role="status">{status === 'running' ? 'Simplifying mesh…' : 'Cancelling…'}</small>
+      <button type="button" className="small" disabled={status === 'cancelling'} onClick={() => {
+        setStatus('cancelling');
+        pending.current?.abort();
+      }}>Cancel</button>
+    </div>}
+    {error && <small role="alert" style={{overflowWrap:'anywhere'}}>{error}</small>}
+  </div>;
+}
 
 function ShaderField({ material, value, choices, assign, shaderId, preview, onOpenShader }: {
   shaderId?: number; preview: string; onOpenShader?: (id: number) => void;
@@ -49,8 +110,9 @@ function ShaderField({ material, value, choices, assign, shaderId, preview, onOp
   </div>;
 }
 
-export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader }: {
+export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce }: {
   asset: Asset; shaders: CeMapShaders; paths?: Record<string,string>;
+  onReduce?: ReduceScenery;
   textures: Readonly<Record<number,unknown>>; textured: boolean; onOpenShader?: (id: number) => void;
   assign: (material: string, path: string) => void; disabled: boolean; setupRequired: boolean;
 }) {
@@ -61,7 +123,9 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
     <legend>CE scenery materials</legend>
     <small>{count}/{asset.materials.length} assigned · Applies to every placement of this OBJ.</small>
     {setupRequired && <Notice tone="warning">In Build &amp; playtest, set the CE target to MCC H1A kit and connect the kit, Invader and matching editable CE tags.</Notice>}
-    {(!asset.hasUvs || asset.triangles > 4096 || asset.vertices > 65535) &&
+    {asset.kind === 'obj' && asset.hasUvs && asset.triangles > 4096 && onReduce ?
+      <ReduceCopy key={asset.id} triangles={asset.triangles} onReduce={onReduce}/> :
+      (!asset.hasUvs || asset.triangles > 4096 || asset.vertices > 65535) &&
       <Notice tone="warning">Reimport a closed mesh with complete UVs, up to 4,096 triangles and 65,535 vertices.</Notice>}
     {asset.materials.map(name => {
       const path = binding(name);

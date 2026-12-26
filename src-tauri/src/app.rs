@@ -2543,6 +2543,27 @@ struct AssetResult {
     warnings: Vec<String>,
 }
 #[tauri::command]
+async fn reduce_ce_obj(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    id: String,
+    asset_id: String,
+    expected_sha256: String,
+    indices: Vec<u32>,
+    part_counts: Vec<usize>,
+) -> Reply<AssetResult> {
+    let owner = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        check_document_owner(&state, &id, &owner)?;
+        let lib = lock(&state.library)?;
+        let (project, asset, imported) = core::asset_reduction::reduce_obj(
+            &lib, &id, &asset_id, &expected_sha256, indices, part_counts,
+        ).map_err(error)?;
+        Ok(AssetResult { project, asset, mesh: imported.mesh, warnings: imported.warnings })
+    }).await.map_err(error)?
+}
+#[tauri::command]
 async fn copy_project_asset(app:tauri::AppHandle,window:tauri::WebviewWindow,source_id:String,asset_id:String,target_id:String)->Reply<AssetResult> {
     let owner=window.label().to_string();
     tauri::async_runtime::spawn_blocking(move||{let state=app.state::<AppState>();check_document_owner(&state,&target_id,&owner)?;let lib=lock(&state.library)?;let(project,asset,imported)=core::asset_transfer::copy_obj(&lib,&source_id,&asset_id,&target_id).map_err(error)?;Ok(AssetResult{project,asset,mesh:imported.mesh,warnings:imported.warnings})}).await.map_err(error)?
@@ -4751,6 +4772,7 @@ pub fn run() {
             validate_existing,
             cancel_build,
             import_asset,
+            reduce_ce_obj,
             tool_ecosystem_native::prepare_geometry_handoff,
             tool_ecosystem_native::review_geometry_handoff,
             tool_ecosystem_native::pin_geometry_handoff,

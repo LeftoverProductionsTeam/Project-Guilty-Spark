@@ -103,7 +103,7 @@ fn shader_path(path: &str) -> Result<String> {
     }
     Ok(path.replace('\\', "/"))
 }
-fn read_source(asset: &Asset) -> Result<assets::ObjImport> {
+pub(crate) fn read_source(asset: &Asset) -> Result<assets::ObjImport> {
     if asset.kind != "obj"
         || !asset
             .path
@@ -135,7 +135,7 @@ fn read_source(asset: &Asset) -> Result<assets::ObjImport> {
 
     Ok(imported)
 }
-fn checked_shape(
+pub(crate) fn checked_shape(
     imported: &assets::ObjImport,
     scale: [f32; 3],
     rotation: [f32; 3],
@@ -408,8 +408,15 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
                 checked_shape(imported, object.scale, object.rotation, &asset.name)?;
             let mut jms = String::from("8200\n0\n1\nframe\n-1\n-1\n0\t0\t0\t1\n0\t0\t0\n");
             writeln!(jms, "{}", bindings.len()).unwrap();
+            let tiled = forge.is_none() && imported.mesh.uvs.chunks_exact(2)
+                .any(|uv| uv[0].abs() > 1. || (1. - uv[1]).abs() > 1.);
             for shader in &bindings {
-                writeln!(jms, "{}\n<none>", shader.rsplit('/').next().unwrap()).unwrap();
+                let name = shader.rsplit('/').next().unwrap();
+                // Invader interprets a trailing number as the permutation. Give
+                // numbered shader names an explicit default permutation so the
+                // filename survives the JMS reader (Invader model.cpp:293).
+                let permutation = if tiled && name.ends_with(|c: char| c.is_ascii_digit()) { " 0" } else { "" };
+                writeln!(jms, "{name}{permutation}\n<none>").unwrap();
             }
             writeln!(jms, "0\n1\n__unnamed\n{}", positions.len()).unwrap();
             let mut bounds = [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]];
@@ -518,7 +525,43 @@ fn verify_ce_instances(placements: &[ForgePlacement], tag: &str, id: u32, object
     Ok(())
 }
 
+impl Model {
+    fn invader_render_args(&self, workspace: &Path) -> Result<Vec<String>> {
+        // invader-model scans every JMS in data/<folder>/models and adds
+        // the folder basename itself when writing tags/<folder>/<name>.gbxmodel.
+        let (folder, stem) = self.tag.rsplit_once('/').ok_or_else(|| fail("Missing CE model folder"))?;
+        if folder.rsplit('/').next() != Some(stem) {
+            return invalid("Generated scenery tag does not match its model folder");
+        }
+        let directory = workspace.join("data").join(safe_relative(folder)?);
+        for branch in ["models", "physics"] {
+            let root = directory.join(branch);
+            let jms = root.join("base superhigh.jms");
+            crate::reject_links(&jms)?;
+            let mut files = fs::read_dir(&root)?;
+            if files.next().transpose()?.map(|entry| entry.path()).as_ref() != Some(&jms)
+                || files.next().transpose()?.is_some()
+                || !jms.is_file() || fs::metadata(&jms)?.len() != self.jms.len() as u64
+                || maps::hash_file(&jms)? != self.jms_sha256 {
+                return invalid("Tiled CE scenery needs the single verified JMS source in each generated model and collision folder");
+            }
+        }
+        Ok(vec!["-T".into(), "gbxmodel".into(), "-d".into(), "data".into(),
+            "-t".into(), "tags".into(), folder.into()])
+    }
+}
+
 impl<T: ModelPlacements> Plan<T> {
+    // Invader normalizes each axis using the peak absolute coordinate after
+    // the JMS V flip, then stores both factors on the generated GBX model.
+    fn invader_render(model: &Model) -> bool {
+        T::CE && model.expected_mesh.uvs.iter().any(|uv| uv.abs() > 1.)
+    }
+
+    pub(crate) fn needs_invader_model(&self) -> bool {
+        self.models.iter().any(Self::invader_render)
+    }
+
     /// Resolve exact native shader classes before staging. Tool resolves JMS
     /// basenames, so even an otherwise valid full path must be unambiguous.
     pub fn shader_dependencies(&self, files: impl IntoIterator<Item = impl AsRef<str>>) -> Result<Vec<crate::quickforge::ForgeDependency>> {
@@ -584,9 +627,18 @@ impl<T: ModelPlacements> Plan<T> {
         tool: &Path,
         prefix: &[String],
         edit: &Path,
+        invader_model: Option<&Path>,
         runner: &Runner<'_>,
     ) -> Result<()> {
         let stage = workspace.join("tags");
+        let render_tool = if self.needs_invader_model() {
+            let path = invader_model.ok_or_else(|| fail("Tiled CE scenery requires invader-model in the selected Invader suite"))?;
+            crate::reject_links(path)?;
+            if !path.is_absolute() || !path.is_file() {
+                return invalid("Choose the installed invader-model executable for tiled CE scenery");
+            }
+            Some(path)
+        } else { None };
         for model in &self.models {
             for ext in ["gbxmodel", "model_collision_geometry", "scenery"] {
                 let p = stage.join(safe_relative(&format!("{}.{ext}", model.tag))?);
@@ -599,6 +651,11 @@ impl<T: ModelPlacements> Plan<T> {
             }
             let folder = model.tag.rsplit_once('/').unwrap().0.replace('/', "\\");
             for verb in ["model", "collision-geometry"] {
+                if verb == "model" && Self::invader_render(model) {
+                    let compiler = render_tool.ok_or_else(|| fail("Missing tiled CE render compiler"))?;
+                    runner.run(compiler, &model.invader_render_args(workspace)?, workspace, "custom-model", 24)?;
+                    continue;
+                }
                 let mut args = prefix.to_vec();
                 args.extend([verb.into(), folder.clone()]);
                 let log = runner.run(tool, &args, workspace, "custom-model", 24)?;
@@ -616,7 +673,7 @@ impl<T: ModelPlacements> Plan<T> {
                 crate::reject_links(&p)?;
                 if !p.is_file() || fs::metadata(p)?.len() < 64 {
                     return invalid(
-                        "Halo Tool did not generate complete custom render and collision tags",
+                        "The model build did not generate complete custom render and collision tags",
                     );
                 }
             }
@@ -802,6 +859,123 @@ mod ce_tests {
         assert!(verify(&rows).is_err());
         p.scene[1].scale[0] = 1.;
         assert_eq!(plan_ce(&p).unwrap().models.len(), 2);
+    }
+
+    #[test]
+    fn ce_tiled_render_uses_the_model_folder_and_preserves_unwrapped_uvs() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut p = scene(temp.path());
+        assert!(!plan_ce(&p).unwrap().needs_invader_model());
+        let tiled = WEDGE.replace("vt 1 0", "vt 192 0")
+            .replace("vt 1 1", "vt 192 232").replace("vt 0 1", "vt 0 232");
+        let mut asset = p.assets[0].clone();
+        asset.id = uuid::Uuid::new_v4().to_string();
+        asset.path = temp.path().join("tiled.obj");
+        fs::write(&asset.path, tiled).unwrap();
+        asset.sha256 = maps::hash_file(&asset.path).unwrap();
+        let mut instance = p.scene[0].clone();
+        instance.id = uuid::Uuid::new_v4().to_string();
+        instance.asset_id = Some(asset.id.clone());
+        let bindings = p.ce_scenery_materials[&p.assets[0].id].clone();
+        p.ce_scenery_materials.insert(asset.id.clone(), bindings);
+        p.assets.push(asset);
+        p.scene.push(instance);
+        let plan = plan_ce(&p).unwrap();
+        assert!(plan.needs_invader_model());
+        assert!(!Plan::<Vec<ForgePlacement>>::invader_render(&plan.models[0]));
+        let model = &plan.models[1];
+        assert!(Plan::<Vec<ForgePlacement>>::invader_render(model));
+        assert!(!Plan::<QuickForgeDocument>::invader_render(model));
+        assert!(model.expected_mesh.uvs.chunks_exact(2).any(|uv| uv == [192., -231.]));
+        let job = temp.path().join("job");
+        plan.export(&job).unwrap();
+        let folder = model.tag.rsplit_once('/').unwrap().0;
+        assert_eq!(model.invader_render_args(&job).unwrap(),
+            ["-T", "gbxmodel", "-d", "data", "-t", "tags", folder]);
+        let root = job.join("data").join(folder);
+        fs::write(root.join("models/extra.jms"), WEDGE).unwrap();
+        assert!(model.invader_render_args(&job).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires the guarded workspace, SPARK_DIRECT_PLAY_HEK and SPARK_CE_INVADER"]
+    fn owned_ce_tiled_render_and_collision() {
+        use std::sync::atomic::AtomicBool;
+        let dir = |key: &str| PathBuf::from(std::env::var_os(key).expect(key));
+        let invader = dir("SPARK_CE_INVADER");
+        let edit = invader.join("invader-edit.exe");
+        let compiler = invader.join("invader-model.exe");
+        let tool = dir("SPARK_DIRECT_PLAY_HEK").join("tool.exe");
+        let temp = tempfile::tempdir_in(dir("SPARK_GENERATED_ROOT")).unwrap();
+        let root = temp.path();
+        let mut p = scene(root);
+        *p.ce_scenery_materials.get_mut(&p.assets[0].id).unwrap().values_mut().next().unwrap() = "objects/metal2".into();
+        let obj = WEDGE.replace("vt 1 0", "vt 192 0")
+            .replace("vt 1 1", "vt 192 232").replace("vt 0 1", "vt 0 232");
+        fs::write(&p.assets[0].path, obj).unwrap();
+        p.assets[0].sha256 = maps::hash_file(&p.assets[0].path).unwrap();
+        let plan = plan_ce(&p).unwrap();
+        let stage = root.join("tags");
+        fs::create_dir_all(stage.join("objects")).unwrap();
+        plan.export(root).unwrap();
+        let runner = Runner {
+            id: "tiled-render", project: &p.id, cancel: &AtomicBool::new(false),
+            event: &|event| eprintln!("{}", event.message),
+        };
+        let query = |args: &[&str]| {
+            let mut flags = vec!["-t".into(), "tags".into()];
+            flags.extend(args.iter().map(|s| s.to_string()));
+            runner.run(&edit, &flags, root, "custom-model", 25).unwrap()
+        };
+        query(&["-N", "objects/metal2.shader_model"]);
+        let prefix = crate::forge_build::halo_tool_prefix(Some("h1aEk"), root, &stage).unwrap();
+        plan.compile(root, &tool, &prefix, &edit, Some(&compiler), &runner).unwrap();
+        plan.verify_sources().unwrap();
+        let model = &plan.models[0];
+        let name = format!("{}.gbxmodel", model.tag);
+        let shader = query(&["-G", "shaders[0].shader", &name]);
+        assert_eq!(shader.trim().replace('\\', "/"), "objects/metal2.shader_model");
+        let raw = query(&["-G", "base_map_u_scale", "-G", "base_map_v_scale",
+            "-G", "geometries[0].parts[0].uncompressed_vertices[*].texture_coords", &name]);
+        let mut lines = raw.lines();
+        let u = lines.next().unwrap().parse::<f32>().unwrap();
+        let v = lines.next().unwrap().parse::<f32>().unwrap();
+        assert_eq!([u, v], [192., 231.]);
+        let restored: Vec<_> = lines.map(|line| {
+            let (x, y) = line.split_once(',').unwrap();
+            [x.parse::<f32>().unwrap() * u, y.parse::<f32>().unwrap() * v]
+        }).collect();
+        // invader-edit prints six decimals before the per-axis scales are restored.
+        // Final cache comparisons still use the unrounded vertex data and UV_EPS.
+        let matches = |a: &[f32], b: &[f32]| (a[0]-b[0]).abs() < 0.0002 && (a[1]-b[1]).abs() < 0.0002;
+        let expected = model.expected_mesh.uvs.chunks_exact(2);
+        assert!(expected.clone().all(|pair| restored.iter().any(|uv| matches(uv, pair))));
+        assert!(restored.iter().all(|uv| expected.clone().any(|pair| matches(uv, pair))));
+        let collision = format!("{}.model_collision_geometry", model.tag);
+        let surfaces = query(&["-C", "nodes[0].bsps[0].surfaces", &collision]);
+        assert!(surfaces.trim().parse::<usize>().unwrap() >= 5);
+        eprintln!("Tiled CE native model {u} × {v}, {} UV pairs, {} collision surfaces, compiler {}",
+            restored.len(), surfaces.trim(), maps::hash_file(&compiler).unwrap());
+    }
+
+    #[test]
+    fn ce_tiled_render_preserves_numbered_shaders_and_rejects_modified_collision_source() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut p = scene(temp.path());
+        fs::write(&p.assets[0].path, WEDGE.replace("vt 0 1", "vt 0 232")).unwrap();
+        p.assets[0].sha256 = maps::hash_file(&p.assets[0].path).unwrap();
+        *p.ce_scenery_materials.get_mut(&p.assets[0].id).unwrap().values_mut().next().unwrap() = "objects/metal2".into();
+        let plan = plan_ce(&p).unwrap();
+        assert!(plan.needs_invader_model());
+        let job = temp.path().join("job");
+        plan.export(&job).unwrap();
+        let model = &plan.models[0];
+        assert!(model.jms.contains("\nmetal2 0\n<none>"));
+        model.invader_render_args(&job).unwrap();
+        let folder = model.tag.rsplit_once('/').unwrap().0;
+        fs::write(job.join("data").join(folder).join("physics/base superhigh.jms"), b"changed").unwrap();
+        assert!(model.invader_render_args(&job).is_err());
     }
 
     #[test]

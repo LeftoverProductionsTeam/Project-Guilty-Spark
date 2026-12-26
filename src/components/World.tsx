@@ -4361,7 +4361,9 @@ export default function World({
                 onClick={()=>toggleOutlinerObject(chosen)}>Show scenery for CE build</button>}
               {sceneryAsset&&inspection&&previewTarget&&(project.bspAssembly?
                 <Notice tone="warning">Use a single CE source map to build imported OBJ scenery.</Notice>:
-                <CeSceneryMaterials asset={sceneryAsset} shaders={sceneryShaders}
+                <CeSceneryMaterials key={chosen.id} asset={sceneryAsset} shaders={sceneryShaders}
+                  onReduce={library?.onReduceModel && groupSelection.length<=1 ? (target,error,signal)=>
+                    library.onReduceModel!(project.id,chosen.id,sceneryAsset.id,target,error,signal) : undefined}
                   textures={renderedShaderTextures} textured={viewMode==='render'} onOpenShader={onOpenTag}
                   paths={project.ceSceneryMaterials?.[sceneryAsset.id]} assign={changeSceneryShader}
                   disabled={!immersiveWritable} setupRequired={previewTarget.hekFlavor!=='h1aEk'||!previewTarget.hekDirectory||

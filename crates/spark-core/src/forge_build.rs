@@ -619,7 +619,7 @@ pub fn run_prepared_job(
         if !material_blockers.is_empty(){receipt.blockers.extend(material_blockers);receipt.status="blocked".into();return Ok(());}
         let scenario_file=stage.join(safe_relative(&format!("{}.scenario",sources.scenario_path))?);
         if scenario_file.parent().is_some_and(|p|p.exists()){return invalid("Generated scenario namespace already exists in the supplied tags. Choose a unique project name; stale BSP/lightmap/item tags cannot be accepted as new output.");}
-        custom.compile(workspace,&tool,&halo_tool_prefix(tools.hek_flavor.as_deref(),workspace,&stage)?,&invader(tools,"invader-edit").unwrap(),&runner)?;
+        custom.compile(workspace,&tool,&halo_tool_prefix(tools.hek_flavor.as_deref(),workspace,&stage)?,&invader(tools,"invader-edit").unwrap(),None,&runner)?;
         let mut reviewed_new_logic_names=false;
         let mut reviewed_new_logic_groups=false;
         for (index,command) in sources.commands.iter().enumerate() {

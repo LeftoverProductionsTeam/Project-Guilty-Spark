@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: d5bfb679e4f6d0f8433a214b17367fee3d52c300 via Build Latest.bat and packaged startup. Windows SHA-256 a7820a55ffa15ec539bd6af48ec210a38951a47e733a552fa21989bf5cdb9e45. 21 focused tests, type check and the browser screenshot test for OBJ material assignment and Undo/Redo passed. 507.90 s for Windows bundle, startup and promotion. Peak job commit 3713 MiB. QA storage disposed. CE609 platform in Forerunner 3f9c0fdc stood at Z4 with both colors verified on D3D11. 31 verified, 439 incomplete, 5 blocked, 0 explicitly deferred.
-Next action: Tiled OBJ changes in crates/spark-core/src/{model_build,build,forge_build}.rs are separate from the installed app. Guarded cargo model_build::ce_tests active. Check native UV and collision readback, then cover changed scenery on both peers in the next grouped Windows milestone. See CREATOR_HANDOFF.md for the finished CE platform workflow.
+Next action: Grouped CE model milestone. Run the existing guarded Latest/Build Latest.bat with :verify installer disposal. Then --installed ce-reduced exercises simplification, shader preservation, Undo/Redo, Save, reopening, native tiled CE609 output and two-client gameplay with revised elevation. Do not infer the result from the model tag tests. Original P04-007 and C41 peers remain open pending gameplay. Source tests passed for meshoptimizer 1.1, native generation and both library modes.
 
 ## Acceptance
 
