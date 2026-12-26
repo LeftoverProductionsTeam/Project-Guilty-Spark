@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest 993b847c SHA256 31cd90800b7d6e08768574bcd25ade97395c3e5be4706eae74ce846305d5a651. 18 frontend checks and types passed. Build Latest + NSIS validated. Installed QuickForge CE campaign Direct Play with edd7a52e matched gameplay hashes 542c1d5c path and f7bd0b37 ray, 1280x720 composed Vulkan frames, 1 and 0 indirect bounces. Shared slot free, QA disposed. See COMPATIBILITY_MATRIX for measurements and fixture commands.
-Next action: Next independent acceptance is imported CE local Slayer and host game type export with a supporting runtime. Reuse installed ray and path evidence. No Windows rebuild for documentation or QA changes alone.
+Latest verified revision: 993b847c on edd7a52e. Installed Level editor Play compiled imported CE Blood Gulch b4eebe29, confirmed Slayer tick 30 health 1 and clean Stop. 144.9s, peak commit 3903 MiB, GPU delta 339 MiB. Prior CE ray/path retained. 21 focused frontend tests and types passed. Saved CE game type launch awaits packaging and desktop acceptance.
+Next action: Batch Windows build, then installed ce-custom on the isolated ce3a89c29a runtime. Check native game type, score and exact map. Do not re-run accepted default Slayer or tracing.
 
 ## Acceptance
 

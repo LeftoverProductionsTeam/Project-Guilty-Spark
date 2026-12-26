@@ -1,0 +1,246 @@
+//! Private CE rules from a saved Workshop design. Never accept caller-supplied TOML or paths.
+use super::*;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct PrivateRules {
+    pub(super) id: String,
+    pub(super) name: String,
+    pub(super) stem: String,
+    pub(super) text: String,
+    pub(super) engine: u8,
+    pub(super) score: u16,
+}
+
+pub(super) fn selected(project: &Project, id: Option<&str>) -> Reply<Option<PrivateRules>> {
+    let Some(id) = id else { return Ok(None) };
+    let studio = project.studio.as_ref().ok_or("Save a game type in Creator Studio first.")?;
+    studio.validate().map_err(error)?;
+    let server = &studio.server;
+    if server.runtime != "haloCustomEdition" {
+        return Err("Choose Halo Custom Edition in Multiplayer Session Setup.".into());
+    }
+    let game = server.game_types.iter().find(|game| game.id == id)
+        .ok_or("The selected game type is missing. Choose another or use the map default.")?;
+    encode(game).map(Some)
+}
+
+// Match src/multiplayerSetup.ts and Forerunner server/src/server_config.c.
+// GameTypeDesign already denies unknown fields during project deserialization.
+fn encode(game: &core::creative::GameTypeDesign) -> Reply<PrivateRules> {
+    let name = &game.name;
+    if !(1..=11).contains(&name.len())
+        || name.trim() != name
+        || !name.bytes().any(|b| b.is_ascii_alphanumeric())
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b" _-".contains(&b))
+    {
+        return Err("Use 1–11 English letters, digits, spaces, underscores or hyphens, with at least one letter or digit and no outer spaces.".into());
+    }
+    if game.special_rules != "standard" {
+        return Err("Choose stock-mode rules for a private CE match.".into());
+    }
+    if !(1..=1000).contains(&game.score_limit)
+        || game.time_limit_minutes > 180
+        || game.respawn_seconds > 120
+    {
+        return Err("Set a score goal of 1–1000, time limit of 0–180 minutes and respawn delay of 0–120 seconds.".into());
+    }
+    if game.friendly_fire && !game.team_play {
+        return Err("Enable Teams or turn off Friendly fire for a free-for-all match.".into());
+    }
+    // Engine numbers come from Forerunner source/game/game_engine.h.
+    let (base, engine) = match (game.base_variant.as_str(), game.team_play) {
+        ("ctf" | "assault", false) => return Err("Enable Teams for CTF or Assault.".into()),
+        ("ctf" | "assault", true) => ("ctf", 1),
+        ("slayer", teams) => (if teams { "team_slayer" } else { "slayer" }, 2),
+        ("oddball" | "juggernaut", teams) => (if teams { "team_oddball" } else { "oddball" }, 3),
+        ("king", teams) => (if teams { "team_king" } else { "king" }, 4),
+        ("race", teams) => (if teams { "team_race" } else { "race" }, 5),
+        _ => return Err("Choose a supported CE base mode in the Workshop.".into()),
+    };
+    let mut text = format!(
+        "base = \"{base}\"\nname = \"{name}\"\nscore_limit = {}\ntime_limit = {}\nteams = {}\n\
+         \n[players]\nrespawn_time = {}\n\n[team_play]\nfriendly_fire = \"{}\"\n\n[items]\n",
+        game.score_limit,
+        game.time_limit_minutes,
+        game.team_play,
+        game.respawn_seconds,
+        if game.friendly_fire { "on" } else { "off" },
+    );
+    match game.starting_equipment.as_str() {
+        "mapDefault" => text.push_str("starting_equipment = \"map\"\nloadout = \"weapon_set\"\n"),
+        "rockets" | "snipers" => {
+            let weapon = if game.starting_equipment == "rockets" {
+                "rocket_launcher"
+            } else {
+                "sniper_rifle"
+            };
+            text.push_str(&format!("loadout = \"custom\"\nprimary_weapon = \"{weapon}\"\nsecondary_weapon = \"none\"\n"));
+        }
+        _ => return Err("Choose Map default, Rockets or Snipers for starting equipment.".into()),
+    }
+    match game.base_variant.as_str() {
+        "assault" => text.push_str("\n[ctf]\nassault = true\n"),
+        "juggernaut" => text.push_str("\n[oddball]\nball_type = \"juggernaut\"\n"),
+        _ => {}
+    }
+    // At most 25 bytes, within the 31-byte filename limit. No device names or built-in aliases.
+    let stem = format!(
+        "gs_{}",
+        name.to_ascii_lowercase()
+            .replace('_', "_u")
+            .replace(' ', "_s")
+    );
+    Ok(PrivateRules {
+        id: game.id.clone(),
+        name: name.clone(),
+        stem,
+        text,
+        engine,
+        score: game.score_limit,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> Project {
+        let mut project = Project::new("Private rules");
+        project.studio = Some(serde_json::from_value(serde_json::json!({
+            "schemaVersion":1,"missions":[],"shots":[],"playtests":[],
+            "server":{"runtime":"haloCustomEdition","name":"Private","publicListing":false,
+                "maxPlayers":8,"rotation":[],"gameTypes":[{
+                    "id":"one","name":"Private50","baseVariant":"oddball","teamPlay":false,
+                    "scoreLimit":50,"timeLimitMinutes":15,"respawnSeconds":5,"friendlyFire":false,
+                    "startingEquipment":"mapDefault","specialRules":"standard","nativeStatus":"draft",
+                    "nativeEvidence":"private evidence","notes":"private notes"
+                }]}
+        })).unwrap());
+        project
+    }
+
+    #[test]
+    fn confirms_only_the_selected_game_file_and_actual_score_limit() {
+        let rules = selected(&fixture(), Some("one")).unwrap().unwrap();
+        let mut proof = MatchReceipt::default();
+        let live = "network test: tick 90 player 0: (1 2 3) h1.00/1.00 | playing to 50 | sent 2";
+        assert!(!proof.observe(&rules, "network test: game 1, file:gs_private500"));
+        assert!(!proof.observe(&rules, "[game] game types: loaded gs_private50.toml as Private50 (engine 3, score 50)\r\n"));
+        assert!(!proof.observe(&rules, live));
+        assert!(!proof.observe(&rules, "network test: game 1, file:gs_private50"));
+        assert!(!proof.observe(&rules, &live.replace("to 50", "to 500")));
+        assert!(proof.observe(&rules, live));
+    }
+
+    #[test]
+    fn mirrors_workshop_oddball_file_without_private_metadata() {
+        let rules = selected(&fixture(), Some("one")).unwrap().unwrap();
+        assert_eq!(
+            (rules.engine, rules.score, rules.stem.as_str()),
+            (3, 50, "gs_private50")
+        );
+        assert_eq!(
+            rules.text,
+            r#"base = "oddball"
+name = "Private50"
+score_limit = 50
+time_limit = 15
+teams = false
+
+[players]
+respawn_time = 5
+
+[team_play]
+friendly_fire = "off"
+
+[items]
+starting_equipment = "map"
+loadout = "weapon_set"
+"#
+        );
+    }
+
+    #[test]
+    fn never_substitutes_default_rules_for_bad_selections() {
+        assert_eq!(selected(&Project::new("Default"), None).unwrap(), None);
+        let mut project = fixture();
+        for id in ["", "two", "../one"] {
+            assert!(selected(&project, Some(id)).is_err());
+        }
+        project.studio.as_mut().unwrap().server.runtime = "mcc".into();
+        assert!(selected(&project, Some("one")).is_err());
+        let server = &mut project.studio.as_mut().unwrap().server;
+        server.runtime = "haloCustomEdition".into();
+        server.game_types.push(server.game_types[0].clone());
+        assert!(selected(&project, Some("one")).is_err());
+    }
+
+    #[test]
+    fn validates_the_design_before_rendering_toml() {
+        let mut game = fixture().studio.unwrap().server.game_types.remove(0);
+        for name in ["", "Twelve chars", " leading", "x\"y", "x\ny", "../x", "_-"] {
+            game.name = name.into();
+            assert!(encode(&game).is_err());
+        }
+        game.name = "A B_C-D".into();
+        assert_eq!(encode(&game).unwrap().stem, "gs_a_sb_uc-d");
+        for (score, time, respawn) in [(0, 15, 5), (1001, 15, 5), (50, 181, 5), (50, 15, 121)] {
+            assert!(encode(&core::creative::GameTypeDesign {
+                score_limit: score,
+                time_limit_minutes: time,
+                respawn_seconds: respawn,
+                ..game.clone()
+            })
+            .is_err());
+        }
+        for (key, value) in [
+            ("specialRules", "infectionConcept"),
+            ("baseVariant", "unknown"),
+            ("startingEquipment", "custom"),
+        ] {
+            let mut data = serde_json::to_value(&game).unwrap();
+            data[key] = value.into();
+            assert!(encode(&serde_json::from_value(data).unwrap()).is_err());
+        }
+        let mut data = serde_json::to_value(game).unwrap();
+        data["extra"] = true.into();
+        assert!(serde_json::from_value::<core::creative::GameTypeDesign>(data).is_err());
+    }
+
+    #[test]
+    fn team_loadouts_and_submodes_keep_their_engine_identity() {
+        let mut game = fixture().studio.unwrap().server.game_types.remove(0);
+        game.friendly_fire = true;
+        assert!(encode(&game).is_err());
+        game.friendly_fire = false;
+        game.base_variant = "assault".into();
+        assert!(encode(&game).is_err());
+        game.team_play = true;
+        game.friendly_fire = true;
+        game.starting_equipment = "rockets".into();
+        for (mode, base, engine) in [
+            ("assault", "ctf", 1),
+            ("slayer", "team_slayer", 2),
+            ("juggernaut", "team_oddball", 3),
+            ("king", "team_king", 4),
+            ("race", "team_race", 5),
+        ] {
+            game.base_variant = mode.into();
+            let rules = encode(&game).unwrap();
+            assert_eq!(rules.engine, engine);
+            assert!(rules.text.starts_with(&format!("base = \"{base}\"\n")));
+            assert!(rules.text.contains("friendly_fire = \"on\""));
+            assert!(rules.text.contains("primary_weapon = \"rocket_launcher\""));
+            assert_eq!(
+                rules.text.contains("[ctf]\nassault = true"),
+                mode == "assault"
+            );
+            assert_eq!(
+                rules.text.contains("[oddball]\nball_type = \"juggernaut\""),
+                mode == "juggernaut"
+            );
+        }
+    }
+}

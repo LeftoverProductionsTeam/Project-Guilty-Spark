@@ -1,8 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import type { GameTypeDesign } from './creatorStudio';
-import { defaultGameTypeDesign, forerunnerGameType, saveGameTypeFile } from './multiplayerSetup';
+import type { GameTypeDesign, ServerPlan } from './creatorStudio';
+import { defaultGameTypeDesign, forerunnerGameType, localCeMultiplayer, localGameTypeIssue, saveGameTypeFile } from './multiplayerSetup';
 
 const oddball = { ...defaultGameTypeDesign('one', 'Private50', 'oddball'), scoreLimit: 50 };
+
+describe('Private CE match selection', () => {
+  const ce = { builder: 'invader-ce', runtimeId: 'haloCustomEdition', openSauce: false } as const;
+  const forge = { runtimeId: 'haloCustomEdition', gameMode: 'teamSlayer' } as const;
+  const plan: ServerPlan = {
+    name: 'Private', runtime: 'haloCustomEdition', maxPlayers: 8, publicListing: false,
+    rotation: [], gameTypes: [oddball],
+  };
+  it('needs the inspected multiplayer scenario for an imported CE map', () => {
+    expect(localCeMultiplayer(ce, null, 609, 1)).toBe(true);
+    expect(localCeMultiplayer(ce, null, 609, 0)).toBe(false);
+    expect(localCeMultiplayer(ce, null, 609)).toBe(false);
+    expect(localCeMultiplayer(ce, null, 13, 1)).toBe(false);
+    expect(localCeMultiplayer({ ...ce, openSauce: true }, null, 609, 1)).toBe(false);
+  });
+  it('uses the active build target and excludes solo modes in QuickForge', () => {
+    expect(localCeMultiplayer(undefined, forge)).toBe(true);
+    expect(localCeMultiplayer({ ...ce, runtimeId: 'mccSteam', builder: 'invader-mcc' }, forge)).toBe(false);
+    for (const gameMode of ['campaign', 'firefight', 'zombie'] as const)
+      expect(localCeMultiplayer(ce, { ...forge, gameMode }, 609, 1)).toBe(false);
+  });
+  it('keeps map defaults independent and blocks deleted, duplicate or unsupported selections', () => {
+    expect(localGameTypeIssue(undefined, '')).toBe('');
+    expect(localGameTypeIssue(plan, oddball.id)).toBe('');
+    expect(localGameTypeIssue(plan, 'deleted')).toMatch(/missing/);
+    expect(localGameTypeIssue({ ...plan, gameTypes: [oddball, oddball] }, oddball.id)).toMatch(/duplicated/);
+    expect(localGameTypeIssue({ ...plan, runtime: 'mcc' }, oddball.id)).toMatch(/Custom Edition/);
+    expect(localGameTypeIssue({ ...plan, gameTypes: [{ ...oddball, scoreLimit: 0 }] }, oddball.id)).toMatch(/score goal/);
+  });
+});
 
 describe('Forerunner CE game type files', () => {
   it('exports host Oddball rules without a CE save declaration or private notes', () => {

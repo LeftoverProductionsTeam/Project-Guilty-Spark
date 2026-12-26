@@ -373,10 +373,11 @@ export default function Build({
         <aside className="build-sidebar">
           {native&&view==='build'&&onSetupFlavor&&project.source?.cacheVersion===609&&!project.shapeDraft?.vehicleMount&&
             (sourceScenario===0||sourceScenario===1)&&<section className="surface" aria-label="Forerunner private playtest">
-            <h3>Forerunner · {sourceScenario===1?'Local Slayer':'Solo'}</h3>
+            <h3>Forerunner · {sourceScenario===1?'Local multiplayer':'Solo'}</h3>
             {!ceTarget&&<p>Choose Custom Edition under Build for to enable Play.</p>}
             <div className="analysis-actions">
               <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
+                sourceScenario,
                 connect:()=>onSetupFlavor('forerunner'),
                 blocked:!ceTarget?'Choose Custom Edition under Build for to enable Play.':
                   activeJob||validatingCache||preparing?'Wait for the current job to finish.':

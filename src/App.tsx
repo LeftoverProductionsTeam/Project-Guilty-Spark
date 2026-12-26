@@ -1620,10 +1620,14 @@ export default function App() {
     immersiveTestBusy.current=true;
     let unsubscribe:(()=>void)|undefined;
     try{
+      const selectedGame=()=>historyRef.current.current?.studio?.server?.gameTypes?.find(game=>game.id===desktop?.gameTypeId);
+      const originalGame=desktop?.gameTypeId?JSON.stringify(selectedGame()):undefined;
       const checkCurrent=()=>{
         signal.throwIfAborted();
         if(historyRef.current.current?.id!==projectId||windowWritersRef.current[projectId]!==true)
           throw Error('Return to the editing window for this map before starting the playtest.');
+        if(desktop?.gameTypeId&&(!originalGame||originalGame!==JSON.stringify(selectedGame())))
+          throw Error('The selected game type changed. Check its rules and choose Play again.');
         return historyRef.current.current;
       };
       checkCurrent();
@@ -1631,7 +1635,7 @@ export default function App() {
       const profile=desktop?.registration??(await call<RuntimeRegistration[]>('list_runtime_registrations')).find(item=>item.runtimeId==='openCe');
       if(!profile)throw Error('Connect and review the Forerunner Windows64 OpenXR build in Settings & tools.');
       const plan=await call<{executableSha256:string}>('inspect_runtime_launch',{registration:profile});
-      const expected=desktop?{desktop:true,expectedRegistration:profile,expectedExecutableSha256:desktop.sha256}:{expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256,
+      const expected=desktop?{desktop:true,gameTypeId:desktop.gameTypeId,expectedRegistration:profile,expectedExecutableSha256:desktop.sha256}:{expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256,
         ...Object.fromEntries(VR_PLAYTEST_CONTROLS.map(control=>[control.argument,readMapSession<boolean>(projectId,control.key,false)===true]))};
       await call('runtime_rebuild_check_vr',expected);
       checkCurrent();

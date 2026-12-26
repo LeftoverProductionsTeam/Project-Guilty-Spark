@@ -52,14 +52,16 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
     }catch(error){setScanError(String(error));}finally{setScanning(false);}
   },[]);
   function addDesign(template:'standard'|'rockets'|'zombie'){
-    const next=defaultGameTypeDesign(freshId(),
-      template==='rockets'?'Rocket Slayer':template==='zombie'?'Zombie Apocalypse':`My Custom Match ${(server.gameTypes??[]).length+1}`);
+    const names=new Set((server.gameTypes??[]).map(game=>game.name.trim().toLowerCase()));
+    const title=template==='rockets'?'Rockets':template==='zombie'?'Zombie Apocalypse':'Match';
+    let number=1,name=template==='standard'?'Match 1':title;
+    while(names.has(name.toLowerCase()))name=`${title} ${++number}`;
+    const next=defaultGameTypeDesign(freshId(),name);
     if(template==='rockets')next.startingEquipment='rockets';
     if(template==='zombie'){
       next.specialRules='infectionConcept';
       next.notes='Design-only: AI infection/spawn replication is unsupported by stock CE gametype settings. Requires custom scripting and real network tests.';
     }
-    if((server.gameTypes??[]).some(g=>g.name.toLowerCase()===next.name.toLowerCase()))next.name=`Custom Match ${String((server.gameTypes??[]).length+1)}`;
     patch({gameTypes:[...(server.gameTypes??[]),next]},'Add game type design');
   }
   async function saveRules(rules:Parameters<typeof saveGameTypeFile>[0]){
@@ -157,10 +159,10 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
     </section>
     <section className="analysis-card">
       <div className="section-heading"><h2>Custom Game Type Workshop</h2><Pill>CE savegames unchanged</Pill></div>
-      <p>Download Forerunner rules for a private CE match. For stock Halo CE, save the matching game type in Halo's editor before declaring its local source below. Spark leaves <code>blam.lst</code> unchanged.</p>
+      <p>Save this project, then choose your game type beside Play on a Custom Edition multiplayer map. Spark prepares the private match in Forerunner. For stock Halo CE, save the matching game type in Halo's editor before declaring its local source below.</p>
       <div className="analysis-actions">
         <button onClick={()=>addDesign('standard')} disabled={(server.gameTypes??[]).length>=64} title="Start a custom variant design based on Slayer"><Plus size={15}/> New game type</button>
-        <button onClick={()=>addDesign('rockets')} disabled={(server.gameTypes??[]).length>=64} title="Plan a Rockets variant; configure its actual starting weapons in Halo CE">Rockets template</button>
+        <button onClick={()=>addDesign('rockets')} disabled={(server.gameTypes??[]).length>=64} title="Start a Slayer match design with rocket launchers">Rockets template</button>
         <button onClick={()=>addDesign('zombie')} disabled={(server.gameTypes??[]).length>=64} title="Document the Zombie Apocalypse idea without falsely enabling multiplayer AI">Zombie design concept</button>
       </div>
       {(server.gameTypes??[]).map(t=>{
@@ -194,8 +196,10 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
         <label title="Record rules that can't yet be represented as stock Halo game-type data.">Rule design notes
           <textarea maxLength={1000} rows={2} value={t.notes} onChange={e=>updateGame(t.id,{notes:e.target.value})}/>
         </label>
-        {'error' in rules?<Notice>Forerunner export unavailable. {rules.error}</Notice>:<>
-          <p>Use a Forerunner build that supports saved CE game types. Save <code>{rules.stem}.toml</code> in the <code>gametypes</code> folder inside the host’s private save folder. Keep the filename unchanged. Only the host needs the file.</p>
+        {'error' in rules?<Notice>Forerunner play and export unavailable. {rules.error}</Notice>:<>
+          <p>Choose <strong>{t.name}</strong> beside Play. Your Forerunner build must support saved CE game types.</p>
+          <details><summary>Optional export for a separate host</summary>
+          <p>Save <code>{rules.stem}.toml</code> in the <code>gametypes</code> folder inside the host’s private save folder. Keep the filename unchanged. Only the host needs the file.</p>
           <button type="button" disabled={savingRules} onClick={()=>void saveRules(rules)}><Download size={15}/> Save Forerunner rules (.toml)</button>
           <details><summary>Copy rules or set up a Blood Gulch match</summary>
             <p>If the download is unavailable, copy this text into a new UTF-8 file named <code>{rules.stem}.toml</code>.</p>
@@ -203,6 +207,7 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
             <p>Check for <code>custom_mode.gametype_file</code> in the Forerunner authoring catalog. Set <code>HALO_SAVE_ROOT</code> to your private save folder. Before launching Forerunner, choose one of these environment settings. Restart the match after edits.</p>
             <p>Local match <code>HALO_NETWORK_TEST=local:bloodgulch:file:{rules.stem}</code></p>
             <p>System Link host <code>HALO_NETWORK_TEST=host:bloodgulch:file:{rules.stem}</code>. Guests join normally.</p>
+          </details>
           </details>
         </>}
         <div className="analysis-actions">

@@ -3,7 +3,8 @@
  * blam.lst, starts a server, publishes a map, or synchronizes AI.
  */
 import type { CreatorStudioDocument, GameTypeDesign, ServerPlan } from './creatorStudio';
-import type { RuntimeInventory } from './types';
+import type { EngineBuildTarget, RuntimeInventory } from './types';
+import type { QuickForgeDocument } from './forge';
 import { downloadLocalText } from './exportHelpers.ts';
 
 export const HALO_CE_STOCK_VARIANTS = [
@@ -49,6 +50,27 @@ export function gameTypeValidation(gameTypes:GameTypeDesign[]|undefined):string[
   }
   return problems;
 }
+/** The scenario comes from the inspection or library, never from the map name. */
+export function localCeMultiplayer(
+  target:Pick<EngineBuildTarget,'runtimeId'|'builder'|'openSauce'>|undefined,
+  forge:Pick<QuickForgeDocument,'runtimeId'|'gameMode'>|null|undefined,
+  sourceVersion?:number, sourceScenario?:number|null,
+):boolean {
+  if(target&&(target.builder!=='invader-ce'||target.openSauce))return false;
+  const runtime=target?.runtimeId??forge?.runtimeId;
+  if(runtime!=='haloCustomEdition'&&runtime!=='chupathingyCe')return false;
+  return forge?['slayer','teamSlayer','ctf','king','oddball','race'].includes(forge.gameMode):
+    sourceVersion===609&&sourceScenario===1;
+}
+
+export function localGameTypeIssue(server:ServerPlan|undefined,id:string):string {
+  if(!id)return '';
+  const matches=server?.gameTypes?.filter(game=>game.id===id);
+  if(matches?.length!==1)return 'The selected game type is missing or duplicated. Choose another game type or the map default.';
+  const rules=forerunnerGameType(matches[0],server?.runtime);
+  return 'error' in rules?rules.error:'';
+}
+
 /** Forerunner 56a3a96e65 server/src/server_config.c. Separate from CE savegames and init.txt. */
 type GameTypeFile = {stem:string;text:string};
 export function forerunnerGameType(game:GameTypeDesign, runtime:ServerPlan['runtime']='haloCustomEdition'):{error:string}|GameTypeFile {

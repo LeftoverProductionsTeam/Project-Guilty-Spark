@@ -430,7 +430,7 @@ pub(super) fn query_companion_capabilities(executable:&Path,expected_sha256:&str
     if maps::hash_file(executable).map_err(error)?!=expected_sha256{return Err("Runtime executable changed during capability discovery".into());}
     Ok(capabilities)
 }
-fn authoring_catalog(executable:&Path, caps:&CompanionCapabilities)->Reply<Option<serde_json::Value>> {
+pub(super) fn authoring_catalog(executable:&Path, caps:&CompanionCapabilities)->Reply<Option<serde_json::Value>> {
     if !caps.process_entrypoints.iter().any(|arg| arg=="--spark-authoring") { return Ok(None); }
     let bytes=companion_query(executable,&["--spark-authoring","1"])?;
     let data:serde_json::Value=serde_json::from_slice(&bytes).map_err(|_|"Forerunner returned an unreadable authoring catalog")?;

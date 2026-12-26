@@ -2738,6 +2738,7 @@ export default function World({
             inspection?.sha256===project.source.sha256&&inspection.header.version===609&&!inspection.header.extended&&
             [0,1].includes(inspection.header.scenarioType)&&!project.shapeDraft?.vehicleMount&&<>
             <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
+              sourceScenario:inspection.header.scenarioType,
               connect:onSetupForerunner,
               blocked:!cePreviewTarget?'Choose Custom Edition under Build for in Build & playtest.':
                 !immersiveWritable?'Start the playtest in the window editing this map.':

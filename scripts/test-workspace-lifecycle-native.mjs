@@ -18,8 +18,11 @@ if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='
 // Run installed acceptance without rebuilding or retaining a second application.
 if (source==='--installed') {
   const weather=destination==='ce-weather';
+  const custom=destination==='ce-custom';
+  const local=custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
-  if(!weather&&!traced&&destination!=='pickup-layout') throw Error('Choose ce-weather, ce-path, ce-ray or pickup-layout');
+  const ce=weather||local||traced;
+  if(!ce&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-custom, ce-weather, ce-path, ce-ray or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -29,14 +32,32 @@ if (source==='--installed') {
     if(!metadata.sourceCommit||metadata.files.find(item=>item.file==='GuiltySpark.exe')?.sha256!==sha)
       throw Error('Installed Spark does not match its build receipt');
     const directory=path.join(context.directory,'acceptance');
-    const map=path.resolve('Runtimes/Halo Custom Edition/maps',traced?'bloodgulch.map':'beavercreek.map');
-    const original=weather||traced?await digest(map):null;
-    const runtime=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
-    const runtimeSha=weather||traced?await digest(path.join(runtime,'forerunner.exe')):undefined;
+    const map=path.resolve('Runtimes/Halo Custom Edition/maps',weather?'beavercreek.map':'bloodgulch.map');
+    const original=ce?await digest(map):null;
+    const installed=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
+    const runtime=custom?path.join(context.directory,'custom-runtime'):installed;
+    if(custom){
+      const candidate='D:/Project Forerunner/build/windows64/halo.exe';
+      const pin='41ab34951a04076934b5e9397a84e96360ad56e0a8ed3a9ed6388a990e3d33b1';
+      const observed=await digest(candidate);
+      if(observed!==pin)throw Error('Private Forerunner candidate changed. Expected '+pin+', found '+observed);
+      await fs.mkdir(runtime);
+      await fs.mkdir(path.join(runtime,'maps'));
+      // Spark supplies the CE resource banks from the separately registered installation.
+      for(const file of ['forerunner.exe','SDL3.dll','openxr_loader.dll','maps/ui.map']){
+        const input=file==='forerunner.exe'?candidate:path.join(installed,file);
+        const output=path.join(runtime,file);
+        const expected=file==='forerunner.exe'?pin:await digest(input);
+        await fs.copyFile(input,output,fs.constants.COPYFILE_EXCL);
+        if(await digest(output)!==expected)throw Error('Private runtime staging mismatch for '+file);
+      }
+    }
+    const runtimeSha=ce?await digest(path.join(runtime,'forerunner.exe')):undefined;
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
-    const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather?{
-      SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_WEATHER:'1',
-      SPARK_LIFECYCLE_RENDERERS:'d3d11',SPARK_LIFECYCLE_FORERUNNER:runtime
+    const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather||local?{
+      SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
+      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
+        {SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
     }:traced?{}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced?await digest(donor):null;
@@ -67,14 +88,16 @@ if (source==='--installed') {
     }
     await context.beginRendering('editor');
     try {
-      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(weather||traced?[map,path.resolve('tools/invader')]:[])],context,{env});
+      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(ce?[map,path.resolve('tools/invader')]:[])],context,{env});
     } finally {
       if((original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
-    if(!result.complete||result.appSha256!==sha||(traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==2))
+    if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score))throw Error('Missing Private50 evidence');
+    if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
+        traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==2))
       throw Error('Incomplete installed acceptance');
-    console.log(JSON.stringify({suite:destination,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
+    console.log(JSON.stringify({suite:destination,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
   process.exit(0);
 }
@@ -87,6 +110,8 @@ const weaponHudOnly=process.env.SPARK_LIFECYCLE_HUD_WEAPON==='1';
 const counterHudOnly=process.env.SPARK_LIFECYCLE_HUD_COUNTER==='1';
 const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
 const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
+const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
+const ceCustom=process.env.SPARK_LIFECYCLE_CE_CUSTOM==='1';
 const particleTest=weatherTest||process.env.SPARK_LIFECYCLE_PARTICLES==='1';
 const impactTest=process.env.SPARK_LIFECYCLE_IMPACTS==='1';
 const lightingSource=process.env.SPARK_LIFECYCLE_LIGHTMAP_TAGS;
@@ -136,7 +161,7 @@ if(inputInfo&&!inputInfo.isFile())throw Error('Native acceptance input must be a
 if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw Error('The small native preview/context test requires a cache within128MiB; use the full reserved native workflow for larger fixtures');
 // Restoring and re-applying retain two more source revisions (2.03 GiB measured total on Prisoner).
 // Five edited tags plus private CE renderer files reached 2.42 GiB on Beaver Creek.
-const reservationBytes=weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
+const reservationBytes=ceLocal||weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
 const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':weatherTest?'native-weather':particleTest?'native-particles':impactTest?'native-projectile-impacts':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
@@ -357,12 +382,7 @@ async function receiveSoloRevision(engine,revision){
     await fs.copyFile(src,dest,fs.constants.COPYFILE_EXCL);
     expect(await digest(dest)).toBe(await digest(src));
   }
-  const ce=path.dirname(path.dirname(path.resolve(nativeMap)));
-  const registration={id:'recipient-solo',runtimeId:'openCe',root:runtime,executable:path.join(runtime,executable),dataRoot:runtime,version:null,networkVersion:null};
-  await invoke(main,'register_runtime',{registration:{id:'recipient-ce',runtimeId:'haloCustomEdition',root:ce,executable:path.join(ce,'haloce.exe'),dataRoot:ce,version:null,networkVersion:null}});
-  await invoke(main,'register_runtime',{registration});
-  const {executableSha256,dependencySha256,capabilities}=await invoke(main,'inspect_companion_runtime',{registrationId:registration.id,expectedExecutableSha256:process.env.SPARK_QA_EXPECTED_RUNTIME});
-  await invoke(main,'register_runtime',{registration:{...registration,reviewedCompanion:{executableSha256,dependencySha256,capabilities}}});
+  const registration=await registerCePlaytest(runtime,executable,'recipient-solo');
   const profile=path.join(root,'guest-library','runtime-state',registration.id);
   await seedQaPlayer(engine,registration.id,'guest-library');
   await fs.writeFile(path.join(profile,'config.toml'),'[debug]\nhidden_window = true\nexit_after = 30.0\nupdate_answer = "never"\n[display]\nmode = "windowed"\nwindow_size = "640x480"\nmax_fps = 30\n[audio]\nenabled = false\n',{flag:'wx'});
@@ -399,6 +419,15 @@ async function receiveSoloRevision(engine,revision){
       env:{...process.env,SPARK_RECEIVER_EXE:registration.executable},windowsHide:true,timeout:10000
     })).stdout.trim(),{timeout:55000,intervals:[3500]}).toBe('0');
   }
+}
+async function registerCePlaytest(runtime,executable,id){
+  const ce=path.dirname(path.dirname(path.resolve(nativeMap)));
+  const registration={id,runtimeId:'openCe',root:runtime,executable:path.join(runtime,executable),dataRoot:runtime,version:null,networkVersion:null};
+  await invoke(main,'register_runtime',{registration:{id:'recipient-ce',runtimeId:'haloCustomEdition',root:ce,executable:path.join(ce,'haloce.exe'),dataRoot:ce,version:null,networkVersion:null}});
+  await invoke(main,'register_runtime',{registration});
+  const {executableSha256,dependencySha256,capabilities}=await invoke(main,'inspect_companion_runtime',{registrationId:id,expectedExecutableSha256:process.env.SPARK_QA_EXPECTED_RUNTIME});
+  await invoke(main,'register_runtime',{registration:{...registration,reviewedCompanion:{executableSha256,dependencySha256,capabilities}}});
+  return registration;
 }
 async function companionExecutable(engine){
   const file=path.join(engine,'forerunner.exe');
@@ -1654,7 +1683,13 @@ try{
     const project=opened.project, target=crypto.randomUUID(), tagName='weapons/pistol/pistol.weapon_hud_interface';
     const hashTag=()=>hash(path.join(tags,tagName)),originalTagSha=await hashTag();
     project.activeBuildTarget=null;
-    project.buildTargets=[{id:target,name:lightingSource?'CE lighting source':'CE HUD source',runtimeId:'chupathingyCe',builder:'invader-ce',hekDirectory:null,hekFlavor:null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
+    project.buildTargets=[{id:target,name:ceLocal?'CE local match':lightingSource?'CE lighting source':'CE HUD source',runtimeId:ceLocal?'haloCustomEdition':'chupathingyCe',builder:'invader-ce',hekDirectory:null,hekFlavor:null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
+    if(ceLocal){
+      report.scope=ceCustom?'native-ce-custom':'native-ce-local';
+      expect(opened.inspection.header.scenarioType).toBe(1);
+      expect(opened.inspection.sha256).toBe(originalSha);
+      await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
+    }
     await invoke(main,'save_project',{project});
     const openProject=async()=>{
       await chooseTool(main,'Map library');
@@ -1679,7 +1714,7 @@ try{
       await compile.click();
       return buildAfter([parent.id]);
     };
-    report.hudSource={stage:'initial CE source build',originalSha,tagPath:tag.path,originalTagSha};
+    if(!ceLocal)report.hudSource={stage:'initial CE source build',originalSha,tagPath:tag.path,originalTagSha};
     await main.reload();
     await openProject();
     await chooseTool(main,'Build & playtest');
@@ -1689,8 +1724,7 @@ try{
     await targets.getByRole('button',{name:'Use this target',exact:true}).click();
     await main.keyboard.press('Control+s');
     await expect.poll(async()=>(await read()).project.activeBuildTarget).toBe(target);
-    if(lightingSource){
-      if(process.env.SPARK_LIFECYCLE_RECOVER_CE==='1'){
+    if(lightingSource&&process.env.SPARK_LIFECYCLE_RECOVER_CE==='1'){
         const recovery=targets.getByLabel('Stock CE source recovery',{exact:true});
         await recovery.locator(':scope>summary').click({timeout:8000});
         const click=name=>recovery.getByRole('button',{name,exact:true}).click({timeout:10000});
@@ -1702,7 +1736,86 @@ try{
         await main.keyboard.press('Control+s');
         await expect.poll(async()=>(await read()).project.buildTargets.find(t=>t.id===target).tagsDirectory).not.toBe(tags);
         console.log('Selected separate recovered source');
+    }
+    if(ceLocal){
+      const saved=(await read()).project;
+      expect(saved.activeBuildTarget).toBe(target);
+      expect(saved.buildTargets.find(t=>t.id===target).tagsDirectory).toContain('ce-source-recoveries');
+      const previous=(await invoke(main,'project_build_history',{id:project.id})).builds.map(b=>b.id);
+      const status=()=>invoke(main,'runtime_rebuild_status');
+      let expectedGame;
+      if(ceCustom){
+        const {authorCustomMatch}=await import('../tests/ui/helpers/customMatch.ts');
+        const {forerunnerGameType}=await import('../src/multiplayerSetup.ts');
+        expect(await status()).toBeNull();
+        const gameTypeId=await authorCustomMatch(main);
+        expect(gameTypeId).toBeTruthy();
+        const server=(await read()).project.studio.server;
+        const designs=server.gameTypes.filter(game=>game.id===gameTypeId);
+        expect(designs).toHaveLength(1);
+        expect(designs[0]).toMatchObject({name:'Private50',baseVariant:'oddball',scoreLimit:50,teamPlay:false});
+        const rules=forerunnerGameType(designs[0],server.runtime);
+        if('error' in rules)throw Error(rules.error);
+        expectedGame={gameTypeId,gameTypeName:'Private50',gameTypeSha256:crypto.createHash('sha256').update(rules.text).digest('hex')};
+        expect(await status()).toBeNull();
+      }else await chooseTool(main,'Level editor');
+      const bar=main.locator('.viewport-toolbar:visible');
+      const play=bar.getByRole('button',{name:'Play',exact:true});
+      await expect(play).toBeEnabled({timeout:30000});
+      await finishStorage.beginRendering?.('large');
+      const evidence=report.ceLocal={originalSha,stopped:false};
+      try{
+        await play.click({timeout:10000});
+        let running;
+        await expect.poll(async()=>{
+          const error=bar.locator('.forge-play-status[role="alert"]');
+          if(await error.count())throw Error('Play blocked: '+await error.innerText());
+          const session=await status();
+          if(!session)return false;
+          expect(session.projectId).toBe(project.id);
+          if(session.error||['failed','stopped'].includes(session.phase))throw Error(session.error||session.detail);
+          const log=session.consoleTail??'';
+          evidence.sessionId??=session.id;
+          expect(session.id).toBe(evidence.sessionId);
+          if(ceCustom){
+            evidence.mode??=log.match(/game types: loaded gs_private50\.toml as Private50 \(engine 3, score 50\)/)?.[0];
+            evidence.selector??=log.match(/network test: game 1, file:gs_private50\b/)?.[0];
+            const score=log.match(/network test: tick ([1-9]\d*) player 0: \([^\r\n]+? \| (playing to 50) \|/);
+            if(score)evidence.score??={tick:Number(score[1]),goal:score[2]};
+          }else evidence.mode??=log.match(/network test: game 1, slayer\b/i)?.[0];
+          const spawn=log.match(/network test: tick [1-9]\d* player 0: \(-?\d+\.\d+ -?\d+\.\d+ -?\d+\.\d+\) h(\d+\.\d+)\/\d+\.\d+/);
+          if(spawn&&Number(spawn[1])>0)evidence.spawn??=spawn[0];
+          if(!evidence.mode||!evidence.spawn||!session.gameSha256||ceCustom&&(!evidence.selector||!evidence.score))return false;
+          running=session;
+          return true;
+        },{timeout:180000,intervals:[750,1200]}).toBe(true);
+        expect(running).toMatchObject({runtimeId:'openCe',phase:'running',localMatch:true,
+          gameBuildId:running.compiledBuildId,gameSha256:running.compiledSha256});
+        if(ceCustom){
+          expect(running).toMatchObject(expectedGame);
+          Object.assign(evidence,expectedGame);
+        }
+        expect(previous).not.toContain(running.gameBuildId);
+        const build=(await invoke(main,'project_build_history',{id:project.id})).builds.find(b=>b.id===running.gameBuildId);
+        expect(build).toMatchObject({status:'validated',target:'gbx-custom',sha256:running.gameSha256});
+        expect(await hash(build.output)).toBe(running.gameSha256);
+        expect(path.basename(build.output)).toBe(running.stagedMap+'.map');
+        const runtimeSha=running.engineSha256['engine/forerunner.exe'];
+        expect(runtimeSha).toBe(process.env.SPARK_QA_EXPECTED_RUNTIME);
+        Object.assign(evidence,{runtimeSha,map:running.stagedMap,buildId:build.id,cache:build.sha256,gameSha256:running.gameSha256});
+        await bar.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
+        await expect.poll(status,{timeout:20000}).toMatchObject({id:running.id,phase:'stopped',processId:null});
+        evidence.stopped=true;
+      }finally{
+        const session=await status();
+        if(session?.projectId===project.id&&!['failed','stopped'].includes(session.phase))
+          await invoke(main,'runtime_rebuild_stop',{sessionId:session.id});
       }
+      expect(await hash(map)).toBe(originalSha);
+      expect(await hashTag()).toBe(originalTagSha);
+      step(ceCustom?'Level editor Play loaded Private50 Oddball, spawned a player, confirmed a 50-point goal and stopped':
+        'Level editor Play compiled the imported CE map, spawned a local Slayer player and stopped',evidence);
+    }else if(lightingSource){
       const donorMap=process.env.SPARK_LIFECYCLE_NATIVE_DONOR;
       let donorSha,binding;
       if(donorMap){

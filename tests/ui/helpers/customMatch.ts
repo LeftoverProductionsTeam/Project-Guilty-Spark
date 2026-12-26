@@ -1,0 +1,62 @@
+import { expect, type Page } from '@playwright/test';
+import { chooseTool } from './navigation.ts';
+
+/** Start on a writable CE multiplayer project with a reviewed Forerunner profile.
+ * Return the saved design ID selected for Play. The caller owns launching and cleanup. */
+export async function authorCustomMatch(main: Page): Promise<string> {
+  const active = main.locator('.map-tab.active[data-map-tab-id]');
+  const projectId = await active.getAttribute('data-map-tab-id');
+  if (!projectId) throw Error('Open the CE multiplayer map before authoring Private50.');
+  const workshop = main.locator('.creator-studio:visible .gs-multiplayer-workbench');
+  const designs = workshop.locator('details.gs-gametype');
+  const private50 = designs.filter({ has: main.locator('summary strong').filter({ hasText: /^Private50$/ }) });
+  async function openWorkshop() {
+    await chooseTool(main, 'Creator Studio');
+    await main.getByRole('tab', { name: 'Halo server', exact: true }).click();
+    await expect(workshop.getByRole('heading', { name: 'Custom Game Type Workshop' })).toBeVisible();
+  }
+  await openWorkshop();
+  const runtime = workshop.getByLabel('Multiplayer target runtime', { exact: true });
+  if (await runtime.inputValue() !== 'haloCustomEdition') await runtime.selectOption('haloCustomEdition');
+  await expect(private50).toHaveCount(0);
+  const before = await designs.count();
+  await workshop.getByRole('button', { name: 'New game type', exact: true }).click();
+  await expect(designs).toHaveCount(before + 1);
+  const added = designs.nth(before);
+  await added.locator(':scope > summary').click();
+  await added.getByLabel('Name', { exact: true }).fill('Private50');
+  const mode = private50.getByLabel('Base mode', { exact: true });
+  const score = private50.getByRole('spinbutton', { name: 'Score goal', exact: true });
+  await mode.selectOption('oddball');
+  await expect(score).toHaveValue('25');
+  await score.fill('50');
+  await score.press('Enter');
+  await main.keyboard.press('Control+z');
+  await expect(score).toHaveValue('25');
+  await expect(mode).toHaveValue('oddball');
+  await main.keyboard.press('Control+y');
+  await expect(score).toHaveValue('50');
+  await main.keyboard.press('Control+s');
+  await expect(main.getByRole('button', { name: 'Saved', exact: true }).first()).toBeVisible({ timeout: 30000 });
+
+  await main.reload();
+  await chooseTool(main, 'Map library');
+  await main.locator('.map-card[data-project-id="' + projectId + '"]').click();
+  await expect(active).toHaveAttribute('data-map-tab-id', projectId, { timeout: 30000 });
+  await openWorkshop();
+  await expect(private50).toHaveCount(1);
+  await private50.locator(':scope > summary').click();
+  await expect(mode).toHaveValue('oddball');
+  await expect(score).toHaveValue('50');
+  await expect(private50.getByLabel('Teams', { exact: true })).not.toBeChecked();
+  await expect(private50.getByLabel('Forerunner rules preview')).toHaveValue(/^base = "oddball"\nname = "Private50"\nscore_limit = 50\n/);
+
+  await chooseTool(main, 'Level editor');
+  const toolbar = main.locator('.viewport-toolbar:visible');
+  const variant = toolbar.getByLabel('Private match game type', { exact: true });
+  await expect(variant).toBeEnabled({ timeout: 30000 });
+  await variant.selectOption({ label: 'Private50 · oddball · 50' });
+  await expect(variant).toHaveValue(/.+/);
+  await expect(toolbar.getByRole('button', { name: 'Play', exact: true })).toHaveAttribute('title', /Private50/);
+  return variant.inputValue();
+}
