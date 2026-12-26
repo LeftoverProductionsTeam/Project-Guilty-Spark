@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 6a872fc1bc23c121def01b0357cfe2c774f1cd7c via Build Latest.bat and packaged startup. Windows SHA-256 ded06ca73f9b143bdc2c70dc66142b4f754b8c5cfcee5d03cbae458a3dd0a261. CE scenery loaded, moved and rebuilt. Scaled pad on installed Forerunner 32a6214e verified player contact at Z 4 and Z 5, fdaa929f and 43a582aa. Named arena 53f67d25 played in Slayer. 30 verified, 440 incomplete, 5 blocked, 0 deferred. See CREATOR_HANDOFF.md.
-Next action: Group CE OBJ viewport materials, destination relinking and reviewed revision carryover in one guarded Build Latest.bat. 21 focused tests and type check passed. Browser screenshot on two synthetic OBJ materials verified edit and Undo/Redo (11.5 s). Native visual and copy acceptance pending. No active jobs. Keep C41 and P07-004 open. Avoid repeating accepted collision-only checks.
+Latest verified revision: d5bfb679e4f6d0f8433a214b17367fee3d52c300 via Build Latest.bat and packaged startup. Windows SHA-256 a7820a55ffa15ec539bd6af48ec210a38951a47e733a552fa21989bf5cdb9e45. 21 focused tests, type check and the browser screenshot test for OBJ material assignment and Undo/Redo passed. 507.90 s for Windows bundle, startup and promotion. Peak job commit 3713 MiB. QA storage disposed. CE609 platform in Forerunner 3f9c0fdc stood at Z4 with both colors verified on D3D11. 31 verified, 439 incomplete, 5 blocked, 0 explicitly deferred.
+Next action: Tiled OBJ changes in crates/spark-core/src/{model_build,build,forge_build}.rs are separate from the installed app. Guarded cargo model_build::ce_tests active. Check native UV and collision readback, then cover changed scenery on both peers in the next grouped Windows milestone. See CREATOR_HANDOFF.md for the finished CE platform workflow.
 
 ## Acceptance
 

@@ -46,10 +46,41 @@ async function savedScenery(main: Page, opened: OpenProject, assetSha256: string
     position: object.position, scale: object.scale };
 }
 
+/** Rebind through the shared shader, then prove the saved bitmap and resident viewport image agree. */
+async function editPadBitmap(main: Page, opened: OpenProject, revision: boolean, shaderId: number) {
+  const path = revision ? 'weapons/flag/bitmaps/flags_blue' : 'weapons/flag/bitmaps/flag_red';
+  const bitmap = opened.inspection!.tags.filter(tag => tag.class==='bitm' && normalize(tag.path)===path);
+  expect(bitmap).toHaveLength(1);
+  const edit = main.getByRole('button',{name:'Edit shared shader for '+material, exact:true});
+  await revealPagedControl(edit);
+  await edit.click();
+  const properties = main.getByRole('tab',{name:'Properties',exact:true});
+  await properties.click({timeout:15000});
+  const picker = main.locator('#tag-panel-Properties:visible .material-bitmap-swap:visible').getByRole('combobox',{name:'Bitmap',exact:true});
+  const value = String(bitmap[0].id);
+  await expect(picker).toBeEnabled({timeout:15000});
+  const previous = await picker.inputValue();
+  expect(previous).not.toBe(value);
+  await picker.selectOption(value);
+  await expect(picker).toHaveValue(value,{timeout:20000});
+  await expect(main.locator('#tag-panel-Properties:visible').getByRole('button',{name:'Reset Bitmap',exact:true})).toBeEnabled();
+  await picker.blur();
+  await main.keyboard.press('Control+z');
+  await expect(picker).toHaveValue(previous);
+  await main.keyboard.press('Control+y');
+  await expect(picker).toHaveValue(value);
+  await main.keyboard.press('Control+s');
+  await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', {timeout:30000});
+  await chooseTool(main,'Level editor');
+  await expect.poll(async()=>JSON.parse((await main.getByTestId('viewport')
+    .getAttribute('data-viewport-bitmap-swaps')) || '{}')[shaderId],{timeout:30000}).toBe(bitmap[0].id);
+  return {path,tagId:shaderId,fieldKey:'shader-base-bitmap',value:bitmap[0].id};
+}
+
 /** The caller owns the reviewed CE target, reopening the project and the two Play sessions. */
-export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false) {
+export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false, artPad?: string) {
   const { name } = platform ? pad : wedge;
-  const fixture = fileURLToPath(new URL('../../../crates/spark-core/tests/fixtures/' + name, import.meta.url));
+  const fixture = artPad ?? fileURLToPath(new URL('../../../crates/spark-core/tests/fixtures/' + name, import.meta.url));
   const assetSha256 = createHash('sha256').update(await readFile(fixture)).digest('hex');
   const shaders = opened.inspection?.tags.filter(tag => !tag.external && ['soso', 'senv'].includes(tag.class) &&
     normalize(tag.path).split('/').at(-1) === 'boulder_doublewide');
@@ -130,7 +161,7 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
         await expect(input).toHaveValue(display(value));
       }
     }
-  } else {
+  } else if (!artPad) {
     await expect(choice).toHaveValue(shader);
     const input = field(platform ? 'Position Z' : 'Position X');
     const previous = before.position[platform ? 2 : 0];
@@ -148,13 +179,14 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   await expect(choice).toHaveValue(shader);
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
-  const saved = await savedScenery(main, opened, assetSha256, platform, revision);
+  const artwork = artPad ? await editPadBitmap(main, opened, revision, shaders[0].id) : null;
+  const saved = await savedScenery(main, opened, assetSha256, platform, !artPad && revision);
   expect(saved).toMatchObject({ objectId, assetId });
   if (before && !platform) {
     expect(saved.position[0] - before.position[0]).toBeCloseTo(0.25, 3);
     expect(saved.position.slice(1)).toEqual(before.position.slice(1));
   }
-  return saved;
+  return {...saved,artwork};
 }
 
 export function verifyCompiledScenery(inspection: MapInspection, expected: Awaited<ReturnType<typeof editCeScenery>>) {
@@ -177,6 +209,11 @@ export function verifyCompiledScenery(inspection: MapInspection, expected: Await
   expected.position.forEach((axis, i) => expect(Math.abs(row.position[i] - axis)).toBeLessThan(0.001));
   const surface = inspection.tags.find(t => t.class === 'soso' && !t.external && normalize(t.path) === expected.shader);
   if (!surface) throw Error('Missing compiled OBJ shader ' + expected.shader);
+  if (expected.artwork) {
+    const field = surface.fields.find(f=>f.key===expected.artwork!.fieldKey);
+    const bitmap = inspection.tags.find(t=>t.id===field?.value && t.class==='bitm');
+    expect(normalize(bitmap?.path??'')).toBe(expected.artwork.path);
+  }
   // Preview decoding is capped. The harness checks the native model and collision receipt separately.
   const mesh = inspection.modelMeshes?.[scenery.id];
   if (mesh) {
@@ -184,7 +221,7 @@ export function verifyCompiledScenery(inspection: MapInspection, expected: Await
     expect(mesh.materialRanges?.filter(range => range.shaderTagId === surface.id)
       .reduce((total, range) => total + range.indexCount, 0)).toBe(expected.triangles * 3);
   }
-  return { tag, tagId: scenery.id, row: row.id, position: row.position, shader: expected.shader,
+  return { tag, tagId: scenery.id, row: row.id, position: row.position, shader: expected.shader, artwork:expected.artwork?.path,
     platform: expected.platform, triangles: expected.triangles,
     previewTriangles: mesh ? mesh.indices.length / 3 : null };
 }

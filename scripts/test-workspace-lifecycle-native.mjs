@@ -24,13 +24,14 @@ if (source==='--installed') {
   const placements=destination==='mcc-placements';
   const moves=destination==='ce-placements';
   const vehicles=destination==='ce-vehicles';
-  const contact=destination==='ce-contact';
+  const surface=destination==='ce-surface';
+  const contact=surface||destination==='ce-contact';
   const scenery=contact||destination==='ce-scenery';
   const arena=destination==='ce-arena';
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -87,6 +88,7 @@ if (source==='--installed') {
       if(arena)env.SPARK_LIFECYCLE_CE_ARENA=kit;
       else env.SPARK_LIFECYCLE_CE_SCENERY=kit;
       env.SPARK_LIFECYCLE_CE_CONTACT=contact?'1':'0';
+      env.SPARK_LIFECYCLE_CE_SURFACE=surface?'1':'0';
     }
     if(traced){
       if(donorSha!=='bce7a0a352338c9e34b94cfae0cf84bcd950b4d5052dff33887369f8a41f4d90')
@@ -113,6 +115,7 @@ if (source==='--installed') {
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
     if(arena&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
       throw Error('Missing arena BSP, player starts or weapon readback');
+    if(surface&&result.ceLocal?.padFrames?.length!==2)throw Error('Missing native red and blue pad comparisons');
     if(contact&&(!result.ceLocal?.scenery?.standing||!result.ceLocal?.revision?.scenery?.standing))
       throw Error('Both private matches must confirm collision height');
     if(scenery&&(!result.ceLocal?.scenery?.collisionTriangles||!result.ceLocal?.revision?.scenery?.collisionTriangles))
@@ -144,6 +147,7 @@ const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
 const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
 const ceScenery=ceLocal&&process.env.SPARK_LIFECYCLE_CE_SCENERY;
 const ceContact=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_CONTACT==='1';
+const ceSurface=ceContact&&process.env.SPARK_LIFECYCLE_CE_SURFACE==='1';
 const ceVehicles=ceLocal&&process.env.SPARK_LIFECYCLE_CE_VEHICLES==='1';
 const ceMoves=ceLocal&&process.env.SPARK_LIFECYCLE_CE_MOVES==='1';
 const cePickup=ceLocal&&!!process.env.SPARK_CE_PICKUP_SHA;
@@ -472,9 +476,7 @@ async function companionExecutable(engine){
   try{await fs.access(file);return file;}
   catch(error){if(error.code!=='ENOENT')throw error;return path.join(engine,'halo.exe');}
 }
-// Feed the Workshop preview to the host only, after Stop releases the editor's
-// local client. Both peers share one verified data folder and no profile files.
-async function verifyCustomPeers(build,rules,proof,banks,hash){
+async function privateCeFiles(build,proof,banks,hash){
   const data=await finishStorage.createScratch('private-match-data');
   const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
   const files=[];
@@ -486,13 +488,136 @@ async function verifyCustomPeers(build,rules,proof,banks,hash){
   }
   expect(path.basename(build.output)).toBe('bloodgulch.map');
   expect(proof.map).toBe('bloodgulch');
-  expect(rules.stem).toBe('gs_private50');
   for(const name of ['maps','maps_ce'])await fs.mkdir(path.join(data,name));
   const ui=path.join(engine,'maps/ui.map');
   await copy(ui,path.join(data,'maps/ui.map'),await hash(ui));
   for(const name of ['bitmaps.map','sounds.map','loc.map'])
     await copy(path.join(path.dirname(nativeMap),name),path.join(data,'maps_ce',name),banks[name]);
   await copy(build.output,path.join(data,'maps_ce/bloodgulch.map'),proof.cache);
+  return {data,engine,files,copy};
+}
+
+
+// Use a shared color patch in both stock bitmaps. Pick the same normalized
+// coordinates once, before import, independently of the final game frames.
+// This keeps the footprint inside the flag cloth at every valid player start.
+async function padArtworkUv(opened){
+  const tags=['flag_red','flags_blue'].map(name=>{
+    const rows=opened.inspection.tags.filter(tag=>tag.class==='bitm'&&
+      tag.path.replaceAll('\\','/').toLowerCase()==='weapons/flag/bitmaps/'+name);
+    expect(rows).toHaveLength(1);
+    return rows[0];
+  });
+  const {decodeHaloDds}=await import('../src/haloDds.ts');
+  const requests=tags.map(t=>({bitmapTagId:t.id,imageIndex:0}));
+  const result=await invoke(main,'preview_owned_cache_bitmap_batch',{projectId:opened.project.id,requests});
+  const images=tags.map(t=>{
+    const row=result.items.find(r=>r.bitmapTagId===t.id);
+    if(!row?.preview)throw Error('Flag texture unavailable: '+row?.error);
+    expect(row.preview.sourceSha256).toBe(opened.inspection.sha256);
+    const bytes=Buffer.from(row.preview.ddsBase64,'base64');
+    return decodeHaloDds(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length));
+  });
+  let best;
+  for(let y=1;y<15;y++)for(let x=1;x<15;x++){
+    let score=255;
+    for(const [i,{width,height,pixels}] of images.entries()){
+      for(let dy=0;dy<=8;dy++)for(let dx=0;dx<=8;dx++){
+        const p=4*(Math.floor((x+dx/8)*width/16)+width*Math.floor((y+dy/8)*height/16));
+        score=Math.min(score,pixels[p+2*i]-Math.max(pixels[p+1],pixels[p+2-2*i]));
+      }
+    }
+    if(!best||score>best.score)best={x,y,score};
+  }
+  console.log('Flag artwork reference UV',best);
+  expect(best.score).toBeGreaterThan(24);
+  return (_,u,v)=>'vt '+((best.x+.25+.5*u)/16)+' '+(1-(best.y+.75-.5*v)/16);
+}
+
+// A stationary player looking down at a contact-tested pad provides a
+// surface-only comparison. Do not count a texture upload or a map load.
+async function verifyPadCaptures(first,second,proof,banks,hash){
+  const {data,engine,files,copy}=await privateCeFiles(first,proof,banks,hash);
+  const staged=path.join(data,'maps_ce/bloodgulch.map');
+  const results=[];
+  for(const [i,build] of [first,second].entries()){
+    if(i){
+      expect(await hash(staged)).toBe(proof.cache);
+      const previous=path.join(data,'original-surface.bin');
+      await fs.rename(staged,previous);
+      files.find(([file])=>file===staged)[0]=previous;
+      expect(path.basename(build.output)).toBe('bloodgulch.map');
+      await copy(build.output,staged,proof.revision.cache);
+    }
+    const dir=await finishStorage.createScratch('pad-view-'+i);
+    for(const name of ['saves','logs','cache'])await fs.mkdir(path.join(dir,name));
+    for(const name of ['forerunner.exe','SDL3.dll','openxr_loader.dll']){
+      const src=path.join(engine,name);
+      await copy(src,path.join(dir,name),name==='forerunner.exe'?proof.runtimeSha:await hash(src));
+    }
+    const logs=path.join(dir,'logs');
+    const env=privateCaptureEnv(dir,'d3d11','bloodgulch@ce:slayer','',logs,true);
+    delete env.HALO_PATHTRACE_SCENE;
+    delete env.HALO_PATHTRACE_TEXTURES;
+    Object.assign(env,{HALO_DATA_ROOT:data,HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',
+      HALO_NET_MAP_DOWNLOAD:'false',HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',
+      HALO_CONSOLE_LOG:'all',HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',
+      HALO_TEST_INPUT:'menu:'+Array(22).fill('aim:0:900').join(','),
+      HALO_MOUSE_VERTICAL_SENSITIVITY:'1',HALO_EXIT_AFTER:'18',
+      HALO_SCREENSHOT_EVERY:'150',HALO_SCREENSHOT_LIMIT:'4'});
+    const sample=await windowsResources([data],finishStorage.commandGuard);
+    intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
+    if(Math.min(sample.ram,sample.commit)<5120+2550)throw Error('Insufficient headroom for one rendered client');
+    const run=await runOwned(path.join(dir,'forerunner.exe'),[],{cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:42000,maxBuffer:16000000});
+    const log=run.stdout+run.stderr;
+    const debug=(await Promise.all(['debug.old.txt','debug.txt'].map(name=>
+      fs.readFile(path.join(logs,name),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;})))).join('\n');
+    const marker=(debug+'\n'+log).match(/Custom Edition map bloodgulch@ce: [1-9]\d* tags, [1-9]\d* model parts/i)?.[0];
+    const view=[...log.matchAll(/network test: tick (\d+) player 0: \((-?[\d.]+) (-?[\d.]+) (-?[\d.]+)\) h([\d.]+)\/.*? a-?\d+\/(-?\d+) f-?\d+ l-?\d+\/(-?\d+).*? thr([\d.]+)/g)]
+      .map(match=>match.slice(1).map(Number));
+    // first_person_camera.c uses aiming_vector. The independently animated
+    // looking_vector stops at -45 degrees even with the camera at -85.
+    const resting=view.filter(([tick,x,y,z,h,aimPitch,,throttle])=>tick>=90&&Math.abs(z-4)<.025&&h>0&&
+      Math.abs(x-66)<47.5&&Math.abs(y+120)<57.5&&aimPitch<=-80&&throttle===0);
+    console.log('Surface view',i,marker,view.slice(-2),log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')).at(-1)?.slice(0,230));
+    expect(marker).toBeTruthy();
+    expect(log).toContain('renderer=bgfx-d3d11');
+    const file=path.join(logs,'frame00300.bmp');
+    const bmp=await fs.readFile(file);
+    expect(bmp.toString('ascii',0,2)).toBe('BM');
+    const width=bmp.readInt32LE(18),height=Math.abs(bmp.readInt32LE(22)),offset=bmp.readUInt32LE(10);
+    expect([width,height,bmp.readUInt16LE(28)]).toEqual([640,480,32]);
+    expect(bmp.length).toBe(offset+width*height*4);
+    // Left of the weapon and crosshair, away from HUD and screen edges.
+    let red=0,blue=0,total=0;
+    for(let y=160;y<320;y++)for(let x=120;x<270;x++){
+      const p=offset+4*(y*width+x),b=bmp[p],g=bmp[p+1],r=bmp[p+2];
+      if(r>Math.max(g,b)+24)red++;
+      if(b>Math.max(g,r)+24)blue++;
+      total++;
+    }
+    const result={cache:build.sha256,frame:await hash(file),red,blue,total,resting:resting.length,last:resting.at(-1)};
+    console.log('Pad pixels',JSON.stringify(result));
+    results.push(result);
+    expect(resting.length).toBeGreaterThanOrEqual(2);
+    expect(resting.at(-1)[0]-resting[0][0]).toBeGreaterThanOrEqual(30);
+    for(const row of resting)expect(Math.hypot(row[1]-resting[0][1],row[2]-resting[0][2])).toBeLessThan(.025);
+    expect(await hash(staged)).toBe(build.sha256);
+  }
+  for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
+  for(const [i,{red,blue,total}] of results.entries()){
+    const [wanted,other]=i?[blue,red]:[red,blue];
+    expect(wanted).toBeGreaterThan(total*.10);
+    expect(wanted).toBeGreaterThan(other*3);
+  }
+  return results;
+}
+
+// Feed the Workshop preview to the host only, after Stop releases the editor's
+// local client. Both peers share one verified data folder and no profile files.
+async function verifyCustomPeers(build,rules,proof,banks,hash){
+  expect(rules.stem).toBe('gs_private50');
+  const {data,engine,files,copy}=await privateCeFiles(build,proof,banks,hash);
   const peers=[],ip=['127.0.0.231','127.0.0.232'];
   for(const i of [0,1]){
     const dir=await finishStorage.createScratch(i?'private-match-guest':'private-match-host');
@@ -2132,7 +2257,7 @@ try{
         const {settings}=await invoke(main,'bootstrap');
         await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
       }
-      report.scope=ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -2197,7 +2322,14 @@ try{
       }
       const previous=(await invoke(main,'project_build_history',{id:project.id})).builds.map(b=>b.id);
       const status=()=>invoke(main,'runtime_rebuild_status');
-      let expectedGame,hostRules,initialPickup,initialMoves,initialVehicle,initialScenery;
+      let expectedGame,hostRules,initialPickup,initialMoves,initialVehicle,initialScenery,artPad,revisedSurface;
+      if(ceSurface){
+        const dir=await finishStorage.createScratch('surface-fixture');
+        const raw=await fs.readFile('crates/spark-core/tests/fixtures/landing_pad.obj','utf8');
+        const chooseUv=await padArtworkUv(opened);
+        artPad=path.join(dir,'landing_pad.obj');
+        await fs.writeFile(artPad,raw.replace(/^vt ([01]) ([01])/gm,chooseUv),{flag:'wx'});
+      }
       const checkScenery=async(build,state)=>{
         const {verifyCompiledScenery}=await import('../tests/ui/helpers/ceScenery.ts');
         const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
@@ -2216,12 +2348,18 @@ try{
       };
       if(ceScenery){
         const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
-        initialScenery=await editCeScenery(main,opened,false,ceContact);
+        initialScenery=await editCeScenery(main,opened,false,ceContact,artPad);
         console.log('Saved custom scenery',JSON.stringify(initialScenery));
         await main.reload();
         await openProject();
         await chooseTool(main,'Level editor');
         const restored=(await read()).project;
+        if(ceSurface){
+          const {tagId,fieldKey,value}=initialScenery.artwork;
+          expect(restored.tagEdits).toContainEqual({tagId,fieldKey,value});
+          await expect.poll(async()=>JSON.parse(await main.getByTestId('viewport').getAttribute('data-viewport-bitmap-swaps')||'{}')[tagId],
+            {timeout:30000}).toBe(value);
+        }
         expect(restored.ceSceneryMaterials?.[initialScenery.assetId]?.[initialScenery.material]).toBe(initialScenery.shader);
         expect(restored.scene.find(row=>row.id===initialScenery.objectId)?.position).toEqual(initialScenery.position);
       }else if(ceVehicles){
@@ -2361,12 +2499,16 @@ try{
           const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
           evidence.scenery=await checkScenery(build,initialScenery);
           console.log('First custom scenery build',JSON.stringify(evidence));
-          const next=await editCeScenery(main,opened,true,ceContact);
+          const next=await editCeScenery(main,opened,true,ceContact,artPad);
           const revision=await playCeRevision(main,bar,project.id,running,evidence,status,hash);
           running=revision.second;
           evidence.revision.scenery=await checkScenery(revision.build,next);
           expect(evidence.revision.scenery.tag).toBe(evidence.scenery.tag);
-          if(ceContact){
+          if(ceSurface){
+            expect(next.position).toEqual(initialScenery.position);
+            expect(next.artwork.value).not.toBe(initialScenery.artwork.value);
+            revisedSurface=revision.build;
+          }else if(ceContact){
             const rise=evidence.revision.scenery.standing.second.z-evidence.scenery.standing.second.z;
             expect(rise).toBeCloseTo(1,2);
             step('Forerunner player rested one unit higher after raising only the imported pad',{rise});
@@ -2406,7 +2548,10 @@ try{
         await expect.poll(status,{timeout:20000}).toMatchObject({id:running.id,phase:'stopped',processId:null});
         evidence.stopped=true;
         console.log('Local match verified',JSON.stringify(evidence));
-        if(cePair){
+        if(ceSurface){
+          evidence.padFrames=await verifyPadCaptures(build,revisedSurface,evidence,running.ceResourceSha256,hash);
+          step('Both CE pad revisions showed the assigned artwork under a stationary player',{frames:evidence.padFrames});
+        }else if(cePair){
           expect((await status()).guestProcessId).toBeNull();
           step('Played and revised both clients from the Level editor',evidence.revision);
         }else if(ceCustom){

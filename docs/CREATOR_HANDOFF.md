@@ -28,6 +28,23 @@ This adds static scenery with its own collision. It does not cut or join BSP sur
 - Play changes `44178d92365f652b47acc040f3a3f0058190fc2642034b3bf31534d62c6d7fb8`
 - Forerunner edd7a52e `088bd276418848d56aafee5bfb4254e215f361affcfbadb18a33cca668724dbc`
 
+### Change a model’s appearance
+
+Choose **Textured** in the Level editor. Select the OBJ and open **Inspector → Details → CE scenery materials**. Assign a shader to each named surface. A shader in the map can display its texture immediately after the image loads. A path that exists only in the editable tags needs a native build for review.
+
+Use **Edit shader → Properties → Bitmap** to change the shared material. This affects every object using that shader, including existing scenery. For a change limited to your imported model, choose a different shader in its material list. **Ctrl+Z** and **Ctrl+Y** step through changes. Save and reopen before choosing **Play**. For a later edit during a match, save and use **Play changes**.
+
+Copying an OBJ to another CE source project reuses the destination’s artwork when the full shader path and class match. Check any remaining assignments in **CE scenery materials**. A reviewed Blender revision keeps exact material names, including capitalization. Renamed slots need a fresh selection. These transfer and revision paths have focused source tests. Installed transfer and external Blender acceptance remain open.
+
+**Installed Windows d5bfb679** · The automated desktop check used the viewport drop event, selected the double-wide boulder shader, changed its bitmap, exercised Undo and Redo, saved and reopened. **Play** built the red platform. **Play changes** rebuilt the same geometry in blue. Each CE609 build contained the expected shader reference and twelve triangles each for rendering and collision. The same platform occupied Scenery-47 at (66, −120, 4) with scale (2, 2, 1).
+
+Forerunner 3f9c0fdc loaded each matching map hash in local Slayer. The player stood on the surface at Z4 with full health at ticks 90 and 120. Two sequential D3D11 captures aimed down at the platform using the same patch of the two flag textures. All 24,000 sampled pixels in frame 300 were red on the first map and blue on the revision. Each capture had nine stationary samples. This tests a color change in actual gameplay. Full bitmap equality, other material layers and multiplayer are separate checks.
+
+- Forerunner `f12cc4ff1e234fecd7ddd8c07b06f7853c6c28b4ee7b8cc48f29b1c396e1d3e8`
+- Imported platform `0f94a9761d566d346ec253e0747d9234ee35a1c8b538c706b9a99b1210fefe07`
+- Red map `47b76167806f40cac3f7c0528e325941ce0b8e3aeaaa080849597d27e708b84c` with frame `1007c477371918d345c1b5fcb0e093f82109e4b0e1607f745ffd8a87878eb4e0`
+- Blue map `8b06c2a740636ce2319f56ebf03462235036a476279aa757fad98634aa16365b` with frame `1db4e76aeaaba7c4e444d2fab48a9343677ae169cbe07f633a5fa7278c4c61bc`
+
 ### Stand on imported collision
 
 Use **World Outliner → Selected properties → Inspector → Details** to change an imported model’s position or scale. To move every start together, search for **Player spawn**, Shift-click the **Player spawns** folder, choose **Selected properties**, enter **Offset Z** and choose **Move selected objects**.
