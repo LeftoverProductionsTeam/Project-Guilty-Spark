@@ -1929,15 +1929,22 @@ try{
       const original=await digest(map);
       await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
       const dialog=main.getByRole('dialog',{name:'Other game maps'});
-      await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'},{timeout:20000});
-      const {savedPath,...evidence}=await checkGen3Placement(main,file,game);
-      const sha=await digest(savedPath);
-      expect(sha).not.toBe(original);
-      expect(await digest(map)).toBe(original);
-      expect((await fs.stat(savedPath)).size).toBe((await fs.stat(map)).size);
-      report.placements.push({...evidence,original,sha});
-      await dialog.getByLabel('Close map editor').click();
-      step('Moved scenery and reopened a separate '+game+' copy',report.placements.at(-1));
+      try {
+        await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'},{timeout:20000});
+        const {savedPath,...evidence}=await checkGen3Placement(main,file,game);
+        const sha=await digest(savedPath);
+        expect(sha).not.toBe(original);
+        expect(await digest(map)).toBe(original);
+        expect((await fs.stat(savedPath)).size).toBe((await fs.stat(map)).size);
+        report.placements.push({...evidence,original,sha});
+        step('Moved scenery and reopened a separate '+game+' copy',report.placements.at(-1));
+      } finally {
+        // Clear only the disposable placement dialog, including after a failed edit.
+        const discard=prompt=>prompt.message()==='Close without saving these map changes?'?prompt.accept():prompt.dismiss();
+        main.on('dialog',discard);
+        try {if(await dialog.isVisible())await dialog.getByLabel('Close map editor').click({timeout:6000});}
+        finally {main.off('dialog',discard);}
+      }
     }
   }
   else if(process.env.SPARK_LIFECYCLE_MCC_DIRECTORY){

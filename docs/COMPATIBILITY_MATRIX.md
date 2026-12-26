@@ -49,13 +49,25 @@ Each column records the demonstrated scope. A dash means no verified Spark workf
 | Halo 2 Xbox | Map and disc | Spark and Forerunner | Standalone map from ISO | [Lockout copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | — | — | — | — | — |
 | Halo 2 MCC | Local map | Spark and Forerunner | — | [Lockout copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | — | — | — | — | — |
 | Stubbs PC | Local map | Spark | — | [Plaza copy](CREATOR_HANDOFF.md#halo-2-and-stubbs) | — | — | — | — | — |
-| Halo 3 MCC | 38 level files | Directory probe only¹ | — | — | — | — | — | — | — |
-| ODST MCC | 11 level files | Directory probe only¹ | — | — | — | — | — | — | — |
-| Reach MCC | 42 level files | Directory probe only¹ | — | — | — | — | — | — | — |
+| Halo 3 MCC | 38 level files | Tag directory¹ | — | [Placement copy](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) · salvation | — | — | — | — | — |
+| ODST MCC | 11 level files | Tag directory¹ | — | [Placement copy](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) · c100 | — | — | — | — | — |
+| Reach MCC | 42 level files | Tag directory¹ | — | [Placement copy](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) · 20_sword_slayer | — | — | — | — | — |
 | Halo 3, ODST and Reach Xbox 360 | — | — | — | — | — | — | — | — | — |
 | Shadowrun prototype | — | — | — | — | — | — | — | — | — |
 
-¹ A separate read-only check found scenario entries in 91 installed MCC maps and six shared resource containers. The [new picker and reader](CREATOR_HANDOFF.md#browse-installed-mcc-levels) await desktop acceptance. Layout references from Reclaimer at 36224d7a include [Halo 3](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Blam/MccHalo3/CacheFileU6.cs) and [Reach](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Blam/MccHaloReach/CacheFileU8.cs). No upstream code or game assets were bundled.
+¹ A separate read-only check found scenario entries in 91 installed MCC maps and six shared resource containers. The [installed picker and reader](CREATOR_HANDOFF.md#browse-installed-mcc-levels) passed on f20cf327. Editable placements on 2ad7ebd6 have separate evidence below. Layout references from Reclaimer at 36224d7a include [Halo 3](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Blam/MccHalo3/CacheFileU6.cs) and [Reach](https://github.com/Gravemind2401/Reclaimer/blob/36224d7a4581f2a1f255099bf706aa56be9f6e21/Reclaimer.Blam/Blam/MccHaloReach/CacheFileU8.cs). No upstream code or game assets were bundled.
+
+Halo 3 U13, ODST U8 and Reach MCC use distinct packed scenario layouts. Offsets and record sizes were checked against Reclaimer 36224d7a (GPLv3) Halo3 and HaloReach Config/ScenarioTag.config.cs and the two MCC PointerExpander definitions. Spark uses its own bounded reader and existing placement editor. No third-party code or game data was bundled. Across 91 installed level files a read-only reference check identified 38,943 resolvable scenery and crate records, with 114 empty references skipped. The native round-trip test checked every byte of three separate copies, including first and last placements, invalid requests, stale input and overwrite refusal. The other 88 maps have no copy or gameplay acceptance.
+
+Installed Windows **2ad7ebd60bc562da6c4cfee8b0681f56ebe06d6d** passed `node scripts/test-workspace-lifecycle-native.mjs --installed mcc-placements`. Each test selected a map from the installed picker, changed the first scenery X, checked Undo and Redo, saved into a disposable library and reopened the saved file via Browse tags and Edit placements. Save and reopen formatted the same Reach float differently. The check compares the committed 32-bit coordinate at six decimal places. The C100 sample contained nine valid scenery placements and no crates. The native test exercised crate transforms on the other two maps.
+
+| Level | X, before → after | Original SHA-256 | Saved SHA-256 |
+|---|---|---|---|
+| Halo 3 · salvation | -9.47223 → -9.22223 | `b986213a4c89df56b6f4b8db0e3936be0d656a16c61823aa52618a025c360224` | `8382ed4232bbb7c4b94815f5666f6ca3a05f98e1209f988c552a2847ec772997` |
+| ODST · c100 | 0 → 0.25 | `e2becff10a4577bc6c83b95803adb269c9622e7f575d20638fca40a5890a8dbb` | `cf6686435b5af1a932e14ede197cebf0fa9f6967d22e6db2f71137b0ff5d1715` |
+| Reach · 20_sword_slayer | -135.329346 → -135.079346 | `94447df726066ba34b37182ce47470bd37b7f208b08e3eddeadea735804b255b` | `36f7442238e5f7893af9b13c42b851812011468ae0e9d800034b9e8c14e2929e` |
+
+`Latest/Build Latest.bat` completed in 511.7 s including startup and installer checks. Release compilation took 470 s with a 3,719 MiB peak job commit. The installed three-map check took 13.6 s, peak job commit 2,997 MiB and desktop VRAM delta 169 MiB. Temporary output disposed. The installed executable SHA-256 is `fe30cce2ec475220dc8f4d5c7368229c53f3217f5fca2331cde1e1e7e184a071` and the verified temporary NSIS package SHA-256 is `edb74f7a428fa0328bf204a13d36b47e329b03d02ebd12a308a49740ba8c922c`. The temporary package was not retained. No clean-machine install or runtime loading of the edited maps was tested.
 
 Windows Spark 7e8d12b3 reads the optional game_runtimes list from the Forerunner capability contract. The reviewed build 70abaafa provides Halo 2 inspection only. Stubbs experimental pack discovery alone cannot establish loading or live editing. ChupathingyCE and Project Ark do not inherit Forerunner results.
 

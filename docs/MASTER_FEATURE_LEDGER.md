@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**2ad7ebd6** · Universal authoring directive · [MCC scenery and crate transforms](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps). Halo 3, ODST and Reach native map copies passed installed edit, Undo, Redo, Save and reopen. See the [compatibility matrix](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements) for scope, file identities and resource results. This later directive does not close original CE rows or establish new level compilation or gameplay.
+
 **1412cbb7** · P4-06, C33-recursive, C33W-asset-transfer · [Cross-map pickup editing](CREATOR_HANDOFF.md#place-a-pickup-from-another-map). Native CE multiplayer placement and revision passed on installed Blood Gulch. Separate gates include collecting the item, timing its reappearance, other classes, cross-edition conversion and multiplayer replication. All three rows remain incomplete.
 
 **72efd3a8** · P07-002, P03-010, C32-multiplayer · [Two players on this PC](CREATOR_HANDOFF.md#customize-a-private-match). Installed Spark launched both private 156fb65145 game clients. Oddball 50 → 60 through Save and Play changes preserved the same CE map b4eebe29 and both compiled weapon IDs on each client. Stop passed. This covers local game peers. Separate PCs, four players and shared AI remain open. [Results and limits](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements).

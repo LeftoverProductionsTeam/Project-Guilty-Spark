@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 1412cbb7 via Build Latest.bat and NSIS. Installed ce-pickup on edd7a52e, exact CE609 revisions 52a487e0 and d818858f with imported shotgun at tick 90. Native Gen3 placement test passed on separate copies of salvation, c100 and 20_sword_slayer, source hashes intact and bytes outside transforms unchanged. Type check passed. Desktop test pending.
-Next action: Group native MCC placement controls and verify existing installed map picker, Undo/Redo, Save and reopen on Halo 3, ODST and Reach in --installed mcc-placements. No engine launch support implied.
+Latest verified revision: 2ad7ebd6 via Build Latest.bat and temporary NSIS, installed hash fe30cce2. Installed mcc-placements verified Undo/Redo, Save, reopen and source SHA on Halo 3 salvation, ODST c100 and Reach 20_sword_slayer. Retain CE gameplay on 1412cbb7 and Forerunner edd7a52e, indexed shotgun and CE609 52a487e0 → d818858f verified at tick 90. See CREATOR_HANDOFF.md and COMPATIBILITY_MATRIX.md. QA disposed.
+Next action: Resume CE creator workflows using the existing native data gates. Reuse the verified indexed weapon import and both map revisions. Do not repeat unchanged gameplay or MCC picker checks. Gen3 direct copies do not establish engine loading, tag authoring or native compilation.
 
 ## Acceptance
 

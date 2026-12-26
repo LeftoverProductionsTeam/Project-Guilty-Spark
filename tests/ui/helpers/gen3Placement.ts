@@ -23,15 +23,17 @@ export async function checkGen3Placement(main: Page, file: string, game: string)
   const oldX = Number.parseFloat(await x.inputValue());
   expect(Number.isFinite(oldX)).toBe(true);
   const newX = Number((oldX + 0.25).toFixed(6));
+  // Commit rounds to the actual scenario float before formatting the input.
+  const displayedX = String(Number(Math.fround(newX).toFixed(6)));
   await x.fill(String(newX));
   await x.blur();
   await expect(save).toBeEnabled();
-  await expect(x).toHaveValue(String(newX));
+  await expect(x).toHaveValue(displayedX);
   await button('Undo').click();
   await expect(x).toHaveValue(String(oldX));
   await expect(button('Save a copy')).toBeDisabled();
   await button('Redo').click();
-  await expect(x).toHaveValue(String(newX));
+  await expect(x).toHaveValue(displayedX);
 
   const destination = dialog.getByLabel('Save destination', { exact: true });
   await destination.selectOption('exports');
@@ -51,6 +53,10 @@ export async function checkGen3Placement(main: Page, file: string, game: string)
   await button('Browse tags').click();
   await firstScenery();
   await expect(source).toHaveAttribute('title', savedPath);
-  await expect(x).toHaveValue(persisted);
-  return { game, file, oldX, newX, savedPath };
+  // The save reply serializes f32 directly. Opening the catalog again
+  // goes through serde_json::Value (f64). Both must round-trip to the
+  // exact committed coordinate at the editor's six-decimal precision.
+  await expect(x).toHaveValue(displayedX);
+  expect(String(Number(Math.fround(Number(persisted)).toFixed(6)))).toBe(displayedX);
+  return { game, file, oldX, newX, persisted, savedPath };
 }

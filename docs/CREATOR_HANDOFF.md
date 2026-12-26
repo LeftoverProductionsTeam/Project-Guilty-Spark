@@ -70,6 +70,16 @@ Windows f20cf327 opened 38 Halo 3, 11 ODST and 42 Reach level directories. One l
 
 Halo 3, ODST and Reach show a read-only tag list for recognized MCC builds. Type part of the tag path, or choose a class such as `scnr` for the scenario or `sbsp` for level geometry. The index is the original entry number. Shared resource files do not contain a level directory. Xbox 360 disc maps and Ark conversions are outside this reader.
 
+## Move scenery and crates in MCC maps
+
+In **Map library → Other Halo games & Stubbs → Installed MCC maps**, choose a level under Halo 3, Halo 3: ODST or Halo: Reach. Select **Edit placements**, choose **Scenery** or **Crates**, then select a placement in the list or on the overhead map.
+
+Use **Move on map** to set the horizontal position or enter **X**, **Y** and **Z**. Change **Yaw**, **Pitch** or **Roll** in degrees. Press Enter or leave the field to apply the edit. Use **Undo** and **Redo** to compare. Pick **Save destination → Spark exports folder → Save a copy** to reopen a separate map. **Browse tags** shows the saved copy's tag directory.
+
+These builds support moving and rotating existing placements with valid local references. Spark leaves scale, palette, BSP membership, collision, lighting and navigation data untouched. Keep moves within the same playable area. A successful copy check does not establish in-game loading, updated collision or recompilation. Tag browsing stays read-only. Xbox 360 files and Ark conversions use different formats.
+
+Verified on Windows 2ad7ebd6 using salvation, c100 and 20_sword_slayer. [Source and copy hashes](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements).
+
 ## Edit CE wind and fog
 
 Windows 4483e744 verified Beaver Creek wind and fog through Save, reopen, CE compilation and extraction. Visual differences remain unverified. Start with editable Halo Custom Edition working tags and a validated Invader build. In **Tag editor**, choose **Wind** or **Fog**, select a tag, then choose **Properties → Edit wind** or **Edit fog**. Wind varies around the level's base direction. Fog changes affect areas assigned to that fog tag. If the source contains weather particles, choose **Weather particles → Properties → Edit weather particles** and select a weather type.
