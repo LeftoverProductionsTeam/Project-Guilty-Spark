@@ -4,6 +4,14 @@
 
 With a connected Windows x64 Forerunner installation, choose **Level Editor → Default renderer** beside **Play**. For a standard imported Custom Edition map, configure a Custom Edition build target first. Multiplayer imports use a private local Slayer match. Choose **Ray tracing** for direct light or **Path tracing** for indirect light, then **Play**. The choice lasts for this window. The preview uses the game’s NVIDIA Vulkan and OpenRemix renderer. The editor viewport and baked lighting remain unchanged. Check the playtest status for a rendered frame or fallback. Choose **Default renderer** if the package is unavailable.
 
+For an imported multiplayer CE map choose **Set up CE build → Build for → Custom Edition**. Connect Forerunner if prompted, then use **Play**. A self-contained CE build with valid starts is required.
+
+Windows Spark 993b847c and Forerunner edd7a52e verified both choices on a new CE campaign at 1280×720. Imported multiplayer maps and other resolutions have separate acceptance.
+
+## Export classic Forerunner rules
+
+In **Creator Studio → Server → Custom Game Type Workshop**, choose a classic mode and a short name, then set the score and team rules. Choose **Save Forerunner rules (.toml)**. Keep the suggested filename in the host’s private save folder under **gametypes**. The preview shows the selector for the host. This requires a runtime advertising **custom_mode.gametype_file**. Guests do not need a copy. The export does not launch a match.
+
 ## Place a multiplayer power-up
 
 In a new multiplayer QuickForge map, choose **Level editor → Objects & gameplay → Asset Library → Power-up**. Drag it onto the floor. If the shelf is closed, use **Inspector → Palette**. Select its diamond or find it in **World Outliner → Power-ups**. Use **W** to move, **E** to turn and **F** to frame it. **Inspector → Properties** edits the effect, time where applicable, respawn, position, facing, levitation, model and sound. **Ctrl+D** duplicates the selected pickup.

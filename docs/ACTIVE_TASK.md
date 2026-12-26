@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 4483e744 weather five tags saved and extracted from 7eafc5c8, Forerunner 088bd276 D3D11 frame e0aafc50, QA removed. Traced renderer choice, imported CE play, particle and pickup paging, classic TOML export 18 tests and TypeScript passed, awaiting Windows build and gameplay. See COMPATIBILITY_MATRIX for shared fixture and budget evidence.
-Next action: Grouped Windows build, then isolated CE Vulkan traced Direct Play with existing guards, nominal client and exact installed provider. Verify new host exports and file browsing separately.
+Latest verified revision: Latest 993b847c SHA256 31cd90800b7d6e08768574bcd25ade97395c3e5be4706eae74ce846305d5a651. 18 frontend checks and types passed. Build Latest + NSIS validated. Installed QuickForge CE campaign Direct Play with edd7a52e matched gameplay hashes 542c1d5c path and f7bd0b37 ray, 1280x720 composed Vulkan frames, 1 and 0 indirect bounces. Shared slot free, QA disposed. See COMPATIBILITY_MATRIX for measurements and fixture commands.
+Next action: Next independent acceptance is imported CE local Slayer and host game type export with a supporting runtime. Reuse installed ray and path evidence. No Windows rebuild for documentation or QA changes alone.
 
 ## Acceptance
 

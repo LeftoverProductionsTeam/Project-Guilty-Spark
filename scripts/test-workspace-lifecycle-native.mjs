@@ -18,7 +18,8 @@ if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='
 // Run installed acceptance without rebuilding or retaining a second application.
 if (source==='--installed') {
   const weather=destination==='ce-weather';
-  if(!weather&&destination!=='pickup-layout') throw Error('Choose ce-weather or pickup-layout');
+  const traced=destination==='ce-path'||destination==='ce-ray';
+  if(!weather&&!traced&&destination!=='pickup-layout') throw Error('Choose ce-weather, ce-path, ce-ray or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -28,25 +29,52 @@ if (source==='--installed') {
     if(!metadata.sourceCommit||metadata.files.find(item=>item.file==='GuiltySpark.exe')?.sha256!==sha)
       throw Error('Installed Spark does not match its build receipt');
     const directory=path.join(context.directory,'acceptance');
-    const map=path.resolve('Runtimes/Halo Custom Edition/maps/beavercreek.map');
-    const original=weather?await digest(map):null;
+    const map=path.resolve('Runtimes/Halo Custom Edition/maps',traced?'bloodgulch.map':'beavercreek.map');
+    const original=weather||traced?await digest(map):null;
     const runtime=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
-    console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,
-      runtime:weather?await digest(path.join(runtime,'forerunner.exe')):undefined}));
+    const runtimeSha=weather||traced?await digest(path.join(runtime,'forerunner.exe')):undefined;
+    console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
     const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather?{
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_WEATHER:'1',
       SPARK_LIFECYCLE_RENDERERS:'d3d11',SPARK_LIFECYCLE_FORERUNNER:runtime
-    }:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+    }:traced?{}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+    const donor=path.join(runtime,'maps_ce/be_native.map');
+    const donorSha=traced?await digest(donor):null;
+    const traceAdmission=async()=>{
+      // 993b847c Direct Play 1280x720: whole desktop peak plus largest interval,
+      // and combined editor/game job commit above the existing emergency floor.
+      const sample=await windowsResources([context.directory],context.commandGuard);
+      const ray=destination==='ce-ray';
+      intensivePressure(sample,true,0,true,ray?1160+447:1121+406);
+      if(Math.min(sample.ram,sample.commit)<5120+(ray?8876:7160))
+        throw Error('Not enough headroom for the editor plus traced gameplay '+JSON.stringify(sample));
+    };
+    if(traced){
+      if(donorSha!=='bce7a0a352338c9e34b94cfae0cf84bcd950b4d5052dff33887369f8a41f4d90')
+        throw Error('Check the CE campaign donor identity before reusing the fixture.');
+      const tags=path.join(context.directory,'tags');
+      const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
+      await fs.access(path.join(kit,'tool.exe'));
+      await fs.access(path.join(runtime,'../playtest-data/saves/z/lastprof.txt'));
+      await traceAdmission();
+      await fs.mkdir(tags);
+      await runDevelopmentCommand(path.resolve('tools/invader/invader-extract.exe'),
+        ['-n','-m',path.dirname(donor),'-t',tags,donor],context);
+      Object.assign(env,{SPARK_LIFECYCLE_RUNTIME_CATALOG:'1',SPARK_CHECK_DIRECT_PLAY:'1',
+        SPARK_LIFECYCLE_FORERUNNER:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha,SPARK_QA_PLAY_PLAYER:'1',
+        SPARK_DIRECT_PLAY_TAGS:tags,SPARK_DIRECT_PLAY_HEK:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_QA_WORLD_TRACING:destination.slice(3)});
+      await traceAdmission();
+    }
     await context.beginRendering('editor');
     try {
-      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(weather?[map,path.resolve('tools/invader')]:[])],context,{env});
+      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(weather||traced?[map,path.resolve('tools/invader')]:[])],context,{env});
     } finally {
-      if(weather&&await digest(map)!==original)throw Error('Original CE fixture changed');
+      if((original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
-    if(!result.complete||result.appSha256!==sha||(weather?!result.particles?.captures?.length:result.pickups?.length!==2))
+    if(!result.complete||result.appSha256!==sha||(traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==2))
       throw Error('Incomplete installed acceptance');
-    console.log(JSON.stringify({suite:destination,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
+    console.log(JSON.stringify({suite:destination,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
   process.exit(0);
 }
@@ -3977,17 +4005,21 @@ try{
         }
         await target.getByRole('button',{name:'Use this target'}).click();
         await main.keyboard.press('Control+s');
-        const recovery=target.getByLabel('Stock CE source recovery',{exact:true});
-        if(await recovery.getAttribute('open')===null)await recovery.locator(':scope > summary').click();
-        await recovery.getByRole('button',{name:'Review known CE corrections'}).click();
-        try{
-          await recovery.getByRole('button',{name:'Create separate corrected CE tagset'}).click({timeout:20000});
-          await recovery.getByRole('button',{name:'Use corrected source for this CE target'}).click({timeout:120000});
-        }catch(error){throw Error(await recovery.innerText()+' '+error)}
-        await expect(target.getByLabel('Editable Halo Tags folder',{exact:true})).toHaveValue(/ce-source-recoveries/);
+        // The reviewed authored campaign already passed Invader. Stock CE repairs only apply to stock sources.
+        const authored=worldTracing&&process.env.SPARK_AUTHORED_CE_DONOR==='bce7a0a352338c9e34b94cfae0cf84bcd950b4d5052dff33887369f8a41f4d90';
+        if(!authored){
+          const recovery=target.getByLabel('Stock CE source recovery',{exact:true});
+          if(await recovery.getAttribute('open')===null)await recovery.locator(':scope > summary').click();
+          await recovery.getByRole('button',{name:'Review known CE corrections'}).click();
+          try{
+            await recovery.getByRole('button',{name:'Create separate corrected CE tagset'}).click({timeout:20000});
+            await recovery.getByRole('button',{name:'Use corrected source for this CE target'}).click({timeout:120000});
+          }catch(error){throw Error(await recovery.innerText()+' '+error)}
+          await expect(target.getByLabel('Editable Halo Tags folder',{exact:true})).toHaveValue(/ce-source-recoveries/);
+        }
         await target.getByRole('checkbox',{name:/I selected a CE base tagset/}).check();
         await panel.locator('.forge-build-summary').click();
-        step('Configured the CE kit and separate recovered tags through the build panel');
+        step(authored?'Configured the authored CE campaign tags':'Configured the CE kit and separate recovered tags through the build panel');
       }
       const bar=main.locator('.forge-build-actions:visible');
       const play=bar.getByRole('button',{name:'Play',exact:true});
