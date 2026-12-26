@@ -2388,6 +2388,22 @@ pub(crate) fn connected_additions<'a>(project: &'a Project, base: &MapInspection
 /// Structural removals and editor-only metadata cannot be ignored.
 pub(crate) fn base_transforms(project: &Project, base: &MapInspection) -> Result<Vec<BaseTransform>> {
     connected_additions(project, base)?;
+    original_transforms(project, base)
+}
+
+/// Standard CE builds also allow bound vehicles, weapons and devices. Keep
+/// this admission separate from connected-world region and palette limits.
+pub(crate) fn ce_transforms(project: &Project, base: &MapInspection) -> Result<Vec<BaseTransform>> {
+    project.validate()?;
+    if !project.scene.iter()
+        .filter(|object| !crate::native_asset_imports::allowed_addition(project, object, base))
+        .map(|row| &row.id).eq(base.objects.iter().map(|row| &row.id)) {
+        return invalid("Restore removed or replaced original objects. Add new objects through the Asset Library.");
+    }
+    original_transforms(project, base)
+}
+
+fn original_transforms(project: &Project, base: &MapInspection) -> Result<Vec<BaseTransform>> {
     let originals: BTreeMap<_,_> = base.objects.iter().map(|row|(row.id.as_str(),row)).collect();
     let mut counts = BTreeMap::new();for row in &base.objects { *counts.entry(row.kind.as_str()).or_insert(0usize) += 1; }
     let mut result = vec![];
@@ -2395,7 +2411,7 @@ pub(crate) fn base_transforms(project: &Project, base: &MapInspection) -> Result
         let Some(old) = originals.get(object.id.as_str()).copied() else { continue; };
         let mut expected = old.clone(); expected.position = object.position; expected.rotation = object.rotation;
         if *object != expected {
-            return invalid(format!("{} changes native identity, scale or unsupported placement metadata; only original position/rotation edits are integrated", object.id));
+            return invalid(format!("{} has unsupported changes. Restore the original placement before changing its position or rotation.", object.id));
         }
         if object == old { continue; }
         let (block, prefix, yaw_only) = match old.kind.as_str() {
@@ -2409,13 +2425,14 @@ pub(crate) fn base_transforms(project: &Project, base: &MapInspection) -> Result
             "Machine" => ("machines", "Machine", false),
             "Control" => ("controls", "Control", false),
             "Sound scenery" => ("sound_scenery", "Sound scenery", false),
-            _ => return invalid(format!("{} has no reviewed connected-world native transform setter", old.kind)),
+            _ => return invalid(format!("{} cannot be moved in this native build", old.kind)),
         };
         let index = old.id.strip_prefix(&format!("{prefix}-")).and_then(|v| v.parse::<usize>().ok())
             .filter(|i| old.id == format!("{prefix}-{i}"))
             .ok_or_else(|| SparkError::Invalid("Original native placement index is invalid".into()))?;
         if old.source_offset.is_none() || old.rotation_offset.is_none()
             || object.position.iter().any(|v| !v.is_finite() || v.abs() > 2048.)
+            || object.rotation.iter().any(|v| !v.is_finite())
             || (yaw_only && (object.rotation[1] != 0. || object.rotation[2] != 0.)) {
             return invalid(format!("{} exceeds the supported native position/rotation bounds", object.id));
         }
@@ -2454,46 +2471,87 @@ fn transform_numbers(text: &str, expected: &[f32], degrees: bool) -> Result<()> 
 pub(crate) fn apply_base_transforms(project: &Project, base: &MapInspection, edit: &Path, runner: &Runner,
     workspace: &Path, tags: &Path) -> Result<serde_json::Value> {
     let rows = base_transforms(project, base)?;
+    stage_original_transforms(&rows, base, edit, runner, workspace, tags)
+}
+
+pub(crate) fn stage_original_transforms(rows: &[BaseTransform], base: &MapInspection, edit: &Path,
+    runner: &Runner, workspace: &Path, tags: &Path) -> Result<serde_json::Value> {
     let scenario = format!("{}.scenario", base.scenario_path);
     let file = tags.join(safe_relative(&scenario)?); crate::reject_links(&file)?;
     let before = maps::hash_file(&file)?;
-    let query = |flag: &str, field: String| runner.run(edit, &["-t".into(), tags.to_string_lossy().into_owned(), flag.into(), field, scenario.clone()], workspace, "bsp-gameplay-source", 30);
-    let read_transform = |row: &BaseTransform, position: &[f32; 3], rotation: &[f32; 3]| -> Result<()> {
-        let prefix = format!("{}[{}]", row.block, row.index);
-        transform_numbers(&query("-G", format!("{prefix}.position"))?, position, false)?;
-        transform_numbers(&query("-G", format!("{prefix}.{}", if row.yaw_only {"facing"} else {"rotation"}))?,
-            if row.yaw_only { &rotation[..1] } else { &rotation[..] }, true)
-    };
-    let mut counts = BTreeSet::new();
-    for row in &rows {
-        if counts.insert(row.block.clone()) {
-            let count = query("-C", row.block.clone())?.trim().parse::<usize>()
-                .map_err(|_| SparkError::Invalid("Native placement count is invalid".into()))?;
-            let expected = row.source_count;
-            if count != expected { return invalid(format!("{} native array differs from its original cache; reconcile external edits before rebuilding", row.block)); }
+    // Invader prints one line per scalar, vector or dependency, in request
+    // order. Never shift a later value into a missing field or ignore extras.
+    let query = |flag: &str, fields: &[String]| -> Result<Vec<String>> {
+        if fields.is_empty() { return Ok(Vec::new()); }
+        let mut args = vec!["-t".into(), tags.to_string_lossy().into_owned()];
+        for field in fields {
+            args.extend([flag.to_owned(), field.clone()]);
         }
-        read_transform(row, &row.before_position, &row.before_rotation).map_err(|e| SparkError::Invalid(format!("{} source conflict: {e}", row.object_id)))?;
-        if let Some(expected) = &row.tag {
-            let prefix = format!("{}[{}]", row.block, row.index);
-            let reference = if row.block == "netgame_equipment" {
-                format!("{prefix}.item_collection")
-            } else {
-                let slot = query("-G", format!("{prefix}.type"))?.trim().parse::<usize>()
-                    .map_err(|_| SparkError::Invalid("Native placement palette index is invalid".into()))?;
-                let palette = match row.block.as_str() {
-                    "machines" => "machine_palette".into(),
-                    "sound_scenery" => "sound_scenery_palette".into(),
-                    "scenery" => "scenery_palette".into(),
-                    block => format!("{}_palette", block.trim_end_matches('s')),
-                };
-                format!("{palette}[{slot}].name")
-            };
-            let actual = query("-G", reference)?;
-            if !native_reference_matches(&actual, &expected) {
-                return invalid(format!("{} native tag reference differs from the source; reconcile it before rebuilding",row.object_id));
-            }
+        args.push(scenario.clone());
+        let output = runner.run(edit, &args, workspace, "bsp-gameplay-source", 30)?;
+        let values: Vec<_> = output.lines().map(|line| line.trim().to_owned()).collect();
+        if values.len() != fields.len() || values.iter().any(String::is_empty) {
+            return invalid("Invader returned an incomplete or ambiguous placement readback");
+        }
+        Ok(values)
+    };
+    let counts: BTreeMap<_, _> = rows.iter().map(|row| (row.block.clone(), row.source_count)).collect();
+    let blocks: Vec<_> = counts.keys().cloned().collect();
+    for (block, value) in blocks.iter().zip(query("-C", &blocks)?) {
+        let count = value.parse::<usize>()
+            .map_err(|_| SparkError::Invalid("Native placement count is invalid".into()))?;
+        if count != counts[block] {
+            return invalid(format!("{block} native array differs from its original cache; reconcile external edits before rebuilding"));
         }
     }
+    let read_transforms = |original: bool| -> Result<()> {
+        for batch in rows.chunks(24) {
+            let mut fields = Vec::new();
+            for row in batch {
+                let prefix = format!("{}[{}]", row.block, row.index);
+                fields.push(format!("{prefix}.position"));
+                fields.push(format!("{prefix}.{}", if row.yaw_only { "facing" } else { "rotation" }));
+                if original && row.tag.is_some() {
+                    fields.push(format!("{prefix}.{}", if row.block == "netgame_equipment" { "item_collection" } else { "type" }));
+                }
+            }
+            let values = query("-G", &fields)?;
+            let mut cursor = 0;
+            let mut palette_fields = Vec::new();
+            let mut palette_rows = Vec::new();
+            let check = |row: &BaseTransform, actual: &str| -> Result<()> {
+                if !row.tag.as_ref().is_some_and(|expected| native_reference_matches(actual, expected)) {
+                    return invalid(format!("{} native tag reference differs from the source; reconcile it before rebuilding", row.object_id));
+                }
+                Ok(())
+            };
+            for row in batch {
+                let (position, rotation) = if original { (&row.before_position, &row.before_rotation) }
+                    else { (&row.position, &row.rotation) };
+                transform_numbers(&values[cursor], position, false)
+                    .and_then(|_| transform_numbers(&values[cursor+1], if row.yaw_only { &rotation[..1] } else { &rotation[..] }, true))
+                    .map_err(|e| SparkError::Invalid(format!("{} {}: {e}", row.object_id, if original { "source conflict" } else { "readback mismatch" })))?;
+                cursor += 2;
+                if !original || row.tag.is_none() { continue; }
+                let reference = &values[cursor];
+                cursor += 1;
+                if row.block == "netgame_equipment" {
+                    check(row, reference)?;
+                } else {
+                    let slot = reference.parse::<usize>()
+                        .map_err(|_| SparkError::Invalid("Native placement palette index is invalid".into()))?;
+                    let palette = format!("{}_palette", row.block.trim_end_matches('s'));
+                    palette_fields.push(format!("{palette}[{slot}].name"));
+                    palette_rows.push(row);
+                }
+            }
+            for (row, actual) in palette_rows.into_iter().zip(query("-G", &palette_fields)?) {
+                check(row, &actual)?;
+            }
+        }
+        Ok(())
+    };
+    read_transforms(true)?;
     for batch in rows.chunks(24) {
         let mut args = vec!["-t".into(),tags.to_string_lossy().into_owned()];
         for row in batch {
@@ -2503,7 +2561,7 @@ pub(crate) fn apply_base_transforms(project: &Project, base: &MapInspection, edi
         }
         args.push(scenario.clone()); runner.run(edit,&args,workspace,"bsp-gameplay-author",31)?;
     }
-    for row in &rows { read_transform(row,&row.position,&row.rotation)?; }
+    read_transforms(false)?;
     Ok(serde_json::json!({"schemaVersion":1,"sourceSha256":base.sha256,"scenario":scenario,"beforeSha256":before,
         "afterSha256":maps::hash_file(&file)?,"transforms":rows,"scope":"Original scenario position/rotation fields only; staged tag readback passed. Compiled readback and gameplay are independent gates."}))
 }
@@ -2533,10 +2591,46 @@ pub(crate) fn apply_expected_pickup_poses(
 /// compiled cache. Native datum IDs may change; class/path identities may not.
 pub(crate) fn verify_compiled_base(project: &Project, base: &MapInspection, compiled: &MapInspection) -> Result<()> {
     base_transforms(project,base)?;
+    verify_original_poses(project, base, compiled, base.objects.iter().map(|row| row.id.as_str()).collect())
+}
+
+// A matched CE tagset can contain unrelated edits. Check only the rows Spark
+// changed, including team, mode filters and spawn rules absent from SceneObject.
+pub(crate) fn verify_ce_transforms(project: &Project, base: &MapInspection, source: &Path,
+    compiled: &MapInspection, output: &Path, rows: &[BaseTransform]) -> Result<()> {
+    if rows.is_empty() { return Ok(()); }
+    verify_original_poses(project, base, compiled, rows.iter().map(|row| row.object_id.as_str()).collect())?;
+    if rows.iter().any(|row| row.block == "player_starting_locations") {
+        let original = maps::scenario_region_starts(source, base)?;
+        let built = maps::scenario_region_starts(output, compiled)?;
+        for row in rows.iter().filter(|row| row.block == "player_starting_locations") {
+            if !original.get(row.index).zip(built.get(row.index)).is_some_and(|(a,b)| {
+                a.team_index == b.team_index && a.bsp_index == b.bsp_index && a.spawn_types == b.spawn_types
+            }) {
+                return invalid(format!("{} changed team, BSP or game modes. Select matching CE scenario tags.", row.object_id));
+            }
+        }
+    }
+    if rows.iter().any(|row| row.block == "netgame_equipment") {
+        let original = maps::scenario_netgame_pickups(source, base)?;
+        let built = maps::scenario_netgame_pickups(output, compiled)?;
+        for row in rows.iter().filter(|row| row.block == "netgame_equipment") {
+            if !original.get(row.index).zip(built.get(row.index)).is_some_and(|(a,b)| {
+                a.collection == b.collection && a.flags == b.flags && a.spawn_types == b.spawn_types
+                    && a.team_index == b.team_index && a.spawn_time == b.spawn_time
+            }) {
+                return invalid(format!("{} changed pickup or spawn rules. Select matching CE scenario tags.", row.object_id));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn verify_original_poses(project: &Project, base: &MapInspection, compiled: &MapInspection,
+    originals: BTreeSet<&str>) -> Result<()> {
     let tag = |inspection: &MapInspection,id: Option<u32>| id.and_then(|id|inspection.tags.iter().find(|t|t.id==id))
         .map(|t|(t.class.clone(),t.path.replace('/',"\\").to_ascii_lowercase()));
     let objects: BTreeMap<_,_> = compiled.objects.iter().map(|row|(row.id.as_str(),row)).collect();
-    let originals: BTreeSet<_> = base.objects.iter().map(|row| row.id.as_str()).collect();
     for expected in project.scene.iter().filter(|row| originals.contains(row.id.as_str())) {
         let actual = objects.get(expected.id.as_str()).copied()
             .ok_or_else(||SparkError::Invalid(format!("Compiled base placement {} is missing",expected.id)))?;
@@ -2604,6 +2698,40 @@ mod base_transform_tests {
             source_model:Some(maps::SourceModelReference{pickup: None,project_id:binding.source_project_id.clone(),source_sha256:binding.source_sha256.clone(),
                 tag_id:binding.tag_id,path:binding.tag_path.clone(),class:binding.tag_class.clone()})};
         project.native_asset_imports.push(binding);project.scene.push(object);(project,base)
+    }
+    #[test]
+    fn ce_edits_coexist_with_imports_and_require_native_pose_readback() {
+        let (mut project, mut base) = imported_source();
+        let mut second = base.objects[0].clone();
+        second.id = "spawn-1".into();
+        base.objects.push(second.clone());
+        project.scene.push(second);
+        assert!(ce_transforms(&project, &base).unwrap().is_empty());
+        project.scene[0].position[1] += 2.;
+        project.scene[0].rotation[0] = 0.4;
+        let rows = ce_transforms(&project, &base).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].source_count, 2);
+        let ids = || rows.iter().map(|row| row.object_id.as_str()).collect();
+        let mut compiled = base.clone();
+        assert!(verify_original_poses(&project, &base, &compiled, ids()).is_err());
+        compiled.objects[0] = project.scene[0].clone();
+        compiled.objects[1].position[1] += 1.;
+        verify_original_poses(&project, &base, &compiled, ids()).unwrap();
+        assert!(verify_compiled_base(&project, &base, &compiled).is_err());
+        for change in 0..7 {
+            let mut bad = project.clone();
+            match change {
+                0 => bad.scene.swap(0, 2),
+                1 => bad.scene[0].scale[2] = 3.,
+                2 => bad.scene[0].rotation[1] = 0.2,
+                3 => bad.scene[0].rotation[0] = f32::NAN,
+                4 => bad.scene[1].source_model = None,
+                5 => { bad.scene.remove(0); },
+                _ => bad.scene[0].source_offset = Some(7),
+            }
+            assert!(ce_transforms(&bad, &base).is_err(), "unsafe CE edit {change}");
+        }
     }
     #[test]
     fn connected_scenery_keeps_originals_and_rejects_unbound_replacement_and_editor_only_changes() {

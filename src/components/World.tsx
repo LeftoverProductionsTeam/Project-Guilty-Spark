@@ -230,6 +230,10 @@ export const colors: Record<string, string> = {
   'Workshop mesh': '#62b9c8',
 };
 const yawOnlyKinds = ['Player spawn', 'Netgame item', 'Forge teleporter', 'Forge objective'];
+const cePlacementClasses: Record<string,string> = {
+  Scenery:'scen', Biped:'bipd', Vehicle:'vehi', Equipment:'eqip', Weapon:'weap',
+  Machine:'mach', Control:'ctrl', 'Sound scenery':'ssce', 'Netgame item':'itmc',
+};
 function ObjectVisual({
   object,
   asset,
@@ -448,7 +452,7 @@ function Scene({
   selected: string | null;
   setSelected: (s: string | null, shaderId?: number, showPanel?: boolean) => void;
   onAddSelection?: (id: string) => void;
-  onTransform: (o: SceneObject,duplicate?:boolean,sourceScope?:string) => void;
+  onTransform: (o: SceneObject,duplicate?:boolean,sourceScope?:string) => boolean | void;
   mapTranslation?: Vec3;
   onOpenTag?: (tagId: number) => void;
   onPickSurface?: (pick:NativeSurfacePick,additive:boolean)=>void;
@@ -492,6 +496,7 @@ function Scene({
 }) {
   const group = useRef<THREE.Group>(null);
   const sourceDragScope=useRef<string|undefined>(undefined);
+  const dragSelection=useRef<{id:string;ids:readonly string[]}|null>(null);
   const viewportTransform = useRef(false);
   const [draggedDonor,setDraggedDonor]=useState<Vec3|null>(null);
   const joinedPreview=draggedDonor?undefined:checkedJoinedPreview;
@@ -789,7 +794,12 @@ function Scene({
           translationSnap={snap ? 0.5 : null}
           rotationSnap={snap ? Math.PI / 12 : null}
           scaleSnap={snap ? 0.1 : null}
-          onMouseDown={()=>{viewportTransform.current=true;sourceDragScope.current=sourceScope;onSceneDragStart?.();}}
+          onMouseDown={()=>{
+            viewportTransform.current=true;
+            sourceDragScope.current=sourceScope;
+            dragSelection.current={id:chosen.id,ids:groupSelection};
+            onSceneDragStart?.();
+          }}
           onMouseUp={() => {
             viewportTransform.current=false;
             if (group.current) {
@@ -798,12 +808,18 @@ function Scene({
                 && g.scale.distanceTo(new THREE.Vector3(...chosen.scale)) < 1e-6
                 && g.quaternion.angleTo(new THREE.Quaternion().setFromEuler(new THREE.Euler(chosen.rotation[2], chosen.rotation[1], chosen.rotation[0], 'ZYX'))) < 1e-6;
               if (unchanged) {onSceneDragEnd?.();return;}
-              onTransform({
+              const start=dragSelection.current;
+              const accepted=start?.id===chosen.id&&start.ids===groupSelection&&!transformLocked&&onTransform({
                 ...chosen,
                 position: g.position.toArray() as Vec3,
                 rotation: [g.rotation.z, g.rotation.y, g.rotation.x],
                 scale: g.scale.toArray() as Vec3,
               },altDrag.current,sourceDragScope.current);
+              if(accepted===false){
+                g.position.set(...chosen.position);
+                g.rotation.set(chosen.rotation[2],chosen.rotation[1],chosen.rotation[0],'ZYX');
+                g.scale.set(...chosen.scale);
+              }
             }
             onSceneDragEnd?.();
           }}
@@ -1307,6 +1323,8 @@ export default function World({
   const [savedOrtho, setOrtho] = useMapState(project.id,'world.ortho',false);
   const ortho=!cinematic&&savedOrtho;
   function setMode(next:'translate'|'rotate'|'scale') {
+    if(next!=='translate'&&ceGroup){notify('Move the selected placements together or select one to rotate it.');return;}
+    if(next==='scale'&&ceOriginal){notify('CE builds keep the original placement scale.');return;}
     if (next === 'scale' && ceImportSelected) { notify('CE imports use the original tag scale. Move or rotate the placement instead.'); return; }
     if (next === 'scale' && hmvSelected) { notify('HMV placements use the base map’s object scale.'); return; }
     if(!cinematic&&nativeCommand?.active&&next!=='translate'){notify('Native command route points support XYZ movement only. Review action parameters separately in Native source controls.');return;}
@@ -2088,6 +2106,37 @@ export default function World({
         binding.tagClass===source.class&&binding.tagPath===source.path);
   }
   const ceImportSelected=!!chosen&&!!ceImport(chosen);
+  const ceOriginal=ceSourceBuild&&!nativeSourceScope&&chosen?originals.get(chosen.id):undefined;
+  const ceGroup=!!ceSourceBuild&&!nativeSourceScope&&groupSelection.length>1&&groupSelection.some(id=>originals.has(id));
+  const ceTags=useMemo(()=>ceSourceBuild?new Map(inspection?.tags.map(tag=>[tag.id,tag])):undefined,[ceSourceBuild,inspection]);
+  function supportsCePose(original:SceneObject) {
+    if(original.sourceOffset==null||original.rotationOffset==null)return false;
+    if(original.kind==='Player spawn')return original.tagId==null;
+    const tag=original.tagId==null?undefined:ceTags?.get(original.tagId);
+    return !!tag&&tag.class===cePlacementClasses[original.kind]&&(original.kind!=='Netgame item'||!tag.external);
+  }
+  const cePoseLocked=!!ceOriginal&&!supportsCePose(ceOriginal)||ceGroup&&groupSelection.some(id=>{
+    const original=originals.get(id);
+    return !!original&&!supportsCePose(original);
+  });
+  const cePoseChanged=!!ceOriginal&&!!chosen&&(['position','rotation'] as const).some(key=>
+    chosen[key].some((value,i)=>value!==ceOriginal[key][i]));
+  const ceMetadataChanged=!!ceOriginal&&!!chosen&&(chosen.name!==ceOriginal.name||
+    chosen.visible!==ceOriginal.visible||chosen.scale.some((value,i)=>value!==ceOriginal.scale[i]));
+  function validateCePose(object:SceneObject) {
+    const original=ceSourceBuild&&originals.get(object.id);
+    if(!original)return;
+    if(!supportsCePose(original))throw Error('This original placement has no supported CE transform.');
+    if(object.position.some(value=>Math.abs(value)>2048))throw Error('CE placement coordinates must be between −2048 and 2048.');
+    if(yawOnlyKinds.includes(original.kind)&&object.rotation.slice(1).some(angle=>angle!==0))
+      throw Error('Player spawns and netgame items support yaw only.');
+  }
+  function restorePlacement(){
+    if(!ceOriginal||!chosen||!immersiveWritable||selectionChanged()||groupSelection.length>1)return;
+    edit({...project,scene:project.scene.map(object=>object.id===chosen.id
+      ? {...object,position:ceOriginal.position,rotation:ceOriginal.rotation,name:ceOriginal.name,
+        visible:ceOriginal.visible,scale:ceOriginal.scale}:object)},'Restore placement');
+  }
   const cePickup=ceImportSelected&&inspection?.header.scenarioType===1&&
     ['weap','eqip','itmc'].includes(chosen?.sourceModel?.class??'');
   const yawOnly=cePickup||!!chosen&&yawOnlyKinds.includes(chosen.kind);
@@ -2168,6 +2217,7 @@ export default function World({
   });
 
   const toggleOutlinerObject=(object:SceneObject)=>{
+    if(ceSourceBuild&&originals.has(object.id))return;
     if(object.visible&&ceImport(object)){
       notify('CE imports must stay visible to compile. Use Remove in Details to omit this placement, then Undo to restore it.');
       return;
@@ -2200,7 +2250,7 @@ export default function World({
         {objects.map(object => {
           const active = object.id === selected || selectedIds.has(object.id);
           return <div className={`object-row ${active ? 'selected' : ''}`} key={object.id}
-            data-import-tag-path={object.sourceModel?.path}>
+            data-object-id={object.id} data-import-tag-path={object.sourceModel?.path}>
             <button className="object-name" type="button" aria-pressed={active}
               title={object.name+' - Double-click to frame in the viewport'}
               onClick={event => {
@@ -2212,13 +2262,15 @@ export default function World({
               <span>{authoredName(object) ?? object.name}</span>
             </button>
             <button className="visibility" type="button" aria-label={`${object.visible ? 'Hide' : 'Show'} ${object.name}`}
+              disabled={!!ceSourceBuild&&originals.has(object.id)}
+              title={ceSourceBuild&&originals.has(object.id)?'CE builds keep the original visibility.':undefined}
               onClick={() => outlinerActions.current.toggle(object)}>
               {object.visible ? <Eye size={12} /> : <EyeOff size={12} />}
             </button>
           </div>;
         })}
       </OutlinerGroup>);
-  },[showPlacements,project.scene,project.id,query,authoredNames,originals,selected,groupSelection,chosen?.id]);
+  },[showPlacements,project.scene,project.id,query,authoredNames,originals,selected,groupSelection,chosen?.id,ceSourceBuild]);
   const selectNativeMarker = (id: string) => setSelected(id, undefined, false);
 
   const campaignForgeMap = inspection?.header.version === 5 && inspection.header.scenarioType === 0 &&
@@ -2233,8 +2285,8 @@ export default function World({
   const canEditForgeLayout = !!inspection && supportsForgeLayout(project, inspection);
   const canOpenForgeLive = canEditForgeLayout && inspection?.header.version === 5 && !!chosen && isHmvPlacement(project, chosen);
   const hmvSelected = !!chosen && isHmvPlacement(project, chosen);
-  const fixedScale=hmvSelected||ceImportSelected;
-  const objectMode=fixedScale&&mode==='scale'?'translate':mode;
+  const fixedScale=hmvSelected||ceImportSelected||!!ceOriginal||ceGroup;
+  const objectMode=ceGroup||fixedScale&&mode==='scale'?'translate':mode;
   const canReplace=!!chosen&&(!ceSourceBuild||(!originals.has(chosen.id)&&groupSelection.length<=1&&!nativeSourceScope));
   async function reviewObjectPlacement(object:SceneObject){
     if(!native||openingPlacement||!onReviewDevice)return;
@@ -2489,7 +2541,7 @@ export default function World({
       notify(`Exported ${exported.triangles} viewport triangles as OBJ. Native collision and lighting require a BSP rebuild.`);
     } catch (error) { notify(`OBJ export rejected: ${String(error)}`); }
   }
-  const canSnapSelected = !!chosen?.visible && groupSelection.length <= 1 && selectedLevel === null &&
+  const canSnapSelected = !!chosen?.visible && !cePoseLocked && groupSelection.length <= 1 && selectedLevel === null &&
     !cinematic && !fly && !cameraLocked && !externalCameraAuthority && !xrActive && !pickTarget &&
     !encounterPick && !placingLoot && !hasBspEdits && !assemblyDonor.preview &&
     (!nativeSourceScope || (nativeDeviceReady && !nativeDevice?.locked && mode !== 'scale')) &&
@@ -2522,7 +2574,14 @@ export default function World({
     return edit({...project, ceWorldTranslation: offset.some(axis => axis !== 0) ? offset : null},
       'Set whole-map translation') !== false;
   }
+  const latestSelection=useRef({selected,groupSelection});
+  latestSelection.current={selected,groupSelection};
+  function selectionChanged(){
+    return projectValue.current!==project||latestSelection.current.selected!==selected||
+      latestSelection.current.groupSelection!==groupSelection;
+  }
   function moveSelectedObjects(delta: Vec3): boolean {
+    if(selectionChanged()||cePoseLocked||ceGroup&&!immersiveWritable)return false;
     const ids = new Set(groupSelection);
     if (forgeLivePreview && ids.has(forgeLivePreview.objectId)) {
       notify('Select the linked placement by itself to move it in Forerunner.');
@@ -2534,6 +2593,7 @@ export default function World({
         if (!ids.has(value.id)) return value;
         const moved = { ...value, position: value.position.map((axis, i) => axis + delta[i]) as Vec3 };
         validateSceneTransform(moved);
+        validateCePose(moved);
         return moved;
       });
       return edit({ ...project, scene }, "Move selected objects") !== false;
@@ -2558,6 +2618,15 @@ export default function World({
     if(sourceScope||(!cinematic&&nativeDeviceLatest.current?.active&&o.id===deviceObjectId(nativeDeviceLatest.current.original))){const current=nativeDeviceLatest.current,proof=sourceScope??nativeSourceScope;const next=!asCopy&&proof&&nativeDeviceReady&&!fly&&!cameraLocked&&!externalCameraAuthority?deviceTransform(current,proof,o):null;if(next)setNativeDevice(next);else notify('Native device proposal retained: source/selection changed, handles are locked, or scale/duplicate is unsupported.');return;}
     try {
       validateSceneTransform(o);
+      if(ceSourceBuild&&originals.has(o.id)){
+        if(asCopy)throw Error('CE builds keep original placements. Add a new asset from the library instead.');
+        if(selectionChanged()||!immersiveWritable||chosen?.id!==o.id||!!nativeSourceScope)return false;
+        if(o.scale.some((value,i)=>value!==chosen.scale[i]))throw Error('CE builds keep the original placement scale.');
+        validateCePose(o);
+        // A viewport drag may only supply the pose of this existing scenario row.
+        o={...chosen,position:o.position,rotation:o.rotation};
+      }
+      if(ceGroup&&(selectionChanged()||!groupSelection.includes(o.id)||asCopy||cePoseLocked))return false;
       if(ceImportSelected&&chosen?.id===o.id){
         if(o.scale.some((axis,i)=>axis!==1&&axis!==chosen.scale[i]))
           throw Error('CE imports must use the original tag scale.');
@@ -2570,7 +2639,7 @@ export default function World({
       if (asCopy && inspection && isHmvPlacement(project, o)) { duplicateHmv(o, 0); return; }
       if(asCopy){const duplicate=cloneSceneObject(o);edit({...project,scene:[...project.scene,duplicate]},`Duplicate and move ${o.name}`);setSelected(duplicate.id);return;}
       if(!project.scene.some(sceneObject=>sceneObject.id===o.id))return false;
-      if (mode === 'translate' && groupSelection.length > 1 && groupSelection.includes(o.id)) {
+      if (objectMode === 'translate' && groupSelection.length > 1 && groupSelection.includes(o.id)) {
         const origin = project.scene.find(value => value.id === o.id)!;
         return moveSelectedObjects(o.position.map((axis, i) => axis - origin.position[i]) as Vec3);
       }
@@ -2587,6 +2656,7 @@ export default function World({
     } catch (error) { notify(String(error)); }
   }
   function duplicate() {
+    if(ceOriginal||ceGroup){notify('Add a new asset from the library to place another object in a CE build.');return false;}
     if(!cinematic&&nativeDevice?.active){notify('Native placement proposals do not duplicate source rows. Hide source handles before ordinary asset authoring.');return;}
     if (!chosen) return;
     if (forgeLivePreview?.objectId === chosen.id) {
@@ -2611,6 +2681,7 @@ export default function World({
     return true;
   }
   function removeSelected():boolean {
+    if(ceOriginal||ceGroup){notify('CE builds require the original scenario placements.');return false;}
     if(nativeSourceScope){notify('Native source row deletion is unavailable in pose preview.');return false;}
     if(!chosen)return false;
     if (forgeLivePreview?.objectId === chosen.id) {
@@ -2656,6 +2727,7 @@ export default function World({
     try{
       const position=[copied.object.position[0]+1,copied.object.position[1],copied.object.position[2]] as Vec3;
       if(copied.sourceProjectId===project.id){
+        if(ceSourceBuild&&originals.has(copied.object.id))throw Error('CE builds cannot duplicate an original placement. Add a new asset from the library instead.');
         const inForgeLayout=isHmvPlacement(projectValue.current,copied.object);
         if(copied.forgePlacement===true||inForgeLayout){
           if(!inspection||!inForgeLayout)throw Error('Open the original Forge layout before pasting this placement.');
@@ -2722,7 +2794,7 @@ export default function World({
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [activity.active,fly,project.id,chosen,catalog,assetBusy,nativeAiStart,nativeVolume,nativeDevice,nativeCommand,ceImportSelected]);
+  }, [activity.active,fly,project.id,chosen,catalog,assetBusy,nativeAiStart,nativeVolume,nativeDevice,nativeCommand,ceImportSelected,ceSourceBuild,ceOriginal,ceGroup,originals]);
   const pendingMaterials=ownedPreviewPlan
     ? [ownedPreviewPlan.shaderTasks,ownedPreviewPlan.lightmapTasks,ownedPreviewPlan.detailTasks]
         .reduce((count,group)=>count+group.filter(task=>!automaticAttempts.current.has(task.key)).length,0)
@@ -2882,7 +2954,7 @@ export default function World({
             >
               <Move3D size={17} />
             </IconButton>
-            <IconButton label="Rotate (E)" active={mode === 'rotate'} disabled={!cinematic&&!!nativeCommand?.active||!!nativeAiStart?.active&&!Number.isFinite(nativeAiStart.originalFacingRadians)} onClick={() => setMode('rotate')}>
+            <IconButton label="Rotate (E)" active={objectMode === 'rotate'} disabled={ceGroup||cePoseLocked||!cinematic&&!!nativeCommand?.active||!!nativeAiStart?.active&&!Number.isFinite(nativeAiStart.originalFacingRadians)} onClick={() => setMode('rotate')}>
               <Rotate3D size={17} />
             </IconButton>
             <IconButton label="Scale (R)" active={objectMode === 'scale'} disabled={fixedScale || !!nativeAiStart?.active||!cinematic&&(!!nativeDevice?.active||!!nativeCommand?.active)} onClick={() => setMode('scale')}>
@@ -3038,7 +3110,7 @@ export default function World({
                 <Scene
                   {...{
                     project:viewportProject,
-                    sourceScope:nativeSourceScope,transformLocked:!!nativeSourceScope&&(!nativeDeviceReady||nativeDevice?.locked||mode==='scale'),
+                    sourceScope:nativeSourceScope,transformLocked:cePoseLocked||!!nativeSourceScope&&(!nativeDeviceReady||nativeDevice?.locked||mode==='scale'),
                     assetMeshes,
                     selected,
                     setSelected,
@@ -4119,7 +4191,8 @@ export default function World({
             <TranslationFields action="Set map offset" value={project.ceWorldTranslation ?? null} onApply={stageWholeMap} />
           </div>}
           {chosen && groupSelection.length > 1 && immersiveWritable && !nativeSourceScope && <div className="inspector-body">
-            <TranslationFields action="Move selected objects" onApply={moveSelectedObjects} />
+            {cePoseLocked?<Notice>Select only placements with supported CE transforms to move them together.</Notice>
+              :<TranslationFields action="Move selected objects" onApply={moveSelectedObjects} />}
           </div>}
           {selectedMarker && <div className="inspector-body">
             <p>{selectedMarker.position ? 'Position: '+selectedMarker.position.map(value => value.toFixed(3)).join(', ') : 'This compiled marker has no supported viewport geometry.'}</p>
@@ -4163,7 +4236,7 @@ export default function World({
                 onBitmapChange={materialDocument.project.id===project.id?()=>setViewMode('render'):undefined}/>}
               <label className="field-label">
                 Object name
-                <input disabled={!!nativeSourceScope} value={chosen.name} onChange={(e) => update({ ...chosen, name: e.target.value })} />
+                <input disabled={!!nativeSourceScope||!!ceOriginal} value={chosen.name} onChange={(e) => update({ ...chosen, name: e.target.value })} />
               </label>
               <div className="inspector-section">
                 <div className="section-label">Transform</div>
@@ -4187,11 +4260,12 @@ export default function World({
                             }
                             label={property === 'rotation' ? `Rotation ${['Yaw', 'Pitch', 'Roll'][i]}` : `${property === 'position' ? 'Position' : 'Scale'} ${['X', 'Y', 'Z'][i]}`}
                             disabled={
-                              fixedScale && property === 'scale' || !!nativeSourceScope&&(property==='scale'||!!nativeDevice?.locked||!nativeDeviceReady) || property === 'rotation' &&
+                              cePoseLocked || fixedScale && property === 'scale' || !!nativeSourceScope&&(property==='scale'||!!nativeDevice?.locked||!nativeDeviceReady) || property === 'rotation' &&
                               i > 0 &&
                               yawOnly
                             }
-                            min={property === 'scale' ? 0.001 : -1e6}
+                            min={property === 'scale' ? 0.001 : ceOriginal&&property==='position'?-2048:-1e6}
+                            max={ceOriginal&&property==='position'?2048:1e6}
                             step={property === 'rotation' ? 1 : property === 'scale' ? 0.01 : 0.1}
                             onCommit={(v) => {
                               try {
@@ -4238,8 +4312,12 @@ export default function World({
                 <PickupModeChoices gameModes={pickupSettings.pickupModes??['allGames']}
                   onChange={pickupModes=>editPickup({pickupModes})}/>
               </fieldset>}
-              {ceSourceBuild&&originals.has(chosen.id)&&!nativeSourceScope?
-                <Notice>CE source builds keep original scenario objects unchanged. Add an asset from the library to move, replace or remove it in the build.</Notice>
+              {ceOriginal?<div>
+                <p className="subtle">{cePoseLocked?'This original placement has no verified CE transform.':
+                  'CE builds include saved changes to position and '+(yawOnly?'yaw only.':'rotation.')} Original models, names, scale and visibility stay fixed.</p>
+                {ceMetadataChanged&&<Notice tone="warning">Earlier edits block this build. Restoring the placement also resets its name, scale and visibility.</Notice>}
+                <button type="button" disabled={!(cePoseChanged||ceMetadataChanged)||!immersiveWritable} onClick={restorePlacement}>Restore placement</button>
+              </div>
                 :chosen.sourceOffset !== null && (
                 <Notice>
                   Native rebuild: position and rotation. Scale and new instances are editor-only.
@@ -4248,12 +4326,12 @@ export default function World({
               <div className="inspector-actions">
                 {canSnapSelected && <button type="button" title="Place this object on supporting collision (End)"
                   disabled={!floorSnapAction} onClick={floorSnapAction ?? undefined}>Snap to floor</button>}
-                <button disabled={!!nativeSourceScope} onClick={duplicate}>
+                <button disabled={!!nativeSourceScope||!!ceOriginal} onClick={duplicate}>
                   <Copy size={14} />
                   Duplicate
                 </button>
                 <button
-                  onClick={removeSelected}
+                  disabled={!!ceOriginal} onClick={removeSelected}
                 >
                   <Trash2 size={14} />
                   Remove

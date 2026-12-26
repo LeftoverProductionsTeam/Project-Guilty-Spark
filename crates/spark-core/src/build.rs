@@ -1310,8 +1310,8 @@ fn ce_import_inputs(project: &Project) -> std::borrow::Cow<'_, Project> {
     std::borrow::Cow::Owned(inputs)
 }
 
-fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolchain)->Result<()> {
-    project.validate()?;
+fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolchain)->Result<Vec<crate::bsp_compile::BaseTransform>> {
+    let placements = crate::bsp_compile::ce_transforms(project, inspection)?;
     if (project.native_lighting.is_some() || project.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.is_empty())) && crate::conversion::native_tool(tools).is_none() {
         return invalid("Select the installed H1A Map Builder in the Custom Edition build target to rebuild geometry, collision and lightmaps");
     }
@@ -1321,12 +1321,6 @@ fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolcha
     if target.builder!="invader-ce"||!target.ce_compatible_tagset||target.open_sauce{return invalid("Native CE source needs the reviewed standard CE tagset and Invader CE builder; extended caches are separate");}
     let source=project.source.as_ref().unwrap();
     if source.sha256!=inspection.sha256||source.scenario_path.replace('\\',"/")!=inspection.scenario_path.replace('\\',"/")||!ce_source_reference_supported(inspection){return invalid("Select a standard Demo/Trial, retail PC/Mac or CE campaign or multiplayer reference and matching editable CE tags");}
-    let original_scene_unchanged = project.scene.iter()
-        .filter(|object| !crate::native_asset_imports::allowed_addition(project, object, inspection))
-        .eq(inspection.objects.iter());
-    if !original_scene_unchanged {
-        return invalid("CE source builds support new native asset placements. Restore changes to existing objects or apply them in the matching editable scenario before building.");
-    }
     if project.native_asset_imports.iter().any(|binding| !ce_placement_class(&binding.tag_class)) {
         return invalid("Use supported native object placements in this CE source build. Other asset imports require their own authoring workflow.");
     }
@@ -1340,10 +1334,10 @@ fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolcha
     }
     if !project.sound_replacements.is_empty() && tool_path(tools, "invader-sound").is_none(){return invalid("Install Invader Sound to compile imported audio.");}
     for name in ["invader-build","invader-info","invader-edit","invader-recover","invader-dependency"] {if tool_path(tools,name).is_none(){return invalid(format!("{name} is required for CE source build and independent source/readback"));}}
-    Ok(())
+    Ok(placements)
 }
 fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolchain,jobs:&Path,id:&str,cancel:Arc<AtomicBool>,event:impl Fn(JobEvent)+Send+Sync)->Result<BuildRecord>{
-    ce_source_preflight(project,inspection,tools)?;
+    let placements = ce_source_preflight(project,inspection,tools)?;
     let (edits, materials) = ce_project_edits(project, inspection)?;
     let source=project.source.as_ref().unwrap();if maps::hash_file(&source.preserved_path)?!=source.sha256{return invalid("Preserved CE source changed before compilation");}
     // Preserve Windows' canonical verbatim spelling for Invader. Ordinary paths
@@ -1419,6 +1413,11 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
             let files=crate::working_tags::script_source_inventory(Some(&data),&cancel)?.0;
             if files.len()!=modules{return invalid("Recovered HaloScript modules are incomplete; no native source build was accepted");}
         }
+        if !placements.is_empty() {
+            let staged = crate::bsp_compile::stage_original_transforms(&placements, inspection,
+                &executables["invader-edit"].0, &runner, &dir, &tags)?;
+            project::atomic_write(&dir.join("ce-placements.json"), &serde_json::to_vec_pretty(&staged)?, false)?;
+        }
         crate::bsp_compile::prepare_stock_surface_edit(project, inspection, tools, &runner, &dir, &tags)?;
         crate::bsp_compile::prepare_stock_relight(project, inspection, tools, &runner, &dir, &tags)?;
         crate::native_audio::prepare_replacements(project, inspection, tools, &runner, &dir, &tags)?;
@@ -1432,6 +1431,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         let output=output_dir.join(format!("{stem}.map"));let compiled=maps::inspect_map(&output,None)?;
         if compiled.header.version!=609||compiled.header.extended||compiled.header.scenario_type!=inspection.header.scenario_type||compiled.scenario_path.replace('\\',"/").to_lowercase()!=scenario_path.replace('\\',"/").to_lowercase()||(!inspection.mesh.indices.is_empty()&&compiled.mesh.indices.is_empty()){return invalid("CE source build has the wrong format/scenario/type or lost native collision");}
         materials.verify(&compiled, &output)?;
+        crate::bsp_compile::verify_ce_transforms(project, inspection, &source.preserved_path, &compiled, &output, &placements)?;
         for edit in &edits {
             let value = compiled.tags.iter().find(|tag| tag.class == edit.tag.class && tag.path.eq_ignore_ascii_case(&edit.tag.path))
                 .and_then(|tag| tag.fields.iter().find(|field| field.key == edit.key))

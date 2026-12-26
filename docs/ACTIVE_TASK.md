@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 2ad7ebd6 via Build Latest.bat and temporary NSIS, installed hash fe30cce2. Installed mcc-placements verified Undo/Redo, Save, reopen and source SHA on Halo 3 salvation, ODST c100 and Reach 20_sword_slayer. Retain CE gameplay on 1412cbb7 and Forerunner edd7a52e, indexed shotgun and CE609 52a487e0 → d818858f verified at tick 90. See CREATOR_HANDOFF.md and COMPATIBILITY_MATRIX.md. QA disposed.
-Next action: Resume CE creator workflows using the existing native data gates. Reuse the verified indexed weapon import and both map revisions. Do not repeat unchanged gameplay or MCC picker checks. Gen3 direct copies do not establish engine loading, tag authoring or native compilation.
+Next action: Use guarded Build Latest and the installed ce-placements workflow for original CE scenario transforms on Blood Gulch. Focused core 11 and frontend 14 passed. Native compilation, runtime revision and installed UI remain unverified. Reuse unchanged pickup and later game receipts.
 
 ## Acceptance
 

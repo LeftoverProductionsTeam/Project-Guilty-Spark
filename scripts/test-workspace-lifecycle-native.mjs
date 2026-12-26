@@ -22,10 +22,11 @@ if (source==='--installed') {
   const custom=pair||destination==='ce-custom';
   const pickup=destination==='ce-pickup';
   const placements=destination==='mcc-placements';
-  const local=pickup||custom||destination==='ce-local';
+  const moves=destination==='ce-placements';
+  const local=moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-placements, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -62,7 +63,7 @@ if (source==='--installed') {
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
     const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather||local?{
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
-      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_CE_PICKUP_SHA:pickupSha||'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
+      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_CE_PICKUP_SHA:pickupSha||'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
         {SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
     }:traced?{}:placements?{SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
@@ -99,6 +100,7 @@ if (source==='--installed') {
       if((pickup&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+    if(moves&&(result.ceLocal?.placements?.length!==4||result.ceLocal?.revision?.placements?.length!==4))throw Error('Missing compiled CE placement readback');
     if(pickup&&(result.ceLocal?.donorSha!==pickupSha||result.ceLocal?.pickup?.firstTick==null||result.ceLocal?.revision?.pickup?.firstTick==null))throw Error('Missing live CE pickup evidence');
     if(pair&&(!result.ceLocal?.guestPid||result.ceLocal?.revision?.score!==60||result.ceLocal.revision.peers?.length!==2||result.ceLocal.peers?.some(p=>p.ids?.length!==2)))throw Error('Missing paired loadouts');
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
@@ -119,6 +121,7 @@ const counterHudOnly=process.env.SPARK_LIFECYCLE_HUD_COUNTER==='1';
 const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
 const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
+const ceMoves=ceLocal&&process.env.SPARK_LIFECYCLE_CE_MOVES==='1';
 const cePickup=ceLocal&&!!process.env.SPARK_CE_PICKUP_SHA;
 const ceCustom=process.env.SPARK_LIFECYCLE_CE_CUSTOM==='1';
 const cePair=ceCustom&&process.env.SPARK_LIFECYCLE_CE_PAIR==='1';
@@ -172,7 +175,7 @@ if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw 
 // Restoring and re-applying retain two more source revisions (2.03 GiB measured total on Prisoner).
 // Five edited tags plus private CE renderer files reached 2.42 GiB on Beaver Creek.
 // The pair shares data but retains two native caches during revision staging.
-const reservationBytes=(cePair||cePickup)?4*1024**3:ceLocal||weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
+const reservationBytes=(cePair||cePickup||ceMoves)?4*1024**3:ceLocal||weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
 const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':weatherTest?'native-weather':particleTest?'native-particles':impactTest?'native-projectile-impacts':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
@@ -626,6 +629,21 @@ async function revisePickup(main,bar,projectId,first,proof,status,read,hash,dono
   const state=pickupState((await read()).project,donorSha,true);
   const {firstTick,...initial}=proof.pickup;
   expect(state).toEqual({...initial,settings:state.settings}); // same donor and position
+  const {second}=await playCeRevision(main,bar,projectId,first,proof,status,hash);
+  proof.revision.pickup=await observeImportedPickup(main,bar,status,second,state);
+  return second;
+}
+
+async function checkSavedPlacements(read,expected) {
+  const {project}=await read();
+  for(const {id,position,rotation} of expected){
+    const row=project.scene.find(object=>object.id===id);
+    expect(row.position.map(Math.fround),id).toEqual(position.map(Math.fround));
+    expect(row.rotation.map(Math.fround),id).toEqual(rotation.map(Math.fround));
+  }
+}
+
+async function playCeRevision(main,bar,projectId,first,proof,status,hash){
   const again=bar.getByRole('button',{name:'Play changes',exact:true});
   await expect(again).toBeEnabled({timeout:15000});
   expect(await status()).toMatchObject({id:first.id,phase:'running'});
@@ -649,9 +667,8 @@ async function revisePickup(main,bar,projectId,first,proof,status,read,hash,dono
   const build=(await invoke(main,'project_build_history',{id:projectId})).builds.find(b=>b.id===second.gameBuildId);
   expect(build).toMatchObject({status:'validated',target:'gbx-custom',sha256:second.gameSha256});
   expect(await hash(build.output)).toBe(second.gameSha256);
-  proof.revision={sessionId:second.id,cache:build.sha256,gameSha256:second.gameSha256,buildId:build.id,
-    pickup:await observeImportedPickup(main,bar,status,second,state)};
-  return second;
+  proof.revision={sessionId:second.id,cache:build.sha256,gameSha256:second.gameSha256,buildId:build.id};
+  return {second,build};
 }
 
 async function revisePair(main,bar,projectId,first,proof,status,read,hash){
@@ -2000,11 +2017,11 @@ try{
     project.activeBuildTarget=null;
     project.buildTargets=[{id:target,name:ceLocal?'CE local match':lightingSource?'CE lighting source':'CE HUD source',runtimeId:ceLocal?'haloCustomEdition':'chupathingyCe',builder:'invader-ce',hekDirectory:null,hekFlavor:null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
     if(ceLocal){
-      if(cePickup){
+      if(cePickup||ceMoves){
         const {settings}=await invoke(main,'bootstrap');
         await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
       }
-      report.scope=cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -2062,8 +2079,17 @@ try{
       expect(saved.buildTargets.find(t=>t.id===target).tagsDirectory).toContain('ce-source-recoveries');
       const previous=(await invoke(main,'project_build_history',{id:project.id})).builds.map(b=>b.id);
       const status=()=>invoke(main,'runtime_rebuild_status');
-      let expectedGame,hostRules,initialPickup;
-      if(cePickup){
+      let expectedGame,hostRules,initialPickup,initialMoves;
+      if(ceMoves){
+        const {editOriginalPlacements}=await import('../tests/ui/helpers/cePlacements.ts');
+        initialMoves=await editOriginalPlacements(main,project.scene);
+        await checkSavedPlacements(read,initialMoves);
+        console.log('Original placements saved',JSON.stringify(initialMoves));
+        await main.reload();
+        await openProject();
+        await chooseTool(main,'Level editor');
+        await checkSavedPlacements(read,initialMoves);
+      }else if(cePickup){
         const {placeImportedPickup}=await import('../tests/ui/helpers/importedPickup.ts');
         await placeImportedPickup(main);
         initialPickup=pickupState((await read()).project,process.env.SPARK_CE_PICKUP_SHA,false);
@@ -2161,6 +2187,16 @@ try{
           evidence.peers=await checkPlayedLoadouts(main,project.id,build,running.consoleTail);
           console.log('Initial CE pair verified',JSON.stringify(evidence));
           running=await revisePair(main,bar,project.id,running,evidence,status,read,hash);
+        }else if(ceMoves){
+          const {editOriginalPlacements,verifyCompiledPlacements}=await import('../tests/ui/helpers/cePlacements.ts');
+          evidence.placements=await verifyCompiledPlacements(build.output,initialMoves);
+          console.log('Compiled original placements',JSON.stringify(evidence));
+          const next=await editOriginalPlacements(main,project.scene,true);
+          await checkSavedPlacements(read,next);
+          const revision=await playCeRevision(main,bar,project.id,running,evidence,status,hash);
+          running=revision.second;
+          evidence.revision.placements=await verifyCompiledPlacements(revision.build.output,next);
+          step('Original placements saved, compiled, played and revised',evidence.revision);
         }else if(cePickup){
           evidence.donorSha=process.env.SPARK_CE_PICKUP_SHA;
           evidence.pickup=await observeImportedPickup(main,bar,status,running,initialPickup);
