@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**3ecc8c16** · 41 verified, 429 incomplete, 5 blocked, 0 explicitly deferred. **P3-01, P3-02, P3-03** passed in the installed [editable room, ramp and JMS workflow](CREATOR_HANDOFF.md#edit-and-export-the-ramp). **P4-05** uses prior two-player evidence for [generated collision on closed CE scenery](CREATOR_HANDOFF.md#keep-detail-up-close). **C32-tag-roundtrip** now also has a [native weapon transfer](CREATOR_HANDOFF.md#change-object-and-weapon-settings-in-a-custom-edition-copy). The full brush matrix, combined-region vehicle traversal and combat behavior remain separate.
+
 **c10c46f1** · 37 verified, 433 incomplete, 5 blocked, 0 explicitly deferred. **P4-06** passed for [cross-map drag and dependency transfer](CREATOR_HANDOFF.md#move-a-paired-model-between-maps) with native CE models and the existing pickup evidence. **C32-tag-roundtrip** passed for a [typed CE scenery edit](CREATOR_HANDOFF.md#edit-a-scenery-tag-and-use-it-in-another-ce-map) on an exported copy and a second compiled map. Both runs measured live player contact. A separate direct weapon save had no supported route in this release.
 
 **932837c7 · rendered detail check** · 35 verified, 435 incomplete, 5 blocked, 0 explicitly deferred. **P4-04** passed for static Custom Edition scenery. [Two placements of one sign](CREATOR_HANDOFF.md#keep-detail-up-close) displayed different geometry at stock detail. Forcing full detail changed only the distant silhouette. The prior two-player platform check covers collision.

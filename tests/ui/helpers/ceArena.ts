@@ -114,3 +114,44 @@ export async function createCeArena(main: Page, reference: OpenProject): Promise
   expect(reopened.project.activeBuildTarget).toBe(configured.activeBuildTarget);
   return reopened;
 }
+
+/** Exercise editable geometry before the export. The template starts at width 3. */
+export async function widenArenaRamp(main:Page, projectId:string) {
+  const tree=main.getByRole('complementary',{name:'World Outliner',exact:true});
+  if(!await tree.isVisible()) await openDrawer(main,'Build tools');
+  const search=tree.getByLabel('Search scene objects');
+  await search.fill('Central ramp');
+  await tree.locator('.forge-tree-select').filter({hasText:'Central ramp'}).click();
+  await tree.getByRole('button',{name:'Selected properties',exact:true}).click();
+  const width=main.locator('.forge-inspector').getByRole('spinbutton',{name:'Brush width',exact:true});
+  await expect(width).toHaveValue('3');
+  await width.fill('4');
+  await width.blur();
+  await expect(width).toHaveValue('4');
+  await main.keyboard.press('Control+z');
+  await expect(width).toHaveValue('3');
+  await main.keyboard.press('Control+y');
+  await expect(width).toHaveValue('4');
+  await main.keyboard.press('Control+s');
+  await expect(main.locator('.runtime-dock-save')).toHaveText('Saved',{timeout:30000});
+  const read = (): Promise<OpenProject> => main.evaluate(id =>
+    (window as any).__TAURI_INTERNALS__.invoke('open_project',{id}),projectId);
+  const saved=(await read()).project.quickForge;
+  expect(saved?.geometry.find(b=>b.id==='ramp')?.dimensions).toEqual([4,6,2]);
+  await search.fill('');
+  await search.blur();
+  const panel=main.getByRole('region',{name:'QuickForge build & playtest'});
+  const exportButton=panel.getByRole('button',{name:'Export JMS sources',exact:true});
+  await expect(exportButton).toBeEnabled({timeout:30000});
+  await exportButton.click();
+  await expect.poll(async()=>main.evaluate(async id=>{
+    const report=await (window as any).__TAURI_INTERNALS__.invoke('quickforge_build_report',{projectId:id});
+    return report?.status;
+  },projectId),{timeout:30000}).toBe('exported');
+  await main.reload();
+  await chooseTool(main,'Map library');
+  await main.locator('.map-card[data-project-id="'+projectId+'"]').click();
+  await chooseTool(main,'Level editor');
+  await expect(main.locator('.forge-viewport canvas').first()).toBeVisible();
+  expect((await read()).project.quickForge).toEqual(saved);
+}

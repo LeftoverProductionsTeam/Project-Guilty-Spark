@@ -35,11 +35,12 @@ if (source==='--installed') {
   const transfer=destination==='ce-transfer';
   const lodView=destination==='ce-lod-view';
   const scenery=transfer||lodView||contact||destination==='ce-scenery';
-  const arena=destination==='ce-arena';
+  const sourceRoundtrip=destination==='ce-arena-sources';
+  const arena=sourceRoundtrip||destination==='ce-arena';
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-arena-sources, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -94,6 +95,7 @@ if (source==='--installed') {
     if(scenery||arena){
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
+      if(sourceRoundtrip)env.SPARK_CE_ARENA_SOURCES='1';
       if(arena)env.SPARK_LIFECYCLE_CE_ARENA=kit;
       else env.SPARK_LIFECYCLE_CE_SCENERY=kit;
       env.SPARK_LIFECYCLE_CE_CONTACT=contact?'1':'0';
@@ -133,6 +135,8 @@ if (source==='--installed') {
       console.log(JSON.stringify({suite:destination,workshop:result.workshop}));
       return;
     }
+    if(sourceRoundtrip&&(!result.ceLocal?.arena?.sources?.jms||!(Math.abs(result.ceLocal.arena.rampArea-24)<.05)))
+      throw Error('Missing exported JMS or compiled ramp footprint');
     if(arena&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
       throw Error('Missing arena BSP, player starts or weapon readback');
     if(surface&&result.ceLocal?.padFrames?.length!==2)throw Error('Missing native red and blue pad comparisons');
@@ -803,6 +807,43 @@ async function checkPlayedLoadouts(main,projectId,build,consoleTail,goal=50){
 }
 
 // Exercise the real replace-session path while both original clients are live.
+async function arenaSourceFiles(job,hash) {
+  const files=job.sources;
+  expect(job.blockers).toEqual([]);
+  expect(files).toBeTruthy();
+  const jms=await hash(files.jmsPath);
+  expect(jms).toBe(files.jmsSha256);
+  const document=JSON.parse(await fs.readFile(files.documentPath,'utf8'));
+  const ramp=document.geometry.find(row=>row.id==='ramp');
+  expect(ramp.dimensions).toEqual([4,6,2]);
+  expect(document.spawns).toHaveLength(32);
+  const plan=JSON.parse(await fs.readFile(files.scenarioPlanPath,'utf8'));
+  expect(plan).toEqual(files.commands);
+  expect(plan.some(command=>command.phase==='structure')).toBe(true);
+  const manifest=JSON.parse(await fs.readFile(path.join(files.directory,'source-export.json'),'utf8'));
+  expect(manifest.jmsSha256).toBe(jms);
+  expect(manifest.sourceSha256).toBe(files.sourceSha256);
+  return {jms,source:files.sourceSha256,plan:await hash(files.scenarioPlanPath),
+    document:await hash(files.documentPath),fingerprint:job.projectFingerprint,commands:plan.length};
+}
+
+// The authored slope grows from 3 x 6 to 4 x 6. Test the native surface,
+// independent of compiler triangle order, splits or winding.
+function rampFootprint(mesh){
+  let area=0;
+  for(let i=0;i<mesh.indices.length;i+=3){
+    const vertices=[0,1,2].map(j=>{
+      const at=mesh.indices[i+j]*3;
+      return mesh.positions.slice(at,at+3);
+    });
+    if(!vertices.every(([x,y,z])=>Math.abs(x)<=2.005&&y>=-1.005&&y<=5.005&&Math.abs(z-0.02-(y+1)/3)<.005))continue;
+    const [[x,y],[u,v],[p,q]]=vertices;
+    area+=Math.abs((u-x)*(q-y)-(v-y)*(p-x))/2;
+  }
+  expect(Math.abs(area-24)).toBeLessThan(.05);
+  return area;
+}
+
 function weaponFields(weapon){
   expect(weapon).toBeTruthy();
   return {readyTime:weapon.fields.find(f=>f.key==='ready-time').value,autoaimRange:weapon.fields.find(f=>f.key==='autoaim-range').value};
@@ -2473,7 +2514,7 @@ try{
       await expect.poll(async()=>{
         const rows=await invoke(main,'list_tag_exchanges');
         extracted=rows.find(r=>r.sourceProjectId===edit.sourceId&&r.sourceSha256===editedSha&&
-          r.requestedTag.replaceAll('\\','/').toLowerCase().includes(sourcePath));
+          r.requestedTag.replaceAll('\\','/').toLowerCase()===sourcePath+(ceWeaponRoundtrip?'.weapon':'.scenery'));
         return extracted?.fileCount||0;
       },{timeout:120000,intervals:[1000,2000]}).toBeGreaterThan(1);
       tagRoundtrip={...edit,editedSha,extractionId:extracted.jobId,files:extracted.fileCount};
@@ -2510,12 +2551,20 @@ try{
       const saved=(await read()).project;
       expect(saved.activeBuildTarget).toBe(target);
       expect(saved.buildTargets.find(t=>t.id===target).tagsDirectory).toContain('ce-source-recoveries');
+      let exportedArena;
       if(ceArena){
-        const {createCeArena}=await import('../tests/ui/helpers/ceArena.ts');
+        const {createCeArena,widenArenaRamp}=await import('../tests/ui/helpers/ceArena.ts');
         const arena=await createCeArena(main,await read());
         project=arena.project;
         expect(project.quickForge.template).toBe('guiltySparkTestArena');
         step('Reopened the named CE arena with a native kit shotgun');
+        if(process.env.SPARK_CE_ARENA_SOURCES==='1'){
+          await widenArenaRamp(main,project.id);
+          const receipt=await invoke(main,'quickforge_build_report',{projectId:project.id});
+          expect(receipt.status).toBe('exported');
+          exportedArena={id:receipt.jobId,sources:await arenaSourceFiles(receipt,hash)};
+          console.log('Exported arena source identity',JSON.stringify(exportedArena));
+        }
       }
       const previous=(await invoke(main,'project_build_history',{id:project.id})).builds.map(b=>b.id);
       const status=()=>invoke(main,'runtime_rebuild_status');
@@ -2690,7 +2739,19 @@ try{
         }else{
           const {placeImportedPickup}=await import('../tests/ui/helpers/importedPickup.ts');
           await placeImportedPickup(main,tagRoundtrip?.sourceId);
-          initialPickup=pickupState((await read()).project,tagRoundtrip?.editedSha??process.env.SPARK_CE_PICKUP_SHA,false);
+          const destination=(await read()).project;
+          initialPickup=pickupState(destination,tagRoundtrip?.editedSha??process.env.SPARK_CE_PICKUP_SHA,false);
+          if(ceWeaponRoundtrip){
+            const [binding]=destination.nativeAssetImports;
+            const receipt=path.join(root,'library','asset-imports',destination.id,binding.id,'import.json');
+            expect(await hash(receipt)).toBe(initialPickup.receipt);
+            const saved=JSON.parse(await fs.readFile(receipt,'utf8'));
+            expect(saved).toMatchObject({sourceProjectId:tagRoundtrip.sourceId,sourceSha256:tagRoundtrip.editedSha,
+              targetProjectId:destination.id,sourceTagClass:'weap',nativePath:binding.nativePath});
+            tagRoundtrip.importExtractionId=saved.extractionJobId;
+            tagRoundtrip.reusedExport=saved.extractionJobId===tagRoundtrip.extractionId;
+            console.log('Matched imported weapon receipt',JSON.stringify(tagRoundtrip));
+          }
         }
         console.log('Cross-map tag saved',JSON.stringify(tagRoundtrip??initialPickup));
         await main.reload();
@@ -2829,6 +2890,16 @@ try{
           const spawn=evidence.spawn.match(/\((-?\d+\.\d+) (-?\d+\.\d+) /);
           expect(starts.some(row=>Math.hypot(row.position[0]-Number(spawn[1]),row.position[1]-Number(spawn[2]))<0.02)).toBe(true);
           evidence.arena={starts:starts.length,weapon:weapon.path,collisionTriangles,scenario:inspection.scenarioPath,pickup:pickups[0].position};
+          if(exportedArena){
+            const receipt=await invoke(main,'quickforge_build_report',{projectId:project.id});
+            expect(receipt.status).toBe('validated');
+            expect(receipt.jobId).not.toBe(exportedArena.id);
+            expect(receipt.build.sha256).toBe(build.sha256);
+            const current=await arenaSourceFiles(receipt,hash);
+            expect(current).toEqual(exportedArena.sources);
+            evidence.arena.sources=current;
+            evidence.arena.rampArea=rampFootprint(inspection.mesh);
+          }
           step('Verified the CE arena BSP, native starts and weapon with a live Slayer spawn',evidence.arena);
         }else if(cePair&&!ceReduced){
           evidence.peers=await checkPlayedLoadouts(main,project.id,build,running.consoleTail);

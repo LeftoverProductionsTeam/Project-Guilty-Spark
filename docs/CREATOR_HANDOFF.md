@@ -11,6 +11,14 @@ Windows 6a872fc1, Forerunner edd7a52e. The installed editor retained the six bru
 
 - Map SHA-256 `53f67d258b9f9a844a17234c881f3c8d9e12b52430845d6aafd165bc5d28de29`
 
+### Edit and export the ramp
+
+1. With the arena open, go to **Level editor → QuickForge → World Outliner**. Find **Central ramp**, select it and choose **Selected properties**.
+2. Set **Dimensions → Width** to **4**. Undo restores **3** and Redo returns it to **4**. Save.
+3. Choose **Export JMS sources** in the build controls. Reopen the map from **Map library**. Choose **Play** to build and launch the saved version. Play regenerates its inputs, so changes to a file in an old export folder do not change your map.
+
+**Verified on Windows 3ecc8c16.** The reopened project retained the edit. A separate native build regenerated the same JMS, document and 58-command plan. The compiled collision slope projected to 24 square world units, matching the widened 4 × 6 ramp. The CE609 map had 32 starts and one shotgun. Forerunner loaded the matching bytes and spawned a healthy Slayer player at (3, 3, 0) on tick 30. [Source and runtime hashes](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements).
+
 ## Build an OBJ into an existing CE map
 
 1. Open a Custom Edition map. In **Build & playtest → Engine build targets** select the matching editable CE tags, H1A Map Builder and Invader. Choose **Use this target**. For supported stock source repairs, use **Stock CE source recovery** to make a separate corrected set.
@@ -90,6 +98,28 @@ Keep the original source files available. A project opened in memory can still r
 | Far model | `9495727dc8c9e993f53b7d9b51d9b8dc2f61840072b847726491d31721ead6a2` |
 | Played CE609 cache | `a23f0946f884aa267f23ed89b99b539c837b0f21e06b1d381e18853ba9957af2` |
 | Forerunner | `15ccb7476362bc4daac1ef1a55f9e39b8371cb8f25afe829d33773273fa4dafa` |
+
+### Change object and weapon settings in a Custom Edition copy
+
+1. Open a standard Custom Edition map. In **Tag editor → Properties**, choose a weapon, vehicle, character, piece of equipment or scenery. **Bounding radius** sets the object bounds. **Render radius** controls visibility near the edge of the view. Neither resizes the model or changes the shape of the collision mesh. **Acceleration scale** adjusts how forces affect the object.
+2. For weapons, set **Ready time** in seconds and **Autoaim range** in world units. Use **Ctrl+Z** and **Ctrl+Y** to compare values. **Ctrl+S** saves the project.
+3. Under **Save a map copy**, choose **Custom Edition → Review save plan → Changes in this copy**. Spark includes any required increase to Render radius and keeps a larger existing value. If you set it too low, raise it or reset that field.
+4. When the plan shows **Direct map copy**, choose **Save validated map copy → Open edited copy in a new tab**. Check the values in the edited tab. Changes to references, placements and geometry still need the matching source workflow.
+
+To use an edited pickup in another map, select its tag in the edited copy and choose **File → Export tag + dependencies**. Open your destination, then choose the edited tab in **Level editor → Asset Library**. Filter to weapons. Drag the weapon preview onto the map and set **Inspector → Imported pickup → Pickup respawn (seconds)**. Save, reopen, and choose **Play**. With **Check pickups** enabled, the live report identifies the imported weapon by its new path.
+
+**Installed Windows check, 3ecc8c16.** The Sidewinder shotgun changed from 0 to 0.625 seconds and 15 to 8.25 world units. Undo and Redo, project save and reopening the validated copy retained both edits. The import reused the exact 244-file export in Blood Gulch, where another shotgun already existed. **Inspector → Imported pickup → Pickup respawn (seconds)** changed from 30 to 45 with Undo and Redo. The placement survived save and reload. Both weapon values read back exactly from the compiled CE609 cache. Forerunner loaded the same bytes, spawned a healthy Slayer player at tick 30 and reported the imported pickup at tick 90. This verifies pickup identity. The test did not time a weapon draw, pick up the weapon, measure aim assistance or wait for a respawn.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Sidewinder | `ac8580a914f96249fa10fd95ee10065a4513fd6147f1d1e2d768adae59407b4a` |
+| Edited copy | `8be84f181bcd62d8cf1e95525ee87f4f8d742841853a25896bec27152f0af070` |
+| Import receipt | `270d325d5f14707814392e57037af2281bd5abf1e094564a2de2837d18d2bd31` |
+| Blood Gulch | `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c` |
+| Compiled and loaded map | `39fef28a9613dd16da115d7c6ad0cece2e95058a70cf7dc1c4bbce9da054f67e` |
+| Forerunner | `c01979fa653bc28d2d85cacdccce30f5e93cfe7bc27f55541e0b50a9bc8c11e8` |
+
+**Native field checks.** In a separate owned Sidewinder copy, Spark, Invader and the reopened map agreed on 17 edited values across five object families. These checks cover the cache bytes and native tags. They do not measure gameplay effects like aiming distance, acceleration or visibility at the edge of the screen.
 
 ### Edit a scenery tag and use it in another CE map
 
@@ -1551,7 +1581,7 @@ Read-only MegaWorld regression on c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc8
 
 **Move actual files.** Configure Invader and the original map resources. Select the source tag in Tag editor and use File → Export tag + dependencies… to extract the original files. Pending edits require a native build first. In another map with the same engine and cache version, select a tag and open Native Output → Extract, export or transfer tags → Bring tags from another map. Choose Refresh available tags if necessary, select the exported set and choose Stage verified tags in this project. The result shows the separate folder and file count. Staging alone does not place an object or change the destination map. Use Asset Library for supported placements and rebuild from compatible source.
 
-**Save a compiled copy.** In Tag editor → Native Output choose Save edited map copy… and review the route. Direct CE609 edits cover embedded scenery bounding radius only. Use the source rebuild route for changed references and structural edits. For the three known stock CE tag errors with the matching headlight bitmap, use Stock CE source recovery → Review known CE corrections under the CE build target. Review the changes before using the corrected copy. Missing source and unrelated extraction errors still need compatible original resources.
+**Save a compiled copy.** In **Tag editor → Save a map copy**, review the route. See [object and weapon settings](#change-object-and-weapon-settings-in-a-custom-edition-copy) for direct Custom Edition edits. Use the source rebuild route for changed references and structural edits. For the three known stock CE tag errors with the matching headlight bitmap, use Stock CE source recovery → Review known CE corrections under the CE build target. Review the changes before using the corrected copy. Missing source and unrelated extraction errors still need compatible original resources.
 
 **Evidence.** Twelve native checks passed including installed_ce_weapon_exchange. The pistol and its dependencies occupied 252 files (8,110,608 bytes). The staged inventory matched every hash. A separate temporary CE Blood Gulch copy passed a byte-range check and reopened with the changed scenery radius. Both original map hashes matched. Five simulated desktop interface checks passed in Edge, including navigation and late extraction results. No gameplay or arbitrary tag merge is implied.
 
