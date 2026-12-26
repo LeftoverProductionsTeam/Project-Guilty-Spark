@@ -1,5 +1,7 @@
 # Runtime and operation compatibility — Continuation 42
 
+**Windows 2ade1d09 · CE609 Workshop**. [Three-room route](BSP_WORKSHOP.md#installed-doorway-and-driving-check) passed installed editing, Undo/Redo, Save and reopen, H1A Tool and Invader compilation, four portal and vehicle checks, exact-map D3D11 Slayer, normal boarding and both directions on foot and by Warthog on the straight road. The side branch has collision samples only. A failed native revision preserved the playable build. No multiplayer, VR, live editing or other map family was tested in this run.
+
 8 November private dedicated milestone: [Windows Chupathingy v0.9.0c](CHUPATHINGY_DEDICATED_20261108.md) now installs through the existing downloader, stages verified CE banks/native content and runs an isolated private server. R184 proves two separate game clients spawning, guarded native map restart, changed-cache rejection, original-input preservation, eight scaled native window sizes and full Spark restart persistence. Ordinary multiplayer is separate from AI Apocalypse/persistent Extraction or human gameplay acceptance.
 
 ## Reusable upstream evidence and build measurements

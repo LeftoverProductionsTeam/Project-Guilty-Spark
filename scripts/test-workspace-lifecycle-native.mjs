@@ -144,7 +144,8 @@ if (source==='--installed') {
     if(sourceRoundtrip&&(!result.ceLocal?.arena?.sources?.jms||!(Math.abs(result.ceLocal.arena.rampArea-24)<.05)))
       throw Error('Missing exported JMS or compiled ramp footprint');
     if(drive&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.collisionTriangles||
-        result.ceLocal?.drive?.crossings?.length!==4))throw Error('Missing native Workshop route or return trip');
+        result.ceLocal?.drive?.crossings?.length!==4||result.ceLocal?.drive?.onFoot?.crossings?.length!==4||
+        !result.ceLocal?.diagnostics?.hiddenOnRevision))throw Error('Missing native Workshop route, return trip or failed-job capture');
     if(arena&&!drive&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
       throw Error('Missing arena BSP, player starts or weapon readback');
     if(surface&&result.ceLocal?.padFrames?.length!==2)throw Error('Missing native red and blue pad comparisons');
@@ -727,7 +728,7 @@ async function verifyWorkshopDrive(build,proof,banks,hash){
   Object.assign(env,{HALO_DATA_ROOT:data,HALO_NET_ADDRESS:'127.0.0.231',HALO_NET_BROADCAST:'127.0.0.231',
     HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
-    HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_EXIT_AFTER:'49',
+    HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_EXIT_AFTER:'77',
     HALO_NETWORK_TEST_ITEMS:'1',HALO_NETWORK_TEST_ACTORS:'0.5',HALO_VIRTUAL_GAMEPADS:'1',HALO_TEST_INPUT:'follow:'+file});
   const sample=await windowsResources([data],finishStorage.commandGuard);
   intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
@@ -735,7 +736,7 @@ async function verifyWorkshopDrive(build,proof,banks,hash){
   // Run the exact cache after the editor releases its game. Keep automated input
   // out of the product launch, and bind both boarding and crossings to one body.
   const pending=promisify(execFile)(path.join(dir,'forerunner.exe'),[],{
-    cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:55000,maxBuffer:16000000});
+    cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:84000,maxBuffer:16000000});
   const game=pending.child;
   let output='';
   const alive=()=>game.exitCode===null&&game.signalCode===null&&!game.killed;
@@ -745,7 +746,10 @@ async function verifyWorkshopDrive(build,proof,banks,hash){
     await finishStorage.trackProcess(game);
     const trip=await driveWorkshopRoute({append:line=>fs.appendFile(file,line),log:()=>output,alive});
     expect(trip.tag).toBe('vehicles/warthog/mp_warthog');
-    expect(trip.crossings.map(c=>c.x)).toEqual([8,20,20,8]);
+    for(const leg of [trip,trip.onFoot]){
+      expect(leg.crossings.map(c=>c.x)).toEqual([8,20,20,8]);
+      expect(leg.body).toBe(trip.body);
+    }
     for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
     return trip;
   }catch(error){
@@ -2965,7 +2969,7 @@ try{
       const evidence=report.ceLocal={originalSha,stopped:false};
       try{
         await play.click({timeout:10000});
-        let running;
+        let running,firstLive,drivePhase;
         await expect.poll(async()=>{
           const error=bar.locator('.forge-play-status[role="alert"]');
           if(await error.count())throw Error('Play blocked: '+await error.innerText());
@@ -2991,6 +2995,19 @@ try{
           }else evidence.mode??=log.match(/network test: game 1, slayer\b/i)?.[0];
           const spawn=log.match(/network test: tick [1-9]\d* player 0: \(-?\d+\.\d+ -?\d+\.\d+ -?\d+\.\d+\) h(\d+\.\d+)\/\d+\.\d+/);
           if(spawn&&Number(spawn[1])>0)evidence.spawn??=spawn[0];
+          if(ceDrive){
+            if(drivePhase!==session.phase){
+              drivePhase=session.phase;
+              console.log('Workshop play',drivePhase,session.compiledSha256,session.gameSha256,session.detail);
+            }
+            if(session.gameSha256){
+              firstLive??=performance.now();
+              if((!evidence.spawn||!evidence.mode)&&performance.now()-firstLive>10000){
+                console.log('Workshop lobby or missing spawn',evidence,log.slice(-1450));
+                throw Error('The loaded cache did not report both a live Workshop player and Slayer mode.');
+              }
+            }
+          }
           if(!evidence.mode||!evidence.spawn||!session.gameSha256||ceCustom&&(!evidence.selector||!evidence.score))return false;
           running={...session,consoleTail:log};
           return true;
@@ -3179,7 +3196,12 @@ try{
         console.log('Local match verified',JSON.stringify(evidence));
         if(ceDrive){
           evidence.drive=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
-          step('Boarded the driver seat and crossed both doorways out and back',evidence.drive);
+          step('Boarded the driver seat and crossed both doorways out and back, then walked the route',evidence.drive);
+          console.log('Workshop traversal verified',JSON.stringify(evidence));
+          const {workshopStructureErrors}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
+          evidence.diagnostics=await workshopStructureErrors(main,project.id,build.id);
+          expect(await hash(build.output)).toBe(build.sha256);
+          step('A failed revision identified the structure errors without replacing the last good cache',evidence.diagnostics);
         }else if(ceLodView){
           evidence.lodView=await verifyPadCaptures(build,null,evidence,running.ceResourceSha256,hash,true);
           step('The distant sign alone changed silhouette under forced full detail',evidence.lodView);

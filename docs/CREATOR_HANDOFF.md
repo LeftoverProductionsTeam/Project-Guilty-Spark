@@ -1,5 +1,15 @@
 # Spark creator handoff
 
+## Add a road and a side passage
+
+1. Choose **Map library → Create a map → Custom Blank Project → Halo Custom Edition**. Select **Create editable map**. In **Level editor → QuickForge**, expand the build summary and choose **Engine build targets**. Configure your matching H1A Tool, CE tags and Invader folders. Choose **Use this target** and press **Ctrl+S**.
+2. In **BSP Workshop**, choose **Two rooms + corridor + ramp**. For a flat road, select **Ramp → Delete volume**. Use **Doorway portal → Add exact doorway portal** at X = 8 and X = 20. In **Halo material paths & player starts**, choose your shader and sky and keep starts clear of the vehicle.
+3. Choose **Objects & gameplay → Asset Library → Editing kit tags**. Search for `mp_warthog.vehicle` and drag the vehicle onto the road. Use **Inspector → Properties** to position it. The verified layout used (5, 0, 0.5) and a driver start at (5.07, 2.26, 0.1) facing 0°. Save and reopen.
+4. In **BSP Workshop**, duplicate Room B. Move the copy to (24, 22, 0). Select the north wall of Room B. Under **Join source faces**, choose the copy and its west wall. Leave the two visibility portals on, then choose **Create connecting bend**. The 4 × 3 passage should show a 90° turn and a length of 32 units. **Ctrl+Z** and **Ctrl+Y** undo and redo both legs and portals together.
+5. Save, return to **Objects & gameplay**, and click **Play**. On a structure failure, choose **Show last build errors in viewport** if Halo Tool supplied error geometry. Fix the highlighted edge and rebuild. The overlay hides when its source changes.
+
+The [installed traversal check](BSP_WORKSHOP.md#installed-doorway-and-driving-check) covers normal boarding and both directions on the straight road. The side passage passed collision and portal checks. Its turn was not driven.
+
 ## Play the Guilty Spark Test Arena
 
 1. In **Map library → Create a map**, choose **Guilty Spark · Five-mode Test Arena**, select **Halo Custom Edition** and click **Create editable map**.
@@ -501,7 +511,7 @@ Windows executable SHA-256 `a144da27ec4761f52b04c623ac685f14d330330f5540c0e60fec
 3. In **Doorway portal**, add exact portals at X 8 and 20 for this example. In **Objects & gameplay → Asset Library → Editing kit tags**, drag in a vehicle. For a straight drive, place the multiplayer Warthog at (5, 0, 0.5) with zero rotation. Keep the lane clear.
 4. Save, reopen and use **Build map** with the [Custom Edition setup](#editing-kit-placement--windows-build-9c1f2c94). **Play** starts a local test with reviewed Forerunner. The recorded traversal checks used a separate isolated Forerunner launch with scripted input.
 
-[Native traversal evidence](BSP_WORKSHOP.md#rendered-custom-edition-traversal) covers one connected BSP. Independent regions, network play and normal driver boarding need separate verification.
+[Native traversal evidence](BSP_WORKSHOP.md#rendered-custom-edition-traversal) covers one connected BSP. Normal boarding passed in the [three-room CE test](BSP_WORKSHOP.md#installed-doorway-and-driving-check). Independent regions and network play remain separate.
 
 Windows executable SHA-256 `55c8cdf7a87f6790b2e72bcba78fa47bc59d47cb61bf52b0b911c0ebe96a01bc`. Temporary NSIS SHA-256 `29b49c0ef93435aab3360e380d9c3838eda3f78dc18f73c00b46f57a60a7e3b5`.
 
@@ -1295,7 +1305,7 @@ Build Latest.bat passed and all 16 A10 and Blood Gulch preview comparisons match
 
 In **Build & playtest → Build checks & diagnostics → Halo Tool error geometry**, use **Import Tool .wrl** with the file from the current geometry. Use **Frame errors** to show the problem in perspective. Expand **Nearby shapes** and choose **Inspect** beside the volume name. Check the highlighted edges before editing. Several volumes may meet at one edge, so a nearby shape is a hint. Save and use **Build map** again after correcting the source.
 
-The installed test sent a deliberately open triangle to H1A Tool in isolation. It imported the resulting three red edges on Room B’s floor into the connected layout. The perspective screenshot had 433 red pixels after framing and zero with the overlay hidden. Inspect selected Room B and opened its volume name. The valid layout then passed H1A compilation, Forerunner discovery, export, ZIP reimport and a local D3D11 match through tick 450. The malformed triangle was a separate compiler input. Automatic capture from a failed Workshop job and two-way vehicle traversal remain unverified.
+The installed test sent a deliberately open triangle to H1A Tool in isolation. It imported the resulting three red edges on Room B’s floor into the connected layout. The perspective screenshot had 433 red pixels after framing and zero with the overlay hidden. Inspect selected Room B and opened its volume name. The valid layout then passed H1A compilation, Forerunner discovery, export, ZIP reimport and a local D3D11 match through tick 450. The malformed triangle was a separate compiler input. The later [installed doorway check](BSP_WORKSHOP.md#installed-doorway-and-driving-check) verified automatic capture from a failed Workshop build and two-way vehicle traversal.
 
 | Artifact | SHA-256 |
 | --- | --- |

@@ -10,6 +10,35 @@ In **Level editor → BSP Workshop**, select a playable room and an upright face
 
 For different floor heights, use facing parallel walls and **Slope to the other floor**. If Halo Tool supplies a supported error file for the current geometry, **Show last build errors in viewport** locates the problem even with build details collapsed.
 
+## Installed doorway and driving check
+
+Windows **2ade1d09fb1a229d39b652a269337ddebb719e9d** passed all six checks in `node scripts/test-workspace-lifecycle-native.mjs --installed ce-workshop-drive`. The test used desktop controls with an isolated library, recovered CE tags from a preserved Blood Gulch copy, H1A Tool, Invader and installed Forerunner. This is automated local gameplay in one CE609 BSP.
+
+* The editor started with **Custom Blank Project** and added two rooms and a straight corridor. The test placed the MP Warthog from the saved kit, added two doorways and reopened the map. A third room connected to Room B with a 90° bend, 4 × 3 opening, two 16-unit legs and two more fitted portals. Undo removed both legs and cuts together. Redo, Save and reopen restored the same geometry, vehicle and four starts.
+* **Play** compiled and launched Slayer. The map matched the build SHA-256. The CE reader checked the four portal outlines and distinct adjacent clusters, vehicle identity, pose, team and flags. The collision mesh had 86 triangles. Twenty vertical probes along the road and around the bend found the floor and at least 3 units of clearance. The side bend has geometry checks only.
+* Normal movement and use inputs in a second isolated session on the identical cache took player `e2710002` from a healthy spawn at (5.070, 2.260, 0) to seat 0 of `e26f0000` at tick 90. No forced seat assignment. The same player dismounted after reversing and walked out and back.
+
+| Travel | First opening X = 8 | Second opening X = 20 | Return X = 20 | Return X = 8 |
+| --- | --- | --- | --- | --- |
+| Warthog at Y = 0 | 150–180 | 210–240 | 420–450 | 540–570 |
+| On foot at Y = 0.916 | 720–750 | 900–930 | 990–1020 | 1170–1200 |
+
+Ranges bracket the crossing in native ticks. Vehicle X reached 32.950 and returned to 4.687. Walking reached 22.499 and returned to 6.875. This proves the sampled lanes. The bend itself, multiplayer, visibility culling, stock MCC and independent BSP transitions have separate acceptance requirements.
+
+The first setup attempt searched an unsaved kit. Saving enabled the vehicle shelf. A start within 0.61 units of the truck yielded no confirmed live player. The passing run moved starts to Y = 2.20 or 2.26. The test then authored a failing revision with two boxes whose separate edges coincide after conversion to JMS centimeters. The failed job returned its own WRL with two error segments. The test opened the overlay from collapsed build controls. Moving the box hid the stale result. The last good map hash remained unchanged.
+
+| Identity | SHA-256 |
+| --- | --- |
+| Spark | `ae0ba573923da386738aa351cb85dd69e3b04404e125e4645551778da6bad413` |
+| Forerunner | `2e425665768fbb03b2b4038aef07f44422853e6f283533dc390e5d6057bbb692` |
+| Original Blood Gulch | `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c` |
+| Saved source | `2c946d020ada34e91d73527976d54867106730f3c6ab72925762c9f42b0a02d5` |
+| Playable JMS | `695a8a0a29abc624f1c89cfda5dceac804f3c49884315a915f6a921f0c9d4459` |
+| Loaded map | `3bae90f5f12dc3ff5e29dec228c05b47d4c55224c689f1d520678c12c5a0a1b1` |
+| Failed revision JMS | `02af76193f3a56cd0d570afff487d00383c01badcd55dc868b40bda19104ed38` |
+
+The updater and startup took 395.51 seconds with a peak commit of 3,930 MiB. Installed acceptance took 254.43 seconds with a peak commit of 4,506 MiB. Free RAM stayed at or above 11,980 MiB and commit headroom at or above 17,793 MiB. The sampled desktop VRAM decrease peaked at 342 MiB. The guard disposed of the private maps, test profiles and other temporary output.
+
 ## Join rooms with an arch
 
 In **Level editor → BSP Workshop**, select the first wall under **Source face**, open **Join source faces** and select an opposing wall. Enable **Fit passage to shared wall area**. Set **Passage shape → Arched tunnel** or **Forerunner hall**. Height is measured at the crown. Check the displayed height where the sides start narrowing. Use **Diagonal passage between wall centers** for offset rooms and **Slope to the other floor** if elevations differ. Enable **Fit visibility portals at both ends**, then **Create connecting corridor**.

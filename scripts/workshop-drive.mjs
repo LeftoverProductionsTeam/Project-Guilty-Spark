@@ -3,14 +3,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Forerunner follow: each newline replaces the active sequence. One token
 // lasts one second. Use short renewable holds so stalled telemetry cuts power.
 export async function driveWorkshopRoute({ append, log, alive }) {
-  const deadline = performance.now() + 45000;
+  const deadline = performance.now() + 72000;
   const send = (...keys) => append(keys.join(' ') + '\n');
   const crossings = [];
+  let drive, parkTick, exitTick;
   const items = new Map();
   let offset = 0, phase = 'approach', samples = 0, body, vehicle, tag;
   let unit, seat, boarding, first, last, turn, startTick, coastTick;
   const failure = reason => new Error('Workshop drive ' + reason + ' ' +
-    JSON.stringify({ phase, body, vehicle, tag, last, boarding }));
+    JSON.stringify({ phase, body, vehicle, tag, first, turn, last, boarding, drive }));
   try {
     while (alive() && performance.now() < deadline) {
       const text = log();
@@ -33,7 +34,7 @@ export async function driveWorkshopRoute({ append, log, alive }) {
         }
         if (fields[0] !== 'tick') continue;
         startTick ??= tick;
-        if (tick - startTick > 1300) throw failure('tick budget reached');
+        if (tick - startTick > 2050) throw failure('tick budget reached');
         const player = row.match(/player 0: \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\/[\d.]+( riding)?/);
         if (!player || !(Number(player[4]) > 0) || unit?.tick !== tick) {
           if (body) throw failure('lost player or body telemetry');
@@ -44,24 +45,50 @@ export async function driveWorkshopRoute({ append, log, alive }) {
         if (phase === 'approach') {
           if (player[5]) throw failure('started seated');
           body = unit.id;
-          await send('hold:E', 'hold:E');
+          console.log('Workshop player start', JSON.stringify({ tick, body, position, boarding }));
+          await send('hold:D', 'hold:E', 'hold:E');
           phase = 'boarding';
           continue;
         }
         if (unit.id !== body) throw failure('changed player body');
         if (phase === 'boarding' && !player[5]) {
-          if (tick - startTick > 210) throw failure('could not board');
+          if (tick - startTick > 210) throw failure('could not board at ' + position);
+          if (tick - startTick === 120 && y > 1) await send('hold:D', 'hold:E');
           continue;
         }
-        if (!player[5] || seat?.tick !== tick || seat.index !== 0) throw failure('lost driver seat');
-        vehicle ??= seat.id;
-        if (seat.id !== vehicle) throw failure('changed vehicle');
-        tag ??= items.get(parseInt(vehicle, 16) & 0xffff);
-        if (!position.every(Number.isFinite) || Math.abs(y) >= 2 || z < 0 || z > 2)
+        if (phase === 'exit' && !player[5]) {
+          if (tick <= exitTick || x >= 8) throw failure('exit outside first room');
+          phase = 'walk';
+          first = turn = last = undefined;
+          samples = 0;
+          crossings.length = 0;
+        }
+        const walking = drive && phase !== 'park' && phase !== 'exit';
+        if (walking) {
+          if (player[5] || seat?.tick === tick) throw failure('unexpectedly seated while walking');
+        } else {
+          if (!player[5] || seat?.tick !== tick || seat.index !== 0) throw failure('lost driver seat');
+          vehicle ??= seat.id;
+          if (seat.id !== vehicle) throw failure('changed vehicle');
+          tag ??= items.get(parseInt(vehicle, 16) & 0xffff);
+        }
+        if (phase === 'park') {
+          if (tick - parkTick >= 60) {
+            phase = 'exit';
+            exitTick = tick;
+            await send('hold:E');
+          }
+          continue;
+        }
+        if (phase === 'exit') {
+          if (tick - exitTick > 150) throw failure('could not leave the driver seat');
+          continue;
+        }
+        if (!position.every(Number.isFinite) || Math.abs(y) >= 2 || z < -0.01 || z > 2)
           throw failure('left the lane at ' + position);
         const current = { tick, position };
         if (!first) {
-          if (x >= 8 || Math.abs(x - 5) > 1) throw failure('unexpected starting point ' + position);
+          if (x >= 8 || (!walking && Math.abs(x - 5) > 1)) throw failure('unexpected starting point ' + position);
           first = turn = current;
           phase = 'out';
         } else {
@@ -87,7 +114,13 @@ export async function driveWorkshopRoute({ append, log, alive }) {
         if (phase === 'coast' && tick > coastTick) phase = 'back';
         if (phase === 'back' && x <= 7) {
           if (crossings.length !== 4 || !tag) throw failure('missing crossing or Warthog identity');
-          return { body, vehicle, seat: 0, tag, first, turn, last, crossings, samples };
+          if (walking) return { ...drive, onFoot: { body, first, turn, last, crossings, samples } };
+          drive = { body, vehicle, seat: 0, tag, first, turn, last, crossings: [...crossings], samples };
+          console.log('Driver return verified', JSON.stringify(drive));
+          phase = 'park';
+          parkTick = tick;
+          await send('wait');
+          continue;
         }
         const key = phase === 'back' ? 'hold:S' : 'hold:W';
         await send(key, key);

@@ -58,8 +58,8 @@ export async function prepareWorkshopDrive(main: Page, reference: OpenProject): 
     await expect(input).toHaveValue(value);
   }
   // Single local driver only. Distinct starts clear the .05 duplicate threshold
-  // while keeping every randomized Slayer spawn at the driver's side.
-  const starts = [[5.07, .55], [5.13, .55], [5.07, .61], [5.13, .61]];
+  // while leaving a step on foot between the spawn and the driver's side.
+  const starts = [[5.07, 2.2], [5.13, 2.2], [5.07, 2.26], [5.13, 2.26]];
   for (const [i, [x, y]] of starts.entries()) {
     const name = 'Player start ' + (i + 1);
     const group = fields.getByRole('group', { name, exact: true });
@@ -71,14 +71,31 @@ export async function prepareWorkshopDrive(main: Page, reference: OpenProject): 
     await idle();
   }
   await mode.getByRole('button', { name: 'Objects & gameplay', exact: true }).click();
+  // Kit discovery follows the saved build target, not pending editor fields.
+  await main.keyboard.press('Control+s');
+  await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
+  const configured = (await read()).project;
+  const folder = configured.buildTargets?.find(t => t.id === configured.activeBuildTarget)?.tagsDirectory;
+  if (!folder || folder !== reference.project.buildTargets?.find(t => t.id === reference.project.activeBuildTarget)?.tagsDirectory)
+    throw Error('The route did not retain its reviewed Custom Edition source folder.');
   const shelf = main.getByRole('region', { name: 'Asset library panel', exact: true });
   if (!await shelf.isVisible()) await openDrawer(main, 'Asset Library');
   await shelf.getByLabel('Asset library map', { exact: true }).selectOption('kits');
+  await expect(shelf.getByTitle(folder, { exact: true })).toBeVisible({ timeout: 20000 });
+  const filter = shelf.getByRole('button', { name: 'Build folder only', exact: true });
+  if (await filter.isVisible() && await filter.getAttribute('aria-pressed') === 'false') await filter.click();
   await shelf.getByLabel('Search loaded assets').fill(vehicle + '.vehicle');
   const hog = shelf.getByRole('button', { name: /mp_warthog\.vehicle.*Drag to place/i }).first();
   const canvas = main.locator('.forge-viewport canvas').first();
-  await hog.dragTo(canvas, { timeout: 30000 });
+  await expect(hog).toBeVisible({ timeout: 10000 }).catch(async error => {
+    throw Error(String(error) + ' Shelf: ' + (await shelf.innerText()).slice(-550));
+  });
+  await hog.dragTo(canvas, { timeout: 15000 });
   const inspector = main.locator('.forge-inspector');
+  if (!await inspector.isVisible()) await openDrawer(main, 'Inspector');
+  const properties = inspector.getByRole('button', { name: 'Properties', exact: true });
+  if (await properties.isVisible()) await properties.click();
+  await expect(inspector.locator('.forge-tag-reference')).toContainText('mp_warthog');
   await expect(inspector.getByLabel('Selected object name', { exact: true })).toHaveValue('mp_warthog');
   await number(inspector, 'Position X', 5);
   await number(inspector, 'Position Y', 0);
@@ -204,4 +221,72 @@ export async function extendWorkshopDrive(main: Page, id: string): Promise<OpenP
   expect(reopened.project.quickForge).toEqual(saved);
   expect(reopened.project.activeBuildTarget).toBe(original.activeBuildTarget);
   return reopened;
+}
+
+/** Exercise capture from the actual structure job on our disposable map.
+ * Two boxes are separate in world units. Their facing edges coincide after
+ * Tool's JMS centimetre conversion, producing a four-face vertical edge. */
+export async function workshopStructureErrors(main: Page, id: string, previousJob: string) {
+  const mode = main.getByRole('group', { name: 'Geometry authoring mode' });
+  const workshop = main.getByLabel('Native BSP Workshop', { exact: true });
+  const fields = workshop.locator('.bsp-source-fields');
+  if (!await workshop.isVisible()) await mode.getByRole('button', { name: 'BSP Workshop', exact: true }).click();
+  const idle = () => expect(fields).toHaveAttribute('aria-busy', 'false', { timeout: 15000 });
+  const shapes = workshop.locator('.bsp-shape-toolbar details').first();
+  const position = fields.getByRole('group', { name: 'Position', exact: true });
+  async function move(axis: string, value: number) {
+    const control = position.getByRole('spinbutton', { name: axis, exact: true });
+    await control.fill(String(value));
+    await control.press('Enter');
+    await idle();
+    await expect(control).toHaveValue(String(Number(value.toPrecision(7))));
+  }
+  for (const [i, x] of [27.000004, 29.000006].entries()) {
+    if (await shapes.getAttribute('open') === null) await shapes.locator('summary').click();
+    await shapes.getByRole('button', { name: 'Place BSP box', exact: true }).click();
+    await expect(workshop.locator('footer')).toContainText((7 + i) + ' editable volumes');
+    await idle();
+    await move('X', x);
+    await move('Y', i ? 1 : -1);
+    await move('Z', 2);
+  }
+  await main.keyboard.press('Control+s');
+  await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
+  const read = (): Promise<OpenProject> => main.evaluate(projectId =>
+    (window as any).__TAURI_INTERNALS__.invoke('open_project', { id: projectId }), id);
+  const doc = (await read()).project.quickForge!;
+  const pair = doc.workshop!.brushes.slice(-2);
+  expect(pair.map(b => b.position)).toEqual([[27.000004, -1, 2], [29.000006, 1, 2]]);
+  const edge = (x: number) => Math.fround(100 * Math.fround(x));
+  expect(edge(pair[0].position[0] + 1)).toEqual(edge(pair[1].position[0] - 1));
+  await expect(workshop).toHaveAttribute('data-source-valid', 'true', { timeout: 15000 });
+  const panel = main.getByRole('region', { name: 'QuickForge build & playtest' });
+  await panel.getByRole('button', { name: 'Build map', exact: true }).click({ timeout: 10000 });
+  let result: any;
+  await expect.poll(async () => {
+    result = await main.evaluate(projectId =>
+      (window as any).__TAURI_INTERNALS__.invoke('quickforge_build_report', { projectId }), id);
+    return result?.jobId !== previousJob && result?.status;
+  }, { timeout: 145000, intervals: [1000, 2000] }).toMatch(/^(failed|validated|blocked)$/);
+  expect(result.status, JSON.stringify(result.blockers)).toBe('failed');
+  expect(result.projectId).toBe(id);
+  expect(result.sources?.jmsSha256).toMatch(/^[0-9a-f]{64}$/);
+  expect(result.structureWrl, JSON.stringify(result.blockers)).toMatch(/#VRML/);
+  const { parseHaloWrl } = await import('../../../src/haloWrl.ts');
+  const overlay = parseHaloWrl(result.structureWrl);
+  expect(overlay.segments.length + overlay.faces.length).toBeGreaterThan(0);
+  const summary = panel.locator('.forge-build-summary');
+  if (await summary.getAttribute('aria-expanded') === 'true') await summary.click();
+  const show = panel.getByRole('button', { name: 'Show last build errors in viewport', exact: true });
+  await expect(show).toHaveCount(1);
+  await expect(show).toBeEnabled();
+  await show.click();
+  if (await summary.getAttribute('aria-expanded') === 'false') await summary.click();
+  await expect(panel.getByText('These errors came from the build for the current geometry.')).toBeVisible();
+  await expect(show).toHaveCount(1);
+  await move('X', 30);
+  await expect(show).toBeDisabled();
+  await expect(panel.getByText(/This overlay is hidden/)).toBeVisible();
+  return { jms: result.sources.jmsSha256, job: result.jobId,
+    segments: overlay.segments.length, faces: overlay.faces.length, hiddenOnRevision: true };
 }
