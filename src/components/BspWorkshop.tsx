@@ -46,7 +46,7 @@ import {
   renameWorkshopBrush,
   moveWorkshopVertices,
   joinWorkshopFaces, type PassageShape,
-  connectWorkshopRooms, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
+  connectWorkshopBend, connectWorkshopRooms, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
   workshopPortalSection,
   addWorkshopPortal,
   nextWorkshopName,
@@ -950,15 +950,24 @@ export default function BspWorkshop(props: Props) {
   const seamTarget = seamTargets.find(b => b.id === seamTargetId) ?? seamTargets[0];
   const seamEnd = seamTarget?.faces.find(f => f.id === seamFaceId) ?? seamTarget?.faces.find(f =>
     !!brush && !!face && dot(worldFaceNormal(brush, face), worldFaceNormal(seamTarget, f)) < -0.99999);
+  const fromNormal=brush&&face&&worldFaceNormal(brush,face);
+  const toNormal=seamTarget&&seamEnd&&worldFaceNormal(seamTarget,seamEnd);
+  const bend=!!(fromNormal && toNormal && Math.abs(fromNormal[2])<=1e-6 &&
+    Math.abs(toNormal[2])<=1e-6 && Math.abs(dot(fromNormal,toNormal))<0.99999);
   const joinInfo=useMemo(()=>{
-    if(!fitOpening||!brush||!face||!seamTarget||!seamEnd)return null;
+    if((!fitOpening&&!bend)||!brush||!face||!seamTarget||!seamEnd)return null;
     try{
+      if(bend){
+        const passage=connectWorkshopBend(doc,brush,face.id,seamTarget,seamEnd.id,
+          'preview-bend','Preview',undefined,{...opening,shape:passageShape},pairedPortals);
+        return {turn:passage.angleDegrees,length:passage.length};
+      }
       const preview=joinWorkshopFaces(brush,face.id,seamTarget,seamEnd.id,'preview','Preview',undefined,{...opening,shape:passageShape,ramp:rampJoin,diagonal:diagonalJoin});
       const [x,y,z]=sub(preview.vertices[preview.vertices.length/2],preview.vertices[0]);
       const wallWidth=Math.hypot(...sub(preview.vertices[1],preview.vertices[0]));
       return {grade:Math.abs(z)/Math.hypot(x,y),wallWidth};
     }catch(e){return {issue:e instanceof Error?e.message:String(e)};}
-  },[fitOpening,brush,face,seamTarget,seamEnd,opening,rampJoin,diagonalJoin,passageShape]);
+  },[fitOpening,brush,face,seamTarget,seamEnd,opening,rampJoin,diagonalJoin,passageShape,bend,doc,pairedPortals]);
   function chooseTool(next: BspTool) {
     setTool(next);
     if (selection && brush) setSelection({...selection,
@@ -1506,41 +1515,49 @@ export default function BspWorkshop(props: Props) {
                       </button>
                       {brush.role === 'space' && <details className="bsp-seam-tools">
                         <summary>Join source faces</summary>
-                        <p>Join matching ends, or fit a smaller opening between upright walls.</p>
+                        <p>Choose facing walls for a straight passage or angled walls for a bend.</p>
                         <label>To volume<select aria-label="Join target volume" value={seamTarget?.id ?? ''}
                           onChange={event => {setSeamTargetId(event.target.value); setSeamFaceId('');}}>
                           {!seamTargets.length && <option value="">Add another room first</option>}
                           {seamTargets.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                         </select></label>
                         <label>To face<select aria-label="Join target face" value={seamEnd?.id ?? ''} onChange={event => setSeamFaceId(event.target.value)}>
-                          <option value="" disabled>Choose an opposite face</option>
+                          <option value="" disabled>Choose a wall or end face</option>
                           {seamTarget?.faces.map(f => <option key={f.id} value={f.id}>{workshopFaceLabel(seamTarget, f)}</option>)}
                         </select></label>
-                        <label><input type="checkbox" checked={fitOpening} onChange={e=>setFitOpening(e.target.checked)}/>Fit passage to shared wall area</label>
-                        {fitOpening && <>
+                        {!bend && <label><input type="checkbox" checked={fitOpening} onChange={e=>setFitOpening(e.target.checked)}/>Fit passage to shared wall area</label>}
+                        {(bend || fitOpening) && <>
                           <label>Passage shape<select value={passageShape} onChange={e=>setPassageShape(e.target.value as PassageShape)}>
                             <option value="rectangle">Flat ceiling</option>
                             <option value="arch">Arched tunnel</option>
                             <option value="gallery">Forerunner hall</option>
                           </select></label>
                           {passageShape!=='rectangle'&&<small>Height is measured at the center. The sides narrow above {(opening.height*(passageShape==='arch'?1.5/3.5:2.5/4)).toFixed(2)} units.</small>}
-                          <label><input type="checkbox" checked={diagonalJoin} onChange={e=>setDiagonalJoin(e.target.checked)}/>Diagonal passage between wall centers</label>
-                          {diagonalJoin&&<small>Width is measured across the path.{joinInfo?.wallWidth!==undefined?' Each wall opening is '+joinInfo.wallWidth.toFixed(2)+' units wide.':''}</small>}
+                          {!bend && <label><input type="checkbox" checked={diagonalJoin} onChange={e=>setDiagonalJoin(e.target.checked)}/>Diagonal passage between wall centers</label>}
+                          {!bend && diagonalJoin&&<small>Width is measured across the path.{joinInfo?.wallWidth!==undefined?' Each wall opening is '+joinInfo.wallWidth.toFixed(2)+' units wide.':''}</small>}
                           <label>Passage width<input type="number" min="0.01" step="any" value={opening.width||''} onChange={e=>setOpening({...opening,width:Number(e.target.value)})}/></label>
                           <label>Passage height<input type="number" min="0.01" step="any" value={opening.height||''} onChange={e=>setOpening({...opening,height:Number(e.target.value)})}/></label>
                           <button onClick={()=>setOpening({width:6,height:4})}>Use Warthog opening · 6 × 4</button>
-                          <label><input type="checkbox" checked={rampJoin} onChange={e=>setRampJoin(e.target.checked)}/>Slope to the other floor</label>
-                          <small>{joinInfo?.issue??(joinInfo?.grade!==undefined?
+                          {!bend && <label><input type="checkbox" checked={rampJoin} onChange={e=>setRampJoin(e.target.checked)}/>Slope to the other floor</label>}
+                          <small role="status">{joinInfo?.issue??(joinInfo?.turn!==undefined?
+                            Math.round(joinInfo.turn)+'° bend · '+joinInfo.length.toFixed(2)+' units long · Check turning clearance in playtest.':joinInfo?.grade!==undefined?
                             'Grade '+Math.round(joinInfo.grade*100)+'%'+(joinInfo.grade>0.35?' · Steep. Increase the gap or reduce the height difference.':' · Check vehicle clearance in playtest.'):'Choose facing walls.')}</small>
                         </>}
                         <label><input type="checkbox" checked={pairedPortals} onChange={e=>setPairedPortals(e.target.checked)}/>Fit visibility portals at both ends</label>
                         <button disabled={!seamTarget || !seamEnd||!!joinInfo?.issue} onClick={async() => {
                           try {
+                            if(bend) {
+                              const turn=connectWorkshopBend(doc,brush,face.id,seamTarget!,seamEnd!.id,
+                                crypto.randomUUID(),nextWorkshopName(w.brushes,'Bend'),undefined,{...opening,shape:passageShape},pairedPortals);
+                              if(await apply(turn.document,pairedPortals?'Join rooms with bend and two portals':'Join rooms with bend'))
+                                setSelection({brushId:turn.brushes[0].id});
+                              return;
+                            }
                             const next = joinWorkshopFaces(brush, face.id, seamTarget!, seamEnd!.id,
                               crypto.randomUUID(), nextWorkshopName(w.brushes, 'Corridor'), undefined, fitOpening ? {...opening,shape:passageShape,ramp:rampJoin,diagonal:diagonalJoin} : undefined);
                             if(await apply(connectWorkshopRooms(doc,next,pairedPortals), pairedPortals ? 'Join rooms with corridor and two portals' : 'Join BSP source faces with corridor'))setSelection({brushId: next.id});
                           } catch (error) {setError(String(error));}
-                        }}>Create connecting corridor</button>
+                        }}>{bend?'Create connecting bend':'Create connecting corridor'}</button>
                       </details>}
                     </>
                   )}

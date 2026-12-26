@@ -17,7 +17,7 @@ import {
   renameWorkshopBrush,
   moveWorkshopVertices,
   joinWorkshopFaces,
-  connectWorkshopRooms, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
+  connectWorkshopRooms, connectWorkshopBend, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
   workshopPortalSection,
   addWorkshopPortal,
 } from './bspWorkshop';
@@ -218,6 +218,80 @@ describe('editable Workshop source', () => {
     expect(()=>fit(4,5)).toThrow(/4 high/);
     b.position[2]+=1;
     expect(()=>fit(4,3)).toThrow(/floor heights/);
+  });
+  describe('upright passage bends',()=>{
+    function rooms(){
+      const a=boxBrush('a','space',[-8,-6,0],[8,6,6],'stone');
+      const b=boxBrush('b','space',[22,20,0],[34,36,6],'stone');
+      const doc={workshop:{schemaVersion:1,brushes:[a,b],portals:[]},materials:[]} as unknown as QuickForgeDocument;
+      return {a,b,doc};
+    }
+    it('shares the miter exactly and fits one portal outside each room in either direction',()=>{
+      const {doc,a,b}=rooms();
+      const opening={width:6,height:4};
+      const forward=connectWorkshopBend(doc,a,'face-3',b,'face-2','c','Hall',0.125,opening);
+      expect(forward.brushes[0].vertices.slice(4)).toEqual([[31,-3,0],[25,3,0],[25,3,4],[31,-3,4]]);
+      expect(forward.portals[0].points.every(p=>Math.abs(p[0]-10.125)<1e-6)).toBe(true);
+      expect(forward.portals[1].points.every(p=>Math.abs(p[1]-17.875)<1e-6)).toBe(true);
+      for(const result of [forward,connectWorkshopBend(doc,b,'face-2',a,'face-3','c','Hall',0.125,opening)]){
+        expect(result).toMatchObject({corner:[28,0,0],angleDegrees:90,length:40,legLengths:[20,20]});
+        const [first,last]=result.brushes;
+        expect(first.vertices.slice(4)).toEqual(last.vertices.slice(0,4));
+        expect(result.document.workshop!.brushes).toEqual([a,b,first,last]);
+        expect(result.document.materials).toHaveLength(1);
+        expect(result.portals).toHaveLength(2);
+        result.brushes.forEach((brush,i)=>{
+          expect(manifold(brush)).toBe(true);
+          expect(volume(brush)).toBeCloseTo(20.125*6*4);
+          const portal=result.portals[i];
+          expect(portal.fit).toMatchObject({brushId:brush.id,faceId:i===0?'base':'end'});
+          expect(workshopPortalSection(brush,portal.fit!.faceId,portal.fit!.fraction)).toEqual(portal.points);
+        });
+      }
+      expect(doc.workshop!.brushes).toHaveLength(2);
+      expect(doc.workshop!.portals).toEqual([]);
+      expect(doc.materials).toEqual([]);
+    });
+    it.each(['gallery','arch'] as const)('keeps the %s section perpendicular to both legs of a 45 degree bend',shape=>{
+      const {a,b,doc}=rooms();
+      Object.assign(b,boxBrush('b','space',[-6,0,0],[6,16,6],'stone'));
+      b.rotation[2]=-Math.PI/4;
+      b.position=[28+10*Math.SQRT2,10*Math.SQRT2,0];
+      const {brushes,angleDegrees,length,portals,document}=connectWorkshopBend(
+        doc,a,'face-3',b,'face-2','c','Passage',0.125,{width:6,height:4,shape},false);
+      expect(angleDegrees).toBeCloseTo(45);
+      expect(length).toBeCloseTo(40);
+      expect(portals).toEqual([]);
+      expect(document.materials).toEqual([]);
+      const n=shape==='gallery'?6:11;
+      expect(brushes[0].vertices.slice(n)).toEqual(brushes[1].vertices.slice(0,n));
+      for(const brush of brushes){
+        expect(manifold(brush)).toBe(true);
+        expect(volume(brush)).toBeGreaterThan(0);
+        for(let i=0;i<n;i++){
+          const delta=sub(brush.vertices[n+i],brush.vertices[i]);
+          expect(delta[2]).toBeCloseTo(0);
+          expect(delta[1]).toBeCloseTo(brush===brushes[0]?0:delta[0]);
+        }
+      }
+    });
+    it('rejects invalid walls, backwards rays, mismatched floors, short inside legs and portal overflow',()=>{
+      const {doc,a,b}=rooms();
+      const bend=(face='face-2',width=6,portals=true)=>connectWorkshopBend(doc,a,'face-3',b,face,'c','Hall',0.125,{width,height:4},portals);
+      expect(()=>bend('face-0')).toThrow(/upright/);
+      expect(()=>bend('face-5')).toThrow(/parallel/);
+      expect(()=>bend('face-4')).toThrow(/ahead/);
+      expect(()=>bend('face-2',13)).toThrow(/fit/);
+      expect(()=>bend('face-2',NaN)).toThrow(/positive/);
+      b.position=[0,0,1];
+      expect(()=>bend()).toThrow(/floor heights/);
+      b.position=[-17,0,0];
+      expect(()=>bend()).toThrow(/short/);
+      b.position=[0,0,0];
+      doc.workshop!.portals=Array(31).fill(bend().portals[0]);
+      expect(()=>bend()).toThrow(/portal slots/);
+      expect(bend('face-2',6,false).document.workshop!.portals).toHaveLength(31);
+    });
   });
   it('connects disjoint walls in either direction with full diagonal clearance and sloped portals',()=>{
     const a=boxBrush('a','space',[-8,-6,0],[8,6,6],'stone');

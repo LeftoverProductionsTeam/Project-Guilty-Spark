@@ -63,6 +63,44 @@ pub struct Portal {
     pub points: Vec<V>,
     pub material_id: String,
 }
+/// Re-open the generated CE cache instead of inferring portal survival from
+/// the input JMS. Tool may add edge vertices or reverse the ring winding.
+pub(crate) fn check_ce_portals(
+    doc: &QuickForgeDocument,
+    map: &crate::maps::MapInspection,
+    path: &std::path::Path,
+) -> Result<usize> {
+    let Some(source) = &doc.workshop else { return Ok(0) };
+    if map.header.version != 609 || doc.native.is_some() || source.portals.is_empty() {
+        return Ok(0);
+    }
+    let native = crate::maps::compiled_portals(path, map, 0)?;
+    match_portal_edges(&source.portals, &native)?;
+    Ok(source.portals.len())
+}
+
+fn match_portal_edges(portals: &[Portal], native: &[crate::maps::CompiledPortal]) -> Result<()> {
+    let mut matched = BTreeSet::new();
+    for (i, portal) in portals.iter().enumerate() {
+        let mut candidates = native.iter().enumerate().filter(|(_, compiled)| {
+            crate::bsp_assembly::same_portal_perimeter(&portal.points, &compiled.ring)
+        });
+        let number = i + 1;
+        let Some((index, boundary)) = candidates.next() else {
+            return invalid(format!("Doorway {number} is missing or changed shape in the built map. Fit the portal across a clear, sealed opening and rebuild."));
+        };
+        if candidates.next().is_some() || !matched.insert(index) {
+            return invalid(format!("Doorway {number} overlaps another portal. Remove the duplicate cut or move it along the passage."));
+        }
+        if boundary.front_cluster < 0 || boundary.back_cluster < 0
+            || boundary.front_cluster == boundary.back_cluster
+        {
+            return invalid(format!("Doorway {number} does not connect two visibility areas. Move it inside the passage, away from the room or corner, and rebuild."));
+        }
+    }
+    Ok(())
+}
+
 fn sub(a: V, b: V) -> V {
     std::array::from_fn(|k| a[k] - b[k])
 }
@@ -855,4 +893,167 @@ pub fn example() -> Result<QuickForgeDocument> {
         });
     }
     Ok(d)
+}
+
+#[cfg(test)]
+mod angled_join {
+    use super::*;
+    use crate::{quickforge, runtime::RuntimeId};
+
+    #[test]
+    fn portal_check_accepts_welded_edges_and_rejects_disconnected_or_duplicate_cuts() {
+        let authored = bend().workshop.unwrap().portals;
+        let mut native: Vec<_> = authored.iter().map(|p| crate::maps::CompiledPortal {
+            front_cluster: 0, back_cluster: 1, flags: 0,
+            ring: p.points.iter().rev().copied().collect(),
+        }).collect();
+        let ring = &mut native[0].ring;
+        let mid = std::array::from_fn(|k| (ring[0][k] + ring[1][k]) / 2.);
+        ring.insert(1, mid);
+        assert!(match_portal_edges(&authored, &native).is_ok());
+        assert!(match_portal_edges(&authored, &native[..1]).is_err());
+        native[1].back_cluster = 0;
+        assert!(match_portal_edges(&authored, &native).is_err());
+        native[1].back_cluster = 2;
+        native[0].ring[1][0] += 1.;
+        assert!(match_portal_edges(&authored, &native).is_err());
+        native[0].ring[1] = mid;
+        native[1].ring = native[0].ring.clone();
+        assert!(match_portal_edges(&authored[..1], &native).is_err());
+        assert!(match_portal_edges(&[authored[0].clone(),authored[0].clone()], &native[..1]).is_err());
+    }
+
+    fn bend() -> QuickForgeDocument {
+        let mut doc = example().unwrap();
+        doc.runtime_id = RuntimeId::HaloCustomEdition;
+        doc.sky_path = Some("levels/test/bloodgulch/bloodgulch".into());
+        doc.materials[0].shader_path = Some("levels/test/bloodgulch/shaders/cap_metal".into());
+        doc.materials.push(quickforge::ForgeMaterial {
+            id: "door".into(), name: "+exactportal".into(), shader_path: None, color: [0., 1., 0.],
+        });
+        for spawn in &mut doc.spawns[2..] {
+            spawn.position[1] += 28.;
+        }
+        // Match connectWorkshopBend: 6 x 4 opening, 1/8 unit embedded in each
+        // room. Both legs terminate on the same plane x + y = 28.
+        let space = |id, lo, hi| box_brush(id, "space", lo, hi, "surface");
+        let mut east = space("east", [7.875, -3., 0.], [31., 3., 4.]);
+        let mut north = space("north", [25., -3., 0.], [31., 20.125, 4.]);
+        for i in [2, 6] { east.vertices[i][0] = 25.; }
+        for i in [0, 4] { north.vertices[i][1] = 3.; }
+        let portal = |brush: &str, face: &str, points: Vec<V>| Portal {
+            id: format!("portal-{brush}"),
+            material_id: "door".into(),
+            fit: Some(PortalFit {
+                brush_id: brush.into(), face_id: face.into(), fraction: 2.25 / 23.125,
+            }),
+            points,
+        };
+        doc.workshop = Some(Workshop {
+            schema_version: 1,
+            brushes: vec![
+                space("room-a", [-8., -6., 0.], [8., 6., 6.]),
+                space("room-b", [22., 20., 0.], [34., 36., 6.]),
+                east, north,
+            ],
+            portals: vec![
+                portal("east", "face-5", vec![
+                    [10.125, -3., 0.], [10.125, -3., 4.], [10.125, 3., 4.], [10.125, 3., 0.],
+                ]),
+                portal("north", "face-4", vec![
+                    [31., 17.875, 0.], [25., 17.875, 0.], [25., 17.875, 4.], [31., 17.875, 4.],
+                ]),
+            ],
+        });
+        doc
+    }
+
+    #[test]
+    fn welded_bend_has_one_inward_shell_and_two_exact_jms_portals() {
+        let doc = bend();
+        let report = quickforge::validate(&doc).unwrap();
+        assert!(report.valid, "{:?}", report.issues);
+        assert_eq!(report.closed_components, 1);
+        let mut shell = mesh(&doc).unwrap();
+        let mut portals = vec![];
+        shell.indices = shell.parts.iter().flat_map(|part| {
+            let indices = &shell.indices[part.index_start..part.index_start + part.index_count];
+            if part.material_id == "door" {
+                portals.push((part.brush_id.as_str(), indices.len()));
+                return &indices[..0];
+            }
+            indices
+        }).copied().collect();
+        assert_eq!(portals, [("portal-east", 6), ("portal-north", 6)]);
+        // Inward winding: two 16 x 12 x 6 rooms and two 20 x 6 x 4 legs.
+        let volumes = component_volumes(&shell);
+        assert_eq!(volumes.len(), 1);
+        assert!((volumes[0] + 3264.).abs() < 0.001);
+        for n in shell.normals.chunks_exact(3) {
+            // Neither side of the shared diagonal may survive as an internal wall.
+            assert_eq!(n.iter().filter(|v| v.abs() > 0.00001).count(), 1);
+        }
+        let jms = quickforge::export_jms(&doc).unwrap();
+        assert!(jms.starts_with("8200\n"));
+        assert!(jms.contains("\n+exactportal\n<none>\n"));
+        let lines = jms.lines().collect::<Vec<_>>();
+        let count = lines.len() - 3 * report.triangles - 1;
+        assert_eq!(lines[count].parse::<usize>().unwrap(), report.triangles);
+        assert_eq!(lines[count + 1..].chunks_exact(3).filter(|t| t[1] == "1").count(), 4);
+    }
+
+    #[test]
+    #[ignore = "Requires guarded QA storage, a reviewed CE tagset, H1A kit and Invader"]
+    fn compile_ce609_bend() {
+        use crate::{forge_build, maps, project::{EngineBuildTarget, Project}};
+        use std::{path::PathBuf, sync::{Arc, atomic::AtomicBool}};
+        let path = |key| PathBuf::from(std::env::var_os(key).unwrap());
+        let root = tempfile::tempdir_in(path("SPARK_GENERATED_ROOT")).unwrap();
+        let mut project = Project::new("Workshop bend");
+        let doc = bend();
+        let portals = doc.workshop.as_ref().unwrap().portals.clone();
+        project.quick_forge = Some(doc);
+        let id = uuid::Uuid::new_v4().to_string();
+        project.active_build_target = Some(id.clone());
+        project.build_targets.push(EngineBuildTarget {
+            id, name: "Owned CE source tags".into(), runtime_id: RuntimeId::HaloCustomEdition,
+            builder: "invader-ce".into(), hek_flavor: Some("h1aEk".into()),
+            hek_directory: Some(path("SPARK_PASSAGE_KIT")),
+            tags_directory: Some(path("SPARK_PASSAGE_TAGS")),
+            invader_directory: Some(path("SPARK_PASSAGE_INVADER")),
+            ce_compatible_tagset: true, open_sauce: false,
+        });
+        let tools = forge_build::tools_for_target(&project, Default::default()).unwrap();
+        let receipt = forge_build::run_job(
+            &project, &tools, &root.path().join("jobs"), &uuid::Uuid::new_v4().to_string(),
+            false, vec![], Arc::new(AtomicBool::new(false)), |_| {},
+        ).unwrap();
+        assert_eq!(receipt.status, "validated", "{:?}", receipt.blockers);
+        let file = receipt.build.unwrap().output.unwrap();
+        let map = maps::inspect_map(&file, None).unwrap();
+        assert_eq!((map.header.version, map.header.scenario_type), (609, 1));
+        assert!(!map.mesh.indices.is_empty());
+        let compiled = maps::compiled_portals(&file, &map, 0).unwrap();
+        for expected in portals {
+            assert!(compiled.iter().any(|p| {
+                p.front_cluster >= 0 && p.back_cluster >= 0 && p.front_cluster != p.back_cluster
+                    && expected.points.iter().all(|a| p.ring.iter().any(|b| {
+                        let delta = sub(*a, *b);
+                        dot(delta, delta) < 1e-6
+                    }))
+            }), "Missing compiled opening {}", expected.id);
+        }
+        let inspection = crate::bsp_audio::inspect_ambience(&file, &map.sha256).unwrap();
+        assert_eq!(inspection.bsps.len(), 1);
+        let tree = inspection.bsps[0].listener_tree.as_ref().unwrap();
+        for i in 0..=112 {
+            let d = i as f32 * 0.25;
+            for point in [[d, 0., 1.], [28., d, 1.]] {
+                assert!(tree.cluster_at(point).is_some(), "Blocked bend at {point:?}");
+            }
+        }
+        assert!(tree.cluster_at([20., 10., 1.]).is_none());
+        println!("CE609 bend {} triangles, {} portals, SHA-256 {}",
+            map.mesh.indices.len() / 3, compiled.len(), map.sha256);
+    }
 }

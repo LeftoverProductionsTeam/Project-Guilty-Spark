@@ -1,5 +1,15 @@
 # Native BSP Workshop
 
+## Connect rooms around a corner
+
+In **Level editor → BSP Workshop**, select a playable room and an upright face. Open **Join source faces** and choose the destination room and wall. Pick walls that point toward the same corner and have level floors. For example, a north-facing wall can turn toward a west-facing wall on a room farther northeast.
+
+1. Choose **Flat ceiling**, **Arched tunnel** or **Forerunner hall**. Enter the width and center height. Spark shows the bend angle and distance. If the inside edge is too short, narrow the opening or move the rooms apart.
+2. Keep **Fit visibility portals at both ends** checked to separate the rooms. Select **Create connecting bend**. Both legs share one corner. They remain individually editable. One Undo removes the pair and both portals together.
+3. Save, then choose **Play** in QuickForge. The Custom Edition compiler checks the finished doorway outlines against the visibility areas. For multiplayer vehicle placements, Spark also checks the vehicle, position, rotation, team and spawn rules in the compiled map. **Use Warthog opening** sizes the entrance. Test the turn itself in game.
+
+For different floor heights, use facing parallel walls and **Slope to the other floor**. If Halo Tool supplies a supported error file for the current geometry, **Show last build errors in viewport** locates the problem even with build details collapsed.
+
 ## Join rooms with an arch
 
 In **Level editor → BSP Workshop**, select the first wall under **Source face**, open **Join source faces** and select an opposing wall. Enable **Fit passage to shared wall area**. Set **Passage shape → Arched tunnel** or **Forerunner hall**. Height is measured at the crown. Check the displayed height where the sides start narrowing. Use **Diagonal passage between wall centers** for offset rooms and **Slope to the other floor** if elevations differ. Enable **Fit visibility portals at both ends**, then **Create connecting corridor**.

@@ -4,6 +4,8 @@ use crate::{build::{self, JobEvent, Runner}, invalid, maps, project::{self, Buil
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicBool, Ordering}}, time::Instant};
 
+mod ce_vehicles;
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct ForgeToolchain {
@@ -426,6 +428,8 @@ pub fn run_prepared_job(
                 if !custom.models.is_empty(){custom.inspect_cache(&inspected,output)?;custom.verify_sources()?;}
                 if let Some(plan)=&round {crate::firefight::verify_native_round(plan,&inspected,output)?;}
                 crate::quickforge::verify_player_starts_in_cache(document,&inspected,output)?;
+                ce_vehicles::verify(document,&inspected,output)?;
+                crate::bsp_workshop::check_ce_portals(document,&inspected,output)?;
                 crate::quickforge::verify_starting_profile(document,&inspected)?;
                 crate::quickforge::verify_campaign_encounters(document,&inspected)?;
                 crate::native_logic::verify_compiled(document,&inspected,output)?;
@@ -744,6 +748,11 @@ pub fn run_prepared_job(
         }
         if !converted_models.is_empty(){project::atomic_write(&workspace.join("xbox-model-readback.json"),&serde_json::to_vec_pretty(&model_readback)?,false)?;}
         crate::quickforge::verify_player_starts_in_cache(document,&inspected,&output)?;
+        ce_vehicles::verify(document,&inspected,&output)?;
+        let checked_portals=crate::bsp_workshop::check_ce_portals(document,&inspected,&output)?;
+        if checked_portals>0 {
+            emit("portal-check", format!("Verified {checked_portals} doorway openings between visibility areas in the built map."), 96, "success");
+        }
         crate::quickforge::verify_starting_profile(document,&inspected)?;
         crate::quickforge::verify_campaign_encounters(document,&inspected)?;
         if let Some(markers)=crate::native_logic::verify_compiled(document,&inspected,&output)? {

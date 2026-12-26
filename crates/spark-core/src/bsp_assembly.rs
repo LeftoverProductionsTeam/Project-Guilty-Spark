@@ -2517,7 +2517,7 @@ fn add_outdoor_sky_splits(
     Ok(())
 }
 
-fn same_portal_perimeter(a: &[V], b: &[V]) -> bool {
+pub(crate) fn same_portal_perimeter(a: &[V], b: &[V]) -> bool {
     // Tool can subdivide polygon edges when it welds the exact portal to
     // adjacent structure triangles. Compare continuous edges in both directions.
     const TOLERANCE_SQUARED: f64 = 0.002 * 0.002;

@@ -5,14 +5,39 @@ import { chooseTool, openDrawer } from './navigation.ts';
 const title = 'Guilty Spark Test Arena';
 const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
 
-/** Reuse the reviewed Blood Gulch kit through the editor. Only saved-project readback uses invoke. */
-export async function createCeArena(main: Page, reference: OpenProject): Promise<OpenProject> {
+function arenaProfile(reference: OpenProject) {
   const source = reference.project;
   const profile = source.buildTargets?.find(t => t.id === source.activeBuildTarget);
   if (!profile?.ceCompatibleTagset || profile.openSauce || profile.builder !== 'invader-ce' ||
       profile.hekFlavor !== 'h1aEk' || !profile.hekDirectory || !profile.tagsDirectory || !profile.invaderDirectory) {
     throw Error('The arena needs the reviewed H1A kit, corrected CE tags and Invader target.');
   }
+  return profile;
+}
+
+export async function configureArenaTarget(main: Page, reference: OpenProject): Promise<void> {
+  const profile = arenaProfile(reference);
+  const panel = main.getByRole('region', { name: 'QuickForge build & playtest' });
+  const summary = panel.locator('.forge-build-summary');
+  if (await summary.getAttribute('aria-expanded') === 'false') await summary.click();
+  const engine = panel.locator('.gs-build-targets');
+  if (await engine.getAttribute('open') === null) await engine.locator(':scope > summary').click();
+  await engine.getByLabel('New engine target runtime').selectOption('haloCustomEdition');
+  await engine.getByRole('button', { name: 'Add runtime target', exact: true }).click();
+  const target = engine.locator('.build-target-profile').last();
+  await target.getByLabel('Authoring kit generation').selectOption('h1aEk');
+  await target.getByLabel('Map Builder folder', { exact: true }).fill(profile.hekDirectory!);
+  await target.getByLabel('Editable Halo Tags folder', { exact: true }).fill(profile.tagsDirectory!);
+  await target.getByLabel('Invader folder', { exact: true }).fill(profile.invaderDirectory!);
+  await target.getByRole('checkbox', { name: /I selected a CE base tagset/ }).check();
+  await target.getByRole('button', { name: 'Use this target', exact: true }).click();
+  await summary.click();
+}
+
+/** Reuse the reviewed Blood Gulch kit through the editor. Only saved-project readback uses invoke. */
+export async function createCeArena(main: Page, reference: OpenProject): Promise<OpenProject> {
+  const source = reference.project;
+  const profile = arenaProfile(reference);
   function dependency(kind: string, path: string) {
     const tag = reference.inspection?.tags.find(t => !t.external && t.class.trim() === kind && normalize(t.path) === path);
     if (!tag) throw Error('Missing Blood Gulch ' + kind + ' tag ' + path);
@@ -47,19 +72,7 @@ export async function createCeArena(main: Page, reference: OpenProject): Promise
   expect(original.objectives).toHaveLength(21);
   expect(original.placements).toHaveLength(0);
 
-  if (await summary.getAttribute('aria-expanded') === 'false') await summary.click();
-  const engine = panel.locator('.gs-build-targets');
-  if (await engine.getAttribute('open') === null) await engine.locator(':scope > summary').click();
-  await engine.getByLabel('New engine target runtime').selectOption('haloCustomEdition');
-  await engine.getByRole('button', { name: 'Add runtime target', exact: true }).click();
-  const target = engine.locator('.build-target-profile').last();
-  await target.getByLabel('Authoring kit generation').selectOption('h1aEk');
-  await target.getByLabel('Map Builder folder', { exact: true }).fill(profile.hekDirectory);
-  await target.getByLabel('Editable Halo Tags folder', { exact: true }).fill(profile.tagsDirectory);
-  await target.getByLabel('Invader folder', { exact: true }).fill(profile.invaderDirectory);
-  await target.getByRole('checkbox', { name: /I selected a CE base tagset/ }).check();
-  await target.getByRole('button', { name: 'Use this target', exact: true }).click();
-  await summary.click();
+  await configureArenaTarget(main, reference);
 
   const inspector = main.locator('.forge-inspector');
   if (!await inspector.isVisible()) await openDrawer(main, 'Inspector');

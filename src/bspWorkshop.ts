@@ -170,6 +170,28 @@ function passageOutline(shape:PassageShape='rectangle'):number[][] {
   return profile;
 }
 
+// For each outline vertex, the center must put it inside the wall's
+// horizontal span. Convexity then keeps every edge inside too.
+function wallLimits(corners: Vec3[], across: Vec3, profile: number[][], height: number) {
+  const x = corners.map(p => dot(p, across)), z = corners.map(p => p[2]);
+  const floor = Math.min(...z), top = Math.max(...z);
+  const span=(level:number)=>{
+    const hits:number[]=[];
+    for(let i=0;i<x.length;i++){
+      const j=(i+1)%x.length;
+      if(Math.abs(z[i]-level)<1e-7)hits.push(x[i]);
+      if((z[i]-level)*(z[j]-level)<0)
+        hits.push(x[i]+(x[j]-x[i])*(level-z[i])/(z[j]-z[i]));
+    }
+    return [Math.min(...hits),Math.max(...hits)];
+  };
+  const limits=profile.map(([side,level])=>{
+    const [left,right]=span(Math.min(top,floor+level*height));
+    return {left,right,side};
+  });
+  return {limits,floor,top};
+}
+
 /** Bridge matching, opposed convex source faces. Overlap into both rooms cuts
  * real openings through the existing boolean builder; Tool still builds physics. */
 export function joinWorkshopFaces(
@@ -209,27 +231,7 @@ export function joinWorkshopFaces(
       throw Error('Choose two parallel upright walls to fit a passage.');
     const across = cross([0, 0, 1], n);
     const profile=passageOutline(opening.shape);
-    // For each outline vertex, the center must put it inside the wall's
-    // horizontal span. Convexity then keeps every edge inside too.
-    const bounds = (corners: Vec3[]) => {
-      const x = corners.map(p => dot(p, across)), z = corners.map(p => p[2]);
-      const floor = Math.min(...z), top = Math.max(...z);
-      const span=(level:number)=>{
-        const hits:number[]=[];
-        for(let i=0;i<x.length;i++){
-          const j=(i+1)%x.length;
-          if(Math.abs(z[i]-level)<1e-7)hits.push(x[i]);
-          if((z[i]-level)*(z[j]-level)<0)
-            hits.push(x[i]+(x[j]-x[i])*(level-z[i])/(z[j]-z[i]));
-        }
-        return [Math.min(...hits),Math.max(...hits)];
-      };
-      const limits=profile.map(([side,level])=>{
-        const [left,right]=span(Math.min(top,floor+level*height));
-        return {left,right,side};
-      });
-      return {limits,floor,top};
-    };
+    const bounds = (corners: Vec3[]) => wallLimits(corners, across, profile, height);
     // A left constraint and a right constraint bound the maximum half-width.
     // Solve them together so an arch can fit a wall with a narrow crown.
     const fit=(limits:ReturnType<typeof bounds>['limits'])=>{
@@ -282,6 +284,13 @@ export function joinWorkshopFaces(
     throw Error(
       'The selected faces need matching width and height. Draw a narrower Corridor when you want smaller openings.',
     );
+  return loftPassage(from, a, id, name,
+    points.map((p) => sub(p, n.map((v) => v * overlap) as Vec3)),
+    ring.map((p) => sub(p, otherNormal.map((v) => v * overlap) as Vec3)));
+}
+
+function loftPassage(from:BspBrush, a:BspFace, id:string, name:string, points:Vec3[], ring:Vec3[]):BspBrush {
+  const count = points.length;
   const result: BspBrush = {
     ...structuredClone(from),
     id,
@@ -290,10 +299,7 @@ export function joinWorkshopFaces(
     position: [0, 0, 0],
     rotation: [0, 0, 0],
     scale: [1, 1, 1],
-    vertices: [
-      ...points.map((p) => sub(p, n.map((v) => v * overlap) as Vec3)),
-      ...ring.map((p) => sub(p, otherNormal.map((v) => v * overlap) as Vec3)),
-    ],
+    vertices: [...points, ...ring],
     faces: [
       { ...structuredClone(a), id: 'base', vertices: points.map((_,i)=>count-1-i) },
       { ...structuredClone(a), id: 'end', vertices: points.map((_,i)=>count+i) },
@@ -346,6 +352,86 @@ export function workshopPortalSection(brush: BspBrush, faceId: string, fraction:
   const up = cross(normal, first);
   const bearing = (p: Vec3) => Math.atan2(dot(sub(p, center), up), dot(sub(p, center), first));
   return ring.sort((a, b) => bearing(a) - bearing(b));
+}
+
+/** Intersect the outward wall rays and join the legs on one vertical miter plane. */
+export function connectWorkshopBend(
+  doc:QuickForgeDocument, from:BspBrush, fromFace:string, to:BspBrush, toFace:string,
+  id:string, name:string, overlap=0.125,
+  opening:{width:number; height:number; shape?:PassageShape}, createPortals=true,
+) {
+  const w=doc.workshop;
+  if(!w)throw Error('Open an editable BSP Workshop source.');
+  if(w.brushes.length>62)throw Error('A bend needs two free volumes. Workshop supports 64 volumes.');
+  if(!/^[a-zA-Z0-9_-]{1,98}$/.test(id) || w.brushes.some(b=>b.id===id || b.id===id+'-2'))
+    throw Error('Choose a new volume ID for the bend.');
+  if(!name.trim() || new TextEncoder().encode(name+' 2').length>100 || /[\u0000-\u001f\u007f]/.test(name))
+    throw Error('Use a bend name of 1–98 UTF-8 bytes without control characters.');
+  if(createPortals && w.portals.length>30)throw Error('Two free portal slots are needed. Remove unused portals or turn off automatic portals.');
+  if(createPortals && doc.materials.length>=64 && !doc.materials.some(m=>m.name==='+exactportal'))
+    throw Error('Free a material slot for +exactportal or turn off automatic portals.');
+  if(!(overlap>=0.01 && overlap<=1))throw Error('Use an overlap from 0.01 to 1 unit.');
+  const {width,height,shape}=opening;
+  if(!Number.isFinite(width)||!Number.isFinite(height)||width<0.01||height<0.01)
+    throw Error('Enter a positive passage width and height of at least 0.01 units.');
+  if(from.id===to.id || ![from,to].every(b=>b.role==='space' && w.brushes.some(v=>v.id===b.id)))
+    throw Error('Choose walls on two different playable room / passage volumes.');
+  const profile=passageOutline(shape);
+  const up:Vec3=[0,0,1];
+  const wall=(room:BspBrush, faceId:string)=>{
+    const face=room.faces.find(f=>f.id===faceId);
+    if(!face)throw Error('Select a wall on each room.');
+    const normal=worldFaceNormal(room,face);
+    if(Math.abs(normal[2])>1e-6)throw Error('Choose upright walls for a bend.');
+    const across=cross(up,normal);
+    const center=workshopPivot(room,face.vertices);
+    const {limits,floor,top}=wallLimits(face.vertices.map(i=>worldVertex(room,room.vertices[i])),across,profile,height);
+    const mid=dot(center,across);
+    if(height>top-floor+1e-6 || limits.some(({left,right,side})=>{
+      const x=mid+side*width/2;
+      return x<left-1e-6 || x>right+1e-6;
+    }))throw Error('The centered opening does not fit both walls. Reduce the width or height.');
+    return {center,face,normal,across,floor};
+  };
+  const start=wall(from,fromFace), finish=wall(to,toFace);
+  if(Math.abs(start.floor-finish.floor)>1e-5)throw Error('Align the two floor heights before adding a bend.');
+  const incoming=start.normal, outgoing=sub([0,0,0],finish.normal);
+  const turn=cross(incoming,outgoing)[2], cosine=dot(incoming,outgoing);
+  if(Math.abs(turn)<1e-6)throw Error('For parallel walls, use a straight or diagonal passage.');
+  const delta=sub(finish.center,start.center);
+  const legLengths:[number,number]=[cross(delta,outgoing)[2]/turn,cross(incoming,delta)[2]/turn];
+  if(legLengths.some(l=>l<=0))throw Error('The outward wall directions must meet ahead of both rooms.');
+  if(legLengths.some(l=>l>512))throw Error('Keep each leg of the bend within 512 units.');
+  const corner:Vec3=[start.center[0]+legLengths[0]*incoming[0],start.center[1]+legLengths[0]*incoming[1],start.floor];
+  // This vector projects to one unit across either passage. The inside
+  // corner consumes half the width times tan(half the turn angle).
+  const miter=cross(up,add(incoming,outgoing)).map(v=>v/(1+cosine)) as Vec3;
+  const setback=width/2*Math.abs(turn)/(1+cosine);
+  if(legLengths.some(l=>l-setback<0.1))
+    throw Error('The inside corner is too short. Move the rooms apart or narrow the bend.');
+  const section=(center:Vec3,across:Vec3):Vec3[]=>profile.map(([side,level])=>[
+    center[0]+side*width/2*across[0],center[1]+side*width/2*across[1],start.floor+level*height,
+  ]);
+  const cap=(end:typeof start)=>sub(end.center,end.normal.map(v=>v*overlap) as Vec3);
+  const joint=section(corner,miter);
+  const brushes:[BspBrush,BspBrush]=[
+    loftPassage(from,start.face,id,name,section(cap(start),start.across),joint),
+    loftPassage(to,finish.face,id+'-2',name+' 2',structuredClone(joint),section(cap(finish),cross(up,outgoing))),
+  ];
+  let document:QuickForgeDocument={...doc,workshop:{...w,brushes:[...w.brushes,...brushes]}};
+  if(createPortals)brushes.forEach((brush,i)=>{
+    const faceId=i===0?'base':'end';
+    // Portal fractions measure to the farthest vertex, but the cut must
+    // stay inside the shortest edge to span the entire profile.
+    const span=overlap+legLengths[i]+setback;
+    const clear=legLengths[i]-setback;
+    const fraction=Math.max(0.05,(overlap+clear/8)/span);
+    if(fraction*span>=overlap+clear-1e-5)
+      throw Error('Move the rooms apart or turn off automatic portals for this short bend.');
+    document=addWorkshopPortal(document,workshopPortalSection(brush,faceId,fraction),{brushId:brush.id,faceId,fraction});
+  });
+  return {document,brushes,portals:document.workshop!.portals.slice(w.portals.length),corner,legLengths,
+    angleDegrees:Math.atan2(Math.abs(turn),cosine)*180/Math.PI,length:legLengths[0]+legLengths[1]};
 }
 
 /** Keep both portal cuts inside the clear span, outside the overlap with each room. */

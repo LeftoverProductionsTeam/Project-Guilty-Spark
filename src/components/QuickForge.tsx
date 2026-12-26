@@ -617,6 +617,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const [wrlVisible, setWrlVisible] = useState(true);
   const [wrlFocus, setWrlFocus] = useState(false);
   const [wrlLoadedSourceHash, setWrlLoadedSourceHash] = useState<string | null>(null);
+  const [wrlJobId, setWrlJobId] = useState<string | null>(null);
   const [toolLog, setToolLog] = useState<ToolLogReview | null>(null);
   const [toolLogLoadedSourceHash, setToolLogLoadedSourceHash] = useState<string | null>(null);
   const [diagnosticError, setDiagnosticError] = useState('');
@@ -1046,11 +1047,18 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     [doc, snapshot, report, validatedDoc, previewBusy, bspBusy],
   );
   const meshReview = preflight.meshIntegrity;
+  const [buildReview, setBuildReview] = useState<{ epoch: number; receipt: QuickForgeBuildReceipt } | null>(null);
+  const receipt = buildReview?.receipt ?? null;
+  // Failed builds are never marked current. Verify the input independently.
+  const structureMatches = !!receipt?.structureWrl && !!receipt.jobId && receipt.projectId === project.id &&
+    !props.activeJob && buildReview?.epoch === props.epoch && preflight.sameDocument && !!report?.sourceSha256 &&
+    (receipt.sourceDocumentSha256 ?? receipt.sources?.sourceSha256) === report.sourceSha256;
   // A WRL describes the geometry of one compiler attempt; never present it as
   // diagnostic evidence for edited geometry without an explicit new import.
   const wrlStale =
     !!wrlSource &&
-    (wrlLoadedSourceHash == null || !preflight.sameDocument || report?.sourceSha256 !== wrlLoadedSourceHash);
+    (wrlLoadedSourceHash == null || !preflight.sameDocument || report?.sourceSha256 !== wrlLoadedSourceHash ||
+      (wrlJobId !== null && (!structureMatches || receipt?.jobId !== wrlJobId || receipt.structureWrl !== wrlSource)));
   const toolLogStale =
     !!toolLog &&
     (toolLogLoadedSourceHash == null ||
@@ -1105,12 +1113,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     wrlBrushMatch.value,
   ]);
 
-  const [buildReview, setBuildReview] = useState<{ epoch: number; receipt: QuickForgeBuildReceipt } | null>(null),
-    [buildError, setBuildError] = useState(''),
+  const [buildError, setBuildError] = useState(''),
     [receiptError, setReceiptError] = useState(''),
     [exporting, setExporting] = useState(false),
     [expandedBuild, setExpandedBuild] = useState(false);
-  const receipt = buildReview?.receipt ?? null;
   const mapFirst=useMapFirst();
   const shelfOpen=useWorkspacePanelOpen('asset-library');
   const shelfTools=!!library && shelfOpen && !bspMode;
@@ -1234,6 +1240,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     };
   }, [sourceId, sourceResourceScope]);
   useEffect(() => {
+    if (props.activeJob) {
+      // Wait for the next report before offering the previous attempt's WRL again.
+      setBuildReview(previous => previous?.receipt.structureWrl ? null : previous);
+      return;
+    }
     let alive = true;
     call<QuickForgeBuildReceipt | null>('quickforge_build_report', { projectId: project.id })
       .then((value) => {
@@ -1882,11 +1893,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
     setFrame(value=>value+1);
   }
-  function showToolGeometry(raw:string,centimetres:boolean) {
+  function showToolGeometry(raw:string,centimetres:boolean,jobId:string|null=null) {
     const overlay=parseHaloWrl(raw,centimetres);
     if(!overlay.faces.length&&!overlay.segments.length)throw Error('No supported error edges or faces in this file.');
     setWrlCentimetres(centimetres);
     setWrlSource(raw);
+    setWrlJobId(jobId);
     setWrlLoadedSourceHash(preflight.sameDocument && report ? report.sourceSha256 : null);
     frameToolErrors();
     setDiagnosticError('');
@@ -2018,9 +2030,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const lightingId=native&&!props.activeJob&&!props.dirty&&!staleReceipt&&!project.source&&studioRole!=='viewer'&&
     receipt?.status==='validated'?playableId:undefined;
   const showLighting=!!lightingId&&gpuBuild===lightingId&&expandedBuild;
-  // A failed build is never marked current. Match its input geometry separately.
-  const structureMatches=!!receipt?.structureWrl&&receipt.projectId===project.id&&preflight.sameDocument&&!!report&&
-    (receipt.sourceDocumentSha256??receipt.sources?.sourceSha256)===report.sourceSha256;
+  const showBuildContent = expandedBuild || !!geometryError || !!buildError || !!receiptError;
+  const showStructureErrors = receipt?.structureWrl && (
+    <button type="button" className="small-button" disabled={!structureMatches}
+      onClick={() => {
+        if (!structureMatches || !receipt.structureWrl) return;
+        try { showToolGeometry(receipt.structureWrl, true, receipt.jobId); }
+        catch (error) { setDiagnosticError(String(error)); setExpandedBuild(true); }
+      }}>Show last build errors in viewport</button>
+  );
   const editableGeometryCurrent = !!snapshot && forgeGeometryKey(snapshot.document) === forgeGeometryKey(doc);
   const canSnapSelection = studioRole !== 'viewer' && props.immersiveWritable !== false &&
     editableGeometryCurrent && cameraMode === 'orbit' && !xrActive && !activeSculpt &&
@@ -3964,6 +3982,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           </button>
           <LevelPanelShortcuts placement="status" />
           <div className="forge-build-actions">
+            {!showBuildContent && attemptProblem?.status === 'failed' && structureMatches && showStructureErrors}
             {pickupIssue&&<button type="button" onClick={()=>selectPickup(pickups[0].id)} title={pickupIssue}>Review multiplayer pickups</button>}
             {['mccSteam','haloCustomEdition','chupathingyCe'].includes(buildRuntime)&&
               <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
@@ -4036,7 +4055,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             <div style={{ width: `${Math.max(lastLog?.progress ?? 0, 2)}%` }} />
           </div>
         )}
-        {(expandedBuild || !!geometryError || !!buildError || !!receiptError) && (
+        {showBuildContent && (
           <div className="forge-build-content">
             {showLighting&&lastLighting?.buildId===lightingId&&<small role="status">{lastLighting?.message}</small>}
             {showLighting&&<WorkshopLighting key={'lighting-'+lightingId} buildId={lightingId} project={project}
@@ -4318,11 +4337,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 </div>
                 <div className="analysis-actions">
                   {receipt?.structureWrl&&<>
-                    <button type="button" className="small-button" disabled={!structureMatches}
-                      onClick={()=>{
-                        try{showToolGeometry(receipt.structureWrl!,true);}
-                        catch(error){setDiagnosticError(String(error));}
-                      }}>Show last build errors in viewport</button>
+                    {showStructureErrors}
                     {!structureMatches&&<small>Build again to see errors for the current geometry.</small>}
                   </>}
                   <button
@@ -4362,6 +4377,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         title="Forget local compiler diagnostic geometry, not the actual source files."
                         onClick={() => {
                           setWrlSource(null);
+                          setWrlJobId(null);
                           setWrlFocus(false);
                           setWrlLoadedSourceHash(null);
                           setFrame((v) => v + 1);
@@ -4423,15 +4439,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 )}
                 {wrlSource && !wrlStale && (
                   <p className="forge-hint">
-                    {structureMatches && wrlSource===receipt?.structureWrl
+                    {structureMatches && wrlJobId === receipt?.jobId
                       ? 'These errors came from the build for the current geometry.'
                       : 'Check that this file came from your current build before editing nearby shapes.'}
                   </p>
                 )}
                 {wrlStale && (
                   <Notice tone="warning">
-                    The source geometry has changed since this WRL was loaded. Its overlay is hidden until you
-                    recompile and import fresh error geometry.
+                    {wrlJobId !== null
+                      ? 'This overlay is hidden. Show errors again when the latest build report matches the current geometry.'
+                      : 'The source geometry has changed since this WRL was loaded. Its overlay is hidden until you recompile and import fresh error geometry.'}
                   </Notice>
                 )}
                 {toolLogStale && (

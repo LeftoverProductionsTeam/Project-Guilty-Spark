@@ -37,11 +37,12 @@ if (source==='--installed') {
   const scenery=transfer||lodView||contact||destination==='ce-scenery';
   const sourceRoundtrip=destination==='ce-arena-sources';
   const brushRoundtrip=destination==='ce-arena-brushes';
-  const arena=brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
+  const drive=destination==='ce-workshop-drive';
+  const arena=drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-arena-sources, ce-arena-brushes, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-drive, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -96,6 +97,7 @@ if (source==='--installed') {
     if(scenery||arena){
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
+      if(drive)env.SPARK_CE_WORKSHOP_DRIVE='1';
       if(brushRoundtrip)env.SPARK_CE_ARENA_BRUSHES='1';
       if(sourceRoundtrip)env.SPARK_CE_ARENA_SOURCES='1';
       if(arena)env.SPARK_LIFECYCLE_CE_ARENA=kit;
@@ -141,7 +143,9 @@ if (source==='--installed') {
       throw Error('Missing native brush collision and material evidence');
     if(sourceRoundtrip&&(!result.ceLocal?.arena?.sources?.jms||!(Math.abs(result.ceLocal.arena.rampArea-24)<.05)))
       throw Error('Missing exported JMS or compiled ramp footprint');
-    if(arena&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
+    if(drive&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.collisionTriangles||
+        result.ceLocal?.drive?.crossings?.length!==4))throw Error('Missing native Workshop route or return trip');
+    if(arena&&!drive&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
       throw Error('Missing arena BSP, player starts or weapon readback');
     if(surface&&result.ceLocal?.padFrames?.length!==2)throw Error('Missing native red and blue pad comparisons');
     if(contact&&(!result.ceLocal?.scenery?.standing||!result.ceLocal?.revision?.scenery?.standing))
@@ -196,6 +200,7 @@ const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='
 const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
 const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
+const ceDrive=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='1';
 const ceScenery=ceLocal&&process.env.SPARK_LIFECYCLE_CE_SCENERY;
 const ceTransfer=!!ceScenery&&!!process.env.SPARK_CE_TRANSFER_SHA;
 const ceLodView=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_LOD_VIEW==='1';
@@ -532,7 +537,7 @@ async function companionExecutable(engine){
   try{await fs.access(file);return file;}
   catch(error){if(error.code!=='ENOENT')throw error;return path.join(engine,'halo.exe');}
 }
-async function privateCeFiles(build,proof,banks,hash){
+async function privateCeFiles(build,proof,banks,hash,map='bloodgulch'){
   const data=await finishStorage.createScratch('private-match-data');
   const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
   const files=[];
@@ -542,14 +547,15 @@ async function privateCeFiles(build,proof,banks,hash){
     expect(await hash(output)).toBe(sha);
     files.push([output,sha]);
   }
-  expect(path.basename(build.output)).toBe('bloodgulch.map');
-  expect(proof.map).toBe('bloodgulch');
+  expect(map).toMatch(/^[a-zA-Z0-9_-]+$/);
+  expect(path.basename(build.output)).toBe(map+'.map');
+  expect(proof.map).toBe(map);
   for(const name of ['maps','maps_ce'])await fs.mkdir(path.join(data,name));
   const ui=path.join(engine,'maps/ui.map');
   await copy(ui,path.join(data,'maps/ui.map'),await hash(ui));
   for(const name of ['bitmaps.map','sounds.map','loc.map'])
     await copy(path.join(path.dirname(nativeMap),name),path.join(data,'maps_ce',name),banks[name]);
-  await copy(build.output,path.join(data,'maps_ce/bloodgulch.map'),proof.cache);
+  await copy(build.output,path.join(data,'maps_ce',map+'.map'),proof.cache);
   return {data,engine,files,copy};
 }
 
@@ -680,6 +686,78 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
 
 // Feed the Workshop preview to the host only, after Stop releases the editor's
 // local client. Both peers share one verified data folder and no profile files.
+// A continuous floor, a ceiling and no intervening collision are required on
+// each side of the welded cuts. Use the compiled collision triangles only.
+function checkWorkshopRoute({positions,indices}) {
+  const probes=[];
+  for(const x of [5,7.8,8.2,14,19.8,20.2,28])probes.push([x,0]);
+  for(const y of [5.8,6.2,7.55,7.95,14,21.9])probes.push([28,y]);
+  for(const x of [28.1,36,42.05,42.45,43.8,44.2,52])probes.push([x,22]);
+  for(const [x,y] of probes){
+    const heights=[];
+    for(let i=0;i<indices.length;i+=3){
+      const [[a,b,c],[u,v,w],[r,s,t]]=[0,1,2].map(j=>positions.slice(indices[i+j]*3,indices[i+j]*3+3));
+      const area=(u-a)*(s-b)-(v-b)*(r-a);
+      if(Math.abs(area)<1e-7)continue;
+      const q=((x-a)*(s-b)-(y-b)*(r-a))/area, p=((u-a)*(y-b)-(v-b)*(x-a))/area;
+      if(q>=-1e-6&&p>=-1e-6&&p+q<=1.000001)heights.push(c+q*(w-c)+p*(t-c));
+    }
+    const label='CE collision at '+x+', '+y+': '+heights.join(', ');
+    expect(heights.some(z=>Math.abs(z)<.005),label).toBe(true);
+    expect(heights.some(z=>z>=2.995),label).toBe(true);
+    expect(heights.every(z=>Math.abs(z)<.005||z>=2.995),label).toBe(true);
+  }
+  return probes.length;
+}
+
+async function verifyWorkshopDrive(build,proof,banks,hash){
+  const {driveWorkshopRoute}=await import('./workshop-drive.mjs');
+  const {data,engine,files,copy}=await privateCeFiles(build,proof,banks,hash,proof.map);
+  const dir=await finishStorage.createScratch('private-match-host');
+  for(const name of ['saves','logs','cache'])await fs.mkdir(path.join(dir,name));
+  for(const name of ['forerunner.exe','SDL3.dll','openxr_loader.dll']){
+    const src=path.join(engine,name);
+    await copy(src,path.join(dir,name),name==='forerunner.exe'?proof.runtimeSha:await hash(src));
+  }
+  const file=path.join(dir,'control.txt');
+  if(Buffer.byteLength('follow:'+file)>=256)throw Error('The private driver input path exceeds the supported length.');
+  await fs.writeFile(file,'wait\n',{flag:'wx'});
+  const env=privateCaptureEnv(dir,'d3d11',proof.map+'@ce:slayer','',path.join(dir,'logs'),true);
+  for(const key of Object.keys(env))if(/^HALO_(PATHTRACE|SCREENSHOT)_/.test(key))delete env[key];
+  Object.assign(env,{HALO_DATA_ROOT:data,HALO_NET_ADDRESS:'127.0.0.231',HALO_NET_BROADCAST:'127.0.0.231',
+    HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
+    HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
+    HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_EXIT_AFTER:'49',
+    HALO_NETWORK_TEST_ITEMS:'1',HALO_NETWORK_TEST_ACTORS:'0.5',HALO_VIRTUAL_GAMEPADS:'1',HALO_TEST_INPUT:'follow:'+file});
+  const sample=await windowsResources([data],finishStorage.commandGuard);
+  intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
+  if(Math.min(sample.ram,sample.commit)<5120+2550)throw Error('Insufficient headroom for the private vehicle session');
+  // Run the exact cache after the editor releases its game. Keep automated input
+  // out of the product launch, and bind both boarding and crossings to one body.
+  const pending=promisify(execFile)(path.join(dir,'forerunner.exe'),[],{
+    cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:55000,maxBuffer:16000000});
+  const game=pending.child;
+  let output='';
+  const alive=()=>game.exitCode===null&&game.signalCode===null&&!game.killed;
+  const done=pending.then(()=>null,error=>error);
+  for(const pipe of [game.stdout,game.stderr])pipe.on('data',chunk=>{output+=chunk;});
+  try{
+    await finishStorage.trackProcess(game);
+    const trip=await driveWorkshopRoute({append:line=>fs.appendFile(file,line),log:()=>output,alive});
+    expect(trip.tag).toBe('vehicles/warthog/mp_warthog');
+    expect(trip.crossings.map(c=>c.x)).toEqual([8,20,20,8]);
+    for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
+    return trip;
+  }catch(error){
+    console.error('Workshop driver diagnostics',output.split(/\r?\n/).filter(s=>
+      /network test: (body|tick|boarding|seated)|follow:|warthog|error|failed/i.test(s)).slice(-14));
+    throw error;
+  }finally{
+    if(alive())game.kill();
+    await done;
+  }
+}
+
 async function verifyCustomPeers(build,rules,proof,banks,hash){
   expect(rules.stem).toBe('gs_private50');
   const {data,engine,files,copy}=await privateCeFiles(build,proof,banks,hash);
@@ -811,16 +889,23 @@ async function checkPlayedLoadouts(main,projectId,build,consoleTail,goal=50){
 }
 
 // Exercise the real replace-session path while both original clients are live.
-async function arenaSourceFiles(job,hash) {
+async function arenaSourceFiles(job,hash,drive=false) {
   const files=job.sources;
   expect(job.blockers).toEqual([]);
   expect(files).toBeTruthy();
   const jms=await hash(files.jmsPath);
   expect(jms).toBe(files.jmsSha256);
   const document=JSON.parse(await fs.readFile(files.documentPath,'utf8'));
-  const ramp=document.geometry.find(row=>row.id==='ramp');
-  expect(ramp.dimensions).toEqual([4,6,2]);
-  expect(document.spawns).toHaveLength(32);
+  if(drive){
+    expect(document.spawns).toHaveLength(4);
+    expect(document.workshop.portals).toHaveLength(4);
+    expect(document.workshop.portals.slice(0,2).map(p=>p.points.map(v=>v[0]))).toEqual([[8,8,8,8],[20,20,20,20]]);
+    expect(document.placements).toMatchObject([{tagClass:'vehi',tagPath:'vehicles/warthog/mp_warthog'}]);
+  }else{
+    const ramp=document.geometry.find(row=>row.id==='ramp');
+    expect(ramp.dimensions).toEqual([4,6,2]);
+    expect(document.spawns).toHaveLength(32);
+  }
   const plan=JSON.parse(await fs.readFile(files.scenarioPlanPath,'utf8'));
   expect(plan).toEqual(files.commands);
   expect(plan.some(command=>command.phase==='structure')).toBe(true);
@@ -2622,7 +2707,13 @@ try{
       expect(saved.activeBuildTarget).toBe(target);
       expect(saved.buildTargets.find(t=>t.id===target).tagsDirectory).toContain('ce-source-recoveries');
       let exportedArena,arenaBrushes;
-      if(ceArena){
+      if(ceDrive){
+        const {prepareWorkshopDrive,extendWorkshopDrive}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
+        const straight=await prepareWorkshopDrive(main,await read());
+        step('Reopened two rooms, two doorway portals, four starts and the MP Warthog');
+        project=(await extendWorkshopDrive(main,straight.project.id)).project;
+        step('Reopened a third room and its fitted bend after Undo and Redo');
+      }else if(ceArena){
         const {createCeArena,widenArenaRamp}=await import('../tests/ui/helpers/ceArena.ts');
         const arena=await createCeArena(main,await read());
         project=arena.project;
@@ -2949,6 +3040,22 @@ try{
           const bitmapId=surface.fields.find(f=>f.key===initialScenery.artwork.fieldKey).value;
           expect(normalize(inspection.tags.find(t=>t.class==='bitm'&&t.id===bitmapId).path)).toBe(initialScenery.artwork.path);
           evidence.signs={positions,model:sign.tag,near:near.sha256,far:far.sha256,cutoff:sign.near.switchPixels};
+        }else if(ceDrive){
+          const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+          expect(inspection.header).toMatchObject({version:609,scenarioType:1});
+          expect(inspection.sha256).toBe(build.sha256);
+          const receipt=await invoke(main,'quickforge_build_report',{projectId:project.id});
+          expect(receipt.status).toBe('validated');
+          expect(receipt.build.sha256).toBe(build.sha256);
+          const starts=inspection.objects.filter(row=>row.kind==='Player spawn');
+          expect(starts).toHaveLength(4);
+          const vehicles=inspection.objects.filter(row=>row.kind==='Vehicle');
+          expect(vehicles).toHaveLength(1);
+          expect(vehicles[0].position).toEqual([5,0,.5]);
+          const collisionTriangles=inspection.mesh.indices.length/3;
+          expect(collisionTriangles).toBeGreaterThan(0);
+          evidence.workshop={starts:starts.length,collisionTriangles,vehicle:vehicles[0].position,clearanceProbes:checkWorkshopRoute(inspection.mesh),
+            scenario:inspection.scenarioPath,sources:await arenaSourceFiles(receipt,hash,true)};
         }else if(ceArena){
           const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
           expect(inspection.header).toMatchObject({version:609,scenarioType:1});
@@ -3070,7 +3177,10 @@ try{
         await expect.poll(status,{timeout:20000}).toMatchObject({id:running.id,phase:'stopped',processId:null});
         evidence.stopped=true;
         console.log('Local match verified',JSON.stringify(evidence));
-        if(ceLodView){
+        if(ceDrive){
+          evidence.drive=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
+          step('Boarded the driver seat and crossed both doorways out and back',evidence.drive);
+        }else if(ceLodView){
           evidence.lodView=await verifyPadCaptures(build,null,evidence,running.ceResourceSha256,hash,true);
           step('The distant sign alone changed silhouette under forced full detail',evidence.lodView);
         }else if(ceSurface){
@@ -3088,7 +3198,7 @@ try{
         if(session?.projectId===project.id&&!['failed','stopped'].includes(session.phase))
           await invoke(main,'runtime_rebuild_stop',{sessionId:session.id});
       }
-      step(ceArena?'The named Test Arena loaded in Slayer and stopped':ceCustom?'Level editor Play loaded Private50 Oddball, spawned a player, confirmed a 50-point goal and stopped':
+      step(ceDrive?'Drove the reopened Workshop cache through both rooms':ceArena?'The named Test Arena loaded in Slayer and stopped':ceCustom?'Level editor Play loaded Private50 Oddball, spawned a player, confirmed a 50-point goal and stopped':
         'Level editor Play compiled the imported CE map, spawned a local Slayer player and stopped',evidence);
       };
       if(!(ceLod&&process.env.SPARK_LIFECYCLE_CE_WORKSHOP_ONLY==='1')) await playAndRevise();
