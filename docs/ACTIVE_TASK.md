@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows Latest 90dc8884 SHA-256 d3edb592139dc955d4fab52a00bdd2420e3663d123c821d53c73f57ffb7dab78 passed Build Latest. Installed particles acceptance pending combined controls.
-Next action: Verify shared particle navigation and Forerunner count limits with installed SPARK_LIFECYCLE_PARTICLES. Do not recheck projectile behavior.
+Latest verified revision: Windows Latest e8caeb57 SHA-256 4b989fb8b08ea99172032d771c844a63ab9d5e8ee76699fcda6cb153f46996e2 passed Build Latest and temporary installer generation. Real Tag editor event, emitter, shared particle navigation, range rejection, reset, restore, Save/reopen, CE compile, 68-field readback and private D3D11 render passed. QA disposed. Compared 475 CSV rows, only three evidence cells changed.
+Next action: Check installed MCC halo3 and halo3odst/maps after Steam finishes. Keep separate from CE and Ark. Downloads Halo 3 Essentials Disc 1 root had no maps directory, ODST standalone not located. Do not use Steam staging as an installation. Continue CE first. Particle burst behavior remains unmeasured.
 
 ## Acceptance
 

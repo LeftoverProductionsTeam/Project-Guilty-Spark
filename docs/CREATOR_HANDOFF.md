@@ -1,5 +1,31 @@
 # Spark creator handoff
 
+## Edit effect timing and particles
+
+Start with a Halo Custom Edition project that has a validated Invader build and editable working tags.
+
+1. In **Tag editor**, filter for **Effect** (`effe`). Open an effect such as `weapons/plasma pistol/effects/impact dirt` and choose **Properties → Edit particles**.
+2. Under **Event or emitter**, choose **Timing** for the event delay, duration and skip chance. Choose an emitter to set the particle count, spawn area, speed, spread, spin, size, tint and offset. The dot marks a group with pending changes. **Reset this group** leaves other groups alone.
+3. Choose **Preview particle changes → Accept as new source revision**. Use **Restore before-edit tag** to undo that source revision.
+4. For a shared appearance change, select the emitter again and choose **Open shared particle**. Adjust its lifetime, fades, size and animation. This affects every effect using that particle. Preview and accept the change.
+5. Save, then choose **Runtime and tool details → Build CE working tag edits**.
+
+These controls edit existing events, emitters and particle definitions. Forerunner stores counts in a byte, so use 0–255. In split-screen the runtime can reduce the count. The link requires a unique matching particle in the current tag index.
+
+### Windows Latest e8caeb57
+
+The installed desktop test selected `weapons/plasma pistol/effects/impact dirt`, changed the event delay to 0.02–0.04 s and confirmed both reversed ranges and a count of 256 were rejected. Resetting the emitter preserved the timing change. It then set 11–15 particles, 32° spread and first tint ARGB (1, 0.55, 1, 0.3). After accepting, restoring and reapplying the effect, **Open shared particle** led to `effects/particles/energy/smoke c generic`. Lifetime changed to 0.45–0.75 s and radius multiplier to 0.8–1.35.
+
+Save, reopening and compiling both revisions together passed. Invader extracted the output and matched 60 effect fields across eight groups and eight particle fields. The input hashes stayed unchanged. Forerunner rendered Blood Gulch BSP 0 on D3D11. The capture did not verify the changed burst in motion. The installed test is `SPARK_LIFECYCLE_PARTICLES` in `scripts/test-workspace-lifecycle-native.mjs`. Field definitions follow Invader's HEK effect and particle schemas. The runtime count limit follows Forerunner’s `source/effects/effects.c`.
+
+| Evidence | SHA-256 |
+|---|---|
+| Spark | 4b989fb8b08ea99172032d771c844a63ab9d5e8ee76699fcda6cb153f46996e2 |
+| Temporary NSIS installer | f49eb91238803752f16d017742457f23973c13b68aaf13f47b0fafd8a3118eae |
+| Rebuilt CE map | 8d5024b5ff4170e759a9b0fd45a08406fe9011477144c0bdb55fb428b5eb1589 |
+| Forerunner | 4102425ace6369ce407e073a4c758f91222be8a728ec54345ab7594fd47904ea |
+| Frame | 7914559ce574be833ab536ad5c5002180056fc2263fe4de1dab0d1f73702cac7 |
+
 ## Change projectile impacts
 
 1. Open a Halo Custom Edition project with a validated Invader build and editable working tags. In **Tag editor**, filter by **Projectile** (`proj`) and select the projectile tag, for example `weapons/plasma pistol/bolt`.

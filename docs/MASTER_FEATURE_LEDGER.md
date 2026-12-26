@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**e8caeb57** · P07-003, C38-invader, P03-005 · [Effect events, emitters and shared particle tags](CREATOR_HANDOFF.md#edit-effect-timing-and-particles). Installed navigation, range validation, restore, Save, reopen, CE build and 68-field independent readback passed. D3D11 loaded the map. Live burst appearance remains unverified.
+
 **a04cf4a7** · P07-003, P03-005 and C38-invader · [CE impact conditions and motion](CREATOR_HANDOFF.md#impact-conditions-verified-on-a04cf4a7). Installed editor, restore, Save/reopen, CE compile, 33-row readback and D3D11 capture passed. No individual collision event verified.
 
 **80192082** · [CE projectile impacts](CREATOR_HANDOFF.md#change-projectile-impacts). Installed source revision, restore, reopen, native compilation, 33-row readback and D3D11 loading passed. Collision behavior remains unverified.
