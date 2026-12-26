@@ -6,8 +6,7 @@ import type {Project,RuntimeId,RuntimeRegistration} from '../types';
 import {DesktopPlaytest,useWorkspaceActivity} from './WorkspaceActivity';
 import {localCeMultiplayer,localGameTypeIssue} from '../multiplayerSetup';
 import {Notice} from './ui';
-function PreviewSelector({disabled}:{disabled:boolean}) {
-  const preview=useSyncExternalStore(subscribeForerunnerPreview,getForerunnerPreview);
+function PreviewSelector({disabled,preview}:{disabled:boolean;preview:ReturnType<typeof getForerunnerPreview>}) {
   return <select aria-label="Forerunner preview renderer" disabled={disabled}
     style={{width:'auto',maxWidth:'100%'}}
     title="Request a renderer for the next desktop playtest in this window. Ray tracing and path tracing require Windows x64, NVIDIA Vulkan and OpenRemix."
@@ -19,7 +18,7 @@ function PreviewSelector({disabled}:{disabled:boolean}) {
 }
 interface Session {
   gameTypeId?:string|null;gameTypeName?:string|null;
-  tracingStatus?:string|null;localMatch?:boolean;
+  tracingStatus?:string|null;localMatch?:boolean;localPair?:boolean;
   checkpointReload?:{atTick:number;rewoundTicks:number;count:number}|null;
   combatGroups?:{name:string;lastActiveTick:number|null;firstActiveTick:number|null;firstActorDeathTick:number|null}[];
   id:string;runtimeId?:RuntimeId;stagedMap?:string;startupMap?:string|null;vehicleTest?:boolean;engineSha256?:Record<string,string>;projectId:string;phase:string;sourceFingerprint:string;
@@ -29,7 +28,8 @@ interface Session {
 export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathingyCe',vehicleBuildId,compact=false,toolbar}:{toolbar?:{sourceScenario?:number|null;allowCombat?:boolean;blocked:string;connect:()=>void};project:Project|null;onSave?:()=>Promise<void>;runtimeId?:'chupathingyCe'|'openCe';vehicleBuildId?:string|null;compact?:boolean}) {
   const compile=useContext(DesktopPlaytest),pending=useRef<AbortController|null>(null);
   const [progress,setProgress]=useState('');
-  const [choice,setChoice]=useState<{projectId:string;sessionId?:string;id:string}|null>(null);
+  const preview=useSyncExternalStore(subscribeForerunnerPreview,getForerunnerPreview);
+  const [choice,setChoice]=useState<{projectId:string;sessionId?:string;id:string;localPair?:boolean}|null>(null);
   const {active}=useWorkspaceActivity(),[session,setSession]=useState<Session|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [profileEpoch,setProfileEpoch]=useState(0),[profile,setProfile]=useState<{registration:RuntimeRegistration;sha256:string}|null>(null),[profileIssue,setProfileIssue]=useState('');
   const forerunner=runtimeId==='openCe',vehicleTest=vehicleBuildId!==undefined;
@@ -63,12 +63,17 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   const canChoose=!!toolbar&&!!project&&forerunner&&!vehicleTest&&
     localCeMultiplayer(target,project.quickForge,project.source?.cacheVersion,toolbar.sourceScenario);
   const sessionId=matching?session?.id:undefined;
-  const gameTypeId=canChoose?(choice&&choice.projectId===project.id&&choice.sessionId===sessionId?
-    choice.id:matching?session?.gameTypeId??'':''):'';
+  const activeChoice=choice&&choice.projectId===project?.id&&choice.sessionId===sessionId?choice:null;
+  const gameTypeId=canChoose?(activeChoice?.id??(matching?session?.gameTypeId??'':'')):'';
   const server=project?.studio?.server;
   const games=server?.gameTypes??[];
   const selected=games.find(game=>game.id===gameTypeId);
-  const gameIssue=localGameTypeIssue(server,gameTypeId);
+  // Play changes keeps the running host and guest together, even after a workspace switch.
+  const localPair=running?!!(matching&&session?.localPair):!!(gameTypeId&&activeChoice?.localPair);
+  const pairIssue=localPair&&(!canChoose||!gameTypeId||toolbar?.allowCombat)
+    ? 'Stop the pair or choose a saved CE multiplayer game type.'
+    :localPair&&preview!=='default'?'Choose Default renderer for two players on this PC.':'';
+  const gameIssue=pairIssue||localGameTypeIssue(server,gameTypeId);
   if(vehicleTest&&!canStart&&!(running&&session?.vehicleTest))return null;
   async function perform(action:'compile'|'replace'|'start'|'rebuild'|'stop',combatTest=false) {
     if(acting.current||(action==='start'&&!canStart))return;
@@ -79,7 +84,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         if(action==='replace'&&session?.gameTypeId&&!canChoose)throw Error('Stop the custom match before changing the map or build target.');
         const controller=new AbortController();
         pending.current=controller;
-        await compile(project.id,{...profile,...(gameTypeId?{gameTypeId}:{}),combatTest,replaceSessionId:action==='replace'?session!.id:undefined},text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
+        await compile(project.id,{...profile,...(gameTypeId?{gameTypeId}:{}),...(localPair?{localPair:true}:{}),combatTest,replaceSessionId:action==='replace'?session!.id:undefined},text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
         const next=await call<Session|null>('runtime_rebuild_status');
         if(epoch===generation.current)setSession(next);
         return;
@@ -95,22 +100,30 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   if(toolbar){
     if(!native||!compile||!project||!forerunner||vehicleTest)return null;
     const checking=profileIssue.startsWith('Checking')||(!profile&&!profileIssue);
-    const status=error||progress||gameIssue||(matching&&session?(session.error||[running&&session.gameTypeName,session.detail,session.tracingStatus].filter(Boolean).join(' · ')):'');
+    const title=running&&session?.gameTypeName&&!session.detail.includes(session.gameTypeName)?session.gameTypeName:'';
+    const status=error||progress||gameIssue||(matching&&session?(session.error||[title,session.detail,session.tracingStatus].filter(Boolean).join(' · ')):'');
     const groups=matching&&session?.gameSha256&&session.gameSha256===session.compiledSha256?session.combatGroups:undefined;
     const reload=groups?.length?session?.checkpointReload:null;
     const observed=groups?.filter(g=>g.firstActiveTick!=null).length??0;
     const connect=!running&&!profile&&!checking;
     return <>
-      {profile&&!running&&<PreviewSelector disabled={busy}/>}
+      {profile&&!running&&<PreviewSelector disabled={busy} preview={preview}/>}
       {profile&&canChoose&&(!running||matching&&session?.localMatch)&&(games.length>0||!!gameTypeId)&&
         <select aria-label="Private match game type" disabled={busy} value={gameTypeId}
           style={{width:'auto',maxWidth:'100%'}}
           title={gameIssue||'Choose rules from the Custom Game Type Workshop for the next private match.'}
           onChange={event=>{setChoice({projectId:project.id,sessionId,id:event.target.value});setError('');}}>
-          <option value="">Map default</option>
+          <option value="" disabled={running&&localPair}>Map default</option>
           {!!gameTypeId&&!selected&&<option value={gameTypeId} disabled>Missing game type</option>}
           {games.map(game=><option key={game.id} value={game.id}>{game.name} · {game.baseVariant} · {game.scoreLimit}</option>)}
         </select>}
+      {profile&&canChoose&&selected&&!toolbar.allowCombat&&(!running||localPair)&&
+        <label style={{display:'inline-flex',alignItems:'center',gap:4,fontSize:11}}
+          title={running?'Stop the match to change the player count.':'Private host and guest in two 640 × 480 windows at 30 FPS each. Requires the default renderer.'}>
+          <input type="checkbox" checked={localPair} disabled={busy||running}
+            onChange={event=>{setChoice({projectId:project.id,sessionId,id:gameTypeId,localPair:event.target.checked});setError('');}}/>
+          Two players on this PC
+        </label>}
       <button type="button" className="primary"
         disabled={busy||(running?!matching:checking||!!profile&&!!(toolbar.blocked||gameIssue))}
         title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||gameIssue||(selected?`Play ${selected.name} in a private match`:'Save, build and start this map in Forerunner')}
@@ -141,7 +154,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
     <strong>{vehicleTest?'Test the rebuilt vehicle in Forerunner':forerunner?'Forerunner · staged solo playtest':'Chupathingy · Live Rebuild'}</strong>
     {forerunner&&profileIssue&&<p role="status">{profileIssue}</p>}
     <div className="analysis-actions">
-      {forerunner&&!vehicleTest&&profile&&project&&<PreviewSelector disabled={busy||running}/>}
+      {forerunner&&!vehicleTest&&profile&&project&&<PreviewSelector disabled={busy||running} preview={preview}/>}
       {forerunner&&!vehicleTest&&compile&&<button disabled={!native||busy||running||!profile||!project||!onSave} title="Save this map, compile its current source and launch the verified copy" onClick={()=>void perform('compile')}><Play size={13}/>Build &amp; play in Forerunner</button>}
       {progress&&<span role="status">{progress}</span>}
       <button disabled={!native||busy||running||!canStart||!project||!onSave||(forerunner&&!profile)} onClick={()=>void perform('start')}><Play size={13}/>{vehicleTest?'Open private vehicle test':forerunner?'Start staged solo test':'Start compiled playtest'}</button>

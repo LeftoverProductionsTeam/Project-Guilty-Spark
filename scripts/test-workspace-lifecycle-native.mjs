@@ -18,11 +18,12 @@ if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='
 // Run installed acceptance without rebuilding or retaining a second application.
 if (source==='--installed') {
   const weather=destination==='ce-weather';
-  const custom=destination==='ce-custom';
+  const pair=destination==='ce-pair';
+  const custom=pair||destination==='ce-custom';
   const local=custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-custom, ce-weather, ce-path, ce-ray or pickup-layout');
+  if(!ce&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-custom, ce-pair, ce-weather, ce-path, ce-ray or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -38,16 +39,17 @@ if (source==='--installed') {
     const runtime=custom?path.join(context.directory,'custom-runtime'):installed;
     if(custom){
       const candidate='D:/Project Forerunner/build/windows64/halo.exe';
-      const pin='41ab34951a04076934b5e9397a84e96360ad56e0a8ed3a9ed6388a990e3d33b1';
+      const pin='d7781c2cf61cd1fe09c2bcac97c7019c907ea2eada474082fa471a38ae538198'; // private 156fb65145
+      const prior='ed787bebfd0a20da3cb480720982e4d89b8c73a353d691546e344eded0ae7b18';
       const observed=await digest(candidate);
-      if(observed!==pin)throw Error('Private Forerunner candidate changed. Expected '+pin+', found '+observed);
+      if(observed!==pin&&observed!==prior)throw Error('Private Forerunner candidate changed. Expected '+pin+', found '+observed);
       await fs.mkdir(runtime);
       await fs.mkdir(path.join(runtime,'maps'));
       // Spark supplies the CE resource banks from the separately registered installation.
       for(const file of ['forerunner.exe','SDL3.dll','openxr_loader.dll','maps/ui.map']){
         const input=file==='forerunner.exe'?candidate:path.join(installed,file);
         const output=path.join(runtime,file);
-        const expected=file==='forerunner.exe'?pin:await digest(input);
+        const expected=file==='forerunner.exe'?observed:await digest(input);
         await fs.copyFile(input,output,fs.constants.COPYFILE_EXCL);
         if(await digest(output)!==expected)throw Error('Private runtime staging mismatch for '+file);
       }
@@ -56,7 +58,7 @@ if (source==='--installed') {
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
     const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather||local?{
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
-      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
+      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
         {SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
     }:traced?{}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
@@ -93,7 +95,8 @@ if (source==='--installed') {
       if((original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
-    if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score))throw Error('Missing Private50 evidence');
+    if(pair&&(!result.ceLocal?.guestPid||result.ceLocal.peers?.some(p=>p.ids?.length!==2)))throw Error('Missing paired loadouts');
+    if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
         traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==2))
       throw Error('Incomplete installed acceptance');
@@ -112,6 +115,7 @@ const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='
 const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
 const ceCustom=process.env.SPARK_LIFECYCLE_CE_CUSTOM==='1';
+const cePair=ceCustom&&process.env.SPARK_LIFECYCLE_CE_PAIR==='1';
 const particleTest=weatherTest||process.env.SPARK_LIFECYCLE_PARTICLES==='1';
 const impactTest=process.env.SPARK_LIFECYCLE_IMPACTS==='1';
 const lightingSource=process.env.SPARK_LIFECYCLE_LIGHTMAP_TAGS;
@@ -434,6 +438,133 @@ async function companionExecutable(engine){
   try{await fs.access(file);return file;}
   catch(error){if(error.code!=='ENOENT')throw error;return path.join(engine,'halo.exe');}
 }
+// Feed the Workshop preview to the host only, after Stop releases the editor's
+// local client. Both peers share one verified data folder and no profile files.
+async function verifyCustomPeers(build,rules,proof,banks,hash){
+  const data=await finishStorage.createScratch('private-match-data');
+  const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
+  const files=[];
+  async function copy(input,output,sha){
+    expect(sha).toMatch(/^[a-f0-9]{64}$/i);
+    await fs.copyFile(input,output,fs.constants.COPYFILE_EXCL);
+    expect(await hash(output)).toBe(sha);
+    files.push([output,sha]);
+  }
+  expect(path.basename(build.output)).toBe('bloodgulch.map');
+  expect(proof.map).toBe('bloodgulch');
+  expect(rules.stem).toBe('gs_private50');
+  for(const name of ['maps','maps_ce'])await fs.mkdir(path.join(data,name));
+  const ui=path.join(engine,'maps/ui.map');
+  await copy(ui,path.join(data,'maps/ui.map'),await hash(ui));
+  for(const name of ['bitmaps.map','sounds.map','loc.map'])
+    await copy(path.join(path.dirname(nativeMap),name),path.join(data,'maps_ce',name),banks[name]);
+  await copy(build.output,path.join(data,'maps_ce/bloodgulch.map'),proof.cache);
+  const peers=[],ip=['127.0.0.231','127.0.0.232'];
+  for(const i of [0,1]){
+    const dir=await finishStorage.createScratch(i?'private-match-guest':'private-match-host');
+    for(const name of ['saves','logs','cache','saves/gametypes'])await fs.mkdir(path.join(dir,name));
+    for(const name of ['forerunner.exe','SDL3.dll','openxr_loader.dll']){
+      const src=path.join(engine,name);
+      await copy(src,path.join(dir,name),name==='forerunner.exe'?proof.runtimeSha:await hash(src));
+    }
+    if(!i){
+      const file=path.join(dir,'saves/gametypes',rules.stem+'.toml');
+      await fs.writeFile(file,rules.text,{flag:'wx'});
+      expect(await hash(file)).toBe(proof.gameTypeSha256);
+      files.push([file,proof.gameTypeSha256]);
+    }
+    const env=privateCaptureEnv(dir,'d3d11','bloodgulch@ce','',path.join(dir,'logs'),true);
+    delete env.HALO_PATHTRACE_SCENE;
+    delete env.HALO_PATHTRACE_TEXTURES;
+    Object.assign(env,{HALO_DATA_ROOT:data,HALO_NET_ADDRESS:ip[i],HALO_NET_BROADCAST:ip[1-i],
+      HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
+      HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
+      HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',
+      HALO_NETWORK_TEST:i?'join':'host:bloodgulch@ce:file:'+rules.stem,HALO_NETWORK_TEST_START:'9',
+      HALO_TEST_INPUT:i?'bot:17':'bot:7',HALO_EXIT_AFTER:'36',HALO_MAX_FPS:'15',
+      HALO_SCREENSHOT_EVERY:'90',HALO_SCREENSHOT_LIMIT:'6'});
+    peers.push({cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:60000,maxBuffer:16000000});
+  }
+  // The editor stays open. Reserve two additional clients based on the measured
+  // 2549.2 MiB private Blood Gulch peak and the existing large capture budget.
+  const sample=await windowsResources([data],finishStorage.commandGuard);
+  intensivePressure(sample,true,0,true,2*capturePlan(sample.vram,true).planned);
+  if(Math.min(sample.ram,sample.commit)<5120+2*2550)throw Error('Insufficient headroom for two rendered players');
+  const runs=await Promise.allSettled(peers.map(opts=>runOwned(path.join(opts.cwd,'forerunner.exe'),[],opts)));
+  const results=[];
+  // CE's cache_files.c writes the tag/model receipt via error(_error_silent)
+  // to debug.txt. platform_log emits the rule selector and gameplay ticks.
+  const inspected=await Promise.all(runs.map(async (run,i)=>{
+    if(run.status==='rejected')return {problem:run.reason};
+    const dir=path.join(peers[i].cwd,'logs');
+    const debug=(await Promise.all(['debug.old.txt','debug.txt'].map(name=>
+      fs.readFile(path.join(dir,name),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;})))).join('\n');
+    const log=run.value.stdout+run.value.stderr;
+    const cacheMarker=(debug+'\n'+log).match(/Custom Edition map bloodgulch@ce: [1-9]\d* tags, [1-9]\d* model parts \([1-9]\d* bytes of model data\)/i)?.[0];
+    const ticks=log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&l.includes(' player 0: (')&&l.includes(' player 1: (')&&l.includes('| playing to 50 |'));
+    const frames=(await fs.readdir(dir)).filter(name=>/^frame\d+\.bmp$/.test(name)).sort();
+    console.log('Custom peer',i,cacheMarker,frames,ticks.length,ticks.at(-1),
+      (debug+'\n'+log).split(/\r?\n/).filter(l=>/game types: loaded|network test: game|Custom Edition map |failed to|error:|joining/i.test(l)).slice(-6));
+    return {cacheMarker,ticks,log,frames};
+  }));
+  for(const [i,result] of inspected.entries()){
+    if(result.problem)throw result.problem;
+    const {cacheMarker,ticks,log}=result;
+    expect(cacheMarker).toBeTruthy();
+    expect(log).toContain('renderer=bgfx-d3d11');
+    if(!i){
+      expect(log).toContain(proof.mode);
+      expect(log).toContain(proof.selector);
+    }else{
+      expect(log).not.toContain('game types: loaded '+rules.stem+'.toml');
+      expect(await fs.readdir(path.join(peers[i].cwd,'saves/gametypes'))).not.toContain(rules.stem+'.toml');
+    }
+    expect(ticks.length).toBeGreaterThanOrEqual(5);
+    const local=Number(ticks.at(-1).match(/\| local ([01]) camera/)?.[1]);
+    expect([0,1]).toContain(local);
+    for(const p of [0,1])expect(new Set(ticks.map(l=>l.split('player '+p+': (')[1].split(')')[0])).size).toBeGreaterThan(1);
+    const frame=path.join(peers[i].cwd,'logs/frame00360.bmp'),pixels=await fs.readFile(frame);
+    expect(pixels.toString('ascii',0,2)).toBe('BM');
+    expect(new Set(pixels.subarray(pixels.readUInt32LE(10))).size).toBeGreaterThan(40);
+    results.push({local,cacheMarker,samples:ticks.length,first:ticks[0],last:ticks.at(-1),frame:await hash(frame)});
+  }
+  expect(results[0].local).not.toBe(results[1].local);
+  for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
+  return results;
+}
+
+// Inspect the freshly compiled cache rather than relying on donor tag IDs.
+// Each player must actually carry both requested weapons in their local inventory.
+async function checkPlayedLoadouts(main,projectId,build,consoleTail){
+  const {inspection}=await invoke(main,'open_built_map',{projectId,buildId:build.id});
+  expect(inspection.sha256).toBe(build.sha256);
+  const weapons=['shotgun','pistol'].map(name=>{
+    const tags=inspection.tags.filter(t=>t.class==='weap'&&t.path.toLowerCase().replaceAll('\\','/')==='weapons/'+name+'/'+name);
+    expect(tags).toHaveLength(1);
+    expect(tags[0].id).toEqual(expect.any(Number));
+    return tags[0].id&0xffff;
+  });
+  const logs=consoleTail.split('\n--- Private second player ---\n');
+  expect(logs).toHaveLength(2);
+  const results=logs.map((log,i)=>{
+    expect(log).toContain('Custom Edition map bloodgulch@ce: ');
+    if(i)expect(log).not.toContain('game types: loaded gs_private50.toml');
+    const ticks=log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&l.includes(' player 0: (')&&l.includes(' player 1: (')&&l.includes('| playing to 50 |'));
+    const slots=ticks.map(line=>{
+      const local=line.match(/\| local ([01]) camera/)?.[1];
+      const segment=line.split(' player '+local+': (')[1]?.split(/ player \d+: | \| /)[0]??'';
+      const ids=[...segment.matchAll(/\s([0-9a-f]{1,4}):(-?\d+)(?=\s|$)/gi)].map(m=>parseInt(m[1],16));
+      return {local,tick:Number(line.match(/tick (\d+)/)?.[1]),ids};
+    });
+    console.log('Local equipment',i,weapons,slots.slice(0,3),ticks[0]);
+    const match=slots.find(row=>row.local&&row.tick>0&&row.ids.length===2&&row.ids.every((id,index)=>id===weapons[index]));
+    expect(match).toBeTruthy();
+    return {...match,role:i?'guest':'host'};
+  });
+  expect(results[0].local).not.toBe(results[1].local);
+  return results;
+}
+
 async function verifyCreatorMatch(build,exported){
   const pair=JSON.parse(await fs.readFile(exported.modeMetadata,'utf8'));
   expect(pair).toMatchObject({cacheSha256:build.sha256,mode:'multiplayer',cacheVersion:13,scenarioType:1});
@@ -1685,7 +1816,7 @@ try{
     project.activeBuildTarget=null;
     project.buildTargets=[{id:target,name:ceLocal?'CE local match':lightingSource?'CE lighting source':'CE HUD source',runtimeId:ceLocal?'haloCustomEdition':'chupathingyCe',builder:'invader-ce',hekDirectory:null,hekFlavor:null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
     if(ceLocal){
-      report.scope=ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -1743,12 +1874,12 @@ try{
       expect(saved.buildTargets.find(t=>t.id===target).tagsDirectory).toContain('ce-source-recoveries');
       const previous=(await invoke(main,'project_build_history',{id:project.id})).builds.map(b=>b.id);
       const status=()=>invoke(main,'runtime_rebuild_status');
-      let expectedGame;
+      let expectedGame,hostRules;
       if(ceCustom){
         const {authorCustomMatch}=await import('../tests/ui/helpers/customMatch.ts');
         const {forerunnerGameType}=await import('../src/multiplayerSetup.ts');
         expect(await status()).toBeNull();
-        const gameTypeId=await authorCustomMatch(main);
+        const {gameTypeId,preview}=await authorCustomMatch(main,cePair);
         expect(gameTypeId).toBeTruthy();
         const server=(await read()).project.studio.server;
         const designs=server.gameTypes.filter(game=>game.id===gameTypeId);
@@ -1756,6 +1887,8 @@ try{
         expect(designs[0]).toMatchObject({name:'Private50',baseVariant:'oddball',scoreLimit:50,teamPlay:false});
         const rules=forerunnerGameType(designs[0],server.runtime);
         if('error' in rules)throw Error(rules.error);
+        expect(preview).toBe(rules.text);
+        hostRules={stem:rules.stem,text:preview};
         expectedGame={gameTypeId,gameTypeName:'Private50',gameTypeSha256:crypto.createHash('sha256').update(rules.text).digest('hex')};
         expect(await status()).toBeNull();
       }else await chooseTool(main,'Level editor');
@@ -1763,6 +1896,15 @@ try{
       const play=bar.getByRole('button',{name:'Play',exact:true});
       await expect(play).toBeEnabled({timeout:30000});
       await finishStorage.beginRendering?.('large');
+      if(cePair){
+        const toggle=bar.getByRole('checkbox',{name:'Two players on this PC',exact:true});
+        await expect(toggle).not.toBeChecked();
+        await toggle.check();
+        await expect(toggle).toBeChecked();
+        const sample=await windowsResources([destination],finishStorage.commandGuard);
+        intensivePressure(sample,true,0,true,2*capturePlan(sample.vram,true).planned);
+        if(Math.min(sample.ram,sample.commit)<5120+2*2550)throw Error('Insufficient headroom for both players');
+      }
       const evidence=report.ceLocal={originalSha,stopped:false};
       try{
         await play.click({timeout:10000});
@@ -1775,6 +1917,10 @@ try{
           expect(session.projectId).toBe(project.id);
           if(session.error||['failed','stopped'].includes(session.phase))throw Error(session.error||session.detail);
           const log=session.consoleTail??'';
+          if(cePair&&session.phase==='loading'&&!evidence.loading){
+            evidence.loading=true;
+            console.log('Pair starting',session.processId,session.guestProcessId);
+          }
           evidence.sessionId??=session.id;
           expect(session.id).toBe(evidence.sessionId);
           if(ceCustom){
@@ -1792,6 +1938,12 @@ try{
         expect(running).toMatchObject({runtimeId:'openCe',phase:'running',localMatch:true,
           gameBuildId:running.compiledBuildId,gameSha256:running.compiledSha256});
         if(ceCustom){
+          if(cePair){
+            expect(running.localPair).toBe(true);
+            expect(running.guestProcessId).toBeGreaterThan(0);
+            expect(running.processId).not.toBe(running.guestProcessId);
+            evidence.guestPid=running.guestProcessId;
+          }
           expect(running).toMatchObject(expectedGame);
           Object.assign(evidence,expectedGame);
         }
@@ -1806,6 +1958,15 @@ try{
         await bar.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
         await expect.poll(status,{timeout:20000}).toMatchObject({id:running.id,phase:'stopped',processId:null});
         evidence.stopped=true;
+        console.log('Local match verified',JSON.stringify(evidence));
+        if(cePair){
+          expect((await status()).guestProcessId).toBeNull();
+          evidence.peers=await checkPlayedLoadouts(main,project.id,build,running.consoleTail);
+          step('Played both CE clients from Spark with matching starting equipment',evidence.peers);
+        }else if(ceCustom){
+          evidence.peers=await verifyCustomPeers(build,hostRules,evidence,running.ceResourceSha256,hash);
+          step('Two private clients played the new CE map with host-only Workshop rules',evidence.peers);
+        }
       }finally{
         const session=await status();
         if(session?.projectId===project.id&&!['failed','stopped'].includes(session.phase))

@@ -3,7 +3,7 @@ import { chooseTool } from './navigation.ts';
 
 /** Start on a writable CE multiplayer project with a reviewed Forerunner profile.
  * Return the saved design ID selected for Play. The caller owns launching and cleanup. */
-export async function authorCustomMatch(main: Page): Promise<string> {
+export async function authorCustomMatch(main: Page, verifyLoadout = false): Promise<{ gameTypeId: string; preview: string }> {
   const active = main.locator('.map-tab.active[data-map-tab-id]');
   const projectId = await active.getAttribute('data-map-tab-id');
   if (!projectId) throw Error('Open the CE multiplayer map before authoring Private50.');
@@ -25,8 +25,14 @@ export async function authorCustomMatch(main: Page): Promise<string> {
   const added = designs.nth(before);
   await added.locator(':scope > summary').click();
   await added.getByLabel('Name', { exact: true }).fill('Private50');
-  const mode = private50.getByLabel('Base mode', { exact: true });
+  const mode = private50.getByRole('combobox', { name: 'Base mode', exact: true });
   const score = private50.getByRole('spinbutton', { name: 'Score goal', exact: true });
+  const choice = (name: string) => private50.getByRole('combobox', { name, exact: true });
+  const equipment = choice('Equipment intent');
+  const primary = choice('Primary weapon');
+  const secondary = choice('Secondary weapon');
+  const speed = choice('Carrier speed');
+  const options = private50.locator('.gs-match-options > summary');
   await mode.selectOption('oddball');
   await expect(score).toHaveValue('25');
   await score.fill('50');
@@ -36,6 +42,26 @@ export async function authorCustomMatch(main: Page): Promise<string> {
   await expect(mode).toHaveValue('oddball');
   await main.keyboard.press('Control+y');
   await expect(score).toHaveValue('50');
+  if (verifyLoadout) {
+    await equipment.selectOption('custom');
+    await expect(primary).toHaveValue('assault_rifle');
+    await expect(secondary).toHaveValue('pistol');
+    await primary.selectOption('shotgun');
+    // Switch away from the preset first so the pistol requires an actual edit.
+    await secondary.selectOption('none');
+    await expect(secondary).toHaveValue('none');
+    await secondary.selectOption('pistol');
+    await options.click();
+    await expect(speed).toHaveValue('');
+    await speed.selectOption('fast');
+    await expect(speed).toHaveValue('fast');
+    await main.keyboard.press('Control+z');
+    await expect(speed).toHaveValue('');
+    await expect(primary).toHaveValue('shotgun');
+    await expect(secondary).toHaveValue('pistol');
+    await main.keyboard.press('Control+y');
+    await expect(speed).toHaveValue('fast');
+  }
   await main.keyboard.press('Control+s');
   await expect(main.getByRole('button', { name: 'Saved', exact: true }).first()).toBeVisible({ timeout: 30000 });
 
@@ -49,7 +75,22 @@ export async function authorCustomMatch(main: Page): Promise<string> {
   await expect(mode).toHaveValue('oddball');
   await expect(score).toHaveValue('50');
   await expect(private50.getByLabel('Teams', { exact: true })).not.toBeChecked();
+  if (verifyLoadout) {
+    await expect(equipment).toHaveValue('custom');
+    await expect(primary).toHaveValue('shotgun');
+    await expect(secondary).toHaveValue('pistol');
+    await options.click();
+    await expect(speed).toHaveValue('fast');
+  }
+  await private50.getByText('Optional export for a separate host', { exact: true }).click();
+  await private50.getByText('Copy rules or set up a Blood Gulch match', { exact: true }).click();
+  await expect(private50.getByLabel('Forerunner rules preview')).toBeVisible();
+  const preview = await private50.getByLabel('Forerunner rules preview').inputValue();
   await expect(private50.getByLabel('Forerunner rules preview')).toHaveValue(/^base = "oddball"\nname = "Private50"\nscore_limit = 50\n/);
+  if (verifyLoadout) {
+    expect(preview).toContain('[items]\nloadout = "custom"\nprimary_weapon = "shotgun"\nsecondary_weapon = "pistol"\n');
+    expect(preview).toContain('[oddball]\nspeed_with_ball = "fast"\n');
+  }
 
   await chooseTool(main, 'Level editor');
   const toolbar = main.locator('.viewport-toolbar:visible');
@@ -58,5 +99,5 @@ export async function authorCustomMatch(main: Page): Promise<string> {
   await variant.selectOption({ label: 'Private50 · oddball · 50' });
   await expect(variant).toHaveValue(/.+/);
   await expect(toolbar.getByRole('button', { name: 'Play', exact: true })).toHaveAttribute('title', /Private50/);
-  return variant.inputValue();
+  return { gameTypeId: await variant.inputValue(), preview };
 }

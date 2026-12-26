@@ -1,4 +1,5 @@
 import {getForerunnerPreview} from './forerunnerPreview';
+import {localCeMultiplayer} from './multiplayerSetup';
 import { buildTagFolder } from './kitAssets';
 import {releaseNativePreviewResources} from './nativePreviewResources';
 import PagedSurface from './components/PagedSurface';
@@ -1628,6 +1629,14 @@ export default function App() {
           throw Error('Return to the editing window for this map before starting the playtest.');
         if(desktop?.gameTypeId&&(!originalGame||originalGame!==JSON.stringify(selectedGame())))
           throw Error('The selected game type changed. Check its rules and choose Play again.');
+        if(desktop?.localPair){
+          const map=historyRef.current.current;
+          const target=map.buildTargets?.find(item=>item.id===map.activeBuildTarget);
+          const scenario=documentsRef.current.documents.find(doc=>doc.id===projectId)?.inspection?.header.scenarioType;
+          if(!desktop.gameTypeId||desktop.combatTest||preview!=='default'||
+            !localCeMultiplayer(target,map.quickForge,map.source?.cacheVersion,scenario))
+            throw Error('Two players on this PC requires a saved CE multiplayer game type and the default renderer. Turn off AI combat testing.');
+        }
         return historyRef.current.current;
       };
       checkCurrent();
@@ -1635,7 +1644,7 @@ export default function App() {
       const profile=desktop?.registration??(await call<RuntimeRegistration[]>('list_runtime_registrations')).find(item=>item.runtimeId==='openCe');
       if(!profile)throw Error('Connect and review the Forerunner Windows64 OpenXR build in Settings & tools.');
       const plan=await call<{executableSha256:string}>('inspect_runtime_launch',{registration:profile});
-      const expected=desktop?{desktop:true,gameTypeId:desktop.gameTypeId,expectedRegistration:profile,expectedExecutableSha256:desktop.sha256}:{expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256,
+      const expected=desktop?{desktop:true,gameTypeId:desktop.gameTypeId,...(desktop.localPair?{localPair:true}:{}),expectedRegistration:profile,expectedExecutableSha256:desktop.sha256}:{expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256,
         ...Object.fromEntries(VR_PLAYTEST_CONTROLS.map(control=>[control.argument,readMapSession<boolean>(projectId,control.key,false)===true]))};
       await call('runtime_rebuild_check_vr',expected);
       checkCurrent();

@@ -2,15 +2,30 @@
 
 ## Preview world lighting in Forerunner
 
-With a connected Windows x64 Forerunner installation, choose **Level Editor → Default renderer** beside **Play**. For a standard imported Custom Edition map, configure a Custom Edition build target first. Multiplayer imports use a private local Slayer match. Choose **Ray tracing** for direct light or **Path tracing** for indirect light, then **Play**. The choice lasts for this window. The preview uses the game’s NVIDIA Vulkan and OpenRemix renderer. The editor viewport and baked lighting remain unchanged. Check the playtest status for a rendered frame or fallback. Choose **Default renderer** if the package is unavailable.
+With a connected Windows x64 Forerunner installation, choose **Level Editor → Default renderer** beside **Play**. For a standard imported Custom Edition map, configure a Custom Edition build target first. A multiplayer import starts with local Slayer unless you select saved rules. Choose **Ray tracing** for direct light or **Path tracing** for indirect light, then **Play**. The choice lasts for this window. The preview uses the game’s NVIDIA Vulkan and OpenRemix renderer. The editor viewport and baked lighting remain unchanged. Check the playtest status for a rendered frame or fallback. Choose **Default renderer** if the package is unavailable.
 
 For an imported multiplayer CE map choose **Set up CE build → Build for → Custom Edition**. Connect Forerunner if prompted, then use **Play**. A self-contained CE build with valid starts is required.
 
 Windows Spark 993b847c and Forerunner edd7a52e verified both choices on a new CE campaign at 1280×720. Imported multiplayer maps and other resolutions have separate acceptance.
 
+## Play a saved CE game type
+
+1. Open a standard Custom Edition multiplayer map with a working Custom Edition build target. Connect and review Forerunner under **Settings & tools → Forerunner → Runtime folders**.
+2. Choose **Creator Studio → Halo server → Custom Game Type Workshop → New game type**. Open the new entry, give it a name of up to 11 characters, choose a base mode and set the score. For example, choose **oddball** and a goal of **50**. Save with **Ctrl+S**.
+3. Return to **Level editor**. Choose your game type beside **Play**, then choose **Play**. Spark builds the map and places your saved rules in a private profile. **Map default** uses Slayer on imported multiplayer maps. **Stop playtest** closes the private client.
+4. To revise a running match, edit the saved game type in the same project. Return to the Level editor and choose **Play changes**. The round restarts after validation.
+
+Saved game types need a Forerunner build that advertises `custom_mode.gametype_file`. The installed Forerunner edd7a52e supports the default match. Use a reviewed compatible build for custom matches. The separate host export below is optional for a local test. These rules apply to the match and leave the original map and player saves alone.
+
+### Customize a private match (next build)
+
+In the same Workshop entry, expand **Match options**. Leave a setting on **Use base rule** to inherit the mode’s behavior. Turn on **Teams** to see team options. For a specific starting pair, choose **Equipment intent → Custom weapons**, then pick **Primary weapon** and **Secondary weapon**. The map must contain the selected weapons. Choosing the same weapon twice gives one copy.
+
+To check both sides of a match, choose the saved game type beside **Play**, keep **Default renderer**, select **Two players on this PC** and click **Play**. This opens two small Forerunner windows. Only the host receives the rules file. Use **Stop playtest** to close both. This test stays on your computer.
+
 ## Export classic Forerunner rules
 
-In **Creator Studio → Server → Custom Game Type Workshop**, choose a classic mode and a short name, then set the score and team rules. Choose **Save Forerunner rules (.toml)**. Keep the suggested filename in the host’s private save folder under **gametypes**. The preview shows the selector for the host. This requires a runtime advertising **custom_mode.gametype_file**. Guests do not need a copy. The export does not launch a match.
+In **Creator Studio → Halo server → Custom Game Type Workshop**, choose a classic mode and a short name, then set the score and team rules. Choose **Save Forerunner rules (.toml)**. Keep the suggested filename in the host’s private save folder under **gametypes**. The preview shows the selector for the host. This requires a runtime advertising **custom_mode.gametype_file**. Guests do not need a copy. The export does not launch a match.
 
 ## Place a multiplayer power-up
 

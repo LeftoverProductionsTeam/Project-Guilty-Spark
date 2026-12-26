@@ -1,4 +1,5 @@
 import type {NativeTagContext} from './nativeOperations';
+import {matchOptionsIssue} from './ceMatchOptions.ts';
 /** Authoring-only mission, cinematic, dedicated server and QA project data.
  *
  * No workflow in this module edits installed Halo files or starts a process.
@@ -193,6 +194,7 @@ export interface GameTypeDesign {
   respawnSeconds: number;
   friendlyFire: boolean;
   startingEquipment: 'mapDefault'|'rockets'|'snipers'|'custom';
+  matchOptions?: Record<string,boolean|number|string>;
   specialRules: 'standard'|'infectionConcept'|'firefightConcept';
   /** User-declared confirmation, not a verified filesystem check. */
   nativeStatus: 'draft'|'userConfirmedInGame';
@@ -603,6 +605,8 @@ export function validateCreatorStudio(doc: CreatorStudioDocument): string[] {
         (type.nativeStatus === 'userConfirmedInGame' && !type.nativeEvidence.trim()))
         failures.push(`Invalid custom game type ${String(type.id).slice(0,40)}`);
       if (safeName) seen.add(type.name.toLowerCase());
+      const issue = matchOptionsIssue(type);
+      if (issue) failures.push(issue);
     }
   }
   for (const entry of s.rotation) {

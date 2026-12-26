@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 993b847c on edd7a52e. Installed Level editor Play compiled imported CE Blood Gulch b4eebe29, confirmed Slayer tick 30 health 1 and clean Stop. 144.9s, peak commit 3903 MiB, GPU delta 339 MiB. Prior CE ray/path retained. 21 focused frontend tests and types passed. Saved CE game type launch awaits packaging and desktop acceptance.
-Next action: Batch Windows build, then installed ce-custom on the isolated ce3a89c29a runtime. Check native game type, score and exact map. Do not re-run accepted default Slayer or tracing.
+Latest verified revision: d7232164 installed. CE Blood Gulch b4eebe29, Workshop Private50, Undo/Redo Save reload Play on private Forerunner 54c486cbaa then automated separate System Link host and guest at score goal 50 and ticks 630/631. 37 more options + two-player Play source passed 59 frontend, 13 Rust checks, 132 native file parses. Pair button awaits installed gameplay.
+Next action: Build once with Latest/Build Latest.bat and verify installer, then node scripts/test-workspace-lifecycle-native.mjs --installed ce-pair on reviewed 156fb65145. Verify compiled map, both players, carried weapons and Stop. Do not repeat the accepted separate peer or tracing tests.
 
 ## Acceptance
 

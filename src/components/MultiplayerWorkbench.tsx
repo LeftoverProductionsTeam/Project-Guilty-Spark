@@ -6,6 +6,7 @@ import type { QuickForgeDocument } from '../forge';
 import { previewMultiplayerScenarioRequirements } from '../multiplayerScenario';
 import type { CreatorStudioDocument, GameTypeDesign, ServerRuntime } from '../creatorStudio';
 import { exportHaloCeServerInit } from '../creatorStudio';
+import { CE_MATCH_OPTIONS, eligibleMatchOptions, equipmentAdvice, optionEligible, type CeMatchOption } from '../ceMatchOptions';
 import {
   HALO_CE_STOCK_VARIANTS, HALO_CE_BASE_FAMILIES, analyzeHaloCeSession,
   defaultGameTypeDesign, exportSessionHandoff, forerunnerGameType, saveGameTypeFile,
@@ -16,6 +17,75 @@ import '../multiplayer.css';
 
 const nameFor=(n:number)=>String(n+1).padStart(2,'0');
 function freshId():string {return crypto.randomUUID();}
+const defaultWeapons = { 'items.primary_weapon': 'assault_rifle', 'items.secondary_weapon': 'pistol' };
+const weaponFields = CE_MATCH_OPTIONS.filter(option=>Object.hasOwn(defaultWeapons,option.key));
+const optionGroups = new Map<string,CeMatchOption[]>();
+for (const field of CE_MATCH_OPTIONS) {
+  if (weaponFields.includes(field)) continue;
+  const group = field.key.split('.')[0];
+  if (!optionGroups.has(group)) optionGroups.set(group,[]);
+  optionGroups.get(group)!.push(field);
+}
+function readable(value:string) {
+  return value==='ctf'||value==='pc'?value.toUpperCase():value.charAt(0).toUpperCase()+value.slice(1).replaceAll('_',' ');
+}
+type SetRule = (key:string,value?:boolean|number|string)=>void;
+function RuleChoice({field,game,setRule,required=false}:{
+  field:CeMatchOption;game:GameTypeDesign;setRule:SetRule;required?:boolean;
+}) {
+  const value=game.matchOptions?.[field.key];
+  return <label>{field.label}
+    <select aria-label={field.label} value={String(value??'')} onChange={event=>{
+      const next=event.target.value;
+      setRule(field.key,next===''?undefined:field.kind==='boolean'?next==='true':next);
+    }}>
+      {(!required||value===undefined)&&<option value="" disabled={required}>{required?'Choose a weapon':'Use base rule'}</option>}
+      {field.kind==='boolean'?<><option value="true">On</option><option value="false">Off</option></>:
+        field.choices?.map(choice=><option key={choice} value={choice}>{readable(choice)}</option>)}
+    </select>
+    {field.help&&<small>{field.help}</small>}
+  </label>;
+}
+function MatchOptions({game,setRule}:{game:GameTypeDesign;setRule:SetRule}) {
+  const [open,setOpen]=useState(false);
+  const {weaponSet,grenades}=equipmentAdvice(game);
+  const itemAdvice=weaponSet||grenades;
+  const count=Object.keys(game.matchOptions??{}).filter(key=>!Object.hasOwn(defaultWeapons,key)).length;
+  return <details className="gs-match-options" onToggle={event=>setOpen(event.currentTarget.open)}>
+    <summary>Match options <Pill>{count} {count===1?'override':'overrides'}</Pill>
+      {!open&&itemAdvice&&<small> {itemAdvice}</small>}
+    </summary>
+    {open&&<>
+      <p className="subtle">Uncheck a number or choose Use base rule to restore the mode’s setting. Changing the mode, teams or equipment removes incompatible rules.</p>
+      {[...optionGroups].map(([group,fields])=>{
+        const available=fields.filter(field=>optionEligible(game,field));
+        if(!available.length)return null;
+        return <fieldset key={group}>
+          <legend>{readable(group)}</legend>
+          <div className="studio-fields">
+            {available.map(field=>{
+              if(field.kind!=='integer')return <RuleChoice key={field.key} field={field} game={game} setRule={setRule}/>;
+              const value=game.matchOptions?.[field.key];
+              const enabled=typeof value==='number';
+              const initial=field.key==='players.health'?100:field.min??0;
+              return <div key={field.key} className="gs-match-number">
+                <label className="checkbox-label">
+                  <input type="checkbox" aria-label={'Override '+field.label} checked={enabled}
+                    onChange={event=>setRule(field.key,event.target.checked?initial:undefined)}/>
+                  {field.label}
+                </label>
+                {enabled&&<NumberField label={field.label} value={value} step={1} min={field.min} max={field.max}
+                  validate={n=>Number.isInteger(n)?'':'Enter a whole number.'} onCommit={n=>setRule(field.key,n)}/>}
+                <small>{field.min}–{field.max}{field.help&&' · '+field.help}</small>
+              </div>;
+            })}
+          </div>
+          {group==='items'&&itemAdvice&&<p className="subtle" role="status">{itemAdvice}</p>}
+        </fieldset>;
+      })}
+    </>}
+  </details>;
+}
 function downloadText(filename:string,text:string,mime='text/plain;charset=utf-8'){
   const url=URL.createObjectURL(new Blob([text],{type:mime}));
   const anchor=document.createElement('a');anchor.href=url;anchor.download=filename;
@@ -39,9 +109,23 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
   const sourceWarnings=previewMultiplayerScenarioRequirements(forge,server);
   const patch=(next:Partial<typeof server>,label:string)=>onChange({...studio,server:{...server,...next}},label);
   const updateGame=(id:string,fields:Partial<GameTypeDesign>)=>{
-    const runtimeRules=['name','baseVariant','teamPlay','scoreLimit','timeLimitMinutes','respawnSeconds','friendlyFire','startingEquipment','specialRules'];
+    const runtimeRules=['name','baseVariant','teamPlay','scoreLimit','timeLimitMinutes','respawnSeconds','friendlyFire','startingEquipment','specialRules','matchOptions'];
     const changed=runtimeRules.some(key=>key in fields);
-    patch({gameTypes:(server.gameTypes??[]).map(p=>p.id===id?{...p,...(changed?{nativeStatus:'draft' as const,nativeEvidence:''}:{}),...fields}:p)},'Edit custom game type design');
+    patch({gameTypes:(server.gameTypes??[]).map(game=>{
+      if(game.id!==id)return game;
+      const next={...game,...fields};
+      if(changed){
+        next.nativeStatus='draft';
+        next.nativeEvidence='';
+        if(fields.teamPlay===false)next.friendlyFire=false;
+        if(next.startingEquipment==='custom'&&(fields.startingEquipment==='custom'||fields.specialRules==='standard'))
+          next.matchOptions={...defaultWeapons,...next.matchOptions};
+        const options=eligibleMatchOptions(next);
+        if(Object.keys(options).length)next.matchOptions=options;
+        else delete next.matchOptions;
+      }
+      return next;
+    })},'Edit custom game type design');
   };
   const scan=useCallback(async()=>{
     setScanning(true);setScanError('');setInventory(null);
@@ -167,8 +251,21 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
       </div>
       {(server.gameTypes??[]).map(t=>{
         const rules=forerunnerGameType(t,server.runtime);
+        const advice=equipmentAdvice(t);
+        const setRule:SetRule=(key,value)=>{
+          // Fill both slots together when choosing a weapon on a legacy custom draft.
+          const options:NonNullable<GameTypeDesign['matchOptions']>={
+            ...(t.startingEquipment==='custom'?defaultWeapons:{}),...t.matchOptions
+          };
+          if(value===undefined)delete options[key];
+          else options[key]=value;
+          updateGame(t.id,{matchOptions:options});
+        };
         return <details className="gs-gametype" key={t.id}>
-        <summary><strong>{t.name}</strong> <Pill tone={t.nativeStatus==='userConfirmedInGame'?'green':'muted'}>{t.nativeStatus==='userConfirmedInGame'?'Saved in game (user claim)':'Design only'}</Pill> <Pill tone={t.specialRules==='standard'?'muted':'amber'}>{t.specialRules}</Pill></summary>
+        <summary><strong>{t.name}</strong> <Pill>{readable(t.baseVariant)}</Pill>
+          {'error' in rules?<Pill tone="amber">Design only</Pill>:<Pill tone="green">Forerunner rules</Pill>}
+          {t.nativeStatus==='userConfirmedInGame'&&<Pill>Stock CE save reported</Pill>}
+        </summary>
         <div className="studio-fields">
           <label title="Exactly match the custom game type name stored in your Halo CE savegame folders.">Name<input maxLength={64} value={t.name} onChange={e=>updateGame(t.id,{name:e.target.value})}/></label>
           <label title="The Halo mode family determines the relevant native game-type options.">Base mode<select value={t.baseVariant} onChange={e=>updateGame(t.id,{baseVariant:e.target.value as GameTypeDesign['baseVariant']})}>
@@ -176,20 +273,26 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
           <label>Score goal <NumberField label="Score goal" value={t.scoreLimit} min={0} max={1000} step={1} onCommit={n=>updateGame(t.id,{scoreLimit:Math.round(n)})}/></label>
           <label>Time limit (min) <NumberField label="Game time limit" value={t.timeLimitMinutes} min={0} max={180} step={1} onCommit={n=>updateGame(t.id,{timeLimitMinutes:Math.round(n)})}/></label>
           <label>Respawn delay (sec) <NumberField label="Respawn delay" value={t.respawnSeconds} min={0} max={120} step={1} onCommit={n=>updateGame(t.id,{respawnSeconds:Math.round(n)})}/></label>
-          <label title="Forerunner gives each player the selected weapon with no secondary weapon, or uses the map default.">Equipment intent<select value={t.startingEquipment} onChange={e=>updateGame(t.id,{startingEquipment:e.target.value as GameTypeDesign['startingEquipment']})}>
-            <option value="mapDefault">Map default</option><option value="rockets">Rockets</option><option value="snipers">Snipers</option><option value="custom">Other / custom</option>
+          <label title="Use the map loadout, a single weapon or a custom pair of starting weapons.">Equipment intent<select aria-label="Equipment intent" value={t.startingEquipment} onChange={e=>updateGame(t.id,{startingEquipment:e.target.value as GameTypeDesign['startingEquipment']})}>
+            <option value="mapDefault">Map default</option><option value="rockets">Rockets</option><option value="snipers">Snipers</option><option value="custom">Custom weapons</option>
           </select></label>
+          {t.specialRules==='standard'&&t.startingEquipment==='custom'&&weaponFields.map(field=>
+            <RuleChoice key={field.key} field={field} game={t} setRule={setRule} required/>)}
           <label title="Special rules beyond stock Halo CE cannot be activated through init.txt.">Special rules<select value={t.specialRules} onChange={e=>updateGame(t.id,{specialRules:e.target.value as GameTypeDesign['specialRules'],nativeStatus:'draft',nativeEvidence:''})}>
             <option value="standard">Stock-mode rules only</option><option value="infectionConcept">Infection design (not implemented)</option><option value="firefightConcept">Firefight/AI design (not implemented)</option>
           </select></label>
-          <label title="User declaration; Guilty Spark has not read or verified the binary native variant. Fill the evidence field below before confirming the status.">Native save status<select value={t.nativeStatus} onChange={e=>updateGame(t.id,{nativeStatus:e.target.value as GameTypeDesign['nativeStatus']})}>
-            <option value="draft">Draft only</option><option value="userConfirmedInGame">I saved this named variant in Halo CE</option>
+          <label title="For stock Halo CE only. Enter evidence below before confirming the save.">Native save status<select value={t.nativeStatus} onChange={e=>updateGame(t.id,{nativeStatus:e.target.value as GameTypeDesign['nativeStatus']})}>
+            <option value="draft">No stock CE save reported</option><option value="userConfirmedInGame">I saved this named variant in Halo CE</option>
           </select></label>
         </div>
         <div className="gs-rule-switches">
           <label className="checkbox-label" title="Design intent: enable team-versus-team play in the actual variant editor"><input type="checkbox" checked={t.teamPlay} onChange={e=>updateGame(t.id,{teamPlay:e.target.checked})}/> Teams</label>
-          <label className="checkbox-label" title="Allow damage between teammates"><input type="checkbox" checked={t.friendlyFire} onChange={e=>updateGame(t.id,{friendlyFire:e.target.checked})}/> Friendly fire</label>
+          <label className="checkbox-label" title="Allow damage between teammates"><input type="checkbox" disabled={!t.teamPlay&&!t.friendlyFire} checked={t.friendlyFire} onChange={e=>updateGame(t.id,{friendlyFire:e.target.checked})}/> Friendly fire</label>
         </div>
+        {t.specialRules==='standard'&&t.startingEquipment==='custom'&&weaponFields.some(field=>t.matchOptions?.[field.key]===undefined)&&
+          <p className="subtle">This design has no saved weapon pair. Choose a weapon or change a match option to fill empty slots with an assault rifle and pistol.</p>}
+        {advice.loadout&&<p className="subtle" role="status">{advice.loadout}</p>}
+        {t.specialRules==='standard'&&<MatchOptions game={t} setRule={setRule}/>}
         <label title="Describe the source of the native variant, not a password or user directory path.">Local native save evidence (user declaration, no passwords)
           <input value={t.nativeEvidence} maxLength={180} placeholder="Example: Created under Halo CE → Multiplayer → Edit Game Types" onChange={e=>updateGame(t.id,{nativeEvidence:e.target.value})}/>
         </label>

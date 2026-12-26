@@ -6,6 +6,8 @@ use crate::{invalid, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap,HashSet};
 
+mod match_options;
+
 pub const STUDIO_SCHEMA_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -272,6 +274,8 @@ pub struct GameTypeDesign {
     pub respawn_seconds: u8,
     pub friendly_fire: bool,
     pub starting_equipment: String,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub match_options: std::collections::BTreeMap<String, serde_json::Value>,
     pub special_rules: String,
     pub native_status: String,
     pub native_evidence: String,
@@ -1085,6 +1089,7 @@ impl CreatorStudio {
                 || !bounded(&game.notes,1000)
                 || (game.native_status == "userConfirmedInGame" && game.native_evidence.trim().is_empty())
             { return invalid("Invalid creator game type design"); }
+            game.validated_match_options()?;
         }
         for entry in &server.rotation {
             if !valid_id(&entry.id) || !ids.insert(&entry.id)
@@ -1243,6 +1248,7 @@ mod tests {
         corrupted.server.game_types.push(GameTypeDesign {id:"custom".into(),name:"Zombie Apocalypse".into(),
             base_variant:"slayer".into(),team_play:false,score_limit:25,time_limit_minutes:15,
             respawn_seconds:5,friendly_fire:false,starting_equipment:"mapDefault".into(),
+            match_options:Default::default(),
             special_rules:"infectionConcept".into(),native_status:"userConfirmedInGame".into(),
             native_evidence:String::new(),notes:String::new()});
         assert!(corrupted.validate().is_err());

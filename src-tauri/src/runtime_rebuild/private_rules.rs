@@ -59,31 +59,55 @@ fn encode(game: &core::creative::GameTypeDesign) -> Reply<PrivateRules> {
         ("race", teams) => (if teams { "team_race" } else { "race" }, 5),
         _ => return Err("Choose a supported CE base mode in the Workshop.".into()),
     };
-    let mut text = format!(
-        "base = \"{base}\"\nname = \"{name}\"\nscore_limit = {}\ntime_limit = {}\nteams = {}\n\
-         \n[players]\nrespawn_time = {}\n\n[team_play]\nfriendly_fire = \"{}\"\n\n[items]\n",
-        game.score_limit,
-        game.time_limit_minutes,
-        game.team_play,
-        game.respawn_seconds,
-        if game.friendly_fire { "on" } else { "off" },
-    );
-    match game.starting_equipment.as_str() {
-        "mapDefault" => text.push_str("starting_equipment = \"map\"\nloadout = \"weapon_set\"\n"),
+    let options = game.validated_match_options().map_err(error)?;
+    let items = match game.starting_equipment.as_str() {
+        "mapDefault" => "starting_equipment = \"map\"\nloadout = \"weapon_set\"\n".to_owned(),
+        "custom" if options.is_empty() => return Err("Choose both custom starting weapons before Play.".into()),
+        "custom" => "loadout = \"custom\"\n".to_owned(),
         "rockets" | "snipers" => {
             let weapon = if game.starting_equipment == "rockets" {
                 "rocket_launcher"
             } else {
                 "sniper_rifle"
             };
-            text.push_str(&format!("loadout = \"custom\"\nprimary_weapon = \"{weapon}\"\nsecondary_weapon = \"none\"\n"));
+            format!("loadout = \"custom\"\nprimary_weapon = \"{weapon}\"\nsecondary_weapon = \"none\"\n")
         }
-        _ => return Err("Choose Map default, Rockets or Snipers for starting equipment.".into()),
+        _ => return Err("Choose a supported starting equipment preset or a custom loadout.".into()),
+    };
+    let mut text = format!(
+        "base = \"{base}\"\nname = \"{name}\"\nscore_limit = {}\ntime_limit = {}\nteams = {}\n",
+        game.score_limit, game.time_limit_minutes, game.team_play,
+    );
+    let friendly = if game.friendly_fire { "on" } else { "off" };
+    let mut sections = vec![
+        ("players", format!("respawn_time = {}\n", game.respawn_seconds)),
+        ("team_play", format!("friendly_fire = \"{friendly}\"\n")),
+        ("items", items),
+    ];
+    // Only schema keys and validated scalar values can reach the native parser.
+    for (key, value) in options {
+        let (section, field) = key.split_once('.').ok_or("Invalid CE match option key")?;
+        let setting = format!("{field} = {value}\n");
+        if let Some((_, body)) = sections.iter_mut().find(|(name, _)| *name == section) {
+            body.push_str(&setting);
+        } else {
+            sections.push((section, setting));
+        }
     }
-    match game.base_variant.as_str() {
-        "assault" => text.push_str("\n[ctf]\nassault = true\n"),
-        "juggernaut" => text.push_str("\n[oddball]\nball_type = \"juggernaut\"\n"),
-        _ => {}
+    let submode = match game.base_variant.as_str() {
+        "assault" => Some(("ctf", "assault = true\n")),
+        "juggernaut" => Some(("oddball", "ball_type = \"juggernaut\"\n")),
+        _ => None,
+    };
+    if let Some((section, setting)) = submode {
+        if let Some((_, body)) = sections.iter_mut().find(|(name, _)| *name == section) {
+            body.insert_str(0, setting);
+        } else {
+            sections.push((section, setting.to_owned()));
+        }
+    }
+    for (section, body) in sections {
+        text.push_str(&format!("\n[{section}]\n{body}"));
     }
     // At most 25 bytes, within the 31-byte filename limit. No device names or built-in aliases.
     let stem = format!(
@@ -160,6 +184,78 @@ starting_equipment = "map"
 loadout = "weapon_set"
 "#
         );
+    }
+
+    #[test]
+    fn match_options_preserve_empty_custom_drafts_but_require_both_weapons_to_play() {
+        let mut project = fixture();
+        let studio = project.studio.as_mut().unwrap();
+        studio.server.game_types[0].starting_equipment = "custom".into();
+        assert!(studio.validate().is_ok());
+        let serialized = serde_json::to_value(&studio.server.game_types[0]).unwrap();
+        assert!(serialized.get("matchOptions").is_none());
+        assert!(selected(&project, Some("one")).is_err());
+        let game = &mut project.studio.as_mut().unwrap().server.game_types[0];
+        game.match_options.insert("items.primary_weapon".into(), "pistol".into());
+        assert!(encode(game).is_err());
+        game.match_options.insert("items.secondary_weapon".into(), "none".into());
+        let rules = selected(&project, Some("one")).unwrap().unwrap();
+        assert!(rules.text.ends_with(
+            "[items]\nloadout = \"custom\"\nprimary_weapon = \"pistol\"\nsecondary_weapon = \"none\"\n"
+        ));
+        let studio = project.studio.as_mut().unwrap();
+        studio.server.game_types[0].starting_equipment = "rockets".into();
+        assert!(studio.validate().is_err());
+    }
+
+    #[test]
+    fn match_options_merge_once_in_workshop_order_and_preserve_false_and_zero() {
+        let mut game = fixture().studio.unwrap().server.game_types.remove(0);
+        game.base_variant = "juggernaut".into();
+        game.team_play = true;
+        game.match_options = serde_json::from_value(serde_json::json!({
+            "oddball.random_start":false, "vehicles.blue":"ghost", "indicators.players_on_radar":"friends",
+            "team_play.auto_balance":false, "players.health":150, "players.lives":0
+        })).unwrap();
+        let stored = serde_json::to_value(&game).unwrap();
+        assert_eq!(stored["matchOptions"]["players.health"], 150);
+        let restored = serde_json::from_value(stored).unwrap();
+        assert_eq!(encode(&restored).unwrap().text, r#"base = "team_oddball"
+name = "Private50"
+score_limit = 50
+time_limit = 15
+teams = true
+
+[players]
+respawn_time = 5
+lives = 0
+health = 150
+
+[team_play]
+friendly_fire = "off"
+auto_balance = false
+
+[items]
+starting_equipment = "map"
+loadout = "weapon_set"
+
+[indicators]
+players_on_radar = "friends"
+
+[vehicles]
+blue = "ghost"
+
+[oddball]
+ball_type = "juggernaut"
+random_start = false
+"#);
+        game.base_variant = "assault".into();
+        assert!(encode(&game).is_err());
+        game.match_options.clear();
+        game.match_options.insert("ctf.single_flag_time".into(), 60.into());
+        let rules = encode(&game).unwrap();
+        assert_eq!(rules.text.matches("[ctf]").count(), 1);
+        assert!(rules.text.ends_with("[ctf]\nassault = true\nsingle_flag_time = 60\n"));
     }
 
     #[test]

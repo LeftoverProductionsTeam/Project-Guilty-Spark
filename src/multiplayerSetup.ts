@@ -6,6 +6,7 @@ import type { CreatorStudioDocument, GameTypeDesign, ServerPlan } from './creato
 import type { EngineBuildTarget, RuntimeInventory } from './types';
 import type { QuickForgeDocument } from './forge';
 import { downloadLocalText } from './exportHelpers.ts';
+import { CE_MATCH_OPTIONS, matchOptionsIssue } from './ceMatchOptions.ts';
 
 export const HALO_CE_STOCK_VARIANTS = [
   'slayer', 'team slayer', 'ctf', 'assault', 'oddball', 'team oddball',
@@ -44,6 +45,8 @@ export function gameTypeValidation(gameTypes:GameTypeDesign[]|undefined):string[
     if(!Number.isInteger(t.scoreLimit)||t.scoreLimit<0||t.scoreLimit>1000 || !Number.isInteger(t.timeLimitMinutes)||t.timeLimitMinutes<0||t.timeLimitMinutes>180 || !Number.isInteger(t.respawnSeconds)||t.respawnSeconds<0||t.respawnSeconds>120)
       problems.push(`Out-of-range score, time, or respawn for ${t.name}`);
     if(!['mapDefault','rockets','snipers','custom'].includes(t.startingEquipment)) problems.push(`Unsupported equipment intent for ${t.name}`);
+    const issue=matchOptionsIssue(t);
+    if(issue)problems.push(issue);
     if(!['standard','infectionConcept','firefightConcept'].includes(t.specialRules))problems.push(`Unsupported special rule intent for ${t.name}`);
     if(!['draft','userConfirmedInGame'].includes(t.nativeStatus) || !validEvidence(t.nativeEvidence) || (typeof t.notes!=='string'||t.notes.length>1000||/[\x00-\x1f\x7f]/.test(t.notes)))problems.push(`Unsafe game type metadata for ${t.name}`);
     if(t.nativeStatus==='userConfirmedInGame' && (typeof t.nativeEvidence!=='string' || !t.nativeEvidence.trim()))problems.push(`Provide a non-secret local savegame reference for ${t.name} before confirming`);
@@ -78,7 +81,8 @@ export function forerunnerGameType(game:GameTypeDesign, runtime:ServerPlan['runt
   const [error]=gameTypeValidation([game]);
   if(error)return {error};
   if(game.specialRules!=='standard')return {error:'Choose stock-mode rules for a Forerunner game type.'};
-  if(game.startingEquipment==='custom')return {error:'Choose map default, Rockets or Snipers to export a defined loadout.'};
+  const issue=matchOptionsIssue(game,true);
+  if(issue)return {error:issue};
   if(game.name.length>11||game.name!==game.name.trim()||!/[A-Za-z0-9]/.test(game.name))
     return {error:'Use up to 11 characters with a letter or digit and no outer spaces.'};
   if(game.scoreLimit<1)return {error:'Forerunner requires a score goal of at least 1.'};
@@ -91,14 +95,29 @@ export function forerunnerGameType(game:GameTypeDesign, runtime:ServerPlan['runt
   const lines=[
     `base = "${base}"`, `name = "${game.name}"`,
     `score_limit = ${game.scoreLimit}`, `time_limit = ${game.timeLimitMinutes}`, `teams = ${game.teamPlay}`,
-    '', '[players]', `respawn_time = ${game.respawnSeconds}`,
-    '', '[team_play]', `friendly_fire = "${game.friendlyFire?'on':'off'}"`,
-    '', '[items]',
   ];
-  if(game.startingEquipment==='mapDefault')lines.push('starting_equipment = "map"', 'loadout = "weapon_set"');
-  else lines.push('loadout = "custom"', `primary_weapon = "${game.startingEquipment==='rockets'?'rocket_launcher':'sniper_rifle'}"`, 'secondary_weapon = "none"');
-  if(game.baseVariant==='assault')lines.push('', '[ctf]', 'assault = true');
-  if(game.baseVariant==='juggernaut')lines.push('', '[oddball]', 'ball_type = "juggernaut"');
+  const items=game.startingEquipment==='mapDefault'
+    ? ['starting_equipment = "map"', 'loadout = "weapon_set"'] : ['loadout = "custom"'];
+  if(game.startingEquipment==='rockets'||game.startingEquipment==='snipers')
+    items.push(`primary_weapon = "${game.startingEquipment==='rockets'?'rocket_launcher':'sniper_rifle'}"`, 'secondary_weapon = "none"');
+  const sections=new Map<string,string[]>([
+    ['players',[`respawn_time = ${game.respawnSeconds}`]],
+    ['team_play',[`friendly_fire = "${game.friendlyFire?'on':'off'}"`]],
+    ['items',items],
+  ]);
+  function sectionFields(section:string){
+    const fields=sections.get(section)??[];
+    sections.set(section,fields);
+    return fields;
+  }
+  for(const {key} of CE_MATCH_OPTIONS){
+    if(!game.matchOptions||!Object.hasOwn(game.matchOptions,key))continue;
+    const [section,field]=key.split('.');
+    sectionFields(section).push(`${field} = ${JSON.stringify(game.matchOptions[key])}`);
+  }
+  if(game.baseVariant==='assault')sectionFields('ctf').unshift('assault = true');
+  if(game.baseVariant==='juggernaut')sectionFields('oddball').unshift('ball_type = "juggernaut"');
+  for(const [section,fields] of sections)lines.push('',`[${section}]`,...fields);
   // Prefix to avoid Windows device names and stock variants. Preserve distinguishing separators.
   const stem='gs_'+game.name.toLowerCase().replaceAll('_','_u').replaceAll(' ','_s');
   return {stem,text:lines.join('\n')+'\n'};

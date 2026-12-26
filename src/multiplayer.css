@@ -9,6 +9,15 @@
 .gs-gametype summary::marker { color: #9dacb7; }
 .gs-gametype[open] > :not(summary) { margin-top: var(--gs-ui-gap); }
 .gs-rule-switches { display:flex; flex-wrap:wrap; align-items:center; gap: var(--gs-ui-gap); }
+.gs-match-options { border-block:1px solid var(--line); padding-block:var(--gs-ui-gap); }
+.gs-match-options > summary::before { content:'▸'; }
+.gs-match-options[open] > summary::before { content:'▾'; }
+.gs-match-options fieldset { min-width:0; border:0; padding:var(--gs-ui-gap) 0 0; }
+.gs-match-options legend { font-weight:600; }
+.gs-match-options .studio-fields { grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr)); }
+.gs-match-options .studio-fields > * { min-width:0; }
+.gs-match-options small { color:var(--muted); }
+.gs-match-number { display:grid; align-content:start; gap:var(--gs-ui-gap); }
 .gs-session-finding { display: flex; align-items:flex-start; gap: var(--gs-ui-gap); margin: var(--gs-ui-gap) 0; line-height: 1.5; }
 .gs-session-finding strong { font-size: .9em; }
 @media (max-width:720px) { .gs-match-row { grid-template-columns:1fr 1fr; } .gs-match-row>strong {grid-column: 1 / -1;} }

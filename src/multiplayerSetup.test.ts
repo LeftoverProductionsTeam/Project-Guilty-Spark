@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameTypeDesign, ServerPlan } from './creatorStudio';
+import { emptyCreatorStudio, validateCreatorStudio } from './creatorStudio';
+import { CE_MATCH_OPTIONS, eligibleMatchOptions, equipmentAdvice, matchOptionsIssue, optionEligible } from './ceMatchOptions';
 import { defaultGameTypeDesign, forerunnerGameType, localCeMultiplayer, localGameTypeIssue, saveGameTypeFile } from './multiplayerSetup';
 
 const oddball = { ...defaultGameTypeDesign('one', 'Private50', 'oddball'), scoreLimit: 50 };
@@ -97,6 +99,113 @@ loadout = "weapon_set"
       return result.stem;
     });
     expect(new Set(stems).size).toBe(stems.length);
+  });
+});
+
+describe('CE Workshop match options', () => {
+  const loadout = { 'items.primary_weapon': 'pistol', 'items.secondary_weapon': 'none' };
+
+  it('explains weapon replacement limits without changing valid saved rules', () => {
+    for (const startingEquipment of ['snipers', 'rockets', 'custom'] as const) {
+      const matchOptions: NonNullable<GameTypeDesign['matchOptions']> = { 'items.weapon_set': 'shotguns' };
+      if (startingEquipment === 'custom') Object.assign(matchOptions, loadout);
+      const game = { ...oddball, startingEquipment, matchOptions };
+      const before = structuredClone(game);
+      expect(equipmentAdvice(game).weaponSet).toContain('Map default');
+      expect(equipmentAdvice(game).loadout).toContain('skips');
+      expect(game).toEqual(before);
+      expect(forerunnerGameType(game)).toMatchObject({ text: expect.stringContaining('weapon_set = "shotguns"') });
+    }
+    expect(equipmentAdvice({ ...oddball, matchOptions: { 'items.weapon_set': 'shotguns' } })).toEqual({});
+  });
+
+  it('distinguishes duplicate weapons from random and empty slots', () => {
+    const pair = (weapon: string): GameTypeDesign => ({ ...oddball, startingEquipment: 'custom',
+      matchOptions: { 'items.primary_weapon': weapon, 'items.secondary_weapon': weapon } });
+    expect(equipmentAdvice(pair('pistol')).loadout).toContain('one copy');
+    expect(equipmentAdvice(pair('random')).loadout).not.toContain('one copy');
+    expect(equipmentAdvice(pair('none')).loadout).toBeUndefined();
+    expect(matchOptionsIssue(pair('pistol'), true)).toBe('');
+  });
+
+  it('explains grenade precedence only when the two rules conflict', () => {
+    const game = { ...oddball, matchOptions: { 'items.weapon_set': 'no_grenades', 'items.infinite_grenades': true } };
+    expect(equipmentAdvice(game).grenades).toContain('priority');
+    expect(matchOptionsIssue(game, true)).toBe('');
+    expect(equipmentAdvice({ ...game, matchOptions: { ...game.matchOptions, 'items.infinite_grenades': false } })).toEqual({});
+  });
+
+  it('keeps old custom drafts editable but requires a complete weapon pair to play', () => {
+    const draft = { ...oddball, startingEquipment: 'custom' as const };
+    const studio = emptyCreatorStudio();
+    studio.server.gameTypes = [draft];
+    expect(validateCreatorStudio(studio)).toEqual([]);
+    expect(forerunnerGameType(draft)).toHaveProperty('error');
+    studio.server.gameTypes = [{ ...draft, matchOptions: { 'items.primary_weapon': 'pistol' } }];
+    expect(validateCreatorStudio(studio).join(' ')).toContain('secondary');
+    expect(forerunnerGameType({ ...oddball, matchOptions: loadout })).toHaveProperty('error');
+    expect(forerunnerGameType({ ...draft, matchOptions: loadout })).toMatchObject({
+      text: expect.stringContaining('[items]\nloadout = "custom"\nprimary_weapon = "pistol"\nsecondary_weapon = "none"\n'),
+    });
+  });
+
+  it('uses schema order, retaining explicit false and zero and merging each section once', () => {
+    const matchOptions = {
+      'oddball.random_start': false, 'vehicles.blue': 'ghost', 'indicators.players_on_radar': 'friends',
+      'team_play.auto_balance': false, 'players.health': 150, 'players.lives': 0,
+    };
+    const game = { ...oddball, baseVariant: 'juggernaut' as const, teamPlay: true, matchOptions };
+    const result = forerunnerGameType(game);
+    if ('error' in result) throw new Error(result.error);
+    expect(result.text.match(/^\[\w+\]$/gm)).toEqual(['[players]', '[team_play]', '[items]', '[indicators]', '[vehicles]', '[oddball]']);
+    expect(result.text).toContain('respawn_time = 5\nlives = 0\nhealth = 150');
+    expect(result.text).toContain('friendly_fire = "off"\nauto_balance = false');
+    expect(result.text).toContain('[oddball]\nball_type = "juggernaut"\nrandom_start = false');
+    expect(forerunnerGameType({ ...game, baseVariant: 'assault', matchOptions: { 'ctf.single_flag_time': 60 } }))
+      .toMatchObject({ text: expect.stringMatching(/\[ctf\]\nassault = true\nsingle_flag_time = 60\n$/) });
+  });
+
+  it('blocks unsafe keys, incorrect types and stale options on both save and launch', () => {
+    const studio = emptyCreatorStudio();
+    for (const matchOptions of [
+      { 'players.health': 24 }, { 'players.health': 401 }, { 'players.health': 99.5 },
+      { 'players.shields': 'false' }, { 'players.lives': '0' }, { 'items.weapon_set': 'normal"\nteams = true' },
+      { 'teams': true }, { 'players.respawn_time': 12 }, { 'vehicles.blue': 'ghost' }, { 'ctf.single_flag_time': 1 },
+      { 'constructor': 'x' }, JSON.parse('{"__proto__":true}'), null, [],
+    ]) {
+      const game = { ...oddball, matchOptions };
+      studio.server.gameTypes = [game];
+      expect(validateCreatorStudio(studio).length).toBeGreaterThan(0);
+      expect(forerunnerGameType(game)).toHaveProperty('error');
+    }
+  });
+
+  it('prunes only inapplicable overrides on explicit mode and team edits', () => {
+    const game = { ...oddball, matchOptions: {
+      'players.shields': false, 'vehicles.blue': 'ghost', 'oddball.balls': 3, ...loadout,
+    } };
+    expect(eligibleMatchOptions(game)).toEqual({ 'players.shields': false, 'oddball.balls': 3 });
+    expect(eligibleMatchOptions({ ...game, baseVariant: 'juggernaut' })).toEqual({ 'players.shields': false });
+    expect(eligibleMatchOptions({ ...game, specialRules: 'infectionConcept' })).toEqual({});
+    expect(game.matchOptions['vehicles.blue']).toBe('ghost');
+  });
+
+  it('accepts each eligible override in every classic family within the native file limit', () => {
+    const covered = new Set<string>();
+    for (const baseVariant of ['slayer', 'ctf', 'assault', 'king', 'oddball', 'juggernaut', 'race'] as const) {
+      const game: GameTypeDesign = { ...oddball, baseVariant, startingEquipment: 'custom', teamPlay: true };
+      const matchOptions: NonNullable<GameTypeDesign['matchOptions']> = {};
+      for (const option of CE_MATCH_OPTIONS.filter(item => optionEligible(game, item))) {
+        covered.add(option.key);
+        matchOptions[option.key] = option.kind === 'integer' ? option.max! :
+          option.kind === 'choice' ? option.choices![0] : true;
+      }
+      expect(matchOptionsIssue({ ...game, matchOptions }, true)).toBe('');
+      const result = forerunnerGameType({ ...game, matchOptions });
+      if ('error' in result) throw new Error(result.error);
+      expect(new TextEncoder().encode(result.text).length).toBeLessThan(4096);
+    }
+    expect(covered.size).toBe(CE_MATCH_OPTIONS.length);
   });
 });
 
