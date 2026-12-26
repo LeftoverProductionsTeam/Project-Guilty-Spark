@@ -1680,7 +1680,9 @@ try{
       const art=['1','inspector'].includes(process.env.SPARK_LIFECYCLE_NATIVE_ART);
       let built,dimensions,targetsToBake,scratch,file;
       if(particleTest){
-        const sourceTags=weatherTest?[['wind','levels/test/beavercreek/multiplayer','wind'],['fog ','levels/test/beavercreek/beavercreek','fog']]:[
+        const sourceTags=weatherTest?[['wind','levels/test/beavercreek/multiplayer','wind'],['fog ','levels/test/beavercreek/beavercreek','fog'],
+          ['effe','weapons/frag grenade/effects/explosion','effect'],
+          ['pctl','weapons/frag grenade/effects/explosion med','particle_system']]:[
           ['effe','weapons/plasma pistol/effects/impact dirt','effect'],
           ['part','effects/particles/energy/smoke c generic','particle'],
         ];
@@ -1701,7 +1703,15 @@ try{
           const readGroups=async()=>(await invoke(main,'native_tag_context',{projectId:project.id,tagId:entry.id})).particleGroups;
           const before=await readGroups();
           console.log('Native particle source',file,before.length);
-          if(cls==='part'){
+          if(cls==='pctl'){
+            const parentEffect=reviewed.at(-1).expected;
+            const link=parentEffect.findIndex(group=>group.system?.replaceAll('\\','/')===relative);
+            expect(link).toBeGreaterThan(0);
+            const groups=panel.getByRole('combobox',{name:'Event or emitter',exact:true});
+            await revealPagedControl(groups);
+            await groups.selectOption(String(link));
+            await click(panel.getByRole('button',{name:'Open particle system',exact:true}));
+          }else if(cls==='part'){
             const emitter=panel.getByRole('combobox',{name:'Event or emitter',exact:true});
             await revealPagedControl(emitter);
             await emitter.selectOption('1');
@@ -1713,7 +1723,7 @@ try{
             await search.fill(entry.path);
             await main.locator('.tag-row').click({timeout:12000});
             await main.getByRole('tab',{name:'Properties',exact:true}).click();
-            await main.getByRole('button',{name:weatherTest?'Edit '+extension:'Edit particles',exact:true}).click();
+            await main.getByRole('button',{name:['wind','fog '].includes(cls)?'Edit '+extension:'Edit particles',exact:true}).click();
           }
           const expected=structuredClone(before);
           const change=(index,key,values)=>{
@@ -1721,7 +1731,20 @@ try{
             expect(field).toBeTruthy();
             field.values=values;
           };
-          if(cls==='wind'){
+          if(cls==='pctl'){
+            await fill('Initial particles',32768);
+            await expect(panel.getByRole('button',{name:/Preview particle changes/})).toBeDisabled();
+            await fill('Initial particles',27);
+            change(0,'initial_particle_count',[27]);
+            const state=panel.getByRole('combobox',{name:'Type and state',exact:true});
+            await state.selectOption('1');
+            await fill('Particles per second',3);
+            change(1,'particle_creation_rate',[3]);
+            await state.selectOption('3');
+            await fill('Rotation (°/s) Min',-90);
+            await fill('Rotation (°/s) Max',90);
+            change(3,'rotation_rate',[-90,90]);
+          }else if(cls==='wind'){
             await fill('Direction variation (°) Yaw',65);
             await fill('Direction variation (°) Pitch',12);
             change(0,'variation_area',[65,12]);
@@ -1730,6 +1753,17 @@ try{
             change(0,'maximum_density',[0.65]);
             await fill('Fog color (0–1) Red',0.2);
             change(0,'color',[0.2,0.752941,0.945098]);
+          }else if(cls==='effe'&&weatherTest){
+            const part=expected.findIndex(group=>group.system?.endsWith('explosion med'));
+            expect(part).toBeGreaterThan(0);
+            const groups=panel.getByRole('combobox',{name:'Event or emitter',exact:true});
+            await revealPagedControl(groups);
+            await groups.selectOption(String(part));
+            await fill('Launch speed (units/s) Max',1.5);
+            await fill('Launch speed (units/s) Min',0.5);
+            change(part,'velocity_bounds',[0.5,1.5]);
+            await fill('Spread (°)',25);
+            change(part,'velocity_cone_angle',[25]);
           }else if(cls==='effe'){
             await fill('Delay (s) Max',0.04);
             await fill('Delay (s) Min',0.02);
@@ -1792,19 +1826,25 @@ try{
           await runOwned(path.resolve(invaderDirectory,'invader-extract.exe'),['-t',out,'-s',file,built.output],{windowsHide:true,timeout:30000});
           const compiled=await runOwned(path.resolve(invaderDirectory,'invader-edit.exe'),['-t',out,'-L',file],{windowsHide:true,timeout:15000,maxBuffer:8*1024**2});
           const lines=compiled.stdout.split(/\r?\n/);
-          let event=-1,particle=-1;
+          const scope=[];
           const values=new Map();
           for(const line of lines){
             const text=line.replace(/^[ │├└─]+/,'');
-            const block=text.match(/^(events|particles)\[(\d+)\]\s+struct/);
+
+            const block=text.match(/^(\w+\[\d+\])\s+struct/);
             if(block){
-              if(block[1]==='events'){event=Number(block[2]);particle=-1;}else particle=Number(block[2]);
+              // Invader may compact tree indentation. Use the native parent
+              // blocks for these effects rather than display column widths.
+              if (/^(events|particle_types)\[/.test(block[1])) scope.length=0;
+              else if (/^(parts|particles|states|particle_states)\[/.test(block[1])) scope.length=1;
+              else scope.length=2;
+              scope.push(block[1]);
               continue;
             }
             const pair=text.match(/^(\w+) \(([^)]+)\)/);
             if(!pair||line.includes('bitfield'))continue;
-            const prefix=event<0?'':'events['+event+'].'+(particle<0?'':'particles['+particle+'].');
-            values.set(prefix+pair[1],pair[2].split(',').map(Number));
+            const path=scope.concat(pair[1]).join('.');
+            values.set(path,pair[2].split(',').map(Number));
           }
           const fields=expected.flatMap(g=>g.fields);
           for (const field of fields){
@@ -1818,7 +1858,7 @@ try{
         dimensions=[];
         report.particles={files,originalSha,parent:parent.sha256,cache:built.sha256};
         console.log('PARTICLES',JSON.stringify(report.particles));
-        step(weatherTest?'Wind and fog survived Save, reopen and independent CE extraction':'Effect and shared particle changes survived Save, reopen and independent CE extraction',report.particles);
+        step(weatherTest?'Wind, fog, effect part and particle system survived Save, reopen and independent CE extraction':'Effect and shared particle changes survived Save, reopen and independent CE extraction',report.particles);
       }else if(impactTest){
         const bolt=opened.inspection.tags.find(row=>row.class==='proj'&&row.path.replaceAll('\\','/')==='weapons/plasma pistol/bolt');
         expect(bolt).toBeTruthy();

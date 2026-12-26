@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Serialize)]
 pub struct ParticleGroup {
     pub particle: Option<String>,
+    pub system: Option<String>,
     pub label: String,
     pub fields: Vec<ParticleField>,
 }
@@ -44,6 +45,75 @@ const PARTICLE: &[(&str, usize)] = &[
     ("fade_start_size", 1),
     ("fade_end_size", 1),
 ];
+
+const LAUNCH: &[(&str, usize)] = &[("velocity_bounds", 2), ("velocity_cone_angle", 1)];
+const SYSTEM_TYPE: &[(&str, usize)] = &[("initial_particle_count", 1), ("radius", 1)];
+const SYSTEM_STATE: &[(&str, usize)] = &[
+    ("duration_bounds", 2),
+    ("transition_time_bounds", 2),
+    ("scale_multiplier", 1),
+    ("animation_rate_multiplier", 1),
+    ("rotation_rate_multiplier", 1),
+    ("color_multiplier", 4),
+    ("radius_multiplier", 1),
+    ("minimum_particle_count", 1),
+    ("particle_creation_rate", 1),
+];
+const SPRITE_STATE: &[(&str, usize)] = &[
+    ("duration_bounds", 2),
+    ("transition_time_bounds", 2),
+    ("scale", 2),
+    ("animation_rate", 2),
+    ("rotation_rate", 2),
+    ("color_1", 4),
+    ("color_2", 4),
+    ("radius_multiplier", 1),
+];
+
+fn system_groups(fields: &str) -> Result<Vec<ParticleGroup>> {
+    let types = array_listing(fields, "particle_types")?;
+    if types.count > 4 {
+        return invalid("Halo CE supports up to four particle system types");
+    }
+    let mut base = types.start + 2;
+    let mut groups = Vec::new();
+    for (i, item) in array_items(&types, "particle_types")?.iter().enumerate() {
+        let body = direct_struct_fields(item)?;
+        let title = format!("{} · {}", i + 1, native_name(&body)?);
+        let prefix = format!("particle_types[{i}].");
+        groups.push(group(
+            format!("{title} · Initial burst"),
+            &prefix,
+            &body,
+            base,
+            SYSTEM_TYPE,
+        )?);
+        for (key, label, spec) in [
+            ("states", "Emission", SYSTEM_STATE),
+            ("particle_states", "Appearance", SPRITE_STATE),
+        ] {
+            let states = array_listing(&body, key)?;
+            if states.count > 8 {
+                return invalid("Halo CE supports up to eight states per particle track");
+            }
+            let mut line = base + states.start + 2;
+            for (j, row) in array_items(&states, key)?.iter().enumerate() {
+                let state = direct_struct_fields(row)?;
+                let name = native_name(&state)?;
+                groups.push(group(
+                    format!("{title} · {label} {} · {name}", j + 1),
+                    &format!("{prefix}{key}[{j}]."),
+                    &state,
+                    line,
+                    spec,
+                )?);
+                line += row.len();
+            }
+        }
+        base += item.len();
+    }
+    Ok(groups)
+}
 
 const WIND: &[(&str, usize)] = &[
     ("velocity", 2),
@@ -184,12 +254,16 @@ fn group(
     }
     Ok(ParticleGroup {
         particle: None,
+        system: None,
         label,
         fields: result,
     })
 }
 
 pub fn native_particles(class: &str, fields: &str) -> Result<Vec<ParticleGroup>> {
+    if class == "pctl" {
+        return system_groups(fields);
+    }
     if class == "wind" {
         return Ok(vec![group("Wind".into(), "", fields, 0, WIND)?]);
     }
@@ -257,6 +331,54 @@ pub fn native_particles(class: &str, fields: &str) -> Result<Vec<ParticleGroup>>
             result.push(emitter);
             line += item.len();
         }
+        let parts = array_listing(&body, "parts")?;
+        if parts.count > 32 {
+            return invalid("Unknown Halo CE effect part layout");
+        }
+        let mut line = base + parts.start + 2;
+        for (j, item) in array_items(&parts, "parts")?.iter().enumerate() {
+            let values = direct_struct_fields(item)?;
+            let target = values
+                .lines()
+                .find_map(|s| s.strip_prefix("type (")?.rsplit_once(')').map(|v| v.0))
+                .unwrap_or("");
+            // Match Forerunner effect_generate_part. Audio, light and damage
+            // branches do not consume launch parameters.
+            let mut spec = LAUNCH.to_vec();
+            match target.rsplit_once('.').map(|x| x.1) {
+                Some("particle_system") => (),
+                Some("decal") => spec.push(("radius_modifier_bounds", 2)),
+                Some(
+                    "object"
+                    | "scenery"
+                    | "garbage"
+                    | "equipment"
+                    | "weapon"
+                    | "vehicle"
+                    | "biped"
+                    | "projectile"
+                    | "device_machine"
+                    | "device_control"
+                    | "device_light_fixture"
+                    | "sound_scenery"
+                    | "placeholder",
+                ) => spec.push(("angular_velocity_bounds", 2)),
+                _ => {
+                    line += item.len();
+                    continue;
+                }
+            }
+            let mut part = group(
+                format!("Event {} · Part {} · {}", i + 1, j + 1, target),
+                &format!("{prefix}parts[{j}]."),
+                &values,
+                line,
+                &spec,
+            )?;
+            part.system = target.strip_suffix(".particle_system").map(str::to_owned);
+            result.push(part);
+            line += item.len();
+        }
         base += event.len();
     }
     Ok(result)
@@ -275,23 +397,34 @@ fn checked<'a>(
             continue;
         };
         let key = field.path.rsplit('.').next().unwrap();
-        let weather = field.path.starts_with("particle_types[");
+        let nested_type = field.path.starts_with("particle_types[");
         let min = match key {
-            "animation_rate" if weather => -(f32::MAX as f64),
+            "animation_rate" if nested_type => -(f32::MAX as f64),
             "rotation_rate"
             | "distance_to_water_plane"
             | "wind_velocity"
             | "start_distance_from_fog_plane" => -(f32::MAX as f64),
             name if name.ends_with("_height") => -(f32::MAX as f64),
-            "relative_offset" | "angular_velocity" | "velocity" => -(f32::MAX as f64),
+            "velocity_bounds"
+            | "angular_velocity_bounds"
+            | "rotation_rate_multiplier"
+            | "animation_rate_multiplier"
+            | "relative_offset"
+            | "angular_velocity"
+            | "velocity" => -(f32::MAX as f64),
             _ => 0.,
         };
         let max = match key {
             // Forerunner effects.c stores each active emitter count in a byte.
             "count" => u8::MAX as f64,
+            // Forerunner uses signed short target and live counts in particle_systems.c.
+            "initial_particle_count" | "minimum_particle_count" | "particle_creation_rate" => {
+                i16::MAX as f64
+            }
+            "color_multiplier" | "color_1" | "color_2" => 1.,
             "skip_fraction" | "tint_lower_bound" | "tint_upper_bound" => 1.,
             "velocity_cone_angle" => 180.,
-            "animation_rate" if !weather => 90.,
+            "animation_rate" if !nested_type => 90.,
             "color"
             | "maximum_density"
             | "density_gradient"
@@ -312,7 +445,10 @@ fn checked<'a>(
         if values.len() != field.values.len()
             || values.iter().any(|v| {
                 !(min..=max).contains(v)
-                    || matches!(key, "count" | "screen_layers_color") && v.fract() != 0.
+                    || matches!(
+                        key,
+                        "count" | "initial_particle_count" | "screen_layers_color"
+                    ) && v.fract() != 0.
                     || matches!(
                         key,
                         "radius_animation" | "fade_start_size" | "fade_end_size"
@@ -332,7 +468,11 @@ fn checked<'a>(
             .map(|v| {
                 if matches!(
                     key,
-                    "angular_velocity" | "velocity_cone_angle" | "variation_area" | "rotation_rate"
+                    "angular_velocity_bounds"
+                        | "angular_velocity"
+                        | "velocity_cone_angle"
+                        | "variation_area"
+                        | "rotation_rate"
                 ) {
                     v.to_radians()
                 } else {
@@ -376,6 +516,8 @@ pub(super) fn reviewed(
         "wind"
     } else if has("maximum_density (") {
         "fog "
+    } else if has("system_update_physics (") {
+        "pctl"
     } else if has("particle_types[") {
         "rain"
     } else if has("events[") {

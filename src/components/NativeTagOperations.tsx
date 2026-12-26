@@ -277,7 +277,7 @@ export default function NativeTagOperations({
   hudReview?: HudDuplicateSource;
   openReview?: boolean;
   gpuArtwork?: {onApplied?:(restore:boolean)=>void;buildId?:string;size:number;height:number;page:number;indexed:boolean;read:()=>Promise<ArrayBuffer>};
-  particleLink?: (path:string)=>(()=>void)|undefined;
+  particleLink?: (path:string,kind:'part'|'pctl')=>(()=>void)|undefined;
   firstPersonWeaponModel?: boolean;
   onVrPointPreview?: (point: VrPointPreview | null) => void;
 }) {
@@ -712,7 +712,7 @@ export default function NativeTagOperations({
           </details>}
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onVrPointPreview={onVrPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
-          {['effe','part','wind','fog ','rain'].includes(context.class)&&<NativeParticles particleLink={particleLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
+          {['effe','part','pctl','wind','fog ','rain'].includes(context.class)&&<NativeParticles particleLink={particleLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='proj'&&<NativeProjectileImpacts key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.materialEmission&&<NativeLightEmission key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='bitm'&&!artworkDimensions&&<p className="subtle">{gpuArtwork?'This working tag needs a matching 2D page. For multi-page lightmaps use extracted RGB565 pages without mipmaps, or Bake lighting & rebuild.':'Choose a supported single 2D bitmap to replace its artwork.'}</p>}

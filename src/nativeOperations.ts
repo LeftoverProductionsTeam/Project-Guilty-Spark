@@ -197,7 +197,7 @@ export interface NativeTagContext {
     groups: { region: number; permutation: number; label: string; markers: NativeModelMarker[] }[];
   } | null;
   modelMarkerIssue?: string | null;
-  particleGroups?: {particle?:string|null; label:string; fields:{path:string; values:number[]}[]}[];
+  particleGroups?: {particle?:string|null; system?:string|null; label:string; fields:{path:string; values:number[]}[]}[];
   projectileImpacts?: ProjectileImpact[];
   materialEmission?: { power: number; color: [number, number, number] } | null;
   commandSource?:NativeCommandSource|null;
