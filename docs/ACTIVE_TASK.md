@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 72efd3a8 via Build Latest.bat, NSIS verified. Installed ce-pair on private Forerunner 156fb65145 passed Workshop custom weapons, Undo/Redo, Save/reopen, native CE Blood Gulch b4eebe29, two-player Play, goal revision 50 to 60 and Stop. 277.6s, 7678 MiB peak commit, scratch disposed. Installed Forerunner edd7a52e lacks saved rules. No jobs active. See COMPATIBILITY_MATRIX.md for exact scope.
-Next action: Use the verified CE pair for a changed gameplay or asset dependency only. Prioritize the next creator gap, cross-map native asset placement and revision through compilation. Avoid replaying accepted CE rules. Forerunner maintains its own release.
+Latest verified revision: 72efd3a8 installed with verified NSIS and CE pair receipt retained. Cross-map pickup work in source passed 8 focused Rust tests (1 ignored real-fixture test), 42 frontend cases and type checks. Native staging, installed pickup and revision pending.
+Next action: Group Windows build, then run the guarded installed ce-pickup lifecycle. Confirm Sidewinder shotgun on Blood Gulch through 45s Undo/Redo, Save, reopen, Play with Check pickups, revision to 70s floating Slayer, Play changes, Stop and both source hashes. Keep later engine adapters separate.
 
 ## Acceptance
 

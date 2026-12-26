@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { hasImportedPickup } from './components/WorkspaceActivity';
 import { kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project } from './types';
 import type { ForgeAsset } from './forge';
@@ -194,4 +195,25 @@ it('identifies the matching archive member and rejects missing or ambiguous dono
   expect(matchingAssetSource([wrong,right],tag)).toBe(right);
   expect(()=>matchingAssetSource([wrong],tag)).toThrow(/changed/);
   expect(()=>matchingAssetSource([right,source(tag.path)],tag)).toThrow(/Several/);
+});
+
+it('keeps pickup rules on replacement, without attaching them to scenery or changing the old revision', () => {
+  const first = placeLibraryModel(project(), {...asset,class:'weap'}, [1,2,3]);
+  const rule = {respawnSeconds:45,levitate:true,pickupModes:['slayer','king']};
+  first.project.scene[0].sourceModel!.pickup = rule;
+  expect(hasImportedPickup(first.project)).toBe(false);
+  const binding={id:'binding',sourceProjectId:asset.sourceProjectId,sourceSha256:asset.sourceSha256,
+    tagId:asset.tagId,tagClass:'weap',tagPath:asset.path,nativePath:'import/shotgun',receiptSha256:'receipt',fileCount:2};
+  first.project.nativeAssetImports=[binding];
+  expect(hasImportedPickup(first.project)).toBe(true);
+  expect(hasImportedPickup({...first.project,nativeAssetImports:[{...binding,sourceSha256:'other revision'}]})).toBe(false);
+  const second = placeLibraryModel(first.project, {...asset,class:'eqip',tagId:17}, [9,8,7], first.selectedId);
+  expect(second.project.scene[0].position).toEqual([1,2,3]);
+  expect(second.project.scene[0].sourceModel).toMatchObject({tagId:17,pickup:rule});
+  expect(hasImportedPickup(second.project)).toBe(false);
+  expect(hasImportedPickup({...second.project,nativeAssetImports:[binding,{...binding,tagClass:'eqip',tagId:17}]})).toBe(true);
+  expect(sourcePlacement(second.project.scene[0])).toMatchObject({respawnSeconds:45,pickupModes:['slayer','king']});
+  const third = placeLibraryModel(second.project, asset, [9,8,7], first.selectedId);
+  expect(third.project.scene[0].sourceModel?.pickup).toBeUndefined();
+  expect(first.project.scene[0].sourceModel).toMatchObject({tagId:7,pickup:rule});
 });

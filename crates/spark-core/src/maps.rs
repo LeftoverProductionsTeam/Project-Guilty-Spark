@@ -299,6 +299,8 @@ pub struct SceneObject {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SourceModelReference {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pickup: Option<crate::native_asset_imports::PickupSettings>,
     pub project_id: String,
     pub source_sha256: String,
     pub tag_id: u32,

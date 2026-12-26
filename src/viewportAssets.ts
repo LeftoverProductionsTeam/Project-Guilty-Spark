@@ -269,7 +269,8 @@ export function sourcePlacement(object: SceneObject): ForgePlacement | null {
         position: object.position,
         rotation: object.rotation,
         team: 0,
-        respawnSeconds: 0,
+        respawnSeconds: source.pickup?.respawnSeconds ?? 0,
+        ...(source.pickup ? {pickupModes:source.pickup.pickupModes} : {}),
         visible: object.visible,
         locked: false,
       }
@@ -317,6 +318,9 @@ export function placeLibraryModel(
       tagId: asset.tagId,
       path: asset.path,
       class: asset.class,
+      // These rules belong to the placement, not the donor definition.
+      ...(old?.sourceModel?.pickup && ['weap','eqip','itmc'].includes(asset.class)
+        ? {pickup:old.sourceModel.pickup} : {}),
     },
   };
   return {

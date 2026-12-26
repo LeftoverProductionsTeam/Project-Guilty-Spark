@@ -92,6 +92,7 @@ fn native_scenario_additions_do_not_expand_the_original_cache_write_footprint() 
     added.scale = [1.; 3];
     added.visible = true;
     added.source_model = Some(maps::SourceModelReference {
+        pickup: None,
         project_id: binding.source_project_id.clone(), source_sha256: binding.source_sha256.clone(),
         tag_id: binding.tag_id, path: binding.tag_path.clone(), class: binding.tag_class.clone(),
     });

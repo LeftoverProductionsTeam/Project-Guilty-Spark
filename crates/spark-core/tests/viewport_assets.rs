@@ -14,6 +14,7 @@ fn preview_provenance_roundtrips_but_never_becomes_a_silent_cache_patch_or_game_
     let lib = Library::open(&root.path().join("library")).unwrap();
     let (mut p, inspection) = lib.import_map(&input, None).unwrap();
     let reference = SourceModelReference {
+        pickup: None,
         project_id: p.id.clone(),
         source_sha256: inspection.sha256.clone(),
         tag_id: inspection.tags[1].id,

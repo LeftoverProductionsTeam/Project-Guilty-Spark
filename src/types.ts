@@ -145,7 +145,9 @@ export interface SceneObject {
   sourceOffset: number | null;
   rotationOffset: number | null;
   assetId: string | null;
-  sourceModel?: { projectId: string; sourceSha256: string; tagId: number; path: string; class: import('./forge').ForgePlacement['tagClass'] } | null;
+  sourceModel?: { projectId: string; sourceSha256: string; tagId: number; path: string; class: import('./forge').ForgePlacement['tagClass'];
+    pickup?: { respawnSeconds: number; levitate: boolean; pickupModes: NonNullable<import('./forge').ForgePlacement['pickupModes']> };
+  } | null;
 }
 export interface MeshData {
   /** Source-proven outputs for an explicitly stationary vehicle. Null means unknown. */

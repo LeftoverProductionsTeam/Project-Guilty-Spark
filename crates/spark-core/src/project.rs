@@ -604,6 +604,16 @@ impl Project {
         for object in &self.scene {
             if let Some(source) = &object.source_model {
                 uuid::Uuid::parse_str(&source.project_id).map_err(|_| crate::SparkError::Invalid("Invalid source model project".into()))?;
+                if let Some(settings) = &source.pickup {
+                    settings.validate()?;
+                    if !matches!(source.class.as_str(), "weap" | "eqip" | "itmc")
+                        || !matches!(self.source.as_ref().map(|s| s.cache_version), Some(6 | 7 | 609))
+                        || self.quick_forge.is_some()
+                        || crate::native_asset_imports::find(self, source).is_none()
+                    {
+                        return invalid("Pickup settings require an imported weapon, equipment or item collection on a Custom Edition multiplayer map.");
+                    }
+                }
                 if source.source_sha256.len()!=64 || !source.source_sha256.bytes().all(|b|b.is_ascii_hexdigit()) || source.path.is_empty() || source.path.len()>512 || source.path.chars().any(char::is_control) || !matches!(source.class.as_str(),"scen"|"weap"|"eqip"|"vehi"|"bipd"|"itmc"|"mach"|"ctrl") {
                     return invalid("Invalid source model identity");
                 }

@@ -29,6 +29,62 @@ pub struct Binding {
     pub receipt_sha256: String,
     pub file_count: usize,
 }
+/// Per-placement CE multiplayer fields. Absence preserves the original project fingerprint.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PickupSettings {
+    pub respawn_seconds: u16,
+    pub levitate: bool,
+    pub pickup_modes: Vec<String>,
+}
+impl Default for PickupSettings {
+    fn default() -> Self {
+        Self { respawn_seconds: 30, levitate: false, pickup_modes: vec!["allGames".into()] }
+    }
+}
+impl PickupSettings {
+    pub(crate) fn validate(&self) -> Result<()> {
+        if !(1..=3600).contains(&self.respawn_seconds) {
+            return invalid("Choose a pickup respawn time between 1 and 3600 seconds.");
+        }
+        if !crate::quickforge::valid_pickup_modes(&self.pickup_modes) {
+            return invalid("Choose All games or up to four different game modes for this pickup.");
+        }
+        Ok(())
+    }
+
+    fn slots(&self) -> [&'static str; 4] {
+        std::array::from_fn(|i| self.pickup_modes.get(i)
+            .map_or("none", |mode| crate::quickforge::spawn_type(mode)))
+    }
+
+    fn matches_staged(&self, output: &str, object: &maps::SceneObject, collection: &str) -> bool {
+        let values = output.lines().map(str::trim).collect::<Vec<_>>();
+        let [position, facing, "0", seconds, levitate, a, b, c, d, item] = values.as_slice() else {
+            return false;
+        };
+        let axes = position.split(',').collect::<Vec<_>>();
+        // Invader -G prints angles in degrees and individual flag bits as 0/1.
+        axes.len() == 3 && axes.into_iter().zip(object.position).all(|(axis, expected)|
+            axis.parse::<f32>().is_ok_and(|actual| (actual - expected).abs() <= 0.000002))
+            && facing.parse::<f32>().is_ok_and(|degrees| same_pickup_facing(object.rotation[0], degrees.to_radians()))
+            && seconds.parse::<u16>() == Ok(self.respawn_seconds)
+            && *levitate == if self.levitate { "1" } else { "0" }
+            && [*a, *b, *c, *d] == self.slots()
+            && item.replace('\\', "/").eq_ignore_ascii_case(&collection.replace('\\', "/"))
+    }
+
+    fn matches(&self, row: &maps::NativeNetgamePickup, object: &maps::SceneObject) -> bool {
+        row.position.iter().zip(object.position).all(|(a,b)| (*a-b).abs() <= 0.0001)
+            && same_pickup_facing(object.rotation[0], row.facing)
+            && row.spawn_time == self.respawn_seconds as i16
+            && row.flags & 1 == u32::from(self.levitate)
+            && row.team_index == 0
+            && row.spawn_types.map(|code| maps::NATIVE_SPAWN_TYPES.get(code as usize).copied().flatten())
+                == self.slots().map(Some)
+    }
+}
+
 /// Extraction reads the preserved native cache, not the editor's overlay.
 /// Refuse draft tag changes instead of silently importing the previous bytes.
 pub fn require_native_source(source: &Project) -> Result<()> {
@@ -906,6 +962,41 @@ fn same_pickup_facing(expected: f32, actual: f32) -> bool {
     wrapped.abs() <= 0.000002
 }
 
+/// Read the compiled spawn slots and follow each generated item collection to
+/// the exact donor tag. A matching weapon elsewhere in the cache is insufficient.
+pub(crate) fn verify_compiled_pickups(project: &Project, path: &Path, compiled: &maps::MapInspection) -> Result<()> {
+    if compiled.header.scenario_type != 1 { return Ok(()); }
+    let mut requested = Vec::new();
+    let mut generated = BTreeSet::new();
+    for object in &project.scene {
+        let Some(source) = &object.source_model else { continue };
+        if !matches!(source.class.as_str(), "weap" | "eqip" | "itmc") { continue; }
+        let Some(binding) = find(project, source) else { continue };
+        let name = netgame_collection_path(project, &object.id, binding)?;
+        if binding.tag_class != "itmc" { generated.insert(name.clone()); }
+        requested.push((object, binding, name, source.pickup.as_ref()));
+    }
+    if requested.is_empty() { return Ok(()); }
+    let mut rows = maps::scenario_netgame_pickups(path, compiled)?;
+    let definitions = if generated.is_empty() { BTreeMap::new() }
+        else { maps::native_item_collections(path, compiled, &generated)? };
+    let defaults = PickupSettings::default();
+    for (object, binding, name, settings) in requested {
+        let settings = settings.unwrap_or(&defaults);
+        let index = rows.iter().position(|row| row.collection == name && settings.matches(row, object))
+            .ok_or_else(|| SparkError::Invalid(format!("Compiled pickup '{}' changed its position, facing, respawn time, levitation or game modes.", object.name)))?;
+        rows.swap_remove(index);
+        if binding.tag_class != "itmc" {
+            let expected = root_file(binding)?.to_ascii_lowercase();
+            if !definitions.get(&name).is_some_and(|c| c.spawn_seconds == settings.respawn_seconds as i16
+                && c.permutations == [(1f32.to_bits(), expected)]) {
+                return invalid(format!("Compiled pickup '{}' no longer spawns the selected item with the requested delay.", object.name));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn verify_compiled(project: &Project, compiled: &maps::MapInspection) -> Result<()> {
     if compiled.header.scenario_type == 1 {
         let mut pickups = BTreeMap::<String, Vec<&maps::SceneObject>>::new();
@@ -941,13 +1032,15 @@ pub fn verify_compiled(project: &Project, compiled: &maps::MapInspection) -> Res
         if !used {
             continue;
         }
-        if matches!(binding.tag_class.as_str(), "mach" | "ctrl" | "scen" | "vehi") {
+        let pickup = compiled.header.scenario_type == 1 && matches!(binding.tag_class.as_str(), "weap" | "eqip");
+        if !pickup && matches!(binding.tag_class.as_str(), "mach" | "ctrl" | "scen" | "vehi" | "bipd" | "weap" | "eqip") {
             let requested:Vec<_>=project.scene.iter().filter(|object|object.source_model.as_ref().and_then(|source|find(project,source)).is_some_and(|value|value.id==binding.id)).collect();
             if !requested.is_empty() {
                 let kind = match binding.tag_class.as_str() {
-                    "mach" => "Machine", "ctrl" => "Control", "vehi" => "Vehicle", _ => "Scenery",
+                    "mach" => "Machine", "ctrl" => "Control", "vehi" => "Vehicle",
+                    "bipd" => "Biped", "weap" => "Weapon", "eqip" => "Equipment", _ => "Scenery",
                 };
-                let native=compiled.tags.iter().find(|tag|tag.class==binding.tag_class&&tag.path.replace('\\',"/").eq_ignore_ascii_case(&binding.native_path));
+                let native=compiled.tags.iter().find(|tag|!tag.external&&tag.class==binding.tag_class&&tag.path.replace('\\',"/").eq_ignore_ascii_case(&binding.native_path));
                 let placed:Vec<_>=compiled.objects.iter().filter(|object|object.kind==kind&&object.tag_id==native.map(|tag|tag.id)).collect();
                 if native.is_none()||placed.len()!=requested.len() {
                     return invalid(format!("Compiled scenario lost an imported native {} placement", binding.tag_class));
@@ -1020,11 +1113,17 @@ pub(crate) fn append_scenario(
         if !allowed_addition(project, object, inspection) {
             return invalid("Only unchanged, visible, unit-scale imported source placements can be compiled into this map; replacements need a separate native removal plan");
         }
-        let binding = find(project, object.source_model.as_ref().unwrap()).unwrap();
+        let source = object.source_model.as_ref().unwrap();
+        let binding = find(project, source).unwrap();
+        if source.pickup.is_some() && inspection.header.scenario_type != 1 {
+            return invalid("Pickup respawn and game modes require a multiplayer scenario.");
+        }
         let reference = root_file(binding)?.replace('/', "\\");
         if inspection.header.scenario_type == 1
             && matches!(binding.tag_class.as_str(), "weap" | "eqip" | "itmc")
         {
+            let settings = source.pickup.clone().unwrap_or_default();
+            settings.validate()?;
             let collection = if binding.tag_class == "itmc" { reference.clone() } else {
                 netgame_collection_name(project, &object.id, binding)?
             };
@@ -1052,7 +1151,7 @@ pub(crate) fn append_scenario(
                         reference,
                         "-S".into(),
                         "default_spawn_time".into(),
-                        "30".into(),
+                        settings.respawn_seconds.to_string(),
                     ],
                 )?;
             }
@@ -1075,24 +1174,17 @@ pub(crate) fn append_scenario(
                 object.rotation[0].to_string(),
             );
             set(&mut args, format!("{prefix}.team_index"), "0".into());
-            set(&mut args, format!("{prefix}.spawn_time"), "30".into());
-            set(&mut args, format!("{prefix}.type_0"), "all_games".into());
+            set(&mut args, format!("{prefix}.spawn_time"), settings.respawn_seconds.to_string());
+            set(&mut args, format!("{prefix}.flags.levitate"), u8::from(settings.levitate).to_string());
+            for (index, mode) in settings.slots().iter().enumerate() {
+                set(&mut args, format!("{prefix}.type_{index}"), (*mode).into());
+            }
             set(&mut args, format!("{prefix}.item_collection"), collection.clone());
             run(&scenario, args)?;
-            let fields = ["position", "facing", "team_index", "spawn_time", "type_0", "item_collection"];
+            let fields = ["position", "facing", "team_index", "spawn_time", "flags.levitate",
+                "type_0", "type_1", "type_2", "type_3", "item_collection"];
             let output = run(&scenario, fields.into_iter().flat_map(|field| ["-G".into(), format!("{prefix}.{field}")]).collect())?;
-            let values = output.lines().map(str::trim).collect::<Vec<_>>();
-            let close = |actual: &str, expected: f32| actual.parse::<f32>().is_ok_and(|value| (value - expected).abs() <= 0.000002);
-            let matches = match values.as_slice() {
-                [position, facing, "0", "30", "all_games", item] => {
-                    let axes = position.split(',').collect::<Vec<_>>();
-                    axes.len() == 3 && axes.into_iter().zip(object.position).all(|(actual, expected)| close(actual, expected))
-                        && facing.parse::<f32>().is_ok_and(|degrees| same_pickup_facing(object.rotation[0], degrees.to_radians()))
-                        && item.replace('\\', "/").eq_ignore_ascii_case(&collection.replace('\\', "/"))
-                }
-                _ => false,
-            };
-            if !matches || count("netgame_equipment")? != index + 1 {
+            if !settings.matches_staged(&output, object, &collection) || count("netgame_equipment")? != index + 1 {
                 return invalid(format!("Invader could not read back the pickup placement for {}", object.name));
             }
         } else {
@@ -1175,6 +1267,57 @@ mod tests {
     use super::*;
 
     #[test]
+    fn imported_pickup_rules_round_trip_and_validate_native_slots() {
+        let mut rule = PickupSettings::default();
+        assert_eq!(rule.slots(), ["all_games","none","none","none"]);
+        rule.respawn_seconds=45;
+        rule.levitate=true;
+        rule.pickup_modes=vec!["king".into(),"race".into()];
+        rule.validate().unwrap();
+        let reference = maps::SourceModelReference {
+            project_id:uuid::Uuid::new_v4().to_string(),source_sha256:"a".repeat(64),tag_id:12,
+            path:"weapons/shotgun/shotgun".into(),class:"weap".into(),pickup:Some(rule.clone()),
+        };
+        let json=serde_json::to_value(&reference).unwrap();
+        assert_eq!(json["pickup"]["respawnSeconds"],45);
+        assert_eq!(serde_json::from_value::<maps::SourceModelReference>(json).unwrap(),reference);
+        let mut old=reference.clone();
+        old.pickup=None;
+        assert!(serde_json::to_value(&old).unwrap().get("pickup").is_none());
+        let object=maps::SceneObject{
+            id:uuid::Uuid::new_v4().to_string(), name:"Shotgun".into(),kind:"Source model".into(),
+            tag_id:None, position:[1.,2.,3.],rotation:[0.75,0.,0.],scale:[1.;3],visible:true,
+            source_offset:None,rotation_offset:None,asset_id:None,source_model:Some(reference)
+        };
+        let staged = "1.000000,2.000000,3.000000\n42.971835\n0\n45\n1\nking_of_the_hill\nrace\nnone\nnone\nitems\\test.item_collection\n";
+        let collection = "items/test.item_collection";
+        assert!(rule.matches_staged(staged, &object, collection));
+        for (from, to) in [("\n45\n", "\n30\n"), ("\n1\n", "\n0\n"), ("race", "none"), ("none\nnone", "none\nctf")] {
+            assert!(!rule.matches_staged(&staged.replace(from, to), &object, collection));
+        }
+        let mut actual=maps::NativeNetgamePickup {
+            collection:"test".into(), flags:1,spawn_types:[4,5,0,0],team_index:0,spawn_time:45,
+            position:object.position,facing:object.rotation[0]+std::f32::consts::TAU,
+        };
+        assert!(rule.matches(&actual,&object));
+        actual.spawn_types[1]=3;
+        assert!(!rule.matches(&actual,&object));
+        actual.spawn_types[1]=5;
+        actual.spawn_time=30;
+        assert!(!rule.matches(&actual,&object));
+        actual.spawn_time=45;
+        actual.flags=0;
+        assert!(!rule.matches(&actual,&object));
+        for modes in [vec![],vec!["king","king"],vec!["allGames","race"],vec!["unknown"]] {
+            rule.pickup_modes=modes.into_iter().map(String::from).collect();
+            assert!(rule.validate().is_err());
+        }
+        for seconds in [0,3601] {
+            assert!(PickupSettings { respawn_seconds:seconds,..Default::default() }.validate().is_err());
+        }
+    }
+
+    #[test]
     fn shader_leaves_fit_tool_without_renaming_other_imports() {
         let id = uuid::Uuid::new_v4().to_string();
         let name = "levels/b40/b40_metal plate floor ext";
@@ -1195,7 +1338,7 @@ mod tests {
         require_origin_revision(&binding,&source).unwrap();
         let mut target=Project::new("Independent destination");target.native_asset_imports.push(binding.clone());
         assert!(!is_used(&target,&binding));
-        target.scene.push(maps::SceneObject{id:uuid::Uuid::new_v4().to_string(),name:"Rock".into(),kind:"Source model".into(),tag_id:None,position:[0.;3],rotation:[0.;3],scale:[1.;3],visible:true,source_offset:None,rotation_offset:None,asset_id:None,source_model:Some(maps::SourceModelReference{project_id:source.id.clone(),source_sha256:binding.source_sha256.clone(),tag_id:binding.tag_id,path:binding.tag_path.clone(),class:binding.tag_class.clone()})});
+        target.scene.push(maps::SceneObject{id:uuid::Uuid::new_v4().to_string(),name:"Rock".into(),kind:"Source model".into(),tag_id:None,position:[0.;3],rotation:[0.;3],scale:[1.;3],visible:true,source_offset:None,rotation_offset:None,asset_id:None,source_model:Some(maps::SourceModelReference{pickup: None,project_id:source.id.clone(),source_sha256:binding.source_sha256.clone(),tag_id:binding.tag_id,path:binding.tag_path.clone(),class:binding.tag_class.clone()})});
         assert!(is_used(&target,&binding));
         source.tag_edits.push(project::TagEdit{tag_id:42,field_key:"bounding-radius".into(),value:serde_json::json!(0.75)});
         assert!(require_origin_revision(&binding,&source).unwrap_err().to_string().contains("Replace selected"));

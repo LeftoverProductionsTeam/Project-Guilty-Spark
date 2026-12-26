@@ -1131,6 +1131,7 @@ pub fn inventory(inputs:&[(PathBuf,String)],previous:Option<&Atlas>)->Result<Atl
         let id = uuid::Uuid::new_v4().to_string();
         let mut project = crate::project::Project::new("Verified editor vehicle pool");
         let model = maps::SourceModelReference {
+            pickup: None,
             project_id: project.id.clone(), source_sha256: source.sha256.clone(), tag_id: 0,
             path: path.clone(), class: "vehi".into(),
         };

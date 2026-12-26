@@ -1291,6 +1291,25 @@ fn ce_project_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> 
     Ok((numbers, materials))
 }
 
+fn ce_placement_class(class: &str) -> bool {
+    matches!(class, "scen" | "vehi" | "bipd" | "weap" | "eqip" | "itmc" | "mach" | "ctrl")
+}
+
+// Replacements leave immutable receipts available for Undo. Select against the
+// complete project once so recovery, staging and readback see the same inputs.
+fn ce_import_inputs(project: &Project) -> std::borrow::Cow<'_, Project> {
+    let unused: std::collections::BTreeSet<_> = project.native_asset_imports.iter()
+        .filter(|binding| ce_placement_class(&binding.tag_class) && !crate::native_asset_imports::is_used(project, binding))
+        .map(|binding| binding.id.as_str())
+        .collect();
+    if unused.is_empty() {
+        return std::borrow::Cow::Borrowed(project);
+    }
+    let mut inputs = project.clone();
+    inputs.native_asset_imports.retain(|binding| !unused.contains(binding.id.as_str()));
+    std::borrow::Cow::Owned(inputs)
+}
+
 fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolchain)->Result<()> {
     project.validate()?;
     if (project.native_lighting.is_some() || project.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.is_empty())) && crate::conversion::native_tool(tools).is_none() {
@@ -1308,9 +1327,7 @@ fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolcha
     if !original_scene_unchanged {
         return invalid("CE source builds support new native asset placements. Restore changes to existing objects or apply them in the matching editable scenario before building.");
     }
-    if project.native_asset_imports.iter().any(|binding| !matches!(binding.tag_class.as_str(),
-        "scen" | "vehi" | "bipd" | "weap" | "eqip" | "itmc" | "mach" | "ctrl"))
-    {
+    if project.native_asset_imports.iter().any(|binding| !ce_placement_class(&binding.tag_class)) {
         return invalid("Use supported native object placements in this CE source build. Other asset imports require their own authoring workflow.");
     }
     if !project.tag_renames.is_empty()||!project.tag_duplicates.is_empty()||!project.powerups.is_empty()||!project.animation_assignments.is_empty()||!crate::native_audio::fingerprint_inputs(project).is_empty()||project.firefight.is_some()||project.conversion_profile.as_ref().is_some_and(|p|p!="faithful")||project.studio.as_ref().and_then(|s|s.engine_machinima.as_ref()).is_some_and(|m|m.enabled){return invalid("This build compiles the selected editable CE tags. Pending cache edits, Firefight rules, recording or conversion changes require their matching native source workflow");}
@@ -1343,7 +1360,8 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     materials.select(base, &mut selected)?;
     let inventory=crate::native_staging::selected_inventory(&all,&selected)?;
     let library = jobs.parent().ok_or_else(|| SparkError::Invalid("Native jobs have no owned library".into()))?;
-    let imports = crate::native_asset_imports::build_inventory(library, project, tools, &runner)?;
+    let import_inputs = ce_import_inputs(project);
+    let imports = crate::native_asset_imports::build_inventory(library, &import_inputs, tools, &runner)?;
     let dir = jobs.join(id);
     let lease = crate::storage::Store::for_output(&dir)?.reserve(
         &dir,
@@ -1404,9 +1422,9 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         crate::bsp_compile::prepare_stock_surface_edit(project, inspection, tools, &runner, &dir, &tags)?;
         crate::bsp_compile::prepare_stock_relight(project, inspection, tools, &runner, &dir, &tags)?;
         crate::native_audio::prepare_replacements(project, inspection, tools, &runner, &dir, &tags)?;
-        let import_hashes = crate::native_asset_imports::stage(library, project, &tags)?;
+        let import_hashes = crate::native_asset_imports::stage(library, &import_inputs, &tags)?;
         if !import_hashes.is_empty() {
-            crate::native_asset_imports::append_scenario(project, inspection, &tags, &executables["invader-edit"].0, &dir, &runner)?;
+            crate::native_asset_imports::append_scenario(&import_inputs, inspection, &tags, &executables["invader-edit"].0, &dir, &runner)?;
         }
         let output_dir=dir.join("output");fs::create_dir(&output_dir)?;let output_dir=fs::canonicalize(output_dir)?;recheck()?;
         runner.run(&executables["invader-build"].0,&["-g".into(),"gbx-custom".into(),"-t".into(),tags.to_string_lossy().into(),"-m".into(),output_dir.to_string_lossy().into(),"--resource-usage".into(),"none".into(),scenario_path.clone()],&dir,"compile-ce",55)?;
@@ -1433,8 +1451,9 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
             let value=runner.run(&executables["invader-info"].0,&["-T".into(),check.into(),output.to_string_lossy().into()],&dir,"verify",90)?;
             if !["0","false"].contains(&value.trim()){return invalid(format!("Native CE {check} check failed: {value}"));}
         }
-        crate::native_asset_imports::verify_compiled(project, &compiled)?;
-        if crate::native_asset_imports::source_hashes(library, project)? != import_hashes {
+        crate::native_asset_imports::verify_compiled(&import_inputs, &compiled)?;
+        crate::native_asset_imports::verify_compiled_pickups(&import_inputs, &output, &compiled)?;
+        if crate::native_asset_imports::source_hashes(library, &import_inputs)? != import_hashes {
             return invalid("Imported native inputs changed during CE compilation");
         }
         crate::audio_rules::verify(&output,&compiled)?;recheck()?;
@@ -1723,6 +1742,7 @@ fn run_build_with_retention(
         let sound_classes=crate::audio_rules::verify(&output,&validated)?;
         project::atomic_write(&dir.join("native-sound-classes.json"),&serde_json::to_vec_pretty(&sound_classes)?,false)?;
         crate::native_asset_imports::verify_compiled(project,&validated)?;
+        crate::native_asset_imports::verify_compiled_pickups(project, &output, &validated)?;
         if !project.native_asset_imports.is_empty(){let _=crate::native_asset_imports::available_files(jobs_root.parent().unwrap(),project)?;}
         crate::tag_duplicates::verify_compiled(project,inspection,&validated)?;
         crate::tag_renames::verify_compiled(project,inspection,&validated)?;
@@ -1846,6 +1866,59 @@ fn core_check_reused_tag(file:&Path,relative:&str)->Result<()>{crate::reject_lin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ce_donor_binding(class: &str) -> crate::native_asset_imports::Binding {
+        let id = uuid::Uuid::new_v4().to_string();
+        crate::native_asset_imports::Binding {
+            native_path: format!("gs_assets_{}/objects/test", id.replace('-', "")),
+            id, source_project_id: uuid::Uuid::new_v4().to_string(),
+            source_sha256: "a".repeat(64), tag_id: 42, tag_class: class.into(),
+            tag_path: "objects/test".into(), receipt_sha256: "b".repeat(64), file_count: 1,
+        }
+    }
+
+    #[test]
+    fn ce_import_inputs_follow_replacement_and_undo_without_changing_saved_bindings() {
+        let mut project = Project::new("CE donor revision");
+        let first = ce_donor_binding("weap");
+        let mut next = ce_donor_binding("weap");
+        next.source_project_id = first.source_project_id.clone();
+        next.source_sha256 = "c".repeat(64);
+        project.native_asset_imports = vec![first.clone(), next.clone()];
+        project.scene.push(maps::SceneObject {
+            id: uuid::Uuid::new_v4().to_string(), name: "Weapon".into(), kind: "Source model".into(),
+            tag_id: None, position: [0.; 3], rotation: [0.; 3], scale: [1.; 3], visible: true,
+            source_offset: None, rotation_offset: None, asset_id: None,
+            source_model: Some(maps::SourceModelReference {
+                pickup: None,
+                project_id: next.source_project_id.clone(), source_sha256: next.source_sha256.clone(),
+                tag_id: next.tag_id, path: next.tag_path.clone(), class: next.tag_class.clone(),
+            }),
+        });
+        let library = tempfile::tempdir().unwrap();
+        let inputs = ce_import_inputs(&project);
+        assert_eq!(inputs.native_asset_imports, [next.clone()]);
+        assert!(crate::native_asset_imports::staging_inventory(library.path(), &inputs).is_err());
+        project.scene[0].source_model.as_mut().unwrap().source_sha256 = first.source_sha256.clone();
+        assert_eq!(ce_import_inputs(&project).native_asset_imports, [first.clone()]);
+        project.scene.clear();
+        let removed = ce_import_inputs(&project);
+        assert!(crate::native_asset_imports::staging_inventory(library.path(), &removed).unwrap().files.is_empty());
+        assert!(crate::native_asset_imports::source_hashes(library.path(), &removed).unwrap().is_empty());
+        assert_eq!(project.native_asset_imports, [first, next]);
+    }
+
+    #[test]
+    fn ce_import_inputs_preserve_nonplacement_workflows_for_preflight() {
+        let mut project = Project::new("CE other native inputs");
+        project.native_asset_imports = ["actv", "snd!", "senv"].map(ce_donor_binding).to_vec();
+        assert!(matches!(ce_import_inputs(&project), std::borrow::Cow::Borrowed(_)));
+        project.native_asset_imports.insert(1, ce_donor_binding("scen"));
+        let inputs = ce_import_inputs(&project);
+        let classes: Vec<_> = inputs.native_asset_imports.iter().map(|binding| binding.tag_class.as_str()).collect();
+        assert_eq!(classes, ["actv", "snd!", "senv"]);
+    }
+
     #[test]
     #[ignore = "Requires retained native MCC13 MegaWorld fixtures and owned build scratch"]
     fn megaworld_export_reports_only_required_expanded_tag_memory() {

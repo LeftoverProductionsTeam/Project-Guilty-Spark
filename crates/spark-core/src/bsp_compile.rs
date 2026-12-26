@@ -2601,7 +2601,7 @@ mod base_transform_tests {
             native_path:format!("gs_assets_{}/scenery/rock",id.replace('-',"")),receipt_sha256:"b".repeat(64),file_count:5};
         let object=maps::SceneObject{id:uuid::Uuid::new_v4().to_string(),name:"Imported rock".into(),kind:"Source model".into(),tag_id:None,
             position:[4.,5.,6.],rotation:[0.3,-0.2,0.1],scale:[1.;3],visible:true,source_offset:None,rotation_offset:None,asset_id:None,
-            source_model:Some(maps::SourceModelReference{project_id:binding.source_project_id.clone(),source_sha256:binding.source_sha256.clone(),
+            source_model:Some(maps::SourceModelReference{pickup: None,project_id:binding.source_project_id.clone(),source_sha256:binding.source_sha256.clone(),
                 tag_id:binding.tag_id,path:binding.tag_path.clone(),class:binding.tag_class.clone()})};
         project.native_asset_imports.push(binding);project.scene.push(object);(project,base)
     }

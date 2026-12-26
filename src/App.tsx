@@ -100,7 +100,7 @@ import {createLatestRefresh} from './latestRefresh';
 import {WindowHistories,queuedWindowRefresh} from './windowHistory';
 import MapTabs from './components/MapTabs';
 import RuntimeDock from './components/RuntimeDock';
-import {DesktopPlaytest,type DesktopProfile} from './components/WorkspaceActivity';
+import {DesktopPlaytest,hasImportedPickup,type DesktopProfile} from './components/WorkspaceActivity';
 import {EditorAudioProvider,EditorSoundControls} from './components/EditorAudio';
 import ExternalMapSync from './components/ExternalMapSync';
 import {applyComparedField} from './compare';
@@ -1629,12 +1629,14 @@ export default function App() {
           throw Error('Return to the editing window for this map before starting the playtest.');
         if(desktop?.gameTypeId&&(!originalGame||originalGame!==JSON.stringify(selectedGame())))
           throw Error('The selected game type changed. Check its rules and choose Play again.');
-        if(desktop?.localPair){
+        if(desktop?.localPair||desktop?.checkPickups){
           const map=historyRef.current.current;
           const target=map.buildTargets?.find(item=>item.id===map.activeBuildTarget);
           const scenario=documentsRef.current.documents.find(doc=>doc.id===projectId)?.inspection?.header.scenarioType;
-          if(!desktop.gameTypeId||desktop.combatTest||preview!=='default'||
-            !localCeMultiplayer(target,map.quickForge,map.source?.cacheVersion,scenario))
+          const multiplayer=localCeMultiplayer(target,map.quickForge,map.source?.cacheVersion,scenario);
+          if(desktop.checkPickups&&(desktop.localPair||desktop.combatTest||!multiplayer||!hasImportedPickup(map)))
+            throw Error('Check pickups requires a solo CE multiplayer match with an imported weapon or equipment placement.');
+          if(desktop.localPair&&(!desktop.gameTypeId||desktop.combatTest||preview!=='default'||!multiplayer))
             throw Error('Two players on this PC requires a saved CE multiplayer game type and the default renderer. Turn off AI combat testing.');
         }
         return historyRef.current.current;
@@ -1680,7 +1682,7 @@ export default function App() {
       update('Map verified. Switching to Forerunner…');
       await release();
       checkCurrent();
-      const session=await call<{detail:string}>('runtime_rebuild_start',{projectId,confirmedRestart:true,runtimeId:'openCe',...(desktop?{desktopBuildId:jobId,worldTracing:preview==='default'?undefined:preview,combatTest:desktop.combatTest,replaceSessionId:desktop.replaceSessionId}:{vrBuildId:jobId}),...expected});
+      const session=await call<{detail:string}>('runtime_rebuild_start',{projectId,confirmedRestart:true,runtimeId:'openCe',...(desktop?{desktopBuildId:jobId,worldTracing:preview==='default'?undefined:preview,combatTest:desktop.combatTest,...(desktop.checkPickups?{checkPickups:true}:{}),replaceSessionId:desktop.replaceSessionId}:{vrBuildId:jobId}),...expected});
       update(session.detail);
       notice(session.detail,'success');
     }catch(error){

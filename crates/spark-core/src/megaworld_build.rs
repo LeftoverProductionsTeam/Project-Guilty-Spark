@@ -442,6 +442,9 @@ fn build_partition_cache(
         }
     }
     crate::bsp_compile::verify_compiled_base(project, source, &map)?;
+    if regional && !crate::bsp_compile::connected_additions(project, source)?.is_empty() {
+        crate::native_asset_imports::verify_compiled_pickups(project, &path, &map)?;
+    }
     let staged_scenario = tags.join(crate::safe_relative(&format!("{}.scenario", source.scenario_path))?);
     crate::native_operations::verify_compiled_vehicle_bsp_masks(&staged_scenario, &path, &map)?;
     let sky_splits = crate::bsp_assembly::verify_compiled_outdoor_sky_splits(project, &path, &map)?;
@@ -707,6 +710,7 @@ pub fn run_with_reviewed_runtime(
     });
     let name=inspection.scenario_path.rsplit(['\\','/']).next().ok_or_else(||SparkError::Invalid("No native scenario filename".into()))?;
     let file=output.join(format!("{name}.map"));let compiled=maps::inspect_map(&file,None)?;crate::bsp_compile::verify_compiled_base(project,inspection,&compiled)?;crate::native_asset_imports::verify_compiled(project,&compiled)?;
+    crate::native_asset_imports::verify_compiled_pickups(project, &file, &compiled)?;
     if compiled.header.version!=target.version||compiled.header.scenario_type!=1||compiled.mesh.parts.len()!=1||compiled.scenario_path!=inspection.scenario_path{return invalid("Native output has the wrong cache identity or resident BSP count");}
     if compiled.tags.iter().any(|tag| tag.external) || compiled.resources.iter().any(|resource| resource.required) {
         return invalid("The connected build references external resource banks. Rebuild with embedded resources");

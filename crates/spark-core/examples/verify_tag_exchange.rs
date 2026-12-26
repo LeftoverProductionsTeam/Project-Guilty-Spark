@@ -45,6 +45,7 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
             rotation: [std::f32::consts::FRAC_PI_2, 0., 0.], scale: [1.; 3], visible: true,
             source_offset: None, rotation_offset: None, asset_id: None,
             source_model: Some(maps::SourceModelReference {
+                pickup: None,
                 project_id: project.id.clone(), source_sha256: inspection.sha256.clone(),
                 tag_id: tag.id, path: tag.path.clone(), class: tag.class.clone(),
             }),

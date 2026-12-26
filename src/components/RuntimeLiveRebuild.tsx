@@ -1,9 +1,9 @@
-import {useContext,useEffect,useRef,useState,useSyncExternalStore} from 'react';
+import {useContext,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {Copy,Play,RefreshCw,Square} from 'lucide-react';
 import {call,native} from '../api';
 import {getForerunnerPreview,setForerunnerPreview,subscribeForerunnerPreview} from '../forerunnerPreview';
 import type {Project,RuntimeId,RuntimeRegistration} from '../types';
-import {DesktopPlaytest,useWorkspaceActivity} from './WorkspaceActivity';
+import {DesktopPlaytest,hasImportedPickup,useWorkspaceActivity} from './WorkspaceActivity';
 import {localCeMultiplayer,localGameTypeIssue} from '../multiplayerSetup';
 import {Notice} from './ui';
 function PreviewSelector({disabled,preview}:{disabled:boolean;preview:ReturnType<typeof getForerunnerPreview>}) {
@@ -21,6 +21,7 @@ interface Session {
   tracingStatus?:string|null;localMatch?:boolean;localPair?:boolean;
   checkpointReload?:{atTick:number;rewoundTicks:number;count:number}|null;
   combatGroups?:{name:string;lastActiveTick:number|null;firstActiveTick:number|null;firstActorDeathTick:number|null}[];
+  pickupTypes?:{name:string;nativePath:string;firstTick:number|null}[];
   id:string;runtimeId?:RuntimeId;stagedMap?:string;startupMap?:string|null;vehicleTest?:boolean;engineSha256?:Record<string,string>;projectId:string;phase:string;sourceFingerprint:string;
   compiledBuildId:string;compiledSha256:string;gameBuildId:string|null;gameSha256:string|null;
   processId:number|null;pendingJobId:string|null;detail:string;error:string|null;consoleTail:string;ceResourceSha256?:Record<string,string>;requiredNativeFeatures?:string[];
@@ -30,6 +31,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   const [progress,setProgress]=useState('');
   const preview=useSyncExternalStore(subscribeForerunnerPreview,getForerunnerPreview);
   const [choice,setChoice]=useState<{projectId:string;sessionId?:string;id:string;localPair?:boolean}|null>(null);
+  const [pickupProject,setPickupProject]=useState<string|null>(null);
   const {active}=useWorkspaceActivity(),[session,setSession]=useState<Session|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [profileEpoch,setProfileEpoch]=useState(0),[profile,setProfile]=useState<{registration:RuntimeRegistration;sha256:string}|null>(null),[profileIssue,setProfileIssue]=useState('');
   const forerunner=runtimeId==='openCe',vehicleTest=vehicleBuildId!==undefined;
@@ -70,6 +72,12 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   const selected=games.find(game=>game.id===gameTypeId);
   // Play changes keeps the running host and guest together, even after a workspace switch.
   const localPair=running?!!(matching&&session?.localPair):!!(gameTypeId&&activeChoice?.localPair);
+  const hasPickups=useMemo(()=>canChoose&&!!project&&hasImportedPickup(project),[canChoose,project]);
+  const canCheck=hasPickups&&!localPair&&!toolbar?.allowCombat;
+  const checkPickups=canCheck&&(running?!!(matching&&session?.pickupTypes?.length):pickupProject===project?.id);
+  useEffect(()=>{
+    if(!canCheck||running||pickupProject!==project?.id)setPickupProject(null);
+  },[canCheck,running,pickupProject,project?.id]);
   const pairIssue=localPair&&(!canChoose||!gameTypeId||toolbar?.allowCombat)
     ? 'Stop the pair or choose a saved CE multiplayer game type.'
     :localPair&&preview!=='default'?'Choose Default renderer for two players on this PC.':'';
@@ -84,7 +92,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         if(action==='replace'&&session?.gameTypeId&&!canChoose)throw Error('Stop the custom match before changing the map or build target.');
         const controller=new AbortController();
         pending.current=controller;
-        await compile(project.id,{...profile,...(gameTypeId?{gameTypeId}:{}),...(localPair?{localPair:true}:{}),combatTest,replaceSessionId:action==='replace'?session!.id:undefined},text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
+        await compile(project.id,{...profile,...(gameTypeId?{gameTypeId}:{}),...(localPair?{localPair:true}:{}),...(checkPickups&&!combatTest?{checkPickups:true}:{}),combatTest,replaceSessionId:action==='replace'?session!.id:undefined},text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
         const next=await call<Session|null>('runtime_rebuild_status');
         if(epoch===generation.current)setSession(next);
         return;
@@ -103,6 +111,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
     const title=running&&session?.gameTypeName&&!session.detail.includes(session.gameTypeName)?session.gameTypeName:'';
     const status=error||progress||gameIssue||(matching&&session?(session.error||[title,session.detail,session.tracingStatus].filter(Boolean).join(' · ')):'');
     const groups=matching&&session?.gameSha256&&session.gameSha256===session.compiledSha256?session.combatGroups:undefined;
+    const pickups=matching&&session?.gameSha256&&session.gameSha256===session.compiledSha256?session.pickupTypes:undefined;
     const reload=groups?.length?session?.checkpointReload:null;
     const observed=groups?.filter(g=>g.firstActiveTick!=null).length??0;
     const connect=!running&&!profile&&!checking;
@@ -124,6 +133,12 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
             onChange={event=>{setChoice({projectId:project.id,sessionId,id:gameTypeId,localPair:event.target.checked});setError('');}}/>
           Two players on this PC
         </label>}
+      {profile&&canCheck&&!running&&<label style={{display:'inline-flex',alignItems:'center',gap:4,fontSize:11}}
+        title="Report which imported weapon and equipment types Forerunner sees during this solo match.">
+        <input type="checkbox" checked={checkPickups} disabled={busy}
+          onChange={event=>setPickupProject(event.target.checked?project.id:null)}/>
+        Check pickups
+      </label>}
       <button type="button" className="primary"
         disabled={busy||(running?!matching:checking||!!profile&&!!(toolbar.blocked||gameIssue))}
         title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||gameIssue||(selected?`Play ${selected.name} in a private match`:'Save, build and start this map in Forerunner')}
@@ -140,6 +155,11 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       {toolbar.allowCombat&&!running&&profile&&<button type="button" disabled={busy||!!toolbar.blocked}
         title={toolbar.blocked||'Private campaign test. Forerunner aims and fires at enemies using your starting weapon. Move to reach the next fight. Use Play for manual control.'}
         onClick={()=>void perform('compile',true)}>Test AI combat</button>}
+      {!!pickups?.length&&!busy&&<details className="forge-combat-report">
+        <summary>{running?'Pickups':'Last pickup check'} · {pickups.filter(item=>item.firstTick!=null).length}/{pickups.length} types seen</summary>
+        <small>First sighting of each imported weapon or equipment type in Forerunner. Individual placements and collection are unverified.</small>
+        {pickups.map(item=><div key={item.nativePath} title={item.nativePath}>{item.name} · {item.firstTick==null?'Not seen':(item.firstTick/30).toFixed(1)+' s'}</div>)}
+      </details>}
       {!!groups?.length&&!busy&&<details className="forge-combat-report">
         <summary>{running?'AI test':'Last AI test'} · {observed}/{groups.length} groups seen{reload?' · Checkpoint restored ×'+reload.count:''}</summary>
         <small>{running?'Automatic aim and fire. Move to reach enemies. ':''}Times show the first actor seen in each group and its death if observed. Other actors may still be alive.</small>
