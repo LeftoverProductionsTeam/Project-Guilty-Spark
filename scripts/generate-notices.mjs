@@ -9,6 +9,26 @@ import {spawnSync} from 'node:child_process';
 const inventory='docs/DEPENDENCY_LICENSES.json';
 const prior=JSON.parse(await fs.readFile(inventory,'utf8'));
 const sources=prior.upstreamNotices??[];
+const lockPaths=['Cargo.lock','pnpm-lock.yaml'];
+async function dependencyPins(){
+  const hashes={};
+  for(const path of lockPaths){
+    const content=(await fs.readFile(path,'utf8')).replace(/\r\n/g,'\n');
+    hashes[path]=crypto.createHash('sha256').update(content).digest('hex');
+  }
+  return hashes;
+}
+const lockDigests=await dependencyPins();
+function checkInventory(packages){
+  const seen=new Set();
+  for(const p of packages){
+    const id=p.ecosystem+'/'+p.name+'@'+p.version;
+    if(seen.has(id))throw Error('Duplicate license entry: '+id);
+    seen.add(id);
+    if(!p.license||p.license==='UNKNOWN')throw Error('Review missing license: '+id);
+  }
+  if(!seen.size)throw Error('Missing dependency licenses');
+}
 async function addReviewedNotices(packages){
   const matched=new Set();
   for(const {packages:ids,source,notice} of sources){
@@ -31,6 +51,11 @@ async function addReviewedNotices(packages){
   }
 }
 if(process.argv.includes('--verify')){
+  for(const path of lockPaths){
+    if(prior.lockDigests?.[path]!==lockDigests[path])
+      throw Error(path+' changed. Reconcile dependency licenses and upstream pins, then regenerate the inventory.');
+  }
+  checkInventory(prior.packages);
   const snapshot=JSON.stringify(prior.packages);
   await addReviewedNotices(prior.packages);
   if(snapshot!==JSON.stringify(prior.packages))throw Error('The inventory is missing a reviewed notice');
@@ -71,6 +96,6 @@ for(const entry of await fs.readdir('node_modules/.pnpm',{withFileTypes:true})) 
 packages.sort((a,b)=>`${a.ecosystem}/${a.name}/${a.version}`.localeCompare(`${b.ecosystem}/${b.name}/${b.version}`));
 await fs.mkdir('docs/licenses',{recursive:true});for(const [file,bytes] of texts)await fs.writeFile(file,bytes);
 await addReviewedNotices(packages);
-const report={schemaVersion:1,upstreamNotices:sources,description:'Declared package licenses and available texts from resolved Cargo metadata and installed pnpm packages. Includes build/platform/dev packages; not all are distributed in the Windows app.',packages,standardTexts:prior.standardTexts};
+const report={schemaVersion:1,lockDigests,upstreamNotices:sources,description:'Declared package licenses and available texts from resolved Cargo metadata and installed pnpm packages. Includes build/platform/dev packages; not all are distributed in the Windows app.',packages,standardTexts:prior.standardTexts};
 await fs.writeFile('docs/DEPENDENCY_LICENSES.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify({packages:packages.length,noticeTexts:texts.size,unknownLicenses:packages.filter(p=>p.license==='UNKNOWN').length,withoutRootNoticeText:packages.filter(p=>!p.notices.length).length}));

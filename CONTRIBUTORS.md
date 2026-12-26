@@ -30,6 +30,8 @@ Spark’s terrain sculpting, seam handling, cell painting, material grouping and
 
 Preserve the original Git author when cherry-picking. For adaptations, record the upstream repository, full source commit, verified author names, relevant pull request when available, license, notices and what changed. Use Co-authored-by trailers only for genuine co-authors with confirmed identities. Preserve earlier history and correct omissions through additive commits. Apply this to delegated work as well.
 
+When Cargo.lock or pnpm-lock.yaml changes, review updated dependencies and retain the notices for each version. Run `node scripts/generate-notices.mjs` with resolved Cargo metadata and an up-to-date pnpm installation, review the inventory diff, then run `node scripts/generate-notices.mjs --verify`. The check detects lockfile drift and changed notice bytes. Review the reported packages without a specific notice separately.
+
 Credit the original author for each imported feature or asset. When integrating upstream source, retain its license, original author and source revision in the commit history and relevant notice. Add file or project attribution to Spark’s Preservation record before distributing content. Keep each contributor’s permissions with the work. Do not bundle an asset with unknown redistribution rights. Use a private owned copy when its terms allow local testing.
 
 Send corrections through the repository’s [historical attribution issue](https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark/issues/new/choose) with the original release, readme or commit. Offer reusable improvements through the appropriate upstream project after review.

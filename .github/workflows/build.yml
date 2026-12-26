@@ -30,6 +30,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node --test scripts/check-source-entrypoints.test.mjs scripts/frontend-tests.test.mjs
       - run: node scripts/cargo.mjs test -p spark-core --locked
+      - name: Verify dependency credits and bundled notices
+        run: node scripts/generate-notices.mjs --verify
       - run: pnpm check
       - run: pnpm test
       - run: pnpm test:offline

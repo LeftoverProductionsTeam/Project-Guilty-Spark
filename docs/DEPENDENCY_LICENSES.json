@@ -1,5 +1,9 @@
 {
   "schemaVersion": 1,
+  "lockDigests": {
+    "Cargo.lock": "cdde8645399b3ba2ff7b471395e2a135b6cec64156a9bf77d23bdb1e465c9f6b",
+    "pnpm-lock.yaml": "9fe31b3969b68204507a392a71fb25df48c0fefc58cd391578c9da14ed4a46ba"
+  },
   "upstreamNotices": [
     {
       "packages": [
