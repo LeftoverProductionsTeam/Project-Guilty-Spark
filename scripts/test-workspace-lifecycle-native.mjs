@@ -38,12 +38,13 @@ if (source==='--installed') {
   const sourceRoundtrip=destination==='ce-arena-sources';
   const brushRoundtrip=destination==='ce-arena-brushes';
   const preflightOnly=destination==='ce-workshop-preflight';
-  const drive=preflightOnly||destination==='ce-workshop-drive';
+  const branch=destination==='ce-workshop-branch';
+  const drive=branch||preflightOnly||destination==='ce-workshop-drive';
   const arena=drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -98,7 +99,7 @@ if (source==='--installed') {
     if(scenery||arena){
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
-      if(drive)env.SPARK_CE_WORKSHOP_DRIVE=preflightOnly?'preflight':'1';
+      if(drive)env.SPARK_CE_WORKSHOP_DRIVE=preflightOnly?'preflight':branch?'branch':'1';
       if(brushRoundtrip)env.SPARK_CE_ARENA_BRUSHES='1';
       if(sourceRoundtrip)env.SPARK_CE_ARENA_SOURCES='1';
       if(arena)env.SPARK_LIFECYCLE_CE_ARENA=kit;
@@ -151,7 +152,10 @@ if (source==='--installed') {
       throw Error('Missing native brush collision and material evidence');
     if(sourceRoundtrip&&(!result.ceLocal?.arena?.sources?.jms||!(Math.abs(result.ceLocal.arena.rampArea-24)<.05)))
       throw Error('Missing exported JMS or compiled ramp footprint');
-    if(drive&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.collisionTriangles||
+    if(branch&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.visibility?.pvs||
+        result.ceLocal?.drive?.crossings?.length!==2||result.ceLocal?.drive?.onFoot?.crossings?.length!==4))
+      throw Error('Missing compiled visibility or physical branch traversal');
+    if(drive&&!branch&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.collisionTriangles||
         result.ceLocal?.drive?.crossings?.length!==4||result.ceLocal?.drive?.onFoot?.crossings?.length!==4||
         !result.ceLocal?.diagnostics?.hiddenOnRevision))throw Error('Missing native Workshop route, return trip or failed-job capture');
     if(arena&&!drive&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
@@ -210,7 +214,8 @@ const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
 const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
 const cePreflight=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='preflight';
-const ceDrive=cePreflight||(ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='1');
+const ceBranch=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='branch';
+const ceDrive=cePreflight||ceBranch||(ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='1');
 const ceScenery=ceLocal&&process.env.SPARK_LIFECYCLE_CE_SCENERY;
 const ceTransfer=!!ceScenery&&!!process.env.SPARK_CE_TRANSFER_SHA;
 const ceLodView=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_LOD_VIEW==='1';
@@ -703,6 +708,13 @@ function checkWorkshopRoute({positions,indices}) {
   for(const x of [5,7.8,8.2,14,19.8,20.2,28])probes.push([x,0]);
   for(const y of [5.8,6.2,7.55,7.95,14,21.9])probes.push([28,y]);
   for(const x of [28.1,36,42.05,42.45,43.8,44.2,52])probes.push([x,22]);
+  if(ceBranch){
+    // Probe both shoulders across the arch and each side of the two cuts.
+    for(const shift of [-2.5,0,2.5]){
+      for(const y of [5.9,6.1,7.275,7.475,12,16,20,22])probes.push([28+shift,y]);
+      for(const x of [28,30,34,39,42.525,42.725,43.9,44.1])probes.push([x,22+shift]);
+    }
+  }
   for(const [x,y] of probes){
     const heights=[];
     for(let i=0;i<indices.length;i+=3){
@@ -737,7 +749,7 @@ async function verifyWorkshopDrive(build,proof,banks,hash){
   Object.assign(env,{HALO_DATA_ROOT:data,HALO_NET_ADDRESS:'127.0.0.231',HALO_NET_BROADCAST:'127.0.0.231',
     HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
-    HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_EXIT_AFTER:'77',
+    HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_EXIT_AFTER:ceBranch?'125':'77',HALO_MOUSE_SENSITIVITY:'1',
     HALO_NETWORK_TEST_ITEMS:'1',HALO_NETWORK_TEST_ACTORS:'0.5',HALO_VIRTUAL_GAMEPADS:'1',HALO_TEST_INPUT:'follow:'+file});
   const sample=await windowsResources([data],finishStorage.commandGuard);
   intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
@@ -745,7 +757,7 @@ async function verifyWorkshopDrive(build,proof,banks,hash){
   // Run the exact cache after the editor releases its game. Keep automated input
   // out of the product launch, and bind both boarding and crossings to one body.
   const pending=promisify(execFile)(path.join(dir,'forerunner.exe'),[],{
-    cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:84000,maxBuffer:16000000});
+    cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:ceBranch?132000:84000,maxBuffer:16000000});
   const game=pending.child;
   let output='';
   const alive=()=>game.exitCode===null&&game.signalCode===null&&!game.killed;
@@ -753,10 +765,14 @@ async function verifyWorkshopDrive(build,proof,banks,hash){
   for(const pipe of [game.stdout,game.stderr])pipe.on('data',chunk=>{output+=chunk;});
   try{
     await finishStorage.trackProcess(game);
-    const trip=await driveWorkshopRoute({append:line=>fs.appendFile(file,line),log:()=>output,alive});
+    const trip=await driveWorkshopRoute({branch:!!ceBranch,append:line=>fs.appendFile(file,line),log:()=>output,alive});
     expect(trip.tag).toBe('vehicles/warthog/mp_warthog');
     for(const leg of [trip,trip.onFoot]){
-      expect(leg.crossings.map(c=>c.x)).toEqual([8,20,20,8]);
+      if(ceBranch){
+        const path=leg===trip?[[1,7.375,1],[0,42.625,1]]:
+          [[0,42.625,-1],[1,7.375,-1],[1,7.375,1],[0,42.625,1]];
+        expect(leg.crossings.map(c=>[c.axis,c.plane,c.sign])).toEqual(path);
+      }else expect(leg.crossings.map(c=>c.x)).toEqual([8,20,20,8]);
       expect(leg.body).toBe(trip.body);
     }
     for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
@@ -2730,7 +2746,7 @@ try{
           report.precision=await workshopStructureErrors(main,project.id,null);
           step('Saved the kit folder from the shelf, inspected both volumes and corrected the export warning',report.precision);
         }else{
-          project=(await extendWorkshopDrive(main,straight.project.id)).project;
+          project=(await extendWorkshopDrive(main,straight.project.id,ceBranch?'branch':'straight')).project;
           step('Reopened a third room and its fitted bend after Undo and Redo');
         }
       }else if(ceArena){
@@ -3074,7 +3090,7 @@ try{
           expect(normalize(inspection.tags.find(t=>t.class==='bitm'&&t.id===bitmapId).path)).toBe(initialScenery.artwork.path);
           evidence.signs={positions,model:sign.tag,near:near.sha256,far:far.sha256,cutoff:sign.near.switchPixels};
         }else if(ceDrive){
-          const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+          const {inspection,project:compiled}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
           expect(inspection.header).toMatchObject({version:609,scenarioType:1});
           expect(inspection.sha256).toBe(build.sha256);
           const receipt=await invoke(main,'quickforge_build_report',{projectId:project.id});
@@ -3084,11 +3100,21 @@ try{
           expect(starts).toHaveLength(4);
           const vehicles=inspection.objects.filter(row=>row.kind==='Vehicle');
           expect(vehicles).toHaveLength(1);
-          expect(vehicles[0].position).toEqual([5,0,.5]);
+          expect(vehicles[0].position).toEqual([ceBranch?28:5,0,.5]);
           const collisionTriangles=inspection.mesh.indices.length/3;
           expect(collisionTriangles).toBeGreaterThan(0);
           evidence.workshop={starts:starts.length,collisionTriangles,vehicle:vehicles[0].position,clearanceProbes:checkWorkshopRoute(inspection.mesh),
             scenario:inspection.scenarioPath,sources:await arenaSourceFiles(receipt,hash,true)};
+          if(ceBranch){
+            const actual=await invoke(main,'inspect_map_ambience',{projectId:compiled.id,bspIndex:0});
+            expect(actual.sourceSha256).toBe(build.sha256);
+            const bsp=actual.bsps[0];
+            expect(bsp.portalCount).toBeGreaterThanOrEqual(4);
+            expect(bsp.clusters.length).toBeGreaterThanOrEqual(2);
+            expect(bsp.pvsSha256).toMatch(/^[a-f0-9]{64}$/);
+            evidence.workshop.visibility={areas:bsp.clusters.length,doors:bsp.portalCount,pvs:bsp.pvsSha256};
+            step('Reopened the compiled arched road with native visibility and collision',evidence.workshop);
+          }
         }else if(ceArena){
           const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
           expect(inspection.header).toMatchObject({version:609,scenarioType:1});
@@ -3212,12 +3238,15 @@ try{
         console.log('Local match verified',JSON.stringify(evidence));
         if(ceDrive){
           evidence.drive=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
-          step('Boarded the driver seat and crossed both doorways out and back, then walked the route',evidence.drive);
+          step(ceBranch?'Drove the arch and walked through the turn in both directions':
+            'Boarded the driver seat and crossed both doorways out and back, then walked the route',evidence.drive);
           console.log('Workshop traversal verified',JSON.stringify(evidence));
-          const {workshopStructureErrors}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
-          evidence.diagnostics=await workshopStructureErrors(main,project.id,build.id);
+          if(!ceBranch){
+            const {workshopStructureErrors}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
+            evidence.diagnostics=await workshopStructureErrors(main,project.id,build.id);
+            step('A failed revision identified the structure errors without replacing the last good cache',evidence.diagnostics);
+          }
           expect(await hash(build.output)).toBe(build.sha256);
-          step('A failed revision identified the structure errors without replacing the last good cache',evidence.diagnostics);
         }else if(ceLodView){
           evidence.lodView=await verifyPadCaptures(build,null,evidence,running.ceResourceSha256,hash,true);
           step('The distant sign alone changed silhouette under forced full detail',evidence.lodView);

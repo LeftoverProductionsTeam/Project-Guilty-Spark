@@ -4,11 +4,39 @@
 
 In **Level editor → BSP Workshop**, select a playable room and an upright face. Open **Join source faces** and choose the destination room and wall. Pick walls that point toward the same corner and have level floors. For example, a north-facing wall can turn toward a west-facing wall on a room farther northeast.
 
-1. Choose **Flat ceiling**, **Arched tunnel** or **Forerunner hall**. Enter the width and center height. Spark shows the bend angle and distance. If the inside edge is too short, narrow the opening or move the rooms apart.
+1. Choose **Flat ceiling**, **Arched tunnel** or **Forerunner hall**. Enter the width and center height. Set **Headroom** to the height you need and **Clear width** to the space you need across the path. The line on the cross-section shows the usable span at that height. Choose **Widen to fit** to enlarge an opening that fits its walls. At the very top of an arch, raise the ceiling first. Spark shows the bend angle and distance. If the inside edge is too short, narrow the opening or move the rooms apart.
 2. Keep **Fit visibility portals at both ends** checked to separate the rooms. Select **Create connecting bend**. Both legs share one corner. They remain individually editable. One Undo removes the pair and both portals together.
-3. Save, then choose **Play** in QuickForge. The Custom Edition compiler checks the finished doorway outlines against the visibility areas. For multiplayer vehicle placements, Spark also checks the vehicle, position, rotation, team and spawn rules in the compiled map. **Use Warthog opening** sizes the entrance. Test the turn itself in game.
+3. Save, then choose **Play** in QuickForge. Spark checks the compiled Custom Edition doorway outlines and both directions of visibility between the neighboring areas. For multiplayer vehicle placements, Spark also checks the vehicle, position, rotation, team and spawn rules in the compiled map. **Use Warthog opening** sizes the entrance. Test the turn itself in game.
 
 For different floor heights, use facing parallel walls and **Slope to the other floor**. If Halo Tool supplies a supported error file for the current geometry, **Show last build errors in viewport** locates the problem even with build details collapsed.
+
+## Arched branch acceptance
+
+**Windows c8b3add2** · `node scripts/test-workspace-lifecycle-native.mjs --installed ce-workshop-branch` passed six checks in the installed app using an isolated library and real IPC. [Repeat the route in the editor](CREATOR_HANDOFF.md#fit-and-test-an-arched-side-road).
+
+The test started from **Custom Blank Project** and dragged the multiplayer Warthog from a recovered CE kit. After saving and reopening, the creator controls duplicated Room B, moved the copy and joined its west wall to Room B’s north wall. **Arched tunnel** uses the same floor and crown outline as the tunnel shape. The full height of 4 leaves zero width at the crown. At 1.5 units of headroom, **Widen to fit** created a 10-unit span. Undo and Redo removed and restored the entire branch and both portal cuts. The project reopened with two 11-sided openings, a shared miter, four starts and the rotated vehicle.
+
+**Play** ran H1A Tool and Invader, then started local Slayer on the matching CE609 cache. The editor checked four authored portal rings against the native map, required each adjacent pair to have visibility in both directions, and read back the scenario’s vehicle and starts. The compiled map had five visibility areas, four portals and 128 collision triangles. All 68 vertical probes found a floor, at least 2.995 units of open space and a ceiling, including probes 2.5 units either side of the centerline. These measurements sample the route. They do not certify the whole 10-unit opening at every height.
+
+After the editor stopped its game, a separate private D3D11 client loaded the same cache. Automated movement, relative mouse and use inputs drove player `e2710002` into seat 0 of `e26f0000` at tick 90. The vehicle started at (28, 0, 0.421), turned east, then parked at (57.300, 21.685, 0.353) by tick 480. The same living player dismounted at tick 510, walked through the bend to B, then returned to C at tick 1830. No seat injection or teleport was used.
+
+| Crossing | Warthog B → C | On foot C → B | On foot B → C |
+| --- | --- | --- | --- |
+| North opening, Y = 7.375 | 180–210 | 1170–1200 | 1320–1350 |
+| East opening, X = 42.625 | 360–390 | 720–750 | 1770–1800 |
+
+The numbers bracket each crossing in simulation ticks. The vehicle completed the outward turn. Pedestrian samples cover both directions. This one-BSP result does not establish a return drive through the arch, multiplayer, visual occlusion quality, retail MCC, independent BSP switching or human acceptance.
+
+| Identity | SHA-256 |
+| --- | --- |
+| Installed Spark | `27bd52c9d05e2ec7cc9b11e30b133e7281ba56dc4f65729dafcebbcc613871f0` |
+| Forerunner at test time | `18e16c1d41eef3c6365cf58c61b7d22ad959d9dbb0acc32831b8fdd4cdb7e9de` |
+| Original Blood Gulch, unchanged | `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c` |
+| JMS | `4fe6ce7c26f4e0c9ecec15540eb725bbb5bcce48de0972dca69081b7c2084333` |
+| Built and loaded map | `ad881d2c2f365cead2bd8eedf62dd356152e773310a132611f03af2cb708b75f` |
+| Native cluster visibility data | `7f901950d1772967d1286bb5f5781d9e63004ce714da6fc2bb691add595da00d` |
+
+The 238.65 s check peaked at 4,221 MiB of job commit. Minimum available RAM was 12,057 MiB and minimum commit headroom was 17,810 MiB. The desktop VRAM delta peaked at 365 MiB. The guarded session closed and removed its disposable files.
 
 ## Check before building
 
@@ -164,7 +192,7 @@ The source/editor and MCC native compilation milestones are verified. **The orig
 | A: editor/source | Implemented and native-UI tested within the documented convex-brush scope |
 | B: operations/validation | Initial room/corridor/solid, extrusion, axis clipping and per-face UV/material scope tested; advanced operations remain open |
 | C: native builds | MCC/H1A structure and cache verified; independent clusters/portals/texture readback passed; tested corrected-source CE v609 build now passes |
-| D: player validation | Launched in Standalone; walkthrough deferred by the user; no gameplay pass |
+| D. Player validation | Standalone walkthrough remains separate. The [CE arched branch](#arched-branch-acceptance) passed local D3D11 driving and walking. [MCC cache traversal](#forerunner-traversal) used Forerunner. |
 | E: existing maps | Preserved as separate unfinished interoperability work |
 
 Implementation files: `crates/spark-core/src/bsp_workshop.rs` owns source validation, booleans and provenance; `quickforge.rs` and `forge_build.rs` extend the existing exporter/compiler and verified playtest path. `src/bspWorkshop.ts`, `components/BspWorkshop.tsx` and `bspWorkshop.css` implement source operations and views. `useWorkshopTextures.ts` uses the existing verified bitmap bridge. `QuickForge.tsx`, `ForgeViewport.tsx`, `sourcePreflight.ts`, `forge.ts`, `App.tsx` and `projectMutation.ts` integrate the editor, WRL, types, preflight and history lease. Tests live in `src/bspWorkshop.test.ts`, `crates/spark-core/tests/bsp_workshop.rs`, the two `qa_bsp_workshop*` examples and `scripts/test-bsp-workshop-native.mjs`.
@@ -266,4 +294,4 @@ MCC13 `a45ec56fe48d3501ac196e310e2c985a87aa451bbd20fcba21340a0e48f9c43d` rebuilt
 
 Forerunner `999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3` ran the exact cache in an isolated Slayer match. The player used ordinary movement keys from a native spawn and crossed the cavern entrance at tick 270, the doorway at tick 1620 and the arched tunnel at tick 2250. Crossing samples stayed at floor height with full health and shields. The last sample was inside the tunnel at (0.596, 10, 0) at tick 2340. This covers infantry on that layout. Wider vehicle, co-op and stock donor BSP edits have separate acceptance gates.
 
-The native build receipt and cache are in `%TEMP%/Spark-Workshop-Traverse-uIPIpn/acceptance`. The walk receipt is in `%TEMP%/Spark-Workshop-Traverse-uIPIpn/forerunner-3acc6284/walk.json`.
+This is the historical MCC13 run. Its disposable walk receipt is no longer present. The [creator handoff](CREATOR_HANDOFF.md) records a separate pass on the same cache.

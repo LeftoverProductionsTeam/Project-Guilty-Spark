@@ -6,6 +6,12 @@
 
 ## Reusable upstream evidence and build measurements
 
+**Windows c8b3add2** · [Arched passage](BSP_WORKSHOP.md#arched-branch-acceptance). c8b3add2ad3f11bac9f59b026bb8aa6e28348b42 via Latest/Build Latest.bat --no-pause. Packaged startup passed, GuiltySpark.exe SHA-256 27bd52c9d05e2ec7cc9b11e30b133e7281ba56dc4f65729dafcebbcc613871f0. One Windows build 399.15 s with peak commit 3960 MiB, minimum free RAM 12046 MiB and minimum commit headroom 18360 MiB. No new installer. Installed ce-workshop-branch 6/6, 238.65 s and 4221 MiB peak commit. CE609 ad881d2c, Forerunner 18e16c1d. Four bidirectionally visible doorways, 68 floor and clearance probes, Warthog B to C around the arch, on foot C to B and back. The straight return drive remains separate. Disposable workspace cleaned.
+
+The branch ran on Forerunner `18e16c1d`. After the session, the separate Forerunner update changed both installed executable names to SHA-256 `0d356523d7c7af9c8f3d9ce77377f0f0d86195f3cd0b1819eee719b2c72e3352`. Verified the two files by hash only. That update's internet host listing and ODST offline lobby are player options and add no new map fields.
+
+The Workshop reads compiled portal and cluster data from one hash-checked map snapshot, reusing the Invader layout and Spark's bounded BSP reads. The PVS row width and bit numbering match Forerunner’s `source/structures/structure_bsp_definitions.c` and `source/cseries/cseries.h`. Only authored doorway neighbors require reciprocal bits. This check imports no new source or runtime dependencies.
+
 **Windows a3e54716** · [Installed Workshop checks](BSP_WORKSHOP.md#check-before-building) passed 3/3. a3e54716cba1d6b790ba50062f574da0c37f6d21 via Latest/Build Latest.bat --no-pause. Startup passed, GuiltySpark.exe SHA-256 901f5ee4377deb144b10f9a50fa98dfac7b65f5e5acf3e0105941819069b0f5b. Guarded Windows batch 423.35 s, peak job commit 3930 MiB, minimum RAM and commit headroom 12065 and 18351 MiB. Disposable NSIS SHA-256 26737f863e2fa05a0b94080cd57df53ae27c249470dc82f94b112d8e987742f9, packaged and hashed only. No clean-machine install. Temporary output disposed.
 
 ### Demo render geometry

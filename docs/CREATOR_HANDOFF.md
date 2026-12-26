@@ -1,5 +1,13 @@
 # Spark creator handoff
 
+## Fit and test an arched side road
+
+1. Follow **Add a road and a side passage** below through the wall selection in step 4. In **Join source faces**, select **Arched tunnel** and set **Passage height** to 4.
+2. Set **Clear width** to 10. At a **Headroom** of 4 the arch comes to a point, so widening cannot give you that space. Set **Headroom** to 1.5, then click **Widen to fit**. The cross-section now shows 10 units of usable width at that height. If the walls are too small, choose a wider face or change the opening.
+3. Leave **Fit visibility portals at both ends** on. Choose **Create connecting bend**. The two sections should meet at a 90° turn. Undo and Redo handle the whole connection.
+4. In **Halo material paths & player starts**, place the driver near (25.8, 0.07, 0.1), facing 90°. In **World Outliner**, select **mp_warthog → Selected properties**. Set **Position** to (28, 0, 0.5) and **Rotation Z** to 90°. Keep the other starts clear of the vehicle.
+5. Save and reopen. Choose **Play**. Enter the driver’s seat, go north, then turn right into Room C. The [Windows check](BSP_WORKSHOP.md#arched-branch-acceptance) drove this route and walked it both ways. Always test turning room with the vehicle you intend to use.
+
 ## Add a road and a side passage
 
 1. Choose **Map library → Create a map → Custom Blank Project → Halo Custom Edition**. Select **Create editable map**. In **Level editor → QuickForge**, expand the build summary and choose **Engine build targets**. Configure your matching H1A Tool, CE tags and Invader folders. Choose **Use this target** and press **Ctrl+S**.

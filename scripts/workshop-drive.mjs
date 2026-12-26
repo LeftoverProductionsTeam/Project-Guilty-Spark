@@ -1,10 +1,124 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+// The arched branch leaves Room B at (28, 6), turns at (28, 22) and
+// enters Room C at (44, 22). Verify physical transit with live samples
+// either side of the fitted cuts, not just endpoint proximity.
+function branchController(send) {
+  const samples = [], outbound = [], walking = [];
+  const north = { axis: 1, plane: 7.375, center: 28 };
+  const east = { axis: 0, plane: 42.625, center: 22 };
+  let last, seated, phase = 'north', parkTick, exitTick, walkStart, drive;
+  let attempts = 0;
+  const fail = why => new Error('Workshop branch ' + why + ' ' +
+    JSON.stringify({phase, outbound, walking, recent:samples.slice(-7)}));
+  const delta = angle => ((angle % 360 + 540) % 360) - 180;
+  function cross(portal, sign, history, current) {
+    if (!last) return;
+    const {axis, plane, center} = portal;
+    const a = last.position, b = current.position;
+    if (sign * (a[axis] - plane) > 0 || sign * (b[axis] - plane) <= 0) return;
+    const mix = (plane - a[axis]) / (b[axis] - a[axis]);
+    const offset = a[1-axis] + mix * (b[1-axis] - a[1-axis]) - center;
+    if (Math.abs(offset) >= 5) throw fail('crossed outside opening');
+    history.push({axis, plane, sign, before:last, after:current});
+  }
+  return async function advance({row, tick, body, position, seat, riding, items}) {
+    const look = Number(row.match(/\bl(-?\d+)\/-?\d+/)?.[1]);
+    const [x,y,z] = position;
+    const current = {tick,position,look};
+    samples.push(current);
+    if (![...position,look].every(Number.isFinite) || z < -.02 || z > 2) throw fail('invalid pose');
+    const travel = last ? Math.hypot(x-last.position[0],y-last.position[1]) : 0;
+    if (last && (tick<=last.tick || tick-last.tick>45 || travel>10)) throw fail('discontinuous motion');
+    if (phase === 'exit' && !riding) {
+      if (tick<=exitTick || x<=44) throw fail('did not dismount in Room C');
+      phase='west';
+      walkStart=current;
+      last=null;
+    }
+    if (!walkStart) {
+      if (!riding || seat?.tick!==tick || seat.index!==0) throw fail('not the driver');
+      if (!seated) {
+        if (Math.abs(x-28)>1 || Math.abs(y)>1) throw fail('vehicle start');
+        seated=seat.id;
+      }
+      if (seated!==seat.id) throw fail('vehicle changed');
+      if (outbound.length<2) cross([north,east][outbound.length],1,outbound,current);
+    } else {
+      if (riding || seat?.tick===tick || (last && travel>4)) throw fail('lost pedestrian');
+      if (walking.length<4) cross([east,north,north,east][walking.length], walking.length<2?-1:1,walking,current);
+    }
+    last=current;
+    const hold = key => send('hold:'+key,'hold:'+key);
+    function steer(degrees) {
+      // Relative mouse input, sensitivity 1. Only the test session receives it.
+      if (++attempts>10) throw fail('driver could not steer');
+      return send('aim:'+Math.round(delta(look-degrees)*Math.PI/(180*.0022))+':0','wait');
+    }
+    if (phase==='north') {
+      if (outbound.length===1 && y>=12) {
+        phase='east';
+        return steer(0);
+      }
+      if (Math.abs(delta(look-90))>4) return steer(90);
+      return hold('W');
+    }
+    if (phase==='east') {
+      if (outbound.length===2 && x>=45) {
+        phase='park';
+        parkTick=tick;
+        return send('wait');
+      }
+      if (y>26.7 || (x>33 && y<17)) throw fail('left the turn');
+      const yaw=Math.max(-20,Math.min(20,(22-y)*4));
+      if (Math.abs(delta(look))>30) return steer(0);
+      if (x>31 && x<42 && Math.abs(delta(look-yaw))>7) return steer(yaw);
+      return hold('W');
+    }
+    if (phase==='park') {
+      if (tick-parkTick<60 || travel>.4) return;
+      const tag=items.get(parseInt(seated,16)&0xffff);
+      if (!tag || x<44) throw fail('parked vehicle identity');
+      drive={body,vehicle:seated,seat:0,tag,first:samples[0],last:current,crossings:outbound,samples:samples.length};
+      console.log('Arched turn driven',JSON.stringify(drive));
+      phase='exit';
+      exitTick=tick;
+      return send('hold:E');
+    }
+    if (phase==='exit') {
+      if (tick-exitTick>150) throw fail('driver could not dismount');
+      return;
+    }
+    // Follow the road back on foot and through both openings again.
+    // The dismount direction depends on the final vehicle pose.
+    if (phase==='west' && x<=29) phase='south';
+    if (phase==='south' && y<=4) {
+      if (walking.length!==2) throw fail('missed return openings');
+      phase='backNorth';
+    }
+    if (phase==='backNorth' && y>=21) phase='backEast';
+    if (phase==='backEast' && x>=45) {
+      if (walking.length!==4) throw fail('missed outward openings');
+      return {...drive,onFoot:{body,first:walkStart,last:current,crossings:walking,
+        samples:samples.length-samples.indexOf(walkStart)}};
+    }
+    const [tx,ty] = {west:[28,22],south:[28,2],backNorth:[28,22],backEast:[47,22]}[phase];
+    // Center in the lane before passing a jamb. Keys are relative to camera yaw.
+    const horizontal=phase==='west'||phase==='backEast';
+    const dx=horizontal?tx-x:Math.abs(28-x)>1.4?28-x:0;
+    const dy=horizontal?(Math.abs(22-y)>1.4?22-y:0):ty-y;
+    const direction=Math.atan2(dy,dx)*180/Math.PI;
+    const keys=['W','W+A','A','A+S','S','S+D','D','D+W'];
+    return hold(keys[(Math.round(delta(direction-look)/45)+8)%8]);
+  };
+}
+
 // Forerunner follow: each newline replaces the active sequence. One token
 // lasts one second. Use short renewable holds so stalled telemetry cuts power.
-export async function driveWorkshopRoute({ append, log, alive }) {
-  const deadline = performance.now() + 72000;
+export async function driveWorkshopRoute({ append, log, alive, branch = false }) {
+  const deadline = performance.now() + (branch ? 120000 : 72000);
   const send = (...keys) => append(keys.join(' ') + '\n');
+  const advance = branch && branchController(send);
   const crossings = [];
   let drive, parkTick, exitTick;
   const items = new Map();
@@ -34,7 +148,7 @@ export async function driveWorkshopRoute({ append, log, alive }) {
         }
         if (fields[0] !== 'tick') continue;
         startTick ??= tick;
-        if (tick - startTick > 2050) throw failure('tick budget reached');
+        if (tick - startTick > (branch ? 3500 : 2050)) throw failure('tick budget reached');
         const player = row.match(/player 0: \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\/[\d.]+( riding)?/);
         if (!player || !(Number(player[4]) > 0) || unit?.tick !== tick) {
           if (body) throw failure('lost player or body telemetry');
@@ -53,7 +167,13 @@ export async function driveWorkshopRoute({ append, log, alive }) {
         if (unit.id !== body) throw failure('changed player body');
         if (phase === 'boarding' && !player[5]) {
           if (tick - startTick > 210) throw failure('could not board at ' + position);
-          if (tick - startTick === 120 && y > 1) await send('hold:D', 'hold:E');
+          if (tick - startTick === 120 && (branch ? x < 27 : y > 1)) await send('hold:D', 'hold:E');
+          continue;
+        }
+        if (advance) {
+          phase = 'branch';
+          const trip = await advance({row,tick,body,position,seat,riding:!!player[5],items});
+          if (trip?.onFoot) return trip;
           continue;
         }
         if (phase === 'exit' && !player[5]) {
