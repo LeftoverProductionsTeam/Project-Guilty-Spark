@@ -100,7 +100,7 @@ import {createLatestRefresh} from './latestRefresh';
 import {WindowHistories,queuedWindowRefresh} from './windowHistory';
 import MapTabs from './components/MapTabs';
 import RuntimeDock from './components/RuntimeDock';
-import {DesktopPlaytest,hasImportedPickup,type DesktopProfile} from './components/WorkspaceActivity';
+import {DesktopPlaytest,hasImportedPickup,hasVehicleRules,type DesktopProfile} from './components/WorkspaceActivity';
 import {EditorAudioProvider,EditorSoundControls} from './components/EditorAudio';
 import ExternalMapSync from './components/ExternalMapSync';
 import {applyComparedField} from './compare';
@@ -1634,8 +1634,8 @@ export default function App() {
           const target=map.buildTargets?.find(item=>item.id===map.activeBuildTarget);
           const scenario=documentsRef.current.documents.find(doc=>doc.id===projectId)?.inspection?.header.scenarioType;
           const multiplayer=localCeMultiplayer(target,map.quickForge,map.source?.cacheVersion,scenario);
-          if(desktop.checkPickups&&(desktop.localPair||desktop.combatTest||!multiplayer||!hasImportedPickup(map)))
-            throw Error('Check pickups requires a solo CE multiplayer match with an imported weapon or equipment placement.');
+          if(desktop.checkPickups&&(desktop.localPair||desktop.combatTest||!multiplayer||!(hasImportedPickup(map)||hasVehicleRules(map))))
+            throw Error('To check spawns, use a solo CE match with an imported pickup or a change to vehicle game modes.');
           if(desktop.localPair&&(!desktop.gameTypeId||desktop.combatTest||preview!=='default'||!multiplayer))
             throw Error('Two players on this PC requires a saved CE multiplayer game type and the default renderer. Turn off AI combat testing.');
         }

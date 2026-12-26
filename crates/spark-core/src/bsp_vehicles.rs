@@ -9,6 +9,14 @@ use crate::{
 };
 use std::{collections::BTreeMap, path::Path};
 
+/// Invader names and bit positions for the standard H1 multiplayer roster.
+pub(crate) fn mode_bits() -> impl Iterator<Item = (u16, String)> {
+    ["slayer", "ctf", "king", "oddball"].into_iter().enumerate().flat_map(|(bit, mode)| [
+        (1 << bit, format!("multiplayer_spawn_flags.{mode}_default")),
+        (1 << (bit + 8), format!("multiplayer_spawn_flags.{mode}_allowed")),
+    ])
+}
+
 pub(crate) fn limit(cache_version: u32) -> usize {
     if cache_version == 13 { 256 } else { 80 }
 }
@@ -170,9 +178,8 @@ impl PreparedVehicles {
                     field(&format!("not_placed.{key}"), ((row.not_placed >> bit) & 1).to_string());
                 }
                 field("flags.dead", (row.unit_flags & 1).to_string());
-                for (bit, mode) in ["slayer", "ctf", "king", "oddball"].into_iter().enumerate() {
-                    field(&format!("multiplayer_spawn_flags.{mode}_default"), ((row.spawn_flags >> bit) & 1).to_string());
-                    field(&format!("multiplayer_spawn_flags.{mode}_allowed"), ((row.spawn_flags >> (bit + 8)) & 1).to_string());
+                for (mask, key) in mode_bits() {
+                    field(&key, u8::from(row.spawn_flags & mask != 0).to_string());
                 }
             }
             run(args)?;

@@ -2,6 +2,11 @@ import { createContext, useContext } from 'react';
 export const WorkspaceActivity = createContext({ active: true, graphicsResident: true, scope: 'workspace' });
 export const useWorkspaceActivity = () => useContext(WorkspaceActivity);
 
+export function hasVehicleRules(project:import('../types').Project) {
+  return !project.quickForge&&project.source?.cacheVersion===609&&project.tagEdits.some(edit=>
+    /^vehicle-spawn-flags-(0|[1-9]\d*)$/.test(edit.fieldKey));
+}
+
 export function hasImportedPickup(project:import('../types').Project) {
   const imports=project.nativeAssetImports;
   if(!imports?.length)return false;

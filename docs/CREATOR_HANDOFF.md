@@ -1,5 +1,20 @@
 # Spark creator handoff
 
+## Move original objects in a CE map
+
+1. Open a standard Halo Custom Edition map. In **Build & playtest → Build for → Custom Edition**, select the matching editable scenario and review the CE target. Spark builds a separate copy.
+2. In **Level editor → World Outliner**, click a row, then **Properties**. Move it in the viewport or enter **Position** and **Yaw / pitch / roll** in **Inspector → Details**. Player starts and multiplayer pickups turn on yaw only. **Restore placement** returns to the source. Use **Ctrl+Z** and **Ctrl+Y** to undo and redo.
+3. To move a group, clear the search or filter the rows first. Shift-click the category heading, choose **Properties**, enter an offset and click **Move selected objects**. Only the listed rows move.
+4. **Ctrl+S** saves the project. Reopen it from **Map library**, then choose **Play**. Edit again and use **Play changes** to restart with the new map. **Stop playtest** closes the private game.
+5. If the selected source already has a different position, object count or model, use matching tags or restore that placement. The original tag set stays untouched. For new placements, use the Asset Library.
+
+Installed Spark 764500450718e19bdafd3173a1926caf671fdb49 with Forerunner edd7a52e. In the isolated Blood Gulch test, both native builds retained 72 moved player starts, scenery, a rotated and moved vehicle and an item spawn. Independent CE609 cache reads verified all 75 rows twice. The second edit moved the pickup again. Both live Slayer players had full health at tick 30. Their horizontal distances to edited starts were 0.00069 and 0.00073 world units, versus 0.12438 and 0.12428 to the original layout. These are separate solo matches. Other object classes, campaign levels and the visual appearance of each object still need their own gameplay evidence.
+
+- Original `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c`
+- Play `f9d8f9a496d6e052a5fd262b162700cb75d4434d7f08957595ce58f40c55aee9`
+- Play changes `728113e0892ebc801f9d67cba9afa00159a4726cd0b7b87f4b8cf23709133311`
+- Forerunner executable `088bd276418848d56aafee5bfb4254e215f361affcfbadb18a33cca668724dbc`
+
 ## Place a pickup from another map
 
 1. Open a Custom Edition multiplayer map. Choose **Set up CE build → Build for → Custom Edition**. Use a matching, reviewed CE tag set. Spark keeps the original map intact.

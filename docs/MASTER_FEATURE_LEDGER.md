@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**76450045** · P03-009, P3-05, C41-visual-persistence · [Original CE scenario placement edits](CREATOR_HANDOFF.md#move-original-objects-in-a-ce-map). On Blood Gulch, both compiled CE609 revisions matched the 75 edited rows, and the live player in each match appeared at the moved start layout. Original campaign coverage, creation of arbitrary placements and broader gameplay acceptance remain open. Counts unchanged.
+
 **2ad7ebd6** · Universal authoring directive · [MCC scenery and crate transforms](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps). Halo 3, ODST and Reach native map copies passed installed edit, Undo, Redo, Save and reopen. See the [compatibility matrix](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements) for scope, file identities and resource results. This later directive does not close original CE rows or establish new level compilation or gameplay.
 
 **1412cbb7** · P4-06, C33-recursive, C33W-asset-transfer · [Cross-map pickup editing](CREATOR_HANDOFF.md#place-a-pickup-from-another-map). Native CE multiplayer placement and revision passed on installed Blood Gulch. Separate gates include collecting the item, timing its reappearance, other classes, cross-edition conversion and multiplayer replication. All three rows remain incomplete.

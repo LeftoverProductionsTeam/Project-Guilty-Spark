@@ -2361,6 +2361,13 @@ pub(crate) struct BaseTransform {
     rotation: [f32; 3],
     yaw_only: bool,
     tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vehicle_rules: Option<VehicleRules>,
+}
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+struct VehicleRules {
+    before: u16,
+    after: u16,
 }
 /// Partition the existing scenario from reviewed, namespaced scenery additions.
 /// These rows still need receipt/hash staging and independent compiled readback.
@@ -2388,7 +2395,7 @@ pub(crate) fn connected_additions<'a>(project: &'a Project, base: &MapInspection
 /// Structural removals and editor-only metadata cannot be ignored.
 pub(crate) fn base_transforms(project: &Project, base: &MapInspection) -> Result<Vec<BaseTransform>> {
     connected_additions(project, base)?;
-    original_transforms(project, base)
+    original_transforms(project, base, BTreeMap::new())
 }
 
 /// Standard CE builds also allow bound vehicles, weapons and devices. Keep
@@ -2400,10 +2407,25 @@ pub(crate) fn ce_transforms(project: &Project, base: &MapInspection) -> Result<V
         .map(|row| &row.id).eq(base.objects.iter().map(|row| &row.id)) {
         return invalid("Restore removed or replaced original objects. Add new objects through the Asset Library.");
     }
-    original_transforms(project, base)
+    let mut modes = BTreeMap::new();
+    for edit in &project.tag_edits {
+        let Some(index) = edit.field_key.strip_prefix(maps::VEHICLE_SPAWN_FLAGS_KEY_PREFIX) else { continue };
+        let field = base.tags.iter().find(|tag| tag.id == edit.tag_id && tag.class == "scnr"
+            && !tag.external && base.header.scenario_type == 1)
+            .and_then(|tag| tag.fields.iter().find(|field| field.key == edit.field_key && field.kind == "u16"))
+            .ok_or_else(|| SparkError::Invalid("This map has no matching multiplayer vehicle placement".into()))?;
+        let word = |v: &serde_json::Value| v.as_u64().and_then(|n| u16::try_from(n).ok())
+            .ok_or_else(|| SparkError::Invalid("Invalid vehicle mode selection".into()));
+        let rules = VehicleRules { before: word(&field.value)?, after: word(&edit.value)? };
+        if (rules.before ^ rules.after) & !maps::VEHICLE_SPAWN_FLAGS_MASK != 0
+            || modes.insert(format!("Vehicle-{index}"), rules).is_some() {
+            return invalid("Only one set of standard game modes may change per vehicle");
+        }
+    }
+    original_transforms(project, base, modes)
 }
 
-fn original_transforms(project: &Project, base: &MapInspection) -> Result<Vec<BaseTransform>> {
+fn original_transforms(project: &Project, base: &MapInspection, mut modes: BTreeMap<String, VehicleRules>) -> Result<Vec<BaseTransform>> {
     let originals: BTreeMap<_,_> = base.objects.iter().map(|row|(row.id.as_str(),row)).collect();
     let mut counts = BTreeMap::new();for row in &base.objects { *counts.entry(row.kind.as_str()).or_insert(0usize) += 1; }
     let mut result = vec![];
@@ -2413,7 +2435,9 @@ fn original_transforms(project: &Project, base: &MapInspection) -> Result<Vec<Ba
         if *object != expected {
             return invalid(format!("{} has unsupported changes. Restore the original placement before changing its position or rotation.", object.id));
         }
-        if object == old { continue; }
+        let vehicle_rules = modes.remove(&old.id);
+        if vehicle_rules.is_some() && old.kind != "Vehicle" { return invalid("The selected vehicle has changed"); }
+        if object == old && vehicle_rules.is_none() { continue; }
         let (block, prefix, yaw_only) = match old.kind.as_str() {
             "Player spawn" => ("player_starting_locations", "spawn", true),
             "Netgame item" => ("netgame_equipment", "netgame-equipment", true),
@@ -2453,8 +2477,9 @@ fn original_transforms(project: &Project, base: &MapInspection) -> Result<Vec<Ba
         if tag.is_none() && block != "player_starting_locations" { return invalid("Native placement has no verified source tag"); }
         result.push(BaseTransform { object_id: old.id.clone(), block: block.into(), source_count: counts[old.kind.as_str()], index,
             before_position: old.position, position: object.position, before_rotation: old.rotation,
-            rotation: object.rotation, yaw_only, tag });
+            rotation: object.rotation, yaw_only, tag, vehicle_rules });
     }
+    if !modes.is_empty() { return invalid("The selected vehicle is missing from this map"); }
     Ok(result)
 }
 fn transform_numbers(text: &str, expected: &[f32], degrees: bool) -> Result<()> {
@@ -2551,19 +2576,50 @@ pub(crate) fn stage_original_transforms(rows: &[BaseTransform], base: &MapInspec
         }
         Ok(())
     };
+    let read_rules = |original: bool| -> Result<()> {
+        for batch in rows.chunks(24) {
+            let mut fields = Vec::new();
+            let mut expected = Vec::new();
+            for row in batch {
+                let Some(rules) = row.vehicle_rules else { continue };
+                let flags = if original { rules.before } else { rules.after };
+                for (mask, key) in crate::bsp_vehicles::mode_bits() {
+                    fields.push(format!("vehicles[{}].{key}", row.index));
+                    expected.push(if flags & mask != 0 { "1" } else { "0" });
+                }
+            }
+            let actual = query("-G", &fields)?;
+            for ((field, value), target) in fields.iter().zip(actual).zip(expected) {
+                if value != target {
+                    return invalid(format!("Vehicle modes differ at {field}. Check the selected scenario and map."));
+                }
+            }
+        }
+        Ok(())
+    };
     read_transforms(true)?;
+    read_rules(true)?;
     for batch in rows.chunks(24) {
         let mut args = vec!["-t".into(),tags.to_string_lossy().into_owned()];
         for row in batch {
             let prefix = format!("{}[{}]",row.block,row.index);
+            if let Some(rules) = row.vehicle_rules {
+                for (mask, key) in crate::bsp_vehicles::mode_bits() {
+                    if (rules.before ^ rules.after) & mask != 0 {
+                        args.extend(["-S".into(), format!("{prefix}.{key}"), u8::from(rules.after & mask != 0).to_string()]);
+                    }
+                }
+            }
             if row.position != row.before_position { args.extend(["-S".into(),format!("{prefix}.position"),row.position.map(|v|v.to_string()).join(",")]); }
             if row.rotation != row.before_rotation { args.extend(["-S".into(),format!("{prefix}.{}",if row.yaw_only {"facing"} else {"rotation"}),if row.yaw_only {row.rotation[0].to_string()} else {row.rotation.map(|v|v.to_string()).join(",")}]); }
         }
+        if args.len() == 2 { continue; }
         args.push(scenario.clone()); runner.run(edit,&args,workspace,"bsp-gameplay-author",31)?;
     }
     read_transforms(false)?;
+    read_rules(false)?;
     Ok(serde_json::json!({"schemaVersion":1,"sourceSha256":base.sha256,"scenario":scenario,"beforeSha256":before,
-        "afterSha256":maps::hash_file(&file)?,"transforms":rows,"scope":"Original scenario position/rotation fields only; staged tag readback passed. Compiled readback and gameplay are independent gates."}))
+        "afterSha256":maps::hash_file(&file)?,"transforms":rows,"scope":"Staged placement fields checked. Compiled map and gameplay checks are separate."}))
 }
 /// Use the reviewed pickup poses as the expected output of the partitioned build.
 pub(crate) fn apply_expected_pickup_poses(
@@ -2600,6 +2656,19 @@ pub(crate) fn verify_ce_transforms(project: &Project, base: &MapInspection, sour
     compiled: &MapInspection, output: &Path, rows: &[BaseTransform]) -> Result<()> {
     if rows.is_empty() { return Ok(()); }
     verify_original_poses(project, base, compiled, rows.iter().map(|row| row.object_id.as_str()).collect())?;
+    if rows.iter().any(|row| row.vehicle_rules.is_some()) {
+        let original = maps::scenario_vehicles(source, base)?;
+        let built = maps::scenario_vehicles(output, compiled)?;
+        for row in rows {
+            let Some(rules) = row.vehicle_rules else { continue };
+            if !original.get(row.index).zip(built.get(row.index)).is_some_and(|(a,b)| {
+                a.spawn_flags == rules.before && b.spawn_flags == rules.after && a.team == b.team &&
+                    a.tag == b.tag && a.name == b.name && a.not_placed == b.not_placed
+            }) {
+                return invalid(format!("{} changed team, identity or spawn rules. Check the matching CE scenario.", row.object_id));
+            }
+        }
+    }
     if rows.iter().any(|row| row.block == "player_starting_locations") {
         let original = maps::scenario_region_starts(source, base)?;
         let built = maps::scenario_region_starts(output, compiled)?;
@@ -2766,6 +2835,41 @@ mod base_transform_tests {
         changed=compiled.clone();changed.objects[0].position[0]+=0.25;assert!(verify(&changed).is_err());
         changed=compiled.clone();changed.objects[1].position[0]=f32::NAN;assert!(verify(&changed).is_err());
         changed=compiled.clone();changed.tags[0].path="unrelated/rock".into();assert!(verify(&changed).is_err());
+    }
+    #[test]
+    fn ce_vehicle_modes_always_bind_the_original_even_when_not_moved() {
+        let (mut project, mut base) = source();
+        base.objects[0].id = "Vehicle-0".into();
+        base.objects[0].kind = "Vehicle".into();
+        base.objects[0].tag_id = Some(42);
+        project.scene = base.objects.clone();
+        base.tags.push(maps::Tag { id: 42, index: 0, class: "vehi".into(), path: "vehicles/ghost".into(),
+            data_offset: Some(1000), external: false, fields: vec![], references: vec![],
+            primary_bitmap_status: None, shader_preview: None });
+        let key = format!("{}0", maps::VEHICLE_SPAWN_FLAGS_KEY_PREFIX);
+        let field = maps::TagField { key: key.clone(), label: "Ghost".into(), offset: 182, kind: "u16".into(),
+            value: serde_json::json!(0x8001), min: 0., max: 65535., unit: String::new(), target_class: None };
+        base.tags.push(maps::Tag { id: 43, index: 1, class: "scnr".into(), path: base.scenario_path.clone(),
+            data_offset: Some(1200), external: false, fields: vec![field], references: vec![],
+            primary_bitmap_status: None, shader_preview: None });
+        project.tag_edits.push(crate::project::TagEdit { tag_id: 43, field_key: key, value: serde_json::json!(0x8201) });
+        let plan = ce_transforms(&project, &base).unwrap();
+        assert_eq!(plan.len(), 1);
+        assert_eq!(plan[0].vehicle_rules.unwrap().after, 0x8201);
+        assert_eq!(plan[0].tag.as_deref(), Some("vehicles/ghost.vehicle"));
+        assert_eq!(crate::bsp_vehicles::mode_bits().fold(0, |word, (mask, _)| word | mask), maps::VEHICLE_SPAWN_FLAGS_MASK);
+        project.scene[0].position[0] += 1.;
+        assert_eq!(ce_transforms(&project, &base).unwrap().len(), 1);
+        let valid = project.clone();
+        for value in [0x0201, 0x8011, 65536, -1] {
+            project.tag_edits[0].value = serde_json::json!(value);
+            assert!(ce_transforms(&project, &base).is_err());
+        }
+        project = valid.clone();
+        project.tag_edits[0].tag_id = 42;
+        assert!(ce_transforms(&project, &base).is_err());
+        base.header.scenario_type = 0;
+        assert!(ce_transforms(&valid, &base).is_err());
     }
     #[test]
     fn pickup_moves_preserve_collection_and_spawn_rules() {

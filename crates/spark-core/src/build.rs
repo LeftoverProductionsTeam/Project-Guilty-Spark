@@ -1258,6 +1258,10 @@ fn ce_project_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> 
             materials.add(inspection, tag, field, &edit.value)?;
             continue;
         }
+        // Handled by ce_transforms, with the pose and palette checks for that row.
+        if tag.class == "scnr" && field.key.starts_with(maps::VEHICLE_SPAWN_FLAGS_KEY_PREFIX) {
+            continue;
+        }
         let hud_key = if inspection.header.version == 609 { ce_hud_scalar_key(&tag.class, &field.key) } else { None };
         let integral = hud_key.is_some() && matches!(field.kind.as_str(), "i8" | "i16");
         if !integral && field.kind != "f32" {

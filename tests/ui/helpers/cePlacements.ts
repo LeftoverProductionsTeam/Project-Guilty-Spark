@@ -31,6 +31,23 @@ export async function editOriginalPlacements(main: Page, originals: any[], revis
   const x = details.getByRole('spinbutton', { name: 'Position X', exact: true });
   const yaw = details.getByRole('spinbutton', { name: 'Rotation Yaw', exact: true });
   const expected: Transform[] = [];
+  // Move every start by the same amount so even a random Slayer spawn can
+  // be distinguished from the untouched layout by native player coordinates.
+  const starts = originals.filter(row => row.kind === 'Player spawn');
+  expect(starts.length).toBeGreaterThan(1);
+  const shift = 0.125;
+  if (!revision) {
+    await search.fill('Player spawn');
+    const header = outliner.locator('summary[aria-label="Player spawns folder"]');
+    await header.click({ modifiers: ['Shift'] });
+    await outliner.getByRole('button', { name: 'Selected properties', exact: true }).click();
+    const inspector = main.getByRole('region', { name: 'Inspector panel', exact: true });
+    const offset = inspector.getByRole('spinbutton', { name: 'Offset X', exact: true });
+    await offset.fill(String(shift));
+    await offset.press('Enter');
+    await inspector.getByRole('button', { name: 'Move selected objects', exact: true }).click();
+    await expect(offset).toHaveValue('0');
+  }
   for (const kind of ['Scenery', 'Vehicle', 'Player spawn', 'Netgame item']) {
     const original = originals.find(row => row.kind === kind && row.visible && row.sourceOffset != null &&
       row.rotationOffset != null && !row.sourceModel && (kind === 'Player spawn' || row.tagId != null));
@@ -50,6 +67,16 @@ export async function editOriginalPlacements(main: Page, originals: any[], revis
     const rotation = [...original.rotation];
     const startingX = position[0];
     position[0] = Number((startingX + 0.12).toFixed(4));
+    if (kind === 'Player spawn') {
+      for (const start of starts) {
+        const moved = [...start.position];
+        moved[0] = Math.fround(Math.fround(moved[0]) + shift);
+        expected.push({ id: start.id, position: moved, rotation: [...start.rotation] });
+      }
+      const current = Number(await x.inputValue());
+      expect(current).toBeCloseTo(startingX + shift, 4);
+      continue;
+    }
     if (revision) {
       await expect(x).toHaveValue(display(position[0]));
       if (kind === 'Netgame item') {
@@ -83,8 +110,7 @@ const blocks = {
   'netgame-equipment': { field: 0x384, stride: 144, xyz: 64, limit: 200 },
 };
 
-export async function verifyCompiledPlacements(path: string, expected: Awaited<ReturnType<typeof editOriginalPlacements>>) {
-  expect(expected).toHaveLength(Object.keys(blocks).length);
+async function readCeScenario(path: string) {
   const file = await open(path, 'r');
   try {
     const stat = await file.stat();
@@ -136,36 +162,130 @@ export async function verifyCompiledPlacements(path: string, expected: Awaited<R
       if (n > limit || index >= n || !Number.isSafeInteger(index)) throw Error('Invalid CE placement or palette row.');
       return pointer(scenario + field + 4, n * stride) + index * stride;
     }
-    const seen = new Set<string>();
-    return expected.map(({ id, position: target, rotation: angles }) => {
-      const match = /^(Scenery|Vehicle|spawn|netgame-equipment)-(0|[1-9]\d*)$/.exec(id);
-      if (!match || seen.has(match[1])) throw Error('Unexpected CE placement ' + id);
-      const kind = match[1] as keyof typeof blocks;
-      seen.add(kind);
-      const { field, stride, xyz, limit } = blocks[kind];
-      const at = row(field, stride, limit, Number(match[2]));
-      if (kind === 'Scenery' || kind === 'Vehicle') {
-        const palette = row(field + 12, 48, 4096, tags.readUInt16LE(at));
-        tag(u32(palette + 12), kind === 'Scenery' ? 'scen' : 'vehi');
-      } else if (kind === 'netgame-equipment') {
-        expect(u32(at + 80)).toBe(Buffer.from('itmc').readUInt32BE(0));
-        tag(u32(at + 92), 'itmc');
-      }
-      const p = at + xyz;
-      const position = [0, 4, 8].map(delta => tags.readFloatLE(p + delta));
-      const rotation = [tags.readFloatLE(p + 12), 0, 0];
-      if (kind === 'Scenery' || kind === 'Vehicle') {
-        rotation[1] = tags.readFloatLE(p + 16);
-        rotation[2] = tags.readFloatLE(p + 20);
-      }
-      for (let axis = 0; axis < 3; axis++) {
-        const delta = rotation[axis] - angles[axis];
-        expect(Math.abs(position[axis] - target[axis]), id + ' position ' + axis).toBeLessThanOrEqual(0.0002);
-        expect(Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))), id + ' rotation ' + axis).toBeLessThanOrEqual(0.0001);
-      }
-      return { id, offset: start + p, position, rotation };
-    });
+    return { start, tags, row, tag, u32, pointer };
   } finally {
     await file.close();
   }
+}
+
+export async function verifyCompiledPlacements(path: string, expected: Awaited<ReturnType<typeof editOriginalPlacements>>) {
+  const kinds = new Set(expected.map(row => row.id.replace(/-\d+$/, '')));
+  expect(kinds).toEqual(new Set(Object.keys(blocks)));
+  const { start, tags, row, tag, u32 } = await readCeScenario(path);
+  const seen = new Set<string>();
+  return expected.map(({ id, position: target, rotation: angles }) => {
+    const match = /^(Scenery|Vehicle|spawn|netgame-equipment)-(0|[1-9]\d*)$/.exec(id);
+    if (!match || seen.has(id)) throw Error('Unexpected CE placement ' + id);
+    const kind = match[1] as keyof typeof blocks;
+    seen.add(id);
+    const { field, stride, xyz, limit } = blocks[kind];
+    const at = row(field, stride, limit, Number(match[2]));
+    if (kind === 'Scenery' || kind === 'Vehicle') {
+      const palette = row(field + 12, 48, 4096, tags.readUInt16LE(at));
+      tag(u32(palette + 12), kind === 'Scenery' ? 'scen' : 'vehi');
+    } else if (kind === 'netgame-equipment') {
+      expect(u32(at + 80)).toBe(Buffer.from('itmc').readUInt32BE(0));
+      tag(u32(at + 92), 'itmc');
+    }
+    const p = at + xyz;
+    const position = [0, 4, 8].map(delta => tags.readFloatLE(p + delta));
+    const rotation = [tags.readFloatLE(p + 12), 0, 0];
+    if (kind === 'Scenery' || kind === 'Vehicle') {
+      rotation[1] = tags.readFloatLE(p + 16);
+      rotation[2] = tags.readFloatLE(p + 20);
+    }
+    for (let axis = 0; axis < 3; axis++) {
+      const delta = rotation[axis] - angles[axis];
+      expect(Math.abs(position[axis] - target[axis]), id + ' position ' + axis).toBeLessThanOrEqual(0.0002);
+      expect(Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))), id + ' rotation ' + axis).toBeLessThanOrEqual(0.0001);
+    }
+    return { id, offset: start + p, position, rotation };
+  });
+}
+
+function vehicleRow(cache: Awaited<ReturnType<typeof readCeScenario>>, id: string) {
+  const match = /^Vehicle-(0|[1-9]\d*)$/.exec(id);
+  if (!match) throw Error('Unexpected CE vehicle placement ' + id);
+  const { start, tags, row, tag, u32, pointer } = cache;
+  const { field, stride, limit } = blocks.Vehicle;
+  const at = row(field, stride, limit, Number(match[1]));
+  const palette = row(field + 12, 48, 4096, tags.readUInt16LE(at));
+  const entry = tag(u32(palette + 12), 'vehi');
+  const pathStart = pointer(entry + 16, 1);
+  const pathEnd = tags.indexOf(0, pathStart);
+  if (pathEnd <= pathStart || pathEnd - pathStart > 1024) throw Error('Invalid CE vehicle tag path.');
+  const nativePath = tags.toString('utf8', pathStart, pathEnd).replaceAll('\\', '/').toLowerCase();
+  return { id, nativePath, offset: start + at + 90, mask: tags.readUInt16LE(at + 90),
+    team: tags.readInt8(at + 88), placementFlags: tags.readUInt16LE(at + 4) };
+}
+
+/** Use the original import on both calls. The first saved change must still be visible on revision. */
+export async function editVehicleModes(main: Page, opened: any, revision = false) {
+  const inspection: import('../../../src/types').MapInspection = opened.inspection;
+  const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
+  const scenario = inspection.tags.find(tag => tag.class === 'scnr' && !tag.external &&
+    normalize(tag.path) === normalize(inspection.scenarioPath));
+  if (!scenario) throw Error('No local CE scenario tag was found.');
+  const rules = new Map(scenario.fields.filter(field => field.kind === 'u16').map(field => [field.key, field.value]));
+  const ruleKey = (id: string) => 'vehicle-spawn-flags-' + id.slice('Vehicle-'.length);
+  const source = await readCeScenario(opened.project.source.preservedPath);
+  const vehicles = inspection.objects.filter(object => object.kind === 'Vehicle' && object.visible &&
+    object.sourceOffset != null && object.rotationOffset != null && object.tagId != null &&
+    !object.sourceModel && rules.has(ruleKey(object.id))).map(object => vehicleRow(source, object.id))
+    .filter(row => (row.team === 0 || row.team === 1) && !(row.placementFlags & 1));
+  const vehicle = vehicles.find(row => row.nativePath === 'vehicles/warthog/warthog' && (row.mask & 1)) ??
+    vehicles.find(row => row.nativePath === 'vehicles/warthog/warthog') ?? vehicles.find(row => row.mask & 1) ?? vehicles[0];
+  if (!vehicle) throw Error('No original team vehicle with a usable CE spawn rule.');
+  const { id, nativePath, team, mask: originalMask } = vehicle;
+  const fieldKey = ruleKey(id);
+  expect(rules.get(fieldKey)).toBe(originalMask);
+  const before = revision ? originalMask ^ 1 : originalMask;
+  const mask = originalMask ^ (revision ? 0x400 : 1);
+
+  if (!revision) await chooseTool(main, 'Level editor');
+  const shortcut = main.getByRole('button', { name: 'World Outliner', exact: true });
+  await expect(shortcut).toBeAttached();
+  if (await shortcut.getAttribute('aria-expanded') === 'false') await shortcut.click();
+  const outliner = main.getByRole('complementary', { name: 'World Outliner', exact: true });
+  await outliner.getByLabel('Search scene objects').fill('Vehicle');
+  const select = outliner.locator('.object-row[data-object-id="' + id + '"] button.object-name');
+  await select.click();
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await outliner.getByRole('button', { name: 'Selected properties', exact: true }).click();
+  const panel = main.getByRole('region', { name: 'Inspector panel', exact: true });
+  const modes = panel.getByRole('group', { name: 'Vehicle game modes', exact: true });
+  const checkbox = (name: string) => modes.getByRole('checkbox', { name, exact: true });
+  const change = checkbox(revision ? 'King of the Hill allowed' : 'Slayer default');
+  await revealPagedControl(change);
+  await expect(change).toBeEnabled();
+  async function checkModes(value: number) {
+    for (const [bit, mode] of ['Slayer', 'Capture the Flag', 'King of the Hill', 'Oddball'].entries()) {
+      await expect(checkbox(mode + ' default')).toBeChecked({ checked: !!(value & (1 << bit)) });
+      await expect(checkbox(mode + ' allowed')).toBeChecked({ checked: !!(value & (0x100 << bit)) });
+    }
+  }
+  await checkModes(before);
+  await change.click();
+  await change.blur();
+  const changed = revision ? before ^ 0x400 : mask;
+  await checkModes(changed);
+  await main.keyboard.press('Control+z');
+  await checkModes(before);
+  await main.keyboard.press('Control+y');
+  await checkModes(changed);
+  if (revision) {
+    // Keep the King change while restoring the original Slayer default for the second run.
+    await checkbox('Slayer default').click();
+    await checkModes(mask);
+  }
+  await main.keyboard.press('Control+s');
+  await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
+  return { id, tagId: scenario.id, fieldKey, nativePath, team, originalMask, mask };
+}
+
+/** Read the entire little-endian spawn word, including bits outside the eight displayed controls. */
+export async function verifyCompiledVehicleModes(path: string, expected: Awaited<ReturnType<typeof editVehicleModes>>) {
+  const result = vehicleRow(await readCeScenario(path), expected.id);
+  expect(result).toMatchObject({ nativePath: expected.nativePath, team: expected.team, mask: expected.mask });
+  return result;
 }

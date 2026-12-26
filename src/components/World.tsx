@@ -46,6 +46,7 @@ import useEndToFloor from '../useEndToFloor';
 import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
 import {useRendererQuality} from './RendererQuality';
+import { VehicleModeTable } from './TagFields';
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode,MutableRefObject } from 'react';
 import { Canvas, useThree,useFrame } from '@react-three/fiber';
@@ -2107,6 +2108,13 @@ export default function World({
   }
   const ceImportSelected=!!chosen&&!!ceImport(chosen);
   const ceOriginal=ceSourceBuild&&!nativeSourceScope&&chosen?originals.get(chosen.id):undefined;
+  const vehicleRule=useMemo(()=>{
+    if(!ceOriginal||ceOriginal.kind!=='Vehicle'||project.bspAssembly||inspection?.header.scenarioType!==1)return;
+    const tag=inspection.tags.find(row=>row.class==='scnr'&&!row.external&&
+      row.path.toLowerCase().replaceAll('\\','/')===inspection.scenarioPath.toLowerCase().replaceAll('\\','/'));
+    const field=tag?.fields.find(row=>row.key==='vehicle-spawn-flags-'+ceOriginal.id.slice('Vehicle-'.length));
+    return tag&&field?{tag,field}:undefined;
+  },[ceOriginal,inspection,project.bspAssembly]);
   const ceGroup=!!ceSourceBuild&&!nativeSourceScope&&groupSelection.length>1&&groupSelection.some(id=>originals.has(id));
   const ceTags=useMemo(()=>ceSourceBuild?new Map(inspection?.tags.map(tag=>[tag.id,tag])):undefined,[ceSourceBuild,inspection]);
   function supportsCePose(original:SceneObject) {
@@ -2130,6 +2138,12 @@ export default function World({
     if(object.position.some(value=>Math.abs(value)>2048))throw Error('CE placement coordinates must be between −2048 and 2048.');
     if(yawOnlyKinds.includes(original.kind)&&object.rotation.slice(1).some(angle=>angle!==0))
       throw Error('Player spawns and netgame items support yaw only.');
+  }
+  function changeVehicleModes(value:number){
+    if(!vehicleRule||!immersiveWritable||selectionChanged()||cePoseLocked||groupSelection.length>1)return;
+    const {tag,field}=vehicleRule;
+    try{edit(setTagValue(project,tag,field,value),'Change vehicle game modes');}
+    catch(error){notify(String(error));}
   }
   function restorePlacement(){
     if(!ceOriginal||!chosen||!immersiveWritable||selectionChanged()||groupSelection.length>1)return;
@@ -4311,6 +4325,13 @@ export default function World({
                 <span className="section-label">Pickup game modes</span>
                 <PickupModeChoices gameModes={pickupSettings.pickupModes??['allGames']}
                   onChange={pickupModes=>editPickup({pickupModes})}/>
+              </fieldset>}
+              {vehicleRule&&<fieldset className="vehicle-placement-rules" disabled={!immersiveWritable||cePoseLocked}>
+                <legend>Vehicle game modes</legend>
+                <VehicleModeTable value={fieldValue(project,vehicleRule.tag,vehicleRule.field)} change={changeVehicleModes}/>
+                <p className="subtle">Default includes this vehicle in standard matches. Allowed lets custom match rules select it.</p>
+                <button type="button" disabled={fieldValue(project,vehicleRule.tag,vehicleRule.field)===vehicleRule.field.value}
+                  onClick={()=>changeVehicleModes(vehicleRule.field.value)}>Reset game modes</button>
               </fieldset>}
               {ceOriginal?<div>
                 <p className="subtle">{cePoseLocked?'This original placement has no verified CE transform.':

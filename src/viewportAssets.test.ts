@@ -1,7 +1,17 @@
 import { expect, it } from 'vitest';
-import { hasImportedPickup } from './components/WorkspaceActivity';
+import { hasImportedPickup, hasVehicleRules } from './components/WorkspaceActivity';
 import { kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project } from './types';
+
+it('offers live vehicle counts only for original CE vehicle mode edits',()=>{
+  const source={cacheVersion:609};
+  const edit=(fieldKey:string)=>({tagId:1,fieldKey,value:1});
+  const map={source,tagEdits:[edit('vehicle-spawn-flags-0')]} as Project;
+  expect(hasVehicleRules(map)).toBe(true);
+  expect(hasVehicleRules({...map,tagEdits:[]})).toBe(false);
+  expect(hasVehicleRules({...map,source:{...map.source!,cacheVersion:13}})).toBe(false);
+  expect(hasVehicleRules({...map,tagEdits:[edit('vehicle-spawn-flags-01')]})).toBe(false);
+});
 import type { ForgeAsset } from './forge';
 import type { MapDocument } from './mapDocuments';
 it('uses the same donor, type and search filters for controller placement and preserves distinct keys',()=>{

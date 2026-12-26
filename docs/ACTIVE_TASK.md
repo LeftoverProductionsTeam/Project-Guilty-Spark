@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 2ad7ebd6 via Build Latest.bat and temporary NSIS, installed hash fe30cce2. Installed mcc-placements verified Undo/Redo, Save, reopen and source SHA on Halo 3 salvation, ODST c100 and Reach 20_sword_slayer. Retain CE gameplay on 1412cbb7 and Forerunner edd7a52e, indexed shotgun and CE609 52a487e0 → d818858f verified at tick 90. See CREATOR_HANDOFF.md and COMPATIBILITY_MATRIX.md. QA disposed.
-Next action: Use guarded Build Latest and the installed ce-placements workflow for original CE scenario transforms on Blood Gulch. Focused core 11 and frontend 14 passed. Native compilation, runtime revision and installed UI remain unverified. Reuse unchanged pickup and later game receipts.
+Latest verified revision: 76450045 via Build Latest.bat, SHA-256 1a62e991dda653df365011bba6f9475f4b43a9b4fbb74c6f791df0c5cd26c4bb. ce-placements passed with installed Forerunner edd7a52e, 75 CE609 rows and live player location on Blood Gulch f9d8f9a4 and 728113e0. See CREATOR_HANDOFF.md. Source hash verified and workspace disposed.
+Next action: Run grouped Windows build then isolated ce-vehicles. Twelve frontend tests and four focused Rust tests passed for vehicle game mode staging and complete live snapshot counting. Compiled roster and gameplay counts still open. Reuse accepted CE transforms, imports, renderer and MCC copy evidence.
 
 ## Acceptance
 

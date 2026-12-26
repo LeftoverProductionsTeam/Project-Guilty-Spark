@@ -23,10 +23,11 @@ if (source==='--installed') {
   const pickup=destination==='ce-pickup';
   const placements=destination==='mcc-placements';
   const moves=destination==='ce-placements';
-  const local=moves||pickup||custom||destination==='ce-local';
+  const vehicles=destination==='ce-vehicles';
+  const local=vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-placements, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-placements, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -63,7 +64,7 @@ if (source==='--installed') {
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
     const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather||local?{
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
-      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_CE_PICKUP_SHA:pickupSha||'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
+      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_PICKUP_SHA:pickupSha||'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
         {SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
     }:traced?{}:placements?{SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
@@ -100,7 +101,10 @@ if (source==='--installed') {
       if((pickup&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
-    if(moves&&(result.ceLocal?.placements?.length!==4||result.ceLocal?.revision?.placements?.length!==4))throw Error('Missing compiled CE placement readback');
+    if(vehicles&&(result.ceLocal?.vehicle?.observed?.count==null||result.ceLocal?.revision?.vehicle?.observed?.count==null))
+      throw Error('Missing live vehicle evidence');
+    if(moves&&(!result.ceLocal?.placements?.spawn?.tick||!result.ceLocal?.revision?.placements?.spawn?.tick))
+      throw Error('Missing moved CE spawn in the native session');
     if(pickup&&(result.ceLocal?.donorSha!==pickupSha||result.ceLocal?.pickup?.firstTick==null||result.ceLocal?.revision?.pickup?.firstTick==null))throw Error('Missing live CE pickup evidence');
     if(pair&&(!result.ceLocal?.guestPid||result.ceLocal?.revision?.score!==60||result.ceLocal.revision.peers?.length!==2||result.ceLocal.peers?.some(p=>p.ids?.length!==2)))throw Error('Missing paired loadouts');
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
@@ -121,6 +125,7 @@ const counterHudOnly=process.env.SPARK_LIFECYCLE_HUD_COUNTER==='1';
 const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
 const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
+const ceVehicles=ceLocal&&process.env.SPARK_LIFECYCLE_CE_VEHICLES==='1';
 const ceMoves=ceLocal&&process.env.SPARK_LIFECYCLE_CE_MOVES==='1';
 const cePickup=ceLocal&&!!process.env.SPARK_CE_PICKUP_SHA;
 const ceCustom=process.env.SPARK_LIFECYCLE_CE_CUSTOM==='1';
@@ -175,7 +180,7 @@ if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw 
 // Restoring and re-applying retain two more source revisions (2.03 GiB measured total on Prisoner).
 // Five edited tags plus private CE renderer files reached 2.42 GiB on Beaver Creek.
 // The pair shares data but retains two native caches during revision staging.
-const reservationBytes=(cePair||cePickup||ceMoves)?4*1024**3:ceLocal||weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
+const reservationBytes=(cePair||cePickup||ceMoves||ceVehicles)?4*1024**3:ceLocal||weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
 const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':weatherTest?'native-weather':particleTest?'native-particles':impactTest?'native-projectile-impacts':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
@@ -641,6 +646,52 @@ async function checkSavedPlacements(read,expected) {
     expect(row.position.map(Math.fround),id).toEqual(position.map(Math.fround));
     expect(row.rotation.map(Math.fround),id).toEqual(rotation.map(Math.fround));
   }
+}
+
+async function checkVehicleRules(main,bar,session,build,expected,status){
+  const {verifyCompiledVehicleModes}=await import('../tests/ui/helpers/cePlacements.ts');
+  const compiled=await verifyCompiledVehicleModes(build.output,expected);
+  let observed;
+  await expect.poll(async()=>{
+    const view=await status();
+    if(view?.phase!=='running'||view.id!==session.id||view.gameSha256!==build.sha256)
+      throw Error(view?.error||'Vehicle check no longer matches this playtest.');
+    observed=view.vehicleTypes?.find(row=>row.nativePath===compiled.nativePath);
+    return observed?.count??-1;
+  },{timeout:25000,intervals:[500,1000]}).toBeGreaterThanOrEqual(0);
+  expect(observed.firstTick).toBeGreaterThan(0);
+  const report=bar.locator('.forge-combat-report').filter({hasText:'Vehicles ·'});
+  const summary=report.locator('summary');
+  await expect(summary).toContainText('Vehicles · '+observed.count,{timeout:10000});
+  if(await report.getAttribute('open')===null)await summary.click();
+  await expect(report.getByTitle(compiled.nativePath,{exact:true})).toContainText(observed.count+' at ');
+  await summary.click();
+  return {compiled,observed};
+}
+
+async function checkNativeStart(session,actual,originals,status){
+  const edited=actual.filter(row=>row.id.startsWith('spawn-'));
+  const initial=originals.filter(row=>row.kind==='Player spawn');
+  expect(edited.length).toBe(initial.length);
+  const sample=/network test: tick ([1-9]\d*) player 0: \((-?\d+\.\d+) (-?\d+\.\d+) (-?\d+\.\d+)\) h(\d+\.\d+)\//;
+  let match;
+  await expect.poll(async()=>{
+    const view=await status();
+    expect(view).toMatchObject({id:session.id,phase:'running',gameSha256:session.gameSha256});
+    match=[session.consoleTail,view.consoleTail].flatMap(log=>(log??'').split(/\r?\n/))
+      .map(line=>line.match(sample)).find(found=>found&&Number(found[5])>0);
+    return !!match;
+  },{timeout:15000,intervals:[500,1000]}).toBe(true);
+  const [tick,x,y,z,health]=match.slice(1).map(Number);
+  const xy=row=>Math.hypot(row.position[0]-x,row.position[1]-y);
+  const nearest=edited.reduce((a,b)=>xy(a)<xy(b)?a:b);
+  const spawn={tick,position:[x,y,z],health,nearest:nearest.id,edited:nearest.position,xyError:xy(nearest),
+    originalDistance:Math.min(...initial.map(xy))};
+  console.log('Live player position',JSON.stringify(spawn));
+  // Use XY since the player settles vertically. This proves location, not a row ID.
+  expect(spawn.xyError).toBeLessThan(0.02);
+  expect(spawn.originalDistance).toBeGreaterThan(0.1);
+  return {count:actual.length,spawn,objects:actual.filter(row=>!row.id.startsWith('spawn-'))};
 }
 
 async function playCeRevision(main,bar,projectId,first,proof,status,hash){
@@ -2017,11 +2068,11 @@ try{
     project.activeBuildTarget=null;
     project.buildTargets=[{id:target,name:ceLocal?'CE local match':lightingSource?'CE lighting source':'CE HUD source',runtimeId:ceLocal?'haloCustomEdition':'chupathingyCe',builder:'invader-ce',hekDirectory:null,hekFlavor:null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
     if(ceLocal){
-      if(cePickup||ceMoves){
+      if(cePickup||ceMoves||ceVehicles){
         const {settings}=await invoke(main,'bootstrap');
         await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
       }
-      report.scope=ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -2079,12 +2130,25 @@ try{
       expect(saved.buildTargets.find(t=>t.id===target).tagsDirectory).toContain('ce-source-recoveries');
       const previous=(await invoke(main,'project_build_history',{id:project.id})).builds.map(b=>b.id);
       const status=()=>invoke(main,'runtime_rebuild_status');
-      let expectedGame,hostRules,initialPickup,initialMoves;
-      if(ceMoves){
+      let expectedGame,hostRules,initialPickup,initialMoves,initialVehicle;
+      const checkSavedVehicle=async state=>{
+        const {tagId,fieldKey,mask}=state;
+        expect((await read()).project.tagEdits).toContainEqual({tagId,fieldKey,value:mask});
+      };
+      if(ceVehicles){
+        const {editVehicleModes}=await import('../tests/ui/helpers/cePlacements.ts');
+        initialVehicle=await editVehicleModes(main,opened);
+        await checkSavedVehicle(initialVehicle);
+        console.log('Vehicle modes saved',JSON.stringify(initialVehicle));
+        await main.reload();
+        await openProject();
+        await chooseTool(main,'Level editor');
+        await checkSavedVehicle(initialVehicle);
+      }else if(ceMoves){
         const {editOriginalPlacements}=await import('../tests/ui/helpers/cePlacements.ts');
         initialMoves=await editOriginalPlacements(main,project.scene);
         await checkSavedPlacements(read,initialMoves);
-        console.log('Original placements saved',JSON.stringify(initialMoves));
+        console.log('Original placements saved',initialMoves.length);
         await main.reload();
         await openProject();
         await chooseTool(main,'Level editor');
@@ -2129,6 +2193,7 @@ try{
         if(Math.min(sample.ram,sample.commit)<5120+2*2550)throw Error('Insufficient headroom for both players');
       }
       const observe=observedPair();
+      if(ceVehicles)await bar.getByRole('checkbox',{name:'Check vehicles',exact:true}).check({timeout:15000});
       if(cePickup)await bar.getByRole('checkbox',{name:'Check pickups',exact:true}).check({timeout:15000});
       const evidence=report.ceLocal={originalSha,stopped:false};
       try{
@@ -2187,15 +2252,29 @@ try{
           evidence.peers=await checkPlayedLoadouts(main,project.id,build,running.consoleTail);
           console.log('Initial CE pair verified',JSON.stringify(evidence));
           running=await revisePair(main,bar,project.id,running,evidence,status,read,hash);
+        }else if(ceVehicles){
+          const {editVehicleModes}=await import('../tests/ui/helpers/cePlacements.ts');
+          evidence.vehicle=await checkVehicleRules(main,bar,running,build,initialVehicle,status);
+          console.log('First live vehicle count',JSON.stringify(evidence));
+          const next=await editVehicleModes(main,opened,true);
+          await checkSavedVehicle(next);
+          const revision=await playCeRevision(main,bar,project.id,running,evidence,status,hash);
+          running=revision.second;
+          const revised=await checkVehicleRules(main,bar,running,revision.build,next,status);
+          console.log('Revised vehicle count',JSON.stringify(revised));
+          evidence.revision.vehicle=revised;
+          const delta=(next.mask&1)-(initialVehicle.mask&1);
+          expect(revised.observed.count-evidence.vehicle.observed.count).toBe(delta);
+          step('Verified vehicle mode changes in the compiled scenario and live Slayer roster',evidence.revision);
         }else if(ceMoves){
           const {editOriginalPlacements,verifyCompiledPlacements}=await import('../tests/ui/helpers/cePlacements.ts');
-          evidence.placements=await verifyCompiledPlacements(build.output,initialMoves);
+          evidence.placements=await checkNativeStart(running,await verifyCompiledPlacements(build.output,initialMoves),project.scene,status);
           console.log('Compiled original placements',JSON.stringify(evidence));
           const next=await editOriginalPlacements(main,project.scene,true);
           await checkSavedPlacements(read,next);
           const revision=await playCeRevision(main,bar,project.id,running,evidence,status,hash);
           running=revision.second;
-          evidence.revision.placements=await verifyCompiledPlacements(revision.build.output,next);
+          evidence.revision.placements=await checkNativeStart(running,await verifyCompiledPlacements(revision.build.output,next),project.scene,status);
           step('Original placements saved, compiled, played and revised',evidence.revision);
         }else if(cePickup){
           evidence.donorSha=process.env.SPARK_CE_PICKUP_SHA;
