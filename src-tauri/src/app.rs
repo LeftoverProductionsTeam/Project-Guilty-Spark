@@ -1622,20 +1622,24 @@ async fn edition_installed_maps(state:State<'_,AppState>) -> Reply<Vec<(&'static
     tauri::async_runtime::spawn_blocking(move || core::edition_maps::installed_maps(&root).map_err(error)).await.map_err(error)?
 }
 #[tauri::command]
-async fn edition_map_open(source: Option<core::edition_maps::Source>) -> Reply<Option<serde_json::Value>> {
+async fn edition_map_open(source: Option<core::edition_maps::Source>, edit_placements:Option<bool>) -> Reply<Option<serde_json::Value>> {
     let source = if let Some(source) = source {source} else {
         let Some(file)=rfd::AsyncFileDialog::new().set_title("Open Halo or Stubbs map")
             .add_filter("Game map or Xbox disc image", &["map","iso","xiso"]).pick_file().await else {return Ok(None)};
         core::edition_maps::Source{path:file.path().to_owned(),member:None}
     };
     tauri::async_runtime::spawn_blocking(move || {
+        if edit_placements == Some(true) {
+            let map=core::edition_gen3::edit_layout(source).map_err(error)?;
+            return Ok(Some(serde_json::json!({"map":map})));
+        }
         if source.member.is_none() && source.path.extension().is_some_and(|x|x.eq_ignore_ascii_case("iso")||x.eq_ignore_ascii_case("xiso")){
             let members=core::edition_maps::disc(&source.path).map_err(error)?;
             return Ok(Some(serde_json::json!({"source":source,"members":members})))
         }
         if source.member.is_none() {
             if let Some(catalog)=core::edition_gen3::inspect(&source.path).map_err(error)? {
-                return Ok(Some(serde_json::json!({"catalog":catalog})))
+                return Ok(Some(serde_json::json!({"catalog":catalog,"source":source})))
             }
         }
         let map=core::edition_maps::inspect(source).map_err(error)?;
@@ -1684,7 +1688,7 @@ async fn edition_map_check(app:tauri::AppHandle,source:core::edition_maps::Sourc
 }
 
 #[tauri::command]
-async fn edition_map_save(app:tauri::AppHandle,library_copy:bool,source:core::edition_maps::Source,sha:String,changes:Vec<core::edition_maps::Change>) -> Reply<Option<core::edition_maps::Layout>> {
+async fn edition_map_save(app:tauri::AppHandle,library_copy:bool,source:core::edition_maps::Source,sha:String,changes:Vec<core::edition_maps::Change>, gen3:Option<bool>) -> Reply<Option<core::edition_maps::Layout>> {
     let output=if library_copy {
         let folder=app.state::<AppState>().root.join("exports");
         core::reject_links(&folder).map_err(error)?;
@@ -1697,7 +1701,10 @@ async fn edition_map_save(app:tauri::AppHandle,library_copy:bool,source:core::ed
         let Some(file)=rfd::AsyncFileDialog::new().set_title("Save a new map copy").add_filter("Game map",&["map"]).save_file().await else {return Ok(None)};
         file.path().to_owned()
     };
-    tauri::async_runtime::spawn_blocking(move || core::edition_maps::save(source,&sha,&changes,&output).map(Some).map_err(error)).await.map_err(error)?
+    tauri::async_runtime::spawn_blocking(move || {
+        let save=if gen3==Some(true){core::edition_gen3::save}else{core::edition_maps::save};
+        save(source,&sha,&changes,&output).map(Some).map_err(error)
+    }).await.map_err(error)?
 }
 #[tauri::command]
 async fn import_dialog(app: tauri::AppHandle, include_report: Option<bool>, library_only: Option<bool>) -> Reply<ImportResponse> {

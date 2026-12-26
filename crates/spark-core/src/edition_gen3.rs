@@ -1,7 +1,10 @@
-//! Read-only MCC tag directories. Layout references: Reclaimer 36224d7a,
+//! MCC tag directories and fixed-position scenery and crate editing. Layout references: Reclaimer 36224d7a,
 //! Blam/MccHalo3/CacheFileU6 and Blam/MccHaloReach/CacheFileU8.
 //! No Halo 1 definitions or virtual addresses are shared with these caches.
-use crate::{invalid, reject_links, Result, SparkError};
+use crate::{
+    edition_maps::{Change, Layout, Placement, Source},
+    invalid, reject_links, Result, SparkError,
+};
 use serde::Serialize;
 use std::{
     fs::File,
@@ -11,6 +14,8 @@ use std::{
 
 #[derive(Serialize)]
 pub struct Catalog {
+    #[serde(skip)]
+    sha: String,
     game: &'static str,
     build: String,
     scenario: String,
@@ -46,7 +51,7 @@ fn name(bytes: &[u8]) -> Result<String> {
     Ok(String::from_utf8_lossy(&bytes[..end]).into_owned())
 }
 
-pub fn inspect(path: &Path) -> Result<Option<Catalog>> {
+fn parse(path: &Path, editing: bool) -> Result<Option<(Catalog, Vec<Placement>)>> {
     if !path
         .extension()
         .is_some_and(|v| v.eq_ignore_ascii_case("map"))
@@ -54,7 +59,15 @@ pub fn inspect(path: &Path) -> Result<Option<Catalog>> {
         return Ok(None);
     }
     reject_links(path)?;
-    let mut file = File::open(path)?;
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Keep the placement table and its content hash tied to one revision.
+        options.share_mode(1);
+    }
+    let mut file = options.open(path)?;
     let meta = file.metadata()?;
     let size = meta.len();
     if !meta.is_file() || size < 16384 {
@@ -93,6 +106,9 @@ pub fn inspect(path: &Path) -> Result<Option<Catalog>> {
     if start > size || length > size - start {
         return Err(bad());
     }
+    let physical = |at| word(&h, at).wrapping_add(word(&h, 1228)) as u64;
+    let offsets = read(&mut file, size, physical(44), count * 4)?;
+    let names = read(&mut file, size, physical(36), bytes)?;
     let mut section = |address: u64, len: usize| {
         let offset = address.checked_sub(pointer(&h, 736)).ok_or_else(bad)?;
         if offset > length || len as u64 > length - offset {
@@ -107,9 +123,6 @@ pub fn inspect(path: &Path) -> Result<Option<Catalog>> {
     }
     let classes = section(pointer(&index, 8), groups * 16)?;
     let entries = section(pointer(&index, 24), count * 8)?;
-    let physical = |at| word(&h, at).wrapping_add(word(&h, 1228)) as u64;
-    let offsets = read(&mut file, size, physical(44), count * 4)?;
-    let names = read(&mut file, size, physical(36), bytes)?;
     let mut tags = Vec::with_capacity(count);
     let mut total = 0;
     for i in 0..count {
@@ -135,13 +148,314 @@ pub fn inspect(path: &Path) -> Result<Option<Catalog>> {
         }
         tags.push((i, class, path));
     }
-    if !tags.iter().any(|t| t.1 == "scnr") || file.metadata()?.modified()? != meta.modified()? {
+    if !tags.iter().any(|t| t.1 == "scnr") {
         return Err(bad());
     }
-    Ok(Some(Catalog {
-        game,
-        build: build.into(),
-        scenario: name(&h[224..480])?,
-        tags,
-    }))
+    let (sha, objects) = if editing {
+        let protected = [
+            (pointer(&h, 744), 80),
+            (pointer(&index, 8), groups * 16),
+            (pointer(&index, 24), count * 8),
+        ]
+        .into_iter()
+        .map(|(p, n)| p..p + n as u64)
+        .collect();
+        let view = Placements {
+            game,
+            index: &index,
+            entries: &entries,
+            tags: &tags,
+            section_base: pointer(&h, 736),
+            file_start: start,
+            protected,
+        };
+        let objects = view.objects(&mut section)?;
+        (crate::maps::hash_file(path)?, objects)
+    } else {
+        (String::new(), Vec::new())
+    };
+    if file.metadata()?.modified()? != meta.modified()? {
+        return Err(bad());
+    }
+    Ok(Some((
+        Catalog {
+            sha,
+            game,
+            build: build.into(),
+            scenario: name(&h[224..480])?,
+            tags,
+        },
+        objects,
+    )))
 }
+
+// Reclaimer 36224d7a, Halo3 and HaloReach Config/ScenarioTag.config.cs,
+// MccHalo3 and MccHaloReach PointerExpander. Index pointers are expanded
+// already. Tag bodies and tag blocks store packed 32-bit addresses.
+struct Placements<'a> {
+    game: &'static str,
+    index: &'a [u8],
+    entries: &'a [u8],
+    tags: &'a [(usize, String, String)],
+    section_base: u64,
+    file_start: u64,
+    protected: Vec<std::ops::Range<u64>>,
+}
+
+impl Placements<'_> {
+    fn expanded(&self, packed: u32) -> Result<u64> {
+        if packed == 0 || packed > i32::MAX as u32 {
+            return Err(bad());
+        }
+        Ok(u64::from(packed) * 4
+            + if self.game == "Halo: Reach" {
+                0x50000000
+            } else {
+                0
+            })
+    }
+
+    fn tag(&self, datum: u32, class: &str) -> Result<&str> {
+        let slot = (datum & 0xffff) as usize;
+        let at = self
+            .tags
+            .binary_search_by_key(&slot, |t| t.0)
+            .map_err(|_| bad())?;
+        let tag = &self.tags[at];
+        if tag.1 != class || word(self.entries, slot * 8) >> 16 != datum >> 16 {
+            return Err(bad());
+        }
+        Ok(&tag.2)
+    }
+
+    fn claim(&mut self, at: u64, len: usize) -> Result<()> {
+        let end = at.checked_add(len as u64).ok_or_else(bad)?;
+        if at < self.section_base
+            || at % 4 != 0
+            || self.protected.iter().any(|r| at < r.end && end > r.start)
+        {
+            return Err(bad());
+        }
+        self.protected.push(at..end);
+        Ok(())
+    }
+
+    fn objects(
+        mut self,
+        section: &mut impl FnMut(u64, usize) -> Result<Vec<u8>>,
+    ) -> Result<Vec<Placement>> {
+        let count = word(self.index, 32) as usize;
+        if !(1..=512).contains(&count) {
+            return Err(bad());
+        }
+        let at = pointer(self.index, 40);
+        self.claim(at, count * 8)?;
+        let globals = section(at, count * 8)?;
+        let mut scenarios = globals
+            .chunks_exact(8)
+            .filter(|g| word(g, 0) == u32::from_be_bytes(*b"scnr"));
+        let datum = word(scenarios.next().ok_or_else(bad)?, 4);
+        if scenarios.next().is_some() {
+            return Err(bad());
+        }
+        self.tag(datum, "scnr")?;
+        let base = self.expanded(word(self.entries, (datum & 0xffff) as usize * 8 + 4))?;
+        let fields = match self.game {
+            "Halo 3" => [(180, 180), (1468, 176)],
+            "Halo 3: ODST" => [(208, 180), (1532, 176)],
+            "Halo: Reach" => [(252, 220), (1536, 216)],
+            _ => return Err(bad()),
+        };
+        let header = fields[1].0 + 24;
+        self.claim(base, header)?;
+        let scenario = section(base, header)?;
+        let mut objects = Vec::new();
+        for ((offset, stride), (kind, class)) in fields
+            .into_iter()
+            .zip([("Scenery", "scen"), ("Crates", "bloc")])
+        {
+            let count = word(&scenario, offset) as usize;
+            if count == 0 {
+                continue;
+            }
+            let slots = word(&scenario, offset + 12) as usize;
+            if count > 32768 || slots > 32768 {
+                return Err(bad());
+            }
+            let rows = self.expanded(word(&scenario, offset + 4))?;
+            self.claim(rows, count * stride)?;
+            let bytes = section(rows, count * stride)?;
+            let palette = if slots == 0 {
+                Vec::new()
+            } else {
+                let p = self.expanded(word(&scenario, offset + 16))?;
+                self.claim(p, slots * 16)?;
+                section(p, slots * 16)?
+            };
+            let start = self.file_start + (rows - self.section_base);
+            for (i, row) in bytes.chunks_exact(stride).enumerate() {
+                let slot = (word(row, 0) & 0xffff) as usize;
+                if slot == 0xffff {
+                    continue;
+                }
+                if slot >= slots {
+                    return Err(bad());
+                }
+                let datum = word(&palette, slot * 16 + 12);
+                if datum == u32::MAX {
+                    continue;
+                }
+                if word(&palette, slot * 16).to_be_bytes() != class.as_bytes() {
+                    return Err(bad());
+                }
+                let label = self.tag(datum, class)?;
+                let pose = (0..6)
+                    .map(|axis| f32::from_bits(word(row, 8 + axis * 4)))
+                    .collect::<Vec<_>>();
+                if !valid_pose(&pose) {
+                    return Err(bad());
+                }
+                objects.push(Placement::fixed(
+                    kind,
+                    format!("{label} · {}", i + 1),
+                    pose,
+                    start as usize + i * stride + 8,
+                ));
+            }
+        }
+        Ok(objects)
+    }
+}
+
+fn valid_pose(pose: &[f32]) -> bool {
+    pose.len() == 6
+        && pose.iter().enumerate().all(|(i, v)| {
+            v.is_finite()
+                && v.abs()
+                    <= if i < 3 {
+                        32768.0
+                    } else {
+                        2.0 * std::f32::consts::TAU
+                    }
+        })
+}
+
+pub fn inspect(path: &Path) -> Result<Option<Catalog>> {
+    Ok(parse(path, false)?.map(|(catalog, _)| catalog))
+}
+
+pub fn edit_layout(source: Source) -> Result<Layout> {
+    if source.member.is_some() {
+        return invalid("Choose an installed MCC level file.");
+    }
+    let (catalog, layout) = parse(&source.path, true)?.ok_or_else(bad)?;
+    if layout.is_empty() {
+        return invalid("This level has no scenery or crate placements with local definitions.");
+    }
+    Ok(Layout::fixed(
+        source,
+        format!("{} · MCC", catalog.game),
+        catalog.scenario,
+        catalog.sha,
+        layout,
+    ))
+}
+
+/// Copy in blocks so editing a campaign cache does not need a second copy in RAM.
+/// Resolve field offsets again from the selected game, never from a UI request.
+pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Result<Layout> {
+    use sha2::{Digest, Sha256};
+    use std::io::Write;
+    if !dest.is_absolute()
+        || !dest
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("map"))
+        || dest.try_exists()?
+        || !source.path.is_absolute()
+    {
+        return invalid("Choose a new .map file. Existing files cannot be replaced.");
+    }
+    reject_links(dest)?;
+    let parent = dest.parent().ok_or_else(bad)?;
+    let size = source.path.metadata()?.len();
+    let limits = crate::storage::Limits::default();
+    if size > limits.per_operation_bytes
+        || crate::storage::free_bytes(parent)
+            .is_some_and(|available| available.saturating_sub(size) < limits.minimum_free_bytes)
+    {
+        return invalid("Free space for a separate map copy or choose another drive.");
+    }
+    let layout = edit_layout(source)?;
+    if layout.sha != sha {
+        return invalid("The level changed. Reopen it before saving.");
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    let mut fields = std::collections::BTreeMap::new();
+    for change in changes {
+        let obj = layout.objects.get(change.index).ok_or_else(bad)?;
+        if change.tag || !seen.insert(change.index) || !valid_pose(&change.pose) {
+            return invalid("Choose each placement once. Use finite coordinates and angles within two rotations.");
+        }
+        for (axis, (&from, &to)) in obj.pose.iter().zip(&change.pose).enumerate() {
+            if from == to {
+                continue;
+            }
+            let at = obj.axis_offset(axis);
+            if at % 4 != 0 || at as u64 + 4 > size || fields.insert(at, to.to_le_bytes()).is_some()
+            {
+                return Err(bad());
+            }
+        }
+    }
+    if fields.is_empty() {
+        return invalid("Move or rotate a placement before saving a copy.");
+    }
+    let mut file = File::open(&layout.source.path)?;
+    let mut output = tempfile::Builder::new()
+        .prefix(".spark-level-")
+        .suffix(".map")
+        .tempfile_in(parent)?;
+    let mut before = Sha256::new();
+    let mut after = Sha256::new();
+    let mut buf = vec![0; 256 * 1024];
+    let mut start = 0;
+    while start < size as usize {
+        let n = buf.len().min(size as usize - start);
+        let block = &mut buf[..n];
+        file.read_exact(block)?;
+        before.update(&*block);
+        for (&at, value) in fields.range(start..start + n) {
+            block[at - start..at - start + 4].copy_from_slice(value);
+        }
+        after.update(&*block);
+        output.write_all(block)?;
+        start += n;
+    }
+    if file.metadata()?.len() != size || crate::hex_bytes(before.finalize()) != sha {
+        return invalid("The source changed during export. Reopen it and try again.");
+    }
+    output.as_file().sync_all()?;
+    let staged = output.into_temp_path();
+    let mut result = edit_layout(Source {
+        path: staged.to_path_buf(),
+        member: None,
+    })?;
+    if result.sha != crate::hex_bytes(after.finalize())
+        || result.game != layout.game
+        || result.scenario != layout.scenario
+        || result.objects.len() != layout.objects.len()
+        || changes
+            .iter()
+            .any(|change| result.objects[change.index].pose != change.pose)
+    {
+        return invalid("The edited placements failed readback. No copy was published.");
+    }
+    reject_links(dest)?;
+    staged.persist_noclobber(dest).map_err(|e| e.error)?;
+    result.source.path = dest.to_owned();
+    Ok(result)
+}
+
+#[cfg(test)]
+#[path = "edition_gen3_tests.rs"]
+mod tests;

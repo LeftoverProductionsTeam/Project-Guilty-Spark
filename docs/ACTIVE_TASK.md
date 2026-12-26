@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 1412cbb7 via Build Latest.bat, verified NSIS. Installed ce-pickup passed on Forerunner edd7a52e. 244-file Sidewinder weapon into Blood Gulch, Undo/Redo, Save, reopen, 45s all modes to 70s floating Slayer, exact CE609 52a487e0 then d818858f. Both imported weapons seen at tick 90. 266.7s, 4553 MiB peak commit, scratch disposed. Retain previous CE pair evidence.
-Next action: Verify and integrate the pinned Halo 3, ODST and Reach MCC scenery and crate editor using one disposable placement copy per game. Reuse the completed CE session. Keep native map edits, gameplay and engine compilation claims separate.
+Latest verified revision: 1412cbb7 via Build Latest.bat and NSIS. Installed ce-pickup on edd7a52e, exact CE609 revisions 52a487e0 and d818858f with imported shotgun at tick 90. Native Gen3 placement test passed on separate copies of salvation, c100 and 20_sword_slayer, source hashes intact and bytes outside transforms unchanged. Type check passed. Desktop test pending.
+Next action: Group native MCC placement controls and verify existing installed map picker, Undo/Redo, Save and reopen on Halo 3, ODST and Reach in --installed mcc-placements. No engine launch support implied.
 
 ## Acceptance
 

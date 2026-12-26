@@ -1,0 +1,109 @@
+use super::*;
+use sha2::{Digest, Sha256};
+
+// Compare every byte, keeping only one pair of blocks in memory. Hash the
+// original during the same pass to detect any writes to the installed map.
+fn check_copy(layout: &Layout, changes: &[Change], dest: &Path) {
+    let mut source = File::open(&layout.source.path).unwrap();
+    let mut copy = File::open(dest).unwrap();
+    let size = source.metadata().unwrap().len() as usize;
+    assert_eq!(copy.metadata().unwrap().len(), size as u64);
+    let mut hash = Sha256::new();
+    const BLOCK: usize = 256 * 1024;
+    let (mut expected, mut actual) = (vec![0; BLOCK], vec![0; BLOCK]);
+    for start in (0..size).step_by(BLOCK) {
+        let n = BLOCK.min(size - start);
+        source.read_exact(&mut expected[..n]).unwrap();
+        copy.read_exact(&mut actual[..n]).unwrap();
+        hash.update(&expected[..n]);
+        for change in changes {
+            let placement = &layout.objects[change.index];
+            for (axis, value) in change.pose.iter().enumerate() {
+                let at = placement.axis_offset(0) + 4 * axis;
+                if (start..start + n).contains(&at) {
+                    let slot = &mut expected[at - start..at - start + 4];
+                    assert_eq!(&*slot, &placement.pose[axis].to_le_bytes());
+                    slot.copy_from_slice(&value.to_le_bytes());
+                }
+            }
+        }
+        assert!(
+            expected[..n] == actual[..n],
+            "Unexpected edit in block at {start}"
+        );
+    }
+    assert_eq!(crate::hex_bytes(hash.finalize()), layout.sha);
+}
+
+#[test]
+#[ignore = "Requires SPARK_MCC_PLACEMENT_ROOT with installed Halo 3, ODST and Reach maps"]
+fn installed_mcc_placement_copies() {
+    let root = std::path::PathBuf::from(std::env::var_os("SPARK_MCC_PLACEMENT_ROOT").unwrap());
+    for (map, game, scenery, crates) in [
+        ("halo3/maps/salvation.map", "Halo 3", 73, 114),
+        ("halo3odst/maps/c100.map", "Halo 3: ODST", 9, 0),
+        ("haloreach/maps/20_sword_slayer.map", "Halo: Reach", 245, 98),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("placement-copy.map");
+        let source = Source {
+            path: root.join(map),
+            member: None,
+        };
+        let layout = edit_layout(source.clone()).unwrap();
+        assert_eq!(layout.game, format!("{game} · MCC"));
+        assert_eq!(layout.objects.len(), scenery + crates);
+        for (i, object) in layout.objects.iter().enumerate() {
+            assert_eq!(object.kind, if i < scenery { "Scenery" } else { "Crates" });
+            assert_eq!(object.pose.len(), 6);
+        }
+        let moved = |index: usize| {
+            let mut pose = layout.objects[index].pose.clone();
+            for v in &mut pose {
+                *v += if *v > 0.0 { -0.125 } else { 0.125 };
+            }
+            Change {
+                tag: false,
+                index,
+                pose,
+            }
+        };
+        let changes = [moved(0), moved(layout.objects.len() - 1)];
+        // All three use the same save guards. Limit extra full-file hashes to one map.
+        if game == "Halo 3" {
+            let reject = |sha: &str, edits: &[Change]| {
+                assert!(save(source.clone(), sha, edits, &dest).is_err());
+                assert!(!dest.exists());
+            };
+            reject(&"0".repeat(64), &changes);
+            reject(
+                &layout.sha,
+                &[Change {
+                    tag: true,
+                    ..moved(0)
+                }],
+            );
+            reject(
+                &layout.sha,
+                &[Change {
+                    pose: vec![f32::NAN; 6],
+                    ..moved(0)
+                }],
+            );
+            reject(&layout.sha, &[moved(0), moved(0)]);
+        }
+        let saved = save(source.clone(), &layout.sha, &changes, &dest).unwrap();
+        assert_eq!(saved.source.path, dest);
+        assert_ne!(saved.sha, layout.sha);
+        assert!(save(source, &layout.sha, &[moved(1)], &dest).is_err());
+        let reopened = edit_layout(saved.source).unwrap();
+        assert_eq!(reopened.sha, saved.sha);
+        assert_eq!(reopened.game, layout.game);
+        assert_eq!(reopened.scenario, layout.scenario);
+        assert_eq!(reopened.objects.len(), layout.objects.len());
+        for edit in &changes {
+            assert_eq!(reopened.objects[edit.index].pose, edit.pose);
+        }
+        check_copy(&layout, &changes, &dest);
+    }
+}

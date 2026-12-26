@@ -63,8 +63,19 @@ struct AiChoice {
     #[serde(skip)]
     offset: usize,
 }
+// Newer MCC builds share the placement editor, not the Halo 2/Stubbs data layout.
+// Their offsets are only constructed by the pinned, game-specific reader.
+impl Layout {
+    pub(crate) fn fixed(source: Source, game:String, scenario:String, sha:String, objects:Vec<Placement>) -> Self {
+        Self { source, game, scenario, sha, objects, tags:vec![], definitions:Default::default(),
+            external:vec![], records:vec![], palettes:Default::default() }
+    }
+}
 impl Placement {
-    fn axis_offset(&self, i: usize) -> usize {
+    pub(crate) fn fixed(kind:&str, label:String, pose:Vec<f32>, offset:usize) -> Self {
+        Self { kind:kind.to_owned(),label,pose,offset,ai:None }
+    }
+    pub(crate) fn axis_offset(&self, i: usize) -> usize {
         // H2 stores the reference frame and padding between position and facing.
         self.offset
             + i * 4

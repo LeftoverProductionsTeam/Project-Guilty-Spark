@@ -21,10 +21,11 @@ if (source==='--installed') {
   const pair=destination==='ce-pair';
   const custom=pair||destination==='ce-custom';
   const pickup=destination==='ce-pickup';
+  const placements=destination==='mcc-placements';
   const local=pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -63,7 +64,7 @@ if (source==='--installed') {
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
       ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_CE_PICKUP_SHA:pickupSha||'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
         {SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
-    }:traced?{}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+    }:traced?{}:placements?{SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -102,9 +103,9 @@ if (source==='--installed') {
     if(pair&&(!result.ceLocal?.guestPid||result.ceLocal?.revision?.score!==60||result.ceLocal.revision.peers?.length!==2||result.ceLocal.peers?.some(p=>p.ids?.length!==2)))throw Error('Missing paired loadouts');
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
-        traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==2))
+        placements?result.placements?.length!==3:traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==2))
       throw Error('Incomplete installed acceptance');
-    console.log(JSON.stringify({suite:destination,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
+    console.log(JSON.stringify({suite:destination,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
   process.exit(0);
 }
@@ -1912,6 +1913,33 @@ try{
     step('The verified ZIP imports in a fresh Spark library and its exact CE cache runs in an offline Forerunner match',report.threeMap);
   }
 
+  else if(process.env.SPARK_LIFECYCLE_MCC_PLACEMENTS){
+    const {checkGen3Placement}=await import('../tests/ui/helpers/gen3Placement.ts');
+    const {createReadStream}=await import('node:fs');
+    const digest=async file=>{
+      const hash=crypto.createHash('sha256');
+      for await(const bytes of createReadStream(file))hash.update(bytes);
+      return hash.digest('hex');
+    };
+    report.scope='mcc-placements';
+    report.placements=[];
+    await chooseTool(main,'Map library');
+    for(const [game,file] of [['halo3','salvation'],['halo3odst','c100'],['haloreach','20_sword_slayer']]){
+      const map=path.join(process.env.SPARK_LIFECYCLE_MCC_PLACEMENTS,game,'maps',file+'.map');
+      const original=await digest(map);
+      await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
+      const dialog=main.getByRole('dialog',{name:'Other game maps'});
+      await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'},{timeout:20000});
+      const {savedPath,...evidence}=await checkGen3Placement(main,file,game);
+      const sha=await digest(savedPath);
+      expect(sha).not.toBe(original);
+      expect(await digest(map)).toBe(original);
+      expect((await fs.stat(savedPath)).size).toBe((await fs.stat(map)).size);
+      report.placements.push({...evidence,original,sha});
+      await dialog.getByLabel('Close map editor').click();
+      step('Moved scenery and reopened a separate '+game+' copy',report.placements.at(-1));
+    }
+  }
   else if(process.env.SPARK_LIFECYCLE_MCC_DIRECTORY){
     const root=path.resolve(process.env.SPARK_LIFECYCLE_MCC_DIRECTORY);
     await chooseTool(main,'Map library');

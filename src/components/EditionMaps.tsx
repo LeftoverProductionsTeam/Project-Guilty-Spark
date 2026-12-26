@@ -22,7 +22,7 @@ type Layout = {
 };
 type Catalog = { game: string; build: string; scenario: string; tags: [number, string, string][] };
 
-function CatalogView({ catalog }: { catalog: Catalog }) {
+function CatalogView({ catalog, pending, edit }: { catalog: Catalog; pending: boolean; edit: () => void }) {
   const [query, search] = useState('');
   const [group, filter] = useState('');
   const [page, turn] = useState(0);
@@ -33,7 +33,11 @@ function CatalogView({ catalog }: { catalog: Catalog }) {
       (!term || path.toLowerCase().includes(term) || code.toLowerCase().includes(term)));
   }, [catalog, query, group]);
   return <section aria-label="MCC tag directory">
-    <p><strong>{catalog.scenario}</strong> · MCC {catalog.build} · Read only</p>
+    <header className="edition-catalog-heading">
+      <p><strong>{catalog.scenario}</strong> · MCC {catalog.build} · Read-only tags</p>
+      <button className="primary" disabled={pending} onClick={edit}><Move size={15} /> Edit placements</button>
+    </header>
+    <small>Move or rotate existing scenery and crates in a new map copy. Game loading is unverified.</small>
     <header>
       <input type="search" aria-label="Search map tags" placeholder="Search tag paths or classes" value={query}
         onChange={e => { search(e.target.value); turn(0); }} />
@@ -56,7 +60,9 @@ function CatalogView({ catalog }: { catalog: Catalog }) {
   </section>;
 }
 
-type OpenResult = { catalog: Catalog } | { map: Layout } | { source: Source; members: string[] };
+type Directory = { catalog: Catalog; source: Source };
+type OpenResult = Directory | { map: Layout } | { source: Source; members: string[] };
+const gen3Games = new Set(['Halo 3 · MCC', 'Halo 3: ODST · MCC', 'Halo: Reach · MCC']);
 type Edit = { index: number; after: number[] };
 // Tag edits and placements share one chronological undo stack.
 const tagKey = (i: number) => -1 - i;
@@ -88,7 +94,8 @@ export default function EditionMaps() {
   }
   const dialog = useRef<HTMLDialogElement>(null);
   const [map, setMap] = useState<Layout>();
-  const [catalog, setCatalog] = useState<Catalog>();
+  const [directory, setDirectory] = useState<Directory>();
+  const gen3 = !!map && gen3Games.has(map.game);
   const [disc, setDisc] = useState<Extract<OpenResult, { members: string[] }>>();
   const [pending, setPending] = useState(false),
     [error, setError] = useState(''),
@@ -180,7 +187,7 @@ export default function EditionMaps() {
     setArmed(false);
   }
   function replace(next?: Layout) {
-    setCatalog(undefined);
+    setDirectory(undefined);
     setMap(next);
     selectTag(-1);
     setTagClass('');
@@ -198,16 +205,23 @@ export default function EditionMaps() {
     setArmed(false);
     setInput('');
   }
-  async function open(source?: Source) {
-    if (pending || (edits.size && !window.confirm('Discard your unsaved edits and open another map?')))
+  async function open(source?: Source, editPlacements = false) {
+    const prompt = gen3 && source === map?.source
+      ? 'Discard your unsaved placement changes and browse tags?'
+      : 'Discard your unsaved edits and open another map?';
+    if (pending || (edits.size && !window.confirm(prompt)))
       return;
     setPending(true);
     setError('');
     setNotice('');
     try {
-      const result = await call<OpenResult | null>('edition_map_open', { source });
+      const result = await call<OpenResult | null>('edition_map_open', editPlacements ? { source, editPlacements: true } : { source });
       if (!result) return;
-      if ('catalog' in result) { replace(); setCatalog(result.catalog); setInput(source?.path ?? ""); }
+      if (editPlacements && 'map' in result && !result.map.objects.length) {
+        setNotice('No editable scenery or crates in this map. You can still browse its tags.');
+        return;
+      }
+      if ('catalog' in result) { replace(); setDirectory(result); }
       else if ('map' in result) replace(result.map);
       else {
         replace();
@@ -240,6 +254,7 @@ export default function EditionMaps() {
     try {
       const saved = await call<Layout | null>('edition_map_save', {
         source: map.source,
+        ...(gen3 ? { gen3: true } : {}),
         libraryCopy,
         sha: map.sha,
         changes: Array.from(edits, ([index, pose]) => ({
@@ -284,7 +299,7 @@ export default function EditionMaps() {
     <>
       <button
         onClick={showMaps}
-        title="Edit Halo 2 and Stubbs copies or browse MCC Halo 3, ODST and Reach tags"
+        title="Edit map copies for Halo 2, Stubbs, MCC Halo 3, ODST and Reach"
       >
         <Move size={15} />
         Other Halo games &amp; Stubbs{edits.size ? ' •' : ''}
@@ -318,7 +333,7 @@ export default function EditionMaps() {
           }}
         >
           <header>
-            <strong>{map?.game ?? catalog?.game ?? 'Other game maps'}</strong>
+            <strong>{map?.game ?? directory?.catalog.game ?? 'Other game maps'}</strong>
             <button disabled={pending} onClick={() => void open()}>
               <FolderOpen size={15} />
               Open map or Xbox ISO
@@ -383,12 +398,14 @@ export default function EditionMaps() {
           {pending && <p role="status">Checking map data…</p>}
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
-          {catalog && <CatalogView key={catalog.game+catalog.scenario+input} catalog={catalog} />}
-          {!map && !disc && !catalog && (
+          {directory && <CatalogView key={directory.source.path} catalog={directory.catalog}
+            pending={pending} edit={() => void open(directory.source, true)} />}
+          {!map && !disc && !directory && (
             <section>
               <h2>Open an existing map</h2>
               <p>
-                Browse tags in MCC Halo 3, ODST and Reach maps (read only).
+                Browse tags in MCC Halo 3, ODST and Reach maps, or move existing scenery and crates in a new copy.
+                Game loading for these copies is unverified.
                 Edit placements and shared properties in Halo 2 (Xbox or MCC) and Stubbs (PC) copies.
               </p>
               <form
@@ -429,7 +446,12 @@ export default function EditionMaps() {
               <div className="edition-columns">
                 <section>
                   <header>
-                    {['Placements', 'Tags'].map((title, i) => (
+                    {gen3 ? (
+                      <>
+                        <strong>Placements {map.objects.length}</strong>
+                        <button disabled={pending} onClick={() => void open(map.source)}>Browse tags</button>
+                      </>
+                    ) : ['Placements', 'Tags'].map((title, i) => (
                       <button
                         key={title}
                         aria-pressed={tags === !!i}
@@ -710,7 +732,7 @@ export default function EditionMaps() {
                             );
                           })}
                           {item?.ai && <small>{item.ai.owners > 1 ? 'Shared start. Changes affect all ' + item.ai.owners + ' squads.' : 'Changes apply to this start only. The squad still controls when it appears.'}</small>}
-                          {pose.length === 7 && item && !item.ai && (
+                          {!gen3 && pose.length === 7 && item && !item.ai && (
                             <label>
                               Asset
                               <select
@@ -774,8 +796,9 @@ export default function EditionMaps() {
                 )}
               </div>
               <small>
-                Existing placements and supported local tags only. Save validates the copy’s data. Game
-                loading and collision are unverified.
+                {gen3
+                  ? 'Move or rotate existing scenery and crates only. Saving creates a new copy. Game loading and collision are unverified.'
+                  : 'Existing placements and supported local tags only. Save validates the copy’s data. Game loading and collision are unverified.'}
               </small>
             </>
           )}
