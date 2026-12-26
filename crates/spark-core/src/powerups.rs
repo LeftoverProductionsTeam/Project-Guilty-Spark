@@ -20,6 +20,8 @@ pub struct Powerup {
     pub position: [f32; 3],
     pub facing_degrees: f32,
     pub levitate: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pickup_modes: Option<Vec<String>>,
     pub model_tag: Option<String>,
     pub pickup_sound: Option<String>,
 }
@@ -57,6 +59,11 @@ impl Effect {
 pub(crate) fn source_dependencies(project:&Project)->Vec<String>{
     project.powerups.iter().flat_map(|p|std::iter::once(p.effect.template().to_owned()).chain(p.model_tag.clone()).chain(p.pickup_sound.clone())).collect()
 }
+fn pickup_slots(p: &Powerup) -> [&'static str; 4] {
+    let Some(modes) = &p.pickup_modes else { return ["all_games", "none", "none", "none"]; };
+    std::array::from_fn(|i| modes.get(i).map_or("none", |m| crate::quickforge::spawn_type(m)))
+}
+
 fn dependency(value: &str, extensions: &[&str]) -> Result<()> {
     if value.len() > 240
         || !extensions
@@ -90,6 +97,9 @@ pub fn validate(powerups: &[Powerup]) -> Result<()> {
             || p.facing_degrees.abs() > 360.
         {
             return invalid("Invalid custom power-up: use a name, finite map position, duration 1–600 seconds and respawn 1–3600 seconds");
+        }
+        if p.pickup_modes.as_ref().is_some_and(|m| !crate::quickforge::valid_pickup_modes(m)) {
+            return invalid(format!("Choose at least one game mode for {}", p.name));
         }
         if let Some(tag) = &p.model_tag {
             dependency(tag, &[".gbxmodel", ".model"])?;
@@ -282,11 +292,10 @@ pub(crate) fn prepare(
             "1".into(),
             "end".into(),
         ];
+        for (slot, mode) in pickup_slots(p).iter().enumerate() {
+            args.extend(["-S".into(), format!("{prefix}.type_{slot}"), mode.to_string()]);
+        }
         for (key, value) in [
-            ("type_0", "all_games".into()),
-            ("type_1", "none".into()),
-            ("type_2", "none".into()),
-            ("type_3", "none".into()),
             ("team_index", "-1".into()),
             ("spawn_time", p.respawn_seconds.to_string()),
             ("position", vec(p.position)),
@@ -333,6 +342,7 @@ pub(crate) fn prepare(
 pub(crate) fn verify_compiled(
     project: &Project,
     inspection: &maps::MapInspection,
+    output: &Path,
     workspace: &Path,
 ) -> Result<()> {
     if project.powerups.is_empty() {
@@ -346,39 +356,42 @@ pub(crate) fn verify_compiled(
     if records.len() != project.powerups.len() {
         return invalid("Custom power-up receipt count changed");
     }
-    for record in records {
-        let recipe: Powerup = serde_json::from_value(record["recipe"].clone())?;
-        for (key, class) in [("equipment", "eqip"), ("collection", "itmc")] {
-            let path = record[key]
-                .as_str()
-                .and_then(|p| p.rsplit_once('.').map(|p| p.0))
-                .ok_or_else(|| {
-                    SparkError::Invalid("Custom power-up tag receipt is malformed".into())
-                })?;
-            let tag = inspection
-                .tags
-                .iter()
-                .find(|t| t.class == class && t.path.replace('\\', "/") == path)
-                .ok_or_else(|| {
-                    SparkError::Invalid(format!(
-                        "Compiled cache lost custom power-up {class} tag: {}",
-                        recipe.name
-                    ))
-                })?;
-            if class == "itmc"
-                && !inspection.objects.iter().any(|o| {
-                    o.tag_id == Some(tag.id)
-                        && o.position
-                            .iter()
-                            .zip(recipe.position)
-                            .all(|(a, b)| (a - b).abs() < 0.001)
-                })
-            {
-                return invalid(format!(
-                    "Compiled cache lost custom power-up placement: {}",
-                    recipe.name
-                ));
-            }
+    let rows = maps::scenario_netgame_pickups(output, inspection)?;
+    let names = records.iter().map(|record| {
+        record["collection"].as_str().and_then(|s| s.strip_suffix(".item_collection"))
+            .map(str::to_owned)
+            .ok_or_else(|| SparkError::Invalid("Invalid power-up collection receipt".into()))
+    }).collect::<Result<std::collections::BTreeSet<_>>>()?;
+    if names.len() != records.len() {
+        return invalid("Two power-ups share a generated collection");
+    }
+    let collections = maps::native_item_collections(output, inspection, &names)?;
+    for (record, recipe) in records.iter().zip(&project.powerups) {
+        if serde_json::from_value::<Powerup>(record["recipe"].clone())? != *recipe {
+            return invalid("Power-up build receipt does not match the saved project");
+        }
+        let row = record["scenarioIndex"].as_u64().and_then(|v| usize::try_from(v).ok())
+            .and_then(|i| rows.get(i))
+            .ok_or_else(|| SparkError::Invalid(format!("Compiled map lost pickup {}", recipe.name)))?;
+        let equipment = format!("{}.equipment", row.collection);
+        if record["collection"] != format!("{}.item_collection", row.collection)
+            || record["equipment"] != equipment
+            || !collections.get(&row.collection).is_some_and(|c|
+                c.spawn_seconds == recipe.respawn_seconds as i16
+                && c.permutations == [(1f32.to_bits(), equipment)])
+        {
+            return invalid(format!("Compiled pickup '{}' changed its equipment or respawn time", recipe.name));
+        }
+        let delta = row.facing - recipe.facing_degrees.to_radians();
+        if row.position.iter().zip(recipe.position).any(|(a,b)| (a-b).abs() > 0.001)
+            || delta.sin().atan2(delta.cos()).abs() > 0.001
+            || row.flags & 1 != u32::from(recipe.levitate)
+            || row.spawn_time != recipe.respawn_seconds as i16
+            || row.team_index != -1
+            || row.spawn_types.map(|code| maps::NATIVE_SPAWN_TYPES.get(code as usize).copied().flatten())
+                != pickup_slots(recipe).map(Some)
+        {
+            return invalid(format!("Compiled pickup '{}' changed its placement, game modes or spawn settings", recipe.name));
         }
     }
     Ok(())
@@ -396,10 +409,27 @@ mod tests {
             position: [1., 2., 3.],
             facing_degrees: 0.,
             levitate: true,
+            pickup_modes: None,
             model_tag: None,
             pickup_sound: None,
         }
     }
+    #[test]
+    fn legacy_and_filtered_pickups_use_halo_slots() {
+        let mut item = recipe();
+        let legacy = serde_json::to_value(&item).unwrap();
+        assert!(legacy.get("pickupModes").is_none());
+        item = serde_json::from_value(legacy).unwrap();
+        assert_eq!(pickup_slots(&item), ["all_games","none","none","none"]);
+        item.pickup_modes = Some(vec!["king".into(), "race".into()]);
+        validate(&[item.clone()]).unwrap();
+        assert_eq!(pickup_slots(&item), ["king_of_the_hill","race","none","none"]);
+        for invalid in [vec![],vec!["race","race"],vec!["campaign"],vec!["allGames","ctf"]] {
+            item.pickup_modes = Some(invalid.into_iter().map(str::to_owned).collect());
+            assert!(validate(&[item.clone()]).is_err());
+        }
+    }
+
     #[test]
     fn recipes_reject_duplicate_identity_nonfinite_values_and_path_escape() {
         let mut p = recipe();

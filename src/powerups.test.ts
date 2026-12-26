@@ -23,6 +23,17 @@ describe('custom native power-ups', () => {
     copy.position[2]=4;
     expect(item.position).toEqual([2,4,6]);
   });
+  it('keeps legacy all-games pickups and independent native mode filters',()=>{
+    const item=createPowerup();
+    expect(validatePowerups([item])).toEqual([]);
+    for(const pickupModes of [[],['campaign'],['king','king'],['allGames','ctf'],['king','ctf','slayer','oddball','race']])
+      expect(validatePowerups([{...item,pickupModes}])).not.toEqual([]);
+    item.pickupModes=['ctf','oddball','king','race'];
+    const copy=duplicatePowerup(item);
+    copy.pickupModes?.pop();
+    expect(item.pickupModes).toHaveLength(4);
+    expect(validatePowerups([item,copy,{...createPowerup(),pickupModes:['allGames']}])).toEqual([]);
+  });
   it('accepts real model and sound dependencies while rejecting nonfinite timing and incomplete paths', () => {
     const p = createPowerup();
     expect(

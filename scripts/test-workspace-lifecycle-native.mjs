@@ -1814,6 +1814,13 @@ try{
               await groups.selectOption(String(i));
               const link=panel.getByRole('combobox',{name:label,exact:true});
               await revealPagedControl(link);
+              // The shelf deliberately limits long lists. Use the same search as a creator.
+              if(!await link.locator('option').evaluateAll((rows,value)=>rows.some(row=>row.value===value),target)){
+                const filter=panel.getByRole('searchbox',{name:'Filter compatible tags',exact:true});
+                await revealPagedControl(filter);
+                await filter.fill(target);
+                await revealPagedControl(link);
+              }
               await link.selectOption(target);
               expected[i].binding.target=target;
             }
@@ -4154,6 +4161,11 @@ try{
     await expect(panel.getByLabel('Power-up duration (seconds)')).toHaveCount(0);
     const facing=panel.getByLabel('Power-up facing (degrees)');
     await facing.fill('45');await facing.press('Tab');
+    const modes=panel.getByRole('group',{name:'Pickup game modes'});
+    const race=modes.getByRole('checkbox',{name:'Race',exact:true});
+    await expect(race).toBeChecked();
+    await race.uncheck();
+    await expect(race).not.toBeChecked();
     await panel.getByRole('button',{name:'Duplicate power-up'}).click();
     await expect(name).toHaveValue('Arena health copy');
     await main.keyboard.press('Control+z');
@@ -4168,7 +4180,7 @@ try{
     await expect.poll(async()=>(await saved())?.length).toBe(2);
     const items=await saved();
     expect(items[0].id).not.toBe(items[1].id);
-    for(const item of items)expect(item).toMatchObject({effect:'health',facingDegrees:45});
+    for(const item of items)expect(item).toMatchObject({effect:'health',facingDegrees:45,pickupModes:['slayer','ctf','oddball','king']});
     await main.reload();
     expect(await saved()).toEqual(items);
     report.pickups=items;

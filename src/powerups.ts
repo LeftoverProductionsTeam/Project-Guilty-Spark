@@ -1,3 +1,4 @@
+import { CLASSIC_GAME_MODES } from './haloGametypeScenario';
 import type { Vec3 } from './types';
 export type PowerupEffect =
   'camouflage' | 'overshield' | 'health' | 'fragGrenade' | 'plasmaGrenade' | 'doubleSpeed';
@@ -10,6 +11,7 @@ export interface CustomPowerup {
   position: Vec3;
   facingDegrees: number;
   levitate: boolean;
+  pickupModes?: string[];
   modelTag: string | null;
   pickupSound: string | null;
 }
@@ -52,6 +54,11 @@ export function validatePowerups(items: CustomPowerup[]): string[] {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id) || ids.has(p.id))
       errors.push('Invalid or duplicate power-up identity.');
     ids.add(p.id);
+    const modes=p.pickupModes;
+    if (modes!==undefined && (!Array.isArray(modes) || !modes.length || modes.length>4 ||
+      new Set(modes).size!==modes.length || modes.some(m=>m==='allGames'?modes.length!==1:!CLASSIC_GAME_MODES.some(mode=>mode===m))))
+      errors.push('Choose one to four different pickup modes or all games.');
+
     if (
       !p.name.trim() ||
       new TextEncoder().encode(p.name).length > 80 ||

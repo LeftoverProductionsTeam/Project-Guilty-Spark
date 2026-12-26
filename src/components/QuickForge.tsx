@@ -1,4 +1,4 @@
-import PowerupStudio from './PowerupStudio';
+import PowerupStudio, { PickupModeChoices } from './PowerupStudio';
 import HaloTransformControls from './HaloTransformControls';
 import {createPowerup,duplicatePowerup,validatePowerups,type CustomPowerup} from '../powerups';
 import { VehicleModeTable } from './TagFields';
@@ -4971,15 +4971,8 @@ function ForgeProperties({
                 </fieldset>}
               {pickup&&<fieldset className="forge-pickup-modes" disabled={readOnly}>
                 <legend>Pickup game modes</legend>
-                {CLASSIC_GAME_MODES.map(mode=>{
-                  const checked=validSpawnForMode(pickup,mode);
-                  return <label key={mode}><input type="checkbox" checked={checked}
-                    disabled={checked&&pickup.gameModes.length===1&&!pickup.gameModes.includes('allGames')}
-                    onChange={e=>{
-                      const pickupModes=spawnModeFilters(pickup,mode,e.target.checked);
-                      if(pickupModes.length)changeNode(n=>n.type==='placement'?{...n,value:{...n.value,pickupModes}}:n,'Set pickup modes');
-                    }}/>{mode==='slayer'?'Slayer / Team Slayer':forgeModes[mode]}</label>;
-                })}
+                <PickupModeChoices gameModes={pickup.gameModes} onChange={pickupModes=>
+                  changeNode(n=>n.type==='placement'?{...n,value:{...n.value,pickupModes}}:n,'Set pickup modes')}/>
                 {!validSpawnForMode(pickup,pickup.current)&&<small role="status">Hidden in {forgeModes[doc.gameMode]} matches.</small>}
                 {node.value.pickupModes?<button type="button" onClick={()=>changeNode(n=>{
                   if(n.type!=='placement')return n;

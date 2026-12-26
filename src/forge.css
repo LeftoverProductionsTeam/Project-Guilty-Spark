@@ -272,7 +272,7 @@
 .forge-spawner {display:grid;gap:6px;min-width:0;border-bottom:1px solid var(--line);padding-bottom:8px}
 .forge-spawner small {white-space:normal;line-height:1.4}
 
-.forge-inspector .forge-pickup-modes {
+:is(.forge-inspector,.powerup-fields) .forge-pickup-modes {
   display: grid;
   grid-template-columns: repeat(auto-fit,minmax(min(100%,9rem),1fr));
   align-items: center;

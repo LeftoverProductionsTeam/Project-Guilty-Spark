@@ -761,7 +761,7 @@ pub fn run_prepared_job(
         if let Some(plan)=&native_round {crate::firefight::verify_native_round(plan,&inspected,&output)?;}
         crate::native_logic::verify_exported_sources(document,workspace,&sources.scenario_path)?;
         if crate::native_asset_imports::source_hashes(import_root,project)?!=import_hashes{return invalid("Imported native inputs changed during compilation");}
-        crate::powerups::verify_compiled(project,&inspected,workspace)?;
+        crate::powerups::verify_compiled(project,&inspected,&output,workspace)?;
         custom.verify_cache(&inspected,&output)?;
         if !custom.models.is_empty(){emit("verify","Imported static models: native topology, winding, normals, UVs, shader identities and collision bounds match source.".into(),93,"info");}
         if inspected.header.version!=version || !inspected.scenario_path.replace('\\',"/").eq_ignore_ascii_case(&sources.scenario_path.replace('\\',"/")) || inspected.header.scenario_type!=quickforge::native_scenario_type(document) || inspected.mesh.indices.is_empty() {return invalid("Compiled map has wrong engine/scenario/type or no collision BSP");}

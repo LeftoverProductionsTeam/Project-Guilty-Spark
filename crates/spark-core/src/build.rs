@@ -1731,7 +1731,7 @@ fn run_build_with_retention(
             runner.emit("hud-readback",format!("{} HUD tags: {} admitted native fields matched saved source, including {} staged edits. Rendering/game acceptance is separate.",hud.tags.len(),hud.tags.iter().map(|tag|tag.fields_compared).sum::<usize>(),hud.tags.iter().map(|tag|tag.edited_fields).sum::<usize>()),89,"info");
         }
         crate::native_lighting::verify_cache(project,&output,&validated)?;
-        crate::powerups::verify_compiled(project,&validated,&dir)?;
+        crate::powerups::verify_compiled(project,&validated,&output,&dir)?;
         if let Some(assembly)=&project.bsp_assembly{
             let (compiled_collision,compiled_faces)=maps::collision_source(&output,&validated)?;
             let manifest:serde_json::Value=serde_json::from_slice(&fs::read(dir.join("bsp-assembly.json"))?)?;

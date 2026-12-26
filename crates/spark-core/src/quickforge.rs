@@ -736,10 +736,7 @@ fn validate_document_scope(doc: &QuickForgeDocument, portable: bool) -> Result<(
             if !matches!(p.tag_class.as_str(), "weap" | "eqip" | "itmc") {
                 return invalid("Only weapons, equipment and item collections can use pickup mode filters.");
             }
-            if modes.is_empty() || modes.len() > 4 || modes.iter().enumerate().any(|(index, mode)| {
-                modes[..index].contains(mode) || !matches!(mode.as_str(), "slayer" | "king" | "ctf" | "oddball" | "race" | "allGames")
-                    || (mode == "allGames" && modes.len() != 1)
-            }) {
+            if !valid_pickup_modes(modes) {
                 return invalid(format!("Choose one to four distinct pickup modes or all modes for '{}'.", p.name));
             }
         }
@@ -2080,7 +2077,14 @@ pub(crate) fn class_extension(class: &str) -> Result<&'static str> {
         _ => invalid("Unsupported scenario asset class"),
     }
 }
-fn spawn_type(mode: &str) -> &str {
+pub(crate) fn valid_pickup_modes(modes: &[String]) -> bool {
+    !(modes.is_empty() || modes.len() > 4 || modes.iter().enumerate().any(|(index, mode)| {
+        modes[..index].contains(mode) || !matches!(mode.as_str(), "slayer" | "king" | "ctf" | "oddball" | "race" | "allGames")
+            || (mode == "allGames" && modes.len() != 1)
+    }))
+}
+
+pub(crate) fn spawn_type(mode: &str) -> &'static str {
     match mode {
         "ctf" => "ctf",
         "king" => "king_of_the_hill",

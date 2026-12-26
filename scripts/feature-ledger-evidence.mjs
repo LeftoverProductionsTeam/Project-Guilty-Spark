@@ -135,7 +135,7 @@ export const evidenceTopics = {
     'Map-owned custom pickup recipes generate equipment/item-collection tags and placements; all six template effects compiled with native Tool and were verified in the cache.',
     'Actual pickup, effect duration/respawn and custom model/sound acceptance remain pending; engine effect rules still constrain template behavior.',
     'Native MCC H1A Tool / derived Blood Gulch: camouflage, overshield, health, frag, plasma, double speed', 'LOCALLY TESTED — six native compiler outputs, no pickup acceptance',
-    'docs/NATIVE_GAMEPLAY_AND_AUDIO.md; owned_mcc_powerup (opt-in test)',
+    'docs/NATIVE_GAMEPLAY_AND_AUDIO.md; owned_mcc_powerup (opt-in test); f20cf327 SPARK_CHECK_PICKUP_SHELF verified desktop placement, duplicate, Undo/Redo and saved recipe readback. Custom pickup mode filters and extended compiled checks pending installed acceptance.',
     'Collect each derived pickup in the actual game and verify effect, duration/respawn and failure behavior.'),
   ai: entry('crates/spark-core/src/firefight.rs; src/firefight.ts; src/haloScript.ts; src/components/Firefight.tsx',
     'Finite source wave state, actual tag/reference preflight and dormant/wake HaloScript authoring exist. Zombie Demo recovery retained three vehicle-based spawner trigger references.',

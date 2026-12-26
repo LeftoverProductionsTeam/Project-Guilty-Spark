@@ -4,25 +4,27 @@
 
 In a new multiplayer QuickForge map, choose **Level editor → Objects & gameplay → Asset Library → Power-up**. Drag it onto the floor. If the shelf is closed, use **Inspector → Palette**. Select its diamond or find it in **World Outliner → Power-ups**. Use **W** to move, **E** to turn and **F** to frame it. **Inspector → Properties** edits the effect, time where applicable, respawn, position, facing, levitation, model and sound. **Ctrl+D** duplicates the selected pickup.
 
-Windows f20cf327 verified drag, Inspector editing, duplication, Undo, Redo and saved project readback. Native pickup compilation and collection in play remain open.
+Windows f20cf327 verified drag, Inspector editing, duplication, Undo, Redo and saved project readback. All six original templates compiled separately with MCC Tool. Compilation of these QuickForge placements and collection in play remain open.
+
+In the next build, use **Pickup game modes** to choose Slayer (including Team Slayer), CTF, Oddball, King or Race for each pickup. Leave all five selected for all games. Older custom pickups keep that default.
 
 **Creator Studio → Custom power-ups** edits the same pickups. Save and build the multiplayer map with the matching editing kit and Invader. These pickups cannot be compiled into a solo scenario. Power-up edits are unavailable during a Live Studio session.
 
 ## Browse installed MCC levels
 
-Source changes pending Windows acceptance. In the new build, choose **Map library → Other Halo games & Stubbs → Installed MCC maps**. Pick a level under its game. To browse a map outside the installation, choose **Open map or Xbox ISO** and select the map file.
+Windows f20cf327 opened 38 Halo 3, 11 ODST and 42 Reach level directories. One level per game was searched through the interface. Shared resource files were rejected. Choose **Map library → Other Halo games & Stubbs → Installed MCC maps**. Pick a level under its game. To browse a map outside the installation, choose **Open map or Xbox ISO** and select the map file.
 
 Halo 3, ODST and Reach show a read-only tag list for recognized MCC builds. Type part of the tag path, or choose a class such as `scnr` for the scenario or `sbsp` for level geometry. The index is the original entry number. Shared resource files do not contain a level directory. Xbox 360 disc maps and Ark conversions are outside this reader.
 
 ## Edit CE wind and fog
 
-Source changes pending Windows acceptance. Start with editable Halo Custom Edition working tags and a validated Invader build. In **Tag editor**, choose **Wind** or **Fog**, select a tag, then choose **Properties → Edit wind** or **Edit fog**. Wind varies around the level's base direction. Fog changes affect areas assigned to that fog tag. If the source contains weather particles, choose **Weather particles → Properties → Edit weather particles** and select a weather type.
+Installed f20cf327 accepted Beaver Creek wind and fog changes. Save, reopen, compilation and visual checks are pending. Start with editable Halo Custom Edition working tags and a validated Invader build. In **Tag editor**, choose **Wind** or **Fog**, select a tag, then choose **Properties → Edit wind** or **Edit fog**. Wind varies around the level's base direction. Fog changes affect areas assigned to that fog tag. If the source contains weather particles, choose **Weather particles → Properties → Edit weather particles** and select a weather type.
 
 Choose **Preview weather changes → Accept as new source revision**. To reverse the edit use **Restore before-edit tag**. Save and choose **Runtime and tool details → Build CE working tag edits**. These controls change existing tags. They do not add a new weather volume.
 
 ## Change what an effect creates
 
-Pending installed verification. Choose **Tag editor → Effect → Properties → Edit effect**. Under **Event, part or emitter**, choose an existing part. Its picker lists matching tags in the current map. For example, the Beaver Creek frag grenade explosion has separate parts for impact damage, shock wave, sound, particles, surface mark and two lights. Choose a different sound without changing damage, or edit several parts together. Object parts keep their native type and expose launch speed, spread and spin.
+Pending installed verification. Choose **Tag editor → Effect → Properties → Edit effect**. Under **Event, part or emitter**, choose an existing part. Its picker lists matching tags in the current map. Use **Filter compatible tags** to find sounds or other entries beyond the first 100. For example, the Beaver Creek frag grenade explosion has separate parts for impact damage, shock wave, sound, particles, surface mark and two lights. Choose a different sound without changing damage, or edit several parts together. Object parts keep their native type and expose launch speed, spread and spin.
 
 To layer a second light, sound or other part, select the original and choose **Duplicate part**. Use **Duplicate emitter** for another particle stream. Accept the preview and select the new last entry of that type in the same event. Assign its tag or adjust its settings independently. **Remove part** and **Remove emitter** also open a preview. Finish pending value edits first. Each CE event holds up to 32 parts and 32 emitters.
 

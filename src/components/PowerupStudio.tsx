@@ -1,3 +1,5 @@
+import { CLASSIC_GAME_MODES, spawnModeFilters, validSpawnForMode } from '../haloGametypeScenario';
+import { forgeModes } from '../forge';
 import { useEffect, useState } from 'react';
 import type { MapInspection, Project, Vec3 } from '../types';
 import { createPowerup, duplicatePowerup, POWERUP_EFFECTS, validatePowerups } from '../powerups';
@@ -39,6 +41,18 @@ function TextField({
     </label>
   );
 }
+export function PickupModeChoices({gameModes,onChange}:{gameModes:string[];onChange:(modes:string[])=>void}){
+  return <>{CLASSIC_GAME_MODES.map(mode=>{
+    const checked=validSpawnForMode({gameModes},mode);
+    return <label key={mode}><input type="checkbox" checked={checked}
+      disabled={checked&&gameModes.length===1&&!gameModes.includes('allGames')}
+      onChange={e=>{
+        const next=spawnModeFilters({gameModes},mode,e.target.checked);
+        if(next.length)onChange(next);
+      }}/>{mode==='slayer'?'Slayer / Team Slayer':forgeModes[mode]}</label>;
+  })}</>;
+}
+
 export default function PowerupStudio({
   project,
   inspection,
@@ -150,6 +164,10 @@ export default function PowerupStudio({
               else setError('Respawn uses whole seconds.');
             }}
           />
+          <fieldset className="forge-pickup-modes">
+            <legend>Pickup game modes</legend>
+            <PickupModeChoices gameModes={current.pickupModes??['allGames']} onChange={pickupModes=>update({pickupModes})}/>
+          </fieldset>
           <div className="vector-fields">
             {(['X', 'Y', 'Z'] as const).map((axis, i) => (
               <NumberField

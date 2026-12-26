@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows f20cf327. Projectile edits, native readback and rendered load passed. Pickup desktop editing and saved readback passed. Guard and compact header source changes pending next Windows group. No active Spark QA.
-Next action: Batch native effect rows, weather and MCC directory checks. Verify power-up compilation and gameplay, projectile combat and SPARK_CHECK_MONITOR_ROWS on the next grouped package. Measure separate compile and link peaks before lowering full admission.
+Latest verified revision: Latest f20cf327. Installed 38 Halo 3, 11 ODST and 42 Reach MCC level directories passed read-only inspection. Wind and fog accepted, explosion sound beyond first 100 halted desktop QA. Search step corrected. 35 focused frontend tests and TypeScript passed. Offline Rust core check passed (61 s, peak commit 2047 MiB). Custom pickup filters and compiled settings readback await installed verification. QA disposed.
+Next action: Next grouped build check SPARK_CHECK_PICKUP_SHELF and SPARK_CHECK_MONITOR_ROWS, compile mode-filtered pickups and verify collection in gameplay. Resume SPARK_LIFECYCLE_WEATHER with corrected search. Native effect row and pickup Rust tests pending. Leave shared slot to Forerunner.
 
 ## Acceptance
 
