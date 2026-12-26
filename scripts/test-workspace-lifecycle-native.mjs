@@ -1668,13 +1668,20 @@ try{
           const readGroups=async()=>(await invoke(main,'native_tag_context',{projectId:project.id,tagId:entry.id})).particleGroups;
           const before=await readGroups();
           console.log('Native particle source',file,before.length);
-          const search=main.getByRole('textbox',{name:'Search tags',exact:true});
-          await search.fill('');
-          await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption(cls);
-          await search.fill(entry.path);
-          await main.locator('.tag-row').click({timeout:12000});
-          await main.getByRole('tab',{name:'Properties',exact:true}).click();
-          await main.getByRole('button',{name:'Edit particles',exact:true}).click();
+          if(cls==='part'){
+            const emitter=panel.getByRole('combobox',{name:'Event or emitter',exact:true});
+            await revealPagedControl(emitter);
+            await emitter.selectOption('1');
+            await click(panel.getByRole('button',{name:'Open shared particle',exact:true}));
+          }else{
+            const search=main.getByRole('textbox',{name:'Search tags',exact:true});
+            await search.fill('');
+            await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption(cls);
+            await search.fill(entry.path);
+            await main.locator('.tag-row').click({timeout:12000});
+            await main.getByRole('tab',{name:'Properties',exact:true}).click();
+            await main.getByRole('button',{name:'Edit particles',exact:true}).click();
+          }
           const expected=structuredClone(before);
           const change=(index,key,values)=>{
             const field=expected[index].fields.find(f=>f.path.split('.').at(-1)===key);
@@ -1687,6 +1694,9 @@ try{
             change(0,'delay_bounds',[0.02,0.04]);
             const emitter=panel.getByRole('combobox',{name:'Event or emitter',exact:true});
             await emitter.selectOption('1');
+            await fill('Particle count Max',256);
+            await expect(panel.getByText(/whole particle counts from 0 to 255/)).toBeVisible();
+            await fill('Particle count Max',12);
             await fill('Particle count Min',19);
             await expect(panel.getByRole('button',{name:/Preview particle changes/})).toBeDisabled();
             await click(panel.getByRole('button',{name:'Reset this group'}));

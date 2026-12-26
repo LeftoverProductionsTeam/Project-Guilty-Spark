@@ -804,6 +804,12 @@ export default function Tags({
             <div className="tag-native-tools">
             <BaboonTools project={project} tagId={selectedTag.id} dirty={hasUnsavedChanges} onApplyProjectFields={applyNativeFields} />
             <NativeTagOperations project={project} tagId={selectedTag.id} dirty={hasUnsavedChanges} onLevelEditor={onLevelEditor}
+              particleLink={selectedTag.class==='effe'?path=>{
+                const normalize=(value:string)=>value.replaceAll('\\','/').toLowerCase();
+                const target=normalize(path);
+                const matches=(tagIndex(tags).byClass.get('part')??[]).filter(t=>normalize(t.path)===target);
+                return matches.length===1?()=>navigateToTag(matches[0].id,'Native Output'):undefined;
+              }:undefined}
               openReview={context === 'Native Output' && ['mod2', 'senv', 'proj', 'effe', 'part'].includes(selectedTag.class)}
               firstPersonWeaponModel={selectedTag.class === 'mod2' && tags.some(weapon => weapon.class === 'weap' &&
                 weapon.references.some(reference => reference.label === 'First-person model' && reference.targetId === selectedTag.id))}

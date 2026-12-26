@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows Latest a04cf4a7. Real Invader extracted impact dirt effect probe changed timing, count, cone, spin and ARGB. TypeScript passed. Installed particle check pending.
-Next action: Run guarded Build Latest and installed SPARK_LIFECYCLE_PARTICLES to verify nested CE event timing, emitter and shared particle revisions, restore, reopen, compile and readback.
+Latest verified revision: Windows Latest 90dc8884 SHA-256 d3edb592139dc955d4fab52a00bdd2420e3663d123c821d53c73f57ffb7dab78 passed Build Latest. Installed particles acceptance pending combined controls.
+Next action: Verify shared particle navigation and Forerunner count limits with installed SPARK_LIFECYCLE_PARTICLES. Do not recheck projectile behavior.
 
 ## Acceptance
 

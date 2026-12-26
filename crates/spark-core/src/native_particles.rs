@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct ParticleGroup {
+    pub particle: Option<String>,
     pub label: String,
     pub fields: Vec<ParticleField>,
 }
@@ -79,6 +80,7 @@ fn group(
         });
     }
     Ok(ParticleGroup {
+        particle: None,
         label,
         fields: result,
     })
@@ -128,13 +130,15 @@ pub fn native_particles(class: &str, fields: &str) -> Result<Vec<ParticleGroup>>
                         .map(|v| v.0)
                 })
                 .unwrap_or("No particle assigned");
-            result.push(group(
+            let mut emitter = group(
                 format!("Event {} · Emitter {} · {}", i + 1, j + 1, particle),
                 &format!("{prefix}particles[{j}]."),
                 &values,
                 line,
                 EMITTER,
-            )?);
+            )?;
+            emitter.particle = particle.strip_suffix(".particle").map(str::to_owned);
+            result.push(emitter);
             line += item.len();
         }
         base += event.len();
@@ -157,7 +161,8 @@ fn checked<'a>(
             _ => 0.,
         };
         let max = match key {
-            "count" => i16::MAX as f64,
+            // Forerunner effects.c stores each active emitter count in a byte.
+            "count" => u8::MAX as f64,
             "skip_fraction" | "tint_lower_bound" | "tint_upper_bound" => 1.,
             "velocity_cone_angle" => 180.,
             "animation_rate" => 90.,
