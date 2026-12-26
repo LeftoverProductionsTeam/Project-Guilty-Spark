@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**80192082** · [CE projectile impacts](CREATOR_HANDOFF.md#change-projectile-impacts). Installed source revision, restore, reopen, native compilation, 33-row readback and D3D11 loading passed. Collision behavior remains unverified.
+
 **7e8d12b3** · [Halo 2 checked copies](CREATOR_HANDOFF.md#check-a-halo-2-copy) and [game acceptance matrix](COMPATIBILITY_MATRIX.md#game-and-runtime-acceptance). Xbox and MCC edited Lockout copies passed offline scenario and BSP inspection. Separate from the 475 original IDs.
 
 **8bf2a464** · [Arched passage](BSP_WORKSHOP.md#join-rooms-with-an-arch). Native CE compile and walking through the sloped arch passed.

@@ -8,7 +8,7 @@ Each column records the demonstrated scope. A dash means no verified Spark workf
 
 | Game | Discovery | Inspection | Extraction | Native edits | New source | Compile | Runtime load | Live editing | Multiplayer |
 |---|---|---|---|---|---|---|---|---|---|
-| Halo CE, Custom Edition | Map and runtime | Cache and tags | Invader, supported sources | Placement and working tags | Workshop rooms | H1A structure and Invader CE609 | [Arched tunnel](BSP_WORKSHOP.md#join-rooms-with-an-arch) | Selected operations by adapter | [Private server](CHUPATHINGY_DEDICATED_20261108.md) |
+| Halo CE, Custom Edition | Map and runtime | Cache and tags | Invader, supported sources | Placement, working tags and [projectile impacts](CREATOR_HANDOFF.md#change-projectile-impacts) | Workshop rooms | H1A structure and Invader CE609 | [Arched tunnel](BSP_WORKSHOP.md#join-rooms-with-an-arch) | Selected operations by adapter | [Private server](CHUPATHINGY_DEDICATED_20261108.md) |
 | MCC Halo 1 | Map and runtime | Cache and tags | Selected dependencies | Scenario and native source | Workshop and campaign | H1A | [Revised campaign](CREATOR_HANDOFF.md#play-changes-during-a-private-match) | Revision restart verified separately | [Two local peers](CREATOR_HANDOFF.md#workshop-lighting-and-revised-exports--windows-latest-4cd45cc9) |
 | Halo 2 Xbox | Map and disc | Spark and Forerunner | Standalone map from ISO | [Lockout copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | — | — | — | — | — |
 | Halo 2 MCC | Local map | Spark and Forerunner | — | [Lockout copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | — | — | — | — | — |

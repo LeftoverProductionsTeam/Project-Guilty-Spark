@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows Latest 7e8d12b3. Invader CE Blood Gulch extracted plasma pistol bolt material edit probe passed. Installed editor and gameplay pending.
-Next action: Validate projectile impacts through Tag editor, restore, Save, reopen and CE rebuild using SPARK_LIFECYCLE_IMPACTS. Continue Halo CE first.
+Latest verified revision: Windows Latest 80192082 SHA-256 1f37289fdb32049549008897db1889a652b737e8de31fd237bc2753c80ecc61a. Build Latest and temporary NSIS passed. Installed projectile impacts edit, Restore, Save/reopen, CE compilation, independent 33-row readback and Forerunner D3D11 capture passed. QA disposed. Ledger 475 IDs and 25 prompts checked.
+Next action: Continue CE native creator controls using existing adapters. Do not repeat the bolt source round trip. Direct in-game collision behavior remains unmeasured.
 
 ## Acceptance
 

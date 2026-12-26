@@ -1,5 +1,23 @@
 # Spark creator handoff
 
+## Change projectile impacts
+
+1. Open a Halo Custom Edition project with a validated Invader build and editable working tags. In **Tag editor**, filter by **Projectile** (`proj`) and select the projectile tag, for example `weapons/plasma pistol/bolt`.
+2. Choose **Properties → Edit projectile impacts**. Select **Impact material**, then choose the normal and alternate impacts. The alternate still depends on the tag’s angle, speed and target rules. **Skip alternate (%)** controls how often to bypass it.
+3. Choose **Preview impact change → Accept as new source revision** before switching materials. **Restore before-edit tag** reverses that revision. Save and use **Runtime and tool details → Build CE working tag edits** to compile.
+
+Windows Latest `80192082` passed the installed Blood Gulch workflow. Stone used Bounce, Detonate and 25% skip. Restore, reapply, Save and reopen passed. Invader extracted the rebuilt projectile and matched all three fields for all 33 materials. Original map and extracted source hashes stayed unchanged. Material order follows Invader HEK MaterialType. This edits existing response rows and preserves the tag’s existing effects and conditions.
+
+The private D3D11 run rendered Blood Gulch BSP 0 with 5,503 triangles. No impact event was measured. The test used `scripts/test-workspace-lifecycle-native.mjs` with `SPARK_LIFECYCLE_IMPACTS=1` and isolated recovered CE tags.
+
+| Evidence | SHA-256 |
+|---|---|
+| Spark | 1f37289fdb32049549008897db1889a652b737e8de31fd237bc2753c80ecc61a |
+| Original CE map | 81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c |
+| Rebuilt map | 4bd836c1ec41726daa37b8ed5a93f9967829b2d5e21fac7e25fed02ce0332701 |
+| Forerunner | 04e2c87bd298fe230249847fcaf2717bd94c76aea992546cb0acd67381f100d4 |
+| Frame | 67f0e59b91e57e3be3896a241c4174539ca76d60bfa4ed11d9c36175dc5318b1 |
+
 ## Bake additive lamps
 
 In a saved Custom Edition project with matching editable source, select **Level editor → Inspector → Scene → GPU lightmap preview**. Pick the page and native resolution. Set **Emitting surfaces** to 100% to use the lamps’ authored power and color. **Sunlight bounce** controls reflected sunlight separately. Keep some original lighting to preserve existing shading.
