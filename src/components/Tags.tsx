@@ -274,7 +274,12 @@ export default function Tags({
     const cls=selectedTag?.class;
     if(cls!=='effe'&&cls!=='part'&&cls!=='pctl')return;
     const paths:Record<string,string[]>={};
-    const kinds=cls==='effe'?{part:'particle',pctl:'particle_system'}:{pphy:'point_physics'};
+    const kinds:Record<string,string>=cls==='effe'?{
+      part:'particle',pctl:'particle_system',deca:'decal',ligh:'light','jpt!':'damage_effect','snd!':'sound',
+      obje:'object',scen:'scenery',garb:'garbage',eqip:'equipment',weap:'weapon',vehi:'vehicle',
+      bipd:'biped',proj:'projectile',mach:'device_machine',ctrl:'device_control',lifi:'device_light_fixture',
+      ssce:'sound_scenery',plac:'placeholder',
+    }:{pphy:'point_physics'};
     for(const [kind,extension] of Object.entries(kinds)){
       const unique=new Map<string,boolean>();
       for(const tag of tagIndex(tags).byClass.get(kind)??[]){
@@ -628,7 +633,7 @@ export default function Tags({
               {firstPersonModel && <button type="button" onClick={()=>{setFirstPersonView(true);chooseContext('Materials');}}>Preview first-person model</button>}
               {native && firstPersonModel?.class==='mod2' && <button type="button" onClick={() => navigateToTag(firstPersonModel.id, 'Native Output')}>Edit first-person weapon markers</button>}
               {native && ['wind','fog ','rain','pphy'].includes(selectedTag.class) && <button type="button" onClick={() => chooseContext('Native Output')}>Edit {classNames[selectedTag.class].toLowerCase()}</button>}
-              {native && ['effe','part','pctl'].includes(selectedTag.class) && <button type="button" onClick={() => chooseContext('Native Output')}>Edit particles</button>}
+              {native && ['effe','part','pctl'].includes(selectedTag.class) && <button type="button" onClick={() => chooseContext('Native Output')}>{selectedTag.class==='effe'?'Edit effect':'Edit particles'}</button>}
               {native && selectedTag.class === 'proj' && <button type="button" onClick={() => chooseContext('Native Output')}>Edit projectile impacts</button>}
               {native && selectedTag.class === 'senv' && <button type="button" onClick={() => chooseContext('Native Output')}>Edit material light emission</button>}
               {ownBitmapField && context==='Properties' && <MaterialBitmapSwap nativeEdit={inspection?{version:inspection.header.version,dirty:hasUnsavedChanges}:undefined} key={selectedTag.id} project={project} shader={selectedTag} field={ownBitmapField} tags={tags} change={changeBitmap} />}

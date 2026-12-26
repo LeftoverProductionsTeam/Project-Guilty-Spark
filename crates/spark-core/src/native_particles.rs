@@ -493,25 +493,28 @@ pub fn native_particles(class: &str, fields: &str) -> Result<Vec<ParticleGroup>>
                 .unwrap_or("");
             // Match Forerunner effect_generate_part. Audio, light and damage
             // branches do not consume launch parameters.
+            let Some((_, class)) = target.rsplit_once('.') else {
+                line += item.len();
+                continue;
+            };
             let mut spec = LAUNCH.to_vec();
-            match target.rsplit_once('.').map(|x| x.1) {
-                Some("particle_system") => (),
-                Some("decal") => spec.push(("radius_modifier_bounds", 2)),
-                Some(
-                    "object"
-                    | "scenery"
-                    | "garbage"
-                    | "equipment"
-                    | "weapon"
-                    | "vehicle"
-                    | "biped"
-                    | "projectile"
-                    | "device_machine"
-                    | "device_control"
-                    | "device_light_fixture"
-                    | "sound_scenery"
-                    | "placeholder",
-                ) => spec.push(("angular_velocity_bounds", 2)),
+            match class {
+                "damage_effect" | "light" | "sound" => spec.clear(),
+                "particle_system" => (),
+                "decal" => spec.push(("radius_modifier_bounds", 2)),
+                "object"
+                | "scenery"
+                | "garbage"
+                | "equipment"
+                | "weapon"
+                | "vehicle"
+                | "biped"
+                | "projectile"
+                | "device_machine"
+                | "device_control"
+                | "device_light_fixture"
+                | "sound_scenery"
+                | "placeholder" => spec.push(("angular_velocity_bounds", 2)),
                 _ => {
                     line += item.len();
                     continue;
@@ -529,8 +532,11 @@ pub fn native_particles(class: &str, fields: &str) -> Result<Vec<ParticleGroup>>
                 line,
                 &format!("{prefix}parts[{j}]."),
                 "type",
-                ".particle_system",
+                &format!(".{class}"),
             );
+            if spec.is_empty() && part.binding.is_none() {
+                return invalid("This effect part has an ambiguous tag reference");
+            }
             part.system = target.strip_suffix(".particle_system").map(str::to_owned);
             result.push(part);
             line += item.len();

@@ -12,15 +12,21 @@ Source changes pending Windows acceptance. Start with editable Halo Custom Editi
 
 Choose **Preview weather changes → Accept as new source revision**. To reverse the edit use **Restore before-edit tag**. Save and choose **Runtime and tool details → Build CE working tag edits**. These controls change existing tags. They do not add a new weather volume.
 
+## Change what an effect creates
+
+Pending installed verification. Choose **Tag editor → Effect → Properties → Edit effect**. Under **Event, part or emitter**, choose an existing part. Its picker lists matching tags in the current map. For example, the Beaver Creek frag grenade explosion has separate parts for impact damage, shock wave, sound, particles, surface mark and two lights. Choose a different sound without changing damage, or edit several parts together. Object parts keep their native type and expose launch speed, spread and spin.
+
+Choose **Preview effect changes**. Check each path before **Accept as new source revision**. Save, then choose **Runtime and tool details → Build CE working tag edits**. Test the resulting map copy. Shared effects change wherever they are used.
+
 ## Replace a particle link
 
-Pending installed verification. In **Tag editor → Properties → Edit particles**, select an emitter or particle system part. Choose a replacement from the same map in **Emitter particle** or **Particle system source**. On a particle system, **Initial burst** changes the physics link for the whole system. Select an **Appearance** state to change only its physics. Only existing links of matching types are editable. Extract missing working tags with their dependencies before previewing.
+Pending installed verification. In **Tag editor → Effect → Properties → Edit effect**, select an emitter or particle system part. Choose a replacement from the same map in **Emitter particle** or **Particle system source**. On a particle system, **Initial burst** changes the physics link for the whole system. Select an **Appearance** state to change only its physics. Only existing links of matching types are editable. Extract missing working tags with their dependencies before previewing.
 
-Choose **Preview particle changes** and check the old and new paths. **Accept as new source revision** saves the working tag change. Save the project and rebuild a map copy to use it in game.
+Choose **Preview effect changes** for effects or **Preview particle changes** for particle tags and check the old and new paths. **Accept as new source revision** saves the working tag change. Save the project and rebuild a map copy to use it in game.
 
 ## Follow an effect into a particle system
 
-Source changes pending Windows acceptance. In a CE project with editable working tags, open **Tag editor → Effect → Properties → Edit particles**. In **Event or emitter**, pick a part ending in `.particle_system`. For example, Beaver Creek's frag grenade explosion links to **explosion med**. Set launch speed and spread there. Accept or reset pending changes before choosing **Open particle system**.
+Source changes pending Windows acceptance. In a CE project with editable working tags, open **Tag editor → Effect → Properties → Edit effect**. In **Event, part or emitter**, pick a part ending in `.particle_system`. For example, Beaver Creek's frag grenade explosion links to **explosion med**. Set launch speed and spread there. Accept or reset pending changes before choosing **Open particle system**.
 
 In **Type and state**, choose **Initial burst** for count and radius, **Emission** for timing and particles per second, or **Appearance** for size, rotation and tint. To edit a system directly, choose **Particle system → Properties → Edit particles**. The system is shared by all effects that reference it. Choose **Preview particle changes → Accept as new source revision**, save and use **Build CE working tag edits**.
 
@@ -30,9 +36,9 @@ In **Type and state**, choose **Initial burst** for count and radius, **Emission
 
 Start with a Halo Custom Edition project that has a validated Invader build and editable working tags.
 
-1. In **Tag editor**, filter for **Effect** (`effe`). Open an effect such as `weapons/plasma pistol/effects/impact dirt` and choose **Properties → Edit particles**.
-2. Under **Event or emitter**, choose **Timing** for the event delay, duration and skip chance. Choose an emitter to set the particle count, spawn area, speed, spread, spin, size, tint and offset. The dot marks a group with pending changes. **Reset this group** leaves other groups alone.
-3. Choose **Preview particle changes → Accept as new source revision**. Use **Restore before-edit tag** to undo that source revision.
+1. In **Tag editor**, filter for **Effect** (`effe`). Open an effect such as `weapons/plasma pistol/effects/impact dirt` and choose **Properties → Edit effect**.
+2. Under **Event, part or emitter**, choose **Timing** for the event delay, duration and skip chance. Choose an emitter to set the particle count, spawn area, speed, spread, spin, size, tint and offset. The dot marks a group with pending changes. **Reset this group** leaves other groups alone.
+3. Choose **Preview effect changes → Accept as new source revision**. Use **Restore before-edit tag** to undo that source revision.
 4. For a shared appearance change, select the emitter again and choose **Open shared particle**. Adjust its lifetime, fades, size and animation. This affects every effect using that particle. Preview and accept the change.
 5. Save, then choose **Runtime and tool details → Build CE working tag edits**.
 

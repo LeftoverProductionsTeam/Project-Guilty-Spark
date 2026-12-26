@@ -36,6 +36,12 @@ const labels: Record<string,string> = {
   minimum_size:'Minimum size (px)', radius_animation:'Radius multiplier', animation_rate:'Animation (fps)',
   fade_start_size:'Fade starts (px)', fade_end_size:'Fade ends (px)',
 };
+const partLabels:Record<string,string>={
+  decal:'Surface decal',light:'Light',damage_effect:'Damage effect',sound:'Sound',garbage:'Debris',
+  particle_system:'Particle system source',scenery:'Scenery',equipment:'Equipment',weapon:'Weapon',
+  vehicle:'Vehicle',biped:'Character',projectile:'Projectile',device_machine:'Machine',device_control:'Control',
+  device_light_fixture:'Light fixture',sound_scenery:'Sound scenery',placeholder:'Placeholder',object:'Object',
+};
 const fieldName = (path:string) => path.slice(path.lastIndexOf('.')+1);
 const factor = (name:string) => ['skip_fraction','maximum_density'].includes(name)?100:1;
 const channels = (name:string,size:number) => name==='color'?['Red','Green','Blue']:name==='variation_area'?['Yaw','Pitch']:name==='density_gradient'?['Start','End']:size===4?['Alpha','Red','Green','Blue']:size===3?['X','Y','Z']:
@@ -65,7 +71,7 @@ export default function NativeParticles({particlePaths,particleLink,context,bloc
   const physics=context.class==='pphy';
   const system=context.class==='pctl';
   const atmosphere=weather||context.class==='fog '||context.class==='wind';
-  const heading=physics?'Particle physics':system?'Particle system':weather?'Weather particles':context.class==='wind'?'Wind':context.class==='fog '?'Fog':context.class==='part'?'Particle appearance':'Effect timing and particles';
+  const heading=physics?'Particle physics':system?'Particle system':weather?'Weather particles':context.class==='wind'?'Wind':context.class==='fog '?'Fog':context.class==='part'?'Particle appearance':'Effect timing, parts and particles';
   if(!group && system) return <p>This system has no particle types. Choose another system.</p>;
   if(!group && weather) return <p>This weather tag has no particle types. Choose a populated weather tag.</p>;
   if(!group) return <p>This effect has no events to edit.</p>;
@@ -87,11 +93,11 @@ export default function NativeParticles({particlePaths,particleLink,context,bloc
     changes[path]=numbers.map(n=>n/factor(name));
   }
   const {binding}=group;
-  const currentTarget=binding&&(references[binding.path]??binding.target);
+  const currentTarget=binding?(references[binding.path]??binding.target):undefined;
   const choices=binding?particlePaths?.[fieldName(binding.target)]??[]:[];
   const filter=query.trim().toLowerCase();
   const matches=choices.filter(path=>path!==currentTarget&&path!==binding?.target.toLowerCase()&&path.includes(filter));
-  const sourceLabel=group.system?'Particle system source':group.particle?'Emitter particle':
+  const sourceLabel=binding?.path.endsWith('.type')?partLabels[fieldName(binding.target)]??'Effect part':group.particle?'Emitter particle':
     binding?.path==='point_physics'?'Physics for the entire system':system?'Physics for this state':'Particle physics source';
   const count=Object.keys(changes).length+Object.keys(references).length;
   if(Object.keys(references).length>16)issue='Review up to 16 link changes at once.';
@@ -102,7 +108,7 @@ export default function NativeParticles({particlePaths,particleLink,context,bloc
     {system&&<p className="subtle">Set the initial burst, then choose an emission or appearance state. Changes affect all uses of this system.</p>}
     {atmosphere&&<p className="subtle">{weather?'Changes affect areas using this weather type. Keep fades in order.':context.class==='wind'?'The level sets the base direction and strength. These values control how the wind varies.':'Changes apply to assigned fog volumes. Color channels range from 0 to 1.'}</p>}
     {context.class==='part'?<p className="subtle">Changes affect every effect using this particle.</p>:
-      groups.length===1&&!weather?null:<label>{system?"Type and state":weather?"Weather type":atmosphere?"Fog settings":"Event or emitter"}<select value={selected} title={group.label} onChange={e=>{select(Number(e.target.value));setQuery('')}}>
+      groups.length===1&&!weather?null:<label>{system?"Type and state":weather?"Weather type":atmosphere?"Fog settings":"Event, part or emitter"}<select value={selected} title={group.label} onChange={e=>{select(Number(e.target.value));setQuery('')}}>
         {groups.map(({label,fields,binding},i)=><option value={i} key={i} title={label}>{(binding&&references[binding.path])||fields.some(f=>draft[f.path])?'• ':''}{label}</option>)}
       </select></label>}
     {binding&&<div className="studio-fields">
@@ -120,6 +126,7 @@ export default function NativeParticles({particlePaths,particleLink,context,bloc
       {matches.length>100&&<small>Showing 100 of {matches.length}. Filter to narrow the list.</small>}
       {!matches.length&&<small>{filter?'No other matches. Clear the filter to see more.':'No other matching tags in this map.'}</small>}
     </div>}
+    {binding?.target.endsWith('.damage_effect')&&<small>Changing this part can alter damage and knockback for every use of the effect.</small>}
     {group.physics && (openPhysics ? <button type="button" disabled={count>0} title={count?'Accept or reset changes before switching tags':group.physics} onClick={openPhysics}>{system&&group.fields.some(f=>fieldName(f.path)==='initial_particle_count')?'Open system physics':'Open particle physics'}</button> :
       <p role="status">No unique match in this map. Search Particle physics tags for {group.physics}.</p>)}
     {group.system&&!openParticle&&<p role="status">No unique match in this map. Search Particle system tags for {group.system}.</p>}
@@ -159,7 +166,7 @@ export default function NativeParticles({particlePaths,particleLink,context,bloc
     {issue&&<p role="alert">{issue}</p>}
     <button type="button" disabled={!count||!!issue||!context.tagSha256} onClick={()=>{
       if(context.tagSha256) onPreview({kind:'particleEdit',sourceSha256:context.tagSha256,changes,references});
-    }}>Preview {physics?'physics':atmosphere?'weather':'particle'} changes ({count})</button>
+    }}>Preview {physics?'physics':atmosphere?'weather':context.class==='effe'?'effect':'particle'} changes ({count})</button>
     <button type="button" disabled={!(binding&&references[binding.path])&&!group.fields.some(f=>draft[f.path])} onClick={()=>{
       if(binding){const links={...references};delete links[binding.path];setReferences(links)}
       const next={...draft}; for(const f of group.fields) delete next[f.path];setDraft(next);onDraftChange();

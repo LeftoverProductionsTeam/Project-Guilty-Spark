@@ -1713,12 +1713,12 @@ try{
             const parentEffect=reviewed.at(-1).expected;
             const link=parentEffect.findIndex(group=>group.system?.replaceAll('\\','/')===relative);
             expect(link).toBeGreaterThan(0);
-            const groups=panel.getByRole('combobox',{name:'Event or emitter',exact:true});
+            const groups=panel.getByRole('combobox',{name:'Event, part or emitter',exact:true});
             await revealPagedControl(groups);
             await groups.selectOption(String(link));
             await click(panel.getByRole('button',{name:'Open particle system',exact:true}));
           }else if(cls==='part'){
-            const emitter=panel.getByRole('combobox',{name:'Event or emitter',exact:true});
+            const emitter=panel.getByRole('combobox',{name:'Event, part or emitter',exact:true});
             await revealPagedControl(emitter);
             await emitter.selectOption('1');
             await click(panel.getByRole('button',{name:'Open shared particle',exact:true}));
@@ -1729,7 +1729,7 @@ try{
             await search.fill(entry.path);
             await main.locator('.tag-row').click({timeout:12000});
             await main.getByRole('tab',{name:'Properties',exact:true}).click();
-            await main.getByRole('button',{name:['wind','fog '].includes(cls)?'Edit '+extension:'Edit particles',exact:true}).click();
+            await main.getByRole('button',{name:['wind','fog '].includes(cls)?'Edit '+extension:cls==='effe'?'Edit effect':'Edit particles',exact:true}).click();
           }
           const expected=structuredClone(before);
           const change=(index,key,values)=>{
@@ -1777,7 +1777,7 @@ try{
           }else if(cls==='effe'&&weatherTest){
             const part=expected.findIndex(group=>group.system?.endsWith('explosion med'));
             expect(part).toBeGreaterThan(0);
-            const groups=panel.getByRole('combobox',{name:'Event or emitter',exact:true});
+            const groups=panel.getByRole('combobox',{name:'Event, part or emitter',exact:true});
             await revealPagedControl(groups);
             await groups.selectOption(String(part));
             await fill('Launch speed (units/s) Max',1.5);
@@ -1785,17 +1785,31 @@ try{
             change(part,'velocity_bounds',[0.5,1.5]);
             await fill('Spread (°)',25);
             change(part,'velocity_cone_angle',[25]);
+            for(const [index,label,target] of [
+              [1,'Sound','sound/sfx/weapons/needler/expl.sound'],
+              [4,'Surface decal','effects/decals/bullet holes/plasma burn.decal'],
+              [5,'Light','weapons/needler/explosion.light'],
+              [0,'Damage effect','weapons/needler/explosion.damage_effect'],
+            ]){
+              const i=expected.findIndex(g=>g.binding?.path==='events[0].parts['+index+'].type');
+              expect(i).toBeGreaterThan(0);
+              await groups.selectOption(String(i));
+              const link=panel.getByRole('combobox',{name:label,exact:true});
+              await revealPagedControl(link);
+              await link.selectOption(target);
+              expected[i].binding.target=target;
+            }
           }else if(cls==='effe'){
             await fill('Delay (s) Max',0.04);
             await fill('Delay (s) Min',0.02);
             change(0,'delay_bounds',[0.02,0.04]);
-            const emitter=panel.getByRole('combobox',{name:'Event or emitter',exact:true});
+            const emitter=panel.getByRole('combobox',{name:'Event, part or emitter',exact:true});
             await emitter.selectOption('1');
             await fill('Particle count Max',256);
             await expect(panel.getByText(/whole particle counts from 0 to 255/)).toBeVisible();
             await fill('Particle count Max',12);
             await fill('Particle count Min',19);
-            await expect(panel.getByRole('button',{name:/Preview (weather|particle|physics) changes/})).toBeDisabled();
+            await expect(panel.getByRole('button',{name:/Preview (weather|effect|particle|physics) changes/})).toBeDisabled();
             await click(panel.getByRole('button',{name:'Reset this group'}));
             await fill('Particle count Min',11);
             await fill('Particle count Max',15);
@@ -1813,7 +1827,7 @@ try{
             change(0,'lifespan',[0.45,0.75]);
             change(0,'radius_animation',[0.8,1.35]);
           }
-          await click(panel.getByRole('button',{name:/Preview (weather|particle|physics) changes/}));
+          await click(panel.getByRole('button',{name:/Preview (weather|effect|particle|physics) changes/}));
           const preview=panel.getByRole('region',{name:'Native edit preview',exact:true});
           const accept=preview.getByRole('button',{name:'Accept as new source revision',exact:true});
           await click(accept);
@@ -1870,10 +1884,10 @@ try{
               continue;
             }
             const path=scope.concat(pair[1]).join('.');
-            if(pair[1]==='point_physics')values.set(path,pair[2].replaceAll('\\','/'));
+            if(['point_physics','particle_type','type','physics'].includes(pair[1]))values.set(path,pair[2].replaceAll('\\','/'));
             else values.set(path,pair[2].split(',').map(Number));
           }
-          if(file.endsWith('.particle_system'))for(const {binding} of expected){
+          for(const {binding} of expected){
             if(binding)expect(values.get(binding.path),binding.path).toBe(binding.target);
           }
           const fields=expected.flatMap(g=>g.fields);
