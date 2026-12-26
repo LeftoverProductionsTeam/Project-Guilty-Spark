@@ -24,10 +24,11 @@ if (source==='--installed') {
   const placements=destination==='mcc-placements';
   const moves=destination==='ce-placements';
   const vehicles=destination==='ce-vehicles';
-  const local=vehicles||moves||pickup||custom||destination==='ce-local';
+  const scenery=destination==='ce-scenery';
+  const local=scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-placements, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -78,6 +79,11 @@ if (source==='--installed') {
       if(Math.min(sample.ram,sample.commit)<5120+(ray?8876:7160))
         throw Error('Not enough headroom for the editor plus traced gameplay '+JSON.stringify(sample));
     };
+    if(scenery){
+      const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
+      await fs.access(path.join(kit,'tool.exe'));
+      env.SPARK_LIFECYCLE_CE_SCENERY=kit;
+    }
     if(traced){
       if(donorSha!=='bce7a0a352338c9e34b94cfae0cf84bcd950b4d5052dff33887369f8a41f4d90')
         throw Error('Check the CE campaign donor identity before reusing the fixture.');
@@ -101,6 +107,8 @@ if (source==='--installed') {
       if((pickup&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+    if(scenery&&(!result.ceLocal?.scenery?.collisionTriangles||!result.ceLocal?.revision?.scenery?.collisionTriangles))
+      throw Error('Missing compiled scenery evidence');
     if(vehicles&&(result.ceLocal?.vehicle?.observed?.count==null||result.ceLocal?.revision?.vehicle?.observed?.count==null))
       throw Error('Missing live vehicle evidence');
     if(moves&&(!result.ceLocal?.placements?.spawn?.tick||!result.ceLocal?.revision?.placements?.spawn?.tick))
@@ -125,6 +133,7 @@ const counterHudOnly=process.env.SPARK_LIFECYCLE_HUD_COUNTER==='1';
 const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
 const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
+const ceScenery=ceLocal&&process.env.SPARK_LIFECYCLE_CE_SCENERY;
 const ceVehicles=ceLocal&&process.env.SPARK_LIFECYCLE_CE_VEHICLES==='1';
 const ceMoves=ceLocal&&process.env.SPARK_LIFECYCLE_CE_MOVES==='1';
 const cePickup=ceLocal&&!!process.env.SPARK_CE_PICKUP_SHA;
@@ -180,7 +189,7 @@ if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw 
 // Restoring and re-applying retain two more source revisions (2.03 GiB measured total on Prisoner).
 // Five edited tags plus private CE renderer files reached 2.42 GiB on Beaver Creek.
 // The pair shares data but retains two native caches during revision staging.
-const reservationBytes=(cePair||cePickup||ceMoves||ceVehicles)?4*1024**3:ceLocal||weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
+const reservationBytes=(cePair||cePickup||ceMoves||ceVehicles||ceScenery)?4*1024**3:ceLocal||weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
 const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':weatherTest?'native-weather':particleTest?'native-particles':impactTest?'native-projectile-impacts':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
@@ -2066,13 +2075,13 @@ try{
     const project=opened.project, target=crypto.randomUUID(), tagName='weapons/pistol/pistol.weapon_hud_interface';
     const hashTag=()=>hash(path.join(tags,tagName)),originalTagSha=await hashTag();
     project.activeBuildTarget=null;
-    project.buildTargets=[{id:target,name:ceLocal?'CE local match':lightingSource?'CE lighting source':'CE HUD source',runtimeId:ceLocal?'haloCustomEdition':'chupathingyCe',builder:'invader-ce',hekDirectory:null,hekFlavor:null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
+    project.buildTargets=[{id:target,name:ceLocal?'CE local match':lightingSource?'CE lighting source':'CE HUD source',runtimeId:ceLocal?'haloCustomEdition':'chupathingyCe',builder:'invader-ce',hekDirectory:ceScenery||null,hekFlavor:ceScenery?'h1aEk':null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
     if(ceLocal){
-      if(cePickup||ceMoves||ceVehicles){
+      if(cePickup||ceMoves||ceVehicles||ceScenery){
         const {settings}=await invoke(main,'bootstrap');
         await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
       }
-      report.scope=ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -2130,12 +2139,33 @@ try{
       expect(saved.buildTargets.find(t=>t.id===target).tagsDirectory).toContain('ce-source-recoveries');
       const previous=(await invoke(main,'project_build_history',{id:project.id})).builds.map(b=>b.id);
       const status=()=>invoke(main,'runtime_rebuild_status');
-      let expectedGame,hostRules,initialPickup,initialMoves,initialVehicle;
+      let expectedGame,hostRules,initialPickup,initialMoves,initialVehicle,initialScenery;
+      const checkScenery=async(build,state)=>{
+        const {verifyCompiledScenery}=await import('../tests/ui/helpers/ceScenery.ts');
+        const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+        expect(inspection.sha256).toBe(build.sha256);
+        const row=verifyCompiledScenery(inspection,state);
+        const receipt=JSON.parse(await fs.readFile(path.join(path.dirname(build.output),'custom-model-verification.json'),'utf8'));
+        expect(receipt).toHaveLength(1);
+        expect(receipt[0]).toMatchObject({tag:row.tag,sourceSha256:state.assetSha256,renderTriangles:8});
+        expect(receipt[0].collisionTriangles).toBeGreaterThan(0);
+        return {...row,sourceSha256:state.assetSha256,renderTriangles:8,collisionTriangles:receipt[0].collisionTriangles};
+      };
       const checkSavedVehicle=async state=>{
         const {tagId,fieldKey,mask}=state;
         expect((await read()).project.tagEdits).toContainEqual({tagId,fieldKey,value:mask});
       };
-      if(ceVehicles){
+      if(ceScenery){
+        const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
+        initialScenery=await editCeScenery(main,opened);
+        console.log('Saved custom scenery',JSON.stringify(initialScenery));
+        await main.reload();
+        await openProject();
+        await chooseTool(main,'Level editor');
+        const restored=(await read()).project;
+        expect(restored.ceSceneryMaterials?.[initialScenery.assetId]?.[initialScenery.material]).toBe(initialScenery.shader);
+        expect(restored.scene.find(row=>row.id===initialScenery.objectId)?.position).toEqual(initialScenery.position);
+      }else if(ceVehicles){
         const {editVehicleModes}=await import('../tests/ui/helpers/cePlacements.ts');
         initialVehicle=await editVehicleModes(main,opened);
         await checkSavedVehicle(initialVehicle);
@@ -2252,6 +2282,16 @@ try{
           evidence.peers=await checkPlayedLoadouts(main,project.id,build,running.consoleTail);
           console.log('Initial CE pair verified',JSON.stringify(evidence));
           running=await revisePair(main,bar,project.id,running,evidence,status,read,hash);
+        }else if(ceScenery){
+          const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
+          evidence.scenery=await checkScenery(build,initialScenery);
+          console.log('First custom scenery build',JSON.stringify(evidence));
+          const next=await editCeScenery(main,opened,true);
+          const revision=await playCeRevision(main,bar,project.id,running,evidence,status,hash);
+          running=revision.second;
+          evidence.revision.scenery=await checkScenery(revision.build,next);
+          expect(evidence.revision.scenery.tag).toBe(evidence.scenery.tag);
+          step('Saved, built and loaded two revisions with native OBJ scenery',evidence.revision);
         }else if(ceVehicles){
           const {editVehicleModes}=await import('../tests/ui/helpers/cePlacements.ts');
           evidence.vehicle=await checkVehicleRules(main,bar,running,build,initialVehicle,status);

@@ -39,9 +39,23 @@ pub struct Model {
     pub jms: String,
 }
 #[derive(Debug)]
-pub struct Plan {
-    pub document: QuickForgeDocument,
+pub struct Plan<T = QuickForgeDocument> {
+    pub document: T,
     pub models: Vec<Model>,
+    // Identical bytes can share a model even when the source files differ.
+    sources: BTreeMap<PathBuf, String>,
+}
+pub trait ModelPlacements {
+    const CE: bool;
+    fn model_placements(&self) -> &[ForgePlacement];
+}
+impl ModelPlacements for QuickForgeDocument {
+    const CE: bool = false;
+    fn model_placements(&self) -> &[ForgePlacement] { &self.placements }
+}
+impl ModelPlacements for Vec<ForgePlacement> {
+    const CE: bool = true;
+    fn model_placements(&self) -> &[ForgePlacement] { self }
 }
 fn fail(message: impl Into<String>) -> SparkError {
     SparkError::Invalid(message.into())
@@ -78,11 +92,16 @@ fn shaders(doc: &QuickForgeDocument, names: &[String]) -> Result<Vec<String>> {
         let material=if matches.len()==1 {matches[0]} else if matches.is_empty() && names.len()==1 && name=="default" && surfaces.iter().any(|m|m.id=="surface") {surfaces.iter().find(|m|m.id=="surface").unwrap()} else if matches.is_empty() && names.len()==1 && name=="default" && surfaces.len()==1 {&surfaces[0]} else {
             return invalid(format!("OBJ material '{name}' needs one matching named surface with an assigned Halo shader in Build tools → Materials. No native files were changed"));
         };
-        let path=material.shader_path.as_ref().unwrap();safe_relative(path)?;
-        let name=path.rsplit(['/', '\\']).next().unwrap();
-        if name.is_empty() || name.len()>100 || !name.bytes().all(|b|b.is_ascii_alphanumeric()||b"_ -".contains(&b)) {return invalid("Imported model shader needs a safe native material basename");}
-        Ok(path.replace('\\', "/"))
+        shader_path(material.shader_path.as_ref().unwrap())
     }).collect()
+}
+fn shader_path(path: &str) -> Result<String> {
+    safe_relative(path)?;
+    let name = path.rsplit(['/', '\\']).next().unwrap();
+    if name.is_empty() || name.len() > 100 || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_ -".contains(&b)) {
+        return invalid("Imported model shader needs a safe native material basename");
+    }
+    Ok(path.replace('\\', "/"))
 }
 fn read_source(asset: &Asset) -> Result<assets::ObjImport> {
     if asset.kind != "obj"
@@ -229,32 +248,118 @@ pub fn plan(project: &Project) -> Result<Plan> {
         .clone()
         .ok_or_else(|| fail("Custom scenery builds need a QuickForge/Workshop source map"))?;
     crate::native_asset_imports::rewrite_document(project,&mut doc)?;
+    let Plan { document, models, sources } = plan_models(project, Some(&doc))?;
+    doc.placements.extend(document);
+    if !models.is_empty() {
+        // The source palette also contains model-only shader bindings. Keep the
+        // original project intact, but do not export those as BSP materials.
+        let used = crate::quickforge::preview_mesh(&doc)?.parts.into_iter()
+            .map(|part| part.material_id).collect::<BTreeSet<_>>();
+        doc.materials.retain(|material| used.contains(&material.id));
+    }
+    crate::quickforge::validate_document(&doc)?;
+    Ok(Plan { document: doc, models, sources })
+}
+
+pub(crate) fn ce_object(object: &maps::SceneObject) -> bool {
+    // Import creates asset-UUID, while library drops use a bare UUID.
+    object.asset_id.is_some() && object.kind == "Workshop mesh" && object.visible
+        && uuid::Uuid::parse_str(object.id.strip_prefix("asset-").unwrap_or(&object.id)).is_ok()
+        && object.source_model.is_none() && object.tag_id.is_none()
+        && object.source_offset.is_none() && object.rotation_offset.is_none()
+        && object.position.iter().all(|v| v.is_finite() && v.abs() <= 2048.)
+        && object.rotation.iter().all(|v| v.is_finite())
+        && object.scale.iter().all(|v| v.is_finite() && *v > 0.)
+}
+
+fn placement_asset<'a>(project: &'a Project, id: &str) -> Result<&'a Asset> {
+    let mut matches = project.assets.iter().filter(|a| a.id == id);
+    match (matches.next(), matches.next()) {
+        (Some(asset), None) => Ok(asset),
+        _ => invalid("Custom placement references a missing or ambiguous imported asset"),
+    }
+}
+
+/// Compatibility runs while editing. Only a build opens and verifies the OBJ.
+pub(crate) fn validate_ce(project: &Project) -> Result<()> {
+    if project.quick_forge.is_some() || !matches!(project.source.as_ref().map(|s| s.cache_version), Some(6 | 7 | 609)) {
+        return invalid("Custom CE scenery requires a matching imported CE, retail or demo source map");
+    }
+    let mut ids = BTreeSet::new();
+    let mut assets = BTreeSet::new();
+    for object in project.scene.iter().filter(|o| o.asset_id.is_some()) {
+        if !ce_object(object) || !ids.insert(&object.id) {
+            return invalid("Custom CE scenery must be a new, visible Workshop mesh with a unique identity, positive scale and position within ±2048 Halo units");
+        }
+        if ids.len() > 128 {
+            return invalid("Custom static scenery is limited to 128 placements per build");
+        }
+        let id = object.asset_id.as_ref().unwrap();
+        if !assets.insert(id) { continue; }
+        let asset = placement_asset(project, id)?;
+        if asset.kind != "obj" || !asset.path.is_absolute()
+            || !asset.path.extension().is_some_and(|x| x.eq_ignore_ascii_case("obj"))
+            || asset.sha256.len() != 64 || !asset.sha256.bytes().all(|c| c.is_ascii_hexdigit())
+            || !asset.has_uvs || !(1..=4096).contains(&asset.triangles)
+            || !(3..=65535).contains(&asset.vertices) || !(1..=256).contains(&asset.materials.len()) {
+            return invalid(format!("{} needs a preserved OBJ with UVs, materials and at most 4096 triangles", asset.name));
+        }
+        ce_shaders(project, asset)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn plan_ce(project: &Project) -> Result<Plan<Vec<ForgePlacement>>> {
+    validate_ce(project)?;
+    plan_models(project, None)
+}
+
+fn ce_shaders(project: &Project, asset: &Asset) -> Result<Vec<String>> {
+    let bindings = project.ce_scenery_materials.get(&asset.id)
+        .ok_or_else(|| fail(format!("Assign native shaders to the OBJ materials for {}", asset.name)))?;
+    if bindings.len() != asset.materials.len() {
+        return invalid(format!("{} needs exactly one shader per OBJ material", asset.name));
+    }
+    asset.materials.iter().map(|name| {
+        let path = bindings.get(name)
+            .ok_or_else(|| fail(format!("{} needs a shader for OBJ material '{name}'", asset.name)))?;
+        shader_path(path)
+    }).collect()
+}
+
+fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<Plan<Vec<ForgePlacement>>> {
     let objects = project
         .scene
         .iter()
         .filter(|o| o.asset_id.is_some())
         .collect::<Vec<_>>();
-    if !objects.is_empty() && doc.native.is_some() {
+    if !objects.is_empty() && forge.is_some_and(|doc| doc.native.is_some()) {
         return invalid("Custom OBJ compilation is local source authoring. Publish native assets through the reviewed SparkLink workflow; OBJ transfer is not yet negotiated");
     }
     if objects.len() > 128 {
         return invalid("Custom static scenery is limited to 128 placements per build");
     }
     let mut models = Vec::new();
+    let mut placements = Vec::new();
+    let mut sources = BTreeMap::new();
+    let mut parsed = BTreeMap::new();
     let mut recipes = BTreeMap::<String, String>::new();
     let mut total = 0;
     for object in objects {
         let id = object.asset_id.as_ref().unwrap();
-        let candidates = project
-            .assets
-            .iter()
-            .filter(|a| &a.id == id)
-            .collect::<Vec<_>>();
-        if candidates.len() != 1 {
-            return invalid("Custom placement references a missing or ambiguous imported asset");
+        let asset = placement_asset(project, id)?;
+        let imported = match parsed.entry(id) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                if forge.is_none() {
+                    crate::library::validate_local_input_path(&asset.path)?;
+                }
+                entry.insert(read_source(asset)?)
+            }
+        };
+        if sources.insert(asset.path.clone(), asset.sha256.clone()).is_some_and(|old| old != asset.sha256) {
+            return invalid("The same OBJ path references two different source revisions");
         }
-        let asset = candidates[0];
-        let imported = read_source(asset)?;
         if !imported.complete_uvs {
             return invalid(format!(
                 "{} needs complete UV coordinates before native scenery compilation",
@@ -264,7 +369,16 @@ pub fn plan(project: &Project) -> Result<Plan> {
         if imported.mesh.indices.len() / 3 > 4096 || imported.mesh.positions.len() / 3 > 65535 {
             return invalid("Custom collision source exceeds 4096 triangles or 65535 vertices; simplify it before compiling");
         }
-        let bindings = shaders(&doc, &imported.materials)?;
+        let bindings = match forge {
+            Some(doc) => shaders(doc, &imported.materials)?,
+            None => {
+                if asset.materials != imported.materials || asset.has_uvs != imported.has_uvs
+                    || asset.vertices != imported.mesh.positions.len() / 3 || asset.triangles != imported.mesh.indices.len() / 3 {
+                    return invalid(format!("{} no longer matches its imported OBJ metadata. Re-import the source.", asset.name));
+                }
+                ce_shaders(project, asset)?
+            }
+        };
         let recipe = crate::hex_bytes(Sha256::digest(serde_json::to_vec(&(
                 &asset.sha256,
                 object.scale,
@@ -284,12 +398,14 @@ pub fn plan(project: &Project) -> Result<Plan> {
                 );
             }
             let name = format!("mesh_{}", &recipe[..20]);
-            let tag = format!(
-                "scenery/spark_{}/{name}/{name}",
-                &project.id.replace('-', "")[..12]
-            );
+            let project_id = project.id.replace('-', "");
+            let namespace = project_id.get(..12).ok_or_else(|| fail("Invalid scenery project identity"))?;
+            let tag = format!("scenery/spark_{namespace}/{name}/{name}");
+            if recipes.values().any(|other| other == &tag) {
+                return invalid("Two different model recipes generated the same native scenery path");
+            }
             let (positions, normals) =
-                checked_shape(&imported, object.scale, object.rotation, &asset.name)?;
+                checked_shape(imported, object.scale, object.rotation, &asset.name)?;
             let mut jms = String::from("8200\n0\n1\nframe\n-1\n-1\n0\t0\t0\t1\n0\t0\t0\n");
             writeln!(jms, "{}", bindings.len()).unwrap();
             for shader in &bindings {
@@ -363,7 +479,7 @@ pub fn plan(project: &Project) -> Result<Plan> {
         };
         // Rotation and nonuniform scale are baked into BOTH native meshes. Halo
         // scenario placement uses the preserved origin, with unit transform.
-        doc.placements.push(ForgePlacement { vehicle_spawn_flags: None, pickup_modes: None, hmv_physics:None, transport_signals:None, native_name: None,
+        placements.push(ForgePlacement { vehicle_spawn_flags: None, pickup_modes: None, hmv_physics:None, transport_signals:None, native_name: None,
             id: format!(
                 "obj_{}",
                 &crate::hex_bytes(Sha256::digest(object.id.as_bytes()))[..24]
@@ -383,20 +499,26 @@ pub fn plan(project: &Project) -> Result<Plan> {
             published_asset_id: None,
         });
     }
-    if !models.is_empty() {
-        // The source palette also contains model-only shader bindings. Keep the
-        // original project intact, but do not export those as BSP materials.
-        let used = crate::quickforge::preview_mesh(&doc)?.parts.into_iter()
-            .map(|part| part.material_id).collect::<BTreeSet<_>>();
-        doc.materials.retain(|material| used.contains(&material.id));
-    }
-    crate::quickforge::validate_document(&doc)?;
-    Ok(Plan {
-        document: doc,
-        models,
-    })
+    Ok(Plan { document: placements, models, sources })
 }
-impl Plan {
+// All CE rotation is baked into JMS. Consume each native row once, even when
+// multiple instances of the same model share an origin.
+fn verify_ce_instances(placements: &[ForgePlacement], tag: &str, id: u32, objects: &[maps::SceneObject]) -> Result<()> {
+    let mut actual: Vec<_> = objects.iter().filter(|o| o.tag_id == Some(id)).collect();
+    for placement in placements.iter().filter(|p| p.tag_path == tag) {
+        let index = actual.iter().position(|row| {
+            row.kind == "Scenery" && row.rotation == [0.; 3]
+                && row.position.iter().zip(placement.position).all(|(a, b)| (a - b).abs() <= 0.0002)
+        }).ok_or_else(|| fail(format!("Missing or changed CE scenery placement for {}", placement.name)))?;
+        actual.swap_remove(index);
+    }
+    if !actual.is_empty() {
+        return invalid(format!("Unexpected compiled CE scenery instances for {tag}"));
+    }
+    Ok(())
+}
+
+impl<T: ModelPlacements> Plan<T> {
     /// Resolve exact native shader classes before staging. Tool resolves JMS
     /// basenames, so even an otherwise valid full path must be unambiguous.
     pub fn shader_dependencies(&self, files: impl IntoIterator<Item = impl AsRef<str>>) -> Result<Vec<crate::quickforge::ForgeDependency>> {
@@ -524,9 +646,9 @@ impl Plan {
         Ok(())
     }
     pub fn verify_sources(&self) -> Result<()> {
-        for model in &self.models {
-            crate::reject_links(&model.source)?;
-            if maps::hash_file(&model.source)? != model.source_sha256 {
+        for (path, sha) in &self.sources {
+            crate::reject_links(path)?;
+            if &maps::hash_file(path)? != sha {
                 return invalid("Imported OBJ source changed during compilation; build rejected");
             }
         }
@@ -588,22 +710,17 @@ impl Plan {
                     }
                 }
             }
-            for placement in self
-                .document
-                .placements
-                .iter()
-                .filter(|p| p.tag_path == model.tag)
-            {
-                if !inspection.objects.iter().any(|o| {
-                    o.tag_id == Some(tag.id)
-                        && o.position
-                            .iter()
-                            .zip(placement.position)
-                            .all(|(a, b)| (a - b).abs() < 0.001)
-                }) {
-                    return invalid(
-                        "Compiled scenario omits a custom asset placement or changed its position",
-                    );
+            let placements = self.document.model_placements();
+            if T::CE {
+                verify_ce_instances(placements, &model.tag, tag.id, &inspection.objects)?;
+            } else {
+                for placement in placements.iter().filter(|p| p.tag_path == model.tag) {
+                    if !inspection.objects.iter().any(|o| {
+                        o.tag_id == Some(tag.id)
+                            && o.position.iter().zip(placement.position).all(|(a, b)| (a - b).abs() < 0.001)
+                    }) {
+                        return invalid("Compiled scenario omits a custom asset placement or changed its position");
+                    }
                 }
             }
             evidence.push(serde_json::json!({"tag":model.tag,"sourceSha256":model.source_sha256,"jmsSha256":model.jms_sha256,"renderTriangles":mesh.indices.len()/3,"collisionTriangles":collision.indices.len()/3,"bounds":model.bounds,"fidelity":fidelity}));
@@ -622,5 +739,89 @@ impl Plan {
             false,
         )?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod ce_tests {
+    use super::*;
+    const WEDGE: &str = include_str!("../tests/fixtures/static_wedge.obj");
+
+    fn scene(root: &Path) -> Project {
+        let mut p = Project::new("CE custom scenery");
+        p.source = Some(project::Source {
+            original_path: root.join("base.map"), preserved_path: root.join("base.map"),
+            sha256: "a".repeat(64), cache_version: 609, engine: "Custom Edition".into(),
+            scenario_path: "levels/test".into(), archive: None, resource_directory: None,
+            resource_sha256: Default::default(), audio_resources: None,
+        });
+        let path = root.join("wedge.obj");
+        fs::write(&path, WEDGE).unwrap();
+        let imported = assets::parse_obj(WEDGE).unwrap();
+        let id = uuid::Uuid::new_v4().to_string();
+        p.ce_scenery_materials.insert(id.clone(), [(imported.materials[0].clone(), "objects/metal".into())].into());
+        p.assets.push(Asset {
+            id: id.clone(), name: "Wedge".into(), kind: "obj".into(),
+            sha256: maps::hash_file(&path).unwrap(), path, vertices: imported.mesh.positions.len() / 3,
+            triangles: 8, has_uvs: true, materials: imported.materials,
+        });
+        p.scene.push(maps::SceneObject {
+            id: format!("asset-{}", uuid::Uuid::new_v4()), name: "Wedge".into(), kind: "Workshop mesh".into(),
+            asset_id: Some(id), position: [1., 2., 3.], rotation: [std::f32::consts::FRAC_PI_2, 0., 0.],
+            scale: [2., 1., 0.5], visible: true, tag_id: None, source_offset: None,
+            rotation_offset: None, source_model: None,
+        });
+        p
+    }
+
+    #[test]
+    fn ce_bakes_yaw_and_scale_and_counts_coincident_placements_once_each() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut p = scene(temp.path());
+        let mut duplicate = p.scene[0].clone();
+        duplicate.id = uuid::Uuid::new_v4().to_string();
+        p.scene.push(duplicate);
+        let plan = plan_ce(&p).unwrap();
+        assert_eq!((plan.models.len(), plan.document.len()), (1, 2));
+        let model = &plan.models[0];
+        assert!((model.bounds[1][1] - 4.).abs() < 0.0001);
+        assert!((model.bounds[1][2] - 0.5).abs() < 0.0001);
+        assert_eq!(plan.document[0].rotation, [0.; 3]);
+        plan.shader_dependencies(["objects/metal.shader_model"]).unwrap();
+        assert!(plan.shader_dependencies(["objects/metal.shader_model", "other/metal.shader_environment"]).is_err());
+        let mut rows = p.scene.clone();
+        for row in &mut rows {
+            row.kind = "Scenery".into();
+            row.tag_id = Some(42);
+            row.rotation = [0.; 3];
+        }
+        let verify = |rows: &[maps::SceneObject]| verify_ce_instances(&plan.document, &model.tag, 42, rows);
+        verify(&rows).unwrap();
+        assert!(verify(&rows[..1]).is_err());
+        rows[1].rotation[2] = 0.1;
+        assert!(verify(&rows).is_err());
+        p.scene[1].scale[0] = 1.;
+        assert_eq!(plan_ce(&p).unwrap().models.len(), 2);
+    }
+
+    #[test]
+    fn ce_requires_new_workshop_rows_exact_bindings_and_pinned_bytes() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut p = scene(temp.path());
+        p.scene[0].source_offset = Some(12);
+        assert!(validate_ce(&p).is_err());
+        p.scene[0].source_offset = None;
+        p.scene[0].visible = false;
+        assert!(validate_ce(&p).is_err());
+        p.scene[0].visible = true;
+        let bindings = p.ce_scenery_materials.clone();
+        p.ce_scenery_materials.insert(p.assets[0].id.clone(), [("wrong".into(), "objects/metal".into())].into());
+        assert!(validate_ce(&p).is_err());
+        p.ce_scenery_materials = bindings;
+        let plan = plan_ce(&p).unwrap();
+        fs::write(&p.assets[0].path, b"changed").unwrap();
+        validate_ce(&p).unwrap();
+        assert!(plan_ce(&p).is_err());
+        assert!(plan.verify_sources().is_err());
     }
 }

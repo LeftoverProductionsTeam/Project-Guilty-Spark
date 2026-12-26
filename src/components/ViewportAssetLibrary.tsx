@@ -42,9 +42,9 @@ const tagIcons=new Map<string,typeof Box>([
 
 export interface ViewportLibraryControls {
   documents: MapDocument[];
-  onImportModel: (position?: Vec3, path?: string) => Promise<void>;
+  onImportModel: (position?: Vec3, path?: string) => Promise<string | void>;
   onImportSound: (position?: Vec3, path?: string) => Promise<boolean>;
-  onPlaceMesh: (item: ViewportAsset, position: Vec3, replaceId?: string | null) => Promise<void>;
+  onPlaceMesh: (item: ViewportAsset, position: Vec3, replaceId?: string | null) => Promise<string | void>;
   onSaveMap: (id: string) => Promise<void>;
   onOpenSourceTag: (id: string, tagId: number) => Promise<void>;
   busy: boolean;

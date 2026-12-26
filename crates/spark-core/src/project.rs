@@ -256,6 +256,9 @@ pub struct Project {
     pub provenance: Provenance,
     pub scene: Vec<SceneObject>,
     pub assets: Vec<Asset>,
+    /// Imported OBJ id → Wavefront material → native extensionless CE shader.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub ce_scenery_materials: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
     pub tag_edits: Vec<TagEdit>,
     pub history: Vec<HistoryEntry>,
     pub builds: Vec<BuildRecord>,
@@ -363,6 +366,7 @@ impl Project {
             bsp_assembly:None,
             bsp_surface_draft:None,
             ce_world_translation:None,
+            ce_scenery_materials:Default::default(),
             inherited_bsp_connections:vec![],
             megaworld_layout:None,
             extraction_passenger_fares: Vec::new(),
@@ -443,6 +447,24 @@ impl Project {
             return invalid("Automatic backup retention must be None (0) or 1–100");
         }
         crate::native_asset_imports::validate(&self.native_asset_imports)?;
+        if !self.ce_scenery_materials.is_empty() {
+            if self.ce_scenery_materials.len() > 512 || self.assets.len() > 512 {
+                return invalid("Too many custom scenery assets");
+            }
+            for (id, bindings) in &self.ce_scenery_materials {
+                let Some(asset) = self.assets.iter().find(|a| &a.id == id && a.kind == "obj") else {
+                    return invalid("Assign materials to a model in this project's Asset Library");
+                };
+                if bindings.len() > 256 || asset.materials.len() > 256 {
+                    return invalid("An OBJ can use up to 256 materials");
+                }
+                for (material, path) in bindings {
+                    if !asset.materials.contains(material) || crate::safe_relative(path).is_err() {
+                        return invalid("Choose a material from this OBJ and a shader in your CE tags folder");
+                    }
+                }
+            }
+        }
         crate::native_audio::validate_replacements(self)?;
         crate::tag_duplicates::validate(&self.tag_duplicates)?;
         crate::tag_renames::validate(&self.tag_renames)?;
@@ -670,6 +692,13 @@ impl Project {
             hash.update(b"bsp-surface-draft-v1\0");
             hash.update(base.as_bytes());
             hash.update(fingerprint_json(serde_json::to_vec(draft)?));
+            crate::hex_bytes(hash.finalize())
+        } else { base };
+        let base = if !self.ce_scenery_materials.is_empty() {
+            let mut hash = Sha256::new();
+            hash.update(b"ce-scenery-shaders-v1\0");
+            hash.update(base.as_bytes());
+            hash.update(fingerprint_json(serde_json::to_vec(&self.ce_scenery_materials)?));
             crate::hex_bytes(hash.finalize())
         } else { base };
         let base = if let Some(delta) = self.ce_world_translation {
@@ -1529,6 +1558,31 @@ mod forge_sidecar_project_tests {
 #[cfg(test)]
 mod compiled_revision_tests {
     use super::*;
+    #[test]
+    fn ce_scenery_materials_round_trip_and_invalidate_playtest() {
+        let mut p = Project::new("Scenery");
+        let id = uuid::Uuid::new_v4().to_string();
+        p.assets.push(Asset { id:id.clone(), name:"wedge".into(), kind:"obj".into(),
+            path:"wedge.obj".into(), sha256:"b".repeat(64), vertices:6, triangles:8, has_uvs:true,
+            materials:vec!["stone".into()] });
+        let baseline = p.fingerprint().unwrap();
+        assert!(serde_json::to_value(&p).unwrap().get("ceSceneryMaterials").is_none());
+        p.ce_scenery_materials.insert(id.clone(), [("stone".into(),"levels/test/rock".into())].into());
+        p.validate().unwrap();
+        let edited = p.fingerprint().unwrap();
+        assert_ne!(baseline, edited);
+        let mut reopened: Project = serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+        assert_eq!(reopened.fingerprint().unwrap(), edited);
+        let replace = |p: &mut Project, shader: &str| {
+            p.ce_scenery_materials.get_mut(&id).unwrap().insert("stone".into(),shader.into());
+        };
+        replace(&mut reopened, "levels/test/granite");
+        assert_ne!(reopened.fingerprint().unwrap(), edited);
+        replace(&mut reopened, "../outside");
+        assert!(reopened.validate().is_err());
+        p.ce_scenery_materials.clear();
+        assert_eq!(p.fingerprint().unwrap(), baseline);
+    }
     #[test]
     fn compiled_revision_links_its_own_tags_and_matching_kit() {
         let mut p=Project::new("Synthetic compiled map");

@@ -171,6 +171,10 @@ pub(crate) fn verify_compiled(
     {
         return invalid("Compiled donor scenery count differs from the source-bound plan");
     }
+    let qualify = |tag: &str| {
+        let stem = tag.replace('/', "\\");
+        if namespace.is_empty() { stem } else { format!("{namespace}\\{stem}") }
+    };
     let parameters = maps::scenery_parameters(path, compiled)?;
     for (index, expected) in rows.iter().enumerate() {
         let id = format!("Scenery-{}", base_count + index);
@@ -179,7 +183,7 @@ pub(crate) fn verify_compiled(
             .iter()
             .find(|o| o.id == id)
             .ok_or_else(|| SparkError::Invalid("Compiled donor scenery is missing".into()))?;
-        let expected_path = format!("{namespace}\\{}", expected.tag_path.replace('/', "\\"));
+        let expected_path = qualify(&expected.tag_path);
         let tag_matches = object
             .tag_id
             .and_then(|id| compiled.tags.iter().find(|t| t.id == id))
@@ -189,7 +193,7 @@ pub(crate) fn verify_compiled(
                         .replace('/', "\\")
                         .eq_ignore_ascii_case(&expected_path)
             });
-        let expected_model = format!("{namespace}\\{}", expected.model_path.replace('/', "\\"));
+        let expected_model = qualify(&expected.model_path);
         let model_matches = object
             .tag_id
             .and_then(|id| compiled.tags.iter().find(|t| t.id == id))
@@ -228,7 +232,7 @@ pub(crate) fn verify_compiled(
         };
         if let Some(field) = mismatch {
             return invalid(format!(
-                "Compiled donor scenery {} failed {field} readback",
+                "Compiled scenery {} failed {field} readback",
                 expected.source_id,
             ));
         }

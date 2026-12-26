@@ -506,7 +506,7 @@ fn namespace_materials(
         model_reference_changes,
     })
 }
-fn append_scenery(
+pub(crate) fn append_scenery(
     rows: &[crate::bsp_scenery::Placement],
     scenario: &str,
     base_count: usize,
@@ -561,7 +561,7 @@ fn append_scenery(
         let stem = row.tag_path.replace('/', "\\");
         let reference = namespace.map_or_else(|| format!("{stem}.scenery"), |namespace| format!("{namespace}\\{stem}.scenery"));
         if !tags.join(safe_relative(&reference)?).is_file() {
-            return invalid("Namespaced donor scenery dependency is missing");
+            return invalid("The scenery tag is missing from the staged build");
         }
         runner.run(
             edit,
@@ -630,7 +630,7 @@ fn append_scenery(
     if count.trim().parse::<usize>().ok() != Some(base_count + rows.len()) {
         return invalid("Native scenery count readback failed");
     }
-    runner.emit("bsp-scenery",&format!("Retained {} donor scenery placements; compiled tag, transform and flag readback is required",rows.len()),52,"info");
+    runner.emit("bsp-scenery",&format!("Staged {} scenery placements; compiled tag, transform and flag readback is required",rows.len()),52,"info");
     Ok(())
 }
 fn native_step(
@@ -2403,7 +2403,8 @@ pub(crate) fn base_transforms(project: &Project, base: &MapInspection) -> Result
 pub(crate) fn ce_transforms(project: &Project, base: &MapInspection) -> Result<Vec<BaseTransform>> {
     project.validate()?;
     if !project.scene.iter()
-        .filter(|object| !crate::native_asset_imports::allowed_addition(project, object, base))
+        .filter(|object| !crate::native_asset_imports::allowed_addition(project, object, base)
+            && !crate::model_build::ce_object(object))
         .map(|row| &row.id).eq(base.objects.iter().map(|row| &row.id)) {
         return invalid("Restore removed or replaced original objects. Add new objects through the Asset Library.");
     }

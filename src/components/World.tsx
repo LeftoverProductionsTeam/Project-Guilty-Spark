@@ -47,6 +47,8 @@ import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
 import {useRendererQuality} from './RendererQuality';
 import { VehicleModeTable } from './TagFields';
+import { assignCeShader, isCeSourceBuild } from '../ceScenery';
+import CeSceneryMaterials from './CeSceneryMaterials';
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode,MutableRefObject } from 'react';
 import { Canvas, useThree,useFrame } from '@react-three/fiber';
@@ -1287,7 +1289,10 @@ export default function World({
           applySelection(placed.selectedId);
           if(!xrActive)inspector.show('details');
         }else setLocalSelected(placed.selectedId);
-      } else if (item.kind === 'mesh') await library.onPlaceMesh(item,position,replaceId);
+      } else if (item.kind === 'mesh') {
+        const id=await library.onPlaceMesh(item,position,replaceId);
+        if(valid()&&id&&ceSourceBuild)showScenery(id);
+      }
       else {
         const binding = await prepareSoundImport(projectValue.current, item);
         if(!valid())return false;
@@ -1313,7 +1318,17 @@ export default function World({
       }
     }
   }
-  async function dropFiles(paths:string[],position:Vec3){if(!library||library.busy)return;for(const path of paths){if(!alive.current)return;if(/\.obj$/i.test(path))await library.onImportModel(position,path);else if(await library.onImportSound(position,path))revealPanel('map-sounds');}}
+  function showScenery(id:string){
+    applySelection(id);
+    if(!xrActive)inspector.show('details');
+  }
+  async function importMesh(position?:Vec3,path?:string){
+    if(!library||library.busy)return;
+    const valid=beginAssetImport();
+    const id=await library.onImportModel(position,path);
+    if(valid()&&id&&ceSourceBuild)showScenery(id);
+  }
+  async function dropFiles(paths:string[],position:Vec3){if(!library||library.busy)return;for(const path of paths){if(!alive.current)return;if(/\.obj$/i.test(path))await importMesh(position,path);else if(await library.onImportSound(position,path))revealPanel('map-sounds');}}
   const assetDrag=useViewportAssetDrop(project.id,viewportElement,dropPoint,(key,position,indexed)=>void dropAsset(key,position,undefined,indexed),library?(paths,position)=>void dropFiles(paths,position):undefined);
   const viewPoint=()=>{const rect=viewportElement.current?.getBoundingClientRect();return rect?dropPoint.current?.(rect.x+rect.width/2,rect.y+rect.height/2)??undefined:undefined;};
   const [query, setQuery] = useMapState(project.id,'world.query','');
@@ -2095,9 +2110,16 @@ export default function World({
   const vrMayEdit=()=>activity.active&&immersiveWritable&&!xrReview&&!forgeLivePreview&&!ortho;
   const previewTarget=project.buildTargets?.find(target=>target.id===project.activeBuildTarget);
   const cePreviewTarget=previewTarget?.builder==='invader-ce'&&['haloCustomEdition','chupathingyCe'].includes(previewTarget.runtimeId);
-  const ceSourceBuild=!cinematic&&!project.quickForge&&cePreviewTarget&&previewTarget?.ceCompatibleTagset&&!previewTarget.openSauce&&
-    !!inspection&&project.source?.sha256===inspection.sha256&&[6,7,609].includes(inspection.header.version)&&
-    inspection.header.scenarioType<=1&&!inspection.header.extended&&!inspection.header.compressed;
+  const ceSourceBuild=!cinematic&&isCeSourceBuild(project,inspection);
+  const sceneryAsset=ceSourceBuild&&!nativeSourceScope&&chosen?.assetId&&chosen.kind==='Workshop mesh'&&!originals.has(chosen.id)
+    ?project.assets.find(asset=>asset.id===chosen.assetId&&asset.kind==='obj'):undefined;
+  function changeSceneryShader(material:string,path:string){
+    if(!sceneryAsset||!immersiveWritable||selectionChanged()||groupSelection.length>1)return;
+    try {
+      const next=assignCeShader(project,sceneryAsset,material,path);
+      if(next!==project)edit(next,(path?'Assign':'Clear')+' CE shader for '+material);
+    } catch(error){notify(String(error));}
+  }
   // Mirror native_asset_imports::find. A preview mesh alone is not a native placement.
   function ceImport(object:SceneObject) {
     const source=object.sourceModel;
@@ -2132,6 +2154,8 @@ export default function World({
   const ceMetadataChanged=!!ceOriginal&&!!chosen&&(chosen.name!==ceOriginal.name||
     chosen.visible!==ceOriginal.visible||chosen.scale.some((value,i)=>value!==ceOriginal.scale[i]));
   function validateCePose(object:SceneObject) {
+    if(ceSourceBuild&&object.assetId&&object.position.some(value=>Math.abs(value)>2048))
+      throw Error('CE scenery coordinates must be between −2048 and 2048.');
     const original=ceSourceBuild&&originals.get(object.id);
     if(!original)return;
     if(!supportsCePose(original))throw Error('This original placement has no supported CE transform.');
@@ -2232,7 +2256,7 @@ export default function World({
 
   const toggleOutlinerObject=(object:SceneObject)=>{
     if(ceSourceBuild&&originals.has(object.id))return;
-    if(object.visible&&ceImport(object)){
+    if(object.visible&&(ceImport(object)||ceSourceBuild&&object.assetId)){
       notify('CE imports must stay visible to compile. Use Remove in Details to omit this placement, then Undo to restore it.');
       return;
     }
@@ -2264,7 +2288,7 @@ export default function World({
         {objects.map(object => {
           const active = object.id === selected || selectedIds.has(object.id);
           return <div className={`object-row ${active ? 'selected' : ''}`} key={object.id}
-            data-object-id={object.id} data-import-tag-path={object.sourceModel?.path}>
+            data-object-id={object.id} data-asset-id={object.assetId??undefined} data-import-tag-path={object.sourceModel?.path}>
             <button className="object-name" type="button" aria-pressed={active}
               title={object.name+' - Double-click to frame in the viewport'}
               onClick={event => {
@@ -2632,6 +2656,7 @@ export default function World({
     if(sourceScope||(!cinematic&&nativeDeviceLatest.current?.active&&o.id===deviceObjectId(nativeDeviceLatest.current.original))){const current=nativeDeviceLatest.current,proof=sourceScope??nativeSourceScope;const next=!asCopy&&proof&&nativeDeviceReady&&!fly&&!cameraLocked&&!externalCameraAuthority?deviceTransform(current,proof,o):null;if(next)setNativeDevice(next);else notify('Native device proposal retained: source/selection changed, handles are locked, or scale/duplicate is unsupported.');return;}
     try {
       validateSceneTransform(o);
+      if(ceSourceBuild&&o.assetId)validateCePose(o);
       if(ceSourceBuild&&originals.has(o.id)){
         if(asCopy)throw Error('CE builds keep original placements. Add a new asset from the library instead.');
         if(selectionChanged()||!immersiveWritable||chosen?.id!==o.id||!!nativeSourceScope)return false;
@@ -3474,7 +3499,7 @@ export default function World({
             replace={(item) => {
               if (chosen&&canReplace) void dropAsset(item.key, chosen.position, chosen.id);
             }}
-            importModel={() => void library.onImportModel(viewPoint())}
+            importModel={() => void importMesh(viewPoint())}
             importSound={() =>
               void library.onImportSound(viewPoint()).then((added) => {
                 if (added) revealPanel('map-sounds');
@@ -4278,8 +4303,8 @@ export default function World({
                               i > 0 &&
                               yawOnly
                             }
-                            min={property === 'scale' ? 0.001 : ceOriginal&&property==='position'?-2048:-1e6}
-                            max={ceOriginal&&property==='position'?2048:1e6}
+                            min={property === 'scale' ? 0.001 : (ceOriginal||sceneryAsset)&&property==='position'?-2048:-1e6}
+                            max={(ceOriginal||sceneryAsset)&&property==='position'?2048:1e6}
                             step={property === 'rotation' ? 1 : property === 'scale' ? 0.01 : 0.1}
                             onCommit={(v) => {
                               try {
@@ -4326,6 +4351,14 @@ export default function World({
                 <PickupModeChoices gameModes={pickupSettings.pickupModes??['allGames']}
                   onChange={pickupModes=>editPickup({pickupModes})}/>
               </fieldset>}
+              {sceneryAsset&&!chosen.visible&&<button type="button" disabled={!immersiveWritable}
+                onClick={()=>toggleOutlinerObject(chosen)}>Show scenery for CE build</button>}
+              {sceneryAsset&&inspection&&previewTarget&&(project.bspAssembly?
+                <Notice tone="warning">Use a single CE source map to build imported OBJ scenery.</Notice>:
+                <CeSceneryMaterials asset={sceneryAsset} tags={inspection.tags}
+                  paths={project.ceSceneryMaterials?.[sceneryAsset.id]} assign={changeSceneryShader}
+                  disabled={!immersiveWritable} setupRequired={previewTarget.hekFlavor!=='h1aEk'||!previewTarget.hekDirectory||
+                    !previewTarget.invaderDirectory||!previewTarget.tagsDirectory}/>)}
               {vehicleRule&&<fieldset className="vehicle-placement-rules" disabled={!immersiveWritable||cePoseLocked}>
                 <legend>Vehicle game modes</legend>
                 <VehicleModeTable value={fieldValue(project,vehicleRule.tag,vehicleRule.field)} change={changeVehicleModes}/>

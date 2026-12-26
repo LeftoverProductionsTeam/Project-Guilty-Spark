@@ -1315,6 +1315,12 @@ fn ce_import_inputs(project: &Project) -> std::borrow::Cow<'_, Project> {
 }
 
 fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolchain)->Result<Vec<crate::bsp_compile::BaseTransform>> {
+    if project.scene.iter().any(|row| row.asset_id.is_some()) {
+        crate::model_build::validate_ce(project)?;
+        if crate::conversion::native_tool(tools).is_none() {
+            return invalid("Choose the H1A Map Builder under Build & playtest → Engine build targets to compile OBJ scenery and collision. Keep the matching CE tags selected.");
+        }
+    }
     let placements = crate::bsp_compile::ce_transforms(project, inspection)?;
     if (project.native_lighting.is_some() || project.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.is_empty())) && crate::conversion::native_tool(tools).is_none() {
         return invalid("Select the installed H1A Map Builder in the Custom Edition build target to rebuild geometry, collision and lightmaps");
@@ -1342,6 +1348,18 @@ fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolcha
 }
 fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolchain,jobs:&Path,id:&str,cancel:Arc<AtomicBool>,event:impl Fn(JobEvent)+Send+Sync)->Result<BuildRecord>{
     let placements = ce_source_preflight(project,inspection,tools)?;
+    if cancel.load(Ordering::Acquire) { return invalid("Build cancelled"); }
+    let custom = crate::model_build::plan_ce(project)?;
+    let scenery: Vec<_> = custom.document.iter().map(|p| crate::bsp_scenery::Placement {
+        source_id: p.id.clone(), tag_path: p.tag_path.clone(), model_path: p.tag_path.clone(),
+        position: p.position, rotation: p.rotation, permutation: 0, not_placed: 0,
+    }).collect();
+    let model_tool = if scenery.is_empty() { None } else {
+        let tool = crate::conversion::native_tool(tools)
+            .ok_or_else(|| SparkError::Invalid("The selected H1A Map Builder is unavailable".into()))?;
+        crate::reject_links(&tool)?;
+        Some((tool.clone(), maps::hash_file(&tool)?))
+    };
     let (edits, materials) = ce_project_edits(project, inspection)?;
     let source=project.source.as_ref().unwrap();if maps::hash_file(&source.preserved_path)?!=source.sha256{return invalid("Preserved CE source changed before compilation");}
     // Preserve Windows' canonical verbatim spelling for Invader. Ordinary paths
@@ -1353,6 +1371,11 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     let scenario_path = inspection.scenario_path.to_ascii_lowercase();
     let mut roots=std::collections::BTreeSet::from([format!("{}.scenario",scenario_path).replace('\\',"/"),"globals/globals.globals".into()]);
     roots.extend(crate::forge_build::ce_cache_roots(inspection.header.scenario_type)?.into_iter().map(str::to_owned));
+    if !scenery.is_empty() {
+        for shader in custom.shader_dependencies(all.files.iter().map(|file| &file.path))? {
+            roots.insert(format!("{}.{}", shader.tag_path, shader.tag_class).to_ascii_lowercase());
+        }
+    }
     let (mut selected,_)=crate::native_staging::collect_dependency_files(base,roots,false,all.files.len().max(1),20000,|tag|runner.run(&dependency,&["-r".into(),"-t".into(),base.to_string_lossy().into(),tag.into()],jobs.parent().ok_or_else(||SparkError::Invalid("Native jobs have no owned library".into()))?,"ce-dependencies",8))?;
     if maps::hash_file(&dependency)?!=dependency_sha256{return invalid("CE dependency tool changed while planning; no source was staged");}
     materials.select(base, &mut selected)?;
@@ -1360,12 +1383,14 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     let library = jobs.parent().ok_or_else(|| SparkError::Invalid("Native jobs have no owned library".into()))?;
     let import_inputs = ce_import_inputs(project);
     let imports = crate::native_asset_imports::build_inventory(library, &import_inputs, tools, &runner)?;
+    let model_bytes = custom.models.iter().map(|model| 2 * model.jms.len() as u64).sum::<u64>();
     let dir = jobs.join(id);
     let lease = crate::storage::Store::for_output(&dir)?.reserve(
         &dir,
         Some(base),
         crate::storage::estimate_copy(inventory.files.len() + imports.files.len(), inventory.bytes.saturating_add(imports.bytes))
             .saturating_add(inspection.header.declared_size as u64 * 2)
+            .saturating_add(model_bytes)
             .saturating_add(512 * 1024 * 1024),
         crate::storage::Category::Staging,
         "Native CE source build with reviewed placement dependencies",
@@ -1374,7 +1399,12 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     project::save_project(&dir.join("project.gsproject"),project)?;
     let runner=Runner{id,project:&project.id,cancel:&cancel,event:&event};
     let executables=["invader-build","invader-info","invader-edit","invader-recover","invader-dependency"].into_iter().map(|name|{let file=tool_path(tools,name).unwrap();crate::reject_links(&file)?;Ok((name,(file.clone(),maps::hash_file(&file)?)))}).collect::<Result<std::collections::BTreeMap<_,_>>>()?;
-    let recheck=||->Result<()>{for (_, (file,hash)) in &executables {if maps::hash_file(file)?!=*hash{return invalid("Native CE tool changed during build");}}Ok(())};
+    let recheck = || -> Result<()> {
+        for (file, hash) in executables.values().chain(model_tool.iter()) {
+            if maps::hash_file(file)? != *hash { return invalid("Native CE tool changed during build"); }
+        }
+        Ok(())
+    };
     let result=(||->Result<(PathBuf,String)>{
         let tags=dir.join("tags");let hashes=crate::native_staging::copy(base,&tags,&inventory,&cancel,|done,total,_,_|{if done==total{runner.emit("stage",format!("Prepared {total} matching native CE tags; originals unchanged"),20,"info");}})?;
         let tags=fs::canonicalize(&tags)?;
@@ -1423,6 +1453,19 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
             project::atomic_write(&dir.join("ce-placements.json"), &serde_json::to_vec_pretty(&staged)?, false)?;
         }
         crate::bsp_compile::prepare_stock_surface_edit(project, inspection, tools, &runner, &dir, &tags)?;
+        if let Some((tool, _)) = &model_tool {
+            recheck()?;
+            runner.emit("custom-model", "Building OBJ models and collision in the private CE source copy", 29, "info");
+            let workspace = fs::canonicalize(&dir)?;
+            let prefix = crate::forge_build::halo_tool_prefix(Some("h1aEk"), &workspace, &tags)?;
+            let edit = &executables["invader-edit"].0;
+            custom.export(&workspace)?;
+            custom.compile(&workspace, tool, &prefix, edit, &runner)?;
+            // Insert before cross-map additions. Every original scenario index stays stable.
+            crate::bsp_compile::append_scenery(&scenery, &scenario,
+                inspection.objects.iter().filter(|row| row.kind == "Scenery").count(),
+                None, edit, &runner, &workspace, &tags)?;
+        }
         crate::bsp_compile::prepare_stock_relight(project, inspection, tools, &runner, &dir, &tags)?;
         crate::native_audio::prepare_replacements(project, inspection, tools, &runner, &dir, &tags)?;
         let import_hashes = crate::native_asset_imports::stage(library, &import_inputs, &tags)?;
@@ -1455,6 +1498,12 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
             let value=runner.run(&executables["invader-info"].0,&["-T".into(),check.into(),output.to_string_lossy().into()],&dir,"verify",90)?;
             if !["0","false"].contains(&value.trim()){return invalid(format!("Native CE {check} check failed: {value}"));}
         }
+        if !scenery.is_empty() {
+            let imported = project.scene.iter().filter(|o| o.source_model.as_ref().is_some_and(|s| s.class == "scen")).count();
+            crate::bsp_scenery::verify_compiled(inspection, &compiled, &output, &scenery, "", imported)?;
+            custom.verify_cache(&compiled, &output)?;
+            custom.verify_sources()?;
+        }
         crate::native_asset_imports::verify_compiled(&import_inputs, &compiled)?;
         crate::native_asset_imports::verify_compiled_pickups(&import_inputs, &output, &compiled)?;
         if crate::native_asset_imports::source_hashes(library, &import_inputs)? != import_hashes {
@@ -1466,7 +1515,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         if maps::hash_file(&source.preserved_path)?!=source.sha256||maps::hash_file(&output)?!=compiled.sha256{return invalid("Original CE cache or compiled output changed during readback");}
         let compiled_hashes = crate::working_tags::tree_hashes(&tags, &cancel)?;
         let compiled_tags = crate::working_tags::save_hash_manifest(&dir, "compiled-tag-hashes.json", &compiled_hashes)?;
-        project::atomic_write(&dir.join("conversion-manifest.json"),&serde_json::to_vec_pretty(&serde_json::json!({"compiledTagHashes":compiled_tags,"schemaVersion":1,"nativeTarget":"gbx-custom","sourceSha256":source.sha256,"sourcePreserved":true,"compilerSha256":executables["invader-build"].1,"cacheVersion":609,"sourceCacheVersion":inspection.header.version,"selectedEditableSource":true,"inputTagsSha256":maps::hash_file(&dir.join("input-tags.json"))?,"recoveredScriptModules":modules,"selectedTagFiles":inventory.files.len(),"selectedTagBytes":inventory.bytes,"availableTagFiles":all.files.len(),"dependencyToolSha256":dependency_sha256,"gameplayVerified":false}))?,false)?;
+        project::atomic_write(&dir.join("conversion-manifest.json"),&serde_json::to_vec_pretty(&serde_json::json!({"compiledTagHashes":compiled_tags,"schemaVersion":1,"nativeTarget":"gbx-custom","sourceSha256":source.sha256,"sourcePreserved":true,"compilerSha256":executables["invader-build"].1,"cacheVersion":609,"sourceCacheVersion":inspection.header.version,"selectedEditableSource":true,"inputTagsSha256":maps::hash_file(&dir.join("input-tags.json"))?,"recoveredScriptModules":modules,"customSceneryPlacements":scenery.len(),"customModels":custom.models.len(),"modelToolSha256":model_tool.as_ref().map(|(_, hash)| hash),"selectedTagFiles":inventory.files.len(),"selectedTagBytes":inventory.bytes,"availableTagFiles":all.files.len(),"dependencyToolSha256":dependency_sha256,"gameplayVerified":false}))?,false)?;
         let semantic=crate::portability::compare(inspection,&compiled)?;project::atomic_write(&dir.join("semantic-changes.json"),&serde_json::to_vec_pretty(&semantic)?,false)?;
         Ok((output,compiled.sha256))
     })();

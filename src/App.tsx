@@ -1,5 +1,6 @@
 import {getForerunnerPreview} from './forerunnerPreview';
 import {localCeMultiplayer} from './multiplayerSetup';
+import {isCeSourceBuild} from './ceScenery';
 import { buildTagFolder } from './kitAssets';
 import {releaseNativePreviewResources} from './nativePreviewResources';
 import PagedSurface from './components/PagedSurface';
@@ -1529,14 +1530,22 @@ export default function App() {
     setBusy(true);
     try {
       if (historyRef.current.dirty) await save();
-      const result = await call<AssetResult | null>('import_asset', { id: target.id,...(path?{path}:{}),...(expectedSha256?{expectedSha256}:{}) });
+      // Keep the imported file in the library. Placement belongs to document history,
+      // so Undo or closing without saving must not leave a second mesh at the origin.
+      const scenery=isCeSourceBuild(target,documentsRef.current.documents.find(doc=>doc.id===target.id)?.inspection);
+      const result = await call<AssetResult | null>('import_asset', { id: target.id,...(scenery?{libraryOnly:true}:{}),...(path?{path}:{}),...(expectedSha256?{expectedSha256}:{}) });
       if (result) {
         dispatchDocument({type:'history',id:target.id,action:{type:'assets',project:result.project}});
         dispatchDocument({type:'mesh',id:result.project.id,...assetMeshScope(result.project,result.asset),mesh:result.mesh});
         const latest=documentsRef.current.documents.find(document=>document.id===target.id)?.history.current;
-        if(latest){const imported=result.project.scene.find(object=>object.assetId===result.asset.id);if(imported)edit({...latest,assets:result.project.assets,scene:[...latest.scene,{...imported,position:position??imported.position}]},'Place imported OBJ '+result.asset.name);}
-        notice(result.warnings.join(' ')||'Model imported into this map. Its source preview can be moved and replaced.','info');
+        const imported:Project['scene'][number]|undefined=scenery?{
+          id:'asset-'+crypto.randomUUID(),name:result.asset.name,kind:'Workshop mesh',tagId:null,assetId:result.asset.id,
+          position:position??[0,0,0],rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:null,rotationOffset:null,
+        }:result.project.scene.find(object=>object.assetId===result.asset.id);
+        const placed=latest&&imported&&edit({...latest,assets:result.project.assets,scene:[...latest.scene,{...imported,position:position??imported.position}]},'Place imported OBJ '+result.asset.name);
+        notice(result.warnings.join(' ')||(scenery?'Assign a Halo shader to each OBJ material in Inspector → Details.':'Model imported into this map. Its source preview can be moved and replaced.'),'info');
         await refresh();
+        if(placed)return imported?.id;
       }
     } catch (e) {
       notice(String(e), 'error');
@@ -1611,7 +1620,9 @@ export default function App() {
       const latest=documentsRef.current.documents.find(document=>document.id===target.id)?.history.current;if(!latest)return;
       const old=replaceId?latest.scene.find(object=>object.id===replaceId):undefined;if(replaceId&&!old)throw Error('The selected object is no longer available.');
       const object={...(old??{id:crypto.randomUUID(),position,rotation:[0,0,0] as Vec3,scale:[1,1,1] as Vec3,visible:true,sourceOffset:null,rotationOffset:null}),name:asset.name,kind:'Workshop mesh',tagId:null,assetId:asset.id,sourceModel:null};
-      edit({...latest,assets:latest.assets.some(value=>value.id===asset.id)?latest.assets:[...latest.assets,asset],scene:old?latest.scene.map(value=>value.id===old.id?object:value):[...latest.scene,object]},`${old?'Replace':'Place'} custom model ${asset.name}`);writeMapSession(target.id,'world.selection',object.id);writeMapSession(target.id,'forge.workshopSelection',object.id);
+      if(!edit({...latest,assets:latest.assets.some(value=>value.id===asset.id)?latest.assets:[...latest.assets,asset],scene:old?latest.scene.map(value=>value.id===old.id?object:value):[...latest.scene,object]},`${old?'Replace':'Place'} custom model ${asset.name}`))return;
+      writeMapSession(target.id,'world.selection',object.id);writeMapSession(target.id,'forge.workshopSelection',object.id);
+      return object.id;
     }catch(reason){notice(String(reason),'error');}finally{setBusy(false);}
   }
   const immersiveTestBusy=useRef(false);

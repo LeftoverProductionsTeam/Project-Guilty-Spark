@@ -163,7 +163,7 @@ pub fn workshop_playtest_with_debug(receipt:&QuickForgeBuildReceipt,kit:&Path,de
 /// Strictly versioned Tool argument prefix. Legacy HEK does not support
 /// content-path overrides and must use an isolated workspace current_dir.
 /// H1A supports the explicit root flags to keep its writes in that workspace.
-fn halo_tool_prefix(flavor:Option<&str>,workspace:&Path,stage:&Path)->Result<Vec<String>> {
+pub(crate) fn halo_tool_prefix(flavor:Option<&str>,workspace:&Path,stage:&Path)->Result<Vec<String>> {
     match flavor {
         Some("legacyHek")=>Ok(vec![]),
         Some("h1aEk")=>{
