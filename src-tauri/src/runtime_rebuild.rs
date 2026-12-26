@@ -600,7 +600,7 @@ const PREVIEW_FILES:[(&str,&str);3]=[
     ("OpenRemix-ThirdPartyLicenses.txt","33308fc8e037c3fde849eb06092535096a70f209e8059e212be00bb198eb8e59"),
 ];
 
-fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:BuildRecord,vr:bool,desktop:bool,tracing:Option<WorldTracing>)->Reply<Stage>{
+fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:BuildRecord,vr:bool,desktop:bool,tracing:Option<WorldTracing>,pair:bool)->Reply<Stage>{
     let installed=runtime::inspect_registration(reg).map_err(error)?;
     let executable_sha=installed.executable_sha256.as_deref().ok_or("Forerunner identity is missing")?;
     let machine=runtime::forerunner_registration_machine(reg,executable_sha).map_err(error)?.ok_or("Forerunner changed or has no reviewed Windows profile; inspect the build before staging")?;
@@ -628,7 +628,15 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     let startup = if mcc || local { None } else { runtime::forerunner_registration_startup_selector(reg, executable_sha, &map).map_err(error)? };
     let root=state.root.join("runtime-playtests").join(uuid::Uuid::new_v4().to_string());
     let store=core::storage::Store::for_output(&root).map_err(error)?;
-    let lease=store.reserve(&root,Some(&installed.data_root),RESERVATION,core::storage::Category::Staging,"Bounded Forerunner authored playtest").map_err(error)?;
+    if pair && (!local || tracing.is_some()) {
+        return Err("Two players require a desktop CE multiplayer build and the default renderer.".into());
+    }
+    // Both clients read one pinned map, engine and resource set. Each writes a
+    // separate cache, profile and log tree. A single-client reservation stopped
+    // the first CE pair during startup before either player reached the map.
+    let reservation = if pair { RESERVATION + (RESERVATION - COPY_LIMIT) } else { RESERVATION };
+    let lease=store.reserve(&root,Some(&installed.data_root),reservation,core::storage::Category::Staging,
+        if pair {"Private two-player CE playtest"} else {"Bounded Forerunner authored playtest"}).map_err(error)?;
     fs::create_dir_all(&root).map_err(error)?;lease.mark_owned().map_err(error)?;
     let budget=store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
     let name=executable.file_name().and_then(|n|n.to_str()).ok_or("Invalid Forerunner executable name")?.to_owned();
@@ -780,7 +788,7 @@ fn forerunner_commands(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&
     Ok((command,guest))
 }
 fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecord, vr:bool) -> Reply<Stage> {
-    if reg.runtime_id==runtime::RuntimeId::OpenCe{return stage_forerunner(state,reg,build,vr,false,None);}
+    if reg.runtime_id==runtime::RuntimeId::OpenCe{return stage_forerunner(state,reg,build,vr,false,None,false);}
     let installed = runtime::inspect_registration(reg).map_err(error)?;
     let output = build.output.as_ref().ok_or("Build output is missing")?;
     let header = maps::inspect_header(output).map_err(error)?;
@@ -1287,8 +1295,8 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         if previous.is_none(){workbench.rebuilds.insert(owner.clone(),session.clone());}
         drop(workbench);
-        let result=(||{let mut staged=if mcc_desktop || world_tracing.is_some() {
-                stage_forerunner(&state,&reg,build,false,mcc_desktop,world_tracing)?
+        let result=(||{let mut staged=if local_pair || mcc_desktop || world_tracing.is_some() {
+                stage_forerunner(&state,&reg,build,false,mcc_desktop,world_tracing,local_pair)?
             } else { stage(&state,&reg,build,vr_build_id.is_some())? };staged.forerunner_extraction=compiled_extraction;
             staged.local_variant=local_variant;
             if let Some(rules) = rules { rules.stage(&mut staged)?; }
@@ -1647,7 +1655,7 @@ mod tests {
         build.output=Some(map);build.sha256=Some(hashes[3].clone());build.target="gbx-custom".into();
         let inspection=maps::inspect_map(build.output.as_ref().unwrap(),None).unwrap();assert_eq!((inspection.header.version,inspection.header.scenario_type,inspection.header.extended),(609,0,false));assert!(!inspection.resources.iter().any(|r|r.required)&&!inspection.tags.iter().any(|tag|tag.external),"Real candidate must meet the production self-contained-cache gate");let required=core::creative::compiled_extraction_requirements(build.output.as_ref().unwrap(),&inspection).unwrap().unwrap();
         runtime_connections::query_companion_capabilities(&executable,&original).unwrap().require_native_features(&required).unwrap();
-        let mut staged=stage_forerunner(&state,&registration,build,false,false,None).unwrap();let root=staged.root.clone();
+        let mut staged=stage_forerunner(&state,&registration,build,false,false,None,false).unwrap();let root=staged.root.clone();
         assert_eq!(staged.ce_resource_sha256.len(),3);for (name,sha) in &staged.ce_resource_sha256{assert_eq!(*sha,maps::hash_file(&staged.root.join("data/maps_ce").join(name)).unwrap());}
         staged.forerunner_extraction=true;let command=forerunner_command(&state,&registration,&staged).unwrap();
         let environment=command.get_envs().filter_map(|(key,value)|value.map(|value|(key.to_string_lossy().into_owned(),value.to_string_lossy().into_owned()))).collect::<std::collections::BTreeMap<_,_>>();

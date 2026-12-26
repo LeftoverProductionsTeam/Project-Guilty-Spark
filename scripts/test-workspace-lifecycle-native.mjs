@@ -95,7 +95,7 @@ if (source==='--installed') {
       if((original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
-    if(pair&&(!result.ceLocal?.guestPid||result.ceLocal.peers?.some(p=>p.ids?.length!==2)))throw Error('Missing paired loadouts');
+    if(pair&&(!result.ceLocal?.guestPid||result.ceLocal?.revision?.score!==60||result.ceLocal.revision.peers?.length!==2||result.ceLocal.peers?.some(p=>p.ids?.length!==2)))throw Error('Missing paired loadouts');
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
         traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==2))
@@ -165,7 +165,8 @@ if(inputInfo&&!inputInfo.isFile())throw Error('Native acceptance input must be a
 if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw Error('The small native preview/context test requires a cache within128MiB; use the full reserved native workflow for larger fixtures');
 // Restoring and re-applying retain two more source revisions (2.03 GiB measured total on Prisoner).
 // Five edited tags plus private CE renderer files reached 2.42 GiB on Beaver Creek.
-const reservationBytes=ceLocal||weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
+// The pair shares data but retains two native caches during revision staging.
+const reservationBytes=cePair?4*1024**3:ceLocal||weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
 const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':weatherTest?'native-weather':particleTest?'native-particles':impactTest?'native-projectile-impacts':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
@@ -535,7 +536,7 @@ async function verifyCustomPeers(build,rules,proof,banks,hash){
 
 // Inspect the freshly compiled cache rather than relying on donor tag IDs.
 // Each player must actually carry both requested weapons in their local inventory.
-async function checkPlayedLoadouts(main,projectId,build,consoleTail){
+async function checkPlayedLoadouts(main,projectId,build,consoleTail,goal=50){
   const {inspection}=await invoke(main,'open_built_map',{projectId,buildId:build.id});
   expect(inspection.sha256).toBe(build.sha256);
   const weapons=['shotgun','pistol'].map(name=>{
@@ -549,7 +550,7 @@ async function checkPlayedLoadouts(main,projectId,build,consoleTail){
   const results=logs.map((log,i)=>{
     expect(log).toContain('Custom Edition map bloodgulch@ce: ');
     if(i)expect(log).not.toContain('game types: loaded gs_private50.toml');
-    const ticks=log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&l.includes(' player 0: (')&&l.includes(' player 1: (')&&l.includes('| playing to 50 |'));
+    const ticks=log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&l.includes(' player 0: (')&&l.includes(' player 1: (')&&l.includes('| playing to '+goal+' |'));
     const slots=ticks.map(line=>{
       const local=line.match(/\| local ([01]) camera/)?.[1];
       const segment=line.split(' player '+local+': (')[1]?.split(/ player \d+: | \| /)[0]??'';
@@ -563,6 +564,65 @@ async function checkPlayedLoadouts(main,projectId,build,consoleTail){
   });
   expect(results[0].local).not.toBe(results[1].local);
   return results;
+}
+
+// Exercise the real replace-session path while both original clients are live.
+async function revisePair(main,bar,projectId,first,proof,status,read,hash){
+  await chooseTool(main,'Creator Studio');
+  await main.getByRole('tab',{name:'Halo server',exact:true}).click();
+  const entry=main.locator('.creator-studio:visible .gs-multiplayer-workbench details.gs-gametype')
+    .filter({has:main.locator('summary strong').filter({hasText:/^Private50$/})});
+  await expect(entry).toHaveCount(1);
+  if(!(await entry.evaluate(e=>e.open)))await entry.locator(':scope > summary').click();
+  const score=entry.getByRole('spinbutton',{name:'Score goal',exact:true});
+  await expect(score).toHaveValue('50');
+  await score.fill('60');
+  await score.press('Enter');
+  await main.keyboard.press('Control+s');
+  await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible({timeout:30000});
+  const {forerunnerGameType}=await import('../src/multiplayerSetup.ts');
+  const {server}=(await read()).project.studio;
+  const updated=server.gameTypes.find(game=>game.id===proof.gameTypeId);
+  expect(updated?.scoreLimit).toBe(60);
+  const parsed=forerunnerGameType(updated,server.runtime);
+  if('error' in parsed)throw Error(parsed.error);
+  const gameTypeSha256=crypto.createHash('sha256').update(parsed.text).digest('hex');
+  expect(gameTypeSha256).not.toBe(first.gameTypeSha256);
+  await chooseTool(main,'Level editor');
+  const again=bar.getByRole('button',{name:'Play changes',exact:true});
+  await expect(again).toBeEnabled({timeout:15000});
+  await expect(bar.getByRole('checkbox',{name:'Two players on this PC',exact:true})).toBeChecked();
+  expect(await status()).toMatchObject({id:first.id,phase:'running',gameTypeSha256:first.gameTypeSha256});
+  await again.click();
+  let second;
+  await expect.poll(async()=>{
+    const error=bar.locator('.forge-play-status[role="alert"]');
+    if(await error.count())throw Error('Play changes blocked: '+await error.innerText());
+    const view=await status();
+    if(view?.phase==='failed'||view?.error)throw Error(view.error||view.detail);
+    if(!view||view.id===first.id||view.phase!=='running')return false;
+    second=view;
+    return true;
+  },{timeout:180000,intervals:[1000,1600]}).toBe(true);
+  expect(second).toMatchObject({projectId,localPair:true,gameTypeId:first.gameTypeId,gameTypeSha256,
+    gameSha256:second.compiledSha256,gameBuildId:second.compiledBuildId});
+  expect(second.gameBuildId).not.toBe(first.gameBuildId);
+  // The rule file is independent of all compiled CE map inputs.
+  expect(second.sourceFingerprint).toBe(first.sourceFingerprint);
+  expect(second.engineSha256).toEqual(first.engineSha256);
+  expect(second.processId).toBeGreaterThan(0);
+  expect(second.guestProcessId).toBeGreaterThan(0);
+  const trace=second.consoleTail.split('\n--- Private second player ---\n');
+  expect(trace).toHaveLength(2);
+  expect(trace[0]).toContain('loaded gs_private50.toml as Private50 (engine 3, score 60)');
+  for(const text of trace)expect(text).toContain('| playing to 60 |');
+  const build=(await invoke(main,'project_build_history',{id:projectId})).builds.find(b=>b.id===second.gameBuildId);
+  expect(build).toMatchObject({status:'validated',target:'gbx-custom',sha256:second.gameSha256});
+  expect(await hash(build.output)).toBe(second.gameSha256);
+  proof.revision={id:second.id,gameTypeSha256,cache:build.sha256,buildId:build.id,score:60,
+    peers:await checkPlayedLoadouts(main,projectId,build,second.consoleTail,60)};
+  console.log('Revised both players',JSON.stringify(proof.revision));
+  return second;
 }
 
 async function verifyCreatorMatch(build,exported){
@@ -1915,7 +1975,10 @@ try{
           const session=await status();
           if(!session)return false;
           expect(session.projectId).toBe(project.id);
-          if(session.error||['failed','stopped'].includes(session.phase))throw Error(session.error||session.detail);
+          if(session.error||['failed','stopped'].includes(session.phase)){
+            if(cePair)console.error('Last peer logs',session.consoleTail?.split('\n--- Private second player ---\n').map(s=>s.split(/\r?\n/).filter(l=>/error|game types:|network test:|Custom Edition map/.test(l)).slice(-3)));
+            throw Error(session.error||session.detail);
+          }
           const log=session.consoleTail??'';
           if(cePair&&session.phase==='loading'&&!evidence.loading){
             evidence.loading=true;
@@ -1955,14 +2018,18 @@ try{
         const runtimeSha=running.engineSha256['engine/forerunner.exe'];
         expect(runtimeSha).toBe(process.env.SPARK_QA_EXPECTED_RUNTIME);
         Object.assign(evidence,{runtimeSha,map:running.stagedMap,buildId:build.id,cache:build.sha256,gameSha256:running.gameSha256});
+        if(cePair){
+          evidence.peers=await checkPlayedLoadouts(main,project.id,build,running.consoleTail);
+          console.log('Initial CE pair verified',JSON.stringify(evidence));
+          running=await revisePair(main,bar,project.id,running,evidence,status,read,hash);
+        }
         await bar.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
         await expect.poll(status,{timeout:20000}).toMatchObject({id:running.id,phase:'stopped',processId:null});
         evidence.stopped=true;
         console.log('Local match verified',JSON.stringify(evidence));
         if(cePair){
           expect((await status()).guestProcessId).toBeNull();
-          evidence.peers=await checkPlayedLoadouts(main,project.id,build,running.consoleTail);
-          step('Played both CE clients from Spark with matching starting equipment',evidence.peers);
+          step('Played and revised both clients from the Level editor',evidence.revision);
         }else if(ceCustom){
           evidence.peers=await verifyCustomPeers(build,hostRules,evidence,running.ceResourceSha256,hash);
           step('Two private clients played the new CE map with host-only Workshop rules',evidence.peers);

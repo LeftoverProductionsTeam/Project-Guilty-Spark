@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: d7232164 installed. CE Blood Gulch b4eebe29, Workshop Private50, Undo/Redo Save reload Play on private Forerunner 54c486cbaa then automated separate System Link host and guest at score goal 50 and ticks 630/631. 37 more options + two-player Play source passed 59 frontend, 13 Rust checks, 132 native file parses. Pair button awaits installed gameplay.
-Next action: Build once with Latest/Build Latest.bat and verify installer, then node scripts/test-workspace-lifecycle-native.mjs --installed ce-pair on reviewed 156fb65145. Verify compiled map, both players, carried weapons and Stop. Do not repeat the accepted separate peer or tracing tests.
+Latest verified revision: 837a0b6c installed via Build Latest.bat. 59 frontend, 13 Rust checks, 132 native parses. Private 156fb65145 reached host and guest startup with saved Workshop rules. The one-client disk guard stopped both as expected at over 1536 MiB. Paired play pending. d7232164 single-player and separate System Link tests retained.
+Next action: Build with the two-profile disk reservation and run --installed ce-pair, including Play changes to 60. Leave all single-player evidence in place.
 
 ## Acceptance
 
