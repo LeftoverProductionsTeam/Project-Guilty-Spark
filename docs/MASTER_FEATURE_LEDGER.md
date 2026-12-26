@@ -1,5 +1,9 @@
 # Canonical cumulative feature and evidence ledger
 
+**535049e0** · [CE vehicle game modes](CREATOR_HANDOFF.md#choose-vehicles-for-a-ce-match). P03-009 and C41-visual-persistence now include compiled spawn flags and live Slayer counts from the installed Inspector. C41 remains open for wider placement acceptance. No new claim for other game modes.
+
+**P03-009 and P3-05 verified** · 27 verified, 443 incomplete, 5 blocked, 0 explicitly deferred. The [original arena](CREATOR_HANDOFF.md#pickup-game-modes) on Windows 66d4c03e progressed from blank project to saved, reopened scenario, H1A compilation, ZIP reimport, Slayer and two rendered Team King clients. The [original CE map placement check](CREATOR_HANDOFF.md#move-original-objects-in-a-ce-map) on 76450045 adds independently verified positions and live player coordinates across two revisions. Other objectives, arbitrary mesh imports and separate-machine networking retain their own gates.
+
 **76450045** · P03-009, P3-05, C41-visual-persistence · [Original CE scenario placement edits](CREATOR_HANDOFF.md#move-original-objects-in-a-ce-map). On Blood Gulch, both compiled CE609 revisions matched the 75 edited rows, and the live player in each match appeared at the moved start layout. Original campaign coverage, creation of arbitrary placements and broader gameplay acceptance remain open. Counts unchanged.
 
 **2ad7ebd6** · Universal authoring directive · [MCC scenery and crate transforms](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps). Halo 3, ODST and Reach native map copies passed installed edit, Undo, Redo, Save and reopen. See the [compatibility matrix](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements) for scope, file identities and resource results. This later directive does not close original CE rows or establish new level compilation or gameplay.

@@ -1,5 +1,19 @@
 # Spark creator handoff
 
+## Choose vehicles for a CE match
+
+1. Open a Custom Edition multiplayer map with a reviewed CE build target and matching editable tags. In **Level editor → World Outliner**, search for **Vehicle**, click an original placement and choose **Properties**.
+2. In **Inspector → Details → Vehicle game modes**, change **Default** to include or exclude that placement from standard Slayer, Capture the Flag, King of the Hill or Oddball matches. **Allowed** controls eligibility for custom rules. Each placement has its own settings. **Reset game modes** restores its original choices. Use **Ctrl+Z**, **Ctrl+Y** and **Ctrl+S** for Undo, Redo and Save.
+3. For a solo test, enable **Check vehicles** next to **Play**. If you also imported a pickup the label is **Check spawns**. Open **Vehicles** to see the first complete count of each edited vehicle type. The count covers the whole map. A missing reading means the game has yet to report a complete count.
+4. Keep the game open, change the settings, save and choose **Play changes**. Compare the revised count. Use **Stop playtest** to close the private game.
+
+Installed Windows 535049e0 on Blood Gulch. After Undo, Redo, Save and reopen, vehicle row 9 kept team 1 and changed from 0x0F0F to 0x0F0E. Forerunner reported one standard multiplayer Warthog at tick 90. Restoring Slayer default and clearing King allowed produced 0x0B0F and two standard Warthogs at tick 90. Both 16-bit values were read directly from the compiled scenarios and both game hashes matched. Only Slayer was played. The King change was checked in the cache.
+
+- Original `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c`
+- Play `23d49ccc6d97554e8659e6cc10bd03ba9edbc25092a681639111dcc16bbd3be7`
+- Play changes `4a77bedd34538774de7fe6b7dc2fb47b3e8a98de550bd68bb347cc2864110187`
+- Forerunner edd7a52e `088bd276418848d56aafee5bfb4254e215f361affcfbadb18a33cca668724dbc`
+
 ## Move original objects in a CE map
 
 1. Open a standard Halo Custom Edition map. In **Build & playtest → Build for → Custom Edition**, select the matching editable scenario and review the CE target. Spark builds a separate copy.

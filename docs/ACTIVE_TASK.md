@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 76450045 via Build Latest.bat, SHA-256 1a62e991dda653df365011bba6f9475f4b43a9b4fbb74c6f791df0c5cd26c4bb. ce-placements passed with installed Forerunner edd7a52e, 75 CE609 rows and live player location on Blood Gulch f9d8f9a4 and 728113e0. See CREATOR_HANDOFF.md. Source hash verified and workspace disposed.
-Next action: Run grouped Windows build then isolated ce-vehicles. Twelve frontend tests and four focused Rust tests passed for vehicle game mode staging and complete live snapshot counting. Compiled roster and gameplay counts still open. Reuse accepted CE transforms, imports, renderer and MCC copy evidence.
+Latest verified revision: 535049e0 via Build Latest.bat, installed SHA-256 9dfdc883dd6ac44c9e5743f7732bd051cf9792dce1dd1bd1f3a7b19314bcc09b. CE vehicle modes and revised gameplay passed with Forerunner edd7a52e at tick 90 on both revisions. Prior 76450045 original placement and moved-start results retained. Both QA sessions stopped and disposed. P03-009 and P3-05 verified together with 66d4c03e. 27 verified, 443 incomplete, 5 blocked, 0 explicitly deferred. See CREATOR_HANDOFF.md and COMPATIBILITY_MATRIX.md.
+Next action: Continue independent CE creator work from the still-open C41 native import and placement boundary. Reuse both accepted installed sessions, avoid replay of unchanged tests. King allowed was compiled only. Do not infer other game formats or item collection from the Slayer counts.
 
 ## Acceptance
 
