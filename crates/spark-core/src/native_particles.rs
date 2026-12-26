@@ -45,6 +45,109 @@ const PARTICLE: &[(&str, usize)] = &[
     ("fade_end_size", 1),
 ];
 
+const WIND: &[(&str, usize)] = &[
+    ("velocity", 2),
+    ("variation_area", 2),
+    ("local_variation_weight", 1),
+    ("local_variation_rate", 1),
+    ("damping", 1),
+];
+const FOG: &[(&str, usize)] = &[
+    ("maximum_density", 1),
+    ("opaque_distance", 1),
+    ("opaque_depth", 1),
+    ("distance_to_water_plane", 1),
+    ("color", 3),
+];
+const SCREEN: &[(&str, usize)] = &[
+    ("distance_gradient", 2),
+    ("density_gradient", 2),
+    ("start_distance_from_fog_plane", 1),
+    ("screen_layers_color", 4),
+    ("rotation_multiplier", 1),
+    ("strafing_multiplier", 1),
+    ("zoom_multiplier", 1),
+    ("map_scale", 1),
+    ("animation_period", 1),
+    ("wind_velocity", 2),
+    ("wind_period", 2),
+    ("wind_acceleration_weight", 1),
+    ("wind_perpendicular_weight", 1),
+];
+const WEATHER: &[(&str, usize)] = &[
+    ("particle_count", 2),
+    ("particle_radius", 2),
+    ("animation_rate", 2),
+    ("rotation_rate", 2),
+    ("acceleration_magnitude", 2),
+    ("acceleration_turning_rate", 1),
+    ("acceleration_change_rate", 1),
+    ("color_lower_bound", 4),
+    ("color_upper_bound", 4),
+    ("fade_in_start_distance", 1),
+    ("fade_in_end_distance", 1),
+    ("fade_out_start_distance", 1),
+    ("fade_out_end_distance", 1),
+    ("fade_in_start_height", 1),
+    ("fade_in_end_height", 1),
+    ("fade_out_start_height", 1),
+    ("fade_out_end_height", 1),
+];
+
+fn weather_groups(fields: &str) -> Result<Vec<ParticleGroup>> {
+    let types = array_listing(fields, "particle_types")?;
+    if types.count > 8 {
+        return invalid("Halo CE weather supports up to eight particle types");
+    }
+    let mut base = types.start + 2;
+    let mut groups = Vec::new();
+    for (i, row) in array_items(&types, "particle_types")?.iter().enumerate() {
+        let body = direct_struct_fields(row)?;
+        let name = native_name(&body)?;
+        groups.push(group(
+            format!("{} · {name}", i + 1),
+            &format!("particle_types[{i}]."),
+            &body,
+            base,
+            WEATHER,
+        )?);
+        base += row.len();
+    }
+    Ok(groups)
+}
+
+// Validate the combined fade envelope, including bounds left unchanged in the source.
+fn check_fades(group: &ParticleGroup, changes: &Changes) -> Result<()> {
+    for axis in ["distance", "height"] {
+        let mut touched = false;
+        let mut limits = Vec::new();
+        for field in &group.fields {
+            if field.path.ends_with(axis) && field.path.contains("].fade_") {
+                let values = changes.get(&field.path);
+                touched |= values.is_some();
+                limits.push(
+                    values
+                        .unwrap_or(&field.values)
+                        .first()
+                        .copied()
+                        .unwrap_or(f64::NAN),
+                );
+            }
+        }
+        if touched
+            && (limits.len() != 4
+                || !limits.iter().all(|v| v.is_finite())
+                || limits[0] >= limits[1]
+                || limits[1] > limits[2]
+                || limits[2] >= limits[3]
+                || (axis == "distance" && limits[3] <= 0.))
+        {
+            return invalid(format!("Check the {axis} fade. Finish fading in before fading out and give each fade a positive span."));
+        }
+    }
+    Ok(())
+}
+
 fn group(
     label: String,
     prefix: &str,
@@ -87,6 +190,19 @@ fn group(
 }
 
 pub fn native_particles(class: &str, fields: &str) -> Result<Vec<ParticleGroup>> {
+    if class == "wind" {
+        return Ok(vec![group("Wind".into(), "", fields, 0, WIND)?]);
+    }
+    if class == "fog " {
+        let mut groups = vec![group("Fog volume".into(), "", fields, 0, FOG)?];
+        if number(fields, "layer_count")? > 0. && fields.lines().any(|s| s.starts_with("map (")) {
+            groups.push(group("Screen layers".into(), "", fields, 0, SCREEN)?);
+        }
+        return Ok(groups);
+    }
+    if class == "rain" {
+        return weather_groups(fields);
+    }
     if class == "part" {
         return Ok(vec![group(
             "Shared particle".into(),
@@ -151,12 +267,22 @@ fn checked<'a>(
     changes: &Changes,
 ) -> Result<Vec<(&'a ParticleField, String)>> {
     let mut result = Vec::new();
+    for g in groups {
+        check_fades(g, changes)?;
+    }
     for field in groups.iter().flat_map(|g| &g.fields) {
         let Some(values) = changes.get(&field.path) else {
             continue;
         };
         let key = field.path.rsplit('.').next().unwrap();
+        let weather = field.path.starts_with("particle_types[");
         let min = match key {
+            "animation_rate" if weather => -(f32::MAX as f64),
+            "rotation_rate"
+            | "distance_to_water_plane"
+            | "wind_velocity"
+            | "start_distance_from_fog_plane" => -(f32::MAX as f64),
+            name if name.ends_with("_height") => -(f32::MAX as f64),
             "relative_offset" | "angular_velocity" | "velocity" => -(f32::MAX as f64),
             _ => 0.,
         };
@@ -165,26 +291,49 @@ fn checked<'a>(
             "count" => u8::MAX as f64,
             "skip_fraction" | "tint_lower_bound" | "tint_upper_bound" => 1.,
             "velocity_cone_angle" => 180.,
-            "animation_rate" => 90.,
+            "animation_rate" if !weather => 90.,
+            "color"
+            | "maximum_density"
+            | "density_gradient"
+            | "rotation_multiplier"
+            | "strafing_multiplier"
+            | "zoom_multiplier"
+            | "wind_acceleration_weight"
+            | "wind_perpendicular_weight"
+            | "color_lower_bound"
+            | "color_upper_bound"
+            | "acceleration_turning_rate"
+            | "local_variation_weight"
+            | "damping" => 1.,
+            "variation_area" => 360.,
+            "screen_layers_color" => 255.,
             _ => f32::MAX as f64,
         };
         if values.len() != field.values.len()
             || values.iter().any(|v| {
                 !(min..=max).contains(v)
-                    || key == "count" && v.fract() != 0.
+                    || matches!(key, "count" | "screen_layers_color") && v.fract() != 0.
                     || matches!(
                         key,
                         "radius_animation" | "fade_start_size" | "fade_end_size"
                     ) && *v == 0.
             })
-            || values.len() == 2 && key != "radius_animation" && values[0] > values[1]
+            || values.len() == 2
+                && !matches!(
+                    key,
+                    "radius_animation" | "variation_area" | "density_gradient"
+                )
+                && values[0] > values[1]
         {
             return invalid(format!("Check the range and units for {}", field.path));
         }
         let encoded = values
             .iter()
             .map(|v| {
-                if matches!(key, "angular_velocity" | "velocity_cone_angle") {
+                if matches!(
+                    key,
+                    "angular_velocity" | "velocity_cone_angle" | "variation_area" | "rotation_rate"
+                ) {
                     v.to_radians()
                 } else {
                     *v
@@ -222,7 +371,14 @@ pub(super) fn reviewed(
     after: &str,
     changes: &Changes,
 ) -> Result<Vec<FieldDifference>> {
-    let class = if before.lines().any(|l| l.starts_with("events[")) {
+    let has = |key: &str| before.lines().any(|l| l.starts_with(key));
+    let class = if has("variation_area (") {
+        "wind"
+    } else if has("maximum_density (") {
+        "fog "
+    } else if has("particle_types[") {
+        "rain"
+    } else if has("events[") {
         "effe"
     } else {
         "part"

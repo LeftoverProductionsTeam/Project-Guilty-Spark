@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows Latest e8caeb57 SHA-256 4b989fb8b08ea99172032d771c844a63ab9d5e8ee76699fcda6cb153f46996e2 passed Build Latest and temporary installer generation. Real Tag editor event, emitter, shared particle navigation, range rejection, reset, restore, Save/reopen, CE compile, 68-field readback and private D3D11 render passed. QA disposed. Compared 475 CSV rows, only three evidence cells changed.
-Next action: Check installed MCC halo3 and halo3odst/maps after Steam finishes. Keep separate from CE and Ark. Downloads Halo 3 Essentials Disc 1 root had no maps directory, ODST standalone not located. Do not use Steam staging as an installation. Continue CE first. Particle burst behavior remains unmeasured.
+Latest verified revision: Windows Latest e8caeb57 passed CE particle edits, recompile and D3D11 launch. New wind, fog, weather source edits and separate MCC directory reader pending installed checks.
+Next action: Run Build Latest and guarded installed CE Beaver Creek weather and MCC directory checks. Steam now has 91 level maps and six resource files across Halo 3, ODST and Reach. Later game tag browsing is read-only. No disc or Ark equivalence.
 
 ## Acceptance
 

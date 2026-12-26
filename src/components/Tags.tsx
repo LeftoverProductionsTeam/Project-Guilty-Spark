@@ -603,6 +603,7 @@ export default function Tags({
                 firstPersonField="only" change={(field,value)=>change(selectedTag,field,value)} onNavigate={navigateToTag}/>}
               {firstPersonModel && <button type="button" onClick={()=>{setFirstPersonView(true);chooseContext('Materials');}}>Preview first-person model</button>}
               {native && firstPersonModel?.class==='mod2' && <button type="button" onClick={() => navigateToTag(firstPersonModel.id, 'Native Output')}>Edit first-person weapon markers</button>}
+              {native && ['wind','fog ','rain'].includes(selectedTag.class) && <button type="button" onClick={() => chooseContext('Native Output')}>Edit {classNames[selectedTag.class].toLowerCase()}</button>}
               {native && ['effe','part'].includes(selectedTag.class) && <button type="button" onClick={() => chooseContext('Native Output')}>Edit particles</button>}
               {native && selectedTag.class === 'proj' && <button type="button" onClick={() => chooseContext('Native Output')}>Edit projectile impacts</button>}
               {native && selectedTag.class === 'senv' && <button type="button" onClick={() => chooseContext('Native Output')}>Edit material light emission</button>}
@@ -810,7 +811,7 @@ export default function Tags({
                 const matches=(tagIndex(tags).byClass.get('part')??[]).filter(t=>normalize(t.path)===target);
                 return matches.length===1?()=>navigateToTag(matches[0].id,'Native Output'):undefined;
               }:undefined}
-              openReview={context === 'Native Output' && ['mod2', 'senv', 'proj', 'effe', 'part'].includes(selectedTag.class)}
+              openReview={context === 'Native Output' && ['mod2', 'senv', 'proj', 'effe', 'part', 'wind', 'fog ', 'rain'].includes(selectedTag.class)}
               firstPersonWeaponModel={selectedTag.class === 'mod2' && tags.some(weapon => weapon.class === 'weap' &&
                 weapon.references.some(reference => reference.label === 'First-person model' && reference.targetId === selectedTag.id))}
               onVrPointPreview={context === 'Native Output' ? updateVrPointPreview : undefined}

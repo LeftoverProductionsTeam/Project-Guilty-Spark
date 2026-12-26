@@ -1619,7 +1619,7 @@ async fn import_map_sources(app: tauri::AppHandle, paths: Option<Vec<PathBuf>>, 
 #[tauri::command]
 async fn edition_map_open(source: Option<core::edition_maps::Source>) -> Reply<Option<serde_json::Value>> {
     let source = if let Some(source) = source {source} else {
-        let Some(file)=rfd::AsyncFileDialog::new().set_title("Open Halo 2 or Stubbs map")
+        let Some(file)=rfd::AsyncFileDialog::new().set_title("Open Halo or Stubbs map")
             .add_filter("Game map or Xbox disc image", &["map","iso","xiso"]).pick_file().await else {return Ok(None)};
         core::edition_maps::Source{path:file.path().to_owned(),member:None}
     };
@@ -1627,6 +1627,11 @@ async fn edition_map_open(source: Option<core::edition_maps::Source>) -> Reply<O
         if source.member.is_none() && source.path.extension().is_some_and(|x|x.eq_ignore_ascii_case("iso")||x.eq_ignore_ascii_case("xiso")){
             let members=core::edition_maps::disc(&source.path).map_err(error)?;
             return Ok(Some(serde_json::json!({"source":source,"members":members})))
+        }
+        if source.member.is_none() {
+            if let Some(catalog)=core::edition_gen3::inspect(&source.path).map_err(error)? {
+                return Ok(Some(serde_json::json!({"catalog":catalog})))
+            }
         }
         let map=core::edition_maps::inspect(source).map_err(error)?;
         Ok(Some(serde_json::json!({"map":map})))

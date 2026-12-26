@@ -20,7 +20,43 @@ type Layout = {
   definitions: Record<number, { label: string; value: number; limit: number; reference: string | null }[]>;
   external: number[];
 };
-type OpenResult = { map: Layout } | { source: Source; members: string[] };
+type Catalog = { game: string; build: string; scenario: string; tags: [number, string, string][] };
+
+function CatalogView({ catalog }: { catalog: Catalog }) {
+  const [query, search] = useState('');
+  const [group, filter] = useState('');
+  const [page, turn] = useState(0);
+  const classes = useMemo(() => Array.from(new Set(catalog.tags.map(t => t[1]))).sort(), [catalog]);
+  const matches = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return catalog.tags.filter(([, code, path]) => (!group || code === group) &&
+      (!term || path.toLowerCase().includes(term) || code.toLowerCase().includes(term)));
+  }, [catalog, query, group]);
+  return <section aria-label="MCC tag directory">
+    <p><strong>{catalog.scenario}</strong> · MCC {catalog.build} · Read only</p>
+    <header>
+      <input type="search" aria-label="Search map tags" placeholder="Search tag paths or classes" value={query}
+        onChange={e => { search(e.target.value); turn(0); }} />
+      <select aria-label="Map tag class" value={group} onChange={e => { filter(e.target.value); turn(0); }}>
+        <option value="">All classes</option>
+        {classes.map(code => <option key={code} value={code}>{code}</option>)}
+      </select>
+      <span>{matches.length} of {catalog.tags.length} tags</span>
+      <button disabled={!page} onClick={() => turn(page - 1)}>Previous</button>
+      <span>{page+1} / {Math.max(1, Math.ceil(matches.length / 80))}</span>
+      <button disabled={(page+1)*80 >= matches.length} onClick={() => turn(page + 1)}>Next</button>
+    </header>
+    <div key={JSON.stringify([page, query, group])} style={{ overflow:'auto', maxHeight:'62dvh', userSelect:'text' }}>
+      {!matches.length ? <p>No matching tags. Try another name or class.</p> :
+        <table style={{width:'100%',textAlign:'left'}}><thead><tr><th>Index</th><th>Class</th><th>Tag path</th></tr></thead>
+          <tbody>{matches.slice(page*80, page*80+80).map(([i, code, path]) =>
+            <tr key={i}><td>{i}</td><td><code>{code}</code></td><td style={{overflowWrap:'anywhere'}}>{path || 'Unnamed'}</td></tr>)}</tbody>
+        </table>}
+    </div>
+  </section>;
+}
+
+type OpenResult = { catalog: Catalog } | { map: Layout } | { source: Source; members: string[] };
 type Edit = { index: number; after: number[] };
 // Tag edits and placements share one chronological undo stack.
 const tagKey = (i: number) => -1 - i;
@@ -39,6 +75,7 @@ const axes = ['X', 'Y', 'Z', 'Yaw', 'Pitch', 'Roll'];
 export default function EditionMaps() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [map, setMap] = useState<Layout>();
+  const [catalog, setCatalog] = useState<Catalog>();
   const [disc, setDisc] = useState<Extract<OpenResult, { members: string[] }>>();
   const [pending, setPending] = useState(false),
     [error, setError] = useState(''),
@@ -130,6 +167,7 @@ export default function EditionMaps() {
     setArmed(false);
   }
   function replace(next?: Layout) {
+    setCatalog(undefined);
     setMap(next);
     selectTag(-1);
     setTagClass('');
@@ -156,7 +194,8 @@ export default function EditionMaps() {
     try {
       const result = await call<OpenResult | null>('edition_map_open', { source });
       if (!result) return;
-      if ('map' in result) replace(result.map);
+      if ('catalog' in result) { replace(); setCatalog(result.catalog); }
+      else if ('map' in result) replace(result.map);
       else {
         replace();
         setDisc(result);
@@ -232,16 +271,16 @@ export default function EditionMaps() {
     <>
       <button
         onClick={() => dialog.current?.showModal()}
-        title="Edit map placements and local tags in a separate copy"
+        title="Edit Halo 2 and Stubbs copies or browse MCC Halo 3, ODST and Reach tags"
       >
         <Move size={15} />
-        Halo 2 &amp; Stubbs{edits.size ? ' •' : ''}
+        Other Halo games &amp; Stubbs{edits.size ? ' •' : ''}
       </button>
       {createPortal(
         <dialog
           className="edition-map"
           ref={dialog}
-          aria-label="Halo 2 and Stubbs map editor"
+          aria-label="Other game maps"
           onCancel={(e) => {
             if (pending || (edits.size && !window.confirm('Close without saving these map changes?')))
               e.preventDefault();
@@ -266,7 +305,7 @@ export default function EditionMaps() {
           }}
         >
           <header>
-            <strong>{map?.game ?? 'Halo 2 & Stubbs the Zombie'}</strong>
+            <strong>{map?.game ?? catalog?.game ?? 'Other game maps'}</strong>
             <button disabled={pending} onClick={() => void open()}>
               <FolderOpen size={15} />
               Open map or Xbox ISO
@@ -321,12 +360,13 @@ export default function EditionMaps() {
           {pending && <p role="status">Checking map data…</p>}
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
-          {!map && !disc && (
+          {catalog && <CatalogView key={catalog.game+catalog.scenario} catalog={catalog} />}
+          {!map && !disc && !catalog && (
             <section>
-              <h2>Edit an existing map</h2>
+              <h2>Open an existing map</h2>
               <p>
-                Choose Halo 2 for MCC or original Xbox, or Stubbs for PC. Choose Placements for one object or
-                Tags for shared properties. Save a separate map to keep your original intact.
+                Browse tags in MCC Halo 3, ODST and Reach maps (read only).
+                Edit placements and shared properties in Halo 2 (Xbox or MCC) and Stubbs (PC) copies.
               </p>
               <form
                 onSubmit={(e) => {

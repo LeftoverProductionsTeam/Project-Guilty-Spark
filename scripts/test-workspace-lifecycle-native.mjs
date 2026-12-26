@@ -19,7 +19,8 @@ const assetReuse=process.env.SPARK_LIFECYCLE_ASSET_REUSE==='1';
 const weaponHudOnly=process.env.SPARK_LIFECYCLE_HUD_WEAPON==='1';
 const counterHudOnly=process.env.SPARK_LIFECYCLE_HUD_COUNTER==='1';
 const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
-const particleTest=process.env.SPARK_LIFECYCLE_PARTICLES==='1';
+const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
+const particleTest=weatherTest||process.env.SPARK_LIFECYCLE_PARTICLES==='1';
 const impactTest=process.env.SPARK_LIFECYCLE_IMPACTS==='1';
 const lightingSource=process.env.SPARK_LIFECYCLE_LIGHTMAP_TAGS;
 const hudSourceTags=lightingSource||process.env.SPARK_LIFECYCLE_HUD_TAGS;
@@ -70,7 +71,7 @@ if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw 
 const reservationBytes=lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1'?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
-const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':particleTest?'native-particles':impactTest?'native-projectile-impacts':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
+const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':weatherTest?'native-weather':particleTest?'native-particles':impactTest?'native-projectile-impacts':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
 const finishStorage=await beginQaStorage(root,{workflow:geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':repeatedEdits?`native-${editCount}-edits`:nativeOnly?'native-edit-export':'workspace-lifecycle',appSha256:report.appSha256,reservationBytes,nativeAllocation:process.env.SPARK_LIFECYCLE_FIRST_ROOM==='1'});
 await finishStorage.createScratch('application');
 await fs.copyFile(path.resolve(source),app,fs.constants.COPYFILE_EXCL);
@@ -1534,6 +1535,38 @@ try{
     step('The verified ZIP imports in a fresh Spark library and its exact CE cache runs in an offline Forerunner match',report.threeMap);
   }
 
+  else if(process.env.SPARK_LIFECYCLE_MCC_DIRECTORY){
+    const root=path.resolve(process.env.SPARK_LIFECYCLE_MCC_DIRECTORY);
+    await chooseTool(main,'Map library');
+    report.directories=[];
+    for(const [game,file] of [['halo3','005_intro'],['halo3odst','c100'],['haloreach','20_sword_slayer']]){
+      const dir=path.join(root,game,'maps');
+      await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
+      const dialog=main.getByRole('dialog',{name:'Other game maps'});
+      const open=async f=>{
+        await dialog.getByLabel('Map or Xbox ISO path').fill(path.join(dir,f+'.map'));
+        await dialog.getByRole('button',{name:'Open file',exact:true}).click();
+      };
+      await open('shared');
+      await expect(dialog.getByRole('alert')).toContainText('resource file');
+      await open(file);
+      await dialog.getByLabel('Map tag class').selectOption('scnr',{timeout:12000});
+      await dialog.getByLabel('Search map tags').fill(file);
+      await expect(dialog.locator('tbody')).toContainText(file);
+      await expect(dialog.getByRole('button',{name:/Save/})).toHaveCount(0);
+      await dialog.getByLabel('Close map editor').click();
+      let levels=1,tags=0;
+      for(const name of (await fs.readdir(dir)).filter(f=>f.endsWith('.map')&&!['shared.map','campaign.map',file+'.map'].includes(f))){
+        const {catalog}=await invoke(main,'edition_map_open',{source:{path:path.join(dir,name),member:null}});
+        expect(catalog.tags.some(t=>t[1]==='scnr')).toBe(true);
+        levels++;
+        tags+=catalog.tags.length;
+      }
+      report.directories.push({game,levels,additionalTags:tags});
+      console.log('MCC directory',game,levels,tags);
+    }
+    step('MCC level tag directories and shared file rejection',report.directories);
+  }
   else if(hudSourceTags){
     if((!lightingSource&&!hudOnly&&!vrReloadMarker)||!launchOnly||!nativeMap||!invaderDirectory)throw Error('Native tag acceptance requires an owned CE cache, prepared tags and Invader');
     const tags=lightingSource==='extract' ? await finishStorage.createScratch('lightmap-source')
@@ -1647,7 +1680,7 @@ try{
       const art=['1','inspector'].includes(process.env.SPARK_LIFECYCLE_NATIVE_ART);
       let built,dimensions,targetsToBake,scratch,file;
       if(particleTest){
-        const sourceTags=[
+        const sourceTags=weatherTest?[['wind','levels/test/beavercreek/multiplayer','wind'],['fog ','levels/test/beavercreek/beavercreek','fog']]:[
           ['effe','weapons/plasma pistol/effects/impact dirt','effect'],
           ['part','effects/particles/energy/smoke c generic','particle'],
         ];
@@ -1680,7 +1713,7 @@ try{
             await search.fill(entry.path);
             await main.locator('.tag-row').click({timeout:12000});
             await main.getByRole('tab',{name:'Properties',exact:true}).click();
-            await main.getByRole('button',{name:'Edit particles',exact:true}).click();
+            await main.getByRole('button',{name:weatherTest?'Edit '+extension:'Edit particles',exact:true}).click();
           }
           const expected=structuredClone(before);
           const change=(index,key,values)=>{
@@ -1688,7 +1721,16 @@ try{
             expect(field).toBeTruthy();
             field.values=values;
           };
-          if(cls==='effe'){
+          if(cls==='wind'){
+            await fill('Direction variation (°) Yaw',65);
+            await fill('Direction variation (°) Pitch',12);
+            change(0,'variation_area',[65,12]);
+          }else if(cls==='fog '){
+            await fill('Maximum density (%)',65);
+            change(0,'maximum_density',[0.65]);
+            await fill('Fog color (0–1) Red',0.2);
+            change(0,'color',[0.2,0.752941,0.945098]);
+          }else if(cls==='effe'){
             await fill('Delay (s) Max',0.04);
             await fill('Delay (s) Min',0.02);
             change(0,'delay_bounds',[0.02,0.04]);
@@ -1698,7 +1740,7 @@ try{
             await expect(panel.getByText(/whole particle counts from 0 to 255/)).toBeVisible();
             await fill('Particle count Max',12);
             await fill('Particle count Min',19);
-            await expect(panel.getByRole('button',{name:/Preview particle changes/})).toBeDisabled();
+            await expect(panel.getByRole('button',{name:/Preview (weather|particle) changes/})).toBeDisabled();
             await click(panel.getByRole('button',{name:'Reset this group'}));
             await fill('Particle count Min',11);
             await fill('Particle count Max',15);
@@ -1716,7 +1758,7 @@ try{
             change(0,'lifespan',[0.45,0.75]);
             change(0,'radius_animation',[0.8,1.35]);
           }
-          await click(panel.getByRole('button',{name:/Preview particle changes/}));
+          await click(panel.getByRole('button',{name:/Preview (weather|particle) changes/}));
           const preview=panel.getByRole('region',{name:'Native edit preview',exact:true});
           const accept=preview.getByRole('button',{name:'Accept as new source revision',exact:true});
           await click(accept);
@@ -1730,7 +1772,7 @@ try{
           };
           await expect.poll(async()=>JSON.stringify(await readGroups())!==JSON.stringify(before)).toBe(true);
           await compare();
-          if(cls==='effe'){
+          if(cls==='effe'||cls==='wind'){
             await click(preview.getByRole('button',{name:'Restore before-edit tag',exact:true}));
             await expect.poll(readGroups).toEqual(before);
             await click(accept);
@@ -1776,7 +1818,7 @@ try{
         dimensions=[];
         report.particles={files,originalSha,parent:parent.sha256,cache:built.sha256};
         console.log('PARTICLES',JSON.stringify(report.particles));
-        step('Effect and shared particle changes survived Save, reopen and independent CE extraction',report.particles);
+        step(weatherTest?'Wind and fog survived Save, reopen and independent CE extraction':'Effect and shared particle changes survived Save, reopen and independent CE extraction',report.particles);
       }else if(impactTest){
         const bolt=opened.inspection.tags.find(row=>row.class==='proj'&&row.path.replaceAll('\\','/')==='weapons/plasma pistol/bolt');
         expect(bolt).toBeTruthy();

@@ -1807,8 +1807,8 @@ try {
       const original=await fingerprint();
       await page.reload();
       await chooseTool(page,'Map library');
-      await page.getByRole('button',{name:'Halo 2 & Stubbs',exact:true}).click();
-      const dialog=page.getByRole('dialog',{name:'Halo 2 and Stubbs map editor'});
+      await page.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
+      const dialog=page.getByRole('dialog',{name:'Other game maps'});
       await dialog.getByLabel('Map or Xbox ISO path').fill(file);
       await dialog.getByRole('button',{name:'Open file',exact:true}).click();
       if(/\.x?iso$/i.test(file))await dialog.getByRole('button',{name:process.env.SPARK_EDITION_AI==='1'?'01b_spacestation.map':'lockout.map',exact:true}).click({timeout:30000});
@@ -1903,7 +1903,7 @@ try {
       const saved=hash(await fs.readFile(result));expect(saved).not.toBe(original);
       expect(await fingerprint()).toBe(original);
       await page.reload();await chooseTool(page,'Map library');
-      await page.getByRole('button',{name:'Halo 2 & Stubbs',exact:true}).click();
+      await page.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
       await dialog.getByLabel('Map or Xbox ISO path').fill(result);
       await dialog.getByRole('button',{name:'Open file',exact:true}).click();
       await expect(x).toBeVisible({timeout:60000});await check(edited);
