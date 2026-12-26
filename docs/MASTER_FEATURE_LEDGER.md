@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**c10c46f1** · 37 verified, 433 incomplete, 5 blocked, 0 explicitly deferred. **P4-06** passed for [cross-map drag and dependency transfer](CREATOR_HANDOFF.md#move-a-paired-model-between-maps) with native CE models and the existing pickup evidence. **C32-tag-roundtrip** passed for a [typed CE scenery edit](CREATOR_HANDOFF.md#edit-a-scenery-tag-and-use-it-in-another-ce-map) on an exported copy and a second compiled map. Both runs measured live player contact. A separate direct weapon save had no supported route in this release.
+
 **932837c7 · rendered detail check** · 35 verified, 435 incomplete, 5 blocked, 0 explicitly deferred. **P4-04** passed for static Custom Edition scenery. [Two placements of one sign](CREATOR_HANDOFF.md#keep-detail-up-close) displayed different geometry at stock detail. Forcing full detail changed only the distant silhouette. The prior two-player platform check covers collision.
 
 **932837c7** · 34 verified, 436 incomplete, 5 blocked, 0 explicitly deferred. **P4-04** has [two compiled detail levels](CREATOR_HANDOFF.md#keep-detail-up-close) and simplified collision in both local matches. The flat fixture does not prove visual switching. **Asset workshop → Place in scene** passed a separate installed check after correcting the Outliner test filter.

@@ -24,7 +24,8 @@ if (source==='--installed') {
   const reduced=formats||lod||destination==='ce-reduced';
   const pair=reduced||destination==='ce-pair';
   const custom=pair||destination==='ce-custom';
-  const pickup=destination==='ce-pickup';
+  const tagRoundtrip=destination==='ce-tag-roundtrip';
+  const pickup=tagRoundtrip||destination==='ce-pickup';
   const placements=destination==='mcc-placements';
   const moves=destination==='ce-placements';
   const vehicles=destination==='ce-vehicles';
@@ -37,7 +38,7 @@ if (source==='--installed') {
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -75,7 +76,7 @@ if (source==='--installed') {
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
     const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather||local?{
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
-      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
+      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_TAG_ROUNDTRIP:tagRoundtrip?'1':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
         {SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
     }:traced?{}:placements?{SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
@@ -147,7 +148,11 @@ if (source==='--installed') {
       throw Error('Missing live vehicle evidence');
     if(moves&&(!result.ceLocal?.placements?.spawn?.tick||!result.ceLocal?.revision?.placements?.spawn?.tick))
       throw Error('Missing moved CE spawn in the native session');
-    if(pickup&&(result.ceLocal?.donorSha!==pickupSha||result.ceLocal?.pickup?.firstTick==null||result.ceLocal?.revision?.pickup?.firstTick==null))throw Error('Missing live CE pickup evidence');
+    if(tagRoundtrip&&(!result.ceLocal?.tagRoundtrip?.editedSha||
+        result.ceLocal.tagRoundtrip.editedSha===pickupSha||!result.ceLocal?.tagRoundtrip?.compiledRadius||
+        !result.ceLocal?.tagRoundtrip?.position||result.ceLocal.donorSha!==pickupSha))
+      throw Error('Missing typed tag export, extraction, compilation or live tag evidence');
+    if(pickup&&!tagRoundtrip&&(result.ceLocal?.donorSha!==pickupSha||result.ceLocal?.pickup?.firstTick==null||result.ceLocal?.revision?.pickup?.firstTick==null))throw Error('Missing live CE pickup evidence');
     if(lod&&[result.ceLocal?.scenery,result.ceLocal?.revision?.scenery].some(row=>
         !row?.lod || row.near?.renderTriangles!==4352 || row.near?.switchPixels!==192 ||
         row.near?.sourceSha256!==row.lod.nearSha256 || row.sourceSha256!==row.lod.farSha256))
@@ -186,6 +191,7 @@ const ceSurface=ceContact&&process.env.SPARK_LIFECYCLE_CE_SURFACE==='1';
 const ceVehicles=ceLocal&&process.env.SPARK_LIFECYCLE_CE_VEHICLES==='1';
 const ceMoves=ceLocal&&process.env.SPARK_LIFECYCLE_CE_MOVES==='1';
 const cePickup=ceLocal&&!!process.env.SPARK_CE_PICKUP_SHA;
+const ceTagRoundtrip=cePickup&&process.env.SPARK_CE_TAG_ROUNDTRIP==='1';
 const ceCustom=process.env.SPARK_LIFECYCLE_CE_CUSTOM==='1';
 const cePair=ceCustom&&process.env.SPARK_LIFECYCLE_CE_PAIR==='1';
 const ceReduced=ceContact&&cePair&&process.env.SPARK_LIFECYCLE_CE_REDUCED==='1';
@@ -2344,7 +2350,12 @@ try{
     const tag=opened.inspection.tags.find(row=>row.class==='wphi'&&row.path.replaceAll('\\','/')==='weapons/pistol/pistol');
     expect(tag).toBeTruthy();
     let project=opened.project;
-    let signFixture,transferFixture;
+    let signFixture,transferFixture,tagDonor,tagRoundtrip;
+    if(ceTagRoundtrip){
+      [tagDonor]=await invoke(main,'import_paths',{paths:[path.join(path.dirname(map),'sidewinder.map')]});
+      for(const row of project.scene.filter(o=>o.kind==='Player spawn'))Object.assign(row,{position:[66,-120,7],rotation:[0,0,0]});
+      expect(tagDonor.inspection.sha256).toBe(process.env.SPARK_CE_PICKUP_SHA);
+    }
     if(ceTransfer){
       // Make Sidewinder a second editable project with its own registered
       // library, then exercise the actual cross-map drop into Blood Gulch.
@@ -2404,7 +2415,7 @@ try{
         const {settings}=await invoke(main,'bootstrap');
         await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
       }
-      report.scope=ceTransfer?'native-ce-transfer':ceLodView?'native-ce-lod-view':ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=ceTagRoundtrip?'native-ce-tag-roundtrip':ceTransfer?'native-ce-transfer':ceLodView?'native-ce-lod-view':ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -2435,6 +2446,26 @@ try{
     };
     if(!ceLocal)report.hudSource={stage:'initial CE source build',originalSha,tagPath:tag.path,originalTagSha};
     await main.reload();
+    if(ceTagRoundtrip){
+      const {exportEditedScenery}=await import('../tests/ui/helpers/typedScenery.ts');
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+tagDonor.project.id+'"]').click();
+      const edit=await exportEditedScenery(main,tagDonor.project.id);
+      const copy=await invoke(main,'open_project',{id:edit.sourceId});
+      const editedSha=copy.inspection.sha256;
+      expect(editedSha).not.toBe(process.env.SPARK_CE_PICKUP_SHA);
+      const rock=copy.inspection.tags.find(t=>t.class==='scen'&&t.path.replaceAll('\\','/').toLowerCase()==='scenery/rocks/b40_snowrocksmall/snowrocksmall');
+      expect(rock.fields.find(f=>f.key==='bounding-radius').value).toBeCloseTo(edit.after,5);
+      let extracted;
+      await expect.poll(async()=>{
+        const rows=await invoke(main,'list_tag_exchanges');
+        extracted=rows.find(r=>r.sourceProjectId===edit.sourceId&&r.sourceSha256===editedSha&&
+          r.requestedTag.replaceAll('\\','/').toLowerCase().includes('scenery/rocks/b40_snowrocksmall/snowrocksmall'));
+        return extracted?.fileCount||0;
+      },{timeout:120000,intervals:[1000,2000]}).toBeGreaterThan(1);
+      tagRoundtrip={...edit,editedSha,extractionId:extracted.jobId,files:extracted.fileCount};
+      console.log('Edited scenery exported',JSON.stringify(tagRoundtrip));
+    }
     if(ceTransfer){
       await chooseTool(main,'Map library');
       await main.locator('.map-card[data-project-id="'+transferFixture.donor.project.id+'"]').click();
@@ -2631,14 +2662,32 @@ try{
         await chooseTool(main,'Level editor');
         await checkSavedPlacements(read,initialMoves);
       }else if(cePickup){
-        const {placeImportedPickup}=await import('../tests/ui/helpers/importedPickup.ts');
-        await placeImportedPickup(main);
-        initialPickup=pickupState((await read()).project,process.env.SPARK_CE_PICKUP_SHA,false);
-        console.log('Cross-map pickup saved',JSON.stringify(initialPickup));
+        if(ceTagRoundtrip){
+          const {dragEditedScenery}=await import('../tests/ui/helpers/typedScenery.ts');
+          await dragEditedScenery(main,tagRoundtrip.sourceId);
+          const saved=(await read()).project;
+          expect(saved.nativeAssetImports).toHaveLength(1);
+          const [binding]=saved.nativeAssetImports;
+          expect(binding).toMatchObject({tagClass:'scen',sourceSha256:tagRoundtrip.editedSha,sourceProjectId:tagRoundtrip.sourceId});
+          const placed=saved.scene.filter(o=>o.sourceModel?.projectId===binding.sourceProjectId&&o.sourceModel?.tagId===binding.tagId);
+          expect(placed).toHaveLength(1);
+          expect(placed[0].position).toEqual([66,-120,4]);
+          Object.assign(tagRoundtrip,{position:placed[0].position,nativePath:binding.nativePath.replaceAll('\\','/').toLowerCase(),
+            objectId:placed[0].id,binding:binding.receiptSha256,importedFiles:binding.fileCount});
+        }else{
+          const {placeImportedPickup}=await import('../tests/ui/helpers/importedPickup.ts');
+          await placeImportedPickup(main);
+          initialPickup=pickupState((await read()).project,process.env.SPARK_CE_PICKUP_SHA,false);
+        }
+        console.log('Cross-map tag saved',JSON.stringify(tagRoundtrip??initialPickup));
         await main.reload();
         await openProject();
         await chooseTool(main,'Level editor');
-        expect(pickupState((await read()).project,process.env.SPARK_CE_PICKUP_SHA,false)).toEqual(initialPickup);
+        if(ceTagRoundtrip){
+          const restored=(await read()).project;
+          expect(restored.nativeAssetImports[0].receiptSha256).toBe(tagRoundtrip.binding);
+          expect(restored.scene.find(o=>o.id===tagRoundtrip.objectId)?.position).toEqual(tagRoundtrip.position);
+        }else expect(pickupState((await read()).project,process.env.SPARK_CE_PICKUP_SHA,false)).toEqual(initialPickup);
       }
       const playAndRevise=async()=>{
       if(ceCustom){
@@ -2673,7 +2722,7 @@ try{
       }
       const observe=observedPair();
       if(ceVehicles)await bar.getByRole('checkbox',{name:'Check vehicles',exact:true}).check({timeout:15000});
-      if(cePickup)await bar.getByRole('checkbox',{name:'Check pickups',exact:true}).check({timeout:15000});
+      if(cePickup&&!ceTagRoundtrip)await bar.getByRole('checkbox',{name:'Check pickups',exact:true}).check({timeout:15000});
       const evidence=report.ceLocal={originalSha,stopped:false};
       try{
         await play.click({timeout:10000});
@@ -2818,9 +2867,36 @@ try{
           step('Original placements saved, compiled, played and revised',evidence.revision);
         }else if(cePickup){
           evidence.donorSha=process.env.SPARK_CE_PICKUP_SHA;
-          evidence.pickup=await observeImportedPickup(main,bar,status,running,initialPickup);
-          console.log('First live imported pickup',JSON.stringify(evidence));
-          running=await revisePickup(main,bar,project.id,running,evidence,status,read,hash,evidence.donorSha);
+          if(ceTagRoundtrip){
+            const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+            expect(inspection.sha256).toBe(build.sha256);
+            const rock=inspection.tags.find(t=>t.class==='scen'&&t.path.replaceAll('\\','/').toLowerCase()===tagRoundtrip.nativePath);
+            expect(rock).toBeTruthy();
+            const compiledRadius=rock.fields.find(f=>f.key==='bounding-radius').value;
+            expect(compiledRadius).toBeCloseTo(tagRoundtrip.after,5);
+            const placed=inspection.objects.filter(o=>o.tagId===rock.id&&o.kind==='Scenery');
+            expect(placed).toHaveLength(1);
+            expect(placed[0].position).toEqual(tagRoundtrip.position);
+            const samples=new Map();
+            await expect.poll(async()=>{
+              const current=await status();
+              expect(current.gameSha256).toBe(build.sha256);
+              for(const match of current.consoleTail.matchAll(/network test: tick (\d+) player 0: \((-?[\d.]+) (-?[\d.]+) (-?[\d.]+)\) h([\d.]+)\//g)){
+                const [tick,x,y,z,h]=match.slice(1).map(Number);
+                if(tick>=90)samples.set(tick,{tick,x,y,z,h});
+              }
+              return samples.size;
+            },{timeout:18000}).toBeGreaterThanOrEqual(2);
+            const ticks=[...samples.values()];
+            const contact=ticks.every(t=>Math.hypot(t.x-66,t.y+120)<.05&&Math.abs(t.z-4)<1.5&&Math.abs(t.z-ticks[0].z)<.01&&t.h>0);
+            expect(contact).toBe(true);
+            evidence.tagRoundtrip={...tagRoundtrip,compiledRadius,ticks,contact};
+            step('Verified the reimported scenery field and placement on the live CE cache',evidence.tagRoundtrip);
+          }else{
+            evidence.pickup=await observeImportedPickup(main,bar,status,running,initialPickup);
+            console.log('First live imported pickup',JSON.stringify(evidence));
+            running=await revisePickup(main,bar,project.id,running,evidence,status,read,hash,evidence.donorSha);
+          }
         }
         await bar.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
         await expect.poll(status,{timeout:20000}).toMatchObject({id:running.id,phase:'stopped',processId:null});

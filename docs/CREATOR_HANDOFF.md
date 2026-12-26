@@ -71,9 +71,38 @@ Forerunner `15ccb7476362bc4daac1ef1a55f9e39b8371cb8f25afe829d33773273fa4dafa`, D
 | Stock | `9db375a746bca39a789b78e5447a56a592aeb0e5f84ed89efb27d9d4765184d5` |
 | Full | `f0c8b733c51b742dfbb26048086b4650d7e5eb3d44d997ebd8a127723c660e57` |
 
+### Move a paired model between maps
+
+1. Open both maps. Select the destination tab and its matching **Custom Edition** build target.
+2. In **Level editor → Asset Library**, select the source map and **All models**. A layered icon identifies a pair. Hover over the preview to check the near model and switch size. The box icon identifies a single model.
+3. Drag the layered preview onto the destination. Both models enter its library. **Inspector → Details → CE scenery materials** shows the near model and switch size. Spark matches each material by its full shader path and class. The destination supplies the artwork. Assign any unmatched slots here.
+4. **Ctrl+Z** removes the new placement and its assignments, leaving the imported files in the library. **Ctrl+Y** restores them. Save and choose **Play**.
+
+Keep the original source files available. A project opened in memory can still reference those files. A compatible revision of the simpler model keeps its paired detail and switch size. If the revision drops UVs, changes material slots or no longer has fewer triangles than its near model, Spark leaves existing placements alone. Select a compatible replacement or clear **Near model** first.
+
+**Installed on Windows with Spark c10c46f1.** The test supplied a paired platform to a disposable Sidewinder project and raised Blood Gulch’s original player starts. In Spark, the pointer drag onto Blood Gulch, Undo, Save, Redo, **Inspector** position (66, −120, 4), scale (2, 2, 1), Save and reopen all passed. Both files had new destination IDs. The native map preserved the detailed 4,352 triangles and simple 12 triangles, the 225-pixel switch, the destination `characters/cyborg/shaders/armor` shader on both levels and 12 collision triangles. In local Slayer, the player at start 42 stood at Z = 4 with full health at ticks 90 through 180. Automated evidence covers one client. Reviewed geometry revisions passed focused tests only.
+
+| Source or output | SHA-256 |
+| --- | --- |
+| Sidewinder | `ac8580a914f96249fa10fd95ee10065a4513fd6147f1d1e2d768adae59407b4a` |
+| Blood Gulch | `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c` |
+| Near model | `b6b5cfef9d2b768d20ba917163bb6fc4a9ca04838585416c067ae0828c2e7a7f` |
+| Far model | `9495727dc8c9e993f53b7d9b51d9b8dc2f61840072b847726491d31721ead6a2` |
+| Played CE609 cache | `a23f0946f884aa267f23ed89b99b539c837b0f21e06b1d381e18853ba9957af2` |
+| Forerunner | `15ccb7476362bc4daac1ef1a55f9e39b8371cb8f25afe829d33773273fa4dafa` |
+
+### Edit a scenery tag and use it in another CE map
+
+1. Open the source map and choose **Tag editor → Scenery**. Select the tag and open **Properties**. Edit **Bounding radius**, then save. This field describes a bound around the model. Its collision mesh is separate.
+2. Under **Save a map copy**, choose **Custom Edition → Review save plan**. When the plan shows **Direct map copy**, choose **Save validated map copy → Open edited copy in a new tab**.
+3. In the edited tab, select the same tag. Check the new value, then choose **File → Export tag + dependencies**. Keep this tab open.
+4. Open the other map with a compatible CE build target. In **Level editor → Asset Library**, select the **edited copy** as the source and **Scenery** as the type. Drag its preview into the viewport and use **Inspector → Details** to position it. Save, reopen and choose **Play**.
+
+**Verified on Windows c10c46f1.** Sidewinder’s `snowrocksmall` radius changed from 1.2 to 1.325 with Undo and Redo. The edited map `c40f5bf1e3cbceca552e53a847032366774e4f14b3c308e52b971a415c5b1643` exported six files. The destination imported six files under a new name and read back 1.3250000477 and position (66, −120, 4) in the compiled Blood Gulch cache `e96033de27dcb62a1871949e5c1ef7bea561338faf52718c7d93c60d06de5a76`. The test supplied the initial maps, registered tools and player starts. The installed editor performed the edits, transfer, Save and native build. In Forerunner local Slayer, the player settled on the rock at Z = 4.516 with full health at ticks 90, 120 and 150. Contact confirms placement. The compiled field readback confirms the radius. The direct copy is an intermediate source for this workflow.
+
 ### Place a saved model again
 
-Select a model in **Asset workshop → Place in scene**. Spark returns to the Level editor and adds one instance at the center of the current view. Select **Inspector → Details** to adjust it. Press **Esc** to cancel while the view is loading. **Ctrl+Z** removes the placement and **Ctrl+Y** restores it. The installed CE test confirmed that the selected model was placed exactly once and Redo restored the same object. An existing placement can keep its original name after simplification. In 932837c7, search for the shared filename stem in **World Outliner** to see both.
+Select a model in **Asset workshop → Place in scene**. Spark returns to the Level editor and adds one instance at the center of the current view. Select **Inspector → Details** to adjust it. Press **Esc** to cancel while the view is loading. **Ctrl+Z** removes the placement and **Ctrl+Y** restores it. The installed CE test confirmed that the selected model was placed exactly once and Redo restored the same object. An existing placement can keep its original name after simplification. In c10c46f1, **World Outliner** searches both the placement name and the filename of the linked model.
 
 ### Make a smaller CE copy
 
