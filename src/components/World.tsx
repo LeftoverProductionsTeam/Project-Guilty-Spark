@@ -47,7 +47,7 @@ import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
 import {useRendererQuality} from './RendererQuality';
 import { VehicleModeTable } from './TagFields';
-import { assignCeShader, isCeSourceBuild } from '../ceScenery';
+import { assignCeShader, ceMapShaders, cePreviewMeshes, isCeSourceBuild } from '../ceScenery';
 import CeSceneryMaterials from './CeSceneryMaterials';
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode,MutableRefObject } from 'react';
@@ -1586,10 +1586,16 @@ export default function World({
   const [gpuDraftRenderer,setGpuDraftRenderer]=useState<THREE.WebGLRenderer|null>(null);
   const gpuDraftReservedBytes=useRef(0);
   const [detailTextures, setExtraTextures] = useState<Record<string, THREE.Texture>>({});
+  const ceSource = isCeSourceBuild(project,inspection);
+  const sceneryTags = ceSource && project.assets.some(asset => asset.kind==='obj') ? inspection?.tags : undefined;
+  const sceneryShaders = useMemo(() => ceMapShaders(sceneryTags ?? []), [sceneryTags]);
+  const bindScenery = useMemo(() => cePreviewMeshes(sceneryShaders), [sceneryShaders]);
+  const previewAssets = useMemo(() => bindScenery(assetMeshes,project.ceSceneryMaterials),
+    [bindScenery,assetMeshes,project.ceSceneryMaterials]);
   const materialModels=useMemo(()=>{
-    const models=sceneModelMeshes(inspection,project.scene);
+    const models=sceneModelMeshes(inspection,project.scene,previewAssets);
     return joinedBaseMesh?[...models,joinedBaseMesh]:models;
-  },[inspection,project.scene,joinedBaseMesh]);
+  },[inspection,project.scene,joinedBaseMesh,previewAssets]);
   const materialShaderIds=useMemo(()=>new Set([
     ...(inspection?.renderMesh?.materialRanges??[]),...materialModels.flatMap(mesh=>mesh.materialRanges??[]),
     ...(sourceAppearance?.skyMesh?.materialRanges??[]),
@@ -2110,7 +2116,7 @@ export default function World({
   const vrMayEdit=()=>activity.active&&immersiveWritable&&!xrReview&&!forgeLivePreview&&!ortho;
   const previewTarget=project.buildTargets?.find(target=>target.id===project.activeBuildTarget);
   const cePreviewTarget=previewTarget?.builder==='invader-ce'&&['haloCustomEdition','chupathingyCe'].includes(previewTarget.runtimeId);
-  const ceSourceBuild=!cinematic&&isCeSourceBuild(project,inspection);
+  const ceSourceBuild=!cinematic&&ceSource;
   const sceneryAsset=ceSourceBuild&&!nativeSourceScope&&chosen?.assetId&&chosen.kind==='Workshop mesh'&&!originals.has(chosen.id)
     ?project.assets.find(asset=>asset.id===chosen.assetId&&asset.kind==='obj'):undefined;
   function changeSceneryShader(material:string,path:string){
@@ -3150,7 +3156,7 @@ export default function World({
                   {...{
                     project:viewportProject,
                     sourceScope:nativeSourceScope,transformLocked:cePoseLocked||!!nativeSourceScope&&(!nativeDeviceReady||nativeDevice?.locked||mode==='scale'),
-                    assetMeshes,
+                    assetMeshes:previewAssets,
                     selected,
                     setSelected,
                     onAddSelection:outlinerOpen ? id => selectOutlinerObjects([id],true) : undefined,
@@ -4355,7 +4361,8 @@ export default function World({
                 onClick={()=>toggleOutlinerObject(chosen)}>Show scenery for CE build</button>}
               {sceneryAsset&&inspection&&previewTarget&&(project.bspAssembly?
                 <Notice tone="warning">Use a single CE source map to build imported OBJ scenery.</Notice>:
-                <CeSceneryMaterials asset={sceneryAsset} tags={inspection.tags}
+                <CeSceneryMaterials asset={sceneryAsset} shaders={sceneryShaders}
+                  textures={renderedShaderTextures} textured={viewMode==='render'} onOpenShader={onOpenTag}
                   paths={project.ceSceneryMaterials?.[sceneryAsset.id]} assign={changeSceneryShader}
                   disabled={!immersiveWritable} setupRequired={previewTarget.hekFlavor!=='h1aEk'||!previewTarget.hekDirectory||
                     !previewTarget.invaderDirectory||!previewTarget.tagsDirectory}/>)}

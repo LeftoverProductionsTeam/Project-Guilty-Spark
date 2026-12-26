@@ -1,6 +1,8 @@
 import {getForerunnerPreview} from './forerunnerPreview';
 import {localCeMultiplayer} from './multiplayerSetup';
-import {isCeSourceBuild} from './ceScenery';
+import {isCeSourceBuild, transferCeMaterials} from './ceScenery';
+import {librarySource} from './useAssetLibrarySources';
+import {reviewedGeometryRevision} from './ceSceneryRevision';
 import { buildTagFolder } from './kitAssets';
 import {releaseNativePreviewResources} from './nativePreviewResources';
 import PagedSurface from './components/PagedSurface';
@@ -1368,6 +1370,7 @@ export default function App() {
     startupLayout.current=true;if(interfacePreferences.restoreWorkspaceLayout)void restoreWorkspaceLayout(true);
   },[ready]);
   async function transferAsset(selection: TransferSelection) {
+    if(selection.kind==='obj'){await placeLibraryMesh(selection.item,[0,0,0],null,selection.open);return;}
     const target=historyRef.current.current;
     if(!target)return;
     setBusy(true);
@@ -1395,7 +1398,7 @@ export default function App() {
           { ...next, audioPreview: { ...scene, emitters: [...scene.emitters, ...emitters] } },
           'Place transferred sound ' + selection.item.name,
         );
-      } else {await save(false,target.id);const result=await call<AssetResult>('copy_project_asset',{sourceId:selection.sourceId,assetId:selection.assetId,targetId:target.id});dispatch({type:'assets',project:result.project});dispatchDocument({type:'mesh',id:target.id,...assetMeshScope(result.project,result.asset),mesh:result.mesh});const latest=documentsRef.current.documents.find(d=>d.id===target.id)?.history.current??target;edit({...latest,assets:result.project.assets,scene:[...latest.scene,{id:crypto.randomUUID(),name:result.asset.name,kind:'Workshop mesh',tagId:null,assetId:result.asset.id,position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:null,rotationOffset:null}]},'Place transferred OBJ '+result.asset.name);await refresh();notice('Verified OBJ copied and placed. Ctrl+Z removes the placement.','success');}
+      }
     } finally {
       setBusy(false);
     }
@@ -1564,14 +1567,11 @@ export default function App() {
       });
       const latest=documentsRef.current.documents.find(document=>document.id===projectId)?.history.current;
       if(!latest?.assets.some(asset=>asset.id===revision.assetId)) throw Error('The original asset is no longer in the project. The reviewed geometry is retained in the asset library.');
+      const {count,project}=reviewedGeometryRevision(latest,revision.assetId,result,sha256);
       dispatchDocument({type:'history',id:projectId,action:{type:'assets',project:result.project}});
       dispatchDocument({type:'mesh',id:projectId,...assetMeshScope(result.project,result.asset),mesh:result.mesh});
-      const count=latest.scene.filter(object=>object.assetId===revision.assetId).length;
-      if(count){
-        const scene=latest.scene.map(object=>object.assetId===revision.assetId?{...object,assetId:result.asset.id}:object);
-        if(!edit({...latest,assets:result.project.assets,scene},'Apply reviewed Blender geometry')) {
-          throw Error('The editing window changed before the placements could be updated.');
-        }
+      if(project!==latest&&!edit(project,'Apply reviewed Blender geometry')) {
+        throw Error('The editing window changed before the placements could be updated.');
       }
       return { count, assetId: result.asset.id };
     } finally {
@@ -1611,17 +1611,50 @@ export default function App() {
     const target=historyRef.current.current?.id;if(!target){notice('Open a map or asset project before importing custom files.','info');return;}
     for(const path of paths){if(historyRef.current.current?.id!==target){notice('Remaining files were not imported because the active map changed.','info');break;}if(/\.obj$/i.test(path))await importAsset(point,path);else await importSound(point,path);}
   }
-  async function placeLibraryMesh(item:ViewportAsset,position:Vec3,replaceId?:string|null){
+  async function placeLibraryMesh(item:ViewportAsset,position:Vec3,replaceId?:string|null,fromPanel?:OpenProject|null){
     if(item.kind!=='mesh')return;
-    const target=historyRef.current.current;if(!target)return;setBusy(true);
+    const target=historyRef.current.current;
+    if(!target)return;
+    setBusy(true);
     try{
       let asset=item.asset;
-      if(item.sourceId!==target.id){await save(false,target.id);const result=await call<AssetResult>('copy_project_asset',{sourceId:item.sourceId,assetId:item.asset.id,targetId:target.id});asset=result.asset;dispatchDocument({type:'history',id:target.id,action:{type:'assets',project:result.project}});dispatchDocument({type:'mesh',id:target.id,...assetMeshScope(result.project,asset),mesh:result.mesh});}
-      const latest=documentsRef.current.documents.find(document=>document.id===target.id)?.history.current;if(!latest)return;
-      const old=replaceId?latest.scene.find(object=>object.id===replaceId):undefined;if(replaceId&&!old)throw Error('The selected object is no longer available.');
+      const copying=item.sourceId!==target.id;
+      if(copying){
+        await save(false,target.id);
+        const result=await call<AssetResult>('copy_project_asset',{sourceId:item.sourceId,assetId:item.asset.id,targetId:target.id});
+        if(result.project.id!==target.id || result.project.source?.sha256!==target.source?.sha256)
+          throw Error('The target map changed during the copy. Reopen the destination map.');
+        asset=result.asset;
+        dispatchDocument({type:'history',id:target.id,action:{type:'assets',project:result.project}});
+        dispatchDocument({type:'mesh',id:target.id,...assetMeshScope(result.project,asset),mesh:result.mesh});
+      }
+      const doc=documentsRef.current.documents.find(document=>document.id===target.id);
+      const latest=doc?.history.current;
+      if(!doc || !latest || latest.source?.sha256!==target.source?.sha256)
+        throw Error('Return to the original map to place this model from the Asset Library.');
+      const old=replaceId?latest.scene.find(object=>object.id===replaceId):undefined;
+      if(replaceId&&!old)throw Error('The selected object is no longer available.');
       const object={...(old??{id:crypto.randomUUID(),position,rotation:[0,0,0] as Vec3,scale:[1,1,1] as Vec3,visible:true,sourceOffset:null,rotationOffset:null}),name:asset.name,kind:'Workshop mesh',tagId:null,assetId:asset.id,sourceModel:null};
-      if(!edit({...latest,assets:latest.assets.some(value=>value.id===asset.id)?latest.assets:[...latest.assets,asset],scene:old?latest.scene.map(value=>value.id===old.id?object:value):[...latest.scene,object]},`${old?'Replace':'Place'} custom model ${asset.name}`))return;
-      writeMapSession(target.id,'world.selection',object.id);writeMapSession(target.id,'forge.workshopSelection',object.id);
+      let next:Project={...latest,assets:latest.assets.some(value=>value.id===asset.id)?latest.assets:[...latest.assets,asset],
+        scene:old?latest.scene.map(value=>value.id===old.id?object:value):[...latest.scene,object]};
+      if(copying){
+        const donor=librarySource(documentsRef.current.documents,item.sourceId) ??
+          (fromPanel?.project.id===item.sourceId ? fromPanel : null);
+        next=transferCeMaterials(next,doc.inspection,asset,donor,item.asset);
+      }
+      if(!edit(next,`${old?'Replace':'Place'} custom model ${asset.name}`))return;
+      writeMapSession(target.id,'world.selection',object.id);
+      writeMapSession(target.id,'forge.workshopSelection',object.id);
+      if(copying){
+        const ce=isCeSourceBuild(next,doc.inspection);
+        const matched=Object.keys(next.ceSceneryMaterials?.[asset.id]??{}).length;
+        const pending=ce && matched<asset.materials.length;
+        notice(!ce?'OBJ copied and placed. Ctrl+Z removes the placement.':
+          `Placed ${asset.name}. Matched ${matched}/${asset.materials.length} materials to this map.`+
+          (pending?' Assign the rest in Inspector → Details → CE scenery materials.':''),
+          pending?'warning':'success');
+        await refresh();
+      }
       return object.id;
     }catch(reason){notice(String(reason),'error');}finally{setBusy(false);}
   }

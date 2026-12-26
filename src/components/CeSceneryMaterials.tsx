@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { ceShaderChoices, ceShaderPath } from '../ceScenery';
-import type { Asset, MapInspection } from '../types';
+import { ceShaderChoices, ceShaderPath, type CeMapShaders } from '../ceScenery';
+import type { Asset } from '../types';
 import { Notice } from './ui';
 
-function ShaderField({ material, value, choices, assign }: {
+function ShaderField({ material, value, choices, assign, shaderId, preview, onOpenShader }: {
+  shaderId?: number; preview: string; onOpenShader?: (id: number) => void;
   material: string; value: string; choices: ReturnType<typeof ceShaderChoices>; assign: (path: string) => void;
 }) {
   const [custom, setCustom] = useState(!!value && !choices.some(([path]) => path === value));
@@ -38,15 +39,22 @@ function ShaderField({ material, value, choices, assign }: {
           assign(path);
         } catch (problem) { setError(String(problem)); }
       }}/>}
+    {value && <div className="button-row">
+      <small>{preview}</small>
+      {shaderId != null && onOpenShader && <button type="button" className="small"
+        aria-label={'Edit shared shader for ' + material} title="Open this shared material in the Tag editor"
+        onClick={() => onOpenShader(shaderId)}>Edit shader</button>}
+    </div>}
     {error && <small role="alert">{error} Assignment unchanged.</small>}
   </div>;
 }
 
-export default function CeSceneryMaterials({ asset, tags, paths, assign, disabled, setupRequired }: {
-  asset: Asset; tags: MapInspection['tags']; paths?: Record<string,string>;
+export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader }: {
+  asset: Asset; shaders: CeMapShaders; paths?: Record<string,string>;
+  textures: Readonly<Record<number,unknown>>; textured: boolean; onOpenShader?: (id: number) => void;
   assign: (material: string, path: string) => void; disabled: boolean; setupRequired: boolean;
 }) {
-  const choices = useMemo(() => ceShaderChoices(tags), [tags]);
+  const choices = useMemo(() => ceShaderChoices(shaders), [shaders]);
   const binding = (material: string) => paths && Object.hasOwn(paths, material) ? paths[material] : '';
   const count = asset.materials.filter(binding).length;
   return <fieldset data-asset-id={asset.id} disabled={disabled} style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
@@ -55,8 +63,18 @@ export default function CeSceneryMaterials({ asset, tags, paths, assign, disable
     {setupRequired && <Notice tone="warning">In Build &amp; playtest, set the CE target to MCC H1A kit and connect the kit, Invader and matching editable CE tags.</Notice>}
     {(!asset.hasUvs || asset.triangles > 4096 || asset.vertices > 65535) &&
       <Notice tone="warning">Reimport a closed mesh with complete UVs, up to 4,096 triangles and 65,535 vertices.</Notice>}
-    {asset.materials.map(name => <ShaderField key={JSON.stringify([asset.id,name,binding(name)])}
-      material={name} value={binding(name)} choices={choices} assign={path => assign(name,path)}/>)}
+    {asset.materials.map(name => {
+      const path = binding(name);
+      const tag = shaders.get(path);
+      const preview = tag === null ? 'Multiple shaders share this path. Choose a unique shader.'
+        : !tag ? 'Source tags only. No preview in this map.'
+        : !asset.hasUvs ? 'Add UVs to preview this material.'
+        : !textured ? 'Switch to Textured to preview.'
+        : textures[tag.id] ? 'Map texture ready' : 'Map texture unavailable or loading';
+      return <ShaderField key={JSON.stringify([asset.id,name,path])} material={name} value={path}
+        choices={choices} assign={value => assign(name,value)} shaderId={tag?.id}
+        preview={preview} onOpenShader={onOpenShader}/>;
+    })}
     <small>Use a model or environment shader with a unique filename in your editable tags. The build checks the shader sources, UVs and closed collision mesh.</small>
   </fieldset>;
 }

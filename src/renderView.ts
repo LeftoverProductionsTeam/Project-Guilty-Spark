@@ -103,14 +103,16 @@ export function resolveObjectMesh(
 /** Match SceneObjectVisual's source ownership and visibility. The parsed tag
  * index includes unplaced objects; their materials belong to their own asset
  * previews, not every world load. Camera/BSP changes never evict loaded data. */
-export function sceneModelMeshes(inspection:MapInspection|null,objects:readonly SceneObject[]):MeshData[]{
+export function sceneModelMeshes(inspection:MapInspection|null,objects:readonly SceneObject[],
+  assets: Readonly<Record<string,MeshData>> = {}):MeshData[]{
   if(!inspection)return [];
   const meshes=new Set<MeshData>(),spartan=sourceSpartan(inspection);
   for(const object of objects){
     if(!object.visible||object.sourceModel)continue;
     const mesh=object.kind==='Player spawn'
       ?spartan?inspection.modelMeshes?.[spartan.id]:undefined
-      :object.assetId?undefined:resolveObjectMesh(inspection,object.tagId,null,{});
+      :resolveObjectMesh(inspection,object.tagId,object.assetId,assets);
+    if(object.assetId && !mesh?.materialRanges?.length)continue;
     if(mesh)meshes.add(mesh);
   }
   return [...meshes];

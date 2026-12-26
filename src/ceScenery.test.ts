@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
-import { assignCeShader, ceShaderChoices, ceShaderPath, isCeSourceBuild } from './ceScenery';
+import { assignCeShader, ceMapShaders, cePreviewMeshes, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeMaterials } from './ceScenery';
+import { sceneModelMeshes } from './renderView';
+import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
-import type { Asset, MapInspection, Project, Tag } from './types';
+import type { Asset, MapInspection, MeshData, Project, SceneObject, Tag } from './types';
 
 const asset: Asset = { id:'stone', name:'stone.obj', kind:'obj', path:'stone.obj', sha256:'a'.repeat(64),
   vertices:8, triangles:12, hasUvs:true, materials:['Trim','trim','__proto__'] };
@@ -24,7 +26,7 @@ it('offers local model and environment shaders with safe extensionless basenames
   const tags = [{class:'soso',path:'Props\\Stone'}, {class:'senv',path:'ground/grass'},
     {class:'senv',path:'ground/grass'}, {class:'senv',path:'other',external:true},
     {class:'bitm',path:'bitmaps/grass'}, {class:'soso',path:'props/..'}] as Tag[];
-  expect(ceShaderChoices(tags)).toEqual([['ground/grass','senv'],['props/stone','soso']]);
+  expect(ceShaderChoices(ceMapShaders(tags))).toEqual([['ground/grass','senv'],['props/stone','soso']]);
   for (const value of ['../stone','a//b','C:\\stone','/root','bad.shader_model','con','a'.repeat(101)])
     expect(() => ceShaderPath(value)).toThrow();
 });
@@ -53,4 +55,84 @@ it('restores the exact saved binding across undo and redo', () => {
   const redo = historyReducer(undo,{type:'redo'});
   expect(redo.dirty).toBe(false);
   expect(redo.current?.ceSceneryMaterials).toEqual(next.ceSceneryMaterials);
+});
+
+const mapped: MeshData = {
+  source:'obj', label:'two trim slots',
+  positions:[0,0,0,1,0,0,1,1,0,0,1,0], indices:[0,1,2,0,2,3,0,1,3],
+  uvs:[0,0,1,.25,1,1,0,-1],
+  parts:[{name:'Trim',indexStart:0,indexCount:3},{name:'trim',indexStart:3,indexCount:3},
+    {name:'Trim',indexStart:6,indexCount:3}],
+};
+const meta = {external:false,fields:[],dataOffset:null};
+const mapWithShaders: MapInspection = {...inspection,sha256:'c'.repeat(64),tags:[
+  {...meta,id:1,index:0,class:'soso',path:'Props\\Rock',primaryBitmapStatus:'resolved',
+    references:[{class:'bitm',label:'Base map',targetId:3,offset:4}]},
+  {...meta,id:2,index:1,class:'senv',path:'Ground/Grass',primaryBitmapStatus:'resolved',
+    references:[{class:'bitm',label:'Base map',targetId:4,offset:8}]},
+  {...meta,id:3,index:2,class:'bitm',path:'props/rock',references:[]},
+  {...meta,id:4,index:3,class:'bitm',external:true,path:'ground/grass',references:[]},
+]};
+
+it('routes visible OBJ slots through the verified bitmap queue once without changing the imported UVs',()=>{
+  const bind = cePreviewMeshes(ceMapShaders(mapWithShaders.tags));
+  const raw = {stone:mapped};
+  const first = assignCeShader(project,asset,'Trim','props/rock');
+  const both = assignCeShader(first,asset,'trim','ground/grass');
+  const one = bind(raw,first.ceSceneryMaterials);
+  const two = bind(raw,both.ceSceneryMaterials);
+  expect(one.stone.materialRanges?.map(r=>r.indexStart)).toEqual([0,6]);
+  expect(two.stone.materialRanges?.map(r=>r.shaderTagId)).toEqual([1,2,1]);
+  expect(two.stone.uvs).toEqual([0,1,1,.75,1,0,0,2]);
+  expect(mapped.uvs).toEqual([0,0,1,.25,1,1,0,-1]);
+  expect(mapped).not.toHaveProperty('materialRanges');
+  expect(two.stone.indices).toBe(mapped.indices);
+  expect(bind(raw,first.ceSceneryMaterials).stone).toBe(one.stone);
+  expect(bind(raw,undefined)).toBe(raw);
+  const object = {kind:'Workshop mesh',assetId:'stone',visible:true,tagId:null} as SceneObject;
+  const [mesh,...other] = sceneModelMeshes(mapWithShaders,[object,{...object,id:'second'}],two);
+  expect(mesh).toBe(two.stone);
+  expect(other).toEqual([]);
+  expect(sceneModelMeshes(mapWithShaders,[{...object,visible:false}],two)).toEqual([]);
+  const plan = planOwnedMaterialPreviews(mapWithShaders,mesh);
+  expect(plan.shaderTasks.map(r=>[r.shaderTagId,r.bitmapTagId])).toEqual([[1,3],[2,4]]);
+  expect(plan.lightmapTasks).toEqual([]);
+});
+
+it('leaves ambiguous, external-only, unknown and unmapped materials on the fallback without guessing',()=>{
+  const raw = {stone:mapped};
+  const index = ceMapShaders([...mapWithShaders.tags,
+    {...mapWithShaders.tags[0],id:5,path:'props/rock'},
+    {...mapWithShaders.tags[0],id:6,path:'other/rock',external:true}]);
+  const bind = cePreviewMeshes(index);
+  expect(index.get('props/rock')).toBeNull();
+  expect(ceShaderChoices(index)).toEqual([['ground/grass','senv']]);
+  for(const path of ['props/rock','other/rock','kit/grass','grass'])
+    expect(bind(raw,{stone:{Trim:path}})).toBe(raw);
+  expect(bind(raw,{stone:{TRIM:'ground/grass'}})).toBe(raw);
+  for(const invalid of [{source:'halo-model'},{uvs:[]},{parts:[]}]) {
+    const mesh = {stone:{...mapped,...invalid}};
+    expect(bind(mesh,{stone:{Trim:'ground/grass'}})).toBe(mesh);
+  }
+});
+
+it('relinks copied OBJ parts to matching destination shaders, never donor IDs or similar basenames',()=>{
+  const copy = {...asset,id:'target'};
+  const source = {project:assignCeShader(assignCeShader(project,asset,'Trim','props/rock'),asset,'trim','ground/grass'),
+    inspection:{...mapWithShaders,sha256:'source'}};
+  const destination = {...mapWithShaders, tags:mapWithShaders.tags.map(tag=>({...tag,id:tag.id+99}))};
+  const target = {...project,id:'other',assets:[copy],source:{...project.source!,sha256:destination.sha256}};
+  const match = transferCeMaterials(target,destination,copy,source,asset);
+  expect(match.ceSceneryMaterials?.target).toEqual({Trim:'props/rock',trim:'ground/grass'});
+  expect(cePreviewMeshes(ceMapShaders(destination.tags))({target:mapped},match.ceSceneryMaterials)
+    .target.materialRanges?.map(r=>r.shaderTagId)).toEqual([100,101,100]);
+  expect(target.ceSceneryMaterials).toBeUndefined();
+  const different={...destination,tags:destination.tags.map(tag=>tag.id===100?{...tag,class:'senv'}:{...tag,path:'unrelated/grass'})};
+  expect(transferCeMaterials(target,different,copy,source,asset)).toBe(target);
+  expect(transferCeMaterials(target,inspection,copy,source,asset)).toBe(target);
+  expect(transferCeMaterials(target,destination,copy,null,asset)).toBe(target);
+  const asAssigned=assignCeShader(target,copy,'Trim','custom/rock');
+  expect(transferCeMaterials(asAssigned,destination,copy,source,asset).ceSceneryMaterials?.target)
+    .toEqual({Trim:'custom/rock',trim:'ground/grass'});
+  expect(()=>transferCeMaterials(target,destination,copy,source,{...asset,sha256:'stale'})).toThrow(/match/);
 });

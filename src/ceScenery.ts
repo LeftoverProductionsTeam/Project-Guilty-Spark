@@ -1,4 +1,4 @@
-import type { Asset, MapInspection, Project } from './types';
+import type { Asset, MapInspection, MeshData, OpenProject, Project, Tag } from './types';
 
 export function isCeSourceBuild(project: Project, inspection?: MapInspection | null) {
   const target = project.buildTargets?.find(item => item.id === project.activeBuildTarget);
@@ -21,15 +21,68 @@ export function ceShaderPath(input: string): string {
   return path;
 }
 
-export function ceShaderChoices(tags: MapInspection['tags']) {
-  const choices = new Map<string, string>();
+/** Only a unique local shader can supply this map's bitmap data. A typed
+ * path outside the map is still a valid build input, never a filename guess. */
+export function ceMapShaders(tags: MapInspection['tags']) {
+  const byPath = new Map<string, Tag | null>();
   for (const tag of tags) {
     if (tag.external || (tag.class !== 'soso' && tag.class !== 'senv')) continue;
     try {
-      choices.set(ceShaderPath(tag.path), tag.class);
+      const path = ceShaderPath(tag.path);
+      const prior = byPath.get(path);
+      if (prior === undefined) byPath.set(path, tag);
+      else if (prior && (prior.id !== tag.id || prior.class !== tag.class)) byPath.set(path, null);
     } catch { /* The native scenery builder cannot use this basename. */ }
   }
-  return [...choices].sort(([a], [b]) => a.localeCompare(b));
+  return byPath;
+}
+
+export type CeMapShaders = ReadonlyMap<string, Tag | null>;
+
+export function ceShaderChoices(shaders: CeMapShaders) {
+  return [...shaders].flatMap(([path, tag]) => tag ? [[path, tag.class] as const] : [])
+    .sort(([a], [b]) => a.localeCompare(b));
+}
+
+// Keep derived meshes local to one source's tag index. Immutable bindings let
+// placements, Undo and unrelated edits share the same renderer buffers.
+export function cePreviewMeshes(shaders: CeMapShaders) {
+  const cache = new WeakMap<MeshData, WeakMap<Record<string,string>, MeshData>>();
+  function bind(mesh: MeshData, bindings: Record<string,string>): MeshData {
+    if (mesh.source !== 'obj' || !mesh.parts?.length || !mesh.uvs?.length ||
+        mesh.uvs.length * 3 !== mesh.positions.length * 2) return mesh;
+    let byBindings = cache.get(mesh);
+    if (!byBindings) cache.set(mesh, byBindings = new WeakMap());
+    const cached = byBindings.get(bindings);
+    if (cached) return cached;
+    const materialRanges: NonNullable<MeshData['materialRanges']> = [];
+    for (const {name,indexStart,indexCount} of mesh.parts) {
+      if (!Object.hasOwn(bindings, name)) continue;
+      const tag = shaders.get(bindings[name]);
+      if (!tag) continue;
+      materialRanges.push({indexStart,indexCount,shaderTagId:tag.id,bspIndex:0,lightmapIndex:0,
+        lightmapPage:-1,hasLightmapUvs:false,hasIncidentRadiosity:false,lightmapBitmapTagId:null});
+    }
+    // Match the native JMS import's V inversion in model_build.rs. The OBJ
+    // triangles already face their normals in the editor's coordinate system.
+    const result = materialRanges.length ? {
+      ...mesh, materialRanges, uvs:mesh.uvs.map((uv,i) => i%2 ? 1-uv : uv),
+    } : mesh;
+    byBindings.set(bindings, result);
+    return result;
+  }
+  return (meshes: Record<string,MeshData>, materials: Project['ceSceneryMaterials']) => {
+    if (!materials || !shaders.size) return meshes;
+    let result = meshes;
+    for (const [assetId, bindings] of Object.entries(materials)) {
+      if (!Object.hasOwn(meshes, assetId)) continue;
+      const preview = bind(meshes[assetId], bindings);
+      if (preview === meshes[assetId]) continue;
+      if (result === meshes) result = {...meshes};
+      result[assetId] = preview;
+    }
+    return result;
+  };
 }
 
 export function assignCeShader(project: Project, asset: Asset, material: string, input: string): Project {
@@ -49,4 +102,34 @@ export function assignCeShader(project: Project, asset: Asset, material: string,
   const next: Project = { ...project, ceSceneryMaterials: all };
   if (!Object.keys(all).length) delete next.ceSceneryMaterials;
   return next;
+}
+
+/** A copied OBJ has its own asset ID. Reuse a destination shader only when
+ * the source proves the same full path and class. Shader pixels can differ
+ * between maps, so this intentionally uses the destination's artwork. */
+export function transferCeMaterials(
+  target: Project, inspection: MapInspection | null, copy: Asset,
+  source: OpenProject | null, original: Asset,
+) {
+  if (copy.kind !== 'obj' || copy.sha256 !== original.sha256 || original.kind !== 'obj' ||
+      !target.assets.some(a => a.id === copy.id && a.sha256 === copy.sha256 && a.kind === 'obj'))
+    throw Error('The copied OBJ does not match the selected model. Refresh the Asset Library.');
+  if (!inspection || !isCeSourceBuild(target,inspection)) return target;
+  const bindings = source?.project.ceSceneryMaterials?.[original.id];
+  if (!bindings || !source?.inspection || source.project.source?.sha256 !== source.inspection.sha256 ||
+      ![6,7,609].includes(source.inspection.header.version) ||
+      !source.project.assets.some(a => a.id===original.id && a.kind==='obj' && a.sha256===copy.sha256))
+    return target;
+  const donor = ceMapShaders(source.inspection.tags);
+  const local = ceMapShaders(inspection.tags);
+  const originalNames = new Set(original.materials);
+  const prior = target.ceSceneryMaterials?.[copy.id] ?? {};
+  const matches = copy.materials.flatMap(name => {
+    if (!Object.hasOwn(bindings,name) || !originalNames.has(name) || Object.hasOwn(prior,name)) return [];
+    const path = bindings[name], shader = donor.get(path);
+    return shader && local.get(path)?.class===shader.class ? [[name,path]] : [];
+  });
+  return matches.length ? {...target, ceSceneryMaterials: {
+    ...target.ceSceneryMaterials, [copy.id]:{...prior,...Object.fromEntries(matches)},
+  }} : target;
 }

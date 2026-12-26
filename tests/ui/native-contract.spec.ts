@@ -3390,6 +3390,96 @@ test('games and tools scopes connected Halo versions, editors and map handoffs',
   await revealPagedControl(page.getByRole('button', { name: 'Use with Current Project', exact: true,includeHidden:true }));await page.getByRole('button', { name: 'Use with Current Project', exact: true }).click();
   expect(await page.evaluate(() => (window as any).__toolHandoffs.at(-1))).toEqual({ runtimeId: 'haloCustomEdition', projectId: 'a', actionId: 'editTags' });
 });
+test('CE scenery OBJ material slots repaint independently through Undo and Redo',async({page})=>{
+  await page.setViewportSize({width:1600,height:1000});
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const w=window as any,{project,inspection}=w.__sparkMock.projects.a,invoke=w.__TAURI_INTERNALS__.invoke;
+    inspection.header.version=project.source.cacheVersion=609;
+    project.activeBuildTarget='ce';
+    project.buildTargets=[{id:'ce',name:'CE fixture',builder:'invader-ce',runtimeId:'haloCustomEdition',ceCompatibleTagset:true,openSauce:false}];
+    const assetId='panels';
+    project.assets=[{id:assetId,name:'Panels.obj',kind:'obj',path:'C:/synthetic/Panels.obj',sha256:'d'.repeat(64),
+      vertices:8,triangles:4,hasUvs:true,materials:['Trim','trim']}];
+    project.scene=[{id:'panels-1',assetId,name:'Panels',kind:'Workshop mesh',visible:true,tagId:null,sourceModel:null,
+      position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],sourceOffset:null,rotationOffset:null}];
+    project.ceSceneryMaterials={[assetId]:{Trim:'props/red',trim:'props/blue'}};
+    // Fixed symmetric framing bounds. Neither shader appears on the BSP.
+    inspection.renderMesh=inspection.mesh={label:'Bounds',source:'synthetic',parts:[],
+      positions:[-3,-3,0,3,-3,0,3,3,0,-3,3,0],indices:[0,1,2,0,2,3],
+      normals:Array(4).fill([0,0,1]).flat(),uvs:[0,0,1,0,1,1,0,1]};
+    // Face the default oblique camera. Raw OBJ parts have names and index ranges, no shader IDs.
+    const mesh={label:'Panels',source:'obj',
+      positions:[-1.7,-1.4,0,0,0,0,0,0,2,-1.7,-1.4,2, 0,0,0,1.7,1.4,0,1.7,1.4,2,0,0,2],
+      normals:Array(8).fill([.636,-.772,0]).flat(),uvs:Array(2).fill([0,0,1,0,1,1,0,1]).flat(),
+      indices:[0,1,2,0,2,3,4,5,6,4,6,7],
+      parts:[{name:'Trim',indexStart:0,indexCount:6},{name:'trim',indexStart:6,indexCount:6}]};
+    for(const [id,path] of [[10,'props/red'],[12,'props/blue']] as const){
+      const tag={external:false,fields:[],references:[]};
+      inspection.tags.push({...tag,id,index:id,class:'soso',path,primaryBitmapStatus:'resolved',
+        shaderPreview:{kind:'model',alphaTest:false,twoSided:true,uvScale:[1,1]},
+        references:[{label:'Base map',targetId:id+1,class:'bitm',offset:0}]},
+        {...tag,id:id+1,index:id+1,class:'bitm',path:path+'_diffuse'});
+    }
+    const sourceSha256=inspection.sha256;
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command==='asset_mesh'&&args.assetId===assetId)return structuredClone(mesh);
+      if(command==='preview_owned_cache_bitmap_batch')return {sourceSha256,items:args.requests.map(({bitmapTagId,imageIndex}:any)=>{
+        if(![11,13].includes(bitmapTagId))throw Error('Unexpected panel bitmap '+bitmapTagId);
+        const bytes=new Uint8Array(132),header=new DataView(bytes.buffer);
+        bytes.set([68,68,83,32]);
+        for(const [at,value] of [[4,124],[12,1],[16,1],[20,4],[76,32],[80,0x41],[88,32],[92,0xff0000],[96,0xff00],[100,0xff],[104,0xff000000]])
+          header.setUint32(at,value,true);
+        bytes.set(bitmapTagId===11?[0,0,255,255]:[255,0,0,255],128);
+        return {bitmapTagId,imageIndex,preview:{bitmapTagId,imageIndex,width:1,height:1,format:'BGRA8',sourceSha256,
+          ddsBase64:btoa(String.fromCharCode(...bytes))}};
+      })};
+      return invoke(command,args);
+    };
+  });
+  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+  const shortcut=page.getByRole('button',{name:'World Outliner',exact:true});
+  await expect(shortcut).toBeAttached();
+  if(await shortcut.getAttribute('aria-expanded')==='false')await shortcut.click();
+  const outliner=page.getByRole('complementary',{name:'World Outliner',exact:true});
+  await outliner.getByLabel('Search scene objects').fill('Panels');
+  await outliner.locator('[data-object-id="panels-1"] button.object-name').click();
+  await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
+  const group=page.getByRole('group',{name:'CE scenery materials',exact:true});
+  const left=group.getByRole('combobox',{name:'Halo shader for Trim',exact:true});
+  const right=group.getByRole('combobox',{name:'Halo shader for trim',exact:true});
+  await revealPagedControl(right);
+  await expect(page.getByLabel('Viewport display mode',{exact:true})).toHaveValue('render');
+  const canvas=page.getByTestId('viewport').locator('canvas');
+  async function panels(rightColor:'red'|'blue'){
+    await expect(left).toHaveValue('props/red');
+    await expect(right).toHaveValue('props/'+rightColor);
+    // Sample the composited image, independent of WebGL preserveDrawingBuffer.
+    await expect.poll(async()=>page.evaluate(async png=>{
+      const image=await createImageBitmap(new Blob([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],{type:'image/png'}));
+      const ctx=new OffscreenCanvas(240,160).getContext('2d')!;
+      ctx.drawImage(image,0,0,240,160);image.close();
+      return [49,125].map(x=>{
+        const pixels=ctx.getImageData(x,24,66,56).data;
+        let red=0,blue=0;
+        for(let i=0;i<pixels.length;i+=4){
+          const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+          if(r>Math.max(g,b)+55)red++;
+          if(b>Math.max(g,r)+55)blue++;
+        }
+        return red>180&&red>blue*3?'red':blue>180&&blue>red*3?'blue':{red,blue};
+      });
+    },(await canvas.screenshot()).toString('base64')),{timeout:15000}).toEqual(['red',rightColor]);
+  }
+  await panels('blue');
+  await right.selectOption('props/red');
+  await right.blur();
+  await panels('red');
+  await page.keyboard.press('Control+z');
+  await panels('blue');
+  await page.keyboard.press('Control+y');
+  await panels('red');
+});
 test('reviewed external geometry replaces placements without changing their poses and supports Undo', async ({page}) => {
   await mockDesktop(page);
   await page.evaluate(() => {

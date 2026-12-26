@@ -22,3 +22,9 @@ export function useAssetLibrarySources(documents: AssetSourceDocument[]) {
   const sources = useSyncExternalStore(subscribe, snapshot, snapshot);
   return useMemo(() => mergeAssetSources(documents, sources), [documents, sources]);
 }
+
+/** Resolve current assignments at drop time without putting project data in a drag payload. */
+export function librarySource(documents: AssetSourceDocument[], id: string): OpenProject | null {
+  const doc = mergeAssetSources(documents,retained).find(row => row.history.current?.id === id);
+  return doc?.history.current ? {project:doc.history.current,inspection:doc.inspection} : null;
+}

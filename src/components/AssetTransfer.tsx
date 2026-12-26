@@ -13,7 +13,7 @@ import { catalogAssets, placeAsset } from '../forge';
 import type { ForgeAsset } from '../forge';
 import { Notice } from './ui';
 export type TransferSelection =
-  { kind: 'tag'; asset: ForgeAsset } | { kind: 'obj'; sourceId: string; assetId: string } | {kind:'sound';item:Exclude<ViewportAsset,{kind:'model'}>};
+  { kind: 'tag'; asset: ForgeAsset } | { kind: 'obj'; item: ViewportAsset; open: OpenProject | null } | {kind:'sound';item:Exclude<ViewportAsset,{kind:'model'}>};
 interface AssetTransferProps {
   data:Bootstrap;
   documents:MapDocument[];
@@ -133,7 +133,7 @@ function TransferContents({data,documents,target,busy,onTransfer,onTags}:AssetTr
                       ? { kind: 'tag', asset: item.asset }
                       : item.kind === 'sound' || item.kind === 'customSound'
                         ? { kind: 'sound', item }
-                        : { kind: 'obj', sourceId: item.sourceId, assetId: item.asset.id },
+                        : { kind: 'obj', item, open },
                   ).catch((e) => setError(String(e)))
                 }
               >
