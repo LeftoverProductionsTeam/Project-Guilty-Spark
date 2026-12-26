@@ -256,6 +256,12 @@ export interface NativeAssetImport {
   receiptSha256: string;
   fileCount: number;
 }
+export interface CeSceneryLod {
+  nearAssetId: string;
+  nearSha256: string;
+  farSha256: string;
+  switchPixels: number;
+}
 export interface Project {
   shapeDraft?: import("./plowMesh").ShapeDraft | null;
   forgeSidecar?: import("./forgeSidecar").ForgeSidecar | null;
@@ -264,6 +270,8 @@ export interface Project {
   nativeAssetImports?: NativeAssetImport[];
   /** Imported OBJ asset id → exact OBJ material name → extensionless CE shader path. */
   ceSceneryMaterials?: Record<string, Record<string, string>>;
+  /** Placed far model ID → optional near rendering detail shared by its placements. */
+  ceSceneryLods?: Record<string, CeSceneryLod>;
   soundReplacements?: {tagId: number; assetIds: string[]}[];
   tagDuplicates?: import('./tagDuplicates').TagDuplicate[];
   tagRenames?: import('./tagRenames').TagRename[];

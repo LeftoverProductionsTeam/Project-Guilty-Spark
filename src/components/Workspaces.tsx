@@ -76,7 +76,7 @@ export function Assets({
   onImport,
   onImportRevised,
   onApplyShapeDraft,
-  onWorld,
+  onPlace,
 }: {
   project: Project;
   inspection?: MapInspection | null;
@@ -84,7 +84,7 @@ export function Assets({
   onImport: () => void;
   onImportRevised:(handoffId:string,sha256:string)=>Promise<{count:number;assetId:string}>;
   onApplyShapeDraft: (draft: ShapeDraft) => boolean;
-  onWorld: () => void;
+  onPlace: (assetId: string) => void;
 }) {
   const activity=useWorkspaceActivity();
   const modelAssets=project.assets.filter(asset=>asset.kind==='obj');
@@ -131,7 +131,9 @@ export function Assets({
         actions={
           <>
             <button onClick={()=>setPartOpen(open=>!open)} aria-expanded={partOpen===true}>{partOpen?'Close shape & paint':'Shape & paint'}</button>
-            <button onClick={onWorld}>
+            <button disabled={!asset || !mesh || !activity.active}
+              title={asset && mesh ? 'Place ' + asset.name + ' at the center of the Level Editor view' : 'Select a model with available geometry'}
+              onClick={() => asset && mesh && onPlace(asset.id)}>
               <Box size={15} />
               Place in scene
             </button>

@@ -1362,7 +1362,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     };
     let tiled_model_tool = if custom.needs_invader_model() {
         let tool = tool_path(tools, "invader-model").ok_or_else(|| SparkError::Invalid(
-            "This OBJ uses repeating textures. In Build & playtest → Engine build targets, choose an Invader folder containing invader-model so the texture spacing survives compilation.".into()
+            "This model uses repeating textures or distance detail. In Build & playtest → Engine build targets, choose an Invader folder containing invader-model so the texture spacing survives compilation.".into()
         ))?;
         crate::reject_links(&tool)?;
         Some((tool.clone(), maps::hash_file(&tool)?))
@@ -1390,7 +1390,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     let library = jobs.parent().ok_or_else(|| SparkError::Invalid("Native jobs have no owned library".into()))?;
     let import_inputs = ce_import_inputs(project);
     let imports = crate::native_asset_imports::build_inventory(library, &import_inputs, tools, &runner)?;
-    let model_bytes = custom.models.iter().map(|model| 2 * model.jms.len() as u64).sum::<u64>();
+    let model_bytes = custom.models.iter().map(|model| model.staged_source_bytes()).sum::<u64>();
     let dir = jobs.join(id);
     let lease = crate::storage::Store::for_output(&dir)?.reserve(
         &dir,

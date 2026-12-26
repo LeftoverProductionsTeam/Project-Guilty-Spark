@@ -19,7 +19,8 @@ if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='
 if (source==='--installed') {
   const weather=destination==='ce-weather';
   const formats=destination==='ce-formats';
-  const reduced=formats||destination==='ce-reduced';
+  const lod=destination==='ce-lod';
+  const reduced=formats||lod||destination==='ce-reduced';
   const pair=reduced||destination==='ce-pair';
   const custom=pair||destination==='ce-custom';
   const pickup=destination==='ce-pickup';
@@ -33,7 +34,7 @@ if (source==='--installed') {
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-formats, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -93,6 +94,7 @@ if (source==='--installed') {
       env.SPARK_LIFECYCLE_CE_CONTACT=contact?'1':'0';
       env.SPARK_LIFECYCLE_CE_SURFACE=surface?'1':'0';
       env.SPARK_LIFECYCLE_CE_REDUCED=reduced?'1':'0';
+      env.SPARK_LIFECYCLE_CE_LOD=lod?'1':'0';
       env.SPARK_LIFECYCLE_CE_FORMATS=formats?'1':'0';
     }
     if(traced){
@@ -130,6 +132,10 @@ if (source==='--installed') {
     if(moves&&(!result.ceLocal?.placements?.spawn?.tick||!result.ceLocal?.revision?.placements?.spawn?.tick))
       throw Error('Missing moved CE spawn in the native session');
     if(pickup&&(result.ceLocal?.donorSha!==pickupSha||result.ceLocal?.pickup?.firstTick==null||result.ceLocal?.revision?.pickup?.firstTick==null))throw Error('Missing live CE pickup evidence');
+    if(lod&&[result.ceLocal?.scenery,result.ceLocal?.revision?.scenery].some(row=>
+        !row?.lod || row.near?.renderTriangles!==4352 || row.near?.switchPixels!==192 ||
+        row.near?.sourceSha256!==row.lod.nearSha256 || row.sourceSha256!==row.lod.farSha256))
+      throw Error('Missing compiled near and far models or cutoffs in one of the two CE maps');
     if(formats&&(!result.ceLocal?.scenery?.reduction?.sourceSha256 ||
       result.ceLocal.scenery.extraModels?.length!==3 || result.ceLocal.revision?.scenery?.extraModels?.length!==3))
       throw Error('Missing GLB, separate glTF, static FBX or CE JMS evidence');
@@ -2387,13 +2393,14 @@ try{
       const status=()=>invoke(main,'runtime_rebuild_status');
       let expectedGame,hostRules,initialPickup,initialMoves,initialVehicle,initialScenery,artPad,revisedSurface;
       let highPolyPath;
+      const ceLod=ceReduced&&process.env.SPARK_LIFECYCLE_CE_LOD==='1';
       const companions=[];
       if(ceReduced){
         const {highPolyPad,highPolyPadGlb}=await import('../tests/ui/helpers/ceScenery.ts');
-        const glb=process.env.SPARK_LIFECYCLE_CE_FORMATS==='1';
+        const glb=ceLod||process.env.SPARK_LIFECYCLE_CE_FORMATS==='1';
         highPolyPath=path.join(await finishStorage.createScratch('reduction-fixture'),glb?'landing_pad.glb':'landing_pad.obj');
         await fs.writeFile(highPolyPath,glb?highPolyPadGlb():highPolyPad(),{flag:'wx'});
-        if(glb){
+        if(glb&&!ceLod){
           const cwd=path.dirname(highPolyPath);
           const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
           const script="import bpy, pathlib\nout = pathlib.Path.cwd()\nbpy.ops.wm.read_factory_settings(use_empty=True)\nbpy.ops.mesh.primitive_cube_add(size=3.048)\ncube=bpy.context.object\ncube.name=\"platform\"\ncube.data.materials.append(bpy.data.materials.new(\"metal2\"))\nbpy.ops.export_scene.gltf(filepath=str(out/'platform.glb'), export_format=\"GLB\", export_animations=False)\nbpy.ops.export_scene.gltf(filepath=str(out/'platform.gltf'), export_format=\"GLTF_SEPARATE\", export_animations=False)\nroot=bpy.data.objects.new(\"frame\",None)\nbpy.context.collection.objects.link(root)\ncube.parent=root\nbpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY','MESH'}, bake_anim=False, use_triangles=True, axis_up='Z',axis_forward='-Y')\n";
@@ -2449,6 +2456,14 @@ try{
         const extraModels=companions.map(item=>verify(item).native);
         if(extraModels.length)console.log('Additional native models verified',build.sha256,JSON.stringify(extraModels));
         const {row,native}=verify(state);
+        if(ceLod){
+          expect(native.near).toMatchObject({sourceSha256:state.lod.nearSha256,
+            switchPixels:state.lod.switchPixels,renderTriangles:state.reduction.originalTriangles,
+            fidelity:{windingPreserved:true,shaderPaths:[state.shader]}});
+          expect(native.near.fidelity.maxUvError).toBeLessThanOrEqual(.00005);
+          expect(native.near.jmsSha256).not.toBe(native.jmsSha256);
+          expect(native.collisionTriangles).toBe(state.triangles);
+        }else expect(native.near).toBeUndefined();
         if(ceReduced){
           const manifest=JSON.parse(await fs.readFile(path.resolve(path.dirname(build.output),'..','conversion-manifest.json'),'utf8'));
           expect(manifest.tiledModelToolSha256).toBe(await hash(path.join(invaderDirectory,'invader-model.exe')));
@@ -2456,7 +2471,7 @@ try{
           console.log('Tiled model verified',JSON.stringify({compiler:manifest.tiledModelToolSha256,cache:build.sha256,model:native}));
         }
         const standing=ceContact?await observedPadHeight(status,build,state,opened.inspection.objects,inspection):undefined;
-        return {...row,sourceSha256:state.assetSha256,renderTriangles:state.triangles,collisionTriangles:native.collisionTriangles,standing,...(extraModels.length?{extraModels}: {})};
+        return {...row,...(ceLod?{near:native.near}:{}),sourceSha256:state.assetSha256,renderTriangles:state.triangles,collisionTriangles:native.collisionTriangles,standing,...(extraModels.length?{extraModels}: {})};
       };
       const checkSavedVehicle=async state=>{
         const {tagId,fieldKey,mask}=state;
@@ -2464,7 +2479,7 @@ try{
       };
       if(ceScenery){
         const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
-        initialScenery=await editCeScenery(main,opened,false,ceContact,artPad,highPolyPath);
+        initialScenery=await editCeScenery(main,opened,false,ceContact,artPad,highPolyPath,undefined,ceLod);
         console.log('Saved custom scenery',JSON.stringify(initialScenery));
         await main.reload();
         await openProject();
@@ -2621,7 +2636,7 @@ try{
           if(ceReduced)evidence.peers=await checkPairedPad(status,running,build,4);
           evidence.scenery=await checkScenery(build,initialScenery);
           console.log('First custom scenery build',JSON.stringify(evidence));
-          const next=await editCeScenery(main,opened,true,ceContact,artPad,highPolyPath);
+          const next=await editCeScenery(main,opened,true,ceContact,artPad,highPolyPath,undefined,ceLod);
           const revision=await playCeRevision(main,bar,project.id,running,evidence,status,hash);
           running=revision.second;
           evidence.revision.scenery=await checkScenery(revision.build,next);

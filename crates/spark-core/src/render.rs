@@ -362,10 +362,17 @@ fn finite_model_float(r:&Reader, at:usize) -> Result<f32> {
 // PC/Demo Gearbox model geometry is in a separate raw vertex/index region.
 // Model geometry is displayed in cached bind-pose coordinates. A multi-node
 // preview is diagnostic only; bone transforms/animations are NOT reconstructed.
-fn gbxmodel_static_mesh(r: &Reader, region: Region, model_at: usize, raw_start:usize, raw_vertex_size:usize, raw_model_size:usize, xbox:bool) -> Result<MeshData> {
-    gbxmodel_variant_mesh(r,region,model_at,raw_start,raw_vertex_size,raw_model_size,xbox,None)
+#[derive(Clone, Copy)]
+enum ModelSelection<'a> {
+    Preview(Option<&'a str>),
+    SuperHigh,
+    High,
 }
-fn gbxmodel_variant_mesh(r:&Reader,region:Region,model_at:usize,raw_start:usize,raw_vertex_size:usize,raw_model_size:usize,xbox:bool,variant:Option<&str>)->Result<MeshData>{
+
+fn gbxmodel_static_mesh(r: &Reader, region: Region, model_at: usize, raw_start:usize, raw_vertex_size:usize, raw_model_size:usize, xbox:bool) -> Result<MeshData> {
+    gbxmodel_variant_mesh(r,region,model_at,raw_start,raw_vertex_size,raw_model_size,xbox,ModelSelection::Preview(None))
+}
+fn gbxmodel_variant_mesh(r:&Reader,region:Region,model_at:usize,raw_start:usize,raw_vertex_size:usize,raw_model_size:usize,xbox:bool,selection:ModelSelection<'_>)->Result<MeshData>{
     r.bytes(model_at,232)?;
     // Cached model vertices normalize UVs independently of each shader's
     // texture scale. Restore the source model factor before every shared
@@ -376,11 +383,34 @@ fn gbxmodel_variant_mesh(r:&Reader,region:Region,model_at:usize,raw_start:usize,
     let (geometries,n_geometries)=region.block(r,model_at+208,48,256)?;
     let (shaders,n_shaders)=region.block(r,model_at+220,32,32)?;
     if n_geometries==0 {return invalid("Model contains no geometry");}
-    // Pick the first region's first valid LOD, without stacking all LODs.
     let (regions,n_regions)=region.block(r,model_at+196,76,32)?;
+    let variant = match selection {
+        ModelSelection::Preview(variant) => variant,
+        _ if n_regions != 1 => return invalid("Expected one region in the generated CE LOD model"),
+        _ => None,
+    };
     let mut selected=HashSet::new();let mut matched=variant.is_none();
     for i in 0..n_regions {
         let (perms,n)=region.block(r,regions+i*76+64,88,32)?;
+        // Generated scenery uses one permutation. Never let the preview's
+        // best-available geometry or geometry-zero fallback attest a missing LOD.
+        if !matches!(selection, ModelSelection::Preview(_)) {
+            if n != 1 {
+                return invalid("Expected one permutation in the generated CE LOD model");
+            }
+            let super_high = r.u16(perms + 72)? as usize;
+            let high = r.u16(perms + 70)? as usize;
+            if super_high >= n_geometries || high >= n_geometries || super_high == high {
+                return invalid("Expected distinct valid superhigh and high CE geometry indices");
+            }
+            for offset in [68, 66, 64] {
+                if r.u16(perms + offset)? as usize != high {
+                    return invalid("CE medium, low and superlow must reference the high geometry");
+                }
+            }
+            selected.insert(if matches!(selection, ModelSelection::SuperHigh) { super_high } else { high });
+            continue;
+        }
         if n==0 {continue;}
         let mut perm=perms;
         if let Some(variant)=variant{for p in 0..n{let at=perms+p*88;if r.string(at,32)?.eq_ignore_ascii_case(variant){perm=at;matched=true;break;}}}
@@ -615,6 +645,48 @@ pub fn cached_model_mesh(bytes:&[u8],header:&MapHeader,tags:&[Tag],model_id:u32)
     cached_model_variant_mesh(bytes,header,tags,model_id,None)
 }
 fn cached_model_variant_mesh(bytes:&[u8],header:&MapHeader,tags:&[Tag],model_id:u32,variant:Option<&str>)->Result<MeshData>{
+    cached_model_selection(bytes, header, tags, model_id, ModelSelection::Preview(variant))
+}
+
+/// Read the two authored meshes in (superhigh, high) order from generated CE
+/// scenery. The caller verifies each mesh against its own source and shaders.
+pub(crate) fn gbxmodel_lod_pair(
+    bytes: &[u8], header: &MapHeader, tags: &[Tag], scenery_id: u32, switch_pixels: u16,
+) -> Result<(MeshData, MeshData)> {
+    if header.version != 609 || switch_pixels == 0 {
+        return invalid("Generated scenery LOD verification requires CE 609 and a positive pixel cutoff");
+    }
+    let r = Reader(bytes);
+    let region = tag_space(&r, header)?;
+    let internal = |id: u32, class: &str, size: usize| {
+        let mut matches = tags.iter().filter(|t| t.id == id);
+        let tag = matches.next().ok_or_else(|| crate::SparkError::Invalid("Missing CE LOD tag".into()))?;
+        if id == u32::MAX || matches.next().is_some() || tag.external || tag.class != class {
+            return invalid("Expected a unique internal scenery and model link for CE LOD verification");
+        }
+        let at = tag.data_offset.ok_or_else(|| crate::SparkError::Invalid("Missing CE LOD tag body".into()))?;
+        if at < region.begin || at.checked_add(size).is_none_or(|end| end > region.end) {
+            return invalid("CE LOD tag body escapes the cache tag region");
+        }
+        Ok(at)
+    };
+    let scenery = internal(scenery_id, "scen", 56)?;
+    if r.fourcc(scenery + 40)? != "mod2" {
+        return invalid("CE LOD scenery does not reference a GBX model");
+    }
+    let model_id = r.u32(scenery + 52)?;
+    let model = internal(model_id, "mod2", 232)?;
+    // CE reverses the source tag's five detail cutoffs in the compiled cache.
+    for (i, expected) in [0., 0., 0., 0., f32::from(switch_pixels)].into_iter().enumerate() {
+        if r.f32(model + 8 + i * 4)? != expected {
+            return invalid("Compiled CE model detail cutoffs differ from the authored pixel switch");
+        }
+    }
+    let read = |level| cached_model_selection(bytes, header, tags, model_id, level);
+    Ok((read(ModelSelection::SuperHigh)?, read(ModelSelection::High)?))
+}
+
+fn cached_model_selection(bytes:&[u8],header:&MapHeader,tags:&[Tag],model_id:u32,selection:ModelSelection<'_>)->Result<MeshData>{
     if !matches!(header.version,5|6|7|13|609){return invalid("Model preview requires a supported Halo 1 cache");}
     let r=Reader(bytes);let region=tag_space(&r,header)?;
     let tag=tags.iter().find(|t|t.id==model_id&&t.class==if header.version==5{"mode"}else{"mod2"}&&!t.external)
@@ -623,7 +695,7 @@ fn cached_model_variant_mesh(bytes:&[u8],header:&MapHeader,tags:&[Tag],model_id:
     let start=header.tag_offset as usize;
     let raw_start=r.u32(start+20)? as usize;let vertex_size=r.u32(start+28)? as usize;let total=r.u32(start+32)? as usize;
     if header.version!=5 && (vertex_size>total||raw_start.checked_add(total).is_none_or(|end|end>bytes.len())){return invalid("Sky model raw region escapes cache");}
-    let mut mesh=if variant.is_some(){gbxmodel_variant_mesh(&r,region,at,raw_start,vertex_size,total,header.version==5,variant)?}else{gbxmodel_static_mesh(&r,region,at,raw_start,vertex_size,total,header.version==5)?};
+    let mut mesh=if matches!(selection,ModelSelection::Preview(None)){gbxmodel_static_mesh(&r,region,at,raw_start,vertex_size,total,header.version==5)?}else{gbxmodel_variant_mesh(&r,region,at,raw_start,vertex_size,total,header.version==5,selection)?};
     mesh.material_ranges.retain(|m|tags.iter().any(|t|t.id==m.shader_tag_id&&matches!(t.class.as_str(),"senv"|"soso"|"schi"|"scex"|"sotr"|"sgla"|"swat"|"spla"|"smet")));
     Ok(mesh)
 }
@@ -1081,6 +1153,59 @@ mod geometry_tests {
         put16(&mut b,0xb60,9);
         assert!(bsp_render_geometry(&b,&header,scenario).is_err());
     }
+    #[test]
+    fn gbxmodel_lod_pair_requires_exact_levels_link_and_cache_cutoffs() {
+        let mut b = vec![0u8; 0x1200];
+        let header = MapHeader { version:609, engine:"CE".into(), name:"fixture".into(), build:"test".into(),
+            scenario_type:1, file_size:b.len() as u64, declared_size:b.len() as u32, tag_offset:0, tag_size:0x1000,
+            crc32:0, flags:0, demo_layout:false, compressed:false, extended:false, legacy_tag_size_repair:false };
+        let tag = |id, class: &str, at| Tag { id, index:id as usize, class:class.into(), path:"pad".into(),
+            data_offset:Some(at), external:false, fields:vec![], references:vec![], primary_bitmap_status:None, shader_preview:None };
+        let tags = [tag(1, "scen", 0x100), tag(2, "mod2", 0x200)];
+        b[0x128..0x12c].copy_from_slice(b"2dom");
+        put32(&mut b, 0x134, 2);
+        putf(&mut b, 0x218, 128.);
+        let base = 0x4044_0000;
+        for (at, count, ptr) in [
+            (0x200 + 196, 1, 0x300), (0x300 + 64, 1, 0x400),
+            (0x200 + 208, 2, 0x500), (0x500 + 36, 1, 0x600), (0x530 + 36, 1, 0x700),
+        ] {
+            put32(&mut b, at, count);
+            put32(&mut b, at + 4, base + ptr);
+        }
+        // Geometry order is independent of LOD order. Index 1 is superhigh.
+        put16(&mut b, 0x400 + 72, 1);
+        put32(&mut b, 20, 0x1000);
+        put32(&mut b, 28, 4 * 68);
+        put32(&mut b, 32, 4 * 68 + 8);
+        for (part, vertices) in [(0x600, 3), (0x700, 4)] {
+            put32(&mut b, part + 72, vertices - 2);
+            put32(&mut b, part + 88, vertices);
+        }
+        for i in 0..4 {
+            putf(&mut b, 0x1000 + i * 68, (i % 2) as f32);
+            putf(&mut b, 0x1000 + i * 68 + 4, (i / 2) as f32);
+            put16(&mut b, 0x1000 + 4 * 68 + i * 2, i as u16);
+        }
+        let read = |bytes: &[u8]| gbxmodel_lod_pair(bytes, &header, &tags, 1, 128);
+        let (near, far) = read(&b).unwrap();
+        assert_eq!(near.indices, [0, 1, 2, 2, 1, 3]);
+        assert_eq!(far.indices, [0, 1, 2]);
+        for (off, value) in [(72, 0), (72, u16::MAX), (70, 1), (70, 2), (68, 1), (66, 1), (64, 1)] {
+            let mut damaged = b.clone();
+            put16(&mut damaged, 0x400 + off, value);
+            assert!(read(&damaged).is_err());
+            assert!(cached_model_mesh(&damaged, &header, &tags, 2).is_ok());
+        }
+        for off in [8, 12, 16, 20, 24] {
+            let mut damaged = b.clone();
+            putf(&mut damaged, 0x200 + off, 64.);
+            assert!(read(&damaged).is_err());
+        }
+        put32(&mut b, 0x134, 3);
+        assert!(read(&b).is_err());
+    }
+
     #[test]
     fn static_model_reads_bounded_geometry_and_rejects_bad_indices() {
         let mut b=vec![0u8;0x1800];

@@ -50,6 +50,7 @@ import {useRendererQuality} from './RendererQuality';
 import { VehicleModeTable } from './TagFields';
 import { assignCeShader, ceMapShaders, cePreviewMeshes, isCeSourceBuild } from '../ceScenery';
 import CeSceneryMaterials from './CeSceneryMaterials';
+import { assignNearModel, nearModelChoices } from '../ceSceneryLods';
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode,MutableRefObject } from 'react';
 import { Canvas, useThree,useFrame } from '@react-three/fiber';
@@ -2120,6 +2121,14 @@ export default function World({
   const ceSourceBuild=!cinematic&&ceSource;
   const sceneryAsset=ceSourceBuild&&!nativeSourceScope&&chosen?.assetId&&chosen.kind==='Workshop mesh'&&!originals.has(chosen.id)
     ?project.assets.find(asset=>asset.id===chosen.assetId&&asset.kind==='obj'):undefined;
+  const nearChoices=useMemo(()=>sceneryAsset ? nearModelChoices(project,sceneryAsset) : [],[project,sceneryAsset]);
+  function changeNearModel(near?:Project['assets'][number], pixels?:number){
+    if(!sceneryAsset||!immersiveWritable||selectionChanged()||groupSelection.length>1)return;
+    try {
+      const next=assignNearModel(project,sceneryAsset,near,pixels);
+      if(next!==project)edit(next,near?'Set CE near model and switch size':'Remove CE near model');
+    } catch(error){notify(String(error));}
+  }
   function changeSceneryShader(material:string,path:string){
     if(!sceneryAsset||!immersiveWritable||selectionChanged()||groupSelection.length>1)return;
     try {
@@ -4363,6 +4372,8 @@ export default function World({
               {sceneryAsset&&inspection&&previewTarget&&(project.bspAssembly?
                 <Notice tone="warning">Use a single CE source map to build imported OBJ scenery.</Notice>:
                 <CeSceneryMaterials key={chosen.id} asset={sceneryAsset} shaders={sceneryShaders}
+                  lod={groupSelection.length<=1 ? {choices:nearChoices,
+                    binding:project.ceSceneryLods?.[sceneryAsset.id],change:changeNearModel} : undefined}
                   onReduce={library?.onReduceModel && groupSelection.length<=1 ? (target,error,signal)=>
                     library.onReduceModel!(project.id,chosen.id,sceneryAsset.id,target,error,signal) : undefined}
                   textures={renderedShaderTextures} textured={viewMode==='render'} onOpenShader={onOpenTag}

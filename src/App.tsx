@@ -138,6 +138,7 @@ import DependencyPanel from './components/DependencyPanel';
 const WorkspaceFinder = lazy(() => import('./components/WorkspaceFinder'));
 import WorkbenchGuide from './components/WorkbenchGuide';
 import LevelEditorWorkspace from './components/LevelEditorWorkspace';
+import { WorkshopPlacement, workshopPlacement } from './useViewportAssetDrop';
 import {workspaceCatalog as nav, mapWorkspaces, navGroups, finderItems, canonicalWorkspace, workspaceLabel} from './workspaceCatalog';
 import { canDetachPanel, requestedPanel } from './detachedPanels';
 import type { PanelDragAnchor } from './detachedPanels';
@@ -1669,6 +1670,55 @@ export default function App() {
     const target=historyRef.current.current?.id;if(!target){notice('Open a map or asset project before importing custom files.','info');return;}
     for(const path of paths){if(historyRef.current.current?.id!==target){notice('Remaining files were not imported because the active map changed.','info');break;}if(isModelDrop(path))await importAsset(point,path);else await importSound(point,path);}
   }
+  const [placement, setPlacement] = useState<ReturnType<typeof workshopPlacement> | null>(null);
+  function placeWorkshopModel(project: Project, assetId: string) {
+    if (workspaceRef.current !== 'assets' || documentsRef.current.activeId !== project.id || placement) return;
+    const asset = project.assets.find(a => a.kind === 'obj' && a.id === assetId);
+    if (!asset || busy || activeJob || projectMutationPending(project.id) || closingDocuments.current.has(project.id)) {
+      notice('Finish the current operation and select an available model.', 'warning');
+      return;
+    }
+    if (native && !windowHistories.current.writable(project.id)) {
+      notice('Choose Edit here in Changes before placing a model.', 'warning');
+      return;
+    }
+    writeMapSession(project.id, 'level.creating', false);
+    writeMapSession(project.id, 'level.target', 'source');
+    setWorkspace('world');
+    const navigation = workspaceNavigation.current;
+    const request = workshopPlacement(project, asset, () =>
+      workspaceRef.current === 'world' && workspaceNavigation.current === navigation &&
+      documentsRef.current.activeId === project.id && !closingDocuments.current.has(project.id) &&
+      !projectMutationPending(project.id) ? historyRef.current.current : null,
+    problem => {
+      setPlacement(null);
+      if (problem) notice(problem, 'warning');
+    });
+    setPlacement(request);
+  }
+  useEffect(() => {
+    if (!placement) return;
+    if (workspace !== 'world' || current?.id !== placement.projectId || busy || activeJob) {
+      placement.cancel('Model placement cancelled.');
+      return;
+    }
+    const cancel = () => placement.cancel('Model placement cancelled.');
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      cancel();
+    };
+    const timer = window.setTimeout(() => placement.cancel('The viewport was not ready. Try placing the model again.'), 10000);
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('blur', cancel);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('blur', cancel);
+    };
+  }, [placement, workspace, current?.id, busy, activeJob]);
+
   async function placeLibraryMesh(item:ViewportAsset,position:Vec3,replaceId?:string|null,fromPanel?:OpenProject|null){
     if(item.kind!=='mesh')return;
     const target=historyRef.current.current;
@@ -1703,6 +1753,9 @@ export default function App() {
       if(!edit(next,`${old?'Replace':'Place'} custom model ${asset.name}`))return;
       writeMapSession(target.id,'world.selection',object.id);
       writeMapSession(target.id,'forge.workshopSelection',object.id);
+      if (!copying && !old && placement?.projectId === target.id && placement.assetId === asset.id) {
+        notice('Placed ' + asset.name + ' at the center of the view. Ctrl+Z removes the placement.', 'success');
+      }
       if(copying){
         const ce=isCeSourceBuild(next,doc.inspection);
         const matched=Object.keys(next.ceSceneryMaterials?.[asset.id]??{}).length;
@@ -1954,7 +2007,9 @@ export default function App() {
       parkedInputs={[map,documents.documents,data,epoch,busy,activeJob,logs,windowWriters]} renderGraphics={!requestedPanel(location.search,workspace)}>
       <Suspense fallback={<div className="loading">Opening level editor…</div>}>
         <LevelEditorWorkspace defaultRuntime={data.settings.preferredHalo??undefined} entries={data.entries} onBuild={()=>setWorkspace('build')} project={project} inspection={map?.inspection??null} assetMeshes={map?.meshes??{}} intent={active?workspace as 'world'|'quickforge'|'live':'world'} onSourceEdit={edit} onImportMap={()=>void importFiles()} onContinue={id=>void openProject(id,'world')}
-          onOpenWorkshop={()=>setCreateModal('workshop')} onEditingWorkspaceChange={setWorkspace} source={sourceView(map)} newMap={forgeView(null)} notify={notice} onBeforeResources={persist=>save(persist===true,project?.id)} onResourcesConnected={applyResourceMetadata}
+          onOpenWorkshop={()=>setCreateModal('workshop')} onEditingWorkspaceChange={setWorkspace}
+          source={<WorkshopPlacement.Provider value={active && workspace === 'world' && !busy && !activeJob ? placement : null}>{sourceView(map)}</WorkshopPlacement.Provider>}
+          newMap={forgeView(null)} notify={notice} onBeforeResources={persist=>save(persist===true,project?.id)} onResourcesConnected={applyResourceMetadata}
           onOpenMap={async()=>{await save(false,project?.id);const opened=await call<OpenProject>('live_mcc_import_map');await load(opened);await refresh();}}/>
       </Suspense>
     </RetainedLevelView>;
@@ -2073,7 +2128,7 @@ export default function App() {
             onImport={() => void importAsset()}
             onApplyShapeDraft={draft=>edit({...current,shapeDraft:draft}, "Apply Workshop shape and paint")}
             onImportRevised={(id,sha256)=>applyGeometryRevision(current.id,id,sha256)}
-            onWorld={() => setWorkspace('world')}
+            onPlace={assetId => placeWorkshopModel(current, assetId)}
           />
         );
       case 'scenario':

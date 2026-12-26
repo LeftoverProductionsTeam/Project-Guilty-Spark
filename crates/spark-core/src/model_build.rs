@@ -37,6 +37,25 @@ pub struct Model {
     expected_materials: Vec<SourceMaterialRange>,
     #[serde(skip)]
     pub jms: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    near: Option<NearDetail>,
+}
+// The placed asset supplies distant appearance, materials and collision.
+// Only the additional close-up geometry can exceed the collision budget.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NearDetail {
+    switch_pixels: u16,
+    source: PathBuf,
+    source_sha256: String,
+    jms_sha256: String,
+    triangles: usize,
+    #[serde(skip)]
+    jms: String,
+    #[serde(skip)]
+    expected_mesh: maps::MeshData,
+    #[serde(skip)]
+    expected_materials: Vec<SourceMaterialRange>,
 }
 #[derive(Debug)]
 pub struct Plan<T = QuickForgeDocument> {
@@ -141,10 +160,24 @@ pub(crate) fn checked_shape(
     rotation: [f32; 3],
     name: &str,
 ) -> Result<(Vec<[f32; 3]>, Vec<[f32; 3]>)> {
+    transformed_shape(imported, scale, rotation, name, false)
+}
+
+fn transformed_shape(
+    imported: &assets::ObjImport,
+    scale: [f32; 3],
+    rotation: [f32; 3],
+    name: &str,
+    near: bool,
+) -> Result<(Vec<[f32; 3]>, Vec<[f32; 3]>)> {
     if scale.iter().any(|v| !v.is_finite() || *v <= 0.) || rotation.iter().any(|v| !v.is_finite()) {
         return invalid("Source collision transform must be finite with positive scale");
     }
-    if imported.mesh.indices.len() / 3 > 4096 || imported.mesh.positions.len() / 3 > 65535 {
+    if near {
+        if imported.mesh.indices.len() / 3 > 32768 || imported.mesh.positions.len() / 3 > 65535 {
+            return invalid("Use a near model with at most 32768 triangles and 65535 vertices");
+        }
+    } else if imported.mesh.indices.len() / 3 > 4096 || imported.mesh.positions.len() / 3 > 65535 {
         return invalid("Custom collision source exceeds 4096 triangles or 65535 vertices; simplify it before compiling");
     }
     let positions = imported
@@ -166,6 +199,13 @@ pub(crate) fn checked_shape(
         .chunks_exact(3)
         .map(|p| transform([p[0], p[1], p[2]], scale, rotation, true))
         .collect::<Vec<_>>();
+    // The original may include open details. Never use those as physics.
+    if near {
+        if normals.iter().flatten().any(|n| !n.is_finite()) {
+            return invalid("Repair invalid normal vectors in the near model");
+        }
+        return Ok((positions, normals));
+    }
     let audit = crate::quickforge::ForgeMesh {
         positions: positions.iter().flatten().copied().collect(),
         normals: normals.iter().flatten().copied().collect(),
@@ -282,6 +322,7 @@ fn placement_asset<'a>(project: &'a Project, id: &str) -> Result<&'a Asset> {
 
 /// Compatibility runs while editing. Only a build opens and verifies the OBJ.
 pub(crate) fn validate_ce(project: &Project) -> Result<()> {
+    project.validate_scenery_lods()?;
     if project.quick_forge.is_some() || !matches!(project.source.as_ref().map(|s| s.cache_version), Some(6 | 7 | 609)) {
         return invalid("Custom CE scenery requires a matching imported CE, retail or demo source map");
     }
@@ -327,6 +368,96 @@ fn ce_shaders(project: &Project, asset: &Asset) -> Result<Vec<String>> {
     }).collect()
 }
 
+fn prepare_model(
+    tag: &str,
+    asset: &Asset,
+    imported: &assets::ObjImport,
+    object: &maps::SceneObject,
+    bindings: &[String],
+    ce: bool,
+    use_invader: bool,
+    near: bool,
+) -> Result<Model> {
+    let (positions, normals) =
+        transformed_shape(imported, object.scale, object.rotation, &asset.name, near)?;
+    let mut jms = String::from("8200\n0\n1\nframe\n-1\n-1\n0\t0\t0\t1\n0\t0\t0\n");
+    writeln!(jms, "{}", bindings.len()).unwrap();
+    let tiled = use_invader || (ce && imported.mesh.uvs.chunks_exact(2)
+        .any(|uv| uv[0].abs() > 1. || (1. - uv[1]).abs() > 1.));
+    for shader in bindings {
+        let name = shader.rsplit('/').next().unwrap();
+        // Invader interprets a trailing number as the permutation. Give
+        // numbered shader names an explicit default permutation so the
+        // filename survives the JMS reader (Invader model.cpp:293).
+        let permutation = if tiled && name.ends_with(|c: char| c.is_ascii_digit()) { " 0" } else { "" };
+        writeln!(jms, "{name}{permutation}\n<none>").unwrap();
+    }
+    writeln!(jms, "0\n1\n__unnamed\n{}", positions.len()).unwrap();
+    let mut bounds = [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]];
+    let mut radius = 0f32;
+    for (i, p) in positions.iter().enumerate() {
+        for k in 0..3 {
+            bounds[0][k] = bounds[0][k].min(p[k]);
+            bounds[1][k] = bounds[1][k].max(p[k]);
+        }
+        radius = radius.max(p.iter().map(|v| v * v).sum::<f32>().sqrt());
+        let n = normals[i];
+        let uv = &imported.mesh.uvs[i * 2..i * 2 + 2];
+        writeln!(
+            jms,
+            "0\n{:.6}\t{:.6}\t{:.6}\n{:.8}\t{:.8}\t{:.8}\n-1\n0\n{:.6}\n{:.6}\n0",
+            p[0] * 100.,
+            p[1] * 100.,
+            p[2] * 100.,
+            n[0],
+            n[1],
+            n[2],
+            uv[0],
+            uv[1]
+        )
+        .unwrap();
+    }
+    writeln!(jms, "{}", imported.mesh.indices.len() / 3).unwrap();
+    for (slot, part) in imported.mesh.parts.iter().enumerate() {
+        let slot = imported
+            .materials
+            .iter()
+            .position(|m| m == &part.name)
+            .ok_or_else(|| fail(format!("Unknown OBJ material group {slot}")))?;
+        for t in imported.mesh.indices
+            [part.index_start..part.index_start + part.index_count]
+            .chunks_exact(3)
+        {
+            writeln!(jms, "0\n{slot}\n{}\t{}\t{}", t[0], t[1], t[2]).unwrap();
+        }
+    }
+    let jms_sha256 = crate::hex_bytes(Sha256::digest(jms.as_bytes()));
+    let mut expected_mesh=imported.mesh.clone();
+    expected_mesh.positions=positions.iter().flatten().copied().collect();
+    expected_mesh.normals=normals.iter().flatten().copied().collect();
+    // JMS -> Halo native convention: reverse the second/third corner
+    // and invert V. Independently checked against pinned Invader
+    // 696830ff src/model/jms.cpp Triangle::from_string / Vertex::from_string.
+    // Compare in cache space, not by accepting either winding/UV layout.
+    for triangle in expected_mesh.indices.chunks_exact_mut(3){triangle.swap(1,2);}
+    for uv in expected_mesh.uvs.chunks_exact_mut(2){uv[1]=1.-uv[1];}
+    let expected_materials=imported.mesh.parts.iter().map(|part|SourceMaterialRange{index_start:part.index_start,index_count:part.index_count,shader_path:bindings[imported.materials.iter().position(|name|name==&part.name).unwrap()].clone()}).collect();
+    Ok(Model {
+        near: None,
+        tag: tag.to_owned(),
+        source: asset.path.clone(),
+        source_sha256: asset.sha256.clone(),
+        jms_sha256,
+        jms,
+        triangles: imported.mesh.indices.len() / 3,
+        radius,
+        bounds,
+        shader_paths: bindings.to_vec(),
+        expected_mesh,
+        expected_materials,
+    })
+}
+
 fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<Plan<Vec<ForgePlacement>>> {
     let objects = project
         .scene
@@ -343,6 +474,7 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
     let mut placements = Vec::new();
     let mut sources = BTreeMap::new();
     let mut parsed = BTreeMap::new();
+    let mut near_sources = BTreeMap::new();
     let mut recipes = BTreeMap::<String, String>::new();
     let mut total = 0;
     for object in objects {
@@ -385,6 +517,15 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
                 object.rotation,
                 &bindings
             ))?));
+        // Preserve the original single-level recipe byte for byte.
+        let lod = project.ce_scenery_lods.get(id);
+        let recipe = match lod {
+            Some(binding) if forge.is_none() => crate::hex_bytes(Sha256::digest(serde_json::to_vec(&(
+                "scenery-lod-v1", recipe, &binding.near_sha256, binding.switch_pixels,
+            ))?)),
+            Some(_) => return invalid("Distance detail needs a Custom Edition map"),
+            None => recipe,
+        };
         let tag = if let Some(tag) = recipes.get(&recipe) {
             tag.clone()
         } else {
@@ -404,83 +545,46 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
             if recipes.values().any(|other| other == &tag) {
                 return invalid("Two different model recipes generated the same native scenery path");
             }
-            let (positions, normals) =
-                checked_shape(imported, object.scale, object.rotation, &asset.name)?;
-            let mut jms = String::from("8200\n0\n1\nframe\n-1\n-1\n0\t0\t0\t1\n0\t0\t0\n");
-            writeln!(jms, "{}", bindings.len()).unwrap();
-            let tiled = forge.is_none() && imported.mesh.uvs.chunks_exact(2)
-                .any(|uv| uv[0].abs() > 1. || (1. - uv[1]).abs() > 1.);
-            for shader in &bindings {
-                let name = shader.rsplit('/').next().unwrap();
-                // Invader interprets a trailing number as the permutation. Give
-                // numbered shader names an explicit default permutation so the
-                // filename survives the JMS reader (Invader model.cpp:293).
-                let permutation = if tiled && name.ends_with(|c: char| c.is_ascii_digit()) { " 0" } else { "" };
-                writeln!(jms, "{name}{permutation}\n<none>").unwrap();
-            }
-            writeln!(jms, "0\n1\n__unnamed\n{}", positions.len()).unwrap();
-            let mut bounds = [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]];
-            let mut radius = 0f32;
-            for (i, p) in positions.iter().enumerate() {
+            let mut model = prepare_model(&tag, asset, imported, object, &bindings, forge.is_none(), lod.is_some(), false)?;
+            if let Some(lod) = lod {
+                let original = placement_asset(project, &lod.near_asset_id)?;
+                let mesh = match near_sources.entry(&original.id) {
+                    std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+                    std::collections::btree_map::Entry::Vacant(e) => {
+                        crate::library::validate_local_input_path(&original.path)?;
+                        e.insert(read_source(original)?)
+                    }
+                };
+                if !mesh.complete_uvs || original.materials != mesh.materials
+                    || original.vertices != mesh.mesh.positions.len() / 3
+                    || original.triangles != mesh.mesh.indices.len() / 3 {
+                    return invalid(format!("Re-import {} with complete UVs and matching material names", original.name));
+                }
+                if sources.insert(original.path.clone(), original.sha256.clone()).is_some_and(|old| old != original.sha256) {
+                    return invalid("The same near model references conflicting source revisions");
+                }
+                let near = prepare_model(&tag, original, mesh, object, &bindings, true, true, true)?;
+                // A simplified curved surface may lose the extreme vertex.
+                // Keep the two envelopes within 2% of each axis' span.
                 for k in 0..3 {
-                    bounds[0][k] = bounds[0][k].min(p[k]);
-                    bounds[1][k] = bounds[1][k].max(p[k]);
+                    let tolerance = (0.02 * (model.bounds[1][k] - model.bounds[0][k])).max(0.002);
+                    if (0..2).any(|end| (near.bounds[end][k] - model.bounds[end][k]).abs() > tolerance) {
+                        return invalid(format!("{} does not fit {}. Choose its original model with the same origin and size, or use a less aggressive reduction", original.name, asset.name));
+                    }
                 }
-                radius = radius.max(p.iter().map(|v| v * v).sum::<f32>().sqrt());
-                let n = normals[i];
-                let uv = &imported.mesh.uvs[i * 2..i * 2 + 2];
-                writeln!(
-                    jms,
-                    "0\n{:.6}\t{:.6}\t{:.6}\n{:.8}\t{:.8}\t{:.8}\n-1\n0\n{:.6}\n{:.6}\n0",
-                    p[0] * 100.,
-                    p[1] * 100.,
-                    p[2] * 100.,
-                    n[0],
-                    n[1],
-                    n[2],
-                    uv[0],
-                    uv[1]
-                )
-                .unwrap();
+                model.radius = model.radius.max(near.radius);
+                model.near = Some(NearDetail {
+                    switch_pixels: lod.switch_pixels,
+                    source: near.source,
+                    source_sha256: near.source_sha256,
+                    jms_sha256: near.jms_sha256,
+                    triangles: near.triangles,
+                    jms: near.jms,
+                    expected_mesh: near.expected_mesh,
+                    expected_materials: near.expected_materials,
+                });
             }
-            writeln!(jms, "{}", imported.mesh.indices.len() / 3).unwrap();
-            for (slot, part) in imported.mesh.parts.iter().enumerate() {
-                let slot = imported
-                    .materials
-                    .iter()
-                    .position(|m| m == &part.name)
-                    .ok_or_else(|| fail(format!("Unknown OBJ material group {slot}")))?;
-                for t in imported.mesh.indices
-                    [part.index_start..part.index_start + part.index_count]
-                    .chunks_exact(3)
-                {
-                    writeln!(jms, "0\n{slot}\n{}\t{}\t{}", t[0], t[1], t[2]).unwrap();
-                }
-            }
-            let jms_sha256 = crate::hex_bytes(Sha256::digest(jms.as_bytes()));
-            let mut expected_mesh=imported.mesh.clone();
-            expected_mesh.positions=positions.iter().flatten().copied().collect();
-            expected_mesh.normals=normals.iter().flatten().copied().collect();
-            // JMS -> Halo native convention: reverse the second/third corner
-            // and invert V. Independently checked against pinned Invader
-            // 696830ff src/model/jms.cpp Triangle::from_string / Vertex::from_string.
-            // Compare in cache space, not by accepting either winding/UV layout.
-            for triangle in expected_mesh.indices.chunks_exact_mut(3){triangle.swap(1,2);}
-            for uv in expected_mesh.uvs.chunks_exact_mut(2){uv[1]=1.-uv[1];}
-            let expected_materials=imported.mesh.parts.iter().map(|part|SourceMaterialRange{index_start:part.index_start,index_count:part.index_count,shader_path:bindings[imported.materials.iter().position(|name|name==&part.name).unwrap()].clone()}).collect();
-            models.push(Model {
-                tag: tag.clone(),
-                source: asset.path.clone(),
-                source_sha256: asset.sha256.clone(),
-                jms_sha256,
-                jms,
-                triangles: imported.mesh.indices.len() / 3,
-                radius,
-                bounds,
-                shader_paths: bindings.clone(),
-                expected_mesh,
-                expected_materials,
-            });
+            models.push(model);
             recipes.insert(recipe, tag.clone());
             tag
         };
@@ -526,6 +630,23 @@ fn verify_ce_instances(placements: &[ForgePlacement], tag: &str, id: u32, object
 }
 
 impl Model {
+    // One manifest is shared by the storage guard, export and compiler input
+    // checks. No other file may be picked up by invader-model's folder scan.
+    fn staged_sources(&self) -> Vec<(&'static str, &'static str, &str, &str)> {
+        let mut entries = vec![("physics", "base superhigh.jms", self.jms.as_str(), self.jms_sha256.as_str())];
+        if let Some(near) = &self.near {
+            entries.push(("models", "base superhigh.jms", &near.jms, &near.jms_sha256));
+            entries.push(("models", "base high.jms", &self.jms, &self.jms_sha256));
+        } else {
+            entries.push(("models", "base superhigh.jms", &self.jms, &self.jms_sha256));
+        }
+        entries
+    }
+
+    pub(crate) fn staged_source_bytes(&self) -> u64 {
+        self.staged_sources().iter().map(|(_, _, data, _)| data.len() as u64).sum()
+    }
+
     fn invader_render_args(&self, workspace: &Path) -> Result<Vec<String>> {
         // invader-model scans every JMS in data/<folder>/models and adds
         // the folder basename itself when writing tags/<folder>/<name>.gbxmodel.
@@ -534,16 +655,20 @@ impl Model {
             return invalid("Generated scenery tag does not match its model folder");
         }
         let directory = workspace.join("data").join(safe_relative(folder)?);
+        let manifest = self.staged_sources();
         for branch in ["models", "physics"] {
             let root = directory.join(branch);
-            let jms = root.join("base superhigh.jms");
-            crate::reject_links(&jms)?;
-            let mut files = fs::read_dir(&root)?;
-            if files.next().transpose()?.map(|entry| entry.path()).as_ref() != Some(&jms)
-                || files.next().transpose()?.is_some()
-                || !jms.is_file() || fs::metadata(&jms)?.len() != self.jms.len() as u64
-                || maps::hash_file(&jms)? != self.jms_sha256 {
-                return invalid("Tiled CE scenery needs the single verified JMS source in each generated model and collision folder");
+            crate::reject_links(&root)?;
+            let expected = manifest.iter().filter(|item| item.0 == branch);
+            if fs::read_dir(&root)?.take(3).count() != expected.clone().count() {
+                return invalid("Unexpected file in the custom model or collision folder. Rebuild in a clean staging folder");
+            }
+            for (_, name, data, sha) in expected {
+                let file = root.join(name);
+                crate::reject_links(&file)?;
+                if !file.is_file() || fs::metadata(&file)?.len() != data.len() as u64 || maps::hash_file(&file)? != *sha {
+                    return invalid("Custom scenery source changed in staging. Rebuild from the saved models");
+                }
             }
         }
         Ok(vec!["-T".into(), "gbxmodel".into(), "-d".into(), "data".into(),
@@ -555,7 +680,7 @@ impl<T: ModelPlacements> Plan<T> {
     // Invader normalizes each axis using the peak absolute coordinate after
     // the JMS V flip, then stores both factors on the generated GBX model.
     fn invader_render(model: &Model) -> bool {
-        T::CE && model.expected_mesh.uvs.iter().any(|uv| uv.abs() > 1.)
+        T::CE && (model.near.is_some() || model.expected_mesh.uvs.iter().any(|uv| uv.abs() > 1.))
     }
 
     pub(crate) fn needs_invader_model(&self) -> bool {
@@ -600,14 +725,14 @@ impl<T: ModelPlacements> Plan<T> {
     pub fn export(&self, workspace: &Path) -> Result<()> {
         for model in &self.models {
             let folder = model.tag.rsplit_once('/').unwrap().0;
-            for directory in ["models", "physics"] {
+            for (directory, name, data, _) in model.staged_sources() {
                 project::atomic_write(
                     &workspace
                         .join("data")
                         .join(safe_relative(folder)?)
                         .join(directory)
-                        .join("base superhigh.jms"),
-                    model.jms.as_bytes(),
+                        .join(name),
+                    data.as_bytes(),
                     false,
                 )?;
             }
@@ -632,10 +757,10 @@ impl<T: ModelPlacements> Plan<T> {
     ) -> Result<()> {
         let stage = workspace.join("tags");
         let render_tool = if self.needs_invader_model() {
-            let path = invader_model.ok_or_else(|| fail("Tiled CE scenery requires invader-model in the selected Invader suite"))?;
+            let path = invader_model.ok_or_else(|| fail("CE scenery with repeating textures or distance detail requires invader-model in the selected Invader suite"))?;
             crate::reject_links(path)?;
             if !path.is_absolute() || !path.is_file() {
-                return invalid("Choose the installed invader-model executable for tiled CE scenery");
+                return invalid("Choose the installed invader-model executable for CE scenery");
             }
             Some(path)
         } else { None };
@@ -652,7 +777,7 @@ impl<T: ModelPlacements> Plan<T> {
             let folder = model.tag.rsplit_once('/').unwrap().0.replace('/', "\\");
             for verb in ["model", "collision-geometry"] {
                 if verb == "model" && Self::invader_render(model) {
-                    let compiler = render_tool.ok_or_else(|| fail("Missing tiled CE render compiler"))?;
+                    let compiler = render_tool.ok_or_else(|| fail("Missing CE render compiler"))?;
                     runner.run(compiler, &model.invader_render_args(workspace)?, workspace, "custom-model", 24)?;
                     continue;
                 }
@@ -678,6 +803,18 @@ impl<T: ModelPlacements> Plan<T> {
                 }
             }
             let tag = model.tag.replace('/', "\\");
+            if let Some(near) = &model.near {
+                // Invader stores the five cutoffs in reversed order in CE609.
+                // Forerunner compares projected size against cache slot 4.
+                // Leave slot 0 at zero so the distant mesh stays visible.
+                let mut args = vec!["-t".into(), stage.to_string_lossy().into_owned()];
+                for (field, value) in [("super_high", near.switch_pixels), ("high", 0),
+                    ("medium", 0), ("low", 0), ("super_low", 0)] {
+                    args.extend(["-S".into(), format!("{field}_detail_cutoff"), value.to_string()]);
+                }
+                args.push(format!("{tag}.gbxmodel"));
+                runner.run(edit, &args, workspace, "custom-model-detail", 24)?;
+            }
             runner.run(
                 edit,
                 &[
@@ -728,13 +865,19 @@ impl<T: ModelPlacements> Plan<T> {
                     t.class == "scen" && t.path.replace('\\', "/").eq_ignore_ascii_case(&model.tag)
                 })
                 .ok_or_else(|| fail("Compiled cache omits custom scenery tag"))?;
-            let (_, mesh) = crate::render::object_model_mesh(
-                &bytes,
-                &inspection.header,
-                &inspection.tags,
-                tag.id,
-                0,
-            )?;
+            let (mesh, near_evidence) = if let Some(near) = &model.near {
+                let (detailed, distant) = crate::render::gbxmodel_lod_pair(
+                    &bytes, &inspection.header, &inspection.tags, tag.id, near.switch_pixels,
+                )?;
+                let fidelity = compare_render(&near.expected_mesh, &near.expected_materials, &detailed, &inspection.tags)?;
+                (distant, Some(serde_json::json!({
+                    "sourceSha256":near.source_sha256, "jmsSha256":near.jms_sha256,
+                    "renderTriangles":detailed.indices.len()/3, "switchPixels":near.switch_pixels,
+                    "fidelity":fidelity,
+                })))
+            } else {
+                (crate::render::object_model_mesh(&bytes, &inspection.header, &inspection.tags, tag.id, 0)?.1, None)
+            };
             let collision = crate::render::object_collision_mesh(
                 &bytes,
                 &inspection.header,
@@ -780,7 +923,9 @@ impl<T: ModelPlacements> Plan<T> {
                     }
                 }
             }
-            evidence.push(serde_json::json!({"tag":model.tag,"sourceSha256":model.source_sha256,"jmsSha256":model.jms_sha256,"renderTriangles":mesh.indices.len()/3,"collisionTriangles":collision.indices.len()/3,"bounds":model.bounds,"fidelity":fidelity}));
+            let mut row = serde_json::json!({"tag":model.tag,"sourceSha256":model.source_sha256,"jmsSha256":model.jms_sha256,"renderTriangles":mesh.indices.len()/3,"collisionTriangles":collision.indices.len()/3,"bounds":model.bounds,"fidelity":fidelity});
+            if let Some(near) = near_evidence { row["near"] = near; }
+            evidence.push(row);
         }
         Ok(evidence)
     }
@@ -802,6 +947,7 @@ impl<T: ModelPlacements> Plan<T> {
 #[cfg(test)]
 mod ce_tests {
     use super::*;
+    mod lod_tests { include!("model_lod_tests.rs"); }
     const WEDGE: &str = include_str!("../tests/fixtures/static_wedge.obj");
 
 

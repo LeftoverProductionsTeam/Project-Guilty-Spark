@@ -15,6 +15,7 @@ const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
 const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
 const display = (value: number) => Number(value.toPrecision(7)).toString();
 const targetTriangles = 1024;
+const switchPixels = 192;
 const subdivisions = 32;
 const originalTriangles = 4 * subdivisions ** 2 + 8 * subdivisions;
 
@@ -117,7 +118,7 @@ async function fileHash(path: string) {
   return createHash('sha256').update(await readFile(path)).digest('hex');
 }
 
-async function savedScenery(main: Page, opened: OpenProject, sourceSha256: string, platform: boolean, revision: boolean, reduced = false, glbPath?: string, extra?: ExtraModel) {
+async function savedScenery(main: Page, opened: OpenProject, sourceSha256: string, platform: boolean, revision: boolean, reduced = false, glbPath?: string, extra?: ExtraModel, lod = false) {
   const projectId = opened.project.id;
   const material = extra?.slot ?? padMaterial;
   const fixture = extra ? {...pad,name:normalize(extra.file).split('/').at(-1)!,scale:[1,1,1]} : glbPath ? glbPad : platform ? pad : wedge;
@@ -162,6 +163,8 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
     expect(project.scene.some(o => o.assetId === original.id)).toBe(false);
   }
   expect(project.ceSceneryMaterials?.[asset.id]).toEqual({ [material]: shader });
+  const pair = lod ? {nearAssetId:original.id, nearSha256:originalSha256, farSha256:asset.sha256, switchPixels} : undefined;
+  if (pair) expect(project.ceSceneryLods).toEqual({[asset.id]:pair});
   const placements = project.scene.filter(o => o.assetId === asset.id);
   expect(placements).toHaveLength(1);
   const [object] = placements;
@@ -182,6 +185,7 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
     }
   }
   return { projectId, assetId: asset.id, objectId: object.id, assetSha256:asset.sha256, material, shader, triangles:asset.triangles, platform,
+    ...(pair ? {lod:pair} : {}),
     reduction: reduced ? {originalAssetId:original.id,originalSha256,originalTriangles,targetTriangles,
       ...(glbPath ? {sourceSha256} : {})} : undefined,
     position: object.position, scale: object.scale };
@@ -219,9 +223,10 @@ async function editPadBitmap(main: Page, opened: OpenProject, revision: boolean,
 }
 
 /** The caller owns the reviewed CE target, reopening the project and the two Play sessions. */
-export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false, artPad?: string, highPolyPath?: string, extra?: ExtraModel) {
+export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false, artPad?: string, highPolyPath?: string, extra?: ExtraModel, lod = false) {
   if (highPolyPath && (!platform || artPad)) throw Error('The reduced pad requires platform mode without bitmap swaps.');
   const glbPath = highPolyPath && normalize(highPolyPath).split('/').at(-1) === glbPad.name ? highPolyPath : undefined;
+  if (lod && (!glbPath || extra)) throw Error('The near model check requires the reduced GLB pad.');
   const material = extra?.slot ?? padMaterial;
   const name = extra ? normalize(extra.file).split('/').at(-1)! : (glbPath ? glbPad : platform ? pad : wedge).name;
   const fixture = extra?.file ?? highPolyPath ?? artPad ?? fileURLToPath(new URL('../../../crates/spark-core/tests/fixtures/' + name, import.meta.url));
@@ -231,7 +236,7 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   if (shaders?.length !== 1 || normalize(shaders[0].path) !== shader || shaders[0].class !== 'soso') {
     throw Error('Expected the unique Blood Gulch boulder_doublewide model shader.');
   }
-  const before = revision ? await savedScenery(main, opened, sourceSha256, platform, false, !!highPolyPath, glbPath) : null;
+  const before = revision ? await savedScenery(main, opened, sourceSha256, platform, false, !!highPolyPath, glbPath, undefined, lod) : null;
   if (!revision) {
     await chooseTool(main, 'Level editor');
     const library = main.locator('.viewport-asset-library:visible');
@@ -293,6 +298,13 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   await expect(group).toHaveAttribute('data-asset-id', assetId);
   const choice = group.getByRole('combobox', { name: 'Halo shader for ' + material, exact: true });
   const field = (label: string) => details.getByRole('spinbutton', { name: label, exact: true });
+  const near = group.getByRole('combobox', { name:'Near model', exact:true });
+  const cutoff = group.getByRole('spinbutton', { name:'Switch size (pixels)', exact:true });
+  if (lod && before) {
+    await revealPagedControl(near);
+    await expect(near).toHaveValue(before.lod!.nearAssetId);
+    await expect(cutoff).toHaveValue(String(switchPixels));
+  }
   if (!before) {
     await revealPagedControl(choice);
     await expect(choice).toHaveValue('');
@@ -338,6 +350,33 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
       await checkCopy(originalId);
       await main.keyboard.press('Control+y');
       await checkCopy(assetId);
+      if (lod) {
+        await revealPagedControl(near);
+        await expect(near).toHaveValue('');
+        await expect(cutoff).toHaveCount(0);
+        await near.selectOption(originalId);
+        await expect(near).toHaveValue(originalId);
+        await expect(cutoff).toHaveValue('128');
+        await near.blur();
+        await main.keyboard.press('Control+z');
+        await expect(near).toHaveValue('');
+        await expect(cutoff).toHaveCount(0);
+        await checkCopy(assetId);
+        await main.keyboard.press('Control+y');
+        await expect(near).toHaveValue(originalId);
+        await expect(cutoff).toHaveValue('128');
+        await revealPagedControl(cutoff);
+        await cutoff.fill(String(switchPixels));
+        await cutoff.press('Enter');
+        await expect(cutoff).not.toBeFocused();
+        await expect(cutoff).toHaveValue(String(switchPixels));
+        await main.keyboard.press('Control+z');
+        await expect(cutoff).toHaveValue('128');
+        await main.keyboard.press('Control+y');
+        await expect(cutoff).toHaveValue(String(switchPixels));
+        await expect(near).toHaveValue(originalId);
+        await checkCopy(assetId);
+      }
     }
     if (platform || extra) {
       for (const [label, value] of Object.entries(extra ? {
@@ -371,8 +410,9 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
   const artwork = artPad ? await editPadBitmap(main, opened, revision, shaders[0].id) : null;
-  const saved = await savedScenery(main, opened, sourceSha256, platform, !artPad && revision, !!highPolyPath, glbPath, extra);
+  const saved = await savedScenery(main, opened, sourceSha256, platform, !artPad && revision, !!highPolyPath, glbPath, extra, lod);
   expect(saved).toMatchObject({ objectId, assetId });
+  if (lod && before) expect(saved.lod).toEqual(before.lod);
   if (highPolyPath && before) expect(saved.assetSha256).toBe(before.assetSha256);
   if (before && !platform) {
     expect(saved.position[0] - before.position[0]).toBeCloseTo(0.25, 3);
@@ -409,11 +449,15 @@ export function verifyCompiledScenery(inspection: MapInspection, expected: Await
   // Preview decoding is capped. The harness checks the native model and collision receipt separately.
   const mesh = inspection.modelMeshes?.[scenery.id];
   if (mesh) {
-    expect(mesh.indices).toHaveLength(expected.triangles * 3);
+    // The compiled cache decoder selects super-high detail. The placement
+    // and its collision remain bound to the reduced asset.
+    const triangles = expected.lod ? expected.reduction!.originalTriangles : expected.triangles;
+    expect(mesh.indices).toHaveLength(triangles * 3);
     expect(mesh.materialRanges?.filter(range => range.shaderTagId === surface.id)
-      .reduce((total, range) => total + range.indexCount, 0)).toBe(expected.triangles * 3);
+      .reduce((total, range) => total + range.indexCount, 0)).toBe(triangles * 3);
   }
   return { tag, tagId: scenery.id, row: row.id, position: row.position, shader: expected.shader, artwork:expected.artwork?.path,
     platform: expected.platform, triangles: expected.triangles, reduction: expected.reduction,
+    ...(expected.lod ? {lod:expected.lod} : {}),
     previewTriangles: mesh ? mesh.indices.length / 3 : null };
 }

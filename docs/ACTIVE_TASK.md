@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 5335aec7f737ba2b2c4a234773eea08919ce8b56 Windows via Latest/Build Latest.bat and packaged startup, SHA-256 f6127021b99c8be9780557d3bd32b8fc429a75245956151dbe6f37513adf73a9. NSIS generated and disposed. Build 517.44 s, peak job commit 3760 MiB. Installed ce-formats with Forerunner 313b4b9447 passed 5 checks in 332.6 s, peak job commit 6984 MiB. GLB 4352 → 1024 triangles plus FBX, external glTF and JMS. Both local players at Z4 on 4561a5af and Z5 on 7ea9f9da. Scratch disposed. OBJ evidence retained. 34 verified, 436 incomplete, 5 blocked, 0 explicitly deferred.
-Next action: CE scenery LOD pair integration in progress. Retain 5335aec7 static format proof. Require strict near/far, cutoff and collision readback, keep runtime selection separate.
+Latest verified revision: 5335aec7f737ba2b2c4a234773eea08919ce8b56 Windows via Latest/Build Latest.bat and packaged startup, SHA-256 f6127021b99c8be9780557d3bd32b8fc429a75245956151dbe6f37513adf73a9. NSIS generated and disposed. Build 517.44 s, peak job commit 3760 MiB. Installed ce-formats with Forerunner 313b4b9447 passed 5 checks in 332.6 s, peak job commit 6984 MiB. GLB 4352 → 1024 triangles plus FBX, external glTF and JMS. Both local players at Z4 on 4561a5af and Z5 on 7ea9f9da. Scratch disposed. OBJ evidence retained. 34 verified, 436 incomplete, 5 blocked, 0 explicitly deferred. New source passed 10 native checks with actual H1A collision, Invader two geometries and 128 pixel cutoff, 16 frontend tests and type check.
+Next action: Build the grouped CE distance detail and Asset workshop placement changes through Latest/Build Latest.bat. Verify with --installed ce-lod. Explicitly distinguish loaded near and far geometry from visual switching.
 
 ## Acceptance
 

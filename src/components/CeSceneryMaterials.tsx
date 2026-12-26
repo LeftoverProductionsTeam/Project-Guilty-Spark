@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ceShaderChoices, ceShaderPath, type CeMapShaders } from '../ceScenery';
-import type { Asset } from '../types';
-import { Notice } from './ui';
+import type { Asset, CeSceneryLod } from '../types';
+import { Notice, NumberField } from './ui';
 
 type ReduceScenery = (targetTriangles: number, maxError: number, signal: AbortSignal) => Promise<void>;
 
 function ReduceCopy({ triangles, onReduce }: { triangles: number; onReduce: ReduceScenery }) {
-  const [target, setTarget] = useState('4096');
+  const limit = Math.min(4096, triangles - 1);
+  const [target, setTarget] = useState(String(triangles > 4096 ? limit : Math.max(4, Math.floor(triangles / 2))));
   const [percent, setPercent] = useState('1');
   const [status, setStatus] = useState<'idle' | 'running' | 'cancelling'>('idle');
   const busy = status !== 'idle';
@@ -16,7 +17,7 @@ function ReduceCopy({ triangles, onReduce }: { triangles: number; onReduce: Redu
     pending.current?.abort();
     pending.current = null;
   }, []);
-  const validTarget = Number.isInteger(Number(target)) && Number(target) >= 4 && Number(target) <= 4096;
+  const validTarget = Number.isInteger(Number(target)) && Number(target) >= 4 && Number(target) <= limit;
   const validError = Number(percent) > 0 && Number(percent) <= 100;
   async function reduce() {
     if (pending.current || !validTarget || !validError) return;
@@ -37,11 +38,11 @@ function ReduceCopy({ triangles, onReduce }: { triangles: number; onReduce: Redu
     }
   }
   return <div style={{display:'grid',gap:4,minWidth:0}}>
-    <strong>{triangles.toLocaleString()} triangles · CE limit 4,096</strong>
+    <strong>{triangles.toLocaleString()} triangles · Collision limit 4,096</strong>
     <small>Only this placement uses the copy. Undo restores the original and keeps the new OBJ in the Asset Library.</small>
     <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:6}}>
       <label>Target triangles
-        <input type="number" style={{width:'100%'}} min={4} max={4096} step={1} value={target} disabled={busy}
+        <input type="number" style={{width:'100%'}} min={4} max={limit} step={1} value={target} disabled={busy}
           aria-invalid={!validTarget} onChange={event => setTarget(event.target.value)}/>
       </label>
       <label>Max error (%)
@@ -49,7 +50,7 @@ function ReduceCopy({ triangles, onReduce }: { triangles: number; onReduce: Redu
           aria-invalid={!validError} onChange={event => setPercent(event.target.value)}/>
       </label>
     </div>
-    {!validTarget ? <small role="alert">Enter a whole number from 4 to 4,096.</small>
+    {!validTarget ? <small role="alert">Enter a whole number from 4 to {limit.toLocaleString()}.</small>
       : !validError ? <small role="alert">Enter a percentage above 0 and up to 100.</small>
       : <small>Lower error preserves more detail and may prevent reaching the target.</small>}
     <button type="button" disabled={busy || !validTarget || !validError} onClick={reduce}>Create simplified copy</button>
@@ -110,8 +111,46 @@ function ShaderField({ material, value, choices, assign, shaderId, preview, onOp
   </div>;
 }
 
-export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce }: {
+type DetailOptions = {
+  choices: Asset[];
+  binding?: CeSceneryLod;
+  change: (near?: Asset, pixels?: number) => void;
+};
+
+function NearModel({ far, options }: { far: Asset; options: DetailOptions }) {
+  const { choices, binding, change } = options;
+  const near = binding && binding.farSha256 === far.sha256
+    ? choices.find(a => a.id === binding.nearAssetId && a.sha256 === binding.nearSha256) : undefined;
+  if (!choices.length && !binding) return null;
+  return <div style={{display:'grid',gap:4,minWidth:0}}>
+    <label>Near model
+      <select aria-label="Near model" style={{minWidth:0,width:'100%'}}
+        value={near?.id ?? (binding ? 'unavailable' : '')}
+        onChange={e => {
+          const id = e.target.value;
+          if (!id) return change();
+          const selected = choices.find(a => a.id === id);
+          if (selected) change(selected, binding?.switchPixels);
+        }}>
+        <option value="">Single model at all distances</option>
+        {binding && !near && <option value="unavailable" disabled>Missing or changed model</option>}
+        {choices.map(a => <option key={a.id} value={a.id}>{a.name} · {a.triangles.toLocaleString()} triangles · {a.sha256.slice(0,8)}</option>)}
+      </select>
+    </label>
+    {binding && !near && <small role="alert">Choose a replacement or select Single model to remove the link.</small>}
+    {near && binding && <label>Switch size (pixels)
+      <NumberField key={near.id} label="Switch size (pixels)" value={binding.switchPixels} min={1} max={4096} step={1}
+        validate={n => Number.isInteger(n) ? '' : 'Use whole pixels.'}
+        onCommit={pixels => change(near,pixels)}/>
+    </label>}
+    <small>{near ? 'The game uses the near model at this size and above. Game detail settings can override the switch. The simpler mesh handles distance, collision and the editor preview.' :
+      'For more detail up close, choose the original of a simplified copy. Both models must share the same origin, size and alignment.'}</small>
+  </div>;
+}
+
+export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod }: {
   asset: Asset; shaders: CeMapShaders; paths?: Record<string,string>;
+  lod?: DetailOptions;
   onReduce?: ReduceScenery;
   textures: Readonly<Record<number,unknown>>; textured: boolean; onOpenShader?: (id: number) => void;
   assign: (material: string, path: string) => void; disabled: boolean; setupRequired: boolean;
@@ -127,6 +166,13 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
       <ReduceCopy key={asset.id} triangles={asset.triangles} onReduce={onReduce}/> :
       (!asset.hasUvs || asset.triangles > 4096 || asset.vertices > 65535) &&
       <Notice tone="warning">Reimport a closed mesh with complete UVs, up to 4,096 triangles and 65,535 vertices.</Notice>}
+    {asset.kind === 'obj' && asset.hasUvs && asset.triangles > 4 && asset.triangles <= 4096 && onReduce && !lod?.binding &&
+      <details key={asset.id}>
+        <summary>Make a smaller model for distance</summary>
+        <small>After simplifying, select the original under Near model to keep its detail up close.</small>
+        <ReduceCopy triangles={asset.triangles} onReduce={onReduce}/>
+      </details>}
+    {lod && <NearModel far={asset} options={lod}/>}
     {asset.materials.map(name => {
       const path = binding(name);
       const tag = shaders.get(path);

@@ -1,8 +1,41 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject, PointerEvent as ReactPointerEvent } from 'react';
 import type { IndexedAsset } from './viewportAssets';
-import type { Vec3 } from './types';
+import type { Asset, Project, Vec3 } from './types';
 import { isAssetDrop } from './modelImport';
+import { useWorkspaceActivity } from './components/WorkspaceActivity';
+
+/** An in-memory, single-use request. Never replay it from a retained tab or saved session. */
+export function workshopPlacement(project: Project, asset: Asset, active: () => Project | null, finish: (problem?: string) => void) {
+  const projectId = project.id, source = project.source?.sha256;
+  const { id, sha256 } = asset;
+  let pending = true;
+  const cancel = (problem?: string) => {
+    if (!pending) return;
+    pending = false;
+    finish(problem);
+  };
+  return {
+    projectId, assetId: id, cancel,
+    place(viewId: string, hit: Vec3, drop: (key: string, point: Vec3) => void) {
+      if (!pending || viewId !== projectId) return;
+      const current = active();
+      if (!current || current.id !== projectId || current.source?.sha256 !== source ||
+          !current.assets.some(a => a.kind === 'obj' && a.id === id && a.sha256 === sha256)) {
+        cancel('Placement cancelled because the map or model changed.');
+        return;
+      }
+      if (hit.some(n => !Number.isFinite(n) || Math.abs(n) > 1e6)) {
+        cancel('Choose a view inside the editing world and try again.');
+        return;
+      }
+      cancel();
+      drop(projectId + ':obj:' + id, hit);
+    },
+  };
+}
+
+export const WorkshopPlacement = createContext<ReturnType<typeof workshopPlacement> | null>(null);
 
 /** Pointer-driven drags also work when WebView2's native file drop owns HTML5 DnD. */
 export function useViewportAssetDrop(
@@ -16,6 +49,27 @@ export function useViewportAssetDrop(
     [target, setTarget] = useState<{ key:string; x: number; y: number } | null>(null),
     callback = useRef(drop);
   callback.current = drop;
+  const request = useContext(WorkshopPlacement);
+  const { active } = useWorkspaceActivity();
+  useEffect(() => {
+    if (!active || !request || request.projectId !== projectId) return;
+    // A cold editor mounts its Canvas after the workspace. Wait for the same
+    // raycast used by the shelf button, with cancellation/timeout owned by App.
+    let frame: number;
+    const place = () => {
+      const element = viewport.current;
+      const rect = element?.isConnected && element.getBoundingClientRect();
+      if (!rect || !rect.width || !rect.height || !point.current) {
+        frame = requestAnimationFrame(place);
+        return;
+      }
+      const hit = point.current(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      if (hit) request.place(projectId, hit, callback.current);
+      else request.cancel('Aim the Level Editor at a surface and try placing the model again.');
+    };
+    frame = requestAnimationFrame(place);
+    return () => cancelAnimationFrame(frame);
+  }, [active, request, projectId, viewport, point]);
   const fileCallback = useRef(files);
   fileCallback.current = files;
   const pending = useRef<{ id: number; key: string; indexed?: IndexedAsset; x: number; y: number; moved: boolean } | null>(null),

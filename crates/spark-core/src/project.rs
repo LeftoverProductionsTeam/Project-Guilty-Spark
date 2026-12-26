@@ -135,6 +135,16 @@ pub struct Asset {
     pub has_uvs: bool,
     pub materials: Vec<String>,
 }
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneryLod {
+    pub near_asset_id: String,
+    pub near_sha256: String,
+    pub far_sha256: String,
+    pub switch_pixels: u16,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildRecord {
@@ -259,6 +269,9 @@ pub struct Project {
     /// Imported OBJ id → Wavefront material → native extensionless CE shader.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub ce_scenery_materials: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+    /// Reduced placement asset ID → pinned near model and screen-space switch.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub ce_scenery_lods: std::collections::BTreeMap<String, SceneryLod>,
     pub tag_edits: Vec<TagEdit>,
     pub history: Vec<HistoryEntry>,
     pub builds: Vec<BuildRecord>,
@@ -367,6 +380,7 @@ impl Project {
             bsp_surface_draft:None,
             ce_world_translation:None,
             ce_scenery_materials:Default::default(),
+            ce_scenery_lods:Default::default(),
             inherited_bsp_connections:vec![],
             megaworld_layout:None,
             extraction_passenger_fares: Vec::new(),
@@ -402,6 +416,54 @@ impl Project {
         next.build_targets.push(EngineBuildTarget{id:id.clone(),name:"Compiled MCC revision".into(),runtime_id:crate::runtime::RuntimeId::MccSteam,builder:"h1a-tool".into(),hek_directory:Some(kit),hek_flavor:Some("h1aEk".into()),tags_directory:Some(tags),invader_directory:invader,ce_compatible_tagset:false,open_sauce:false});
         next.active_build_target=Some(id);next.validate()?;*self=next;Ok(true)
     }
+    // Save validates metadata only. The native build verifies the actual OBJ bytes.
+    pub(crate) fn validate_scenery_lods(&self) -> Result<()> {
+        if self.ce_scenery_lods.is_empty() {
+            return Ok(());
+        }
+        if self.quick_forge.is_some() {
+            return invalid("CE scenery detail levels are unavailable in QuickForge");
+        }
+        if self.assets.len() > 512 || self.ce_scenery_lods.len() > self.assets.len() {
+            return invalid("Choose a reduced model in this project's Asset Library for each detail pair");
+        }
+        let resolve = |id: &str, hash: &str| -> Result<&Asset> {
+            let mut matches = self.assets.iter().filter(|asset| asset.id == id);
+            let (Some(asset), None) = (matches.next(), matches.next()) else {
+                return invalid("A scenery detail model is missing or has a duplicate asset ID");
+            };
+            if id.trim().is_empty() || asset.kind != "obj" || !asset.has_uvs {
+                return invalid("Both scenery detail levels need OBJ models with texture coordinates");
+            }
+            if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) || asset.sha256 != hash {
+                return invalid("A scenery detail model changed. Review and pair the models again");
+            }
+            Ok(asset)
+        };
+        for (far_id, lod) in &self.ce_scenery_lods {
+            if self.ce_scenery_lods.contains_key(&lod.near_asset_id) {
+                return invalid("Choose a near model that is not itself a reduced detail level");
+            }
+            if !(1..=4096).contains(&lod.switch_pixels) {
+                return invalid("Choose a scenery detail switch between 1 and 4,096 pixels");
+            }
+            let near = resolve(&lod.near_asset_id, &lod.near_sha256)?;
+            let far = resolve(far_id, &lod.far_sha256)?;
+            if near.sha256.eq_ignore_ascii_case(&far.sha256) || near.triangles <= far.triangles
+                || near.triangles > 32768 || !(1..=4096).contains(&far.triangles)
+            {
+                return invalid("Choose a distinct near model with more triangles than the far model. Limits are 32,768 near and 4,096 far");
+            }
+            let mut names = std::collections::HashSet::new();
+            if !(1..=256).contains(&near.materials.len()) || near.materials != far.materials
+                || near.materials.iter().any(|name| name.trim().is_empty() || !names.insert(name))
+            {
+                return invalid("Use the same nonempty, unique OBJ material names in the same order for both detail levels");
+            }
+        }
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<()> {
         if let Some(delta) = self.ce_world_translation {
             if delta == [0.; 3] || delta.iter().any(|axis| !axis.is_finite() || axis.abs() > 1500.) ||
@@ -447,6 +509,7 @@ impl Project {
             return invalid("Automatic backup retention must be None (0) or 1–100");
         }
         crate::native_asset_imports::validate(&self.native_asset_imports)?;
+        self.validate_scenery_lods()?;
         if !self.ce_scenery_materials.is_empty() {
             if self.ce_scenery_materials.len() > 512 || self.assets.len() > 512 {
                 return invalid("Too many custom scenery assets");
@@ -699,6 +762,13 @@ impl Project {
             hash.update(b"ce-scenery-shaders-v1\0");
             hash.update(base.as_bytes());
             hash.update(fingerprint_json(serde_json::to_vec(&self.ce_scenery_materials)?));
+            crate::hex_bytes(hash.finalize())
+        } else { base };
+        let base = if !self.ce_scenery_lods.is_empty() {
+            let mut hash = Sha256::new();
+            hash.update(b"ce-scenery-lods-v1\0");
+            hash.update(base.as_bytes());
+            hash.update(fingerprint_json(serde_json::to_vec(&self.ce_scenery_lods)?));
             crate::hex_bytes(hash.finalize())
         } else { base };
         let base = if let Some(delta) = self.ce_world_translation {
@@ -1558,6 +1628,97 @@ mod forge_sidecar_project_tests {
 #[cfg(test)]
 mod compiled_revision_tests {
     use super::*;
+
+    fn paired_scenery() -> Project {
+        let mut p = Project::new("Detail levels");
+        for (id, hash, triangles) in [("near", "a", 32768), ("far", "b", 4096)] {
+            p.assets.push(Asset {
+                id: id.into(), name: format!("{id}.obj"), path: format!("{id}.obj").into(),
+                kind: "obj".into(), sha256: hash.repeat(64), vertices: 3000, triangles, has_uvs: true,
+                materials: vec!["Rock".into(), "Stone trim".into()],
+            });
+        }
+        p.ce_scenery_lods.insert("far".into(), SceneryLod {
+            near_asset_id: "near".into(), near_sha256: "a".repeat(64),
+            far_sha256: "b".repeat(64), switch_pixels: 1,
+        });
+        p
+    }
+
+    #[test]
+    fn ce_scenery_lods_save_reopen_and_invalidate_play_changes() {
+        let mut p = paired_scenery();
+        let pair = p.ce_scenery_lods.remove("far").unwrap();
+        let legacy = serde_json::to_value(&p).unwrap();
+        assert!(legacy.get("ceSceneryLods").is_none());
+        let baseline = p.fingerprint().unwrap();
+        let mut reopened: Project = serde_json::from_value(legacy).unwrap();
+        assert_eq!(reopened.fingerprint().unwrap(), baseline);
+        reopened.ce_scenery_lods.insert("far".into(), pair);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("paired.gsproject");
+        save_project(&path, &reopened).unwrap();
+        let mut loaded = load_project(&path).unwrap();
+        assert_eq!(loaded.ce_scenery_lods, reopened.ce_scenery_lods);
+        assert_eq!(serde_json::to_value(&loaded).unwrap()["ceSceneryLods"]["far"], serde_json::json!({
+            "nearAssetId":"near", "nearSha256":"a".repeat(64), "farSha256":"b".repeat(64), "switchPixels":1
+        }));
+        let paired = loaded.fingerprint().unwrap();
+        assert_ne!(paired, baseline);
+        loaded.ce_scenery_lods.get_mut("far").unwrap().switch_pixels = 4096;
+        loaded.validate().unwrap();
+        assert_ne!(loaded.fingerprint().unwrap(), paired);
+        loaded.assets[0].sha256 = "c".repeat(64);
+        assert!(save_project(&path, &loaded).is_err());
+        assert_eq!(load_project(&path).unwrap().fingerprint().unwrap(), paired);
+        loaded.assets[0].sha256 = "a".repeat(64);
+        loaded.ce_scenery_lods.clear();
+        assert_eq!(loaded.fingerprint().unwrap(), baseline);
+    }
+
+    #[test]
+    fn ce_scenery_lods_require_matching_pinned_static_models() {
+        let reject = |change: fn(&mut Project)| {
+            let mut p = paired_scenery();
+            change(&mut p);
+            assert!(p.validate().is_err());
+        };
+        reject(|p| p.assets.clear());
+        reject(|p| p.assets.push(p.assets[0].clone()));
+        reject(|p| p.assets[1].kind = "audio".into());
+        reject(|p| p.assets[0].has_uvs = false);
+        reject(|p| p.assets[1].sha256 = "c".repeat(64));
+        reject(|p| {
+            p.assets[1].sha256 = "z".repeat(64);
+            p.ce_scenery_lods.get_mut("far").unwrap().far_sha256 = "z".repeat(64);
+        });
+        reject(|p| {
+            p.assets[0].sha256 = "b".repeat(64);
+            p.ce_scenery_lods.get_mut("far").unwrap().near_sha256 = "b".repeat(64);
+        });
+        reject(|p| p.assets[0].triangles = 32769);
+        reject(|p| p.assets[0].triangles = 4096);
+        reject(|p| p.assets[1].triangles = 4097);
+        reject(|p| p.assets[1].triangles = 0);
+        reject(|p| p.assets[1].materials.reverse());
+        reject(|p| p.assets.iter_mut().for_each(|a| a.materials.clear()));
+        reject(|p| p.assets.iter_mut().for_each(|a| a.materials[0].clear()));
+        reject(|p| p.ce_scenery_lods.get_mut("far").unwrap().switch_pixels = 0);
+        reject(|p| p.ce_scenery_lods.get_mut("far").unwrap().switch_pixels = 4097);
+        reject(|p| p.quick_forge = Some(crate::quickforge::create_arena("lod_test", "emptyArena").unwrap()));
+        reject(|p| {
+            let mut tiny = p.assets[1].clone();
+            tiny.id = "tiny".into();
+            tiny.sha256 = "c".repeat(64);
+            tiny.triangles = 256;
+            p.assets.push(tiny);
+            p.ce_scenery_lods.insert("tiny".into(), SceneryLod {
+                near_asset_id: "far".into(), near_sha256: "b".repeat(64),
+                far_sha256: "c".repeat(64), switch_pixels: 64,
+            });
+        });
+    }
+
     #[test]
     fn ce_scenery_materials_round_trip_and_invalidate_playtest() {
         let mut p = Project::new("Scenery");

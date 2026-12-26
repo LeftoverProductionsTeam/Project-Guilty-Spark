@@ -33,8 +33,28 @@ it('keeps the existing import guidance if reduction is unavailable or UVs are mi
   }
 });
 
-it('leaves a model at the CE limit alone', () => {
+it('allows an optional half-size copy without warnings at the CE collision limit', () => {
   const html = renderToStaticMarkup(<CeSceneryMaterials {...props} asset={{...asset,triangles:4096}} onReduce={async()=>{}}/>);
-  expect(html).not.toContain('Create simplified copy');
+  expect(html).toContain('<details><summary>Make a smaller model for distance</summary>');
+  expect(html).toContain('value="2048"');
+  expect(html).toContain('max="4095"');
   expect(html).not.toContain('Reimport a closed mesh');
+});
+
+it('keeps the near model optional and shows a pixel cutoff only for a matching pair', () => {
+  const far = {...asset,id:'copy',sha256:'b'.repeat(64),triangles:12};
+  const lod = {choices:[asset],change:vi.fn()};
+  const binding = {nearAssetId:asset.id,nearSha256:asset.sha256,farSha256:far.sha256,switchPixels:128};
+  const single = renderToStaticMarkup(<CeSceneryMaterials {...props} asset={far} lod={lod}/>);
+  expect(single).toContain('aria-label="Near model"');
+  expect(single).toContain('Single model at all distances');
+  expect(single).not.toContain('Switch size (pixels)');
+  const paired = renderToStaticMarkup(<CeSceneryMaterials {...props} asset={far} lod={{...lod,binding}}/>);
+  expect(paired).toContain('aria-label="Switch size (pixels)"');
+  expect(paired).toContain('value="128"');
+  expect(paired).toContain('editor preview');
+  const missing = renderToStaticMarkup(<CeSceneryMaterials {...props} asset={far} lod={{...lod,binding,choices:[]}}/>);
+  expect(missing).toContain('Missing or changed model');
+  expect(missing).not.toContain('Switch size (pixels)');
+  expect(lod.change).not.toHaveBeenCalled();
 });
