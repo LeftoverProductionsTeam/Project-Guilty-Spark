@@ -12,7 +12,7 @@ use std::path::Path;
 #[path="native_projectile.rs"] mod projectile;
 #[path="native_particles.rs"] mod particles;
 pub use particles::{particle_reference_paths,ParticleGroup,native_particles};
-pub use projectile::{ImpactResponse,native_projectile_impacts};
+pub use projectile::{ProjectileFlight,ImpactResponse,native_projectile_impacts};
 pub use model_markers::{ModelMarkerEdit, ModelMarkerSource, native_model_marker_source};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -322,6 +322,7 @@ pub enum Operation {
     EncounterFiringPosition {encounter:u16,point:u16,#[serde(rename="encounterName")] encounter_name:String,position:[f32;3],group:String,#[serde(rename="sourceSha256")] source_sha256:String},
     EncounterSquadFiringGroups {encounter:u16,squad:u16,#[serde(rename="encounterName")] encounter_name:String,#[serde(rename="squadName")] squad_name:String,groups:FiringGroups,#[serde(rename="sourceSha256")] source_sha256:String},
     ParticleEdit { changes: particles::Changes, #[serde(default,skip_serializing_if="Option::is_none")] structure:Option<particles::EffectRowEdit>, #[serde(default,skip_serializing_if="std::collections::BTreeMap::is_empty")] references:std::collections::BTreeMap<String,String>, #[serde(rename="sourceSha256")] source_sha256: String },
+    ProjectileFlight { flight: ProjectileFlight, #[serde(rename="sourceSha256")] source_sha256: String },
     ProjectileImpact { response: ImpactResponse, #[serde(rename="sourceSha256")] source_sha256: String },
     MaterialEmission { emission: MaterialEmission, #[serde(rename="sourceSha256")] source_sha256: String },
     ModelMarker { marker: ModelMarkerEdit, #[serde(rename="sourceSha256")] source_sha256: String },
@@ -505,7 +506,7 @@ impl Operation {
     /// One exhaustive source binding for preview, retained reviews and readback.
     pub fn expected_source_sha256(&self)->Option<&str>{match self{
         Self::BitmapArtwork { source_sha256, .. } => Some(source_sha256),
-        Self::ParticleEdit{source_sha256,..}|Self::ProjectileImpact{source_sha256,..}|Self::MaterialEmission{source_sha256,..}|Self::ModelMarker{source_sha256,..}|Self::MachineSettings{source_sha256,..}|Self::ControlSettings{source_sha256,..}|Self::SquadTerminals{source_sha256,..}|Self::FactionKits{source_sha256,..}|Self::FactionService{source_sha256,..}|Self::FactionBody{source_sha256,..}|Self::VehicleFlight{source_sha256,..}|Self::AppendTransport{source_sha256,..}|Self::CommandList{source_sha256,..}|Self::PlayerStartPosition{source_sha256,..}|Self::DevicePlacement{source_sha256,..}|Self::DeviceGroupAppend{source_sha256,..}|Self::DeviceGroupSettings{source_sha256,..}|Self::TriggerVolume{source_sha256,..}|Self::CutsceneFlag{source_sha256,..}|Self::CutsceneCamera{source_sha256,..}|Self::HudDuplicate{source_sha256,..}|Self::EncounterSquadCounts{source_sha256,..}|Self::EncounterSquadCountsBatch{source_sha256,..}|Self::EncounterStartPosition{source_sha256,..}|Self::EncounterSquadPatrol{source_sha256,..}|Self::EncounterSquadBehavior{source_sha256,..}|Self::EncounterFiringPosition{source_sha256,..}|Self::EncounterSquadFiringGroups{source_sha256,..}=>Some(source_sha256),
+        Self::ParticleEdit{source_sha256,..}|Self::ProjectileFlight{source_sha256,..}|Self::ProjectileImpact{source_sha256,..}|Self::MaterialEmission{source_sha256,..}|Self::ModelMarker{source_sha256,..}|Self::MachineSettings{source_sha256,..}|Self::ControlSettings{source_sha256,..}|Self::SquadTerminals{source_sha256,..}|Self::FactionKits{source_sha256,..}|Self::FactionService{source_sha256,..}|Self::FactionBody{source_sha256,..}|Self::VehicleFlight{source_sha256,..}|Self::AppendTransport{source_sha256,..}|Self::CommandList{source_sha256,..}|Self::PlayerStartPosition{source_sha256,..}|Self::DevicePlacement{source_sha256,..}|Self::DeviceGroupAppend{source_sha256,..}|Self::DeviceGroupSettings{source_sha256,..}|Self::TriggerVolume{source_sha256,..}|Self::CutsceneFlag{source_sha256,..}|Self::CutsceneCamera{source_sha256,..}|Self::HudDuplicate{source_sha256,..}|Self::EncounterSquadCounts{source_sha256,..}|Self::EncounterSquadCountsBatch{source_sha256,..}|Self::EncounterStartPosition{source_sha256,..}|Self::EncounterSquadPatrol{source_sha256,..}|Self::EncounterSquadBehavior{source_sha256,..}|Self::EncounterFiringPosition{source_sha256,..}|Self::EncounterSquadFiringGroups{source_sha256,..}=>Some(source_sha256),
         Self::Dependencies|Self::AppendEncounter{..}|Self::AppendEncounters{..}|Self::BoundingRadius{..}|Self::LensFlareScaleRepair=>None,
     }}
     pub fn is_vehicle_flight(&self)->bool{matches!(self,Self::VehicleFlight{..})}
@@ -557,7 +558,7 @@ impl Operation {
         match self {
             Self::BitmapArtwork { .. } => "invaderBitmap",
             Self::Dependencies => "invaderDependency",
-            Self::ParticleEdit { .. } | Self::ProjectileImpact { .. } | Self::MaterialEmission { .. } | Self::ModelMarker { .. } => "invaderNative",
+            Self::ParticleEdit { .. } | Self::ProjectileFlight { .. } | Self::ProjectileImpact { .. } | Self::MaterialEmission { .. } | Self::ModelMarker { .. } => "invaderNative",
             Self::MachineSettings { .. } | Self::ControlSettings { .. } | Self::SquadTerminals { .. } | Self::FactionKits { .. } | Self::FactionService { .. } | Self::FactionBody { .. } | Self::VehicleFlight { .. } | Self::AppendTransport { .. } | Self::CommandList { .. } | Self::PlayerStartPosition { .. } | Self::DevicePlacement { .. } | Self::DeviceGroupAppend { .. } | Self::DeviceGroupSettings { .. } | Self::TriggerVolume { .. } | Self::CutsceneFlag { .. } | Self::CutsceneCamera { .. } | Self::EncounterSquadPatrol { .. } | Self::EncounterSquadBehavior { .. } | Self::EncounterFiringPosition { .. } | Self::EncounterSquadFiringGroups { .. } | Self::EncounterStartPosition { .. } | Self::EncounterSquadCounts { .. } | Self::EncounterSquadCountsBatch { .. } | Self::HudDuplicate { .. } | Self::BoundingRadius { .. } | Self::AppendEncounter { .. } | Self::AppendEncounters { .. } => "invaderNative",
             Self::LensFlareScaleRepair => "invaderRepair",
         }
@@ -565,7 +566,7 @@ impl Operation {
     pub fn field(&self) -> Option<&'static str> {
         match self {
             Self::BitmapArtwork { .. } => None,
-            Self::ParticleEdit { .. } | Self::ProjectileImpact { .. } | Self::MaterialEmission { .. } | Self::ModelMarker { .. } => None,
+            Self::ParticleEdit { .. } | Self::ProjectileFlight { .. } | Self::ProjectileImpact { .. } | Self::MaterialEmission { .. } | Self::ModelMarker { .. } => None,
             Self::Dependencies | Self::MachineSettings { .. } | Self::ControlSettings { .. } | Self::SquadTerminals { .. } | Self::FactionKits { .. } | Self::FactionService { .. } | Self::FactionBody { .. } | Self::VehicleFlight { .. } | Self::AppendTransport { .. } | Self::CommandList { .. } | Self::PlayerStartPosition { .. } | Self::DevicePlacement { .. } | Self::DeviceGroupAppend { .. } | Self::DeviceGroupSettings { .. } | Self::TriggerVolume { .. } | Self::CutsceneFlag { .. } | Self::CutsceneCamera { .. } | Self::EncounterSquadPatrol { .. } | Self::EncounterSquadBehavior { .. } | Self::EncounterFiringPosition { .. } | Self::EncounterSquadFiringGroups { .. } | Self::EncounterStartPosition { .. } | Self::EncounterSquadCounts { .. } | Self::EncounterSquadCountsBatch { .. } | Self::HudDuplicate { .. } | Self::AppendEncounter { .. } | Self::AppendEncounters { .. } => None,
             Self::BoundingRadius { .. } => Some("bounding_radius"),
             Self::LensFlareScaleRepair => Some("rotation_function_scale"),
@@ -574,7 +575,7 @@ impl Operation {
     pub fn target(&self) -> Option<f64> {
         match self {
             Self::BitmapArtwork { .. } => None,
-            Self::ParticleEdit { .. } | Self::ProjectileImpact { .. } | Self::MaterialEmission { .. } | Self::ModelMarker { .. } => None,
+            Self::ParticleEdit { .. } | Self::ProjectileFlight { .. } | Self::ProjectileImpact { .. } | Self::MaterialEmission { .. } | Self::ModelMarker { .. } => None,
             Self::Dependencies | Self::MachineSettings { .. } | Self::ControlSettings { .. } | Self::SquadTerminals { .. } | Self::FactionKits { .. } | Self::FactionService { .. } | Self::FactionBody { .. } | Self::VehicleFlight { .. } | Self::AppendTransport { .. } | Self::CommandList { .. } | Self::PlayerStartPosition { .. } | Self::DevicePlacement { .. } | Self::DeviceGroupAppend { .. } | Self::DeviceGroupSettings { .. } | Self::TriggerVolume { .. } | Self::CutsceneFlag { .. } | Self::CutsceneCamera { .. } | Self::EncounterSquadPatrol { .. } | Self::EncounterSquadBehavior { .. } | Self::EncounterFiringPosition { .. } | Self::EncounterSquadFiringGroups { .. } | Self::EncounterStartPosition { .. } | Self::EncounterSquadCounts { .. } | Self::EncounterSquadCountsBatch { .. } | Self::HudDuplicate { .. } | Self::AppendEncounter { .. } | Self::AppendEncounters { .. } => None,
             Self::BoundingRadius { value } => Some(*value),
             Self::LensFlareScaleRepair => Some(0.0),
@@ -605,6 +606,12 @@ impl Operation {
                 if let Some(edit)=structure {
                     if class!="effe" || edit.path.len()>96 || !changes.is_empty() || !references.is_empty(){return invalid("Review one effect part or emitter separately from value changes");}
                 } else if !(1..=128).contains(&(changes.len()+references.len())) || references.len()>16 {return invalid("Review 1–128 particle changes including up to 16 links");}
+            }
+            Self::ProjectileFlight { flight, source_sha256 } => {
+                if class!="proj" || !tag.ends_with(".projectile") || source_sha256.len()!=64 || !source_sha256.bytes().all(|b|b.is_ascii_hexdigit()){
+                    return invalid("Choose an editable Halo CE projectile");
+                }
+                flight.validate()?;
             }
             Self::ProjectileImpact { response, source_sha256 } => {
                 if class != "proj" || !tag.ends_with(".projectile") || source_sha256.len()!=64
@@ -785,7 +792,7 @@ impl Operation {
             Self::SquadTerminals{..}|Self::FactionKits{..}|Self::FactionService{..}|Self::FactionBody{..}|Self::VehicleFlight{..}|Self::AppendTransport{..}|Self::CommandList{..}|Self::PlayerStartPosition{..}|Self::DevicePlacement{..}|Self::DeviceGroupAppend{..}|Self::DeviceGroupSettings{..}|Self::TriggerVolume{..}|Self::CutsceneFlag{..}|Self::CutsceneCamera{..}|Self::EncounterSquadPatrol{..}|Self::EncounterSquadBehavior{..}|Self::EncounterFiringPosition{..}|Self::EncounterSquadFiringGroups{..}|Self::EncounterStartPosition{..}|Self::EncounterSquadCounts{..}|Self::EncounterSquadCountsBatch{..}=>return invalid("This native edit requires the original scenario or asset field inventory"),
             Self::HudDuplicate{..}=>return invalid("HUD duplication requires the original native array inventory"),
             Self::ParticleEdit { .. } => return invalid("Inspect the particle inventory first"),
-            Self::ProjectileImpact { .. } => return invalid("Inspect the original projectile responses first"),
+            Self::ProjectileFlight { .. } | Self::ProjectileImpact { .. } => return invalid("Inspect the original projectile responses first"),
             Self::ModelMarker { .. } => return invalid("Marker editing requires the original model field inventory"),
             Self::MaterialEmission { emission, .. } => {
                 let color = emission.color.map(|value| value.to_string()).join(",");
@@ -943,6 +950,7 @@ impl Operation {
         }
         if let Self::ParticleEdit { structure:Some(edit), .. } = self {return edit.arguments(tags,tag,before);}
         if let Self::ParticleEdit { changes, references, .. } = self { return particles::arguments(tags,tag,class,before,changes,references); }
+        if let Self::ProjectileFlight { flight, .. } = self { return flight.arguments(tags,tag,before); }
         if let Self::ProjectileImpact { response, .. } = self { return response.arguments(tags,tag,before); }
         if let Self::ModelMarker { marker, .. } = self {
             return marker.arguments(before, vec!["-t".into(), tags.to_string_lossy().into_owned()], tag);
@@ -1460,6 +1468,7 @@ pub fn reviewed_difference(
     if let Operation::ModelMarker { marker, .. } = operation { return model_markers::reviewed(before, after, marker); }
     if let Operation::ParticleEdit { structure:Some(edit), .. } = operation {return edit.reviewed(before,after);}
     if let Operation::ParticleEdit { changes, references, .. } = operation { return particles::reviewed(before,after,changes,references); }
+    if let Operation::ProjectileFlight { flight, .. } = operation { return flight.reviewed(before,after); }
     if let Operation::ProjectileImpact { response, .. } = operation { return projectile::reviewed(before,after,response); }
     if let Operation::MaterialEmission { emission, .. } = operation { return reviewed_emission(before, after, emission); }
     if let Operation::VehicleFlight{tuning,..}=operation{return transport::reviewed_flight(before,after,tuning);}

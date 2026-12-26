@@ -119,6 +119,7 @@ export interface NativeModelMarker {
   rotation: [number, number, number, number];
 }
 
+export type ProjectileFlight = {start:string;timer:[number,number];values:Record<string,number>};
 export type ProjectileImpact = {
   effects?: [string,string,string];
   tuning: {
@@ -131,6 +132,7 @@ export type NativeOperation =
   | {kind:'bitmapArtwork';lightmapPage?:number;sourceSha256:string;artworkSha256:string;width:number;height:number}
   | { kind: 'modelMarker'; marker: NativeModelMarker; sourceSha256: string }
   | { kind: 'particleEdit'; structure?:{path:string;remove:boolean}; references?:Record<string,string>; changes:Record<string,number[]>; sourceSha256:string }
+  | { kind: 'projectileFlight'; flight:ProjectileFlight; sourceSha256:string }
   | { kind: 'projectileImpact'; response: ProjectileImpact; sourceSha256: string }
   | { kind: 'materialEmission'; emission: { power: number; color: [number, number, number] }; sourceSha256: string }
   | {kind:'machineSettings';settings:NativeMachineSettings;sourceSha256:string}
@@ -199,6 +201,8 @@ export interface NativeTagContext {
   } | null;
   modelMarkerIssue?: string | null;
   particleGroups?: {binding?:{path:string;target:string}|null; particle?:string|null; system?:string|null; physics?:string|null; label:string; fields:{path:string; values:number[]}[]}[];
+  projectileFlight?:ProjectileFlight|null;
+  projectileFlightIssue?:string|null;
   projectileImpacts?: ProjectileImpact[];
   materialEmission?: { power: number; color: [number, number, number] } | null;
   commandSource?:NativeCommandSource|null;

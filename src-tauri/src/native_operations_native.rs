@@ -281,6 +281,8 @@ pub(super) struct Context {
     model_markers:Option<recipes::ModelMarkerSource>,
     model_marker_issue:Option<String>,
     particle_groups: Vec<recipes::ParticleGroup>,
+    projectile_flight: Option<recipes::ProjectileFlight>,
+    projectile_flight_issue: Option<String>,
     projectile_impacts: Vec<recipes::ImpactResponse>,
     material_emission: Option<recipes::MaterialEmission>,
     scenario_command_lists:Vec<recipes::ScenarioCommandListChoice>,
@@ -1057,6 +1059,9 @@ pub(super) async fn native_tag_context(
             }
         } else { (None, None) };
         let particle_groups = recipes::native_particles(&source.class,&values).map_err(error)?;
+        let (projectile_flight,projectile_flight_issue)=if source.class=="proj"{
+            match recipes::ProjectileFlight::read(&values){ Ok(value)=>(Some(value),None),Err(issue)=>(None,Some(error(issue))) }
+        }else{(None,None)};
         let projectile_impacts = if source.class=="proj" { recipes::native_projectile_impacts(&values).map_err(error)? } else {vec![]};
         let material_emission = if source.class == "senv" {
             recipes::native_material_emission(&values).ok()
@@ -1160,7 +1165,7 @@ pub(super) async fn native_tag_context(
             model_markers,
             model_marker_issue,
             particle_groups,
-            projectile_impacts,
+            projectile_flight,projectile_flight_issue,projectile_impacts,
             material_emission,
             bounding_radius: radius,
             lens_flare_scale: flare,

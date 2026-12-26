@@ -50,6 +50,66 @@ type ImpactLinks = {
   effectPaths?: string[];
   effectLink?: (path:string)=>(()=>void)|undefined;
 };
+const flightInputs=[
+  ['arming_time','Arming delay (s)'],['initial_velocity','Launch speed (units/s)'],
+  ['final_velocity','Final speed (units/s)'],['minimum_velocity','Minimum speed (units/s)'],
+  ['maximum_range','Maximum range (units)'],['guided_angular_velocity','Guided turn rate (°/s)'],
+  ['air_gravity_scale','Air gravity multiplier'],['water_gravity_scale','Water gravity multiplier'],
+] as const;
+
+function NativeProjectileSettings(props:Parameters<typeof NativeProjectileImpacts>[0]){
+  const {context,blocked,onPreview,onDraftChange}=props;
+  const [flightMode,setFlightMode]=useState(false);
+  const [edited,setEdited]=useState(false);
+  const [draft,setDraft]=useState<Record<string,string>>({});
+  const source=context.projectileFlight;
+  if(!source)return <>{context.projectileFlightIssue&&<p role="status">Flight settings unavailable. {context.projectileFlightIssue}</p>}<NativeProjectileImpacts {...props}/></>;
+  const flight={...source,values:{...source.values},timer:[...source.timer] as [number,number]};
+  let valid=true;
+  for(const [key,raw] of Object.entries(draft)){
+    if(key==='start'){flight.start=raw;continue}
+    const n=Number(raw);
+    if(!raw.trim()||!Number.isFinite(Math.fround(n))||(n<0&&!key.endsWith('_gravity_scale')))valid=false;
+    if(key==='short'||key==='long')flight.timer[key==='short'?0:1]=n;
+    else flight.values[key]=n;
+  }
+  const [lo,hi]=flight.timer;
+  const timerInvalid=(lo!==source.timer[0]||hi!==source.timer[1])&&(lo>hi||lo<0||(hi>0&&lo<1/30));
+  const changed=JSON.stringify(source)!==JSON.stringify(flight);
+  const update=(key:string,value:string)=>{setDraft({...draft,[key]:value});onDraftChange()};
+  const input=(key:string,label:string,value:number)=><label key={key}>{label}
+    <input type="number" min={key.endsWith('_gravity_scale')?undefined:0} step="any" value={draft[key]??value} onChange={e=>update(key,e.target.value)}/>
+  </label>;
+  return <>
+    <label>Projectile settings<select disabled={blocked} value={flightMode?'flight':'impacts'} onChange={e=>{
+      if((flightMode?changed||!valid:edited)&&!window.confirm('Discard pending projectile settings?'))return;
+      setFlightMode(e.target.value==='flight');setDraft({});setEdited(false);onDraftChange();
+    }}>
+      <option value="impacts">Material impacts</option>
+      <option value="flight">Flight and fuse</option>
+    </select></label>
+    {!flightMode?<NativeProjectileImpacts {...props} onDraftChange={()=>{setEdited(true);onDraftChange()}}/>:
+      <fieldset className="native-control-settings" disabled={blocked||!!context.editIssue}>
+        <legend>Flight and fuse</legend>
+        <p className="subtle">Applies to every use of this projectile. Set both fuse times to zero to disable timed detonation.</p>
+        <label>Start fuse<select value={flight.start} onChange={e=>update('start',e.target.value)}>
+          <option value="immediately">On launch</option><option value="after_first_bounce">After first bounce</option><option value="when_at_rest">When stopped</option>
+        </select></label>
+        {flight.start==='after_first_bounce'&&<p role="status">In Forerunner the fuse waits for the projectile to stop or attach.</p>}
+        <div className="studio-fields">
+          {input('short','Shortest fuse (s)',source.timer[0])}{input('long','Longest fuse (s)',source.timer[1])}
+          {flightInputs.map(([key,label])=>input(key,label,source.values[key]))}
+        </div>
+        {timerInvalid&&<p role="alert">Use zero for both times or set the shortest fuse to at least 0.034 seconds and no longer than the longest fuse.</p>}
+        {!valid&&<p role="alert">Fill in every value. Only gravity multipliers can be negative.</p>}
+        <button type="button" disabled={!changed||!valid||timerInvalid||!context.tagSha256} onClick={()=>{
+          if(context.tagSha256)onPreview({kind:'projectileFlight',flight,sourceSha256:context.tagSha256});
+        }}>Preview flight changes</button>
+        <button type="button" disabled={!Object.keys(draft).length} onClick={()=>{setDraft({});onDraftChange()}}>Reset flight settings</button>
+      </fieldset>}
+  </>;
+}
+
 function NativeProjectileImpacts({ context, blocked, onPreview, onDraftChange, effectPaths=[], effectLink }: ImpactLinks & {
   context: NativeTagContext;
   blocked: boolean;
@@ -753,7 +813,7 @@ export default function NativeTagOperations({
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onVrPointPreview={onVrPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {['effe','part','pctl','pphy','wind','fog ','rain'].includes(context.class)&&<NativeParticles particlePaths={particlePaths} particleLink={particleLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
-          {context.class==='proj'&&<NativeProjectileImpacts effectPaths={effectPaths} effectLink={effectLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
+          {context.class==='proj'&&<NativeProjectileSettings effectPaths={effectPaths} effectLink={effectLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.materialEmission&&<NativeLightEmission key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='bitm'&&!artworkDimensions&&<p className="subtle">{gpuArtwork?'This working tag needs a matching 2D page. For multi-page lightmaps use extracted RGB565 pages without mipmaps, or Bake lighting & rebuild.':'Choose a supported single 2D bitmap to replace its artwork.'}</p>}
           {gpuArtwork&&artworkDimensions&&(

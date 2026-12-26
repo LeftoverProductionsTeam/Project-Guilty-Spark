@@ -94,22 +94,6 @@ pub struct ImpactTuning {
 
 impl ImpactTuning {
     fn read(fields: &str) -> Result<Self> {
-        let bounds = |key: &str| -> Result<[f64; 2]> {
-            let prefix = format!("{key} (");
-            let mut values = fields.lines().filter_map(|s| s.strip_prefix(&prefix));
-            let Some((lo, hi)) = values
-                .next()
-                .and_then(|s| s.split_once(')'))
-                .and_then(|(v, _)| v.split_once(','))
-            else {
-                return invalid(format!("Cannot read projectile {key} bounds"));
-            };
-            let parse = |s: &str| s.parse::<f64>().ok().filter(|v| v.is_finite());
-            match (parse(lo), parse(hi), values.next()) {
-                (Some(a), Some(b), None) => Ok([a, b]),
-                _ => invalid("Invalid or ambiguous projectile bounds"),
-            }
-        };
         let (_, bits) = native_children(fields, "potential_flags", "bitmask", 2)?;
         let units_only = match bits[0].1.split_whitespace().collect::<Vec<_>>().as_slice() {
             ["only_against_units", "(1)", "bitfield"] => true,
@@ -117,8 +101,8 @@ impl ImpactTuning {
             _ => return invalid("Unrecognized projectile target flag"),
         };
         Ok(Self {
-            angle: bounds("potential_between")?,
-            speed: bounds("potential_and")?,
+            angle: projectile_bounds(fields, "potential_between")?,
+            speed: projectile_bounds(fields, "potential_and")?,
             units_only,
             angular_noise: number(fields, "angular_noise")?,
             velocity_noise: number(fields, "velocity_noise")?,
@@ -474,4 +458,163 @@ pub(super) fn reviewed(
         return invalid("No projectile response changed");
     }
     Ok(changes)
+}
+
+fn projectile_bounds(fields: &str, key: &str) -> Result<[f64; 2]> {
+    let prefix = format!("{key} (");
+    let mut values = fields.lines().filter_map(|s| s.strip_prefix(&prefix));
+    let Some((lo, hi)) = values
+        .next()
+        .and_then(|s| s.split_once(')'))
+        .and_then(|(v, _)| v.split_once(','))
+    else {
+        return invalid(format!("Cannot read projectile {key} bounds"));
+    };
+    let parse = |s: &str| s.parse::<f64>().ok().filter(|v| v.is_finite());
+    match (parse(lo), parse(hi), values.next()) {
+        (Some(a), Some(b), None) => Ok([a, b]),
+        _ => invalid("Invalid or ambiguous projectile bounds"),
+    }
+}
+const FUSE: &str = "detonation_timer_starts";
+const STARTS: [&str; 3] = ["immediately", "after_first_bounce", "when_at_rest"];
+const MOTION: [&str; 8] = [
+    "arming_time",
+    "initial_velocity",
+    "final_velocity",
+    "minimum_velocity",
+    "maximum_range",
+    "air_gravity_scale",
+    "water_gravity_scale",
+    "guided_angular_velocity",
+];
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectileFlight {
+    start: String,
+    timer: [f64; 2],
+    values: std::collections::BTreeMap<String, f64>,
+}
+impl ProjectileFlight {
+    pub fn read(fields: &str) -> Result<Self> {
+        let mut values = std::collections::BTreeMap::new();
+        for key in MOTION {
+            values.insert(key.into(), number(fields, key)?);
+        }
+        Ok(Self {
+            start: selected_native_enum(fields, FUSE, &STARTS)?,
+            timer: projectile_bounds(fields, "timer")?,
+            values,
+        })
+    }
+    pub(super) fn validate(&self) -> Result<()> {
+        if !STARTS.contains(&self.start.as_str())
+            || self.values.len() != MOTION.len()
+            || MOTION.iter().any(|key| !self.values.contains_key(*key))
+            || self
+                .values
+                .values()
+                .chain(self.timer.iter())
+                .any(|n| !(*n as f32).is_finite())
+        {
+            return invalid("Refresh the projectile and check its flight settings");
+        }
+        Ok(())
+    }
+    fn edits(&self, old: &Self) -> Result<Vec<(&'static str, String)>> {
+        self.validate()?;
+        let mut edits = vec![];
+        if self.start != old.start {
+            edits.push((FUSE, self.start.clone()));
+        }
+        if self.timer != old.timer {
+            let [lo, hi] = self.timer;
+            if lo < 0. || hi < lo || (hi > 0. && lo < 1. / 30.) {
+                return invalid("Set both fuse times to zero to disable the timer, or use an ordered range of at least one game tick.");
+            }
+            edits.push(("timer", format!("{lo},{hi}")));
+        }
+        for key in MOTION {
+            let value = self.values[key];
+            if value == old.values[key] {
+                continue;
+            }
+            if value < 0. && !matches!(key, "air_gravity_scale" | "water_gravity_scale") {
+                return invalid("Time, range and speed must be nonnegative");
+            }
+            let native = if key == "guided_angular_velocity" {
+                value.to_radians()
+            } else {
+                value
+            };
+            edits.push((key, native.to_string()));
+        }
+        if edits.is_empty() {
+            return invalid("Change a flight or fuse setting first");
+        }
+        Ok(edits)
+    }
+    pub(super) fn arguments(&self, tags: &Path, tag: &str, before: &str) -> Result<Vec<String>> {
+        let mut args = vec!["-t".into(), tags.to_string_lossy().into_owned()];
+        for (key, value) in self.edits(&Self::read(before)?)? {
+            args.extend(["-S".into(), key.into(), value]);
+        }
+        args.push(tag.into());
+        Ok(args)
+    }
+    pub(super) fn reviewed(&self, before: &str, after: &str) -> Result<Vec<FieldDifference>> {
+        let actual = Self::read(after)?;
+        let mut allowed = std::collections::BTreeSet::new();
+        for (key, _) in self.edits(&Self::read(before)?)? {
+            if key == FUSE {
+                let (_, children) = native_children(before, FUSE, "enum", 3)?;
+                allowed.extend(children.into_iter().map(|(i, _)| i));
+            } else {
+                let prefix = format!("{key} (");
+                let mut lines = before
+                    .lines()
+                    .enumerate()
+                    .filter(|(_, s)| s.starts_with(&prefix));
+                let Some((line, _)) = lines.next() else {
+                    return invalid("Missing projectile field");
+                };
+                if lines.next().is_some() {
+                    return invalid("Ambiguous projectile field");
+                }
+                allowed.insert(line);
+            }
+        }
+        let matches = |a: f64, b: f64| (a - b).abs() <= 0.00000051 + f32::EPSILON as f64 * b.abs();
+        if actual.start != self.start
+            || actual
+                .timer
+                .iter()
+                .zip(self.timer)
+                .any(|(a, b)| !matches(*a, b))
+            || MOTION
+                .iter()
+                .any(|k| !matches(actual.values[*k], self.values[*k]))
+            || before.lines().count() != after.lines().count()
+        {
+            return invalid("The saved flight or fuse settings differ from the preview");
+        }
+        let mut diff = vec![];
+        for (i, (a, b)) in before.lines().zip(after.lines()).enumerate() {
+            if a == b {
+                continue;
+            }
+            if !allowed.contains(&i) {
+                return invalid("A field outside the requested flight settings changed");
+            }
+            diff.push(FieldDifference {
+                before: a.into(),
+                after: b.into(),
+            });
+        }
+        if diff.is_empty() {
+            return invalid("No changes at native precision");
+        }
+        Ok(diff)
+    }
 }

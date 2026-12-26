@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest e8caeb57 unchanged. Rust production library through 1a00d532 passed node scripts/cargo.mjs check -p spark-core --lib --locked --offline -j 1 in 67s at 2040 MiB of 2048. Two resource-scope tests passed. Rust tests exceeded the earlier 1536 MiB cap and have not run. Installed edits, native compilation and gameplay pending. No active QA.
-Next action: Once full build headroom returns run effect_rows_tests, guarded Latest/Build Latest.bat --no-pause with temporary NSIS verification, then installed SPARK_LIFECYCLE_WEATHER (duplicate/remove, retarget, physics, compile), SPARK_LIFECYCLE_IMPACTS and SPARK_LIFECYCLE_MCC_DIRECTORY.
+Latest verified revision: Latest e8caeb57 unchanged. Invader edited 10 flight and timer fields on an isolated CE Beaver Creek plasma bolt, with 11 changed listing lines including two enum rows. Rust production core check passed at 2039 MiB and frontend types at 1113 MiB. Desktop script syntax passed. Tauri, Rust tests, installed editing, compilation and gameplay remain unverified. No active Spark QA.
+Next action: When full build headroom returns run guarded Rust effect_rows_tests, Latest/Build Latest.bat --no-pause with temporary NSIS verification, then SPARK_LIFECYCLE_IMPACTS including flight/fuse, SPARK_LIFECYCLE_WEATHER including part edits, and SPARK_LIFECYCLE_MCC_DIRECTORY.
 
 ## Acceptance
 

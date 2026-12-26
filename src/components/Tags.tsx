@@ -634,7 +634,7 @@ export default function Tags({
               {native && firstPersonModel?.class==='mod2' && <button type="button" onClick={() => navigateToTag(firstPersonModel.id, 'Native Output')}>Edit first-person weapon markers</button>}
               {native && ['wind','fog ','rain','pphy'].includes(selectedTag.class) && <button type="button" onClick={() => chooseContext('Native Output')}>Edit {classNames[selectedTag.class].toLowerCase()}</button>}
               {native && ['effe','part','pctl'].includes(selectedTag.class) && <button type="button" onClick={() => chooseContext('Native Output')}>{selectedTag.class==='effe'?'Edit effect':'Edit particles'}</button>}
-              {native && selectedTag.class === 'proj' && <button type="button" onClick={() => chooseContext('Native Output')}>Edit projectile impacts</button>}
+              {native && selectedTag.class === 'proj' && <button type="button" onClick={() => chooseContext('Native Output')}>Edit flight and impacts</button>}
               {native && selectedTag.class === 'senv' && <button type="button" onClick={() => chooseContext('Native Output')}>Edit material light emission</button>}
               {ownBitmapField && context==='Properties' && <MaterialBitmapSwap nativeEdit={inspection?{version:inspection.header.version,dirty:hasUnsavedChanges}:undefined} key={selectedTag.id} project={project} shader={selectedTag} field={ownBitmapField} tags={tags} change={changeBitmap} />}
               {isNativeHud(selectedTag)?<HudEditor key={project.id+':'+inspection.sha256+':'+selectedTag.id}

@@ -1935,13 +1935,39 @@ try{
         await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(bolt.path);
         await main.locator('.tag-row').click();
         await main.getByRole('tab',{name:'Properties',exact:true}).click();
-        await main.getByRole('button',{name:'Edit projectile impacts',exact:true}).click();
+        await main.getByRole('button',{name:'Edit flight and impacts',exact:true}).click();
         const panel=main.getByRole('tabpanel',{name:'Native Output',exact:true});
         const select=async(name,value)=>{
           const field=panel.getByRole('combobox',{name,exact:true});
           await revealPagedControl(field);
           await field.selectOption(value);
         };
+        const flight=async()=>(await invoke(main,'native_tag_context',{projectId:project.id,tagId:bolt.id})).projectileFlight;
+        const originalFlight=await flight();
+        const expectedFlight={start:'when_at_rest',timer:[1.5,2.5],values:{...originalFlight.values,arming_time:0.12,
+          air_gravity_scale:0.25,water_gravity_scale:0.1,initial_velocity:15,final_velocity:20,minimum_velocity:2,
+          maximum_range:90,guided_angular_velocity:45}};
+        await select('Projectile settings','flight');
+        await select('Start fuse',expectedFlight.start);
+        const flightPreview=panel.getByRole('button',{name:'Preview flight changes',exact:true});
+        for(const [name,value] of Object.entries({'Shortest fuse (s)':1.5,'Longest fuse (s)':2.5,'Arming delay (s)':0.12,
+          'Air gravity multiplier':0.25,'Water gravity multiplier':0.1,'Launch speed (units/s)':15,'Final speed (units/s)':20,
+          'Minimum speed (units/s)':2,'Maximum range (units)':90,'Guided turn rate (°/s)':45})){
+          const field=panel.getByRole('spinbutton',{name,exact:true});
+          await revealPagedControl(field);
+          await field.fill(String(value));
+          if(name==='Shortest fuse (s)')await expect(flightPreview).toBeDisabled();
+        }
+        await revealPagedControl(flightPreview);
+        await flightPreview.click();
+        const saveFlight=panel.getByRole('button',{name:'Accept as new source revision',exact:true});
+        await revealPagedControl(saveFlight);
+        await saveFlight.click();
+        await expect.poll(async()=>(await flight()).start).toBe(expectedFlight.start);
+        const savedFlight=await flight();
+        expect(savedFlight.timer).toEqual(expectedFlight.timer);
+        for(const [field,value] of Object.entries(expectedFlight.values))expect(savedFlight.values[field]).toBeCloseTo(value,4);
+        expect(await impacts()).toEqual(before);
         await select('Impact material','2');
         const slots=['Normal effect','Alternate effect','Detonation effect'];
         const effects=[before[0].effects[0],before[1].effects[0],before[2].effects[0]];
@@ -2001,15 +2027,23 @@ try{
         const follow=panel.getByRole('button',{name:'Edit normal effect',exact:true});
         await revealPagedControl(follow);
         await follow.click();
-        await expect(panel.getByRole('group',{name:'Effect timing and particles',exact:true})).toBeVisible();
+        await expect(panel.getByRole('group',{name:'Effect timing, parts and particles',exact:true})).toBeVisible();
         await main.keyboard.press('Control+s');
         await main.reload();
         await openProject();
         await expect.poll(impacts).toEqual(expected);
+        expect(await flight()).toEqual(savedFlight);
         built=await buildReviewedTags(parent);
         const out=await finishStorage.createScratch('impact-readback');
         await runOwned(path.resolve(invaderDirectory,'invader-extract.exe'),['-t',out,'-s',tagFile,built.output],{windowsHide:true,timeout:30000});
         const compiled=await runOwned(path.resolve(invaderDirectory,'invader-edit.exe'),['-t',out,'-L',tagFile],{windowsHide:true,timeout:15000,maxBuffer:8*1024**2});
+        const root=compiled.stdout.split(/projectile_material_response\[/)[0];
+        expect(root.split('detonation_timer_starts')[1].match(/(\w+) \(\*\)/)?.[1]).toBe(savedFlight.start);
+        for(const [key,value] of Object.entries({...savedFlight.values,timer:savedFlight.timer})){
+          const line=root.split(/\r?\n/).find(line=>line.startsWith(key+' ('));
+          const actual=line.split('(')[1].split(')')[0].split(',').map(Number);
+          (Array.isArray(value)?value:[value]).forEach((v,i)=>expect(actual[i],key).toBeCloseTo(v,4));
+        }
         const rows=compiled.stdout.split(/projectile_material_response\[\d+\]\s+struct/).slice(1);
         expect(rows).toHaveLength(expected.length);
         rows.forEach((row,i)=>{
@@ -2034,7 +2068,7 @@ try{
         expect(await hash(path.join(tags,tagFile))).toBe(sourceHash);
         expect(await hash(map)).toBe(originalSha);
         dimensions=[];
-        report.impacts={tagFile,sourceHash,originalSha,parent:parent.sha256,cache:built.sha256,response:expected[2],rows:rows.length};
+        report.impacts={flight:savedFlight,tagFile,sourceHash,originalSha,parent:parent.sha256,cache:built.sha256,response:expected[2],rows:rows.length};
         console.log('IMPACTS',JSON.stringify(report.impacts));
         step('Projectile edit, restore, save, reopen and independent CE response readback',report.impacts);
       }else if(donorMap){

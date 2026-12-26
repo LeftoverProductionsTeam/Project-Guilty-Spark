@@ -60,10 +60,16 @@ Save, reopening and compiling both revisions together passed. Invader extracted 
 | Forerunner | 4102425ace6369ce407e073a4c758f91222be8a728ec54345ab7594fd47904ea |
 | Frame | 7914559ce574be833ab536ad5c5002180056fc2263fe4de1dab0d1f73702cac7 |
 
+## Change projectile flight and fuse
+
+Pending installed verification. In a CE project with editable working tags choose **Tag editor → Projectile → Properties → Edit flight and impacts**. Switch **Projectile settings** to **Flight and fuse**. Set the launch and final speeds, gravity in air and water, range, guided turn rate and arming delay. Choose when the fuse starts and set its shortest and longest times. Two zeroes disable timed detonation. Forerunner currently waits for a stop or attachment even with **After first bounce** selected.
+
+Choose **Preview flight changes → Accept as new source revision**. Save and use **Runtime and tool details → Build CE working tag edits**. These settings apply to the entire projectile. Material responses are edited separately.
+
 ## Change projectile impacts
 
 1. Open a Halo Custom Edition project with a validated Invader build and editable working tags. In **Tag editor**, filter by **Projectile** (`proj`) and select the projectile tag, for example `weapons/plasma pistol/bolt`.
-2. Choose **Properties → Edit projectile impacts**. Select **Impact material**, then choose the normal and alternate impacts. The alternate still depends on the tag’s angle, speed and target rules. **Skip alternate (%)** controls how often to bypass it.
+2. Choose **Properties → Edit flight and impacts**. Select **Impact material**, then choose the normal and alternate impacts. The alternate still depends on the tag’s angle, speed and target rules. **Skip alternate (%)** controls how often to bypass it.
 3. Choose **Preview impact change → Accept as new source revision** before switching materials. **Restore before-edit tag** reverses that revision. Save and use **Runtime and tool details → Build CE working tag edits** to compile.
 
 In the pending Windows build, expand **Impact effects** and search by name or folder. Choose an effect for normal contact, alternate contact or detonation. **None** clears that slot. **Reset this material** discards unaccepted changes. Accept the material before using **Edit normal effect**, **Edit alternate effect** or **Edit detonation effect** to change the shared artwork and timing. A different assignment affects just the chosen response. Changes to the shared effect itself apply wherever it is used.
