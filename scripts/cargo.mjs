@@ -5,6 +5,7 @@ import {
   withDevelopmentWorkspace,
   runDevelopmentCommand,
   embeddedFrontendConfig,
+  isCoreTypeCheck,
 } from './native-qa-storage.mjs';
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const local = path.join(projectRoot, '.toolchain');
@@ -24,7 +25,12 @@ env.CARGO_PROFILE_DEV_DEBUG ??= '0';
 env.CARGO_PROFILE_TEST_DEBUG ??= '0';
 env.CARGO_INCREMENTAL ??= '0';
 try {
-  await withDevelopmentWorkspace('cargo', async (context) => {
+  // This package does not embed the desktop UI. Keep full builds and test
+  // execution on the full reservation. Only this exact offline type check
+  // can use the existing single-process-tree memory cap.
+  const coreCheck = process.platform==='win32' && existsSync(executable) &&
+    isCoreTypeCheck(process.argv.slice(2));
+  await withDevelopmentWorkspace(coreCheck?'core-types':'cargo', async (context) => {
     context.env = {
       ...env,
       ...context.env,
@@ -36,7 +42,7 @@ try {
       CARGO_INCREMENTAL: env.CARGO_INCREMENTAL,
     };
     context.env.TAURI_CONFIG = JSON.stringify(embeddedFrontendConfig(context.env.SPARK_FRONTEND_DIST));
-    if (!rustup && ['build', 'test', 'check', 'clippy', 'run', 'rustc'].includes(process.argv[2]))
+    if (!coreCheck && !rustup && ['build', 'test', 'check', 'clippy', 'run', 'rustc'].includes(process.argv[2]))
       await runDevelopmentCommand(
         process.execPath,
         [path.join(projectRoot, 'scripts/build-web.mjs')],

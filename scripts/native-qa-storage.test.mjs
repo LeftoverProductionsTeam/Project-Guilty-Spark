@@ -6,6 +6,7 @@ import os from 'node:os';
 import { spawnSync, spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import {
+  isCoreTypeCheck,
   assertQaOutputPath,
   beginQaStorage,
   disposeQaScratch,
@@ -1177,6 +1178,15 @@ test('Radeon editor reads the selected adapter and shared headroom without borro
   assert.deepEqual(sample([2097152,20.5,21,40,100]),{gpu:41.5,sharedUsedMiB:2,vram:9000});
 });
 
+test('only the offline single-worker core library check can use the focused Rust limit',()=>{
+  const args=['check','-p','spark-core','--lib','--locked','--offline','-j','1'];
+  assert.ok(isCoreTypeCheck(args));
+  for(const [i,value] of [[0,'build'],[2,'guilty-spark'],[3,'--tests'],[7,'2']])
+    assert.equal(isCoreTypeCheck(args.with(i,value)),false);
+  assert.equal(isCoreTypeCheck([...args,'--workspace']),false);
+  assert.equal(isCoreTypeCheck(args.slice(0,-2)),false);
+});
+
 test('shared intensive limits gate admission, hard pressure and sustained load',()=>{
   const base={cpu:64,gpu:34,ram:8192,commit:8192,vram:4096,disk:12288};
   assert.equal(intensivePressure(base,true),0);
@@ -1186,7 +1196,7 @@ test('shared intensive limits gate admission, hard pressure and sustained load',
   assert.throws(()=>intensivePressure(small,true,0,false));
   assert.throws(()=>intensivePressure(small,true,0,true,0,undefined,true));
   assert.throws(()=>intensivePressure({...small,ram:5119},false,0,false,0,undefined,true));
-  for(const [kind,limit] of [['native-tag-check',512],['frontend-types',1152]]){
+  for(const [kind,limit] of [['native-tag-check',512],['frontend-types',1152],['core-types',2048]]){
     const constrained={...base,ram:5120+limit,commit:5120+limit};
     assert.equal(intensivePressure(constrained,true,0,false,0,undefined,kind),0);
     for(const key of ['ram','commit'])assert.throws(()=>intensivePressure({...constrained,[key]:5119+limit},true,0,false,0,undefined,kind));
@@ -1256,7 +1266,7 @@ test('Windows QA job drains descendants on success, failure and timeout',
     assert.equal(capped.status,0);
     assert.equal(capped.stdout,'focused output');
     assert.match(capped.stderr,/peak job commit [1-9][0-9]* MiB of 1536 MiB/);
-    for(const [flag,limit] of [['--run-tag-check',512],['--run-types',1152]]){
+    for(const [flag,limit] of [['--run-tag-check',512],['--run-types',1152],['--run-core-types',2048]]){
       const run=spawnSync(finish.commandGuard.executable,[flag,String(process.pid),'8',process.execPath,'-e','process.exit(0)'],
         {encoding:'utf8',windowsHide:true,timeout:10000});
       assert.equal(run.status,0);

@@ -1511,8 +1511,14 @@ export function capturePlan(free,large=false){
 // Keep the admission reserve and the enforced Windows tree limit paired.
 // TypeScript peaked at 1035 MiB (4e5edf6c). Isolated single-tag checks
 // run separately from whole-map extraction, compilation and rendering.
+const coreTypeArgs=['check','-p','spark-core','--lib','--locked','--offline','-j','1'];
+export function isCoreTypeCheck(args) {
+  return args.length===coreTypeArgs.length && coreTypeArgs.every((arg,i)=>args[i]===arg);
+}
+
 const focusedJobs=new Map([
   [true,{limit:1536,flag:'--run-focused'}],
+  ['core-types',{limit:2048,flag:'--run-core-types'}],
   ['frontend-types',{limit:1152,flag:'--run-types'}],
   ['native-tag-check',{limit:512,flag:'--run-tag-check'}],
 ]);
@@ -2068,7 +2074,12 @@ async function removeDevelopmentReceipt(base, run, record) {
 }
 export async function runDevelopmentCommand(command, args, context, options = {}) {
   if(!context.focused)return runGuardedCommand(command,args,context,options);
-  if(!context.commandGuard||context.checkRunning||command!==process.execPath)throw Error('Focused checks require a single guarded Node job');
+  const allowed=context.focused==='core-types'
+    ? command===path.join(projectRoot,'.toolchain','cargo','bin','cargo.exe') &&
+      isCoreTypeCheck(args)
+    : command===process.execPath;
+  if(!context.commandGuard||context.checkRunning||!allowed||(context.focused==='core-types'&&Object.keys(options).length))
+    throw Error('Focused checks require one approved, guarded command');
   context.checkRunning=true;
   try{
     intensivePressure(await windowsResources([context.directory],context.commandGuard),true,0,false,0,undefined,context.focused);
