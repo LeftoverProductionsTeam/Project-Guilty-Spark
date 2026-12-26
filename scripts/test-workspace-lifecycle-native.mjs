@@ -865,13 +865,16 @@ async function observedPadHeight(status,build,expected,originals,compiled){
   await expect.poll(async()=>{
     const game=await status();
     if(game?.phase!=='running'||game.gameSha256!==build.sha256)throw Error(game?.error||'Pad test lost the running map.');
-    for(const match of game.consoleTail.matchAll(/network test: tick (\d+) player 0: \((-?\d+\.\d+) (-?\d+\.\d+) (-?\d+\.\d+)\) h(\d+\.\d+)\//g)){
+    // Never combine guest ticks with the host when checking a start position.
+    const host=game.consoleTail.split('\n--- Private second player ---\n',1)[0];
+    for(const match of host.matchAll(/network test: tick (\d+) player 0: \((-?\d+\.\d+) (-?\d+\.\d+) (-?\d+\.\d+)\) h(\d+\.\d+)\//g)){
       const [tick,x,y,z,health]=match.slice(1).map(Number);
       if(tick>=90)seen.set(tick,{tick,x,y,z,health});
     }
-    return seen.size;
-  },{timeout:30000,intervals:[500,800]}).toBeGreaterThanOrEqual(2);
-  const [first,second]=[...seen.values()].sort((a,b)=>a.tick-b.tick);
+    return seen.size>1 && Math.max(...seen.keys())-Math.min(...seen.keys())>=30;
+  },{timeout:30000,intervals:[500,800]}).toBe(true);
+  const samples=[...seen.values()].sort((a,b)=>a.tick-b.tick);
+  const first=samples[0],second=samples.at(-1);
   console.log('Forerunner standing samples',JSON.stringify({first,second,top:expected.position[2]}));
   const start=starts.find(o=>Math.hypot(first.x-o.position[0],first.y-o.position[1])<0.025);
   expect(start).toBeTruthy();
@@ -908,7 +911,8 @@ async function checkPairedPad(status,session,build,top){
           rows[i].set(tick,{tick,local,x,y,z,health});
       }
     }
-    return rows.every(r=>r.size>=2);
+    // Forerunner logs at the first tick crossing each native second.
+    return rows.every(r=>r.size>=2&&Math.max(...r.keys())-Math.min(...r.keys())>=30);
   },{timeout:30000,intervals:[400,750]}).toBe(true);
   const readings=rows.map((ticks,i)=>{
     const data=[...ticks.values()].sort((a,b)=>a.tick-b.tick);
@@ -2400,9 +2404,10 @@ try{
         expect(receipt[0]).toMatchObject({tag:row.tag,sourceSha256:state.assetSha256,renderTriangles:state.triangles});
         expect(receipt[0].collisionTriangles).toBeGreaterThan(0);
         if(ceReduced){
-          const manifest=JSON.parse(await fs.readFile(path.join(path.dirname(build.output),'conversion-manifest.json'),'utf8'));
+          const manifest=JSON.parse(await fs.readFile(path.resolve(path.dirname(build.output),'..','conversion-manifest.json'),'utf8'));
           expect(manifest.tiledModelToolSha256).toBe(await hash(path.join(invaderDirectory,'invader-model.exe')));
           expect(receipt[0].fidelity.maxUvError).toBeLessThanOrEqual(.00005);
+          console.log('Tiled model verified',JSON.stringify({compiler:manifest.tiledModelToolSha256,cache:build.sha256,model:receipt[0]}));
         }
         const standing=ceContact?await observedPadHeight(status,build,state,opened.inspection.objects,inspection):undefined;
         return {...row,sourceSha256:state.assetSha256,renderTriangles:state.triangles,collisionTriangles:receipt[0].collisionTriangles,standing};

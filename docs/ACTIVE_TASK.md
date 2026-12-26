@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: d5bfb679e4f6d0f8433a214b17367fee3d52c300 via Build Latest.bat and packaged startup. Windows SHA-256 a7820a55ffa15ec539bd6af48ec210a38951a47e733a552fa21989bf5cdb9e45. 21 focused tests, type check and the browser screenshot test for OBJ material assignment and Undo/Redo passed. 507.90 s for Windows bundle, startup and promotion. Peak job commit 3713 MiB. QA storage disposed. CE609 platform in Forerunner 3f9c0fdc stood at Z4 with both colors verified on D3D11. 31 verified, 439 incomplete, 5 blocked, 0 explicitly deferred.
-Next action: Grouped CE model milestone. Run the existing guarded Latest/Build Latest.bat with :verify installer disposal. Then --installed ce-reduced exercises simplification, shader preservation, Undo/Redo, Save, reopening, native tiled CE609 output and two-client gameplay with revised elevation. Do not infer the result from the model tag tests. Original P04-007 and C41 peers remain open pending gameplay. Source tests passed for meshoptimizer 1.1, native generation and both library modes.
+Latest verified revision: c4d43e7e5c931a8db1caf9f2ac22356a2f4145fe Windows via Latest/Build Latest.bat and packaged startup. SHA-256 ada5e80864defc51e518905d26a26ef3cb6a9169a4454b778ef7bf6db735b3a1. NSIS generated in private QA, then disposed. 502.478 s, peak commit 3725 MiB. Seven native model/material tests, two reduction and persistence tests, twelve UI and mesh tests and type check passed. Installed ce-reduced with Forerunner 313b4b9447 passed. 4352 to 1024 triangles, 23a2c153 Z4 to 51737400 Z5 on both clients, all scratch disposed. Previous d5bfb679 surface evidence retained. 33 verified, 437 incomplete, 5 blocked, 0 explicitly deferred.
+Next action: P04-006 static GLB, embedded glTF, JMS and FBX adapters. Check H1A output in isolated storage and verify converted materials, collision and native compilation before packaging. Preserve c4d43e7e gameplay evidence.
 
 ## Acceptance
 

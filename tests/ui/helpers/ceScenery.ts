@@ -160,7 +160,7 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
       await expect(shelf).toBeAttached({ timeout: 15000 });
       if (await shelf.getAttribute('aria-expanded') === 'false') await shelf.click();
     }
-    await expect(library.getByRole('button', { name: 'Import OBJ model', exact: true })).toBeEnabled({ timeout: 30000 });
+    await expect(library.getByRole('button', { name: /^Import (?:OBJ )?model$/ })).toBeEnabled({ timeout: 30000 });
     // Supply the OS file-drop payload at the same boundary as App.onDragDropEvent.
     // World must claim the hit and invoke the real native import through App.importAsset.
     const claimed = await main.locator('[data-testid="viewport"]:visible').evaluate((viewport, file) => {

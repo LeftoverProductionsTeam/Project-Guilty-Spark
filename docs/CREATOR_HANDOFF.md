@@ -28,6 +28,27 @@ This adds static scenery with its own collision. It does not cut or join BSP sur
 - Play changes `44178d92365f652b47acc040f3a3f0058190fc2642034b3bf31534d62c6d7fb8`
 - Forerunner edd7a52e `088bd276418848d56aafee5bfb4254e215f361affcfbadb18a33cca668724dbc`
 
+### Make a smaller CE copy
+
+Open a map with a reviewed Custom Edition build target. Drop a closed OBJ with complete texture coordinates into **Level editor**. Select it in **World Outliner → Selected properties**. In **Inspector → Details → CE scenery materials**, choose the Halo shaders. For models over 4,096 triangles, set **Target triangles** and **Max error (%)**, then choose **Create simplified copy**.
+
+Only the selected placement switches to the copy. **Ctrl+Z** restores the original. **Ctrl+Y** uses the copy again. Both remain in the Asset Library. Check the silhouette, shader assignments and collision before using the model in a match. If protected seams prevent reduction, try a higher triangle target within the limit or increase the allowed error. An open mesh or incomplete UVs needs source repair.
+
+The repeating texture path uses **invader-model** from the Invader folder in **Build & playtest → Engine build targets**. Halo Tool still builds collision. The native build checks the transformed geometry, shader references and texture coordinates before it accepts the map.
+
+Installed test `ce-reduced` ran against Forerunner 313b4b9447, SHA-256 `b01d6e6bb5df1b436084d9a6e82ca5081cac7a796fd4c41f6f4c423132f7e7ff`. The test dropped a 4,352-triangle closed platform into a separate CE Blood Gulch project. At a 1% error setting the selected copy had 1,024 triangles. Undo, Redo, Save and reopen kept the shader and both library assets. The two native matches used **Private50** Oddball with a goal of 50 and **Two players on this PC**. Each client stayed on the pad with full health from tick 90 through 120 at Z4. After raising the placement one unit and using **Play changes**, both stayed at Z5. Two clients ran on one PC. Cross-machine distribution and collaborative editing remain unverified.
+
+| Input or result | SHA-256 |
+| --- | --- |
+| Preserved Blood Gulch | `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c` |
+| Original OBJ | `b6b5cfef9d2b768d20ba917163bb6fc4a9ca04838585416c067ae0828c2e7a7f` |
+| Reduced OBJ | `4d02213726927828a871978832b426675975433ffb47b5f74bf15979bdef3f13` |
+| Native JMS | `3ffd865f068e523df31d379bb608aff6e93b6f183933af87414edca110a5e4f3` |
+| CE609 Z4 | `23a2c15339c85f9b2fb55c54d24204e46f1c069b3c87fb6e26095ec90a9ea10b` |
+| CE609 Z5 | `51737400e35cd8c6199142b4c62083811aee26b25877229c25e51779208a70ea` |
+
+Both caches matched the loaded versions. Each retained 1,024 render and 1,024 collision triangles, original winding, minimum normal dot 1, zero measured UV and position error against the reduced mesh and the assigned `scenery/rocks/boulder_doublewide/shaders/boulder_doublewide` shader. Five checks passed in 292.43 s. Peak job commit was 7,153 MiB. Free RAM stayed above 12,092 MiB and commit headroom above 15,685 MiB. The desktop VRAM drop peaked at 542 MiB. Scratch storage peaked at 2,804,101,472 bytes and was disposed. An earlier attempt stopped after Z4 because the harness looked for conversion-manifest.json inside output instead of the job root. The corrected harness checked both builds.
+
 ### Change a model’s appearance
 
 Choose **Textured** in the Level editor. Select the OBJ and open **Inspector → Details → CE scenery materials**. Assign a shader to each named surface. A shader in the map can display its texture immediately after the image loads. A path that exists only in the editable tags needs a native build for review.

@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**c4d43e7e** · 33 verified, 437 incomplete, 5 blocked, 0 explicitly deferred. **P04-007** and **P4-03** passed the [oversized OBJ source-to-game test](CREATOR_HANDOFF.md#make-a-smaller-ce-copy). The rebuilt CE609 platform supported two local Forerunner clients at both heights. Automatic LOD generation, other formats, remote sharing and the four-map traversal case remain separate.
+
 **d5bfb679** · 31 verified, 439 incomplete, 5 blocked, 0 explicitly deferred. **P07-004** passed for a [closed static OBJ in CE](CREATOR_HANDOFF.md#change-a-models-appearance). Actual Forerunner captures showed the platform change from red to blue while supporting the player at the same height. Earlier gameplay verified the change from Z4 to Z5. High-poly reduction, animated meshes, other editions and multiplayer remain open.
 
 **6a872fc1** · 30 verified, 440 incomplete, 5 blocked, 0 explicitly deferred. **P03-004** passed with the [named Test Arena](CREATOR_HANDOFF.md#play-the-guilty-spark-test-arena) in local Forerunner Slayer at a saved player start. All five modes have separate gameplay criteria. [CE OBJ scenery](CREATOR_HANDOFF.md#build-an-obj-into-an-existing-ce-map) passed native compilation and both exact-map playtests. The [scaled platform](CREATOR_HANDOFF.md#stand-on-imported-collision) on installed Forerunner 32a6214e verified in-game player contact across two elevations. The later d5bfb679 check covers surface color. Peers and the separate four-map traversal criteria remain open.
