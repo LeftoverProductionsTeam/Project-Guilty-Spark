@@ -4,6 +4,20 @@ const brush={id:'b',name:'room',kind:'room',position:[0,0,0],rotation:[0,0,0],di
 const doc={geometry:[brush],placements:[],spawns:[],objectives:[],materials:[{id:'mat'}]};
 const mesh={positions:[0,0,0,1,0,0,0,1,0],normals:[0,0,1,0,0,1,0,0,1],uvs:[0,0,1,0,0,1],indices:[0,1,2],parts:[{brushId:'b',materialId:'mat',indexStart:0,indexCount:3}]};
 const report={valid:true,issues:[],sourceSha256:'a'.repeat(64),vertices:3,triangles:1,closedComponents:1};
+const ridge={...doc,geometry:[{...brush,kind:'terrain',steps:2,terrainMaterials:['grass','','','mat']}],
+  materials:[{id:'mat'},{id:'grass'},{id:'sand'}]};
+const base=mesh.parts[0], paint={...base,materialId:'grass',indexStart:3,indexCount:6};
+function checkRidge(parts){
+  const data={parts,positions:[0,0,0,1,0,0,0,1,0,2,0,0,3,0,0,2,1,0,3,0,0,3,1,0,2,1,0],
+    indices:[0,1,2,3,4,5,6,7,8],uvs:Array(18).fill(0),normals:Array(9).fill([0,0,1]).flat()};
+  return preflightSourceExport(ridge,{mesh:data,document:ridge},{...report,vertices:9,triangles:3},ridge);
+}
+const painted=checkRidge([base,paint]);
+assert.equal(painted.ready,true,painted.blockers.join(' '));
+assert.equal(checkRidge([{...base,indexCount:9}]).ready,false,'missing paint');
+assert.equal(checkRidge([base,{...paint,materialId:'sand'}]).ready,false,'unpainted material');
+assert.equal(checkRidge([{...base,indexCount:6},{...paint,indexStart:6,indexCount:3}]).ready,false,'wrong painted area');
+assert.equal(checkRidge([base,paint,{...base,indexCount:0,indexStart:9}]).ready,false,'repeated base');
 const valid=preflightSourceExport(doc,{mesh,document:doc},report,doc);
 assert.equal(valid.ready,true,valid.blockers.join(';'));
 assert.equal(valid.triangles,1);

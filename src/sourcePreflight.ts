@@ -86,20 +86,37 @@ export function preflightSourceExport(
     } catch(error) {blockers.push(`Independent source mesh audit failed: ${String(error)}`);}
   }
 
-  const byId = new Map(doc.geometry.map(brush => [brush.id,brush]));
+  // Rust keeps one base range per brush, then groups each painted surface
+  // into a separate range. One top cell contributes exactly two triangles.
+  const expected=new Map<string,Map<string,number>>();
+  if(!doc.workshop)for(const brush of doc.geometry){
+    const ranges=new Map<string,number>([[brush.materialId,-1]]);
+    if(brush.kind==='terrain')for(const id of brush.terrainMaterials??[]){
+      if(id&&id!==brush.materialId)ranges.set(id,(ranges.get(id)??0)+6);
+    }
+    expected.set(brush.id,ranges);
+  }
   let end = 0;
   for (const part of mesh.parts) {
-    const brush = byId.get(part.brushId);
+    const ranges=expected.get(part.brushId);
     const sourceFace=doc.workshop?.brushes.find(b=>b.id===part.brushId)?.faces.find(f=>f.id===part.faceId);
     const portal=doc.workshop?.portals.find(p=>p.id===part.brushId);
-    if (doc.workshop?(!sourceFace&&!portal || part.materialId!==(sourceFace??portal)?.materialId):(!brush || part.materialId !== brush.materialId)) blockers.push('Mesh part has a missing/mismatched source face, brush or material.');
+    if(doc.workshop){
+      if(!sourceFace&&!portal||part.materialId!==(sourceFace??portal)?.materialId)
+        blockers.push('Check the material on the selected face or portal.');
+    }else{
+      const count=ranges?.get(part.materialId);
+      if(count===undefined)blockers.push('A surface is repeated or does not match its brush. Check the material assignment.');
+      else if(count>=0&&part.indexCount!==count)blockers.push('The painted area no longer matches the terrain. Refresh the preview before building.');
+      ranges?.delete(part.materialId);
+    }
     if (!Number.isSafeInteger(part.indexStart) || !Number.isSafeInteger(part.indexCount) ||
         part.indexStart !== end || part.indexCount < 0 || part.indexCount % 3 !== 0 ||
         part.indexStart + part.indexCount > mesh.indices.length)
       blockers.push('Mesh parts have overlapping, missing or invalid triangle ranges.');
     end = part.indexStart + part.indexCount;
   }
-  if (end !== mesh.indices.length || !doc.workshop&&mesh.parts.length !== doc.geometry.length)
+  if (end !== mesh.indices.length || [...expected.values()].some(ranges=>ranges.size))
     blockers.push('Mesh part coverage does not match the authored brush inventory.');
   if (doc.geometry.some(brush => brush.kind === 'caveTunnel')) {
     try {

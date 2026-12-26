@@ -13,6 +13,19 @@ export async function prepareCeTerrain(main: Page, reference: OpenProject): Prom
   if(!grass)throw Error('The CE map is missing the Blood Gulch ground shader.');
   const sky = 'levels/test/bloodgulch/bloodgulch';
   const starts = [-1.5, -.5, .5, 1.5];
+  await chooseTool(main, 'Community Thanks');
+  const openNotices=main.getByRole('button',{name:'Offline licenses and notices',exact:true});
+  await openNotices.click();
+  const reader=main.getByRole('region',{name:'Bundled notices'});
+  const lookup=reader.getByRole('searchbox',{name:'Search licenses and notices'});
+  await lookup.fill('@react-three/fiber');
+  await expect(reader.locator('pre')).toContainText('Poimandres');
+  await lookup.fill('CONTRIBUTORS.md');
+  await expect(reader.locator('pre')).toContainText('BirchWoodGod');
+  await lookup.fill('scripts/patches/README.md');
+  await expect(reader.locator('pre')).toContainText('696830ff80af227e84e7237c2ef26eb2301ed110');
+  await openNotices.click();
+  console.log('Offline notice viewer opened the Fiber license, credits and external compiler attribution');
   await chooseTool(main, 'Map library');
   await main.getByRole('button', { name: 'Create a map', exact: true }).click();
   const dialog = main.getByRole('dialog', { name: 'New Multiplayer Map', exact: true });
@@ -188,6 +201,21 @@ export async function prepareCeTerrain(main: Page, reference: OpenProject): Prom
   expect(saved.buildTargets?.find(t => t.id === saved.activeBuildTarget)).toMatchObject({
     builder: 'invader-ce', hekFlavor: 'h1aEk', ceCompatibleTagset: true, tagsDirectory: reviewed!.tagsDirectory,
   });
+  // Observe actual WebView draw calls after reopening. The two tiles contain
+  // 1,120 triangles each. Each painted top cell moves two to its own range.
+  await main.addInitScript(()=>{
+    const proto=WebGL2RenderingContext.prototype;
+    const draw=proto.drawArrays;
+    const captures=new Set<number>();
+    (window as any).__ridgeDraws=captures;
+    proto.drawArrays=function(mode,first,count){
+      const result=draw.call(this,mode,first,count);
+      if(mode===this.TRIANGLES && this.canvas instanceof HTMLCanvasElement &&
+          this.canvas.closest('.forge-viewport'))captures.add(count);
+      return result;
+    };
+    (window as any).__endRidgeDraws=()=>{proto.drawArrays=draw;};
+  });
   await main.reload();
   await chooseTool(main, 'Map library');
   await main.locator('.map-card[data-project-id="' + id + '"]').click();
@@ -197,6 +225,14 @@ export async function prepareCeTerrain(main: Page, reference: OpenProject): Prom
   await expect(seam).toBeVisible();
   await expect(panel.locator('.forge-build-actions').getByRole('button', { name: 'Play', exact: true }))
     .toBeEnabled({ timeout: 30000 });
+  const draws=()=>main.evaluate(()=>Array.from((window as any).__ridgeDraws as Set<number>));
+  const expected=[36,12].flatMap(n=>[6*n,3*1120-6*n]);
+  try{
+    await expect.poll(draws,{timeout:20000}).toEqual(expect.arrayContaining(expected));
+    console.log('Reopened terrain material ranges drawn',expected);
+  }finally{
+    await main.evaluate(()=>(window as any).__endRidgeDraws());
+  }
   const reopened = await read();
   expect(reopened.project.quickForge).toEqual(doc);
   expect(reopened.project.activeBuildTarget).toBe(saved.activeBuildTarget);
