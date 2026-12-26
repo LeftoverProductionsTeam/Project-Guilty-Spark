@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**a04cf4a7** · P07-003, P03-005 and C38-invader · [CE impact conditions and motion](CREATOR_HANDOFF.md#impact-conditions-verified-on-a04cf4a7). Installed editor, restore, Save/reopen, CE compile, 33-row readback and D3D11 capture passed. No individual collision event verified.
+
 **80192082** · [CE projectile impacts](CREATOR_HANDOFF.md#change-projectile-impacts). Installed source revision, restore, reopen, native compilation, 33-row readback and D3D11 loading passed. Collision behavior remains unverified.
 
 **7e8d12b3** · [Halo 2 checked copies](CREATOR_HANDOFF.md#check-a-halo-2-copy) and [game acceptance matrix](COMPATIBILITY_MATRIX.md#game-and-runtime-acceptance). Xbox and MCC edited Lockout copies passed offline scenario and BSP inspection. Separate from the 475 original IDs.

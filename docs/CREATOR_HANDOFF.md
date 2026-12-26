@@ -6,7 +6,24 @@
 2. Choose **Properties → Edit projectile impacts**. Select **Impact material**, then choose the normal and alternate impacts. The alternate still depends on the tag’s angle, speed and target rules. **Skip alternate (%)** controls how often to bypass it.
 3. Choose **Preview impact change → Accept as new source revision** before switching materials. **Restore before-edit tag** reverses that revision. Save and use **Runtime and tool details → Build CE working tag edits** to compile.
 
-Windows Latest `80192082` passed the installed Blood Gulch workflow. Stone used Bounce, Detonate and 25% skip. Restore, reapply, Save and reopen passed. Invader extracted the rebuilt projectile and matched all three fields for all 33 materials. Original map and extracted source hashes stayed unchanged. Material order follows Invader HEK MaterialType. This edits existing response rows and preserves the tag’s existing effects and conditions.
+Open **Impact conditions and motion** to set the alternate response’s angle, speed and unit limits. A glancing hit is 0° and a direct hit is 90°. Set both ends of a range to zero to ignore it. Choose **Use normal impact** to turn the alternate off. **Alternate only on units** excludes walls and ground. For a ricochet, **Rebound loss** slows motion away from the surface and **Slide loss** slows motion along it. **Pass-through loss** applies to objects. Forerunner treats solid world surfaces as attachment or detonation instead of pass-through.
+
+### Impact conditions verified on a04cf4a7
+
+The installed editor changed the CE plasma pistol bolt on Stone. The test selected Bounce and an alternate Detonate at 25% skip, limited to units, 15–60° and 2–40 world units/s. It set angle variation to 3°, speed variation to 0.125, rebound loss to 35%, slide loss to 12.5%, pass-through loss to 20% and effect scaling to angle. The unit limit deliberately excludes ordinary terrain from the alternate response.
+
+Restore, reapply, Save and reopen passed. After CE compilation Invader extracted all 33 rows and confirmed these fields within native precision, including the unchanged rows. The original map and extracted tag hashes matched. Forerunner rendered BSP 0 on D3D11. Direct collision behavior remains unmeasured.
+
+| Evidence | SHA-256 |
+|---|---|
+| Spark | 3dabe39b605bee8828ba9a75d933d943183a2704fe7422f2a76f4de5739cfcb1 |
+| Rebuilt CE map | 196eaeccbeef9323b597cd83b87f69b699ed6d45c9f2808bf64ecb698ac82981 |
+| Forerunner | ca48736af3936850f8f576796ae304b9e3a516647e5efe5d14faa9373a35e3c5 |
+| Frame | 13a616b40e08fca2ee663f8ac9e3ca6949efc12522ddf9706adcf7411891e5fb |
+
+### Original response checks
+
+Windows build `80192082` passed the installed Blood Gulch workflow. Stone used Bounce, Detonate and 25% skip. Restore, reapply, Save and reopen passed. Invader extracted the rebuilt projectile and matched all three fields for all 33 materials. Original map and extracted source hashes stayed unchanged. Material order follows Invader HEK MaterialType. This edits existing response rows and preserves the tag’s existing effects and conditions.
 
 The private D3D11 run rendered Blood Gulch BSP 0 with 5,503 triangles. No impact event was measured. The test used `scripts/test-workspace-lifecycle-native.mjs` with `SPARK_LIFECYCLE_IMPACTS=1` and isolated recovered CE tags.
 

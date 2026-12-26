@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows Latest 80192082. Invader -S accepts CE native angle bounds in radians and lists degrees. Focused TypeScript passed. New desktop verification pending.
-Next action: Verify native impact conditions and motion through SPARK_LIFECYCLE_IMPACTS after the guarded build. Keep direct collision acceptance distinct.
+Latest verified revision: Windows Latest a04cf4a7 SHA-256 3dabe39b605bee8828ba9a75d933d943183a2704fe7422f2a76f4de5739cfcb1. Build Latest passed. Installed native conditions, motion and effect scaling passed edit, Restore, Save/reopen, CE compile, Invader readback of all 33 rows and private Forerunner D3D11 capture. QA disposed. See CREATOR_HANDOFF.md.
+Next action: Continue CE authoring with the next missing native feature, such as particle effects. Skip accepted projectile editor runs. The installed capture did not measure a collision event.
 
 ## Acceptance
 
