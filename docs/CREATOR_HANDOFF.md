@@ -4,11 +4,11 @@
 
 In a new multiplayer QuickForge map, choose **Level editor → Objects & gameplay → Asset Library → Power-up**. Drag it onto the floor. If the shelf is closed, use **Inspector → Palette**. Select its diamond or find it in **World Outliner → Power-ups**. Use **W** to move, **E** to turn and **F** to frame it. **Inspector → Properties** edits the effect, time where applicable, respawn, position, facing, levitation, model and sound. **Ctrl+D** duplicates the selected pickup.
 
-Windows f20cf327 verified drag, Inspector editing, duplication, Undo, Redo and saved project readback. All six original templates compiled separately with MCC Tool. Compilation of these QuickForge placements and collection in play remain open.
+Windows 4483e744 verified mode filtering, drag, Inspector editing, duplication, Undo, Redo and saved project readback. All six original templates compiled separately with MCC Tool. Compilation of these QuickForge placements and collection in play remain open.
 
-In the next build, use **Pickup game modes** to choose Slayer (including Team Slayer), CTF, Oddball, King or Race for each pickup. Leave all five selected for all games. Older custom pickups keep that default.
+Use **Pickup game modes** to choose Slayer (including Team Slayer), CTF, Oddball, King or Race for each pickup. Leave all five selected for all games. Older custom pickups keep that default.
 
-In the next build, choose **Browse models and sounds** in the same Inspector or in **Creator Studio → Custom power-ups**. Choose **Models** or **Sounds**, search by filename or folder and select a result. Spark searches the map’s saved build folder, including on blank maps. Clear the field to use the original model or pickup sound. If the folder changes, save the target and choose **Rescan**.
+Choose **Browse models and sounds** in the same Inspector or in **Creator Studio → Custom power-ups**. Choose **Models** or **Sounds**, search by filename or folder and select a result. Spark searches the map’s saved build folder, including on blank maps. Clear the field to use the original model or pickup sound. If the folder changes, save the target and choose **Rescan**.
 
 **Creator Studio → Custom power-ups** edits the same pickups. Save and build the multiplayer map with the matching editing kit and Invader. These pickups cannot be compiled into a solo scenario. Power-up edits are unavailable during a Live Studio session.
 

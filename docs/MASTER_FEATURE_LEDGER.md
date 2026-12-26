@@ -1,6 +1,6 @@
 # Canonical cumulative feature and evidence ledger
 
-**f20cf327** · C33R-powerups · [Multiplayer power-ups](CREATOR_HANDOFF.md#place-a-multiplayer-power-up). Installed QuickForge drag, Inspector edit, duplication, Undo/Redo and saved recipe readback passed. Six earlier MCC Tool template builds remain separate evidence. CE Blood Gulch compiled with six custom pickups and passed cache readback including mode filters and a replacement model. Installed picker and in-game collection remain open.
+**f20cf327** · C33R-powerups · [Multiplayer power-ups](CREATOR_HANDOFF.md#place-a-multiplayer-power-up). Installed QuickForge drag, Inspector edit, duplication, Undo/Redo and saved recipe readback passed. Six earlier MCC Tool template builds remain separate evidence. CE Blood Gulch compiled with six custom pickups and passed cache readback including mode filters and a replacement model. Windows 4483e744 kept Race disabled through duplication, Undo/Redo and reload. Kit browser and in-game collection remain open.
 
 **f20cf327** · P07-003, P03-005 and C38-invader · [Projectile flight and fuse](CREATOR_HANDOFF.md#change-projectile-flight-and-fuse). Installed plasma pistol bolt edits, restore, Save, reopen, CE compile, independent extraction and D3D11 load passed. Wind and fog reached source acceptance only. Explosion sound selection stopped the combined session before Save. Gameplay effects remain unverified.
 

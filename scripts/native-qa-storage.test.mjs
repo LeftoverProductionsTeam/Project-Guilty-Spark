@@ -1205,6 +1205,13 @@ test('shared intensive limits gate admission, hard pressure and sustained load',
   }
   const core={...base,ram:4096,commit:4096,cpu:100};
   for(const key of ['ram','commit']){
+    const full=(v,entry,rendering=false)=>intensivePressure({...base,[key]:v},entry,0,rendering,0,undefined,'latest-single');
+    assert.equal(full(6144,true),0);
+    assert.throws(()=>full(6143,true));
+    assert.throws(()=>full(6144,true,true));
+    assert.equal(full(2048,false),0);
+    assert.throws(()=>full(2047,false));
+    assert.equal(compileWorkers(base,'latest-single'),1);
     const check=(v,entry)=>intensivePressure({...core,[key]:v},entry,2,false,0,undefined,'core-types');
     assert.equal(check(4096,true),0);
     assert.throws(()=>check(4095,true));
@@ -1280,7 +1287,7 @@ test('Windows QA job drains descendants on success, failure and timeout',
     assert.match(capped.stderr,/Spark job wallMs=\d+ peakCommitMiB=[1-9]/);
     assert.equal(capped.stdout,'focused output');
     assert.match(capped.stderr,/peak job commit [1-9][0-9]* MiB of 1536 MiB/);
-    for(const [flag,limit] of [['--run-tag-check',512],['--run-types',1152],['--run-core-types',2048]]){
+    for(const [flag,limit] of [['--run-tag-check',512],['--run-types',1152],['--run-core-types',2048],['--run-latest-single',4096]]){
       const run=spawnSync(finish.commandGuard.executable,[flag,String(process.pid),'8',process.execPath,'-e','process.exit(0)'],
         {encoding:'utf8',windowsHide:true,timeout:10000});
       assert.equal(run.status,0);

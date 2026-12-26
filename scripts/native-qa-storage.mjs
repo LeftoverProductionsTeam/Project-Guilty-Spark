@@ -1518,13 +1518,15 @@ export function isCoreTypeCheck(args) {
 
 const focusedJobs=new Map([
   [true,{limit:1536,flag:'--run-focused'}],
+  // 4483e744 release + NSIS peaked at 3701 MiB job commit, startup at 2253.
+  ['latest-single',{limit:4096,flag:'--run-latest-single'}],
   ['core-types',{limit:2048,flag:'--run-core-types'}],
   ['frontend-types',{limit:1152,flag:'--run-types'}],
   ['native-tag-check',{limit:512,flag:'--run-tag-check'}],
 ]);
 
 // Reserve the measured single-worker core budget for each extra worker.
-// Uncapped builds still need the full reservation until a complete link is measured.
+// Uncapped builds keep their larger reservation.
 export function compileWorkers({ram,commit,cpu},focused=false) {
   if(focused||cpu>=90)return 1;
   return Math.max(1,Math.min(4,1+Math.floor((Math.min(ram,commit)-8192)/2048)));
@@ -1546,7 +1548,7 @@ export function intensivePressure(sample, admission, consecutive = 0, rendering 
   // All headroom measurements are MiB, including available commit.
   // Only single, job-capped CPU checks can use less than the full build reservation.
   const job=focusedJobs.get(focused);
-  const floor=focused==='core-types'&&!rendering?2048:5120;
+  const floor=(focused==='core-types'||focused==='latest-single')&&!rendering?2048:5120;
   const reserve=job&&!rendering?floor+job.limit:8192;
   if (Math.min(ram,commit)<(admission?reserve:floor) || exhausted ||
       disk<(admission?12288:8192) || streak>=3)
@@ -1663,7 +1665,8 @@ export async function withDevelopmentWorkspace(workflow,action,options) {
   return withIntensiveLease(process.env.LOCALAPPDATA,workflow,async()=>{
     const rendering=/gpu|multiplayer|stress|runtime|workspace-lifecycle|sparklink/i.test(workflow);
     const initial=await windowsResources();
-    const focused=workflow==='frontend-focused'||(focusedJobs.has(workflow)&&workflow);
+    const lowBuild=workflow==='desktop-playtest'&&options?.latestBuild===true&&Math.min(initial.ram,initial.commit)<8192;
+    const focused=lowBuild?'latest-single':workflow==='frontend-focused'||(focusedJobs.has(workflow)&&workflow);
     intensivePressure(initial,true,0,rendering,/sparklink/i.test(workflow)?editorBudget(3):0,undefined,focused);
     return runWorkspace(workflow,async context=>{
       const workers=compileWorkers(initial,focused);
@@ -1675,7 +1678,7 @@ export async function withDevelopmentWorkspace(workflow,action,options) {
       if(workflow==='desktop-playtest')context.beginPackageChecks=guard.beginPackageChecks;
       if(focused){
         context.focused=focused;
-        context.beginRendering=()=>{throw Error('Use a rendering workspace for GPU checks');};
+        context.beginRendering=lowBuild?guard.beginRendering:()=>{throw Error('Use a rendering workspace for GPU checks');};
       }else context.beginRendering=guard.beginRendering;
       context.trackProcess=guard.trackProcess;
       context.checkPressure=guard.check;

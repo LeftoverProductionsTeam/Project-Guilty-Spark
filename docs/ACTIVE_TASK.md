@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest f20cf327. 15 frontend checks and types passed. Five Rust checks passed including CE equipment readback and effect rows. Invader compiled six Blood Gulch pickups, b2deb56e passed settings and placement checks, job 81 s peak commit 3528 MiB, private compile 3458 MiB. Disposable QA cleaned. No pickup gameplay or new installed UI acceptance.
-Next action: Group Windows validation for monitor spacing, pickup shelf, mode filters, kit search and weather. Check gameplay collection separately.
+Latest verified revision: Installed Latest 4483e744 SHA256 8098601d722df2e6c3498d8217d1d7c58d53b852b6a6097fda10358c2fd4e7fa. Latest batch and private NSIS check passed (487 s release, job peak 3701 MiB, compile 3665, link 1059). Start here and Map library spacing and pickup shelf, modes, Undo/Redo, Save and reload passed. Two guard checks passed including Windows descendant cleanup and 4096 MiB job limit. No constrained full build yet. CE b2deb56e pickup compile passed separately. QA disposed.
+Next action: Resume SPARK_LIFECYCLE_WEATHER using corrected search after Forerunner LAN. Kit file selection and pickup collection in game remain unverified. Measure next naturally constrained Windows build, no repack for guard alone.
 
 ## Acceptance
 

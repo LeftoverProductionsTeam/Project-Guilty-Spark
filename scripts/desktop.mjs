@@ -138,7 +138,7 @@ async function main() {
           }),
         );
     // Latest only needs one desktop executable and private smoke output.
-    }, playtest ? { reservationBytes: 6 * 1024 ** 3 } : undefined);
+    }, playtest ? { latestBuild: !request[1] || request[1] === '--verify-only', reservationBytes: 6 * 1024 ** 3 } : undefined);
   } catch (error) {
     console.error(String(error));
     process.exitCode = 1;
