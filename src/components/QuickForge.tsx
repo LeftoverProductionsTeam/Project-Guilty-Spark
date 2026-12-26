@@ -510,7 +510,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     revealPanel('project-setup');
   };
   const kitTarget=buildTagFolder(project,data.settings);
-  const saved=props.library?.documents.find(d=>d.id===project.id)?.history.saved;
+  const kitHistory=props.library?.documents.find(d=>d.id===project.id)?.history;
+  const saved=kitHistory?.saved;
   const savedRoot=saved ? buildTagFolder(saved,data.settings) : kitTarget;
   const pendingKit=!!kitTarget&&!sameKitFolder(savedRoot,kitTarget);
   const previewRoot=doc.native||pendingKit?null:kitTarget;
@@ -2204,7 +2205,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             repairProject={studioRole!=='viewer'?project:undefined} onRepairBusy={setAssetBusy}
             actorDrops={!doc.native&&!bspMode&&studioRole!=='viewer'}
             kitTarget={previewRoot}
-            pendingKit={pendingKit}
+            pendingKit={pendingKit ? kitTarget : null}
+            kitSaveBlocked={studioRole==='viewer'||props.immersiveWritable===false
+              ? 'Save in the window editing this map.'
+              : !activity.active||kitHistory?.current!==project||!props.dirty
+                ? 'Return to the current map and check its build folder.'
+                : props.activeJob||bspBusy||surfaceBusy||exporting
+                  ? 'Wait for the current operation to finish.' : undefined}
+            onSaveKit={()=>library.onSaveMap(project.id)}
             documents={librarySources}
             openTag={library.onOpenSourceTag}
             projectId={project.id}
@@ -4575,12 +4583,19 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   className={`forge-issue ${issue.severity}`}
                   key={`${issue.code}-${i}`}
                   onClick={() => {
+                    const volume=doc.workshop?.brushes.find(b=>issue.brushIds.includes(b.id));
+                    if(volume) {
+                      focusWorkshopBrush(volume.id);
+                      setExpandedBuild(false);
+                      return;
+                    }
                     setSelected(issue.brushIds);
                     setTab('properties');
                   }}
+                  title={issue.code}
                 >
                   <strong>
-                    {issue.severity} · {issue.code}
+                    {issue.severity==='error'?'Fix before building':'Check before building'}
                   </strong>
                   <span>{issue.message}</span>
                 </button>

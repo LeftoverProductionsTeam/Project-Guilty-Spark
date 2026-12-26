@@ -37,12 +37,13 @@ if (source==='--installed') {
   const scenery=transfer||lodView||contact||destination==='ce-scenery';
   const sourceRoundtrip=destination==='ce-arena-sources';
   const brushRoundtrip=destination==='ce-arena-brushes';
-  const drive=destination==='ce-workshop-drive';
+  const preflightOnly=destination==='ce-workshop-preflight';
+  const drive=preflightOnly||destination==='ce-workshop-drive';
   const arena=drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-drive, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -97,7 +98,7 @@ if (source==='--installed') {
     if(scenery||arena){
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
-      if(drive)env.SPARK_CE_WORKSHOP_DRIVE='1';
+      if(drive)env.SPARK_CE_WORKSHOP_DRIVE=preflightOnly?'preflight':'1';
       if(brushRoundtrip)env.SPARK_CE_ARENA_BRUSHES='1';
       if(sourceRoundtrip)env.SPARK_CE_ARENA_SOURCES='1';
       if(arena)env.SPARK_LIFECYCLE_CE_ARENA=kit;
@@ -133,6 +134,13 @@ if (source==='--installed') {
       if(((pickup||transfer)&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+    if(preflightOnly){
+      if(!result.complete||result.appSha256!==sha||!result.precision?.cleared||result.precision.volumes?.length!==2||
+        result.precision.kit!=='vehicles/warthog/mp_warthog'||result.ceLocal)
+        throw Error('Missing installed kit or correction evidence, or unexpected game session');
+      console.log(JSON.stringify({suite:destination,precision:result.precision}));
+      return;
+    }
     if(workshopOnly){
       if(!result.complete||result.appSha256!==sha||result.workshop?.placed?.length!==2||result.ceLocal)
         throw Error('Missing installed Workshop placement or unexpected game session');
@@ -201,7 +209,8 @@ const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='
 const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
 const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
-const ceDrive=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='1';
+const cePreflight=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='preflight';
+const ceDrive=cePreflight||(ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='1');
 const ceScenery=ceLocal&&process.env.SPARK_LIFECYCLE_CE_SCENERY;
 const ceTransfer=!!ceScenery&&!!process.env.SPARK_CE_TRANSFER_SHA;
 const ceLodView=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_LOD_VIEW==='1';
@@ -2713,10 +2722,17 @@ try{
       let exportedArena,arenaBrushes;
       if(ceDrive){
         const {prepareWorkshopDrive,extendWorkshopDrive}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
-        const straight=await prepareWorkshopDrive(main,await read());
+        const straight=await prepareWorkshopDrive(main,await read(),!!cePreflight);
         step('Reopened two rooms, two doorway portals, four starts and the MP Warthog');
-        project=(await extendWorkshopDrive(main,straight.project.id)).project;
-        step('Reopened a third room and its fitted bend after Undo and Redo');
+        if(cePreflight){
+          project=straight.project;
+          const {workshopStructureErrors}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
+          report.precision=await workshopStructureErrors(main,project.id,null);
+          step('Saved the kit folder from the shelf, inspected both volumes and corrected the export warning',report.precision);
+        }else{
+          project=(await extendWorkshopDrive(main,straight.project.id)).project;
+          step('Reopened a third room and its fitted bend after Undo and Redo');
+        }
       }else if(ceArena){
         const {createCeArena,widenArenaRamp}=await import('../tests/ui/helpers/ceArena.ts');
         const arena=await createCeArena(main,await read());
@@ -3223,7 +3239,7 @@ try{
       step(ceDrive?'Drove the reopened Workshop cache through both rooms':ceArena?'The named Test Arena loaded in Slayer and stopped':ceCustom?'Level editor Play loaded Private50 Oddball, spawned a player, confirmed a 50-point goal and stopped':
         'Level editor Play compiled the imported CE map, spawned a local Slayer player and stopped',evidence);
       };
-      if(!(ceLod&&process.env.SPARK_LIFECYCLE_CE_WORKSHOP_ONLY==='1')) await playAndRevise();
+      if(!cePreflight&&!(ceLod&&process.env.SPARK_LIFECYCLE_CE_WORKSHOP_ONLY==='1')) await playAndRevise();
       if(ceLod){
         // A second copy must come from the selected row in the Workshop, even
         // when the original is first in the list. Undo restores the played map.

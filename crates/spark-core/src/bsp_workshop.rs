@@ -651,6 +651,36 @@ fn mesh_uncached(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
     }
     Ok(mesh)
 }
+// Source validation works in world units. JMS first scales f32 coordinates
+// by 100, then writes six decimal places. Different source points can become
+// one Tool vertex even when the in-memory shell is watertight.
+fn jms_alias(mesh: &ForgeMesh) -> Option<GeometryIssue> {
+    let mut emitted = std::collections::HashMap::new();
+    let position = |i: u32| -> [f32; 3] {
+        std::array::from_fn(|k| mesh.positions[i as usize * 3 + k])
+    };
+    for (index, &vertex) in mesh.indices.iter().enumerate() {
+        let point = position(vertex);
+        let cm = point.map(|n| (f64::from(n * 100.) * 1_000_000.).round_ties_even() as i64);
+        let (other, face) = *emitted.entry(cm).or_insert((vertex, index / 3));
+        let previous = position(other);
+        if point == previous { continue; }
+        let world_key = |p: [f32; 3]| p.map(|v| (f64::from(v) * 1_000_000.).round() as i64);
+        if world_key(previous) == world_key(point) { continue; }
+        let [x, y, z] = point;
+        // Report one pair at a time. Moving either brush can resolve many
+        // coincident points, and the next validation examines the new mesh.
+        return Some(GeometryIssue {
+            code: "WORKSHOP_JMS_PRECISION".into(),
+            severity: "warning".into(),
+            message: format!("Two corners near ({x:.3}, {y:.3}, {z:.3}) become one point when exported. Move them farther apart or snap the matching faces together before building."),
+            brush_ids: vec![],
+            triangle_indices: vec![face, index / 3],
+        });
+    }
+    None
+}
+
 pub fn report(doc: &QuickForgeDocument) -> Result<GeometryReport> {
     let mesh = mesh(doc)?;
     let mut structure = mesh.clone();
@@ -665,6 +695,9 @@ pub fn report(doc: &QuickForgeDocument) -> Result<GeometryReport> {
         })
         .collect();
     let mut issues = crate::quickforge::validate_mesh(&structure);
+    if issues.is_empty() {
+        issues.extend(jms_alias(&structure));
+    }
     let volumes = component_volumes(&structure);
     // Exported Halo faces point into playable air. An exterior room shell has
     // negative volume, while a solid surrounded by playable air has positive volume.
@@ -899,6 +932,22 @@ pub fn example() -> Result<QuickForgeDocument> {
 mod angled_join {
     use super::*;
     use crate::{quickforge, runtime::RuntimeId};
+
+    #[test]
+    fn warns_when_halo_centimetres_merge_separate_source_corners() {
+        let mut doc = example().unwrap();
+        let brushes = &mut doc.workshop.as_mut().unwrap().brushes;
+        brushes.push(box_brush("west", "solid", [26.,-2.,1.], [28.000004,0.,3.], "surface"));
+        brushes.push(box_brush("east", "solid", [28.000006,0.,1.], [30.,2.,3.], "surface"));
+        let check = report(&doc).unwrap();
+        assert!(check.valid, "{:?}", check.issues);
+        let issue = check.issues.iter().find(|i| i.code == "WORKSHOP_JMS_PRECISION").unwrap();
+        assert_eq!(issue.severity, "warning");
+        assert_eq!(issue.brush_ids, ["east", "west"]);
+        doc.workshop.as_mut().unwrap().brushes.last_mut().unwrap().position[0] += 0.5;
+        let fixed = report(&doc).unwrap();
+        assert!(fixed.valid && !fixed.issues.iter().any(|i| i.code == "WORKSHOP_JMS_PRECISION"));
+    }
 
     #[test]
     fn portal_check_accepts_welded_edges_and_rejects_disconnected_or_duplicate_cuts() {

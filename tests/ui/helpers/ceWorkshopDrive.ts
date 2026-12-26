@@ -3,7 +3,7 @@ import type { OpenProject } from '../../../src/types';
 import { configureArenaTarget } from './ceArena.ts';
 import { chooseTool, createMultiplayerMap, openDrawer } from './navigation.ts';
 
-export async function prepareWorkshopDrive(main: Page, reference: OpenProject): Promise<OpenProject> {
+export async function prepareWorkshopDrive(main: Page, reference: OpenProject, usePendingKit = false): Promise<OpenProject> {
   const title = 'Workshop Warthog route';
   const shader = 'levels/test/bloodgulch/shaders/cap_metal';
   const sky = 'levels/test/bloodgulch/bloodgulch';
@@ -71,16 +71,25 @@ export async function prepareWorkshopDrive(main: Page, reference: OpenProject): 
     await idle();
   }
   await mode.getByRole('button', { name: 'Objects & gameplay', exact: true }).click();
-  // Kit discovery follows the saved build target, not pending editor fields.
-  await main.keyboard.press('Control+s');
+  const shelf = main.getByRole('region', { name: 'Asset library panel', exact: true });
+  async function openKit() {
+    if (!await shelf.isVisible()) await openDrawer(main, 'Asset Library');
+    await shelf.getByLabel('Asset library map', { exact: true }).selectOption('kits');
+  }
+  if (usePendingKit) {
+    await openKit();
+    const files = shelf.getByRole('region', { name: 'Editing kit files' });
+    const save = files.getByRole('button', { name: 'Save & load', exact: true });
+    await expect(save).toBeEnabled({ timeout: 10000 });
+    await save.click();
+    await expect(files.getByRole('button', { name: /Save & load|Saving…/ })).toHaveCount(0, { timeout: 30000 });
+  } else await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
   const configured = (await read()).project;
   const folder = configured.buildTargets?.find(t => t.id === configured.activeBuildTarget)?.tagsDirectory;
   if (!folder || folder !== reference.project.buildTargets?.find(t => t.id === reference.project.activeBuildTarget)?.tagsDirectory)
     throw Error('The route did not retain its reviewed Custom Edition source folder.');
-  const shelf = main.getByRole('region', { name: 'Asset library panel', exact: true });
-  if (!await shelf.isVisible()) await openDrawer(main, 'Asset Library');
-  await shelf.getByLabel('Asset library map', { exact: true }).selectOption('kits');
+  if (!usePendingKit) await openKit();
   await expect(shelf.getByTitle(folder, { exact: true })).toBeVisible({ timeout: 20000 });
   const filter = shelf.getByRole('button', { name: 'Build folder only', exact: true });
   if (await filter.isVisible() && await filter.getAttribute('aria-pressed') === 'false') await filter.click();
@@ -226,7 +235,7 @@ export async function extendWorkshopDrive(main: Page, id: string): Promise<OpenP
 /** Exercise capture from the actual structure job on our disposable map.
  * Two boxes are separate in world units. Their facing edges coincide after
  * Tool's JMS centimetre conversion, producing a four-face vertical edge. */
-export async function workshopStructureErrors(main: Page, id: string, previousJob: string) {
+export async function workshopStructureErrors(main: Page, id: string, previousJob: string | null) {
   const mode = main.getByRole('group', { name: 'Geometry authoring mode' });
   const workshop = main.getByLabel('Native BSP Workshop', { exact: true });
   const fields = workshop.locator('.bsp-source-fields');
@@ -244,7 +253,7 @@ export async function workshopStructureErrors(main: Page, id: string, previousJo
   for (const [i, x] of [27.000004, 29.000006].entries()) {
     if (await shapes.getAttribute('open') === null) await shapes.locator('summary').click();
     await shapes.getByRole('button', { name: 'Place BSP box', exact: true }).click();
-    await expect(workshop.locator('footer')).toContainText((7 + i) + ' editable volumes');
+    await expect(workshop.locator('footer')).toContainText(((previousJob === null ? 4 : 7) + i) + ' editable volumes');
     await idle();
     await move('X', x);
     await move('Y', i ? 1 : -1);
@@ -260,6 +269,24 @@ export async function workshopStructureErrors(main: Page, id: string, previousJo
   const edge = (x: number) => Math.fround(100 * Math.fround(x));
   expect(edge(pair[0].position[0] + 1)).toEqual(edge(pair[1].position[0] - 1));
   await expect(workshop).toHaveAttribute('data-source-valid', 'true', { timeout: 15000 });
+  if (previousJob === null) {
+    const warning = workshop.locator('.bsp-diagnostics [title="WORKSHOP_JMS_PRECISION"]');
+    await expect(warning).toBeVisible({ timeout: 15000 });
+    const volumes = pair.map(b => b.name);
+    for (const name of volumes) {
+      await warning.getByRole('button', { name: 'Inspect ' + name, exact: true }).click();
+      await expect(fields.getByLabel('Volume name', { exact: true })).toHaveValue(name);
+    }
+    await move('X', 30);
+    await expect(warning).toHaveCount(0);
+    await expect(workshop).toHaveAttribute('data-source-valid', 'true', { timeout: 15000 });
+    await main.keyboard.press('Control+s');
+    await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
+    const corrected = (await read()).project.quickForge!;
+    expect(corrected.workshop!.brushes.at(-1)?.position).toEqual([30, 1, 2]);
+    expect(corrected.placements).toEqual(doc.placements);
+    return { volumes, cleared: true, kit: corrected.placements[0]?.tagPath };
+  }
   const panel = main.getByRole('region', { name: 'QuickForge build & playtest' });
   await panel.getByRole('button', { name: 'Build map', exact: true }).click({ timeout: 10000 });
   let result: any;

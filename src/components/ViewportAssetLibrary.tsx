@@ -56,6 +56,8 @@ export default function ViewportAssetLibrary({
   projectId,
   kitTarget,
   pendingKit,
+  kitSaveBlocked,
+  onSaveKit,
   actorDrops=false,
   repairProject,
   onRepairBusy,
@@ -79,7 +81,9 @@ export default function ViewportAssetLibrary({
 }: {
   projectId: string;
   kitTarget?:string|null;
-  pendingKit?:boolean;
+  pendingKit?:string|null;
+  kitSaveBlocked?:string;
+  onSaveKit?:()=>Promise<void>;
   actorDrops?:boolean;
   repairProject?:import('../types').Project;
   onRepairBusy?:(busy:boolean)=>void;
@@ -146,7 +150,29 @@ export default function ViewportAssetLibrary({
     try{setInventory(await discoverAssetSources(force));setSourceError('');}
     catch(error){setSourceError(String(error));}
   }
-  const unavailable = busy || sourceBusy;
+  const [savingKit,setSavingKit]=useState(false);
+  const [kitFailure,setKitFailure]=useState<{folder:string;message:string}|null>(null);
+  const kitSaveError=kitFailure?.folder===pendingKit?kitFailure?.message:undefined;
+  const saving=useRef(false);
+  const unavailable = busy || sourceBusy || savingKit;
+  const cannotSaveKit = !active || unavailable || importing || !!kitSaveBlocked || !onSaveKit;
+  useEffect(()=>setKitFailure(null),[projectId,pendingKit]);
+  async function saveKit() {
+    if(!pendingKit||!onSaveKit||cannotSaveKit||saving.current||loading.current)return;
+    saving.current=true;
+    setSavingKit(true);
+    setKitFailure(null);
+    try {
+      // The saved document drives the existing kit scan. A later folder edit
+      // must remain pending even when this particular save succeeds.
+      await onSaveKit();
+    } catch(error) {
+      setKitFailure({folder:pendingKit,message:'Could not save this map. Check the build folder and try again. '+String(error)});
+    } finally {
+      saving.current=false;
+      setSavingKit(false);
+    }
+  }
   const [query, setQuery] = useMapState(projectId, 'viewport.library.query', ''),
     [source, setSource] = useMapState(projectId, 'viewport.library.source', 'all'),
     [kind, setKind] = useMapState(projectId, 'viewport.library.kind', 'all');
@@ -176,13 +202,15 @@ export default function ViewportAssetLibrary({
   const category=Object.hasOwn(tagCategories,kind)?tagCategories[kind as keyof typeof tagCategories]:undefined;
   const kitMode=source==='kits';
   const tagMode=kind==='tags'||!!category||kitMode;
-  const [kits,setKits]=useState<KitListing[]|null>(null);
+  const [loadedKits,setKits]=useState<KitListing[]|null>(null);
+  const kits=pendingKit?null:loadedKits;
   const [onlyBuildFolder,setOnlyBuildFolder]=useState(false);
   const hasBuildFolder=kits?.some(([root])=>sameKitFolder(kitTarget,root));
   const filterKits=!!hasBuildFolder && onlyBuildFolder;
   const [rescan,setRescan]=useState(0);
   useEffect(()=>{
-    if(!active||!kitMode||pendingKit)return;
+    if(pendingKit){setKits(null);return;}
+    if(!active||!kitMode)return;
     let current=true;
     setKits(null);
     setSourceError('');
@@ -526,7 +554,16 @@ export default function ViewportAssetLibrary({
             <button disabled={(page+1)*pageSize>=total} onClick={()=>setAssetPage(page+1)}>Next assets</button>
           </header>}
           {kitMode&&<section className="library-tag-results" aria-label="Editing kit files">
-            <small>{pendingKit?'Save the project to load the new build folder.':!kits?'Reading editing kit folders…':!kits.length?'Connect an editing kit and its tags folder in Settings.':total+' files · Click to find in maps. '+(kitTarget?'Drag objects from the build folder to place.':'To place objects, open a Workshop project and set its build tags folder.')}</small>
+            {pendingKit?<div className="button-row" style={{gridColumn:'1/-1'}}>
+              <button type="button" className="small-button" style={{display:'inline-flex'}}
+                disabled={cannotSaveKit} onClick={()=>void saveKit()}>
+                {savingKit?'Saving…':'Save & load'}
+              </button>
+              <div role={kitSaveError?'alert':'status'} style={{overflowWrap:'anywhere'}}>
+                {kitSaveError||(savingKit?'Saving the map before loading tags…':kitSaveBlocked||'Save all map changes to load tags from this folder.')}
+                <div>{pendingKit}</div>
+              </div>
+            </div>:<small>{!kits?'Reading editing kit folders…':!kits.length?'Connect an editing kit and its tags folder in Settings.':total+' files · Click to find in maps. '+(kitTarget?'Drag objects from the build folder to place.':'To place objects, open a Workshop project and set its build tags folder.')}</small>}
             {kitTarget&&kits&&!hasBuildFolder&&<small>Build folder missing. Save the tags folder in Build &amp; playtest, then rescan kits.</small>}
             {kits?.filter(([root])=>!filterKits||sameKitFolder(kitTarget,root)).map(([root,listing])=><small key={root} title={root}>{sameKitFolder(kitTarget,root)&&<strong>Build folder · </strong>}{root} · {listing.tags.length} tags
               {listing.skipped>0?' · Some files or folders could not be read. Check the tags folder in Settings.':''}

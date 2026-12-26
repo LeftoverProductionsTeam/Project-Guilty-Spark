@@ -10,6 +10,12 @@ In **Level editor → BSP Workshop**, select a playable room and an upright face
 
 For different floor heights, use facing parallel walls and **Slope to the other floor**. If Halo Tool supplies a supported error file for the current geometry, **Show last build errors in viewport** locates the problem even with build details collapsed.
 
+## Check before building
+
+**Asset Library → Editing kit tags → Save & load** saves the whole current map before listing the selected folder. A pending folder change hides old kit results. If the save fails, check the folder and try again.
+
+**BSP Workshop → Diagnostics** identifies separate corners that convert to the same Halo Tool coordinates. Use **Inspect** for each named volume to check the contact. If the pieces should be separate, move one and wait for the warning to clear. Intentional contact can be reviewed without blocking export. Native structure validation still runs at build time.
+
 ## Installed doorway and driving check
 
 Windows **2ade1d09fb1a229d39b652a269337ddebb719e9d** passed all six checks in `node scripts/test-workspace-lifecycle-native.mjs --installed ce-workshop-drive`. The test used desktop controls with an isolated library, recovered CE tags from a preserved Blood Gulch copy, H1A Tool, Invader and installed Forerunner. This is automated local gameplay in one CE609 BSP.

@@ -1901,21 +1901,31 @@ export default function BspWorkshop(props: Props) {
           </details>
           <details
             className="bsp-diagnostics"
-            open={!!error || !!props.report?.issues.some((i) => i.severity === 'error')}
+            open={!!error || !!props.report?.issues.some(i => i.severity==='error' || i.code==='WORKSHOP_JMS_PRECISION')}
           >
             <summary>
-              Diagnostics · {busy ? 'checking' : props.report?.valid ? 'source valid' : 'pending'}
+              Diagnostics · {busy ? 'checking' : props.report?.issues.length ? props.report.issues.length+' to review' : props.report?.valid ? 'source valid' : 'pending'}
             </summary>
             {error && <Notice>{error}</Notice>}
-            {props.report?.issues.map((i, k) => (
-              <button key={k} onClick={() => i.brushIds[0] && setSelection({ brushId: i.brushIds[0] })}>
-                {i.severity}: {i.code} · {i.message}
-              </button>
-            ))}
+            {props.report?.issues.map((issue, k) => {
+              const affected = w.brushes.filter(b => issue.brushIds.includes(b.id));
+              return <div key={issue.code+'-'+k} title={issue.code}>
+                <p>{issue.severity === 'error' ? 'Fix before building' : 'Check before building'} · {issue.message}</p>
+                {affected.length>3 ? <select aria-label="Inspect affected volume" value={affected.some(b=>b.id===brush?.id)?brush?.id:''}
+                  onChange={event=>setSelection({brushId:event.target.value})}>
+                  <option value="" disabled>Inspect a volume…</option>
+                  {affected.map(b=><option value={b.id} key={b.id}>{b.name}</option>)}
+                </select> : affected.length>0 && <div className="bsp-inline">
+                  {affected.map(b => <button key={b.id} type="button" aria-pressed={b.id===brush?.id}
+                    onClick={() => {
+                      setSelection({ brushId:b.id });
+                      requestAnimationFrame(() => nameInput.current?.scrollIntoView({block:'nearest'}));
+                    }}>Inspect {b.name}</button>)}
+                </div>}
+              </div>;
+            })}
             <p>
-              Native Tool remains authoritative for compiled clusters, PVS, collision and lightmaps. Compiler
-              output stays in Build tools. No existing map metadata is transplanted by these source
-              operations.
+              Build the map to check collision and visibility in Halo. See Build details for the compiler report.
             </p>
           </details>
         </aside>

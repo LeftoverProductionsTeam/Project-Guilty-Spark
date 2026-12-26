@@ -1866,6 +1866,49 @@ test('Level editor fits complete first-row previews before and after other maps 
  }
 });
 
+test('QuickForge kit shelf saves a pending folder before exposing its objects',async({page})=>{
+ await openWorkshopControlFixture(page);
+ await page.evaluate(()=>{
+   const w=window as any,ipc=w.__TAURI_INTERNALS__,invoke=ipc.invoke;
+   w.__kitScans=[];
+   ipc.invoke=(cmd:string,args:any)=>{
+     if(cmd!=='editing_kit_assets')return invoke(cmd,args);
+     const saved=w.__sparkMock.saved;
+     const root=saved?.buildTargets.find((t:any)=>t.id===saved.activeBuildTarget)?.tagsDirectory;
+     w.__kitScans.push(root);
+     return Promise.resolve(root?[[root,{tags:[['vehi','vehicles/warthog/mp_warthog.vehicle']],skipped:0,truncated:false}]]:[]);
+   };
+ });
+ const mode=page.getByRole('group',{name:'Geometry authoring mode'});
+ await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+ const panel=page.locator('.forge-build-panel'),summary=panel.locator('.forge-build-summary');
+ if(await summary.getAttribute('aria-expanded')==='false')await summary.click();
+ const targets=panel.locator('.gs-build-targets');
+ if(await targets.getAttribute('open')===null)await targets.locator(':scope > summary').click();
+ await targets.getByLabel('New engine target runtime').selectOption('haloCustomEdition');
+ await targets.getByRole('button',{name:'Add runtime target'}).click();
+ const folder='C:/owned/kit/tags';
+ await targets.getByLabel('Editable Halo Tags folder',{exact:true}).last().fill(folder);
+ await summary.click();
+ const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+ if(!await shelf.isVisible())await openDrawer(page,'Asset Library');
+ await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits');
+ const files=shelf.getByRole('region',{name:'Editing kit files'});
+ const save=files.getByRole('button',{name:'Save & load'});
+ await expect(files).toContainText(folder);
+ await expect(save).toBeEnabled();
+ await page.evaluate(()=>{(window as any).__sparkMock.failSave=true;});
+ await save.click();
+ await expect(files.getByRole('alert')).toContainText('Could not save');
+ await expect(files.getByText(/mp_warthog/)).toHaveCount(0);
+ expect(await page.evaluate(()=>(window as any).__kitScans)).toEqual([]);
+ await page.evaluate(()=>{(window as any).__sparkMock.failSave=false;});
+ await save.click();
+ await expect(files.getByRole('button',{name:/mp_warthog.vehicle.*Drag to place/})).toBeVisible();
+ await expect(save).toHaveCount(0);
+ expect(await page.evaluate(()=>(window as any).__kitScans)).toEqual([folder]);
+});
+
 test('Asset Library finds editing kit paths in maps without placing unverified files',async({page})=>{
  await mockDesktop(page);
  await page.evaluate(()=>{
@@ -8080,13 +8123,13 @@ test('a later submenu input keeps focus after navigating a long menu',async({pag
  await expect(input).toBeFocused();await expect(input).toHaveValue('x');
 });
 
-async function openWorkshopControlFixture(page:Page, surfaceMaterials=false){
+async function openWorkshopControlFixture(page:Page, surfaceMaterials=false, precisionWarning=false){
  const source=workshopExample({schemaVersion:1,name:'Synthetic Workshop controls',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:[.5,.5,.5],shaderPath:'levels/test/metal',uScale:1,vScale:1}],placements:[],spawns:[],objectives:[]});
  source.workshop!.brushes.find(brush=>brush.id==='ramp')!.position=[0,0,3];
  if(surfaceMaterials)source.materials.push({id:'stone',name:'Stone',color:[.6,.4,.3],shaderPath:'levels/test/stone'});
  await page.addInitScript(source=>localStorage.setItem('spark-test-forge',JSON.stringify(source)),source);
  await mockDesktop(page);
- await page.evaluate(surfaceMaterials=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+ await page.evaluate(({surfaceMaterials,precisionWarning})=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
   const part=(brushId:string,indexStart:number,document:any)=>{
    const face=surfaceMaterials?document.workshop.brushes.find((brush:any)=>brush.id===brushId)?.faces[0]:undefined;
    return {brushId,materialId:face?.materialId??'metal',faceId:face?.id,indexStart,indexCount:6};
@@ -8098,7 +8141,10 @@ async function openWorkshopControlFixture(page:Page, surfaceMaterials=false){
    :[-8,-6,0,8,-6,0,8,6,0,-8,6,0,-3,-3,4.5,3,-3,4.5,3,1,4.5,-3,1,4.5],
   normals:Array.from({length:8},()=>[0,0,1]).flat(),uvs:[0,0,1,0,1,1,0,1,0,0,1,0,1,1,0,1],
   indices:[0,1,2,0,2,3,4,5,6,4,6,7],parts:[part('room-a',0,args.document),part('ramp',6,args.document)]
- }:invoke(command,args);},surfaceMaterials);
+ }:command==='quickforge_validate'&&precisionWarning?{
+   ...await invoke(command,args),issues:[{code:'WORKSHOP_JMS_PRECISION',severity:'warning',
+     message:'Two corners become one point when exported.',brushIds:['room-a','room-b'],triangleIndices:[0,1]}],
+ }:invoke(command,args);},{surfaceMaterials,precisionWarning});
  await openFixture(page);await chooseTool(page,'Level editor');
  const workshop=page.getByLabel('Native BSP Workshop',{exact:true});await expect(workshop).toBeVisible();
  await workshop.locator('.bsp-source-list').getByRole('button',{name:/Ramp/,exact:false}).click();
@@ -8106,6 +8152,17 @@ async function openWorkshopControlFixture(page:Page, surfaceMaterials=false){
  await expect(workshop.locator('canvas')).toBeVisible();
  return workshop;
 }
+test('Workshop precision warning opens both affected volumes',async({page})=>{
+ const workshop=await openWorkshopControlFixture(page,false,true);
+ const diagnostics=workshop.locator('.bsp-diagnostics');
+ await expect(diagnostics).toContainText('1 to review');
+ for(const name of ['Room A','Room B']){
+   await diagnostics.getByRole('button',{name:'Inspect '+name,exact:true}).click();
+   await expect(workshop.getByLabel('Volume name',{exact:true})).toHaveValue(name);
+ }
+ await expect(workshop).toHaveAttribute('data-source-valid','true');
+});
+
 test('Workshop starts blank outdoor projects in the existing terrain sculpt controls',async({page})=>{
  await mockDesktop(page);
  await page.evaluate(()=>{
