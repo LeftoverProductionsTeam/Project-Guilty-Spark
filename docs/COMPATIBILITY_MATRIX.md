@@ -10,6 +10,15 @@
 
 **Weapon exchange** · `node scripts/test-workspace-lifecycle-native.mjs --installed ce-weapon-roundtrip` passed 3 checks in 195.70 s. Peak job commit 4450 MiB, free RAM and commit headroom remained at least 12344 and 18002 MiB. Desktop VRAM dropped by up to 447 MiB. [Windows weapon workflow and hashes](CREATOR_HANDOFF.md#change-object-and-weapon-settings-in-a-custom-edition-copy). The import receipt matched extraction job `a33716f0-95da-4b2e-aaa5-1d9179bf39f7` and the edited source. The session reported `gs_assets_9a45fc55bf994a9c8bfcc236787580d0/weapons/shotgun/shotgun` at tick 90. Native readback and live identity are verified separately. The shared slot was released and disposable files were removed.
 
+**Six original brush types** · Windows 3ecc8c16, `node scripts/test-workspace-lifecycle-native.mjs --installed ce-arena-brushes` passed four checks in 174.08 s. The UI created a new template room and ramp, edited both and added four primitives. The saved project reopened with 10 brushes, unchanged starts, objectives and shotgun. Readback matched 41 groups of compiled collision faces against the six edited shapes, including stair tread areas of 2.25 and riser areas of 0.75. All six source brushes used `levels/test/bloodgulch/shaders/cap_metal`. The compiled render mesh referenced that shader on actual faces. The native map had 140 collision triangles, 32 starts and one pickup. Local Slayer spawned at (9, 3, 0) with full health at tick 30. This run used a later Forerunner binary than the two checks below. Peak commit 3954 MiB, minimum free RAM 12376 MiB and commit headroom 18425 MiB, peak desktop VRAM delta 388 MiB. The test and its scratch workspace shut down cleanly.
+
+| Six-shape arena | SHA-256 |
+| --- | --- |
+| Generated JMS | `892f75c07ec584112154c6811031e381402466151f6f9ef17aef31caaa2e74b9` |
+| Document | `470d1d34428461561424c3a5e88a67fb41142d13b8bfa87b6d4d58c66c1bb14f` |
+| Compiled and loaded map | `19f74b5980095a3f75d687364933b98e3a69d6c07997362a47aa207555e8bda5` |
+| Forerunner | `2e425665768fbb03b2b4038aef07f44422853e6f283533dc390e5d6057bbb692` |
+
 **Arena export and collision** · `node scripts/test-workspace-lifecycle-native.mjs --installed ce-arena-sources` passed four checks on 3ecc8c16 in 169.97 s. Peak commit 4062 MiB, minimum available RAM 12627 MiB and commit headroom 18053 MiB, desktop VRAM delta 338 MiB. [Arena workflow](CREATOR_HANDOFF.md#edit-and-export-the-ramp). Separate export and validated build jobs had identical editable document, scenario plan and JMS hashes after the arena was reopened. The generated BSP contains 68 collision triangles. The sloped collision faces now project to 24 square world units. The client spawned on the arena floor. Physical ramp traversal was not measured.
 
 | CE609 receipt | SHA-256 |

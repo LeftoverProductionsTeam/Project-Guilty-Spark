@@ -19,6 +19,14 @@ Windows 6a872fc1, Forerunner edd7a52e. The installed editor retained the six bru
 
 **Verified on Windows 3ecc8c16.** The reopened project retained the edit. A separate native build regenerated the same JMS, document and 58-command plan. The compiled collision slope projected to 24 square world units, matching the widened 4 × 6 ramp. The CE609 map had 32 starts and one shotgun. Forerunner loaded the matching bytes and spawned a healthy Slayer player at (3, 3, 0) on tick 30. [Source and runtime hashes](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements).
 
+### Add and edit the original shapes
+
+In **Level editor → QuickForge**, select **Arena shell** or **Central ramp** in **World Outliner**. Choose **Selected properties → Properties**. Use **Dimensions** to edit the selected shape.
+
+To add another shape from the Inspector, close **Asset Library** to reveal **Inspector → Palette**. Choose **Wall**, **Floor slab**, **Platform** or **Stairs**. A click adds the shape at the origin. Move it clear of other geometry and player starts using **Position X, Y, Z**. Set **Material**, adjust **Dimensions** and choose **Stair steps** for stairs. Save, reopen and choose **Play**.
+
+The installed Windows check used a 28 × 32 × 8 room, a 4 × 6 × 2 ramp, a 4 × 0.5 × 3 wall, a 4 × 2 × 0.25 floor slab, a 4 × 2 × 1 platform and four steps in a 3 × 3 × 1 stairway. All six used the same metal surface. Spark’s saved shapes matched the compiled collision faces, including the four individual treads and risers. Forerunner loaded the exact map and spawned a player. No walking or vehicle traversal of the steps was measured.
+
 ## Build an OBJ into an existing CE map
 
 1. Open a Custom Edition map. In **Build & playtest → Engine build targets** select the matching editable CE tags, H1A Map Builder and Invader. Choose **Use this target**. For supported stock source repairs, use **Stock CE source recovery** to make a separate corrected set.

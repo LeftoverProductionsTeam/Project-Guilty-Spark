@@ -36,11 +36,12 @@ if (source==='--installed') {
   const lodView=destination==='ce-lod-view';
   const scenery=transfer||lodView||contact||destination==='ce-scenery';
   const sourceRoundtrip=destination==='ce-arena-sources';
-  const arena=sourceRoundtrip||destination==='ce-arena';
+  const brushRoundtrip=destination==='ce-arena-brushes';
+  const arena=brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-arena-sources, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-arena-sources, ce-arena-brushes, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -95,6 +96,7 @@ if (source==='--installed') {
     if(scenery||arena){
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
+      if(brushRoundtrip)env.SPARK_CE_ARENA_BRUSHES='1';
       if(sourceRoundtrip)env.SPARK_CE_ARENA_SOURCES='1';
       if(arena)env.SPARK_LIFECYCLE_CE_ARENA=kit;
       else env.SPARK_LIFECYCLE_CE_SCENERY=kit;
@@ -135,6 +137,8 @@ if (source==='--installed') {
       console.log(JSON.stringify({suite:destination,workshop:result.workshop}));
       return;
     }
+    if(brushRoundtrip&&Object.keys(result.ceLocal?.arena?.brushes??{}).length!==6)
+      throw Error('Missing native brush collision and material evidence');
     if(sourceRoundtrip&&(!result.ceLocal?.arena?.sources?.jms||!(Math.abs(result.ceLocal.arena.rampArea-24)<.05)))
       throw Error('Missing exported JMS or compiled ramp footprint');
     if(arena&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
@@ -842,6 +846,72 @@ function rampFootprint(mesh){
   }
   expect(Math.abs(area-24)).toBeLessThan(.05);
   return area;
+}
+
+// Compare the saved dimensions to the actual collision polygons. Native
+// triangulation may split a face or fan across concave step sides.
+async function checkArenaBrushes(inspection,job,brushes) {
+  const document=JSON.parse(await fs.readFile(job.sources.documentPath,'utf8'));
+  const {indices,positions}=inspection.mesh;
+  const triangles=[];
+  for(let i=0;i<indices.length;i+=3)triangles.push([0,1,2].map(j=>{
+    const at=indices[i+j]*3;
+    return positions.slice(at,at+3);
+  }));
+  const report={};
+  for(const brush of brushes){
+    const {id,kind,position,dimensions}=brush;
+    const saved=document.geometry.find(row=>row.id===id);
+    expect(saved).toMatchObject({kind,rotation:[0,0,0]});
+    for(const axis of [0,1,2]){
+      expect(saved.position[axis]).toBeCloseTo(position[axis],4);
+      expect(saved.dimensions[axis]).toBeCloseTo(dimensions[axis],4);
+    }
+    const material=document.materials.find(row=>row.id===saved.materialId);
+    expect(material?.shaderPath).toBeTruthy();
+    const shader=material.shaderPath.toLowerCase().replaceAll('\\','/');
+    const tag=inspection.tags.find(t=>t.class==='senv'&&t.path.replaceAll('\\','/').toLowerCase()===shader);
+    expect(tag,shader).toBeTruthy();
+    const ranges=inspection.renderMesh?.materialRanges.filter(r=>r.shaderTagId===tag.id&&r.indexCount>0);
+    expect(ranges?.length,shader+' must supply actual BSP faces').toBeGreaterThan(0);
+    const min=position.map((v,i)=>v-dimensions[i]/2),max=position.map((v,i)=>v+dimensions[i]/2);
+    const faces={};
+    const measure=(name,axis,constant,expected,within=()=>true)=>{
+      const u=(axis+1)%3,v=(axis+2)%3;
+      let area=0;
+      for(const tri of triangles){
+        if(!tri.every(p=>p.every((coord,i)=>coord>=min[i]-.004&&coord<=max[i]+.004)
+          &&Math.abs(p[axis]-(typeof constant==='number'?constant:constant(p)))<.004&&within(p)))continue;
+        const [a,b,c]=tri;
+        area+=((b[u]-a[u])*(c[v]-a[v])-(b[v]-a[v])*(c[u]-a[u]))/2;
+      }
+      expect(Math.abs(Math.abs(area)-expected),kind+' '+name+' projected area '+area+' expected '+expected)
+        .toBeLessThan(Math.max(.004,expected*.001));
+      faces[name]=Number(Math.abs(area).toFixed(4));
+    };
+    const [w,d,h]=dimensions;
+    measure('bottom',2,min[2],w*d);
+    measure('back',1,max[1],w*h);
+    if(kind==='stairs'){
+      expect(saved.steps).toBe(4);
+      for(let k=0;k<saved.steps;k++){
+        const y=min[1]+k*d/saved.steps,z=min[2]+k*h/saved.steps;
+        measure('tread'+k,2,z+h/saved.steps,w*d/saved.steps,p=>p[1]>=y-.004&&p[1]<=y+d/saved.steps+.004);
+        measure('riser'+k,1,y,w*h/saved.steps,p=>p[2]>=z-.004&&p[2]<=z+h/saved.steps+.004);
+      }
+    }else if(kind==='ramp'){
+      measure('slope',2,p=>min[2]+(p[1]-min[1])*h/d,w*d);
+    }else{
+      measure('top',2,max[2],w*d);
+      measure('front',1,min[1],w*h);
+    }
+    const side=kind==='ramp'?d*h/2:kind==='stairs'?d*h*(saved.steps+1)/(2*saved.steps):d*h;
+    measure('left',0,min[0],side);
+    measure('right',0,max[0],side);
+    report[kind]={dimensions,position,shader,faces};
+  }
+  expect(Object.keys(report).sort()).toEqual(['floor','platform','ramp','room','stairs','wall']);
+  return report;
 }
 
 function weaponFields(weapon){
@@ -2551,14 +2621,18 @@ try{
       const saved=(await read()).project;
       expect(saved.activeBuildTarget).toBe(target);
       expect(saved.buildTargets.find(t=>t.id===target).tagsDirectory).toContain('ce-source-recoveries');
-      let exportedArena;
+      let exportedArena,arenaBrushes;
       if(ceArena){
         const {createCeArena,widenArenaRamp}=await import('../tests/ui/helpers/ceArena.ts');
         const arena=await createCeArena(main,await read());
         project=arena.project;
         expect(project.quickForge.template).toBe('guiltySparkTestArena');
         step('Reopened the named CE arena with a native kit shotgun');
-        if(process.env.SPARK_CE_ARENA_SOURCES==='1'){
+        if(process.env.SPARK_CE_ARENA_BRUSHES==='1'){
+          const {authorArenaBrushes}=await import('../tests/ui/helpers/ceArenaBrushes.ts');
+          arenaBrushes=await authorArenaBrushes(main,project.id);
+          console.log('Reopened six edited brush types',JSON.stringify(arenaBrushes));
+        }else if(process.env.SPARK_CE_ARENA_SOURCES==='1'){
           await widenArenaRamp(main,project.id);
           const receipt=await invoke(main,'quickforge_build_report',{projectId:project.id});
           expect(receipt.status).toBe('exported');
@@ -2890,13 +2964,14 @@ try{
           const spawn=evidence.spawn.match(/\((-?\d+\.\d+) (-?\d+\.\d+) /);
           expect(starts.some(row=>Math.hypot(row.position[0]-Number(spawn[1]),row.position[1]-Number(spawn[2]))<0.02)).toBe(true);
           evidence.arena={starts:starts.length,weapon:weapon.path,collisionTriangles,scenario:inspection.scenarioPath,pickup:pickups[0].position};
-          if(exportedArena){
+          if(exportedArena||arenaBrushes){
             const receipt=await invoke(main,'quickforge_build_report',{projectId:project.id});
             expect(receipt.status).toBe('validated');
-            expect(receipt.jobId).not.toBe(exportedArena.id);
+            if(exportedArena)expect(receipt.jobId).not.toBe(exportedArena.id);
             expect(receipt.build.sha256).toBe(build.sha256);
             const current=await arenaSourceFiles(receipt,hash);
-            expect(current).toEqual(exportedArena.sources);
+            if(exportedArena)expect(current).toEqual(exportedArena.sources);
+            if(arenaBrushes)evidence.arena.brushes=await checkArenaBrushes(inspection,receipt,arenaBrushes);
             evidence.arena.sources=current;
             evidence.arena.rampArea=rampFootprint(inspection.mesh);
           }
