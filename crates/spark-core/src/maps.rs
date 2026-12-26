@@ -869,6 +869,25 @@ pub fn compiled_portals(
     inspection: &MapInspection,
     bsp_index: usize,
 ) -> Result<Vec<CompiledPortal>> {
+    Ok(read_compiled_portals(path, inspection, bsp_index, false)?.0)
+}
+
+/// Keep doorway outlines and visibility bits bound to one inspected snapshot.
+/// Portal-only callers need neither a PVS copy nor a visibility requirement.
+pub(crate) fn compiled_portals_with_pvs(
+    path: &Path,
+    inspection: &MapInspection,
+    bsp_index: usize,
+) -> Result<(Vec<CompiledPortal>, usize, Vec<u8>)> {
+    read_compiled_portals(path, inspection, bsp_index, true)
+}
+
+fn read_compiled_portals(
+    path: &Path,
+    inspection: &MapInspection,
+    bsp_index: usize,
+    include_visibility: bool,
+) -> Result<(Vec<CompiledPortal>, usize, Vec<u8>)> {
     let (header, bytes, sha) = read_cache_snapshot_shared(path)?;
     if sha != inspection.sha256 {
         return invalid("Connected cache changed before its visibility cuts were read");
@@ -908,7 +927,22 @@ pub fn compiled_portals(
             ring,
         });
     }
-    Ok(rings)
+    if !include_visibility {
+        return Ok((rings, 0, Vec::new()));
+    }
+    // Same compiled cluster block and data descriptor as bsp_audio::inspect.
+    let (_, clusters) = bsp.block(&reader, root + 0x134, 104, 8192)?;
+    let length = reader.u32(root + 0x140)? as usize;
+    if length > 16 * 1024 * 1024 {
+        return invalid("The built map's visibility data exceeds 16 MiB");
+    }
+    let visibility = if length == 0 {
+        Vec::new()
+    } else {
+        let at = bsp.pointer(reader.u32(root + 0x140 + 12)?, length)?;
+        reader.bytes(at, length)?.to_vec()
+    };
+    Ok((rings, clusters, visibility))
 }
 
 /// Read the real scenario HUD reference and resident HMT payload from the same

@@ -170,23 +170,38 @@ function passageOutline(shape:PassageShape='rectangle'):number[][] {
   return profile;
 }
 
+function horizontalSpan(x:number[],z:number[],level:number,tolerance=0) {
+  const hits:number[]=[];
+  for(let i=0;i<x.length;i++){
+    const j=(i+1)%x.length;
+    if(Math.abs(z[i]-level)<=tolerance)hits.push(x[i]);
+    if((z[i]-level)*(z[j]-level)<0)
+      hits.push(x[i]+(x[j]-x[i])*(level-z[i])/(z[j]-z[i]));
+  }
+  return [Math.min(...hits),Math.max(...hits)];
+}
+
+// Each convex profile narrows monotonically above its floor. The slice at
+// headroom therefore bounds the full upright rectangle below it.
+export function passageClearance(shape:PassageShape, opening:{width:number;height:number}, headroom:number, requested:number) {
+  const {width,height}=opening;
+  if(![width,height,headroom,requested].every(n=>Number.isFinite(n)&&n>=0.01))return null;
+  const profile=passageOutline(shape);
+  const outline=profile.map(([side,level])=>[width*side/2,height*level]);
+  const [left,right]=headroom>height?[0,0]:horizontalSpan(profile.map(p=>p[0]),profile.map(p=>p[1]),headroom/height);
+  const fraction=(right-left)/2;
+  const usable=width*fraction;
+  const required=fraction>0?Math.ceil(requested/fraction*1e6)/1e6:Infinity;
+  return {outline,usable,widenTo:usable<requested&&Number.isFinite(required)?required:null};
+}
+
 // For each outline vertex, the center must put it inside the wall's
 // horizontal span. Convexity then keeps every edge inside too.
 function wallLimits(corners: Vec3[], across: Vec3, profile: number[][], height: number) {
   const x = corners.map(p => dot(p, across)), z = corners.map(p => p[2]);
   const floor = Math.min(...z), top = Math.max(...z);
-  const span=(level:number)=>{
-    const hits:number[]=[];
-    for(let i=0;i<x.length;i++){
-      const j=(i+1)%x.length;
-      if(Math.abs(z[i]-level)<1e-7)hits.push(x[i]);
-      if((z[i]-level)*(z[j]-level)<0)
-        hits.push(x[i]+(x[j]-x[i])*(level-z[i])/(z[j]-z[i]));
-    }
-    return [Math.min(...hits),Math.max(...hits)];
-  };
   const limits=profile.map(([side,level])=>{
-    const [left,right]=span(Math.min(top,floor+level*height));
+    const [left,right]=horizontalSpan(x,z,Math.min(top,floor+level*height),1e-7);
     return {left,right,side};
   });
   return {limits,floor,top};

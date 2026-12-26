@@ -74,13 +74,18 @@ pub(crate) fn check_ce_portals(
     if map.header.version != 609 || doc.native.is_some() || source.portals.is_empty() {
         return Ok(0);
     }
-    let native = crate::maps::compiled_portals(path, map, 0)?;
-    match_portal_edges(&source.portals, &native)?;
+    let (native, clusters, pvs) = crate::maps::compiled_portals_with_pvs(path, map, 0)?;
+    let doors = match_portal_edges(&source.portals, &native)?;
+    check_door_visibility(&doors, clusters, &pvs)?;
     Ok(source.portals.len())
 }
 
-fn match_portal_edges(portals: &[Portal], native: &[crate::maps::CompiledPortal]) -> Result<()> {
+fn match_portal_edges<'a>(
+    portals: &[Portal],
+    native: &'a [crate::maps::CompiledPortal],
+) -> Result<Vec<&'a crate::maps::CompiledPortal>> {
     let mut matched = BTreeSet::new();
+    let mut doors = Vec::with_capacity(portals.len());
     for (i, portal) in portals.iter().enumerate() {
         let mut candidates = native.iter().enumerate().filter(|(_, compiled)| {
             crate::bsp_assembly::same_portal_perimeter(&portal.points, &compiled.ring)
@@ -96,6 +101,42 @@ fn match_portal_edges(portals: &[Portal], native: &[crate::maps::CompiledPortal]
             || boundary.front_cluster == boundary.back_cluster
         {
             return invalid(format!("Doorway {number} does not connect two visibility areas. Move it inside the passage, away from the room or corner, and rebuild."));
+        }
+        doors.push(boundary);
+    }
+    Ok(doors)
+}
+
+fn check_door_visibility(
+    doors: &[&crate::maps::CompiledPortal],
+    clusters: usize,
+    pvs: &[u8],
+) -> Result<()> {
+    // CE structure_bsp_get_cluster_pvs: a cluster owns a row of 32-bit
+    // little-endian words. The renderer tests the destination bit from
+    // the viewing cluster. Padding and non-neighbor bits are unconstrained.
+    let stride = clusters.div_ceil(32) * 4;
+    if clusters == 0 || clusters.checked_mul(stride).is_none_or(|size| size > pvs.len()) {
+        return invalid(format!(
+            "The built map has incomplete visibility data for {clusters} areas ({} bytes). Rebuild the structure and check Halo Tool's portal diagnostics.",
+            pvs.len()
+        ));
+    }
+    for (i, door) in doors.iter().enumerate() {
+        let number = i + 1;
+        let front = door.front_cluster as usize;
+        let back = door.back_cluster as usize;
+        if front >= clusters || back >= clusters {
+            return invalid(format!(
+                "Doorway {number} references a missing visibility area in the built map. Refit the portal inside the passage and rebuild."
+            ));
+        }
+        for (from, to) in [(front, back), (back, front)] {
+            if pvs[from * stride + to / 8] & (1 << (to % 8)) == 0 {
+                return invalid(format!(
+                    "Doorway {number} hides cluster {to} when viewed from cluster {from}. Check for a blocked opening or overlapping portal, refit the doorway and rebuild."
+                ));
+            }
         }
     }
     Ok(())
@@ -947,6 +988,48 @@ mod angled_join {
         doc.workshop.as_mut().unwrap().brushes.last_mut().unwrap().position[0] += 0.5;
         let fixed = report(&doc).unwrap();
         assert!(fixed.valid && !fixed.issues.iter().any(|i| i.code == "WORKSHOP_JMS_PRECISION"));
+    }
+
+    #[test]
+    fn door_visibility_uses_authored_order_and_checks_both_directions_across_words() {
+        let authored = bend().workshop.unwrap().portals;
+        let door = |index: usize, front, back| crate::maps::CompiledPortal {
+            front_cluster: front, back_cluster: back, flags: 0, ring: authored[index].points.clone(),
+        };
+        let native = [
+            door(1, 32, 7),
+            crate::maps::CompiledPortal { ring: vec![], ..door(0, 1, 2) },
+            door(0, 0, 31),
+        ];
+        let doors = match_portal_edges(&authored, &native).unwrap();
+        // 33 clusters require two full words per row. Only the two
+        // authored adjacencies must be reciprocal. Allow trailing bytes.
+        let mut pvs = vec![0; 33 * 8 + 4];
+        pvs[3] = 0x80;
+        pvs[31 * 8] = 1;
+        pvs[7 * 8 + 4] = 1;
+        pvs[32 * 8] = 0x80;
+        pvs[8] = 4;
+        assert!(check_door_visibility(&doors, 33, &pvs).is_ok());
+        for offset in [7 * 8 + 4, 32 * 8] {
+            let mut broken = pvs.clone();
+            broken[offset] = 0;
+            let error = check_door_visibility(&doors, 33, &broken).unwrap_err();
+            assert!(error.to_string().contains("Doorway 2"));
+        }
+    }
+
+    #[test]
+    fn door_visibility_rejects_missing_rows_and_padding_as_cluster_ids() {
+        let mut door = crate::maps::CompiledPortal {
+            front_cluster: 0, back_cluster: 2, flags: 0, ring: vec![],
+        };
+        assert!(check_door_visibility(&[&door], 3, &[0xff; 12]).is_ok());
+        assert!(check_door_visibility(&[&door], 3, &[]).is_err());
+        assert!(check_door_visibility(&[&door], 3, &[0xff; 11]).is_err());
+        assert!(check_door_visibility(&[&door], 0, &[]).is_err());
+        door.back_cluster = 3;
+        assert!(check_door_visibility(&[&door], 3, &[0xff; 12]).is_err());
     }
 
     #[test]

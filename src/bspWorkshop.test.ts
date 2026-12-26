@@ -16,7 +16,7 @@ import {
   drawWorkshopShape,
   renameWorkshopBrush,
   moveWorkshopVertices,
-  joinWorkshopFaces,
+  joinWorkshopFaces, passageClearance,
   connectWorkshopRooms, connectWorkshopBend, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
   workshopPortalSection,
   addWorkshopPortal,
@@ -204,6 +204,26 @@ describe('editable Workshop source', () => {
     expect(dot(delta,sub(c,a))).toBeCloseTo(0);
     expect(dot(delta,sub(d,a))).toBeCloseTo(0);
     expect(manifold(e)).toBe(true);
+  });
+  it('measures usable passage width on the authored polygon and fits the requested headroom',()=>{
+    const opening={width:6,height:4};
+    expect(passageClearance('rectangle',opening,4,7)).toMatchObject({usable:6,widenTo:7});
+    expect(passageClearance('rectangle',opening,4.1,7)).toMatchObject({usable:0,widenTo:null});
+    expect(passageClearance('gallery',opening,2.5,6)).toMatchObject({usable:6,widenTo:null});
+    expect(passageClearance('gallery',opening,3.25,5)!.usable).toBeCloseTo(4.6);
+    expect(passageClearance('gallery',opening,4,5)!.usable).toBeCloseTo(3.2);
+    expect(passageClearance('arch',opening,4,1)).toMatchObject({usable:0,widenTo:null});
+    expect(passageClearance('arch',opening,NaN,1)).toBeNull();
+    // Midway along the last straight facet, not a circular approximation.
+    const headroom=4*(2.5+Math.sin(3*Math.PI/8))/3.5;
+    const arch=passageClearance('arch',opening,headroom,3)!;
+    expect(arch.usable).toBeCloseTo(3*Math.cos(3*Math.PI/8),8);
+    const width=arch.widenTo!;
+    expect(passageClearance('arch',{...opening,width},headroom,3)!.usable).toBeGreaterThanOrEqual(3);
+    const a=boxBrush('a','space',[-8,-6,0],[8,6,5],'m');
+    const b=boxBrush('b','space',[20,-6,0],[36,6,5],'m');
+    expect(()=>joinWorkshopFaces(a,'face-3',b,'face-5','c','Hall',undefined,
+      {width,height:4,shape:'arch'})).toThrow(/12 wide/);
   });
   it('fits a smaller opening to the shared span of unequal offset walls and keeps portal winding', () => {
     const a = boxBrush('a','space',[-8,-6,0],[8,6,5],'m');

@@ -751,7 +751,7 @@ pub fn run_prepared_job(
         ce_vehicles::verify(document,&inspected,&output)?;
         let checked_portals=crate::bsp_workshop::check_ce_portals(document,&inspected,&output)?;
         if checked_portals>0 {
-            emit("portal-check", format!("Verified {checked_portals} doorway openings between visibility areas in the built map."), 96, "success");
+            emit("portal-check", format!("Verified {checked_portals} doorway openings and visibility in both directions in the built map."), 96, "success");
         }
         crate::quickforge::verify_starting_profile(document,&inspected)?;
         crate::quickforge::verify_campaign_encounters(document,&inspected)?;

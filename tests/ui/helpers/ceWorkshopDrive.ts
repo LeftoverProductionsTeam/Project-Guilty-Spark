@@ -138,8 +138,10 @@ export async function prepareWorkshopDrive(main: Page, reference: OpenProject, u
   return reopened;
 }
 
-/** Add a side route without changing the straight Warthog run or its starts. */
-export async function extendWorkshopDrive(main: Page, id: string): Promise<OpenProject> {
+/** The optional branch starts the drive in Room B, facing the arched passage. */
+export async function extendWorkshopDrive(main: Page, id: string, route: 'straight' | 'branch' = 'straight'): Promise<OpenProject> {
+  const branch = route === 'branch';
+  const starts = [[25.8, .07], [25.8, .13], [25.74, .07], [25.74, .13]];
   const read = (): Promise<OpenProject> => main.evaluate(projectId =>
     (window as any).__TAURI_INTERNALS__.invoke('open_project', { id: projectId }), id);
   const active = main.locator('.map-tab.active[data-map-tab-id]');
@@ -184,9 +186,23 @@ export async function extendWorkshopDrive(main: Page, id: string): Promise<OpenP
   if (!await join.evaluate(el => (el as HTMLDetailsElement).open)) await join.locator('summary').click();
   await join.getByLabel('Join target volume').selectOption({ label: 'Room C' });
   await join.getByLabel('Join target face').selectOption('face-5'); // −X
-  await join.getByLabel('Passage shape').selectOption('rectangle');
-  await expect(join.getByLabel('Passage width')).toHaveValue('4');
-  await expect(join.getByLabel('Passage height')).toHaveValue('3');
+  await join.getByLabel('Passage shape').selectOption(branch ? 'arch' : 'rectangle');
+  if (branch) {
+    await join.getByLabel('Passage height').fill('4');
+    const widen = join.getByRole('button', { name: 'Widen to fit' });
+    const headroom = join.getByLabel('Headroom', { exact: true });
+    await expect(join.getByRole('img', { name: 'Passage cross-section' })).toBeVisible();
+    await join.getByLabel('Clear width', { exact: true }).fill('10');
+    await headroom.fill('4');
+    await expect(widen).toBeDisabled();
+    await headroom.fill('1.5');
+    await expect(widen).toBeEnabled();
+    await widen.click();
+    await expect(join).toContainText('Usable width 10.00 at 1.5 units');
+    await expect(widen).toBeDisabled();
+  }
+  await expect(join.getByLabel('Passage width')).toHaveValue(branch ? '10' : '4');
+  await expect(join.getByLabel('Passage height')).toHaveValue(branch ? '4' : '3');
   await expect(join.getByLabel('Fit visibility portals at both ends')).toBeChecked();
   await expect(join.getByRole('status')).toContainText('90° bend · 32.00 units long');
   await join.getByRole('button', { name: 'Create connecting bend', exact: true }).click();
@@ -196,26 +212,81 @@ export async function extendWorkshopDrive(main: Page, id: string): Promise<OpenP
   await main.keyboard.press('Control+y');
   await counts(6, 4);
   await expect(workshop).toHaveAttribute('data-source-valid', 'true', { timeout: 30000 });
+  async function setNumber(scope: Locator, label: string, value: number) {
+    const control = scope.getByRole('spinbutton', { name: label, exact: true });
+    // Wait for the committed value to replace the padded draft.
+    await control.fill(value.toFixed(4));
+    await control.press('Enter');
+    await expect(control).toHaveValue(String(value));
+  }
+  if (branch) {
+    const summary = fields.locator('summary').filter({ hasText: 'Halo material paths & player starts' });
+    if (!await summary.evaluate(el => (el.parentElement as HTMLDetailsElement).open)) await summary.click();
+    for (const [i, [x, y]] of starts.entries()) {
+      const label = 'Player start ' + (i + 1);
+      const group = fields.getByRole('group', { name: label, exact: true });
+      await setNumber(group, 'X', x);
+      await idle();
+      await setNumber(group, 'Y', y);
+      await idle();
+      await setNumber(fields, label + ' facing', 90);
+      await idle();
+    }
+    await expect(workshop).toHaveAttribute('data-source-valid', 'true', { timeout: 30000 });
+  }
   await mode.getByRole('button', { name: 'Objects & gameplay', exact: true }).click();
+  if (branch) {
+    const tree = main.getByRole('complementary', { name: 'World Outliner', exact: true });
+    if (!await tree.isVisible()) await openDrawer(main, 'Build tools');
+    const search = tree.getByLabel('Search scene objects');
+    await search.fill('mp_warthog');
+    await tree.locator('.forge-tree-select[title="mp_warthog"]').click();
+    await search.clear();
+    await tree.getByRole('button', { name: 'Selected properties', exact: true }).click();
+    const inspector = main.locator('.forge-inspector');
+    await expect(inspector.getByLabel('Selected object name', { exact: true })).toHaveValue('mp_warthog');
+    await setNumber(inspector, 'Position X', 28);
+    await expect(inspector.getByLabel('Position Y', { exact: true })).toHaveValue('0');
+    await expect(inspector.getByLabel('Position Z', { exact: true })).toHaveValue('0.5');
+    await setNumber(inspector, 'Rotation Z', 90);
+  }
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
   const saved = (await read()).project.quickForge!;
   const { brushes, portals } = saved.workshop!;
   expect(brushes.slice(0, 3)).toEqual(straight.workshop!.brushes);
   expect(portals.slice(0, 2)).toEqual(straight.workshop!.portals);
-  expect(saved.spawns).toEqual(straight.spawns);
-  expect(saved.placements).toEqual(straight.placements);
+  if (branch) {
+    const north = expect.closeTo(Math.PI / 2, 6);
+    expect(saved.spawns).toMatchObject(starts.map(([x, y]) => ({ position: [x, y, .1], facing: north })));
+    expect(saved.placements).toMatchObject([{
+      id: straight.placements[0].id, tagPath: 'vehicles/warthog/mp_warthog', position: [28, 0, .5], rotation: [0, 0, north],
+    }]);
+  } else {
+    expect(saved.spawns).toEqual(straight.spawns);
+    expect(saved.placements).toEqual(straight.placements);
+  }
   expect(brushes).toHaveLength(6);
   expect(portals).toHaveLength(4);
   const [room, first, last] = brushes.slice(3);
   expect(room).toMatchObject({ name: 'Room C', position: [24, 22, 0], vertices: brushes[2].vertices });
-  expect(first.vertices.slice(4)).toEqual([[30, 20, 0], [26, 24, 0], [26, 24, 3], [30, 20, 3]]);
-  expect(last.vertices.slice(0, 4)).toEqual(first.vertices.slice(4));
+  const ring = branch ? 11 : 4;
+  if (branch) {
+    expect(first.vertices).toHaveLength(22);
+    expect(last.vertices).toHaveLength(22);
+    expect(first.vertices.slice(11, 13)).toEqual([[33, 17, 0], [23, 27, 0]]);
+    expect(first.vertices[17]).toEqual([28, 22, 4]);
+  } else {
+    expect(first.vertices.slice(4)).toEqual([[30, 20, 0], [26, 24, 0], [26, 24, 3], [30, 20, 3]]);
+  }
+  expect(last.vertices.slice(0, ring)).toEqual(first.vertices.slice(ring));
+  // Each portal sits one eighth of the short side beyond the room wall.
+  const inset = branch ? 11 / 8 : 14 / 8;
   for (const [i, leg] of [first, last].entries()) {
     const portal = portals[2 + i];
     expect(portal.fit).toMatchObject({ brushId: leg.id, faceId: i ? 'end' : 'base' });
-    expect(portal.points).toHaveLength(4);
-    for (const point of portal.points) expect(point[i ? 0 : 1]).toBeCloseTo(i ? 42.25 : 7.75);
+    expect(portal.points).toHaveLength(ring);
+    for (const point of portal.points) expect(point[i ? 0 : 1]).toBeCloseTo(i ? 44 - inset : 6 + inset, 5);
   }
   await main.reload();
   await chooseTool(main, 'Map library');

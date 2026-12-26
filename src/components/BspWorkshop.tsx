@@ -45,7 +45,7 @@ import {
   drawWorkshopShape,
   renameWorkshopBrush,
   moveWorkshopVertices,
-  joinWorkshopFaces, type PassageShape,
+  joinWorkshopFaces, passageClearance, type PassageShape,
   connectWorkshopBend, connectWorkshopRooms, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
   workshopPortalSection,
   addWorkshopPortal,
@@ -709,6 +709,8 @@ export default function BspWorkshop(props: Props) {
   const [pairedPortals,setPairedPortals] = useState(true);
   const [fitOpening,setFitOpening] = useState(false);
   const [opening,setOpening] = useState({width:4,height:3});
+  const [headroom,setHeadroom]=useState(2);
+  const [clearWidth,setClearWidth]=useState(4);
   const [seamTargetId, setSeamTargetId] = useState(''), [seamFaceId, setSeamFaceId] = useState('');
   const [seedStarts,setSeedStarts]=useState(true);
   const [materialId, setMaterialId] = useState(doc.materials.find((m) => !m.name.startsWith('+'))?.id ?? '');
@@ -954,20 +956,29 @@ export default function BspWorkshop(props: Props) {
   const toNormal=seamTarget&&seamEnd&&worldFaceNormal(seamTarget,seamEnd);
   const bend=!!(fromNormal && toNormal && Math.abs(fromNormal[2])<=1e-6 &&
     Math.abs(toNormal[2])<=1e-6 && Math.abs(dot(fromNormal,toNormal))<0.99999);
-  const joinInfo=useMemo(()=>{
-    if((!fitOpening&&!bend)||!brush||!face||!seamTarget||!seamEnd)return null;
-    try{
-      if(bend){
-        const passage=connectWorkshopBend(doc,brush,face.id,seamTarget,seamEnd.id,
-          'preview-bend','Preview',undefined,{...opening,shape:passageShape},pairedPortals);
-        return {turn:passage.angleDegrees,length:passage.length};
-      }
-      const preview=joinWorkshopFaces(brush,face.id,seamTarget,seamEnd.id,'preview','Preview',undefined,{...opening,shape:passageShape,ramp:rampJoin,diagonal:diagonalJoin});
-      const [x,y,z]=sub(preview.vertices[preview.vertices.length/2],preview.vertices[0]);
-      const wallWidth=Math.hypot(...sub(preview.vertices[1],preview.vertices[0]));
-      return {grade:Math.abs(z)/Math.hypot(x,y),wallWidth};
-    }catch(e){return {issue:e instanceof Error?e.message:String(e)};}
-  },[fitOpening,brush,face,seamTarget,seamEnd,opening,rampJoin,diagonalJoin,passageShape,bend,doc,pairedPortals]);
+  const clearance=passageClearance(passageShape,opening,headroom,clearWidth);
+  const widenTo=clearance?.widenTo;
+  const {joinInfo,widenIssue}=useMemo(()=>{
+    function preview(width:number){
+      if((!fitOpening&&!bend)||!brush||!face||!seamTarget||!seamEnd)return null;
+      try{
+        const section={...opening,width,shape:passageShape};
+        if(bend){
+          const passage=connectWorkshopBend(doc,brush,face.id,seamTarget,seamEnd.id,
+            'preview-bend','Preview',undefined,section,pairedPortals);
+          return {turn:passage.angleDegrees,length:passage.length};
+        }
+        const hall=joinWorkshopFaces(brush,face.id,seamTarget,seamEnd.id,'preview','Preview',undefined,
+          {...section,ramp:rampJoin,diagonal:diagonalJoin});
+        const [x,y,z]=sub(hall.vertices[hall.vertices.length/2],hall.vertices[0]);
+        const wallWidth=Math.hypot(...sub(hall.vertices[1],hall.vertices[0]));
+        return {grade:Math.abs(z)/Math.hypot(x,y),wallWidth};
+      }catch(e){return {issue:e instanceof Error?e.message:String(e)};}
+    }
+    const joinInfo=preview(opening.width);
+    const widenIssue=widenTo&&joinInfo&&!joinInfo.issue?preview(widenTo)?.issue:undefined;
+    return {joinInfo,widenIssue};
+  },[fitOpening,brush,face,seamTarget,seamEnd,opening,rampJoin,diagonalJoin,passageShape,bend,doc,pairedPortals,widenTo]);
   function chooseTool(next: BspTool) {
     setTool(next);
     if (selection && brush) setSelection({...selection,
@@ -1532,12 +1543,31 @@ export default function BspWorkshop(props: Props) {
                             <option value="arch">Arched tunnel</option>
                             <option value="gallery">Forerunner hall</option>
                           </select></label>
-                          {passageShape!=='rectangle'&&<small>Height is measured at the center. The sides narrow above {(opening.height*(passageShape==='arch'?1.5/3.5:2.5/4)).toFixed(2)} units.</small>}
                           {!bend && <label><input type="checkbox" checked={diagonalJoin} onChange={e=>setDiagonalJoin(e.target.checked)}/>Diagonal passage between wall centers</label>}
                           {!bend && diagonalJoin&&<small>Width is measured across the path.{joinInfo?.wallWidth!==undefined?' Each wall opening is '+joinInfo.wallWidth.toFixed(2)+' units wide.':''}</small>}
                           <label>Passage width<input type="number" min="0.01" step="any" value={opening.width||''} onChange={e=>setOpening({...opening,width:Number(e.target.value)})}/></label>
                           <label>Passage height<input type="number" min="0.01" step="any" value={opening.height||''} onChange={e=>setOpening({...opening,height:Number(e.target.value)})}/></label>
                           <button onClick={()=>setOpening({width:6,height:4})}>Use Warthog opening · 6 × 4</button>
+                          <div className="bsp-workshop-vector" style={{alignItems:'center'}}>
+                            {clearance&&<svg role="img" aria-label="Passage cross-section" width="66" height="46"
+                              viewBox={[-opening.width/2,0,opening.width,opening.height].join(' ')} style={{overflow:'visible'}}>
+                              <polygon points={clearance.outline.map(([x,z])=>[x,opening.height-z].join(',')).join(' ')}
+                                fill="currentColor" fillOpacity=".12" stroke="currentColor" vectorEffect="non-scaling-stroke"/>
+                              {headroom<=opening.height&&<line x1={-clearance.usable/2} x2={clearance.usable/2}
+                                y1={opening.height-headroom} y2={opening.height-headroom}
+                                stroke={clearance.usable>=clearWidth?'#75deaf':'#ffbf68'} strokeWidth="3" vectorEffect="non-scaling-stroke"/>}
+                            </svg>}
+                            <label>Headroom<input type="number" min=".01" step="any" value={headroom||''} onChange={e=>setHeadroom(Number(e.target.value))}/></label>
+                            <label>Clear width<input type="number" min=".01" step="any" value={clearWidth||''} onChange={e=>setClearWidth(Number(e.target.value))}/></label>
+                          </div>
+                          <small>{!clearance?'Enter dimensions of at least 0.01 units.':
+                            !clearance.usable?'No width at this height. Raise the ceiling or lower the headroom.':
+                            'Usable width '+clearance.usable.toFixed(2)+' at '+headroom+' units. '+
+                            (clearance.usable>=clearWidth?'Requested width fits the profile.':
+                              !widenTo?'Raise the ceiling for more width.':
+                              widenIssue?'Cannot widen. '+widenIssue:'Needs a passage width of '+widenTo+'.')}</small>
+                          <button type="button" disabled={!widenTo||!joinInfo||!!joinInfo.issue||!!widenIssue}
+                            onClick={()=>{if(widenTo)setOpening({...opening,width:widenTo});}}>Widen to fit</button>
                           {!bend && <label><input type="checkbox" checked={rampJoin} onChange={e=>setRampJoin(e.target.checked)}/>Slope to the other floor</label>}
                           <small role="status">{joinInfo?.issue??(joinInfo?.turn!==undefined?
                             Math.round(joinInfo.turn)+'° bend · '+joinInfo.length.toFixed(2)+' units long · Check turning clearance in playtest.':joinInfo?.grade!==undefined?
