@@ -46,6 +46,26 @@ The GLB platform went from 4,352 to 1,024 triangles. Native readback verified th
 | Initial build at height 4 | `4561a5af685a844b29ef7bdfe7b17d284893f9ce3f3ebc255e4733b150200d6d` |
 | Revised build at height 5 | `7ea9f9da7ebd86e8eee6cb49adf585b884894cf347bc17d0fad5f25096828088` |
 
+### Keep detail up close
+
+1. Select an imported model in **Level editor → Inspector → Details → CE scenery materials**. If you already have a smaller copy, select that placement. Otherwise choose **Make a smaller model for distance** and set a triangle target. Models above the collision limit show the reduction controls immediately. Choose **Create simplified copy**.
+2. On the smaller placement, choose the original under **Near model**. Both models need UVs, the same material names in the same order and matching size, alignment and origin. The build checks each transformed extent against the smaller model within 2% of that axis, with a minimum tolerance of 0.002 world units. Choose a less aggressive reduction if the shape changes too much.
+3. Assign each shader once on the smaller model. Set **Switch size (pixels)** to the projected size where the near model takes over. A larger value keeps the simpler mesh visible longer. The initial value is 128. The game’s model detail settings can override the switch.
+4. **Save → Play** builds both levels into one native CE scenery tag. The smaller model remains the editor preview and supplies collision at every distance. Choose **Single model at all distances** to remove the pairing. Each placement sharing the smaller model uses the same pairing.
+
+The placed mesh supports up to 4,096 triangles. The near model supports up to 32,768. Each supports up to 65,535 vertices. Both are static. Use a single source map with compatible Custom Edition tags, H1A Tool and Invader including invader-model.
+
+Windows **932837c7** preserved the 192-pixel choice after Undo, Redo, Save and reopen. Both native maps contained the 4,352-triangle original and 1,024-triangle copy, identical assigned shader, zero measured position and UV error, unchanged normals and winding, and 1,024 collision triangles. Host and guest in a local Private50 Oddball match stood on the platform with full health at height 4 from ticks 90 to 120, then at height 5 from ticks 90 to 150 after **Play changes**. This flat platform proves physical contact and both compiled geometries. Automatic visual switching at distance remains unverified.
+
+| CE609 map | SHA-256 |
+| --- | --- |
+| Two levels at height 4 | `46d38a275e72a81aa39d5b19131813f12f40fd222423982ea18e4d66e3f5be54` |
+| Two levels at height 5 | `00e8ac6d4f746e7ae45f3cddbb0a053099f68207d893640acf4eeaa6f75f4244` |
+
+### Place a saved model again
+
+Select a model in **Asset workshop → Place in scene**. Spark returns to the Level editor and adds one instance at the center of the current view. Select **Inspector → Details** to adjust it. Press **Esc** to cancel while the view is loading. **Ctrl+Z** removes the placement and **Ctrl+Y** restores it. The installed CE test confirmed that the selected model was placed exactly once and Redo restored the same object. An existing placement can keep its original name after simplification. In 932837c7, search for the shared filename stem in **World Outliner** to see both.
+
 ### Make a smaller CE copy
 
 Open a map with a reviewed Custom Edition build target. Drop a closed OBJ with complete texture coordinates into **Level editor**. Select it in **World Outliner → Selected properties**. In **Inspector → Details → CE scenery materials**, choose the Halo shaders. For models over 4,096 triangles, set **Target triangles** and **Max error (%)**, then choose **Create simplified copy**.

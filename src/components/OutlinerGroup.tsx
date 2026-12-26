@@ -2,9 +2,29 @@ import {useEffect,useRef,type ReactNode} from 'react';
 import {requestedPanel} from '../detachedPanels';
 import { useMapState } from '../mapSession';
 
+/** Compile once for long lists. Empty searches do not combine or lowercase labels. */
+export function outlinerFilter(query: string) {
+  const input = query.trim().toLowerCase();
+  const terms = input ? input.split(/\s+/) : [];
+  return (...labels: (string | undefined)[]) => {
+    if (!terms.length) return true;
+    const text = labels.filter(Boolean).join(' ').toLowerCase();
+    return terms.every(term => text.includes(term));
+  };
+}
+
 export function matchesOutlinerSearch(query: string, ...labels: (string | undefined)[]) {
-  const text = labels.filter(Boolean).join(' ').toLowerCase();
-  return query.trim().toLowerCase().split(/\s+/).every(term => text.includes(term));
+  return outlinerFilter(query)(...labels);
+}
+
+// A named placement may retain the source GLB label after switching to a
+// simplified OBJ. Keep authored names intact and expose the current file too.
+export function modelLabels(assets: readonly { id: string; name: string }[]) {
+  const names = new Map(assets.map(a => [a.id, a.name]));
+  return (row: {name:string; assetId?:string|null}) => {
+    const file = row.assetId && names.get(row.assetId);
+    return file && file !== row.name ? row.name + ' · ' + file : row.name;
+  };
 }
 
 // Return visible siblings in selection order, keeping the anchor first.

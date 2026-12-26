@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**932837c7** · 34 verified, 436 incomplete, 5 blocked, 0 explicitly deferred. **P4-04** has [two compiled detail levels](CREATOR_HANDOFF.md#keep-detail-up-close) and simplified collision in both local matches. The flat fixture does not prove visual switching. **Asset workshop → Place in scene** passed a separate installed check after correcting the Outliner test filter.
+
 **5335aec7** · 34 verified, 436 incomplete, 5 blocked, 0 explicitly deferred. **P04-006** passed for [static CE models](CREATOR_HANDOFF.md#import-a-static-model). Both local clients stood on the optimized GLB platform at both heights. FBX, separate glTF and JMS retained native materials and collision alongside it. Oversized OBJ evidence remains at c4d43e7e.
 
 **c4d43e7e** · 33 verified, 437 incomplete, 5 blocked, 0 explicitly deferred. **P04-007** and **P4-03** passed the [oversized OBJ source-to-game test](CREATOR_HANDOFF.md#make-a-smaller-ce-copy). The rebuilt CE609 platform supported two local Forerunner clients at both heights. Automatic LOD generation, other formats, remote sharing and the four-map traversal case remain separate.

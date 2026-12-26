@@ -1,6 +1,6 @@
 import { useBitmapChanges } from '../useBitmapChanges';
 import { isModelDrop } from '../modelImport';
-import OutlinerGroup, { useOutlinerFocus, matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
+import OutlinerGroup, { useOutlinerFocus, matchesOutlinerSearch, modelLabels, outlinerFilter, outlinerRange } from './OutlinerGroup';
 import { isReviewedCeSpatialSource } from '../sourcePreflight';
 import {ambienceCluster,inspectAmbience} from '../editorAudio';
 import type {AmbienceBsp} from '../editorAudio';
@@ -2285,13 +2285,15 @@ export default function World({
     outlinerActions.current={select:selectOutlinerObjects,focus:focusOutliner,toggle:toggleOutlinerObject};
   });
   const showPlacements=keepOutliner||!library;
+  const placementLabel=useMemo(()=>modelLabels(project.assets),[project.assets]);
   const placementRows=useMemo(()=>{
+    const matches=outlinerFilter(query);
     const placementGroups = new Map<string, SceneObject[]>();
     if (showPlacements) {
       for (const object of project.scene) {
         const category = ({'Player spawn':'Player spawns', Scenery:'Scenery', Vehicle:'Vehicles', Weapon:'Weapons',
           Equipment:'Equipment', Biped:'Bipeds', 'Netgame item':'Item spawns'} as Record<string,string>)[object.kind] ?? object.kind;
-        if (!matchesOutlinerSearch(query, category, object.kind, object.name, authoredName(object))) continue;
+        if (!matches(category, object.kind, placementLabel(object), authoredName(object))) continue;
         const group = placementGroups.get(category);
         if (group) group.push(object);
         else placementGroups.set(category, [object]);
@@ -2306,7 +2308,7 @@ export default function World({
           return <div className={`object-row ${active ? 'selected' : ''}`} key={object.id}
             data-object-id={object.id} data-asset-id={object.assetId??undefined} data-import-tag-path={object.sourceModel?.path}>
             <button className="object-name" type="button" aria-pressed={active}
-              title={object.name+' - Double-click to frame in the viewport'}
+              title={placementLabel(object)+' - Double-click to frame in the viewport'}
               onClick={event => {
                 const ids = event.shiftKey ? outlinerRange(objects.map(row => row.id), chosen?.id, object.id) : [object.id];
                 outlinerActions.current.select(ids, !event.shiftKey && (event.ctrlKey || event.metaKey));
@@ -2324,7 +2326,7 @@ export default function World({
           </div>;
         })}
       </OutlinerGroup>);
-  },[showPlacements,project.scene,project.id,query,authoredNames,originals,selected,groupSelection,chosen?.id,ceSourceBuild]);
+  },[showPlacements,placementLabel,project.scene,project.id,query,authoredNames,originals,selected,groupSelection,chosen?.id,ceSourceBuild]);
   const selectNativeMarker = (id: string) => setSelected(id, undefined, false);
 
   const campaignForgeMap = inspection?.header.version === 5 && inspection.header.scenarioType === 0 &&

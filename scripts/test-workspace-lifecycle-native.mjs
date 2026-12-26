@@ -19,7 +19,8 @@ if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='
 if (source==='--installed') {
   const weather=destination==='ce-weather';
   const formats=destination==='ce-formats';
-  const lod=destination==='ce-lod';
+  const workshopOnly=destination==='ce-workshop';
+  const lod=workshopOnly||destination==='ce-lod';
   const reduced=formats||lod||destination==='ce-reduced';
   const pair=reduced||destination==='ce-pair';
   const custom=pair||destination==='ce-custom';
@@ -34,7 +35,7 @@ if (source==='--installed') {
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -94,6 +95,7 @@ if (source==='--installed') {
       env.SPARK_LIFECYCLE_CE_CONTACT=contact?'1':'0';
       env.SPARK_LIFECYCLE_CE_SURFACE=surface?'1':'0';
       env.SPARK_LIFECYCLE_CE_REDUCED=reduced?'1':'0';
+      env.SPARK_LIFECYCLE_CE_WORKSHOP_ONLY=workshopOnly?'1':'0';
       env.SPARK_LIFECYCLE_CE_LOD=lod?'1':'0';
       env.SPARK_LIFECYCLE_CE_FORMATS=formats?'1':'0';
     }
@@ -120,6 +122,12 @@ if (source==='--installed') {
       if((pickup&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+    if(workshopOnly){
+      if(!result.complete||result.appSha256!==sha||result.workshop?.placed?.length!==2||result.ceLocal)
+        throw Error('Missing installed Workshop placement or unexpected game session');
+      console.log(JSON.stringify({suite:destination,workshop:result.workshop}));
+      return;
+    }
     if(arena&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
       throw Error('Missing arena BSP, player starts or weapon readback');
     if(surface&&result.ceLocal?.padFrames?.length!==2)throw Error('Missing native red and blue pad comparisons');
@@ -2525,6 +2533,7 @@ try{
         await chooseTool(main,'Level editor');
         expect(pickupState((await read()).project,process.env.SPARK_CE_PICKUP_SHA,false)).toEqual(initialPickup);
       }
+      const playAndRevise=async()=>{
       if(ceCustom){
         const {authorCustomMatch}=await import('../tests/ui/helpers/customMatch.ts');
         const {forerunnerGameType}=await import('../src/multiplayerSetup.ts');
@@ -2700,10 +2709,58 @@ try{
         if(session?.projectId===project.id&&!['failed','stopped'].includes(session.phase))
           await invoke(main,'runtime_rebuild_stop',{sessionId:session.id});
       }
-      expect(await hash(map)).toBe(originalSha);
-      expect(await hashTag()).toBe(originalTagSha);
       step(ceArena?'The named Test Arena loaded in Slayer and stopped':ceCustom?'Level editor Play loaded Private50 Oddball, spawned a player, confirmed a 50-point goal and stopped':
         'Level editor Play compiled the imported CE map, spawned a local Slayer player and stopped',evidence);
+      };
+      if(!(ceLod&&process.env.SPARK_LIFECYCLE_CE_WORKSHOP_ONLY==='1')) await playAndRevise();
+      if(ceLod){
+        // A second copy must come from the selected row in the Workshop, even
+        // when the original is first in the list. Undo restores the played map.
+        const restored=(await read()).project;
+        const saved=restored.assets.find(a=>a.id===initialScenery.assetId);
+        expect(restored.ceSceneryLods?.[saved.id]).toEqual(initialScenery.lod);
+        await chooseTool(main,'Asset workshop');
+        const workshop=main.locator('.workshop-page:visible');
+        const item=workshop.locator('button.asset-item').filter({has:main.getByText(saved.name,{exact:true})});
+        await item.click({timeout:15000});
+        await expect(item).toHaveClass(/selected/);
+        const place=workshop.getByRole('button',{name:'Place in scene',exact:true});
+        await expect(place).toBeEnabled({timeout:20000});
+        await place.click();
+        const toggle=main.getByRole('button',{name:'World Outliner',exact:true});
+        await expect(toggle).toBeVisible({timeout:15000});
+        if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+        const tree=main.getByRole('complementary',{name:'World Outliner',exact:true});
+        const query=tree.getByLabel('Search scene objects');
+        // The placement keeps its original GLB name while the new row uses
+        // the reduced OBJ filename. Match their common stem and assert IDs.
+        await query.fill('landing_pad');
+        const rows=tree.locator('.object-row[data-asset-id="'+saved.id+'"]');
+        try{ await expect(rows).toHaveCount(2,{timeout:15000}); }
+        catch(error){
+          console.log('Placement diagnostics',JSON.stringify({rows:await tree.locator('.object-row[data-asset-id]').allTextContents(),
+            message:await main.getByRole('alert').allTextContents(),saved:await main.locator('.runtime-dock-save').allTextContents()}));
+          throw error;
+        }
+        const ids=()=>rows.evaluateAll(items=>items.map(x=>x.getAttribute('data-object-id')).sort());
+        const placed=await ids();
+        expect(placed).toContain(initialScenery.objectId);
+        expect(new Set(placed).size).toBe(2);
+        await query.blur();
+        await main.keyboard.press('Control+z');
+        await expect(rows).toHaveCount(1);
+        expect(await ids()).toEqual([initialScenery.objectId]);
+        await main.keyboard.press('Control+y');
+        await expect(rows).toHaveCount(2);
+        expect(await ids()).toEqual(placed);
+        await main.keyboard.press('Control+z');
+        await expect(rows).toHaveCount(1);
+        await expect(main.locator('.runtime-dock-save')).toHaveText('Saved');
+        report.workshop={asset:saved.id,placed};
+        step('Asset workshop placed the selected copy once and Undo and Redo preserved its identity',{asset:saved.id,placed});
+      }
+      expect(await hash(map)).toBe(originalSha);
+      expect(await hashTag()).toBe(originalTagSha);
     }else if(lightingSource){
       const donorMap=process.env.SPARK_LIFECYCLE_NATIVE_DONOR;
       let donorSha,binding;

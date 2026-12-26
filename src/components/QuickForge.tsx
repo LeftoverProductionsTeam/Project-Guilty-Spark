@@ -4,7 +4,7 @@ import HaloTransformControls from './HaloTransformControls';
 import {createPowerup,duplicatePowerup,validatePowerups,type CustomPowerup} from '../powerups';
 import { VehicleModeTable } from './TagFields';
 import {useOutlinerFocus} from './OutlinerGroup';
-import OutlinerGroup, { matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
+import OutlinerGroup, { matchesOutlinerSearch, modelLabels, outlinerFilter, outlinerRange } from './OutlinerGroup';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW} from '../nativeTriggerVolume';
 import type {NativeVolumeView} from '../nativeTriggerVolume';
@@ -964,6 +964,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       window.removeEventListener('keydown', cancel);
     };
   }, []);
+  const modelLabel = useMemo(() => modelLabels(project.assets), [project.assets]);
+  const customRows = useMemo(() => {
+    const matches = outlinerFilter(outlinerQuery);
+    return project.scene.filter(row => row.assetId && matches('Custom models',modelLabel(row)));
+  }, [project.scene, outlinerQuery, modelLabel]);
   const nodes = useMemo(() => forgeNodes(doc), [doc]);
   const spawnModelSource = useMemo(() => {
     const biped = sourceSpartan(sourceOpen?.inspection);
@@ -2361,18 +2366,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             {pickupRows.map(item=><button key={item.id} className={'forge-tree-row'+(pickup===item?' selected':'')} aria-pressed={pickup===item}
               onClick={()=>selectPickup(item.id)} onDoubleClick={()=>{setCameraMode('orbit');setFrame(v=>v+1)}}>{item.name}</button>)}
           </OutlinerGroup>}
-          {project.scene.some(object => object.assetId && matchesOutlinerSearch(outlinerQuery,'Custom models',object.name)) && (
-            <OutlinerGroup projectId={project.id} searching={!!outlinerQuery.trim()} label="Custom models" count={project.scene.filter(object => object.assetId && matchesOutlinerSearch(outlinerQuery,'Custom models',object.name)).length}>
-              {project.scene
-                .filter(object => object.assetId && matchesOutlinerSearch(outlinerQuery,'Custom models',object.name))
-                .map((object) => (
+          {customRows.length>0 && (
+            <OutlinerGroup projectId={project.id} searching={!!outlinerQuery.trim()} label="Custom models" count={customRows.length}>
+              {customRows.map((object) => (
                   <div
                     className={`forge-tree-row ${!bspMode && workshopSelected === object.id ? 'selected' : ''}`}
                     key={object.id}
                   >
                     <button
                       className="forge-tree-select"
-                      title={object.name}
+                      title={modelLabel(object)}
                       aria-pressed={!bspMode && workshopSelected===object.id}
                       onDoubleClick={() => frameFromTree('mesh',object.id)}
                       onClick={() => {
