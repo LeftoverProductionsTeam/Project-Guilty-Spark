@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Installed Latest 4483e744 SHA256 8098601d722df2e6c3498d8217d1d7c58d53b852b6a6097fda10358c2fd4e7fa. Latest batch and private NSIS check passed (487 s release, job peak 3701 MiB, compile 3665, link 1059). Start here and Map library spacing and pickup shelf, modes, Undo/Redo, Save and reload passed. Two guard checks passed including Windows descendant cleanup and 4096 MiB job limit. No constrained full build yet. CE b2deb56e pickup compile passed separately. QA disposed.
-Next action: Resume SPARK_LIFECYCLE_WEATHER using corrected search after Forerunner LAN. Kit file selection and pickup collection in game remain unverified. Measure next naturally constrained Windows build, no repack for guard alone.
+Latest verified revision: 4483e744 weather five tags saved and extracted from 7eafc5c8, Forerunner 088bd276 D3D11 frame e0aafc50, QA removed. Traced renderer choice, imported CE play, particle and pickup paging, classic TOML export 18 tests and TypeScript passed, awaiting Windows build and gameplay. See COMPATIBILITY_MATRIX for shared fixture and budget evidence.
+Next action: Grouped Windows build, then isolated CE Vulkan traced Direct Play with existing guards, nominal client and exact installed provider. Verify new host exports and file browsing separately.
 
 ## Acceptance
 

@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useMemo, useState} from 'react';
 import type {NativeOperation, NativeTagContext} from '../nativeOperations';
 
 const labels: Record<string,string> = {
@@ -56,17 +56,48 @@ const signed = (name:string,weather:boolean) => name.endsWith('_height') || (wea
   ['velocity_bounds','angular_velocity_bounds','animation_rate_multiplier','rotation_rate_multiplier','angular_velocity','relative_offset','velocity','rotation_rate','distance_to_water_plane','wind_velocity','start_distance_from_fog_plane'].includes(name);
 const integer=(name:string)=>name==='initial_particle_count'||name==='count'||name==='screen_layers_color';
 
+const normalizePath=(path:string)=>path.replaceAll('\\','/').toLowerCase();
+const encoder=new TextEncoder();
+// Mirror safe_relative and checked_bindings for map candidates. Preview still verifies working tags.
+export function particleCandidates(paths:string[],original:string){
+  const source=normalizePath(original);
+  return paths.filter(path=>path!==source && fieldName(path)===fieldName(source) &&
+    !path.startsWith('-') && !/[\\:<>"|?*\p{Cc}]/u.test(path) && encoder.encode(path).length<=240 &&
+    path.split('/').every(part=>part && !/[. ]$/.test(part) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part)));
+}
+
+const pageSize=100;
+export function particlePage(paths:string[],current:string,query:string,page:number){
+  const filter=normalizePath(query.trim());
+  const selected=normalizePath(current);
+  const matches=paths.filter(path=>path!==selected && path.includes(filter));
+  const lastPage=Math.max(0,Math.ceil(matches.length/pageSize)-1);
+  const index=Math.min(page,lastPage);
+  const start=index*pageSize;
+  return {rows:matches.slice(start,start+pageSize),total:matches.length,index,start,lastPage};
+}
+
 export default function NativeParticles({particlePaths,particleLink,context,blocked,onPreview,onDraftChange}:{
   particlePaths?:Record<string,string[]>;
   particleLink?:(path:string,kind:'part'|'pctl'|'pphy')=>(()=>void)|undefined;
-  context:NativeTagContext; blocked:boolean; onPreview:(operation:NativeOperation)=>void; onDraftChange:()=>void;
+  context:Pick<NativeTagContext,'class'|'particleGroups'|'tagSha256'|'editIssue'>; blocked:boolean; onPreview:(operation:NativeOperation)=>void; onDraftChange:()=>void;
 }) {
   const groups=context.particleGroups??[];
   const [selected,select]=useState(0);
   const [draft,setDraft]=useState<Record<string,string[]>>({});
   const [references,setReferences]=useState<Record<string,string>>({});
   const [query,setQuery]=useState('');
+  const [page,setPage]=useState(0);
+  function showGroup(index:number){
+    select(index);
+    setQuery('');
+    setPage(0);
+  }
   const group=groups[selected];
+  const original=group?.binding?.target;
+  const choices=useMemo(()=>original?particleCandidates(particlePaths?.[fieldName(original)]??[],original):[],[particlePaths,original]);
+  const currentTarget=group?.binding?(references[group.binding.path]??original):undefined;
+  const matches=useMemo(()=>particlePage(choices,currentTarget??'',query,page),[choices,currentTarget,query,page]);
   const weather=context.class==='rain';
   const physics=context.class==='pphy';
   const system=context.class==='pctl';
@@ -93,10 +124,6 @@ export default function NativeParticles({particlePaths,particleLink,context,bloc
     changes[path]=numbers.map(n=>n/factor(name));
   }
   const {binding}=group;
-  const currentTarget=binding?(references[binding.path]??binding.target):undefined;
-  const choices=binding?particlePaths?.[fieldName(binding.target)]??[]:[];
-  const filter=query.trim().toLowerCase();
-  const matches=choices.filter(path=>path!==currentTarget&&path!==binding?.target.toLowerCase()&&path.includes(filter));
   const sourceLabel=binding?.path.endsWith('.type')?partLabels[fieldName(binding.target)]??'Effect part':group.particle?'Emitter particle':
     binding?.path==='point_physics'?'Physics for the entire system':system?'Physics for this state':'Particle physics source';
   const count=Object.keys(changes).length+Object.keys(references).length;
@@ -108,11 +135,11 @@ export default function NativeParticles({particlePaths,particleLink,context,bloc
     {system&&<p className="subtle">Set the initial burst, then choose an emission or appearance state. Changes affect all uses of this system.</p>}
     {atmosphere&&<p className="subtle">{weather?'Changes affect areas using this weather type. Keep fades in order.':context.class==='wind'?'The level sets the base direction and strength. These values control how the wind varies.':'Changes apply to assigned fog volumes. Color channels range from 0 to 1.'}</p>}
     {context.class==='part'?<p className="subtle">Changes affect every effect using this particle.</p>:
-      groups.length===1&&!weather?null:<label>{system?"Type and state":weather?"Weather type":atmosphere?"Fog settings":"Event, part or emitter"}<select value={selected} title={group.label} onChange={e=>{select(Number(e.target.value));setQuery('');onDraftChange()}}>
+      groups.length===1&&!weather?null:<label>{system?"Type and state":weather?"Weather type":atmosphere?"Fog settings":"Event, part or emitter"}<select value={selected} title={group.label} onChange={e=>{showGroup(Number(e.target.value));onDraftChange()}}>
         {groups.map(({label,fields,binding},i)=><option value={i} key={i} title={label}>{(binding&&references[binding.path])||fields.some(f=>draft[f.path])?'• ':''}{label}</option>)}
       </select></label>}
     {binding&&<div className="studio-fields">
-      {choices.length>20&&<input type="search" aria-label="Filter compatible tags" placeholder="Filter by name or folder" value={query} onChange={e=>setQuery(e.target.value)}/>}
+      {choices.length>0&&<input type="search" aria-label="Filter compatible tags" placeholder="Filter by name or folder" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/>}
       <label>{sourceLabel}<select value={currentTarget} title={currentTarget} onChange={e=>{
         const next={...references};
         if(e.target.value===binding.target)delete next[binding.path];
@@ -121,11 +148,23 @@ export default function NativeParticles({particlePaths,particleLink,context,bloc
       }}>
         <option value={binding.target}>{binding.target} (original)</option>
         {currentTarget!==binding.target&&<option value={currentTarget}>{currentTarget}</option>}
-        {matches.slice(0,100).map(path=><option key={path} value={path}>{path}</option>)}
+        {matches.rows.map(path=><option key={path} value={path}>{path}</option>)}
       </select></label>
-      {matches.length>100&&<small>Showing 100 of {matches.length}. Filter to narrow the list.</small>}
-      {!matches.length&&<small>{filter?'No other matches. Clear the filter to see more.':'No other matching tags in this map.'}</small>}
+      <small role="status">{matches.total
+        ? <>Showing {matches.start+1}–{matches.start+matches.rows.length} of {matches.total} alternatives. Preview checks the working tag.</>
+        : query.trim()?'No other matches. Clear the filter to see more.':'No other compatible map tags found.'}</small>
+      {matches.lastPage>0&&<div className="actions">
+        <button type="button" disabled={!matches.index} onClick={()=>setPage(matches.index-1)}>Previous tags</button>
+        <button type="button" disabled={matches.index===matches.lastPage} onClick={()=>setPage(matches.index+1)}>Next tags</button>
+      </div>}
     </div>}
+    {Object.keys(references).length>0&&<details>
+      <summary>Review link changes ({Object.keys(references).length})</summary>
+      {groups.map(({binding,label},i)=>binding&&references[binding.path]&&<div key={i} style={{overflowWrap:'anywhere'}}>
+        <button type="button" onClick={()=>{showGroup(i);onDraftChange()}}>{label}</button>
+        <p>{binding.target} → {references[binding.path]}</p>
+      </div>)}
+    </details>}
     {context.class==='effe'&&binding&&<div className="actions">
       {['Duplicate','Remove'].map((action,i)=><button key={action} type="button"
         disabled={!!count||!context.tagSha256}

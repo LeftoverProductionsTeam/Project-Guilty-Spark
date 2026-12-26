@@ -1,11 +1,23 @@
-import {useContext,useEffect,useRef,useState} from 'react';
+import {useContext,useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {Copy,Play,RefreshCw,Square} from 'lucide-react';
 import {call,native} from '../api';
+import {getForerunnerPreview,setForerunnerPreview,subscribeForerunnerPreview} from '../forerunnerPreview';
 import type {Project,RuntimeId,RuntimeRegistration} from '../types';
 import {DesktopPlaytest,useWorkspaceActivity} from './WorkspaceActivity';
 import {Notice} from './ui';
+function PreviewSelector({disabled}:{disabled:boolean}) {
+  const preview=useSyncExternalStore(subscribeForerunnerPreview,getForerunnerPreview);
+  return <select aria-label="Forerunner preview renderer" disabled={disabled}
+    style={{width:'auto',maxWidth:'100%'}}
+    title="Request a renderer for the next desktop playtest in this window. Ray tracing and path tracing require Windows x64, NVIDIA Vulkan and OpenRemix."
+    value={preview} onChange={event=>setForerunnerPreview(event.target.value)}>
+    <option value="default">Default renderer</option>
+    <option value="ray">Ray tracing</option>
+    <option value="path">Path tracing</option>
+  </select>;
+}
 interface Session {
-  localMatch?:boolean;
+  tracingStatus?:string|null;localMatch?:boolean;
   checkpointReload?:{atTick:number;rewoundTicks:number;count:number}|null;
   combatGroups?:{name:string;lastActiveTick:number|null;firstActiveTick:number|null;firstActorDeathTick:number|null}[];
   id:string;runtimeId?:RuntimeId;stagedMap?:string;startupMap?:string|null;vehicleTest?:boolean;engineSha256?:Record<string,string>;projectId:string;phase:string;sourceFingerprint:string;
@@ -61,19 +73,20 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       if(action==='start'&&forerunner&&!profile)throw Error(profileIssue||'Inspect the selected Forerunner profile first.');
       if(action!=='stop'){if(!project||!onSave)throw Error('Open and save this project before starting its native playtest.');await onSave();if(epoch!==generation.current)throw Error('The workspace changed while saving. Start the playtest from its map.');}
       if(action==='stop'){await call('runtime_rebuild_stop',{sessionId:session!.id});}
-      else {const next=await call<Session>(action==='start'?'runtime_rebuild_start':'runtime_rebuild_begin',action==='start'?{projectId:project!.id,confirmedRestart:true,vehicleBuildId:vehicleBuildId??undefined,...(forerunner?{runtimeId,expectedRegistration:profile!.registration,expectedExecutableSha256:profile!.sha256}:{})}:{sessionId:session!.id});if(epoch===generation.current)setSession(next);}
+      else {const next=await call<Session>(action==='start'?'runtime_rebuild_start':'runtime_rebuild_begin',action==='start'?{projectId:project!.id,confirmedRestart:true,vehicleBuildId:vehicleBuildId??undefined,...(forerunner?{runtimeId,worldTracing:vehicleTest||getForerunnerPreview()==='default'?undefined:getForerunnerPreview(),expectedRegistration:profile!.registration,expectedExecutableSha256:profile!.sha256}:{})}:{sessionId:session!.id});if(epoch===generation.current)setSession(next);}
     } catch(problem){if(epoch===generation.current)setError(String(problem));}
     finally{pending.current=null;acting.current=false;if(epoch===generation.current){setBusy(false);setProgress('');}}
   }
   if(toolbar){
     if(!native||!compile||!project||!forerunner||vehicleTest)return null;
     const checking=profileIssue.startsWith('Checking')||(!profile&&!profileIssue);
-    const status=error||progress||(matching&&session?(session.error||session.detail):'');
+    const status=error||progress||(matching&&session?(session.error||[session.detail,session.tracingStatus].filter(Boolean).join(' · ')):'');
     const groups=matching&&session?.gameSha256&&session.gameSha256===session.compiledSha256?session.combatGroups:undefined;
     const reload=groups?.length?session?.checkpointReload:null;
     const observed=groups?.filter(g=>g.firstActiveTick!=null).length??0;
     const connect=!running&&!profile&&!checking;
     return <>
+      {profile&&!running&&<PreviewSelector disabled={busy}/>}
       <button type="button" className="primary"
         disabled={busy||(running?!matching:checking||!!profile&&!!toolbar.blocked)}
         title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||'Save, build and start this map in Forerunner'}
@@ -104,7 +117,8 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
     <strong>{vehicleTest?'Test the rebuilt vehicle in Forerunner':forerunner?'Forerunner · staged solo playtest':'Chupathingy · Live Rebuild'}</strong>
     {forerunner&&profileIssue&&<p role="status">{profileIssue}</p>}
     <div className="analysis-actions">
-      {forerunner&&!vehicleTest&&compile&&<button disabled={!native||busy||running||!profile||!project||!onSave} title="Save this map, compile its current solo source and launch the verified copy" onClick={()=>void perform('compile')}><Play size={13}/>Build &amp; play in Forerunner</button>}
+      {forerunner&&!vehicleTest&&profile&&project&&<PreviewSelector disabled={busy||running}/>}
+      {forerunner&&!vehicleTest&&compile&&<button disabled={!native||busy||running||!profile||!project||!onSave} title="Save this map, compile its current source and launch the verified copy" onClick={()=>void perform('compile')}><Play size={13}/>Build &amp; play in Forerunner</button>}
       {progress&&<span role="status">{progress}</span>}
       <button disabled={!native||busy||running||!canStart||!project||!onSave||(forerunner&&!profile)} onClick={()=>void perform('start')}><Play size={13}/>{vehicleTest?'Open private vehicle test':forerunner?'Start staged solo test':'Start compiled playtest'}</button>
       {!vehicleTest&&!forerunner&&<button disabled={!native||busy||!running||!matching||(session?.runtimeId??'chupathingyCe')!=='chupathingyCe'||!!session?.pendingJobId} onClick={()=>void perform('rebuild')}><RefreshCw size={13}/>{session?.pendingJobId?'Building…':'Live Rebuild'}</button>}
@@ -114,7 +128,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       </button>}
     </div>
     {compact ? <details className="build-playtest-help"><summary>Playtest instructions</summary>{instructions}</details> : instructions}
-    {session&&<><p role="status">{session.detail}</p><small>Saved source {session.sourceFingerprint.slice(0,8)} · Compiled {session.compiledSha256.slice(0,8)} · Game {session.gameSha256?.slice(0,8)??'not confirmed'}</small>
+    {session&&<><p role="status">{session.detail}{session.tracingStatus&&' · '+session.tracingStatus}</p><small>Saved source {session.sourceFingerprint.slice(0,8)} · Compiled {session.compiledSha256.slice(0,8)} · Game {session.gameSha256?.slice(0,8)??'not confirmed'}</small>
       {running&&session.runtimeId&&session.runtimeId!==runtimeId&&<p>The active test remains bound to {session.runtimeId==='openCe'?'Forerunner':'Chupathingy'}. Selecting another runtime does not retarget it; Stop closes only this owned test.</p>}
       {running&&!matching&&<p>This window is testing another map. Return to that map for its available actions, or stop its playtest.</p>}
       {session.error&&<Notice tone="error">{session.error}</Notice>}

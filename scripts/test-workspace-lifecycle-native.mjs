@@ -11,6 +11,45 @@ import {promisify} from 'node:util';
 import {chromium,expect as assertion} from '@playwright/test';
 import {chooseTool,openDrawer,openStudioMenu,revealPagedControl,createMultiplayerMap} from '../tests/ui/helpers/navigation.ts';
 const [source,destination,nativeMap,invaderDirectory]=process.argv.slice(2);
+const worldTracing=process.env.SPARK_QA_WORLD_TRACING;
+if(worldTracing!==undefined&&(!['ray','path'].includes(worldTracing)||source==='--installed'||
+    process.env.SPARK_LIFECYCLE_RUNTIME_CATALOG!=='1'||process.env.SPARK_CHECK_DIRECT_PLAY!=='1'))
+  throw Error('SPARK_QA_WORLD_TRACING requires ray or path with the runtime catalog and Direct Play desktop checks');
+// Run installed acceptance without rebuilding or retaining a second application.
+if (source==='--installed') {
+  const weather=destination==='ce-weather';
+  if(!weather&&destination!=='pickup-layout') throw Error('Choose ce-weather or pickup-layout');
+  const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
+  await withDevelopmentWorkspace('desktop-playtest',async context=>{
+    const app=path.resolve('Latest/GuiltySpark.exe');
+    const metadata=JSON.parse(await fs.readFile('Latest/BUILD.json','utf8'));
+    const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    const sha=await digest(app);
+    if(!metadata.sourceCommit||metadata.files.find(item=>item.file==='GuiltySpark.exe')?.sha256!==sha)
+      throw Error('Installed Spark does not match its build receipt');
+    const directory=path.join(context.directory,'acceptance');
+    const map=path.resolve('Runtimes/Halo Custom Edition/maps/beavercreek.map');
+    const original=weather?await digest(map):null;
+    const runtime=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
+    console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,
+      runtime:weather?await digest(path.join(runtime,'forerunner.exe')):undefined}));
+    const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather?{
+      SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_WEATHER:'1',
+      SPARK_LIFECYCLE_RENDERERS:'d3d11',SPARK_LIFECYCLE_FORERUNNER:runtime
+    }:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+    await context.beginRendering('editor');
+    try {
+      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(weather?[map,path.resolve('tools/invader')]:[])],context,{env});
+    } finally {
+      if(weather&&await digest(map)!==original)throw Error('Original CE fixture changed');
+    }
+    const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+    if(!result.complete||result.appSha256!==sha||(weather?!result.particles?.captures?.length:result.pickups?.length!==2))
+      throw Error('Incomplete installed acceptance');
+    console.log(JSON.stringify({suite:destination,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
+  });
+  process.exit(0);
+}
 if(!source||!destination)throw Error('Use: test-workspace-lifecycle-native <embedded exe> <fresh evidence directory>');
 const root=path.resolve(destination),expect=assertion.configure({timeout:45000});
 const detachMethod=process.env.SPARK_LIFECYCLE_DETACH_METHOD??'pointer';
@@ -68,7 +107,8 @@ const inputInfo=nativeMap&&nativeMap!=='-'?await fs.stat(path.resolve(nativeMap)
 if(inputInfo&&!inputInfo.isFile())throw Error('Native acceptance input must be an existing owned cache');
 if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw Error('The small native preview/context test requires a cache within128MiB; use the full reserved native workflow for larger fixtures');
 // Restoring and re-applying retain two more source revisions (2.03 GiB measured total on Prisoner).
-const reservationBytes=lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1'?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
+// Five edited tags plus private CE renderer files reached 2.42 GiB on Beaver Creek.
+const reservationBytes=weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
 const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':weatherTest?'native-weather':particleTest?'native-particles':impactTest?'native-projectile-impacts':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
@@ -3954,6 +3994,38 @@ try{
       async function verifyPlay(previous){
         let accepted;
         await expect(play).toBeEnabled({timeout:20000});
+        const trace={mode:worldTracing};
+        function checkTrace(session){
+          const log=session.consoleTail??'';
+          const fallback=log.split(/\r?\n/).find(line=>/OpenRemix preview: .*?(continuing with the native raster view|keeping native rendering|keeping native baked lighting|provider or shared-frame import unavailable|provider library could not load)/.test(line));
+          if(fallback||/^(Using standard lighting|Tracing unconfirmed)/.test(session.tracingStatus??''))
+            throw Error('Tracing failed: '+(fallback??session.tracingStatus));
+          if(!session.stagedMap)return false;
+          trace.sessionId??=session.id;
+          expect(session.id).toBe(trace.sessionId);
+          // Collect across bounded diagnostic tails. The renderer reports the CE family suffix.
+          for(const line of log.split(/\r?\n/)){
+            const scene=line.match(/OpenRemix preview: (.+?) BSP (\d+) uses (\d+) indirect bounces at \S+ samples per pixel/);
+            if(scene){
+              expect(scene[1].toLowerCase()).toBe(session.stagedMap.toLowerCase()+'@ce');
+              expect(worldTracing==='ray'?[0]:[1,2]).toContain(Number(scene[3]));
+              trace.scene=scene[0];
+              trace.map=scene[1];
+              trace.indirectBounces=Number(scene[3]);
+            }
+            const frame=line.match(/OpenRemix preview: live BSP composited before the HUD at [1-9]\d*x[1-9]\d* \([1-9]\d* BSP coverage draws\)/);
+            if(frame&&trace.scene)trace.frame=frame[0];
+          }
+          const mode=worldTracing==='ray'?'direct ray tracing':'path tracing';
+          const imported='OpenRemix preview: the Vulkan renderer imported the shared frame ('+mode+')';
+          if(log.includes(imported))trace.imported=imported;
+          return !!trace.frame&&!!trace.imported&&session.tracingStatus==='World rendered with '+mode;
+        }
+        if(worldTracing){
+          const selector=bar.getByLabel('Forerunner preview renderer',{exact:true});
+          await selector.selectOption(worldTracing);
+          await expect(selector).toHaveValue(worldTracing);
+        }
         await play.click({timeout:10000});
         const status=bar.locator('.forge-play-status');
         try{
@@ -3962,6 +4034,12 @@ try{
             const detail=(await status.allTextContents()).join(' ');
             if(await status.getAttribute('role',{timeout:2000}).catch(()=>null)==='alert')throw Error('Play blocked: '+detail);
             if(session?.phase==='failed')throw Error(session.error||session.detail);
+            if(session?.consoleTail?.includes('startup map waiting for a player profile')&&!session.gameSha256)throw Error('Native profile creation required');
+            if(worldTracing&&session){
+              if(session.id===previous?.id)return false;
+              if(session.phase==='stopped')throw Error('Forerunner stopped before tracing was confirmed');
+              if(!checkTrace(session))return false;
+            }
             if(session?.gameSha256){
               expect(session.phase).toBe('running');
               expect(session.gameSha256).toMatch(/^[a-f0-9]{64}$/i);
@@ -3975,12 +4053,25 @@ try{
               accepted=session;
               return true;
             }
-            if(session?.consoleTail?.includes('startup map waiting for a player profile'))throw Error('Native profile creation required');
             return false;
           },{timeout:180000,intervals:[750,1200]}).toBe(true);
           step('Level editor Play reached the first native tick with matching map hash');
+          if(worldTracing){
+            expect(accepted.gameBuildId).toBe(accepted.compiledBuildId);
+            expect(accepted.engineSha256['engine/'+path.basename(registration.executable)]).toBe(request.expectedExecutableSha256);
+            expect(accepted.engineSha256['engine/remix.dll']).toMatch(/^[a-f0-9]{64}$/i);
+            await expect(status).toContainText(accepted.tracingStatus);
+          }
           await bar.getByRole('button',{name:'Stop playtest',exact:true}).click();
           await expect.poll(async()=> (await invoke(main,'runtime_rebuild_status'))?.phase,{timeout:20000}).toBe('stopped');
+          if(worldTracing){
+            const stopped=await invoke(main,'runtime_rebuild_status');
+            expect(stopped.id).toBe(accepted.id);
+            checkTrace(stopped);
+            const evidence={...trace,gameSha256:accepted.gameSha256,engineSha256:accepted.engineSha256};
+            (report.tracedPlay??=[]).push(evidence);
+            step('Forerunner composited the traced CE world before the HUD',evidence);
+          }
           return accepted;
         }finally{
           const session=await invoke(main,'runtime_rebuild_status');
@@ -5754,6 +5845,7 @@ try{
     expect(output.inspection.tags.find(tag=>tag.class==='weap'&&tag.path===pistol.path).fields.find(field=>field.key==='bounding-radius').value).toBeCloseTo(.225,6);
     }
   }
+  if(worldTracing)expect(report.tracedPlay).toHaveLength(process.env.SPARK_QA_REVISE_PLAY==='1'?2:1);
   expect(report.errors).toEqual([]);report.complete=true;
 }catch(error){report.errors.push(String(error));report.failureStack=error.stack;process.exitCode=1;if(browser){
   report.failureWindows=await Promise.all(pages().map(async(page,i)=>{await page.screenshot({path:path.join(root,`failure-window-${i}.png`)}).catch(()=>{});return{url:page.url(),label:await page.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label).catch(()=>null),workspace:await page.locator('.gs-workspace-shell').getAttribute('data-workspace').catch(()=>null),body:(await page.locator('body').innerText().catch(()=>'')).slice(0,2500),tail:(await page.locator('body').innerText().catch(()=>'')).slice(-4000)};}));

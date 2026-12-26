@@ -39,9 +39,22 @@ describe('custom native power-ups', () => {
     tags.push(['mode','objects/example.model'],['mod2','objects/alternate.gbxmodel'],['snd!','../outside.sound'],
       ['lsnd','ambience.sound_looping'],['snd!','mismatch.model']);
     expect(pickupFileMatches(tags,'sound','').more).toBe(true);
+    expect(pickupFileMatches(tags,'sound','',1)).toEqual({files:tags.slice(40,80).map(([,file])=>file),more:true});
+    expect(pickupFileMatches(tags,'sound','',2)).toEqual({files:tags.slice(80,108).map(([,file])=>file),more:false});
     expect(pickupFileMatches(tags,'sound','AUDIO\\test107')).toEqual({files:['audio/test107.sound'],more:false});
     expect(pickupFileMatches(tags,'sound','outside').files).toEqual([]);
     expect(pickupFileMatches(tags,'model','').files).toEqual(['objects/example.model','objects/alternate.gbxmodel']);
+  });
+  it('checks the native byte limit and safe filenames for both typed and browsed tags',()=>{
+    const item=createPowerup();
+    const boundary='星'.repeat(78)+'.sound';
+    expect(validatePowerups([{...item,pickupSound:boundary}])).toEqual([]);
+    const rejected=['x'+boundary,'audio/.sound','COM1.sound','nul/test.sound','foo./test.sound','bad?/test.sound'];
+    for(const pickupSound of rejected)expect(validatePowerups([{...item,pickupSound}])).not.toEqual([]);
+    const tags:[string,string][] = rejected.map(file=>['snd!',file]);
+    tags.push(['snd!',boundary],['mod2','wrong.model'],['mode','wrong.gbxmodel'],['mode','objects\\good.MODEL']);
+    expect(pickupFileMatches(tags,'sound','').files).toEqual([boundary]);
+    expect(pickupFileMatches(tags,'model','').files).toEqual(['objects/good.MODEL']);
   });
   it('accepts real model and sound dependencies while rejecting nonfinite timing and incomplete paths', () => {
     const p = createPowerup();

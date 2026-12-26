@@ -1,5 +1,9 @@
 # Spark creator handoff
 
+## Preview world lighting in Forerunner
+
+With a connected Windows x64 Forerunner installation, choose **Level Editor → Default renderer** beside **Play**. For a standard imported Custom Edition map, configure a Custom Edition build target first. Multiplayer imports use a private local Slayer match. Choose **Ray tracing** for direct light or **Path tracing** for indirect light, then **Play**. The choice lasts for this window. The preview uses the game’s NVIDIA Vulkan and OpenRemix renderer. The editor viewport and baked lighting remain unchanged. Check the playtest status for a rendered frame or fallback. Choose **Default renderer** if the package is unavailable.
+
 ## Place a multiplayer power-up
 
 In a new multiplayer QuickForge map, choose **Level editor → Objects & gameplay → Asset Library → Power-up**. Drag it onto the floor. If the shelf is closed, use **Inspector → Palette**. Select its diamond or find it in **World Outliner → Power-ups**. Use **W** to move, **E** to turn and **F** to frame it. **Inspector → Properties** edits the effect, time where applicable, respawn, position, facing, levitation, model and sound. **Ctrl+D** duplicates the selected pickup.
@@ -20,13 +24,13 @@ Halo 3, ODST and Reach show a read-only tag list for recognized MCC builds. Type
 
 ## Edit CE wind and fog
 
-Installed f20cf327 accepted Beaver Creek wind and fog changes. Save, reopen, compilation and visual checks are pending. Start with editable Halo Custom Edition working tags and a validated Invader build. In **Tag editor**, choose **Wind** or **Fog**, select a tag, then choose **Properties → Edit wind** or **Edit fog**. Wind varies around the level's base direction. Fog changes affect areas assigned to that fog tag. If the source contains weather particles, choose **Weather particles → Properties → Edit weather particles** and select a weather type.
+Windows 4483e744 verified Beaver Creek wind and fog through Save, reopen, CE compilation and extraction. Visual differences remain unverified. Start with editable Halo Custom Edition working tags and a validated Invader build. In **Tag editor**, choose **Wind** or **Fog**, select a tag, then choose **Properties → Edit wind** or **Edit fog**. Wind varies around the level's base direction. Fog changes affect areas assigned to that fog tag. If the source contains weather particles, choose **Weather particles → Properties → Edit weather particles** and select a weather type.
 
 Choose **Preview weather changes → Accept as new source revision**. To reverse the edit use **Restore before-edit tag**. Save and choose **Runtime and tool details → Build CE working tag edits**. These controls change existing tags. They do not add a new weather volume.
 
 ## Change what an effect creates
 
-Pending installed verification. Choose **Tag editor → Effect → Properties → Edit effect**. Under **Event, part or emitter**, choose an existing part. Its picker lists matching tags in the current map. Use **Filter compatible tags** to find sounds or other entries beyond the first 100. For example, the Beaver Creek frag grenade explosion has separate parts for impact damage, shock wave, sound, particles, surface mark and two lights. Choose a different sound without changing damage, or edit several parts together. Object parts keep their native type and expose launch speed, spread and spin.
+Windows 4483e744 verified the Beaver Creek explosion edit through CE compilation and extraction. Choose **Tag editor → Effect → Properties → Edit effect**. Under **Event, part or emitter**, choose an existing part. Its picker lists matching tags in the current map. Use **Filter compatible tags** to find sounds or other entries beyond the first 100. For example, the Beaver Creek frag grenade explosion has separate parts for impact damage, shock wave, sound, particles, surface mark and two lights. Choose a different sound without changing damage, or edit several parts together. Object parts keep their native type and expose launch speed, spread and spin.
 
 To layer a second light, sound or other part, select the original and choose **Duplicate part**. Use **Duplicate emitter** for another particle stream. Accept the preview and select the new last entry of that type in the same event. Assign its tag or adjust its settings independently. **Remove part** and **Remove emitter** also open a preview. Finish pending value edits first. Each CE event holds up to 32 parts and 32 emitters.
 

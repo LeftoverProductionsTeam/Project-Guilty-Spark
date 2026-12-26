@@ -654,8 +654,11 @@ export function watchOutputBudget(
         if (used.allocatedBytes !== null)
           state.peakAllocatedBytes = Math.max(state.peakAllocatedBytes ?? 0, used.allocatedBytes);
         await subscribe(exists);
-        if (Math.max(used.bytes, used.allocatedBytes ?? 0) > budget || availableBytes < minimumFree)
-          throw Error('Generated output crossed its storage budget or minimum free-disk floor');
+        const consumed=Math.max(used.bytes,used.allocatedBytes??0);
+        if (consumed > budget)
+          throw Error('Generated output crossed its storage budget ('+consumed+' bytes used, '+budget+' reserved)');
+        if (availableBytes < minimumFree)
+          throw Error('Generated output crossed the minimum free-disk floor ('+availableBytes+' bytes available, '+minimumFree+' required)');
         await onSample({ ...state });
       } catch (error) {
         // Rust and WebView atomically rename short-lived files while running.

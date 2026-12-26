@@ -4,6 +4,7 @@
  */
 import type { CreatorStudioDocument, GameTypeDesign, ServerPlan } from './creatorStudio';
 import type { RuntimeInventory } from './types';
+import { downloadLocalText } from './exportHelpers.ts';
 
 export const HALO_CE_STOCK_VARIANTS = [
   'slayer', 'team slayer', 'ctf', 'assault', 'oddball', 'team oddball',
@@ -48,6 +49,82 @@ export function gameTypeValidation(gameTypes:GameTypeDesign[]|undefined):string[
   }
   return problems;
 }
+/** Forerunner 56a3a96e65 server/src/server_config.c. Separate from CE savegames and init.txt. */
+type GameTypeFile = {stem:string;text:string};
+export function forerunnerGameType(game:GameTypeDesign, runtime:ServerPlan['runtime']='haloCustomEdition'):{error:string}|GameTypeFile {
+  if(runtime!=='haloCustomEdition')return {error:'Choose Halo Custom Edition as the target for these CE rules.'};
+  const [error]=gameTypeValidation([game]);
+  if(error)return {error};
+  if(game.specialRules!=='standard')return {error:'Choose stock-mode rules for a Forerunner game type.'};
+  if(game.startingEquipment==='custom')return {error:'Choose map default, Rockets or Snipers to export a defined loadout.'};
+  if(game.name.length>11||game.name!==game.name.trim()||!/[A-Za-z0-9]/.test(game.name))
+    return {error:'Use up to 11 characters with a letter or digit and no outer spaces.'};
+  if(game.scoreLimit<1)return {error:'Forerunner requires a score goal of at least 1.'};
+  const ctf=game.baseVariant==='ctf'||game.baseVariant==='assault';
+  if(ctf&&!game.teamPlay)return {error:'Enable Teams for CTF or Assault.'};
+  if(game.friendlyFire&&!game.teamPlay)return {error:'Enable Teams or turn off Friendly fire for a free-for-all match.'};
+
+  const family=game.baseVariant==='juggernaut'?'oddball':game.baseVariant;
+  const base=ctf?'ctf':(game.teamPlay?'team_':'')+family;
+  const lines=[
+    `base = "${base}"`, `name = "${game.name}"`,
+    `score_limit = ${game.scoreLimit}`, `time_limit = ${game.timeLimitMinutes}`, `teams = ${game.teamPlay}`,
+    '', '[players]', `respawn_time = ${game.respawnSeconds}`,
+    '', '[team_play]', `friendly_fire = "${game.friendlyFire?'on':'off'}"`,
+    '', '[items]',
+  ];
+  if(game.startingEquipment==='mapDefault')lines.push('starting_equipment = "map"', 'loadout = "weapon_set"');
+  else lines.push('loadout = "custom"', `primary_weapon = "${game.startingEquipment==='rockets'?'rocket_launcher':'sniper_rifle'}"`, 'secondary_weapon = "none"');
+  if(game.baseVariant==='assault')lines.push('', '[ctf]', 'assault = true');
+  if(game.baseVariant==='juggernaut')lines.push('', '[oddball]', 'ball_type = "juggernaut"');
+  // Prefix to avoid Windows device names and stock variants. Preserve distinguishing separators.
+  const stem='gs_'+game.name.toLowerCase().replaceAll('_','_u').replaceAll(' ','_s');
+  return {stem,text:lines.join('\n')+'\n'};
+}
+
+type GameTypePicker = {
+  showSaveFilePicker?: (options:{
+    suggestedName:string;
+    types:{description:string;accept:Record<string,string[]>}[];
+    excludeAcceptAllOption:boolean;
+  })=>Promise<{
+    name:string;
+    getFile():Promise<Blob>;
+    createWritable():Promise<Pick<FileSystemWritableFileStream,'write'|'close'|'abort'>>;
+  }>;
+};
+
+/** WebView2 support varies. A browser download request has no completion receipt. */
+export async function saveGameTypeFile(rules:GameTypeFile, host:GameTypePicker=window as GameTypePicker) {
+  const filename=rules.stem+'.toml';
+  if(!host.showSaveFilePicker){
+    downloadLocalText(filename,rules.text,'application/toml');
+    return 'requested';
+  }
+  let handle;
+  try {
+    handle=await host.showSaveFilePicker({
+      suggestedName:filename,excludeAcceptAllOption:true,
+      types:[{description:'Forerunner game type',accept:{'application/toml':['.toml']}}],
+    });
+  } catch(error) {
+    if(error instanceof DOMException&&error.name==='AbortError')return 'cancelled';
+    throw error;
+  }
+  if(handle.name!==filename)throw new Error(`Keep the filename ${filename} so the host can find these rules.`);
+  if((await handle.getFile()).size)throw new Error('That file already contains data. Choose a fresh private folder or rename the game type.');
+  const writer=await handle.createWritable();
+  try {
+    await writer.write(rules.text);
+    await writer.close();
+  } catch(error) {
+    await writer.abort().catch(()=>{});
+    throw error;
+  }
+  if(await (await handle.getFile()).text()!==rules.text)throw new Error('The saved rules differ from the preview. Check the file before hosting.');
+  return 'saved';
+}
+
 /** Return only supported, hashed, actual multiplayer caches; no filesystem writes. */
 export function installedHaloCeMaps(inventory:RuntimeInventory|null|undefined):LocalMapProof[] {
   if(!inventory || inventory.runtimeId!=='haloCustomEdition')return [];

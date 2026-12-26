@@ -8,7 +8,7 @@ import type { CreatorStudioDocument, GameTypeDesign, ServerRuntime } from '../cr
 import { exportHaloCeServerInit } from '../creatorStudio';
 import {
   HALO_CE_STOCK_VARIANTS, HALO_CE_BASE_FAMILIES, analyzeHaloCeSession,
-  defaultGameTypeDesign, exportSessionHandoff,
+  defaultGameTypeDesign, exportSessionHandoff, forerunnerGameType, saveGameTypeFile,
 } from '../multiplayerSetup';
 import { Notice, NumberField, Pill } from './ui';
 import { packageHaloCeSession } from '../multiplayerPackage';
@@ -33,6 +33,7 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
   const server=studio.server;
   const [inventory,setInventory]=useState<RuntimeInventory|null>(null);
   const [scanning,setScanning]=useState(false);
+  const [savingRules,setSavingRules]=useState(false);
   const [scanError,setScanError]=useState('');
   const readiness=analyzeHaloCeSession(server,inventory);
   const sourceWarnings=previewMultiplayerScenarioRequirements(forge,server);
@@ -60,6 +61,20 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
     }
     if((server.gameTypes??[]).some(g=>g.name.toLowerCase()===next.name.toLowerCase()))next.name=`Custom Match ${String((server.gameTypes??[]).length+1)}`;
     patch({gameTypes:[...(server.gameTypes??[]),next]},'Add game type design');
+  }
+  async function saveRules(rules:Parameters<typeof saveGameTypeFile>[0]){
+    setSavingRules(true);
+    try {
+      const result=await saveGameTypeFile(rules);
+      if(result==='cancelled')return;
+      onError('');
+      if(result==='saved')notify(`Saved and checked ${rules.stem}.toml.`,'success');
+      else notify(`Download requested. Check Downloads for ${rules.stem}.toml or copy the preview.`);
+    } catch(error) {
+      onError(`${String(error)} You can also copy the rules from the preview.`);
+    } finally {
+      setSavingRules(false);
+    }
   }
   function exportSafeConfig(){
     try{
@@ -141,23 +156,25 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
       </div>)}
     </section>
     <section className="analysis-card">
-      <div className="section-heading"><h2>Custom Game Type Workshop</h2><Pill>Native variant files not written</Pill></div>
-      <p>Design Rockets, Snipers, or your own custom rules without editing <code>blam.lst</code>. Save the matching game type inside Halo CE's native multiplayer editor or a separately trusted tool. Only then declare its local source below. These controls record intent, not working game rules.</p>
+      <div className="section-heading"><h2>Custom Game Type Workshop</h2><Pill>CE savegames unchanged</Pill></div>
+      <p>Download Forerunner rules for a private CE match. For stock Halo CE, save the matching game type in Halo's editor before declaring its local source below. Spark leaves <code>blam.lst</code> unchanged.</p>
       <div className="analysis-actions">
         <button onClick={()=>addDesign('standard')} disabled={(server.gameTypes??[]).length>=64} title="Start a custom variant design based on Slayer"><Plus size={15}/> New game type</button>
         <button onClick={()=>addDesign('rockets')} disabled={(server.gameTypes??[]).length>=64} title="Plan a Rockets variant; configure its actual starting weapons in Halo CE">Rockets template</button>
         <button onClick={()=>addDesign('zombie')} disabled={(server.gameTypes??[]).length>=64} title="Document the Zombie Apocalypse idea without falsely enabling multiplayer AI">Zombie design concept</button>
       </div>
-      {(server.gameTypes??[]).map(t=><details className="gs-gametype" key={t.id}>
+      {(server.gameTypes??[]).map(t=>{
+        const rules=forerunnerGameType(t,server.runtime);
+        return <details className="gs-gametype" key={t.id}>
         <summary><strong>{t.name}</strong> <Pill tone={t.nativeStatus==='userConfirmedInGame'?'green':'muted'}>{t.nativeStatus==='userConfirmedInGame'?'Saved in game (user claim)':'Design only'}</Pill> <Pill tone={t.specialRules==='standard'?'muted':'amber'}>{t.specialRules}</Pill></summary>
         <div className="studio-fields">
           <label title="Exactly match the custom game type name stored in your Halo CE savegame folders.">Name<input maxLength={64} value={t.name} onChange={e=>updateGame(t.id,{name:e.target.value})}/></label>
           <label title="The Halo mode family determines the relevant native game-type options.">Base mode<select value={t.baseVariant} onChange={e=>updateGame(t.id,{baseVariant:e.target.value as GameTypeDesign['baseVariant']})}>
             {HALO_CE_BASE_FAMILIES.map(f=><option key={f} value={f}>{f}</option>)}</select></label>
-          <label>Score goal <NumberField label="Score goal (design only)" value={t.scoreLimit} min={0} max={1000} step={1} onCommit={n=>updateGame(t.id,{scoreLimit:Math.round(n)})}/></label>
-          <label>Time limit (min) <NumberField label="Game time limit (design only)" value={t.timeLimitMinutes} min={0} max={180} step={1} onCommit={n=>updateGame(t.id,{timeLimitMinutes:Math.round(n)})}/></label>
-          <label>Respawn delay (sec) <NumberField label="Respawn delay (design only)" value={t.respawnSeconds} min={0} max={120} step={1} onCommit={n=>updateGame(t.id,{respawnSeconds:Math.round(n)})}/></label>
-          <label title="An intended starting loadout. Halo CE itself or a compatible native editor must implement it.">Equipment intent<select value={t.startingEquipment} onChange={e=>updateGame(t.id,{startingEquipment:e.target.value as GameTypeDesign['startingEquipment']})}>
+          <label>Score goal <NumberField label="Score goal" value={t.scoreLimit} min={0} max={1000} step={1} onCommit={n=>updateGame(t.id,{scoreLimit:Math.round(n)})}/></label>
+          <label>Time limit (min) <NumberField label="Game time limit" value={t.timeLimitMinutes} min={0} max={180} step={1} onCommit={n=>updateGame(t.id,{timeLimitMinutes:Math.round(n)})}/></label>
+          <label>Respawn delay (sec) <NumberField label="Respawn delay" value={t.respawnSeconds} min={0} max={120} step={1} onCommit={n=>updateGame(t.id,{respawnSeconds:Math.round(n)})}/></label>
+          <label title="Forerunner gives each player the selected weapon with no secondary weapon, or uses the map default.">Equipment intent<select value={t.startingEquipment} onChange={e=>updateGame(t.id,{startingEquipment:e.target.value as GameTypeDesign['startingEquipment']})}>
             <option value="mapDefault">Map default</option><option value="rockets">Rockets</option><option value="snipers">Snipers</option><option value="custom">Other / custom</option>
           </select></label>
           <label title="Special rules beyond stock Halo CE cannot be activated through init.txt.">Special rules<select value={t.specialRules} onChange={e=>updateGame(t.id,{specialRules:e.target.value as GameTypeDesign['specialRules'],nativeStatus:'draft',nativeEvidence:''})}>
@@ -169,7 +186,7 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
         </div>
         <div className="gs-rule-switches">
           <label className="checkbox-label" title="Design intent: enable team-versus-team play in the actual variant editor"><input type="checkbox" checked={t.teamPlay} onChange={e=>updateGame(t.id,{teamPlay:e.target.checked})}/> Teams</label>
-          <label className="checkbox-label" title="Design intent: friendly fire must be configured in Halo CE or a native editor"><input type="checkbox" checked={t.friendlyFire} onChange={e=>updateGame(t.id,{friendlyFire:e.target.checked})}/> Friendly fire</label>
+          <label className="checkbox-label" title="Allow damage between teammates"><input type="checkbox" checked={t.friendlyFire} onChange={e=>updateGame(t.id,{friendlyFire:e.target.checked})}/> Friendly fire</label>
         </div>
         <label title="Describe the source of the native variant, not a password or user directory path.">Local native save evidence (user declaration, no passwords)
           <input value={t.nativeEvidence} maxLength={180} placeholder="Example: Created under Halo CE → Multiplayer → Edit Game Types" onChange={e=>updateGame(t.id,{nativeEvidence:e.target.value})}/>
@@ -177,11 +194,22 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
         <label title="Record rules that can't yet be represented as stock Halo game-type data.">Rule design notes
           <textarea maxLength={1000} rows={2} value={t.notes} onChange={e=>updateGame(t.id,{notes:e.target.value})}/>
         </label>
+        {'error' in rules?<Notice>Forerunner export unavailable. {rules.error}</Notice>:<>
+          <p>Use a Forerunner build that supports saved CE game types. Save <code>{rules.stem}.toml</code> in the <code>gametypes</code> folder inside the host’s private save folder. Keep the filename unchanged. Only the host needs the file.</p>
+          <button type="button" disabled={savingRules} onClick={()=>void saveRules(rules)}><Download size={15}/> Save Forerunner rules (.toml)</button>
+          <details><summary>Copy rules or set up a Blood Gulch match</summary>
+            <p>If the download is unavailable, copy this text into a new UTF-8 file named <code>{rules.stem}.toml</code>.</p>
+            <textarea aria-label="Forerunner rules preview" readOnly rows={9} value={rules.text} onFocus={e=>e.currentTarget.select()}/>
+            <p>Check for <code>custom_mode.gametype_file</code> in the Forerunner authoring catalog. Set <code>HALO_SAVE_ROOT</code> to your private save folder. Before launching Forerunner, choose one of these environment settings. Restart the match after edits.</p>
+            <p>Local match <code>HALO_NETWORK_TEST=local:bloodgulch:file:{rules.stem}</code></p>
+            <p>System Link host <code>HALO_NETWORK_TEST=host:bloodgulch:file:{rules.stem}</code>. Guests join normally.</p>
+          </details>
+        </>}
         <div className="analysis-actions">
           <button title="Add this variant to the map rotation; native readiness is still separately required" onClick={()=>patch({rotation:[...server.rotation,{id:freshId(),map:readiness.verifiedMaps[0]?.map??'bloodgulch',gameVariant:t.name}]},'Add custom variant to rotation')} disabled={server.rotation.length>=128}>Add to rotation</button>
           <button title="Remove this design, not the native game type in Halo" onClick={()=>patch({gameTypes:(server.gameTypes??[]).filter(g=>g.id!==t.id)},'Remove custom game type')}><Trash2 size={14}/> Remove design</button>
         </div>
-      </details>)}
+      </details>})}
       {!(server.gameTypes??[]).length&&<p className="subtle">No custom game type designs yet. Stock Slayer, CTF, Oddball, King, Race and other built-in types can be used directly in rotation.</p>}
       <Notice tone="info"><strong>Network AI boundary:</strong> Halo CE's stock multiplayer protocol does not synchronize AI behavior. A Zombie Apocalypse concept will remain blocked for network play until an engine-specific synchronization implementation passes real multi-client testing.</Notice>
     </section>

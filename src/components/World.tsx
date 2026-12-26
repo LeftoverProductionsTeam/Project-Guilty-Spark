@@ -101,6 +101,7 @@ import { createPreviewEvidence } from '../qaEvidence';
 import { loadUserShaderTexture, withLocalImages } from '../haloTexture';
 import { decodeHaloDds } from '../haloDds';
 import { call, native } from '../api';
+import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import { decodeOwnedBitmapPreview } from '../ownedBitmapPreview';
 import { MAX_OWNED_PREVIEWS_PER_CLICK, materialPreviewBatch,remainingMaterialTasks,canRequestBitmapMetadata } from '../ownedMaterialBatch';
 import type { OwnedMaterialPreviewTask } from '../ownedMaterialBatch';
@@ -880,6 +881,8 @@ export default function World({
   onImmersiveHistory,
   onImmersiveWorkspace,
   onImmersiveBuild,
+  onSetupForerunner,
+  activeJob,
   onImmersivePlaytest,
   library,
 }: {
@@ -917,6 +920,8 @@ export default function World({
   onImmersiveHistory?: (kind:'undo'|'redo')=>void;
   onImmersiveWorkspace?:(workspace:import('../types').Workspace)=>void;
   onImmersiveBuild?:()=>void;
+  onSetupForerunner?:()=>void;
+  activeJob?:string|null;
   onImmersivePlaytest?:ImmersivePlaytest;
   library?: ViewportLibraryControls;
 }) {
@@ -2055,6 +2060,8 @@ export default function World({
     .map(field=>({key:field.key,label:field.label,value:fieldValue(project,vrTag,field),unit:field.unit}))??[])],[project,vrTag,placement]);
   const xrReview=!!(nativeSourceScope||nativeAiStart?.active||nativeVolume?.active||nativeCommand?.active||nativeCamera?.active||pickTarget);
   const vrMayEdit=()=>activity.active&&immersiveWritable&&!xrReview&&!forgeLivePreview&&!ortho;
+  const previewTarget=project.buildTargets?.find(target=>target.id===project.activeBuildTarget);
+  const cePreviewTarget=previewTarget?.builder==='invader-ce'&&['haloCustomEdition','chupathingyCe'].includes(previewTarget.runtimeId);
   const vrStatus=!xrAvailable
     ? ({checking:'Checking for a headset…',unsupported:'This editor window does not expose immersive WebXR.',
       disconnected:'No immersive headset detected. Wake it and check your active OpenXR runtime.',
@@ -2727,6 +2734,19 @@ export default function World({
       <section className="viewport-shell">
         <div className="viewport-toolbar">
           <LevelToolbarSlot />
+          {native&&!cinematic&&!project.quickForge&&onSetupForerunner&&project.source?.cacheVersion===609&&
+            inspection?.sha256===project.source.sha256&&inspection.header.version===609&&!inspection.header.extended&&
+            [0,1].includes(inspection.header.scenarioType)&&!project.shapeDraft?.vehicleMount&&<>
+            <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
+              connect:onSetupForerunner,
+              blocked:!cePreviewTarget?'Choose Custom Edition under Build for in Build & playtest.':
+                !immersiveWritable?'Start the playtest in the window editing this map.':
+                activeJob||library?.busy||xrActive||xrOpening||xrTesting?'Finish the active operation before starting a desktop playtest.':''
+            }}/>
+            {!cePreviewTarget&&onImmersiveBuild&&<button type="button" className="small-button"
+              title="Choose Custom Edition under Build for to enable Play"
+              onClick={()=>{writeMapSession(project.id,'build.view','build');onImmersiveBuild();}}>Set up CE build</button>}
+          </>}
           {scopedXr&&<div className="viewport-vr-controls">
             <button type="button" className="small-button viewport-vr-toggle" aria-pressed={xrActive}
               aria-label={xrOpening?'Cancel VR request':xrActive?'Exit VR editing':'Enter VR editing'}

@@ -3,9 +3,9 @@ import { readKits, type KitListing } from '../kitAssets';
 import { sameKitFolder } from '../viewportAssets';
 import { CLASSIC_GAME_MODES, spawnModeFilters, validSpawnForMode } from '../haloGametypeScenario';
 import { forgeModes } from '../forge';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MapInspection, Project, Vec3 } from '../types';
-import { createPowerup, duplicatePowerup, pickupFileMatches, POWERUP_EFFECTS, validatePowerups } from '../powerups';
+import { createPowerup, duplicatePowerup, pickupFileMatches, PICKUP_PAGE_SIZE, POWERUP_EFFECTS, validatePowerups } from '../powerups';
 import type { CustomPowerup } from '../powerups';
 import { useMapState } from '../mapSession';
 import { Notice, NumberField } from './ui';
@@ -17,10 +17,11 @@ function TextField({
 }: {
   label: string;
   value: string;
-  onCommit: (value: string) => void;
+  onCommit: (value: string) => boolean;
   list?: string;
 }) {
   const [draft, setDraft] = useState(value);
+  const cancel = useRef(false);
   useEffect(() => setDraft(value), [value]);
   return (
     <label>
@@ -31,12 +32,14 @@ function TextField({
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => {
-          if (draft !== value) onCommit(draft.trim());
+          const next = draft.trim();
+          setDraft(!cancel.current && next !== value && onCommit(next) ? next : value);
+          cancel.current = false;
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
           if (e.key === 'Escape') {
-            setDraft(value);
+            cancel.current = true;
             e.currentTarget.blur();
           }
         }}
@@ -59,12 +62,13 @@ export function PickupModeChoices({gameModes,onChange}:{gameModes:string[];onCha
 function PickupFiles({projectId,root,onPick}:{projectId:string;root:string;onPick:(key:'modelTag'|'pickupSound',file:string)=>void}){
   const [kind,setKind]=useState<'model'|'sound'>('model');
   const [query,setQuery]=useState('');
+  const [page,setPage]=useState(0);
   const [listing,setListing]=useState<KitListing[1]>();
   const [error,setError]=useState('');
   const [revision,refresh]=useState(0);
   useEffect(()=>{
     let current=true;
-    setListing(undefined);setError('');
+    setListing(undefined);setError('');setPage(0);
     readKits(projectId,root).then(rows=>{
       if(!current)return;
       const found=rows.find(([path])=>sameKitFolder(root,path));
@@ -73,21 +77,26 @@ function PickupFiles({projectId,root,onPick}:{projectId:string;root:string;onPic
     },err=>{if(current)setError(String(err))});
     return ()=>{current=false};
   },[projectId,root,revision]);
-  const results=useMemo(()=>pickupFileMatches(listing?.tags??[],kind,query),[listing,kind,query]);
+  const results=useMemo(()=>pickupFileMatches(listing?.tags??[],kind,query,page),[listing,kind,query,page]);
   return <div className="pickup-files">
     <div className="analysis-actions">
-      <select aria-label="Pickup file type" value={kind} onChange={e=>{setKind(e.target.value==='model'?'model':'sound');setQuery('')}}>
+      <select aria-label="Pickup file type" value={kind} onChange={e=>{setKind(e.target.value==='model'?'model':'sound');setQuery('');setPage(0)}}>
         <option value="model">Models</option><option value="sound">Sounds</option>
       </select>
       <button type="button" disabled={!listing&&!error} onClick={()=>refresh(n=>n+1)}>Rescan</button>
     </div>
-    <input type="search" aria-label="Search pickup files" placeholder="Search name or folder…" value={query} onChange={e=>setQuery(e.target.value)}/>
+    <input type="search" aria-label="Search pickup files" placeholder="Search name or folder…" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/>
     {error?<Notice tone="error">{error}</Notice>:!listing?<small role="status">Reading build folder…</small>:<>
-      <div className="pickup-file-list">{results.files.map(path=>
+      <div key={kind+':'+page+':'+query} className="pickup-file-list">{results.files.map(path=>
         <button type="button" key={path} title={path} onClick={()=>onPick(kind==='model'?'modelTag':'pickupSound',path)}>{path}</button>)}</div>
-      {!results.files.length&&<small>No matching {kind} files in this build folder.</small>}
-      {results.more&&<small>Showing the first 40 matches. Narrow your search to see more.</small>}
-      {listing.truncated&&<small>The folder scan was incomplete. Enter a known relative path below.</small>}
+      {!results.files.length&&<small>No matching {kind} files in the scanned tags.</small>}
+      {(page>0||results.more)&&<div className="analysis-actions">
+        <button type="button" disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
+        <small role="status">Matches {page*PICKUP_PAGE_SIZE+1}–{page*PICKUP_PAGE_SIZE+results.files.length}</small>
+        <button type="button" disabled={!results.more} onClick={()=>setPage(page+1)}>Next</button>
+      </div>}
+      {(listing.truncated||listing.skipped>0)&&<small role="status">The folder scan was incomplete.
+        {listing.skipped>0&&` Skipped entries: ${listing.skipped}.`} Check the build folder and rescan or enter a known relative path below.</small>}
     </>}
   </div>;
 }
@@ -120,11 +129,10 @@ export default function PowerupStudio({
     return edit({ ...project, powerups: next }, description)!==false;
   }
   function update(patch: Partial<CustomPowerup>) {
-    if (current)
-      save(
+    return !!current && save(
         items.map((p) => (p.id === current.id ? { ...p, ...patch } : p)),
         'Edit custom power-up',
-      );
+      ) === true;
   }
   const origin: Vec3 = project.quickForge?.spawns[0]?.position ??
     project.scene.find((o) => o.kind.toLowerCase().includes('player'))?.position ?? [0, 0, 0];
@@ -243,8 +251,8 @@ export default function PowerupStudio({
           {native&&(pendingKit?<small>Save your build target to browse its tags.</small>:kitTarget?<button type="button"
             aria-expanded={browse} onClick={()=>setBrowse(!browse)}>{browse?'Close file browser':'Browse models and sounds'}</button>
             :<button type="button" onClick={onBuild}>Set up build tags</button>)}
-          {native&&browse&&kitTarget&&!pendingKit&&<PickupFiles key={kitTarget} projectId={project.id} root={kitTarget}
-            onPick={(key,file)=>{update({[key]:file});setBrowse(false)}}/>}
+          {native&&browse&&kitTarget&&!pendingKit&&<PickupFiles key={project.id+':'+kitTarget} projectId={project.id} root={kitTarget}
+            onPick={(key,file)=>{if(update({[key]:file}))setBrowse(false)}}/>}
           <TextField
             label="Power-up model tag"
             list={modelList}

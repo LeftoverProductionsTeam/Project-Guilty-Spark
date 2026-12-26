@@ -159,6 +159,7 @@ fn observe_reload(last:&mut Option<CheckpointReload>,output:&str){
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct View {
+    tracing_status:Option<String>,
     checkpoint_reload:Option<CheckpointReload>,
     id: String,
     runtime_id: runtime::RuntimeId,
@@ -207,6 +208,7 @@ struct Stage {
     local_variant:Option<&'static str>,
     forerunner_startup:Option<String>,
     forerunner_vr:bool,
+    tracing:Option<WorldTracing>,
     vr_controls:VrPlaytestControls,
 }
 impl Drop for Stage {
@@ -271,6 +273,11 @@ pub(crate) fn checked_build(state: &AppState, project: &Project, build_id: Optio
 }
 fn workshop_variant(project:&Project) -> Reply<Option<&'static str>> {
     match project.quick_forge.as_ref().map(|doc|doc.game_mode.as_str()) {
+        None if project.source.as_ref().is_some_and(|s|s.cache_version==609) => {
+            let source=project.source.as_ref().ok_or("Open a Custom Edition map first.")?;
+            let header=maps::inspect_header(&source.preserved_path).map_err(error)?;
+            Ok((header.version==609 && header.scenario_type==1 && !header.extended).then_some("slayer"))
+        }
         None | Some("campaign" | "firefight" | "zombie") => Ok(None),
         Some("teamSlayer") => Ok(Some("team_slayer")),
         Some("slayer") => Ok(Some("slayer")),
@@ -458,9 +465,9 @@ pub(crate) async fn runtime_rebuild_check_vr(
         let local = desktop == Some(true) && workshop_variant(&project)?.is_some();
         if let Some(build_id) = vr_build_id {
             checked_build_for(&state, &project, Some(&build_id), u16::from(local), desktop == Some(true))?;
-        } else if !local && baboon_native::has_accepted_source(&state, &project_id)? {
+        } else if (!local || project.quick_forge.is_none()) && baboon_native::has_accepted_source(&state, &project_id)? {
             let (parent, tags) = runtime_workbench::native_operation_source(&state, &project)?;
-            checked_build_for(&state, &project, Some(&parent.id), 0, false)?;
+            checked_build_for(&state, &project, Some(&parent.id), u16::from(local), false)?;
             return Ok(Some(VrWorkingSource {
                 expected_build_id: parent.id,
                 expected_source_directory: tags,
@@ -470,7 +477,41 @@ pub(crate) async fn runtime_rebuild_check_vr(
     }).await.map_err(error)?
 }
 
-fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:BuildRecord,vr:bool,desktop:bool)->Reply<Stage>{
+// Forerunner port_config.c display.world_tracing. Keep private launches isolated
+// from debug provider overrides and never alter the player's config.toml.
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all="lowercase")]
+pub(crate) enum WorldTracing { Ray, Path }
+impl WorldTracing {
+    fn apply(self, command: &mut Command) {
+        command.env_remove("HALO_PATHTRACE_PROVIDER")
+            .env("HALO_WORLD_TRACING",match self {Self::Ray=>"ray",Self::Path=>"path"})
+            .env("HALO_RENDERER","vulkan")
+            .env("HALO_DISPLAY_MODE","windowed").env("HALO_WINDOW_SIZE","1280x720")
+            .env("HALO_MAX_FPS","60").env("HALO_CONSOLE_LOG","all");
+    }
+    fn status(self, log:&str) -> Option<String> {
+        let active=log.rfind("OpenRemix preview: live BSP composited before the HUD");
+        let fallback=["OpenRemix preview: continuing with the native raster view",
+            "keeping native rendering","keeping native baked lighting (no traceable lights)"].iter().filter_map(|s|log.rfind(*s)).max();
+        if fallback>active {
+            return Some("Using standard lighting. Check NVIDIA Vulkan support and scene lights.".into());
+        }
+        active.map(|_| {
+            let mode=match self {Self::Ray=>"direct ray tracing",Self::Path=>"path tracing"};
+            if log.contains(&format!("OpenRemix preview: the Vulkan renderer imported the shared frame ({mode})")){
+                format!("World rendered with {mode}")
+            }else{"Traced frame observed · mode unconfirmed".into()}
+        })
+    }
+}
+const PREVIEW_FILES:[(&str,&str);3]=[
+    ("remix.dll","d3cfd526259e727fd38b4b1277ab68aaa60e901a6b84de6d743ab52a57b53959"),
+    ("OpenRemix-LICENSE.txt","c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"),
+    ("OpenRemix-ThirdPartyLicenses.txt","33308fc8e037c3fde849eb06092535096a70f209e8059e212be00bb198eb8e59"),
+];
+
+fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:BuildRecord,vr:bool,desktop:bool,tracing:Option<WorldTracing>)->Reply<Stage>{
     let installed=runtime::inspect_registration(reg).map_err(error)?;
     let executable_sha=installed.executable_sha256.as_deref().ok_or("Forerunner identity is missing")?;
     let machine=runtime::forerunner_registration_machine(reg,executable_sha).map_err(error)?.ok_or("Forerunner changed or has no reviewed Windows profile; inspect the build before staging")?;
@@ -502,10 +543,19 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     fs::create_dir_all(&root).map_err(error)?;lease.mark_owned().map_err(error)?;
     let budget=store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
     let name=executable.file_name().and_then(|n|n.to_str()).ok_or("Invalid Forerunner executable name")?.to_owned();
-    let mut result=Stage{combat_test:false,fast_samples:false,local_variant:None,forerunner_startup:startup,forerunner_vr:vr,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
+    let mut result=Stage{tracing,combat_test:false,fast_samples:false,local_variant:None,forerunner_startup:startup,forerunner_vr:vr,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
     prepare_runtime_roots(&result.root)?;let mut total=0;
     for(source,relative,sha)in[(executable.to_path_buf(),format!("engine/{name}"),executable_sha.to_owned()),(library,"engine/SDL3.dll".into(),library_sha)]{
         copy_pin(&source,&result.root.join(&relative),&sha,&mut total)?;result.staged_sha256.insert(relative,sha);
+    }
+    if tracing.is_some() {
+        if vr || machine!=0x8664 {return Err("Tracing needs desktop Forerunner for Windows x64.".into());}
+        for (name,sha) in PREVIEW_FILES {
+            let relative=format!("engine/{name}");
+            copy_pin(&package.join(name),&result.root.join(&relative),sha,&mut total)
+                .map_err(|e|format!("Cannot verify {name}. Choose Default renderer or install the matching Forerunner OpenRemix package. {e}"))?;
+            result.staged_sha256.insert(relative,sha.into());
+        }
     }
     if vr {
         let name="engine/openxr_loader.dll";
@@ -600,6 +650,7 @@ fn forerunner_command(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&S
             .env("HALO_CONSOLE_LOG","all").env("HALO_MAX_FPS","60")
             .env("HALO_DISPLAY_MODE","windowed").env("HALO_WINDOW_SIZE","1280x720");
     }
+    if let Some(mode)=stage.tracing {mode.apply(&mut command);}
     if stage.forerunner_vr {
         command.arg("--vr").env("HALO_WORLD_TRACING","off").env("HALO_HDR","false");
         stage.vr_controls.apply(&mut command);
@@ -619,7 +670,7 @@ fn forerunner_command(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&S
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());Ok(command)
 }
 fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecord, vr:bool) -> Reply<Stage> {
-    if reg.runtime_id==runtime::RuntimeId::OpenCe{return stage_forerunner(state,reg,build,vr,false);}
+    if reg.runtime_id==runtime::RuntimeId::OpenCe{return stage_forerunner(state,reg,build,vr,false,None);}
     let installed = runtime::inspect_registration(reg).map_err(error)?;
     let output = build.output.as_ref().ok_or("Build output is missing")?;
     let header = maps::inspect_header(output).map_err(error)?;
@@ -629,7 +680,7 @@ fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecor
     fs::create_dir_all(&root).map_err(error)?;
     lease.mark_owned().map_err(error)?;
     let budget = store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
-    let mut result = Stage { combat_test:false,fast_samples:false,local_variant:None,forerunner_startup:None,forerunner_vr:false,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
+    let mut result = Stage { tracing:None,combat_test:false,fast_samples:false,local_variant:None,forerunner_startup:None,forerunner_vr:false,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
     prepare_runtime_roots(&result.root)?;
     let mut total = 0;
     let engine_source=installed.executable.as_deref().and_then(Path::parent).ok_or("Runtime executable has no package folder")?;
@@ -830,6 +881,12 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
             let output=diagnostic_tail(&run.stage.root,reg.runtime_id,&lock(&run.tail)?);
             let fault=fatal_native_line(&output);
             let mut view=lock(&session.view)?;
+            if let Some(mode)=run.stage.tracing {
+                if let Some(status)=mode.status(&output) {view.tracing_status=Some(status);}
+                else if run.started.elapsed()>Duration::from_secs(45) && view.tracing_status.as_deref().is_some_and(|s|s.starts_with("Tracing requested")) {
+                    view.tracing_status=Some("Tracing unconfirmed. Check Vulkan and NVIDIA support.".into());
+                }
+            }
             if run.stage.forerunner_vr {
                 if output.contains("OpenXR: first stereo layer submitted") {
                     view.detail="Forerunner submitted stereo frames. Confirm you entered the authored map and controls track correctly.".into();
@@ -947,12 +1004,19 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
             output.push_str(&format!("\n--- Could not retain the private playtest profile: {problem} ---\n"));
         }
     }
-    lock(&session.view)?.console_tail=output;
+    let mut view=lock(&session.view)?;
+    if let Some(mode)=run.stage.tracing {
+        if let Some(status)=mode.status(&output) {view.tracing_status=Some(status);}
+        else if view.tracing_status.as_deref().is_some_and(|s|s.starts_with("Tracing requested")) {
+            view.tracing_status=Some("No traced frame confirmed before exit.".into());
+        }
+    }
+    view.console_tail=output;
     result
 }
 
 #[tauri::command]
-pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, desktop_build_id:Option<String>, replace_session_id:Option<String>, combat_test:Option<bool>, vr_manual_reload:Option<bool>, vr_two_hands:Option<bool>, vr_world_grip:Option<bool>) -> Reply<View> {
+pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, desktop_build_id:Option<String>, replace_session_id:Option<String>, combat_test:Option<bool>, vr_manual_reload:Option<bool>, vr_two_hands:Option<bool>, vr_world_grip:Option<bool>, world_tracing:Option<WorldTracing>) -> Reply<View> {
     let owner=window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move||{
         if !confirmed_restart { return Err("Confirm the window-owned private playtest before starting".into()); }
@@ -981,6 +1045,9 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         }
         let local_variant = if desktop_build_id.is_some() { workshop_variant(&project)? } else { None };
         let vehicle_test = vehicle_build_id.is_some();
+        if world_tracing.is_some() && (runtime_id!=runtime::RuntimeId::OpenCe || vr_build_id.is_some() || vehicle_test) {
+            return Err("Tracing is only available in desktop Forerunner map playtests.".into());
+        }
         let (build, compiled_extraction, required_native_features, encounter_names) = if let Some(id) = vehicle_build_id {
             let sha = expected_executable_sha256.as_deref().ok_or("Inspect Forerunner before starting the vehicle playtest")?;
             if runtime_id != runtime::RuntimeId::OpenCe || mission_extraction
@@ -1040,12 +1107,12 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             Some(prior)
         }else{None};
         if workbench.rebuilds.values().any(|s|!previous.as_ref().is_some_and(|old|Arc::ptr_eq(old,s)) && s.view.lock().is_ok_and(|v|!matches!(v.phase.as_str(),"stopped"|"failed"))) { return Err("Stop the existing Live Rebuild playtest before starting another; other windows keep their own work".into()); }
-        let view=View{local_match:desktop_build_id.is_some() && local_variant.is_some(),checkpoint_reload:None,combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
+        let view=View{tracing_status:world_tracing.map(|_|"Tracing requested · waiting for a rendered frame".into()),local_match:desktop_build_id.is_some() && local_variant.is_some(),checkpoint_reload:None,combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         if previous.is_none(){workbench.rebuilds.insert(owner.clone(),session.clone());}
         drop(workbench);
-        let result=(||{let mut staged=if mcc_desktop {
-                stage_forerunner(&state,&reg,build,false,true)?
+        let result=(||{let mut staged=if mcc_desktop || world_tracing.is_some() {
+                stage_forerunner(&state,&reg,build,false,mcc_desktop,world_tracing)?
             } else { stage(&state,&reg,build,vr_build_id.is_some())? };staged.forerunner_extraction=compiled_extraction;
             staged.local_variant=local_variant;
             staged.combat_test=combat_test;
@@ -1159,6 +1226,21 @@ pub(crate) fn runtime_rebuild_stop(state: State<AppState>, window: tauri::Webvie
 mod tests {
     use super::*;
     #[test]
+    fn tracing_requires_a_live_frame_and_uses_only_the_selected_child() {
+        let mut command=Command::new("forerunner.exe");
+        WorldTracing::Path.apply(&mut command);
+        let env:std::collections::HashMap<_,_>=command.get_envs().map(|(k,v)|(k.to_string_lossy().into_owned(),v.map(|v|v.to_string_lossy().into_owned()))).collect();
+        assert_eq!(env["HALO_RENDERER"].as_deref(),Some("vulkan"));
+        assert_eq!(env["HALO_WORLD_TRACING"].as_deref(),Some("path"));
+        assert!(env["HALO_PATHTRACE_PROVIDER"].is_none());
+        assert!(WorldTracing::Ray.status("Path tracing scene capture: beavercreek@ce BSP 0").is_none());
+        let log="OpenRemix preview: the Vulkan renderer imported the shared frame (path tracing)\nOpenRemix preview: live BSP composited before the HUD";
+        assert_eq!(WorldTracing::Path.status(log).as_deref(),Some("World rendered with path tracing"));
+        assert!(WorldTracing::Ray.status(log).unwrap().contains("unconfirmed"));
+        assert!(WorldTracing::Path.status(&format!("{log}\nOpenRemix preview: keeping native rendering")).unwrap().contains("standard"));
+    }
+
+    #[test]
     fn reload_counts_only_distinct_native_rewinds(){
         let mut last=None;
         observe_reload(&mut last,"co-op: a third revert in a minute: the players respawn at the checkpoint instead\nco-op: reverted 101 ticks, clock kept at 100");
@@ -1189,7 +1271,7 @@ mod tests {
         assert_eq!(groups[0].first_actor_death_tick,Some(60));
     }
     fn session(id: &str, project: &str) -> Arc<Session> {
-        Arc::new(Session { view:Mutex::new(View{local_match:false,checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
+        Arc::new(Session { view:Mutex::new(View{tracing_status:None,local_match:false,checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
     }
     #[test]fn console_reader_retains_final_fatal_bytes_and_keeps_its_original_bound(){
         let tail=Arc::new(Mutex::new(Vec::new()));let mut bytes=vec![b'x';65536];bytes.extend_from_slice(b"\nEXCEPTION halt final native diagnostic\n");
@@ -1381,7 +1463,7 @@ mod tests {
         build.output=Some(map);build.sha256=Some(hashes[3].clone());build.target="gbx-custom".into();
         let inspection=maps::inspect_map(build.output.as_ref().unwrap(),None).unwrap();assert_eq!((inspection.header.version,inspection.header.scenario_type,inspection.header.extended),(609,0,false));assert!(!inspection.resources.iter().any(|r|r.required)&&!inspection.tags.iter().any(|tag|tag.external),"Real candidate must meet the production self-contained-cache gate");let required=core::creative::compiled_extraction_requirements(build.output.as_ref().unwrap(),&inspection).unwrap().unwrap();
         runtime_connections::query_companion_capabilities(&executable,&original).unwrap().require_native_features(&required).unwrap();
-        let mut staged=stage_forerunner(&state,&registration,build,false,false).unwrap();let root=staged.root.clone();
+        let mut staged=stage_forerunner(&state,&registration,build,false,false,None).unwrap();let root=staged.root.clone();
         assert_eq!(staged.ce_resource_sha256.len(),3);for (name,sha) in &staged.ce_resource_sha256{assert_eq!(*sha,maps::hash_file(&staged.root.join("data/maps_ce").join(name)).unwrap());}
         staged.forerunner_extraction=true;let command=forerunner_command(&state,&registration,&staged).unwrap();
         let environment=command.get_envs().filter_map(|(key,value)|value.map(|value|(key.to_string_lossy().into_owned(),value.to_string_lossy().into_owned()))).collect::<std::collections::BTreeMap<_,_>>();

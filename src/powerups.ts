@@ -46,17 +46,26 @@ export function duplicatePowerup(item:CustomPowerup,offset=0):CustomPowerup {
   copy.name=name.join('')+' copy';
   return copy;
 }
-export function pickupFileMatches(tags:readonly [string,string][],kind:'model'|'sound',query:string){
+const encoder = new TextEncoder();
+export const PICKUP_PAGE_SIZE = 40;
+function validPickupPath(path: string, extension: string) {
+  if (!path.toLowerCase().endsWith(extension) || encoder.encode(path).length > 240 ||
+      /[:<>"|?*\x00-\x1f\x7f-\x9f]/.test(path)) return false;
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1].length > extension.length && parts.every(part =>
+    part && !/[. ]$/.test(part) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part));
+}
+export function pickupFileMatches(tags:readonly [string,string][],kind:'model'|'sound',query:string,page=0){
   const needle=query.trim().toLowerCase().replaceAll('\\','/');
   const files:string[]=[];
-  const encoder=new TextEncoder();
+  let skip=page*PICKUP_PAGE_SIZE;
   for(const [id,file] of tags){
     if(kind==='model'?id!=='mod2'&&id!=='mode':id!=='snd!')continue;
     const path=file.replaceAll('\\','/');
     const ext=id==='mod2'?'.gbxmodel':id==='mode'?'.model':'.sound';
-    if(!path.toLowerCase().endsWith(ext)||!path.toLowerCase().includes(needle)||path.length<=ext.length||
-      encoder.encode(path).length>240||/[:\x00-\x1f\x7f]/.test(path)||path.split('/').some(part=>!part||part==='.'||part==='..'))continue;
-    if(files.length===40)return {files,more:true};
+    if(!path.toLowerCase().includes(needle)||!validPickupPath(path,ext))continue;
+    if(skip>0){skip--;continue;}
+    if(files.length===PICKUP_PAGE_SIZE)return {files,more:true};
     files.push(path);
   }
   return {files,more:false};
@@ -99,22 +108,12 @@ export function validatePowerups(items: CustomPowerup[]): string[] {
       Math.abs(p.facingDegrees) > 360
     )
       errors.push('Use finite map coordinates and facing from -360 to 360 degrees.');
-    for (const [tag, extension] of [
-      [p.modelTag, /\.(gbxmodel|model)$/i],
-      [p.pickupSound, /\.sound$/i],
+    for (const [tag, extensions] of [
+      [p.modelTag, ['.gbxmodel', '.model']],
+      [p.pickupSound, ['.sound']],
     ] as const) {
-      if (
-        tag !== null &&
-        (!tag ||
-          tag.length > 240 ||
-          !extension.test(tag) ||
-          /^[\\/]|[:\x00-\x1f\x7f]/.test(tag) ||
-          tag
-            .replaceAll('\\', '/')
-            .split('/')
-            .some((part) => !part || part === '.' || part === '..'))
-      )
-        errors.push('Use a relative .gbxmodel/.model or .sound tag path without parent folders.');
+      if (tag !== null && (typeof tag !== 'string' || !extensions.some(ext => validPickupPath(tag, ext))))
+        errors.push('Use a valid relative ' + extensions.join('/') + ' tag path of at most 240 UTF-8 bytes without parent folders.');
     }
   }
   return [...new Set(errors)];

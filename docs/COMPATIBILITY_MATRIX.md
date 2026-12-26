@@ -2,6 +2,25 @@
 
 8 November private dedicated milestone: [Windows Chupathingy v0.9.0c](CHUPATHINGY_DEDICATED_20261108.md) now installs through the existing downloader, stages verified CE banks/native content and runs an isolated private server. R184 proves two separate game clients spawning, guarded native map restart, changed-cache rejection, original-input preservation, eight scaled native window sizes and full Spark restart persistence. Ordinary multiplayer is separate from AI Apocalypse/persistent Extraction or human gameplay acceptance.
 
+## Reusable upstream evidence and build measurements
+
+| Capability | Comparison | Evidence |
+|---|---|---|
+| CE equipment and effects | Verified integrated for listed fixtures | Invader reference fetched through 20a2301. No equipment, effect or enum definition delta from 696830f. New 2048 sprite support has not been integrated. |
+| Forerunner desktop ray and path preview | Missing installed acceptance | Reuse display.world_tracing from port_config.c and private Vulkan rendering. See runtime_rebuild.rs for staged OpenRemix provider and notice pins. A scene export is insufficient. |
+| Tracing in OpenXR or on AMD | Incompatible | Forerunner d3d8_bgfx.inl limits the packaged preview to NVIDIA desktop Vulkan. |
+| Classic custom host rules | Missing Spark export acceptance | server_config.c describes the TOML fields. Host receipt below uses a separately prepared file. |
+
+
+| Scope | Reuse and entry point | Verified boundary |
+|---|---|---|
+| CE equipment | Invader equipment and enum definitions, `powerups.rs` and `scenario_logic_readback.rs`. Run `node scripts/cargo.mjs --ce-authoring` for stock CE Blood Gulch and effect rows. | Five focused checks and one Invader compile passed separately. Cache b2deb56e contained six pickups. Combined command awaits its first relevant change. |
+| CE effects | Invader working tags and `native_particles.rs`. Run `node scripts/test-workspace-lifecycle-native.mjs --installed ce-weather` for Beaver Creek. | Windows 4483e744, original fcbcf73a, five tags independently extracted from 7eafc5c8. The first capture hit the HUD workspace limit at 2.42 GiB. Weather now reserves 3 GiB within the existing cap. The corrected run passed D3D11 on 088bd276, frame e0aafc50, 522 s, 4415 MiB peak job commit, 510 MiB desktop VRAM change. Visual effect differences unverified. |
+| Installed editor | `node scripts/test-workspace-lifecycle-native.mjs --installed pickup-layout` uses the embedded application and isolated library. | 4483e744 passed the underlying layout and pickup cases together in 15.5 s, 3767 MiB peak commit, 127 MiB desktop VRAM delta. |
+| Forerunner | Private Windows 56a3a96e65, CE Blood Gulch, host-only `gametypes/private50.toml`, selector `file:private50`. | Forerunner reported both peers playing Oddball to 50 at tick 480. No Spark export or recipient installation established. |
+
+Cargo retains registry sources in `.toolchain/cargo`. Each guarded job owns a fresh target. Both wrappers default incremental compilation off and no sccache executable was found. Group tests within one invocation. The separate core jobs took 64 and 81 s. Windows 4483e744 used one Build Latest invocation across three commits, 487 s release and 527 s total, 3701 MiB peak commit. Sampled private peaks were 3665 MiB compile and 1059 MiB link. A constrained full build remains unmeasured. One batch does not establish a sustained cadence reduction.
+
 ## Game and runtime acceptance
 
 Each column records the demonstrated scope. A dash means no verified Spark workflow here. A compiled cache edit and an authored source build have different evidence. Project Ark conversions remain separate from original native maps.

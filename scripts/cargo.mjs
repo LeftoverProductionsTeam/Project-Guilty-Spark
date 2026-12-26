@@ -10,6 +10,15 @@ import {
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const local = path.join(projectRoot, '.toolchain');
 const bin = path.join(local, 'cargo/bin');
+// Run the owned CE fixtures in one offline test binary and one disposable target.
+const ceAuthoring=process.argv.length===3 && process.argv[2]==='--ce-authoring';
+const args=ceAuthoring?[
+  'test','-p','spark-core','--lib','--locked','--offline','--',
+  '--include-ignored','--nocapture','--test-threads=1',
+  'powerups::tests::owned_ce_equipment_readback','powerups::tests::owned_ce_powerup_cache',
+  'powerups::tests::legacy_and_filtered','powerups::tests::recipes_reject',
+  'powerups::tests::powerup_inputs','effect_rows_tests',
+]:process.argv.slice(2);
 const rustup = process.argv[2] === 'rustup';
 const tool = rustup ? 'rustup' : 'cargo';
 const executable = path.join(bin, process.platform === 'win32' ? `${tool}.exe` : tool);
@@ -29,11 +38,11 @@ try {
   // execution on the full reservation. Only this exact offline type check
   // can use the existing single-process-tree memory cap.
   const coreCheck = process.platform==='win32' && existsSync(executable) &&
-    isCoreTypeCheck(process.argv.slice(2));
+    isCoreTypeCheck(args);
   // spark-core's offline library tests do not embed Tauri assets. Keep the
   // full Cargo lease and job monitoring for compilation, linking and tests.
   const coreTests = ['test','-p','spark-core','--lib','--locked','--offline','--']
-    .every((value,index)=>process.argv[index+2]===value);
+    .every((value,index)=>args[index]===value);
   await withDevelopmentWorkspace(coreCheck?'core-types':'cargo', async (context) => {
     context.env = {
       ...env,
@@ -45,8 +54,14 @@ try {
       CARGO_PROFILE_TEST_DEBUG: env.CARGO_PROFILE_TEST_DEBUG,
       CARGO_INCREMENTAL: env.CARGO_INCREMENTAL,
     };
+    if(ceAuthoring){
+      context.env.SPARK_CE_PICKUP_MAP ??= path.join(projectRoot,'Runtimes','Halo Custom Edition','maps','bloodgulch.map');
+      context.env.SPARK_POWERUP_INVADER ??= path.join(projectRoot,'tools','invader');
+      if(!existsSync(context.env.SPARK_CE_PICKUP_MAP)||!existsSync(path.join(context.env.SPARK_POWERUP_INVADER,'invader-build.exe')))
+        throw Error('CE authoring checks need stock CE Blood Gulch and Invader. Set SPARK_CE_PICKUP_MAP and SPARK_POWERUP_INVADER.');
+    }
     context.env.TAURI_CONFIG = JSON.stringify(embeddedFrontendConfig(context.env.SPARK_FRONTEND_DIST));
-    if (!coreCheck && !coreTests && !rustup && ['build', 'test', 'check', 'clippy', 'run', 'rustc'].includes(process.argv[2]))
+    if (!coreCheck && !coreTests && !rustup && ['build', 'test', 'check', 'clippy', 'run', 'rustc'].includes(args[0]))
       await runDevelopmentCommand(
         process.execPath,
         [path.join(projectRoot, 'scripts/build-web.mjs')],
@@ -54,7 +69,7 @@ try {
       );
     await runDevelopmentCommand(
       existsSync(executable) ? executable : tool,
-      process.argv.slice(rustup ? 3 : 2),
+      rustup ? args.slice(1) : args,
       context,
     );
   });

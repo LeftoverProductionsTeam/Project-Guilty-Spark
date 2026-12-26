@@ -128,6 +128,7 @@ export default function Build({
     }
   }
   const ceTarget=target?.builder==='invader-ce'&&['haloCustomEdition','chupathingyCe'].includes(target.runtimeId);
+  const sourceScenario=data.entries.find(entry=>entry.id===project.id)?.scenarioType;
   const xboxSource=project.source?.cacheVersion===5;
   const unsupportedTarget=target?.builder==='unsupported';
   type Audit = [PromiseSettledResult<CompatibilityReport>,PromiseSettledResult<Readiness>,PromiseSettledResult<TemplateReport|null>];
@@ -370,6 +371,19 @@ export default function Build({
           </section>
         </div>
         <aside className="build-sidebar">
+          {native&&view==='build'&&onSetupFlavor&&project.source?.cacheVersion===609&&!project.shapeDraft?.vehicleMount&&
+            (sourceScenario===0||sourceScenario===1)&&<section className="surface" aria-label="Forerunner private playtest">
+            <h3>Forerunner · {sourceScenario===1?'Local Slayer':'Solo'}</h3>
+            {!ceTarget&&<p>Choose Custom Edition under Build for to enable Play.</p>}
+            <div className="analysis-actions">
+              <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
+                connect:()=>onSetupFlavor('forerunner'),
+                blocked:!ceTarget?'Choose Custom Edition under Build for to enable Play.':
+                  activeJob||validatingCache||preparing?'Wait for the current job to finish.':
+                  checking||!report?.ready?'Save and refresh checks, then resolve build blockers before playing.':''
+              }}/>
+            </div>
+          </section>}
           {xboxSource||unsupportedTarget?<section className="surface"><h3>Play &amp; servers</h3><p>Check available games and compatible maps for this runtime. The original map stays unchanged.</p><button type="button" onClick={onOnline}>Open Online <ArrowRight size={13}/></button></section>:ceTarget?<section className="surface"><h3>{targetName} playtest</h3><p>{readiness?.currentBuildMessage??'Save and build before starting a playtest.'}</p><button type="button" className="small-button" onClick={onOnline}>Open Online <ArrowRight size={13}/></button></section>:<>
           <section className="surface" aria-label="Local MCC package">
             <details className="build-checklist">
