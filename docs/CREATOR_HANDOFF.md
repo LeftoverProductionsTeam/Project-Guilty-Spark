@@ -28,6 +28,24 @@ This adds static scenery with its own collision. It does not cut or join BSP sur
 - Play changes `44178d92365f652b47acc040f3a3f0058190fc2642034b3bf31534d62c6d7fb8`
 - Forerunner edd7a52e `088bd276418848d56aafee5bfb4254e215f361affcfbadb18a33cca668724dbc`
 
+### Stand on imported collision
+
+Use **World Outliner → Selected properties → Inspector → Details** to change an imported model’s position or scale. To move every start together, search for **Player spawn**, Shift-click the **Player spawns** folder, choose **Selected properties**, enter **Offset Z** and choose **Move selected objects**.
+
+On Windows 6a872fc1 with Forerunner 32a6214e, the installed check imported a closed 12-triangle test platform through the viewport, assigned the boulder shader, scaled X and Y to 2 and set its position to (66, −120, 4). All 72 starts moved up six units. Save, reopen, **Play**, raising only the platform by one unit, Undo, Redo, Save and **Play changes** produced two independently verified CE609 caches. The game picked different starts. The player settled on the platform in each match.
+
+| Platform top | Start | Start Z | Player Z at ticks 90 and 120 | Health |
+|---|---|---:|---:|---:|
+| 4 | spawn-45 | 6.507 | 4.000 | 1.00 |
+| 5 | spawn-36 | 6.516 | 5.000 | 1.00 |
+
+Each native model and collision mesh had 12 triangles. These samples verify player contact on this static scenery. They do not establish vehicle traversal, visual parity or network synchronization.
+
+- Platform OBJ `9495727dc8c9e993f53b7d9b51d9b8dc2f61840072b847726491d31721ead6a2`
+- Z 4 `fdaa929fb4e986612c7de0752aba12a03698b33fa8a38bdbf91e69bc4c1af176`
+- Z 5 `43a582aa12574160541e869e1028bedf4a7f2dcc136b3610f5cec60bcd70ca8b`
+- Forerunner 32a6214e `02f9ba8967e2e3d9a9342f217569f5f4eb1eac0cc8a091b76eced76aaaca08a7`
+
 ## Choose vehicles for a CE match
 
 1. Open a Custom Edition multiplayer map with a reviewed CE build target and matching editable tags. In **Level editor → World Outliner**, search for **Vehicle**, click an original placement and choose **Properties**.

@@ -5,13 +5,16 @@ import { fileURLToPath } from 'node:url';
 import type { MapInspection, OpenProject } from '../../../src/types';
 import { chooseTool, revealPagedControl } from './navigation.ts';
 
-const fixture = fileURLToPath(new URL('../../../crates/spark-core/tests/fixtures/static_wedge.obj', import.meta.url));
+const wedge = { name: 'static_wedge.obj', triangles: 8, scale: [1, 1, 1] };
+const pad = { name: 'landing_pad.obj', triangles: 12, scale: [2, 2, 1] };
 const material = 'example_tutorial_metal_floor';
 const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
 const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
 const display = (value: number) => Number(value.toPrecision(7)).toString();
 
-async function savedWedge(main: Page, projectId: string, assetSha256: string) {
+async function savedScenery(main: Page, opened: OpenProject, assetSha256: string, platform: boolean, revision: boolean) {
+  const projectId = opened.project.id;
+  const { name, triangles, scale } = platform ? pad : wedge;
   const project = await main.evaluate(async id => {
     const opened: OpenProject = await (window as any).__TAURI_INTERNALS__.invoke('open_project', { id });
     return opened.project;
@@ -19,26 +22,41 @@ async function savedWedge(main: Page, projectId: string, assetSha256: string) {
   const assets = project.assets.filter(a => a.sha256 === assetSha256);
   expect(assets).toHaveLength(1);
   const [asset] = assets;
-  expect(asset).toMatchObject({ kind: 'obj', name: 'static_wedge.obj', triangles: 8, hasUvs: true, materials: [material] });
+  expect(asset).toMatchObject({ kind: 'obj', name, triangles, hasUvs: true, materials: [material] });
   expect(project.ceSceneryMaterials?.[asset.id]).toEqual({ [material]: shader });
   const placements = project.scene.filter(o => o.assetId === asset.id);
   expect(placements).toHaveLength(1);
   const [object] = placements;
-  expect(object).toMatchObject({ kind: 'Workshop mesh', visible: true, rotation: [0, 0, 0], scale: [1, 1, 1] });
-  return { projectId, assetId: asset.id, objectId: object.id, assetSha256, material, shader,
+  expect(object).toMatchObject({ kind: 'Workshop mesh', visible: true, rotation: [0, 0, 0], scale });
+  if (platform) {
+    expect(object.position).toEqual([66, -120, revision ? 5 : 4]);
+    const starts = opened.inspection!.objects.filter(o => o.kind === 'Player spawn');
+    expect(starts.length).toBeGreaterThan(1);
+    const shifted = project.scene.filter(o => o.kind === 'Player spawn');
+    expect(shifted).toHaveLength(starts.length);
+    for (const start of starts) {
+      const saved = shifted.find(o => o.id === start.id);
+      if (!saved) throw Error('Missing player start ' + start.id);
+      expect(saved.position.slice(0, 2)).toEqual(start.position.slice(0, 2));
+      expect(saved.position[2]).toBeCloseTo(start.position[2] + 6, 4);
+      expect(saved.rotation).toEqual(start.rotation);
+    }
+  }
+  return { projectId, assetId: asset.id, objectId: object.id, assetSha256, material, shader, triangles, platform,
     position: object.position, scale: object.scale };
 }
 
 /** The caller owns the reviewed CE target, reopening the project and the two Play sessions. */
-export async function editCeScenery(main: Page, opened: OpenProject, revision = false) {
-  const projectId = opened.project.id;
+export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false) {
+  const { name } = platform ? pad : wedge;
+  const fixture = fileURLToPath(new URL('../../../crates/spark-core/tests/fixtures/' + name, import.meta.url));
   const assetSha256 = createHash('sha256').update(await readFile(fixture)).digest('hex');
   const shaders = opened.inspection?.tags.filter(tag => !tag.external && ['soso', 'senv'].includes(tag.class) &&
     normalize(tag.path).split('/').at(-1) === 'boulder_doublewide');
   if (shaders?.length !== 1 || normalize(shaders[0].path) !== shader || shaders[0].class !== 'soso') {
     throw Error('Expected the unique Blood Gulch boulder_doublewide model shader.');
   }
-  const before = revision ? await savedWedge(main, projectId, assetSha256) : null;
+  const before = revision ? await savedScenery(main, opened, assetSha256, platform, false) : null;
   if (!revision) {
     await chooseTool(main, 'Level editor');
     const library = main.locator('.viewport-asset-library:visible');
@@ -63,20 +81,34 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   await expect(shortcut).toBeAttached();
   if (await shortcut.getAttribute('aria-expanded') === 'false') await shortcut.click();
   const outliner = main.getByRole('complementary', { name: 'World Outliner', exact: true });
-  await outliner.getByLabel('Search scene objects').fill('static_wedge.obj');
-  const row = outliner.locator('.object-row[data-asset-id]').filter({ hasText: 'static_wedge.obj' });
+  const search = outliner.getByLabel('Search scene objects');
+  await search.fill(name);
+  const row = outliner.locator('.object-row[data-asset-id]').filter({ hasText: name });
   await expect(row).toHaveCount(1, { timeout: 30000 });
+  const properties = outliner.getByRole('button', { name: 'Selected properties', exact: true });
+  if (platform && !revision) {
+    await search.fill('Player spawn');
+    await outliner.locator('summary[aria-label="Player spawns folder"]').click({ modifiers: ['Shift'] });
+    await properties.click();
+    const inspector = main.getByRole('region', { name: 'Inspector panel', exact: true });
+    const offset = inspector.getByRole('spinbutton', { name: 'Offset Z', exact: true });
+    await offset.fill('6');
+    await offset.press('Enter');
+    await inspector.getByRole('button', { name: 'Move selected objects', exact: true }).click();
+    await expect(offset).toHaveValue('0');
+    await search.fill(name);
+  }
   const objectId = await row.getAttribute('data-object-id');
   const assetId = await row.getAttribute('data-asset-id');
   if (!objectId || !assetId) throw Error('Missing OBJ placement identity in the World Outliner.');
   if (before) expect(before).toMatchObject({ objectId, assetId });
   await row.locator('button.object-name').click();
-  await outliner.getByRole('button', { name: 'Selected properties', exact: true }).click();
+  await properties.click();
   const details = main.locator('.world-inspector-selection');
   const group = details.getByRole('group', { name: 'CE scenery materials', exact: true });
   await expect(group).toHaveAttribute('data-asset-id', assetId);
   const choice = group.getByRole('combobox', { name: 'Halo shader for ' + material, exact: true });
-  const x = details.getByRole('spinbutton', { name: 'Position X', exact: true });
+  const field = (label: string) => details.getByRole('spinbutton', { name: label, exact: true });
   if (!before) {
     await revealPagedControl(choice);
     await expect(choice).toHaveValue('');
@@ -86,25 +118,39 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
     await main.keyboard.press('Control+z');
     await expect(choice).toHaveValue('');
     await main.keyboard.press('Control+y');
+    await expect(choice).toHaveValue(shader);
+    if (platform) {
+      for (const [label, value] of Object.entries({
+        'Position X': 66, 'Position Y': -120, 'Position Z': 4, 'Scale X': 2, 'Scale Y': 2,
+      })) {
+        const input = field(label);
+        await revealPagedControl(input);
+        await input.fill(String(value));
+        await input.press('Enter');
+        await expect(input).toHaveValue(display(value));
+      }
+    }
   } else {
     await expect(choice).toHaveValue(shader);
-    await revealPagedControl(x);
-    await expect(x).toHaveValue(display(before.position[0]));
-    const next = Number((before.position[0] + 0.25).toFixed(4));
-    await x.fill(String(next));
-    await x.press('Enter');
-    await expect(x).not.toBeFocused();
+    const input = field(platform ? 'Position Z' : 'Position X');
+    const previous = before.position[platform ? 2 : 0];
+    const next = platform ? 5 : Number((previous + 0.25).toFixed(4));
+    await revealPagedControl(input);
+    await expect(input).toHaveValue(display(previous));
+    await input.fill(String(next));
+    await input.press('Enter');
+    await expect(input).not.toBeFocused();
     await main.keyboard.press('Control+z');
-    await expect(x).toHaveValue(display(before.position[0]));
+    await expect(input).toHaveValue(display(previous));
     await main.keyboard.press('Control+y');
-    await expect(x).toHaveValue(display(next));
+    await expect(input).toHaveValue(display(next));
   }
   await expect(choice).toHaveValue(shader);
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
-  const saved = await savedWedge(main, projectId, assetSha256);
+  const saved = await savedScenery(main, opened, assetSha256, platform, revision);
   expect(saved).toMatchObject({ objectId, assetId });
-  if (before) {
+  if (before && !platform) {
     expect(saved.position[0] - before.position[0]).toBeCloseTo(0.25, 3);
     expect(saved.position.slice(1)).toEqual(before.position.slice(1));
   }
@@ -134,10 +180,11 @@ export function verifyCompiledScenery(inspection: MapInspection, expected: Await
   // Preview decoding is capped. The harness checks the native model and collision receipt separately.
   const mesh = inspection.modelMeshes?.[scenery.id];
   if (mesh) {
-    expect(mesh.indices).toHaveLength(24);
+    expect(mesh.indices).toHaveLength(expected.triangles * 3);
     expect(mesh.materialRanges?.filter(range => range.shaderTagId === surface.id)
-      .reduce((total, range) => total + range.indexCount, 0)).toBe(24);
+      .reduce((total, range) => total + range.indexCount, 0)).toBe(expected.triangles * 3);
   }
   return { tag, tagId: scenery.id, row: row.id, position: row.position, shader: expected.shader,
+    platform: expected.platform, triangles: expected.triangles,
     previewTriangles: mesh ? mesh.indices.length / 3 : null };
 }

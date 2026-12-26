@@ -24,12 +24,13 @@ if (source==='--installed') {
   const placements=destination==='mcc-placements';
   const moves=destination==='ce-placements';
   const vehicles=destination==='ce-vehicles';
-  const scenery=destination==='ce-scenery';
+  const contact=destination==='ce-contact';
+  const scenery=contact||destination==='ce-scenery';
   const arena=destination==='ce-arena';
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -85,6 +86,7 @@ if (source==='--installed') {
       await fs.access(path.join(kit,'tool.exe'));
       if(arena)env.SPARK_LIFECYCLE_CE_ARENA=kit;
       else env.SPARK_LIFECYCLE_CE_SCENERY=kit;
+      env.SPARK_LIFECYCLE_CE_CONTACT=contact?'1':'0';
     }
     if(traced){
       if(donorSha!=='bce7a0a352338c9e34b94cfae0cf84bcd950b4d5052dff33887369f8a41f4d90')
@@ -111,6 +113,8 @@ if (source==='--installed') {
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
     if(arena&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
       throw Error('Missing arena BSP, player starts or weapon readback');
+    if(contact&&(!result.ceLocal?.scenery?.standing||!result.ceLocal?.revision?.scenery?.standing))
+      throw Error('Both private matches must confirm collision height');
     if(scenery&&(!result.ceLocal?.scenery?.collisionTriangles||!result.ceLocal?.revision?.scenery?.collisionTriangles))
       throw Error('Missing compiled scenery evidence');
     if(vehicles&&(result.ceLocal?.vehicle?.observed?.count==null||result.ceLocal?.revision?.vehicle?.observed?.count==null))
@@ -139,6 +143,7 @@ const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
 const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
 const ceScenery=ceLocal&&process.env.SPARK_LIFECYCLE_CE_SCENERY;
+const ceContact=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_CONTACT==='1';
 const ceVehicles=ceLocal&&process.env.SPARK_LIFECYCLE_CE_VEHICLES==='1';
 const ceMoves=ceLocal&&process.env.SPARK_LIFECYCLE_CE_MOVES==='1';
 const cePickup=ceLocal&&!!process.env.SPARK_CE_PICKUP_SHA;
@@ -706,6 +711,46 @@ async function checkNativeStart(session,actual,originals,status){
   expect(spawn.xyError).toBeLessThan(0.02);
   expect(spawn.originalDistance).toBeGreaterThan(0.1);
   return {count:actual.length,spawn,objects:actual.filter(row=>!row.id.startsWith('spawn-'))};
+}
+
+// One thin custom pad spans all 72 random starts in Blood Gulch. Only the pad
+// changes elevation on the second build. A hovering spawn or the stock floor
+// must not pass as a player standing on authored scenery.
+async function observedPadHeight(status,build,expected,originals,compiled){
+  const previous=new Map(originals.filter(o=>o.kind==='Player spawn').map(o=>[o.id,o.position]));
+  const starts=compiled.objects.filter(o=>o.kind==='Player spawn');
+  expect(starts).toHaveLength(72);
+  expect(previous.size).toBe(starts.length);
+  for(const {id,position:[x,y,z]} of starts){
+    const original=previous.get(id);
+    expect(Math.hypot(x-original[0],y-original[1])).toBeLessThan(0.0001);
+    expect(z-original[2]).toBeCloseTo(6,3);
+    expect(z).toBeGreaterThan(expected.position[2]+0.8);
+    expect(Math.abs(x-expected.position[0])).toBeLessThan(24*expected.scale[0]-0.5);
+    expect(Math.abs(y-expected.position[1])).toBeLessThan(29*expected.scale[1]-0.5);
+  }
+  const seen=new Map();
+  await expect.poll(async()=>{
+    const game=await status();
+    if(game?.phase!=='running'||game.gameSha256!==build.sha256)throw Error(game?.error||'Pad test lost the running map.');
+    for(const match of game.consoleTail.matchAll(/network test: tick (\d+) player 0: \((-?\d+\.\d+) (-?\d+\.\d+) (-?\d+\.\d+)\) h(\d+\.\d+)\//g)){
+      const [tick,x,y,z,health]=match.slice(1).map(Number);
+      if(tick>=90)seen.set(tick,{tick,x,y,z,health});
+    }
+    return seen.size;
+  },{timeout:30000,intervals:[500,800]}).toBeGreaterThanOrEqual(2);
+  const [first,second]=[...seen.values()].sort((a,b)=>a.tick-b.tick);
+  console.log('Forerunner standing samples',JSON.stringify({first,second,top:expected.position[2]}));
+  const start=starts.find(o=>Math.hypot(first.x-o.position[0],first.y-o.position[1])<0.025);
+  expect(start).toBeTruthy();
+  for(const sample of [first,second]){
+    expect(sample.health).toBeGreaterThan(0);
+    expect(Math.hypot(sample.x-start.position[0],sample.y-start.position[1])).toBeLessThan(0.025);
+    expect(Math.abs(sample.z-expected.position[2])).toBeLessThan(0.025);
+  }
+  expect(second.tick-first.tick).toBeGreaterThanOrEqual(30);
+  expect(Math.abs(second.z-first.z)).toBeLessThan(0.005);
+  return {start:start.id,spawn:start.position,first,second};
 }
 
 async function playCeRevision(main,bar,projectId,first,proof,status,hash){
@@ -2087,7 +2132,7 @@ try{
         const {settings}=await invoke(main,'bootstrap');
         await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
       }
-      report.scope=ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -2160,9 +2205,10 @@ try{
         const row=verifyCompiledScenery(inspection,state);
         const receipt=JSON.parse(await fs.readFile(path.join(path.dirname(build.output),'custom-model-verification.json'),'utf8'));
         expect(receipt).toHaveLength(1);
-        expect(receipt[0]).toMatchObject({tag:row.tag,sourceSha256:state.assetSha256,renderTriangles:8});
+        expect(receipt[0]).toMatchObject({tag:row.tag,sourceSha256:state.assetSha256,renderTriangles:state.triangles});
         expect(receipt[0].collisionTriangles).toBeGreaterThan(0);
-        return {...row,sourceSha256:state.assetSha256,renderTriangles:8,collisionTriangles:receipt[0].collisionTriangles};
+        const standing=ceContact?await observedPadHeight(status,build,state,opened.inspection.objects,inspection):undefined;
+        return {...row,sourceSha256:state.assetSha256,renderTriangles:state.triangles,collisionTriangles:receipt[0].collisionTriangles,standing};
       };
       const checkSavedVehicle=async state=>{
         const {tagId,fieldKey,mask}=state;
@@ -2170,7 +2216,7 @@ try{
       };
       if(ceScenery){
         const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
-        initialScenery=await editCeScenery(main,opened);
+        initialScenery=await editCeScenery(main,opened,false,ceContact);
         console.log('Saved custom scenery',JSON.stringify(initialScenery));
         await main.reload();
         await openProject();
@@ -2315,11 +2361,16 @@ try{
           const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
           evidence.scenery=await checkScenery(build,initialScenery);
           console.log('First custom scenery build',JSON.stringify(evidence));
-          const next=await editCeScenery(main,opened,true);
+          const next=await editCeScenery(main,opened,true,ceContact);
           const revision=await playCeRevision(main,bar,project.id,running,evidence,status,hash);
           running=revision.second;
           evidence.revision.scenery=await checkScenery(revision.build,next);
           expect(evidence.revision.scenery.tag).toBe(evidence.scenery.tag);
+          if(ceContact){
+            const rise=evidence.revision.scenery.standing.second.z-evidence.scenery.standing.second.z;
+            expect(rise).toBeCloseTo(1,2);
+            step('Forerunner player rested one unit higher after raising only the imported pad',{rise});
+          }
           step('Saved, built and loaded two revisions with native OBJ scenery',evidence.revision);
         }else if(ceVehicles){
           const {editVehicleModes}=await import('../tests/ui/helpers/cePlacements.ts');
