@@ -3,7 +3,7 @@ import net from 'node:net';
 import { withDevelopmentWorkspace, runDevelopmentCommand } from './native-qa-storage.mjs';
 import { checkSourceEntrypoints } from './check-source-entrypoints.mjs';
 const kind = process.argv[2] ?? 'unit';
-if (!['unit', 'browser', 'offline', 'focused'].includes(kind)) throw Error('Choose unit, focused, browser or offline tests');
+if (!['unit', 'browser', 'offline', 'focused', 'types'].includes(kind)) throw Error('Choose unit, types, focused, browser or offline tests');
 const files=process.argv.slice(3);
 if(kind==='focused' && (!files.length || files.some(file=>!/^src[\\/](?:[\w.-]+[\\/])*[\w.-]+\.test\.tsx?$/.test(file) || file.split(/[\\/]/).includes('..'))))
   throw Error('Choose specific source tests, for example node scripts/frontend-tests.mjs focused src/components/TagFields.test.tsx');
@@ -25,8 +25,8 @@ try {
       context.env.SPARK_UI_TEST_PORT = String(server.address().port);
       await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
     }
-    if (kind === 'focused') {
-      await runDevelopmentCommand(process.execPath,['node_modules/vitest/vitest.mjs','run',...files,'--maxWorkers=1'],context);
+    if (kind === 'focused' || kind === 'types') {
+      if (kind === 'focused') await runDevelopmentCommand(process.execPath,['node_modules/vitest/vitest.mjs','run',...files,'--maxWorkers=1'],context);
       await runDevelopmentCommand(process.execPath,['--single-threaded','node_modules/typescript/bin/tsc','--noEmit','--incremental','false'],context);
     } else if (kind === 'offline') {
       const pkg = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'));

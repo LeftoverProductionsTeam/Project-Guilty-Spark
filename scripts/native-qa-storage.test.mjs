@@ -1186,6 +1186,13 @@ test('shared intensive limits gate admission, hard pressure and sustained load',
   assert.throws(()=>intensivePressure(small,true,0,false));
   assert.throws(()=>intensivePressure(small,true,0,true,0,undefined,true));
   assert.throws(()=>intensivePressure({...small,ram:5119},false,0,false,0,undefined,true));
+  for(const [kind,limit] of [['native-tag-check',512],['frontend-types',1152]]){
+    const constrained={...base,ram:5120+limit,commit:5120+limit};
+    assert.equal(intensivePressure(constrained,true,0,false,0,undefined,kind),0);
+    for(const key of ['ram','commit'])assert.throws(()=>intensivePressure({...constrained,[key]:5119+limit},true,0,false,0,undefined,kind));
+    assert.throws(()=>intensivePressure(constrained,true,0,true,0,undefined,kind));
+    assert.throws(()=>intensivePressure(constrained,true,0,false,0,undefined,'other'));
+  }
   assert.equal(capturePlan(710).compact,true);
   assert.equal(capturePlan(2200).compact,false);
   assert.equal(intensivePressure({...base,vram:710},true,0,true,capturePlan(710).planned),0);
@@ -1249,6 +1256,12 @@ test('Windows QA job drains descendants on success, failure and timeout',
     assert.equal(capped.status,0);
     assert.equal(capped.stdout,'focused output');
     assert.match(capped.stderr,/peak job commit [1-9][0-9]* MiB of 1536 MiB/);
+    for(const [flag,limit] of [['--run-tag-check',512],['--run-types',1152]]){
+      const run=spawnSync(finish.commandGuard.executable,[flag,String(process.pid),'8',process.execPath,'-e','process.exit(0)'],
+        {encoding:'utf8',windowsHide:true,timeout:10000});
+      assert.equal(run.status,0);
+      assert.ok(run.stderr.includes('of '+limit+' MiB'));
+    }
     const scratch=await finish.createScratch('clients');
     for(const [mode,code] of [['success',0],['failure',7],['timeout',124]]){
       const pidFile=path.join(scratch,mode+'.txt');

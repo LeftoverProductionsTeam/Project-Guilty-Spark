@@ -596,6 +596,7 @@ impl Operation {
             Self::ParticleEdit { changes, source_sha256 } => {
                 if !((class=="effe" && tag.ends_with(".effect")) || (class=="part" && tag.ends_with(".particle"))
                     || (class=="wind" && tag.ends_with(".wind")) || (class=="fog " && tag.ends_with(".fog"))
+                    || (class=="pphy" && tag.ends_with(".point_physics"))
                     || (class=="pctl" && tag.ends_with(".particle_system"))
                     || (class=="rain" && tag.ends_with(".weather_particle_system")))
                     || source_sha256.len()!=64 || !source_sha256.bytes().all(|b|b.is_ascii_hexdigit()) {

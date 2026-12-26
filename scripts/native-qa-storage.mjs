@@ -1508,6 +1508,15 @@ export function capturePlan(free,large=false){
   return {planned:large?largeCapture:smallCapture,compact:free<largeCapture||large};
 }
 
+// Keep the admission reserve and the enforced Windows tree limit paired.
+// TypeScript peaked at 1035 MiB (4e5edf6c). Isolated single-tag checks
+// run separately from whole-map extraction, compilation and rendering.
+const focusedJobs=new Map([
+  [true,{limit:1536,flag:'--run-focused'}],
+  ['frontend-types',{limit:1152,flag:'--run-types'}],
+  ['native-tag-check',{limit:512,flag:'--run-tag-check'}],
+]);
+
 export function intensivePressure(sample, admission, consecutive = 0, rendering = true, planned=0, previous, focused=false) {
   const {cpu, gpu, ram, commit, vram, disk} = sample;
   if (![cpu,gpu,ram,commit,vram,disk].every(v=>Number.isFinite(v)&&v>=0) || cpu>100 || gpu>100)
@@ -1522,7 +1531,8 @@ export function intensivePressure(sample, admission, consecutive = 0, rendering 
   const streak=busy?consecutive+1:0;
   // All headroom measurements are MiB, including available commit.
   // Only single, job-capped CPU checks can use less than the full build reservation.
-  const reserve=focused&&!rendering?5120+1536:8192;
+  const job=focusedJobs.get(focused);
+  const reserve=job&&!rendering?5120+job.limit:8192;
   if (Math.min(ram,commit)<(admission?reserve:5120) || exhausted ||
       disk<(admission?12288:8192) || streak>=3)
     throw Error('Spark paused to keep Windows responsive. Resource headroom is low or contention persisted. '+JSON.stringify(sample));
@@ -1638,7 +1648,7 @@ export async function withDevelopmentWorkspace(workflow,action,options) {
   return withIntensiveLease(process.env.LOCALAPPDATA,workflow,async()=>{
     const rendering=/gpu|multiplayer|stress|runtime|workspace-lifecycle|sparklink/i.test(workflow);
     const initial=await windowsResources();
-    const focused=workflow==='frontend-focused';
+    const focused=workflow==='frontend-focused'||(focusedJobs.has(workflow)&&workflow);
     intensivePressure(initial,true,0,rendering,/sparklink/i.test(workflow)?editorBudget(3):0,undefined,focused);
     return runWorkspace(workflow,async context=>{
       for(const name of ['CARGO_BUILD_JOBS','RAYON_NUM_THREADS','RUST_TEST_THREADS','CMAKE_BUILD_PARALLEL_LEVEL'])
@@ -1648,7 +1658,7 @@ export async function withDevelopmentWorkspace(workflow,action,options) {
       const guard=monitorIntensive(context.trackProcess,context.deadlineSeconds,[context.directory],context.commandGuard,rendering,initial);
       if(workflow==='desktop-playtest')context.beginPackageChecks=guard.beginPackageChecks;
       if(focused){
-        context.focused=true;
+        context.focused=focused;
         context.beginRendering=()=>{throw Error('Use a rendering workspace for GPU checks');};
       }else context.beginRendering=guard.beginRendering;
       context.trackProcess=guard.trackProcess;
@@ -2061,7 +2071,7 @@ export async function runDevelopmentCommand(command, args, context, options = {}
   if(!context.commandGuard||context.checkRunning||command!==process.execPath)throw Error('Focused checks require a single guarded Node job');
   context.checkRunning=true;
   try{
-    intensivePressure(await windowsResources([context.directory],context.commandGuard),true,0,false,0,undefined,true);
+    intensivePressure(await windowsResources([context.directory],context.commandGuard),true,0,false,0,undefined,context.focused);
     return await runGuardedCommand(command,args,context,options);
   }finally{context.checkRunning=false;}
 }
@@ -2071,7 +2081,7 @@ async function runGuardedCommand(command,args,context,options){
     const guard=context.commandGuard;
     await noLinks(guard.executable);
     if (await fileHash(guard.executable)!==guard.sha256) throw Error('QA child guard identity changed');
-    args=[context.focused?'--run-focused':'--run-owned',String(process.pid),String(context.deadlineSeconds??600),command,...args];
+    args=[focusedJobs.get(context.focused)?.flag??'--run-owned',String(process.pid),String(context.deadlineSeconds??600),command,...args];
     command=guard.executable;
     context.checkPressure?.();
   }

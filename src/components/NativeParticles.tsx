@@ -2,6 +2,10 @@ import {useState} from 'react';
 import type {NativeOperation, NativeTagContext} from '../nativeOperations';
 
 const labels: Record<string,string> = {
+  density:'Density (g/mL)',air_friction:'Air drag',water_friction:'Water drag',
+  surface_friction:'Surface friction (0–1)',elasticity:'Bounce (0–1)',
+  collides_with_structures:'Collide with level geometry',collides_with_water_surface:'Collide with water',
+  uses_simple_wind:'Use simple wind',uses_damped_wind:'Dampen wind',no_gravity:'Ignore gravity',
   velocity_bounds:'Launch speed (units/s)', angular_velocity_bounds:'Spin (°/s)',radius_modifier_bounds:'Radius multiplier',
   initial_particle_count:'Initial particles',transition_time_bounds:'Transition (s)',
   scale_multiplier:'Size multiplier',animation_rate_multiplier:'Animation speed multiplier',
@@ -36,7 +40,7 @@ const fieldName = (path:string) => path.slice(path.lastIndexOf('.')+1);
 const factor = (name:string) => ['skip_fraction','maximum_density'].includes(name)?100:1;
 const channels = (name:string,size:number) => name==='color'?['Red','Green','Blue']:name==='variation_area'?['Yaw','Pitch']:name==='density_gradient'?['Start','End']:size===4?['Alpha','Red','Green','Blue']:size===3?['X','Y','Z']:
   size===2?(name==='radius_animation'?['Start','End']:['Min','Max']):[''];
-const normalized=['color_1','color_2','color_multiplier','color','color_lower_bound','color_upper_bound','acceleration_turning_rate','density_gradient',
+const normalized=['surface_friction','elasticity','color_1','color_2','color_multiplier','color','color_lower_bound','color_upper_bound','acceleration_turning_rate','density_gradient',
   'local_variation_weight','damping','rotation_multiplier','strafing_multiplier','zoom_multiplier','wind_acceleration_weight','wind_perpendicular_weight'];
 const maximum = (name:string,weather:boolean) => name.startsWith('tint_')||normalized.includes(name)?1:
   ['initial_particle_count','minimum_particle_count','particle_creation_rate'].includes(name)?32767:
@@ -47,7 +51,7 @@ const signed = (name:string,weather:boolean) => name.endsWith('_height') || (wea
 const integer=(name:string)=>name==='initial_particle_count'||name==='count'||name==='screen_layers_color';
 
 export default function NativeParticles({particleLink,context,blocked,onPreview,onDraftChange}:{
-  particleLink?:(path:string,kind:'part'|'pctl')=>(()=>void)|undefined;
+  particleLink?:(path:string,kind:'part'|'pctl'|'pphy')=>(()=>void)|undefined;
   context:NativeTagContext; blocked:boolean; onPreview:(operation:NativeOperation)=>void; onDraftChange:()=>void;
 }) {
   const groups=context.particleGroups??[];
@@ -55,12 +59,14 @@ export default function NativeParticles({particleLink,context,blocked,onPreview,
   const [draft,setDraft]=useState<Record<string,string[]>>({});
   const group=groups[selected];
   const weather=context.class==='rain';
+  const physics=context.class==='pphy';
   const system=context.class==='pctl';
   const atmosphere=weather||context.class==='fog '||context.class==='wind';
-  const heading=system?'Particle system':weather?'Weather particles':context.class==='wind'?'Wind':context.class==='fog '?'Fog':context.class==='part'?'Particle appearance':'Effect timing and particles';
+  const heading=physics?'Particle physics':system?'Particle system':weather?'Weather particles':context.class==='wind'?'Wind':context.class==='fog '?'Fog':context.class==='part'?'Particle appearance':'Effect timing and particles';
   if(!group && system) return <p>This system has no particle types. Choose another system.</p>;
   if(!group && weather) return <p>This weather tag has no particle types. Choose a populated weather tag.</p>;
   if(!group) return <p>This effect has no events to edit.</p>;
+  const openPhysics=group.physics?particleLink?.(group.physics,'pphy'):undefined;
   const openParticle=group.system?particleLink?.(group.system,'pctl'):group.particle?particleLink?.(group.particle,'part'):undefined;
   const changes:Record<string,number[]>={};
   let issue='';
@@ -81,12 +87,15 @@ export default function NativeParticles({particleLink,context,blocked,onPreview,
   if(count>128) issue='Review up to 128 changes at once. Reset a group to reduce the selection.';
   return <fieldset className="native-control-settings" disabled={blocked || !!context.editIssue}>
     <legend>{heading}</legend>
+    {physics&&<p className="subtle">Shared by effects using this physics tag. Density affects buoyancy. Bounce and surface friction apply on collision.</p>}
     {system&&<p className="subtle">Set the initial burst, then choose an emission or appearance state. Changes affect all uses of this system.</p>}
     {atmosphere&&<p className="subtle">{weather?'Changes affect areas using this weather type. Keep fades in order.':context.class==='wind'?'The level sets the base direction and strength. These values control how the wind varies.':'Changes apply to assigned fog volumes. Color channels range from 0 to 1.'}</p>}
     {context.class==='part'?<p className="subtle">Changes affect every effect using this particle.</p>:
       groups.length===1&&!weather?null:<label>{system?"Type and state":weather?"Weather type":atmosphere?"Fog settings":"Event or emitter"}<select value={selected} title={group.label} onChange={e=>select(Number(e.target.value))}>
         {groups.map(({label,fields},i)=><option value={i} key={i} title={label}>{fields.some(f=>draft[f.path])?'• ':''}{label}</option>)}
       </select></label>}
+    {group.physics && (openPhysics ? <button type="button" disabled={count>0} title={count?'Accept or reset changes before switching tags':group.physics} onClick={openPhysics}>{system&&group.fields.some(f=>fieldName(f.path)==='initial_particle_count')?'Open system physics':'Open particle physics'}</button> :
+      <p role="status">No unique match in this map. Search Particle physics tags for {group.physics}.</p>)}
     {group.system&&!openParticle&&<p role="status">No unique match in this map. Search Particle system tags for {group.system}.</p>}
     {openParticle&&<button type="button" disabled={count>0} title={count?'Accept or reset changes before switching tags':group.system??group.particle??''} onClick={openParticle}>{group.system?'Open particle system':'Open shared particle'}</button>}
     <div className="studio-fields">
@@ -94,6 +103,14 @@ export default function NativeParticles({particleLink,context,blocked,onPreview,
         const name=fieldName(path);
         const initial=values.map(v=>String(Number((v*factor(name)).toFixed(6))));
         const current=draft[path]??initial;
+        if(path.startsWith('flags.')) return <label key={path}>
+          <input type="checkbox" checked={current[0]==='1'} onChange={event=>{
+            const next={...draft};
+            const value=event.target.checked?'1':'0';
+            if(initial[0]===value) delete next[path]; else next[path]=[value];
+            setDraft(next);onDraftChange();
+          }}/>{labels[name]}
+        </label>;
         return <div key={path} style={{minWidth:0}}>
           <strong>{system&&name==='radius'?'Starting radius (units)':labels[name]}</strong>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(72px,100%),1fr))',gap:4}}>
@@ -116,7 +133,7 @@ export default function NativeParticles({particleLink,context,blocked,onPreview,
     {issue&&<p role="alert">{issue}</p>}
     <button type="button" disabled={!count||!!issue||!context.tagSha256} onClick={()=>{
       if(context.tagSha256) onPreview({kind:'particleEdit',sourceSha256:context.tagSha256,changes});
-    }}>Preview {atmosphere?'weather':'particle'} changes ({count})</button>
+    }}>Preview {physics?'physics':atmosphere?'weather':'particle'} changes ({count})</button>
     <button type="button" disabled={!group.fields.some(f=>draft[f.path])} onClick={()=>{
       const next={...draft}; for(const f of group.fields) delete next[f.path];setDraft(next);onDraftChange();
     }}>Reset this group</button>

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest e8caeb57 unchanged. 4399de32 passed TypeScript. New CE particle system and launch controls pending verification. Beaver Creek cache directly confirmed frag grenade explosion part 4 links to explosion med with initial count 35, two emission and three appearance states. QA syntax passed. Focused TS admission paused at 6653 MiB. No active Spark build.
-Next action: Run guarded TypeScript when RAM recovers, then Latest/Build Latest.bat --no-pause with temporary NSIS verification, SPARK_LIFECYCLE_WEATHER on CE Beaver Creek (wind, fog, effect part and linked system), and SPARK_LIFECYCLE_MCC_DIRECTORY against Steam. Check Invader field names and units before acceptance. Do not bypass guards.
+Latest verified revision: Latest e8caeb57 unchanged. da0e071f TypeScript passed at 1073 MiB. Guard admission test passed. Guarded Invader on disposable Beaver Creek tags confirmed eight edits plus separate gravity/air drag/friction/bounce edits at 275 MiB or less. Corrected system_update_physics enum detection. New physics controls, Rust compilation, desktop and gameplay acceptance pending. Last free RAM below safety reserve. No active Spark job.
+Next action: Run node scripts/frontend-tests.mjs types when RAM recovers. Use guarded Latest/Build Latest.bat --no-pause with temporary NSIS verification, installed SPARK_LIFECYCLE_WEATHER on CE Beaver Creek (including linked point physics) and SPARK_LIFECYCLE_MCC_DIRECTORY on installed Steam levels. Keep shadowed original assets and Previous intact.
 
 ## Acceptance
 

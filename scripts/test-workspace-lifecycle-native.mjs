@@ -1703,7 +1703,12 @@ try{
           const readGroups=async()=>(await invoke(main,'native_tag_context',{projectId:project.id,tagId:entry.id})).particleGroups;
           const before=await readGroups();
           console.log('Native particle source',file,before.length);
-          if(cls==='pctl'){
+          if(cls==='pphy'){
+            const state=panel.getByRole('combobox',{name:'Type and state',exact:true});
+            await revealPagedControl(state);
+            await state.selectOption('0');
+            await click(panel.getByRole('button',{name:'Open system physics',exact:true}));
+          }else if(cls==='pctl'){
             const parentEffect=reviewed.at(-1).expected;
             const link=parentEffect.findIndex(group=>group.system?.replaceAll('\\','/')===relative);
             expect(link).toBeGreaterThan(0);
@@ -1731,7 +1736,14 @@ try{
             expect(field).toBeTruthy();
             field.values=values;
           };
-          if(cls==='pctl'){
+          if(cls==='pphy'){
+            await fill('Air drag',0.005);
+            change(0,'air_friction',[0.005]);
+            await fill('Bounce (0–1)',0.15);
+            change(0,'elasticity',[0.15]);
+            await click(panel.getByRole('checkbox',{name:'Ignore gravity',exact:true}));
+            change(0,'no_gravity',[1]);
+          }else if(cls==='pctl'){
             await fill('Initial particles',32768);
             await expect(panel.getByRole('button',{name:/Preview particle changes/})).toBeDisabled();
             await fill('Initial particles',27);
@@ -1774,7 +1786,7 @@ try{
             await expect(panel.getByText(/whole particle counts from 0 to 255/)).toBeVisible();
             await fill('Particle count Max',12);
             await fill('Particle count Min',19);
-            await expect(panel.getByRole('button',{name:/Preview (weather|particle) changes/})).toBeDisabled();
+            await expect(panel.getByRole('button',{name:/Preview (weather|particle|physics) changes/})).toBeDisabled();
             await click(panel.getByRole('button',{name:'Reset this group'}));
             await fill('Particle count Min',11);
             await fill('Particle count Max',15);
@@ -1792,7 +1804,7 @@ try{
             change(0,'lifespan',[0.45,0.75]);
             change(0,'radius_animation',[0.8,1.35]);
           }
-          await click(panel.getByRole('button',{name:/Preview (weather|particle) changes/}));
+          await click(panel.getByRole('button',{name:/Preview (weather|particle|physics) changes/}));
           const preview=panel.getByRole('region',{name:'Native edit preview',exact:true});
           const accept=preview.getByRole('button',{name:'Accept as new source revision',exact:true});
           await click(accept);
@@ -1842,7 +1854,11 @@ try{
               continue;
             }
             const pair=text.match(/^(\w+) \(([^)]+)\)/);
-            if(!pair||line.includes('bitfield'))continue;
+            if(!pair)continue;
+            if(line.includes('bitfield')){
+              if(file.endsWith('.point_physics'))values.set('flags.'+pair[1],[Number(pair[2])]);
+              continue;
+            }
             const path=scope.concat(pair[1]).join('.');
             values.set(path,pair[2].split(',').map(Number));
           }
@@ -1858,7 +1874,7 @@ try{
         dimensions=[];
         report.particles={files,originalSha,parent:parent.sha256,cache:built.sha256};
         console.log('PARTICLES',JSON.stringify(report.particles));
-        step(weatherTest?'Wind, fog, effect part and particle system survived Save, reopen and independent CE extraction':'Effect and shared particle changes survived Save, reopen and independent CE extraction',report.particles);
+        step(weatherTest?'Wind, fog, effect part, particle system and physics survived Save, reopen and independent CE extraction':'Effect and shared particle changes survived Save, reopen and independent CE extraction',report.particles);
       }else if(impactTest){
         const bolt=opened.inspection.tags.find(row=>row.class==='proj'&&row.path.replaceAll('\\','/')==='weapons/plasma pistol/bolt');
         expect(bolt).toBeTruthy();

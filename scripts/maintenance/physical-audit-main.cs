@@ -67,11 +67,12 @@ public static class SparkPhysicalMain {
             // Its sole non-inherited handle closes at process exit, even on a crash.
             var job=CreateJobObjectW(IntPtr.Zero,IntPtr.Zero);
             var limits=new Limits { flags=0x2000|0x20, priority=0x4000 };
-            bool focused=args[0]=="--run-focused";
+            ulong budget=args[0]=="--run-tag-check"?512UL:args[0]=="--run-types"?1152UL:1536UL;
+            bool focused=args[0]!="--run-owned";
             if(focused) {
                 // JOB_OBJECT_LIMIT_JOB_MEMORY applies to the supervisor and every descendant.
                 limits.flags|=0x200;
-                limits.jobMemory=new UIntPtr(1536UL << 20);
+                limits.jobMemory=new UIntPtr(budget << 20);
             }
             if(job==IntPtr.Zero || !SetInformationJobObject(job,9,ref limits,Marshal.SizeOf(limits)) ||
                !AssignProcessToJobObject(job,self.Handle))
@@ -106,7 +107,7 @@ public static class SparkPhysicalMain {
 
     public static int Main(string[] args) {
         if(args.Length==1 && args[0]=="--memory")return Memory();
-        if(args.Length>=4 && (args[0]=="--run-owned" || args[0]=="--run-focused")){
+        if(args.Length>=4 && (args[0]=="--run-owned" || args[0]=="--run-focused" || args[0]=="--run-tag-check" || args[0]=="--run-types")){
             try{return RunOwned(args);}
             catch(Exception error){Console.Error.WriteLine(error.Message);return 126;}
         }

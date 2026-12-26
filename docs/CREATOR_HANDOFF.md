@@ -18,6 +18,8 @@ Source changes pending Windows acceptance. In a CE project with editable working
 
 In **Type and state**, choose **Initial burst** for count and radius, **Emission** for timing and particles per second, or **Appearance** for size, rotation and tint. To edit a system directly, choose **Particle system → Properties → Edit particles**. The system is shared by all effects that reference it. Choose **Preview particle changes → Accept as new source revision**, save and use **Build CE working tag edits**.
 
+**Open system physics** from Initial burst to adjust the movement of the entire unattached effect. Choose **Open particle physics** in an appearance state to edit individual particles. The two links can point to the same physics tag. To open it directly use **Tag editor → Particle physics → Properties → Edit particle physics**. Set air and water drag, density, wind, gravity, collisions, bounce and surface friction. Choose **Preview physics changes** and review the shared edit before accepting it. Invader computes the cache values during compilation.
+
 ## Edit effect timing and particles
 
 Start with a Halo Custom Edition project that has a validated Invader build and editable working tags.

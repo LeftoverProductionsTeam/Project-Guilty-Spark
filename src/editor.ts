@@ -215,7 +215,7 @@ export const shortPath = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
 export const classNames: Record<string, string> = {
   weap: 'Weapon',
   proj: 'Projectile',
-  'fog ': 'Fog', wind: 'Wind', rain: 'Weather particles', effe: 'Effect', part: 'Particle', pctl: 'Particle system',
+  'fog ': 'Fog', wind: 'Wind', rain: 'Weather particles', effe: 'Effect', part: 'Particle', pctl: 'Particle system', pphy: 'Particle physics',
   'jpt!': 'Damage effect',
   scnr: 'Scenario',
   sbsp: 'Structure BSP',
