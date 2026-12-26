@@ -16,6 +16,10 @@ For different floor heights, use facing parallel walls and **Slope to the other 
 
 **BSP Workshop → Diagnostics** identifies separate corners that convert to the same Halo Tool coordinates. Use **Inspect** for each named volume to check the contact. If the pieces should be separate, move one and wait for the warning to clear. Intentional contact can be reviewed without blocking export. Native structure validation still runs at build time.
 
+**Installed Windows a3e54716** · `node scripts/test-workspace-lifecycle-native.mjs --installed ce-workshop-preflight` passed 3/3 in an isolated desktop library with real IPC. **Save & load** saved the pending CE tags folder. The shelf resolved `vehicles/warthog/mp_warthog`, and the vehicle, two rooms, two portals and four starts survived reopening. The test added **Cover box 1** and **Cover box 2** with two distinct corners that coincide in JMS centimetres. Both **Inspect** buttons selected the named volume. Moving the second box to (30, 1, 2) cleared the warning. Saved project readback confirmed that position and the unchanged vehicle. The source CE Blood Gulch hash remained `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c`.
+
+The check took 97.90 s. Peak job commit was 3,802 MiB. Minimum available RAM was 12,522 MiB and minimum commit headroom was 18,935 MiB. Whole-desktop free VRAM fell by at most 374 MiB. QA disposed of the workspace. The runtime on disk was `18e16c1d41eef3c6365cf58c61b7d22ad959d9dbb0acc32831b8fdd4cdb7e9de`. This check stopped before compilation or game launch. The earlier driving result below remains tied to its own binaries.
+
 ## Installed doorway and driving check
 
 Windows **2ade1d09fb1a229d39b652a269337ddebb719e9d** passed all six checks in `node scripts/test-workspace-lifecycle-native.mjs --installed ce-workshop-drive`. The test used desktop controls with an isolated library, recovered CE tags from a preserved Blood Gulch copy, H1A Tool, Invader and installed Forerunner. This is automated local gameplay in one CE609 BSP.
