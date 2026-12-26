@@ -348,6 +348,12 @@ export default function Registration({
         <p className="subtle">Save and inspect the installed profile first. This optional query runs the engine's help and advertised read-only version-1 contract; it does not start a map. Engine detection is separate from gameplay acceptance.</p>
         {companion&&<details open><summary>{companion.capabilities.engine} · contract {companion.capabilities.contract_version}</summary>
           <p>{companion.capabilities.build.platform} / {companion.capabilities.build.architecture} · build <code>{companion.capabilities.build.commit}</code></p>
+          {!!companion.capabilities.game_runtimes?.length&&<ul aria-label="Game support">
+            {companion.capabilities.game_runtimes.map(game=><li key={game.id}>
+              {game.id==='halo1'?'Halo CE':game.id==='halo2'?'Halo 2':game.id==='stubbs'?'Stubbs the Zombie':game.id}
+              {' · '}{game.support==='inspection_only'?'Inspection only':game.support==='native'?'Native runtime':game.support==='experimental_pack'?'Experimental content pack':game.support.replaceAll('_',' ')}
+            </li>)}
+          </ul>}
           <p>Advertised operations: {companion.capabilities.operations.join(', ')}</p>
           <p>Declared native features: {companion.capabilities.native_features?.join(', ')||'None advertised'}. Map requirements are checked separately; declaration is not gameplay acceptance.</p>
           {!!companion.capabilities.map_targets?.length && <>

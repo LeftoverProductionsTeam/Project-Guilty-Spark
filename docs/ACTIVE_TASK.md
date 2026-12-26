@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 37fc4dff Windows Latest SHA-256 1fbd5aba8e904177b87c9abec92c3e5a41acffc2847f13ef1bfaa8895cd91ac6. Build Latest.bat and temporary NSIS passed. Diagonal passage, paired portals, save, reopen, native CE609 compile and Forerunner on-foot crossing verified. See BSP_WORKSHOP.md#installed-diagonal-crossing. QA disposed. 475 IDs checked, 25 verified, 445 incomplete, 5 blocked.
-Next action: Verify installed arched tunnel between offset floors using SPARK_KIT_PASSAGE=arch. Both arch and gallery passed clipped-wall tests and type check. Native build and traversal still pending.
+Latest verified revision: 8bf2a464 Windows Latest SHA-256 a9a0477d2b0997c4d632380c565ace9337f20d4b888deb3feff666ed9d7536ed. Arched diagonal corridor, Undo/Redo, both 11-point portal cuts saved, reopen, native CE compile, local D3D11 on-foot crossing passed. Temporary workspace disposed.
+Next action: Test Halo 2 inspection with Forerunner on an edited copy in Windows Latest. Preserve CE priority. Update compatibility matrix with game-specific evidence.
 
 ## Acceptance
 

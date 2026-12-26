@@ -445,10 +445,19 @@ pub struct CompanionCapabilities {
     pub native_features: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub map_targets: Vec<CompanionMapTarget>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub game_runtimes: Vec<CompanionGame>,
     pub process_entrypoints: Vec<String>,
     #[serde(default, skip_serializing_if="Option::is_none")]
     pub startup_map: Option<CompanionStartupMap>,
     pub upstream_projects: Vec<String>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CompanionGame {
+    pub id: String,
+    pub support: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_map: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CompanionMapTarget {
@@ -511,6 +520,12 @@ impl CompanionCapabilities {
                 }) ||
                 !targets.insert((row.cache_version, row.invader_engine.as_str()))
             });
+        let mut games = std::collections::BTreeSet::new();
+        if self.game_runtimes.len()>32 || self.game_runtimes.iter().any(|row|
+            !identifier(&row.id) || !identifier(&row.support) || !games.insert(row.id.as_str()) ||
+            row.check_map.as_ref().is_some_and(|flag| !flag.starts_with("--") || !identifier(flag))) {
+            return invalid("Invalid or duplicate game entry in Forerunner discovery");
+        }
         if invalid_targets || !(1..=1000).contains(&self.simulation_hz) ||
             [&self.build.upstream_version,&self.build.commit,&self.build.platform,&self.build.architecture].iter().any(|value|!text(value)) ||
             self.operations.is_empty()||self.operations.len()>64||!self.operations.iter().any(|value|value=="runtime.discover")||
@@ -556,7 +571,14 @@ impl CompanionCapabilities {
                 current.ready_log = None;
             }
         }
-        Self { map_targets, startup_map, ..self.clone() } == *reviewed
+        let game_runtimes=if reviewed.game_runtimes.is_empty(){vec![]}else{self.game_runtimes.clone()};
+        Self { map_targets, startup_map, game_runtimes, ..self.clone() } == *reviewed
+    }
+
+    pub fn supports_halo2_check(&self) -> bool {
+        self.game_runtimes.iter().any(|g| g.id=="halo2" && g.support=="inspection_only" &&
+            g.check_map.as_deref()==Some("--halo2-check-map")) &&
+            self.process_entrypoints.iter().any(|flag|flag=="--halo2-check-map")
     }
 
     pub fn require_native_features(&self,required:&[String])->Result<()>{

@@ -167,6 +167,20 @@ export default function EditionMaps() {
       setPending(false);
     }
   }
+  async function checkMap() {
+    if(!map || edits.size || pending || map.source.member)return;
+    setPending(true);
+    setError('');
+    setNotice('Checking the saved scenario and BSPs…');
+    try {
+      setNotice(await call<string>('edition_map_check',{source:map.source,sha:map.sha}));
+    } catch(e) {
+      setNotice('');
+      setError(String(e));
+    } finally {
+      setPending(false);
+    }
+  }
   async function save() {
     if (!map || !edits.size || pending) return;
     setPending(true);
@@ -285,6 +299,9 @@ export default function EditionMaps() {
                   <Save size={14} />
                   Save a copy{edits.size ? ' · ' + edits.size : ''}
                 </button>
+                {map.game.startsWith('Halo 2 ·')&&<button disabled={pending||!!edits.size||!!map.source.member}
+                  title={edits.size||map.source.member?'Save a standalone copy first.':'Inspect the saved scenario and BSPs without starting a game.'}
+                  onClick={()=>void checkMap()}>Check with Forerunner</button>}
               </>
             )}
             <button

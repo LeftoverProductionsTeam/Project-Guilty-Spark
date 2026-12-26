@@ -1634,6 +1634,46 @@ async fn edition_map_open(source: Option<core::edition_maps::Source>) -> Reply<O
 }
 
 #[tauri::command]
+async fn edition_map_check(app:tauri::AppHandle,source:core::edition_maps::Source,sha:String)->Reply<String>{
+    tauri::async_runtime::spawn_blocking(move || {
+        if source.member.is_some() || !source.path.is_absolute() ||
+            !source.path.extension().is_some_and(|ext|ext.eq_ignore_ascii_case("map")) {
+            return Err("Save a standalone Halo 2 map copy before checking it.".into());
+        }
+        let state=app.state::<AppState>();
+        let reg=runtime_registration(&state,runtime::RuntimeId::OpenCe)
+            .map_err(|_|"Connect Forerunner in Games & tools and review its capabilities first.")?;
+        let review=reg.reviewed_companion.as_ref().filter(|r|r.capabilities.supports_halo2_check())
+            .ok_or("In Games & tools, read and save a Forerunner build with Halo 2 inspection support.")?;
+        runtime_connections::verify_companion_review(&reg.executable,review)?;
+        core::reject_links(&source.path).map_err(error)?;
+        let layout=core::edition_maps::inspect(source).map_err(error)?;
+        if layout.sha!=sha{return Err("The map changed. Reopen it before checking.".into());}
+        let prefix=match layout.game.as_str(){
+            "Halo 2 · MCC"=>"Halo 2 MCC | ",
+            "Halo 2 · Xbox"=>"Halo 2 Xbox | ",
+            _=>return Err("This check requires a Halo 2 Xbox or MCC map.".into()),
+        };
+        let path=layout.source.path;
+        let file=path.to_str().ok_or("Choose a Unicode map path.")?;
+        let bytes=runtime_connections::companion_query(&reg.executable,&["--halo2-check-map",file])?;
+        if maps::hash_file(&path).map_err(error)?!=sha ||
+            maps::hash_file(&reg.executable).map_err(error)?!=review.executable_sha256{
+            return Err("The map or Forerunner changed during inspection. Reopen the map and review the runtime.".into());
+        }
+        let output=String::from_utf8_lossy(&bytes);
+        let header=output.lines().find_map(|line|line.strip_prefix(prefix))
+            .ok_or("Forerunner did not confirm the expected Halo 2 edition.")?;
+        let sections:Vec<_>=output.lines().filter_map(|line|line.strip_prefix("BSP ")).collect();
+        if sections.is_empty() || sections.iter().enumerate().any(|(i,line)|
+            !line.starts_with(&format!("{}/{} structure ",i+1,sections.len()))){
+            return Err("Forerunner did not confirm every BSP. Check the map and nearby shared files.".into());
+        }
+        Ok(format!("Forerunner checked {} and {} BSP(s) · {} · Inspection only",header.split(" | ").next().unwrap_or("scenario"),sections.len(),&layout.sha[..12]))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 async fn edition_map_save(app:tauri::AppHandle,library_copy:bool,source:core::edition_maps::Source,sha:String,changes:Vec<core::edition_maps::Change>) -> Reply<Option<core::edition_maps::Layout>> {
     let output=if library_copy {
         let folder=app.state::<AppState>().root.join("exports");
@@ -4658,6 +4698,7 @@ pub fn run() {
             import_paths,
             edition_map_open,
             edition_map_save,
+            edition_map_check,
             open_built_map,
             import_dialog,
             import_map_sources,

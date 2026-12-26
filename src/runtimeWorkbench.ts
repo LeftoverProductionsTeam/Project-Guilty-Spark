@@ -455,6 +455,7 @@ export interface CompanionRuntimeDiscovery {
  build:{upstream_version:string;commit:string;platform:string;architecture:string};simulation_hz:number;
  network:{advertised_version:number;native_layout_version:number};operations:string[];process_entrypoints:string[];
  native_features?:string[];
+ game_runtimes?:{id:string;support:string;check_map?:string}[];
  map_targets?: { cache_version: number; tag_space_bytes: number; invader_engine: string; required_feature?: string; default: boolean; max_netgame_flags?: number; max_player_starts?: number; max_netgame_equipment?: number; max_sky_references?: number }[];
  /** Advertising alone grants nothing; explicit profile review pins the supported startup contract. */
  startup_map?:{setting:string;environment:string;selector:string;cache_version:number;scenario_type:string;

@@ -415,7 +415,7 @@ pub(super) fn companion_query(executable: &Path, arguments: &[&str]) -> Reply<Ve
         output[index]=bytes?;
     }
     if !status.success() {
-        let operation = if arguments.first() == Some(&"--spark-check-map") { "map check" } else { "discovery" };
+        let operation = if matches!(arguments.first().copied(),Some("--spark-check-map"|"--halo2-check-map")) { "map check" } else { "discovery" };
         return Err(format!("Runtime rejected {operation} ({status}): {}",String::from_utf8_lossy(&output[1]).chars().take(512).collect::<String>()));}
     Ok(std::mem::take(&mut output[0]))
 }

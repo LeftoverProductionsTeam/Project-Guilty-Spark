@@ -1791,6 +1791,10 @@ try {
   }
   if (process.env.SPARK_EDITION_MAPS) {
     const files=JSON.parse(process.env.SPARK_EDITION_MAPS);
+    if(process.env.SPARK_EDITION_CHECK){
+      const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+      await connectCampaignRuntime(call,await assertQaOutputPath(path.resolve(process.env.SPARK_EDITION_CHECK),{reservationBytes:0}));
+    }
     receipt.editionMaps=[];
     for(const file of files){
       const fingerprint=async()=>{
@@ -1908,6 +1912,13 @@ try {
       await tags.click();await inspectTag('ligh');
       await expect(radius).toHaveValue(String(revisedRadius));
       if(newItem){await inspectTag('itmc');await expect(pickup).toHaveValue(newItem);}
+      if(process.env.SPARK_EDITION_CHECK){
+        await dialog.getByRole('button',{name:'Check with Forerunner',exact:true}).click();
+        await expect(dialog.getByRole('status')).toContainText(saved.slice(0,12),{timeout:45000});
+        console.log('Verified edited copy',await dialog.getByRole('status').innerText(),saved);
+        expect(hash(await fs.readFile(result))).toBe(saved);
+        expect(await fingerprint()).toBe(original);
+      }
       await dialog.getByRole('button',{name:'Close map editor'}).click();
       receipt.editionMaps.push({name,original,saved,initial,edited,scenery:[before,alternative],light:[originalRadius,revisedRadius],newItem});
       console.log('EDITION COPY',name,path.basename(file),initial,edited,saved);
