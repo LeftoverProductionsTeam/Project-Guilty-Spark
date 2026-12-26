@@ -47,12 +47,178 @@ const MATERIALS: [&str; 33] = [
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ImpactTuning {
+    angle: [f64; 2],
+    speed: [f64; 2],
+    units_only: bool,
+    angular_noise: f64,
+    velocity_noise: f64,
+    initial_friction: f64,
+    parallel_friction: f64,
+    perpendicular_friction: f64,
+    scale_effects_by: String,
+}
+
+impl ImpactTuning {
+    fn read(fields: &str) -> Result<Self> {
+        let bounds = |key: &str| -> Result<[f64; 2]> {
+            let prefix = format!("{key} (");
+            let mut values = fields.lines().filter_map(|s| s.strip_prefix(&prefix));
+            let Some((lo, hi)) = values
+                .next()
+                .and_then(|s| s.split_once(')'))
+                .and_then(|(v, _)| v.split_once(','))
+            else {
+                return invalid(format!("Cannot read projectile {key} bounds"));
+            };
+            let parse = |s: &str| s.parse::<f64>().ok().filter(|v| v.is_finite());
+            match (parse(lo), parse(hi), values.next()) {
+                (Some(a), Some(b), None) => Ok([a, b]),
+                _ => invalid("Invalid or ambiguous projectile bounds"),
+            }
+        };
+        let (_, bits) = native_children(fields, "potential_flags", "bitmask", 2)?;
+        let units_only = match bits[0].1.split_whitespace().collect::<Vec<_>>().as_slice() {
+            ["only_against_units", "(1)", "bitfield"] => true,
+            ["only_against_units", "(0)", "bitfield"] => false,
+            _ => return invalid("Unrecognized projectile target flag"),
+        };
+        Ok(Self {
+            angle: bounds("potential_between")?,
+            speed: bounds("potential_and")?,
+            units_only,
+            angular_noise: number(fields, "angular_noise")?,
+            velocity_noise: number(fields, "velocity_noise")?,
+            initial_friction: number(fields, "initial_friction")?,
+            parallel_friction: number(fields, "parallel_friction")?,
+            perpendicular_friction: number(fields, "perpendicular_friction")?,
+            scale_effects_by: selected_native_enum(
+                fields,
+                "scale_effects_by",
+                &["damage", "angle"],
+            )?,
+        })
+    }
+
+    fn changes(&self, old: &Self) -> Result<Vec<(&'static str, String)>> {
+        let mut changes = vec![];
+        for (name, new, previous) in [
+            ("potential_between", self.angle, old.angle),
+            ("potential_and", self.speed, old.speed),
+        ] {
+            if new == previous {
+                continue;
+            }
+            let [lo, hi] = new;
+            if !lo.is_finite()
+                || !(hi as f32).is_finite()
+                || lo < 0.
+                || hi < lo
+                || (name == "potential_between" && hi > 90.)
+            {
+                return invalid(
+                    "Enter an ordered nonnegative range. Impact angles run from 0 to 90 degrees.",
+                );
+            }
+            // Invader lists angles in degrees but -S consumes radians. Invader owns the speed-to-tick conversion.
+            let [a, b] = if name == "potential_between" {
+                new.map(f64::to_radians)
+            } else {
+                new
+            };
+            changes.push((name, format!("{a},{b}")));
+        }
+        for (key, new, previous, max) in [
+            ("angular_noise", self.angular_noise, old.angular_noise, 180.),
+            (
+                "velocity_noise",
+                self.velocity_noise,
+                old.velocity_noise,
+                f32::MAX as f64,
+            ),
+            (
+                "initial_friction",
+                self.initial_friction,
+                old.initial_friction,
+                1.,
+            ),
+            (
+                "parallel_friction",
+                self.parallel_friction,
+                old.parallel_friction,
+                1.,
+            ),
+            (
+                "perpendicular_friction",
+                self.perpendicular_friction,
+                old.perpendicular_friction,
+                1.,
+            ),
+        ] {
+            if new == previous {
+                continue;
+            }
+            if !(0.0..=max).contains(&new) {
+                return invalid(format!("Invalid projectile {key} value"));
+            }
+            changes.push((
+                key,
+                if key == "angular_noise" {
+                    new.to_radians()
+                } else {
+                    new
+                }
+                .to_string(),
+            ));
+        }
+        if self.units_only != old.units_only {
+            changes.push((
+                "potential_flags.only_against_units",
+                u8::from(self.units_only).to_string(),
+            ));
+        }
+        if self.scale_effects_by != old.scale_effects_by {
+            if !matches!(self.scale_effects_by.as_str(), "damage" | "angle") {
+                return invalid("Choose damage or angle for effect scaling");
+            }
+            changes.push(("scale_effects_by", self.scale_effects_by.clone()));
+        }
+        Ok(changes)
+    }
+
+    fn matches(&self, other: &Self) -> bool {
+        let numbers = |t: &Self| {
+            [
+                t.angle[0],
+                t.angle[1],
+                t.speed[0],
+                t.speed[1],
+                t.angular_noise,
+                t.velocity_noise,
+                t.initial_friction,
+                t.parallel_friction,
+                t.perpendicular_friction,
+            ]
+        };
+        self.units_only == other.units_only
+            && self.scale_effects_by == other.scale_effects_by
+            && numbers(self)
+                .into_iter()
+                .zip(numbers(other))
+                .all(|(a, b)| (a - b).abs() <= 0.00000051 + f32::EPSILON as f64 * b.abs())
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ImpactResponse {
     pub material: usize,
     pub name: String,
     pub default_response: String,
     pub potential_response: String,
     pub skip_fraction: f32,
+    #[serde(default)]
+    pub tuning: Option<ImpactTuning>,
 }
 
 impl ImpactResponse {
@@ -94,6 +260,18 @@ impl ImpactResponse {
                 args.extend(["-S".into(), format!("{BLOCK}[{}].{key}", self.material), to]);
             }
         }
+        if let Some(tuning) = &self.tuning {
+            let Some(original) = &old.tuning else {
+                return invalid("Refresh the projectile before editing impact conditions");
+            };
+            for (key, value) in tuning.changes(original)? {
+                args.extend([
+                    "-S".into(),
+                    format!("{BLOCK}[{}].{key}", self.material),
+                    value,
+                ]);
+            }
+        }
         if args.len() == 2 {
             return invalid("Change a response before previewing");
         }
@@ -117,6 +295,7 @@ pub fn native_projectile_impacts(fields: &str) -> Result<Vec<ImpactResponse>> {
                 name: MATERIALS[material].into(),
                 default_response: selected_native_enum(&fields, "default_response", &CHOICES)?,
                 potential_response: selected_native_enum(&fields, "potential_response", &CHOICES)?,
+                tuning: Some(ImpactTuning::read(&fields)?),
                 skip_fraction: number(&fields, "potential_skip_fraction")? as f32,
             };
             row.validate()?;
@@ -139,6 +318,10 @@ pub(super) fn reviewed(
         return invalid("Missing projectile response after editing");
     };
     if listing.count != actual.len()
+        || edit
+            .tuning
+            .as_ref()
+            .is_some_and(|t| !row.tuning.as_ref().is_some_and(|r| r.matches(t)))
         || row.default_response != edit.default_response
         || row.potential_response != edit.potential_response
         || (row.skip_fraction - edit.skip_fraction).abs() > 0.00000051
@@ -152,6 +335,27 @@ pub(super) fn reviewed(
     for name in ["default_response", "potential_response"] {
         let (_, choices) = native_children(&fields, name, "enum", CHOICES.len())?;
         allowed.extend(choices.iter().map(|(i, _)| base + i));
+    }
+    if let Some(tuning) = &edit.tuning {
+        for (key, _) in tuning.changes(&ImpactTuning::read(&fields)?)? {
+            match key {
+                "potential_flags.only_against_units" => {
+                    let (_, bits) = native_children(&fields, "potential_flags", "bitmask", 2)?;
+                    allowed.push(base + bits[0].0);
+                }
+                "scale_effects_by" => {
+                    let (_, choices) = native_children(&fields, key, "enum", 2)?;
+                    allowed.extend(choices.iter().map(|(i, _)| base + i));
+                }
+                _ => {
+                    let prefix = format!("{key} (");
+                    let Some(i) = fields.lines().position(|s| s.starts_with(&prefix)) else {
+                        return invalid("Missing impact field");
+                    };
+                    allowed.push(base + i);
+                }
+            }
+        }
     }
     let mut changes = Vec::new();
     for (i, (old, new)) in before.lines().zip(after.lines()).enumerate() {

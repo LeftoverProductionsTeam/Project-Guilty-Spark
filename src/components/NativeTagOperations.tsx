@@ -53,19 +53,48 @@ function NativeProjectileImpacts({ context, blocked, onPreview, onDraftChange }:
 }) {
   const rows = context.projectileImpacts ?? [];
   const [draft, setDraft] = useState(rows[0]);
+  const [values, setValues] = useState<Record<string,string>>({});
   const [chance, setChance] = useState(String(Number(((draft?.skipFraction ?? 0) * 100).toFixed(4))));
   if (!draft) return <p>No material responses were found in this projectile.</p>;
   const original = rows[draft.material];
-  const valid = chance.trim() !== '' && Number(chance) >= 0 && Number(chance) <= 100;
+  const source = original.tuning;
+  const tuning = {...draft.tuning};
+  const inputs = [
+    ['angleMin','Min angle (°)',source.angle[0],90],
+    ['angleMax','Max angle (°)',source.angle[1],90],
+    ['speedMin','Min speed (units/s)',source.speed[0],Infinity],
+    ['speedMax','Max speed (units/s)',source.speed[1],Infinity],
+    ['angularNoise','Angle variation (°)',source.angularNoise,180],
+    ['velocityNoise','Speed variation',source.velocityNoise,Infinity],
+    ['parallelFriction','Rebound loss (%)',source.parallelFriction*100,100],
+    ['perpendicularFriction','Slide loss (%)',source.perpendicularFriction*100,100],
+    ['initialFriction','Pass-through loss (%)',source.initialFriction*100,100],
+  ] as const;
+  let valid = chance.trim() !== '' && Number(chance) >= 0 && Number(chance) <= 100;
   const skipFraction = Number(chance) / 100;
-  const changed = draft.defaultResponse !== original.defaultResponse || draft.potentialResponse !== original.potentialResponse
+  const field = ([key,label,value,max]:typeof inputs[number]) => <label key={key}>{label}
+    <input type="number" min={0} max={Number.isFinite(max)?max:undefined} step="any"
+      value={values[key] ?? Number(value.toFixed(6))}
+      onChange={event => {setValues({...values,[key]:event.target.value}); onDraftChange();}}/>
+  </label>;
+  for (const [key,,value,max] of inputs) {
+    if (values[key] === undefined) continue;
+    const n = Number(values[key]);
+    if (!values[key].trim() || n < 0 || n > max || !Number.isFinite(Math.fround(n))) valid = false;
+    if (n === value) continue;
+    if (key === 'angleMin' || key === 'angleMax') tuning.angle = key === 'angleMin' ? [n,tuning.angle[1]] : [tuning.angle[0],n];
+    else if (key === 'speedMin' || key === 'speedMax') tuning.speed = key === 'speedMin' ? [n,tuning.speed[1]] : [tuning.speed[0],n];
+    else tuning[key] = max === 100 ? n / 100 : n;
+  }
+  if (tuning.angle[0] > tuning.angle[1] || tuning.speed[0] > tuning.speed[1]) valid = false;
+  const changed = JSON.stringify(tuning) !== JSON.stringify(source) || draft.defaultResponse !== original.defaultResponse || draft.potentialResponse !== original.potentialResponse
     || Math.abs(skipFraction - original.skipFraction) > 0.0000005;
   const choices = {disappear:'Disappear', detonate:'Detonate', reflect:'Bounce', overpenetrate:'Pass through', attach:'Stick'};
   return <fieldset className="native-control-settings" disabled={blocked || !!context.editIssue}>
     <legend>Projectile impacts</legend>
     <label>Impact material<select value={draft.material} onChange={event => {
       const row = rows[Number(event.target.value)];
-      setDraft(row);
+      setDraft(row); setValues({});
       setChance(String(Number((row.skipFraction * 100).toFixed(4))));
       onDraftChange();
     }}>{rows.map(row => <option key={row.material} value={row.material}>{row.name}</option>)}</select></label>
@@ -75,14 +104,31 @@ function NativeProjectileImpacts({ context, blocked, onPreview, onDraftChange }:
         <select value={draft[key]} onChange={event => {
           setDraft({...draft,[key]:event.target.value});
           onDraftChange();
-        }}>{Object.entries(choices).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select>
+        }}>{Object.entries(choices).map(([id,label]) => <option key={id} value={id}>{id === 'disappear' && key === 'potentialResponse' ? 'Use normal impact' : label}</option>)}</select>
       </label>)}
       <label>Skip alternate (%)<input type="number" min={0} max={100} step="any" value={chance}
         onChange={event => {setChance(event.target.value); onDraftChange();}}/></label>
     </div>
-    <p className="subtle">The alternate impact uses the existing angle, speed and target rules. Set skip to 100% to always use the normal impact. Accept each material before switching.</p>
+    <details>
+      <summary>Impact conditions and motion</summary>
+      <p className="subtle">Alternate impacts use these limits. Set both ends to zero for no limit. A glancing hit is 0°, a direct hit is 90°.</p>
+      <div className="studio-fields">
+        {inputs.slice(0,4).map(field)}
+        <label><input type="checkbox" checked={tuning.unitsOnly} onChange={event => {
+          setDraft({...draft,tuning:{...draft.tuning,unitsOnly:event.target.checked}}); onDraftChange();
+        }}/>Alternate only on units</label>
+        <label>Scale effects by<select value={tuning.scaleEffectsBy} onChange={event => {
+          setDraft({...draft,tuning:{...draft.tuning,scaleEffectsBy:event.target.value}}); onDraftChange();
+        }}><option value="damage">Damage</option><option value="angle">Impact angle</option></select></label>
+        {inputs.slice(4).map(field)}
+      </div>
+    </details>
+    {(draft.defaultResponse === 'overpenetrate' || draft.potentialResponse === 'overpenetrate') &&
+      <p className="subtle">Forerunner allows pass-through on objects and liquids. Solid world surfaces cause attachment or detonation.</p>}
+    {!valid && <p role="alert">Enter valid ranges with minimum ≤ maximum, angles up to 90°, variation up to 180° and losses from 0 to 100%.</p>}
+    <p className="subtle">Accept each material before switching. Skip at 100% always uses normal impact.</p>
     <button type="button" disabled={!valid || !changed || !context.tagSha256} onClick={() => {
-      if (context.tagSha256) onPreview({kind:'projectileImpact', sourceSha256:context.tagSha256, response:{...draft,skipFraction}});
+      if (context.tagSha256) onPreview({kind:'projectileImpact', sourceSha256:context.tagSha256, response:{...draft,skipFraction,tuning}});
     }}>Preview impact change</button>
   </fieldset>;
 }

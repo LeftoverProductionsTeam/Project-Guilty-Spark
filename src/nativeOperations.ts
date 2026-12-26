@@ -119,7 +119,13 @@ export interface NativeModelMarker {
   rotation: [number, number, number, number];
 }
 
-export type ProjectileImpact = { material:number; name:string; defaultResponse:string; potentialResponse:string; skipFraction:number };
+export type ProjectileImpact = {
+  tuning: {
+    angle:[number,number]; speed:[number,number]; unitsOnly:boolean;
+    angularNoise:number; velocityNoise:number; parallelFriction:number;
+    perpendicularFriction:number; initialFriction:number; scaleEffectsBy:string;
+  };
+  material:number; name:string; defaultResponse:string; potentialResponse:string; skipFraction:number };
 export type NativeOperation =
   | {kind:'bitmapArtwork';lightmapPage?:number;sourceSha256:string;artworkSha256:string;width:number;height:number}
   | { kind: 'modelMarker'; marker: NativeModelMarker; sourceSha256: string }

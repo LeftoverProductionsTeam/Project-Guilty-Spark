@@ -1670,13 +1670,37 @@ try{
         await select('Normal impact','reflect');
         await select('Alternate impact','detonate');
         await panel.getByRole('spinbutton',{name:'Skip alternate (%)'}).fill('25');
-        await panel.getByRole('button',{name:'Preview impact change'}).click();
+        await panel.locator('summary').filter({hasText:'Impact conditions and motion'}).click();
+        const limits = {'Min angle (°)':15,'Max angle (°)':60,'Min speed (units/s)':2,'Max speed (units/s)':40,
+          'Angle variation (°)':3,'Speed variation':0.125,'Rebound loss (%)':35,'Slide loss (%)':12.5,'Pass-through loss (%)':20};
+        for(const [name,value] of Object.entries(limits)){
+          const input=panel.getByRole('spinbutton',{name,exact:true});
+          await revealPagedControl(input);
+          await input.fill(String(value));
+        }
+        await select('Scale effects by','angle');
+        await panel.getByRole('checkbox',{name:'Alternate only on units'}).check();
+        const change=panel.getByRole('button',{name:'Preview impact change'});
+        await revealPagedControl(change);
+        await change.click();
         const preview=panel.getByRole('region',{name:'Native edit preview',exact:true});
         const accept=preview.getByRole('button',{name:'Accept as new source revision',exact:true});
         const expected=structuredClone(before);
         Object.assign(expected[2],{defaultResponse:'reflect',potentialResponse:'detonate',skipFraction:0.25});
+        const tuning={angle:[15,60],speed:[2,40],angularNoise:3,velocityNoise:0.125,unitsOnly:true,
+          parallelFriction:0.35,perpendicularFriction:0.125,initialFriction:0.2,scaleEffectsBy:'angle'};
+        const checkTuning=(actual,reference)=>{
+          for(const [key,value] of Object.entries(reference)){
+            if(Array.isArray(value))value.forEach((v,index)=>expect(actual[key][index]).toBeCloseTo(v,4));
+            else if(typeof value==='number')expect(actual[key]).toBeCloseTo(value,4);
+            else expect(actual[key]).toBe(value);
+          }
+        };
         await accept.click();
-        await expect.poll(impacts).toEqual(expected);
+        await expect.poll(async()=>(await impacts())[2].skipFraction).toBe(0.25);
+        expected[2].tuning=(await impacts())[2].tuning;
+        checkTuning(expected[2].tuning,tuning);
+        expect(await impacts()).toEqual(expected);
         await preview.getByRole('button',{name:'Restore before-edit tag',exact:true}).click();
         await expect.poll(impacts).toEqual(before);
         await accept.click();
@@ -1696,6 +1720,13 @@ try{
             expect(row.split(field)[1].match(/(\w+) \(\*\)/)?.[1]).toBe(value);
           }
           expect(Number(row.match(/potential_skip_fraction \(([^)]+)\)/)?.[1])).toBeCloseTo(expected[i].skipFraction,5);
+          const numeric=name=>row.split(name+' (')[1].split(')')[0].split(',').map(Number);
+          checkTuning({
+            angle:numeric('potential_between'),speed:numeric('potential_and'),angularNoise:numeric('angular_noise')[0],
+            velocityNoise:numeric('velocity_noise')[0],unitsOnly:numeric('only_against_units')[0]===1,
+            parallelFriction:numeric('parallel_friction')[0],perpendicularFriction:numeric('perpendicular_friction')[0],
+            initialFriction:numeric('initial_friction')[0],scaleEffectsBy:row.split('scale_effects_by')[1].match(/(\w+) \(\*\)/)?.[1],
+          },expected[i].tuning);
         });
         expect(await hash(path.join(tags,tagFile))).toBe(sourceHash);
         expect(await hash(map)).toBe(originalSha);
