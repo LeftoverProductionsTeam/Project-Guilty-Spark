@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows Latest a04cf4a7 SHA-256 3dabe39b605bee8828ba9a75d933d943183a2704fe7422f2a76f4de5739cfcb1. Build Latest passed. Installed native conditions, motion and effect scaling passed edit, Restore, Save/reopen, CE compile, Invader readback of all 33 rows and private Forerunner D3D11 capture. QA disposed. See CREATOR_HANDOFF.md.
-Next action: Continue CE authoring with the next missing native feature, such as particle effects. Skip accepted projectile editor runs. The installed capture did not measure a collision event.
+Latest verified revision: Windows Latest a04cf4a7. Real Invader extracted impact dirt effect probe changed timing, count, cone, spin and ARGB. TypeScript passed. Installed particle check pending.
+Next action: Run guarded Build Latest and installed SPARK_LIFECYCLE_PARTICLES to verify nested CE event timing, emitter and shared particle revisions, restore, reopen, compile and readback.
 
 ## Acceptance
 
