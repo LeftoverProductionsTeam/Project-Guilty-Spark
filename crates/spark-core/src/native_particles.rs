@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct ParticleGroup {
+    pub binding: Option<ParticleBinding>,
     pub particle: Option<String>,
     pub system: Option<String>,
     pub physics: Option<String>,
@@ -117,6 +118,78 @@ fn point_physics(fields: &str) -> Result<ParticleGroup> {
     Ok(result)
 }
 
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct ParticleBinding {
+    pub path: String,
+    pub target: String,
+    #[serde(skip)]
+    line: usize,
+}
+
+fn binding(
+    fields: &str,
+    base: usize,
+    prefix: &str,
+    key: &str,
+    extension: &str,
+) -> Option<ParticleBinding> {
+    let start = format!("{key} (");
+    let mut matches = fields
+        .lines()
+        .enumerate()
+        .filter_map(|(i, text)| Some((i, text.strip_prefix(&start)?.rsplit_once(')')?.0)));
+    let (index, target) = matches.next()?;
+    if matches.next().is_some() || !target.ends_with(extension) {
+        return None;
+    }
+    Some(ParticleBinding {
+        path: format!("{prefix}{key}"),
+        target: target.replace('\\', "/"),
+        line: base + index,
+    })
+}
+
+type References = BTreeMap<String, String>;
+fn checked_bindings<'a>(
+    groups: &'a [ParticleGroup],
+    references: &'a References,
+) -> Result<Vec<(&'a ParticleBinding, &'a String)>> {
+    let mut result = Vec::new();
+    for (key, target) in references {
+        let mut matches = groups
+            .iter()
+            .filter_map(|g| g.binding.as_ref())
+            .filter(|b| &b.path == key);
+        let Some(old) = matches.next() else {
+            return invalid("Refresh the tag and choose an existing particle link");
+        };
+        crate::safe_relative(target)?;
+        if matches.any(|other| other != old)
+            || target.len() > 240
+            || target.starts_with('-')
+            || target.contains('\\')
+            || target.eq_ignore_ascii_case(&old.target)
+            || target.rsplit_once('.').map(|v| v.1) != old.target.rsplit_once('.').map(|v| v.1)
+        {
+            return invalid("Choose a different working tag of the same particle type");
+        }
+        result.push((old, target));
+    }
+    Ok(result)
+}
+
+pub fn particle_reference_paths(
+    class: &str,
+    before: &str,
+    references: &References,
+) -> Result<std::collections::BTreeSet<String>> {
+    let groups = native_particles(class, before)?;
+    Ok(checked_bindings(&groups, references)?
+        .into_iter()
+        .map(|(_, target)| target.clone())
+        .collect())
+}
+
 fn physics_link(fields: &str) -> Option<String> {
     fields.lines().find_map(|line| {
         let reference = line
@@ -148,6 +221,7 @@ fn system_groups(fields: &str) -> Result<Vec<ParticleGroup>> {
             base,
             SYSTEM_TYPE,
         )?;
+        burst.binding = binding(fields, 0, "", "point_physics", ".point_physics");
         burst.physics = physics_link(fields);
         groups.push(burst);
         for (key, label, spec) in [
@@ -315,6 +389,8 @@ fn group(
         });
     }
     Ok(ParticleGroup {
+        binding: binding(fields, base, prefix, "point_physics", ".point_physics")
+            .or_else(|| binding(fields, base, prefix, "physics", ".point_physics")),
         particle: None,
         system: None,
         physics: physics_link(fields),
@@ -393,6 +469,13 @@ pub fn native_particles(class: &str, fields: &str) -> Result<Vec<ParticleGroup>>
                 line,
                 EMITTER,
             )?;
+            emitter.binding = binding(
+                &values,
+                line,
+                &format!("{prefix}particles[{j}]."),
+                "particle_type",
+                ".particle",
+            );
             emitter.particle = particle.strip_suffix(".particle").map(str::to_owned);
             result.push(emitter);
             line += item.len();
@@ -441,6 +524,13 @@ pub fn native_particles(class: &str, fields: &str) -> Result<Vec<ParticleGroup>>
                 line,
                 &spec,
             )?;
+            part.binding = binding(
+                &values,
+                line,
+                &format!("{prefix}parts[{j}]."),
+                "type",
+                ".particle_system",
+            );
             part.system = target.strip_suffix(".particle_system").map(str::to_owned);
             result.push(part);
             line += item.len();
@@ -555,7 +645,7 @@ fn checked<'a>(
             .join(",");
         result.push((field, encoded));
     }
-    if result.is_empty() || result.len() != changes.len() {
+    if result.len() != changes.len() {
         return invalid("Refresh the effect and choose existing particle fields");
     }
     Ok(result)
@@ -567,11 +657,15 @@ pub(super) fn arguments(
     class: &str,
     before: &str,
     changes: &Changes,
+    references: &References,
 ) -> Result<Vec<String>> {
     let groups = native_particles(class, before)?;
     let mut args = vec!["-t".into(), tags.to_string_lossy().into_owned()];
     for (field, value) in checked(&groups, changes)? {
         args.extend(["-S".into(), field.path.clone(), value]);
+    }
+    for (old, target) in checked_bindings(&groups, references)? {
+        args.extend(["-S".into(), old.path.clone(), target.clone()]);
     }
     args.push(tag.into());
     Ok(args)
@@ -581,6 +675,7 @@ pub(super) fn reviewed(
     before: &str,
     after: &str,
     changes: &Changes,
+    references: &References,
 ) -> Result<Vec<FieldDifference>> {
     let has = |key: &str| before.lines().any(|l| l.starts_with(key));
     let class = if has("air_friction (") && has("density (") {
@@ -607,6 +702,23 @@ pub(super) fn reviewed(
     let targets = checked(&original, changes)?;
     let mut differences = Vec::new();
     let mut allowed = std::collections::BTreeSet::new();
+    for (old, target) in checked_bindings(&original, references)? {
+        if !revised
+            .iter()
+            .filter_map(|g| g.binding.as_ref())
+            .any(|b| b.line == old.line && b.path == old.path && &b.target == target)
+        {
+            return invalid(format!(
+                "Particle link did not match the requested tag for {}",
+                old.path
+            ));
+        }
+        allowed.insert(old.line);
+        differences.push(FieldDifference {
+            before: format!("{} {}", old.path, old.target),
+            after: format!("{} {}", old.path, target),
+        });
+    }
     for (field, _) in targets {
         let Some(actual) = revised
             .iter()

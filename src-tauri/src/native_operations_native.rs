@@ -1352,15 +1352,19 @@ pub(super) async fn native_operation_preview(
     let imported_source=actor_import.as_ref().map(|binding|checked_actor_import(&state,&source,&operation,binding)).transpose()?;
     let imported_dependencies=if let Some((selected,_))=&imported_source{core::native_asset_imports::source_hashes(&state.root,selected).map_err(error)?}else{BTreeMap::new()};
     let mut source_dependencies=operation_dependencies(&state,&source,&operation,&exe,actor_import.as_ref().zip(imported_source.as_ref()).map(|(binding,(_,root))|(binding,root.as_path())))?;
-    if let recipes::Operation::ProjectileImpact{response,..}=&operation {
-        let roots=response.new_effect_paths(&before_fields).map_err(error)?;
+    {
+        let roots=match &operation {
+            recipes::Operation::ProjectileImpact{response,..}=>response.new_effect_paths(&before_fields).map_err(error)?,
+            recipes::Operation::ParticleEdit{references,..} if !references.is_empty()=>recipes::particle_reference_paths(&source.class,&before_fields,references).map_err(error)?,
+            _=>Default::default(),
+        };
         if !roots.is_empty(){
             let reader=executable(&state,&source.project,"invaderDependency")?;
             let identity=maps::hash_file(&reader).map_err(error)?;
             for effect in &roots {
                 let path=source.tags.join(core::safe_relative(effect).map_err(error)?);
                 core::reject_links(&path).map_err(error)?;
-                if !path.is_file(){return Err(format!("Missing working tag {effect}. Extract or import the effect and its dependencies before previewing."))}
+                if !path.is_file(){return Err(format!("Missing working tag {effect}. Extract or import the tag and its dependencies before previewing."))}
                 let hash=maps::hash_file(&path).map_err(error)?;
                 fields(&state,&source.project,&source.tags,effect)?;
                 source_dependencies.insert(effect.clone(),hash);
@@ -1370,7 +1374,7 @@ pub(super) async fn native_operation_preview(
                     let args=recipes::Operation::Dependencies.arguments(&source.tags,"effe",requested)?;
                     let (ok,out,err)=run(&reader,&args).map_err(core::SparkError::Invalid)?;
                     if !ok || err.lines().any(|s|s.trim_start().to_ascii_lowercase().starts_with("error:")){
-                        return core::invalid(format!("Cannot resolve {requested}. Check the effect's working tags. {err}"))
+                        return core::invalid(format!("Cannot resolve {requested}. Check the linked working tags. {err}"))
                     }
                     recipes::dependency_lines(&out)?;
                     Ok(out)

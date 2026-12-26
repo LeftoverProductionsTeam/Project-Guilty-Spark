@@ -270,6 +270,21 @@ export default function Tags({
     }
     return swaps.length ? {project:bitmapSource,swaps} : undefined;
   }, [selectedModel,project.tagEdits,temporaryShader,temporaryBitmap,bitmapSource,tags]);
+  const particlePaths=useMemo(()=>{
+    const cls=selectedTag?.class;
+    if(cls!=='effe'&&cls!=='part'&&cls!=='pctl')return;
+    const paths:Record<string,string[]>={};
+    const kinds=cls==='effe'?{part:'particle',pctl:'particle_system'}:{pphy:'point_physics'};
+    for(const [kind,extension] of Object.entries(kinds)){
+      const unique=new Map<string,boolean>();
+      for(const tag of tagIndex(tags).byClass.get(kind)??[]){
+        const path=tag.path.replaceAll('\\','/').toLowerCase()+'.'+extension;
+        unique.set(path,!unique.has(path));
+      }
+      paths[extension]=[...unique.keys()].filter(path=>unique.get(path)).sort();
+    }
+    return paths;
+  },[tags,selectedTag?.class]);
   const impactEffects=useMemo(()=>{
     if(selectedTag?.class!=='proj')return;
     const paths=new Map<string,number|null>();
@@ -814,6 +829,7 @@ export default function Tags({
             <div className="tag-native-tools">
             <BaboonTools project={project} tagId={selectedTag.id} dirty={hasUnsavedChanges} onApplyProjectFields={applyNativeFields} />
             <NativeTagOperations project={project} tagId={selectedTag.id} dirty={hasUnsavedChanges} onLevelEditor={onLevelEditor}
+              particlePaths={particlePaths}
               effectPaths={impactEffects?.paths}
               effectLink={path=>{
                 const id=impactEffects?.ids.get(path.toLowerCase());

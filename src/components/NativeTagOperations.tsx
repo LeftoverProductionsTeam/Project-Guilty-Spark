@@ -297,7 +297,7 @@ export default function NativeTagOperations({
   hudReview,
   openReview = false,
   gpuArtwork,
-  particleLink, effectPaths, effectLink,
+  particlePaths, particleLink, effectPaths, effectLink,
   firstPersonWeaponModel = false,
   onVrPointPreview,
 }: ImpactLinks & {
@@ -316,6 +316,7 @@ export default function NativeTagOperations({
   hudReview?: HudDuplicateSource;
   openReview?: boolean;
   gpuArtwork?: {onApplied?:(restore:boolean)=>void;buildId?:string;size:number;height:number;page:number;indexed:boolean;read:()=>Promise<ArrayBuffer>};
+  particlePaths?:Record<string,string[]>;
   particleLink?: (path:string,kind:'part'|'pctl'|'pphy')=>(()=>void)|undefined;
   firstPersonWeaponModel?: boolean;
   onVrPointPreview?: (point: VrPointPreview | null) => void;
@@ -751,7 +752,7 @@ export default function NativeTagOperations({
           </details>}
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onVrPointPreview={onVrPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
-          {['effe','part','pctl','pphy','wind','fog ','rain'].includes(context.class)&&<NativeParticles particleLink={particleLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
+          {['effe','part','pctl','pphy','wind','fog ','rain'].includes(context.class)&&<NativeParticles particlePaths={particlePaths} particleLink={particleLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='proj'&&<NativeProjectileImpacts effectPaths={effectPaths} effectLink={effectLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.materialEmission&&<NativeLightEmission key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='bitm'&&!artworkDimensions&&<p className="subtle">{gpuArtwork?'This working tag needs a matching 2D page. For multi-page lightmaps use extracted RGB565 pages without mipmaps, or Bake lighting & rebuild.':'Choose a supported single 2D bitmap to replace its artwork.'}</p>}

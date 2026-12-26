@@ -1682,7 +1682,8 @@ try{
       if(particleTest){
         const sourceTags=weatherTest?[['wind','levels/test/beavercreek/multiplayer','wind'],['fog ','levels/test/beavercreek/beavercreek','fog'],
           ['effe','weapons/frag grenade/effects/explosion','effect'],
-          ['pctl','weapons/frag grenade/effects/explosion med','particle_system']]:[
+          ['pctl','weapons/frag grenade/effects/explosion med','particle_system'],
+          ['pphy','weapons/frag grenade/effects/fire explosion','point_physics']]:[
           ['effe','weapons/plasma pistol/effects/impact dirt','effect'],
           ['part','effects/particles/energy/smoke c generic','particle'],
         ];
@@ -1753,6 +1754,14 @@ try{
             await fill('Particles per second',3);
             change(1,'particle_creation_rate',[3]);
             await state.selectOption('3');
+            const physics=panel.getByRole('combobox',{name:'Physics for this state',exact:true});
+            await revealPagedControl(physics);
+            const target='weapons/frag grenade/effects/smoke explosion.point_physics';
+            expect(expected[3].binding.path).toBe('particle_types[0].particle_states[0].point_physics');
+            expect(expected[3].binding.target).not.toBe(target);
+            await physics.selectOption(target);
+            expected[3].binding.target=target;
+            expected[3].physics=target.replace('.point_physics','').replaceAll('/','\\');
             await fill('Rotation (°/s) Min',-90);
             await fill('Rotation (°/s) Max',90);
             change(3,'rotation_rate',[-90,90]);
@@ -1810,6 +1819,7 @@ try{
           await click(accept);
           const compare=async()=>{
             const actual=await readGroups();
+            expect(actual.map(g=>[g.binding,g.physics])).toEqual(expected.map(g=>[g.binding,g.physics]));
             for (const [i,group] of expected.entries())for(const [j,field] of group.fields.entries()){
               const row=actual[i].fields[j];
               expect(row.path).toBe(field.path);
@@ -1860,7 +1870,11 @@ try{
               continue;
             }
             const path=scope.concat(pair[1]).join('.');
-            values.set(path,pair[2].split(',').map(Number));
+            if(pair[1]==='point_physics')values.set(path,pair[2].replaceAll('\\','/'));
+            else values.set(path,pair[2].split(',').map(Number));
+          }
+          if(file.endsWith('.particle_system'))for(const {binding} of expected){
+            if(binding)expect(values.get(binding.path),binding.path).toBe(binding.target);
           }
           const fields=expected.flatMap(g=>g.fields);
           for (const field of fields){

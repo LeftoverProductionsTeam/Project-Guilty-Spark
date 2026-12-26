@@ -12,6 +12,12 @@ Source changes pending Windows acceptance. Start with editable Halo Custom Editi
 
 Choose **Preview weather changes → Accept as new source revision**. To reverse the edit use **Restore before-edit tag**. Save and choose **Runtime and tool details → Build CE working tag edits**. These controls change existing tags. They do not add a new weather volume.
 
+## Replace a particle link
+
+Pending installed verification. In **Tag editor → Properties → Edit particles**, select an emitter or particle system part. Choose a replacement from the same map in **Emitter particle** or **Particle system source**. On a particle system, **Initial burst** changes the physics link for the whole system. Select an **Appearance** state to change only its physics. Only existing links of matching types are editable. Extract missing working tags with their dependencies before previewing.
+
+Choose **Preview particle changes** and check the old and new paths. **Accept as new source revision** saves the working tag change. Save the project and rebuild a map copy to use it in game.
+
 ## Follow an effect into a particle system
 
 Source changes pending Windows acceptance. In a CE project with editable working tags, open **Tag editor → Effect → Properties → Edit particles**. In **Event or emitter**, pick a part ending in `.particle_system`. For example, Beaver Creek's frag grenade explosion links to **explosion med**. Set launch speed and spread there. Accept or reset pending changes before choosing **Open particle system**.
