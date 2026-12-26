@@ -4097,6 +4097,34 @@ try{
     expect(await hash()).toBe(original);
     step('Machinima actor turn, keep, Undo, Redo, Save and restart with '+recorded.length+' timed poses');
   }
+  if(process.env.SPARK_CHECK_MONITOR_ROWS==='1'){
+    if(!launchOnly)throw Error('Use the isolated desktop library');
+    for(const [name,selector] of [['Start here','.gs-get-started'],['Map library','.library-header']]){
+      await chooseTool(main,name);
+      const action=main.locator(selector+' .page-actions button:visible').first();
+      await expect(action).toBeVisible();
+      await main.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))));
+      const bounds=await action.evaluate(button=>{
+        const rect=s=>document.querySelector(s).getBoundingClientRect().toJSON();
+        const b=button.getBoundingClientRect();
+        return {header:rect('#gs-window-header'),portrait:rect('.gs-spark-emblem'),file:rect('#gs-header-file-tools'),action:b.toJSON(),
+          reachable:button.contains(document.elementFromPoint(b.x+3,b.y+b.height/2))};
+      });
+      console.log('Monitor layout',name,JSON.stringify(bounds));
+      const {header,portrait,file,action:b,reachable}=bounds;
+      expect(header.height).toBeLessThanOrEqual(40);
+      expect(file.left).toBeGreaterThan(portrait.right);
+      expect(b.left).toBeGreaterThan(portrait.right);
+      expect(reachable).toBe(true);
+      await main.locator('.gs-spark-navigation').click();
+      const drawer=main.locator('#gs-workspace-navigation');
+      await expect(drawer).toBeVisible();
+      await expect.poll(async()=>(await drawer.boundingBox()).y).toBeGreaterThan(portrait.bottom);
+      await main.keyboard.press('Escape');
+      await expect(drawer).toBeHidden();
+    }
+    step('Installed monitor and action spacing');
+  }
   if(process.env.SPARK_CHECK_PICKUP_SHELF==='1'){
     if(!launchOnly)throw Error('Use the isolated desktop library');
     await chooseTool(main,'Map library');

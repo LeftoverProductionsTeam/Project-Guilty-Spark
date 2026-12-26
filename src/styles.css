@@ -3937,12 +3937,14 @@ body:has(.file-drop-hint[data-drop-area="batch"]) [data-batch-source-drop] {
 /* The oversized corner clears the monitor emblem. Every other corner shares one curve. */
 :root[data-gs-native-frame='true'] {
   /* Keep the round outline inside the WebView at fractional display scales. */
-  --gs-window-inset: 16px 2px 2px 16px;
+  --gs-frame-inset: 16px;
+  --gs-window-inset: var(--gs-frame-inset) 2px 2px var(--gs-frame-inset);
   --gs-window-emblem-corner: 36px;
   --gs-window-corner: 16px;
   --gs-window-radius: var(--gs-window-emblem-corner) var(--gs-window-corner) var(--gs-window-corner) var(--gs-window-corner);
 }
 :root[data-gs-native-frame='true']:is([data-gs-maximized='true'], [data-gs-fullscreen='true']) {
+  --gs-frame-inset: 0px;
   --gs-window-inset: 0;
   --gs-window-emblem-corner: 0px;
   --gs-window-corner: 0px;

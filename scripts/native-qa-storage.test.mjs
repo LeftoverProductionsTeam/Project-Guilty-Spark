@@ -22,7 +22,7 @@ import {
   retainGeneratedSchemaState,
   readDevelopmentStorage,
   withDevelopmentWorkspace,
-  withIntensiveLease, monitorIntensive, capturePlan, editorBudget, radeonCounterName, sharedGraphicsSample, intensivePressure, runDevelopmentCommand,
+  withIntensiveLease, monitorIntensive, capturePlan, editorBudget, radeonCounterName, sharedGraphicsSample, compileWorkers, intensivePressure, runDevelopmentCommand,
 } from './native-qa-storage.mjs';
 import { prepareDesktopArguments } from './desktop.mjs';
 import { safeQaCopy } from './qa-safe-copy.mjs';
@@ -1196,13 +1196,26 @@ test('shared intensive limits gate admission, hard pressure and sustained load',
   assert.throws(()=>intensivePressure(small,true,0,false));
   assert.throws(()=>intensivePressure(small,true,0,true,0,undefined,true));
   assert.throws(()=>intensivePressure({...small,ram:5119},false,0,false,0,undefined,true));
-  for(const [kind,limit] of [['native-tag-check',512],['frontend-types',1152],['core-types',2048]]){
+  for(const [kind,limit] of [['native-tag-check',512],['frontend-types',1152]]){
     const constrained={...base,ram:5120+limit,commit:5120+limit};
     assert.equal(intensivePressure(constrained,true,0,false,0,undefined,kind),0);
     for(const key of ['ram','commit'])assert.throws(()=>intensivePressure({...constrained,[key]:5119+limit},true,0,false,0,undefined,kind));
     assert.throws(()=>intensivePressure(constrained,true,0,true,0,undefined,kind));
     assert.throws(()=>intensivePressure(constrained,true,0,false,0,undefined,'other'));
   }
+  const core={...base,ram:4096,commit:4096,cpu:100};
+  for(const key of ['ram','commit']){
+    const check=(v,entry)=>intensivePressure({...core,[key]:v},entry,2,false,0,undefined,'core-types');
+    assert.equal(check(4096,true),0);
+    assert.throws(()=>check(4095,true));
+    assert.equal(check(2048,false),0);
+    assert.throws(()=>check(2047,false));
+    assert.equal(compileWorkers({...base,ram:16000,commit:16000,[key]:10240}),2);
+  }
+  assert.equal(compileWorkers({...base,ram:16000,commit:16000}),4);
+  assert.equal(compileWorkers({...base,ram:16000,commit:16000,cpu:100}),1);
+  assert.equal(compileWorkers({...base,ram:16000,commit:16000},'core-types'),1);
+  assert.throws(()=>intensivePressure(core,true,0,true,0,undefined,'core-types'));
   assert.equal(capturePlan(710).compact,true);
   assert.equal(capturePlan(2200).compact,false);
   assert.equal(intensivePressure({...base,vram:710},true,0,true,capturePlan(710).planned),0);
@@ -1215,12 +1228,12 @@ test('shared intensive limits gate admission, hard pressure and sustained load',
   assert.throws(()=>intensivePressure({...base,vram:1200},true,0,true,editorBudget(3)));
   assert.equal(intensivePressure({...base,vram:240},false,0,true,0,{vram:260}),0);
   assert.throws(()=>intensivePressure({...base,vram:240},false,0,true,0,{vram:490}));
-  assert.throws(()=>intensivePressure({...base,cpu:90},false,2,false));
+  assert.equal(intensivePressure({...base,cpu:100},false,2,false),0);
   for(const [key,v] of Object.entries({ram:8191,commit:8191,vram:0,disk:12287}))
     assert.throws(()=>intensivePressure({...base,[key]:v},true));
   for(const [key,v] of Object.entries({ram:5119,commit:5119,vram:0,disk:8191,gpu:NaN}))
     assert.throws(()=>intensivePressure({...base,[key]:v},false));
-  assert.equal(intensivePressure({...base,cpu:90},false,1),2);
+  assert.equal(intensivePressure({...base,cpu:90},false,1),0);
   assert.equal(intensivePressure(base,false,2),0);
   assert.throws(()=>intensivePressure({...base,gpu:95},false,2));
 });
@@ -1264,6 +1277,7 @@ test('Windows QA job drains descendants on success, failure and timeout',
       ['--run-focused',String(process.pid),'8',process.execPath,'-e',"process.stdout.write('focused output')"],
       {encoding:'utf8',windowsHide:true,timeout:10000});
     assert.equal(capped.status,0);
+    assert.match(capped.stderr,/Spark job wallMs=\d+ peakCommitMiB=[1-9]/);
     assert.equal(capped.stdout,'focused output');
     assert.match(capped.stderr,/peak job commit [1-9][0-9]* MiB of 1536 MiB/);
     for(const [flag,limit] of [['--run-tag-check',512],['--run-types',1152],['--run-core-types',2048]]){

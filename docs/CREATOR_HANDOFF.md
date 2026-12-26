@@ -2,7 +2,9 @@
 
 ## Place a multiplayer power-up
 
-Pending installed verification. In a new multiplayer QuickForge map, choose **Level editor → Objects & gameplay → Asset Library → Power-up**. Drag it onto the floor. If the shelf is closed, use **Inspector → Palette**. Select its diamond or find it in **World Outliner → Power-ups**. Use **W** to move, **E** to turn and **F** to frame it. **Inspector → Properties** edits the effect, time where applicable, respawn, position, facing, levitation, model and sound. **Ctrl+D** duplicates the selected pickup.
+In a new multiplayer QuickForge map, choose **Level editor → Objects & gameplay → Asset Library → Power-up**. Drag it onto the floor. If the shelf is closed, use **Inspector → Palette**. Select its diamond or find it in **World Outliner → Power-ups**. Use **W** to move, **E** to turn and **F** to frame it. **Inspector → Properties** edits the effect, time where applicable, respawn, position, facing, levitation, model and sound. **Ctrl+D** duplicates the selected pickup.
+
+Windows f20cf327 verified drag, Inspector editing, duplication, Undo, Redo and saved project readback. Native pickup compilation and collection in play remain open.
 
 **Creator Studio → Custom power-ups** edits the same pickups. Save and build the multiplayer map with the matching editing kit and Invader. These pickups cannot be compiled into a solo scenario. Power-up edits are unavailable during a Live Studio session.
 
@@ -68,7 +70,9 @@ Save, reopening and compiling both revisions together passed. Invader extracted 
 
 ## Change projectile flight and fuse
 
-Pending installed verification. In a CE project with editable working tags choose **Tag editor → Projectile → Properties → Edit flight and impacts**. Switch **Projectile settings** to **Flight and fuse**. Set the launch and final speeds, gravity in air and water, range, guided turn rate and arming delay. Choose when the fuse starts and set its shortest and longest times. Two zeroes disable timed detonation. Forerunner currently waits for a stop or attachment even with **After first bounce** selected.
+Windows f20cf327 verified edits, restore, Save, reopen and native readback for the Beaver Creek plasma pistol bolt. Forerunner edd7a52e rendered the resulting map in D3D11. Combat behavior remains unverified.
+
+In a CE project with editable working tags choose **Tag editor → Projectile → Properties → Edit flight and impacts**. Switch **Projectile settings** to **Flight and fuse**. Set the launch and final speeds, gravity in air and water, range, guided turn rate and arming delay. Choose when the fuse starts and set its shortest and longest times. Two zeroes disable timed detonation. Forerunner currently waits for a stop or attachment even with **After first bounce** selected.
 
 Choose **Preview flight changes → Accept as new source revision**. Save and use **Runtime and tool details → Build CE working tag edits**. These settings apply to the entire projectile. Material responses are edited separately.
 

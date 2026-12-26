@@ -1523,13 +1523,21 @@ const focusedJobs=new Map([
   ['native-tag-check',{limit:512,flag:'--run-tag-check'}],
 ]);
 
+// Reserve the measured single-worker core budget for each extra worker.
+// Uncapped builds still need the full reservation until a complete link is measured.
+export function compileWorkers({ram,commit,cpu},focused=false) {
+  if(focused||cpu>=90)return 1;
+  return Math.max(1,Math.min(4,1+Math.floor((Math.min(ram,commit)-8192)/2048)));
+}
+
 export function intensivePressure(sample, admission, consecutive = 0, rendering = true, planned=0, previous, focused=false) {
   const {cpu, gpu, ram, commit, vram, disk} = sample;
   if (![cpu,gpu,ram,commit,vram,disk].every(v=>Number.isFinite(v)&&v>=0) || cpu>100 || gpu>100)
     throw Error('Missing or invalid Windows resource readings');
   // One utilization sample cannot distinguish a transient spike from contention.
   // CPU builds and startup smoke tests don't compete for rendering time.
-  const busy=!admission && (cpu>=90 || (rendering && gpu>=95));
+  // The Windows job throttles sustained CPU contention without killing a build.
+  const busy=!admission && rendering && gpu>=95;
   // Once allocated, avoid reserving the working set twice. Stop if another
   // interval like the last would exhaust the remaining device memory.
   const drop=Math.max(0,(previous?.vram??vram)-vram);
@@ -1538,8 +1546,9 @@ export function intensivePressure(sample, admission, consecutive = 0, rendering 
   // All headroom measurements are MiB, including available commit.
   // Only single, job-capped CPU checks can use less than the full build reservation.
   const job=focusedJobs.get(focused);
-  const reserve=job&&!rendering?5120+job.limit:8192;
-  if (Math.min(ram,commit)<(admission?reserve:5120) || exhausted ||
+  const floor=focused==='core-types'&&!rendering?2048:5120;
+  const reserve=job&&!rendering?floor+job.limit:8192;
+  if (Math.min(ram,commit)<(admission?reserve:floor) || exhausted ||
       disk<(admission?12288:8192) || streak>=3)
     throw Error('Spark paused to keep Windows responsive. Resource headroom is low or contention persisted. '+JSON.stringify(sample));
   return streak;
@@ -1657,11 +1666,12 @@ export async function withDevelopmentWorkspace(workflow,action,options) {
     const focused=workflow==='frontend-focused'||(focusedJobs.has(workflow)&&workflow);
     intensivePressure(initial,true,0,rendering,/sparklink/i.test(workflow)?editorBudget(3):0,undefined,focused);
     return runWorkspace(workflow,async context=>{
+      const workers=compileWorkers(initial,focused);
       for(const name of ['CARGO_BUILD_JOBS','RAYON_NUM_THREADS','RUST_TEST_THREADS','CMAKE_BUILD_PARALLEL_LEVEL'])
-        context.env[name]=String(Math.min(4,Math.max(1,parseInt(context.env[name],10)||4)));
+        context.env[name]=String(Math.min(workers,Math.max(1,parseInt(context.env[name],10)||4)));
       if(!context.commandGuard)throw Error('Windows QA process containment unavailable. Build paused.');
       context.deadlineSeconds=workflow.startsWith('desktop')||workflow==='cargo'?900:600;
-      const guard=monitorIntensive(context.trackProcess,context.deadlineSeconds,[context.directory],context.commandGuard,rendering,initial);
+      const guard=monitorIntensive(context.trackProcess,context.deadlineSeconds,[context.directory],context.commandGuard,rendering,initial,focused);
       if(workflow==='desktop-playtest')context.beginPackageChecks=guard.beginPackageChecks;
       if(focused){
         context.focused=focused;
@@ -1705,7 +1715,9 @@ async function inheritedWorkspace(){
     return directory;
 }
 
-export function monitorIntensive(track,seconds,roots,meter,rendering,initial) {
+export function monitorIntensive(track,seconds,roots,meter,rendering,initial,focused=false) {
+  const started=performance.now();
+  let minRam=initial.ram,minCommit=initial.commit;
   let previous=initial, minimum=initial.vram, burst=0, last=performance.now(),integrated,peakShared=0;
   const children=new Set();
   let failure,pending,streak=0,stopping;
@@ -1730,7 +1742,9 @@ export function monitorIntensive(track,seconds,roots,meter,rendering,initial) {
       last=now;
       minimum=Math.min(minimum,sample.vram);
       burst=Math.max(burst,previous.vram-sample.vram);
-      streak=intensivePressure(sample,false,streak,rendering,0,previous);
+      minRam=Math.min(minRam,sample.ram);
+      minCommit=Math.min(minCommit,sample.commit);
+      streak=intensivePressure(sample,false,streak,rendering,0,previous,focused);
       previous=sample;
     })
       .catch(error=>stop(error)).catch(console.error).finally(()=>{pending=undefined;});
@@ -1785,6 +1799,7 @@ export function monitorIntensive(track,seconds,roots,meter,rendering,initial) {
       clearTimeout(deadline);clearInterval(timer);
       await pending;
       await stop();
+      console.error('Spark QA',JSON.stringify({wallMs:Math.round(performance.now()-started),minRamMiB:minRam,minCommitMiB:minCommit}));
       if(integrated)console.log('QA Radeon shared memory (MiB)',{peakShared,minimumAvailableSystemMemory:minimum,burst});
       else if(rendering)console.log('QA desktop VRAM (MiB)',{start:initial.vram,minimum,peakDelta:initial.vram-minimum,burst});
       return failure;

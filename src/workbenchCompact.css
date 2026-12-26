@@ -276,21 +276,38 @@
 .gs-spark-loading{animation:gs-spark-loading 1.2s linear infinite;opacity:.65;}
 @keyframes gs-spark-loading{to{transform:rotate(360deg);}}
 @media(prefers-reduced-motion:reduce){.gs-spark-loading{animation:none;}}
-.application.gs-drawers .gs-workspace-content .editor-bar{padding-left:76px;}
-.application .gs-settings-tabs{padding-left:72px;}
-/* Grow only the monitor header. Its hit area ends before the first workspace row. */
+/* The first action row sits beside the lower arc. The next row gets the full width.
+   Keep the portrait inside the bar when a workspace has no insettable first row. */
 :root[data-gs-native-frame=true] .application.gs-drawers:has(>.gs-compact-header .gs-spark-navigation) {
-  --gs-header-height:clamp(56px,6.8vh,72px);
-  --gs-portrait-size:calc(var(--gs-header-height) + 16px);
+  --gs-header-height:38px;
+  --gs-portrait-size:calc(var(--gs-header-height) + var(--gs-frame-inset));
+  --gs-monitor-edge:calc(var(--gs-portrait-size) - var(--gs-frame-inset));
+  --gs-row-inset:calc(var(--gs-monitor-edge) + 4px);
 }
-:root[data-gs-native-frame=true]:is([data-gs-maximized=true],[data-gs-fullscreen=true]) .gs-compact-header .gs-spark-navigation {
-  width:var(--gs-header-height);
+
+/* A fixed overhang avoids pushing the controls down on tall displays. */
+:root[data-gs-native-frame=true] .application.gs-drawers:not([data-panel-window]):has(>.gs-compact-header .gs-spark-navigation):has(
+  .gs-workspace-content :is(.gs-get-started,.library-header,.gs-settings-tabs,.editor-bar)
+):not(:has(.gs-workspace-shell[data-slide-bars])) {
+  --gs-portrait-size:calc(62px + var(--gs-frame-inset));
+  --gs-row-inset:calc(var(--gs-monitor-edge) - 3px);
+  .gs-workspace-content :is(.gs-get-started > .page-title,.library-header,.gs-settings-tabs,.editor-bar) {
+    padding-inline-start:var(--gs-row-inset);
+  }
+  .gs-workspace-content :is(.gs-settings-tabs,.editor-bar) {
+    padding-inline-start:calc(var(--gs-monitor-edge) + 5px);
+  }
 }
-:root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .gs-compact-header .gs-spark-navigation {
-  position:fixed;inset:1px auto auto 1px;width:var(--gs-portrait-size);min-width:var(--gs-portrait-size);height:var(--gs-portrait-size);
+:root[data-gs-native-frame=true] .application.gs-drawers:has(>.gs-compact-header .gs-spark-navigation) > .gs-compact-header {
+  padding-left:calc(var(--gs-monitor-edge) + 7px);
 }
-:root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .application.gs-drawers>.gs-compact-header {
-  padding-left:calc(var(--gs-portrait-size) - 11px);
+:root[data-gs-native-frame=true] .application.gs-drawers>.gs-compact-header .gs-spark-navigation {
+  position:absolute;inset:0 auto auto 0;
+  width:var(--gs-portrait-size);min-width:var(--gs-portrait-size);height:var(--gs-portrait-size);
+  clip-path:circle(50%);
+}
+:root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .application.gs-drawers>.gs-compact-header .gs-spark-navigation {
+  position:fixed;inset:1px auto auto 1px;
 }
 /* Keep the first row below the actual title bar, including focus mode and
    restored windows with a transparent frame inset. */
@@ -301,8 +318,9 @@
   top:calc(anchor(--gs-title-bar bottom, calc(var(--gs-drawer-top) - 4px)) + 4px);
   max-height:calc(100dvh - var(--gs-drawer-top) - 5px);
 }
-:root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .application.gs-drawers>#gs-workspace-navigation {
-  --gs-drawer-top:calc(var(--gs-header-height) + 21px);
+:root[data-gs-native-frame=true] .application.gs-drawers:has(>.gs-compact-header .gs-spark-navigation)>#gs-workspace-navigation {
+  --gs-drawer-top:calc(var(--gs-portrait-size) + 6px);
+  top:var(--gs-drawer-top);
 }
 .gs-nav-heading .gs-current-workspace{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;letter-spacing:0;text-transform:none;color:var(--text);}
 .gs-nav-heading>button{flex:none;}

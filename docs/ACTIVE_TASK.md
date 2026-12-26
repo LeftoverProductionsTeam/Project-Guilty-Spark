@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest e8caeb57 unchanged. QuickForge multiplayer power-up placement shares Creator Studio project recipes. Three focused tests and frontend types passed (1081 MiB final). Desktop script syntax passed. Installed drag, transforms, save, native compilation and gameplay pending. Rust core through a388a7e9 passed. No active Spark QA.
-Next action: When memory allows run guarded effect_rows_tests and Latest/Build Latest.bat --no-pause with temporary NSIS verification. Run installed SPARK_CHECK_PICKUP_SHELF with launch-only, verify multiplayer pickup compilation, SPARK_LIFECYCLE_IMPACTS including flight/fuse, SPARK_LIFECYCLE_WEATHER and SPARK_LIFECYCLE_MCC_DIRECTORY.
+Latest verified revision: Windows f20cf327. Projectile edits, native readback and rendered load passed. Pickup desktop editing and saved readback passed. Guard and compact header source changes pending next Windows group. No active Spark QA.
+Next action: Batch native effect rows, weather and MCC directory checks. Verify power-up compilation and gameplay, projectile combat and SPARK_CHECK_MONITOR_ROWS on the next grouped package. Measure separate compile and link peaks before lowering full admission.
 
 ## Acceptance
 
@@ -26,6 +26,14 @@ Open desktop gates include cross-map placement, bitmap swaps and integrated regi
 
 
 ## Verified milestones
+
+### Windows throughput and verification
+
+Baseline from checkpoint hashes for 81ccc3f5..e8caeb57 was 10 distinct promotions over 19 commits. e8caeb57..f20cf327 had one promotion over 12 commits, 84% fewer per commit for one interval. This proxy excludes failed builds and depends on commit size. Target roughly 65% fewer across successive groups. Record attempts, promotions, build times, guard peaks and outstanding verification with each group. Use focused tests between batches. Rebuild early for architectural, compatibility or significant regression risks.
+
+Build Latest.bat f20cf327 exited 0, release 465 s, web 6.52 s. EXE SHA256 7ca817264cf2775e6c6d30226eaa57fd6fc8646b2136eb989366b1e7507f89bb. Temporary NSIS SHA256 0e84f3282adf7b60b5dab62ec45499a60e38a620acc61e14a5ff596451004f7a. One rustc peak 3531 MiB paged, 2976 MiB resident. Whole compile and link peaks pending next necessary build. Uncapped builds still require 8192 MiB available RAM and commit, stop below 5120. Only capped offline core check uses 4096 admission, 2048 floor and 2048 job cap after 2039–2040 MiB peaks. CPU cap recovery under real sustained contention remains unverified.
+
+Installed projectile group 333 s, peak job commit 4232 MiB, sampled gameplay tree 4230 MiB private and 2819 MiB summed working sets, minimum available RAM/commit 11375/14768 MiB. CE cache 47a89b8619b0604f4cdc1e83e9a460f3408ac6620ad1a7caa46af90a63d540f6 rendered on edd7a52e D3D11. Power-up group 16 s. Both disposed. Draft CSS loaded in isolated WebView at 1480 px header width verified 38 px bar, 78 px monitor and clear actions and drawer in Start here and Map library. Packaged CSS acceptance pending.
 
 Regional HREC import (Forerunner a39aee1b4f). src/hrecTake.ts and focused tests. Private MegaWorld f115c611 imported, encoded, reopened and sought across both cuts. Temporary stage removed. See Forerunner TEST_EVIDENCE.md. Installed editor UI acceptance pending. Next check the desktop timeline on a changed take.
 
