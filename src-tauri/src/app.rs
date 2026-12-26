@@ -2563,10 +2563,38 @@ async fn reduce_ce_obj(
         Ok(AssetResult { project, asset, mesh: imported.mesh, warnings: imported.warnings })
     }).await.map_err(error)?
 }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CopiedAssetResult {
+    #[serde(flatten)]
+    placed: AssetResult,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    near_asset: Option<Asset>,
+}
+
 #[tauri::command]
-async fn copy_project_asset(app:tauri::AppHandle,window:tauri::WebviewWindow,source_id:String,asset_id:String,target_id:String)->Reply<AssetResult> {
-    let owner=window.label().to_string();
-    tauri::async_runtime::spawn_blocking(move||{let state=app.state::<AppState>();check_document_owner(&state,&target_id,&owner)?;let lib=lock(&state.library)?;let(project,asset,imported)=core::asset_transfer::copy_obj(&lib,&source_id,&asset_id,&target_id).map_err(error)?;Ok(AssetResult{project,asset,mesh:imported.mesh,warnings:imported.warnings})}).await.map_err(error)?
+async fn copy_project_asset(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    source_id: String,
+    asset_id: String,
+    target_id: String,
+    expected_sha256: Option<String>,
+    detail: Option<project::SceneryLod>,
+) -> Reply<CopiedAssetResult> {
+    let owner = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        check_document_owner(&state, &target_id, &owner)?;
+        let lib = lock(&state.library)?;
+        let (project, asset, imported, near_asset) = core::asset_transfer::copy_obj_with_detail(
+            &lib, &source_id, &asset_id, &target_id, expected_sha256.as_deref(), detail.as_ref(),
+        ).map_err(error)?;
+        Ok(CopiedAssetResult {
+            placed: AssetResult { project, asset, mesh: imported.mesh, warnings: imported.warnings },
+            near_asset,
+        })
+    }).await.map_err(error)?
 }
 #[tauri::command]
 async fn import_asset(app: tauri::AppHandle, window: tauri::WebviewWindow, id: String, path: Option<PathBuf>, expected_sha256: Option<String>, library_only: Option<bool>) -> Reply<Option<AssetResult>> {

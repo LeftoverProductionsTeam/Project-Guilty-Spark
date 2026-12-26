@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { assignCeShader, ceMapShaders, cePreviewMeshes, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeMaterials } from './ceScenery';
+import { assignCeShader, ceMapShaders, cePreviewMeshes, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
@@ -135,4 +135,70 @@ it('relinks copied OBJ parts to matching destination shaders, never donor IDs or
   expect(transferCeMaterials(asAssigned,destination,copy,source,asset).ceSceneryMaterials?.target)
     .toEqual({Trim:'custom/rock',trim:'ground/grass'});
   expect(()=>transferCeMaterials(target,destination,copy,source,{...asset,sha256:'stale'})).toThrow(/match/);
+});
+
+const near = {...asset,id:'close',sha256:'d'.repeat(64),triangles:4352};
+const pair = {nearAssetId:near.id,nearSha256:near.sha256,farSha256:asset.sha256,switchPixels:230};
+const donor = {
+  project:{...project,activeBuildTarget:null,assets:[asset,near],ceSceneryLods:{stone:pair}},
+  inspection:{...mapWithShaders,sha256:'source'},
+};
+const farCopy = {...asset,id:'new-far'};
+const nearCopy = {...near,id:'new-near'};
+const recipient = {...project,id:'destination',assets:[farCopy,nearCopy],source:{...project.source!,sha256:mapWithShaders.sha256}};
+
+it('remaps both detail pins even without a shader match and preserves destination assignments', () => {
+  expect(transferCeDetail(recipient,mapWithShaders,donor,asset)).toEqual(pair);
+  const result = transferCeMaterials(recipient,mapWithShaders,farCopy,donor,asset,nearCopy);
+  expect(result.ceSceneryLods).toEqual({[farCopy.id]:{...pair,nearAssetId:nearCopy.id}});
+  expect(result.ceSceneryMaterials).toBeUndefined();
+  expect(recipient.ceSceneryLods).toBeUndefined();
+  expect(donor.project.ceSceneryLods.stone.nearAssetId).toBe(near.id);
+  const assigned = assignCeShader(recipient,farCopy,'trim','custom/grass');
+  const source = {...donor,project:{...donor.project,ceSceneryMaterials:{
+    stone:{Trim:'props/rock',trim:'ground/grass'},close:{Trim:'ground/grass'},
+  }}};
+  const linked = transferCeMaterials(assigned,mapWithShaders,farCopy,source,asset,nearCopy);
+  expect(linked.ceSceneryLods).toEqual(result.ceSceneryLods);
+  expect(linked.ceSceneryMaterials).toEqual({[farCopy.id]:{Trim:'props/rock',trim:'custom/grass'}});
+  const different = {...mapWithShaders,tags:mapWithShaders.tags.map(t=>({...t,class:'senv'}))};
+  expect(transferCeMaterials(assigned,different,farCopy,source,asset,nearCopy).ceSceneryMaterials)
+    .toEqual(assigned.ceSceneryMaterials);
+});
+
+it('refuses stale, missing, chained and malformed donor pairs before copying', () => {
+  for (const bad of [
+    {...pair,farSha256:'a'}, {...pair,nearSha256:asset.sha256}, {...pair,nearAssetId:'missing'},
+    {...pair,switchPixels:0}, {...pair,switchPixels:1.25}, {...pair,switchPixels:4097},
+  ]) {
+    expect(()=>transferCeDetail(recipient,mapWithShaders,
+      {...donor,project:{...donor.project,ceSceneryLods:{stone:bad}}},asset)).toThrow();
+  }
+  for (const bad of [
+    {...donor,inspection:null}, {...donor,inspection:mapWithShaders},
+    {...donor,project:{...donor.project,assets:[asset]}},
+    {...donor,project:{...donor.project,assets:[asset,{...near,materials:['Other']}]}},
+    {...donor,project:{...donor.project,ceSceneryLods:{stone:pair,close:pair}}},
+  ]) expect(()=>transferCeDetail(recipient,mapWithShaders,bad,asset)).toThrow();
+  expect(()=>transferCeDetail(recipient,mapWithShaders,donor,{...asset,sha256:'changed'})).toThrow();
+});
+
+it('never downgrades a CE pair when the near copy is absent or no longer authentic', () => {
+  for (const missing of [undefined,null,{...nearCopy,sha256:'changed'},near]) {
+    expect(()=>transferCeMaterials(recipient,mapWithShaders,farCopy,donor,asset,missing)).toThrow();
+  }
+  expect(()=>transferCeMaterials({...recipient,assets:[farCopy]},mapWithShaders,farCopy,donor,asset,nearCopy)).toThrow();
+  expect(()=>transferCeMaterials(recipient,mapWithShaders,farCopy,null,asset,nearCopy)).toThrow();
+  const existing = {...recipient,ceSceneryLods:{[farCopy.id]:{...pair,nearAssetId:nearCopy.id,switchPixels:128}}};
+  expect(()=>transferCeMaterials(existing,mapWithShaders,farCopy,donor,asset,nearCopy)).toThrow();
+});
+
+it('leaves unpaired donors, non-CE destinations and QuickForge on the single-copy path', () => {
+  expect(transferCeDetail(recipient,mapWithShaders,{...donor,project},asset)).toBeUndefined();
+  expect(transferCeDetail(recipient,mapWithShaders,null,asset)).toBeUndefined();
+  for (const other of [{...recipient,activeBuildTarget:null},
+    {...recipient,quickForge:{} as NonNullable<Project['quickForge']>}]) {
+    expect(transferCeDetail(other,mapWithShaders,donor,asset)).toBeUndefined();
+    expect(transferCeMaterials(other,mapWithShaders,farCopy,donor,asset)).toBe(other);
+  }
 });

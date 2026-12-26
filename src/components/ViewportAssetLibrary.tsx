@@ -13,7 +13,7 @@ import { call, native } from '../api';
 import type { RefObject, CSSProperties, PointerEvent, ReactNode } from 'react';
 import { useMapState } from '../mapSession';
 import { useWorkspaceActivity } from './WorkspaceActivity';
-import { sameKitFolder, kitActorKey, kitObjectKey, assetGroups, viewportNativeAssetMatchesType, assetSearchText, filterViewportAssets } from '../viewportAssets';
+import { sameKitFolder, kitActorKey, kitObjectKey, assetGroups, viewportNativeAssetMatchesType, assetSearchText, filterViewportAssets, createModelDetailHints } from '../viewportAssets';
 import type { AssetSourceDocument } from '../assetSources';
 import type { ViewportAsset } from '../viewportAssets';
 import type { MapDocument } from '../mapDocuments';
@@ -369,9 +369,12 @@ export default function ViewportAssetLibrary({
         }),[tagRows,byTag,unavailable,actorDrops]);
   const CategoryIcon=tagIcons.get(kind)??(kind==='sounds'?Volume2:kind==='models'?Box:kind==='doors'?DoorOpen:tagMode?FileBox:Boxes);
   const edit=useMemo(()=>(item:ViewportAsset)=>{setGroup(collection||'Favorites');setEditing(item);},[collection]);
+  const detailHintsFor = useMemo(createModelDetailHints, []);
+  const detailHints = useMemo(()=>detailHintsFor(documents),[documents,detailHintsFor]);
   const cards=useMemo(()=>displayed.map(item=><AssetCard key={item.key} item={item} handlers={handlers}
+    detailHint={item.kind==='mesh'?detailHints.get(item.key):undefined}
     block={item.placementIssue??placementFailures?.get(item.key)?.reason} unavailable={unavailable} canReplace={canReplace}
-    saved={pinned.size>0&&pinned.has(identity(item))} edit={edit}/>),[displayed,placementFailures,canReplace,unavailable,pinned,edit]);
+    saved={pinned.size>0&&pinned.has(identity(item))} edit={edit}/>),[displayed,detailHints,placementFailures,canReplace,unavailable,pinned,edit]);
   const sourceIssues = [...new Set(displayed.flatMap(item=>item.placementIssue?[item.placementIssue]:[]))];
   const failedItems = useMemo(()=>{
     if(!placementFailures?.size)return [];
@@ -563,13 +566,14 @@ export default function ViewportAssetLibrary({
 }
 
 type CardActions=Pick<Parameters<typeof ViewportAssetLibrary>[0],'begin'|'replace'|'activate'>;
-const AssetCard=memo(function AssetCard({item,handlers,block,unavailable,canReplace,saved,edit}:{
+const AssetCard=memo(function AssetCard({item,handlers,block,unavailable,canReplace,saved,edit,detailHint}:{
   item:ViewportAsset;handlers:RefObject<CardActions>;block?:string|null;unavailable:boolean;
+  detailHint?:string;
   canReplace:boolean;saved:boolean;edit:(item:ViewportAsset)=>void;
 }){
-  const Icon=item.kind==='model'?tagIcons.get(item.asset.class)??Box:item.kind==='mesh'?Box:Volume2;
+  const Icon=detailHint?Layers:item.kind==='model'?tagIcons.get(item.asset.class)??Box:item.kind==='mesh'?Box:Volume2;
   const disabled = unavailable || !!block;
-  const description=[item.name,item.path,[item.sourceTitle,item.sourceEdition].filter(Boolean).join(' \u00b7 ')].join('\n');
+  const description=[item.name,detailHint??item.path,[item.sourceTitle,item.sourceEdition].filter(Boolean).join(' \u00b7 ')].join('\n');
   return (
     <article>
       <div
@@ -610,6 +614,7 @@ const AssetCard=memo(function AssetCard({item,handlers,block,unavailable,canRepl
         onPointerDown={(event) => handlers.current.begin(item, event)}
         onClick={(event) => handlers.current.activate(item, event)}
         title={description}
+        aria-description={detailHint}
         aria-label={'Add '+item.name+' at view'}
       >
         <Icon size={15} aria-hidden="true"/><strong>{item.name}</strong>

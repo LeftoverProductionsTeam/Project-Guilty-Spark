@@ -220,6 +220,33 @@ export function createViewportCatalog() {
   };
 }
 const noNativeAssets:ViewportAsset[]=[];
+
+// Keep display-only pairing hints out of the catalog, searches and drag data.
+// Changes to the cutoff don't invalidate native rows or preview geometry.
+export function createModelDetailHints() {
+  let previous: {id:string; assets:Asset[]; lods:NonNullable<Project['ceSceneryLods']>}[] = [];
+  let hints = new Map<string,string>();
+  return (documents: Parameters<typeof viewportAssetCatalog>[0]): ReadonlyMap<string,string> => {
+    const sources = documents.flatMap(({history:{current:p}}) =>
+      p?.ceSceneryLods && !p.quickForge ? [{id:p.id,assets:p.assets,lods:p.ceSceneryLods}] : []);
+    if (sources.length === previous.length && sources.every(({id,assets,lods},i) =>
+      previous[i].id === id && previous[i].assets === assets && previous[i].lods === lods)) return hints;
+    previous = sources;
+    hints = new Map();
+    for (const {id,assets,lods} of sources) {
+      const models = new Map(assets.filter(a => a.kind === 'obj').map(a => [a.id,a]));
+      for (const [farId,pair] of Object.entries(lods)) {
+        const far = models.get(farId), near = models.get(pair.nearAssetId);
+        if (!far || !near || far.sha256 !== pair.farSha256 || near.sha256 !== pair.nearSha256 ||
+            near.triangles <= far.triangles || Object.hasOwn(lods,near.id) ||
+            !Number.isInteger(pair.switchPixels) || pair.switchPixels < 1 || pair.switchPixels > 4096) continue;
+        hints.set(id+':obj:'+farId, 'Paired model · Near model '+near.name+' · Switch size '+pair.switchPixels+' pixels');
+      }
+    }
+    return hints;
+  };
+}
+
 function catalogParts(documents:Parameters<typeof viewportAssetCatalog>[0]){
   return documents.flatMap(({history:{current:project},inspection})=>{
     if(!project)return [];

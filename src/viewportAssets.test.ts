@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { hasImportedPickup, hasVehicleRules } from './components/WorkspaceActivity';
-import { kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
+import { kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, createModelDetailHints, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project } from './types';
 
 it('offers live vehicle counts only for original CE vehicle mode edits',()=>{
@@ -113,6 +113,26 @@ it('offers only open map assets with exact inspection identity and includes regi
     ]).map((item) => item.kind),
   ).toEqual(['customSound']);
   expect(viewportAssetCatalog([])).toEqual([]);
+});
+
+it('marks only the paired model and refreshes the cutoff independently of catalog rows',()=>{
+  const far = {id:'far',kind:'obj',name:'far.obj',path:'far.obj',sha256:'a'.repeat(64),
+    triangles:12,vertices:24,hasUvs:true,materials:['metal']};
+  const near = {...far,id:'near',name:'sign.obj',path:'sign.obj',sha256:'b'.repeat(64),triangles:120};
+  const pair = {nearAssetId:near.id,nearSha256:near.sha256,farSha256:far.sha256,switchPixels:230};
+  const paired = {...project(),assets:[far,near],ceSceneryLods:{far:pair}};
+  const docs = (current:Project)=>[{history:{current},inspection:null}];
+  const catalog = createViewportCatalog(), hints = createModelDetailHints();
+  const rows = catalog(docs(paired)), first = hints(docs(paired));
+  expect(first.size).toBe(1);
+  expect(first.get(rows[0].key)).toContain('Near model sign.obj · Switch size 230 pixels');
+  expect(first.has(rows[1].key)).toBe(false);
+  expect(hints(docs({...paired,scene:[]}))).toBe(first);
+  const changed = {...paired,ceSceneryLods:{far:{...pair,switchPixels:128}}};
+  expect(catalog(docs(changed))).toBe(rows);
+  expect(hints(docs(changed)).get(rows[0].key)).toContain('Switch size 128 pixels');
+  expect(hints(docs({...paired,assets:[far,{...near,sha256:'changed'}]})).size).toBe(0);
+  expect(hints(docs({...paired,ceSceneryLods:undefined})).size).toBe(0);
 });
 
 it('reuses inspected assets across scene edits and invalidates donor restrictions and renamed sources',()=>{

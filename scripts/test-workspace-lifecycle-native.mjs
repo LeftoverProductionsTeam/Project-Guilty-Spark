@@ -30,13 +30,14 @@ if (source==='--installed') {
   const vehicles=destination==='ce-vehicles';
   const surface=destination==='ce-surface';
   const contact=surface||reduced||destination==='ce-contact';
+  const transfer=destination==='ce-transfer';
   const lodView=destination==='ce-lod-view';
-  const scenery=lodView||contact||destination==='ce-scenery';
+  const scenery=transfer||lodView||contact||destination==='ce-scenery';
   const arena=destination==='ce-arena';
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -49,7 +50,7 @@ if (source==='--installed') {
     const map=path.resolve('Runtimes/Halo Custom Edition/maps',weather?'beavercreek.map':'bloodgulch.map');
     const original=ce?await digest(map):null;
     const sidewinder=path.join(path.dirname(map),'sidewinder.map');
-    const pickupSha=pickup?await digest(sidewinder):null;
+    const pickupSha=pickup||transfer?await digest(sidewinder):null;
     const installed=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
     const privateVariant=custom&&!reduced;
     const runtime=privateVariant?path.join(context.directory,'custom-runtime'):installed;
@@ -74,7 +75,7 @@ if (source==='--installed') {
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
     const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather||local?{
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
-      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_PICKUP_SHA:pickupSha||'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
+      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
         {SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
     }:traced?{}:placements?{SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
@@ -121,7 +122,7 @@ if (source==='--installed') {
     try {
       await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(ce?[map,path.resolve('tools/invader')]:[])],context,{env});
     } finally {
-      if((pickup&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
+      if(((pickup||transfer)&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
     if(workshopOnly){
@@ -137,7 +138,10 @@ if (source==='--installed') {
       throw Error('Both private matches must confirm collision height');
     if(lodView&&(!result.ceLocal?.lodView?.comparison?.far||result.ceLocal.lodView.frames.length!==2))
       throw Error('Missing rendered near and far model comparison');
-    if(scenery&&!lodView&&(!result.ceLocal?.scenery?.collisionTriangles||!result.ceLocal?.revision?.scenery?.collisionTriangles))
+    if(transfer&&(!result.ceLocal?.scenery?.standing||result.ceLocal.scenery.near?.switchPixels!==225||
+        result.ceLocal.scenery.near?.renderTriangles!==4352||result.ceLocal.scenery.collisionTriangles!==12||
+        result.ceLocal.donorSha!==pickupSha))throw Error('Missing transferred detail pair or native contact');
+    if(scenery&&!transfer&&!lodView&&(!result.ceLocal?.scenery?.collisionTriangles||!result.ceLocal?.revision?.scenery?.collisionTriangles))
       throw Error('Missing compiled scenery evidence');
     if(vehicles&&(result.ceLocal?.vehicle?.observed?.count==null||result.ceLocal?.revision?.vehicle?.observed?.count==null))
       throw Error('Missing live vehicle evidence');
@@ -175,6 +179,7 @@ const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
 const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
 const ceScenery=ceLocal&&process.env.SPARK_LIFECYCLE_CE_SCENERY;
+const ceTransfer=!!ceScenery&&!!process.env.SPARK_CE_TRANSFER_SHA;
 const ceLodView=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_LOD_VIEW==='1';
 const ceContact=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_CONTACT==='1';
 const ceSurface=ceContact&&process.env.SPARK_LIFECYCLE_CE_SURFACE==='1';
@@ -2339,7 +2344,33 @@ try{
     const tag=opened.inspection.tags.find(row=>row.class==='wphi'&&row.path.replaceAll('\\','/')==='weapons/pistol/pistol');
     expect(tag).toBeTruthy();
     let project=opened.project;
-    let signFixture;
+    let signFixture,transferFixture;
+    if(ceTransfer){
+      // Make Sidewinder a second editable project with its own registered
+      // library, then exercise the actual cross-map drop into Blood Gulch.
+      const donorMap=path.join(path.dirname(map),'sidewinder.map');
+      const [source]=await invoke(main,'import_paths',{paths:[donorMap]});
+      expect(source.inspection.sha256).toBe(process.env.SPARK_CE_TRANSFER_SHA);
+      const {highPolyPad}=await import('../tests/ui/helpers/ceScenery.ts');
+      const dir=await finishStorage.createScratch('model-transfer');
+      const add=async(name,obj)=>{
+        const file=path.join(dir,name+'.obj');
+        await fs.writeFile(file,obj,{flag:'wx'});
+        return invoke(main,'import_asset',{id:source.project.id,path:file,libraryOnly:true});
+      };
+      const {asset:near}=await add('transfer_near',highPolyPad());
+      const {asset:far,project:donor}=await add('transfer_far',await fs.readFile('crates/spark-core/tests/fixtures/landing_pad.obj','utf8'));
+      const shared=['scenery/flag_base/shaders/flag_base','scenery/teleporter_base/shaders/teleporter_base',
+        'characters/cyborg/shaders/armor','weapons/flag/shaders/flag_red'].find(name=>
+          [source,opened].every(doc=>doc.inspection.tags.filter(t=>!t.external&&t.class==='soso'&&
+             t.path.replaceAll('\\','/').toLowerCase()===name).length===1));
+      expect(shared).toBeTruthy();
+      donor.ceSceneryMaterials={[far.id]:{[far.materials[0]]:shared}};
+      donor.ceSceneryLods={[far.id]:{nearAssetId:near.id,nearSha256:near.sha256,farSha256:far.sha256,switchPixels:225}};
+      await invoke(main,'save_project',{project:donor});
+      transferFixture={far,near,donor:await invoke(main,'open_project',{id:donor.id})};
+      for(const start of project.scene.filter(o=>o.kind==='Player spawn'))start.position[2]+=6;
+    }
     if(ceLodView){
       // Stage a fixed viewer in the disposable map. Both signs are placed,
       // shaded and paired through the installed editor after source recovery.
@@ -2373,7 +2404,7 @@ try{
         const {settings}=await invoke(main,'bootstrap');
         await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
       }
-      report.scope=ceLodView?'native-ce-lod-view':ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=ceTransfer?'native-ce-transfer':ceLodView?'native-ce-lod-view':ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -2404,6 +2435,12 @@ try{
     };
     if(!ceLocal)report.hudSource={stage:'initial CE source build',originalSha,tagPath:tag.path,originalTagSha};
     await main.reload();
+    if(ceTransfer){
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+transferFixture.donor.project.id+'"]').click();
+      await chooseTool(main,'Level editor');
+      await expect(main.getByTestId('viewport')).toBeVisible({timeout:30000});
+    }
     await openProject();
     await chooseTool(main,'Build & playtest');
     const inputs=main.locator('.build-conversion'),targets=inputs.locator('.gs-build-targets');
@@ -2503,7 +2540,7 @@ try{
         const extraModels=companions.map(item=>verify(item).native);
         if(extraModels.length)console.log('Additional native models verified',build.sha256,JSON.stringify(extraModels));
         const {row,native}=verify(state);
-        if(ceLod){
+        if(ceLod||ceTransfer){
           expect(native.near).toMatchObject({sourceSha256:state.lod.nearSha256,
             switchPixels:state.lod.switchPixels,renderTriangles:state.reduction.originalTriangles,
             fidelity:{windingPreserved:true,shaderPaths:[state.shader]}});
@@ -2517,14 +2554,33 @@ try{
           expect(native.fidelity.maxUvError).toBeLessThanOrEqual(.00005);
           console.log('Tiled model verified',JSON.stringify({compiler:manifest.tiledModelToolSha256,cache:build.sha256,model:native}));
         }
-        const standing=ceContact?await observedPadHeight(status,build,state,opened.inspection.objects,inspection):undefined;
-        return {...row,...(ceLod?{near:native.near}:{}),sourceSha256:state.assetSha256,renderTriangles:state.triangles,collisionTriangles:native.collisionTriangles,standing,...(extraModels.length?{extraModels}: {})};
+        const standing=ceContact||ceTransfer?await observedPadHeight(status,build,state,opened.inspection.objects,inspection):undefined;
+        return {...row,...(ceLod||ceTransfer?{near:native.near}:{}),sourceSha256:state.assetSha256,renderTriangles:state.triangles,collisionTriangles:native.collisionTriangles,standing,...(extraModels.length?{extraModels}: {})};
       };
       const checkSavedVehicle=async state=>{
         const {tagId,fieldKey,mask}=state;
         expect((await read()).project.tagEdits).toContainEqual({tagId,fieldKey,value:mask});
       };
-      if(ceLodView){
+      if(ceTransfer){
+        await chooseTool(main,'Level editor');
+        const {dragPairedModel}=await import('../tests/ui/helpers/ceModelTransfer.ts');
+        const {far,near,donor}=transferFixture;
+        const placement=await dragPairedModel(main,project.id,donor,far.id);
+        initialScenery={...placement,projectId:project.id,lod:placement.detail,assetSha256:far.sha256,
+          platform:true,triangles:far.triangles,reduction:{originalTriangles:near.triangles}};
+        console.log('Saved transferred pair',JSON.stringify(initialScenery));
+        await main.reload();
+        await openProject();
+        await chooseTool(main,'Level editor');
+        const restored=(await read()).project;
+        expect(restored.ceSceneryLods?.[placement.assetId]).toEqual(placement.detail);
+        expect(restored.scene.find(o=>o.id===placement.objectId)).toMatchObject({assetId:placement.assetId,
+          position:placement.position,scale:placement.scale});
+        expect(restored.ceSceneryMaterials?.[placement.assetId]).toEqual(donor.project.ceSceneryMaterials[far.id]);
+        const source=(await invoke(main,'open_project',{id:donor.project.id})).project;
+        expect(source.ceSceneryLods).toEqual(donor.project.ceSceneryLods);
+        expect(source.assets).toEqual(donor.project.assets);
+      }else if(ceLodView){
         const {editLodBoards}=await import('../tests/ui/helpers/ceScenery.ts');
         const {near,far}=signFixture;
         initialScenery=await editLodBoards(main,opened,near.id,far.id);
@@ -2671,7 +2727,11 @@ try{
         const runtimeSha=running.engineSha256['engine/forerunner.exe'];
         expect(runtimeSha).toBe(process.env.SPARK_QA_EXPECTED_RUNTIME);
         Object.assign(evidence,{runtimeSha,map:running.stagedMap,buildId:build.id,cache:build.sha256,gameSha256:running.gameSha256});
-        if(ceLodView){
+        if(ceTransfer){
+          evidence.donorSha=transferFixture.donor.inspection.sha256;
+          evidence.scenery=await checkScenery(build,initialScenery);
+          step('The transferred CE scenery retained both levels, its shader and playable collision',evidence.scenery);
+        }else if(ceLodView){
           const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
           expect(inspection.sha256).toBe(build.sha256);
           const models=JSON.parse(await fs.readFile(path.join(path.dirname(build.output),'custom-model-verification.json'),'utf8'));

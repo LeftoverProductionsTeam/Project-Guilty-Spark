@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { reviewedGeometryRevision } from './ceSceneryRevision';
+import { assignNearModel } from './ceSceneryLods';
 import { historyReducer, initialHistory } from './editor';
 import type { Asset, Project, SceneObject } from './types';
 
@@ -65,4 +66,64 @@ it('simplifies just one placement, preserving transforms, shared assignments and
   expect(undo.current?.scene).toEqual(original.scene);
   expect(historyReducer(undo,{type:'redo'}).current?.scene).toEqual(project.scene);
   expect(()=>reviewedGeometryRevision(imported,old.id,result,asset.sha256,'missing')).toThrow(/placement/);
+});
+
+const near = {...old,id:'near',sha256:'c'.repeat(64),triangles:200};
+const other = {...near,id:'other',sha256:'d'.repeat(64)};
+const far = {...asset,materials:old.materials,triangles:8};
+const paired = assignNearModel({...original,assets:[old,other,near]},old,near,352);
+const revision = (replacement:Asset = far) => ({
+  project:{...paired,assets:[...paired.assets,replacement]}, asset:replacement,
+});
+
+it('repins only the new far bytes and keeps the exact near model and live cutoff through Undo and Redo', () => {
+  const latest = assignNearModel(paired,old,near,256);
+  const copy = revision();
+  const {count,project} = reviewedGeometryRevision(latest,old.id,copy,far.sha256,'two');
+  expect(count).toBe(1);
+  expect(project.scene[0]).toBe(latest.scene[0]);
+  expect(project.scene[1]).toEqual({...latest.scene[1],assetId:far.id});
+  expect(project.ceSceneryLods?.old).toBe(latest.ceSceneryLods?.old);
+  expect(project.ceSceneryLods?.new).toEqual({
+    nearAssetId:near.id,nearSha256:near.sha256,farSha256:far.sha256,switchPixels:256,
+  });
+  expect(project.ceSceneryMaterials?.new).toEqual(latest.ceSceneryMaterials?.old);
+  expect(latest.ceSceneryLods?.new).toBeUndefined();
+  const loaded = historyReducer(initialHistory,{type:'load',project:latest});
+  const library = historyReducer(loaded,{type:'assets',project:copy.project});
+  const applied = historyReducer(library,{type:'edit',project,description:'Replace a paired far model'});
+  const undo = historyReducer(applied,{type:'undo'});
+  expect(undo.current?.ceSceneryLods).toEqual(latest.ceSceneryLods);
+  expect(undo.current?.scene).toEqual(latest.scene);
+  expect(historyReducer(undo,{type:'redo'}).current?.ceSceneryLods).toEqual(project.ceSceneryLods);
+});
+
+it('accepts an identical destination pairing and rejects conflicting destination choices', () => {
+  const copy = revision();
+  const current = assignNearModel(copy.project,far,near,352);
+  const {project,count} = reviewedGeometryRevision(current,old.id,copy,far.sha256);
+  expect(count).toBe(2);
+  expect(project.ceSceneryLods).toBe(current.ceSceneryLods);
+  for (const conflict of [assignNearModel(current,far,other,352), assignNearModel(current,far,near,128)]) {
+    expect(()=>reviewedGeometryRevision(conflict,old.id,copy,far.sha256)).toThrow(/different near model/);
+    expect(()=>reviewedGeometryRevision(paired,old.id,{project:conflict,asset:far},far.sha256)).toThrow(/different near model/);
+  }
+  const placed = {...copy.project,scene:[...paired.scene,{...placement('existing'),assetId:far.id}]};
+  expect(()=>reviewedGeometryRevision(placed,old.id,copy,far.sha256)).toThrow(/Other placements/);
+});
+
+it('refuses stale detail pins, lost near geometry and incompatible replacement slots without moving placements', () => {
+  const copy = revision();
+  for (const patch of [{farSha256:'f'.repeat(64)}, {nearSha256:'e'.repeat(64)}, {nearAssetId:'missing'}]) {
+    const current = {...paired,ceSceneryLods:{old:{...paired.ceSceneryLods!.old,...patch}}};
+    expect(()=>reviewedGeometryRevision(current,old.id,copy,far.sha256)).toThrow(/detail pair/);
+  }
+  const missing = {...copy.project,assets:[old,other,far]};
+  expect(()=>reviewedGeometryRevision(paired,old.id,{project:missing,asset:far},far.sha256)).toThrow(/detail pair/);
+  for (const replacement of [asset,{...far,hasUvs:false},{...far,triangles:near.triangles},
+    {...far,materials:[...old.materials].reverse()},{...far,sha256:near.sha256}]) {
+    expect(()=>reviewedGeometryRevision(paired,old.id,revision(replacement),replacement.sha256)).toThrow(/current near model/);
+  }
+  expect(paired.scene).toEqual(original.scene);
+  expect(paired.ceSceneryLods?.new).toBeUndefined();
 });

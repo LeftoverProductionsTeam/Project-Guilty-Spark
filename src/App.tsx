@@ -1,7 +1,7 @@
 import {getForerunnerPreview} from './forerunnerPreview';
 import {isAnimationDrop, isAssetDrop, isModelDrop} from './modelImport';
 import {localCeMultiplayer} from './multiplayerSetup';
-import {isCeSourceBuild, transferCeMaterials} from './ceScenery';
+import {isCeSourceBuild, transferCeDetail, transferCeMaterials} from './ceScenery';
 import {librarySource} from './useAssetLibrarySources';
 import {reviewedGeometryRevision} from './ceSceneryRevision';
 import { buildTagFolder } from './kitAssets';
@@ -1626,9 +1626,13 @@ export default function App() {
       });
       const latest=documentsRef.current.documents.find(document=>document.id===projectId)?.history.current;
       if(!latest?.assets.some(asset=>asset.id===revision.assetId)) throw Error('The original asset is no longer in the project. The reviewed geometry is retained in the asset library.');
-      const {count,project}=reviewedGeometryRevision(latest,revision.assetId,result,sha256);
+      if (result.project.id!==projectId || result.project.source?.sha256!==latest.source?.sha256)
+        throw Error('The destination changed. Reopen the original map before applying the revision.');
+      // The importer has already registered this copy. Keep it available for
+      // review even if it cannot replace the current pair on placed objects.
       dispatchDocument({type:'history',id:projectId,action:{type:'assets',project:result.project}});
       dispatchDocument({type:'mesh',id:projectId,...assetMeshScope(result.project,result.asset),mesh:result.mesh});
+      const {count,project}=reviewedGeometryRevision(latest,revision.assetId,result,sha256);
       if(project!==latest&&!edit(project,'Apply reviewed Blender geometry')) {
         throw Error('The editing window changed before the placements could be updated.');
       }
@@ -1727,14 +1731,31 @@ export default function App() {
     try{
       let asset=item.asset;
       const copying=item.sourceId!==target.id;
+      let donor:OpenProject|null=null;
+      let nearCopy:AssetResult['asset']|undefined;
       if(copying){
+        // Use one donor snapshot for both the native copy and the later
+        // material remap. The active library may change while disk I/O runs.
+        donor=librarySource(documentsRef.current.documents,item.sourceId) ??
+          (fromPanel?.project.id===item.sourceId ? fromPanel : null);
+        const inspection=documentsRef.current.documents.find(document=>document.id===target.id)?.inspection??null;
+        if(!donor && isCeSourceBuild(target,inspection))
+          throw Error('Reopen the model’s source map so Spark can check its materials and detail levels.');
+        const detail=transferCeDetail(target,inspection,donor,item.asset);
         await save(false,target.id);
-        const result=await call<AssetResult>('copy_project_asset',{sourceId:item.sourceId,assetId:item.asset.id,targetId:target.id});
+        const result=await call<AssetResult & {nearAsset?:AssetResult['asset']}>('copy_project_asset',{
+          sourceId:item.sourceId,assetId:item.asset.id,targetId:target.id,expectedSha256:item.asset.sha256,detail,
+        });
         if(result.project.id!==target.id || result.project.source?.sha256!==target.source?.sha256)
           throw Error('The target map changed during the copy. Reopen the destination map.');
         asset=result.asset;
-        dispatchDocument({type:'history',id:target.id,action:{type:'assets',project:result.project}});
-        dispatchDocument({type:'mesh',id:target.id,...assetMeshScope(result.project,asset),mesh:result.mesh});
+        nearCopy=result.nearAsset;
+        // Undo removes the placement and its assignments together. Both
+        // imported sources stay in the library for another placement or Redo.
+        flushSync(()=>{
+          dispatchDocument({type:'history',id:target.id,action:{type:'assets',project:result.project}});
+          dispatchDocument({type:'mesh',id:target.id,...assetMeshScope(result.project,asset),mesh:result.mesh});
+        });
       }
       const doc=documentsRef.current.documents.find(document=>document.id===target.id);
       const latest=doc?.history.current;
@@ -1746,9 +1767,9 @@ export default function App() {
       let next:Project={...latest,assets:latest.assets.some(value=>value.id===asset.id)?latest.assets:[...latest.assets,asset],
         scene:old?latest.scene.map(value=>value.id===old.id?object:value):[...latest.scene,object]};
       if(copying){
-        const donor=librarySource(documentsRef.current.documents,item.sourceId) ??
-          (fromPanel?.project.id===item.sourceId ? fromPanel : null);
-        next=transferCeMaterials(next,doc.inspection,asset,donor,item.asset);
+        if (nearCopy&&!isCeSourceBuild(next,doc.inspection))
+          throw Error('The build target changed. Return to Custom Edition and place the model again.');
+        next=transferCeMaterials(next,doc.inspection,asset,donor,item.asset,nearCopy);
       }
       if(!edit(next,`${old?'Replace':'Place'} custom model ${asset.name}`))return;
       writeMapSession(target.id,'world.selection',object.id);
@@ -1761,7 +1782,7 @@ export default function App() {
         const matched=Object.keys(next.ceSceneryMaterials?.[asset.id]??{}).length;
         const pending=ce && matched<asset.materials.length;
         notice(!ce?'OBJ copied and placed. Ctrl+Z removes the placement.':
-          `Placed ${asset.name}. Matched ${matched}/${asset.materials.length} materials to this map.`+
+          `Placed ${asset.name}${nearCopy?' with both detail levels':''}. Matched ${matched}/${asset.materials.length} materials to this map.`+
           (pending?' Assign the rest in Inspector → Details → CE scenery materials.':''),
           pending?'warning':'success');
         await refresh();

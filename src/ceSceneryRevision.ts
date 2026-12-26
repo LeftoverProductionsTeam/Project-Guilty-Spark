@@ -1,4 +1,40 @@
-import type { AssetResult, Project } from './types';
+import { assignNearModel, nearModelChoices } from './ceSceneryLods';
+import type { Asset, AssetResult, Project } from './types';
+
+function sameGeometry(a: Asset, b: Asset) {
+  return a.id === b.id && a.sha256 === b.sha256 && a.kind === b.kind && a.hasUvs === b.hasUvs &&
+    a.triangles === b.triangles && a.vertices === b.vertices && a.materials.length === b.materials.length &&
+    a.materials.every((name, i) => name === b.materials[i]);
+}
+
+function revisedDetail(latest: Project, original: Asset, imported: Project, stored: Asset, asset: Asset) {
+  // The editor owns the current pairing. The native library may predate an unsaved cutoff edit.
+  const pair = latest.ceSceneryLods?.[original.id];
+  const existing = latest.ceSceneryLods?.[asset.id];
+  for (const target of [existing, imported.ceSceneryLods?.[asset.id]]) {
+    if (target && (!pair || target.nearAssetId !== pair.nearAssetId || target.nearSha256 !== pair.nearSha256 ||
+        target.switchPixels !== pair.switchPixels || target.farSha256 !== asset.sha256)) {
+      throw Error('The replacement has a different near model, switch threshold or file revision. Choose a separate OBJ or review its detail settings.');
+    }
+  }
+  if (!pair) return latest;
+  if (!existing && latest.scene.some(object => object.assetId === asset.id)) {
+    throw Error('Other placements already use the replacement without a near model. Choose a separate OBJ to keep their detail unchanged.');
+  }
+  const near = nearModelChoices(latest, original).find(a => a.id === pair.nearAssetId && a.sha256 === pair.nearSha256);
+  const library = { ...latest, assets: imported.assets };
+  const retained = imported.assets.find(a => a.id === original.id);
+  if (!near || pair.farSha256 !== original.sha256 || !Number.isInteger(pair.switchPixels) ||
+      !retained || !sameGeometry(original, retained) ||
+      !nearModelChoices(library, retained).some(a => sameGeometry(a, near))) {
+    throw Error('The original detail pair changed or is missing. Review the near model in CE scenery materials before replacing this OBJ.');
+  }
+  if (!sameGeometry(stored, asset) || latest.assets.some(a => a.id === asset.id && !sameGeometry(a, stored)) ||
+      !nearModelChoices(library, stored).some(a => sameGeometry(a, near))) {
+    throw Error('The replacement cannot use the current near model. Keep the same material names and order, complete UVs and fewer triangles than the near model, up to 4,096. Or remove the pairing first.');
+  }
+  return assignNearModel(library, stored, near, pair.switchPixels);
+}
 
 /** The native handoff pins the original asset ID and the reviewed OBJ bytes.
  * Keep both library assets so Undo and later placements retain their own shaders. */
@@ -22,15 +58,16 @@ export function reviewedGeometryRevision(
     object.assetId === originalId && (placementId === undefined || object.id === placementId);
   const count = latest.scene.filter(selected).length;
   if (placementId !== undefined && count !== 1) throw Error('The original placement changed. Select it and try again.');
+  const detail = revisedDetail(latest, original, imported, stored, asset);
   const bindings = latest.ceSceneryMaterials;
   const source = bindings?.[originalId];
   const target = { ...imported.ceSceneryMaterials?.[asset.id], ...bindings?.[asset.id] };
   const matches = source && !latest.quickForge ? stored.materials.filter(name =>
     original.materials.includes(name) && asset.materials.includes(name) &&
     Object.hasOwn(source, name) && !Object.hasOwn(target, name)) : [];
-  if (!count && !matches.length) return { count, project: latest };
+  if (!count && !matches.length && detail.ceSceneryLods === latest.ceSceneryLods) return { count, project: latest };
   const project: Project = {
-    ...latest,
+    ...detail,
     assets: imported.assets,
     scene: latest.scene.map(object => selected(object) ? { ...object, assetId: asset.id } : object),
   };

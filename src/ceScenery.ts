@@ -1,11 +1,16 @@
-import type { Asset, MapInspection, MeshData, OpenProject, Project, Tag } from './types';
+import type { Asset, CeSceneryLod, MapInspection, MeshData, OpenProject, Project, Tag } from './types';
+import { assignNearModel, nearModelChoices } from './ceSceneryLods';
+
+function standardCeSource(project: Project, inspection: MapInspection) {
+  return project.source?.sha256 === inspection.sha256 && [6, 7, 609].includes(inspection.header.version) &&
+    inspection.header.scenarioType <= 1 && !inspection.header.extended && !inspection.header.compressed;
+}
 
 export function isCeSourceBuild(project: Project, inspection?: MapInspection | null) {
   const target = project.buildTargets?.find(item => item.id === project.activeBuildTarget);
   return !project.quickForge && target?.builder === 'invader-ce' &&
     ['haloCustomEdition', 'chupathingyCe'].includes(target.runtimeId) && target.ceCompatibleTagset && !target.openSauce &&
-    !!inspection && project.source?.sha256 === inspection.sha256 && [6, 7, 609].includes(inspection.header.version) &&
-    inspection.header.scenarioType <= 1 && !inspection.header.extended && !inspection.header.compressed;
+    !!inspection && standardCeSource(project,inspection);
 }
 
 /** Model compilation resolves the JMS basename against the editable tags. */
@@ -104,17 +109,49 @@ export function assignCeShader(project: Project, asset: Asset, material: string,
   return next;
 }
 
+/** Check a donor's pair before copying either model. The donor can have a
+ * different active build target, but its inspected map and both pins must match. */
+export function transferCeDetail(
+  target: Project, inspection: MapInspection | null, source: OpenProject | null, original: Asset,
+): CeSceneryLod | undefined {
+  const lods = source?.project.ceSceneryLods;
+  if (!isCeSourceBuild(target,inspection) || !source || !lods || !Object.hasOwn(lods,original.id)) return;
+  if (!source.inspection || source.project.quickForge || !standardCeSource(source.project,source.inspection))
+    throw Error('Reopen the source CE map to verify its scenery detail levels before copying.');
+  const pair = lods[original.id];
+  const far = source.project.assets.find(a => a.id === original.id);
+  if (!pair || !far || original.kind !== 'obj' || far.sha256 !== original.sha256 || pair.farSha256 !== far.sha256)
+    throw Error('The source far model changed. Refresh the Asset Library and review the pair.');
+  if (!Number.isInteger(pair.switchPixels) || pair.switchPixels < 1 || pair.switchPixels > 4096)
+    throw Error('Set the source switch size to a whole number from 1 to 4,096 pixels before copying.');
+  if (!nearModelChoices(source.project,far).some(a => a.id === pair.nearAssetId && a.sha256 === pair.nearSha256))
+    throw Error('The source near model is missing, changed or incompatible. Review Near model in the source Inspector.');
+  return pair;
+}
+
 /** A copied OBJ has its own asset ID. Reuse a destination shader only when
  * the source proves the same full path and class. Shader pixels can differ
  * between maps, so this intentionally uses the destination's artwork. */
 export function transferCeMaterials(
   target: Project, inspection: MapInspection | null, copy: Asset,
-  source: OpenProject | null, original: Asset,
+  source: OpenProject | null, original: Asset, nearCopy?: Asset | null,
 ) {
   if (copy.kind !== 'obj' || copy.sha256 !== original.sha256 || original.kind !== 'obj' ||
       !target.assets.some(a => a.id === copy.id && a.sha256 === copy.sha256 && a.kind === 'obj'))
     throw Error('The copied OBJ does not match the selected model. Refresh the Asset Library.');
   if (!inspection || !isCeSourceBuild(target,inspection)) return target;
+  const pair = transferCeDetail(target,inspection,source,original);
+  if (pair) {
+    if (!nearCopy || nearCopy.kind !== 'obj' || nearCopy.sha256 !== pair.nearSha256)
+      throw Error('The matching near model was not copied. Refresh the Asset Library and copy both levels together.');
+    const prior = target.ceSceneryLods?.[copy.id];
+    if (prior && (prior.nearAssetId !== nearCopy.id || prior.nearSha256 !== nearCopy.sha256 ||
+        prior.farSha256 !== copy.sha256 || prior.switchPixels !== pair.switchPixels))
+      throw Error('The destination model already has different detail settings. Refresh the Asset Library.');
+    target = assignNearModel(target,copy,nearCopy,pair.switchPixels);
+  } else if (nearCopy) {
+    throw Error('The source detail pair changed during the copy. Refresh the Asset Library and try again.');
+  }
   const bindings = source?.project.ceSceneryMaterials?.[original.id];
   if (!bindings || !source?.inspection || source.project.source?.sha256 !== source.inspection.sha256 ||
       ![6,7,609].includes(source.inspection.header.version) ||
