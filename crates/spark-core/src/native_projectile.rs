@@ -1,6 +1,39 @@
 //! CE projectile responses in Invader HEK MaterialType order. Invader owns all tag I/O.
 use super::*;
 
+const EFFECT_SLOTS: [&str; 3] = ["default_effect", "potential_effect", "detonation_effect"];
+
+// An empty dependency has no parenthesized path. Invader may omit the
+// right-aligned type column when a long reference fills the row.
+fn impact_effects(fields: &str) -> Result<[String; 3]> {
+    let mut paths = [String::new(), String::new(), String::new()];
+    for (slot, path) in EFFECT_SLOTS.iter().zip(&mut paths) {
+        let prefix = format!("{slot} ");
+        let mut matches = fields.lines().filter_map(|line| line.strip_prefix(&prefix));
+        let Some(value) = matches.next() else {
+            return invalid(format!("Missing impact slot {slot}"));
+        };
+        if matches.next().is_some() {
+            return invalid("Duplicate projectile effect slot");
+        }
+        if value.trim() == "dependency" {
+            continue;
+        }
+        let Some((reference, suffix)) = value
+            .trim()
+            .strip_prefix('(')
+            .and_then(|v| v.rsplit_once(')'))
+        else {
+            return invalid(format!("Unreadable impact slot {slot}"));
+        };
+        if !matches!(suffix.trim(), "" | "dependency") {
+            return invalid("Unexpected impact dependency format");
+        }
+        *path = reference.replace('\\', "/");
+    }
+    Ok(paths)
+}
+
 const BLOCK: &str = "projectile_material_response";
 const CHOICES: [&str; 5] = [
     "disappear",
@@ -212,6 +245,8 @@ impl ImpactTuning {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ImpactResponse {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effects: Option<[String; 3]>,
     pub material: usize,
     pub name: String,
     pub default_response: String,
@@ -222,6 +257,46 @@ pub struct ImpactResponse {
 }
 
 impl ImpactResponse {
+    fn changes_to_effects(&self, old: &Self) -> Result<Vec<(&'static str, String)>> {
+        let mut changes = Vec::new();
+        if let Some(requested) = &self.effects {
+            let previous = old.effects.as_ref().ok_or_else(|| {
+                SparkError::Invalid("Refresh the projectile before selecting effects".into())
+            })?;
+            for ((key, value), before) in EFFECT_SLOTS.into_iter().zip(requested).zip(previous) {
+                if value == before {
+                    continue;
+                }
+                if !value.is_empty() {
+                    safe_relative(value)?;
+                    if value.starts_with('-')
+                        || value.contains('\\')
+                        || !value.ends_with(".effect")
+                        || value.ends_with("/.effect")
+                        || value == ".effect"
+                    {
+                        return invalid("Choose an effect from the current map or None");
+                    }
+                }
+                changes.push((key, value.clone()));
+            }
+        }
+        Ok(changes)
+    }
+
+    pub fn new_effect_paths(&self, before: &str) -> Result<std::collections::BTreeSet<String>> {
+        let rows = native_projectile_impacts(before)?;
+        let Some(old) = rows.get(self.material) else {
+            return invalid("Missing material response");
+        };
+        Ok(self
+            .changes_to_effects(old)?
+            .into_iter()
+            .map(|(_, path)| path)
+            .filter(|s| !s.is_empty())
+            .collect())
+    }
+
     pub(super) fn validate(&self) -> Result<()> {
         if MATERIALS.get(self.material).copied() != Some(self.name.as_str())
             || !CHOICES.contains(&self.default_response.as_str())
@@ -272,6 +347,13 @@ impl ImpactResponse {
                 ]);
             }
         }
+        for (key, value) in self.changes_to_effects(old)? {
+            args.extend([
+                "-S".into(),
+                format!("{BLOCK}[{}].{key}", self.material),
+                value,
+            ]);
+        }
         if args.len() == 2 {
             return invalid("Change a response before previewing");
         }
@@ -291,6 +373,7 @@ pub fn native_projectile_impacts(fields: &str) -> Result<Vec<ImpactResponse>> {
         .map(|(material, item)| {
             let fields = direct_struct_fields(item)?;
             let row = ImpactResponse {
+                effects: Some(impact_effects(&fields)?),
                 material,
                 name: MATERIALS[material].into(),
                 default_response: selected_native_enum(&fields, "default_response", &CHOICES)?,
@@ -322,6 +405,7 @@ pub(super) fn reviewed(
             .tuning
             .as_ref()
             .is_some_and(|t| !row.tuning.as_ref().is_some_and(|r| r.matches(t)))
+        || edit.effects.is_some() && edit.effects != row.effects
         || row.default_response != edit.default_response
         || row.potential_response != edit.potential_response
         || (row.skip_fraction - edit.skip_fraction).abs() > 0.00000051
@@ -332,6 +416,15 @@ pub(super) fn reviewed(
     let base = listing.start + 2 + items[..index].iter().map(|item| item.len()).sum::<usize>();
     let fields = direct_struct_fields(items[index])?;
     let mut allowed = Vec::new();
+    let old = native_projectile_impacts(before)?;
+    for (key, _) in edit.changes_to_effects(&old[index])? {
+        let prefix = format!("{key} ");
+        let line = fields
+            .lines()
+            .position(|s| s.starts_with(&prefix))
+            .ok_or_else(|| SparkError::Invalid("Impact reference changed during preview".into()))?;
+        allowed.push(base + line);
+    }
     for name in ["default_response", "potential_response"] {
         let (_, choices) = native_children(&fields, name, "enum", CHOICES.len())?;
         allowed.extend(choices.iter().map(|(i, _)| base + i));

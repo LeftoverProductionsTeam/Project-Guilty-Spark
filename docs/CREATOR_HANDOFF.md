@@ -52,6 +52,10 @@ Save, reopening and compiling both revisions together passed. Invader extracted 
 2. Choose **Properties → Edit projectile impacts**. Select **Impact material**, then choose the normal and alternate impacts. The alternate still depends on the tag’s angle, speed and target rules. **Skip alternate (%)** controls how often to bypass it.
 3. Choose **Preview impact change → Accept as new source revision** before switching materials. **Restore before-edit tag** reverses that revision. Save and use **Runtime and tool details → Build CE working tag edits** to compile.
 
+In the pending Windows build, expand **Impact effects** and search by name or folder. Choose an effect for normal contact, alternate contact or detonation. **None** clears that slot. **Reset this material** discards unaccepted changes. Accept the material before using **Edit normal effect**, **Edit alternate effect** or **Edit detonation effect** to change the shared artwork and timing. A different assignment affects just the chosen response. Changes to the shared effect itself apply wherever it is used.
+
+A disposable Invader check on Beaver Creek changed the three Stone slots of the plasma pistol bolt, compared all 99 slots and restored the original listing. Dirt, sand and stone effects resolved 18, 12 and 22 recursive dependencies respectively. Installed Spark acceptance and gameplay verification of the assignments remain open.
+
 Open **Impact conditions and motion** to set the alternate response’s angle, speed and unit limits. A glancing hit is 0° and a direct hit is 90°. Set both ends of a range to zero to ignore it. Choose **Use normal impact** to turn the alternate off. **Alternate only on units** excludes walls and ground. For a ricochet, **Rebound loss** slows motion away from the surface and **Slide loss** slows motion along it. **Pass-through loss** applies to objects. Forerunner treats solid world surfaces as attachment or detonation instead of pass-through.
 
 ### Impact conditions verified on a04cf4a7

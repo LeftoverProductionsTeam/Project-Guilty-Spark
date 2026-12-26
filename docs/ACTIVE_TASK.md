@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest e8caeb57 unchanged. da0e071f TypeScript passed at 1073 MiB. Guard admission test passed. Guarded Invader on disposable Beaver Creek tags confirmed eight edits plus separate gravity/air drag/friction/bounce edits at 275 MiB or less. Corrected system_update_physics enum detection. New physics controls, Rust compilation, desktop and gameplay acceptance pending. Last free RAM below safety reserve. No active Spark job.
-Next action: Run node scripts/frontend-tests.mjs types when RAM recovers. Use guarded Latest/Build Latest.bat --no-pause with temporary NSIS verification, installed SPARK_LIFECYCLE_WEATHER on CE Beaver Creek (including linked point physics) and SPARK_LIFECYCLE_MCC_DIRECTORY on installed Steam levels. Keep shadowed original assets and Previous intact.
+Latest verified revision: Latest e8caeb57 unchanged. Invader probe on extracted Beaver Creek bolt changed Stone normal, alternate and detonation effects, compared all 99 slots and restored exact listing. Recursive extraction plus invader-dependency found all 18/12/22 referenced files. 274 MiB peak. Syntax/diff checks passed. Rust, updated UI and gameplay pending. No active Spark QA.
+Next action: When RAM recovers run node scripts/frontend-tests.mjs types, guarded Latest/Build Latest.bat --no-pause with temporary NSIS verification, installed SPARK_LIFECYCLE_WEATHER and SPARK_LIFECYCLE_IMPACTS on CE Beaver Creek and SPARK_LIFECYCLE_MCC_DIRECTORY against Steam. Verify effect assignment, link navigation and compilation before accepting.
 
 ## Acceptance
 

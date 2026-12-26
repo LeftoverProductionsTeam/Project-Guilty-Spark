@@ -529,7 +529,7 @@ pub(super) fn verify_bytes(tags: &Path, tag: &str, hash: &str) -> Reply<()> {
     Ok(())
 }
 fn check_dependency_pins(tags:&Path,pins:&BTreeMap<String,String>)->Reply<()> {
-    if pins.len()>2048{return Err("Encounter dependency inventory exceeds2048tags".into());}
+    if pins.len()>2048{return Err("More than 2,048 native dependencies need review".into());}
     for(path,expected)in pins {
         let file=tags.join(core::safe_relative(path).map_err(error)?);core::reject_links(&file).map_err(error)?;
         if expected.len()!=64||!expected.bytes().all(|c|c.is_ascii_hexdigit())||maps::hash_file(&file).map_err(error)?!=*expected{return Err("A native dependency changed after review; preserve the source and preview again".into());}
@@ -1352,6 +1352,39 @@ pub(super) async fn native_operation_preview(
     let imported_source=actor_import.as_ref().map(|binding|checked_actor_import(&state,&source,&operation,binding)).transpose()?;
     let imported_dependencies=if let Some((selected,_))=&imported_source{core::native_asset_imports::source_hashes(&state.root,selected).map_err(error)?}else{BTreeMap::new()};
     let mut source_dependencies=operation_dependencies(&state,&source,&operation,&exe,actor_import.as_ref().zip(imported_source.as_ref()).map(|(binding,(_,root))|(binding,root.as_path())))?;
+    if let recipes::Operation::ProjectileImpact{response,..}=&operation {
+        let roots=response.new_effect_paths(&before_fields).map_err(error)?;
+        if !roots.is_empty(){
+            let reader=executable(&state,&source.project,"invaderDependency")?;
+            let identity=maps::hash_file(&reader).map_err(error)?;
+            for effect in &roots {
+                let path=source.tags.join(core::safe_relative(effect).map_err(error)?);
+                core::reject_links(&path).map_err(error)?;
+                if !path.is_file(){return Err(format!("Missing working tag {effect}. Extract or import the effect and its dependencies before previewing."))}
+                let hash=maps::hash_file(&path).map_err(error)?;
+                fields(&state,&source.project,&source.tags,effect)?;
+                source_dependencies.insert(effect.clone(),hash);
+            }
+            let (files,_)=core::native_staging::collect_dependency_files(
+                &source.tags,roots,source.build.target=="mcc-cea",2048,2048,|requested|{
+                    let args=recipes::Operation::Dependencies.arguments(&source.tags,"effe",requested)?;
+                    let (ok,out,err)=run(&reader,&args).map_err(core::SparkError::Invalid)?;
+                    if !ok || err.lines().any(|s|s.trim_start().to_ascii_lowercase().starts_with("error:")){
+                        return core::invalid(format!("Cannot resolve {requested}. Check the effect's working tags. {err}"))
+                    }
+                    recipes::dependency_lines(&out)?;
+                    Ok(out)
+                }).map_err(error)?;
+            for relative in files {
+                if relative.eq_ignore_ascii_case(&source.tag.replace('\\',"/")) || source_dependencies.contains_key(&relative){continue}
+                let file=source.tags.join(core::safe_relative(&relative).map_err(error)?);
+                core::reject_links(&file).map_err(error)?;
+                source_dependencies.insert(relative,maps::hash_file(&file).map_err(error)?);
+            }
+            if maps::hash_file(&reader).map_err(error)?!=identity{return Err("The dependency reader changed during preview. Try again.".into())}
+            check_dependency_pins(&source.tags,&source_dependencies)?;
+        }
+    }
     for (path,hash) in &imported_dependencies {if let Some(pin)=source_dependencies.remove(path){if &pin!=hash{return Err("Imported actor dependency changed during preview".into());}}}
     for (path,hash) in &imported_dependencies {let existing=source.tags.join(core::safe_relative(path).map_err(error)?);core::reject_links(&existing).map_err(error)?;if existing.exists()&&maps::hash_file(&existing).map_err(error)?!=*hash{return Err("This actor namespace contains edited source. Keep it and import a new actor revision instead of overwriting it.".into());}}
     if let Some(field)=operation.field(){if recipes::number(&before_fields,field).map_err(error)?==operation.target().unwrap(){return Err("This native value already matches. No serialization or repair was performed.".into());}}

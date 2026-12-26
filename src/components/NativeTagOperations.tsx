@@ -14,7 +14,7 @@ import type {NativeDeviceView} from '../nativeDevicePlacement';
 import NativeTriggerVolumes from './NativeTriggerVolumes';
 import {NATIVE_VOLUME_VIEW} from '../nativeTriggerVolume';
 import type {NativeVolumeView} from '../nativeTriggerVolume';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { call, native } from '../api';
 import type { Project, OpenProject, NativeAssetImport, Vec3 } from '../types';
 import type { HudDuplicateSource } from '../nativeHud';
@@ -46,13 +46,22 @@ import {useMapState} from '../mapSession';
 import {NATIVE_AI_START_VIEW,nativeAiStartMatches} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
 
-function NativeProjectileImpacts({ context, blocked, onPreview, onDraftChange }: {
+type ImpactLinks = {
+  effectPaths?: string[];
+  effectLink?: (path:string)=>(()=>void)|undefined;
+};
+function NativeProjectileImpacts({ context, blocked, onPreview, onDraftChange, effectPaths=[], effectLink }: ImpactLinks & {
   context: NativeTagContext;
   blocked: boolean;
   onPreview: (operation: NativeOperation) => void;
   onDraftChange: () => void;
 }) {
   const rows = context.projectileImpacts ?? [];
+  const [search,setSearch]=useState('');
+  const filtered=useMemo(()=>{
+    const term=search.trim().toLowerCase().replaceAll('\\','/');
+    return effectPaths.filter(p=>p.toLowerCase().includes(term)).slice(0,100);
+  },[effectPaths,search]);
   const [draft, setDraft] = useState(rows[0]);
   const [values, setValues] = useState<Record<string,string>>({});
   const [chance, setChance] = useState(String(Number(((draft?.skipFraction ?? 0) * 100).toFixed(4))));
@@ -88,12 +97,13 @@ function NativeProjectileImpacts({ context, blocked, onPreview, onDraftChange }:
     else tuning[key] = max === 100 ? n / 100 : n;
   }
   if (tuning.angle[0] > tuning.angle[1] || tuning.speed[0] > tuning.speed[1]) valid = false;
-  const changed = JSON.stringify(tuning) !== JSON.stringify(source) || draft.defaultResponse !== original.defaultResponse || draft.potentialResponse !== original.potentialResponse
+  const changed = JSON.stringify(draft.effects)!==JSON.stringify(original.effects) || JSON.stringify(tuning) !== JSON.stringify(source) || draft.defaultResponse !== original.defaultResponse || draft.potentialResponse !== original.potentialResponse
     || Math.abs(skipFraction - original.skipFraction) > 0.0000005;
   const choices = {disappear:'Disappear', detonate:'Detonate', reflect:'Bounce', overpenetrate:'Pass through', attach:'Stick'};
   return <fieldset className="native-control-settings" disabled={blocked || !!context.editIssue}>
     <legend>Projectile impacts</legend>
     <label>Impact material<select value={draft.material} onChange={event => {
+      if ((changed||!valid) && !window.confirm("Discard unaccepted changes to this material?")) return;
       const row = rows[Number(event.target.value)];
       setDraft(row); setValues({});
       setChance(String(Number((row.skipFraction * 100).toFixed(4))));
@@ -110,6 +120,32 @@ function NativeProjectileImpacts({ context, blocked, onPreview, onDraftChange }:
       <label>Skip alternate (%)<input type="number" min={0} max={100} step="any" value={chance}
         onChange={event => {setChance(event.target.value); onDraftChange();}}/></label>
     </div>
+    {draft.effects && <details>
+      <summary>Impact effects</summary>
+      <label>Find effects<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Filter by name or folder"/></label>
+      {(['Normal effect','Alternate effect','Detonation effect'] as const).map((label,i)=>{
+        const path=draft.effects![i];
+        const open=path?effectLink?.(path):undefined;
+        const choices=filtered.includes(path)||!path?filtered:[path,...filtered];
+        return <div key={label}>
+          <label>{label}
+            <select aria-label={label} title={path||'None'} value={path} onChange={e=>{
+              const effects:[string,string,string]=[...draft.effects!];
+              effects[i]=e.target.value;
+              setDraft({...draft,effects});
+              onDraftChange();
+            }}>
+              <option value="">None</option>
+              {choices.map(value=><option key={value} value={value}>{value.slice(0,-7)}</option>)}
+            </select>
+          </label>
+          {open && <button type="button" disabled={changed||!valid} title={changed?'Accept or reset changes before opening a shared effect':path}
+            onClick={open}>Edit {label.toLowerCase()}</button>}
+        </div>;
+      })}
+      {filtered.length===100 && <p className="subtle">Showing the first 100 matches. Narrow the search to see more.</p>}
+      <p className="subtle">Choose an effect from this map. Preview checks the working tags it needs. Editing an effect changes every use.</p>
+    </details>}
     <details>
       <summary>Impact conditions and motion</summary>
       <p className="subtle">Alternate impacts use these limits. Set both ends to zero for no limit. A glancing hit is 0°, a direct hit is 90°.</p>
@@ -127,6 +163,9 @@ function NativeProjectileImpacts({ context, blocked, onPreview, onDraftChange }:
     {(draft.defaultResponse === 'overpenetrate' || draft.potentialResponse === 'overpenetrate') &&
       <p className="subtle">Forerunner allows pass-through on objects and liquids. Solid world surfaces cause attachment or detonation.</p>}
     {!valid && <p role="alert">Enter valid ranges with minimum ≤ maximum, angles up to 90°, variation up to 180° and losses from 0 to 100%.</p>}
+    {(changed||!valid)&&<button type="button" onClick={()=>{
+      setDraft(original);setValues({});setChance(String(Number((original.skipFraction*100).toFixed(4))));onDraftChange();
+    }}>Reset this material</button>}
     <p className="subtle">Accept each material before switching. Skip at 100% always uses normal impact.</p>
     <button type="button" disabled={!valid || !changed || !context.tagSha256} onClick={() => {
       if (context.tagSha256) onPreview({kind:'projectileImpact', sourceSha256:context.tagSha256, response:{...draft,skipFraction,tuning}});
@@ -258,10 +297,10 @@ export default function NativeTagOperations({
   hudReview,
   openReview = false,
   gpuArtwork,
-  particleLink,
+  particleLink, effectPaths, effectLink,
   firstPersonWeaponModel = false,
   onVrPointPreview,
-}: {
+}: ImpactLinks & {
   project: Project;
   tagId?: number;
   dirty?: boolean;
@@ -713,7 +752,7 @@ export default function NativeTagOperations({
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onVrPointPreview={onVrPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {['effe','part','pctl','pphy','wind','fog ','rain'].includes(context.class)&&<NativeParticles particleLink={particleLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
-          {context.class==='proj'&&<NativeProjectileImpacts key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
+          {context.class==='proj'&&<NativeProjectileImpacts effectPaths={effectPaths} effectLink={effectLink} key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.materialEmission&&<NativeLightEmission key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='bitm'&&!artworkDimensions&&<p className="subtle">{gpuArtwork?'This working tag needs a matching 2D page. For multi-page lightmaps use extracted RGB565 pages without mipmaps, or Bake lighting & rebuild.':'Choose a supported single 2D bitmap to replace its artwork.'}</p>}
           {gpuArtwork&&artworkDimensions&&(

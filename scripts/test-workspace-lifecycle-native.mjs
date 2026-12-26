@@ -1897,6 +1897,21 @@ try{
           await field.selectOption(value);
         };
         await select('Impact material','2');
+        const slots=['Normal effect','Alternate effect','Detonation effect'];
+        const effects=[before[0].effects[0],before[1].effects[0],before[2].effects[0]];
+        expect(new Set(effects).size).toBe(3);
+        const summary=panel.locator('summary').filter({hasText:'Impact effects'});
+        await revealPagedControl(summary);
+        await summary.click();
+        await select(slots[0],'');
+        await expect(panel.getByRole('button',{name:'Edit normal effect'})).toHaveCount(0);
+        await panel.getByRole('button',{name:'Reset this material',exact:true}).click();
+        await expect(panel.getByRole('combobox',{name:slots[0],exact:true})).toHaveValue(before[2].effects[0]);
+        for(const [index,label] of slots.entries()){
+          await panel.getByRole('searchbox',{name:'Find effects'}).fill(effects[index].split('/').pop());
+          await select(label,effects[index]);
+        }
+        await summary.click();
         await select('Normal impact','reflect');
         await select('Alternate impact','detonate');
         await panel.getByRole('spinbutton',{name:'Skip alternate (%)'}).fill('25');
@@ -1916,7 +1931,7 @@ try{
         const preview=panel.getByRole('region',{name:'Native edit preview',exact:true});
         const accept=preview.getByRole('button',{name:'Accept as new source revision',exact:true});
         const expected=structuredClone(before);
-        Object.assign(expected[2],{defaultResponse:'reflect',potentialResponse:'detonate',skipFraction:0.25});
+        Object.assign(expected[2],{effects,defaultResponse:'reflect',potentialResponse:'detonate',skipFraction:0.25});
         const tuning={angle:[15,60],speed:[2,40],angularNoise:3,velocityNoise:0.125,unitsOnly:true,
           parallelFriction:0.35,perpendicularFriction:0.125,initialFriction:0.2,scaleEffectsBy:'angle'};
         const checkTuning=(actual,reference)=>{
@@ -1935,6 +1950,12 @@ try{
         await expect.poll(impacts).toEqual(before);
         await accept.click();
         await expect.poll(impacts).toEqual(expected);
+        await select('Impact material','2');
+        if(!await summary.evaluate(el=>el.parentElement.open))await summary.click();
+        const follow=panel.getByRole('button',{name:'Edit normal effect',exact:true});
+        await revealPagedControl(follow);
+        await follow.click();
+        await expect(panel.getByRole('group',{name:'Effect timing and particles',exact:true})).toBeVisible();
         await main.keyboard.press('Control+s');
         await main.reload();
         await openProject();
@@ -1948,6 +1969,12 @@ try{
         rows.forEach((row,i)=>{
           for(const [field,value] of [['default_response',expected[i].defaultResponse],['potential_response',expected[i].potentialResponse]]){
             expect(row.split(field)[1].match(/(\w+) \(\*\)/)?.[1]).toBe(value);
+          }
+          for (const [slot,key] of ['default_effect','potential_effect','detonation_effect'].entries()){
+            const line=row.split(/\r?\n/).find(text=>text.includes(key+' '));
+            expect(line).toBeTruthy();
+            const value=line.match(/\((.*)\)/)?.[1].replaceAll('\\','/')??'';
+            expect(value).toBe(expected[i].effects[slot]);
           }
           expect(Number(row.match(/potential_skip_fraction \(([^)]+)\)/)?.[1])).toBeCloseTo(expected[i].skipFraction,5);
           const numeric=name=>row.split(name+' (')[1].split(')')[0].split(',').map(Number);

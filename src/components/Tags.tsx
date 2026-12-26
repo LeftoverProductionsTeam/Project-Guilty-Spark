@@ -270,6 +270,15 @@ export default function Tags({
     }
     return swaps.length ? {project:bitmapSource,swaps} : undefined;
   }, [selectedModel,project.tagEdits,temporaryShader,temporaryBitmap,bitmapSource,tags]);
+  const impactEffects=useMemo(()=>{
+    if(selectedTag?.class!=='proj')return;
+    const paths=new Map<string,number|null>();
+    for(const tag of tagIndex(tags).byClass.get('effe')??[]){
+      const path=tag.path.replaceAll('\\','/').toLowerCase()+'.effect';
+      paths.set(path,paths.has(path)?null:tag.id);
+    }
+    return {paths:[...paths.keys()].filter(path=>paths.get(path)!=null).sort(),ids:paths};
+  },[tags,selectedTag?.class]);
   const classes = useMemo(() => [...tagIndex(tags).byClass.keys()].sort(), [tags]);
   const edited=useMemo(()=>new Set(project.tagEdits.map(e=>e.tagId)),[project.tagEdits]);
   const term=assetSearchText(query.trim());
@@ -805,6 +814,11 @@ export default function Tags({
             <div className="tag-native-tools">
             <BaboonTools project={project} tagId={selectedTag.id} dirty={hasUnsavedChanges} onApplyProjectFields={applyNativeFields} />
             <NativeTagOperations project={project} tagId={selectedTag.id} dirty={hasUnsavedChanges} onLevelEditor={onLevelEditor}
+              effectPaths={impactEffects?.paths}
+              effectLink={path=>{
+                const id=impactEffects?.ids.get(path.toLowerCase());
+                return id==null?undefined:()=>navigateToTag(id,'Native Output');
+              }}
               particleLink={['effe','part','pctl'].includes(selectedTag.class)?(path,kind)=>{
                 const normalize=(value:string)=>value.replaceAll('\\','/').toLowerCase();
                 const target=normalize(path);

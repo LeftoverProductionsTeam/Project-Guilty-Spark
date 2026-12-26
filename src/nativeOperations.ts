@@ -120,6 +120,7 @@ export interface NativeModelMarker {
 }
 
 export type ProjectileImpact = {
+  effects?: [string,string,string];
   tuning: {
     angle:[number,number]; speed:[number,number]; unitsOnly:boolean;
     angularNoise:number; velocityNoise:number; parallelFriction:number;
