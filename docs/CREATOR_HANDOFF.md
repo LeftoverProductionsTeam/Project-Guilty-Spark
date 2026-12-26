@@ -16,7 +16,9 @@ Choose **Preview weather changes → Accept as new source revision**. To reverse
 
 Pending installed verification. Choose **Tag editor → Effect → Properties → Edit effect**. Under **Event, part or emitter**, choose an existing part. Its picker lists matching tags in the current map. For example, the Beaver Creek frag grenade explosion has separate parts for impact damage, shock wave, sound, particles, surface mark and two lights. Choose a different sound without changing damage, or edit several parts together. Object parts keep their native type and expose launch speed, spread and spin.
 
-Choose **Preview effect changes**. Check each path before **Accept as new source revision**. Save, then choose **Runtime and tool details → Build CE working tag edits**. Test the resulting map copy. Shared effects change wherever they are used.
+To layer a second light, sound or other part, select the original and choose **Duplicate part**. Use **Duplicate emitter** for another particle stream. Accept the preview and select the new last entry of that type in the same event. Assign its tag or adjust its settings independently. **Remove part** and **Remove emitter** also open a preview. Finish pending value edits first. Each CE event holds up to 32 parts and 32 emitters.
+
+For value changes choose **Preview effect changes**. Check each path before **Accept as new source revision**. Save, then choose **Runtime and tool details → Build CE working tag edits**. Test the resulting map copy. Shared effects change wherever they are used.
 
 ## Replace a particle link
 

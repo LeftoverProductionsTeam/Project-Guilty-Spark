@@ -321,7 +321,7 @@ pub enum Operation {
     EncounterSquadBehavior {encounter:u16,squad:u16,#[serde(rename="encounterName")] encounter_name:String,#[serde(rename="squadName")] squad_name:String,behavior:ScenarioSquadBehavior,#[serde(rename="sourceSha256")] source_sha256:String},
     EncounterFiringPosition {encounter:u16,point:u16,#[serde(rename="encounterName")] encounter_name:String,position:[f32;3],group:String,#[serde(rename="sourceSha256")] source_sha256:String},
     EncounterSquadFiringGroups {encounter:u16,squad:u16,#[serde(rename="encounterName")] encounter_name:String,#[serde(rename="squadName")] squad_name:String,groups:FiringGroups,#[serde(rename="sourceSha256")] source_sha256:String},
-    ParticleEdit { changes: particles::Changes, #[serde(default,skip_serializing_if="std::collections::BTreeMap::is_empty")] references:std::collections::BTreeMap<String,String>, #[serde(rename="sourceSha256")] source_sha256: String },
+    ParticleEdit { changes: particles::Changes, #[serde(default,skip_serializing_if="Option::is_none")] structure:Option<particles::EffectRowEdit>, #[serde(default,skip_serializing_if="std::collections::BTreeMap::is_empty")] references:std::collections::BTreeMap<String,String>, #[serde(rename="sourceSha256")] source_sha256: String },
     ProjectileImpact { response: ImpactResponse, #[serde(rename="sourceSha256")] source_sha256: String },
     MaterialEmission { emission: MaterialEmission, #[serde(rename="sourceSha256")] source_sha256: String },
     ModelMarker { marker: ModelMarkerEdit, #[serde(rename="sourceSha256")] source_sha256: String },
@@ -593,7 +593,7 @@ impl Operation {
                     return invalid("Artwork replacement needs an exact bitmap source and a power-of-two PNG up to 2048 × 2048");
                 }
             }
-            Self::ParticleEdit { changes, references, source_sha256 } => {
+            Self::ParticleEdit { changes, references, structure, source_sha256 } => {
                 if !((class=="effe" && tag.ends_with(".effect")) || (class=="part" && tag.ends_with(".particle"))
                     || (class=="wind" && tag.ends_with(".wind")) || (class=="fog " && tag.ends_with(".fog"))
                     || (class=="pphy" && tag.ends_with(".point_physics"))
@@ -602,7 +602,9 @@ impl Operation {
                     || source_sha256.len()!=64 || !source_sha256.bytes().all(|b|b.is_ascii_hexdigit()) {
                     return invalid("Choose a native Halo CE effect, particle or weather source");
                 }
-                if !(1..=128).contains(&(changes.len()+references.len())) || references.len()>16 {return invalid("Review 1–128 particle changes including up to 16 links");}
+                if let Some(edit)=structure {
+                    if class!="effe" || edit.path.len()>96 || !changes.is_empty() || !references.is_empty(){return invalid("Review one effect part or emitter separately from value changes");}
+                } else if !(1..=128).contains(&(changes.len()+references.len())) || references.len()>16 {return invalid("Review 1–128 particle changes including up to 16 links");}
             }
             Self::ProjectileImpact { response, source_sha256 } => {
                 if class != "proj" || !tag.ends_with(".projectile") || source_sha256.len()!=64
@@ -939,6 +941,7 @@ impl Operation {
         if let Self::BitmapArtwork { width, height, lightmap_page: None, .. } = self {
             verify_bitmap_artwork_layout(before,*width,*height)?;
         }
+        if let Self::ParticleEdit { structure:Some(edit), .. } = self {return edit.arguments(tags,tag,before);}
         if let Self::ParticleEdit { changes, references, .. } = self { return particles::arguments(tags,tag,class,before,changes,references); }
         if let Self::ProjectileImpact { response, .. } = self { return response.arguments(tags,tag,before); }
         if let Self::ModelMarker { marker, .. } = self {
@@ -1455,6 +1458,7 @@ pub fn reviewed_difference(
         return Ok(vec![FieldDifference{before:format!("{width} × {height} original image"),after:"Replacement artwork and mipmaps. Original bitmap layout and format retained.".into()}]);
     }
     if let Operation::ModelMarker { marker, .. } = operation { return model_markers::reviewed(before, after, marker); }
+    if let Operation::ParticleEdit { structure:Some(edit), .. } = operation {return edit.reviewed(before,after);}
     if let Operation::ParticleEdit { changes, references, .. } = operation { return particles::reviewed(before,after,changes,references); }
     if let Operation::ProjectileImpact { response, .. } = operation { return projectile::reviewed(before,after,response); }
     if let Operation::MaterialEmission { emission, .. } = operation { return reviewed_emission(before, after, emission); }

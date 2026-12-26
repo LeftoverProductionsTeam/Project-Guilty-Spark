@@ -1702,7 +1702,7 @@ try{
           const file=relative+'.'+extension;
           const original=await hash(path.join(tags,file));
           const readGroups=async()=>(await invoke(main,'native_tag_context',{projectId:project.id,tagId:entry.id})).particleGroups;
-          const before=await readGroups();
+          let before=await readGroups();
           console.log('Native particle source',file,before.length);
           if(cls==='pphy'){
             const state=panel.getByRole('combobox',{name:'Type and state',exact:true});
@@ -1730,6 +1730,24 @@ try{
             await main.locator('.tag-row').click({timeout:12000});
             await main.getByRole('tab',{name:'Properties',exact:true}).click();
             await main.getByRole('button',{name:['wind','fog '].includes(cls)?'Edit '+extension:cls==='effe'?'Edit effect':'Edit particles',exact:true}).click();
+          }
+          if(cls==='effe'&&weatherTest){
+            const findPart=(rows,index)=>rows.find(g=>g.binding?.path==='events[0].parts['+index+'].type');
+            const originalLight=findPart(before,5).binding.target;
+            expect(findPart(before,6).binding.target).not.toBe(originalLight);
+            for(const [index,action,delta] of [[5,'Duplicate part',1],[6,'Remove part',-1]]){
+              const groups=panel.getByRole('combobox',{name:'Event, part or emitter',exact:true});
+              await revealPagedControl(groups);
+              await expect(groups.locator('option')).toHaveCount(before.length);
+              await groups.selectOption(String(before.indexOf(findPart(before,index))));
+              await click(panel.getByRole('button',{name:action,exact:true}));
+              const preview=panel.getByRole('region',{name:'Native edit preview',exact:true});
+              await click(preview.getByRole('button',{name:'Accept as new source revision',exact:true}));
+              await expect.poll(async()=>(await readGroups()).length).toBe(before.length+delta);
+              before=await readGroups();
+              expect(findPart(before,5).binding.target).toBe(originalLight);
+              expect(findPart(before,delta===1?7:6).binding.target).toBe(originalLight);
+            }
           }
           const expected=structuredClone(before);
           const change=(index,key,values)=>{
@@ -1788,7 +1806,7 @@ try{
             for(const [index,label,target] of [
               [1,'Sound','sound/sfx/weapons/needler/expl.sound'],
               [4,'Surface decal','effects/decals/bullet holes/plasma burn.decal'],
-              [5,'Light','weapons/needler/explosion.light'],
+              [6,'Light','weapons/needler/explosion.light'],
               [0,'Damage effect','weapons/needler/explosion.damage_effect'],
             ]){
               const i=expected.findIndex(g=>g.binding?.path==='events[0].parts['+index+'].type');

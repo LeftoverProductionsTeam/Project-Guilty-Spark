@@ -130,7 +130,7 @@ export type ProjectileImpact = {
 export type NativeOperation =
   | {kind:'bitmapArtwork';lightmapPage?:number;sourceSha256:string;artworkSha256:string;width:number;height:number}
   | { kind: 'modelMarker'; marker: NativeModelMarker; sourceSha256: string }
-  | { kind: 'particleEdit'; references?:Record<string,string>; changes:Record<string,number[]>; sourceSha256:string }
+  | { kind: 'particleEdit'; structure?:{path:string;remove:boolean}; references?:Record<string,string>; changes:Record<string,number[]>; sourceSha256:string }
   | { kind: 'projectileImpact'; response: ProjectileImpact; sourceSha256: string }
   | { kind: 'materialEmission'; emission: { power: number; color: [number, number, number] }; sourceSha256: string }
   | {kind:'machineSettings';settings:NativeMachineSettings;sourceSha256:string}

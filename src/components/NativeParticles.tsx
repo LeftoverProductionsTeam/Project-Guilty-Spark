@@ -108,7 +108,7 @@ export default function NativeParticles({particlePaths,particleLink,context,bloc
     {system&&<p className="subtle">Set the initial burst, then choose an emission or appearance state. Changes affect all uses of this system.</p>}
     {atmosphere&&<p className="subtle">{weather?'Changes affect areas using this weather type. Keep fades in order.':context.class==='wind'?'The level sets the base direction and strength. These values control how the wind varies.':'Changes apply to assigned fog volumes. Color channels range from 0 to 1.'}</p>}
     {context.class==='part'?<p className="subtle">Changes affect every effect using this particle.</p>:
-      groups.length===1&&!weather?null:<label>{system?"Type and state":weather?"Weather type":atmosphere?"Fog settings":"Event, part or emitter"}<select value={selected} title={group.label} onChange={e=>{select(Number(e.target.value));setQuery('')}}>
+      groups.length===1&&!weather?null:<label>{system?"Type and state":weather?"Weather type":atmosphere?"Fog settings":"Event, part or emitter"}<select value={selected} title={group.label} onChange={e=>{select(Number(e.target.value));setQuery('');onDraftChange()}}>
         {groups.map(({label,fields,binding},i)=><option value={i} key={i} title={label}>{(binding&&references[binding.path])||fields.some(f=>draft[f.path])?'• ':''}{label}</option>)}
       </select></label>}
     {binding&&<div className="studio-fields">
@@ -125,6 +125,14 @@ export default function NativeParticles({particlePaths,particleLink,context,bloc
       </select></label>
       {matches.length>100&&<small>Showing 100 of {matches.length}. Filter to narrow the list.</small>}
       {!matches.length&&<small>{filter?'No other matches. Clear the filter to see more.':'No other matching tags in this map.'}</small>}
+    </div>}
+    {context.class==='effe'&&binding&&<div className="actions">
+      {['Duplicate','Remove'].map((action,i)=><button key={action} type="button"
+        disabled={!!count||!context.tagSha256}
+        title={count?'Accept or reset value changes first':i?'Preview removal from this event':'Preview a copy at the end of this event'}
+        onClick={()=>context.tagSha256&&onPreview({kind:'particleEdit',changes:{},sourceSha256:context.tagSha256,structure:{path:binding.path,remove:i===1}})}>
+        {action} {group.particle?'emitter':'part'}
+      </button>)}
     </div>}
     {binding?.target.endsWith('.damage_effect')&&<small>Changing this part can alter damage and knockback for every use of the effect.</small>}
     {group.physics && (openPhysics ? <button type="button" disabled={count>0} title={count?'Accept or reset changes before switching tags':group.physics} onClick={openPhysics}>{system&&group.fields.some(f=>fieldName(f.path)==='initial_particle_count')?'Open system physics':'Open particle physics'}</button> :

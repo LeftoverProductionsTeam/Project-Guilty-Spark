@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Latest e8caeb57 unchanged. Isolated Invader edits on CE Beaver Creek changed only the requested damage, sound, light and decal part references. Replacement sound extracted and read by invader-dependency. Frontend types passed (1097 MiB), script syntax passed. Rust, installed editing, compilation and gameplay pending. No active QA.
-Next action: When memory allows run guarded Latest/Build Latest.bat --no-pause with temporary NSIS verification. Exercise SPARK_LIFECYCLE_WEATHER including effect links, state and shared physics, SPARK_LIFECYCLE_IMPACTS and SPARK_LIFECYCLE_MCC_DIRECTORY before acceptance.
+Latest verified revision: Latest e8caeb57 unchanged. Isolated CE Beaver Creek Invader copied light part and emitter to end, removed each copy and restored identical field listings. 273 MiB peak. Frontend types passed for new controls, lifecycle syntax passed. Rust tests, installed edits, native compilation and gameplay still pending. No active QA.
+Next action: Once memory allows, run guarded Rust effect_rows_tests, Latest/Build Latest.bat --no-pause with temporary NSIS verification, installed SPARK_LIFECYCLE_WEATHER (duplicate/remove, retarget, physics, compile), SPARK_LIFECYCLE_IMPACTS and SPARK_LIFECYCLE_MCC_DIRECTORY.
 
 ## Acceptance
 

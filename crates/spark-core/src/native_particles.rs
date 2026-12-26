@@ -766,3 +766,191 @@ pub(super) fn reviewed(
     }
     Ok(differences)
 }
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct EffectRowEdit {
+    pub path: String,
+    pub remove: bool,
+}
+
+struct EffectRows {
+    event: usize,
+    index: usize,
+    array: &'static str,
+    rows: Vec<String>,
+    target: String,
+    outside: Vec<String>,
+}
+
+impl EffectRowEdit {
+    // Only rows with native references exposed by this effect's inventory
+    // are addressable. Never forward an arbitrary Invader expression.
+    fn inspect(&self, fields: &str) -> Result<EffectRows> {
+        let target = native_particles("effe", fields)?
+            .into_iter()
+            .filter_map(|group| group.binding)
+            .find(|binding| binding.path == self.path)
+            .ok_or_else(|| {
+                SparkError::Invalid(
+                    "Refresh the effect and select an assigned part or emitter".into(),
+                )
+            })?
+            .target;
+        let events = array_listing(fields, "events")?;
+        for (event, _) in array_items(&events, "events")?.into_iter().enumerate() {
+            for (array, key) in [("parts", "type"), ("particles", "particle_type")] {
+                let prefix = format!("events[{event}].{array}");
+                if !self.path.starts_with(&prefix) {
+                    continue;
+                }
+                let (rows, outside) = effect_rows(fields, event, array)?;
+                let Some(index) =
+                    (0..rows.len()).find(|i| self.path == format!("{prefix}[{i}].{key}"))
+                else {
+                    continue;
+                };
+                if !self.remove && rows.len() >= 32 {
+                    return invalid("Halo CE allows 32 parts and 32 emitters per event. Remove one before duplicating.");
+                }
+                return Ok(EffectRows {
+                    event,
+                    index,
+                    array,
+                    rows,
+                    target,
+                    outside,
+                });
+            }
+        }
+        invalid("The selected effect row no longer exists")
+    }
+    pub(super) fn arguments(&self, tags: &Path, tag: &str, before: &str) -> Result<Vec<String>> {
+        let row = self.inspect(before)?;
+        let key = format!("events[{}].{}[{}]", row.event, row.array, row.index);
+        let mut args = vec!["-t".into(), tags.to_string_lossy().into_owned()];
+        if self.remove {
+            args.extend(["-E".into(), key]);
+        } else {
+            args.extend(["-c".into(), key, "end".into()]);
+        }
+        args.push(tag.into());
+        Ok(args)
+    }
+    pub(super) fn reviewed(&self, before: &str, after: &str) -> Result<Vec<FieldDifference>> {
+        let mut expected = self.inspect(before)?;
+        let (actual, outside) = effect_rows(after, expected.event, expected.array)?;
+        let count = expected.rows.len();
+        if self.remove {
+            expected.rows.remove(expected.index);
+        } else {
+            expected.rows.push(expected.rows[expected.index].clone());
+        }
+        if expected.outside != outside || expected.rows != actual {
+            return invalid(
+                "Effect readback differed from the requested edit. No changes were accepted.",
+            );
+        }
+        let label = if expected.array == "parts" {
+            "part"
+        } else {
+            "emitter"
+        };
+        Ok(vec![FieldDifference {
+            before: format!(
+                "Event {} · {} {} of {count} · {}",
+                expected.event + 1,
+                label,
+                expected.index + 1,
+                expected.target
+            ),
+            after: if self.remove {
+                format!(
+                    "Removed {label} {} · {} remaining",
+                    expected.index + 1,
+                    actual.len()
+                )
+            } else {
+                format!("Added {label} {} · {}", actual.len(), expected.target)
+            },
+        }])
+    }
+}
+
+// Compare each full native row in order. Only tree connectors, array size
+// and renumbered row headings may differ outside the requested row content.
+fn effect_rows(fields: &str, event: usize, array: &str) -> Result<(Vec<String>, Vec<String>)> {
+    let events = array_listing(fields, "events")?;
+    let items = array_items(&events, "events")?;
+    let item = items
+        .get(event)
+        .ok_or_else(|| SparkError::Invalid("Missing effect event".into()))?;
+    let body = direct_struct_fields(item)?;
+    let listing = array_listing(&body, array)?;
+    let rows = array_items(&listing, array)?
+        .into_iter()
+        .map(direct_struct_fields)
+        .collect::<Result<Vec<_>>>()?;
+    let mut outside = fields
+        .lines()
+        .take(events.start + 1)
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    for (i, row) in items.into_iter().enumerate() {
+        if i != event {
+            outside.extend_from_slice(row);
+            continue;
+        }
+        outside.push(row[0].clone());
+        outside.extend(body.lines().take(listing.start).map(str::to_owned));
+        outside.push(format!("Changed array: {array}"));
+        outside.extend(body.lines().skip(listing.end).map(str::to_owned));
+    }
+    outside.extend(fields.lines().skip(events.end).map(str::to_owned));
+    Ok((rows, outside))
+}
+
+#[cfg(test)]
+mod effect_rows_tests {
+    use super::*;
+
+    fn listing(parts: &[&str]) -> String {
+        let mut fields=format!("events[1] array\n    events[0] struct\n        skip_fraction (0)\n        delay_bounds (0,0)\n        duration_bounds (1,1)\n        parts[{}] array\n",parts.len());
+        for (index, name) in parts.iter().enumerate() {
+            fields.push_str(&format!("            parts[{index}] struct\n                type ({name}.light)\n                location (0)\n"));
+        }
+        fields.push_str("        particles[0] array\nunchanged (1)");
+        fields
+    }
+
+    #[test]
+    fn copy_and_remove_review_all_rows_and_siblings() {
+        let edit = EffectRowEdit {
+            path: "events[0].parts[0].type".into(),
+            remove: false,
+        };
+        let initial = listing(&["first", "second"]);
+        let copied = listing(&["first", "second", "first"]);
+        assert!(edit.reviewed(&initial, &copied).is_ok());
+        assert!(edit
+            .reviewed(&initial, &listing(&["first", "second", "second"]))
+            .is_err());
+        assert!(edit
+            .reviewed(
+                &initial,
+                &copied.replacen("location (0)", "location (1)", 1)
+            )
+            .is_err());
+        assert!(edit
+            .reviewed(&initial, &copied.replace("unchanged (1)", "unchanged (2)"))
+            .is_err());
+        assert!(edit.inspect(&listing(&["full"; 32])).is_err());
+        let remove = EffectRowEdit {
+            remove: true,
+            ..edit
+        };
+        assert!(remove.reviewed(&initial, &listing(&["second"])).is_ok());
+        assert!(remove.reviewed(&initial, &listing(&["first"])).is_err());
+        assert!(remove.reviewed(&listing(&["only"]), &listing(&[])).is_ok());
+    }
+}
