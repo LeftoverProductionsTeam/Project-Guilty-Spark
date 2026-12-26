@@ -264,6 +264,22 @@ Use **Undo** or **Redo** before **Save a copy**. Choose a new filename or the Sp
 
 Windows build 90791ff2 verified a player start change and scenery swap through save and reopen on Halo 2 Xbox Lockout directly from ISO, MCC Lockout and Stubbs PC Plaza. New tag creation, geometry changes, Xbox runtime compatibility and gameplay with modified maps remain unverified. The original Xbox Halo 2 disc reader opened 27 scenarios on build 02.09.27.09809. Use **Back to disc maps** before saving to choose another scenario. Spark omits shared resources and the main menu from the picker. Lockout passed a placement copy and readback check. This does not establish console playback.
 
+### Check a Halo 2 copy
+
+For an installed Forerunner profile, use **Games & tools → Read Forerunner capabilities → Review and save this Forerunner build**. The profile must advertise Halo 2 inspection. Older saved reviews may need refreshing.
+
+Choose **Map library → Halo 2 & Stubbs → Open map or Xbox ISO**. Edit placements or tag fields and select **Save a copy → Check with Forerunner**. For disc maps, save a standalone copy first. Keep matching shared resources nearby if the level needs them. The check displays the saved file's hash prefix and the BSP count. It runs offline and grants no launch or live editing permission.
+
+Windows 7e8d12b3 used an isolated reviewed runtime profile. On both Lockout maps the packaged editor moved a player start from X 7.03357 to 7.28357, switched scenery index 10 to 0, set a light radius to 3.75 and replaced a pickup. Undo/Redo, Save a copy, editor reload and field readback passed. The native checker read one BSP per copy. Both originals and both checked copies retained their hashes during inspection. No native recompilation or gameplay was attempted.
+
+| SHA-256 identity | Value |
+|---|---|
+| Spark | 4cc39b842d61d2c449bf5471bbf3121edae12d57dade667dc6d75fc5899e6e83 |
+| Temporary NSIS | c9614b3726c67f25002c513bb0f6ea5ab6c2ecc4af4a6f78fd020160fc8573e5 |
+| Forerunner | 70abaafabbe0f0678fb93db92b7fbbd54efc72df9d4b8f8255aedf2d0b707015 |
+| MCC edited copy | 660e8c4582b6735945fa928b035465dd0bf209fa4ea010d192bc74ded757f6da |
+| Xbox edited copy | 2afddd96bb6c995b771888dbecd79e2db7c09563bd4837af7d1880940d4f8158 |
+
 ## Firefight aircraft for Runtime Waves
 
 Start with an editable campaign source build and its matching aircraft tags. In **AI & scenario → Native source editor → Edit native scenario & assets**, choose **Map scenario → Add a dropship · Firefight or Extraction**. Pick the Firefight Pelican or Spirit. Use **Copy vehicle and starting pose** to fill in the vehicle, position and angles from a named placement, or enter them yourself. Select two different recordings made for that aircraft and pose. The approach must finish level in the air with passenger clearance. The departure should finish out of sight. A recording name and duration alone cannot establish either condition.

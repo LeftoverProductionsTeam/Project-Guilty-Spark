@@ -1,5 +1,11 @@
 # Native BSP Workshop
 
+## Join rooms with an arch
+
+In **Level editor → BSP Workshop**, select the first wall under **Source face**, open **Join source faces** and select an opposing wall. Enable **Fit passage to shared wall area**. Set **Passage shape → Arched tunnel** or **Forerunner hall**. Height is measured at the crown. Check the displayed height where the sides start narrowing. Use **Diagonal passage between wall centers** for offset rooms and **Slope to the other floor** if elevations differ. Enable **Fit visibility portals at both ends**, then **Create connecting corridor**.
+
+Installed 8bf2a464 joined Room A to Room B at Y +12, Z −1 with a four-unit wide, three-unit tall arch. Undo and Redo restored the corridor and both 11-point portals. Save, reopen, pistol placement and native CE609 compilation produced 80 collision triangles. In a private Forerunner D3D11 session the player walked from (7, −1, 0) at tick 30 through (14.307, 6.307, −0.525) at tick 270 to (22.246, 14.251, −1) at tick 420. The peak observed desktop VRAM change was 212 MiB. Cache SHA-256 9c3c3871017f1cfaf08d1efb81f3570c142a94d12a3a0d21132068297f245cb5. The Forerunner hall profile passed geometry tests only. Vehicle traversal and visibility culling remain unverified on these shapes.
+
 ## Connect offset rooms at different heights
 
 Open **Level editor → BSP Workshop**. Select a room, choose an upright **Source face**, then open **Join source faces**. Select the second room and the opposing parallel wall. Turn on **Fit passage to shared wall area → Diagonal passage between wall centers**. Set the width you need across the path. Spark widens the openings where the passage meets the walls at an angle. If the openings do not fit, reduce the width or extend the walls.

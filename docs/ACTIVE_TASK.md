@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 8bf2a464 Windows Latest SHA-256 a9a0477d2b0997c4d632380c565ace9337f20d4b888deb3feff666ed9d7536ed. Arched diagonal corridor, Undo/Redo, both 11-point portal cuts saved, reopen, native CE compile, local D3D11 on-foot crossing passed. Temporary workspace disposed.
-Next action: Test Halo 2 inspection with Forerunner on an edited copy in Windows Latest. Preserve CE priority. Update compatibility matrix with game-specific evidence.
+Latest verified revision: Windows Latest 7e8d12b3 SHA-256 4cc39b842d61d2c449bf5471bbf3121edae12d57dade667dc6d75fc5899e6e83. Build Latest and temporary NSIS passed. Saved Xbox and MCC Lockout copies checked by Forerunner 70abaafa, inspection only. Arched CE traversal verified separately on 8bf2a464. Guard cleaned temporary workspaces. Ledger check passed 475 original IDs and 25 prompts.
+Next action: Keep Halo CE primary. Check next supported native editing gap with the existing game adapters and upstream tools. See COMPATIBILITY_MATRIX.md for distinct per-game evidence. Do not replay accepted Lockout copies or arched infantry crossing.
 
 ## Acceptance
 

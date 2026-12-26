@@ -2,6 +2,24 @@
 
 8 November private dedicated milestone: [Windows Chupathingy v0.9.0c](CHUPATHINGY_DEDICATED_20261108.md) now installs through the existing downloader, stages verified CE banks/native content and runs an isolated private server. R184 proves two separate game clients spawning, guarded native map restart, changed-cache rejection, original-input preservation, eight scaled native window sizes and full Spark restart persistence. Ordinary multiplayer is separate from AI Apocalypse/persistent Extraction or human gameplay acceptance.
 
+## Game and runtime acceptance
+
+Each column records the demonstrated scope. A dash means no verified Spark workflow here. A compiled cache edit and an authored source build have different evidence. Project Ark conversions remain separate from original native maps.
+
+| Game | Discovery | Inspection | Extraction | Native edits | New source | Compile | Runtime load | Live editing | Multiplayer |
+|---|---|---|---|---|---|---|---|---|---|
+| Halo CE, Custom Edition | Map and runtime | Cache and tags | Invader, supported sources | Placement and working tags | Workshop rooms | H1A structure and Invader CE609 | [Arched tunnel](BSP_WORKSHOP.md#join-rooms-with-an-arch) | Selected operations by adapter | [Private server](CHUPATHINGY_DEDICATED_20261108.md) |
+| MCC Halo 1 | Map and runtime | Cache and tags | Selected dependencies | Scenario and native source | Workshop and campaign | H1A | [Revised campaign](CREATOR_HANDOFF.md#play-changes-during-a-private-match) | Revision restart verified separately | [Two local peers](CREATOR_HANDOFF.md#workshop-lighting-and-revised-exports--windows-latest-4cd45cc9) |
+| Halo 2 Xbox | Map and disc | Spark and Forerunner | Standalone map from ISO | [Lockout copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | — | — | — | — | — |
+| Halo 2 MCC | Local map | Spark and Forerunner | — | [Lockout copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | — | — | — | — | — |
+| Stubbs PC | Local map | Spark | — | [Plaza copy](CREATOR_HANDOFF.md#halo-2-and-stubbs) | — | — | — | — | — |
+| Halo 3 Xbox 360 / MCC | — | — | — | — | — | — | — | — | — |
+| ODST Xbox 360 / MCC | — | — | — | — | — | — | — | — | — |
+| Reach Xbox 360 / MCC | — | — | — | — | — | — | — | — | — |
+| Shadowrun prototype | — | — | — | — | — | — | — | — | — |
+
+Windows Spark 7e8d12b3 reads the optional game_runtimes list from the Forerunner capability contract. The reviewed build 70abaafa provides Halo 2 inspection only. Stubbs experimental pack discovery alone cannot establish loading or live editing. ChupathingyCE and Project Ark do not inherit Forerunner results.
+
 ## Desktop and native tool requirements
 
 | Status | Workflow | Requirement |

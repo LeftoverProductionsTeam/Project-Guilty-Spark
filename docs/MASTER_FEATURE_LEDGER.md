@@ -1,5 +1,9 @@
 # Canonical cumulative feature and evidence ledger
 
+**7e8d12b3** · [Halo 2 checked copies](CREATOR_HANDOFF.md#check-a-halo-2-copy) and [game acceptance matrix](COMPATIBILITY_MATRIX.md#game-and-runtime-acceptance). Xbox and MCC edited Lockout copies passed offline scenario and BSP inspection. Separate from the 475 original IDs.
+
+**8bf2a464** · [Arched passage](BSP_WORKSHOP.md#join-rooms-with-an-arch). Native CE compile and walking through the sloped arch passed.
+
 **37fc4dff** · [Diagonal passage](BSP_WORKSHOP.md#connect-offset-rooms-at-different-heights). Saved portal coordinates, native CE build and local D3D11 infantry crossing passed. Vehicle and culling checks remain separate.
 
 **40089f2e** · [Bake additive lamps](CREATOR_HANDOFF.md#bake-additive-lamps). Longest CE recovered source, lamp comparison, Save, reopen, Invader build and D3D11 readback passed. Broader lighting acceptance remains open.

@@ -1914,7 +1914,8 @@ try {
       if(newItem){await inspectTag('itmc');await expect(pickup).toHaveValue(newItem);}
       if(process.env.SPARK_EDITION_CHECK){
         await dialog.getByRole('button',{name:'Check with Forerunner',exact:true}).click();
-        await expect(dialog.getByRole('status')).toContainText(saved.slice(0,12),{timeout:45000});
+        const outcome=dialog.getByRole('status').filter({hasText:'Forerunner checked'}).or(dialog.getByRole('alert'));
+        await expect(outcome).toContainText(saved.slice(0,12),{timeout:45000});
         console.log('Verified edited copy',await dialog.getByRole('status').innerText(),saved);
         expect(hash(await fs.readFile(result))).toBe(saved);
         expect(await fingerprint()).toBe(original);
