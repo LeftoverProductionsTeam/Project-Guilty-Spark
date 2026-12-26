@@ -156,7 +156,7 @@ if (source==='--installed') {
     if(branch&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.visibility?.pvs||
         result.ceLocal?.drive?.crossings?.length!==2||result.ceLocal?.drive?.onFoot?.crossings?.length!==4))
       throw Error('Missing compiled visibility or physical branch traversal');
-    if(terrain&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.ridge?.length||
+    if(terrain&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.ridge?.length||!result.ceLocal?.workshop?.paint||
         result.ceLocal?.drive?.crossings?.length!==2||!result.ceLocal?.drive?.terrain))
       throw Error('Missing native terrain collision, source readback or two-way ridge crossing');
     if(drive&&!terrain&&!branch&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.collisionTriangles||
@@ -720,6 +720,43 @@ function collisionHeights(positions,indices,x,y){
   return heights;
 }
 
+function checkTerrainPaint({renderMesh:mesh,tags}){
+  const surfaces=tags.filter(t=>t.class==='senv');
+  function shader(path){
+    const tag=surfaces.find(t=>t.path.toLowerCase().replaceAll('\\','/')==='levels/test/bloodgulch/shaders/'+path);
+    expect(tag,path).toBeTruthy();
+    return tag.id;
+  }
+  const grass=shader('blood ground'),metal=shader('cap_metal');
+  expect(mesh?.materialRanges?.length).toBeGreaterThan(0);
+  const areas={west:0,east:0,metal:0};
+  for(const {shaderTagId,indexStart,indexCount} of mesh.materialRanges){
+    for(let i=indexStart;i<indexStart+indexCount;i+=3){
+      const [[x,y,z],[u,v,w],[a,b,c]]=[0,1,2].map(k=>{
+        const q=mesh.indices[i+k]*3;
+        return mesh.positions.slice(q,q+3);
+      });
+      const area=Math.abs((u-x)*(b-y)-(v-y)*(a-x))*.5;
+      const top=Math.min(z,w,c)>-.01&&Math.max(z,w,c)<1;
+      if(shaderTagId===grass){
+        expect(top&&area>1e-7,'Paint reached a wall or underside').toBe(true);
+        const cx=(x+u+a)/3,cy=(y+v+b)/3;
+        const dx=cx<0?Math.floor(cx/1.5)+1:(Math.floor(cx/2)+.5)*2/1.5+.5;
+        expect(Math.hypot(dx,Math.floor(cy/1.5)),'Paint escaped the selected cells').toBeLessThanOrEqual(2.00001);
+        areas[cx<0?'west':'east']+=area;
+      }else if(top&&area>1e-7){
+        expect(shaderTagId).toBe(metal);
+        areas.metal+=area;
+      }
+    }
+  }
+  // Projected footprint, independent of subdivisions and changes in elevation.
+  expect(areas.west).toBeCloseTo(9*1.5*1.5,2);
+  expect(areas.east).toBeCloseTo(3*2*1.5,2);
+  expect(areas.metal).toBeCloseTo(12*(12+16)-29.25,2);
+  return {areas,grass,metal};
+}
+
 function checkTerrainRoute(mesh){
   const {positions,indices}=mesh;
   const ridge=[];
@@ -969,6 +1006,9 @@ async function arenaSourceFiles(job,hash,drive=false) {
       expect(tile.heights).toHaveLength(289);
     }
     for(let i=0;i<=16;i++)expect(tiles[0].heights[i*17+16]).toBe(tiles[1].heights[16-i]);
+    const grass=document.materials.find(m=>m.shaderPath?.toLowerCase().replaceAll('\\','/')==='levels/test/bloodgulch/shaders/blood ground');
+    expect(grass).toBeTruthy();
+    expect(tiles.map(t=>t.terrainMaterials.filter(id=>id===grass.id).length)).toEqual([36,12]);
     expect(tiles[0].heights[8*17+16]).toBe(.75);
     expect(tiles[1].heights[2*17+8]).toBeCloseTo(.6019,4);
   }else if(drive){
@@ -2785,7 +2825,7 @@ try{
       if(ceTerrain){
         const {prepareCeTerrain}=await import('../tests/ui/helpers/ceTerrain.ts');
         project=(await prepareCeTerrain(main,await read())).project;
-        step('Blended the turned terrain, sculpted both slopes, undid, redid and reopened both refined grids');
+        step('Blended the turned terrain, sculpted and painted both slopes, undid, redid and reopened both refined grids');
       }else if(ceDrive){
         const {prepareWorkshopDrive,extendWorkshopDrive}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
         const straight=await prepareWorkshopDrive(main,await read(),!!cePreflight);
@@ -3155,6 +3195,7 @@ try{
             expect(starts.map(s=>s.position[1]).sort((a,b)=>a-b)).toEqual([-1.5,-.5,.5,1.5]);
             for(const s of starts)expect(s.position[0]).toBe(-5);
             evidence.workshop.ridge=checkTerrainRoute(inspection.mesh);
+            evidence.workshop.paint=checkTerrainPaint(inspection);
             step('Read back CE terrain collision on both slopes and across the turned seam',evidence.workshop);
           }else{
             const vehicles=inspection.objects.filter(row=>row.kind==='Vehicle');

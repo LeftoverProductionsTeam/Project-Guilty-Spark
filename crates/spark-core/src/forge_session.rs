@@ -212,6 +212,7 @@ pub fn structural_targets(before: &QuickForgeDocument, after: &QuickForgeDocumen
             ) {
                 (Some(a), Some(b)) => {
                     a.kind != b.kind || a.steps != b.steps || a.heights != b.heights
+                        || a.terrain_materials != b.terrain_materials
                 }
                 (None, None) => false,
                 _ => true,
@@ -223,4 +224,40 @@ pub fn structural_targets(before: &QuickForgeDocument, after: &QuickForgeDocumen
             &after.workshop,
         ))
         .collect()
+}
+
+#[cfg(test)]
+mod terrain_tests {
+    use super::*;
+
+    #[test]
+    fn paint_uses_the_terrain_lease_and_merges_as_one_property() {
+        let mut base = quickforge::create_arena("Shared terrain", "emptyArena").unwrap();
+        let mut grass = base.materials[0].clone();
+        grass.id = "grass".into();
+        grass.name = "grass".into();
+        base.materials.push(grass);
+        let mut tile = base.geometry[0].clone();
+        tile.kind = quickforge::BrushKind::Terrain;
+        tile.id = "tile".into();
+        tile.steps = 2;
+        tile.heights = vec![0.; 9];
+        base.geometry.push(tile);
+
+        let mut painted = base.clone();
+        let cells = vec!["grass".to_owned(), String::new(), String::new(), String::new()];
+        painted.geometry[1].terrain_materials = cells.clone();
+        assert_eq!(structural_targets(&base, &painted), vec!["geometry/tile/structure"]);
+        assert_eq!(structural_targets(&painted, &base), structural_targets(&base, &painted));
+        let mut peer = base.clone();
+        peer.geometry[1].name = "West".into();
+        assert!(structural_targets(&base, &peer).is_empty());
+        let merged = merge(&base, &painted, &peer).unwrap();
+        assert_eq!(merged.geometry[1].terrain_materials, cells);
+        assert_eq!(merged.geometry[1].name, "West");
+        assert_eq!(merge(&painted, &base, &merged).unwrap(), peer);
+        peer.geometry[1].terrain_materials = cells;
+        peer.geometry[1].terrain_materials.swap(0, 1);
+        assert!(merge(&base, &painted, &peer).unwrap_err().to_string().contains("terrainMaterials"));
+    }
 }

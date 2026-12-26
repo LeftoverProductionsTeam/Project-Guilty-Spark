@@ -989,6 +989,17 @@ Installed Spark f4a21a6b (SHA-256 `4b5dc4ed078b37581b0a1e325d3f286796ca6fd0554d9
 
 SHA-256 map `440ef3407d3dc64261bc5dd39e40a2439e22ee0fd5bc05f0ed880e84c98a0be1`, mode `cc740d2c6fcd9bb7a9e0eebf1ba9276cf43d132761709cc1530d99d5b376a95e`, ZIP `5717f0da2e57c5d67d3725d319e591deba4e37cede8107ac4de56bb51fe2a100`, Forerunner `e33681b49149d03dd95687cf06d8e6288488c17b2d9a7691a7e6649ddf7e9aab`. Original inputs unchanged. Temporary outputs disposed.
 
+### Paint a terrain surface
+
+Open **Level editor → QuickForge → World Outliner**, choose a terrain tile and open **Inspector → Properties**.
+
+* In **Materials & world settings**, choose **Add material** if needed. Give it a name and enter an existing shader tag path from the build target. Choose shader names that are unique in the tag folder.
+* In **Terrain sculpt**, choose a **Paint material**. Set **Radius** to zero for one cell. Set **Viewport brush → Paint material** and click the ground. Press **Esc** to return to selection. For exact placement enter grid X and Y and choose **Paint terrain**.
+* Use **Restore tile material** to erase overrides. **Refine terrain** preserves painted coverage. **Duplicate** copies the pattern. **Extend terrain** continues the shape with the base material.
+* Save, reopen the map and choose **Play**. Surface paint is part of the native geometry. It leaves the sides, underside and heights unchanged.
+
+**Earlier unpainted crossing.** Installed Windows `216ef97d` passed five checks on `terrain_ridge_crossing`. West was 12 × 12 and east was 12 × 16, turned −90°. After blending an asymmetric edge and raising the middle, both grids went from 8 × 8 to 16 × 16 without moving the original samples. Undo, Redo, Save and reopen passed. The CE609 cache `dcf9a64ae8b79331ab5dbe7134733f28df82ed2bd86bad9a729ab4454ca9d0b7` matched the hash loaded in Forerunner. Nine probes of 2,252 compiled collision triangles included both slopes and a crest at 0.75. One live player walked from X −5 to 5.741 and back to −4.545. The nearest samples on the crossings reached Z 0.670 and 0.689 with full health and shields. This tested a single local Slayer player in a single BSP.
+
 ### Extend and sculpt a playable hill
 
 In **Level editor → Objects & gameplay → World Outliner**, select an unlocked terrain tile. In **Inspector → Properties → Terrain sculpt**, choose **Extend from edge** and set **Height change** in world units. Choose **Extend terrain**. A positive change climbs and a negative change descends. Use zero to continue the current edge or match the landing across a one-tile gap. Matching adjacent tiles need the same dimensions, resolution and base elevation. The new tile inherits the material and can be edited independently. Enlarge the enclosing room first if the extension would reach its wall.

@@ -23,6 +23,8 @@ export interface ForgeBrush extends ForgeEntity {
   materialId: string;
   steps: number;
   heights?: number[];
+  /** Optional local top-cell material IDs in row order. Empty cells inherit materialId. */
+  terrainMaterials?: string[];
 }
 export interface ForgeMaterial {
   id: string;

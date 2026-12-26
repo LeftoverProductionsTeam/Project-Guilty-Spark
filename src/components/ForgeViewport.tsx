@@ -83,7 +83,7 @@ export interface ForgeViewportProps {
   selected: string[];
   onSelect: (id: string | null, additive: boolean) => void;
   onSelectMany?: (ids: string[], additive: boolean) => void;
-  terrainSculpt?: {id:string; apply:(x:number,y:number)=>void};
+  terrainSculpt?: {id:string; apply:(x:number,y:number,local:{x:number;y:number})=>void};
   onGeometrySelect?: (selection: {brushId:string;faceId?:string}, point: Vec3) => void;
   geometryPart?: {brush:BspBrush;vertices:number[]};
   onGeometryMove?: (brush:BspBrush) => void;
@@ -120,9 +120,9 @@ export interface ForgeViewportProps {
   greenScreen?:boolean;
   externalCameraAuthority?: boolean;
 }
-function brushGeometry(snapshot: ForgeSnapshot, brush: ForgeBrush, cutaway: boolean): THREE.BufferGeometry | null {
-  const part = snapshot.mesh.parts.find((p) => p.brushId === brush.id);
-  if (!part?.indexCount) return null;
+type BrushPart = ForgeMesh['parts'][number];
+function brushGeometry(snapshot: ForgeSnapshot, brush: ForgeBrush, part: BrushPart, cutaway: boolean): THREE.BufferGeometry | null {
+  if (!part.indexCount) return null;
   const matrix = new THREE.Matrix4()
     .compose(
       new THREE.Vector3(...brush.position),
@@ -163,36 +163,28 @@ function brushGeometry(snapshot: ForgeSnapshot, brush: ForgeBrush, cutaway: bool
   geometry.computeBoundingBox();
   return geometry;
 }
-function NodeVisual({
-  node,
-  snapshot,
-  document,
-  selected,
-  wireframe,
-  cutaway,
-  error,
-  ownedModel,
-  surfaceView,
-  greenScreen=false,
+function BrushPartVisual({
+  brush, original, snapshot, part, materialId, document, surfaceView, cutaway, selected, wireframe, error, greenScreen,
 }: {
-  node: ForgeNode;
-  snapshot: ForgeSnapshot | null;
+  brush: ForgeBrush;
+  original: ForgeBrush;
+  snapshot: ForgeSnapshot;
+  part: BrushPart;
+  materialId: string;
   document: QuickForgeDocument;
+  surfaceView?: WorkshopMaterialView;
+  cutaway: boolean;
   selected: boolean;
   wireframe: boolean;
-  cutaway: boolean;
   error: boolean;
-  ownedModel?: OwnedModelView;
-  surfaceView?: WorkshopMaterialView;
-  greenScreen?:boolean;
+  greenScreen: boolean;
 }) {
   const {invalidate}=useThree();
   const matte=useMemo(()=>greenScreen?createChromaMaterial():null,[greenScreen]);
   useEffect(()=>()=>matte?.dispose(),[matte]);
-  const original = snapshot?.document.geometry.find((b) => b.id === node.value.id);
   const geometry = useMemo(
-    () => (original && snapshot ? brushGeometry(snapshot, original, cutaway) : null),
-    [original, snapshot, cutaway],
+    () => brushGeometry(snapshot, original, part, cutaway),
+    [original, snapshot, part, cutaway],
   );
   useEffect(() => () => geometry?.dispose(), [geometry]);
   const nativeMaterial = useMemo(
@@ -210,35 +202,72 @@ function NodeVisual({
     return grouped;
   },[geometry,nativeMaterial]);
   useEffect(()=>()=>{if(materialGeometry!==geometry)materialGeometry?.dispose();},[materialGeometry,geometry]);
+  if (!geometry) return null;
+  const material = document.materials.find((m) => m.id === materialId);
+  const color = error
+    ? '#e97e72'
+    : selected && brush.kind !== 'terrain'
+      ? '#a8e5cf'
+      : new THREE.Color(...(material?.color ?? [0.3, 0.48, 0.52]));
+  const ratio = brush.dimensions.map((dimension, i) => dimension / original.dimensions[i]) as Vec3;
+  return (
+    <mesh
+      geometry={materialGeometry??geometry}
+      material={matte??(nativeMaterial?.length===1?nativeMaterial[0]:nativeMaterial) ?? undefined}
+      onBeforeRender={(_gl, scene, camera, _geo, material) => updateHaloMaterial(material, scene, camera, invalidate)}
+      scale={ratio}
+      userData={{ dropSurface: true, assetSurface: true, brushId: brush.id, materialId }}
+    >
+      {!matte&&!nativeMaterial && (
+        <meshStandardMaterial
+          color={color}
+          roughness={0.86}
+          metalness={0.08}
+          side={THREE.DoubleSide}
+          wireframe={wireframe}
+        />
+      )}
+      {selected && <Edges raycast={()=>null} threshold={20} color="#b9ffe1" />}
+    </mesh>
+  );
+}
+
+function NodeVisual({
+  node,
+  snapshot,
+  document,
+  selected,
+  wireframe,
+  cutaway,
+  error,
+  ownedModel,
+  surfaceViews,
+  greenScreen=false,
+}: {
+  node: ForgeNode;
+  snapshot: ForgeSnapshot | null;
+  document: QuickForgeDocument;
+  selected: boolean;
+  wireframe: boolean;
+  cutaway: boolean;
+  error: boolean;
+  ownedModel?: OwnedModelView;
+  surfaceViews?: ForgeViewportProps['surfaceViews'];
+  greenScreen?:boolean;
+}) {
   if (node.type === 'brush') {
-    if (!geometry || !original) return null;
-    const material = document.materials.find((m) => m.id === node.value.materialId);
-    const color = error
-      ? '#e97e72'
-      : selected
-        ? '#a8e5cf'
-        : new THREE.Color(...(material?.color ?? [0.3, 0.48, 0.52]));
-    const ratio = node.value.dimensions.map((dimension, i) => dimension / original.dimensions[i]) as Vec3;
-    return (
-      <mesh
-        geometry={materialGeometry??geometry}
-        material={matte??(nativeMaterial?.length===1?nativeMaterial[0]:nativeMaterial) ?? undefined}
-        onBeforeRender={(_gl, scene, camera, _geo, material) => updateHaloMaterial(material, scene, camera, invalidate)}
-        scale={ratio}
-        userData={{ dropSurface: true, assetSurface: true, brushId: node.value.id }}
-      >
-        {!matte&&!nativeMaterial && (
-          <meshStandardMaterial
-            color={color}
-            roughness={0.86}
-            metalness={0.08}
-            side={THREE.DoubleSide}
-            wireframe={wireframe}
-          />
-        )}
-        {selected && <Edges threshold={20} color="#b9ffe1" />}
-      </mesh>
-    );
+    const brush = node.value;
+    const original = snapshot?.document.geometry.find(b => b.id === brush.id);
+    if (!snapshot || !original) return null;
+    // Each material owns its passes and UV range. All ranges stay in the
+    // same local brush frame for the gizmo, desktop clicks and VR rays.
+    return <>{snapshot.mesh.parts.filter(part => part.brushId === brush.id).map((part, index) => {
+      const materialId = index === 0 ? brush.materialId : part.materialId;
+      return <BrushPartVisual key={index + ':' + part.materialId} brush={brush} original={original}
+        snapshot={snapshot} part={part} materialId={materialId} document={document}
+        surfaceView={surfaceViews?.[materialId]} cutaway={cutaway} selected={selected}
+        wireframe={wireframe} error={error} greenScreen={greenScreen}/>;
+    })}</>;
   }
   if(greenScreen&&(node.type==='trigger'||node.type==='objective'||(node.type==='campaignStart'||node.type==='campaignPatrol'||node.type==='campaignFiring')))return null;
   if(node.type==='trigger')return <mesh>
@@ -613,7 +642,7 @@ function ForgeScene(props: ForgeViewportProps) {
                 event.altKey || altDrag.current || (event.face?.normal.z ?? 0) <= 0) return;
             const brush = node.value;
             const local = event.object.worldToLocal(event.point.clone());
-            sculpt.apply(...terrainGridAt(brush,local));
+            sculpt.apply(...terrainGridAt(brush,local),local);
             return;
           }
           onSelect(node.value.id, event.shiftKey || event.ctrlKey || event.metaKey);
@@ -628,7 +657,7 @@ function ForgeScene(props: ForgeViewportProps) {
           wireframe={wireframe}
           cutaway={cutaway}
           error={errors.has(node.value.id)}
-          surfaceView={node.type === 'brush' ? props.surfaceViews?.[node.value.materialId] : undefined}
+          surfaceViews={props.surfaceViews}
           ownedModel={
             node.type === 'placement'
               ? props.ownedModels?.[forgeModelKey(node.value)]

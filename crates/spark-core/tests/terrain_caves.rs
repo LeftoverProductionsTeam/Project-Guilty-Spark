@@ -5,6 +5,7 @@ fn primitive(kind: BrushKind, steps: u16) -> ForgeBrush {
         position: [0.,0.,0.], rotation: [0.,0.,0.], dimensions: [12.,14.,4.],
         material_id: "surface".into(), visible:true, locked:false, steps,
         heights: vec![],
+        terrain_materials: vec![],
     }
 }
 #[test]

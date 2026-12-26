@@ -164,5 +164,21 @@ export function mergeForge(
     if (next.campaignEncounters?.length) result.campaignEncounters = structuredClone(next.campaignEncounters);
     else delete result.campaignEncounters;
   }
-  return result as unknown as QuickForgeDocument;
+  const merged = result as unknown as QuickForgeDocument;
+  // A remote stroke can arrive after a local refinement or palette addition.
+  // Never attach its cells to an older undo grid or invent missing materials.
+  if (merged.geometry.some(brush => brush.terrainMaterials?.length)) {
+    const ids = new Set(merged.materials.map(m => m.id));
+    for (const brush of merged.geometry) {
+      const fits = (cells: string[]) => brush.kind === 'terrain' && cells.length === brush.steps ** 2 &&
+        cells.every(id => id === '' || ids.has(id));
+      if (!brush.terrainMaterials?.length || fits(brush.terrainMaterials)) continue;
+      if (!forceRemote) throw Error(`Concurrent edit conflict: geometry/${brush.id}/terrainMaterials`);
+      const prior = current.geometry.find(b => b.id === brush.id)?.terrainMaterials;
+      if (!prior?.length) delete brush.terrainMaterials;
+      else if (fits(prior)) brush.terrainMaterials = [...prior];
+      else return structuredClone(current);
+    }
+  }
+  return merged;
 }

@@ -305,6 +305,8 @@ export function extendTerrain(geometry:ForgeBrush[],id:string,side:TerrainSide,r
   let name='Terrain extension';
   for(let i=2;names.has(name.toLowerCase());i++)name='Terrain extension '+i;
   const next:ForgeBrush={...structuredClone(source),position,id:crypto.randomUUID(),name,visible:true,locked:false};
+  // Extending continues the shape. Use Duplicate to copy an existing paint pattern.
+  delete next.terrainMaterials;
   const fixed=new Map<number,number>();
   let opposite=false;
   const footprint=bordersOf(next);

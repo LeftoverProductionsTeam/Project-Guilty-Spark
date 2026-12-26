@@ -36,6 +36,40 @@ it('retains complete pre-Workshop undo snapshots when a peer edits a brush after
   expect(state.current?.quickForge?.workshop?.brushes[0].name).toBe('Peer room');
 });
 describe('shared QuickForge concurrent edits',()=>{
+  it('preserves terrain paint in transport and rebases clearing it without combining competing strokes',()=>{
+    const source = structuredClone(base);
+    source.geometry[0].kind = 'terrain';
+    source.geometry[0].steps = 2;
+    source.materials.push({id:'grass',name:'Grass',shaderPath:null,color:[0,1,0]});
+    const painted = structuredClone(source);
+    painted.geometry[0].terrainMaterials = ['grass','','',''];
+    expect(localForge(portableForge(painted), [])).toEqual(painted);
+    const peer = structuredClone(source);
+    peer.geometry[0].name = 'West';
+    const merged = mergeForge(source,painted,peer);
+    expect(merged.geometry[0].terrainMaterials).toEqual(['grass','','','']);
+    expect(mergeForge(painted,source,merged)).toEqual(peer);
+    peer.geometry[0].terrainMaterials = ['','grass','',''];
+    expect(()=>mergeForge(source,painted,peer)).toThrow('geometry/room/terrainMaterials');
+  });
+  it('keeps peer cell IDs off undo snapshots with an older grid or palette',()=>{
+    const old = structuredClone(base);
+    old.geometry[0].kind = 'terrain';
+    const ready = structuredClone(old);
+    ready.materials.push({id:'grass',name:'Grass',shaderPath:null,color:[0,1,0]});
+    const painted = structuredClone(ready);
+    painted.geometry[0].terrainMaterials = ['grass',...Array(15).fill('')];
+    painted.geometry[0].name = 'West';
+    const coarse = structuredClone(ready);
+    coarse.geometry[0].steps = 2;
+    for (const snapshot of [old,coarse]) {
+      expect(()=>mergeForge(ready,painted,snapshot)).toThrow('terrainMaterials');
+      const previous = mergeForge(ready,painted,snapshot,true);
+      expect(previous.geometry[0].name).toBe('West');
+      expect(previous.geometry[0].terrainMaterials).toBeUndefined();
+      expect(previous.materials).toEqual(snapshot.materials);
+    }
+  });
   it('retains a new edit made while a remote proposal was in flight',()=>{const a=structuredClone(base),b=structuredClone(base);a.geometry[0].position=[2,0,0];b.geometry[0].name='Partner';const r=mergeForge(base,a,b);expect(r.geometry[0].position).toEqual([2,0,0]);expect(r.geometry[0].name).toBe('Partner');});
   it('refuses competing transforms and edit/delete without discarding the draft',()=>{const a=structuredClone(base),b=structuredClone(base);a.geometry[0].position=[2,0,0];b.geometry[0].position=[9,0,0];expect(()=>mergeForge(base,a,b)).toThrow('Concurrent edit conflict');b.geometry=[];expect(()=>mergeForge(base,a,b)).toThrow('removed');expect(a.geometry[0].position).toEqual([2,0,0]);});
   it('undoes a local move while retaining the other editor\'s rename',()=>{let h=historyReducer(initialHistory,{type:'load',project:project(base)});const own=structuredClone(base);own.geometry[0].position=[2,0,0];h=historyReducer(h,{type:'edit',project:project(own),description:'Move room'});const remote=structuredClone(own);remote.geometry[0].name='Partner';h=historyReducer(h,{type:'forge-remote',projectId:'shared-project',document:remote});h=historyReducer(h,{type:'undo'});expect(h.current?.quickForge?.geometry[0].position).toEqual([0,0,0]);expect(h.current?.quickForge?.geometry[0].name).toBe('Partner');h=historyReducer(h,{type:'redo'});expect(h.current?.quickForge?.geometry[0].position).toEqual([2,0,0]);expect(h.current?.quickForge?.geometry[0].name).toBe('Partner');});

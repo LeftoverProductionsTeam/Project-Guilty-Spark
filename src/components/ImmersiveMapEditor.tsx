@@ -7,7 +7,7 @@ import {
 import type {Object3D,XRTargetRaySpace} from 'three';
 import type { WorkshopSelection } from '../bspWorkshop';
 import {snapPoint,trackedMotionAxes} from '../forge';
-import type {SculptMode} from '../terrain';
+import type {TerrainTool} from '../terrain';
 import type {SceneObject,Vec3,Workspace} from '../types';
 import {navGroups,workspaceCatalog} from '../workspaceCatalog';
 
@@ -46,7 +46,7 @@ function immersiveShelf(items:Item[], group:string, page:number) {
   const index=(page%pages+pages)%pages;
   return {groups,active,index,pages,items:matches.slice(index*pageSize,(index+1)*pageSize)};
 }
-type Command = SculptMode|'desktop'|'select'|'move'|'place'|'prev'|'next'|'turn-left'|'turn-right'|'undo'|'redo'|'save'|'exit'
+type Command = TerrainTool|'desktop'|'select'|'move'|'place'|'prev'|'next'|'turn-left'|'turn-right'|'undo'|'redo'|'save'|'exit'
   |'play-vr'|'library'|'previous-group'|'next-group'|'choose'|'mission'|'earlier'|'later'|'prepare'|'arrival'|'finish'|'loadout'|'properties'|'less'|'more'|'duplicate'|'remove'|'build'|'bsp'|'bsp-face'|'bsp-edge'|'bsp-vertex'|'bsp-move'|'bsp-extrude'|'bsp-portal'|'encounter'
   |'axis'|'step'|'nudge-minus'|'nudge-plus'|'toggle-snap'
   |'match-axis'|'visit'|'back-view'|'clear-asset-filters'|'outliner'|'choose-object'|'workspaces'|'workspace-group'|'workspace-list'|'open-workspace';
@@ -84,7 +84,7 @@ type Props = {
   onRemove:()=>boolean;
   onBuild?:()=>void;
   onCompile?:()=>Promise<void>;
-  onSculpt?:(hit:import('three').Intersection,mode:SculptMode)=>boolean;
+  onSculpt?:(hit:import('three').Intersection,mode:TerrainTool)=>boolean;
   desktop?:{label:string;open:()=>void};
   onWorkspace?:(workspace:Workspace)=>void;
   mission?:Mission;
@@ -249,7 +249,7 @@ export default function ImmersiveMapEditor(props:Props){
         let previousView:Vector3|undefined;
         let matching:string|undefined;
         const increment=()=>axis>=3?[1,5,15][precision]:[0.01,0.1,0.5][precision];
-        let sculpt:SculptMode='raise';
+        let sculpt:TerrainTool='raise';
         let bspMoving=false;
         let waiting=false;
         let playtest:AbortController|null=null;
@@ -287,7 +287,7 @@ export default function ImmersiveMapEditor(props:Props){
               : beat ? 'Objective '+(beatIndex+1)+' · '+beat.title : latest.mission?.add ? 'Use this area for an objective or finish the mission here' : 'Select a trigger volume to add an objective'
             : tool==='encounter'?'Point at a floor and press the trigger to place the AI start':tool==='bsp'
             ? bspMoving ? 'Point to the destination and press the trigger' : latest.bsp?.anchor ? 'BSP '+latest.bsp.mode+' selected' : 'Point at the BSP and press the trigger'
-            : tool==='sculpt'?sculpt+' · Point at the selected terrain and press the trigger'
+            : tool==='sculpt'?(sculpt==='paint'?'Paint · '+latest.fields.find(f=>f.key==='terrain-paint')?.value:sculpt)+' · Point at terrain and press the trigger'
             : tool==='properties'
             ? field ? field.label+' · '+(typeof field.value==='number'?Number(field.value.toPrecision(6)):field.value)+' '+field.unit : 'Select an object with editable properties'
             : tool==='place' ? asset ? 'Place '+asset.name : 'Choose an asset in the Asset Library'
@@ -322,7 +322,7 @@ export default function ImmersiveMapEditor(props:Props){
               case 'desktop':return !!latest.desktop;
               case 'workspaces':return !!latest.onWorkspace;
               case 'previous-group':case 'next-group':return (tool==='outliner'?objectShelf:shelf).groups.length>1;
-              case 'raise':case 'lower':case 'flatten':case 'smooth':return !!latest.onSculpt;
+              case 'raise':case 'lower':case 'flatten':case 'smooth':case 'paint':return !!latest.onSculpt;
               case 'build':return !!(latest.onCompile||latest.onBuild);
               case 'mission':return !!latest.mission;
               case 'arrival':case 'finish':return !!latest.mission?.add&&!latest.mission.loadout;
@@ -347,6 +347,7 @@ export default function ImmersiveMapEditor(props:Props){
             const key=raw?.[0]==='axis'?['axis','Axis: '+axisNames[axis]] as const:
               raw?.[0]==='step'?['step','Step: '+increment()+(axis>=3?'°':'')] as const:
               raw?.[0]==='toggle-snap'?['toggle-snap','Snap: '+(latest.snapStep||'off')] as const:
+              raw?.[0]==='desktop'&&latest.onSculpt&&(!latest.desktop||field?.key==='terrain-paint')?['paint','Paint'] as const:
               raw?.[0]==='desktop'&&latest.desktop?['desktop',latest.desktop.label] as const:
               raw?.[0]==='build'&&latest.onCompile?['build','Compile map'] as const:
               field?.key.startsWith('spawn-')&&raw?.[0]==='more'?['more',field.key==='spawn-team'?'Blue':'Enable'] as const:
@@ -453,7 +454,7 @@ export default function ImmersiveMapEditor(props:Props){
               if(mounted&&current.current.selected===selected)current.current.desktop?.open();
               return;
             }
-            if(command==='raise'||command==='lower'||command==='flatten'||command==='smooth'){
+            if(command==='raise'||command==='lower'||command==='flatten'||command==='smooth'||command==='paint'){
               tool='sculpt';sculpt=command;refresh();return;
             }
             if(tool==='sculpt'&&(command==='prev'||command==='next'||command==='less'||command==='more'))tool='properties';

@@ -52,6 +52,9 @@ export function preflightSourceExport(
     if (!materials.has(brush.materialId)) blockers.push(`Brush ${brush.name} references a nonexistent source material.`);
     if ([...brush.position,...brush.rotation,...brush.dimensions].some(v => !Number.isFinite(v))) blockers.push(`Invalid transform on brush ${brush.name}.`);
     if (brush.dimensions.some(v => v < .1 || v > 512)) blockers.push(`Unsafe brush dimensions on ${brush.name}.`);
+    if (brush.terrainMaterials?.length && (brush.kind!=='terrain'||brush.terrainMaterials.length!==brush.steps**2||
+      brush.terrainMaterials.some(id=>id!==''&&!materials.has(id))))
+      blockers.push('Check the painted cells and materials on '+brush.name+'.');
     if (brush.kind === 'terrain' && brush.heights?.length && brush.heights.length !== (brush.steps+1)**2)
       blockers.push(`Terrain sample count does not match subdivisions on ${brush.name}.`);
   }

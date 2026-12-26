@@ -171,7 +171,16 @@ Select the corridor’s **end** face. Choose **Fit passage portal**, set the pos
 
 **Terrain tiles.** In Level editor select an unlocked terrain tile in World Outliner. In the sculpt controls set **Terrain brush radius**. When a neighboring tile has a mismatched border, choose **Blend** beside its name. The selected border takes the neighbor’s heights. The correction fades inward across the radius in grid cells. Radius zero affects the edge only. The neighbor can stay locked. Ctrl+Z reverses the blend.
 
-Tiles must meet along a full edge, with equal dimensions, grid resolution and base elevation, without rotation. A conflicting third tile or a change that breaks a joined corner stops the edit. Align the corner first or blend from the opposite tile. Imported compiled scenery and terrain require the separate BSP Connections workflow.
+### Join a turned terrain tile
+
+Open **Level editor → QuickForge → World Outliner**, select a terrain tile and open **Inspector → Properties → Terrain sculpt**.
+
+1. Use **Extend terrain** to grow from an edge. Directions follow the tile's rotation. For an existing neighbor, move one full edge next to the other. Both tiles must be level, with the same base elevation and thickness. Their depths away from the join may differ. Spark keeps walls at partial edges and ambiguous overlaps.
+2. Use **Refine terrain** to add detail across matching tiles. On mixed grids, Spark offers the smallest common subdivision that retains all original samples, up to 32 cells per side. Unlock any tiles that need more cells. If the grids already match, the button doubles their resolution when possible.
+3. Choose **Blend** to take a neighbor's heights, or **Stitch connected terrain** to reconcile all touching edges. A joined border carries brush strokes onto the next tile. **Smooth** samples both slopes once at a shared point. Reduce the radius or unlock a neighboring tile if the stroke would change locked terrain.
+4. Use **Align starts to terrain** where available, save, and choose **Play** to compile and enter the map.
+
+This edits authored terrain. Use **BSP Connections** for imported levels. The terrain controls do not cut openings in imported collision.
 
 For the 1a745bfd compilation and movement results see [Creator handoff](CREATOR_HANDOFF.md). In the guarded desktop test, SPARK_FITTED_PASSAGE=1 selects the replacement passage workflow and saves the reopened source as passage.json in the test directory. The opt-in compile_fitted_workshop_passage test accepts that document at the guarded output root, with SPARK_PASSAGE_KIT, SPARK_PASSAGE_TAGS and SPARK_PASSAGE_INVADER pointing to the matching kit, CE source and Invader respectively.
 

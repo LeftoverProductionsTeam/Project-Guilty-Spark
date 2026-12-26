@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 import type {ForgeBrush} from './forge';
-import {terrainRefinementPlan, refineTerrain, terrainSideName, terrainGridAt, sculptJoinedTerrain, terrainVertexHeight} from './terrain';
+import {terrainCellAt, paintTerrain, terrainRefinementPlan, refineTerrain, terrainSideName, terrainGridAt, sculptJoinedTerrain, terrainVertexHeight} from './terrain';
 import {extendTerrain,stitchTerrain,blendTerrainBorder,terrainBlendTargets,exactTerrainJoins} from './terrainJoinAnalysis';
 
 const tile = (id: string, x: number, y: number, locked = false): ForgeBrush => ({
@@ -169,4 +169,34 @@ test('bring mismatched grids to a common multiple without changing a matching lo
   expect(()=>refineTerrain(out,'a',24)).toThrow(/Unlock/);
   expect(()=>refineTerrain(grid,'a',8)).toThrow(/available/);
   expect(terrainRefinementPlan([grid[0],{...grid[1],steps:11}],'b').error).toMatch(/32/);
+});
+
+test('paint through a reversed join and restore in a single edit without sculpting',()=>{
+  const w=tile('w',0,0),e=tile('e',8,0),f=tile('f',24,0,true);
+  e.rotation[2]=-Math.PI/2;
+  const src=[w,e,f];
+  const out=paintTerrain(src,'w',3,1,1,'rock');
+  expect(out[0].terrainMaterials!.filter(Boolean)).toHaveLength(4);
+  expect(out[1].terrainMaterials![2]).toBe('rock');
+  expect(out[1].terrainMaterials!.filter(Boolean)).toHaveLength(1);
+  expect(out[2]).toBe(f);
+  expect(out[1].heights).toBeUndefined();
+  expect(exactTerrainJoins(out)).toEqual(exactTerrainJoins(src));
+  expect(paintTerrain(out,'w',3,1,1,'rock')).toBe(out);
+  expect(paintTerrain(out,'w',3,1,1,'')).toEqual(src);
+  expect(()=>paintTerrain([w,{...e,locked:true}],'w',3,1,1,'rock')).toThrow(/Unlock/);
+  expect(w.terrainMaterials).toBeUndefined();
+});
+test('paint one cell, preserve its footprint on refinement and start clean on extension',()=>{
+  const b=tile('plateau',0,0);
+  expect(terrainCellAt(b,{x:3.1,y:-2.2})).toEqual([3,0]);
+  expect(terrainCellAt(b,{x:4,y:4})).toEqual([3,3]);
+  const out=paintTerrain([b],b.id,3,0,0,'rock');
+  expect(out[0].terrainMaterials!.filter(Boolean)).toHaveLength(1);
+  const finer=refineTerrain(out,b.id,8);
+  expect(finer[0].terrainMaterials!.flatMap((id,i)=>id?[i]:[])).toEqual([6,7,14,15]);
+  expect(extendTerrain(finer,b.id,1,0).terrainMaterials).toBeUndefined();
+  const bumped=sculptJoinedTerrain(finer,b.id,7,1,1,.25,'raise');
+  expect(bumped[0].terrainMaterials).toBe(finer[0].terrainMaterials);
+  expect(()=>paintTerrain(out,b.id,4,0,0,'rock')).toThrow(/cell/);
 });

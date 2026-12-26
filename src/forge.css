@@ -163,7 +163,10 @@
 }
 
 .forge-sculpt-panel {display:flex;flex-direction:column;gap:var(--gs-ui-gap);padding:var(--gs-ui-gap) 0;border-top:1px solid var(--line);}
-.forge-sculpt-panel .forge-brush-palette button {text-transform:capitalize;}
+.forge-sculpt-panel .forge-brush-palette {grid-template-columns:repeat(auto-fit,minmax(60px,1fr));margin:0;}
+.forge-sculpt-panel .forge-brush-palette button {text-transform:capitalize;min-height:24px;justify-content:center;}
+.forge-sculpt-panel .button-row {flex-wrap:wrap;}
+.forge-sculpt-panel .button-row > select {flex:1 1 110px;min-width:0;max-width:100%;text-overflow:ellipsis;}
 /* Continuation 5 - source-only snap and exchange controls */
 .forge-source-transfer { padding: var(--gs-ui-gap); border: 1px solid rgba(110,192,189,.3); border-radius: .5rem; background: rgba(18,48,57,.22); margin: var(--gs-ui-gap) 0; }
 .forge-transfer-buttons { display: flex; flex-wrap: wrap; gap: var(--gs-ui-gap); margin: var(--gs-ui-gap) 0; }

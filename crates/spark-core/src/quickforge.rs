@@ -260,6 +260,9 @@ pub struct ForgeBrush {
     /// (steps + 1)^2 top-surface height offsets, terrain brushes only.
     #[serde(default)]
     pub heights: Vec<f32>,
+    /// Local row-major top cells, one per quad. Empty entries use material_id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub terrain_materials: Vec<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -702,6 +705,14 @@ fn validate_document_scope(doc: &QuickForgeDocument, portable: bool) -> Result<(
         {
             return invalid("Brush transforms must be finite, dimensions 0.1–512 world units, and stairs 1–64 steps");
         }
+        if !b.terrain_materials.is_empty() {
+            if b.kind != BrushKind::Terrain || b.terrain_materials.len() != usize::from(b.steps).pow(2) {
+                return invalid("Terrain material assignments require one entry per terrain grid cell");
+            }
+            if b.terrain_materials.iter().any(|id| !id.is_empty() && !material_ids.contains(id)) {
+                return invalid(format!("Terrain '{}' uses an unknown cell material. Assign a project material or clear the cell.", b.name));
+            }
+        }
     }
     for p in &doc.placements {
         safe_relative(&p.tag_path)?;
@@ -855,6 +866,7 @@ pub fn create_arena(name: &str, template: &str) -> Result<QuickForgeDocument> {
         locked: false,
         steps: 4,
         heights: vec![],
+        terrain_materials: vec![],
     };
     doc.geometry.push(brush(
         "arena-room",
@@ -1504,13 +1516,16 @@ pub fn preview_mesh(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
     for (brush_index,b) in doc.geometry.iter().enumerate() {
         let start = mesh.indices.len();
         let welds=welded_vertices.get(&brush_index);
-        for mut tri in brush_triangles_with_joins(b,masks[brush_index],terrain_masks[brush_index])? {
+        let mut painted = BTreeMap::<&str, Vec<u32>>::new();
+        for (triangle, mut tri) in brush_triangles_with_joins(b,masks[brush_index],terrain_masks[brush_index])?.into_iter().enumerate() {
             if let Some(welds)=welds {
                 for point in &mut tri {
                     if let Some(position)=welds.get(&point.map(f32::to_bits)){*point=*position;}
                 }
             }
-            if mesh.indices.len() / 3 >= MAX_TRIANGLES {
+            // Painted indices are appended after the base part. Every triangle
+            // still emits three vertices in its original order.
+            if mesh.positions.len() / 9 >= MAX_TRIANGLES {
                 return invalid("QuickForge mesh exceeds 32,000-triangle compilation budget");
             }
             let n = cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
@@ -1522,8 +1537,15 @@ pub fn preview_mesh(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
             let axis = (0..3)
                 .max_by(|a, b| n[*a].abs().total_cmp(&n[*b].abs()))
                 .unwrap();
+            // terrain_tris emits two top triangles and two bottom triangles
+            // per cell, then any remaining perimeter walls after the grid.
+            let indices = match b.terrain_materials.get(triangle / 4) {
+                Some(id) if triangle % 4 < 2 && !id.is_empty() && id != &b.material_id =>
+                    painted.entry(id.as_str()).or_default(),
+                _ => &mut mesh.indices,
+            };
             for v in tri {
-                mesh.indices.push((mesh.positions.len() / 3) as u32);
+                indices.push((mesh.positions.len() / 3) as u32);
                 mesh.positions.extend(v);
                 mesh.normals.extend(n);
                 let uv = match axis {
@@ -1541,6 +1563,16 @@ pub fn preview_mesh(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
             index_start: start,
             index_count: mesh.indices.len() - start,
         });
+        for (id, indices) in painted {
+            mesh.parts.push(ForgeMeshPart {
+                face_id: None,
+                brush_id: b.id.clone(),
+                material_id: id.into(),
+                index_start: mesh.indices.len(),
+                index_count: indices.len(),
+            });
+            mesh.indices.extend(indices);
+        }
     }
     Ok(mesh)
 }
@@ -1890,6 +1922,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
                 .triangle_indices
                 .iter()
                 .any(|t| *t * 3 >= part.index_start && *t * 3 < part.index_start + part.index_count)
+                && !item.brush_ids.contains(&part.brush_id)
             {
                 item.brush_ids.push(part.brush_id.clone());
             }
@@ -2103,6 +2136,7 @@ mod terrain_seams {
             position: rotate_axis([x, y, 0.], 2, YAW), rotation: [0., 0., YAW],
             dimensions: [width, depth, 2.], material_id: "surface".into(),
             visible: true, locked: false, steps: 3, heights: vec![0.; 16],
+            terrain_materials: vec![],
         }
     }
     fn pair() -> QuickForgeDocument {
@@ -2166,6 +2200,73 @@ mod terrain_seams {
             tile("se", 5., 0., 10., 8.), tile("nw", -3., 11., 6., 14.),
         ]);
         exact_shell(&doc, 4);
+    }
+
+    #[test]
+    fn painted_cells_keep_welded_vertices_and_assign_only_top_triangles_in_jms() {
+        let mut doc = pair();
+        for id in ["rock", "grass"] {
+            doc.materials.push(ForgeMaterial {
+                id: id.into(), name: id.into(), shader_path: None, color: [0.5; 3],
+            });
+        }
+        let plain = preview_mesh(&doc).unwrap();
+        let original = plain.parts.iter().find(|p| p.brush_id == "east").unwrap();
+        let cells = &mut doc.geometry[2].terrain_materials;
+        *cells = vec![String::new(); 9];
+        for i in [2, 8] { cells[i] = "rock".into(); }
+        cells[3] = "grass".into();
+        cells[4] = "surface".into();
+        let saved = serde_json::to_vec(&doc).unwrap();
+        assert_eq!(serde_json::from_slice::<QuickForgeDocument>(&saved).unwrap(), doc);
+        exact_shell(&doc, 1);
+        let painted = preview_mesh(&doc).unwrap();
+        assert_eq!(plain.positions, painted.positions);
+        assert_eq!(plain.normals, painted.normals);
+        assert_eq!(plain.uvs, painted.uvs);
+        assert_eq!(plain.indices.len(), painted.indices.len());
+        let east: Vec<_> = painted.parts.iter().filter(|p| p.brush_id == "east").collect();
+        assert_eq!(east.len(), 3);
+        assert_eq!(east[0].material_id, "surface");
+        assert_eq!(east[0].index_count, original.index_count - 18);
+        let jms = export_jms(&doc).unwrap();
+        let lines: Vec<_> = jms.lines().collect();
+        let triangles = &lines[lines.len() - painted.indices.len()..];
+        let mut seen = std::collections::BTreeSet::new();
+        for (triangle, row) in triangles.chunks_exact(3).enumerate() {
+            let vertices: Vec<usize> = row[2].split_whitespace().map(|s| s.parse().unwrap()).collect();
+            let first = vertices[0];
+            assert_eq!(vertices, [first, first + 1, first + 2]);
+            assert!(seen.insert(first));
+            let material = match first.checked_sub(original.index_start).map(|n| n / 3) {
+                Some(8 | 9 | 32 | 33) => 1,
+                Some(12 | 13) => 2,
+                _ => 0,
+            };
+            assert_eq!(row[1].parse::<usize>().unwrap(), material);
+            assert_eq!(painted.indices[triangle * 3] as usize, first);
+        }
+    }
+
+    #[test]
+    fn unpainted_terrain_keeps_legacy_encoding_and_rejects_bad_cell_references() {
+        let mut doc = pair();
+        let legacy = serde_json::to_string(&doc).unwrap();
+        assert!(!legacy.contains("terrainMaterials"));
+        assert_eq!(serde_json::from_str::<QuickForgeDocument>(&legacy).unwrap(), doc);
+        let original = export_jms(&doc).unwrap();
+        doc.geometry[1].terrain_materials = vec![String::new(); 9];
+        assert_eq!(export_jms(&doc).unwrap(), original);
+        assert_eq!(preview_mesh(&doc).unwrap().parts.len(), doc.geometry.len());
+        for id in ["missing", "Surface", " "] {
+            doc.geometry[1].terrain_materials[0] = id.into();
+            assert!(validate_document(&doc).is_err());
+        }
+        doc.geometry[1].terrain_materials = vec![String::new(); 8];
+        assert!(validate_document(&doc).is_err());
+        doc.geometry[1].terrain_materials.clear();
+        doc.geometry[0].terrain_materials = vec!["surface".into(); usize::from(doc.geometry[0].steps).pow(2)];
+        assert!(validate_document(&doc).is_err());
     }
 
     #[test]

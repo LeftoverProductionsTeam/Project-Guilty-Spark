@@ -8,6 +8,9 @@ import { chooseTool, openDrawer } from './navigation.ts';
 export async function prepareCeTerrain(main: Page, reference: OpenProject): Promise<OpenProject> {
   const title = 'Terrain ridge crossing';
   const surface = 'levels/test/bloodgulch/shaders/cap_metal';
+  const ground='levels/test/bloodgulch/shaders/blood ground';
+  const grass=reference.inspection?.tags.find(t=>!t.external&&t.class.trim()==='senv'&&t.path.toLowerCase().replaceAll('\\','/')===ground);
+  if(!grass)throw Error('The CE map is missing the Blood Gulch ground shader.');
   const sky = 'levels/test/bloodgulch/bloodgulch';
   const starts = [-1.5, -.5, .5, 1.5];
   await chooseTool(main, 'Map library');
@@ -76,6 +79,16 @@ export async function prepareCeTerrain(main: Page, reference: OpenProject): Prom
   const index = template.materials.findIndex(m => m.id === 'surface');
   expect(index).toBeGreaterThanOrEqual(0);
   await shaders.nth(index).fill(surface);
+  const known=template.materials.find(m=>m.id!=='surface'&&m.shaderPath?.toLowerCase().replaceAll('\\','/')===ground);
+  let paintId=known?.id;
+  if(!paintId){
+    await inspector.getByRole('button',{name:'Add material',exact:true}).click();
+    await expect(shaders).toHaveCount(template.materials.length+1);
+    await inspector.getByLabel('Material name',{exact:true}).last().fill('Ridge grass');
+    await shaders.last().fill(ground);
+    paintId=(await save()).quickForge!.materials.find(m=>m.name==='Ridge grass')?.id;
+  }
+  if(!paintId)throw Error('Missing second material after Save.');
   await inspector.getByLabel('Existing sky tag path', { exact: true }).fill(sky);
   await size(40, 24, 14);
   await position(2, 0, 2);
@@ -143,11 +156,25 @@ export async function prepareCeTerrain(main: Page, reference: OpenProject): Prom
   await main.keyboard.press('Control+y');
   expect(tiles((await save()).quickForge!, 8)).toEqual(ridge);
   await select('West');
+  await number('Terrain grid X',7);
+  await number('Terrain grid Y',4);
+  await number('Terrain brush radius',2);
+  await sculpt.getByLabel('Paint material',{exact:true}).selectOption(paintId);
+  await sculpt.getByRole('button',{name:'Paint terrain',exact:true}).click();
+  const colors=(doc:QuickForgeDocument)=>doc.geometry.filter(b=>b.kind==='terrain')
+    .map(b=>b.terrainMaterials?.filter(id=>id===paintId).length??0);
+  expect(colors((await save()).quickForge!)).toEqual([9,3]);
+  await main.keyboard.press('Control+z');
+  expect(colors((await save()).quickForge!)).toEqual([0,0]);
+  await main.keyboard.press('Control+y');
+  expect(colors((await save()).quickForge!)).toEqual([9,3]);
+  await select('West');
   await sculpt.getByRole('button', { name: 'Refine terrain to 16 × 16', exact: true }).click();
   await expect(seam).toBeVisible();
   const saved = await save();
   const doc = saved.quickForge!;
   const refined = tiles(doc, 16);
+  expect(colors(doc)).toEqual([36,12]);
   for (const [i, grid] of ridge.entries())
     for (let y = 0; y <= 8; y++) for (let x = 0; x <= 8; x++)
       expect(refined[i][2 * y * 17 + 2 * x]).toBe(grid[y * 9 + x]);

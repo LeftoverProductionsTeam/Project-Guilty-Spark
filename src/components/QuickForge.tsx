@@ -148,7 +148,7 @@ import { makeFiveModeTestPlan } from '../haloModeTestPlan';
 import { auditMultiplayerSpawns } from '../multiplayerSpawnAudit';
 import type { ForgeCamera, ForgeSnapshot } from './ForgeViewport';
 import Firefight from './Firefight';
-import { sculptJoinedTerrain, terrainGridAt, terrainRefinementPlan, refineTerrain, terrainSideName } from '../terrain';
+import { sculptJoinedTerrain, terrainGridAt, terrainRefinementPlan, refineTerrain, terrainSideName, paintTerrain, terrainCellAt } from '../terrain';
 import { analyzeCaveJoins } from '../caveJoinAnalysis';
 import { auditCaveExtensions, applyCaveSeamSnap } from '../caveSeamRepair';
 import { exactTerrainJoins, describeTerrainJoins, terrainBlendTargets, blendTerrainBorder, stitchTerrain, extendTerrain, type TerrainSide } from '../terrainJoinAnalysis';
@@ -163,7 +163,7 @@ import type { ToolLogReview } from '../haloToolDiagnostics';
 import { snapBrushToAuthoredMesh } from '../snapGeometry';
 import { createTagExchangeBundle, parseTagExchangeBundle, resolveTagExchangeBundle } from '../haloExchange';
 import { downloadLocalText } from '../exportHelpers';
-import type { SculptMode } from '../terrain';
+import type { TerrainTool } from '../terrain';
 import '../forge.css';
 
 function TunnelPlan({options}:{options:typeof tunnelDefaults}){
@@ -1019,10 +1019,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }, [activity.active, nativeSelectionSource, nativeSelectionTag, selectedNativePlacement?.id]);
   const [terrainRadius, setTerrainRadius] = useState(2);
   const [terrainStrength, setTerrainStrength] = useState(0.75);
+  const [paintChoice,setPaintChoice]=useState<string|null>(null);
   const [sculptError, setSculptError] = useState('');
-  const [viewportSculpt, setViewportSculpt] = useState<{id: string; mode: SculptMode} | null>(null);
+  const [viewportSculpt, setViewportSculpt] = useState<{id: string; mode: TerrainTool} | null>(null);
   const terrainTile = chosen.length === 1 && chosen[0].type === 'brush' &&
     chosen[0].value.kind === 'terrain' && !chosen[0].value.locked ? chosen[0].value : null;
+  const paintOptions=useMemo(()=>doc.materials.filter(m=>!m.name.startsWith('+')),[doc.materials]);
+  const paintId=paintChoice===''||paintOptions.some(m=>m.id===paintChoice)?paintChoice!:
+    paintOptions.find(m=>m.id!==terrainTile?.materialId)?.id??'';
+  const paintName=paintOptions.find(m=>m.id===paintId)?.name??'Restore tile material';
   const startHeights = validatedDoc === doc && !doc.native ? report?.terrainStartHeights : undefined;
   function alignTerrainStarts(id?:string){
     if(!startHeights||latestProject.current.quickForge!==doc||studioRole==='viewer')return;
@@ -1306,10 +1311,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
     return edit({ ...latestProject.current, quickForge: next }, description)!==false;
   }
-  function sculptAt(gx: number, gy: number, mode: SculptMode) {
+  function sculptAt(gx: number, gy: number, mode: TerrainTool) {
     if (!terrainTile) return;
     try {
-      const geometry = sculptJoinedTerrain(doc.geometry, terrainTile.id,
+      const geometry = mode==='paint'
+        ? paintTerrain(doc.geometry,terrainTile.id,Math.min(gx,terrainTile.steps-1),Math.min(gy,terrainTile.steps-1),terrainRadius,paintId)
+        : sculptJoinedTerrain(doc.geometry, terrainTile.id,
         Math.min(gx, terrainTile.steps), Math.min(gy, terrainTile.steps),
         terrainRadius, terrainStrength, mode);
       if (geometry !== doc.geometry && !commit({...doc, geometry}, `Terrain ${mode}`))return false;
@@ -2771,7 +2778,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   <button type="button" onClick={cancelEncounterPlacement}>Cancel placement</button>
                 </div>}
                 {activeSculpt&&<div className="forge-source-actions" role="status">
-                  <span>Click terrain to {activeSculpt.mode}</span>
+                  <span>{activeSculpt.mode==='paint'?'Click terrain · '+paintName:'Click terrain to '+activeSculpt.mode}</span>
                   <button type="button" onClick={()=>setViewportSculpt(null)}>Done sculpting</button>
                 </div>}
                 <ForgeViewport
@@ -2779,7 +2786,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   libraryDrop={libraryDrop}
                   onFloorSnapAction={bindFloorSnapAction}
                   floorSnapEnabled={canSnapSelection}
-                  terrainSculpt={activeSculpt ? {id:activeSculpt.id, apply:(x,y)=>sculptAt(x,y,activeSculpt.mode)} : undefined}
+                  terrainSculpt={activeSculpt ? {id:activeSculpt.id, apply:(x,y,local)=>activeSculpt.mode==='paint' && terrainTile
+                    ? sculptAt(...terrainCellAt(terrainTile,local),'paint') : sculptAt(x,y,activeSculpt.mode)} : undefined}
                   selectionGuard={nativeAiSelectionGuard}
                   onSelectMany={bspMode || encounterPlacement || assetBusy || studioRole === 'viewer' ? undefined : (ids, additive) => {
                     setSurfaceSelection(null);
@@ -2842,7 +2850,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           if(!xrEditable||!snapshot||forgeGeometryKey(snapshot.document)!==forgeGeometryKey(doc)||
                             (hit.face?.normal.z??0)<=0||hit.object.userData.brushId!==terrainTile.id)return false;
                           const local=hit.object.worldToLocal(hit.point.clone());
-                          return sculptAt(...terrainGridAt(terrainTile,local),mode)===true;
+                          const point=mode==='paint'?terrainCellAt(terrainTile,local):terrainGridAt(terrainTile,local);
+                          return sculptAt(...point,mode)===true;
                         }:undefined}
                         encounterFloor={hit=>floorPoint.current?.(hit)??null}
                         onEncounterPoint={encounterPlacement?point=>{
@@ -2864,6 +2873,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           ]:[]),
                           ...(vrSquad?[{key:'activation',label:'Squad appears',value:vrSquad.startActive?'At map start':'When called',unit:''}]:[]),
                           ...(vrDims?vrDims.map((value,index)=>({key:String(index),label:['Width','Depth','Height'][index],value,unit:'units'})):[]),
+                          ...(terrainTile?[
+                            {key:'terrain-paint',label:'Paint material',value:paintName,unit:''},
+                            {key:'terrain-radius',label:'Brush radius',value:terrainRadius,unit:'cells'},
+                          ]:[]),
                           ...(vrNode?.type==='brush'&&doc.materials.length>1?[{
                             key:'material',label:'Material',value:doc.materials.find(row=>row.id===vrNode.value.materialId)?.name??'Unassigned',unit:'',
                           }]:[]),
@@ -2952,6 +2965,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                             return changeNode(n=>n.type==='spawn'?{...n,value:{...n.value,gameModes}}:n,'Set spawn modes')===true;
                           }
                           if(!vrDims)return false;
+                          if(terrainTile&&key==='terrain-paint'){
+                            const choices=['',...paintOptions.map(m=>m.id)];
+                            setPaintChoice(choices[(choices.indexOf(paintId)+direction+choices.length)%choices.length]);
+                            return true;
+                          }
+                          if(terrainTile&&key==='terrain-radius'){
+                            setTerrainRadius(r=>Math.max(0,Math.min(32,r+direction)));
+                            return true;
+                          }
                           if(key==='material'&&vrNode.type==='brush'){
                             const index=doc.materials.findIndex(row=>row.id===vrNode.value.materialId);
                             const material=doc.materials[(index+direction+doc.materials.length)%doc.materials.length];
@@ -3900,6 +3922,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       chosen={chosen}
                       sculpt={{
                         radius:terrainRadius,setRadius:setTerrainRadius,
+                        paintId,paintOptions,setPaintChoice,
                         strength:terrainStrength,setStrength:setTerrainStrength,
                         startHeights,alignTerrainStarts,
                         refine:steps=>{
@@ -4693,15 +4716,16 @@ function ForgeProperties({
   sculpt: {
     radius:number; setRadius:(value:number)=>void;
     strength:number; setStrength:(value:number)=>void;
-    error:string; mode?:SculptMode;
-    setMode:(mode:SculptMode|null)=>void;
+    paintId:string; paintOptions:QuickForgeDocument['materials']; setPaintChoice:(id:string)=>void;
+    error:string; mode?:TerrainTool;
+    setMode:(mode:TerrainTool|null)=>void;
     startHeights?:Record<string,number>;
     alignTerrainStarts:(id?:string)=>void;
     refine:(steps:number)=>boolean;
     extend:(side:TerrainSide,rise:number)=>void;
     stitch:()=>void;
     blend:(target:string)=>void;
-    apply:(x:number,y:number,mode:SculptMode)=>void;
+    apply:(x:number,y:number,mode:TerrainTool)=>void;
   };
 }) {
   const node = chosen.length === 1 ? chosen[0] : null;
@@ -4912,6 +4936,20 @@ function ForgeProperties({
                     ))}
                   </div>
                   <div className="button-row">
+                    {sculpt.paintOptions.length<2 && <small>Add a second surface in Materials &amp; world settings to paint.</small>}
+                    <select aria-label="Paint material" value={sculpt.paintId}
+                      disabled={readOnly||node.value.locked} onChange={e=>sculpt.setPaintChoice(e.target.value)}
+                      title={(sculpt.paintOptions.find(m=>m.id===sculpt.paintId)?.name??'Restore tile material')+' · Add surfaces in Materials & world settings.'}>
+                      <option value="">Restore tile material</option>
+                      {sculpt.paintOptions.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+                    </select>
+                    <button type="button" disabled={readOnly||node.value.locked}
+                      onClick={()=>sculpt.apply(terrainX,terrainY,'paint')}
+                      title="Paint around X and Y. Set radius to 0 for one cell, or use the viewport brush to click the terrain.">
+                      {sculpt.paintId?'Paint terrain':'Erase paint'}
+                    </button>
+                  </div>
+                  <div className="button-row">
                     <select aria-label="Extend from edge" value={extensionSide} disabled={readOnly}
                       onChange={e=>setExtensionSide(Number(e.target.value) as TerrainSide)}>
                       {([0,1,2,3] as const).map(i=><option key={i} value={i}>{terrainSideName(i,node.value.rotation[2])}</option>)}
@@ -4936,12 +4974,13 @@ function ForgeProperties({
                   </>}
                   <label className="forge-field">Viewport brush
                     <select aria-label="Viewport terrain brush" value={sculpt.mode??''} disabled={readOnly||node.value.locked}
-                      onChange={event=>sculpt.setMode((event.target.value || null) as SculptMode | null)}>
+                      onChange={event=>sculpt.setMode((event.target.value || null) as TerrainTool | null)}>
                       <option value="">Off</option>
                       <option value="raise">Raise</option>
                       <option value="lower">Lower</option>
                       <option value="flatten">Flatten</option>
                       <option value="smooth">Smooth</option>
+                      <option value="paint">Paint material</option>
                     </select>
                   </label>
                   {sculpt.error && <Notice>{sculpt.error}</Notice>}
