@@ -993,6 +993,8 @@ SHA-256 map `440ef3407d3dc64261bc5dd39e40a2439e22ee0fd5bc05f0ed880e84c98a0be1`, 
 
 Open **Creator Studio → Halo server**, choose **Halo Custom Edition**, open your game type and choose **Match options → Vehicles → Enemy vehicle entry**. **On** allows players to take an empty seat beside an opponent. It does not eject anyone. **Off** explicitly prohibits it. **Use base rule** removes the override for older hosts. Save, choose the game type in **Level editor** and choose **Play**. With two local players, use **Play changes** to try another setting. This rule applies at match start.
 
+**Installed check.** Windows e3dd6570, Forerunner e7b4d4a913, installed ce-pair 3/3. Saved and reopened Private50 Oddball on Blood Gulch. Host and guest both reported Enemy vehicle entry enabled at tick 30 with goal 50, then disabled at tick 30 with goal 60 after Play changes. Both retained the shotgun and pistol. Only the host had the rule file. This verifies two local clients and synchronized rule changes. Actual boarding, remote peers and co-op are separate.
+
 ### Bring a QuickForge cave into BSP Workshop
 
 Select the cave in **World Outliner → Properties → Review cave conversion in BSP Workshop**. Place the entire shell inside one room. Resolve rim errors and show and unlock the brushes. Use **Use current QuickForge geometry** to validate and convert the level in one undoable edit. Reduce rim sides or stair steps if the layout exceeds 64 volumes. A terrain tile cannot be converted with this operation. **Back to QuickForge** leaves the review without applying it.
