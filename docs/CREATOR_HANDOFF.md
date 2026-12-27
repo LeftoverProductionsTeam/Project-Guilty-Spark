@@ -1,5 +1,7 @@
 # Spark creator handoff
 
+**Play a two-player CTF map on one PC.** In Level editor, use a Custom Edition Test Arena configured for Forerunner and native compilation. Set QuickForge game mode to CTF. Drag **Red CTF base** from the Inspector palette onto open floor. Copy the selected base with Ctrl+C and Ctrl+V, choose **Swap Red and Blue on the copy**, then **Choose floor position**. Click a clear floor opposite Red. If Spark asks for more space, move inward so all four starts fit. Save. Use the default renderer, leave custom rules unselected, check **Two players on this PC** and press **Play**. Stop closes both private windows.
+
 **If a squad cannot equip a weapon**
 
 In **AI encounters**, select the group. Under **Spawns with**, choose **Enemy default** or use **Load kit enemies & weapons** to select a weapon the character can hold. Save and build again. For standard Custom Edition campaigns, Spark checks the character’s standing animations before accepting the map.

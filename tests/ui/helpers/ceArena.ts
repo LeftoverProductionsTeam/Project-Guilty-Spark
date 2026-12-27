@@ -131,8 +131,20 @@ export async function createCeArena(main: Page, reference: OpenProject, ctf=fals
       await dialog.getByLabel(omit?'Leave out Red flag':'Swap Red and Blue on the copy').check();
       await place.click();
       await expect(main.getByText(/Click the floor to position the copied base/)).toBeVisible();
-      await canvas.click({position:point(.14)});
-      await expect(main.getByRole('button',{name:'Cancel placement',exact:true})).toHaveCount(0,{timeout:4000});
+      const pending=main.getByRole('button',{name:'Cancel placement',exact:true});
+      await expect(pending).toBeVisible();
+      // The placement hint and Inspector can resize the usable view.
+      for(const offset of [.14,.1,.18,.07]){
+        const view=await canvas.boundingBox();
+        if(!view)throw Error('No placement viewport');
+        await canvas.click({position:{x:view.width/2+offset*view.height,y:view.height*.55}});
+        try{await pending.waitFor({state:'hidden',timeout:1500});return;}
+        catch(error){
+          if(!await pending.isVisible())throw error;
+          console.log('Base placement still pending',offset,await pending.locator('..').innerText());
+        }
+      }
+      await expect(pending).toHaveCount(0);
     }
     await paste(true);
     const omitted=await snapshot(1,12);
