@@ -29,6 +29,7 @@ const basename = (s: string) => s.split('/').at(-1) ?? '';
 const isSourceFile = (s: LocalTextureCandidate) => extensions.test(s.name) &&
   Number.isSafeInteger(s.size) && s.size > 0 && s.size <= 96*1024*1024;
 const shaderClasses = new Set(['senv', 'soso', 'swat', 'sgla', 'schi', 'scex', 'sotr', 'smet', 'spla', 'shdr']);
+export const isMaterialShader = (kind:string) => shaderClasses.has(kind);
 const primaryLabel = /^(?:base map|base texture|diffuse map|diffuse texture|primary map|albedo map|bitmap)$/i;
 const validPath = (path: string) => path.split('/').every(part => part && part !== '.' && part !== '..');
 

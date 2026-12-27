@@ -27,6 +27,20 @@ export function tagIndex(tags:readonly Tag[]):TagIndex {
 export function lookupTag(tags:readonly Tag[]|undefined,id:number|null|undefined){
   if(tags&&id!=null)return tagIndex(tags).byId.get(id);
 }
+// A numeric tag ID only identifies an entry within one preserved map.
+export interface SourceTagIdentity {
+  projectId: string;
+  sha256: string;
+  tagId: number;
+  tagClass: string;
+  path: string;
+}
+export function matchesSourceTag({project,inspection}: import('./types').OpenProject, expected: SourceTagIdentity) {
+  if (!expected.sha256 || project.id !== expected.projectId || project.source?.sha256 !== expected.sha256 ||
+      inspection?.sha256 !== expected.sha256) return false;
+  const tag = lookupTag(inspection.tags,expected.tagId);
+  return tag?.class === expected.tagClass && tag.path === expected.path;
+}
 // Native clips belong to a weapon and its original view mesh. A staged
 // reference change never authorizes a different graph on that mesh.
 export function firstPersonClipSource(tags: readonly Tag[], model?: Tag, preferred?: Tag) {

@@ -24,7 +24,9 @@ import type {NativeAiStartView} from '../nativeAiStart';
 import NativeObjectShadows from './NativeObjectShadows';
 import GpuLightmapDraft,{GpuLightmapRenderer} from './GpuLightmapDraft';
 import {useAssemblyDonor} from '../useAssemblyDonor';
-import {assemblyBounds} from '../assemblyViewport';
+import {assemblyBounds, assemblyMaterialOwner, paintTerrainJoin} from '../assemblyViewport';
+import type {SourceTagIdentity} from '../editor';
+import AssemblyMaterialSource from './AssemblyMaterialSource';
 import type {AssemblyViewportSource} from '../assemblyViewport';
 import { useReflectionTextures } from '../useReflectionTextures';
 import {texturePreviewBudget} from '../resourceBudgets';
@@ -456,7 +458,7 @@ function Scene({
   onAddSelection?: (id: string) => void;
   onTransform: (o: SceneObject,duplicate?:boolean,sourceScope?:string) => boolean | void;
   mapTranslation?: Vec3;
-  onOpenTag?: (tagId: number, sourceProjectId: string) => void;
+  onOpenTag?: (tagId: number, region: 'base'|'donor') => void;
   bspLens: boolean;
   onPickSurface?: (pick:NativeSurfacePick,additive:boolean)=>void;
   shaderTextures: Record<number, THREE.Texture>;
@@ -615,12 +617,12 @@ function Scene({
   // Shader datum IDs are local to a cache. Joined geometry keeps the source
   // identity of each material, but has no baked lightmap of its own.
   const baseMaterials = {shaderTextures, lightmapTextures, shaderMetadata, extraTextures};
-  function bspAppearance(sourceId: string, materials: Partial<typeof baseMaterials> | undefined, joined = false) {
+  function bspAppearance(region: 'base'|'donor', materials: Partial<typeof baseMaterials> | undefined, joined = false) {
     return {
       wireframe: viewMode === 'wireframe',
       flatShading: viewMode === 'solid',
       materialLens: bspLens,
-      onShaderClick: bspLens && !cinematic && onOpenTag ? (id: number) => onOpenTag(id, sourceId) : undefined,
+      onShaderClick: bspLens && !cinematic && onOpenTag ? (id: number) => onOpenTag(id, region) : undefined,
       ...(viewMode === 'render' && materials ? {
         shaderTextures: materials.shaderTextures,
         shaderMetadata: materials.shaderMetadata,
@@ -707,7 +709,7 @@ function Scene({
           data={previewMesh}
           batchBsp
           greenScreen={greenScreen}
-          {...bspAppearance(project.id, baseMaterials)}
+          {...bspAppearance('base', baseMaterials)}
           color={viewMode === 'collision' ? '#526e79' : '#8c9292'}
           onSurfaceClick={!cinematic&&inspection&&previewMesh&&onPickSurface&&pickTarget!=='donor'?(triangle,point,additive)=>{const pick=nativeEdgePick(previewMesh,inspection.sha256,triangle,point);if(pick)onPickSurface(pick,additive);}:undefined}
         />
@@ -723,7 +725,7 @@ function Scene({
         const position=anchor&&draggedDonor?plan.translation.map((axis,i)=>axis+draggedDonor[i]-anchor[i]) as Vec3:plan.translation;
         return <group name="gs-assembly-donor" userData={{assetSurface:true}} position={position} rotation={[0,0,plan.yawDegrees*Math.PI/180]}>
           {(!joinedPreview||joinedPreview.retainsDonor)&&terrain&&<group userData={{viewportDrawCategory:"terrain"}}>
-            <Mesh greenScreen={greenScreen} data={terrain} {...bspAppearance(source.project.id, view)}
+            <Mesh greenScreen={greenScreen} data={terrain} {...bspAppearance('donor', view)}
               onSurfaceClick={!cinematic&&onPickSurface&&pickTarget==='donor'?(triangle,point)=>{
                 const pick=nativeEdgePick(terrain,source.inspection!.sha256,triangle,donorPoint(point,plan,true));
                 if(pick)onPickSurface(pick,false);
@@ -744,7 +746,7 @@ function Scene({
           sourceSha256:source.inspection!.sha256,tagId:assembly.surfaces[0].tagId})] : baseMaterials;
         return <group key={surface.source} name="gs-joined-source" userData={{assetSurface:true,viewportDrawCategory:"terrain"}}>
           <Mesh data={surface.mesh} greenScreen={greenScreen}
-            {...bspAppearance(donor ? source.project.id : project.id, materials, true)}
+            {...bspAppearance(donor ? 'donor' : 'base', materials, true)}
             onSurfaceClick={donor&&!cinematic&&!pickTarget&&onSelectDonor?(_triangle,point)=>onSelectDonor(point):undefined}/>
         </group>;
       })}
@@ -989,6 +991,7 @@ export default function World({
   const beginAssetImport=useAssetImportGuard(project.id,activity.active);
   const [tagRequest,setTagRequest]=useMapState<number|null>(project.id,'viewport.tags.request',null);
   const [tagSource,setTagSource]=useMapState(project.id,'viewport.tags.source',project.id);
+  const [assemblyPick,setAssemblyPick]=useMapState<SourceTagIdentity|null>(project.id,'viewport.tags.assembly',()=>null);
   const [tagRevision,setTagRevision]=useState(0);
   const [requestedMaterial, setRequestedMaterial] = useState<number>();
   const revealPanel=useRevealWorkspacePanel();
@@ -1010,6 +1013,7 @@ export default function World({
   const openObjectTag=(tagId:number|null,sourceId=project.id,shaderId?:number,reveal=true)=>{
     const source=sourceId===project.id?inspection:library?.documents.find(document=>document.id===sourceId)?.inspection;
     if(tagId!==null&&source&&!source.tags.some(tag=>tag.id===tagId))return;
+    if(assemblyPick)setAssemblyPick(null);
     setTagSource(sourceId);
     setRequestedMaterial(shaderId);
     setTagRequest(tagId);setTagRevision(value=>value+1);
@@ -1115,7 +1119,7 @@ export default function World({
     applySelection(id,shaderId,showPanel);
   };
   const tagDocument=library?.documents.find(document=>document.id===tagSource);
-  const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
+  const tagContext=assemblyPick?null:tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
   const catalogFor = useMemo(createViewportCatalog, []);
   const catalog = useMemo(() => catalogFor(librarySources), [catalogFor,librarySources]);
@@ -1269,6 +1273,13 @@ export default function World({
   };
   const assemblyDonor = useAssemblyDonor(project, placementDraft, activity.active && activity.graphicsResident);
   const { source: assembly, plan: assemblyPlan } = assemblyDonor;
+  function inspectMaterial(tagId:number,region:'base'|'donor') {
+    if(region==='base')return openObjectTag(tagId);
+    const owner=assembly && assemblyPlan && assemblyMaterialOwner(assembly,assemblyPlan,tagId);
+    if(!owner){notify('The imported material could not be identified. Check the source map in BSP Connections.');return;}
+    setAssemblyPick(owner);
+    inspector.show('tag');
+  }
   const donorBounds=useMemo(()=>assembly&&assemblyPlan?assemblyBounds(assembly.terrain,assemblyPlan.translation,assemblyPlan.yawDegrees):null,[assembly?.terrain,assemblyPlan?.translation,assemblyPlan?.yawDegrees]);
   const joinedBaseMesh=assemblyDonor.preview?.surfaces.find(surface=>surface.source===0)?.mesh;
   const joinedDonorMesh=assemblyDonor.preview?.surfaces.find(surface=>surface.source===1)?.mesh;
@@ -2657,6 +2668,32 @@ export default function World({
   // Explicit placement and edge tools still need triangle hits while the lens is selected.
   const bspLens = viewMode === 'materials' && renderAvailable && !pickTarget && !placingLoot && !encounterPick && !movingWholeMap;
   const inspectBspShader = bspLens && !cinematic && selectedId === undefined;
+  const terrainPaint=useMemo(()=>{
+    if(!inspectBspShader || !placementDraft?.terrainSeam || !inspection || !immersiveWritable)return null;
+    if(assemblyPick){
+      const next=assembly && paintTerrainJoin(placementDraft,assembly,assemblyPick);
+      return next && {next,side:placementDraft.donorTitle,path:assemblyPick.path};
+    }
+    if(tagSource!==project.id)return null;
+    const tag=lookupTag(inspection.tags,tagRequest);
+    if(!tag)return null;
+    const next=paintTerrainJoin(placementDraft,{project,inspection},{
+      projectId:project.id,sha256:inspection.sha256,tagId:tag.id,tagClass:tag.class,path:tag.path,
+    });
+    return next && {next,side:inspection.header.name,path:tag.path};
+  },[inspectBspShader,placementDraft,inspection,project,immersiveWritable,assemblyPick,assembly,tagSource,tagRequest]);
+  const terrainMaterialAction=terrainPaint && <button type="button" className="assembly-paint" title={terrainPaint.path}
+    disabled={terrainPaint.next===placementDraft || library?.busy}
+    onClick={()=>{
+      const draft=readMapSession<BspAssembly|null>(project.id,'bsp.draft',null);
+      if(!draft || assemblySignature(draft)!==assemblySignature(placementDraft) ||
+        assemblySignature(projectValue.current.bspAssembly??null)!==routeBaseline){
+        notify('The connection changed. Select the surface again.');return;
+      }
+      queueConnectionPreview(terrainPaint.next);
+      revealConnection();
+      notify('Review the terrain preview, then choose Apply connection to keep the material.');
+    }}>{terrainPaint.next===placementDraft?'Already on':'Preview on'} {terrainPaint.side} side of crossing</button>;
   const lensHint = !bspLens ? 'Material Lens paused while picking geometry'
     : inspectBspShader ? 'Material Lens · Click a colored surface to inspect its shader'
     : 'Material Lens · Colors identify shaders';
@@ -3271,7 +3308,7 @@ export default function World({
                   onFloorSnapAction={bindFloorSnapAction}
                   floorSnapEnabled={canSnapSelected}
                   onTransform={update}
-                  onOpenTag={inspectBspShader ? openObjectTag : undefined}
+                  onOpenTag={inspectBspShader ? inspectMaterial : undefined}
                   onPickSurface={movingWholeMap ? undefined : (pick,additive)=>{
                     if(encounterPick){placeEncounterPoint(pick.point);return;}
                     if(placingLoot)return;
@@ -3685,7 +3722,10 @@ export default function World({
           const id=readMapSession<number|null>(tagContext.project.id,'viewport.tags.selected',tagRequest);
           return id===null?Promise.resolve(false):onDetachTags(tagContext.project.id,id,anchor);
         }:undefined}
-          tag={!cinematic && selectedId === undefined ? (tagContext?.inspection ? (
+          tag={!cinematic && selectedId === undefined ? <>{terrainMaterialAction}{assemblyPick ? (
+            <AssemblyMaterialSource key={assemblyPick.projectId+':'+assemblyPick.sha256+':'+assemblyPick.tagId}
+              selection={assemblyPick} source={assembly} plan={assemblyPlan} library={library}/>
+          ) : tagContext?.inspection ? (
             <ViewportTags
                 key={tagContext.project.id}
                 project={tagContext.project}
@@ -3714,7 +3754,7 @@ export default function World({
               <p>{tagRequest===null?'Select an object or surface to see its definition.':'Open the source map to edit its definition.'}</p>
               {library && tagRequest !== null && <button disabled={library.busy} onClick={() => void library.onOpenSourceTag(tagSource, tagRequest)}>Open source map in Tag editor</button>}
             </>
-          )) : undefined}
+          )}</> : undefined}
         forge={!cinematic && inspection && (canEditForgeLayout || campaignForgeMap || project.forgeSidecar) ? (
           <ForgeSidecarPanel key={project.id} project={project} map={inspection} edit={edit} selected={chosen}
             onSelect={id => { setLocalSelected(id); onSelectObject?.(id); }}

@@ -44,10 +44,11 @@ if (source==='--installed') {
   const drive=cave||terrain||branch||preflightOnly||destination==='ce-workshop-drive';
   const arena=drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
   const materials=destination==='ce-materials';
+  const joinedMaterials=destination==='ce-joined-materials';
   const local=materials||arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-joined-materials, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -57,10 +58,10 @@ if (source==='--installed') {
     if(!metadata.sourceCommit||metadata.files.find(item=>item.file==='GuiltySpark.exe')?.sha256!==sha)
       throw Error('Installed Spark does not match its build receipt');
     const directory=path.join(context.directory,'acceptance');
-    const map=path.resolve('Runtimes/Halo Custom Edition/maps',weather?'beavercreek.map':'bloodgulch.map');
-    const original=ce?await digest(map):null;
+    const map=path.resolve('Runtimes/Halo Custom Edition/maps',joinedMaterials?'timberland.map':weather?'beavercreek.map':'bloodgulch.map');
+    const original=ce||joinedMaterials?await digest(map):null;
     const sidewinder=path.join(path.dirname(map),'sidewinder.map');
-    const pickupSha=pickup||transfer?await digest(sidewinder):null;
+    const pickupSha=pickup||transfer||joinedMaterials?await digest(sidewinder):null;
     const installed=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
     const privateVariant=custom&&!pair&&process.env.SPARK_QA_LEGACY_PRIVATE50==='1';
     const runtime=privateVariant?path.join(context.directory,'custom-runtime'):installed;
@@ -89,6 +90,9 @@ if (source==='--installed') {
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
       ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_CE_MATERIALS:materials?'1':'0',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_TAG_ROUNDTRIP:tagRoundtrip?'1':weaponRoundtrip?'weapon':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
         {SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
+    }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
+      SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
+      SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
     }:traced?{}:placements?{SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced?await digest(donor):null;
@@ -137,9 +141,17 @@ if (source==='--installed') {
     try {
       await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(ce?[map,path.resolve('tools/invader')]:[])],context,{env});
     } finally {
-      if(((pickup||transfer)&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
+      if((pickupSha&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+    if(joinedMaterials){
+      const proof=result.joinedMaterials;
+      if(!result.complete||result.appSha256!==sha||result.ceLocal||!proof?.base?.hit||!proof.donor?.hit||proof.sourceTag!==proof.donor.path||
+          proof.base.sha256!==original||proof.donor.sha256!==pickupSha||proof.base.projectId===proof.donor.projectId)
+        throw Error('Missing installed joined material ownership evidence');
+      console.log(JSON.stringify({suite:destination,joinedMaterials:proof}));
+      return;
+    }
     if(preflightOnly){
       if(!result.complete||result.appSha256!==sha||!result.precision?.cleared||result.precision.volumes?.length!==2||
         result.precision.kit!=='vehicles/warthog/mp_warthog'||result.ceLocal)
@@ -2438,6 +2450,40 @@ try{
   await launchNative();
   const boot=await invoke(main,'bootstrap');await invoke(main,'save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
   if(launchOnly){expect(path.resolve(boot.dataDirectory)).toBe(path.join(root,'library'));await expect(main.locator('#root')).not.toBeEmpty();step('Actual embedded app starts with its isolated library and no mocked IPC',{url:main.url()});}
+  if(process.env.SPARK_LIFECYCLE_JOINED_MATERIALS==='1'){
+    const baseFile=process.env.SPARK_QA_MEGAWORLD_BASE,donorFile=process.env.SPARK_QA_MEGAWORLD_DONOR;
+    if(!launchOnly||logicOnly||!baseFile||!donorFile||process.env.SPARK_QA_MEGAWORLD_COMPILE==='1'||process.env.SPARK_QA_MEGAWORLD_TARGET)
+      throw Error('Joined materials requires isolated source-only preview with two CE maps');
+    report.scope='native-ce-joined-materials';
+    const {nativeMegaWorldCreation,nativeConnectionControl,verifyJoinedMaterialOwners}=await import('./native-logic-roundtrip.mjs');
+    const call=(command,args)=>invoke(main,command,args);
+    const gameRoot=path.dirname(path.dirname(baseFile));
+    await call('register_runtime',{registration:{id:crypto.randomUUID(),runtimeId:'haloCustomEdition',root:gameRoot,
+      executable:path.join(gameRoot,'haloce.exe'),dataRoot:gameRoot,version:null,networkVersion:null}});
+    await main.reload();
+    const receipt=report.megaWorldCreation={};
+    await nativeMegaWorldCreation({page:main,call,receipt,expect,baseFile,donorFile,root});
+    const {project:world}=await call('open_project',{id:receipt.projectId});
+    expect(world.bspAssembly).toEqual(receipt.plan);
+    await (await nativeConnectionControl(main,'button','Preview joined seam & clearance')).click();
+    const construction=main.getByRole('region',{name:'Construction panel',exact:true});
+    await expect(construction.locator('.bsp-assembly')).toContainText('Source clearance checked at',{timeout:180000});
+    await expect(main.getByTestId('assembly-source-status')).toHaveAttribute('data-joined-triangles',/^[1-9]\d*$/);
+    await construction.getByRole('button',{name:'Close Construction',exact:true}).click();
+    await expect(construction).toBeHidden();
+    expect(world.bspAssembly.terrainSeam).toBeTruthy();
+    report.joinedMaterials=await verifyJoinedMaterialOwners({page:main,world,call,expect});
+    await expect(construction).toBeHidden();
+    const source=main.getByTestId('assembly-material-source');
+    await source.getByRole('button',{name:'Open source material',exact:true}).click();
+    const chosenTag=main.locator('.tag-row.selected:visible');
+    await expect(chosenTag).toHaveAttribute('aria-pressed','true',{timeout:45000});
+    const pathShown=(await chosenTag.getAttribute('title')).replaceAll('\\','/').toLowerCase();
+    expect(pathShown).toBe(report.joinedMaterials.donor.path);
+    report.joinedMaterials.sourceTag=pathShown;
+    expect((await call('open_project',{id:world.id})).project.bspAssembly).toEqual(receipt.plan);
+    step('Material Lens identified the same shader ID in Timberland and Sidewinder by source after reopening the joined world',report.joinedMaterials);
+  }
 
 
 

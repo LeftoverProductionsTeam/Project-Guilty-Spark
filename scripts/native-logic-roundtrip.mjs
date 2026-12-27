@@ -741,6 +741,97 @@ export async function nativeFinishConnectedSourceTagImport({page,call,root,recei
  imported.explicitReimport.fullProcessRestart=true;
 }
 
+// Installed CE609 joined preview, with Construction closed. Use the same
+// Three.js projection as the placement helpers (three.js authors, CONTRIBUTORS.md).
+export async function verifyJoinedMaterialOwners({page,world,call,expect}){
+ const {shaderDebugColor}=await import('../src/renderView.ts');
+ const {BufferGeometry,DoubleSide,Float32BufferAttribute,Mesh,MeshBasicMaterial,Raycaster,Vector2}=await import('three');
+ const shaderId=3939436889,plan=world.bspAssembly;
+ const base={projectId:world.id,sha256:'69d539409004bde866e3fb510d43fa9e155fb8dd0525fe6e2ffe1efe3664e0ea',path:'levels/test/timberland/shaders/timberland_ground'};
+ const donor={projectId:plan.donorProjectId,sha256:'ac8580a914f96249fa10fd95ee10065a4513fd6147f1d1e2d768adae59407b4a',path:'levels/test/sidewinder/shaders/sidewinder ice'};
+ expect(base.projectId).not.toBe(donor.projectId);
+ const {viewport}=await call('preview_bsp_assembly',{projectId:world.id,includeGeometry:true,draft:plan});
+ expect(viewport).toMatchObject({projectId:world.id,sourceSha256:base.sha256,donorSha256:donor.sha256});
+ const joined=page.getByTestId('assembly-source-status');
+ const triangles=viewport.surfaces.reduce((n,s)=>n+s.mesh.indices.length/3,0);
+ await expect(joined).toHaveAttribute('data-joined-triangles',String(triangles),{timeout:45000});
+ await expect(joined).toHaveAttribute('data-source-sha',donor.sha256);
+ expect(await joined.getAttribute('data-preview-id')).not.toBe(donor.projectId);
+ const canvas=page.getByTestId('viewport').locator('canvas:visible');
+ const mode=page.getByRole('combobox',{name:'Viewport display mode',exact:true});
+ const color=shaderDebugColor(shaderId).slice(1).match(/../g).map(hex=>parseInt(hex,16));
+ const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
+ const normalize=path=>path.replaceAll('\\','/').toLowerCase();
+ await openDrawer(page,'Inspector');
+ await mode.selectOption('materials');
+ await page.getByRole('button',{name:'Frame both regions (F)',exact:true}).click();
+ await expect(canvas).toHaveAttribute('data-gs-camera-pose',/target/);
+ const material=new MeshBasicMaterial({side:DoubleSide});
+ const meshes=viewport.surfaces.map(({mesh})=>new Mesh(new BufferGeometry()
+   .setAttribute('position',new Float32BufferAttribute(mesh.positions,3)).setIndex(mesh.indices),material));
+ async function hit(source){
+  const {mesh}=viewport.surfaces.find(s=>s.source===source);
+  // Reproject after opening the Inspector, since the dock can resize the canvas.
+  await page.waitForTimeout(500);
+  const box=await canvas.boundingBox(),pose=JSON.parse(await canvas.getAttribute('data-gs-camera-pose'));
+  expect(pose.type).toBe('PerspectiveCamera');
+  const camera=new PerspectiveCamera(pose.fov,box.width/box.height,.03,20000);
+  camera.position.fromArray(pose.position);camera.quaternion.fromArray(pose.quaternion);
+  camera.zoom=pose.zoom;camera.updateMatrixWorld(true);camera.updateProjectionMatrix();
+  const points=[];
+  for(const r of mesh.materialRanges.filter(r=>r.shaderTagId===shaderId)){
+   for(let i=r.indexStart;i<r.indexStart+r.indexCount;i+=3){
+    const [a,b,c]=[0,1,2].map(j=>new Vector3().fromArray(mesh.positions,3*mesh.indices[i+j]).project(camera));
+    const center=a.clone().add(b).add(c).divideScalar(3);
+    if(Math.abs(center.x)>.94||Math.abs(center.y)>.85||Math.abs(center.z)>=1)continue;
+    const area=Math.abs((b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y));
+    const span=Math.max(a.distanceTo(b),b.distanceTo(c),c.distanceTo(a));
+    if(area>0)points.push({x:Math.floor((center.x+1)*box.width/2),y:Math.floor((1-center.y)*box.height/2),triangle:i/3,margin:area/span});
+   }
+  }
+  // Prefer broad interiors and discard candidates hidden behind scenery or panels.
+  const png=(await canvas.screenshot({scale:'css'})).toString('base64');
+  const visible=await page.evaluate(async({png,color,points})=>{
+   const image=await createImageBitmap(new Blob([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],{type:'image/png'}));
+   const ctx=new OffscreenCanvas(image.width,image.height).getContext('2d',{willReadFrequently:true});
+   ctx.drawImage(image,0,0);image.close();
+   return points.filter(({x,y})=>ctx.getImageData(x-1,y-1,3,3).data.every((v,i)=>i%4===3||Math.abs(v-color[i%4])<=5));
+  },{png,color,points:points.sort((a,b)=>b.margin-a.margin)});
+  // A palette swatch can repeat. Require the clicked ray's nearest BSP face
+  // to belong to the intended source and match the projected triangle.
+  const ray=new Raycaster(),target=meshes[viewport.surfaces.findIndex(s=>s.source===source)];
+  const p=visible.slice(0,32).find(({x,y,triangle})=>{
+   ray.setFromCamera(new Vector2(2*x/box.width-1,1-2*y/box.height),camera);
+   const first=ray.intersectObjects(meshes,false)[0];
+   return first?.object===target&&first.faceIndex===triangle;
+  });
+  expect(p,'No visible interior for '+[base,donor][source].path).toBeTruthy();
+  await canvas.click({position:{x:p.x,y:p.y}});
+  return p;
+ }
+ try{
+  base.hit=await hit(0);
+  const tag=inspector.locator('.viewport-tags[data-tag-id]');
+  await expect(inspector.getByRole('tab',{name:'Shared tag',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect(tag).toHaveAttribute('data-history-project',base.projectId);
+  await expect(tag).toHaveAttribute('data-tag-id',String(shaderId));
+  expect(normalize(await tag.locator('.viewport-tag-heading strong').getAttribute('title'))).toBe(base.path);
+  donor.hit=await hit(1);
+  const preview=page.getByTestId('assembly-material-source');
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute('data-source-project',donor.projectId);
+  await expect(preview).toHaveAttribute('data-source-sha',donor.sha256);
+  await expect(preview).toHaveAttribute('data-shader-id',String(shaderId));
+  expect(normalize(await preview.getAttribute('data-shader-path'))).toBe(donor.path);
+  return {shaderId,base,donor};
+ }finally{
+  meshes.forEach(m=>m.geometry.dispose());
+  material.dispose();
+  await page.getByRole('button',{name:'Back to Textured',exact:true}).click();
+  await expect(mode).toHaveValue('render');
+ }
+}
+
 export async function nativeConnectionControl(page,role,name){
  const panel=page.getByRole('region',{name:'Construction panel',exact:true});
  const node=panel.getByRole(role,{name,exact:true,includeHidden:true});await revealPagedControl(node);return node;
@@ -778,6 +869,7 @@ export async function nativeMegaWorldCreation({page,call,receipt,expect,baseFile
   const boot=await call('bootstrap');await call('save_settings',{settings:{...boot.settings,hekTagsDirectory:folder}});
   receipt.donorPreparation={tag:tag.path,files:files.length,bytes,toolSha256:await hash(tool),recursiveNativeExtraction:true,entireSdkCopied:false};
  }
+ if(process.env.SPARK_LIFECYCLE_JOINED_MATERIALS==='1')await dialog.getByLabel('Starting crossing',{exact:true}).selectOption('terrain');
  await dialog.getByLabel('MegaWorld name',{exact:true}).fill('Timberland–Sidewinder authored connection');
  await dialog.getByRole('button',{name:'Create MegaWorld',exact:true}).click();await expect(dialog).toBeHidden({timeout:180000});
  const entry=(await call('bootstrap')).entries.find(row=>row.title==='Timberland–Sidewinder authored connection');if(!entry)throw Error('New world was not admitted');

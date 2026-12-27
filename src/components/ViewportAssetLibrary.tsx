@@ -48,7 +48,7 @@ export interface ViewportLibraryControls {
   onReduceModel?: (projectId:string, placementId:string, assetId:string, target:number, maxError:number, signal:AbortSignal) => Promise<void>;
   onPlaceMesh: (item: ViewportAsset, position: Vec3, replaceId?: string | null) => Promise<string | void>;
   onSaveMap: (id: string) => Promise<void>;
-  onOpenSourceTag: (id: string, tagId: number) => Promise<void>;
+  onOpenSourceTag: (id: string, tagId: number, expected?: import('../editor').SourceTagIdentity) => Promise<void>;
   busy: boolean;
 }
 

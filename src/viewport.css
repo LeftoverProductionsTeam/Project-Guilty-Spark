@@ -15,6 +15,10 @@
 
 /* Read-only local DDS/PNG shader assignment; not a compiled Halo material. */
 .material-lens-assignment { display:flex; flex-direction:column; padding:var(--gs-ui-gap); gap:5px; border-bottom:1px solid rgba(140,160,180,.18); }
+.assembly-paint { max-width:100%; white-space:normal; overflow-wrap:anywhere; margin-bottom:var(--gs-ui-gap); }
+.assembly-material-source { min-width:0; overflow-wrap:anywhere; }
+.assembly-material-source select { width:100%; }
+.assembly-material-source .row { flex-wrap:wrap; }
 .material-lens-assignment > button { text-align:left; }
 .viewport-footer { flex: none; min-width: 0; }
 .viewport-bsp-actions {

@@ -96,7 +96,7 @@ import {useInterfaceScale} from './useInterfaceScale';
 import { UiCuePlayer } from './uiCuePlayer';
 import { pinOwnedInterfaceBitmap, matchesOwnedInterfaceBitmap, decodeBoundedInterfaceBitmap } from './ownedInterfaceBitmap';
 import type { OwnedBitmapPreview } from './ownedBitmapPreview';
-import { initialHistory, thumbnail } from './editor';
+import { initialHistory, thumbnail, matchesSourceTag, type SourceTagIdentity } from './editor';
 import type {HistoryAction} from './editor';
 import { assetMeshScope, matchesAssetMesh,activeDocument,documentReducer,emptyMapDocuments} from './mapDocuments';
 import {applyLibraryReceipt,checkedSaveReceipt,applyBuildHistory} from './libraryReceipts';
@@ -1108,14 +1108,30 @@ export default function App() {
       await workspaceWindows.refresh();
     }catch(error){notice(String(error),'error');}finally{setBusy(false);}
   }
-  async function openProject(id: string, stayInWorkspace?: Workspace) {
+  async function openProject(id: string, stayInWorkspace?: Workspace, expectedTag?: SourceTagIdentity) {
     const requestedNavigation=++workspaceNavigation.current;
-    const existing=documentsRef.current.documents.find(d=>d.id===id);if(existing?.history.current){selectMap(id,stayInWorkspace ?? defaultProjectWorkspace(existing.history.current,existing.inspection));return true;}
+    function acceptSource(open:OpenProject){
+      if(!expectedTag)return true;
+      if(id!==expectedTag.projectId || !matchesSourceTag(open,expectedTag)){
+        notice('The source map or its material has changed. Reconnect the original map in BSP Connections.', 'error');
+        return false;
+      }
+      writeMapSession(id,'tags.focus',expectedTag.tagId);
+      return true;
+    }
+    const existing=documentsRef.current.documents.find(d=>d.id===id);
+    if(existing?.history.current){
+      if(!acceptSource({project:existing.history.current,inspection:existing.inspection}))return false;
+      selectMap(id,stayInWorkspace ?? defaultProjectWorkspace(existing.history.current,existing.inspection));
+      return true;
+    }
     setBusy(true);
     try {
       const prior=historyRef.current;
       if(prior.dirty&&prior.current&&(!native||windowWritersRef.current[prior.current.id]!==false))await save();
       const open = await call<OpenProject>('open_project', { id });
+      if(expectedTag && workspaceNavigation.current!==requestedNavigation)return false;
+      if(!acceptSource(open))return false;
       await load(open);
       // Compare navigation intent, including leaving and returning to the same route.
       if(workspaceNavigation.current===requestedNavigation)setWorkspace(stayInWorkspace ?? defaultProjectWorkspace(open.project,open.inspection));
@@ -1126,7 +1142,12 @@ export default function App() {
       setBusy(false);
     }
   }
-  async function openSourceTag(id:string,tagId:number) {
+  async function openSourceTag(id:string,tagId:number,expected?:SourceTagIdentity) {
+    if(expected){
+      if(expected.projectId!==id || expected.tagId!==tagId){notice('Select the surface again before opening its source.', 'error');return;}
+      await openProject(id,'tags',expected);
+      return;
+    }
     // Bind focus to the source owner before opening it; the current map may
     // still be the destination while the native document claim is pending.
     writeMapSession(id,'tags.focus',tagId);

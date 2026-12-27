@@ -1,8 +1,14 @@
 import {describe,it,expect} from 'vitest';
-import {assemblyViewportSource,assemblyBounds,currentAssemblyPreview,currentAssemblyDraftPreview} from './assemblyViewport';
+import {assemblyMaterialOwner,paintTerrainJoin,assemblyViewportSource,assemblyBounds,currentAssemblyPreview,currentAssemblyDraftPreview} from './assemblyViewport';
 import type {OpenProject,MapInspection,MeshData,SceneObject} from './types';
 import {assemblySignature} from './bspAssembly';
 import type {BspAssembly} from './bspAssembly';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {matchesSourceTag} from './editor';
+import AssemblyMaterialSource from './components/AssemblyMaterialSource';
+import type {ViewportLibraryControls} from './components/ViewportAssetLibrary';
+
 const sha='a'.repeat(64);
 function fixture(){
  const mesh:MeshData={label:'actual BSP',source:'halo-bsp',positions:[0,0,0,2,0,0,0,2,0,4,4,1],indices:[0,1,2,1,2,3],uvs:[0,0,1,0,0,1,1,1],lightmapUvs:[0,0,1,0,0,1,1,1],parts:[{name:'first',indexStart:0,indexCount:3},{name:'second',indexStart:3,indexCount:3}],materialRanges:[{shaderTagId:11,bspIndex:0,lightmapIndex:0,lightmapPage:0,lightmapBitmapTagId:20,hasLightmapUvs:true,indexStart:0,indexCount:3},{shaderTagId:12,bspIndex:1,lightmapIndex:1,lightmapPage:3,lightmapBitmapTagId:21,hasLightmapUvs:true,indexStart:3,indexCount:3}]};
@@ -62,4 +68,67 @@ it('admits an uncommitted first plan and rejects it after the current project ch
  expect(currentAssemblyDraftPreview(empty,first,assemblySignature(null),preview)).toBe(preview);
  expect(currentAssemblyDraftPreview(project,first,assemblySignature(null),preview)).toBeUndefined();
  expect(currentAssemblyDraftPreview(project,saved,assemblySignature(saved),preview)).toBeUndefined();
+});
+
+function materialPair(){
+ const {open,plan}=fixture();
+ const shader={id:3939436889,class:'senv',path:'levels/test/sidewinder/shaders/sidewinder ice',references:[{label:'Base map',class:'bitm',targetId:24}]};
+ open.inspection!.tags.push(shader as never,{id:24,class:'bitm',path:'levels/test/sidewinder/bitmaps/ice'} as never);
+ open.inspection!.renderMesh!.materialRanges![1].shaderTagId=shader.id;
+ const joined={...plan,donorProjectId:'saved-ice',donorTitle:'Sidewinder',baseBspIndex:1,
+   terrainSeam:{baseShaderPath:'original-ground',donorShaderPath:'original-ice',bankHeight:3,shoulderWidth:6}};
+ const source=assemblyViewportSource(open,joined);
+ const donor={...open,project:{...open.project,id:joined.donorProjectId}};
+ const base=structuredClone(donor);
+ base.project.id='saved-ground';
+ base.project.source!.sha256=base.inspection!.sha256='b'.repeat(64);
+ base.inspection!.tags[2].path='levels/test/timberland/shaders/timberland_ground';
+ const owner=assemblyMaterialOwner(source,joined,shader.id)!;
+ return {source,joined,donor,base,owner};
+}
+
+it('routes identical shader numbers to the saved source, never to the host or temporary texture document',()=>{
+ const {source,joined,donor,base,owner}=materialPair();
+ expect(owner).toMatchObject({tagId:3939436889,projectId:'saved-ice',sha256:sha,tagClass:'senv'});
+ expect(matchesSourceTag(donor,owner)).toBe(true);
+ expect(matchesSourceTag(base,owner)).toBe(false);
+ expect(matchesSourceTag(source.open,owner)).toBe(false);
+ expect(matchesSourceTag(donor,{...owner,path:base.inspection!.tags[2].path})).toBe(false);
+ expect(matchesSourceTag(donor,{...owner,tagClass:'bitm'})).toBe(false);
+ expect(matchesSourceTag({...donor,inspection:base.inspection},owner)).toBe(false);
+ expect(assemblyMaterialOwner(source,joined,24)).toBeNull();
+ expect(assemblyMaterialOwner(source,{...joined,donorSource:base.project.source!},owner.tagId)).toBeNull();
+});
+
+it('shows the preserved material, follows its own bitmap and protects a changed donor',()=>{
+ const {source,joined,donor,owner,base}=materialPair();
+ const markup=(map?:OpenProject)=>renderToStaticMarkup(createElement(AssemblyMaterialSource,{
+   plan:joined,source,selection:owner,library:{documents:map?[{id:owner.projectId,history:{current:map.project,dirty:true},inspection:map.inspection}]:[]} as unknown as ViewportLibraryControls,
+ }));
+ expect(markup()).toContain('Open source material');
+ const opened=markup(donor);
+ expect(opened).toContain('unsaved edits');
+ expect(opened).toContain(owner.path);
+ expect(opened).toContain('sidewinder/bitmaps/ice');
+ expect(opened).not.toContain('timberland_ground');
+ expect(markup(base)).not.toContain('Open source material');
+ expect(markup(base)).toContain('Reconnect the original');
+});
+
+it('stages independent ground and ice projections on one crossing and rejects a stale or wrong-side pick',()=>{
+ const {source,joined,base,owner}=materialPair();
+ const before=JSON.stringify(joined);
+ const baseOwner={...owner,projectId:base.project.id,sha256:base.inspection!.sha256,path:base.inspection!.tags[2].path};
+ const changed=paintTerrainJoin(joined,source,owner)!;
+ expect(changed.terrainSeam).toEqual({...joined.terrainSeam,donorShaderPath:owner.path});
+ expect(paintTerrainJoin(changed,source,owner)).toBe(changed);
+ const both=paintTerrainJoin(changed,base,baseOwner)!;
+ expect(both.terrainSeam).toEqual({...changed.terrainSeam,baseShaderPath:baseOwner.path});
+ expect(assemblySignature(both)).not.toEqual(assemblySignature(changed));
+ expect(paintTerrainJoin(joined,base,owner)).toBeNull();
+ expect(paintTerrainJoin(joined,source,baseOwner)).toBeNull();
+ expect(paintTerrainJoin({...joined,donorBspIndex:0},source,owner)).toBeNull();
+ expect(paintTerrainJoin({...joined,terrainSeam:undefined},source,owner)).toBeNull();
+ expect(paintTerrainJoin(joined,source,{...owner,sha256:'f'.repeat(64)})).toBeNull();
+ expect(JSON.stringify(joined)).toBe(before);
 });

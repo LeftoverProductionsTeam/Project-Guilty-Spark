@@ -5,6 +5,43 @@ import type {Project} from './types';
 import type {OwnedSourceMesh} from './useOwnedForgeModels';
 import {resolveBspMesh} from './renderView';
 
+import {lookupTag, matchesSourceTag, type SourceTagIdentity} from './editor';
+import {isMaterialShader} from './shaderTextureMatching';
+
+// Render resources belong to the temporary preview. Only the saved source
+// document can accept edits, even if both maps reuse the same tag number.
+export function assemblyMaterialOwner(source: AssemblyViewportSource, plan: BspAssembly, tagId: number): SourceTagIdentity | null {
+ const {project,inspection}=source.open;
+ const sha256=plan.donorSource.sha256;
+ if(!plan.donorProjectId || !sha256 || plan.donorProjectId===project.id ||
+    !inspection || inspection.sha256!==sha256 || project.source?.sha256!==sha256 ||
+    project.source.cacheVersion!==plan.donorSource.cacheVersion)return null;
+ const shader=lookupTag(inspection.tags,tagId);
+ if(!shader?.path || !isMaterialShader(shader.class))return null;
+ return {projectId:plan.donorProjectId,sha256,tagId,tagClass:shader.class,path:shader.path};
+}
+
+// Only copy the shader path into the existing terrain recipe. The native
+// join checks floor UVs, collision and clearance before Apply is enabled.
+export function paintTerrainJoin(plan:BspAssembly, source:OpenProject|AssemblyViewportSource, pick:SourceTagIdentity) {
+ const seam=plan.terrainSeam;
+ if(!seam || plan.separateNativeBsps || plan.rebuildNativeConnector)return null;
+ const donor='open' in source;
+ if(donor){
+   const owner=assemblyMaterialOwner(source,plan,pick.tagId);
+   if(!owner || owner.projectId!==pick.projectId || owner.sha256!==pick.sha256 ||
+      owner.tagClass!==pick.tagClass || owner.path!==pick.path)return null;
+ }else if(pick.projectId===plan.donorProjectId || !matchesSourceTag(source,pick))return null;
+ const map=donor?source.open:source;
+ const tag=lookupTag(map.inspection?.tags,pick.tagId);
+ if(tag?.class!=='senv'||tag.shaderPreview?.alphaTest||tag.shaderPreview?.alphaBlended||/clip/i.test(tag.path))return null;
+ const part=donor?plan.donorBspIndex:(plan.baseBspIndex??0);
+ if(!map.inspection?.renderMesh?.materialRanges?.some(range=>range.bspIndex===part && range.shaderTagId===tag.id && range.indexCount>=3))return null;
+ const key=donor?'donorShaderPath':'baseShaderPath';
+ if(seam[key]===tag.path)return plan;
+ return {...plan,terrainSeam:{...seam,[key]:tag.path}};
+}
+
 export interface AssemblyViewportSource {open:OpenProject;terrain:MeshData;surfaces:OwnedSourceMesh[];placements:SceneObject[];warning:string|null;}
 /** Read the exact saved donor. Region motion changes its matrix, never source
  * vertices, UVs, shader IDs or the identity used by native bitmap readers. */
