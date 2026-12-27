@@ -1060,7 +1060,8 @@ try {
     await panel.getByLabel('Random amount').check();
     await number('Minimum enemies',2);
     await panel.getByLabel('Custom health').check();
-    const squadHealth=copyCE&&process.env.SPARK_SQUAD_COMBAT==='1'?15:135;
+    const reward=copyCE&&process.env.SPARK_SQUAD_REWARD==='1';
+    const squadHealth=reward?5:copyCE&&process.env.SPARK_SQUAD_COMBAT==='1'?15:135;
     await number('Spawn health',squadHealth);
     await panel.getByLabel('Spawn weapon').selectOption('weapons/plasma pistol/plasma pistol');
     await panel.getByLabel('Respawn',{exact:true}).check();
@@ -1271,25 +1272,78 @@ try {
     }
     if(copyCE){
       const retry=process.env.SPARK_SQUAD_RETRY==='1';
-      if(retry){
+      let supply;
+      if(retry||reward){
         const squads=await read();
         const selector=page.locator('.forge-ai-encounters').getByLabel('Campaign encounter',{exact:true});
         for(const squad of squads){
           await selector.selectOption(squad.name);
           if(squad.spawner?.respawnSeconds)await panel.getByLabel('Respawn',{exact:true}).uncheck();
           if(squad.spawner?.minimum)await panel.getByLabel('Random amount').uncheck();
+          if(reward&&squad!==squads[0]&&squad!==squads[2])await panel.getByLabel('Create actors when the map starts').uncheck({timeout:8000});
         }
-        await authorRetry(squads[0].name,squads.length);
-        await page.keyboard.press('Control+s');
-        await expect.poll(async()=> (await read()).every(e=>!e.startActive),{timeout:12000}).toBe(true);
         const id=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
+        const savedDoc=async()=>(await call('open_project',{id})).project.quickForge;
+        if(reward){
+          await selector.selectOption(squads[0].name);
+          await number('Squad amount',1);
+          await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
+          await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits',{timeout:8000});
+          const filter=shelf.getByRole('button',{name:'Build folder only',exact:true});
+          if(await filter.isVisible()&&await filter.getAttribute('aria-pressed')!=='true')await filter.click({timeout:8000});
+          await shelf.getByLabel('Search loaded assets').fill('weapons/pistol/pistol.weapon',{timeout:8000});
+          const rect=await canvas.boundingBox();
+          const asset=shelf.getByRole('button',{name:/pistol\.weapon.*Drag to place/}).first();
+          await asset.dragTo(canvas,{targetPosition:{x:rect.width*.44,y:rect.height*.59},timeout:20000});
+          await expect(page.getByText(/^Placed a tag reference\./).first()).toBeVisible({timeout:8000});
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=> (await savedDoc()).placements?.length,{timeout:12000}).toBe(1);
+          [supply]=(await savedDoc()).placements;
+          expect(supply).toMatchObject({tagClass:'weap',tagPath:'weapons/pistol/pistol'});
+          console.log('Fight reward placed',supply.position);
+          const inspector=page.locator('.forge-inspector:visible');
+          await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+          const logic=inspector.locator('.forge-logic-events');
+          if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click({timeout:8000});
+          const setup=logic.locator('details').filter({has:page.getByText('Build a combat objective',{exact:true})}).last();
+          await setup.getByText('Build a combat objective',{exact:true}).click({timeout:8000});
+          await setup.getByLabel('First group',{exact:true}).selectOption(squads[0].name,{timeout:8000});
+          await setup.getByLabel('First objective').fill('Clear the entrance for a pistol.',{timeout:8000});
+          await setup.getByText(/^Supplies after fight 1/).click({timeout:8000});
+          await setup.getByLabel('Add pickup').selectOption(supply.id,{timeout:8000});
+          await setup.getByLabel('Second group',{exact:true}).selectOption(squads[2].name,{timeout:8000});
+          await setup.getByLabel('Second objective').fill('Clear the next room.',{timeout:8000});
+          await setup.getByLabel('Mission outcome').selectOption('save',{timeout:8000});
+          await setup.getByRole('button',{name:'Add combat sequence'}).click({timeout:8000});
+          const step=logic.getByLabel('Sequence step 4',{exact:true});
+          await expect(step).toHaveValue('releaseSupplies');
+          await page.evaluate(()=>document.activeElement?.blur());
+          await page.keyboard.press('Control+z');
+          await expect(step).toHaveCount(0);
+          await page.keyboard.press('Control+y');
+          await expect(step).toHaveValue('releaseSupplies');
+        }else await authorRetry(squads[0].name,squads.length);
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=> (await savedDoc()).logic?.rules?.length,{timeout:12000}).toBe(1);
+        expect((await read()).every(e=>!e.startActive)).toBe(true);
         await chooseTool(page,'Map library');
         await page.locator('.map-card[data-project-id="'+id+'"]').click();
         await chooseTool(page,'Level editor');
         const doc=(await call('open_project',{id})).project.quickForge;
-        const timed=doc.logic.rules[0].actions[1];
-        expect(timed).toMatchObject({kind:'timedEncounter',seconds:2});
-        expect([timed.encounterName,...timed.additionalGroups].sort()).toEqual(squads.map(e=>e.name).sort());
+        if(reward){
+          expect(doc.placements).toEqual([supply]);
+          expect(doc.campaignEncounters[0].starts).toHaveLength(1);
+          expect(doc.logic.rules[0].actions).toMatchObject([
+            {kind:'objective'},{kind:'aiPlace',encounterName:squads[0].name},{kind:'waitForEncounterClear',encounterName:squads[0].name},
+            {kind:'releaseSupplies',targetId:supply.id},{kind:'saveAndWait'},
+            {kind:'objective'},{kind:'aiPlace',encounterName:squads[2].name},{kind:'waitForEncounterClear',encounterName:squads[2].name},{kind:'saveAndWait'},
+          ]);
+          console.log('Reopened two-stage combat sequence with first-fight supply',supply.id);
+        }else{
+          const timed=doc.logic.rules[0].actions[1];
+          expect(timed).toMatchObject({kind:'timedEncounter',seconds:2});
+          expect([timed.encounterName,...timed.additionalGroups].sort()).toEqual(squads.map(e=>e.name).sort());
+        }
       }
       const crossing=process.env.SPARK_SQUAD_CROSSING==='1';
       if(crossing){
@@ -1386,7 +1440,7 @@ try {
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';
-        const play=actions.getByRole('button',{name:combat||retry?'Test AI combat':'Play',exact:true});
+        const play=actions.getByRole('button',{name:combat||retry||reward?'Test AI combat':'Play',exact:true});
         await expect(play).toBeEnabled({timeout:12000});
         const revision=process.env.SPARK_SQUAD_REVISION==='1';
         const edited=entries.find(e=>e.spawner.health===135 && e.name.endsWith('_copy1'));
@@ -1447,7 +1501,33 @@ try {
             expect(session.guestProcessId).not.toBe(session.processId);
             expect(session.detail).toContain('Two-player co-op');
           }
-          let observedDown,restored;
+          let observedDown,restored,fightSupply;
+          if(reward){
+            expect(session.localPair).toBeFalsy();
+            let previous='';
+            await expect.poll(async()=>{
+              const live=await call('runtime_rebuild_status');
+              if(live?.id!==session.id||live.gameSha256!==sha256||live.phase!=='running')throw Error('Campaign changed while checking supplies');
+              const pickup=live.pickupTypes?.[0];
+              const first=live.combatGroups.find(g=>g.name===entries[0].name);
+              const next=live.combatGroups.find(g=>g.name===entries[2].name);
+              const state={pickup,firstActive:first?.firstActiveTick,firstDown:first?.firstActorDeathTick,nextActive:next?.firstActiveTick};
+              const current=JSON.stringify(state);
+              if(current!==previous){console.log('Fight supply check',sha256,current);previous=current;}
+              if(pickup?.firstTick==null||first?.firstActiveTick==null||next?.firstActiveTick==null)return false;
+              expect(live.pickupTypes).toHaveLength(1);
+              expect(pickup.nativePath).toBe(supply.tagPath);
+              expect(pickup.firstTick).toBeGreaterThan(first.firstActiveTick);
+              expect(next.firstActiveTick).toBeGreaterThan(first.firstActiveTick);
+              fightSupply=state;
+              return true;
+            },{timeout:60000,intervals:[500,900]}).toBe(true);
+            const report=actions.locator('.forge-combat-report').filter({hasText:'Fight supplies'});
+            await expect(report.locator('summary')).toContainText('Fight supplies');
+            await report.locator('summary').click({timeout:6000});
+            await expect(report).toContainText(/pistol/i);
+            await report.locator('summary').click({timeout:6000});
+          }
           if(retry){
             let logged=-1;
             await expect.poll(async()=>{
@@ -1482,7 +1562,7 @@ try {
             await expect(group).toContainText('Host · Down');
             await expect(group).toContainText('Guest · Down');
           }
-          receipt.squadPlay={observedDown,restored,sha256:session.gameSha256,build:session.gameBuildId,session:session.id,engine:session.engineSha256,twoPlayers:session.localPair,
+          receipt.squadPlay={observedDown,restored,fightSupply,sha256:session.gameSha256,build:session.gameBuildId,session:session.id,engine:session.engineSha256,twoPlayers:session.localPair,
             ...(revision?{changed:edited.name,health:175}:{})};
           await actions.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
           await expect.poll(async()=>(await call('runtime_rebuild_status'))?.phase,{timeout:20000}).toBe('stopped');

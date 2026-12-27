@@ -186,7 +186,7 @@ fn authored_name(value: &Option<String>) -> bool {
 pub(crate) fn trigger_name(trigger: &Trigger) -> String {
     trigger.native_name.clone().unwrap_or_else(|| native_name("tv", &trigger.id))
 }
-fn supply_ids(logic: &Document) -> impl Iterator<Item = &str> {
+pub fn supply_ids(logic: &Document) -> impl Iterator<Item = &str> {
     logic.rules.iter().filter(|rule| rule.enabled).flat_map(|rule| &rule.actions).filter_map(|action| match action {
         Action::ReleaseSupplies { target_id } => Some(target_id.as_str()),
         _ => None,

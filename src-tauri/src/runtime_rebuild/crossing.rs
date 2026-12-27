@@ -210,7 +210,7 @@ impl<'a> DriveFrame<'a> {
                 self.invalid |= fields.next() == Some("unit") && fields.next().and_then(datum) == self.vehicle;
             }
             "item" => {
-                let Some((_, slot, path)) = super::traced_item(row) else {
+                let Some(super::TracedItem { slot, path, .. }) = super::traced_item(row) else {
                     self.invalid = true;
                     return;
                 };

@@ -193,7 +193,21 @@ struct CheckpointReload {
 struct PickupType {
     name: String,
     native_path: String,
+    #[serde(skip_serializing_if="Option::is_none")]
+    supply_position: Option<[f32;3]>,
     first_tick: Option<u32>,
+}
+
+fn fight_supplies(project:&Project)->Vec<PickupType> {
+    let Some(doc)=project.quick_forge.as_ref() else {return vec![]};
+    let Some(logic)=doc.logic.as_ref() else {return vec![]};
+    let ids:std::collections::BTreeSet<_>=core::native_logic::supply_ids(logic).collect();
+    let mut supplies:Vec<_>=doc.placements.iter()
+        .filter(|p|ids.contains(p.id.as_str()) && matches!(p.tag_class.as_str(),"weap"|"eqip"))
+        .map(|p|PickupType{name:p.name.clone(),native_path:p.tag_path.replace('\\',"/").to_ascii_lowercase(),
+            supply_position:Some(p.position),first_tick:None}).collect();
+    supplies.sort_by(|a,b|a.native_path.cmp(&b.native_path));
+    supplies
 }
 
 fn imported_pickup_types(project: &Project) -> Vec<PickupType> {
@@ -203,7 +217,7 @@ fn imported_pickup_types(project: &Project) -> Vec<PickupType> {
         let Some(binding) = core::native_asset_imports::find(project, source) else { continue };
         let native_path = binding.native_path.replace('\\', "/").to_ascii_lowercase();
         types.entry(native_path.clone()).or_insert_with(|| PickupType {
-            name: binding.tag_path.replace('\\', "/"), native_path, first_tick: None,
+            name: binding.tag_path.replace('\\', "/"), native_path, supply_position: None, first_tick: None,
         });
     }
     types.into_values().collect()
@@ -248,25 +262,37 @@ fn edited_vehicle_types(project: &Project, inspection: &MapInspection) -> Reply<
     Ok(paths.into_iter().map(|native_path| VehicleType { native_path, first_tick: None, count: None }).collect())
 }
 
-fn traced_item(row: &str) -> Option<(u32, u32, &str)> {
+struct TracedItem<'a> {
+    tick:u32, slot:u32, position:[f32;3], holder:i32, path:&'a str,
+}
+fn traced_item(row: &str) -> Option<TracedItem<'_>> {
     // tick, object slot, xyz, holder, rest bit, complete tag path (may contain spaces).
     let mut fields = row.splitn(8, ' ');
     let tick = fields.next()?.parse().ok()?;
     let slot = fields.next()?.parse().ok()?;
-    if !(0..3).all(|_| fields.next().and_then(|v| v.parse::<f32>().ok()).is_some_and(f32::is_finite))
-        || fields.next()?.parse::<i32>().is_err()
-        || !matches!(fields.next(), Some("0" | "1")) { return None; }
+    let mut position=[0.0;3];
+    for axis in &mut position {
+        *axis=fields.next()?.parse::<f32>().ok().filter(|v|v.is_finite())?;
+    }
+    let holder=fields.next()?.parse::<i32>().ok()?;
+    if !matches!(fields.next(), Some("0" | "1")) { return None; }
     let path = fields.next()?.trim_end();
-    (!path.is_empty()).then_some((tick, slot, path))
+    (!path.is_empty()).then_some(TracedItem{tick,slot,position,holder,path})
 }
 
 fn observe_pickups(types: &mut [PickupType], output: &str) {
     if types.iter().all(|item| item.first_tick.is_some()) { return; }
     for row in output.lines().filter_map(|line| line.split_once("network test: item ").map(|(_, row)| row)) {
-        let Some((tick, _, path)) = traced_item(row) else { continue };
+        let Some(TracedItem{tick,path,position,holder,..}) = traced_item(row) else { continue };
         let key = path.replace('\\', "/").to_ascii_lowercase();
-        if let Ok(index) = types.binary_search_by(|item| item.native_path.cmp(&key)) {
-            types[index].first_tick.get_or_insert(tick);
+        let start=types.partition_point(|item|item.native_path<key);
+        // One item cannot establish two overlapping drops. Include previously
+        // seen rows in ambiguity checks as native console tails overlap.
+        let mut candidates=types[start..].iter_mut().take_while(|p|p.native_path==key)
+            .filter(|p|p.supply_position.is_none_or(|xyz|holder == -1 &&
+                xyz.iter().zip(position).map(|(a,b)|(a-b).powi(2)).sum::<f32>()<=0.25*0.25));
+        if let Some(item)=candidates.next(){
+            if candidates.next().is_none(){item.first_tick.get_or_insert(tick);}
         }
     }
 }
@@ -284,7 +310,7 @@ fn observe_vehicles(types: &mut [VehicleType], output: &str) {
         for line in source.split_inclusive('\n').filter(|line| line.ends_with('\n')) {
             let Some((_, row)) = line.split_once("network test: ") else { continue };
             if let Some(item) = row.strip_prefix("item ") {
-                let Some((time, slot, path)) = traced_item(item) else { invalid = true; continue };
+                let Some(TracedItem{tick:time,slot,path,..}) = traced_item(item) else { invalid = true; continue };
                 if tick.is_some_and(|t| t != time) {
                     slots.clear();
                     counts.fill(0);
@@ -1464,6 +1490,9 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                     rest.split_once(" tags, ").is_some_and(|(count,parts)|count.parse::<u32>().is_ok_and(|n|n>0) && parts.ends_with(" bytes of runtime tags)"))));
                 if local_map_loaded {
                     if view.game_sha256.is_some(){observe_reload(&mut observed_reload,&tail);}
+                    if run.stage.check_pickups && view.game_sha256.is_some(){
+                        observe_pickups(&mut view.pickup_types,&tail);
+                    }
                     observe_combat(&mut combat,&tail,observed_reload.as_ref().map(|r|r.at_tick));
                     if let Some(guest)=run.guest.as_ref().filter(|_|guest_map_loaded) {
                         let samples=String::from_utf8_lossy(&lock(&guest.tail)?).to_string();
@@ -1617,7 +1646,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
                 return Err("Build this connected world before testing a crossing.".into());
             }
         }
-        let pickup_types = if check_pickups {
+        let mut pickup_types = if check_pickups {
             if local_pair || desktop_build_id.is_none() || local_variant.is_none() || build.target != "gbx-custom" {
                 return Err("Check pickups and vehicles in a local CE multiplayer match with one player.".into());
             }
@@ -1676,6 +1705,8 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             Some(prior)
         }else{None};
         if workbench.rebuilds.values().any(|s|!previous.as_ref().is_some_and(|old|Arc::ptr_eq(old,s)) && s.view.lock().is_ok_and(|v|!matches!(v.phase.as_str(),"stopped"|"failed"))) { return Err("Stop the existing Live Rebuild playtest before starting another; other windows keep their own work".into()); }
+        if combat_test {pickup_types=fight_supplies(&project);}
+        let report_items=check_pickups || !pickup_types.is_empty();
         let view=View{crossing:None,pickup_types,vehicle_types,local_pair,guest_process_id:None,game_type_id:game_type_id.clone(),game_type_name:rules.as_ref().map(|r|r.name.clone()),game_type_sha256:rules.as_ref().map(PrivateRules::hash),tracing_status:world_tracing.map(|_|"Tracing requested · waiting for a rendered frame".into()),local_match:desktop_build_id.is_some() && local_variant.is_some(),checkpoint_reload:None,combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         if previous.is_none(){workbench.rebuilds.insert(owner.clone(),session.clone());}
@@ -1684,7 +1715,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
                 stage_forerunner(&state,&reg,build,false,mcc_desktop || ce_test,world_tracing,local_pair,crossing_start.as_ref().map(|choice| (choice, &project)))?
             } else { stage(&state,&reg,build,vr_build_id.is_some())? };staged.forerunner_extraction=compiled_extraction;
             staged.local_variant=local_variant;
-            staged.check_pickups=check_pickups;
+            staged.check_pickups=report_items;
             if let Some(rules) = rules { rules.stage(&mut staged)?; }
             staged.combat_test=combat_test;
             staged.fast_samples=combat_test && project.quick_forge.as_ref().is_some_and(|doc|
@@ -1875,11 +1906,26 @@ mod tests {
     }
     #[test]
     fn pickup_report_requires_an_actual_item_with_the_exact_imported_path() {
-        let mut entries = [PickupType { name: "rifle".into(), native_path: "import/a rifle".into(), first_tick: None }];
+        let mut entries = [PickupType { name: "rifle".into(), native_path: "import/a rifle".into(), supply_position: None, first_tick: None }];
         observe_pickups(&mut entries, "network test: spawn 1 0 12,0,0,0 45 1 2 3 1 import/a rifle\nnetwork test: item 14 2 0 0 0 -1 0 import/a rifle copy\nnetwork test: item 16 2 NaN 0 0 -1 0 import/a rifle");
         assert_eq!(entries[0].first_tick, None);
         observe_pickups(&mut entries, "[host] network test: item 60 1 1.00 2.00 -3.25 -1 0 IMPORT\\a rifle\r\nnetwork test: item 90 1 2 3 4 0 1 import/a rifle");
         assert_eq!(entries[0].first_tick, Some(60));
+    }
+
+    #[test]
+    fn fight_pickup_report_ignores_held_distant_and_ambiguous_items() {
+        let supply=|x|PickupType{name:"Kit".into(),native_path:"items/health kit".into(),
+            supply_position:Some([x,2.,3.]),first_tick:None};
+        let mut rows=[supply(1.),supply(1.4),supply(9.)];
+        for invalid in ["1 2 3 0", "1.2 2 3 -1", "1 2 4 -1","NaN 2 3 -1"] {
+            observe_pickups(&mut rows,&format!("network test: item 15 1 {invalid} 0 items/health kit"));
+            assert!(rows.iter().all(|p|p.first_tick.is_none()));
+        }
+        observe_pickups(&mut rows,"network test: item 30 1 1.01 2 3 -1 0 ITEMS/health kit");
+        observe_pickups(&mut rows,"network test: item 45 1 1.2 2 3 -1 0 items/health kit");
+        observe_pickups(&mut rows,"network test: item 60 2 9 2 3 -1 1 items/health kit");
+        assert_eq!(rows.map(|p|p.first_tick),[Some(30),None,Some(60)]);
     }
 
     fn vehicle_sample(path: &str) -> VehicleType {

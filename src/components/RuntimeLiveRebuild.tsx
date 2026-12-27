@@ -30,7 +30,7 @@ interface Session {
   checkpointReload?:{atTick:number;rewoundTicks:number;count:number}|null;
   combatGroups?:{name:string;lastActiveTick:number|null;firstActiveTick:number|null;firstActorDeathTick:number|null;hostSample?:BodySample|null;guestSample?:BodySample|null}[];
   vehicleTypes?:{nativePath:string;firstTick:number|null;count:number|null}[];
-  pickupTypes?:{name:string;nativePath:string;firstTick:number|null}[];
+  pickupTypes?:{name:string;nativePath:string;supplyPosition?:number[];firstTick:number|null}[];
   id:string;runtimeId?:RuntimeId;stagedMap?:string;startupMap?:string|null;vehicleTest?:boolean;engineSha256?:Record<string,string>;projectId:string;phase:string;sourceFingerprint:string;
   compiledBuildId:string;compiledSha256:string;gameBuildId:string|null;gameSha256:string|null;
   processId:number|null;pendingJobId:string|null;detail:string;error:string|null;consoleTail:string;ceResourceSha256?:Record<string,string>;requiredNativeFeatures?:string[];
@@ -144,6 +144,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
     const groups=matching&&session?.gameSha256&&session.gameSha256===session.compiledSha256?session.combatGroups:undefined;
     const verified=matching&&session?.gameSha256&&session.gameSha256===session.compiledSha256?session:null;
     const pickups=verified?.pickupTypes;
+    const supplies=!!pickups?.[0]?.supplyPosition;
     const vehicles=verified?.vehicleTypes;
     const vehicleCount=vehicles?.every(row=>row.count!=null)?vehicles.reduce((sum,row)=>sum+(row.count??0),0):null;
     const reload=groups?.length?session?.checkpointReload:null;
@@ -220,9 +221,9 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         <small>Only the private copy moves {test.starts} player starts{test.warthog!=null?' and Warthog '+(test.warthog+1):''}.</small>
       </details>}
       {!!pickups?.length&&!busy&&<details className="forge-combat-report">
-        <summary>{running?'Pickups':'Last pickup check'} · {pickups.filter(item=>item.firstTick!=null).length}/{pickups.length} types seen</summary>
-        <small>First sighting of each imported weapon or equipment type in Forerunner. Individual placements and collection are unverified.</small>
-        {pickups.map(item=><div key={item.nativePath} title={item.nativePath}>{item.name} · {item.firstTick==null?'Not seen':(item.firstTick/30).toFixed(1)+' s'}</div>)}
+        <summary>{supplies?'Fight supplies':running?'Pickups':'Last pickup check'} · {pickups.filter(item=>item.firstTick!=null).length}/{pickups.length} {supplies?'locations':'types'} seen</summary>
+        <small>{supplies?'First sighting across all attempts on the host. A matching loose item within 0.25 world units counts. Separate identical drops to tell them apart. A sighting does not confirm collection.':'First sighting of each imported weapon or equipment type in Forerunner. Individual placements and collection are unverified.'}</small>
+        {pickups.map((item,index)=><div key={index} title={item.nativePath}>{item.name}{item.supplyPosition&&' ('+item.supplyPosition.map(n=>Number(n.toFixed(2))).join(', ')+')'} · {item.firstTick==null?'Not seen':(item.firstTick/30).toFixed(1)+' s'}</div>)}
       </details>}
       {!!vehicles?.length&&!busy&&<details className="forge-combat-report">
         <summary>{running?'Vehicles':'Last vehicle check'} · {vehicleCount??(running?'Waiting for game':'No reading')}</summary>
