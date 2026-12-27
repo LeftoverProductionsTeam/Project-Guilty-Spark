@@ -444,8 +444,11 @@ export function relocateRuntimeRegistration(registration:RuntimeRegistration,roo
 
 /** Read-only version-1 response; operation names never authorize arbitrary calls. */
 export interface CompanionRuntimeDiscovery {
+ coopMissions?:string[];
+ coopMissionIssue?:string;
  authoringIssue?:string|null;
  authoring?:{
+   dedicated_coop_rotation?:unknown;
    map_functions:{name:string;returns:string;usage?:string;parameters?:string[];help?:string;download_allowed:boolean;min_args:number;max_args:number|null}[];
    runtime_settings:{name:string;type:string;default_text:string;choices?:string[];help?:string}[];
    map_requirements:{name:string;scope:string}[];

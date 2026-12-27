@@ -4,6 +4,76 @@ import { emptyCreatorStudio, validateCreatorStudio } from './creatorStudio';
 import { CE_MATCH_OPTIONS, eligibleMatchOptions, equipmentAdvice, matchOptionsIssue, optionEligible } from './ceMatchOptions';
 import { defaultGameTypeDesign, forerunnerGameType, localCeMultiplayer, localGameTypeIssue, saveGameTypeFile } from './multiplayerSetup';
 
+import {compareCoopSchedule, coopHostLevels, coopPreset, coopRotationIssue, readCoopPreset, supportsCoopRotation, validCoopLevel} from './coopRotation';
+
+describe('Forerunner dedicated co-op campaigns',()=>{
+  const levels=['levels\\b30\\b30','custom_maps\\b30','mcc_maps\\North Coast\\b30'];
+  const rows=levels.map((level,i)=>({level,id:'coop_'+i}));
+  it('uses the dedicated catalog only and keeps similarly named missions separate',()=>{
+    const contract={game:'halo1',setting:'server.rotation',default_setting:'server.coop_difficulty',
+      environment:'HALO_SERVER_ROTATION',live_edit:false,difficulty:['easy','normal','hard','impossible']};
+    expect(supportsCoopRotation(contract)).toBe(true);
+    for(const value of [null,{}, {...contract,setting:'server.map_vote'},{...contract,difficulty:['easy']},{...contract,live_edit:true}])
+      expect(supportsCoopRotation(value)).toBe(false);
+    const campaigns=levels.map((level,i)=>({level,kind:['xbox','custom','mcc'][i]}));
+    const data={ok:true,maps:[{level:'levels\\test\\wizard\\wizard'}],campaigns};
+    expect(coopHostLevels(data)).toEqual([...levels].sort());
+    expect(()=>coopHostLevels({...data,ok:false})).toThrow();
+    expect(coopHostLevels({ok:true,campaigns:[...campaigns,{...campaigns[2],level:levels[2].toLowerCase()}]})).toEqual(levels.slice(0,2).sort());
+    expect(()=>coopHostLevels({ok:true,campaigns:[{level:levels[0],kind:'custom'}]})).toThrow();
+  });
+  it('preserves repeated chapters, inheritance, explicit off and edition across project and preset round trips',()=>{
+    const doc=emptyCreatorStudio();
+    const before=JSON.stringify(doc.server);
+    doc.server.coopRotation=[{...rows[0],difficulty:'easy'},rows[1],{...rows[2],riding:false},
+      {id:'final',level:levels[0],difficulty:'impossible',riding:true}];
+    const restored=JSON.parse(JSON.stringify(doc));
+    expect(validateCreatorStudio(restored)).toEqual([]);
+    const preset=coopPreset(restored.server.coopRotation,levels);
+    expect(preset.text).toContain("rotation = 'levels\\b30\\b30:coop+difficulty=easy,custom_maps\\b30:coop,mcc_maps\\North Coast\\b30:coop+riding=false,levels\\b30\\b30:coop+difficulty=impossible+riding=true'");
+    expect(preset.text).toContain('public = false\nlist_on_brokers = false\nrotation_fallback = false\n');
+    let id=0;
+    const imported=readCoopPreset(preset.text.replaceAll('\n','\r\n'),()=>String(++id));
+    expect(coopPreset(imported,levels)).toEqual(preset);
+    expect(imported[1]).toEqual({id:'2',level:levels[1]});
+    expect(imported[2].riding).toBe(false);
+    expect(()=>coopPreset(imported,levels.slice(1))).toThrow('replacement');
+    delete restored.server.coopRotation;
+    expect(JSON.stringify(restored.server)).toBe(before);
+  });
+  it('rejects injected settings, unsupported paths, unsafe merges and duplicate IDs',()=>{
+    for(const level of ['b30','levels\\b30\\a30','levels\\test\\abc\\abc','custom_maps\\..','custom_maps\\bitmaps',
+      'mcc_maps\\a,b','mcc_maps\\bad;value','mcc_maps\\../bad','mcc_maps\\..\\bad','custom_maps\\a:coop',
+      "mcc_maps\\oops'","mcc_maps\\ui.map","mcc_maps\\a\nb",'mcc_maps\\'+'x'.repeat(55)])expect(validCoopLevel(level)).toBe(false);
+    const preset=coopPreset(rows,levels).text;
+    for(const data of [preset.replace('public = false','public = true'),preset+'password = "x"\n',
+      preset.replace(':coop',':coop+riding=2'),preset.replace(':coop',':coop+difficulty=legendary')])
+      expect(()=>readCoopPreset(data,()=>crypto.randomUUID())).toThrow();
+    const doc=emptyCreatorStudio();
+    doc.server.rotation=[{id:'coop_0',map:'bloodgulch',gameVariant:'slayer'}];
+    doc.server.coopRotation=rows;
+    expect(validateCreatorStudio(doc).length).toBeGreaterThan(0);
+  });
+  it('compares full host order, resolved difficulty and explicit off separately from defaults',()=>{
+    const plan=[{...rows[0],difficulty:'easy' as const,riding:false},rows[1]];
+    const one={text:levels[0]+':coop+difficulty=easy+riding=false',gametype:'coop',coop_difficulty:'easy',
+      rules:{difficulty:0,vehicle_riding:0},rejected:null};
+    const two={text:levels[1]+':coop',gametype:'coop',coop_difficulty:'hard',rules:{},rejected:null};
+    expect(()=>compareCoopSchedule(plan,{ok:false,entries:[one,two]})).toThrow();
+    expect(compareCoopSchedule(plan,{ok:true,entries:[one,two]})).toEqual(['Easy','Heroic']);
+    for(const entries of [[one],[two,one],[one,{...two,rejected:'missing map'}],
+      [one,{...two,rules:{difficulty:2}}],[{...one,coop_difficulty:'normal'},two],
+      [{...one,rules:{difficulty:0}},two]]) expect(()=>compareCoopSchedule(plan,{ok:true,entries})).toThrow();
+  });
+  it('keeps the complete schedule within the host parser boundary including commas',()=>{
+    const atCap=Array.from({length:64},(_,i)=>({id:String(i),level:'custom_maps\\'+'a'.repeat(i?46:47)}));
+    expect(coopRotationIssue(atCap)).toBe('');
+    expect(coopRotationIssue([...atCap,{id:'more',level:levels[0]}])).toContain('64');
+    atCap[0].level+='b';
+    expect(coopRotationIssue(atCap)).toContain('long');
+  });
+});
+
 const oddball = { ...defaultGameTypeDesign('one', 'Private50', 'oddball'), scoreLimit: 50 };
 
 describe('Private CE match selection', () => {

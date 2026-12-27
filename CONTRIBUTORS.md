@@ -28,6 +28,8 @@ Spark’s terrain sculpting, seam handling, cell painting, material grouping and
 
 - **Leftover Production's** published Forerunner’s [CE enemy vehicle entry contract](https://github.com/LeftoverProductionsTeam/Project-Forerunner/commit/1afa4315988d1f5adbcc0d52ae100d85cc62cf38). Spark implements its own game type editor, export and compatibility checks. The host and network code remains in Forerunner.
 
+- **MrBruh** authored the [integrated dedicated server](https://github.com/LeftoverProductionsTeam/Project-Forerunner/commit/815d3a0ca551aa82c4c17d132866217583b36c05). **Guven** contributed [per-mission co-op difficulty](https://github.com/OpenCommunityEdition/OpenCE/commit/4732f160323dcf483789ce6ad049b33882243828) in [OpenCE #875](https://github.com/OpenCommunityEdition/OpenCE/pull/875), AGPL-3.0-or-later. **Leftover Production's** adapted it in [Project Forerunner](https://github.com/LeftoverProductionsTeam/Project-Forerunner/commit/807696c13d236da6c95dec81ceb24761161538e5). Spark independently implements the editor, file checks and import/export against the [host interface](https://github.com/LeftoverProductionsTeam/Project-Forerunner/tree/cde21677d3442fad9a182d923f91b14ac34c833e/port/linux). Server code and license notices remain in their originating projects.
+
 ## Maintaining attribution
 
 Preserve the original Git author when cherry-picking. For adaptations, record the upstream repository, full source commit, verified author names, relevant pull request when available, license, notices and what changed. Use Co-authored-by trailers only for genuine co-authors with confirmed identities. Preserve earlier history and correct omissions through additive commits. Apply this to delegated work as well.

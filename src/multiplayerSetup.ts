@@ -137,6 +137,7 @@ type GameTypePicker = {
 
 /** WebView2 support varies. A browser download request has no completion receipt. */
 export async function saveGameTypeFile(rules:GameTypeFile, host:GameTypePicker=window as GameTypePicker) {
+  const schedule=rules.stem==='spark-coop';
   const filename=rules.stem+'.toml';
   if(!host.showSaveFilePicker){
     downloadLocalText(filename,rules.text,'application/toml');
@@ -146,14 +147,14 @@ export async function saveGameTypeFile(rules:GameTypeFile, host:GameTypePicker=w
   try {
     handle=await host.showSaveFilePicker({
       suggestedName:filename,excludeAcceptAllOption:true,
-      types:[{description:'Forerunner game type',accept:{'application/toml':['.toml']}}],
+      types:[{description:schedule?'Forerunner co-op schedule':'Forerunner game type',accept:{'application/toml':['.toml']}}],
     });
   } catch(error) {
     if(error instanceof DOMException&&error.name==='AbortError')return 'cancelled';
     throw error;
   }
   if(handle.name!==filename)throw new Error(`Keep the filename ${filename} so the host can find these rules.`);
-  if((await handle.getFile()).size)throw new Error('That file already contains data. Choose a fresh private folder or rename the game type.');
+  if((await handle.getFile()).size)throw new Error(schedule?'This file already contains data. Choose an empty folder for the new schedule.':'That file already contains data. Choose a fresh private folder or rename the game type.');
   const writer=await handle.createWritable();
   try {
     await writer.write(rules.text);

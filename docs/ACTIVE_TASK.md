@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows Latest 10e54457c20debd7afb712f21affa59a30ab3bc8. CE609 painted join d0d13f10 rendered a spawn only. Source 700e4297 lift and 1ef28702 private walk add an optional Warthog in this group. Core and desktop walking checks each passed 5/5. Vehicle core type check and 51 UI tests passed before final UI adjustment. Synthetic traces passed. See COMPATIBILITY_MATRIX.md for measurements. Ledger 58 verified, 412 incomplete, 5 blocked, 0 deferred.
-Next action: Streaming Mode stays active until Pat explicitly ends it. Below-normal priority, max two active helpers and one compiler worker per project. Continue source and lightweight checks. Defer GPU, gameplay, benchmarks and packaging. Later group vehicle core and desktop tests, final UI, guarded Windows installer and Latest, then installed ce-joined-drive. No push.
+Latest verified revision: Windows Latest 10e54457c20debd7afb712f21affa59a30ab3bc8, CE609 painted join d0d13f10 rendered spawn. New source fccc80a8 private crossing starts and optional Warthog, 445d8e2a CPU check limits. Forerunner co-op schedule source passed in-memory round trip, independent TOML read and synthetic report checks. See COMPATIBILITY_MATRIX.md for exact evidence and gaps. Ledger 58 verified, 412 incomplete, 5 blocked, 0 deferred.
+Next action: Streaming Mode stays active until Pat explicitly ends it. Below-normal priority, max two active helpers and one compiler worker per project. Continue source and lightweight checks. Defer GPU, gameplay, benchmarks and release packaging. Later group co-op and crossing tests, guarded Windows installer and Latest, installed ce-joined-drive and a changed private co-op preset. No push.
 
 ## Acceptance
 

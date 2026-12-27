@@ -6,6 +6,14 @@
 
 ## Reusable upstream evidence and build measurements
 
+**Forerunner co-op schedules · NEW-014 and C34-host-game · source only**
+
+Spark’s existing Halo server editor now stores an ordered co-op schedule independently of the CE multiplayer map cycle. It uses the reviewed authoring catalog’s `dedicated_coop_rotation` contract. The optional local scan shares the existing before/after runtime identity check and reads campaign headers only. Local names are candidates. Saved host lists can supply different folders. A separate unlisted preset targets Forerunner's integrated server. No running host, installation, server credentials or game files are modified. [Credit and compatibility references](../CONTRIBUTORS.md#integrated-upstream-work) cover the original server and OpenCE difficulty work.
+
+The existing Forerunner handoff for `cde21677d3442fad9a182d923f91b14ac34c833e` reports same-PC co-op moving from b30 Easy to a30 Heroic with guest notices. That result belongs to the runtime. Spark’s source checks exercised project serialization, a four-row preset with names shared across editions, inherited settings, explicit off, 4,096 versus 4,097 bytes, a simulated file picker and independent TOML parsing. Synthetic rotation readback accepted the matching sample and rejected eleven conflicts or failed reports. No new native or gameplay run.
+
+After Streaming Mode, include the co-op validation and scanner tests, type check, project Undo/Redo, Save and reopen, profile scan and file export in the next Windows group. Use a changed, isolated schedule to confirm actual host readback and guest transitions. Avoid replaying the unchanged b30 → a30 receipt. General live server administration and rollback remain open.
+
 **Joined CE road rehearsal · Living-11 · source only**
 
 `1ef28702` adds private walking starts. The Warthog option moves one eligible, existing Slayer vehicle in the test copy, checks a grounded parking area and leaves the compiled file intact. The driver check relates each seat report to the vehicle slot, tag, position and complete item count in the same game tick. It requires one living driver, observations inside both legs, the far landing and a return. Samples cannot establish continuous wheel contact or appearance. This is original Spark work using the existing Workshop and CE reader, with the [Forerunner event format](https://github.com/LeftoverProductionsTeam/Project-Forerunner/blob/cde21677d3442fad9a182d923f91b14ac34c833e/port/linux/game/network_test.c) as the interface reference. See [existing credits](../CONTRIBUTORS.md). No upstream code or new dependencies imported.

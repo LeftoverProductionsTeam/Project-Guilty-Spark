@@ -1,10 +1,11 @@
 import type {NativeTagContext} from './nativeOperations';
 import {matchOptionsIssue} from './ceMatchOptions.ts';
+import {coopRotationIssue,type CoopMission} from './coopRotation.ts';
 /** Authoring-only mission, cinematic, dedicated server and QA project data.
  *
  * No workflow in this module edits installed Halo files or starts a process.
  * Halo CE server commands are exported ONLY as a validated, user-reviewed
- * plaintext draft. The other runtime families deliberately have no exporter.
+ * plaintext draft. Forerunner co-op schedules have their own host preset.
  */
 import {addLogicTrigger,missionExtractionFields,setNativeLogicName} from './nativeLogic.ts';
 import type {Project} from './types';
@@ -209,6 +210,8 @@ export interface ServerPlan {
   rotation: { id: string; map: string; gameVariant: string }[];
   /** Optional for backwards-compatible v1 project reads. */
   gameTypes?: GameTypeDesign[];
+  /** Separate from the classic multiplayer server map cycle. */
+  coopRotation?: CoopMission[];
 }
 export type PlaytestVerdict = 'notRun' | 'pass' | 'fail' | 'blocked';
 export interface PlaytestRecord {
@@ -609,6 +612,11 @@ export function validateCreatorStudio(doc: CreatorStudioDocument): string[] {
       if (issue) failures.push(issue);
     }
   }
+  if (s.coopRotation!==undefined) {
+    const issue=coopRotationIssue(s.coopRotation);
+    if (issue) failures.push(issue);
+    else if (s.coopRotation.some(entry=>!unique(entry.id))) failures.push('A co-op mission shares another project item’s ID.');
+  }
   for (const entry of s.rotation) {
     if (!unique(entry.id) || !commandToken.test(entry.map) || !variantToken.test(entry.gameVariant) || !entry.gameVariant.trim())
       failures.push(`Unsafe map/variant entry ${entry.id?.slice(0,40) ?? '(unknown)'}`);
@@ -668,7 +676,8 @@ export function exportStudioEvidence(
     mission: { beats: studio.missions, status: 'authoredNotCompiled' },
     cinematic: { shots: studio.shots, status: 'authoredNotCompiled' },
     server: { runtime: studio.server.runtime, name: studio.server.name, maxPlayers: studio.server.maxPlayers,
-      publicListing: studio.server.publicListing, rotation: studio.server.rotation, gameTypes: studio.server.gameTypes??[], status: 'draftNotDeployed' },
+      publicListing: studio.server.publicListing, rotation: studio.server.rotation, gameTypes: studio.server.gameTypes??[],
+      ...(studio.server.coopRotation?.length?{coopRotation:studio.server.coopRotation}:{}), status: 'draftNotDeployed' },
     playtests: studio.playtests,
     liveGameVerifiedAutomatically: false,
     reminder: 'Manual verdicts are user reports only. Save screenshots/logs and test exact runtime/build independently.',

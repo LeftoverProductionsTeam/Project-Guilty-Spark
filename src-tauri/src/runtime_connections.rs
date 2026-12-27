@@ -376,6 +376,10 @@ pub(super) struct CompanionDiscovery {
     review_issue:Option<String>,
     authoring:Option<serde_json::Value>,
     authoring_issue:Option<String>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    coop_missions:Option<Vec<String>>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    coop_mission_issue:Option<String>,
 }
 pub(super) fn companion_query(executable: &Path, arguments: &[&str]) -> Reply<Vec<u8>> {
     let mut command=steam::command(executable.to_string_lossy().as_ref());
@@ -468,11 +472,20 @@ pub(super) fn verify_companion_review(executable:&Path,review:&runtime::Companio
     Ok(())
 }
 #[tauri::command]
-pub(super) async fn inspect_companion_runtime(app:tauri::AppHandle,registration_id:String,expected_executable_sha256:String,require_reviewed:Option<bool>)->Reply<CompanionDiscovery>{
+pub(super) async fn inspect_companion_runtime(app:tauri::AppHandle,registration_id:String,expected_executable_sha256:String,require_reviewed:Option<bool>,include_coop_missions:Option<bool>)->Reply<CompanionDiscovery>{
     tauri::async_runtime::spawn_blocking(move || {
         let state=app.state::<AppState>();
         let registrations:Vec<runtime::RuntimeRegistration>=lock(&state.library)?.setting("runtimeRegistrations").map_err(error)?;
+        let missions=include_coop_missions==Some(true);
+        if missions && (require_reviewed!=Some(true) || registrations.iter().filter(|r|r.id==registration_id).count()!=1) {
+            return Err("Review one saved Forerunner build before checking campaign missions.".into());
+        }
         let registration=registrations.into_iter().find(|row|row.id==registration_id).ok_or("Save the installed runtime registration before querying capabilities")?;
+        if missions {
+            for path in [&registration.root, &registration.executable, registration.data_root.as_ref().unwrap_or(&registration.root)] {
+                core::library::validate_local_input_path(path).map_err(error)?;
+            }
+        }
         if registration.runtime_id!=runtime::RuntimeId::OpenCe {return Err("The companion discovery contract belongs to a separately registered OpenCE-family engine".into());}
         let installation=runtime::inspect_registration(&registration).map_err(error)?;
         if installation.validation!=runtime::TestStatus::Pass || installation.executable_sha256.as_deref()!=Some(expected_executable_sha256.as_str()) {
@@ -493,6 +506,15 @@ pub(super) async fn inspect_companion_runtime(app:tauri::AppHandle,registration_
         let (authoring,authoring_issue)=match authoring_catalog(executable,&capabilities) {
             Ok(data)=>(data,None),Err(issue)=>(None,Some(issue)),
         };
+        // Only the co-op editor opts in. Reuse both identity checks around
+        // the header scan instead of inspecting the installation a second time.
+        let (coop_missions,coop_mission_issue) = if missions &&
+            authoring.as_ref().is_some_and(|a|a["dedicated_coop_rotation"]["setting"]=="server.rotation") {
+            match super::community_host_native::coop_missions(&installation.data_root) {
+                Ok(rows)=>(Some(rows),None),
+                Err(why)=>(Some(Vec::new()),Some(why)),
+            }
+        } else { (None,None) };
         // Same executable bytes are insufficient if the user replaced this saved
         // profile's paths or identity while the bounded query was running.
         let current_registrations:Vec<runtime::RuntimeRegistration>=lock(&state.library)?.setting("runtimeRegistrations").map_err(error)?;
@@ -502,6 +524,10 @@ pub(super) async fn inspect_companion_runtime(app:tauri::AppHandle,registration_
             return Err("Runtime profile changed during discovery; inspect and save the selected profile again".into());
         }
         let current=runtime::inspect_registration(current_registration).map_err(error)?;
+        if missions && (current.validation!=runtime::TestStatus::Pass || current.data_root!=installation.data_root ||
+            current.executable!=installation.executable || current_registrations.iter().filter(|r|r.id==registration_id).count()!=1) {
+            return Err("The Forerunner folders changed. Review them and refresh missions.".into());
+        }
         if current.executable_sha256!=installation.executable_sha256 {return Err("Runtime executable changed during capability discovery; response discarded".into());}
         let capabilities_sha256=capabilities.identity_sha256().map_err(error)?;
         let (dependency_sha256,review_issue)=match runtime::companion_dependency_sha256(executable,&capabilities){Ok(sha)=>(Some(sha),None),Err(issue)=>(None,Some(error(issue)))};
@@ -509,7 +535,7 @@ pub(super) async fn inspect_companion_runtime(app:tauri::AppHandle,registration_
             return Err("Forerunner library changed during discovery. Review this installation again.".into());
         }
         if maps::hash_file(executable).map_err(error)?!=expected_executable_sha256{return Err("Forerunner executable changed during dependency inspection; response discarded".into());}
-        Ok(CompanionDiscovery{registration_id,executable_sha256:expected_executable_sha256,capabilities,capabilities_sha256,dependency_sha256,review_issue,authoring,authoring_issue})
+        Ok(CompanionDiscovery{registration_id,executable_sha256:expected_executable_sha256,capabilities,capabilities_sha256,dependency_sha256,review_issue,authoring,authoring_issue,coop_missions,coop_mission_issue})
     }).await.map_err(error)?
 }
 

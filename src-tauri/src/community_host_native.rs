@@ -4,6 +4,14 @@ use spark_core as core;
 use spark_core::community_host as host;
 #[path = "community_host_process.rs"]
 pub(super) mod private_server;
+#[path = "community_host_native/coop.rs"]
+mod coop;
+
+/// The dedicated host's own catalog takes precedence for custom folders.
+pub(super) fn coop_missions(root: &Path) -> Reply<Vec<String>> {
+    core::library::validate_local_input_path(root).map_err(error)?;
+    coop::missions(root)
+}
 
 #[derive(Default)]
 pub(super) struct CommunityHostState {

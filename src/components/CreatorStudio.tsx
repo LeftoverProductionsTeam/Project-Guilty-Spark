@@ -790,7 +790,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       </div>)}
       <div className="studio-total">Timeline length: {(studio.shots.reduce((n, s) => n + s.durationMs, 0) / 1000).toFixed(1)} seconds · {studio.shots.length} shots</div>
     </section>}
-    {pane === 'server' && <MultiplayerWorkbench studio={studio} forge={project.quickForge} onChange={change} notify={notify} onError={setError} onOpenRuntimes={onOpenRuntimes} />}
+    {pane === 'server' && <MultiplayerWorkbench key={project.id} studio={studio} forge={project.quickForge} onChange={change} notify={notify} onError={setError} onOpenRuntimes={onOpenRuntimes} />}
     {pane === 'mission' && project.firefight && <section className="analysis-card">
       <h2><Flag size={18}/> Firefight encounter script</h2>
       <p>Use Game modes to configure waves and spawn zones. The optional script export below needs matching scenario encounters and omits multiplayer, scoring, revives and infection.</p>

@@ -13,6 +13,7 @@ import {
 } from '../multiplayerSetup';
 import { Notice, NumberField, Pill } from './ui';
 import { packageHaloCeSession } from '../multiplayerPackage';
+import CoopRotationEditor from './CoopRotationEditor';
 import '../multiplayer.css';
 
 const nameFor=(n:number)=>String(n+1).padStart(2,'0');
@@ -101,6 +102,7 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
   onOpenRuntimes:()=>void;
 }){
   const server=studio.server;
+  const [coop,setCoop]=useState(false);
   const [inventory,setInventory]=useState<RuntimeInventory|null>(null);
   const [scanning,setScanning]=useState(false);
   const [savingRules,setSavingRules]=useState(false);
@@ -185,6 +187,12 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
     catch(e){onError(String(e));}
   }
   return <div className="gs-multiplayer-workbench">
+    <div className="button-row" role="group" aria-label="Session type">
+      <button aria-pressed={!coop} onClick={()=>setCoop(false)}>Multiplayer</button>
+      <button aria-pressed={coop} onClick={()=>setCoop(true)}>Co-op campaign{server.coopRotation?.length?' · '+server.coopRotation.length:''}</button>
+    </div>
+    {coop?<CoopRotationEditor rows={server.coopRotation??[]} setup={onOpenRuntimes}
+      change={(list,label)=>patch({coopRotation:list.length?list:undefined},label)}/>:<>
     <section className="analysis-card">
       <div className="section-heading"><h2><Server size={18}/> Multiplayer Session Setup</h2><Pill>{server.runtime==='haloCustomEdition'?'Halo CE configuration supported':'Design-only target'}</Pill></div>
       <p>Choose a runtime, scan the real installed multiplayer maps, select a variant, and export a private-server review file. <strong>Nothing is deployed, executed, or exposed to the network.</strong></p>
@@ -343,5 +351,6 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
       </div>
       <small className="studio-hint">No server processes started; no UPnP, NAT, router, Windows Firewall, anti-cheat, installed maps, game types, or existing config files are modified.</small>
     </section>
+    </>}
   </div>;
 }

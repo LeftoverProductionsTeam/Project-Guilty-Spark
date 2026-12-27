@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap,HashSet};
 
 mod match_options;
+mod coop_rotation;
+pub use coop_rotation::{valid_coop_level, CoopRotationEntry};
 
 pub const STUDIO_SCHEMA_VERSION: u32 = 1;
 
@@ -252,6 +254,9 @@ pub struct ServerPlan {
     /// Private-by-default; deliberately no password/credential storage.
     pub public_listing: bool,
     pub rotation: Vec<MapCycleEntry>,
+    /// Private Forerunner co-op is separate from the CE dedicated map cycle.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coop_rotation: Vec<CoopRotationEntry>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub game_types: Vec<GameTypeDesign>,
 }
@@ -1096,6 +1101,7 @@ impl CreatorStudio {
                 || !server_token(&entry.map) || !variant_token(&entry.game_variant)
             { return invalid("Unsafe server map/variant token; only letters, numbers, hyphen, underscore permitted"); }
         }
+        coop_rotation::validate(&server.coop_rotation, &mut ids)?;
         for record in &self.playtests {
             if !valid_id(&record.id) || !ids.insert(&record.id)
                 || !bounded(&record.case_id, 120) || record.case_id.trim().is_empty()
@@ -1182,7 +1188,7 @@ mod tests {
         CreatorStudio {
             schema_version: 1, missions: vec![], shots: vec![], camera_notes: Default::default(), camera_takes: vec![], camera_markers: vec![], dialogue_cues: vec![], effect_cues: vec![], actor_pose_cues: vec![], actor_animation_cues: vec![], playtests: vec![], machinima: None,engine_machinima:None,cinematic_trigger_volume:None,
             server: ServerPlan { name: "LAN Test".into(), runtime: "haloCustomEdition".into(),
-                max_players: 8, public_listing: false, rotation: vec![], game_types: vec![] },
+                max_players: 8, public_listing: false, rotation: vec![], coop_rotation: vec![], game_types: vec![] },
         }
     }
     #[test]
@@ -1235,6 +1241,67 @@ mod tests {
         doc.server.name="hello\"\nsv_public 1".into();
         assert!(doc.validate().is_err());
     }
+    #[test]
+    fn coop_rotation_retains_inheritance_and_separate_ce_rows() {
+        let original = serde_json::to_value(studio()).unwrap();
+        assert!(original["server"].get("coopRotation").is_none());
+        let mut doc: CreatorStudio = serde_json::from_value(original.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&doc).unwrap(), original);
+        doc.server.rotation.push(MapCycleEntry {
+            id: "ce".into(), map: "bloodgulch".into(), game_variant: "slayer".into(),
+        });
+        let rows = serde_json::json!([
+            {"id":"first","level":r"levels\b30\b30"},
+            {"id":"second","level":r"custom_maps\mission","difficulty":"impossible","riding":false},
+            {"id":"third","level":r"mcc_maps\My Package\First Mission","riding":true}
+        ]);
+        doc.server.coop_rotation = serde_json::from_value(rows.clone()).unwrap();
+        doc.validate().unwrap();
+        let encoded = serde_json::to_value(&doc).unwrap();
+        assert_eq!(encoded["server"]["coopRotation"], rows);
+        let mut reopened: CreatorStudio = serde_json::from_value(encoded).unwrap();
+        reopened.validate().unwrap();
+        assert_eq!(reopened.server.rotation[0].map, "bloodgulch");
+        let entries = &reopened.server.coop_rotation;
+        assert_eq!(entries[0].rotation_token().unwrap(), r"levels\b30\b30:coop");
+        assert_eq!(entries[1].rotation_token().unwrap(), r"custom_maps\mission:coop+difficulty=impossible+riding=false");
+        assert_eq!(entries[2].rotation_token().unwrap(), r"mcc_maps\My Package\First Mission:coop+riding=true");
+        for id in ["", "bad id", "ce", "second"] {
+            reopened.server.coop_rotation[0].id = id.into();
+            assert!(reopened.validate().is_err());
+        }
+        assert!(serde_json::from_value::<CoopRotationEntry>(serde_json::json!({
+            "id":"entry", "level":r"custom_maps\mission", "sha256":"private"
+        })).is_err());
+    }
+
+    #[test]
+    fn coop_rotation_counts_protocol_bytes_and_commas() {
+        let mut doc = studio();
+        let level = format!("custom_maps\\{}", "a".repeat(46));
+        let entry = CoopRotationEntry { id: "entry".into(), level, difficulty: None, riding: None };
+        assert_eq!(entry.rotation_token().unwrap().len(), 63);
+        doc.server.coop_rotation = (0..64).map(|i| CoopRotationEntry {
+            id: format!("row-{i}"), ..entry.clone()
+        }).collect();
+        doc.server.coop_rotation[0].level.push('b'); // 64 * 63 + 63 commas + 1 = 4096
+        doc.validate().unwrap();
+        doc.server.coop_rotation[0].level.push('c');
+        assert!(doc.validate().is_err());
+        for row in &mut doc.server.coop_rotation {
+            row.level = r"levels\a\a".into();
+        }
+        doc.server.coop_rotation.push(entry);
+        assert!(doc.validate().is_err());
+        doc.server.coop_rotation.pop();
+        for difficulty in ["easy", "normal", "hard", "impossible"] {
+            doc.server.coop_rotation[0].difficulty = Some(difficulty.into());
+            doc.validate().unwrap();
+        }
+        doc.server.coop_rotation[0].difficulty = Some("hard+riding=false".into());
+        assert!(doc.validate().is_err());
+    }
+
     #[test]
     fn game_type_design_persistence_is_backward_compatible() {
         let original=studio();

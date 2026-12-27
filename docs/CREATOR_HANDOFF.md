@@ -304,6 +304,18 @@ To check both sides of a match, choose the saved game type beside **Play**, keep
 
 [Verified in Spark 72efd3a8 with private Forerunner 156fb65145](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements) on CE Blood Gulch. The installed Forerunner edd7a52e still needs the saved rules capability.
 
+## Schedule co-op missions in Forerunner
+
+Source implementation awaiting Windows verification. This is for Forerunner’s integrated dedicated host. A campaign played from the game menu still follows its own story order.
+
+1. Open a project and go to **Creator Studio → Halo server → Co-op campaign**. Select your reviewed Forerunner installation and choose **Find campaign missions**. If there is no reviewed build, choose **Connect & review Forerunner**.
+2. Choose the map and edition, then **Add mission**. A mission with the same name in another edition is a separate choice. You can add the same mission more than once, move it with the arrows or replace it while keeping that slot’s rules.
+3. Choose **Difficulty** and **Carry standing riders** for each mission. **Host default** leaves that rule to the host. Standing riders are players on top of a moving vehicle. Seats work normally.
+4. **Save** keeps the order with the project. **Export co-op preset** creates `spark-coop.toml` in a fresh location. **Open preset** or **Append preset** reads a Spark preset without importing other server settings.
+5. A dedicated operator can use the file as the integrated host’s separate configuration. The preset requests an unlisted session and disables fallback games. It contains no maps, login details or launch instructions. Spark does not start the server or modify an existing host. Confirm the actual host uses the chosen file and has matching mission files.
+
+**Hosting on another computer?** accepts a saved Forerunner `/api/maps` report when host folders differ. **Check a host’s saved order** compares a saved `/api/rotation` report with the exported order, overrides and resolved difficulties. These optional reports are read locally. A matching report confirms the schedule only. Neither a local map header nor the report establishes a playable mission.
+
 ## Export classic Forerunner rules
 
 In **Creator Studio → Halo server → Custom Game Type Workshop**, choose a classic mode and a short name, then set the score and team rules. Choose **Save Forerunner rules (.toml)**. Keep the suggested filename in the host’s private save folder under **gametypes**. The preview shows the selector for the host. This requires a runtime advertising **custom_mode.gametype_file**. Guests do not need a copy. The export does not launch a match.
