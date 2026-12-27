@@ -163,8 +163,8 @@ if (source==='--installed') {
         result.ceLocal?.drive?.crossings?.length!==2||!result.ceLocal?.drive?.terrain))
       throw Error('Missing native terrain collision, source readback or two-way ridge crossing');
     if(cave&&(result.ceLocal?.workshop?.starts!==4||result.ceLocal?.workshop?.cave?.clearLanes!==12||
-        !result.ceLocal?.drive?.cave||result.ceLocal.drive.crossings?.length!==4))
-      throw Error('Missing native cave bore, rim or walking evidence');
+        !result.ceLocal?.drive?.cave||!result.ceLocal?.tagBrowser?.returned||result.ceLocal.drive.crossings?.length!==4))
+      throw Error('Missing native cave bore, rim, walking or played-cache browsing evidence');
     if(drive&&!cave&&!terrain&&!branch&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.collisionTriangles||
         result.ceLocal?.drive?.crossings?.length!==4||result.ceLocal?.drive?.onFoot?.crossings?.length!==4||
         !result.ceLocal?.diagnostics?.hiddenOnRevision))throw Error('Missing native Workshop route, return trip or failed-job capture');
@@ -3242,6 +3242,7 @@ try{
           Object.assign(evidence,expectedGame);
         }
         expect(previous).not.toContain(running.gameBuildId);
+        let compiledCave;
         const build=(await invoke(main,'project_build_history',{id:project.id})).builds.find(b=>b.id===running.gameBuildId);
         expect(build).toMatchObject({status:'validated',target:'gbx-custom',sha256:running.gameSha256});
         expect(await hash(build.output)).toBe(running.gameSha256);
@@ -3289,6 +3290,7 @@ try{
           if(ceCave){
             expect(starts.map(s=>s.position[1]).sort((a,b)=>a-b)).toEqual([-1.5,-.5,.5,1.5]);
             for(const start of starts)expect(start.position[0]).toBe(-10);
+            compiledCave={inspection,project:compiled};
             evidence.workshop.cave=checkCaveRoute(inspection.mesh);
             step('Verified compiled floors, steps, clear lanes and both cave rims',evidence.workshop);
           }else if(ceTerrain){
@@ -3444,6 +3446,14 @@ try{
             const {workshopStructureErrors}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
             evidence.diagnostics=await workshopStructureErrors(main,project.id,build.id);
             step('A failed revision identified the structure errors without replacing the last good cache',evidence.diagnostics);
+          }
+          if(ceCave){
+            // Reuse the map that open_built_map added during collision readback.
+            expect(compiledCave.inspection.sha256).toBe(evidence.gameSha256);
+            await main.reload();
+            const {browseCompiledTags}=await import('../tests/ui/helpers/typedScenery.ts');
+            evidence.tagBrowser=await browseCompiledTags(main,opened,compiledCave);
+            step('Switched CE maps, followed a weapon to its native model and restored the original scenario', evidence.tagBrowser);
           }
           expect(await hash(build.output)).toBe(build.sha256);
         }else if(ceLodView){

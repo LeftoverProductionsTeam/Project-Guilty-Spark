@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import type { OpenProject, Tag } from '../../../src/types';
 import { chooseTool, openDrawer, revealPagedControl } from './navigation.ts';
 
 export async function exportEditedScenery(main: Page, donorId: string) {
@@ -118,4 +119,58 @@ export async function dragEditedScenery(main: Page, sourceId:string) {
   }
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved',{timeout:30000});
+}
+
+/** Inspect the played cache alongside its source map through the installed tag browser. */
+export async function browseCompiledTags(main: Page, original: OpenProject, built: OpenProject) {
+  const map = main.getByRole('combobox', { name: 'Select Halo map', exact: true });
+  const search = main.getByRole('textbox', { name: 'Search tags', exact: true });
+  const group = main.getByRole('combobox', { name: 'Filter tag class', exact: true });
+  const detail = main.locator('.tag-detail-heading:visible');
+  const tags = built.inspection!.tags;
+  const byId = new Map(tags.map(tag => [tag.id,tag]));
+  function scenario(doc: OpenProject) {
+    const tag = doc.inspection!.tags.find(tag => tag.class === 'scnr');
+    if (!tag) throw Error('Missing scenario in ' + doc.project.id);
+    return tag;
+  }
+  const first=scenario(original), second=scenario(built);
+  expect(second.path).not.toBe(first.path);
+  async function selected(tag: Tag) {
+    await expect(detail.locator(':scope > code')).toHaveText(tag.path);
+    await expect(detail.locator('.tag-badges')).toContainText('ID ' + tag.id.toString(16).toUpperCase());
+    await expect(main.locator('.tag-row[aria-pressed=true]:visible')).toHaveAttribute('title',tag.path);
+  }
+  async function choose(tag: Tag) {
+    await search.fill(tag.path);
+    await group.selectOption(tag.class);
+    await main.locator('.tag-list').getByTitle(tag.path,{ exact:true }).click();
+    await selected(tag);
+  }
+  await chooseTool(main,'Map library');
+  await main.locator('.map-card[data-project-id="' + original.project.id + '"]').click();
+  await chooseTool(main,'Tag editor');
+  await expect(map).toHaveValue(original.project.id);
+  await choose(first);
+  await map.selectOption(built.project.id);
+  await expect(map).toHaveValue(built.project.id,{timeout:30000});
+  await choose(second);
+  const owner = tags.find(t => t.class==='weap' && t.references.some(r =>
+    byId.get(r.targetId)?.class === r.class && r.class === 'mod2'));
+  if (!owner) throw Error('No weapon model reference in the played cache.');
+  const ref = owner.references.findIndex(r => r.class==='mod2' && byId.get(r.targetId)?.class===r.class);
+  const target = byId.get(owner.references[ref].targetId)!;
+  await choose(owner);
+  await main.getByRole('tab',{name:'Dependencies',exact:true}).click();
+  const jump=main.locator('#tag-panel-Dependencies .reference-list > button').nth(ref);
+  await expect(jump.locator('strong')).toHaveText(target.path);
+  await jump.click();
+  await expect(search).toHaveValue('');
+  await expect(group).toHaveValue('all');
+  await selected(target);
+  await map.selectOption(original.project.id);
+  await expect(map).toHaveValue(original.project.id,{timeout:30000});
+  await selected(first);
+  return {scenarios:[first.path,second.path],owner:owner.path,reference:owner.references[ref].label,
+    model:target.path,modelId:target.id,returned:true};
 }

@@ -1007,6 +1007,14 @@ For the manual equivalent on this shape, add two **Floor slab** pieces at each e
 
 **Installed CE crossing** · Installed Spark e3dd6570, Forerunner 9e700dabca. Two 12-sided cave sections, one room, four manually placed entrance steps. Repaired a 0.100-unit gap, undid and redid the snap, converted 29 volumes, saved, reopened, compiled and played CE609 6c0da8590496fe7ed1f3a3da4457d99543b8d90e81ef0911b112cc39194128f5. Runtime SHA-256 67374dcec510be8614daf32fcfa249f5b102e5bbdf705364779c3045dc26d72d. Loaded cache matched. 240 collision triangles, 76 floor and roof samples, 36 seam-face checks, 12 clear rays and four rim probes passed. One player crossed both mouths twice with full health and shield in all 23 samples. Guarded ce-cave 5/5, cleanup passed. After the editor stopped its private session, a second local session ran the same cache for the walk. Body `e26f0000` moved from X −10 at tick 30 to +10.618 at 330 and back to −10.985 at 690. This proves one infantry lane in the stepped layout. Collision samples alone missed the original obstruction. Opposing ramps did not complete conversion in a separate trial. Vehicle clearance, human visual review and multi-region visibility are separate checks.
 
+**Installed Inspector check** · Installed Windows 7dd6b5f5 and Forerunner 8e61db5661. Align tunnel ends fixed a 0.100-unit gap. Add entrance steps generated both approaches as one edit. Undo, Redo, Save and reopen passed. Native CE609 476c46428beef22992335392d9891472f70cfad38651628e947feb147b568ac9 matched the loaded map. Collision readback checked 76 floor and roof positions, 36 seam samples, 12 open rays and both rims. The separate walk of the same cache passed four ordered mouth crossings with full health and shields at 23 samples. The automatic layout used four flat pieces. Opposing ramps remain unverified.
+
+### Follow a weapon to its model
+
+Open **Tag editor → Map source**. Choose the map, filter to weapons and search for `assault rifle`. Select the weapon and open **Dependencies → Referenced tags → Model**. The browser clears incompatible filters and selects the model. Check the class and ID beside the name. A weapon and its model can share a path. Choosing the previous map restores its selection.
+
+Installed 7dd6b5f5 selected Blood Gulch 81764a45 and the played CE609 476c4642 by map, class and scenario path. Followed the assault rifle Model reference from weap to mod2 ID E26B00F7, cleared incompatible filters and restored the original map and scenario. The dependency has the same path as the weapon, so both path and native ID were checked. The test opened the compiled map for readback before using the visible selectors. Both inputs were already in the isolated library.
+
 ### Paint a terrain surface
 
 Open **Level editor → QuickForge → World Outliner**, choose a terrain tile and open **Inspector → Properties**.
