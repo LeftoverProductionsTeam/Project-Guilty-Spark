@@ -6,7 +6,7 @@
 
 ## Reusable upstream evidence and build measurements
 
-- CTF base placement reuses Spark’s existing CE player starts, objectives, source containment and game checklist for desktop and VR. Original Spark work. No third-party changes or release build in Streaming Mode.
+- CTF base placement and copy-time team reassignment use existing CE team fields on flags, starts, pickups and vehicles. Placement reuses Spark’s existing CE player starts, objectives, source containment and game checklist for desktop and VR. Original Spark work. No third-party changes or release build in Streaming Mode.
 
 - C32-gametypes uses Spark’s existing CE marker allocators and native validation rules for copied layouts. Original Spark code, no new dependencies or adaptations. No build or release measurements during Streaming Mode.
 

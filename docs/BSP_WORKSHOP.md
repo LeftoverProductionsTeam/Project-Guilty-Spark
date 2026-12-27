@@ -12,6 +12,12 @@ In an editable multiplayer arena, open **Objects & gameplay**. In the Inspector 
 
 Select a flag to add one, two or four starts. **Select flag + team’s CTF-only starts** selects every dedicated start on that team, including any placed elsewhere. Starts shared across modes stay put. Check both teams’ spawn directions after moving or rotating the group. Placement samples the floor and nearby obstacles. Check collision, respawns and captures in the built map.
 
+### Build the opposing base from the first one
+
+Select the room, its flag, starts, vehicles and pickups in **Move, copy, join or save a set**. Set the new location and a 180° turn, then check **Swap Red and Blue on the copy** and choose **Copy set here**. The original stays in place. Follow the same steps when dropping a saved set, or use **Ctrl+C** then **Ctrl+Shift+V** for selected items alone. The swap applies to the copy only. Neutral items, hill numbers and teleporter channels are outside the team swap.
+
+Each team can have one flag. If both flags are already present, choose **Leave out** for the copied flags to reuse the rest of the layout. For an empty room choose **Place shapes only**. Check that both teams face the intended routes and have enough space to spawn.
+
 ## Copy multiplayer objectives
 
 Select a teleporter in the Inspector and choose **Select linked teleporters**. Duplicate the selection or copy it to another map. A complete link gets its own channel if the original channel is occupied. Copy a single endpoint to share the original channel. Check the exit direction and clearance. **Select whole hill** groups the corners for the same purpose. Use one marker or 3–8 corners per hill.

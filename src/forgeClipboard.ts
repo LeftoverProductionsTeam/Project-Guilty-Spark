@@ -1,7 +1,7 @@
 import {type VolumePrefab,type ConstructionOptions,placeLibrarySection,baseOfBrush,workshopPlacement,checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
 import {type DeviceLinks,collectDeviceLinks,validateDeviceLinks,pasteWiringIssue,attachDeviceLinks,campaignPickups,fightAreas,combatStages,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
 import {copyCampaignFormation,campaignEncounterStarts,campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
-import { pointInsideForgeRoom, appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
+import { type TeamCopy, planTeamCopy, pointInsideForgeRoom, appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
 import type { ForgePlacement, ForgeNode, ForgeMaterial, ForgeAsset } from './forge';
 import type { Project, NativeAssetImport, RuntimeId, Vec3 } from './types';
 import { prepareAssetImport, attachAssetImport } from './nativeAssetImport';
@@ -438,14 +438,19 @@ export async function prepareVolumeMaterials(project:Project, prefab:import('./b
 
 /** Stage one complete library drop before the editor's geometry check and history edit. */
 export async function prepareSavedVolume(project:Project,source:VolumePrefab,point:Vec3,material:string,
-  options:ConstructionOptions,items?:{assets:ReadonlyMap<string,string>;wire:boolean},prepare=prepareAssetImport){
+  options:ConstructionOptions,items?:{assets:ReadonlyMap<string,string>;wire:boolean;teams?:TeamCopy},prepare=prepareAssetImport){
   const doc=project.quickForge;
   if(!doc?.workshop||doc.native)throw Error('Open an editable Workshop level first.');
   const clip=items?positionVolumeItems(source,point,options.prefabHeading??0):undefined;
+  if(clip){
+    const plan=planTeamCopy(doc.objectives,clip.nodes,items?.teams);
+    if(plan.issue)throw Error(plan.issue);
+    clip.nodes=plan.nodes;
+  }
   const {prefab,bindings}=await prepareVolumeMaterials(project,source,prepare,
     options.replacements?.prefabId===source.id?options.replacements.materials:undefined);
   const placed=placeLibrarySection(doc,'prefab:'+source.id,point,material,{...options,prefabs:[prefab]});
-  if(!clip||!items)return {...placed,bindings,itemIds:[] as string[]};
+  if(!clip?.nodes.length||!items)return {...placed,bindings,itemIds:[] as string[]};
   const target={...bindings.reduce(attachAssetImport,project),quickForge:placed.document};
   const paste=await prepareForgePaste(target,clip,prepare,undefined,items.assets,items.wire);
   const result=applyForgePaste(target,paste,[0,0,0]);
@@ -554,15 +559,19 @@ export async function prepareForgePaste(
   choices:ReadonlyMap<string,string>=new Map(),
   assets:ReadonlyMap<string,string>=new Map(),
   includeWiring=true,
+  teams?:TeamCopy,
 ): Promise<PreparedForgePaste> {
   validate(clip);
   if (!project.quickForge) throw Error('Open an editable QuickForge map before pasting.');
+  const plan=planTeamCopy(project.quickForge.objectives,clip.nodes,teams);
+  if(plan.issue)throw Error(plan.issue);
+  if(!plan.nodes.length)throw Error('No items remain after excluding flags.');
   const result: PreparedForgePaste = {
     wiring:includeWiring&&clip.wiring&&(clip.wiring.devices.length||clip.wiring.rules.length)?structuredClone(clip.wiring):undefined,
     localAssets:new Set(),
     targetId: project.id,
     targetRuntime: project.quickForge.runtimeId,
-    nodes: structuredClone(clip.nodes),
+    nodes: structuredClone(plan.nodes),
     materials: [],
     reusedMaterials: [],
     bindings: [],

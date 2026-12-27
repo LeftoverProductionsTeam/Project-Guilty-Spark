@@ -1,7 +1,7 @@
-import {boxBrush,addWorkshopPortal,workshopPortalSection,saveVolumePrefab,placeLibrarySection,tunnelDefaults} from './bspWorkshop';
+import {transformWorkshopSet,boxBrush,addWorkshopPortal,workshopPortalSection,saveVolumePrefab,placeLibrarySection,tunnelDefaults} from './bspWorkshop';
 import { assert, beforeEach, expect, it, vi } from 'vitest';
 import {auditClassicNetgame,classicModeChecklist,linkedMarkers,makeFourPointHill,makeTeleporterPair,netgameUsageId,orderGameMarkers,teleporterLinks} from './haloGametypeScenario';
-import { placeCtfBase, removeForgeNodes, duplicateForgeNodes, createBrush, appendForgeNodes, forgeNodes } from './forge';
+import { planTeamCopy, copyWorkshopSet, placeCtfBase, removeForgeNodes, duplicateForgeNodes, createBrush, appendForgeNodes, forgeNodes } from './forge';
 import {attachAssetImport} from './nativeAssetImport';
 import {copyCampaignSpawner,customizeCampaignCombat,type NativeEncounterAppend} from './nativeOperations';
 import {connectDoor,setDevicePositionControl,addLogicTrigger,addCampaignFight,readCampaignFight,combatStages,combatSteps,moveCombatStage} from './nativeLogic';
@@ -660,6 +660,64 @@ it('keeps terrain paint through cross-map admission, material replacement, histo
   assert.match(issue,/missing its source material/);
   tile.terrainMaterials.pop();
   assert.throws(()=>copyForgeSelection(source,[tile.id]),/terrain grid/);
+});
+
+it('reuses a team base with independent flags, channels and dedicated starts',async()=>{
+  const input=project(),doc=input.quickForge!;
+  const object=doc.placements[0];
+  const mixed=planTeamCopy([],[
+    {type:'placement',value:{...object,tagClass:'vehi',team:0}},
+    {type:'placement',value:{...object,tagClass:'itmc',team:1}},
+    {type:'placement',value:{...object,tagClass:'weap',team:-1}},
+    {type:'placement',value:{...object,tagClass:'scen',team:0}},
+    {type:'objective',value:makeFourPointHill([2,0,0],1)[0]},
+    ...makeTeleporterPair([0,0,0],[3,0,0],0).map(value=>({type:'objective' as const,value})),
+  ],{swap:true});
+  assert.deepEqual(mixed.nodes.map(n=>'team' in n.value?n.value.team:null),[1,0,-1,0,1,0,0]);
+  doc.gameMode='ctf';doc.placements=[];
+  doc.materials=[{id:'floor',name:'Floor',shaderPath:'metal',color:[1,1,1]}];
+  doc.workshop={schemaVersion:1,brushes:[boxBrush('base','space',[-5,-5,0],[5,5,4],'floor')],portals:[]};
+  const red=placeCtfBase(doc,0,[0,0,0]);
+  const source=red.document;
+  source.objectives[0].name='North tower';
+  const channel=makeTeleporterPair([-2,0,0],[2,0,0],0);
+  source.objectives.push(...channel);
+  const ids=[...red.ids,...channel.map(o=>o.id)];
+  const map={...input,quickForge:source};
+  const before=JSON.stringify(map);
+  const move=transformWorkshopSet(source.workshop!,{anchorId:'base',volumes:[],portals:[]},{kind:'move',offset:[20,0,0],degrees:180,percent:100});
+  assert.throws(()=>copyWorkshopSet(source,move,ids),/two flags/);
+  const both=copyWorkshopSet(source,move,ids,undefined,false,{swap:true});
+  assert.deepEqual(both.objectives.filter(o=>o.kind==='ctfFlag').map(o=>o.team),[0,1]);
+  assert.equal(classicModeChecklist(both).find(s=>s.mode==='ctf')!.ready,true);
+  assert.deepEqual(teleporterLinks(both.objectives).map(l=>l.channel),[0,1]);
+  assert.ok(both.spawns.slice(4).every(s=>s.team===1&&s.name.startsWith('Blue CTF start')));
+  assert.throws(()=>duplicateForgeNodes(source,ids),/one flag/);
+  copyForgeSelection(map,ids);
+  const clip=readForgeSelection()!;
+  const dest={...map,id:'other',quickForge:structuredClone(source)};
+  await assert.rejects(prepareForgePaste(dest,clip),/two flags/);
+  const prepared=await prepareForgePaste(dest,clip,undefined,undefined,undefined,true,{swap:true});
+  const pasted=applyForgePaste(dest,prepared);
+  assert.equal(pasted.ids.length,7);
+  assert.equal(pasted.project.quickForge!.objectives[3].team,1);
+  const saved=saveVolumePrefab(source,'base');
+  saved.items=saveVolumeItems(map,ids,false);
+  const options={tunnel:tunnelDefaults,prefabs:[saved],prefabHeading:180};
+  const items={assets:new Map<string,string>(),wire:false,teams:{swap:true}};
+  const placed=await prepareSavedVolume(dest,saved,[20,0,0],'floor',options,items);
+  assert.equal(placed.itemIds.length,7);
+  assert.equal(placed.document.objectives[3].team,1);
+  assert.equal(placed.document.objectives[3].name,'North tower copy');
+  assert.deepEqual(placed.document.objectives[3].position,[20,0,.1]);
+  assert.deepEqual(placed.document.spawns.map(s=>s.team),[0,0,0,0,1,1,1,1]);
+  const restore=JSON.parse(JSON.stringify(placed.document)) as typeof source;
+  const extra=await prepareSavedVolume({...dest,quickForge:restore},saved,[40,0,0],'floor',options,{...items,teams:{swap:true,omitFlags:true}});
+  assert.equal(extra.itemIds.length,6);
+  assert.equal(extra.document.objectives.filter(o=>o.kind==='ctfFlag').length,2);
+  assert.ok(extra.document.spawns.slice(-4).every(s=>s.team===1));
+  assert.equal(JSON.stringify(map),before);
+  assert.deepEqual(readForgeSelection(),clip);
 });
 
 it('places paired CTF bases and keeps team starts and ordered objectives editable',()=>{

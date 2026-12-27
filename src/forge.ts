@@ -382,10 +382,56 @@ export function remainingSquadPoints(nodes:readonly ForgeNode[],ids:ReadonlySet<
   return points.filter(p=>squads.has(p.encounterName)&&!ids.has(p.id));
 }
 
+export interface TeamCopy { swap?:boolean; omitFlags?:boolean }
+
+function teamMarker(node:ForgeNode){
+  return node.type==='objective'&&node.value.kind==='ctfFlag';
+}
+
+/** Only fields with team semantics. A hill index or a teleport channel can also be 0 or 1. */
+export function planTeamCopy(existing:readonly ForgeObjective[],nodes:ForgeNode[],options:TeamCopy={}){
+  const occupied=new Set(existing.filter(o=>o.kind==='ctfFlag').map(o=>o.team));
+  const flags:number[]=[];
+  let count=0,issue='';
+  const result:ForgeNode[]=[];
+  for(const node of nodes){
+    const flag=teamMarker(node);
+    if(node.type!=='spawn'&&!(node.type==='objective'&&flag)&&
+       !(node.type==='placement'&&['vehi','weap','eqip','itmc'].includes(node.value.tagClass))){
+      result.push(node);
+      continue;
+    }
+    const original=node.value.team;
+    if(original!==0&&original!==1){
+      if(flag&&!options.omitFlags)issue='Assign each flag to Red or Blue before copying.';
+      if(!flag||!options.omitFlags)result.push(node);
+      continue;
+    }
+    const team=options.swap?1-original:original;
+    count++;
+    if(flag){
+      flags.push(team);
+      if(options.omitFlags)continue;
+      if(occupied.has(team))issue=(team===0?'Red':'Blue')+' would have two flags. Swap teams or leave the flags out of the copy.';
+      occupied.add(team);
+    }
+    if(team===original){result.push(node);continue;}
+    const copy=structuredClone(node);
+    if(copy.type==='spawn'||copy.type==='objective'||copy.type==='placement'){
+      copy.value.team=team;
+      const generated=flag?/^(Red|Blue) flag(?: copy)*$/:/^(Red|Blue) CTF start \d+(?: copy)*$/;
+      if((flag||copy.type==='spawn')&&generated.test(copy.value.name))
+        copy.value.name=copy.value.name.replace(/^(Red|Blue)/,team===0?'Red':'Blue');
+    }
+    result.push(copy);
+  }
+  return {nodes:result,issue,flags,count};
+}
+
 /** Reuse the move preview but keep the source and its script bindings intact.
  * Campaign points are scoped by squad name. Never append them to the original. */
 export function copyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof transformWorkshopSet>,
-  ids:readonly string[],fightId?:string,wire=false):QuickForgeDocument {
+  ids:readonly string[],fightId?:string,wire=false,teams?:TeamCopy):QuickForgeDocument {
   const moved=applyWorkshopSet(doc,plan,ids);
   let source=plan.basis;
   const volumes=plan.source.brushes.filter((b,i)=>b!==source.brushes[i]);
@@ -410,10 +456,12 @@ export function copyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof tr
   }
   if((doc.logic?.triggers.length??0)+ordinary.filter(n=>n.type==='trigger').length>64)
     throw Error('This copy would exceed 64 trigger areas. Select fewer areas or remove unused ones.');
-  const appended=ordinary.length?appendForgeNodes({...doc,workshop:source},ordinary):undefined;
-  const links=wire&&appended?collectDeviceLinks(doc,ordinary):undefined;
+  const items=planTeamCopy(doc.objectives,ordinary,teams);
+  if(items.issue)throw Error(items.issue);
+  const appended=items.nodes.length?appendForgeNodes({...doc,workshop:source},items.nodes):undefined;
+  const links=wire&&appended?collectDeviceLinks(doc,items.nodes):undefined;
   const result=appended&&links&&(links.devices.length||links.rules.length)
-    ?attachDeviceLinks(appended.document,links,ordinary,appended.ids)
+    ?attachDeviceLinks(appended.document,links,items.nodes,appended.ids)
     :appended?.document??{...doc,workshop:source};
   if(fightId&&!squads.size)throw Error('Include the squads used by this fight.');
   if(!squads.size)return result;
@@ -496,7 +544,10 @@ export function duplicateForgeNodes(
 export function appendForgeNodes(doc:QuickForgeDocument,nodes:ForgeNode[],offset:Vec3=[0,0,0]):{document:QuickForgeDocument;ids:string[]}{
   const result = structuredClone(doc),
     created: string[] = [];
-  for (const node of nodes.filter(n=>!n.value.locked)) {
+  const unlocked=nodes.filter(n=>!n.value.locked);
+  if(unlocked.some(teamMarker)&&planTeamCopy(doc.objectives,unlocked).issue)
+    throw Error('Each team can have one flag. Copy and paste the selection to choose teams or leave flags out.');
+  for (const node of unlocked) {
     if(node.type==='campaignFiring'){const group=result.campaignEncounters?.find(e=>e.name===node.value.encounterName);if(!group?.combat||result.gameMode!=='campaign')throw Error('Customize the owning encounter firing source first.');const points=campaignCombatPoints(group);if(points.length>=512)throw Error('Native firing position limit512 reached.');const id=crypto.randomUUID(),position=node.value.position.map((v,i)=>v+offset[i]) as Vec3;transformForgeNode(node,position,[0,0,0]);const combat={...group.combat,points:[...points,{id,position,group:node.value.group,visible:node.value.visible,locked:false}]};campaignCombatPoints({...group,combat});group.combat=combat;created.push(campaignFiringId(group.name,id));continue;}
     if(node.type==='campaignPatrol'){
       const group=result.campaignEncounters?.find(e=>e.name===node.value.encounterName);if(!group||result.gameMode!=='campaign')throw Error('Include the owning campaign encounter first.');const points=campaignPatrolPoints(group);if(points.length>=32)throw Error('Native patrol supports32points per group.');const position=node.value.position.map((v,i)=>v+offset[i]) as Vec3;transformForgeNode(node,position,nodeRotation(node));const id=crypto.randomUUID();const patrol={points:[...points,{id,position,facingRadians:node.value.facing,waitSeconds:node.value.waitSeconds,weight:node.value.weight,visible:node.value.visible,locked:false}]};campaignPatrolPoints({...group,patrol});group.patrol=patrol;created.push(campaignPatrolId(group.name,id));continue;

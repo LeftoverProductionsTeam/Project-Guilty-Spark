@@ -1,6 +1,6 @@
 import {collectDeviceLinks,type NativeLogicDocument,workshopFightItems,type LogicRule} from '../nativeLogic';
 import {memo,useEffect,useMemo,useRef,useState} from 'react';
-import {remainingSquadPoints,nodeCategory,workshopRoomContents,type ForgeNode} from '../forge';
+import {planTeamCopy,type TeamCopy,remainingSquadPoints,nodeCategory,workshopRoomContents,type ForgeNode} from '../forge';
 import {
   transformWorkshopSet, workshopFaceLabel, workshopWalls, worldVertex,
   type BspBrush,type BspWorkshopSource,type WorkshopSetEdit,type WorkshopSetSelection,
@@ -16,7 +16,7 @@ interface Props {
   nodes:ForgeNode[];
   rules?:LogicRule[];
   logic?:NativeLogicDocument;
-  apply:(plan:ReturnType<typeof transformWorkshopSet>,ids:string[],label:string,copy:boolean,fight?:string,wire?:boolean)=>Promise<boolean>;
+  apply:(plan:ReturnType<typeof transformWorkshopSet>,ids:string[],label:string,copy:boolean,fight?:string,wire?:boolean,teams?:TeamCopy)=>Promise<boolean>;
   disabled:boolean;
 }
 
@@ -120,6 +120,20 @@ function SetContents({nodes,source,selection,ids,setIds}:Pick<Props,'nodes'|'sou
   </details>;
 }
 
+export function CopyTeams({plan,options,change}:{
+  plan:ReturnType<typeof planTeamCopy>;options:TeamCopy;change:(options:TeamCopy)=>void;
+}){
+  if(!plan.count&&!plan.issue)return null;
+  return <div className="forge-sculpt-panel">
+    <label><input type="checkbox" checked={!!options.swap} onChange={e=>change({...options,swap:e.target.checked})}/>
+      Swap Red and Blue on the copy</label>
+    <small>Applies to team starts, flags, vehicles and pickups. Neutral items stay neutral.</small>
+    {!!plan.flags.length&&<label><input type="checkbox" checked={!!options.omitFlags} onChange={e=>change({...options,omitFlags:e.target.checked})}/>
+      Leave out {plan.flags.map(t=>t===0?'Red':'Blue').join(' and ')} {plan.flags.length===1?'flag':'flags'}</label>}
+    {plan.issue&&<small role="alert">{plan.issue}</small>}
+  </div>;
+}
+
 function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,logic,saveItems,recent}:Pick<Props,'recent'|'logic'|'rules'|'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
   selection:WorkshopSetSelection;
   saveItems:(name:string,ids:string[],wire:boolean)=>void;
@@ -135,13 +149,18 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,
   })??[],[rules,nodes]);
   const fight=fights.find(f=>f.id===fightId);
   const included=useMemo(()=>fight?[...new Set([...ids,...fight.ids])]:ids,[ids,fight]);
+  const [teams,setTeams]=useState<TeamCopy>({});
+  const teamPlan=useMemo(()=>{
+    const chosen=new Set(included);
+    return planTeamCopy(nodes.flatMap(n=>n.type==='objective'?[n.value]:[]),nodes.filter(n=>chosen.has(n.value.id)),teams);
+  },[included,nodes,teams]);
   const links=useMemo(()=>{
     if(!logic||!included.length)return;
     const chosen=new Set(included);
     return collectDeviceLinks({logic},nodes.filter(n=>chosen.has(n.value.id)));
   },[logic,included,nodes]);
   useEffect(()=>{
-    setWire(false);
+    setTeams({});setWire(false);
     setIds(selection.volumes===recent?.volumes?recent.itemIds??[]:[]);
     setFightId('');setError('');
   },[selection.volumes,recent]);
@@ -177,7 +196,7 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,
     if(!result||disabled)return;
     try{
       setError('');
-      if(await apply(result,included,fight?'Copy volume set and campaign fight':copy?'Copy volume set':join?'Join volume set at walls':'Transform volume set',copy,fight?.id,wire)){
+      if(await apply(result,included,fight?'Copy volume set and campaign fight':copy?'Copy volume set':join?'Join volume set at walls':'Transform volume set',copy,fight?.id,wire,teams)){
         setFightId('');
         setValues(defaults);setEnd('');
       }
@@ -233,13 +252,14 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,
         <small>{included.length?included.length+' gameplay items selected.':'Starts, objects and AI stay in place.'} Check the route in game.</small>
       </div>
     </div>}
+    <CopyTeams options={teams} plan={teamPlan} change={setTeams}/>
     {links&&!!(links.devices.length||links.rules.length)&&<>
       <label><input type="checkbox" checked={wire} onChange={e=>setWire(e.target.checked)}/>Copy device settings and connections ({links.devices.length} devices · {links.rules.length} sequences)</label>
       {wire&&!!links.omitted&&<small>Only complete device links copy. Include every connected switch, machine and trigger area.</small>}
     </>}
     <div className="button-row">
       <button type="button" className="primary" disabled={!result||!!fight} onClick={()=>void onApply()}>{join?'Join set':'Apply to set'}</button>
-      <button type="button" disabled={!result} onClick={()=>void onApply(true)}>{fight?'Copy set and fight':'Copy set here'}</button>
+      <button type="button" disabled={!result||!!teamPlan.issue} onClick={()=>void onApply(true)}>{fight?'Copy set and fight':'Copy set here'}</button>
       {!join&&<button type="button" onClick={()=>setValues(defaults)}>Reset values</button>}
     </div>
     <small>Copy keeps the originals and adds the previewed set. Include whole squads. Other rules and named vehicle links stay with the originals.</small>

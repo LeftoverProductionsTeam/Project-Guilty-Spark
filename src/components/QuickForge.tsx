@@ -84,7 +84,7 @@ import {
   brushNames,
   catalogAssets,
   createBrush,
-  duplicateForgeNodes,
+  duplicateForgeNodes,planTeamCopy,type TeamCopy,
   appendForgeNodes,
   forgeModes,
   forgeGeometryKey,
@@ -120,7 +120,7 @@ import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
 import CampaignEncounters, {addEncounterStart,checkedEncounters,newEncounter,stockEnemies} from './CampaignEncounters';
 import {campaignStartId} from '../nativeOperations';
 import BspWorkshop, {WORKSHOP_SHAPES} from './BspWorkshop';
-import VolumeSetPicker from './VolumeSetPicker';
+import VolumeSetPicker,{CopyTeams} from './VolumeSetPicker';
 
 import LogicEvents from './LogicEvents';
 import { pasteWiringIssue, addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
@@ -452,7 +452,7 @@ export function NewMapWizard({
 }
 function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly}:{
   shapesOnly?:()=>void;
-  project:Project;clip:ForgeClipboard;onPaste:(choices:Map<string,string>,assets:Map<string,string>,wire:boolean)=>void;onCancel:()=>void;
+  project:Project;clip:ForgeClipboard;onPaste:(choices:Map<string,string>,assets:Map<string,string>,wire:boolean,teams:TeamCopy)=>void;onCancel:()=>void;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   const [choices,setChoices]=useState(new Map<string,string>());
@@ -469,15 +469,18 @@ function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly}:{
   const unresolved=assets.filter(row=>row.issue&&!replacements.has(row.key));
   const active=assets.find(row=>row.key===focusKey)??unresolved[0]??assets[0];
   const [wire,setWire]=useState(true);
+  const [teams,setTeams]=useState<TeamCopy>({});
+  const teamPlan=useMemo(()=>planTeamCopy(project.quickForge!.objectives,clip.nodes,teams),[project,clip,teams]);
   const links=clip.wiring;
   const wiringIssue=wire?pasteWiringIssue(project.quickForge!,links):'';
-  const title=shapesOnly?'Place saved set':links?'Paste objects and connections':assets.length?rows.length?'Paste assets and materials':'Paste assets':'Paste with materials';
+  const title=shapesOnly?'Place saved set':teamPlan.flags.length?'Paste team base':links?'Paste objects and connections':assets.length?rows.length?'Paste assets and materials':'Paste assets':'Paste with materials';
   const needs=rows.filter(({material,required})=>required&&!choices.has(material.id));
   const total=project.quickForge!.materials.length+rows.filter(({material,same})=>!same&&!choices.has(material.id)).length;
   return <dialog ref={dialog} role="dialog" aria-label={title} className="forge-paste-materials"
     onCancel={onCancel} onKeyDown={event=>event.stopPropagation()}>
     <h3>{title}</h3>
-    {shapesOnly&&<small>{clip.nodes.length} gameplay item{clip.nodes.length===1?'':'s'} will move and rotate with the set.</small>}
+    <CopyTeams options={teams} plan={teamPlan} change={setTeams}/>
+    {shapesOnly&&<small>{teamPlan.nodes.length} gameplay item{teamPlan.nodes.length===1?'':'s'} will move and rotate with the set.</small>}
     {links&&<>
       {!!(links.devices.length||links.rules.length)&&<label><input type="checkbox" checked={wire} onChange={e=>setWire(e.target.checked)}/>
         Keep device settings and connections ({links.devices.length} devices · {links.rules.length} sequences)
@@ -524,7 +527,7 @@ function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly}:{
     <p role="status">{unresolved.length?unresolved.length+' asset choices remaining.':!rows.length?clip.nodes.length+' objects ready to paste.':needs.length?available.length?'Choose replacements for materials without a verified source.':'Add a surface material to this map first.':
       total>64?'Reuse '+(total-64)+' more materials to fit this map.':total+' of 64 material slots after paste.'}</p>
     <div className="button-row">
-      <button type="button" className="primary" disabled={!!wiringIssue||!!unresolved.length||!!needs.length||total>64} onClick={()=>onPaste(choices,replacements,wire)}>{shapesOnly?'Place with items':'Paste'}</button>
+      <button type="button" className="primary" disabled={!!teamPlan.issue||!teamPlan.nodes.length||!!wiringIssue||!!unresolved.length||!!needs.length||total>64} onClick={()=>onPaste(choices,replacements,wire,teams)}>{shapesOnly?'Place with items':'Paste'}</button>
       {shapesOnly&&<button type="button" onClick={shapesOnly}>Place shapes only</button>}
       <button type="button" onClick={onCancel}>Cancel</button>
     </div>
@@ -1518,18 +1521,19 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const copied=readForgeSelection();if(!copied){notify('Copy compatible QuickForge objects first (Ctrl+C).','info');return;}
     const rows=pasteMaterialOptions(project,copied);
     const assets=pastePlacementOptions(project,copied,false);
-    if(copied.wiring||(choose&&(rows.length||assets.length))||assets.some(a=>a.issue)||rows.some(row=>row.required)||doc.materials.length+rows.filter(row=>!row.same).length>64){
+    const teamPlan=planTeamCopy(doc.objectives,copied.nodes);
+    if(teamPlan.issue||teamPlan.flags.length||copied.wiring||(choose&&(teamPlan.count||rows.length||assets.length))||assets.some(a=>a.issue)||rows.some(row=>row.required)||doc.materials.length+rows.filter(row=>!row.same).length>64){
       setPasteRequest({clip:copied,destination:doc});
       return;
     }
     void commitPaste(copied);
   }
-  async function commitPaste(copied:ForgeClipboard,choices?:Map<string,string>,assets?:Map<string,string>,wire=true){
+  async function commitPaste(copied:ForgeClipboard,choices?:Map<string,string>,assets?:Map<string,string>,wire=true,teams?:TeamCopy){
     setPasteRequest(undefined);
     if(assetBusy||studioRole==='viewer'||!activity.active||latestProject.current.quickForge!==doc)return;
     setAssetBusy(true);
     const valid=beginAssetImport();
-    try{const prepared=await prepareForgePaste(latestProject.current,copied,undefined,choices,assets,wire);if(!valid())return;const pasted=applyForgePaste(latestProject.current,prepared);edit(pasted.project,`Paste ${pasted.ids.length} QuickForge object(s)`);setSelected(pasted.ids);setWorkshopSelected(null);}
+    try{const prepared=await prepareForgePaste(latestProject.current,copied,undefined,choices,assets,wire,teams);if(!valid())return;const pasted=applyForgePaste(latestProject.current,prepared);edit(pasted.project,`Paste ${pasted.ids.length} QuickForge object(s)`);setSelected(pasted.ids);setWorkshopSelected(null);}
     catch(error){if(valid())notify(String(error),'error');}finally{if(valid())setAssetBusy(false);}
   }
   function remove() {
@@ -2164,16 +2168,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const source = doc.workshop!;
     return {...doc, workshop:updateWorkshopVolume(source,brush)};
   }
-  function finishSavedDrop(assets?:Map<string,string>,wire=false){
+  function finishSavedDrop(assets?:Map<string,string>,wire=false,teams?:TeamCopy){
     const request=pasteRequest?.saved;
     setPasteRequest(undefined);
     if(!request||!activity.active||latestProject.current.quickForge!==doc)return;
-    void placeSavedVolume(request.key,request.point,request.material,assets?{assets,wire}:null).then(brushId=>{
+    void placeSavedVolume(request.key,request.point,request.material,assets?{assets,wire,teams}:null).then(brushId=>{
       if(!brushId||!assetAlive.current)return;
       if(bspMode)setWorkshopSelection({brushId});else setSurfaceSelection({brushId});
     });
   }
-  async function placeSavedVolume(key:string,point:Vec3,material:string,items?:{assets:Map<string,string>;wire:boolean}|null){
+  async function placeSavedVolume(key:string,point:Vec3,material:string,items?:{assets:Map<string,string>;wire:boolean;teams?:TeamCopy}|null){
     if(!doc.workshop||doc.native||studioRole==='viewer'||surfaceEditing.current||bspBusy||assetBusy)return;
     const source=construction.prefabs.find(p=>'prefab:'+p.id===key);
     if(!source){notify('This saved volume is no longer available.','error');return;}
@@ -2355,7 +2359,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     <div className={`forge-workspace ${bspMode ? 'bsp-active' : ''}`}>
       {pasteRequest?.destination===doc&&activity.active&&<PasteMaterials project={project} clip={pasteRequest.clip}
         shapesOnly={pasteRequest.saved?()=>finishSavedDrop():undefined}
-        onCancel={()=>setPasteRequest(undefined)} onPaste={(choices,assets,wire)=>pasteRequest.saved?finishSavedDrop(assets,wire):void commitPaste(pasteRequest.clip,choices,assets,wire)}/>}
+        onCancel={()=>setPasteRequest(undefined)} onPaste={(choices,assets,wire,teams)=>pasteRequest.saved?finishSavedDrop(assets,wire,teams):void commitPaste(pasteRequest.clip,choices,assets,wire,teams)}/>}
       <div className="bsp-editor-switch" role="group" aria-label="Geometry authoring mode">
         <LevelToolbarSlot />
         <button
@@ -2429,7 +2433,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 anchor={selectedVolume} source={doc.workshop} nodes={nodes} save={saveSelectedVolume} recent={lastSet}
                 faceId={(bspMode?workshopSelection:surfaceSelection)?.faceId}
                 disabled={studioRole!==null||caveBusy||!activity.active}
-                apply={(plan,ids,label,copy,fight,wire)=>applyWorkshopSource(copy?copyWorkshopSet(doc,plan,ids,fight,wire):applyWorkshopSet(doc,plan,ids),label)}/>}
+                apply={(plan,ids,label,copy,fight,wire,teams)=>applyWorkshopSource(copy?copyWorkshopSet(doc,plan,ids,fight,wire,teams):applyWorkshopSet(doc,plan,ids),label)}/>}
               <div className="construction-dimensions">
                 <TunnelPlan options={tunnel}/>
                 {([['width','Width',1,100],['height','Height',1,100],['length','Length',1,500],['heading','Entrance °',-360,360],['bend','Bend °',-180,180]] as const).map(([field,name,min,max])=>
