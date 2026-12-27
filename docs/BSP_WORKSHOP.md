@@ -1,5 +1,11 @@
 # Native BSP Workshop
 
+## Replace placed models together
+
+In **Objects & gameplay**, select a placed model. In the Inspector choose **Select matching objects** to select the same tag from the same source, or select individual objects of one type. Review the selection, including any hidden copies. In the **Asset Library**, use the double-arrow **Replace** button on a compatible model. Its tooltip shows the number of selected objects. To use an indexed map, click its result first to load the model cards.
+
+One Undo restores the previous models. Placement IDs, positions, facing, teams, custom labels, pickup modes and vehicle spawn settings stay with the placements. Linked objects require a replacement of the same type. Check the new model’s size, vehicle seats and device motion before playing. If any object is locked or changed during import, unlock or reselect it and retry. Shared assets still use SparkLink.
+
 ## Copy objects between QuickForge maps
 
 In the World Outliner, select unlocked objects and choose **Copy**. Switch maps and choose **Paste…** to review the assets and materials together. Choose a copied asset and pick a replacement of the same type. The list includes placed objects and assets imported into this project, even if you haven't placed them yet. One choice covers all copies of that tag. Copies keep their arrangement, facing and team unless you choose to swap teams.

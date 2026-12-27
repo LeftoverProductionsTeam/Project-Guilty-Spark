@@ -1,3 +1,4 @@
+import {matchingForgeModels,placeLibraryModel,replaceForgeModels} from './viewportAssets';
 import {SavedSurfaceError,transformWorkshopSet,boxBrush,addWorkshopPortal,workshopPortalSection,saveVolumePrefab,placeLibrarySection,tunnelDefaults} from './bspWorkshop';
 import { assert, beforeEach, expect, it, vi } from 'vitest';
 import {auditClassicNetgame,classicModeChecklist,linkedMarkers,makeFourPointHill,makeTeleporterPair,netgameUsageId,orderGameMarkers,teleporterLinks} from './haloGametypeScenario';
@@ -199,6 +200,50 @@ it('remaps connected doors, switch conditions and triggers as one paste and refu
   assert.ok(partial.wiring!.omitted>0);
   assert.equal(partial.wiring!.rules.length,0);
   assert.equal(partial.wiring!.devices[0].positionControlId,undefined);
+});
+
+it('replaces selected models in one edit without losing device, vehicle or pickup settings',()=>{
+  const input=project(),doc=input.quickForge!;
+  const first=doc.placements[0];
+  Object.assign(first,{tagClass:'vehi',tagPath:'vehicles/hog',name:'Hog',vehicleSpawnFlags:7,nativeName:'arrival',transportSignals:true});
+  const other={...first,id:'other',name:'North patrol',team:1,tagPath:'VEHICLES\\HOG',vehicleSpawnFlags:3,respawnSeconds:40};
+  delete other.nativeName;delete other.transportSignals;
+  doc.placements.push(other,{...other,id:'outside',tagId:111,tagPath:'vehicles/tank'});
+  const targets=matchingForgeModels(doc.placements,first);
+  assert.equal(targets.length,2);
+  const before=JSON.stringify(input);
+  const asset={name:'Ghost',tagId:12,path:'vehicles/ghost',class:'vehi' as const,sourceProjectId:'map',sourceSha256:'c'.repeat(64)};
+  const result=replaceForgeModels(input,asset,targets).project;
+  const [a,b,c]=result.quickForge!.placements;
+  assert.deepEqual(a,{...first,name:'Ghost',tagId:12,tagPath:asset.path,sourceProjectId:'map',sourceSha256:asset.sourceSha256});
+  assert.deepEqual(b,{...other,tagId:12,tagPath:asset.path,sourceProjectId:'map',sourceSha256:asset.sourceSha256});
+  assert.equal(c,doc.placements[2]);
+  const changed=structuredClone(input);
+  changed.quickForge!.placements[1].rotation[2]=1;
+  assert.throws(()=>replaceForgeModels(changed,asset,targets),/changed/);
+  assert.throws(()=>replaceForgeModels(input,{...asset,class:'scen'},targets),/same type/);
+  assert.throws(()=>replaceForgeModels(input,{...asset,path:'vehicles/hog'},[first]),/another object/i);
+  const locked=structuredClone(input);
+  locked.quickForge!.placements[1].locked=true;
+  assert.throws(()=>replaceForgeModels(locked,asset,locked.quickForge!.placements.slice(0,2)),/Unlock/);
+  const single=placeLibraryModel(input,asset,[99,99,99],first.id);
+  assert.deepEqual(single.project.quickForge!.placements[0],a);
+  const history=historyReducer(historyReducer(initialHistory,{type:'load',project:input}),{type:'edit',project:result,description:'Replace selected models'});
+  const undo=historyReducer(history,{type:'undo'});
+  assert.deepEqual(undo.current,input);
+  assert.deepEqual(historyReducer(undo,{type:'redo'}).current,history.current);
+  assert.equal(JSON.stringify(input),before);
+  const room=project(),door=room.quickForge!.placements[0];
+  Object.assign(door,{tagClass:'mach',tagPath:'devices/door'});
+  room.quickForge!.placements.push({...door,id:'switch',tagClass:'ctrl',tagPath:'devices/button'});
+  room.quickForge=setDevicePositionControl(room.quickForge!,door.id,'switch');
+  assert.throws(()=>placeLibraryModel(room,{...asset,class:'scen'},[0,0,0],'switch'),/linked/);
+  const wired=placeLibraryModel(room,{...asset,class:'ctrl',path:'devices/panel'},[0,0,0],'switch');
+  assert.equal(wired.project.quickForge!.logic!.devices.find(d=>d.placementId===door.id)!.positionControlId,'switch');
+  const pickup=project(),weapon=pickup.quickForge!.placements[0];
+  Object.assign(weapon,{tagClass:'weap',pickupModes:['slayer','ctf']});
+  const swapped=placeLibraryModel(pickup,{...asset,class:'weap',path:'weapons/rifle'},[0,0,0],weapon.id);
+  assert.deepEqual(swapped.project.quickForge!.placements[0].pickupModes,['slayer','ctf']);
 });
 
 it('recovers grouped objects from project imports without temporary placements',async()=>{

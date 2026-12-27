@@ -47,7 +47,7 @@ import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {LibraryModelDrop} from '../useOwnedForgeModels';
 import ViewportTags from './ViewportTags';
 import WorkshopScene, { WorkshopObjectFields } from './WorkshopScene';
-import { createViewportCatalog, immersiveLibrary, sameKitFolder, placeKitObject, placeLibraryModel, libraryModelDropPoint, librarySoundEmitters } from '../viewportAssets';
+import { createViewportCatalog, immersiveLibrary, sameKitFolder, placeKitObject, checkModelReplacement, matchingForgeModels, replaceForgeModels, placeLibraryModel, libraryModelDropPoint, librarySoundEmitters } from '../viewportAssets';
 import { useViewportAssetDrop } from '../useViewportAssetDrop';
 import { emptySoundScene } from '../spatialAudio';
 import SoundMixer from './SoundMixer';
@@ -823,7 +823,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setTagRevision((value) => value + 1);
     inspector.show('tag');
   }
-  async function dropLibraryAsset(key: string, point: Vec3, replaceId?: string | null, indexed?: IndexedAsset, repairMelee=false, switchMode=false) {
+  async function dropLibraryAsset(key: string, point: Vec3, replaceId?: string | null, indexed?: IndexedAsset, repairMelee=false, switchMode=false,targets?:readonly import('../forge').ForgePlacement[]) {
     if (!activity.active || !library || assetBusy || library.busy) return;
     const valid=beginAssetImport();
     setAssetBusy(true);
@@ -891,17 +891,20 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       if (item.kind === 'model') {
         const position=snapPoint(point, gridSnap ? snap : 0);
         if (!replaceId) setLibraryDrop({asset:item.asset,position:libraryModelDropPoint(latestProject.current,position)});
+        if(targets){
+          try{checkModelReplacement(latestProject.current,item.asset,targets);}
+          catch(error){notify(String(error),'error');return false;}
+        }
         const binding = await prepareAssetImport(latestProject.current, item.asset, repairMelee);
         if (!valid()) return;
-        const placed = placeLibraryModel(
-          attachAssetImport(latestProject.current, binding),
-          item.asset,
-          position,
-          replaceId,
-        );
-        if(edit(placed.project, `${replaceId ? 'Replace' : 'Place'} ${item.name}`)===false)return;
+        const destination=attachAssetImport(latestProject.current,binding);
+        const placed=targets?replaceForgeModels(destination,item.asset,targets):
+          placeLibraryModel(destination,item.asset,position,replaceId);
+        const description=targets&&targets.length>1?'Replace '+targets.length+' models with '+item.name:
+          (replaceId?'Replace ':'Place ')+item.name;
+        if(edit(placed.project,description)===false)return;
         if (!replaceId) setLibraryDrop(current=>current&&{...current,placedId:placed.selectedId});
-        setSelected([placed.selectedId]);
+        setSelected(targets?targets.map(t=>t.id):[placed.selectedId]);
         setWorkshopSelected(null);
         setTab('properties');
         inspector.show('details');
@@ -928,7 +931,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     } catch (reason) {
       if (valid()) {
         if(key.startsWith('actor-'))notify(String(reason),'error');
-        else placementFailures.record(key,reason,point,replaceId,key.startsWith('indexed:')?indexed:undefined);
+        else placementFailures.record(key,reason,point,replaceId,key.startsWith('indexed:')?indexed:undefined,targets);
       }
     } finally {
       if (valid()) {
@@ -1134,7 +1137,17 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const gameChecklist = useMemo(() => classicModeChecklist(doc), [doc]);
   const spawnReview = useMemo(() => auditMultiplayerSpawns(doc), [doc]);
   const terrainJoins = useMemo(() => exactTerrainJoins(doc.geometry), [doc.geometry]);
-  const chosen = nodes.filter((node) => selected.includes(node.value.id));
+  const chosen=useMemo(()=>{
+    const ids=new Set(selected);
+    return nodes.filter(node=>ids.has(node.value.id));
+  },[nodes,selected]);
+  const selectedModels=useMemo(()=>chosen.flatMap(n=>n.type==='placement'?[n.value]:[]),[chosen]);
+  const replaceGroup=useMemo(()=>{
+    const tagClass=selectedModels[0]?.tagClass;
+    return selectedModels.length>1&&selectedModels.length===selected.length&&
+      selectedModels.every(p=>!p.publishedAssetId&&p.tagClass===tagClass)?
+        {count:selectedModels.length,tagClass}:false;
+  },[selectedModels,selected.length]);
   const selectedNativePlacement = chosen.length === 1 && chosen[0].type === 'placement' ? chosen[0].value : null;
   const selectedDefinition=chosen.length?{
     key:chosen.map(node=>node.value.id).join(','),
@@ -2561,16 +2574,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             acceptClick={assetDrag.acceptClick}
             begin={assetDrag.begin}
             activate={assetDrag.activate}
-            canReplace={
-              !!workshop ||
-              (selected.length === 1 && doc.placements.some((value) => value.id === selected[0]))
-            }
+            canReplace={studioRole!=='viewer'&&(replaceGroup||!!workshop||!!selectedNativePlacement&&!selectedNativePlacement.publishedAssetId)}
             replace={(item) => {
               const placement = doc.placements.find((value) => value.id === selected[0]);
               if (item.kind === 'mesh' && workshop)
                 void dropLibraryAsset(item.key, workshop.position, workshop.id);
               else if (item.kind === 'model' && placement)
-                void dropLibraryAsset(item.key, placement.position, placement.id);
+                void dropLibraryAsset(item.key, placement.position, placement.id,undefined,false,false,selectedModels);
               else
                 notify(
                   'Choose a placed Halo model or a custom mesh of the same placement kind.',
@@ -2584,7 +2594,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               })
             }
             placementFailures={placementFailures.failures}
-            retryAsset={key=>placementFailures.retry(key,dropLibraryAsset)}
+            retryAsset={key=>placementFailures.retry(key,(k,p,id,indexed,repair,targets)=>dropLibraryAsset(k,p,id,indexed,repair,false,targets))}
             dismissFailure={placementFailures.dismiss}
             importing={assetBusy}
             busy={library.busy || assetBusy}
@@ -5342,6 +5352,12 @@ function ForgeProperties({
           {node.type === 'placement' && (
             <>
               <div className="forge-tag-reference">
+                {!node.value.publishedAssetId&&<button type="button" title="Select every copy from the same map and tag. Use Replace in the Asset Library to change them together." onClick={()=>{
+                  const matches=matchingForgeModels(doc.placements,node.value);
+                  if(matches.length<2){notify('This is the only placement of this tag.','info');return;}
+                  selectMarkers(matches.map(p=>p.id));
+                  notify('Selected '+matches.length+' objects. Choose Replace on an Asset Library model of the same type.','info');
+                }}>Select matching objects</button>}
                 <Pill>{node.value.tagClass}</Pill>
                 <code>{node.value.tagPath}</code>
                 {node.value.sourceProjectId ? <>

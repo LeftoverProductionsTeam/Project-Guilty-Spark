@@ -94,7 +94,7 @@ export default function ViewportAssetLibrary({
   begin: (item: {key:string;indexed?:IndexedHit}, event: PointerEvent) => void;
   activate: (item: ViewportAsset, event?: {detail: number}) => void;
   replace: (item: ViewportAsset) => void;
-  canReplace: boolean;
+  canReplace: boolean|{count:number;tagClass:string};
   importModel?: () => void;
   importSound?: () => void;
   busy?: boolean;
@@ -401,7 +401,8 @@ export default function ViewportAssetLibrary({
   const detailHints = useMemo(()=>detailHintsFor(documents),[documents,detailHintsFor]);
   const cards=useMemo(()=>displayed.map(item=><AssetCard key={item.key} item={item} handlers={handlers}
     detailHint={item.kind==='mesh'?detailHints.get(item.key):undefined}
-    block={item.placementIssue??placementFailures?.get(item.key)?.reason} unavailable={unavailable} canReplace={canReplace}
+    block={item.placementIssue??placementFailures?.get(item.key)?.reason} unavailable={unavailable} canReplace={typeof canReplace==='boolean'?canReplace:
+      item.kind==='model'&&item.asset.class===canReplace.tagClass?canReplace.count:false}
     saved={pinned.size>0&&pinned.has(identity(item))} edit={edit}/>),[displayed,detailHints,placementFailures,canReplace,unavailable,pinned,edit]);
   const sourceIssues = [...new Set(displayed.flatMap(item=>item.placementIssue?[item.placementIssue]:[]))];
   const failedItems = useMemo(()=>{
@@ -606,7 +607,7 @@ type CardActions=Pick<Parameters<typeof ViewportAssetLibrary>[0],'begin'|'replac
 const AssetCard=memo(function AssetCard({item,handlers,block,unavailable,canReplace,saved,edit,detailHint}:{
   item:ViewportAsset;handlers:RefObject<CardActions>;block?:string|null;unavailable:boolean;
   detailHint?:string;
-  canReplace:boolean;saved:boolean;edit:(item:ViewportAsset)=>void;
+  canReplace:boolean|number;saved:boolean;edit:(item:ViewportAsset)=>void;
 }){
   const Icon=detailHint?Layers:item.kind==='model'?tagIcons.get(item.asset.class)??Box:item.kind==='mesh'?Box:Volume2;
   const disabled = unavailable || !!block;
@@ -637,8 +638,8 @@ const AssetCard=memo(function AssetCard({item,handlers,block,unavailable,canRepl
             className="asset-preview-replace"
             disabled={disabled}
             onClick={() => handlers.current.replace(item)}
-            aria-label={'Replace selected with '+item.name}
-            title={'Replace selection with '+item.name}
+            aria-label={typeof canReplace==='number'?'Replace '+canReplace+' selected objects with '+item.name:'Replace selected with '+item.name}
+            title={typeof canReplace==='number'?'Replace '+canReplace+' selected objects with '+item.name:'Replace selection with '+item.name}
           >
             <ArrowLeftRight size={14} aria-hidden="true" />
           </button>

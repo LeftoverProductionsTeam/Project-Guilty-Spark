@@ -443,44 +443,75 @@ export function placeKitObject(project:Project,target:string|null|undefined,key:
   return placeForgeModel(project,{class:id,name:path.split('/').at(-1)!.slice(0,48),path,
     sourceProjectId:null,sourceSha256:null,tagId:null},libraryModelDropPoint(project,position));
 }
-function placeForgeModel(project:Project,asset:ForgeModel|import('./forge').KitModel,point:Vec3,replaceId?:string|null){
-  if (project.quickForge) {
-    const old = replaceId ? project.quickForge.placements.find((p) => p.id === replaceId) : undefined;
-    if (replaceId && !old) throw Error('Select a placed model to replace.');
-    if (!old && project.quickForge.placements.length >= 1024)
-      throw Error('The placement library is full (1024 objects).');
-    if(asset.class==='ctrl'&&project.quickForge.placements.filter(p=>p.tagClass==='ctrl'&&p.id!==old?.id).length>=100)
-      throw Error('The native control-terminal limit is full (100).');
-    if (old?.hmvPhysics && old.hmvPhysics !== 'normal' && !isHmvPlacementGroup(asset.class)) {
+const modelPath=(path:string)=>path.replaceAll('\\','/').toLowerCase();
+
+export function matchingForgeModels(placements:readonly ForgePlacement[],source:ForgePlacement){
+  const path=modelPath(source.tagPath);
+  return placements.filter(p=>p.tagClass===source.tagClass&&p.tagId===source.tagId&&
+    p.sourceProjectId===source.sourceProjectId&&p.sourceSha256===source.sourceSha256&&
+    p.publishedAssetId===source.publishedAssetId&&modelPath(p.tagPath)===path);
+}
+
+/** Validate before starting extraction and again against the live destination.
+ * Never replace a different instance just because it now occupies the same slot. */
+export function checkModelReplacement(project:Project,asset:ForgeModel,targets:readonly ForgePlacement[]){
+  const doc=project.quickForge;
+  if(!doc||!targets.length)throw Error('Select a placed Halo model to replace.');
+  const ids=new Set(targets.map(p=>p.id));
+  const current=new Map(doc.placements.map(p=>[p.id,p]));
+  if(ids.size!==targets.length)throw Error('Select each placement once.');
+  for(const old of targets){
+    const now=current.get(old.id);
+    if(!now||now!==old&&JSON.stringify(now)!==JSON.stringify(old))
+      throw Error('The selection changed during import. Select the objects again.');
+    if(old.locked)throw Error('Unlock '+old.name+' before replacing this selection.');
+    if(old.publishedAssetId)throw Error('Use SparkLink to change a shared asset.');
+    if(old.hmvPhysics&&old.hmvPhysics!=='normal'&&!isHmvPlacementGroup(asset.class))
       throw Error('Set HMV physics to Normal before replacing this placement with a class unsupported by HMV.');
+    if(old.tagClass!==asset.class){
+      if(targets.length>1)throw Error('Choose a replacement of the same type for a group.');
+      if(old.nativeName||old.transportSignals||old.vehicleSpawnFlags!=null||
+        (old.pickupModes&&!['weap','eqip','itmc'].includes(asset.class)))
+        throw Error('Choose the same type to keep this object’s gameplay settings.');
+      if(doc.logic?.devices.some(d=>d.placementId===old.id||d.positionControlId===old.id)||
+        doc.logic?.rules.some(r=>r.condition?.targetId===old.id||('targetId' in r.event&&r.event.targetId===old.id)||
+          r.actions.some(a=>'targetId' in a&&a.targetId===old.id)))
+        throw Error('This object is linked to gameplay. Choose another model of the same type.');
     }
-    const placement = {
-      ...placeAsset(asset, old?.position ?? point),
-      ...(old
-        ? {
-            id: old.id,
-            rotation: [...old.rotation] as Vec3,
-            team: old.team,
-            respawnSeconds: old.respawnSeconds,
-            ...(old.hmvPhysics ? { hmvPhysics: old.hmvPhysics } : {}),
-            visible: old.visible,
-            locked: old.locked,
-          }
-        : {}),
-    };
-    if (old?.locked) throw Error('Unlock this model before replacing it.');
-    return {
-      project: {
-        ...project,
-        quickForge: {
-          ...project.quickForge,
-          placements: old
-            ? project.quickForge.placements.map((p) => (p.id === old.id ? placement : p))
-            : [...project.quickForge.placements, placement],
-        },
-      },
-      selectedId: placement.id,
-    };
   }
-  throw Error('Open a Forge project to place this object.');
+  const path=modelPath(asset.path);
+  if(doc.placements.some(p=>!ids.has(p.id)&&p.tagClass===asset.class&&modelPath(p.tagPath)===path&&p.sourceSha256!==asset.sourceSha256))
+    throw Error('Another object uses this tag path from a different map. Select all matching placements or choose another tag.');
+  if(asset.class==='ctrl'&&doc.placements.filter(p=>!ids.has(p.id)&&p.tagClass==='ctrl').length+targets.length>100)
+    throw Error('The native control-terminal limit is full (100).');
+  return {doc,ids};
+}
+
+export function replaceForgeModels(project:Project,asset:ForgeModel,targets:readonly ForgePlacement[]){
+  if(!asset.sourceProjectId||!/^[a-f\d]{64}$/i.test(asset.sourceSha256)||!Number.isInteger(asset.tagId))
+    throw Error('The model needs its original map and tag identity.');
+  const {doc,ids}=checkModelReplacement(project,asset,targets);
+  const placements=doc.placements.map(p=>{
+    if(!ids.has(p.id))return p;
+    const original=modelPath(p.tagPath).split('/').at(-1);
+    const name=p.name.toLowerCase()===original?asset.name:p.name;
+    return {...p,name,tagPath:asset.path,tagClass:asset.class,tagId:asset.tagId,
+      sourceProjectId:asset.sourceProjectId,sourceSha256:asset.sourceSha256};
+  });
+  return {project:{...project,quickForge:{...doc,placements}},selectedId:targets[0].id};
+}
+
+function placeForgeModel(project:Project,asset:ForgeModel|import('./forge').KitModel,point:Vec3,replaceId?:string|null){
+  const doc=project.quickForge;
+  if(!doc)throw Error('Open a Forge project to place this object.');
+  if(replaceId){
+    const old=doc.placements.find(p=>p.id===replaceId);
+    if(!old||asset.tagId===null)throw Error('Select a placed model to replace.');
+    return replaceForgeModels(project,asset,[old]);
+  }
+  if(doc.placements.length>=1024)throw Error('The placement library is full (1024 objects).');
+  if(asset.class==='ctrl'&&doc.placements.filter(p=>p.tagClass==='ctrl').length>=100)
+    throw Error('The native control-terminal limit is full (100).');
+  const placement=placeAsset(asset,point);
+  return {project:{...project,quickForge:{...doc,placements:[...doc.placements,placement]}},selectedId:placement.id};
 }

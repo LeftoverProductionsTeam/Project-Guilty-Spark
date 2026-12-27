@@ -10,6 +10,7 @@
 
 - C32-gametypes uses Spark’s existing CE marker allocators and native validation rules for copied layouts. Original Spark code, no new dependencies or adaptations. No build or release measurements during Streaming Mode.
 
+- Group replacement extends Spark’s own Asset Library and uses existing native import checks and placement fields. No upstream adaptation or new dependency. C41-native-assets-peers records source evidence only.
 - Unplaced destination tags use the same Spark native import verification as original cross-map placements. No external code or release build in this batch. See C41-native-assets-peers for simulated verification limits.
 - Saved room recovery uses Spark’s existing native asset admission and Workshop material replacement logic. No new external code. Simulated source loss and capacity handling are recorded under BSPW-source. No release build during Streaming Mode.
 - Furnished room reuse is original Spark work using existing Workshop transforms, asset paste and device links. No upstream code or dependency change. See BSPW-source for the in-memory result. Streaming Mode deferred the release and its storage and timing measurements.

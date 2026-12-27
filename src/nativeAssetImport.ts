@@ -1,3 +1,4 @@
+import type {ForgePlacement} from './forge';
 import { isSoloSurvivalMode } from './firefight';
 import {useEffect, useRef, useState} from 'react';
 import { call, native } from './api';
@@ -8,6 +9,7 @@ export interface FailedPlacement {
   reason:string;
   position:Vec3;
   replaceId?:string|null;
+  targets?:readonly ForgePlacement[];
   indexed?:IndexedAsset;
   repairMelee:boolean;
 }
@@ -25,22 +27,22 @@ export function useAssetPlacementFailures(projectId:string) {
   }
   return {
     failures,dismiss,
-    record(key:string, reason:unknown, position:Vec3, replaceId?:string|null, indexed?:IndexedAsset) {
+    record(key:string, reason:unknown, position:Vec3, replaceId?:string|null, indexed?:IndexedAsset,targets?:readonly ForgePlacement[]) {
       setFailures(previous=>{
         const next=new Map(previous);
         const message=String(reason);
         const repairMelee=message.includes('Choose Import with repaired melee sound');
         next.set(key,{reason:repairMelee?'The original Zombie Apocalypse pistol needs a corrected melee sound reference. Repair applies only to the imported copy.':message,
-          position:[...position],replaceId,indexed,repairMelee});
+          position:[...position],replaceId,indexed,repairMelee,targets});
         if(next.size>64)next.delete(next.keys().next().value!);
         return next;
       });
     },
-    retry(key:string,drop:(key:string,point:Vec3,replaceId?:string|null,indexed?:IndexedAsset,repairMelee?:boolean)=>Promise<unknown>){
+    retry(key:string,drop:(key:string,point:Vec3,replaceId?:string|null,indexed?:IndexedAsset,repairMelee?:boolean,targets?:readonly ForgePlacement[])=>Promise<unknown>){
       const failed=failures.get(key);
       if(!failed)return;
       dismiss(key);
-      void drop(key,failed.position,failed.replaceId,failed.indexed,failed.repairMelee);
+      void drop(key,failed.position,failed.replaceId,failed.indexed,failed.repairMelee,failed.targets);
     },
   };
 }

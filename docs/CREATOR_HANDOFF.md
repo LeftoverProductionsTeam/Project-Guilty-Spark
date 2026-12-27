@@ -729,6 +729,8 @@ For a staged encounter, choose **What to bring → Fight**. Only fights the visu
 
 **Multiplayer markers · source only.** [Copy links and hills, reorder or repair starts and checkpoints](BSP_WORKSHOP.md#copy-multiplayer-objectives). Native playtest queued.
 
+**Replace placed models · source only.** [Select matching objects and replace them together](BSP_WORKSHOP.md#replace-placed-models-together) in the Asset Library. Native seat, pickup and device playback checks remain open.
+
 **Object recovery · source only.** [Reuse imports without placing temporary objects](BSP_WORKSHOP.md#copy-objects-between-quickforge-maps). Real import and installed retry checks remain open.
 
 **Room material recovery · source only.** [Replace missing materials during a drop](BSP_WORKSHOP.md#recover-missing-room-materials) or retry a temporarily unavailable shader without repeating placement.
