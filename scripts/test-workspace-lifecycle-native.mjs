@@ -160,6 +160,9 @@ if (source==='--installed') {
         const renderHandoff=process.env.SPARK_SQUAD_HANDOFF==='render';
         const handoff=renderHandoff||process.env.SPARK_SQUAD_HANDOFF==='1';
         if(handoff&&(!play||combat||retry||crossing||reward||walk||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Use the solo squad Play fixture for mission handoff.');
+        const single=process.env.SPARK_SQUAD_SINGLE==='1';
+        if(single&&(play||walk||combat||crossing||reward||retry||handoff||process.env.SPARK_SQUAD_CREW==='1'||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))
+          throw Error('Use SPARK_SQUAD_SINGLE alone for the standalone import check.');
         const crew=process.env.SPARK_SQUAD_CREW==='1';
         if(crew&&(play||walk||combat||crossing||reward||retry||handoff||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))
           throw Error('Use SPARK_SQUAD_CREW alone for the private AI seating and selective exit check.');
@@ -176,10 +179,10 @@ if (source==='--installed') {
         await context.beginRendering('editor');
         try{
           await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
-            {env:{...env,SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
+            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
               SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
-          if((walk==='expiry'&&!receipt.squadCopy?.expiry)||(['regroup','row','expiry'].includes(walk)&&!receipt.squadCopy?.regroup)||(walk&&!receipt.squadCopy?.walkArea)||(crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||receipt.squadCopy?.encounters!==(transfer?2:4)||!receipt.squadCopy.sha256)
+          if((walk==='expiry'&&!receipt.squadCopy?.expiry)||(['regroup','row','expiry'].includes(walk)&&!receipt.squadCopy?.regroup)||(walk&&!receipt.squadCopy?.walkArea)||(crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||single!==!!receipt.squadCopy?.single||receipt.squadCopy?.encounters!==(single?1:transfer?2:4)||!receipt.squadCopy.sha256)
             throw Error('Missing compiled squad copy evidence');
           if(crew!==!!receipt.squadCopy.crew)throw Error('AI crew fixture does not match the requested test.');
           console.log(JSON.stringify(receipt.squadCopy));
@@ -691,7 +694,7 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'menu:wait',
     HALO_NETWORK_TEST_ACTORS:'0.2',HALO_EXIT_AFTER:build.crossing?'62':'18',HALO_SCREENSHOT_LIMIT:'2'});
   if(build.crew)console.log('Crew cache',build.sha256);
-  if(build.crew)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.1',HALO_NETWORK_TEST_ITEMS:'1'});
+  if(build.single||build.crew)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.1',HALO_NETWORK_TEST_ITEMS:'1'});
   if(build.walkArea)Object.assign(env,{HALO_TEST_INPUT:'menu:'+[
     ...Array(8).fill('wait'),...Array(7).fill('hold:W'),'wait'].join(','),HALO_NETWORK_TEST_ACTORS:'0.1',HALO_EXIT_AFTER:'22'});
   const combat=process.env.SPARK_SQUAD_COMBAT==='1';
@@ -908,6 +911,24 @@ function checkCampaignTrace(log,map,build,runtime,role){
   assertion(marker).toBeTruthy();
   assertion(log.includes('renderer=bgfx-d3d11')).toBe(true);
   assertion(ticks.some(t=>t>=90)).toBe(true);
+  if(build.single){
+    const controls=new Set(),items=new Map();
+    for(const m of log.matchAll(/network test: ai control (\d+) ([0-9a-f]{8}) [^\r\n]*? encounter 0\b/g))controls.add(m[1]+'/'+m[2]);
+    for(const m of log.matchAll(/network test: item (\d+) (\d+) [-.\d]+ [-.\d]+ [-.\d]+ (-?\d+) [01] ([^\r\n]+)/g)){
+      if(+m[3]>=0)items.set(m[1]+'/'+m[2]+'/'+m[3],m[4].trim().replaceAll('\\','/').toLowerCase().replace(/\.weapon$/,''));
+    }
+    const spawned=new Set(actors.filter(a=>a.tick>0&&a.tick<=90&&build.starts[0].some(p=>Math.hypot(...p.map((x,i)=>x-a.pos[i]))<2)).map(a=>a.id));
+    for(const m of log.matchAll(/network test: unit weapons (\d+) (?:host|local) ([0-9a-f]{8}) ((?:[0-9a-f]{8} ){4})current ([0-3])\b/g)){
+      const id=m[2],weapon=m[3].split(' ')[+m[4]];
+      if(!spawned.has(id)||!controls.has(m[1]+'/'+id)||weapon==='ffffffff'||!actors.some(a=>a.id===id&&a.tick===+m[1]))continue;
+      const tag=items.get(m[1]+'/'+(parseInt(weapon,16)&65535)+'/'+(parseInt(id,16)&65535));
+      if(tag===build.single.weapon){
+        console.log('Equipped squad weapon',JSON.stringify({tick:+m[1],id,weapon,tag}));
+        return;
+      }
+    }
+    throw Error('No live squad weapon match '+JSON.stringify({spawned:[...spawned],controls:controls.size,items:[...items].slice(0,8),slots:log.split(/\r?\n/).filter(l=>l.includes('unit weapons')).slice(0,3)}));
+  }
   if(build.crew)return checkCrewTrace(log,build);
   if(build.walkArea){
     const {position,dimensions}=build.walkArea;

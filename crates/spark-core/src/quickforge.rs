@@ -152,7 +152,8 @@ pub fn verify_player_starts_in_cache(doc:&QuickForgeDocument,map:&maps::MapInspe
             .ok_or_else(||SparkError::Invalid("Compiled solo start mode filters are truncated".into()))?;
         if filters.iter().any(|byte|*byte!=0){return invalid("Compiled solo player starts retain multiplayer mode filters; no playable solo spawn is established");}
     }
-    Ok(())
+    // Reuse the same hash-checked native campaign snapshot for squad loadouts.
+    maps::verify_ce_squad_weapons(&bytes,map,doc)
 }
 pub fn verify_starting_profile(doc:&QuickForgeDocument,map:&maps::MapInspection)->Result<()> {
     if let Some(profile)=campaign_profile(doc) {

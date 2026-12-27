@@ -1296,6 +1296,97 @@ try {
         }
         if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click({timeout:8000});
       }
+      async function campaignDestination(title){
+        await chooseTool(page,'Map library');
+        await createMultiplayerMap(page,title,'haloCustomEdition');
+        await chooseTool(page,'Level editor');
+        const destination=(await call('bootstrap')).entries.find(e=>e.title===title).id;
+        const current=async()=>(await call('open_project',{id:destination})).project.quickForge;
+        await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click({timeout:8000});
+        await page.getByRole('button',{name:'Start with one room',exact:true}).click({timeout:8000});
+        const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
+        await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room 1$/}).click({timeout:8000});
+        const options=page.locator('.construction-options:visible');
+        const picker=options.locator('.volume-set-picker');
+        for(const section of [options,picker])if(!await section.evaluate(el=>el.open))await section.locator(':scope > summary').click({timeout:8000});
+        await picker.getByRole('button',{name:'Select all',exact:true}).click({timeout:8000});
+        await picker.getByLabel('Move X',{exact:true}).fill('15.875',{timeout:8000});
+        await picker.getByRole('button',{name:'Copy set here',exact:true}).click({timeout:8000});
+        const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
+        if(!await sources.evaluate(el=>el.open))await sources.locator(':scope > summary').click({timeout:8000});
+        for(const [label,value] of [['Shader path surface','levels/test/bloodgulch/shaders/cap_metal'],['Halo sky tag','levels/test/bloodgulch/bloodgulch']]){
+          const field=sources.getByLabel(label,{exact:true});
+          await field.fill(value,{timeout:8000});await field.press('Tab');
+        }
+        if(beyond&&!rowWalk){
+          const players=sources.getByRole('group',{name:/^Player (?:start )?\d+$/});
+          await expect(players).toHaveCount(4);
+          // Give each player a clear path past a stationary teammate.
+          const starts=guestWalk?[[1,-3],[1,3],[1,-1],[1,1]]:[[1,-1],[1,1],[3,-1],[3,1]];
+          for(const [i,[x,y]] of starts.entries()){
+            const facing=sources.getByLabel('Player start '+(i+1)+' facing',{exact:true});
+            for(const [input,n] of [[facing,0],[players.nth(i).getByLabel('X',{exact:true}),x],[players.nth(i).getByLabel('Y',{exact:true}),y]]){
+              await input.fill(String(n),{timeout:8000});
+              await input.press('Tab');
+              await expect(input).toHaveValue(String(n));
+            }
+          }
+        }
+        await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
+        const properties=page.locator('.forge-inspector:visible');
+        await properties.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+        await properties.getByLabel('QuickForge game mode').selectOption('campaign',{timeout:8000});
+        await properties.getByLabel('Use campaign starting loadout',{exact:true}).check({timeout:8000});
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=> (await current()).gameMode,{timeout:12000}).toBe('campaign');
+        return {destination,current,properties,sources,workshop};
+      }
+      async function openTransfer(properties,originId){
+        await mode.getByRole('button',{name:'AI encounters',exact:true}).click({timeout:8000});
+        const bring=properties.locator('details').filter({has:page.getByText('Bring a squad or fight from another campaign',{exact:true})}).last();
+        await bring.locator(':scope > summary').click({timeout:8000});
+        await bring.getByLabel('Source campaign').selectOption(originId,{timeout:8000});
+        return bring;
+      }
+      let single;
+      if(process.env.SPARK_SQUAD_SINGLE==='1'){
+        const originId=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
+        const original=await read();
+        playTitle='Armed patrol';
+        const {destination,current,properties}=await campaignDestination(playTitle);
+        const bring=await openTransfer(properties,originId);
+        await bring.getByRole('combobox',{name:/^Squad type/}).selectOption(first.name,{timeout:8000});
+        await bring.getByLabel('Include other types in this squad').uncheck({timeout:8000});
+        await bring.getByRole('button',{name:'Check destination tags',exact:true}).click({timeout:8000});
+        await expect(bring.getByText(/^([1-9]\d*)\/\1 files found by name\.$/)).toBeVisible({timeout:30000});
+        const weaponChoice=bring.getByRole('combobox',{name:/^Weapon ·/});
+        const choices=await weaponChoice.locator('option').evaluateAll(opts=>opts.map(o=>o.value));
+        console.log('Available weapons',choices);
+        single={actorPath:'characters/marine_armored/marine_armored assault rifle',weapon:'weapons/pistol/pistol'};
+        expect(choices).toContain(single.weapon);
+        expect(first.actorPath).not.toBe(single.actorPath);
+        await bring.getByRole('combobox',{name:/^Enemy ·/}).selectOption(single.actorPath,{timeout:8000});
+        await weaponChoice.selectOption(single.weapon,{timeout:8000});
+        await expect(bring.getByLabel(/My destination kit contains these tags/)).toHaveCount(0);
+        await bring.getByRole('button',{name:'Place squad',exact:true}).click({timeout:8000});
+        const rect=await canvas.boundingBox();
+        await canvas.click({position:{x:rect.width*.5,y:rect.height*.56},timeout:8000});
+        await expect(properties.getByLabel('Campaign encounter',{exact:true}).locator('option')).toHaveCount(1);
+        await page.evaluate(()=>document.activeElement?.blur());
+        for(const [key,count] of [['Control+z',0],['Control+y',1]]){
+          await page.keyboard.press(key);
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=> (await current()).campaignEncounters?.length??0,{timeout:10000}).toBe(count);
+        }
+        await chooseTool(page,'Map library');
+        await page.locator('.map-card[data-project-id="'+destination+'"]').click({timeout:8000});
+        await chooseTool(page,'Level editor');
+        const copy=await current();
+        expect(copy.placements).toHaveLength(0);
+        expect(copy.campaignEncounters[0]).toMatchObject({startActive:true,actorPath:single.actorPath,spawner:{weapon:single.weapon,health:squadHealth}});
+        expect(await read()).toEqual(original);
+        console.log('Standalone squad reopened',single);
+      }
       let supply;
       if(retry||reward){
         const squads=await read();
@@ -1396,48 +1487,7 @@ try {
           if(transfer){
             const originId=id;
             const title='Supply passage';
-            await chooseTool(page,'Map library');
-            await createMultiplayerMap(page,title,'haloCustomEdition');
-            await chooseTool(page,'Level editor');
-            const destination=(await call('bootstrap')).entries.find(e=>e.title===title).id;
-            const current=async()=>(await call('open_project',{id:destination})).project.quickForge;
-            await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click({timeout:8000});
-            await page.getByRole('button',{name:'Start with one room',exact:true}).click({timeout:8000});
-            const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
-            await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room 1$/}).click({timeout:8000});
-            const options=page.locator('.construction-options');
-            const picker=options.locator('.volume-set-picker');
-            for(const section of [options,picker])if(!await section.evaluate(el=>el.open))await section.locator(':scope > summary').click({timeout:8000});
-            await picker.getByRole('button',{name:'Select all',exact:true}).click({timeout:8000});
-            await picker.getByLabel('Move X',{exact:true}).fill('15.875',{timeout:8000});
-            await picker.getByRole('button',{name:'Copy set here',exact:true}).click({timeout:8000});
-            const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
-            if(!await sources.evaluate(el=>el.open))await sources.locator(':scope > summary').click({timeout:8000});
-            for(const [label,value] of [['Shader path surface','levels/test/bloodgulch/shaders/cap_metal'],['Halo sky tag','levels/test/bloodgulch/bloodgulch']]){
-              const field=sources.getByLabel(label,{exact:true});
-              await field.fill(value,{timeout:8000});await field.press('Tab');
-            }
-            if(beyond&&!rowWalk){
-              const players=sources.getByRole('group',{name:/^Player (?:start )?\d+$/});
-              await expect(players).toHaveCount(4);
-              // Give each player a clear path past a stationary teammate.
-              const starts=guestWalk?[[1,-3],[1,3],[1,-1],[1,1]]:[[1,-1],[1,1],[3,-1],[3,1]];
-              for(const [i,[x,y]] of starts.entries()){
-                const facing=sources.getByLabel('Player start '+(i+1)+' facing',{exact:true});
-                for(const [input,n] of [[facing,0],[players.nth(i).getByLabel('X',{exact:true}),x],[players.nth(i).getByLabel('Y',{exact:true}),y]]){
-                  await input.fill(String(n),{timeout:8000});
-                  await input.press('Tab');
-                  await expect(input).toHaveValue(String(n));
-                }
-              }
-            }
-            await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
-            const properties=page.locator('.forge-inspector:visible');
-            await properties.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
-            await properties.getByLabel('QuickForge game mode').selectOption('campaign',{timeout:8000});
-            await properties.getByLabel('Use campaign starting loadout',{exact:true}).check({timeout:8000});
-            await page.keyboard.press('Control+s');
-            await expect.poll(async()=> (await current()).gameMode,{timeout:12000}).toBe('campaign');
+            const {destination,current,properties,sources,workshop}=await campaignDestination(title);
             if(rowWalk){
               const before=(await current()).spawns;
               expect(before).toHaveLength(4);
@@ -1468,10 +1518,7 @@ try {
               entrance=(await current()).logic.triggers[0];
             }
             const localWeapon=swap?await placeSupply(current,false):undefined;
-            await mode.getByRole('button',{name:'AI encounters',exact:true}).click({timeout:8000});
-            const bring=properties.locator('details').filter({has:page.getByText('Bring a squad or fight from another campaign',{exact:true})}).last();
-            await bring.locator(':scope > summary').click({timeout:8000});
-            await bring.getByLabel('Source campaign').selectOption(originId,{timeout:8000});
+            const bring=await openTransfer(properties,originId);
             await bring.getByLabel('What to bring').selectOption(doc.logic.rules[0].id,{timeout:8000});
             await expect(bring.getByLabel('Last stage')).toHaveValue(partial?'2':'1');
             if(partial){
@@ -1767,15 +1814,20 @@ try {
       expect(job.current).toBe(true);
       const {inspection}=await call('open_built_map',{projectId,buildId:job.build.id});
       expect(inspection.header.scenarioType).toBe(0);
-      const entries=transfer?(await call('open_project',{id:projectId})).project.quickForge.campaignEncounters:await read();
-      expect(entries).toHaveLength(transfer?2:4);
+      const entries=single||transfer?(await call('open_project',{id:projectId})).project.quickForge.campaignEncounters:await read();
+      expect(entries).toHaveLength(single?1:transfer?2:4);
       for(const entry of entries.filter(e=>e.spawner.health)){
         const actor=inspection.tags.find(t=>t.class==='actv'&&t.path==='gs_actor_'+entry.name);
         expect(actor?.fields.find(f=>f.key==='actor-variant-health')?.value).toBe(entry.spawner.health);
+        if(single){
+          const linked=label=>inspection.tags.find(t=>t.id===actor.references.find(r=>r.label===label)?.targetId);
+          expect(linked('Actor weapon')?.path.replaceAll('\\','/')).toBe(single.weapon);
+          expect(linked('Actor unit')?.path.replaceAll('\\','/')).toMatch(/^characters\/marine_armored\//i);
+        }
       }
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
-      receipt.squadCopy={crew,crossing,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={single,crew,crossing,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';

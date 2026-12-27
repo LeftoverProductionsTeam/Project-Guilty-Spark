@@ -2873,6 +2873,109 @@ pub fn compiled_biped_uses_player_physics(
     Ok(Reader(&bytes).u32(offset + 756)? & 2 != 0)
 }
 
+// CE cache layout reference: SnowyMouse/Invader 696830ff80af227e84e7237c2ef26eb2301ed110
+// weapon.json and model_animations.json. Original Spark readback, see CONTRIBUTORS.md.
+fn ce_standing_weapons(r: &Reader, space: &Space, graph: usize) -> Result<Option<Vec<Vec<u8>>>> {
+    let (seats, n) = space.block(r, graph + 12, 100, 2048)?;
+    let mut labels = None;
+    for seat in (0..n).map(|i| seats + 100 * i) {
+        if !ce_tag_label(r, seat)?.eq_ignore_ascii_case(b"stand") { continue; }
+        let list = labels.get_or_insert_with(Vec::new);
+        let (groups, count) = space.block(r, seat + 88, 188, 64)?;
+        for group in (0..count).map(|i| groups + 188 * i) {
+            let (types, size) = space.block(r, group + 176, 60, 64)?;
+            for at in (0..size).map(|i| types + 60 * i) {
+                if list.len() >= 4096 { return invalid("Too many standing weapon animations in this character."); }
+                list.push(ce_tag_label(r, at)?.to_vec());
+            }
+        }
+    }
+    Ok(labels)
+}
+
+fn ce_tag_label<'a>(r: &'a Reader, at: usize) -> Result<&'a [u8]> {
+    let bytes = r.bytes(at, 32)?;
+    Ok(bytes.split(|b| *b == 0).next().unwrap_or_default())
+}
+
+// A valid actor weapon reference alone does not mean a biped can equip it.
+// Keep unknown non-standing rigs outside this check. Never change shared animations.
+pub(crate) fn verify_ce_squad_weapons(
+    bytes: &[u8], map: &MapInspection, doc: &crate::quickforge::QuickForgeDocument,
+) -> Result<()> {
+    if map.header.version != 609 || map.header.extended || doc.game_mode != "campaign" { return Ok(()); }
+    let mut custom = doc.campaign_encounters.iter()
+        .filter(|e| e.spawner.as_ref().is_some_and(|s| s.weapon.is_some())).peekable();
+    if custom.peek().is_none() { return Ok(()); }
+    let r = Reader(bytes);
+    let space = cache_tag_space(&r, &map.header)?;
+    let linked = |tag: &Tag, label: &str, class: &str| {
+        let id = tag.references.iter().find(|v| v.label == label)?.target_id;
+        map.tags.iter().find(|t| t.id == id && t.class == class)
+    };
+    let mut graphs = std::collections::HashMap::new();
+    for entry in custom {
+        let name = crate::quickforge::spawner_actor_path(entry);
+        let Some(actor) = map.tags.iter().find(|t| t.class == "actv" && t.path.eq_ignore_ascii_case(&name)) else { continue };
+        let Some(unit) = linked(actor, "Actor unit", "bipd") else { continue };
+        let Some(weapon) = linked(actor, "Actor weapon", "weap") else { continue };
+        let Some(graph) = linked(unit, "Animation graph", "antr").and_then(|t| t.data_offset) else { continue };
+        let Some(offset) = weapon.data_offset else { continue };
+        let label = ce_tag_label(&r, offset + 780)?;
+        if label.is_empty() || label.eq_ignore_ascii_case(b"unarmed") { continue; }
+        if let std::collections::hash_map::Entry::Vacant(slot) = graphs.entry(graph) {
+            slot.insert(ce_standing_weapons(&r, &space, graph)?);
+        }
+        if let Some(labels) = &graphs[&graph] {
+            if !labels.iter().any(|l| l.eq_ignore_ascii_case(label)) {
+                return invalid(format!("{} cannot equip {}. {} has no standing animation for this weapon. In AI encounters, choose Enemy default under Spawns with, or choose another weapon or character and rebuild.", entry.name, weapon.path, unit.path));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the private CE campaign fixture"]
+fn ce_squad_weapon_kit() {
+    let path = std::path::PathBuf::from(std::env::var_os("SPARK_SQUAD_DONOR").unwrap());
+    let map = inspect_map(&path, path.parent()).unwrap();
+    assert_eq!(map.sha256, "bce7a0a352338c9e34b94cfae0cf84bcd950b4d5052dff33887369f8a41f4d90");
+    let (header, bytes, _) = read_cache_snapshot_shared(&path).unwrap();
+    let r = Reader(&bytes);
+    let space = cache_tag_space(&r, &header).unwrap();
+    let offset = |class: &str, path: &str| map.tags.iter().find(|t| t.class == class &&
+        t.path.replace('\\', "/") == path).unwrap().data_offset.unwrap();
+    let pistol = ce_tag_label(&r, offset("weap", "weapons/pistol/pistol") + 780).unwrap();
+    assert_eq!(pistol, b"hp");
+    for (graph, expected) in [("characters/grunt/grunt", false), ("characters/marine/marine", true)] {
+        let labels = ce_standing_weapons(&r, &space, offset("antr", graph)).unwrap().unwrap();
+        assert_eq!(labels.iter().any(|l| l.eq_ignore_ascii_case(pistol)), expected);
+    }
+    // Redirect only the inspected references in memory to exercise both
+    // outcomes against real graph data, without writing to the donor.
+    let mut doc = crate::quickforge::create_arena("patrol", "sealedArena").unwrap();
+    doc.game_mode = "campaign".into();
+    doc.campaign_encounters.push(serde_json::from_value(serde_json::json!({
+        "name":"test", "position":[0,0,0], "startActive":true, "actorPath":"characters/test",
+        "spawner":{"group":"group","weapon":"weapons/pistol/pistol"}
+    })).unwrap());
+    let mut map = map;
+    let weapon_id = map.tags.iter().find(|t| t.class == "weap" &&
+        t.path.replace('\\', "/") == "weapons/pistol/pistol").unwrap().id;
+    for (path, expected) in [("characters/grunt/grunt major plasma pistol", false),
+                             ("characters/marine_armored/marine_armored assault rifle", true)] {
+        let i = map.tags.iter().position(|t| t.class == "actv" && t.path.replace('\\', "/") == path).unwrap();
+        let original = map.tags[i].clone();
+        map.tags[i].path = "gs_actor_test".into();
+        map.tags[i].references.iter_mut().find(|v| v.label == "Actor weapon").unwrap().target_id = weapon_id;
+        let result = verify_ce_squad_weapons(&bytes, &map, &doc);
+        if expected { result.unwrap(); }
+        else { assert!(result.unwrap_err().to_string().contains("no standing animation")); }
+        map.tags[i] = original;
+    }
+}
+
 fn compiled_biped_span(path: &Path, map: &MapInspection, biped: &str, size: usize)
     -> Result<(Arc<Vec<u8>>, usize)> {
     if !matches!(map.header.version, 609 | 13) || map.header.extended {
