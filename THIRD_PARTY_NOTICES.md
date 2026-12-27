@@ -47,3 +47,24 @@ c20 / The Reclaimers Library text is CC BY-SA 3.0. See [community credits](COMMU
 Earlier provenance details remain in [the historical third-party record](docs/THIRD_PARTY.md).
 
 The MCC adapter profile uses address-layout facts attributed to Maurice Dix / Burnt-o, HaloCheckpointManager, pinned revision c5f4069a9e79060d0eeb85105636fe17b6b77563. Its MIT notice is retained at [docs/research/LICENSE-HaloCheckpointManager.txt](docs/research/LICENSE-HaloCheckpointManager.txt). HCM implementation binaries are not bundled.
+
+## Release-specific credits and embedded notices
+
+The resolved inventory covers runtime, build and development packages. The entries below preserve text found outside standalone license files.
+
+- **r-efi** lists Red Hat, Inc., Microsoft Corporation, David Rheinsberg and the contributing authors in its original AUTHORS files. Preserve the separate [5.3.0 credits](docs/licenses/ff92bed461f50338dd703a9ba9aee496a425957873df1d91192776e4bdf5dda7.txt) and [6.0.0 credits](docs/licenses/d027e91dbc9cdbb2f1190068e498bd6b61cff022b6a032b191021ba658d96111.txt). The original revisions are [97b55bed1c2c91dcbf787674849f05337ff80b33](https://github.com/r-efi/r-efi/blob/97b55bed1c2c91dcbf787674849f05337ff80b33/AUTHORS) and [7e1b0322d31d625f81a5656096330934f9cd835d](https://github.com/r-efi/r-efi/blob/7e1b0322d31d625f81a5656096330934f9cd835d/AUTHORS).
+- **selectors 0.38.0**, The Servo Project Developers. The [original source header](https://github.com/servo/stylo/blob/572ecba2d1600e7c3d490586692a209faf703baa/selectors/lib.rs#L1-L3) and [MPL 2.0 terms](docs/licenses/1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5.txt) are included.
+- **@mediapipe/tasks-vision 0.10.17**. The [published package](https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-0.10.17.tgz) contains [The MediaPipe Authors’ 2022 and 2023 headers and The Closure Library Authors’ notice](docs/licenses/ca6ba2c51a49d9f4607ef18613d3cb539a836d6d2ee91110b668571ec78cc6ec.txt) in vision.d.ts and vision_bundle.mjs.map. [Apache 2.0 terms](docs/licenses/3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026.txt). The release is pinned by its pnpm integrity value. The registry did not identify a Git commit.
+- **stats-gl 2.4.2**. [Renaud Rohlinger’s published package](https://registry.npmjs.org/stats-gl/-/stats-gl-2.4.2.tgz) declares MIT. The registry lists [c12b2e391d5a88616e0b30f3c7f0577966426239](https://github.com/RenaudRohlinger/stats-gl/blob/c12b2e391d5a88616e0b30f3c7f0577966426239/package.json), whose manifest reports 2.3.1. The release archive is the version reference. No package-specific license text was found.
+- **maath 0.10.8**. The [release](https://registry.npmjs.org/maath/-/maath-0.10.8.tgz) and [versioned manifest](https://github.com/pmndrs/maath/blob/626d198fbae28ba82f2f1b184db7fcafd4d23846/packages/maath/package.json) declare MIT. The following notice covers Max Kaufmann’s [Quaternion Damp component](https://github.com/pmndrs/maath/blob/626d198fbae28ba82f2f1b184db7fcafd4d23846/packages/maath/src/easing.ts#L321-L326). It is reproduced from dist/easing-da79d042.cjs.prod.js. Package-wide copyright text remains unverified.
+
+```text
+/**
+ * Quaternion Damp
+ * https://gist.github.com/maxattack/4c7b4de00f5c1b95a33b
+ * Copyright 2016 Max Kaufmann (max.kaufmann@gmail.com)
+ * Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+ * The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ */
+```

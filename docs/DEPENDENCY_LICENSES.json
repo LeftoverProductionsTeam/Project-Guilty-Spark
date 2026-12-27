@@ -185,6 +185,41 @@
       ],
       "source": "https://github.com/Spxg/sqlite-wasm-rs/blob/1bb309784f25c401ddf95131dcde4c4cdad7aee7/LICENSE",
       "notice": "docs/licenses/e1c1975c3474cce31722836f101a40ffaf1cc784e4d2f38ce3e77b9712934e78.txt"
+    },
+    {
+      "packages": [
+        "r-efi@5.3.0"
+      ],
+      "source": "https://github.com/r-efi/r-efi/blob/97b55bed1c2c91dcbf787674849f05337ff80b33/AUTHORS",
+      "notice": "docs/licenses/ff92bed461f50338dd703a9ba9aee496a425957873df1d91192776e4bdf5dda7.txt"
+    },
+    {
+      "packages": [
+        "r-efi@6.0.0"
+      ],
+      "source": "https://github.com/r-efi/r-efi/blob/7e1b0322d31d625f81a5656096330934f9cd835d/AUTHORS",
+      "notice": "docs/licenses/d027e91dbc9cdbb2f1190068e498bd6b61cff022b6a032b191021ba658d96111.txt"
+    },
+    {
+      "packages": [
+        "selectors@0.38.0"
+      ],
+      "source": "https://github.com/servo/stylo/blob/572ecba2d1600e7c3d490586692a209faf703baa/selectors/lib.rs",
+      "notice": "docs/licenses/766674381e88a468d55e07de3596987391cf0e8beebe51baf4fddf11078785b3.txt",
+      "additional": [
+        "docs/licenses/1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5.txt"
+      ]
+    },
+    {
+      "packages": [
+        "@mediapipe/tasks-vision@0.10.17"
+      ],
+      "source": "https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-0.10.17.tgz",
+      "notice": "docs/licenses/ca6ba2c51a49d9f4607ef18613d3cb539a836d6d2ee91110b668571ec78cc6ec.txt",
+      "additional": [
+        "docs/licenses/3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026.txt"
+      ],
+      "integrity": "sha512-CZWV/q6TTe8ta61cZXjfnnHsfWIdFhms03M9T7Cnd5y2mdpylJM0rF1qRq+wsQVRMLz1OYPVEBU9ph2Bx8cxrg=="
     }
   ],
   "description": "Declared package licenses and available texts from resolved Cargo metadata and installed pnpm packages. Includes build/platform/dev packages; not all are distributed in the Windows app.",
@@ -3014,14 +3049,18 @@
       "name": "r-efi",
       "version": "5.3.0",
       "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
-      "notices": []
+      "notices": [
+        "docs/licenses/ff92bed461f50338dd703a9ba9aee496a425957873df1d91192776e4bdf5dda7.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
       "name": "r-efi",
       "version": "6.0.0",
       "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
-      "notices": []
+      "notices": [
+        "docs/licenses/d027e91dbc9cdbb2f1190068e498bd6b61cff022b6a032b191021ba658d96111.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -3341,7 +3380,10 @@
       "name": "selectors",
       "version": "0.38.0",
       "license": "MPL-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/766674381e88a468d55e07de3596987391cf0e8beebe51baf4fddf11078785b3.txt",
+        "docs/licenses/1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5.txt"
+      ]
     },
     {
       "ecosystem": "cargo",
@@ -5179,7 +5221,10 @@
       "name": "@mediapipe/tasks-vision",
       "version": "0.10.17",
       "license": "Apache-2.0",
-      "notices": []
+      "notices": [
+        "docs/licenses/ca6ba2c51a49d9f4607ef18613d3cb539a836d6d2ee91110b668571ec78cc6ec.txt",
+        "docs/licenses/3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026.txt"
+      ]
     },
     {
       "ecosystem": "npm",

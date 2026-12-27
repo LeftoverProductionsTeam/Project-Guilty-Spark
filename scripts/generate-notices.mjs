@@ -31,15 +31,31 @@ function checkInventory(packages){
 }
 async function addReviewedNotices(packages){
   const matched=new Set();
-  for(const {packages:ids,source,notice} of sources){
-    if(!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[a-f0-9]{40}\/[\w.-]+$/.test(source)||
-       !/^docs\/licenses\/[a-f0-9]{64}\.txt$/.test(notice))throw Error('Invalid source pin for '+source);
+  const npmLock=(await fs.readFile('pnpm-lock.yaml','utf8')).split(/\r?\n/);
+  for(const {packages:ids,source,notice,additional=[],integrity} of sources){
+    // Some npm archives publish embedded copyright headers without a Git
+    // revision. Only admit their exact release when its locked hash agrees.
+    const archive=source.startsWith('https://registry.npmjs.org/');
+    if(archive){
+      const key=ids[0],split=key.lastIndexOf('@'),name=key.slice(0,split),version=key.slice(split+1);
+      const row=npmLock.findIndex(line=>line.trim().replaceAll("'","")===key+':');
+      if(ids.length!==1||!/^(@[\w.-]+\/)?[\w.-]+$/.test(name)||!/^\d+\.\d+\.\d+$/.test(version)||
+         source!=='https://registry.npmjs.org/'+name+'/-/'+name.split('/').at(-1)+'-'+version+'.tgz'||
+         !/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity)||row<0||
+         npmLock[row+1]?.trim()!=='resolution: {integrity: '+integrity+'}')
+        throw Error('Invalid package archive pin for '+key);
+    }else if(!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[a-f0-9]{40}\/(?:[\w-][\w.-]*\/)*[\w.-]+$/.test(source)||
+             /\/{1,2}\.{1,2}(?:\/|$)/.test(source))throw Error('Invalid source pin for '+source);
+    if(!/^docs\/licenses\/[a-f0-9]{64}\.txt$/.test(notice))throw Error('Invalid notice for '+source);
     for(const id of ids){
       const targets=packages.filter(p=>p.name+'@'+p.version===id);
       if(targets.length!==1||matched.has(id))throw Error('Review the version and attribution for '+id);
       matched.add(id);
       const [p]=targets;
-      if(!p.notices.includes(notice))p.notices.push(notice);
+      if(archive&&p.ecosystem!=='npm')throw Error('Unrecognized archive ecosystem: '+id);
+      if(additional.some(file=>file!==prior.standardTexts?.[p.license]))
+        throw Error('Mismatched standard license for '+id);
+      for(const file of [notice,...additional])if(!p.notices.includes(file))p.notices.push(file);
     }
   }
   const paths=new Set([...packages.flatMap(p=>p.notices),...Object.values(prior.standardTexts??{})]);
