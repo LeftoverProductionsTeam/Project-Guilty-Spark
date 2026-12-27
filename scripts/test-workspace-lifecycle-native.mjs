@@ -690,6 +690,7 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
     HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'menu:wait',
     HALO_NETWORK_TEST_ACTORS:'0.2',HALO_EXIT_AFTER:build.crossing?'62':'18',HALO_SCREENSHOT_LIMIT:'2'});
+  if(build.crew)console.log('Crew cache',build.sha256);
   if(build.crew)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.1',HALO_NETWORK_TEST_ITEMS:'1'});
   if(build.walkArea)Object.assign(env,{HALO_TEST_INPUT:'menu:'+[
     ...Array(8).fill('wait'),...Array(7).fill('hold:W'),'wait'].join(','),HALO_NETWORK_TEST_ACTORS:'0.1',HALO_EXIT_AFTER:'22'});
@@ -843,9 +844,11 @@ function checkCrewTrace(log,{crew,names}){
   for(const m of log.matchAll(/network test: item (\d+) (\d+) [-.\d]+ [-.\d]+ [-.\d]+ -?\d+ [01] ([^\r\n]+)/g)){
     if(vehiclePath)items.push({tick:+m[1],slot:+m[2],path:normalize(m[3])});
   }
+  const actorLines=log.split(/\r?\n/).filter(line=>line.includes('network test: actor '));
+  console.log('Crew samples',JSON.stringify({control:[...controls].slice(0,2),first:actorLines.slice(0,2),during:actorLines.slice(13,15),last:actorLines.slice(-2)}));
   // Only join records sampled in the same tick. Unrelated bipeds and other
   // crews must not supply the second seat or the later dismount.
-  for(const m of log.matchAll(/network test: actor (\d+) local ([0-9a-f]{8}) [0-9a-f]{8} [-.\d]+ [-.\d]+ [-.\d]+ ([-.\d]+) [-.\d]+ ([01]) ([0-9a-f]{8}) (-?\d+) [01]\b/g)){
+  for(const m of log.matchAll(/network test: actor (\d+) (?:local|host) ([0-9a-f]{8}) [0-9a-f]{8} [-.\d]+ [-.\d]+ [-.\d]+ ([-.\d]+) [-.\d]+ ([01]) ([0-9a-f]{8}) (-?\d+) [01]\b/g)){
     const role=controls.get(m[1]+'/'+m[2]);
     if(role===undefined||!(+m[3]>0)||m[4]!=='0')continue;
     const pair=frames.get(+m[1])??[];

@@ -1,5 +1,7 @@
 # Spark creator handoff
 
+**[Assign a campaign vehicle crew](#assign-a-campaign-vehicle-crew)** · Use separate driver and passenger groups. Set a drop-off area and minimum ride time for the passengers.
+
 **Confirm that a linked CE mission renders**
 
 In solo Play, wait for “Forerunner rendered” and the next map’s name. Spark checks two consecutive campaign frame samples. If only “read the tags” appears, rendering hasn’t been confirmed. Use Stop playtest to return to editing.
@@ -8,9 +10,7 @@ In solo Play, wait for “Forerunner rendered” and the next map’s name. Spar
 
 Use Properties → Add sequence. Choose Timer, enter the delay and set the last step to Finish mission. Choose Browse Forerunner campaigns → Installed campaigns. Save, build and click Play. The status clears the first map’s confirmation when Halo changes missions. “Read the tags” means that the second map opened. Check that you can see and play it before sharing.
 
-**Link a CE mission in private Play (source build)**
-
-In the final sequence, choose Finish mission → Next campaign map → Browse Forerunner campaigns. Pick an installed CE mission. Save and rebuild. Play copies direct links from the installed CE folder. Choosing a Spark project by name does not install its build. If you revise the destination, install the revised copy before testing. Check the second mission in Forerunner when the starting map’s confirmation clears.
+Play uses installed missions by name. Choosing a Spark project does not install it. Install a revised destination in Forerunner before retesting.
 
 **Retry a fight after crossing into a room**
 
@@ -759,13 +759,13 @@ Earlier 7dc25793 passed the Scene preset and Undo check, individual material and
 
 ## Assign a campaign vehicle crew
 
-**Source build only.** Select a vehicle in an editable campaign, give it a scenario name in **Logic / Events**, and save. Open **AI vehicle seating**, select a squad and choose **Read vehicle seats**. Spark uses the saved build kit and configured Invader reader. The same picker appears when editing a seating step. For an imported vehicle, its tag must already be available in the build kit.
+Select a vehicle in an editable campaign, give it a scenario name in **Logic / Events**, and save. Open **AI vehicle seating**, select a squad and choose **Read vehicle seats**. Spark uses the saved build kit and configured Invader reader. The same picker appears when editing a seating step. For an imported vehicle, its tag must already be available in the build kit.
 
 Choose a label or type a case-sensitive part of one. The number beside a label counts every matching seat, including repeated labels. The crew must fit at its larger difficulty count. Separate assignments cannot claim overlapping seats. Driver labels appear only when the reader can identify them.
 
 For an inactive crew without another spawn event, check **Spawn this crew before boarding**. Choose **Seat AI at level start** or select a trigger and use **Enter → seat AI crew**. Leave the checkbox off if the mission creates those actors. Boarding waits for living actors and a working vehicle. The build checks the actual staged seats again. Verify occupancy and driving in-game.
 
-For passenger delivery, place a trigger volume at a safe stop. Under **AI vehicle seating**, choose that volume in **Drop-off area** and select a complete passenger seat label. Assign the driver separately and leave **Stay aboard** selected for the driver. The vehicle needs a route or someone driving it. This action does not steer, brake or verify landing. It checks the vehicle’s position, so a player entering on foot cannot trigger the drop. Avoid placing the volume across an airborne approach. The sequence waits while the vehicle and squad are alive and the vehicle has not reached the area. After arrival, the script requests exit only for assigned actors still in the selected seats. It does not wait for an exit animation to finish. Native verification is pending.
+For passenger delivery, place a trigger volume at a safe stop. Under **AI vehicle seating**, choose that volume in **Drop-off area** and select a complete passenger seat label. Assign the driver separately and leave **Stay aboard** selected for the driver. Set **Minimum ride time (seconds)** to delay the exit check after boarding. Zero keeps the original one-tick wait. The vehicle must be inside the area when the wait ends or reach it later. The vehicle needs a route or someone driving it. This action does not steer, brake or verify landing. It checks the vehicle’s position, so a player entering on foot cannot trigger the drop. Avoid placing the volume across an airborne approach. The sequence waits while the vehicle and squad are alive and the vehicle has not reached the area. After arrival, the script requests exit only for assigned actors still in the selected seats. It does not wait for an exit animation to finish. In the installed CE test a Marine left the parked Pelican’s P-riderLF seat while the pilot stayed in P-driver.
 
 ## Revise a combat objective
 

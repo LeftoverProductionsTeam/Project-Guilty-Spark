@@ -1284,12 +1284,12 @@ try {
     }
     if(copyCE){
       const retry=process.env.SPARK_SQUAD_RETRY==='1';
-      async function addCampaignArea(inspector,walkIn=false){
+      async function addCampaignArea(inspector,walkIn=false,centerX){
         const logic=inspector.locator(".forge-logic-events");
         if(!await logic.evaluate(el=>el.open))await logic.locator(":scope > summary").click({timeout:8000});
         const far=walkIn&&beyond;
         await logic.getByRole('button',{name:'Add trigger volume'}).click({timeout:8000});
-        for(const [label,value] of [['Position X',far?'13':'0'],['Position Y','0'],['Position Z','1'],['Trigger width',far?'6':walkIn?'4':'11'],['Trigger depth',far?'8':walkIn?'4':'9']]){
+        for(const [label,value] of [['Position X',centerX??(far?'13':'0')],['Position Y','0'],['Position Z','1'],['Trigger width',far?'6':walkIn?'4':'11'],['Trigger depth',far?'8':walkIn?'4':'9']]){
           const field=inspector.getByLabel(label,{exact:true});
           await field.fill(value,{timeout:8000});await field.press('Tab');
           await expect(field).toHaveValue(value);
@@ -1627,20 +1627,21 @@ try {
         await expect.poll(async()=>(await read()).slice(2).map(e=>[e.actorPath,e.starts.length])).toEqual([[marine,1],[marine,1]]);
         const inspector=page.locator('.forge-inspector:visible');
         await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
-        await addCampaignArea(inspector);
+        await addCampaignArea(inspector,false,'16');
         const logic=inspector.locator('.forge-logic-events');
-        const center=logic.getByLabel('Position X',{exact:true});
-        await center.fill('16');await center.press('Tab');
         await page.keyboard.press('Control+s');
         const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge;
-        await expect.poll(async()=>(await saved()).logic.triggers[0].position[0]).toBe(16);
+        await expect.poll(async()=>(await saved()).logic?.triggers?.[0]?.position[0],{timeout:12000}).toBe(16);
         const drop=(await saved()).logic.triggers[0].id;
+        await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
+        console.log('Saved Marine crews and vehicle drop-off area');
         await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits',{timeout:8000});
         const filter=shelf.getByRole('button',{name:'Build folder only',exact:true});
         if(await filter.isVisible()&&await filter.getAttribute('aria-pressed')!=='true')await filter.click();
-        await shelf.getByLabel('Search loaded assets').fill(vehiclePath+'.vehicle');
+        await fs.access(path.join(nativeSpawner,vehiclePath+'.vehicle'));
+        await shelf.getByLabel('Search loaded assets').fill(vehiclePath+'.vehicle',{timeout:8000});
         await shelf.getByRole('button',{name:/pelican\.vehicle.*Drag to place/}).first().dragTo(canvas,{timeout:20000});
-        await inspector.getByRole('button',{name:'Properties',exact:true}).click();
+        await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
         await expect(inspector.locator('.forge-tag-reference')).toContainText('pelican');
         for(const [axis,value] of [['X','16'],['Y','0'],['Z','0.6']]){
           const field=inspector.getByLabel('Position '+axis,{exact:true}).first();
@@ -1651,6 +1652,7 @@ try {
         await name.fill(crew.vehicle);await name.press('Enter');
         await page.keyboard.press('Control+s');
         await expect.poll(async()=>(await saved()).placements.find(p=>p.nativeName===crew.vehicle)?.position).toEqual([16,0,.6]);
+        console.log('Saved named Pelican');
         const seats=logic.locator('.native-ai-vehicle-seating');
         await seats.locator(':scope > summary').click();
         await seats.getByRole('button',{name:'Read vehicle seats'}).click();
@@ -1675,7 +1677,7 @@ try {
         await page.keyboard.press('Control+z');await expect(rows).toHaveCount(1);
         await page.keyboard.press('Control+y');await expect(rows).toHaveCount(2);
         await page.keyboard.press('Control+s');
-        const connections=async()=>(await saved()).logic.rules.map(r=>r.actions.at(-1));
+        const connections=async()=>(await saved()).logic?.rules?.map(r=>r.actions.at(-1));
         const expected=[{kind:'aiVehicleLoad',encounterName:crew.driver,seat:'P-driver'},
           {kind:'aiVehicleLoad',encounterName:crew.passenger,seat:'P-riderLF',unloadAt:drop,minimumRideSeconds:4}];
         await expect.poll(connections).toMatchObject(expected);

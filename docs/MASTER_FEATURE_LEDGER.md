@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**P04-003 and C34-ai-recovery** · Installed babd778d CE vehicle seating. Two Marine squads, named kit Pelican and passenger drop-off survived Undo/Redo, Save, reopen and native compilation. A four-second minimum ride kept both seats occupied for 138 sampled ticks. Passenger exited alive at tick 150, original pilot remained at tick 294. Parked vehicle only.
+
 **P04-003 and C34-ai-recovery** · Installed babd778d Play, changed 12-second CE transition. Save, reopen, native build and first tick on spawner_review a0fecd7d passed. The script advanced to be_native bce7a0a3. After a pinned copy check Forerunner reported campaign frames at 8.2 then 95.4 FPS at 968×408. Spark retired the starting revision and Stop passed. No player control or co-op transition claim.
 
 **P04-003 and C34-ai-recovery** · Installed Spark f4c29f10, CE private Play. A 10-second Finish mission timer targeting be_native survived Undo, Redo, Save, reopen and compilation. Forerunner confirmed the first gameplay tick on spawner_review 39101adb, ended it by script and loaded 3681 tags and 526 model parts from be_native bce7a0a3. The old build confirmation cleared, the pinned destination was rechecked and Stop passed. Second-mission rendering and control remain unverified.
