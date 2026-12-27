@@ -17,8 +17,22 @@ pub(super) fn configure(
     }
     // The caller has already stripped inherited HALO_* variables and bound each
     // command to its own verified data, cache, save, configuration and log roots.
-    let (a, b) = ("127.0.0.231", "127.0.0.232");
     host.env("HALO_NETWORK_TEST", format!("host:{map}@ce:file:{}", rules.stem));
+    configure_windows(host, guest);
+    Ok(())
+}
+
+pub(super) fn configure_campaign(host: &mut Command, guest: &mut Command, map: &str) -> Reply<()> {
+    if !core::ce_host::map_selector(map) {
+        return Err("Choose a valid Custom Edition campaign map.".into());
+    }
+    host.env("HALO_NETWORK_TEST", format!("host:{map}@ce:coop"));
+    configure_windows(host, guest);
+    Ok(())
+}
+
+fn configure_windows(host: &mut Command, guest: &mut Command) {
+    let (a, b) = ("127.0.0.231", "127.0.0.232");
     guest.env("HALO_NETWORK_TEST", "join");
     for (cmd, address, peer) in [(host, a, b), (guest, b, a)] {
         cmd.env_remove("HALO_START_MAP")
@@ -54,7 +68,6 @@ pub(super) fn configure(
             cmd.env(key, "false");
         }
     }
-    Ok(())
 }
 
 #[derive(Default)]
@@ -121,10 +134,18 @@ impl Peer {
 
 impl PairReceipt {
     pub(super) fn observe(&mut self, host: &str, guest: &str, rules: &PrivateRules) -> bool {
-        if self.score != rules.score {
-            *self = Self { score: rules.score, ..Self::default() };
+        self.observe_limit(host, guest, rules.score)
+    }
+
+    pub(super) fn campaign(&mut self, host: &str, guest: &str) -> bool {
+        self.observe_limit(host, guest, 0)
+    }
+
+    fn observe_limit(&mut self, host: &str, guest: &str, score: u16) -> bool {
+        if self.score != score {
+            *self = Self { score, ..Self::default() };
         }
-        let goal = format!(" | playing to {} |", rules.score);
+        let goal = format!(" | playing to {score} |");
         let host = self.host.observe(host, &goal);
         let guest = self.guest.observe(guest, &goal);
         matches!((host, guest), (Some(0), Some(1)) | (Some(1), Some(0)))
@@ -188,6 +209,21 @@ mod tests {
 
     fn tick(n: u32, slot: u8) -> String {
         format!("network test: tick {n} player 0: (1 2 3) h1.00/0.00 s0 player 1: (4 5 6) h0.40/1.00 s0 | items 2 | playing to 50 | sent 2 | local {slot} camera (0 1 2) respawn 0")
+    }
+
+    #[test]
+    fn campaign_uses_native_coop_without_a_rules_file_and_needs_both_players() {
+        let mut host = Command::new("forerunner.exe");
+        let mut guest = Command::new("forerunner.exe");
+        assert!(configure_campaign(&mut host, &mut guest, "a:slayer").is_err());
+        configure_campaign(&mut host, &mut guest, "spawner_review").unwrap();
+        assert_eq!(value(&host, "HALO_NETWORK_TEST"), Some("host:spawner_review@ce:coop"));
+        assert_eq!(value(&guest, "HALO_NETWORK_TEST"), Some("join"));
+        let rows = |slot| format!("{}\n{}", tick(30, slot), tick(60, slot));
+        let coop = |slot| rows(slot).replace("playing to 50", "playing to 0");
+        assert!(PairReceipt::default().campaign(&coop(0), &coop(1)));
+        assert!(!PairReceipt::default().campaign(&coop(0), &rows(1)));
+        assert!(!PairReceipt::default().campaign(&coop(0), &coop(0)));
     }
 
     #[test]

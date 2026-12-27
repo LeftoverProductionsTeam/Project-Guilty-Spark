@@ -53,15 +53,29 @@ export function gameTypeValidation(gameTypes:GameTypeDesign[]|undefined):string[
   }
   return problems;
 }
+type LocalCeTarget=Pick<EngineBuildTarget,'runtimeId'|'builder'|'openSauce'>|undefined;
+function localCeTarget(target:LocalCeTarget, fallback?:QuickForgeDocument['runtimeId']):boolean {
+  if(target&&(target.builder!=='invader-ce'||target.openSauce))return false;
+  const runtime=target?.runtimeId??fallback;
+  return runtime==='haloCustomEdition'||runtime==='chupathingyCe';
+}
+
+/** Campaign pairs use the compiled mission directly. Native imports and other solo modes
+ * have separate launch paths and must never inherit this option. */
+export function localCeCampaign(
+  target:LocalCeTarget,
+  forge:Pick<QuickForgeDocument,'runtimeId'|'gameMode'|'native'>|null|undefined,
+):boolean {
+  return forge?.gameMode==='campaign'&&!forge.native&&localCeTarget(target,forge.runtimeId);
+}
+
 /** The scenario comes from the inspection or library, never from the map name. */
 export function localCeMultiplayer(
-  target:Pick<EngineBuildTarget,'runtimeId'|'builder'|'openSauce'>|undefined,
+  target:LocalCeTarget,
   forge:Pick<QuickForgeDocument,'runtimeId'|'gameMode'>|null|undefined,
   sourceVersion?:number, sourceScenario?:number|null,
 ):boolean {
-  if(target&&(target.builder!=='invader-ce'||target.openSauce))return false;
-  const runtime=target?.runtimeId??forge?.runtimeId;
-  if(runtime!=='haloCustomEdition'&&runtime!=='chupathingyCe')return false;
+  if(!localCeTarget(target,forge?.runtimeId))return false;
   return forge?['slayer','teamSlayer','ctf','king','oddball','race'].includes(forge.gameMode):
     sourceVersion===609&&sourceScenario===1;
 }

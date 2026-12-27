@@ -1,6 +1,6 @@
 import {getForerunnerPreview} from './forerunnerPreview';
 import {isAnimationDrop, isAssetDrop, isModelDrop} from './modelImport';
-import {localCeMultiplayer} from './multiplayerSetup';
+import {localCeCampaign,localCeMultiplayer} from './multiplayerSetup';
 import {isCeSourceBuild, transferCeDetail, transferCeMaterials} from './ceScenery';
 import {librarySource} from './useAssetLibrarySources';
 import {reviewedGeometryRevision} from './ceSceneryRevision';
@@ -1837,8 +1837,8 @@ export default function App() {
             throw Error('Choose a crossing in the saved CE world or return to regular spawns.');
           if(desktop.checkPickups&&(desktop.localPair||desktop.combatTest||!multiplayer||!(hasImportedPickup(map)||hasVehicleRules(map))))
             throw Error('To check spawns, use a solo CE match with an imported pickup or a change to vehicle game modes.');
-          if(desktop.localPair&&(!desktop.gameTypeId||desktop.combatTest||preview!=='default'||!multiplayer))
-            throw Error('Two players on this PC requires a saved CE multiplayer game type and the default renderer. Turn off AI combat testing.');
+          if(desktop.localPair&&(desktop.combatTest||preview!=='default'||!(desktop.gameTypeId?multiplayer:localCeCampaign(target,map.quickForge))))
+            throw Error('Use a CE campaign or a saved CE multiplayer game type with the default renderer. Turn off AI combat testing.');
         }
         return historyRef.current.current;
       };

@@ -4,7 +4,7 @@ import {call,native} from '../api';
 import {getForerunnerPreview,setForerunnerPreview,subscribeForerunnerPreview} from '../forerunnerPreview';
 import type {Project,RuntimeId,RuntimeRegistration} from '../types';
 import {DesktopPlaytest,hasImportedPickup,hasVehicleRules,useWorkspaceActivity} from './WorkspaceActivity';
-import {localCeMultiplayer,localGameTypeIssue} from '../multiplayerSetup';
+import {localCeCampaign,localCeMultiplayer,localGameTypeIssue} from '../multiplayerSetup';
 import {Notice} from './ui';
 import {crossingStartChoices,type CrossingStart} from '../bspAssembly';
 function PreviewSelector({disabled,preview}:{disabled:boolean;preview:ReturnType<typeof getForerunnerPreview>}) {
@@ -69,6 +69,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   const target=project?.buildTargets?.find(item=>item.id===project.activeBuildTarget);
   const canChoose=!!toolbar&&!!project&&forerunner&&!vehicleTest&&
     localCeMultiplayer(target,project.quickForge,project.source?.cacheVersion,toolbar.sourceScenario);
+  const campaign=!!toolbar&&!!project&&forerunner&&!vehicleTest&&!toolbar.allowCombat&&localCeCampaign(target,project.quickForge);
   const sessionId=matching?session?.id:undefined;
   const activeChoice=choice&&choice.projectId===project?.id&&choice.sessionId===sessionId?choice:null;
   const gameTypeId=canChoose?(activeChoice?.id??(matching?session?.gameTypeId??'':'')):'';
@@ -76,7 +77,11 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   const games=server?.gameTypes??[];
   const selected=games.find(game=>game.id===gameTypeId);
   // Play changes keeps the running host and guest together, even after a workspace switch.
-  const localPair=running?!!(matching&&session?.localPair):!!(gameTypeId&&activeChoice?.localPair);
+  // Campaign choices have no rules file. Keep them separate from multiplayer
+  // selections even if the user changes the map mode while preparing a test.
+  const localPair=running?!!(matching&&session?.localPair):
+    !!(activeChoice?.localPair&&(campaign?activeChoice.id==='':gameTypeId));
+  const campaignPair=localPair&&(running?!session?.gameTypeId:campaign);
   const hasPickups=useMemo(()=>canChoose&&!!project&&hasImportedPickup(project),[canChoose,project]);
   const hasVehicles=canChoose&&!!project&&hasVehicleRules(project);
   const canCheck=(hasPickups||hasVehicles)&&!localPair&&!toolbar?.allowCombat;
@@ -97,7 +102,8 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   const crossingIssue=running&&test&&!crossingStart?'The crossing changed. Stop the playtest and choose a start again.':
     !running&&landingOption&&candidate?.drive&&!landingOption.canDrive
       ? drivingHint+' Choose the other end or clear Bring a Warthog to walk.':'';
-  const pairIssue=localPair&&(!canChoose||!gameTypeId||toolbar?.allowCombat)
+  const pairIssue=campaignPair&&!campaign?'Stop co-op before changing the campaign or build target.':
+    localPair&&!campaignPair&&(!canChoose||!gameTypeId||toolbar?.allowCombat)
     ? 'Stop the pair or choose a saved CE multiplayer game type.'
     :localPair&&preview!=='default'?'Choose Default renderer for two players on this PC.':'';
   const gameIssue=crossingIssue||pairIssue||localGameTypeIssue(server,gameTypeId);
@@ -158,7 +164,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
             onChange={event=>{setLanding({projectId:project.id,sessionId,start:{...candidate,drive:event.target.checked}});setError('');}}/>
           Bring a Warthog{!landingOption.canDrive&&!candidate.drive?' · needs more room':''}
         </label>}
-      {profile&&canChoose&&!(running&&test)&&(!running||matching&&session?.localMatch)&&(games.length>0||!!gameTypeId)&&
+      {profile&&canChoose&&!campaignPair&&!(running&&test)&&(!running||matching&&session?.localMatch)&&(games.length>0||!!gameTypeId)&&
         <select aria-label="Private match game type" disabled={busy} value={gameTypeId}
           style={{width:'auto',maxWidth:'100%'}}
           title={gameIssue||'Choose rules from the Custom Game Type Workshop for the next private match.'}
@@ -167,12 +173,12 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
           {!!gameTypeId&&!selected&&<option value={gameTypeId} disabled>Missing game type</option>}
           {games.map(game=><option key={game.id} value={game.id}>{game.name} · {game.baseVariant} · {game.scoreLimit}</option>)}
         </select>}
-      {profile&&canChoose&&selected&&!toolbar.allowCombat&&(!running||localPair)&&
+      {profile&&(campaign||canChoose&&selected&&!toolbar.allowCombat)&&(!running||localPair&&campaignPair===campaign)&&
         <label style={{display:'inline-flex',alignItems:'center',gap:4,fontSize:11}}
           title={running?'Stop the match to change the player count.':'Private host and guest in two 640 × 480 windows at 30 FPS each. Requires the default renderer.'}>
           <input type="checkbox" checked={localPair} disabled={busy||running}
             onChange={event=>{setChoice({projectId:project.id,sessionId,id:gameTypeId,localPair:event.target.checked});setError('');}}/>
-          Two players on this PC
+          {campaign?'Two-player co-op on this PC':'Two players on this PC'}
         </label>}
       {profile&&canCheck&&!running&&<label style={{display:'inline-flex',alignItems:'center',gap:4,fontSize:11}}
         title={hasVehicles?'Count each edited vehicle type across the map in a solo match. Imported pickups are also checked.':
@@ -183,14 +189,14 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       </label>}
       <button type="button" className="primary"
         disabled={busy||(running?!matching:checking||!!profile&&!!(toolbar.blocked||gameIssue))}
-        title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||gameIssue||(crossingStart?'Test this connection in a temporary copy. Save and use the verified build, or compile if the project changed.':selected?`Play ${selected.name} in a private match`:'Save, build and start this map in Forerunner')}
+        title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||gameIssue||(crossingStart?'Test this connection in a temporary copy. Save and use the verified build, or compile if the project changed.':campaignPair?'Start the campaign in two private Forerunner windows on this computer.':selected?`Play ${selected.name} in a private match`:'Save, build and start this map in Forerunner')}
         onClick={()=>{if(connect)toolbar.connect();else void perform(running?'stop':'compile');}}>
         {running?<Square size={14}/>:<Play size={14}/>}
         {running?'Stop playtest':connect?'Connect Forerunner':busy?'Preparing…':crossingStart?'Play crossing':'Play'}
       </button>
       {matching&&session?.localMatch&&session.phase==='running'&&<button type="button"
         disabled={busy||!profile||!!toolbar.blocked||!!gameIssue}
-        title={profileIssue||toolbar.blocked||gameIssue||(selected?`Restart with ${selected.name} after the new map passes checks.`:'Save and build while you play. Restart this match from the beginning once the new map passes checks.')}
+        title={profileIssue||toolbar.blocked||gameIssue||(campaignPair?'Save and verify the updated campaign before restarting both players from the beginning.':selected?`Restart with ${selected.name} after the new map passes checks.`:'Save and build while you play. Restart this match from the beginning once the new map passes checks.')}
         onClick={()=>void perform('replace',!!groups?.length&&!!toolbar.allowCombat)}>
         <RefreshCw size={14}/>Play changes
       </button>}

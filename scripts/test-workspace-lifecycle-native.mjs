@@ -145,12 +145,14 @@ if (source==='--installed') {
       if(squadCopy){
         const play=process.env.SPARK_SQUAD_PLAY==='1';
         const crossing=process.env.SPARK_SQUAD_CROSSING==='1';
-        if(play&&crossing)throw Error('Run patrol tracking separately from editor Play.');
+        const editorPair=play&&crossing;
+        if(process.env.SPARK_SQUAD_COOP==='1'&&(play||!crossing))throw Error('Use the co-op trace with the patrol fixture after editor exit.');
         if(play){
           await fs.access(path.join(runtime,'../playtest-data/saves/z/lastprof.txt'));
           const sample=await windowsResources([context.directory],context.commandGuard);
-          intensivePressure(sample,true,0,true,442+419+273);
-          if(Math.min(sample.ram,sample.commit)<5120+3371+2550)throw Error('Not enough headroom for the editor and campaign together.');
+          const players=editorPair?2:1;
+          intensivePressure(sample,true,0,true,442+players*(419+273));
+          if(Math.min(sample.ram,sample.commit)<5120+3371+players*2550)throw Error('Not enough headroom for the editor and campaign together.');
         }
         await context.beginRendering('editor');
         try{
@@ -168,6 +170,7 @@ if (source==='--installed') {
                 throw Error('Play did not compile and load the revised squad.');
             }else if(receipt.squadPlay?.sha256!==receipt.squadCopy.sha256||receipt.squadPlay?.build!==receipt.squadCopy.build)
               throw Error('Play did not launch the exact validated campaign.');
+            if(editorPair&&!receipt.squadPlay?.twoPlayers)throw Error('Missing editor co-op readback');
             console.log(JSON.stringify(receipt.squadPlay));
           }else await verifyCopiedCampaign(context,runDevelopmentCommand,receipt.squadCopy,runtime,map);
         }finally{
@@ -661,27 +664,81 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
     HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'menu:wait',
     HALO_NETWORK_TEST_ACTORS:'0.2',HALO_EXIT_AFTER:build.crossing?'62':'18',HALO_SCREENSHOT_LIMIT:'2'});
+  const paired=process.env.SPARK_SQUAD_COOP==='1';
+  if(paired&&!build.crossing)throw Error('Co-op requires the joined-room patrol fixture.');
+  const peers=[{cwd:dir,env}];
+  if(paired){
+    const guest=path.join(context.directory,'squad-guest');
+    await fs.mkdir(guest);
+    for(const name of ['saves','logs','cache'])await fs.mkdir(path.join(guest,name));
+    for(const name of ['forerunner.exe','SDL3.dll','openxr_loader.dll']){
+      const original=path.join(dir,name);
+      await copy(original,path.join(guest,name),await hash(original));
+    }
+    env.HALO_NETWORK_TEST='host:'+map+'@ce:coop';
+    env.HALO_NETWORK_TEST_START='9';
+    env.HALO_NET_BROADCAST='127.0.0.232';
+    env.HALO_EXIT_AFTER='72';
+    peers.push({cwd:guest,env:{...env,HALO_NET_ADDRESS:'127.0.0.232',HALO_NET_BROADCAST:'127.0.0.231',
+      HALO_NETWORK_TEST:'join',HALO_SAVE_ROOT:path.join(guest,'saves'),HALO_SCREENSHOT_DIR:path.join(guest,'logs'),
+      HALO_LOG_ROOT:path.join(guest,'logs'),HALO_CONFIG_FILE:path.join(guest,'config.toml'),HALO_CACHE_ROOT:path.join(guest,'cache')}});
+  }
   await context.beginRendering('large');
   const sample=await windowsResources([dir],context.commandGuard);
-  intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
-  if(Math.min(sample.ram,sample.commit)<5120+2550)throw Error('Insufficient headroom for one rendered client');
-  const file=path.join(logs,'session.log');
-  const stream=await fs.open(file,'wx');
-  try{
-    await run(path.join(dir,'forerunner.exe'),[],{...context,deadlineSeconds:build.crossing?75:42},
-      {cwd:dir,env,stdio:['ignore',stream.fd,stream.fd]});
-  }finally{
-    await stream.close();
-    const trace=await fs.readFile(file,'utf8');
-    console.log(trace.split(/\r?\n/).filter(l=>/cannot|failed|error|network test: actors |Custom Edition map/i.test(l)).slice(-6));
-  }
+  intensivePressure(sample,true,0,true,peers.length*capturePlan(sample.vram,true).planned);
+  if(Math.min(sample.ram,sample.commit)<5120+peers.length*2550)throw Error('Insufficient headroom for the selected campaign players');
+  const runs=await Promise.allSettled(peers.map(async({cwd,env})=>{
+    const file=path.join(cwd,'logs','session.log');
+    const stream=await fs.open(file,'wx');
+    try{
+      await run(path.join(cwd,'forerunner.exe'),[],{...context,deadlineSeconds:paired?87:build.crossing?75:42},
+        {cwd,env,stdio:['ignore',stream.fd,stream.fd]});
+    }finally{
+      await stream.close();
+      const trace=await fs.readFile(file,'utf8');
+      console.log(trace.split(/\r?\n/).filter(l=>/cannot|failed|error|network test: (actors |tick )|Custom Edition map/i.test(l)).slice(-6));
+    }
+    const debug=await fs.readFile(path.join(cwd,'logs','debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
+    return await fs.readFile(file,'utf8')+'\n'+debug;
+  }));
   for(const [name,sha]of files)assertion(await hash(name)).toBe(sha);
-  const log=await fs.readFile(file,'utf8')+'\n'+await fs.readFile(path.join(logs,'debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
+  for(const result of runs)if(result.status==='rejected')throw result.reason;
+  const reports=runs.map(({value},i)=>checkCampaignTrace(value,map,build,runtime,paired?(i?'client':'host'):null));
+  if(paired){
+    const [host,guest]=reports;
+    assertion(host.local).not.toBe(guest.local);
+    const matches=[];
+    for(const a of host.routes){
+      const b=guest.routes.find(track=>track[0].id===a[0].id&&track[0].definition===a[0].definition);
+      if(!b)continue;
+      const distances=[];
+      for(const p of a){
+        const q=b.find(row=>row.tick===p.tick);
+        if(q)distances.push(Math.hypot(...q.pos.map((v,i)=>v-p.pos[i])));
+      }
+      if(distances.length)matches.push({id:a[0].id,samples:distances.length,maxError:Math.max(...distances)});
+    }
+    console.log('Co-op round trips',matches);
+    assertion(matches.some(m=>m.samples>=100&&m.maxError<1),'Expected matching host and guest patrol across both rooms').toBe(true);
+  }
+  for(const {cwd} of peers){
+    const logs=path.join(cwd,'logs');
+    const frame=path.join(logs,'frame00180.bmp'),bmp=await fs.readFile(frame);
+    assertion(bmp.toString('ascii',0,2)).toBe('BM');
+    assertion([bmp.readInt32LE(18),Math.abs(bmp.readInt32LE(22)),bmp.readUInt16LE(28)]).toEqual([640,480,32]);
+    const colors=new Set();
+    for(let i=bmp.readUInt32LE(10);i+4<=bmp.length;i+=64)colors.add(bmp.readUInt32LE(i)&0xffffff);
+    assertion(colors.size).toBeGreaterThan(32);
+    console.log(JSON.stringify({compiled:build.sha256,frame:await hash(frame),colors:colors.size}));
+  }
+}
+
+function checkCampaignTrace(log,map,build,runtime,role){
   const marker=log.split(/\r?\n/).find(l=>l.toLowerCase().includes('custom edition map '+map.toLowerCase()+'@ce:')&&/\d+ tags, \d+ model parts/.test(l));
   const ticks=[...log.matchAll(/network test: tick (\d+) player 0: \([-\d.]+ [-\d.]+ [-\d.]+\) h([\d.]+)\//g)]
     .filter(m=>Number(m[2])>0).map(m=>Number(m[1]));
-  const actors=[...log.matchAll(/network test: actor (\d+) (?:host|local) (\w+) (\w+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([01]) /g)]
-    .filter(m=>+m[7]>0&&m[9]==='0').map(m=>({tick:+m[1],id:m[2],pos:m.slice(4,7).map(Number)}));
+  const actors=[...log.matchAll(/network test: actor (\d+) (?:host|local|client) (\w+) (\w+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([01]) /g)]
+    .filter(m=>(!role||m[0].includes(' '+role+' '))&&+m[7]>0&&m[9]==='0').map(m=>({tick:+m[1],id:m[2],definition:m[3],pos:m.slice(4,7).map(Number)}));
   const groups=[build.starts.slice(0,2).flat(),build.starts.slice(2).flat()];
   // Compare both groups at the same early simulation instant, before traversal could mimic a duplicate.
   const near=[...new Set(actors.filter(a=>a.tick>0&&a.tick<=90).map(a=>a.tick))]
@@ -692,6 +749,15 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   assertion(log.includes('renderer=bgfx-d3d11')).toBe(true);
   assertion(ticks.some(t=>t>=90)).toBe(true);
   assertion(near,'Expected living actors at both authored spawn groups on the same early tick').toBeDefined();
+  let local;
+  let routes=[];
+  if(role){
+    const paired=log.split(/\r?\n/).filter(line=>line.includes('network test: tick ')&&line.includes(' player 0: (')&&line.includes(' player 1: ('));
+    console.log(role,'two-player ticks',paired.length,paired.at(-1));
+    assertion(paired.length).toBeGreaterThan(5);
+    local=Number(paired.at(-1).match(/\| local ([01]) camera/)?.[1]);
+    assertion([0,1]).toContain(local);
+  }
   if(build.crossing){
     // Tie both sides of the passage to one continuously observed living unit.
     const tracks=new Map();
@@ -703,7 +769,7 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     }
     const candidates=[...tracks.values()].filter(t=>t[0].tick<=30&&t[0].pos[0]<4);
     console.log('Patrol travel',JSON.stringify(candidates.map(t=>[t[0].id,t.filter((_,i)=>i%5===0).map(a=>a.pos.map(v=>+v.toFixed(2)))]).slice(0,6)));
-    const passage=candidates.find(track=>{
+    routes=candidates.filter(track=>{
       let outbound=false,far=false,inbound=false;
       for(let i=1;i<track.length;i++){
         const a=track[i-1],b=track[i];
@@ -716,16 +782,10 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
       }
       return false;
     });
-    assertion(passage,'No continuous outbound and return patrol through the shared wall').toBeDefined();
-    console.log('Round trip actor',passage[0].id);
+    assertion(routes[0],'No continuous outbound and return patrol through the shared wall').toBeDefined();
+    console.log('Round trip actors',role,routes.map(t=>t[0].id));
   }
-  const frame=path.join(logs,'frame00180.bmp'),bmp=await fs.readFile(frame);
-  assertion(bmp.toString('ascii',0,2)).toBe('BM');
-  assertion([bmp.readInt32LE(18),Math.abs(bmp.readInt32LE(22)),bmp.readUInt16LE(28)]).toEqual([640,480,32]);
-  const colors=new Set();
-  for(let i=bmp.readUInt32LE(10);i+4<=bmp.length;i+=64)colors.add(bmp.readUInt32LE(i)&0xffffff);
-  assertion(colors.size).toBeGreaterThan(32);
-  console.log(JSON.stringify({compiled:build.sha256,frame:await hash(frame),colors:colors.size}));
+  return {local,routes};
 }
 
 async function privateCeFiles(build,proof,banks,hash,map='bloodgulch',fixture={}){

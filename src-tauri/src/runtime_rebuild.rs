@@ -561,6 +561,10 @@ impl MatchReceipt {
     }
 }
 
+fn editable_campaign(project: &Project) -> bool {
+    project.quick_forge.as_ref().is_some_and(|doc| doc.game_mode == "campaign" && doc.native.is_none())
+}
+
 fn workshop_variant(project:&Project) -> Reply<Option<&'static str>> {
     match project.quick_forge.as_ref().map(|doc|doc.game_mode.as_str()) {
         None if project.source.as_ref().is_some_and(|s|s.cache_version==609) => {
@@ -755,8 +759,8 @@ pub(crate) async fn runtime_rebuild_check_vr(
         } else {
             require_forerunner_vr(&reg, &expected_executable_sha256, &controls)?;
         }
-        if local_pair == Some(true) && (game_type_id.is_none() || desktop != Some(true)) {
-            return Err("Choose a saved CE game type to play with two players on this computer.".into());
+        if local_pair == Some(true) && desktop != Some(true) {
+            return Err("Two players on this computer requires desktop play.".into());
         }
         if game_type_id.is_some() {
             if desktop != Some(true) { return Err("Custom matches require desktop multiplayer.".into()); }
@@ -766,6 +770,9 @@ pub(crate) async fn runtime_rebuild_check_vr(
         check_document_owner(&state, &project_id, &owner)?;
         let project = lock(&state.library)?.get(&project_id).map_err(error)?;
         let local = desktop == Some(true) && workshop_variant(&project)?.is_some();
+        if local_pair == Some(true) && game_type_id.is_none() && !editable_campaign(&project) {
+            return Err("Choose an editable CE campaign or a saved CE multiplayer game type.".into());
+        }
         if game_type_id.is_some() {
             if !local { return Err("Choose a Custom Edition multiplayer map for these rules.".into()); }
             private_rules::for_runtime(&project, game_type_id.as_deref(), &reg)?;
@@ -856,7 +863,7 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     let mcc = build.target == "mcc-cea" && header.version == 13;
     let vehicle_test = mcc && !desktop && header.scenario_type == 1;
     let mcc_local = mcc && desktop && !vr && header.scenario_type <= 1;
-    let local = !vr && header.version == 609 && header.scenario_type == 1;
+    let local = !vr && header.version == 609 && (header.scenario_type == 1 || (pair && header.scenario_type == 0));
     if !vehicle_test && !mcc_local && !local && (header.version != 609 || header.scenario_type != 0) {
         return Err("Forerunner needs a validated CE solo, CE multiplayer or MCC multiplayer vehicle build".into());
     }
@@ -865,7 +872,7 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     let root=state.root.join("runtime-playtests").join(uuid::Uuid::new_v4().to_string());
     let store=core::storage::Store::for_output(&root).map_err(error)?;
     if pair && (!local || tracing.is_some()) {
-        return Err("Two players require a desktop CE multiplayer build and the default renderer.".into());
+        return Err("Two players require a desktop CE build and the default renderer.".into());
     }
     // Both clients read one pinned map, engine and resource set. Each writes a
     // separate cache, profile and log tree. A single-client reservation stopped
@@ -1038,13 +1045,16 @@ fn forerunner_commands(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&
     if runtime::forerunner_registration_machine(reg,&original.executable_sha256).map_err(error)?==Some(0x014c){command.env("HALO_RENDERER","gl");}
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let guest = if pair {
-        let rules = stage.rules.as_ref().ok_or("Choose a saved game type before starting two players.")?;
         if stage.local_variant.is_none() || stage.build.target != "gbx-custom" || stage.forerunner_vr || stage.tracing.is_some() || stage.forerunner_extraction {
-            return Err("Two-player tests require a desktop Custom Edition multiplayer build.".into());
+            return Err("Two-player tests require a desktop Custom Edition build.".into());
         }
         let mut second = registered_runtime_command_at(state,&isolated,&plan,Some(&stage.root.join("guest/profile")))?;
         second.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        private_pair::configure(&mut command,&mut second,&stage.map,rules)?;
+        match (&stage.rules, stage.local_variant) {
+            (None, Some("coop")) => private_pair::configure_campaign(&mut command,&mut second,&stage.map)?,
+            (Some(rules), Some(mode)) if mode != "coop" => private_pair::configure(&mut command,&mut second,&stage.map,rules)?,
+            _ => return Err("Choose a campaign or a saved multiplayer game type.".into()),
+        }
         Some(second)
     } else { None };
     Ok((command,guest))
@@ -1329,8 +1339,11 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 local_map_loaded |= loaded(&output) || drive_trace.as_deref().is_some_and(loaded);
                 let joined = if let Some(guest)=guest_output.as_deref() {
                     guest_map_loaded |= loaded(guest);
-                    let rules=run.stage.rules.as_ref().ok_or("Missing host match rules.")?;
-                    let both=pair_receipt.observe(&output,guest,rules);
+                    let both=match &run.stage.rules {
+                        Some(rules) => pair_receipt.observe(&output,guest,rules),
+                        None if run.stage.local_variant==Some("coop") => pair_receipt.campaign(&output,guest),
+                        None => return Err("Missing host match rules.".into()),
+                    };
                     guest_map_loaded && both
                 } else { true };
                 let playing = match &run.stage.rules {
@@ -1353,6 +1366,8 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                         if view.local_pair {
                             format!("Two players · {} · {} · score goal {}.",run.stage.map,rules.name,rules.score)
                         } else { format!("Playing {} · {} · score goal {}.",run.stage.map,rules.name,rules.score) }
+                    } else if view.local_pair {
+                        format!("Two-player co-op · {} · build {:.8} verified.",run.stage.map,view.compiled_sha256)
                     } else if let Some(test) = &view.crossing {
                         format!("{} · temporary starts · copy {:.8}.", test.label, played)
                     } else { format!("Playing {} · build {:.8} verified.",run.stage.map,view.compiled_sha256) };
@@ -1565,8 +1580,11 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             }
             types
         } else { Vec::new() };
-        if local_pair && (rules.is_none() || world_tracing.is_some() || combat_test == Some(true)) {
-            return Err("Use a saved CE game type and the default renderer to test with two players.".into());
+        let campaign_pair = local_pair && desktop_build_id.is_some() && runtime_id==runtime::RuntimeId::OpenCe
+            && build.target=="gbx-custom" && local_variant.is_none() && !compiled_extraction && !mission_extraction
+            && game_type_id.is_none() && editable_campaign(&project);
+        if local_pair && ((!campaign_pair && rules.is_none()) || world_tracing.is_some() || combat_test == Some(true)) {
+            return Err("Use an editable CE campaign or a saved multiplayer game type with the default renderer.".into());
         }
         let combat_test = combat_test.unwrap_or(false);
         let combat_groups = if combat_test {
@@ -1585,7 +1603,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
                 return Err("Connect a reviewed Windows 64-bit Forerunner build with MCC map support.".into());
             }
             Some(local_variant.unwrap_or("coop"))
-        } else { local_variant };
+        } else if campaign_pair { Some("coop") } else { local_variant };
         if !required_native_features.is_empty(){
             let sha=expected_executable_sha256.as_deref().ok_or("Inspect the required Forerunner build before starting")?;
             runtime_connections::query_companion_capabilities(&reg.executable,sha)?.require_native_features(&required_native_features).map_err(error)?;

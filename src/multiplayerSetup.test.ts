@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameTypeDesign, ServerPlan } from './creatorStudio';
 import { emptyCreatorStudio, validateCreatorStudio } from './creatorStudio';
 import { CE_MATCH_OPTIONS, eligibleMatchOptions, equipmentAdvice, matchOptionsIssue, optionEligible } from './ceMatchOptions';
-import { defaultGameTypeDesign, forerunnerGameType, localCeMultiplayer, localGameTypeIssue, saveGameTypeFile } from './multiplayerSetup';
+import { defaultGameTypeDesign, forerunnerGameType, localCeCampaign, localCeMultiplayer, localGameTypeIssue, saveGameTypeFile } from './multiplayerSetup';
 
 import {compareCoopSchedule, coopHostLevels, coopPreset, coopRotationIssue, readCoopPreset, supportsCoopRotation, validCoopLevel} from './coopRotation';
 
@@ -95,6 +95,19 @@ describe('Private CE match selection', () => {
     expect(localCeMultiplayer({ ...ce, runtimeId: 'mccSteam', builder: 'invader-mcc' }, forge)).toBe(false);
     for (const gameMode of ['campaign', 'firefight', 'zombie'] as const)
       expect(localCeMultiplayer(ce, { ...forge, gameMode }, 609, 1)).toBe(false);
+  });
+  it('offers co-op only for editable campaigns targeting native CE', () => {
+    const campaign={...forge,gameMode:'campaign'} as const;
+    expect(localCeCampaign(ce,campaign)).toBe(true);
+    expect(localCeCampaign(undefined,campaign)).toBe(true);
+    expect(localCeCampaign({...ce,runtimeId:'chupathingyCe'},campaign)).toBe(true);
+    expect(localCeCampaign(ce,{...campaign,runtimeId:'mccSteam'})).toBe(true);
+    expect(localCeCampaign({...ce,builder:'invader-mcc',runtimeId:'mccSteam'},campaign)).toBe(false);
+    expect(localCeCampaign({...ce,openSauce:true},campaign)).toBe(false);
+    expect(localCeCampaign(ce,null)).toBe(false);
+    expect(localCeCampaign(ce,{...campaign,native:{} as NonNullable<Parameters<typeof localCeCampaign>[1]>['native']})).toBe(false);
+    for(const gameMode of ['teamSlayer','firefight','zombie'] as const)
+      expect(localCeCampaign(ce,{...campaign,gameMode})).toBe(false);
   });
   it('keeps map defaults independent and blocks deleted, duplicate or unsupported selections', () => {
     expect(localGameTypeIssue(undefined, '')).toBe('');

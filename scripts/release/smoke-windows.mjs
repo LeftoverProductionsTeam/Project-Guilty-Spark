@@ -1372,6 +1372,7 @@ try {
           await page.keyboard.press('Control+s');
           await expect.poll(async()=>(await read()).find(e=>e.name===edited.name)?.spawner.health,{timeout:12000}).toBe(175);
         }
+        if(crossing)await actions.getByRole('checkbox',{name:'Two-player co-op on this PC'}).check({timeout:8000});
         const before=(await call('project_build_history',{id:projectId})).builds.map(b=>b.id);
         try{
           await play.click({timeout:10000});
@@ -1411,7 +1412,16 @@ try {
           }
           expect(session.compiledBuildId).toBe(session.gameBuildId);
           expect(session.compiledSha256).toBe(session.gameSha256);
-          receipt.squadPlay={sha256:session.gameSha256,build:session.gameBuildId,session:session.id,engine:session.engineSha256,
+          if(crossing){
+            expect(session.localPair).toBe(true);
+            expect(session.localMatch).toBe(true);
+            expect(session.gameTypeId).toBeFalsy();
+            expect(session.guestProcessId).toBeGreaterThan(0);
+            expect(session.processId).toBeGreaterThan(0);
+            expect(session.guestProcessId).not.toBe(session.processId);
+            expect(session.detail).toContain('Two-player co-op');
+          }
+          receipt.squadPlay={sha256:session.gameSha256,build:session.gameBuildId,session:session.id,engine:session.engineSha256,twoPlayers:session.localPair,
             ...(revision?{changed:edited.name,health:175}:{})};
           await actions.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
           await expect.poll(async()=>(await call('runtime_rebuild_status'))?.phase,{timeout:20000}).toBe('stopped');
