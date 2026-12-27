@@ -377,6 +377,11 @@ it.each([609,13])('edits original player starts as one change without replacing 
   const blue=editStartGroup(original,read(original),{team:1});
   expect(blue.tagEdits.slice(1).map(e=>e.fieldKey)).toEqual(['start-0-team','start-1-team']);
   expect(read(blue)).toMatchObject({team:1,modes:null,changed:true});
+  expect(read(blue,[rows[1]]).lostCoverage).toEqual([{team:'Red',modes:['CTF','Team Slayer','Oddball','King of the Hill','Race']}]);
+  const split=editStartGroup(blue,read(blue,[rows[1]]),{team:0});
+  expect(read(split).lostCoverage).toEqual([{team:'Red',modes:['CTF']}]);
+  const restored=editStartGroup(split,read(split,[rows[1]]),{modes:['allGames']});
+  expect(read(restored).lostCoverage).toEqual([]);
   const modes=['slayer','ctf','race','king'];
   const filtered=editStartGroup(blue,read(blue),{modes});
   expect(read(filtered)).toMatchObject({team:1,modes});

@@ -893,6 +893,10 @@ function PlayerStartFields({group,apply}:{
         <option value="1">Blue</option>
       </select>
     </label>
+    {group.lostCoverage.length>0&&<div role="status">
+      {group.lostCoverage.map(({team,modes})=><div key={team}>{team} lost its last standard start for {modes.join(', ')}.</div>)}
+      Assign another start to that team and enable the missing modes before team play.
+    </div>}
     <span className="section-label">Player start game modes</span>
     {!group.modes&&<small>Current filters vary or use custom modes. Apply to replace them.</small>}
     <PickupModeChoices gameModes={group.modes??modes}

@@ -579,6 +579,39 @@ function placementFields(project:Project,inspection:MapInspection|null|undefined
   return {tag,fields,slots,read,modes:standard?ids.map(id=>modeCodes.get(id)!):null};
 }
 
+// Compare each team's original and edited coverage across the entire map.
+// A mode the map never supported is not a new problem caused by this edit.
+function lostStartCoverage({fields,edits}:NonNullable<ReturnType<typeof placementIndex>>){
+  if(!edits.size)return [];
+  const before=[0,0],after=[0,0];
+  for(const row of fields.values()){
+    const team=row.get('team');
+    if(!team)continue;
+    let oldMask=0,newMask=0;
+    for(let slot=0;slot<4;slot++){
+      const field=row.get('mode-'+slot);
+      if(!field)continue;
+      oldMask|=startModeMask(field.value);
+      newMask|=startModeMask(edits.get(field.key)??field.value);
+    }
+    const current=edits.get(team.key)??team.value;
+    if(team.value===0||team.value===1)before[team.value]|=oldMask;
+    if(current===0||current===1)after[current]|=newMask;
+  }
+  const labels=['CTF','Team Slayer','Oddball','King of the Hill','Race'];
+  return before.flatMap((mask,i)=>{
+    const lost=labels.filter((_,bit)=>!!(mask&~after[i]&(1<<bit)));
+    return lost.length?[{team:i===0?'Red':'Blue',modes:lost}]:[];
+  });
+}
+
+function startModeMask(code:number){
+  if(code===12)return 31;
+  if(code===13)return 30; // All except CTF
+  if(code===14)return 14; // All except Race and CTF
+  return code>=1&&code<=5?1<<(code-1):0;
+}
+
 export function nativeStartGroup(project:Project,inspection:MapInspection|null|undefined,
   originals:ReadonlyMap<string,SceneObject>,selected:SceneObject[]){
   if(!inspection||!selected.length||selected.some(o=>o.kind!=='Player spawn')||
@@ -595,7 +628,7 @@ export function nativeStartGroup(project:Project,inspection:MapInspection|null|u
     rules.push({tag,team,slots,modes,value:read(team),changed:[team,...slots].some(f=>read(f)!==f.value)});
   }
   const first=rules[0];
-  return {rules,count:rules.length,changed:rules.some(r=>r.changed),
+  return {rules,count:rules.length,changed:rules.some(r=>r.changed),lostCoverage:lostStartCoverage(index),
     team:rules.every(r=>r.value===first.value)?first.value:null,
     modes:sharedModes(rules.map(r=>r.modes))};
 }
