@@ -1,4 +1,4 @@
-import {assignCopiedObjectives,orderGameMarkers,hillAreas} from './haloGametypeScenario';
+import {assignCopiedObjectives,orderGameMarkers,hillAreas,linkedMarkers,netgameUsageId} from './haloGametypeScenario';
 import {nextCampaignCopyName,campaignEncounterStarts,campaignStartId,campaignPatrolPoints,campaignPatrolId,campaignCombatPoints,campaignFiringId} from './nativeOperations';
 import { workshopPlacement, duplicateWorkshopVolume, nextWorkshopName, pointInsideWorkshop, worldVertex, worldFaceNormal, workshopPivot, type BspBrush,
   type BspWorkshopSource, type WorkshopSetSelection, type transformWorkshopSet } from './bspWorkshop';
@@ -794,6 +794,50 @@ export function floorMarkerRepair(doc:QuickForgeDocument,report:GeometryReport|n
     return {...o,position};
   });
   if(ids.length)return {ids,document:{...doc,objectives}};
+}
+
+/** Only complete channels and areas may move as a unit. Partial selections
+ * keep the existing individual marker and gizmo controls. */
+export function objectiveGroup(doc:QuickForgeDocument,nodes:ForgeNode[]){
+  if(nodes.length<2||doc.native)return;
+  const members=nodes.flatMap(n=>n.type==='objective'?[n.value]:[]);
+  if(members.length!==nodes.length)return;
+  const linked=linkedMarkers(doc.objectives,members[0]);
+  const ids=new Set(members.map(o=>o.id));
+  if(linked.length!==nodes.length||!linked.every(o=>ids.has(o.id)))return;
+  const hill=linked[0].kind==='hill';
+  if(hill?!hillAreas(linked)[0]?.valid:
+    !linked.some(o=>o.kind==='teleportFrom')||!linked.some(o=>o.kind==='teleportTo'))return;
+  const ranges=[0,1,2].map(i=>{
+    const values=linked.map(o=>o.position[i]);
+    return [Math.min(...values),Math.max(...values)];
+  });
+  const center=ranges.map(([a,b])=>(a+b)/2) as Vec3;
+  const size=ranges.map(([a,b])=>b-a) as Vec3;
+  const locked=linked.find(o=>o.locked);
+  const index=netgameUsageId(linked[0]);
+  function change(property:'center'|'size'|'facing',axis:number,value:number){
+    if(locked)throw Error('Unlock '+locked.name+' before editing this group.');
+    if(!Number.isFinite(value)||![0,1,2].includes(axis))throw Error('Choose a valid axis and a finite value.');
+    if(property==='size'&&(!hill||axis===2||value<.1||!size[axis]))throw Error('Use a hill width and depth of at least 0.1 units.');
+    if(property==='facing'&&(hill||linked.filter(o=>o.kind==='teleportTo').length!==1))
+      throw Error('Select one exit to set its direction.');
+    const objectives=doc.objectives.map(o=>{
+      if(!ids.has(o.id))return o;
+      if(property==='facing')return o.kind==='teleportTo'?{...o,facing:value*Math.PI/180}:o;
+      const position:Vec3=[...o.position];
+      position[axis]=property==='center'?position[axis]+value-center[axis]:
+        center[axis]+(position[axis]-center[axis])*value/size[axis];
+      if(!position.every(v=>Number.isFinite(v)&&Math.abs(v)<=2048)||!pointInsideForgeRoom(doc,position))
+        throw Error('Keep '+o.name+' inside the room and above the floor.');
+      return {...o,position};
+    });
+    if(hill&&!hillAreas(objectives.filter(o=>ids.has(o.id)))[0]?.valid)
+      throw Error('Keep at least three distinct corners around the hill.');
+    return {...doc,objectives};
+  }
+  const exits=linked.filter(o=>o.kind==='teleportTo');
+  return {hill,index,center,size,locked,exit:exits.length===1?exits[0]:undefined,change};
 }
 
 /** A whole polygon needs room for its footprint. Preserve custom shapes and

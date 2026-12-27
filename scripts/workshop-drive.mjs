@@ -101,6 +101,88 @@ export async function captureWorkshopFlag({append,log,alive,flags,paired=false})
   }finally{if(alive())await append('wait\n');}
 }
 
+// Walk the empty-arena fixture. Check actual native time on hill and a
+// discontinuity from each entrance to its own destination on the same life.
+export async function walkKingGroups({append,log,alive,groups}){
+  const rows=groups.rows;
+  const hill=rows.filter(r=>r.type===8&&r.usage===0);
+  const gates=[0,1].map(channel=>{
+    const endpoint=type=>rows.find(r=>r.type===type&&r.usage===channel).position;
+    return {channel,entry:endpoint(6),exit:endpoint(7)};
+  });
+  const inside=([x,y])=>[x,y].every((v,i)=>v>Math.min(...hill.map(h=>h.position[i]))&&v<Math.max(...hill.map(h=>h.position[i])));
+  const target=[0,1.6];
+  if(!inside(target)||hill.length!==4)throw Error('Missing the fixed hill around the scoring point');
+  const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const until=performance.now()+65000;
+  const recent=[],links=[];
+  let offset=0,unit,body,last,stationary,score,selected=false;
+  const fail=why=>Error(why+' '+JSON.stringify({body,score,links,recent}));
+  try{
+    while(alive()&&performance.now()<until){
+      const text=log(),end=text.lastIndexOf('\n')+1;
+      const lines=text.slice(offset,end).split(/\r?\n/);
+      offset=end;
+      for(const line of lines){
+        const row=line.split('network test: ')[1];
+        if(!row)continue;
+        if(row.startsWith('game ')){
+          if(body)throw fail('Unexpected restart');
+          selected=row.trim()==='game 1, king';
+        }
+        if(row.startsWith('cheat:'))throw fail('Position overridden');
+        if(row.startsWith('body ')){
+          const [,t,id,value]=row.split(' ');
+          if(id==='0')unit={tick:+t,value};
+        }
+        if(!row.startsWith('tick '))continue;
+        const player=row.match(/^tick (\d+) player 0: \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\/.*? a(-?\d+)\/.*? s(\d+) k0 d0 f0 /);
+        if(!player&&!body)continue;
+        if(!player||!selected||!unit||unit.tick!==+player[1]||!(+player[5]>0)||row.includes(' player 1:')||
+          !row.includes(' | local 0 camera ')||!row.includes(') respawn 0 |')||!row.includes(' | playing to '))
+          throw fail('Missing King player '+row);
+        body??=unit.value;
+        const tick=+player[1],position=player.slice(2,5).map(Number),yaw=+player[6],points=+player[7];
+        const sample={tick,position,yaw,points};
+        recent.push(sample);if(recent.length>5)recent.shift();
+        if(unit.value!==body||!/^[a-f0-9]{8}$/i.test(body)||body==='ffffffff'||Math.abs(position[2])>.5||
+          last&&(tick-last.tick>45||tick<=last.tick||points<last.points))throw fail('Lost continuity');
+        if(!score&&distance(position,target)<.55&&inside(position)){
+          if(stationary&&distance(position,stationary.position)<.05&&points>stationary.points)
+            score={from:stationary,to:sample};
+          else stationary=sample;
+          last=sample;
+          await append('wait\n');continue;
+        }
+        const gate=gates[links.length];
+        if(score&&last&&distance(last.position,gate.entry)<2.4&&distance(position,gate.exit)<1.9&&
+           position[0]-last.position[0]>3&&Math.abs(position[1]-last.position[1])<3){
+          const turn=gate.channel===1?90:0;
+          if(Math.abs(Math.sin((yaw-last.yaw-turn)*Math.PI/360))>.03)throw fail('Exit heading mismatch');
+          links.push({channel:gate.channel,from:last,to:sample});
+          if(links.length===2)return {body,score,links};
+        }
+        last=sample;
+        // First approach along the Y axis to avoid passing through an entrance
+        // before the scoring sample. Turn toward the next entrance after arrival.
+        const destination=score?gates[links.length].entry:
+          position[1]<-.5&&Math.abs(position[0])>2?[position[0],target[1]]:target;
+        const [dx,dy]=destination.map((v,i)=>v-position[i]);
+        const sector=Math.round((Math.atan2(dy,dx)-yaw*Math.PI/180)*4/Math.PI);
+        const key=['W','W+A','A','S+A','S','S+D','D','W+D'][(sector%8+8)%8];
+        await append('hold:'+key+'\n');
+        const range=Math.hypot(dx,dy);
+        if(range<2.7){
+          await delay(Math.min(780,Math.max(100,range*350)));
+          await append('wait\n');
+        }
+      }
+      await delay(45);
+    }
+    throw fail('King and teleporter walk did not finish');
+  }finally{if(alive())await append('wait\n');}
+}
+
 // A straight fitted terrain connection, in actual map coordinates. The
 // rehearsal's first point is just inside its mouth and faces the second.
 function crossingController(send, points) {

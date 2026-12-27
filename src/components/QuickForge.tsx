@@ -84,7 +84,7 @@ import {
   brushNames,
   catalogAssets,
   createBrush,
-  duplicateForgeNodes,planTeamCopy,floorMarkerRepair,hillCopyOffset,objectiveFloor,raisedMarker,copiedCtfAnchor,positionCtfCopy,type TeamCopy,
+  duplicateForgeNodes,planTeamCopy,objectiveGroup,floorMarkerRepair,hillCopyOffset,objectiveFloor,raisedMarker,copiedCtfAnchor,positionCtfCopy,type TeamCopy,
   appendForgeNodes,
   forgeModes,
   forgeGeometryKey,
@@ -1192,6 +1192,22 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const ids=new Set(selected);
     return nodes.filter(node=>ids.has(node.value.id));
   },[nodes,selected]);
+  const group=useMemo(()=>objectiveGroup(doc,chosen),[doc,chosen]);
+  function groupEdit(property:'center'|'size'|'facing',axis:number){
+    let next:QuickForgeDocument|undefined;
+    return {
+      validate:(value:number)=>{
+        next=undefined;
+        if(!group||latestProject.current.quickForge!==doc)return 'Select the group again.';
+        try{next=group.change(property,axis,value);return '';}
+        catch(error){return error instanceof Error?error.message:String(error);}
+      },
+      onCommit:()=>{
+        if(next&&group&&latestProject.current.quickForge===doc)
+          commit(next,group.hill?'Edit hill area':'Edit teleporter link');
+      },
+    };
+  }
   const selectedModels=useMemo(()=>chosen.flatMap(n=>n.type==='placement'?[n.value]:[]),[chosen]);
   const replaceGroup=useMemo(()=>{
     const tagClass=selectedModels[0]?.tagClass;
@@ -3741,7 +3757,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 <div className="selection-details-header" aria-live="polite">
                   <strong>{chosen.length>1 ? `${chosen.length} objects selected` : pickup?.name ?? chosen[0]?.value.name ?? (selectedZone ? 'AI spawn zone' : pickedFace ? 'Terrain surface' : 'Map properties')}</strong>
                   {chosen.length===1 && <small>Placed instance · {nodeCategory(chosen[0])}</small>}
-                  {chosen.length>1 && <small>Select one object to edit its properties.</small>}
+                  {chosen.length>1 && !group && <small>Select one object to edit its properties.</small>}
                   {canSnapSelection && chosen.some(node => node.value.visible && !node.value.locked) &&
                     <button type="button" title="Place the unlocked selection on supporting collision (End)"
                       disabled={!floorSnapAction} onClick={floorSnapAction ?? undefined}>Snap to floor</button>}
@@ -4324,6 +4340,30 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       inspection={library?.documents.find(d=>d.id===project.id)?.inspection??null}
                       edit={(next,label)=>savePickups(next.powerups??[],label)} onBuild={configureBuildTools}/>}
                   </>}
+                  {tab==='properties'&&!pickup&&group&&(
+                    <fieldset key={chosen.map(n=>n.value.id).join('|')} disabled={!!group.locked||studioRole==='viewer'||props.immersiveWritable===false||assetBusy||!!encounterPlacement}>
+                      <legend>{group.hill?'Hill':'Teleporter channel'} {group.index}</legend>
+                      <h4>Group center</h4>
+                      <div className="forge-vector">
+                        {['X','Y','Z'].map((axis,i)=><label key={axis}>{axis}
+                          <NumberField label={'Group center '+axis} value={group.center[i]} min={-2048} max={2048}
+                            {...groupEdit('center',i)}/>
+                        </label>)}
+                      </div>
+                      {group.hill?<div className="forge-vector">
+                        {['Width','Depth'].map((name,i)=><label key={name}>{name}
+                          <NumberField label={'Hill '+name.toLowerCase()} value={group.size[i]} min={.1} max={4096}
+                            {...groupEdit('size',i)}/>
+                        </label>)}
+                      </div>:group.exit&&<label className="forge-field">Exit facing (degrees)
+                        <NumberField label="Exit facing (degrees)" value={group.exit.facing*180/Math.PI}
+                          min={-36000} max={36000} {...groupEdit('facing',2)}/>
+                      </label>}
+                      <p className="forge-hint">{group.locked?'Unlock '+group.locked.name+' to edit this group.':
+                        group.hill?'Fixed King uses hill 0. Enable Moving hill in custom King rules to use multiple areas.':
+                        'Moving the center keeps both ends linked. Select one end to move it separately.'}</p>
+                    </fieldset>
+                  )}
                   {tab === 'properties' && !pickup && chosen.length <= 1 && (
                     <ForgeProperties projectId={project.id} waves={project.firefight?.waves} rounds={project.firefight?.rounds}
                       caveControls={caveControls}

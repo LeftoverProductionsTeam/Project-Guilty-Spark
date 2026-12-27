@@ -292,7 +292,7 @@ if (source==='--installed') {
     if(ctf&&!flagPair&&result.ceLocal?.capture?.finish?.score!==1)throw Error('Missing native CTF capture');
     if(flagPair&&(result.ceLocal?.arena?.clients?.length!==2||result.ceLocal?.capture?.peers?.length!==2))throw Error('No two-player CE flag evidence');
     if(ctf&&(result.ceLocal?.arena?.ctf!==8||result.ceLocal.arena.flags.length!==2||!result.ceLocal.arena.collisionTriangles))throw Error('Missing compiled flag formation or native CTF spawn');
-    if(groups&&(!result.ceLocal?.groups?.rows||!result.ceLocal?.mode?.endsWith('king')))throw Error('Missing compiled objectives or King playtest');
+    if(groups&&(result.ceLocal?.kingWalk?.links?.length!==2||!result.ceLocal?.kingWalk?.score||!result.ceLocal?.groups?.rows||!result.ceLocal?.mode?.endsWith('king')))throw Error('Missing compiled objectives or King playtest');
     if(arena&&!drive&&!ctf&&!groups&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
       throw Error('Missing arena BSP, player starts or weapon readback');
     if(surface&&result.ceLocal?.padFrames?.length!==2)throw Error('Missing native red and blue pad comparisons');
@@ -1513,7 +1513,7 @@ async function playPaintedCrossing(build,verified){
 }
 
 async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
-  const {driveWorkshopRoute,captureWorkshopFlag,flagScoreReceipt}=await import('./workshop-drive.mjs');
+  const {driveWorkshopRoute,captureWorkshopFlag,flagScoreReceipt,walkKingGroups}=await import('./workshop-drive.mjs');
   const {data,engine,files:inputs,copy}=fixture??await privateCeFiles(build,proof,banks,hash,proof.map);
   const files=inputs.slice();
   const dir=await finishStorage.createScratch(proof.crossingVehicle?'private-drive-host':'private-match-host');
@@ -1526,7 +1526,7 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
   if(Buffer.byteLength('follow:'+file)>=256)throw Error('The private driver input path exceeds the supported length.');
   await fs.writeFile(file,'wait\n',{flag:'wx'});
   const capture=proof.arena?.flags;
-  const env=privateCaptureEnv(dir,'d3d11',proof.map+(capture?'@ce:ctf':'@ce:slayer'),'',path.join(dir,'logs'),true);
+  const env=privateCaptureEnv(dir,'d3d11',proof.map+(capture?'@ce:ctf':proof.groups?'@ce:king':'@ce:slayer'),'',path.join(dir,'logs'),true);
   for(const key of Object.keys(env))if(/^HALO_(PATHTRACE|SCREENSHOT)_/.test(key))delete env[key];
   Object.assign(env,{HALO_DATA_ROOT:data,HALO_NET_ADDRESS:'127.0.0.231',HALO_NET_BROADCAST:'127.0.0.231',
     HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
@@ -1595,6 +1595,14 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
         }
         trip.peers=[host,peer];
       }
+      for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
+      return trip;
+    }
+    if(proof.groups){
+      const trip=await walkKingGroups({groups:proof.groups,append:line=>fs.appendFile(file,line),log:()=>output,alive});
+      expect(output).toContain('renderer=bgfx-d3d11');
+      const debug=await fs.readFile(path.join(dir,'logs/debug.txt'),'utf8');
+      expect(debug+output).toContain('Custom Edition map '+proof.map+'@ce:');
       for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
       return trip;
     }
@@ -4501,6 +4509,9 @@ try{
         }else if(ceSurface){
           evidence.padFrames=await verifyPadCaptures(build,revisedSurface,evidence,running.ceResourceSha256,hash);
           step('Both CE pad revisions showed the assigned artwork under a stationary player',{frames:evidence.padFrames});
+        }else if(ceGroups){
+          evidence.kingWalk=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
+          step('Verified time on hill and both teleporter channels on the same life',evidence.kingWalk);
         }else if(ceCtf&&!ceFlagPair){
           evidence.capture=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
           step('Carried the opposing flag home and scored on the compiled map',evidence.capture);

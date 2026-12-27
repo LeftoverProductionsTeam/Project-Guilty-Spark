@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {makeFourPointHill,makeTeleporterPair} from './haloGametypeScenario';
-import {floorMarkerRepair,raisedMarker,objectiveFloor,duplicateForgeNodes,trackedMotionAxes,forgeAreaFits,teleportPlacement,blocksWorkshopEdit,pointInsideForgeRoom} from './forge';
+import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,duplicateForgeNodes,trackedMotionAxes,forgeAreaFits,teleportPlacement,blocksWorkshopEdit,pointInsideForgeRoom} from './forge';
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('QuickForge source placement containment',()=>{
@@ -75,6 +75,30 @@ describe('grouped objective clearance',()=>{
     expect(copy.objectives.every(o=>pointInsideForgeRoom(doc,o.position))).toBe(true);
     expect(copy.objectives.slice(-4).every(o=>o.team===1&&o.position[0]>2.5)).toBe(true);
     expect(doc.objectives).toHaveLength(6);
+  });
+  it('edits only a whole hill and protects locked corners, identity and room limits',()=>{
+    const hill=makeFourPointHill([0,0,.1],0,2.5,2.5);
+    const doc={...document,objectives:hill};
+    const nodes=forgeNodes(doc).filter(n=>n.type==='objective');
+    expect(objectiveGroup(doc,nodes.slice(1))).toBeUndefined();
+    const group=objectiveGroup(doc,nodes)!;
+    expect(group.center).toEqual([0,0,.1]);
+    const wider=group.change('size',0,8);
+    expect(wider.objectives.map(o=>Math.abs(o.position[0]))).toEqual([4,4,4,4]);
+    expect(wider.objectives.map(o=>o.id)).toEqual(hill.map(o=>o.id));
+    expect(()=>group.change('center',0,11)).toThrow(/inside/);
+    expect(()=>group.change('center',2,0)).toThrow(/floor/);
+    expect(hill[0].position[0]).toBe(-2.5);
+    hill[0].locked=true;
+    expect(()=>objectiveGroup(doc,nodes)!.change('size',1,2)).toThrow(/Unlock/);
+  });
+  it('translates a whole channel together and changes just the exit heading',()=>{
+    const pair=makeTeleporterPair([0,0,.1],[4,0,.1],0);
+    const doc={...document,objectives:pair};
+    const group=objectiveGroup(doc,forgeNodes(doc).filter(n=>n.type==='objective'))!;
+    expect(group.change('center',1,-6).objectives.map(o=>o.position)).toEqual([[0,-6,.1],[4,-6,.1]]);
+    expect(group.change('facing',2,90).objectives.map(o=>o.facing)).toEqual([0,Math.PI/2]);
+    expect(()=>group.change('size',0,1)).toThrow();
   });
   it('repairs only identified legacy floor markers, preserving the source and other errors',()=>{
     const objectives=makeFourPointHill([0,0,0],0);

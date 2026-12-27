@@ -37,6 +37,24 @@ export async function verifyCeObjectiveGroups(main: Page, configured: OpenProjec
     const markers = original.objectives.slice(count);
     expect(markers.map(o => o.kind)).toEqual(kinds);
     expect(markers.map(o => o.team)).toEqual(kinds.map(() => 0));
+    if(hill){
+      // Recreate a legacy boundary marker using the position field. A single
+      // repair must be undoable, and the other three corners must not move.
+      const z=inspector.getByLabel('Position Z',{exact:true});
+      await z.fill('0');
+      await z.press('Tab');
+      const repair=main.getByRole('button',{name:'Fix floor markers (1)',exact:true});
+      await expect(repair).toBeEnabled({timeout:15000});
+      await repair.click();
+      await expect(repair).toHaveCount(0);
+      await main.keyboard.press('Control+z');
+      await expect(repair).toBeEnabled({timeout:15000});
+      await main.keyboard.press('Control+y');
+      await expect(repair).toHaveCount(0);
+      await main.keyboard.press('Control+s');
+      await expect(status).toHaveText('Saved',{timeout:30000});
+      expect((await read()).project.quickForge).toEqual(original);
+    }
     await inspector.getByRole('button', {
       name: hill ? 'Select whole hill (4)' : 'Select linked teleporters (2)', exact: true,
     }).click();
@@ -55,11 +73,30 @@ export async function verifyCeObjectiveGroups(main: Page, configured: OpenProjec
       expect(copy.position[2]).toBeGreaterThan(0);
       expect(copy.position).toEqual([marker.position[0] + (hill?5.5:1), marker.position[1] + (hill?0:1), marker.position[2]]);
     }
-    await main.keyboard.press('Control+z');
+    await inspector.getByRole('button',{name:'Properties',exact:true}).click();
+    const center=inspector.getByLabel('Group center Y',{exact:true});
+    await expect(center).toHaveValue(hill?'0':'1');
+    await center.fill(hill?'4':'-5');
+    await center.press('Tab');
+    const field=inspector.getByLabel(hill?'Hill width':'Exit facing (degrees)',{exact:true});
+    await field.fill(hill?'4':'90');
+    await field.press('Tab');
+    await main.evaluate(()=> (document.activeElement as HTMLElement)?.blur());
+    const edited=await save(pasted.objectives.length);
+    expect(edited.objectives.slice(0,original.objectives.length)).toEqual(original.objectives);
+    const moved=edited.objectives.slice(original.objectives.length);
+    for(const [i,m] of moved.entries()){
+      expect(m.position[1]).toBeCloseTo(copies[i].position[1]+(hill?4:-6),5);
+      expect(m.position[2]).toEqual(copies[i].position[2]);
+      expect(m.facing).toBeCloseTo(m.kind==='teleportTo'?Math.PI/2:copies[i].facing,5);
+      expect(m.team).toBe(1);
+    }
+    if(hill)expect(moved.every(m=>Math.abs(m.position[0]-5.5)===2)).toBe(true);
+    for(let i=0;i<3;i++)await main.keyboard.press('Control+z');
     expect(await save(original.objectives.length)).toEqual(original);
-    await main.keyboard.press('Control+y');
-    expect(await save(pasted.objectives.length)).toEqual(pasted);
-    previous = pasted;
+    for(let i=0;i<3;i++)await main.keyboard.press('Control+y');
+    expect(await save(edited.objectives.length)).toEqual(edited);
+    previous = edited;
   }
   await main.reload();
   await chooseTool(main, 'Map library');
