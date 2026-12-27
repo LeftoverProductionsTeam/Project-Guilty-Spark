@@ -1,5 +1,7 @@
 # Spark creator handoff
 
+**Two-player Capture the Flag.** Both players should see the same result when a flag is brought home. The private test confirmed both clients reporting Blue’s capture through the same-PC connection. The one-capture limit was specific to the test. Standard Play used three captures.
+
 **Score in Capture the Flag.** Walk into the opposing flag to pick it up. Carry it back to your own flag while it is at home. Leave enough clear floor at each base to approach the flag and turn back.
 
 **Play a two-player CTF map on one PC.** In Level editor, use a Custom Edition Test Arena configured for Forerunner and native compilation. Set QuickForge game mode to CTF. Drag **Red CTF base** from the Inspector palette onto open floor. Copy the selected base with Ctrl+C and Ctrl+V, choose **Swap Red and Blue on the copy**, then **Choose floor position**. Click a clear floor opposite Red. If Spark asks for more space, move inward so all four starts fit. Save. Use the default renderer, leave custom rules unselected, check **Two players on this PC** and press **Play**. Stop closes both private windows.
