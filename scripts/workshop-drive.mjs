@@ -1,29 +1,53 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 // The CE hill has a flat approach at X=-5, a crest at X=0 and a flat
-// turnaround beyond X=5. Native player telemetry is sampled once a second.
-function terrainController(send) {
+// turnaround beyond X=5. The cave has a raised floor between X=-6 and X=6,
+// with steps out to ±8. Native player telemetry is sampled once a second.
+function terrainController(send, cave) {
   const path = [], crossings = [];
+  const inside = { out: [], back: [] };
   let returning = false, turn;
   return async function walk({ tick, body, position, health, shield, riding }) {
     const previous = path.at(-1);
     const current = { tick, position, health, shield };
     const [x, y, z] = position;
     path.push(current);
-    const fail = reason => new Error('Terrain traversal ' + reason + ' ' +
+    const fail = reason => new Error((cave ? 'Cave' : 'Terrain') + ' traversal ' + reason + ' ' +
       JSON.stringify({ body, turn, crossings, recent: path.slice(-5) }));
-    if (riding || ![...position, health, shield].every(Number.isFinite) ||
-        Math.abs(y) > 2 || z < -.02 || z > .95) throw fail('left the walking lane');
+    if (riding || !Number.isSafeInteger(tick) || ![...position, health, shield].every(Number.isFinite) ||
+        Math.abs(y) > 2 || z < -.02 || z > (cave ? .42 : .95)) throw fail('left the walking lane');
     if (!previous) {
-      if (Math.abs(x + 5) > .25 || z > .15) throw fail('unexpected start');
+      if (Math.abs(x + (cave ? 10 : 5)) > .25 || z > .15 ||
+          (cave && ![-1.5, -.5, .5, 1.5].some(lane => Math.abs(y - lane) <= .25)))
+        throw fail('unexpected start');
     } else {
       const dt = tick - previous.tick;
       const [px, py, pz] = previous.position;
       if (dt <= 0 || dt > 45 || Math.hypot(x - px, y - py) > dt * .1 + .2 ||
-          Math.abs(y - path[0].position[1]) > .35 || Math.abs(z - pz) > .7)
+          Math.abs(y - path[0].position[1]) > .35 || Math.abs(z - pz) > (cave ? .35 : .7))
         throw fail('discontinuous walk');
       const sign = returning ? -1 : 1;
-      if (px * sign <= 0 && x * sign > 0) {
+      if (cave) {
+        if (health < previous.health || shield < previous.shield) throw fail('player took damage');
+        // Allow a little momentum beyond the reversal, never a second pass through a mouth.
+        if (previous !== turn && (x - px) * sign < -.1) throw fail('reversed outside the turnaround');
+        const direction = returning ? 'back' : 'out';
+        const elevated = inside[direction];
+        if (Math.abs(x) < 5.9) {
+          if (z < .18 || z > .36) throw fail('missing raised cave floor');
+          if (!elevated.length || Math.abs(x - elevated.at(-1).position[0]) >= .5) elevated.push(current);
+        }
+        for (const plane of [-6, 6]) {
+          if ((px - plane) * sign > 0 || (x - plane) * sign <= 0) continue;
+          const nearest = Math.abs(px - plane) < Math.abs(x - plane) ? previous : current;
+          if (plane !== [-6, 6, 6, -6][crossings.length] || Math.abs(nearest.position[0] - plane) > 1.8 ||
+              (sign > 0 ? crossings.length >= 2 : crossings.length < 2))
+            throw fail('missed a cave mouth');
+          if (plane * sign > 0 && (elevated.length < 3 || elevated[0].position[0] * sign >= 0 ||
+              elevated.at(-1).position[0] * sign <= 0)) throw fail('insufficient live samples inside the cave');
+          crossings.push({ x: plane, direction, before: previous, after: current, nearest });
+        }
+      } else if (px * sign <= 0 && x * sign > 0) {
         const nearest = Math.abs(px) < Math.abs(x) ? previous : current;
         if (crossings.length !== Number(returning) || Math.abs(nearest.position[0]) > 1.8 ||
             nearest.position[2] < .35 || Math.min(z, pz) < .1)
@@ -31,12 +55,16 @@ function terrainController(send) {
         crossings.push({ x: 0, direction: returning ? 'back' : 'out', before: previous, after: current, nearest });
       }
     }
-    if (!returning && x >= 5) {
-      if (crossings.length !== 1 || z > .2) throw fail('missing descent to east tile');
+    if (!returning && x >= (cave ? 9 : 5)) {
+      if (crossings.length !== (cave ? 2 : 1) || z > (cave ? .1 : .2)) throw fail('missing descent to east floor');
       returning = true;
       turn = current;
     }
-    if (returning && x <= -3) {
+    if (returning && x <= (cave ? -9 : -3)) {
+      if (cave) {
+        if (crossings.length !== 4 || z > .1) throw fail('missing descent to west floor');
+        return { cave: true, body, first: path[0], turn, last: current, crossings, inside, samples: path.length, path };
+      }
       if (crossings.length !== 2 || z >= crossings[1].nearest.position[2] - .08)
         throw fail('missing descent to west tile');
       return { terrain: true, body, first: path[0], turn, last: current, crossings, samples: path.length, path };
@@ -161,12 +189,12 @@ function branchController(send) {
 
 // Forerunner follow: each newline replaces the active sequence. One token
 // lasts one second. Use short renewable holds so stalled telemetry cuts power.
-export async function driveWorkshopRoute({ append, log, alive, branch = false, terrain = false }) {
-  if (terrain && branch) throw Error('Choose one Workshop route.');
+export async function driveWorkshopRoute({ append, log, alive, branch = false, terrain = false, cave = false }) {
+  if ([terrain, branch, cave].filter(Boolean).length > 1) throw Error('Choose one Workshop route.');
   const deadline = performance.now() + (terrain ? 48000 : branch ? 120000 : 72000);
   const send = (...keys) => append(keys.join(' ') + '\n');
   const advance = branch && branchController(send);
-  const walk = terrain && terrainController(send);
+  const walk = (terrain || cave) && terrainController(send, cave);
   const crossings = [];
   let drive, parkTick, exitTick;
   const items = new Map();
@@ -190,6 +218,7 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false, t
           if (/^vehicles\/warthog\/(?:mp_)?warthog$/.test(path)) items.set(Number(fields[2]), path);
         }
         if (fields[2] === '0') {
+          if (cave && fields[0] === 'seated') throw failure('seated during cave walk');
           if (fields[0] === 'body') unit = { tick, id: fields[3] };
           if (fields[0] === 'seated') seat = { tick, id: fields[3], index: Number(fields[5]) };
           if (fields[0] === 'boarding') boarding = row.slice(0, 185);
@@ -206,7 +235,7 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false, t
         const [x, y, z] = position;
         const riding = !!player[6];
         if (walk) {
-          phase = 'terrain';
+          phase = cave ? 'cave' : 'terrain';
           body ??= unit.id;
           if (!body || unit.id !== body) throw failure('changed player body');
           const trip = await walk({ tick, body, position, health: Number(player[4]), shield: Number(player[5]),
@@ -303,7 +332,7 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false, t
         const key = phase === 'back' ? 'hold:S' : 'hold:W';
         await send(key, key);
       }
-      await delay(terrain ? 150 : 50);
+      await delay(walk ? 150 : 50);
     }
     throw failure(alive() ? 'timed out' : 'session ended');
   } finally {

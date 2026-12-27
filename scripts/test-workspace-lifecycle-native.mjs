@@ -40,12 +40,13 @@ if (source==='--installed') {
   const preflightOnly=destination==='ce-workshop-preflight';
   const branch=destination==='ce-workshop-branch';
   const terrain=destination==='ce-terrain';
-  const drive=terrain||branch||preflightOnly||destination==='ce-workshop-drive';
+  const cave=destination==='ce-cave';
+  const drive=cave||terrain||branch||preflightOnly||destination==='ce-workshop-drive';
   const arena=drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
   const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -102,7 +103,7 @@ if (source==='--installed') {
     if(scenery||arena){
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
-      if(drive)env.SPARK_CE_WORKSHOP_DRIVE=terrain?'terrain':preflightOnly?'preflight':branch?'branch':'1';
+      if(drive)env.SPARK_CE_WORKSHOP_DRIVE=cave?'cave':terrain?'terrain':preflightOnly?'preflight':branch?'branch':'1';
       if(brushRoundtrip)env.SPARK_CE_ARENA_BRUSHES='1';
       if(sourceRoundtrip)env.SPARK_CE_ARENA_SOURCES='1';
       if(arena)env.SPARK_LIFECYCLE_CE_ARENA=kit;
@@ -161,7 +162,10 @@ if (source==='--installed') {
     if(terrain&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.ridge?.length||!result.ceLocal?.workshop?.paint||
         result.ceLocal?.drive?.crossings?.length!==2||!result.ceLocal?.drive?.terrain))
       throw Error('Missing native terrain collision, source readback or two-way ridge crossing');
-    if(drive&&!terrain&&!branch&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.collisionTriangles||
+    if(cave&&(result.ceLocal?.workshop?.starts!==4||result.ceLocal?.workshop?.cave?.clearLanes!==12||
+        !result.ceLocal?.drive?.cave||result.ceLocal.drive.crossings?.length!==4))
+      throw Error('Missing native cave bore, rim or walking evidence');
+    if(drive&&!cave&&!terrain&&!branch&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.collisionTriangles||
         result.ceLocal?.drive?.crossings?.length!==4||result.ceLocal?.drive?.onFoot?.crossings?.length!==4||
         !result.ceLocal?.diagnostics?.hiddenOnRevision))throw Error('Missing native Workshop route, return trip or failed-job capture');
     if(arena&&!drive&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
@@ -222,7 +226,8 @@ const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
 const cePreflight=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='preflight';
 const ceBranch=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='branch';
 const ceTerrain=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='terrain';
-const ceDrive=ceTerrain||cePreflight||ceBranch||(ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='1');
+const ceCave=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='cave';
+const ceDrive=ceCave||ceTerrain||cePreflight||ceBranch||(ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='1');
 const ceScenery=ceLocal&&process.env.SPARK_LIFECYCLE_CE_SCENERY;
 const ceTransfer=!!ceScenery&&!!process.env.SPARK_CE_TRANSFER_SHA;
 const ceLodView=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_LOD_VIEW==='1';
@@ -759,6 +764,58 @@ function checkTerrainPaint({renderMesh:mesh,tags}){
   return {areas,grass,metal};
 }
 
+// Independently sample the compiled BSP on both sides of each lip and
+// through the bore. The twelve-sided cross section has a piecewise-linear
+// floor and roof, the same as the authored mesh, rather than a cylinder.
+function checkCaveRoute({positions,indices}){
+  const lanes=[-1.5,-.5,.5,1.5];
+  const axes=positions.map((_,i)=>positions[3*Math.floor(i/3)+(i+1)%3]);
+  const floors=[],openings=[],rims=[];
+  for(const y of lanes){
+    const rise=Math.abs(y)*.6*(1-Math.cos(Math.PI/6))/2.25;
+    const bottom=.22+rise, roof=1.42-rise;
+    for(const x of [-10,-8.05,-7.95,-7.05,-6.95,-6.05,-5.95,-3,-.03,0,.03,3,5.95,6.05,6.95,7.05,7.95,8.05,10]){
+      const inside=Math.abs(x)<6;
+      const expected=inside?bottom:Math.abs(x)<7?.2:Math.abs(x)<8?.1:0;
+      const zs=collisionHeights(positions,indices,x,y);
+      const label='Native cave at '+[x,y]+' found '+zs.join(', ');
+      expect(zs.some(z=>Math.abs(z-expected)<.006),label).toBe(true);
+      expect(zs.some(z=>Math.abs(z-(inside?roof:8))<.006),label).toBe(true);
+      expect(zs.some(z=>z>expected+.006&&z<expected+.99),label).toBe(false);
+      floors.push([x,y,expected]);
+    }
+    for(const z of [.4,.8,1.1]){
+      const xs=collisionHeights(axes,indices,y,z);
+      expect(xs.some(x=>Math.abs(x+20)<.01)&&xs.some(x=>Math.abs(x-20)<.01)).toBe(true);
+      expect(xs.some(x=>Math.abs(x)<19.99),'Cave has an interior barrier at '+[y,z]).toBe(false);
+      openings.push([y,z]);
+    }
+  }
+  for(const y of [-5.25,5.25]){
+    const xs=collisionHeights(axes,indices,y,.82);
+    for(const x of [-6,6]){
+      expect(xs.some(value=>Math.abs(value-x)<.006),'Missing rim '+[x,y]).toBe(true);
+      rims.push([x,y]);
+    }
+  }
+  // Sample the six upper and six lower faces at their midpoints,
+  // once on each side of the join and once on the plane itself.
+  let seamFaces=0;
+  for(let i=0;i<6;i++){
+    const angle=(i+.5)*Math.PI/6;
+    const y=4.5*Math.cos(angle)*Math.cos(Math.PI/12);
+    const height=.6*Math.sin(angle)*Math.cos(Math.PI/12);
+    for(const x of [-.03,0,.03]){
+      const zs=collisionHeights(positions,indices,x,y);
+      for(const z of [.82-height,.82+height]){
+        expect(zs.some(hit=>Math.abs(hit-z)<.006),'Missing shell at '+[x,y,z]+' found '+zs).toBe(true);
+        seamFaces++;
+      }
+    }
+  }
+  return {floorSamples:floors.length,clearLanes:openings.length,seamFaces,rims};
+}
+
 function checkTerrainRoute(mesh){
   const {positions,indices}=mesh;
   const ridge=[];
@@ -836,12 +893,15 @@ async function verifyWorkshopDrive(build,proof,banks,hash){
   for(const pipe of [game.stdout,game.stderr])pipe.on('data',chunk=>{output+=chunk;});
   try{
     await finishStorage.trackProcess(game);
-    const trip=await driveWorkshopRoute({terrain:!!ceTerrain,branch:!!ceBranch,append:line=>fs.appendFile(file,line),log:()=>output,alive});
-    if(ceTerrain){
+    const trip=await driveWorkshopRoute({cave:!!ceCave,terrain:!!ceTerrain,branch:!!ceBranch,append:line=>fs.appendFile(file,line),log:()=>output,alive});
+    if(ceCave){
+      expect(trip.cave).toBe(true);
+      expect(trip.crossings.map(x=>[x.x,x.direction])).toEqual([[-6,'out'],[6,'out'],[6,'back'],[-6,'back']]);
+    }else if(ceTerrain){
       expect(trip.terrain).toBe(true);
       expect(trip.crossings.map(c=>c.direction)).toEqual(['out','back']);
     }else expect(trip.tag).toBe('vehicles/warthog/mp_warthog');
-    for(const leg of ceTerrain?[]:[trip,trip.onFoot]){
+    for(const leg of ceCave||ceTerrain?[]:[trip,trip.onFoot]){
       if(ceBranch){
         const path=leg===trip?[[1,7.375,1],[0,42.625,1]]:
           [[0,42.625,-1],[1,7.375,-1],[1,7.375,1],[0,42.625,1]];
@@ -1001,7 +1061,15 @@ async function arenaSourceFiles(job,hash,drive=false) {
   const jms=await hash(files.jmsPath);
   expect(jms).toBe(files.jmsSha256);
   const document=JSON.parse(await fs.readFile(files.documentPath,'utf8'));
-  if(ceTerrain){
+  if(ceCave){
+    expect(document.spawns).toHaveLength(4);
+    expect(document.geometry).toHaveLength(0);
+    const brushes=document.workshop.brushes;
+    expect(brushes).toHaveLength(29);
+    expect(brushes.filter(b=>b.role==='solid')).toHaveLength(28);
+    expect(brushes.filter(b=>b.role==='space')).toHaveLength(1);
+    expect(brushes.filter(b=>b.name.includes(' · rim '))).toHaveLength(24);
+  }else if(ceTerrain){
     const tiles=document.geometry.filter(b=>b.kind==='terrain');
     expect(document.spawns).toHaveLength(4);
     expect(tiles).toHaveLength(2);
@@ -2844,7 +2912,11 @@ try{
       expect(saved.activeBuildTarget).toBe(target);
       expect(saved.buildTargets.find(t=>t.id===target).tagsDirectory).toContain('ce-source-recoveries');
       let exportedArena,arenaBrushes;
-      if(ceTerrain){
+      if(ceCave){
+        const {prepareCeCave}=await import('../tests/ui/helpers/ceTerrain.ts');
+        project=(await prepareCeCave(main,await read())).project;
+        step('Aligned and joined two QuickForge cave sections and reopened the 29-volume Workshop layout');
+      }else if(ceTerrain){
         const {prepareCeTerrain}=await import('../tests/ui/helpers/ceTerrain.ts');
         project=(await prepareCeTerrain(main,await read())).project;
         step('Blended the turned terrain, sculpted and painted both slopes, undid, redid and reopened both refined grids');
@@ -3214,7 +3286,12 @@ try{
           const collisionTriangles=inspection.mesh.indices.length/3;
           expect(collisionTriangles).toBeGreaterThan(0);
           evidence.workshop={starts:starts.length,collisionTriangles,scenario:inspection.scenarioPath,sources:await arenaSourceFiles(receipt,hash,true)};
-          if(ceTerrain){
+          if(ceCave){
+            expect(starts.map(s=>s.position[1]).sort((a,b)=>a-b)).toEqual([-1.5,-.5,.5,1.5]);
+            for(const start of starts)expect(start.position[0]).toBe(-10);
+            evidence.workshop.cave=checkCaveRoute(inspection.mesh);
+            step('Verified compiled floors, steps, clear lanes and both cave rims',evidence.workshop);
+          }else if(ceTerrain){
             expect(starts.map(s=>s.position[1]).sort((a,b)=>a-b)).toEqual([-1.5,-.5,.5,1.5]);
             for(const s of starts)expect(s.position[0]).toBe(-5);
             evidence.workshop.ridge=checkTerrainRoute(inspection.mesh);
@@ -3360,10 +3437,10 @@ try{
         console.log('Local match verified',JSON.stringify(evidence));
         if(ceDrive){
           evidence.drive=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
-          step(ceTerrain?'Walked over the terrain ridge and back':ceBranch?'Drove the arch and walked through the turn in both directions':
+          step(ceCave?'Walked through both cave mouths and back':ceTerrain?'Walked over the terrain ridge and back':ceBranch?'Drove the arch and walked through the turn in both directions':
             'Boarded the driver seat and crossed both doorways out and back, then walked the route',evidence.drive);
           console.log('Workshop traversal verified',JSON.stringify(evidence));
-          if(!ceBranch&&!ceTerrain){
+          if(!ceBranch&&!ceTerrain&&!ceCave){
             const {workshopStructureErrors}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
             evidence.diagnostics=await workshopStructureErrors(main,project.id,build.id);
             step('A failed revision identified the structure errors without replacing the last good cache',evidence.diagnostics);
@@ -3387,7 +3464,7 @@ try{
         if(session?.projectId===project.id&&!['failed','stopped'].includes(session.phase))
           await invoke(main,'runtime_rebuild_stop',{sessionId:session.id});
       }
-      step(ceTerrain?'Crossed the reopened terrain ridge in both directions':ceDrive?'Drove the reopened Workshop cache through both rooms':ceArena?'The named Test Arena loaded in Slayer and stopped':ceCustom?'Level editor Play loaded Private50 Oddball, spawned a player, confirmed a 50-point goal and stopped':
+      step(ceCave?'Crossed the reopened cave in both directions':ceTerrain?'Crossed the reopened terrain ridge in both directions':ceDrive?'Drove the reopened Workshop cache through both rooms':ceArena?'The named Test Arena loaded in Slayer and stopped':ceCustom?'Level editor Play loaded Private50 Oddball, spawned a player, confirmed a 50-point goal and stopped':
         'Level editor Play compiled the imported CE map, spawned a local Slayer player and stopped',evidence);
       };
       if(!cePreflight&&!(ceLod&&process.env.SPARK_LIFECYCLE_CE_WORKSHOP_ONLY==='1')) await playAndRevise();

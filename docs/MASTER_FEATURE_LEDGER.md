@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**e3dd6570** · 50 verified, 420 incomplete, 5 blocked, 0 explicitly deferred. **Living-20** passed the [two-section cave preflight and CE crossing](CREATOR_HANDOFF.md#bring-a-quickforge-cave-into-bsp-workshop) including undoable alignment, persistence, native collision sampling and two-way infantry traversal. This used four manual slabs.
+
 **e3dd6570** · 49 verified, 421 incomplete, 5 blocked, 0 explicitly deferred. **Living-09** passed [the installed terrain workflow](CREATOR_HANDOFF.md#paint-a-terrain-surface) through painting, persistence, native compilation and two-way infantry traversal. **NEW-009** and **C32-bsp** retain their wider gates. **Living-20** gained installed cave review, validation and restoration evidence. A compiled cave crossing remains separate. [Two local clients](CREATOR_HANDOFF.md#let-opposing-players-ride-together) applied both revisions of the CE seat rule. This adds evidence to P03-010, P07-002 and C32-multiplayer without changing their status.
 
 **c8b3add2** · 48 verified, 422 incomplete, 5 blocked, 0 explicitly deferred. **NEW-010** and **Living-10** share [the installed arched branch, visibility and traversal proof](BSP_WORKSHOP.md#arched-branch-acceptance) and the [earlier cavern route](BSP_WORKSHOP.md#forerunner-traversal). A single CE609 BSP joins all three rooms. Driving reached Room C and the same player walked back through the turn and returned. Broader terrain editing, independent BSPs, imported worlds and peer testing remain separate.

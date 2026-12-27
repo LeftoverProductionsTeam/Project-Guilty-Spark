@@ -4,15 +4,12 @@ import type { QuickForgeDocument } from '../../../src/forge';
 import { configureArenaTarget } from './ceArena.ts';
 import { chooseTool, openDrawer } from './navigation.ts';
 
-/** Author a sealed CE hill in the installed editor. IPC only reopens saved source for checks. */
-export async function prepareCeTerrain(main: Page, reference: OpenProject): Promise<OpenProject> {
-  const title = 'Terrain ridge crossing';
-  const surface = 'levels/test/bloodgulch/shaders/cap_metal';
-  const ground='levels/test/bloodgulch/shaders/blood ground';
-  const grass=reference.inspection?.tags.find(t=>!t.external&&t.class.trim()==='senv'&&t.path.toLowerCase().replaceAll('\\','/')===ground);
-  if(!grass)throw Error('The CE map is missing the Blood Gulch ground shader.');
-  const sky = 'levels/test/bloodgulch/bloodgulch';
-  const starts = [-1.5, -.5, .5, 1.5];
+const surface = 'levels/test/bloodgulch/shaders/cap_metal';
+const sky = 'levels/test/bloodgulch/bloodgulch';
+const starts = [-1.5, -.5, .5, 1.5];
+const cave = 'Hollow cave tunnel shell';
+
+async function checkNotices(main: Page) {
   await chooseTool(main, 'Community Thanks');
   const openNotices=main.getByRole('button',{name:'Offline licenses and notices',exact:true});
   await openNotices.click();
@@ -26,6 +23,10 @@ export async function prepareCeTerrain(main: Page, reference: OpenProject): Prom
   await expect(reader.locator('pre')).toContainText('696830ff80af227e84e7237c2ef26eb2301ed110');
   await openNotices.click();
   console.log('Offline notice viewer opened the Fiber license, credits and external compiler attribution');
+}
+
+/** Author through the installed editor. IPC only reopens saved source for checks. */
+async function emptyArena(main: Page, reference: OpenProject, title: string) {
   await chooseTool(main, 'Map library');
   await main.getByRole('button', { name: 'Create a map', exact: true }).click();
   const dialog = main.getByRole('dialog', { name: 'New Multiplayer Map', exact: true });
@@ -40,8 +41,8 @@ export async function prepareCeTerrain(main: Page, reference: OpenProject): Prom
   const panel = main.getByRole('region', { name: 'QuickForge build & playtest' });
   await expect(panel.locator('.forge-build-summary strong')).toHaveText(title);
   const active = main.locator('.map-tab.active[data-map-tab-id]');
-  const id = await active.getAttribute('data-map-tab-id');
-  if (!id || id === reference.project.id) throw Error('Expected a new terrain arena document.');
+  const id = await active.getAttribute('data-map-tab-id') ?? '';
+  if (!id || id === reference.project.id) throw Error('Expected a new CE arena document.');
   const read = (): Promise<OpenProject> => main.evaluate(projectId =>
     (window as any).__TAURI_INTERNALS__.invoke('open_project', { id: projectId }), id);
   async function save() {
@@ -83,30 +84,168 @@ export async function prepareCeTerrain(main: Page, reference: OpenProject): Prom
     await number('Position Y', y);
     await number('Position Z', z);
   }
+  async function addBrush(name: string) {
+    if (!await inspector.isVisible()) await openDrawer(main, 'Inspector');
+    await inspector.getByRole('button', { name: 'Palette', exact: true }).click();
+    await inspector.locator('.forge-brush-palette').getByRole('button', { name, exact: true }).click();
+    await expect(selected).toHaveValue(name);
+  }
+  async function configureSurface() {
+    await select('Arena shell');
+    const world = inspector.locator('summary').filter({ hasText: 'Materials & world settings' });
+    if (!await world.evaluate(el => (el.parentElement as HTMLDetailsElement).open)) await world.click();
+    const template = (await read()).project.quickForge!;
+    const shaders = inspector.getByLabel('Existing shader tag path', { exact: true });
+    await expect(shaders).toHaveCount(template.materials.length);
+    const index = template.materials.findIndex(m => m.id === 'surface');
+    expect(index).toBeGreaterThanOrEqual(0);
+    await shaders.nth(index).fill(surface);
+    return { template, shaders, index };
+  }
+  async function configureRoom(x: number, z: number, height: number, startX: number) {
+    await inspector.getByLabel('Existing sky tag path', { exact: true }).fill(sky);
+    await size(40, 24, height);
+    await position(x, 0, z);
+    for (const [i, y] of starts.entries()) {
+      await select('Player start ' + (i + 1));
+      await position(startX, y, .1);
+      await number('Rotation Z', 0);
+    }
+  }
+  const review = main.locator('.bsp-intro');
+  const solids = main.getByRole('region', { name: 'Native BSP Workshop', exact: true }).locator('.bsp-source-list');
+  async function convert(hollow: QuickForgeDocument) {
+    await inspector.locator('.forge-sculpt-panel').getByRole('button',{name:'Review cave conversion in BSP Workshop',exact:true}).click();
+    await expect(review).toBeVisible();
+    expect((await read()).project.quickForge).toEqual(hollow);
+    await review.getByRole('button',{name:'Use current QuickForge geometry',exact:true}).click();
+    try {
+      await expect(solids).toContainText('rim 12', { timeout: 15000 });
+    } catch (error) {
+      const notes = await review.innerText({ timeout: 1000 }).catch(() => 'Workshop review closed');
+      throw new Error('Could not convert cave sections. ' + notes, { cause: error });
+    }
+    const converted = (await save()).quickForge!;
+    expect(converted.workshop!.brushes).toHaveLength(hollow.geometry.reduce((n,b)=>n+(b.kind==='caveTunnel'?b.steps:1),0));
+    expect(converted.workshop!.brushes[0].id).toBe(hollow.geometry[0].id);
+    expect(converted.workshop!.brushes.slice(1).every(b=>b.role==='solid')).toBe(true);
+    expect(converted.spawns).toEqual(hollow.spawns);
+    expect(converted.materials).toEqual(hollow.materials);
+    return converted;
+  }
+  async function reopen() {
+    await main.reload();
+    await chooseTool(main, 'Map library');
+    await main.locator('.map-card[data-project-id="' + id + '"]').click();
+    await chooseTool(main, 'Level editor');
+    await expect(active).toHaveAttribute('data-map-tab-id', id);
+    await expect(panel.locator('.forge-build-summary strong')).toHaveText(title);
+    await expect(panel.locator('.forge-build-actions').getByRole('button', { name: 'Play', exact: true }))
+      .toBeEnabled({ timeout: 30000 });
+  }
+  return { inspector, selected, tree, select, save, read, number, size, position, addBrush, configureSurface,
+    configureRoom, convert, review, solids, reopen };
+}
+
+/** Build a walk-through cave from QuickForge primitives, then reopen its editable Workshop source. */
+export async function prepareCeCave(main: Page, reference: OpenProject): Promise<OpenProject> {
+  const { inspector, save, read, number, size, position, addBrush, configureSurface, configureRoom,
+    convert, solids, reopen } = await emptyArena(main, reference, 'Cave crossing');
+  const { index } = await configureSurface();
+  await configureRoom(0, 4, 8, -10);
+  const material = inspector.getByRole('combobox', { name: 'Material', exact: true });
+  const steps = [-1, 1].flatMap(sign => [
+    { x: 7.5 * sign, height: .1 }, { x: 6.5 * sign, height: .2 },
+  ]);
+  for (const { x, height } of steps) {
+    await addBrush('Floor slab');
+    await material.selectOption('surface');
+    await size(1, 8, height);
+    await position(x, 0, height / 2);
+  }
+  for (const x of [-3, 3.1]) {
+    await addBrush(cave);
+    await material.selectOption('surface');
+    await number('Cave radial subdivisions', 12);
+    await size(12, 6, 1.6);
+    await number('Rotation Z', -90);
+    await position(x, 0, .82);
+  }
+  const summary=main.locator('.forge-build-summary');
+  if(await summary.getAttribute('aria-expanded')!=='true')await summary.click();
+  const details=main.locator('.forge-build-details');
+  if(!await details.evaluate(el=>(el as HTMLDetailsElement).open))await details.locator(':scope > summary').click();
+  const snap=details.getByRole('button',{name:/Snap verified source seam/});
+  await expect(snap).toContainText('0.100 units');
+  await snap.click();
+  await expect(details).toContainText('4 tunnel mouths, 1 matching source seam pairs, 2 unmatched mouths');
+  await expect(snap).toHaveCount(0);
+  await main.keyboard.press('Control+z');
+  await expect(snap).toContainText('0.100 units');
+  await main.keyboard.press('Control+y');
+  await expect(details).toContainText('4 tunnel mouths, 1 matching source seam pairs, 2 unmatched mouths');
+  if(await summary.getAttribute('aria-expanded')==='true')await summary.click();
+  console.log('Snapped a 0.100 gap across the two cave rims, undid and redid the repair');
+  const saved = await save();
+  const source = saved.quickForge!;
+  expect(source).toMatchObject({ template: 'emptyArena', runtimeId: 'haloCustomEdition', gameMode: 'slayer', skyPath: sky });
+  expect(source.materials[index]).toMatchObject({ id: 'surface', shaderPath: surface });
+  expect(source.geometry).toMatchObject([
+    { kind: 'room', position: [0, 0, 4], dimensions: [40, 24, 8] },
+    ...steps.map(({ x, height }) => ({ kind: 'floor', position: [x, 0, height / 2], dimensions: [1, 8, height] })),
+    ...[-3,3].map(x=>({ kind: 'caveTunnel', position: [expect.closeTo(x,5),expect.closeTo(0,5),.82],
+      dimensions: [12, 6, 1.6], steps: 12, rotation: [0, 0, expect.closeTo(-Math.PI / 2, 6)] })),
+  ]);
+  expect(source.spawns).toMatchObject(starts.map(y => ({ position: [-10, y, .1], facing: 0 })));
+  expect(source.placements).toEqual([]);
+  const converted = await convert(source);
+  expect(converted.geometry).toEqual([]);
+  const brushes = converted.workshop!.brushes;
+  expect(brushes).toHaveLength(29);
+  expect(brushes[0].role).toBe('space');
+  expect(brushes.every(b => b.faces.every(f => f.materialId === 'surface'))).toBe(true);
+  expect(brushes.slice(1, 5).map(b => b.id)).toEqual(source.geometry.slice(1, 5).map(b => b.id));
+  // Workshop bakes the quarter turn into vertices. Verify both mouths meet the high steps.
+  for (const [i, sign] of [-1, 1].entries()) {
+    const slab = brushes[2 * i + 2];
+    expect(Math.max(...slab.vertices.map(v=>slab.position[2]+v[2]))).toBeCloseTo(.2,5);
+    const mouth = Math.min(...slab.vertices.map(v => sign * (slab.position[0] + v[0])));
+    expect(mouth).toBeCloseTo(6, 5);
+    expect(Math.min(...slab.vertices.map(v => slab.position[2] + v[2]))).toBeCloseTo(0, 5);
+    for (const sector of brushes.slice(5+12*i,17+12*i)) {
+      expect(Math.min(...sector.vertices.map(v=>sign*(sector.position[0]+v[0])))).toBeCloseTo(0,5);
+      expect(sector.rotation).toEqual([0, 0, 0]);
+      expect(Math.max(...sector.vertices.map(v => sign * (sector.position[0] + v[0])))).toBeCloseTo(mouth, 5);
+    }
+  }
+  await reopen();
+  await expect(solids).toContainText('rim 12');
+  const reopened = await read();
+  expect(reopened.project.quickForge).toEqual(converted);
+  expect(reopened.project.activeBuildTarget).toBe(saved.activeBuildTarget);
+  const reviewed = reference.project.buildTargets?.find(t => t.id === reference.project.activeBuildTarget);
+  expect(reopened.project.buildTargets?.find(t => t.id === saved.activeBuildTarget)).toMatchObject({
+    builder: 'invader-ce', hekFlavor: 'h1aEk', ceCompatibleTagset: true, tagsDirectory: reviewed!.tagsDirectory,
+  });
+  return reopened;
+}
+
+/** Author a sealed CE hill in the installed editor. */
+export async function prepareCeTerrain(main: Page, reference: OpenProject): Promise<OpenProject> {
+  const ground='levels/test/bloodgulch/shaders/blood ground';
+  const grass=reference.inspection?.tags.find(t=>!t.external&&t.class.trim()==='senv'&&t.path.toLowerCase().replaceAll('\\','/')===ground);
+  if(!grass)throw Error('The CE map is missing the Blood Gulch ground shader.');
+  await checkNotices(main);
+  const { inspector, selected, tree, select, save, read, number, size, position, addBrush, configureSurface,
+    configureRoom, convert, review, solids, reopen } = await emptyArena(main, reference, 'Terrain ridge crossing');
   // Exercise the explicit, undoable conversion before using this same empty
   // room for the ridge. Do not silently reconstruct the recipe from JSON.
   const baseline=(await save()).quickForge!;
   expect(baseline.geometry.map(b=>b.kind)).toEqual(['room']);
-  if(!await inspector.isVisible())await openDrawer(main,'Inspector');
-  await inspector.getByRole('button',{name:'Palette',exact:true}).click();
-  const cave='Hollow cave tunnel shell';
-  await inspector.locator('.forge-brush-palette').getByRole('button',{name:cave,exact:true}).click();
-  await expect(selected).toHaveValue(cave);
+  await addBrush(cave);
   const hollow=(await save()).quickForge!;
   expect(hollow.geometry.filter(b=>b.kind==='caveTunnel')).toHaveLength(1);
-  await inspector.locator('.forge-sculpt-panel').getByRole('button',{name:'Review cave conversion in BSP Workshop',exact:true}).click();
-  const review=main.locator('.bsp-intro');
-  await expect(review).toBeVisible();
-  expect((await read()).project.quickForge).toEqual(hollow);
-  await review.getByRole('button',{name:'Use current QuickForge geometry',exact:true}).click();
-  const solids=main.getByRole('region',{name:'Native BSP Workshop',exact:true}).locator('.bsp-source-list');
-  await expect(solids).toContainText('rim 12');
-  const converted=(await save()).quickForge!;
-  expect(converted.workshop!.brushes).toHaveLength(13);
-  expect(converted.workshop!.brushes[0].id).toBe(hollow.geometry[0].id);
-  expect(converted.workshop!.brushes.slice(1).every(b=>b.role==='solid')).toBe(true);
-  expect(converted.spawns).toEqual(hollow.spawns);
-  expect(converted.materials).toEqual(hollow.materials);
+  const converted = await convert(hollow);
   await main.keyboard.press('Control+z');
   await expect(review).toBeVisible();
   expect((await save()).quickForge).toEqual(hollow);
@@ -120,15 +259,7 @@ export async function prepareCeTerrain(main: Page, reference: OpenProject): Prom
   await expect(tree.getByRole('button',{name:cave,exact:true})).toHaveCount(0);
   expect((await save()).quickForge).toEqual(baseline);
   console.log('Cave review, 12 rim sectors, native validation, Undo/Redo and full source restoration passed');
-  await select('Arena shell');
-  const world = inspector.locator('summary').filter({ hasText: 'Materials & world settings' });
-  if (!await world.evaluate(el => (el.parentElement as HTMLDetailsElement).open)) await world.click();
-  const template = (await read()).project.quickForge!;
-  const shaders = inspector.getByLabel('Existing shader tag path', { exact: true });
-  await expect(shaders).toHaveCount(template.materials.length);
-  const index = template.materials.findIndex(m => m.id === 'surface');
-  expect(index).toBeGreaterThanOrEqual(0);
-  await shaders.nth(index).fill(surface);
+  const { template, shaders, index } = await configureSurface();
   const known=template.materials.find(m=>m.id!=='surface'&&m.shaderPath?.toLowerCase().replaceAll('\\','/')===ground);
   let paintId=known?.id;
   if(!paintId){
@@ -139,19 +270,9 @@ export async function prepareCeTerrain(main: Page, reference: OpenProject): Prom
     paintId=(await save()).quickForge!.materials.find(m=>m.name==='Ridge grass')?.id;
   }
   if(!paintId)throw Error('Missing second material after Save.');
-  await inspector.getByLabel('Existing sky tag path', { exact: true }).fill(sky);
-  await size(40, 24, 14);
-  await position(2, 0, 2);
-  for (const [i, y] of starts.entries()) {
-    await select('Player start ' + (i + 1));
-    await position(-5, y, .1);
-    await number('Rotation Z', 0);
-  }
+  await configureRoom(2, 2, 14, -5);
   async function tile(name: string, x: number, depth: number, yaw: number) {
-    await inspector.getByRole('button', { name: 'Palette', exact: true }).click();
-    await inspector.locator('.forge-brush-palette')
-      .getByRole('button', { name: 'Sculptable terrain tile', exact: true }).click();
-    await expect(selected).toHaveValue('Sculptable terrain tile');
+    await addBrush('Sculptable terrain tile');
     await selected.fill(name);
     await selected.blur();
     await inspector.getByRole('combobox', { name: 'Material', exact: true }).selectOption('surface');
@@ -253,15 +374,8 @@ export async function prepareCeTerrain(main: Page, reference: OpenProject): Prom
     };
     (window as any).__endRidgeDraws=()=>{proto.drawArrays=draw;};
   });
-  await main.reload();
-  await chooseTool(main, 'Map library');
-  await main.locator('.map-card[data-project-id="' + id + '"]').click();
-  await chooseTool(main, 'Level editor');
-  await expect(active).toHaveAttribute('data-map-tab-id', id);
-  await expect(panel.locator('.forge-build-summary strong')).toHaveText(title);
+  await reopen();
   await expect(seam).toBeVisible();
-  await expect(panel.locator('.forge-build-actions').getByRole('button', { name: 'Play', exact: true }))
-    .toBeEnabled({ timeout: 30000 });
   const draws=()=>main.evaluate(()=>Array.from((window as any).__ridgeDraws as Set<number>));
   const expected=[36,12].flatMap(n=>[6*n,3*1120-6*n]);
   try{
