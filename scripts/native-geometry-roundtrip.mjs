@@ -8,7 +8,7 @@ const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file
 
 /** Requires the installed Level editor on CE Blood Gulch, default perspective
  * camera and Textured display. Leaves the same map in Textured with Shared tag
- * open on the returned shader ID. No map edits, camera moves or native invokes. */
+ * open on the returned shader ID. Keep the camera fixed to sample this surface. No map edits, camera moves or native invokes. */
 export async function verifyMaterialLens({page,opened,step}){
   const {expect}=await import('@playwright/test');
   const {shaderDebugColor}=await import('../src/renderView.ts');
@@ -124,12 +124,12 @@ export async function verifyMaterialLens({page,opened,step}){
   await expect(mode).toHaveValue('render');
   expect(distance(mean((await sample()).patch),mean(before.patch))).toBeLessThan(32);
   step('Compared Smooth, Flat, Wireframe and Collision viewport pixels and returned to Textured',{changes});
-  return shaderId;
+  return {shaderId,inspect:async()=>mean((await sample()).patch),before:mean(before.patch),swatch:mean(lens.patch),changes};
 }
 
 /** Follows verifyMaterialLens on the same unedited map. Clears all temporary
  * images via Shared tag and leaves its tested base Bitmap available for editing. */
-export async function verifyMaterialBatch({page,opened,step,shaderId}){
+export async function verifyMaterialBatch({page,opened,step,shaderId,inspect}){
   const {expect}=await import('@playwright/test');
   const {resolveBspMesh,shaderLegend}=await import('../src/renderView.ts');
   const {matchLocalShaderTextures}=await import('../src/shaderTextureMatching.ts');
@@ -178,8 +178,15 @@ export async function verifyMaterialBatch({page,opened,step,shaderId}){
   const {assignments}=matchLocalShaderTextures(inspection,ids,inputs.map(f=>({name:f.name,size:f.buffer.length})));
   const files=Object.fromEntries(pair.map(({id,name})=>[id,name]));
   expect(Object.fromEntries(assignments.map(a=>[a.shaderTagId,inputs[a.fileIndex].name]))).toEqual(files);
-  await inspector.getByLabel('Choose local textures to auto match shader paths',{exact:true}).setInputFiles(inputs);
+  const upload=inspector.getByLabel('Choose local textures to auto match shader paths',{exact:true});
+  // Exercise duplicate-name rejection without relying on an arbitrary delay.
+  await upload.setInputFiles([inputs[0],image(pair[0].name,0xff0f),inputs[2]]);
+  await expect.poll(previews,{timeout:15000}).toEqual({[pair[1].id]:pair[1].name});
+  const before=await inspect();
+  await upload.setInputFiles(inputs);
   await expect.poll(previews,{timeout:15000}).toEqual(files);
+  const painted=await inspect();
+  if(pair[0].id===shaderId)expect(Math.max(...before.map((n,i)=>Math.abs(n-painted[i]))),'Matched DDS must change the picked surface').toBeGreaterThan(10);
   const remaining={...files};
   for(const {id,name} of [pair[1],pair[0]]){
     if(id===pair[0].id)await showPreviews();
@@ -200,7 +207,8 @@ export async function verifyMaterialBatch({page,opened,step,shaderId}){
     await expect(slot.getByRole('combobox',{name:'Bitmap',exact:true})).toBeVisible();
   }
   step('Matched two local DDS previews, excluded an unrelated file and cleared each through Shared tag',{files});
-  return {shaderId:pair[0].id,files};
+  const cleared=await inspect();
+  return {shaderId:pair[0].id,files,before,painted,cleared};
 }
 
 export async function nativeGeometryRoundTrip({main,root,invoke,expect,report,step,invaderDirectory,run}){

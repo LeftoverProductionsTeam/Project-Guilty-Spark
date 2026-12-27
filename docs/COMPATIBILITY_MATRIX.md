@@ -6,6 +6,29 @@
 
 ## Reusable upstream evidence and build measurements
 
+**Material Lens and preview handoff** · Windows x64 0ade950c9d2f30291b5e555e14c474902805c2cf installed by Latest/Build Latest.bat --no-pause. EXE SHA-256 b8a2708c04498908b3517778b330b8ababc141895918eb4f3cabe8a110284983. Private NSIS SHA-256 891423c218d3b2565ccfa0a8d128458c2320597bb489006a8a13d6f53a296703. Packaged smoke passed. Installer removed after validation. No clean-machine installation claim. The shader ID palette, source selection and common temporary image layer are original Spark work. The [notices](../THIRD_PARTY_NOTICES.md) cover 625 dependencies and 27 upstream pins. Full release-specific texts remain unverified for `maath` 0.10.8 and `stats-gl` 2.4.2. The maath component notice applies only to that component.
+
+**Release measurements** · One grouped build. Cargo release 614 s, compilation and NSIS 653.561 s, packaged check 11.901 s and complete job 668.339 s. Peak build commit 3,767 MiB. Available RAM stayed at or above 9,983 MiB and commit headroom at or above 9,625 MiB. The QA directory peaked at 2,212,188,487 logical bytes in 113 samples and was removed. The updater reclaimed 72,910,985 logical bytes. Latest holds four files totaling 72,915,081 bytes, up 4,096. No retained installer, compiler output or Vite cache. No Previous folder was present.
+
+| Measured at the grouped build | Files | Logical bytes |
+|---|---:|---:|
+| Cargo registry cache | 512 | 100,228,892 |
+| Cargo registry sources | 14,673 | 330,449,107 |
+| Cargo registry index | 464 | 37,063,748 |
+| pnpm store | 19,135 | 407,926,962 |
+| node_modules | 13,457 | 380,096,499 |
+| Rust toolchain | 168 | 657,417,566 |
+| src | 616 | 7,358,466 |
+| src-tauri | 126 | 3,589,825 |
+| crates | 261 | 6,695,692 |
+| scripts | 343 | 5,098,959 |
+| tests | 57 | 1,667,321 |
+| docs/licenses | 407 | 1,482,478 |
+
+The census skips reparse points and counts hard links by filename. Dependency storage is separate from the temporary compiler budget. The shared development limit remains 16 GiB with a 12 GiB build reservation and zero persistent compiled output. Source monitoring reported 336,880,161 bytes throughout the build, excluding Git, games, releases, dependencies and other protected roots.
+
+**Texture matching** · Five alternating runs after warm-up on the same in-memory 2,300 bitmap tags, 80 shader dependencies and 80 matching filenames produced identical assignments. Median matching time went from 85.051 ms on 132a7c81 to 2.274 ms on 0ade950c. This excludes file reads, decoding and drawing. Exact path collisions, duplicate declarations and intentionally shared bitmap ownership passed the dedicated matching and material audit checks. The three focused render suites passed 16 tests and TypeScript passed.
+
 **Cave Inspector** · 7dd6b5f56ade70b6edd72d21af44d314a3c59420 installed via Latest/Build Latest.bat --no-pause. Windows EXE SHA-256 071900517a4f3ba7a47a4e71c00fc7cd2c51c64dc828490efb4ef8ca1957dc47. NSIS SHA-256 e0da6ce50a9275eb166547ec9520fc765b61525ee2c5ad65f1b50196f246b77b. Windows compilation and packaging 621.01 s, peak job commit 3,766 MiB. Packaged smoke 10.16 s. Minimum available RAM 9,600 MiB and commit headroom 10,612 MiB. Disposable installer and job removed after validation. No clean-machine installation claim. Workshop 39/39, TypeScript and the separate connected entrance checks passed during development. The project uses its own QuickForge and BSP Workshop controls. External H1A Tool, Invader and Forerunner retain their existing roles.
 
 **Installed check** · `node scripts/test-workspace-lifecycle-native.mjs --installed ce-cave` passed 6/6 in 226.22 s. Installed Windows 7dd6b5f5 and Forerunner 8e61db5661. Align tunnel ends fixed a 0.100-unit gap. Add entrance steps generated both approaches as one edit. Undo, Redo, Save and reopen passed. Native CE609 476c46428beef22992335392d9891472f70cfad38651628e947feb147b568ac9 matched the loaded map. Collision readback checked 76 floor and roof positions, 36 seam samples, 12 open rays and both rims. The separate walk of the same cache passed four ordered mouth crossings with full health and shields at 23 samples. Installed 7dd6b5f5 selected Blood Gulch 81764a45 and the played CE609 476c4642 by map, class and scenario path. Followed the assault rifle Model reference from weap to mod2 ID E26B00F7, cleared incompatible filters and restored the original map and scenario. The dependency has the same path as the weapon, so both path and native ID were checked. The runtime executable matched both installed names at SHA-256 `00d168ac85e695bd6d1ad75c631aed2e34dee33c20448e079125a74f9f42cd46`. The authored source document SHA-256 was `1843f2818c780043b1dc3cf64b5e7d5d6b03d2b5b99cd2f289c8eaacb2550842`, JMS `9d7903e9443a0d0f045a3de3e8b9977c05474470476dae0d101ac265242f5d14`. Body `e26f0000` went from (−10, 0.5, 0) at tick 30 to (10.693, 0.491, 0) at 330 and back to (−10.786, 0.488, 0) at 690. Peak commit 4,138 MiB, peak desktop VRAM drop 361 MiB, minimum RAM 9,491 MiB and commit headroom 9,250 MiB. The private session and temporary files were retired.

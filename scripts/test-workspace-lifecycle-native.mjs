@@ -3175,8 +3175,8 @@ try{
         const {verifyMaterialLens,verifyMaterialBatch}=await import('./native-geometry-roundtrip.mjs');
         const inspector=main.getByRole('region',{name:'Inspector panel',exact:true});
         if(!await inspector.isVisible())await openDrawer(main,'Inspector');
-        const lens=await verifyMaterialLens({page:main,opened,step});
-        const batch=await verifyMaterialBatch({page:main,opened,step,shaderId:lens});
+        const {shaderId:lens,inspect,swatch,changes}=await verifyMaterialLens({page:main,opened,step});
+        const batch=await verifyMaterialBatch({page:main,opened,step,shaderId:lens,inspect});
         const shaderId=batch.shaderId;
         const tags=new Map(opened.inspection.tags.map(tag=>[tag.id,tag]));
         const shader=tags.get(shaderId);
@@ -3208,7 +3208,7 @@ try{
         await expect.poll(edited).toEqual([{tagId:shaderId,fieldKey:'shader-base-bitmap',value:replacement.id}]);
         await main.reload();await openProject();await chooseTool(main,'Level editor');
         await expect.poll(preview,{timeout:60000}).toBe(replacement.id);
-        materials={lens,...batch,path:shader.path,old:tags.get(original).path,replacement:replacement.path};
+        materials={lens,swatch,changes,...batch,path:shader.path,old:tags.get(original).path,replacement:replacement.path};
         step('Changed a shared terrain image, undid and redid it, saved and reopened the viewport',materials);
       }
       const bar=main.locator(ceArena?'.forge-build-actions:visible':'.viewport-toolbar:visible');
