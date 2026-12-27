@@ -254,9 +254,9 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,
     </div>}
     <CopyTeams options={teams} plan={teamPlan} change={setTeams}/>
     {links&&!!(links.devices.length||links.rules.length)&&<>
-      <label><input type="checkbox" checked={wire} onChange={e=>setWire(e.target.checked)}/>Copy device settings and connections ({links.devices.length} devices · {links.rules.length} sequences)</label>
-      {wire&&!!links.omitted&&<small>Only complete device links copy. Include every connected switch, machine and trigger area.</small>}
+      <label><input type="checkbox" checked={wire} onChange={e=>setWire(e.target.checked)}/>Copy connections and independent counters ({links.devices.length} devices · {links.rules.length} sequences)</label>
     </>}
+    {!!links?.omitted&&<small role="status">{links.omitted} links or settings left out. Include all switches, machines and areas sharing a counter. Mission scripts stay in the source.</small>}
     <div className="button-row">
       <button type="button" className="primary" disabled={!result||!!fight} onClick={()=>void onApply()}>{join?'Join set':'Apply to set'}</button>
       <button type="button" disabled={!result||!!teamPlan.issue} onClick={()=>void onApply(true)}>{fight?'Copy set and fight':'Copy set here'}</button>

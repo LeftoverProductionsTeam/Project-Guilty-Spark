@@ -949,6 +949,62 @@ export function removeLogicReferences(
 }
 export type DeviceLinks=Pick<NativeLogicDocument,'devices'|'rules'>&{omitted:number};
 
+function circuitNames(r:LogicRule){
+  const names=new Set<string>();
+  if(r.branch)names.add(r.branch.name);
+  if(r.event.kind==='variable')names.add(r.event.name);
+  for(const a of r.actions)if(a.kind==='setVariable'||a.kind==='changeVariable'||a.kind==='waitForVariable')names.add(a.name);
+  return names;
+}
+
+// A timer may initialize a counter without touching a device. Carry its entire
+// connected group or none of it, preserving the source execution order.
+function circuitGroups(rules:LogicRule[]){
+  const byName=new Map<string,LogicRule[]>();
+  for(const rule of rules)for(const name of circuitNames(rule)){
+    const list=byName.get(name)??[];
+    list.push(rule);byName.set(name,list);
+  }
+  const remaining=new Set(rules),groups:LogicRule[][]=[];
+  for(const root of rules){
+    if(!remaining.delete(root))continue;
+    const group=[root];
+    for(const rule of group)for(const name of circuitNames(rule)){
+      for(const peer of byName.get(name)??[])if(remaining.delete(peer))group.push(peer);
+      byName.delete(name);
+    }
+    groups.push(group);
+  }
+  return groups;
+}
+
+function localDeviceRule(r:LogicRule,triggers:Set<string>,bound:Set<string>){
+  const unit=(n:number)=>Number.isFinite(n)&&n>=0&&n<=1;
+  const seconds=(n:number)=>Number.isFinite(n)&&n>=0&&n<=3600;
+  const short=(n:number)=>Number.isInteger(n)&&n>=-32768&&n<=32767;
+  const validName=(name:string)=>typeof name==='string'&&name.trim()===name&&!sequenceTextIssue('variable',name);
+  const comparison=(v:unknown)=>['atLeast','above','equal','notEqual','below','atMost'].some(c=>c===v);
+  const e=r.event,b=r.branch;
+  return typeof r.name==='string'&&!sequenceTextIssue('sequence',r.name)&&typeof r.enabled==='boolean'&&typeof r.once==='boolean'&&
+    Array.isArray(r.actions)&&r.actions.length>0&&r.actions.length<=16&&
+    (!b||validName(b.name)&&comparison(b.comparison)&&short(b.value)&&
+      (b.otherwiseFrom===undefined||Number.isInteger(b.otherwiseFrom)&&b.otherwiseFrom>0&&b.otherwiseFrom<r.actions.length))&&
+    (e.kind==='timer'?seconds(e.seconds):e.kind==='variable'?validName(e.name)&&short(e.atLeast)&&(e.comparison===undefined||comparison(e.comparison)):
+      (e.kind==='enter'||e.kind==='exit')&&triggers.has(e.triggerId))&&
+    (r.condition==null||bound.has(r.condition.targetId)&&unit(r.condition.atLeast))&&
+    r.actions.every(a=>{
+      switch(a.kind){
+        case 'delay':return seconds(a.seconds);
+        case 'devicePosition':case 'devicePower':return bound.has(a.targetId)&&unit(a.value);
+        case 'waitForArea':return triggers.has(a.triggerId);
+        case 'setVariable':case 'changeVariable':return validName(a.name)&&short(a.number)&&
+          (a.kind==='setVariable'||a.number!==0&&a.number!==-32768);
+        case 'waitForVariable':return validName(a.name)&&short(a.atLeast)&&(a.comparison===undefined||comparison(a.comparison));
+        default:return false;
+      }
+    });
+}
+
 /** Only self-contained visual device sequences belong to a copied set.
  * Never carry source scripts, native names or links back into the old map. */
 export function collectDeviceLinks(doc:Pick<QuickForgeDocument,'logic'|'native'>,nodes:ForgeNode[]):DeviceLinks|undefined{
@@ -970,16 +1026,17 @@ export function collectDeviceLinks(doc:Pick<QuickForgeDocument,'logic'|'native'>
     links.devices.push({placementId:d.placementId,initialPosition:d.initialPosition,powered:d.powered,
       ...(control&&bound.has(control)?{positionControlId:control}:{})});
   }
-  for(const rule of logic.rules){
-    if(![...selected].some(id=>referencesLogicTarget(rule,id)))continue;
-    if(rule.branch||!(rule.event.kind==='timer'||('triggerId' in rule.event&&selected.has(rule.event.triggerId)))||
-      (rule.condition&&!bound.has(rule.condition.targetId))||
-      !rule.actions.every(a=>a.kind==='delay'||((a.kind==='devicePower'||a.kind==='devicePosition')&&bound.has(a.targetId)))){
-      links.omitted++;
+  const triggers=new Set(nodes.filter(n=>n.type==='trigger').map(n=>n.value.id));
+  const kept=new Set<LogicRule>();
+  for(const group of circuitGroups(logic.rules)){
+    if(!group.some(rule=>[...selected].some(id=>referencesLogicTarget(rule,id))))continue;
+    if(!group.every(rule=>localDeviceRule(rule,triggers,bound))||variableSequenceIssue(group)){
+      links.omitted+=group.length;
       continue;
     }
-    links.rules.push(structuredClone(rule));
+    for(const rule of group)kept.add(rule);
   }
+  links.rules=structuredClone(logic.rules.filter(rule=>kept.has(rule)));
   if(!links.devices.length&&!links.rules.length&&!links.omitted)return;
   if(doc.native||logic.manualSource!=null)return {devices:[],rules:[],omitted:links.omitted+links.devices.length+links.rules.length};
   return links;
@@ -987,7 +1044,6 @@ export function collectDeviceLinks(doc:Pick<QuickForgeDocument,'logic'|'native'>
 
 export function validateDeviceLinks(links:DeviceLinks,nodes:ForgeNode[]){
   const unit=(n:number)=>Number.isFinite(n)&&n>=0&&n<=1;
-  const seconds=(n:number)=>Number.isFinite(n)&&n>=0&&n<=3600;
   const triggers=new Set<string>(),devices=new Map<string,string>(),bound=new Set<string>();
   for(const n of nodes){
     if(n.type==='trigger')triggers.add(n.value.id);
@@ -1003,21 +1059,16 @@ export function validateDeviceLinks(links:DeviceLinks,nodes:ForgeNode[]){
   for(const d of links.devices)if(d.positionControlId!=null&&
     (devices.get(d.placementId)!=='mach'||devices.get(d.positionControlId)!=='ctrl'||!bound.has(d.positionControlId)))
     throw Error('Include the switch with its machine.');
-  for(const r of links.rules){
-    const e=r.event;
-    if(r.branch!=null||typeof r.name!=='string'||sequenceTextIssue('sequence',r.name)||typeof r.enabled!=='boolean'||typeof r.once!=='boolean'||
-      !(e.kind==='timer'?seconds(e.seconds):(e.kind==='enter'||e.kind==='exit')&&triggers.has(e.triggerId))||
-      (r.condition!=null&&(!bound.has(r.condition.targetId)||!unit(r.condition.atLeast)))||
-      !Array.isArray(r.actions)||!r.actions.length||r.actions.length>16||
-      !r.actions.every(a=>a.kind==='delay'?seconds(a.seconds):
-        (a.kind==='devicePosition'||a.kind==='devicePower')&&bound.has(a.targetId)&&unit(a.value)))
-      throw Error('A copied connection is incomplete or unsupported.');
-  }
+  if(!links.rules.every(r=>localDeviceRule(r,triggers,bound))||variableSequenceIssue(links.rules)||
+    circuitGroups(links.rules).some(group=>!group.some(r=>[...bound,...triggers].some(id=>referencesLogicTarget(r,id)))))
+    throw Error('A copied connection is incomplete or unsupported.');
 }
 
 export function pasteWiringIssue(doc:QuickForgeDocument,links?:DeviceLinks){
   if(!links||(!links.rules.length&&!links.devices.length))return '';
   if(doc.native||doc.logic?.manualSource!=null)return 'Use an editable level with visual events or paste without connections.';
+  if(doc.gameMode!=='campaign'&&links.rules.some(r=>r.actions.some(a=>a.kind==='waitForArea')))
+    return 'Waiting for an area requires a campaign. Paste without connections or choose a campaign.';
   if((doc.logic?.devices.length??0)+links.devices.length>64||(doc.logic?.rules.length??0)+links.rules.length>32)
     return 'The level supports 64 devices and 32 sequences. Free space or paste without connections.';
   const names=doc.placements.filter(p=>p.nativeName).length+(doc.logic?.devices.length??0)+
@@ -1039,15 +1090,35 @@ export function attachDeviceLinks(doc:QuickForgeDocument,links:DeviceLinks,nodes
   const logic=logicDocument(doc);
   for(const d of links.devices)logic.devices.push({placementId:local(d.placementId),powered:d.powered,initialPosition:d.initialPosition,
     ...(d.positionControlId?{positionControlId:local(d.positionControlId)}:{})});
+  const reserved=new Set([...logic.rules,...links.rules].flatMap(r=>[...circuitNames(r)]));
+  const copies=new Map<string,string>();
+  const counter=(source:string)=>{
+    const found=copies.get(source);
+    if(found)return found;
+    let index=1,name:string;
+    do{
+      const suffix=' copy '+index++;
+      let base=Array.from(source);
+      while(sequenceTextIssue('variable',base.join('')+suffix))base.pop();
+      name=base.join('')+suffix;
+    }while(reserved.has(name));
+    reserved.add(name);copies.set(source,name);
+    return name;
+  };
   for(const r of links.rules){
-    const e=r.event;
-    if(e.kind!=='timer'&&e.kind!=='enter'&&e.kind!=='exit')throw Error('Unsupported copied event.');
+    const e=r.event,b=r.branch;
+    if(e.kind!=='timer'&&e.kind!=='enter'&&e.kind!=='exit'&&e.kind!=='variable')throw Error('Unsupported copied event.');
     logic.rules.push({id:crypto.randomUUID(),name:r.name,enabled:r.enabled,once:r.once,
-      event:e.kind==='timer'?{kind:e.kind,seconds:e.seconds}:{kind:e.kind,triggerId:local(e.triggerId)},
+      event:e.kind==='timer'?{kind:e.kind,seconds:e.seconds}:e.kind==='variable'?
+        {kind:e.kind,name:counter(e.name),atLeast:e.atLeast,comparison:e.comparison}:{kind:e.kind,triggerId:local(e.triggerId)},
+      ...(b?{branch:{name:counter(b.name),comparison:b.comparison,value:b.value,otherwiseFrom:b.otherwiseFrom}}:{}),
       ...(r.condition?{condition:{targetId:local(r.condition.targetId),atLeast:r.condition.atLeast}}:{}),
       actions:r.actions.map(a=>{
         if(a.kind==='delay')return {kind:a.kind,seconds:a.seconds};
         if(a.kind==='devicePower'||a.kind==='devicePosition')return {kind:a.kind,targetId:local(a.targetId),value:a.value};
+        if(a.kind==='waitForArea')return {kind:a.kind,triggerId:local(a.triggerId)};
+        if(a.kind==='waitForVariable')return {kind:a.kind,name:counter(a.name),atLeast:a.atLeast,comparison:a.comparison};
+        if(a.kind==='setVariable'||a.kind==='changeVariable')return {kind:a.kind,name:counter(a.name),number:a.number};
         throw Error('Unsupported copied action.');
       })});
   }

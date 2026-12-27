@@ -550,9 +550,9 @@ function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery}:{
     {shapesOnly&&<small>{teamPlan.nodes.length} gameplay item{teamPlan.nodes.length===1?'':'s'} will move and rotate with the set.</small>}
     {links&&<>
       {!!(links.devices.length||links.rules.length)&&<label><input type="checkbox" checked={wire} onChange={e=>setWire(e.target.checked)}/>
-        Keep device settings and connections ({links.devices.length} devices · {links.rules.length} sequences)
+        Keep connections and independent counters ({links.devices.length} devices · {links.rules.length} sequences)
       </label>}
-      {!!links.omitted&&<p role="status">{links.omitted} links or settings left out. Copy the switches, machines and trigger areas together. Custom scripts and mission events stay in the source map.</p>}
+      {!!links.omitted&&<p role="status">{links.omitted} links or settings left out. Include every switch, machine and area that shares a counter. Custom scripts and mission events stay in the source map.</p>}
       {wiringIssue&&<p role="alert">{wiringIssue}</p>}
     </>}
     {active&&<p>Choose a placed or imported asset of the same type. Copies keep their layout and settings.</p>}

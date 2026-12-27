@@ -200,6 +200,54 @@ it('remaps connected doors, switch conditions and triggers as one paste and refu
   assert.ok(partial.wiring!.omitted>0);
   assert.equal(partial.wiring!.rules.length,0);
   assert.equal(partial.wiring!.devices[0].positionControlId,undefined);
+  from.quickForge!.gameMode='campaign';
+  const counter='Doors opened';
+  const timer={...rule,id:'init',condition:undefined,event:{kind:'timer' as const,seconds:1},
+    actions:[{kind:'setVariable' as const,name:counter,number:0}]};
+  logic.rules.unshift(timer);
+  rule.actions.unshift({kind:'changeVariable',name:counter,number:1});
+  logic.rules.push({...rule,id:'unlock',event:{kind:'variable',name:counter,atLeast:2},
+    branch:{name:counter,comparison:'equal',value:2,otherwiseFrom:3},
+    actions:[{kind:'waitForVariable',name:counter,atLeast:2},{kind:'waitForArea',triggerId:gate.id},
+      {kind:'devicePower',targetId:'door',value:1},{kind:'devicePower',targetId:'door',value:0}]});
+  copyForgeSelection(from,['button','door',gate.id]);
+  const circuit=readForgeSelection()!;
+  assert.equal(circuit.wiring!.rules.length,3);
+  const wrongMode=structuredClone(target);
+  const savedSet=saveVolumeItems(from,['button','door',gate.id],true);
+  assert.deepEqual(JSON.parse(JSON.stringify(savedSet)).wiring,circuit.wiring);
+  assert.equal(saveVolumeItems(from,['button','door',gate.id],false).wiring,undefined);
+  assert.match(String(await prepareForgePaste(wrongMode,circuit,extract).catch(String)),/requires a campaign/);
+  const campaign=structuredClone(target);
+  campaign.quickForge!.gameMode='campaign';
+  const invalidBranch=structuredClone(circuit);
+  invalidBranch.wiring!.rules[2].branch!.otherwiseFrom=4;
+  assert.match(String(await prepareForgePaste(campaign,invalidBranch,extract).catch(String)),/incomplete or unsupported/);
+  const detached=structuredClone(circuit);
+  detached.wiring!.rules.push({...timer,id:'orphan',actions:[{kind:'setVariable',name:'Outside',number:0}]});
+  assert.match(String(await prepareForgePaste(campaign,detached,extract).catch(String)),/incomplete or unsupported/);
+  const ready=await prepareForgePaste(campaign,circuit,extract);
+  const one=applyForgePaste(campaign,ready).project;
+  const two=applyForgePaste(one,ready,[3,3,0]).project;
+  const reopened=JSON.parse(JSON.stringify(two)) as Project;
+  const events=reopened.quickForge!.logic!;
+  assert.equal(events.rules.length,6);
+  for(const i of [0,1]){
+    const [init,increment,unlock]=events.rules.slice(i*3,i*3+3);
+    const name=counter+' copy '+(i+1);
+    assert.deepEqual(init.actions,[{kind:'setVariable',name,number:0}]);
+    assert.deepEqual(increment.actions[0],{kind:'changeVariable',name,number:1});
+    assert.deepEqual(unlock.event,{kind:'variable',name,atLeast:2});
+    assert.deepEqual(unlock.branch,{name,comparison:'equal',value:2,otherwiseFrom:3});
+    assert.deepEqual(unlock.actions[0],{kind:'waitForVariable',name,atLeast:2});
+    assert.deepEqual(unlock.actions[1],{kind:'waitForArea',triggerId:events.triggers[i].id});
+    assert.deepEqual(unlock.actions[2],{kind:'devicePower',targetId:reopened.quickForge!.placements.filter(p=>p.tagClass==='mach')[i].id,value:1});
+  }
+  logic.rules.push({...timer,id:'outside',event:{kind:'enter',triggerId:'elsewhere'}});
+  copyForgeSelection(from,['button','door',gate.id]);
+  const excluded=readForgeSelection()!.wiring!;
+  assert.equal(excluded.omitted,4);
+  assert.equal(excluded.rules.length,0);
 });
 
 it('replaces selected models in one edit without losing device, vehicle or pickup settings',()=>{

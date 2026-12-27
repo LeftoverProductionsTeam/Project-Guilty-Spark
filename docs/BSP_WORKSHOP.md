@@ -40,7 +40,7 @@ Select a race checkpoint or Oddball start to change its place in the order. The 
 
 ## Save a furnished room
 
-In an editable Workshop map, select the room and open **Tunnel settings & saved volumes → Move, copy, join or save a set**. Choose adjoining shapes and portals. Under **Gameplay items**, choose **Select inside rooms** or pick individual objects, starts, objectives and trigger areas. Check the selection before saving. To keep a door working, include its switch and trigger areas and enable **Copy device settings and connections**. Only self-contained connections travel.
+In an editable Workshop map, select the room and open **Tunnel settings & saved volumes → Move, copy, join or save a set**. Choose adjoining shapes and portals. Under **Gameplay items**, choose **Select inside rooms** or pick individual objects, starts, objectives and trigger areas. Check the selection before saving. To keep a door working, include its switch and trigger areas and enable **Copy connections and independent counters**. Only self-contained connections travel.
 
 Name the set and choose **Save set with … items**. The set stays on this device. Keep the source assets accessible. For campaign AI use **Copy set and fight** in the original map or **Bring a squad or fight** in AI encounters. Leave shared SparkLink assets out of the saved set.
 
@@ -48,11 +48,11 @@ Set the rotation and drag the saved set into a Workshop map. Review the destinat
 
 ## Copy a door and its controls
 
-Select the door, its switch, the trigger areas and any other devices used by the same event. In the World Outliner choose **Copy**. Open the destination and choose **Paste…**. Leave **Keep device settings and connections** checked. Review any omitted links before pasting. To copy only the objects, clear the checkbox.
+Select the door, its switch, the trigger areas and any other devices used by the same event. In the World Outliner choose **Copy**. Open the destination and choose **Paste…**. Leave **Keep connections and independent counters** checked. Review any omitted links before pasting. To copy only the objects, clear the checkbox.
 
-In BSP Workshop, include those same items in the room selection, enable **Copy device settings and connections** and choose **Copy set here**. The copies get independent bindings. The original door stays connected to its original controls.
+In BSP Workshop, include those same items in the room selection, enable **Copy connections and independent counters** and choose **Copy set here**. The copies get independent bindings. The original door stays connected to its original controls.
 
-Entry, exit and timer events can carry delays, device position checks, power changes and position changes. Select every device and area used in a sequence. Custom scripts, native names, branches and mission actions stay in the source. These copy workflows still need verification in the installed editor and game.
+Entry, exit, timer and variable events can carry delays, device position checks, power changes, position changes, counters, waits and Otherwise branches. Campaigns also support waiting for an area. Select every device and area sharing a counter. Each copy gets new counter names to keep puzzles independent. If any related rule needs an unselected object or unsupported action, the entire counter group stays behind. Custom scripts, native names and mission actions stay in the source. These copy workflows still need verification in the installed editor and game.
 
 ## Copy painted QuickForge terrain between maps
 
