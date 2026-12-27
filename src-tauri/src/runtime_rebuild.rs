@@ -724,7 +724,7 @@ fn workshop_variant(project:&Project) -> Reply<Option<&'static str>> {
 }
 
 fn ce_playtest_target(target:&str)->bool {
-    matches!(target,"gbx-custom"|"ce-existing"|"ce-spatial")
+    matches!(target,"gbx-custom"|"ce-existing"|"ce-spatial"|"ce-direct")
 }
 
 // Only reuse a current, self-contained copy. Editable tag trees, linked
@@ -733,7 +733,7 @@ fn current_ce_copy(state:&AppState, project:&Project)->Reply<Option<String>> {
     if project.quick_forge.is_some() || project.bsp_assembly.is_some() { return Ok(None); }
     let Some(source)=project.source.as_ref().filter(|s|s.cache_version==609) else {return Ok(None)};
     let Some(latest)=project.builds.last().filter(|b|b.status=="validated"
-        && matches!(b.target.as_str(),"ce-existing"|"ce-spatial")) else {return Ok(None)};
+        && matches!(b.target.as_str(),"ce-existing"|"ce-spatial"|"ce-direct")) else {return Ok(None)};
     let fingerprint=project.fingerprint().map_err(error)?;
     if latest.project_fingerprint!=fingerprint {return Ok(None)}
     let original=inspect(state,project)?;
@@ -754,6 +754,12 @@ fn current_ce_copy(state:&AppState, project:&Project)->Reply<Option<String>> {
 
 fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>, scenario_type:u16, desktop:bool, vehicles:Option<&mut Vec<VehicleType>>) -> Reply<(BuildRecord,bool,Vec<String>,Vec<String>)> {
     let build = if let Some(id) = build_id { verified_build(state, project, id)? } else { current_build(state, project)? };
+    if build.target=="ce-direct" {
+        if !desktop || scenario_type!=1 || !core::build::ce_direct_play_candidate(project,inspect(state,project)?.as_ref()) {
+            return Err("Use an edited Custom Edition multiplayer map for this desktop playtest.".into());
+        }
+        smart_edit_native::verify_ce_play_copy(state,project,&build)?;
+    }
     let mcc = desktop && project.quick_forge.is_some() && build.target == "mcc-cea";
     if !mcc && !ce_playtest_target(&build.target) { return Err(if scenario_type==0{"Build the saved project as standard Custom Edition solo content for Forerunner first"}else{"Build the saved project as standard Custom Edition content for Chupathingy first"}.into()); }
     let output = build.output.as_ref().ok_or("Validated native output is missing")?;
@@ -898,6 +904,7 @@ pub(crate) enum VrWorkingSource {
     CompiledCrossing { reuse_build_id: String },
     CompiledCopy { verified_copy_id: String },
     UnchangedCe { copy_revision: String },
+    EditedCe { edit_plan_id: String },
 }
 
 #[tauri::command]
@@ -911,6 +918,7 @@ pub(crate) async fn runtime_rebuild_check_vr(
     desktop: Option<bool>,
     game_type_id: Option<String>,
     stock_mode: Option<String>,
+    check_pickups: Option<bool>,
     local_pair: Option<bool>,
     crossing_start: Option<CrossingStart>,
     vr_manual_reload: Option<bool>,
@@ -979,16 +987,23 @@ pub(crate) async fn runtime_rebuild_check_vr(
                 expected_build_id: parent.id,
                 expected_source_directory: tags,
             }));
-        } else if local && crossing_start.is_none() {
+        } else if local && crossing_start.is_none() && check_pickups!=Some(true) {
             if let Some(id)=current_ce_copy(&state,&project)? {
                 return Ok(Some(VrWorkingSource::CompiledCopy { verified_copy_id:id }));
             }
             if project.quick_forge.is_none() && project.source.as_ref().is_some_and(|s|s.cache_version==609) {
                 let revision=project.fingerprint().map_err(error)?;
                 // Never substitute the original for a native build of the same revision.
-                if !project.builds.iter().any(|b|b.status=="validated" && b.project_fingerprint==revision)
-                    && core::build::can_play_unchanged_ce(&project,inspect(&state,&project)?.as_ref()) {
-                    return Ok(Some(VrWorkingSource::UnchangedCe {copy_revision:revision}));
+                if !project.builds.iter().any(|b|b.status=="validated" && b.project_fingerprint==revision) {
+                    let map=inspect(&state,&project)?;
+                    if core::build::can_play_unchanged_ce(&project,&map) {
+                        return Ok(Some(VrWorkingSource::UnchangedCe {copy_revision:revision}));
+                    }
+                    if core::build::ce_direct_play_candidate(&project,&map) {
+                        if let Some(edit_plan_id)=smart_edit_native::private_ce_plan(&state,&owner,&project,&revision)? {
+                            return Ok(Some(VrWorkingSource::EditedCe {edit_plan_id}));
+                        }
+                    }
                 }
             }
         }
@@ -2093,6 +2108,13 @@ mod tests {
         assert!(!eligible(&project,&info));
         info.header.build="synthetic routing test".into();
         assert!(eligible(&project,&info));
+        project.tag_edits.push(project::TagEdit{tag_id:0xe0000001,field_key:"bounding-radius".into(),value:0.75.into()});
+        assert!(!eligible(&project,&info));
+        assert!(core::build::ce_direct_play_candidate(&project,&info));
+        project.ce_world_translation=Some([1.,0.,0.]);
+        assert!(!core::build::ce_direct_play_candidate(&project,&info));
+        project.ce_world_translation=None;
+        project.tag_edits.clear();
         info.tags[0].external=true;
         assert!(!eligible(&project,&info));
         info.tags[0].external=false;
@@ -2138,6 +2160,8 @@ mod tests {
         assert!(current_ce_copy(&state,&project).is_err());
         assert_eq!(fs::read(&output).unwrap(),bytes);
         assert!(ce_playtest_target("ce-spatial"));
+        assert!(ce_playtest_target("ce-direct"));
+        assert!(!ce_playtest_target("mcc-direct"));
         assert!(!ce_playtest_target("mcc-existing"));
     }
 

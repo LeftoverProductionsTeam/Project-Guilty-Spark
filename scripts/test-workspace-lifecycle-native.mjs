@@ -292,7 +292,7 @@ if (source==='--installed') {
     if(ctf&&!flagPair&&result.ceLocal?.capture?.finish?.score!==1)throw Error('Missing native CTF capture');
     if(flagPair&&(result.ceLocal?.arena?.clients?.length!==2||result.ceLocal?.capture?.peers?.length!==2))throw Error('No two-player CE flag evidence');
     if(ctf&&(result.ceLocal?.arena?.ctf!==8||result.ceLocal.arena.flags.length!==2||!result.ceLocal.arena.collisionTriangles))throw Error('Missing compiled flag formation or native CTF spawn');
-    if(groups&&(result.ceLocal?.ceCopies?.length!==2||result.ceLocal?.kingWalk?.links?.length!==2||!result.ceLocal?.kingWalk?.score||!result.ceLocal?.groups?.rows||!result.ceLocal?.mode?.endsWith('king')))throw Error('Missing compiled objectives or King playtest');
+    if(groups&&(result.ceLocal?.ceCopies?.length!==3||!result.ceLocal.ceCopies[2].edit||result.ceLocal?.kingWalk?.links?.length!==2||!result.ceLocal?.kingWalk?.score||!result.ceLocal?.groups?.rows||!result.ceLocal?.mode?.endsWith('king')))throw Error('Missing compiled objectives or King playtest');
     if(arena&&!drive&&!ctf&&!groups&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
       throw Error('Missing arena BSP, player starts or weapon readback');
     if(surface&&result.ceLocal?.padFrames?.length!==2)throw Error('Missing native red and blue pad comparisons');
@@ -1524,9 +1524,40 @@ async function verifyImportedCeModes(main, importedId, mapSha, runtimeSha, hash)
   const selector=bar.getByLabel('Private match game type',{exact:true});
   await expect(selector).toBeEnabled({timeout:30000});
   expect(await history()).toHaveLength(0);
+  async function reviseWeapon(){
+    const {inspection}=await invoke(main,'open_project',{id:importedId});
+    expect(inspection.sha256).toBe(mapSha);
+    const weapon=inspection.tags.find(t=>t.class==='weap'&&!t.external&&
+      t.fields.some(f=>f.key==='bounding-radius'&&Number.isFinite(f.value)&&f.value>0));
+    if(!weapon)throw Error('The imported arena needs an editable weapon radius.');
+    const before=weapon.fields.find(f=>f.key==='bounding-radius').value;
+    const after=before===0.25?0.375:0.25;
+    await chooseTool(main,'Tag editor');
+    await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(weapon.path);
+    await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('weap');
+    const name=weapon.path.replaceAll('\\','/').split('/').pop();
+    await main.locator('.tag-row').filter({has:main.getByText(name,{exact:true})}).click();
+    const radius=main.getByRole('spinbutton',{name:'Bounding radius',exact:true});
+    const savedValue=await radius.inputValue();
+    await radius.fill(String(after));
+    await radius.press('Tab');
+    await main.keyboard.press('Control+z');
+    await expect(radius).toHaveValue(savedValue);
+    await main.keyboard.press('Control+y');
+    await expect(radius).toHaveValue(String(after));
+    await main.keyboard.press('Control+s');
+    await expect.poll(async()=>{
+      const {project}=await invoke(main,'open_project',{id:importedId});
+      return project.tagEdits.find(edit=>edit.tagId===weapon.id&&edit.fieldKey==='bounding-radius')?.value;
+    }).toBe(after);
+    await chooseTool(main,'Level editor');
+    await expect(bar.getByRole('button',{name:'Play changes',exact:true})).toBeVisible({timeout:15000});
+    return {path:weapon.path,before,after};
+  }
   const sessions=[];
   try{
-    for(const [label,mode] of [['Race','race'],['Oddball','oddball']]){
+    for(const [label,mode] of [['Race','race'],['Oddball','oddball'],['Team Slayer','team_slayer']]){
+      const edit=sessions.length===2?await reviseWeapon():null;
       await selector.selectOption({label});
       const action=bar.getByRole('button',{name:sessions.length?'Play changes':'Play',exact:true});
       await expect(action).toBeEnabled({timeout:15000});
@@ -1542,17 +1573,27 @@ async function verifyImportedCeModes(main, importedId, mapSha, runtimeSha, hash)
         playing=current;
         return true;
       },{timeout:120000,intervals:[750,1200]}).toBe(true);
-      expect(playing).toMatchObject({localMatch:true,stockMode:mode,localPair:false,gameSha256:mapSha,compiledSha256:mapSha});
+      expect(playing).toMatchObject({localMatch:true,stockMode:mode,localPair:false,compiledSha256:playing.gameSha256});
       expect(playing.engineSha256['engine/forerunner.exe']).toBe(runtimeSha);
       const builds=await history();
-      expect(builds).toHaveLength(1);
-      expect(builds[0]).toMatchObject({target:'ce-existing',id:playing.gameBuildId,sha256:mapSha,status:'validated'});
+      expect(builds).toHaveLength(edit?2:1);
+      expect(builds[0]).toMatchObject({target:'ce-existing',sha256:mapSha,status:'validated'});
       expect(await hash(builds[0].output)).toBe(mapSha);
-      if(sessions.length)expect(playing.gameBuildId).toBe(sessions[0].buildId);
-      sessions.push({id:playing.id,mode,buildId:playing.gameBuildId,sha256:mapSha});
+      const active=builds.at(-1);
+      expect(active).toMatchObject({id:playing.gameBuildId,sha256:playing.gameSha256,status:'validated'});
+      if(edit){
+        expect(active.target).toBe('ce-direct');
+        expect(active.sha256).not.toBe(mapSha);
+        expect(await hash(active.output)).toBe(active.sha256);
+        const {inspection}=await invoke(main,'open_built_map',{projectId:importedId,buildId:active.id});
+        expect(inspection.sha256).toBe(active.sha256);
+        const changed=inspection.tags.find(t=>t.class==='weap'&&t.path===edit.path);
+        expect(changed.fields.find(f=>f.key==='bounding-radius').value).toBeCloseTo(edit.after,6);
+      }else if(sessions.length)expect(active.id).toBe(sessions[0].buildId);
+      sessions.push({id:playing.id,mode,buildId:active.id,sha256:active.sha256,edit});
     }
     await bar.getByRole('button',{name:'Stop playtest',exact:true}).click();
-    await expect.poll(status,{timeout:20000}).toMatchObject({id:sessions[1].id,phase:'stopped',processId:null});
+    await expect.poll(status,{timeout:20000}).toMatchObject({id:sessions.at(-1).id,phase:'stopped',processId:null});
     return sessions;
   }finally{
     const current=await status();
@@ -4578,7 +4619,7 @@ try{
           evidence.kingWalk=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
           step('Verified time on hill and both teleporter channels on the same life',evidence.kingWalk);
           evidence.ceCopies=await verifyImportedCeModes(main,evidence.importedArenaId,build.sha256,runtimeSha,hash);
-          step('Imported Race and Oddball shared one verified CE copy across Play changes',evidence.ceCopies);
+          step('Race and Oddball reused one CE copy and Team Slayer loaded the revised weapon',evidence.ceCopies);
         }else if(ceCtf&&!ceFlagPair){
           evidence.capture=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
           step('Carried the opposing flag home and scored on the compiled map',evidence.capture);

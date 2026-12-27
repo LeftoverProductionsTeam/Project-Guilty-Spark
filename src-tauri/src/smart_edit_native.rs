@@ -34,6 +34,23 @@ struct LiveWork {
 /// the current map acquires new dependencies/edits. This grants only opening an
 /// independently verified copy, never readiness for the newer current draft.
 pub(super) fn output_snapshot(state:&AppState,current:&Project,build_id:&str)->Reply<Project> {
+    let snapshot=direct_snapshot(state,current,build_id)?;
+    let _=verified_build(state,&snapshot,build_id)?;
+    Ok(snapshot)
+}
+
+// The caller has already checked the output against the current revision.
+// Check the extra direct-write proof without hashing the entire map twice.
+pub(super) fn verify_ce_play_copy(state:&AppState,current:&Project,build:&BuildRecord)->Reply<()> {
+    let snapshot=direct_snapshot(state,current,&build.id)?;
+    if build.target!="ce-direct" || snapshot.fingerprint().map_err(error)?!=build.project_fingerprint
+        || snapshot.builds.last().is_none_or(|r|r.target!=build.target||r.sha256!=build.sha256||r.output!=build.output) {
+        return Err("The edited CE copy no longer matches this map. Save a new map copy.".into());
+    }
+    Ok(())
+}
+
+fn direct_snapshot(state:&AppState,current:&Project,build_id:&str)->Reply<Project> {
     uuid::Uuid::parse_str(build_id).map_err(error)?;
     let record=current.builds.iter().find(|b|b.id==build_id&&router::is_direct_target(&b.target)&&b.status=="validated").ok_or("No validated direct output belongs to this map")?.clone();
     let job=state.root.join("jobs").join(build_id);core::reject_links(&job).map_err(error)?;
@@ -50,7 +67,7 @@ pub(super) fn output_snapshot(state:&AppState,current:&Project,build_id:&str)->R
         || proof["outputSha256"].as_str()!=record.sha256.as_deref() || proof["allOtherBytesPreserved"]!=true || proof["compilerRan"]!=false {
         return Err("Direct output snapshot/receipt no longer matches its source, revision or output.".into());
     }
-    snapshot.builds.push(record);let _=verified_build(state,&snapshot,build_id)?;
+    snapshot.builds.push(record);
     Ok(snapshot)
 }
 struct Pending {
@@ -273,6 +290,37 @@ fn plan(
     let view=Plan{id:uuid::Uuid::new_v4().to_string(),project_id:p.id.clone(),project_fingerprint:p.fingerprint().map_err(error)?,source_sha256:p.source.as_ref().map(|s|s.sha256.clone()),native_source_identity,runtime_id,cache_version:inspection.as_ref().map(|i|i.header.version),intents:analysis.intents.clone(),choices,selected_route,recovery:"Original map and prior outputs remain unchanged. The job retains its project snapshot, native cell diff, source identity, validator output and receipt; recovery reopens the original or a prior validated copy.".into(),notes:vec!["Only listed native changes are written. Imported-cache lighting, camera, sound mix, visibility and editor labels can be preview/project preferences; they are not silently claimed as game edits.".into(),"Reference replacement, new arrays/assets, BSP topology and live memory writes have different adapters. A readable field or manual preference grants no extra write permission.".into(),"Output validation and native compilation are distinct from game loading. This transaction does not broadcast native tag/assets to SparkLink or replicate changes to game peers.".into()],expires_at_unix:std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(error)?.as_secs()+300};
     Ok((view, analysis))
 }
+// Play uses the same owned, expiring plan and revalidation as Save a map
+// copy. A playtest must not invalidate a preview open in the Tag Editor.
+pub(super) fn private_ce_plan(state:&AppState,owner:&str,project:&Project,revision:&str)->Reply<Option<String>> {
+    let (view,_) = plan(state,&project.id,runtime::RuntimeId::HaloCustomEdition,Preference::DirectCache)?;
+    if view.project_fingerprint!=revision {
+        return Err("The map changed while checking edits. Choose Play again.".into());
+    }
+    if view.selected_route!=Some(Route::DirectCache) {
+        if project.active_build_target.is_none() {
+            if let Some(issue)=view.choices.iter().find(|choice|choice.route==Route::DirectCache&&!choice.available) {
+                return Err(format!("{} For a source rebuild, choose Custom Edition in Build & playtest.",issue.reason));
+            }
+        }
+        return Ok(None);
+    }
+    let id=view.id.clone();
+    store_plan(owner.to_owned(),Preference::DirectCache,view,false)?;
+    Ok(Some(id))
+}
+
+fn store_plan(owner:String,preference:Preference,view:Plan,replace:bool)->Reply<()> {
+    let mut registry = lock(plans())?;
+    registry.retain(|_, p| p.created.elapsed()<Duration::from_secs(300));
+    if registry.len()>=32 {
+        return Err("Close an older edit plan or wait for its five-minute expiry.".into());
+    }
+    if replace {registry.retain(|_,p|p.owner!=owner||p.view.project_id!=view.project_id);}
+    registry.insert(view.id.clone(),Pending{owner,created:Instant::now(),preference,view,live:None});
+    Ok(())
+}
+
 #[tauri::command]
 pub(super) async fn smart_edit_plan(
     app: tauri::AppHandle,
@@ -286,22 +334,7 @@ pub(super) async fn smart_edit_plan(
         let state = app.state::<AppState>();
         check_document_owner(&state, &project_id, &owner)?;
         let (view, _) = plan(&state, &project_id, runtime_id, preference)?;
-        let mut registry = lock(plans())?;
-        registry.retain(|_, p| p.created.elapsed() < Duration::from_secs(300));
-        if registry.len() >= 32 {
-            return Err("Close an older edit plan or wait for its five-minute expiry.".into());
-        }
-        registry.retain(|_, p| p.owner != owner || p.view.project_id != project_id);
-        registry.insert(
-            view.id.clone(),
-            Pending {
-                owner,
-                created: Instant::now(),
-                preference,
-                view: view.clone(),
-                live: None,
-            },
-        );
+        store_plan(owner,preference,view.clone(),true)?;
         Ok(view)
     })
     .await

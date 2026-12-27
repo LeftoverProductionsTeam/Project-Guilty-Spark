@@ -984,6 +984,23 @@ pub fn validate_spatial_cache(
 /// Private Play can use the original CE bytes only if no authored map
 /// input requires a compiler. Keep this stricter than manual copy export.
 pub fn can_play_unchanged_ce(project:&Project, inspection:&MapInspection)->bool {
+    can_play_ce_source(project,inspection) && cache_copy_inputs(project,inspection,false).is_ok()
+}
+
+/// An edited copy still requires the Smart Edit planner and its full set of
+/// native validators. Only offer it when no other authored inputs would be lost.
+pub fn ce_direct_play_candidate(project:&Project,inspection:&MapInspection)->bool {
+    !project.tag_edits.is_empty() && project.scene==inspection.objects
+        && can_play_ce_source(project,inspection)
+        && project.ce_world_translation.is_none() && project.quick_forge.is_none()
+        && project.assets.is_empty() && project.native_asset_imports.is_empty()
+        && project.native_lighting.is_none() && project.bsp_assembly.is_none()
+        && crate::native_audio::fingerprint_inputs(project).is_empty()
+        && !inspection.header.compressed && !inspection.header.extended
+        && !inspection.header.build.contains("synthetic parser fixture")
+}
+
+fn can_play_ce_source(project:&Project,inspection:&MapInspection)->bool {
     let Some(source)=project.source.as_ref() else {return false};
     inspection.header.version==609 && inspection.header.scenario_type==1 && !inspection.header.legacy_tag_size_repair
         && !inspection.resources.iter().any(|r|r.required)
@@ -998,7 +1015,6 @@ pub fn can_play_unchanged_ce(project:&Project, inspection:&MapInspection)->bool 
             && studio.cinematic_trigger_volume.is_none() && studio.dialogue_cues.is_empty()
             && studio.effect_cues.is_empty() && studio.actor_pose_cues.is_empty()
             && studio.actor_animation_cues.is_empty())
-        && cache_copy_inputs(project,inspection,false).is_ok()
 }
 
 fn cache_copy_inputs(project:&Project,inspection:&MapInspection,spatial:bool)->Result<()> {

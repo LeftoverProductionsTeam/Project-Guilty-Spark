@@ -1859,14 +1859,21 @@ export default function App() {
       update(desktop?.crossingStart?'Checking the saved crossing…':'Saving and checking this map…');
       await save(true,projectId);
       const project=checkCurrent();
-      const workingSource=await call<{expectedBuildId:string;expectedSourceDirectory:string}|{reuseBuildId:string}|{verifiedCopyId:string}|{copyRevision:string}|null>('runtime_rebuild_check_vr',{projectId,...expected});
+      const workingSource=await call<{expectedBuildId:string;expectedSourceDirectory:string}|{reuseBuildId:string}|{verifiedCopyId:string}|{copyRevision:string}|{editPlanId:string}|null>('runtime_rebuild_check_vr',{projectId,...expected,checkPickups:desktop?.checkPickups});
       checkCurrent();
       if(desktop&&!project.quickForge&&!project.activeBuildTarget&&project.source?.cacheVersion===609&&
-        (!workingSource||!('copyRevision' in workingSource||'verifiedCopyId' in workingSource))){
+        (!workingSource||!('copyRevision' in workingSource||'verifiedCopyId' in workingSource||'editPlanId' in workingSource))){
         throw Error('This map needs a native build. Choose Custom Edition under Build for in Build & playtest, then check the map and source files.');
       }
       let jobId:string;
-      if(workingSource&&'copyRevision' in workingSource){
+      if(workingSource&&'editPlanId' in workingSource){
+        if(!desktop||desktop.crossingStart||project.quickForge)throw Error('Unexpected edited map. Choose Play again.');
+        update('Applying supported edits to a private map copy…');
+        const edit=await call<import('./smartEdit').EditExecution>('smart_edit_execute',{planId:workingSource.editPlanId});
+        if(edit.route!=='directCache'||edit.status!=='validated'||edit.record?.target!=='ce-direct'||
+          edit.record.id!==edit.jobId||!edit.record.sha256)throw Error('The edited map did not pass validation. Review Save a map copy before playing.');
+        jobId=edit.jobId;
+      }else if(workingSource&&'copyRevision' in workingSource){
         if(!desktop||desktop.crossingStart||project.quickForge)throw Error('Unexpected CE source. Choose Play again.');
         update('Verifying a private copy of the original CE map…');
         jobId=await call<string>('validate_existing',{id:projectId,playRevision:workingSource.copyRevision});
