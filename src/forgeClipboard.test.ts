@@ -1,6 +1,7 @@
 import {boxBrush,addWorkshopPortal,workshopPortalSection,saveVolumePrefab,placeLibrarySection,tunnelDefaults} from './bspWorkshop';
 import { assert, beforeEach, expect, it, vi } from 'vitest';
-import { createBrush, appendForgeNodes, forgeNodes } from './forge';
+import {linkedMarkers,makeFourPointHill,makeTeleporterPair,netgameUsageId,orderGameMarkers,teleporterLinks} from './haloGametypeScenario';
+import { duplicateForgeNodes, createBrush, appendForgeNodes, forgeNodes } from './forge';
 import {attachAssetImport} from './nativeAssetImport';
 import {copyCampaignSpawner,customizeCampaignCombat,type NativeEncounterAppend} from './nativeOperations';
 import {connectDoor,setDevicePositionControl,addLogicTrigger,addCampaignFight,readCampaignFight,combatStages,combatSteps,moveCombatStage} from './nativeLogic';
@@ -659,6 +660,52 @@ it('keeps terrain paint through cross-map admission, material replacement, histo
   assert.match(issue,/missing its source material/);
   tile.terrainMaterials.pop();
   assert.throws(()=>copyForgeSelection(source,[tile.id]),/terrain grid/);
+});
+
+it('isolates copied links and hills and keeps a reversible native marker order',async()=>{
+  const source=project(),dest=project();
+  dest.id='destination';
+  const doc=source.quickForge!,target=dest.quickForge!;
+  const pair=makeTeleporterPair([0,0,0],[5,0,0],0);
+  const other=makeTeleporterPair([0,3,0],[5,3,0],1);
+  const hill=makeFourPointHill([8,8,0],0);
+  const race=pair.map((o,i)=>({...o,id:'race'+i,kind:'raceCheckpoint' as const,sequence:i}));
+  const balls=pair.map((o,i)=>({...o,id:'ball'+i,kind:'oddball' as const,team:i}));
+  doc.objectives=[...pair,...other,...hill,...race.reverse(),...balls.reverse()];
+  target.objectives=[...makeTeleporterPair([-5,0,0],[-8,0,0],0),...makeFourPointHill([-6,-6,0],0),
+    {...race[1],id:'oldRace'},{...balls[1],id:'oldBall'}];
+  const before=JSON.stringify([source,dest]);
+  copyForgeSelection(source,doc.objectives.map(o=>o.id));
+  const prepared=await prepareForgePaste(dest,readForgeSelection()!);
+  const pasted=applyForgePaste(dest,prepared);
+  const markers=pasted.project.quickForge!.objectives;
+  const added=markers.slice(target.objectives.length);
+  assert.deepEqual(teleporterLinks(markers).map(link=>link.channel),[0,2,1]);
+  assert.equal(linkedMarkers(markers,added[0]).length,2);
+  assert.equal(linkedMarkers(markers,added[4]).length,4);
+  assert.deepEqual(added.map(netgameUsageId),[2,2,1,1,1,1,1,1,2,1,2,1]);
+  assert.match(added[0].name,/^Teleporter channel 2 /);
+  assert.match(added[4].name,/^Hill 1 corner /);
+  const again=duplicateForgeNodes(doc,pair.map(o=>o.id));
+  assert.deepEqual(teleporterLinks(again.document.objectives).map(link=>link.channel),[0,1,2]);
+  assert.equal(duplicateForgeNodes(doc,[pair[0].id]).document.objectives.at(-1)!.team,0);
+  assert.equal(JSON.stringify([source,dest]),before);
+  const full={...doc,objectives:Array.from({length:16},(_,i)=>makeTeleporterPair([0,i,0],[5,i,0],i)).flat()};
+  assert.throws(()=>duplicateForgeNodes(full,full.objectives.slice(0,2).map(o=>o.id)),/16 teleporter channels/);
+  assert.equal(full.objectives.length,32);
+  const single={...doc,objectives:[hill[0]]};
+  assert.deepEqual(duplicateForgeNodes(single,[hill[0].id]).document.objectives.map(netgameUsageId),[0,1]);
+  const moved=orderGameMarkers(doc,race[0],0);
+  assert.deepEqual(moved.objectives.slice(-4).map(netgameUsageId),[0,1,1,0]);
+  const broken={...doc,objectives:balls.map(o=>({...o,team:7}))};
+  assert.deepEqual(orderGameMarkers(broken,broken.objectives[0]).objectives.map(netgameUsageId),[0,1]);
+  broken.objectives[1].locked=true;
+  assert.throws(()=>orderGameMarkers(broken,broken.objectives[0]),/Unlock/);
+  assert.deepEqual(broken.objectives.map(netgameUsageId),[7,7]);
+  const history=historyReducer(historyReducer(initialHistory,{type:'load',project:source}),{type:'edit',project:{...source,quickForge:moved},description:'Reorder'});
+  const undo=historyReducer(history,{type:'undo'});
+  assert.deepEqual(undo.current,source);
+  assert.deepEqual(historyReducer(undo,{type:'redo'}).current,history.current);
 });
 
 it('saves and places a populated Workshop room without overwriting the clipboard',async()=>{

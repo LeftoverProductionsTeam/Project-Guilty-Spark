@@ -285,6 +285,81 @@ export function nextFreeTeleportChannel(doc:Pick<QuickForgeDocument,'objectives'
   for(let channel=0;channel<=15;channel++)if(!busy.has(channel))return channel;
   return null;
 }
+/** Reorder using the native sequence, preserving array order for tied indices.
+ * Leave unrelated marker types and the project's object order untouched. */
+export function orderGameMarkers(doc:QuickForgeDocument,marker:ForgeObjective,index?:number) {
+  const race=marker.kind==='raceCheckpoint';
+  if(!race&&marker.kind!=='oddball')throw Error('Select a checkpoint or Oddball start.');
+  const ordered=doc.objectives.filter(o=>o.kind===marker.kind).sort((a,b)=>netgameUsageId(a)-netgameUsageId(b));
+  const from=ordered.findIndex(o=>o.id===marker.id);
+  if(from<0)throw Error('Select the marker again.');
+  if(ordered.length>(race?32:16))throw Error(race?'Keep up to 32 race checkpoints.':'Keep up to 16 Oddball starts.');
+  if(index!==undefined){
+    if(!Number.isSafeInteger(index)||index<0||index>=ordered.length)throw Error('Choose a position from 0 to '+(ordered.length-1)+'.');
+    ordered.splice(index,0,...ordered.splice(from,1));
+  }
+  const changes=new Map<ForgeObjective,ForgeObjective>();
+  ordered.forEach((o,i)=>{
+    if(netgameUsageId(o)===i)return;
+    if(o.locked)throw Error('Unlock '+o.name+' before changing the order.');
+    changes.set(o,race?{...o,sequence:i}:{...o,team:i});
+  });
+  return changes.size?{...doc,objectives:doc.objectives.map(o=>changes.get(o)??o)}:doc;
+}
+
+function isGate(o:ForgeObjective) {
+  return o.kind==='teleportFrom'||o.kind==='teleportTo';
+}
+
+export function linkedMarkers(objectives:readonly ForgeObjective[],marker:ForgeObjective) {
+  if(!isGate(marker)&&marker.kind!=='hill')return [];
+  return objectives.filter(o=>(marker.kind==='hill'?o.kind==='hill':isGate(o))&&netgameUsageId(o)===netgameUsageId(marker));
+}
+
+/** Mutate only newly cloned markers. Leave single ends and partial hill selections
+ * on their channel so creators can still add entrances, exits and corners. */
+export function assignCopiedObjectives(destination:readonly ForgeObjective[],copies:ForgeObjective[]) {
+  const taken={objectives:[...destination]};
+  const byUsage=(a:ForgeObjective,b:ForgeObjective)=>netgameUsageId(a)-netgameUsageId(b);
+  for(const o of copies.filter(o=>o.kind==='raceCheckpoint'||o.kind==='oddball').sort(byUsage)){
+    if(o.kind==='raceCheckpoint'){
+      const id=nextFreeRaceCheckpointId(taken);
+      if(id===null)throw Error('All 32 race checkpoints are in use. Remove a checkpoint or leave it out of the copy.');
+      o.sequence=id;
+    }else{
+      const id=nextFreeUsageId(taken,'oddball');
+      if(id===null)throw Error('All 16 Oddball starts are in use. Remove a start or leave it out of the copy.');
+      o.team=id;
+    }
+    taken.objectives.push(o);
+  }
+  // Group before assigning so remapped channels never capture a later group.
+  const pending=new Set(copies.filter(o=>o.kind==='hill'||isGate(o)));
+  const conflicts:ForgeObjective[][]=[];
+  for(const marker of pending){
+    const group=linkedMarkers(copies,marker);
+    for(const o of group)pending.delete(o);
+    const existing=linkedMarkers(destination,marker);
+    const standalone=marker.kind==='hill'?group.length>=3||existing.length===1:
+      group.some(o=>o.kind==='teleportFrom')&&group.some(o=>o.kind==='teleportTo');
+    if(standalone&&existing.length)conflicts.push(group);
+    else taken.objectives.push(...group);
+  }
+  for(const group of conflicts){
+    const hill=group[0].kind==='hill';
+    const id=hill?nextFreeUsageId(taken,'hill'):nextFreeTeleportChannel(taken);
+    if(id===null)throw Error(hill?'All 16 hills are in use. Free a hill before copying another area.':
+      'All 16 teleporter channels are in use. Free a channel before copying a complete link.');
+    for(const o of group){
+      const old=netgameUsageId(o);
+      if(hill)o.name=o.name.replace(new RegExp('^Hill '+old+' corner '),'Hill '+id+' corner ');
+      else o.name=o.name.replace(new RegExp('^Teleporter channel '+old+' '),'Teleporter channel '+id+' ');
+      o.team=id;
+    }
+    taken.objectives.push(...group);
+  }
+}
+
 /** Create one complete netgame teleporter channel as a single reversible edit.
  * No collision or native runtime behavior is claimed by this source helper. */
 export function makeTeleporterPair(entry:Vec3,exit:Vec3,channel:number,ids?:()=>string):ForgeObjective[] {

@@ -6,6 +6,12 @@ In the World Outliner, select unlocked objects and choose **Copy**. Switch maps 
 
 **Ctrl+V** keeps the originals when possible and opens the picker if tag sources conflict. **Ctrl+Shift+V** opens it directly. Replacements affect only the pasted group. Undo removes the group in one edit. This workflow is pending desktop verification.
 
+## Copy multiplayer objectives
+
+Select a teleporter in the Inspector and choose **Select linked teleporters**. Duplicate the selection or copy it to another map. A complete link gets its own channel if the original channel is occupied. Copy a single endpoint to share the original channel. Check the exit direction and clearance. **Select whole hill** groups the corners for the same purpose. Use one marker or 3–8 corners per hill.
+
+Select a race checkpoint or Oddball start to change its place in the order. The first position is 0. Other markers shift in the same edit. Use **Fix numbering** to close gaps or resolve duplicate numbers in the selected mode. Ties follow map order. Unlock affected markers first.
+
 ## Save a furnished room
 
 In an editable Workshop map, select the room and open **Tunnel settings & saved volumes → Move, copy, join or save a set**. Choose adjoining shapes and portals. Under **Gameplay items**, choose **Select inside rooms** or pick individual objects, starts, objectives and trigger areas. Check the selection before saving. To keep a door working, include its switch and trigger areas and enable **Copy device settings and connections**. Only self-contained connections travel.

@@ -139,6 +139,7 @@ import {
   classicModeChecklist,
   hillAreas,
   makeFourPointHill,
+  linkedMarkers,orderGameMarkers,
   makeTeleporterPair,
   netgameUsageId,
   nextFreeUsageId,
@@ -1493,7 +1494,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       if(!savePickups([...pickups,copy],'Duplicate power-up'))return false;
       selectPickup(copy.id);return true;
     }
-    const copy = duplicateForgeNodes(doc, selected);
+    let copy:ReturnType<typeof duplicateForgeNodes>;
+    try{copy=duplicateForgeNodes(doc,selected);}
+    catch(error){notify(String(error),'error');return false;}
     if (copy.ids.length) {
       commit(copy.document, `Duplicate ${copy.ids.length} QuickForge object(s)`);
       setSelected(copy.ids);
@@ -4173,6 +4176,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       commit={commit}
                       notify={notify}
                       logicSource={validatedDoc === doc ? report?.logicPreview : undefined}
+                      selectMarkers={ids=>setSelected(ids)}
                       onSelectLogic={id => { setSelected([id]); setTab('properties'); }}
                     />
                   )}
@@ -4895,7 +4899,7 @@ function ForgeProperties({
   commit,
   notify,
   logicSource,
-  onSelectLogic,
+  onSelectLogic,selectMarkers,
   missionGatedExtraction=false,
   sculpt,
   readOnly,
@@ -4914,6 +4918,7 @@ function ForgeProperties({
   logicSource?: NativeLogicSource;
   missionGatedExtraction?:boolean;
   onSelectLogic: (id: string) => void;
+  selectMarkers:(ids:string[])=>void;
   sculpt: {
     radius:number; setRadius:(value:number)=>void;
     strength:number; setStrength:(value:number)=>void;
@@ -4930,6 +4935,17 @@ function ForgeProperties({
   };
 }) {
   const node = chosen.length === 1 ? chosen[0] : null;
+  const orderedMarker=node?.type==='objective'&&(node.value.kind==='raceCheckpoint'||node.value.kind==='oddball')?node.value:undefined;
+  const orderedCount=orderedMarker?doc.objectives.filter(o=>o.kind===orderedMarker.kind).length:0;
+  function changeOrder(index?:number){
+    if(!orderedMarker||readOnly)return;
+    try{
+      const next=orderGameMarkers(doc,orderedMarker,index);
+      if(next!==doc)commit(next,orderedMarker.kind==='raceCheckpoint'?'Reorder race checkpoints':'Reorder Oddball starts');
+      else notify('The markers are already in order.','info');
+    }catch(error){notify(String(error),'error');}
+  }
+  const linked=node?.type==='objective'?linkedMarkers(doc.objectives,node.value):[];
   const pickup=node?.type==='placement'?pickupModeFilter(doc,node.value):null;
   const terrainId=node?.type==='brush'&&node.value.kind==='terrain'?node.value.id:null;
   const blends=useMemo(()=>terrainId?terrainBlendTargets(doc.geometry,terrainId):[],[doc.geometry,terrainId]);
@@ -5341,25 +5357,18 @@ function ForgeProperties({
                         ? 'Teleporter channel'
                         : 'Race checkpoint order'}
                   <NumberField
-                    label="Netgame usage ID"
+                    label={orderedMarker?'Position in order':node.value.kind==='hill'?'Hill number':'Teleporter channel'}
                     value={netgameUsageId(node.value)}
                     min={0}
-                    max={node.value.kind === 'raceCheckpoint' ? 31 : 15}
+                    max={orderedMarker?Math.max(0,orderedCount-1):15}
                     step={1}
-                    onCommit={(value) =>
+                    onCommit={(value) => orderedMarker?changeOrder(Math.round(value)):
                       changeNode(
                         (current) =>
                           current.type === 'objective'
                             ? {
                                 ...current,
-                                value: {
-                                  ...current.value,
-                                  team: current.value.kind === 'raceCheckpoint' ? -1 : Math.round(value),
-                                  sequence:
-                                    current.value.kind === 'raceCheckpoint'
-                                      ? Math.round(value)
-                                      : current.value.sequence,
-                                },
+                                value: {...current.value,team:Math.round(value)},
                               }
                             : current,
                         'Edit Halo netgame usage ID',
@@ -5368,13 +5377,21 @@ function ForgeProperties({
                   />
                 </label>
                 <p className="forge-hint">
+                  {orderedMarker&&<button type="button" disabled={readOnly} onClick={()=>changeOrder()}>Fix numbering</button>}
+                  {linked.length>1&&<button type="button" onClick={()=>{
+                    const locked=linked.find(o=>o.locked);
+                    if(locked){notify('Unlock '+locked.name+' before selecting the entire group.','info');return;}
+                    selectMarkers(linked.map(o=>o.id));
+                  }}>
+                    {node.value.kind==='hill'?'Select whole hill':'Select linked teleporters'} ({linked.length})
+                  </button>}
                   {node.value.kind === 'hill'
-                    ? 'One marker creates a 2×2 hill; 3–8 markers sharing this ID create a convex boundary. Two can crash Halo CE. Move each corner with the XYZ gizmo.'
+                    ? 'Use one marker for a 2×2 hill or 3–8 corners for a larger hill. Never use two. Copy the whole hill to make a separate area.'
                     : node.value.kind === 'raceCheckpoint'
-                      ? 'This order is saved as the native race_track usage ID; face the marker along the course.'
+                      ? 'Changing the order moves the other checkpoints with it. Start at 0 and face each checkpoint along the course.'
                       : node.value.kind === 'teleportFrom' || node.value.kind === 'teleportTo'
-                        ? 'Pair entrance and exit on the SAME channel, review facing direction and verify placement in a real game to avoid loops.'
-                        : 'Each Oddball spawn index must be unique and sequential; index 0 spawns first.'}
+                        ? 'Copy both ends for a separate link. Copy one end to share this channel. Check exit direction to avoid loops.'
+                        : 'Start 0 spawns first. Changing the order shifts the other starts automatically.'}
                 </p>
               </div>
             )}

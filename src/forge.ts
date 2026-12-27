@@ -1,3 +1,4 @@
+import {assignCopiedObjectives} from './haloGametypeScenario';
 import {nextCampaignCopyName,campaignEncounterStarts,campaignStartId,campaignPatrolPoints,campaignPatrolId,campaignCombatPoints,campaignFiringId} from './nativeOperations';
 import { duplicateWorkshopVolume, nextWorkshopName, pointInsideWorkshop, worldVertex, worldFaceNormal, workshopPivot, type BspBrush,
   type BspWorkshopSource, type WorkshopSetSelection, type transformWorkshopSet } from './bspWorkshop';
@@ -512,6 +513,8 @@ export function appendForgeNodes(doc:QuickForgeDocument,nodes:ForgeNode[],offset
     else if(copy.type==='objective') result.objectives.push(copy.value);
     else {delete copy.value.nativeName;result.logic??={schemaVersion:1,triggers:[],devices:[],rules:[]};result.logic.triggers.push(copy.value);}
   }
+  if(result.objectives.length>doc.objectives.length)
+    assignCopiedObjectives(doc.objectives,result.objectives.slice(doc.objectives.length));
   return { document: result, ids: created };
 }
 export function snapPoint(position: Vec3, step: number): Vec3 {
