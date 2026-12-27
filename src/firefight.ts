@@ -110,7 +110,10 @@ export function editWaveTimeline(project:import('./types').Project, next:Firefig
     changed=true;
     return {...rule,event:{...rule.event,wave}};
   });
-  return changed?{...updated,quickForge:{...doc,logic:{...logic,rules}}}:updated;
+  if(!changed)return updated;
+  const quickForge={...doc,logic:{...logic,rules}};
+  delete quickForge.logicPreview;
+  return {...updated,quickForge};
 }
 
 export function resizeFirefightWaves(config:FirefightConfig,count:number):FirefightConfig{

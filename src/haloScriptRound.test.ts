@@ -1,5 +1,7 @@
 import {exportHaloCeMission,exportHaloCeTransport,readNativeTransportSource,recoveredCampaignMission,composeRecoveredCampaignMission,haloSourceDeclarations,readRecoveredMissionSource} from './haloScript';
-import { describe, expect, it } from 'vitest';
+import {setWaveSupply,waveSupplyOwners,removeLogicReferences} from './nativeLogic';
+import {editWaveTimeline} from './firefight';
+import { describe, expect, it, assert } from 'vitest';
 import {emptyCreatorStudio} from './creatorStudio';
 import { exportHaloCeFirefight, attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
 import type { Project } from './types';
@@ -108,6 +110,43 @@ describe('opt-in native Firefight round source',()=>{
 
 describe('native round attachment to existing source document',()=>{
   const project=()=>({firefight:nativeRoundFixture(),quickForge:{gameMode:'firefight',runtimeId:'haloCustomEdition',logic:{schemaVersion:1,triggers:[],devices:[],rules:[],handwrittenSources:[{filename:'original.hsc',content:'; original manual source'}]}}}) as unknown as Project;
+  it('keeps native map pickups attached to the chosen survival wave',()=>{
+    for(const mode of ['firefight','zombie'] as const){
+      const input=project(),doc=input.quickForge!;
+      doc.gameMode=mode;
+      doc.placements=Array.from({length:17},(_,i)=>({
+        id:'p'+i,name:'Pickup '+i,tagId:null,tagClass:i?'weap' as const:'eqip' as const,
+        tagPath:i?'weapons/pistol/pistol':'powerups/health',sourceProjectId:null,sourceSha256:null,
+        position:[i,0,0] as [number,number,number],rotation:[0,0,0] as [number,number,number],
+        team:0,respawnSeconds:0,locked:false,visible:true
+      }));
+      const assigned=setWaveSupply(input,doc.placements.map(p=>p.id),'first');
+      assert.throws(()=>setWaveSupply(assigned,['p0','gone'],'second'),/unlocked/);
+      assert.equal(waveSupplyOwners(assigned.quickForge!).get('p0')!.wave,1);
+      assert.equal(doc.logic!.rules.length,0);
+      assert.deepEqual(assigned.quickForge!.logic!.rules.map(r=>r.actions.length),[16,1]);
+      const moved=setWaveSupply(assigned,'p0','second');
+      const reversed=editWaveTimeline(moved,{...moved.firefight!,waves:[...moved.firefight!.waves].reverse()});
+      const saved=JSON.parse(JSON.stringify(attachNativeFirefightRound(reversed))) as Project;
+      const level=saved.quickForge!,owners=waveSupplyOwners(level);
+      assert.equal(owners.get('p0')!.wave,1);
+      assert.equal(owners.get('p1')!.wave,2);
+      assert.match(level.logic!.handwrittenSources![1].content,/\(set gs_ff_state 3\)/);
+      assert.equal(level.logic!.handwrittenSources![0].content,'; original manual source');
+      assert.throws(()=>editWaveTimeline(saved,resizeFirefightWaves(saved.firefight!,1)),/reassign/);
+      const cleared=setWaveSupply(saved,'p0','');
+      assert.equal(cleared.quickForge!.logic!.rules.length,2);
+      const remaining=removeLogicReferences(level,new Set(['p1','p16']))!;
+      assert.deepEqual(remaining.rules.map(r=>r.actions.length),[14,1]);
+      const manual=structuredClone(saved);
+      manual.quickForge!.logic!.rules[0].id='original';
+      assert.throws(()=>setWaveSupply(manual,['p0','p1'],'second'),/Logic/);
+      assert.equal(waveSupplyOwners(manual.quickForge!).get('p0')!.wave,1);
+      level.logic!.rules[0].actions.unshift({kind:'delay',seconds:2});
+      assert.throws(()=>setWaveSupply(saved,'p1','second'),/Logic/);
+      assert.throws(()=>setWaveSupply(saved,'p0','missing'),/unique wave/);
+    }
+  });
   it('binds the current rules and startup through existing handwritten modules, preserving unrelated source and input identity',()=>{
     const original=project(),next=attachNativeFirefightRound(original);
     expect(original.quickForge!.logic!.handwrittenSources).toHaveLength(1);

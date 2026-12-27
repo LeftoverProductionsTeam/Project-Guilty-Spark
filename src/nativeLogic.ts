@@ -672,6 +672,63 @@ export function addLogicTrigger(
 }
 /** Reusable parameterized behavior template; its bindings are instance IDs,
  * never extra fields in a device tag or native binary patches. */
+// Supply releases share the regular visual event document. Only manage simple
+// timeline-owned sequences here. Keep custom branches and delays in Logic / Events.
+const waveSupplyName='Wave supplies';
+function simpleWaveSupplies(rule:LogicRule){
+  return rule.id.startsWith('wave-supply-')&&rule.name===waveSupplyName&&rule.enabled&&rule.once&&!rule.condition&&!rule.branch&&
+    rule.event.kind==='waveCleared'&&rule.actions.every(a=>a.kind==='releaseSupplies');
+}
+
+export function waveSupplyOwners(doc:QuickForgeDocument){
+  const owners=new Map<string,{wave:number;custom?:string}>();
+  for(const rule of doc.logic?.rules??[]){
+    const editable=simpleWaveSupplies(rule);
+    for(const a of rule.actions)if(a.kind==='releaseSupplies'){
+      owners.set(a.targetId,{wave:rule.event.kind==='waveCleared'?rule.event.wave:0,
+        custom:editable&&!owners.has(a.targetId)?undefined:rule.name||'Existing sequence'});
+    }
+  }
+  return owners;
+}
+
+export function setWaveSupply(project:import('./types').Project,pickupIds:string|readonly string[],waveId:string){
+  const doc=project.quickForge,waves=project.firefight?.waves;
+  if(!doc||doc.native||!waves||!['firefight','zombie'].includes(doc.gameMode)||
+    !['haloCustomEdition','chupathingyCe','mccSteam'].includes(doc.runtimeId))
+    throw Error('Choose an editable Firefight or Zombie Survival solo map.');
+  if(doc.logic?.manualSource!=null)throw Error('Return to visual events before assigning supplies.');
+  const eligible=new Set(doc.placements.filter(p=>!p.locked&&(p.tagClass==='weap'||p.tagClass==='eqip')).map(p=>p.id));
+  const wave=waveId?waves.findIndex(w=>w.id===waveId)+1:0;
+  if(waveId&&(!wave||wave>32||waves.filter(w=>w.id===waveId).length!==1))
+    throw Error('Choose a unique wave from the first 32.');
+  const owners=waveSupplyOwners(doc),changed=new Set<string>();
+  for(const id of typeof pickupIds==='string'?[pickupIds]:pickupIds){
+    if(!eligible.has(id))throw Error('Choose an unlocked weapon or equipment placement.');
+    const previous=owners.get(id);
+    if(previous?.custom)throw Error('Edit “'+previous.custom+'” in Logic / Events to change this pickup.');
+    if((previous?.wave??0)!==wave)changed.add(id);
+  }
+  if(!changed.size)return project;
+  const logic=logicDocument(doc);
+  for(const rule of logic.rules)if(simpleWaveSupplies(rule))
+    rule.actions=rule.actions.filter(a=>a.kind!=='releaseSupplies'||!changed.has(a.targetId));
+  logic.rules=logic.rules.filter(r=>!simpleWaveSupplies(r)||r.actions.length);
+  if(wave)for(const pickupId of changed){
+    let group=logic.rules.find(r=>simpleWaveSupplies(r)&&r.event.kind==='waveCleared'&&r.event.wave===wave&&r.actions.length<sequenceStepLimit);
+    if(!group){
+      if(logic.rules.length>=32)throw Error('Free a sequence in Logic / Events or choose a wave with room for more supplies.');
+      group={id:'wave-supply-'+crypto.randomUUID(),name:waveSupplyName,enabled:true,once:true,event:{kind:'waveCleared',wave},actions:[]};
+      logic.rules.push(group);
+    }
+    group.actions.push({kind:'releaseSupplies',targetId:pickupId});
+  }
+  const next={...doc,logic};
+  if(wave&&logicNameCount(next)>512)throw Error('Free a named object slot before assigning supplies.');
+  delete next.logicPreview;
+  return {...project,quickForge:next};
+}
+
 function logicNameCount(doc:QuickForgeDocument){
   return doc.placements.filter(p=>p.nativeName).length+(doc.logic?.devices.length??0)+
     (doc.logic?.rules.reduce((sum,r)=>sum+(r.enabled?r.actions.filter(a=>a.kind==='releaseSupplies').length:0),0)??0);
@@ -978,11 +1035,12 @@ export function removeLogicReferences(
       return detached;
     }),
     rules: doc.logic.rules.map(rule=>{
-      if(!rule.actions.some(a=>a.kind==='releaseSupplies'&&removed.has(a.targetId))||!readCampaignFight(rule))return rule;
-      // Deleting an optional pickup must not delete the fight that awards it.
+      if(!rule.actions.some(a=>a.kind==='releaseSupplies'&&removed.has(a.targetId))||(!readCampaignFight(rule)&&!simpleWaveSupplies(rule)))return rule;
+      // Retain the fight or other supplies when one pickup is deleted.
       return {...rule,actions:rule.actions.filter(a=>a.kind!=='releaseSupplies'||!removed.has(a.targetId))};
     }).filter(
       (r) =>
+        (r.actions.length>0||!simpleWaveSupplies(r))&&
         !('triggerId' in r.event && removed.has(r.event.triggerId)) &&
         !('targetId' in r.event && removed.has(r.event.targetId)) &&
         !r.actions.some(a=>a.kind==='waitForArea'&&removed.has(a.triggerId)) &&

@@ -22,6 +22,73 @@ import type {
 import type { LibraryEntry, Project } from '../types';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
 
+import {setWaveSupply,waveSupplyOwners} from '../nativeLogic';
+
+function WaveSupplies({project,busy,edit}:{project:Project;busy:boolean;edit:(next:Project,label:string)=>void}){
+  const [open,setOpen]=useState(false);
+  const [search,setSearch]=useState('');
+  const [assigned,setAssigned]=useState(false);
+  const [page,setPage]=useState(0);
+  const [problem,setProblem]=useState('');
+  const doc=project.quickForge!,waves=project.firefight!.waves.slice(0,32);
+  const owners=useMemo(()=>waveSupplyOwners(doc),[doc.logic]);
+  const pickups=useMemo(()=>doc.placements.filter(p=>p.tagClass==='weap'||p.tagClass==='eqip'),[doc.placements]);
+  const query=search.trim().toLowerCase();
+  const matches=open?pickups.filter(p=>(!assigned||owners.has(p.id))&&(!query||(p.name+' '+p.tagPath).toLowerCase().includes(query))):[];
+  const batch=matches.filter(p=>!p.locked&&!owners.get(p.id)?.custom).map(p=>p.id);
+  function assign(ids:string|string[],waveId:string){
+    try{
+      const next=setWaveSupply(project,ids,waveId);
+      if(next!==project)edit(next,'Change wave supplies');
+      setProblem('');
+    }catch(error){setProblem(error instanceof Error?error.message:String(error));}
+  }
+  const last=Math.max(0,Math.ceil(matches.length/8)-1),current=Math.min(last,page);
+  return <details className="forge-details" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>Map pickups · {pickups.length} weapons and equipment</summary>
+    {open&&<>
+      <p className="subtle">Hide a pickup until a wave clears in round 1. It appears once where you placed it. Prepare the native solo round and build to play.</p>
+      {doc.logic?.manualSource!=null&&<Notice>Return to visual events in Logic / Events to edit supplies.</Notice>}
+      {!pickups.length?<p>Place a weapon or equipment from the Asset Library in the Level Editor first.</p>:<>
+        <div className="button-row">
+          <input type="search" aria-label="Find map pickups" placeholder="Find a pickup…" value={search}
+            onChange={e=>{setSearch(e.target.value);setPage(0);}}/>
+          <label><input type="checkbox" checked={assigned} onChange={e=>{setAssigned(e.target.checked);setPage(0);}}/>Assigned only</label>
+        </div>
+        {batch.length>1&&<label>All {batch.length} editable matches across pages
+          <select disabled={busy||doc.logic?.manualSource!=null} value="choose" onChange={e=>assign(batch,e.target.value)}>
+            <option disabled value="choose">Change all matching pickups…</option>
+            <option value="">Available from the start</option>
+            {waves.map((wave,i)=><option key={wave.id} value={wave.id}>After wave {i+1} · {wave.name}</option>)}
+          </select>
+        </label>}
+        {!matches.length&&<small>No matching pickups. Try another name or clear the filter.</small>}
+        {matches.slice(current*8,current*8+8).map(p=>{
+          const owner=owners.get(p.id);
+          const unavailable=owner&&!waves[owner.wave-1];
+          return <label key={p.id} title={p.tagPath}>{p.name} · {p.position.map(v=>Number(v.toFixed(1))).join(', ')}
+            {owner?.custom?<small>Managed by “{owner.custom}” in Logic / Events</small>:
+              <select disabled={busy||p.locked||doc.logic?.manualSource!=null}
+                value={unavailable?'missing':owner?waves[owner.wave-1].id:''}
+                onChange={e=>assign(p.id,e.target.value)}>
+                <option value="">Available from the start</option>
+                {unavailable&&<option disabled value="missing">Choose another wave</option>}
+                {waves.map((wave,i)=><option key={wave.id} value={wave.id}>After wave {i+1} · {wave.name}</option>)}
+              </select>}
+            {p.locked&&<small>Unlock this pickup in the Level Editor.</small>}
+          </label>;
+        })}
+        {last>0&&<div className="button-row">
+          <button type="button" disabled={!current} onClick={()=>setPage(current-1)}>Previous</button>
+          <span>{current+1} / {last+1}</span>
+          <button type="button" disabled={current===last} onClick={()=>setPage(current+1)}>Next</button>
+        </div>}
+        {problem&&<p role="alert">{problem}</p>}
+      </>}
+    </>}
+  </details>;
+}
+
 export default function Firefight({
   project,
   entries,
@@ -497,7 +564,7 @@ export default function Firefight({
               Allow teammates to revive players
             </label>
             {(['startingEquipment','supplyDropTags'] as const).map(key=>{
-              const title=key==='startingEquipment'?'Starting equipment':'Wave supplies';
+              const title=key==='startingEquipment'?'Starting equipment':'Preview wave supplies';
               const items=config[key];
               const available=sourceMatches?(catalog?.equipment??catalog?.weapons??[]):[];
               return <div key={key}>
@@ -535,6 +602,7 @@ export default function Firefight({
               Add wave
             </button>
           </div>
+          {editableNativeRound&&<WaveSupplies key={project.id} project={project} busy={busy} edit={edit}/>}
           <EncounterLibrary key={project.id+sourceId} config={config} available={sourceMatches&&catalog?catalog.enemies:config.enemies} busy={busy} change={change}/>
           <div className="wave-plan-counts">
             <label>Waves per round
