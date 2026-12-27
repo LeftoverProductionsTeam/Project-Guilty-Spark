@@ -1050,6 +1050,40 @@ try {
       await page.keyboard.press('Control+s');
       await expect.poll(async()=>(await read())?.[1]?.count,{timeout:12000}).toBe(count);
     }
+    if(reuse){
+      const ai=page.locator('.forge-ai-encounters');
+      await ai.getByLabel('Campaign encounter',{exact:true}).selectOption({index:1});
+      const patrol=ai.locator('.campaign-patrol');
+      if(!await patrol.evaluate(el=>el.open))await patrol.locator(':scope > summary').click();
+      await patrol.getByRole('button',{name:'Draw patrol on map'}).click();
+      const floor=async x=>{
+        const rect=await canvas.boundingBox();
+        await canvas.click({position:{x:rect.width*x,y:rect.height*.56}});
+      };
+      await floor(.46);
+      await expect(patrol.locator(':scope > summary')).toContainText('1 point');
+      await floor(.54);
+      await expect(patrol.locator(':scope > summary')).toContainText('2 points');
+      await page.getByRole('button',{name:'Done placing',exact:true}).click();
+      await patrol.getByRole('button',{name:'Start on patrol loop'}).click();
+      await expect(ai.getByLabel('Campaign initial AI state')).toHaveValue('moving_loop');
+      const combat=ai.locator('.campaign-combat');
+      if(!await combat.evaluate(el=>el.open))await combat.locator(':scope > summary').click();
+      await combat.getByRole('button',{name:/Place firing positions/}).click();
+      await floor(.43);
+      await expect(combat.locator(':scope > summary')).toContainText('3');
+      await page.keyboard.press('Escape');
+      for(const [key,count] of [['',3],['Control+z',0],['Control+y',3]]){
+        if(key)await page.keyboard.press(key);
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>{
+          const squad=(await read())?.[1];
+          if(squad?.behavior?.initialState!=='moving_loop'||squad?.patrol?.points?.length!==2)return -1;
+          return squad.combat?.points?.length??0;
+        },{timeout:12000}).toBe(count);
+      }
+      receipt.checks.push('Map-drawn patrol loop and firing positions, Undo, Redo, Save and campaign source readback');
+    }
     const [first,second]=await read();
     expect(first.spawner).toMatchObject({minimum:2,health:135,weapon:'weapons/plasma pistol/plasma pistol',respawnSeconds:15});
     expect(first.team).toBe('covenant');expect(second.team).toBe('covenant');

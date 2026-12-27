@@ -527,7 +527,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     'properties',
   );
   const [actorId, setActorId] = useState('');
-  const [encounterPlacement,setEncounterPlacement] = useState<{place:(position:Vec3)=>boolean}|null>(null);
+  const [encounterPlacement,setEncounterPlacement] = useState<{place:(position:Vec3)=>boolean;repeatHint?:string}|null>(null);
   const [pendingSpawner,setPendingSpawner]=useState<{point:Vec3;source:QuickForgeDocument;kitAlternative?:string;actor?:{key:string;indexed?:IndexedAsset}}|null>(null);
   const [encounterMessage,setEncounterMessage] = useState('');
   const encounterPointer = useRef<[number,number]|null>(null);
@@ -2749,8 +2749,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   encounterPointer.current=null;
                   if(!start||Math.hypot(event.clientX-start[0],event.clientY-start[1])>5)return;
                   const point=dropPoint.current?.(event.clientX,event.clientY,true);
-                  if(!point){setEncounterMessage('Click a floor or gentle slope to place the start.');return;}
-                  if(encounterPlacement.place(point))cancelEncounterPlacement();
+                  if(!point){setEncounterMessage(encounterPlacement.repeatHint?'Choose a floor or gentle slope.':'Click a floor or gentle slope to place the start.');return;}
+                  if(encounterPlacement.place(point)){
+                    if(encounterPlacement.repeatHint)setEncounterMessage('');
+                    else cancelEncounterPlacement();
+                  }else if(encounterPlacement.repeatHint)setEncounterMessage('Check the squad settings or choose another point.');
                 }}
                 onDragOver={(event) => {
                   if (!dragging && !event.dataTransfer.types.includes(dragType)) return;
@@ -2818,8 +2821,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   <button onClick={()=>setPendingSpawner(null)}>Cancel</button>
                 </div>}
                 {encounterPlacement&&<div className="forge-source-actions" role="status">
-                  <span>{encounterMessage||'Click the floor to place the AI start.'}</span>
-                  <button type="button" onClick={cancelEncounterPlacement}>Cancel placement</button>
+                  <span>{encounterMessage||encounterPlacement.repeatHint||'Click the floor to place the AI start.'}</span>
+                  <button type="button" onClick={cancelEncounterPlacement}>{encounterPlacement.repeatHint?'Done placing':'Cancel placement'}</button>
                 </div>}
                 {activeSculpt&&<div className="forge-source-actions" role="status">
                   <span>{activeSculpt.mode==='paint'?'Click terrain · '+paintName:'Click terrain to '+activeSculpt.mode}</span>
@@ -2898,6 +2901,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           return sculptAt(...point,mode)===true;
                         }:undefined}
                         encounterFloor={hit=>floorPoint.current?.(hit)??null}
+                        encounterDrawing={!!encounterPlacement?.repeatHint}
                         onEncounterPoint={encounterPlacement?point=>{
                           if(!xrEditable||!encounterPlacement.place(point))return false;
                           cancelEncounterPlacement();return true;
@@ -3436,7 +3440,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   {tab==='encounters'&&(doc.gameMode!=='campaign'||studioRole==='viewer'
                     ?<p>{doc.gameMode!=='campaign'?'Choose Campaign in Map properties to place encounters.':'Only the editing participant can place AI starts.'}</p>
                     :<CampaignEncounters kitTarget={previewRoot} project={project} edit={edit} onSelectStart={selectEncounterStart} placing={!!encounterPlacement}
-                      onPlaceStart={place=>{setEncounterMessage('');setEncounterPlacement({place});}}/>)}
+                      onPlaceStart={(place,repeatHint)=>{setEncounterMessage('');setEncounterPlacement({place,repeatHint});}}/>)}
                   {tab === 'sound' && !library && (
                     <>
                       <label>

@@ -1,7 +1,7 @@
 import {assignForgeSky,setForgeQuality,forgeNodes,mapForgeNodes,transformForgeNode,duplicateForgeNodes,removeForgeNodes} from './forge';
 import {campaignMccSearchReview,campaignCombatPoints,customizeCampaignCombat,campaignAiStates,campaignEncounterStarts,campaignPatrolPoints,campaignPatrolId} from './nativeOperations';
-import {scaleCampaignDifficulty} from './nativeOperations';
-import {describe,it,expect} from 'vitest';
+import {plotCampaignPoint,scaleCampaignDifficulty} from './nativeOperations';
+import {describe,it,expect,assert} from 'vitest';
 import {mergeForge,portableForge,localForge} from './forgeSession';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
@@ -272,4 +272,28 @@ it('combat source preserves actor starts and carries firing ownership history lo
 
 it('MCC search review requires explicit source adoption and retains incompatible drafts for Undo',()=>{
  const entry={name:'guards',actorPath:'actors/guard',position:[0,0,0] as [number,number,number],startActive:false};const combat=customizeCampaignCombat(entry);combat.groups.attacking=['a','z'];combat.groups.attackingSearch=['b'];combat.groups.defendingSearch=[];const before=JSON.stringify(combat),review=campaignMccSearchReview(combat);expect(review.changed).toBe(true);expect(review.groups.attackingSearch).toEqual(['a','b','z']);expect(review.groups.defendingSearch).toEqual(['a','z']);expect(JSON.stringify(combat)).toBe(before);expect(campaignMccSearchReview({...combat,groups:review.groups}).changed).toBe(false);
+});
+
+it('draws campaign patrols and tactical points without replacing existing starts or group choices',()=>{
+  const squad={name:'guards',actorPath:'characters/grunt',startActive:true,position:[0,0,.25] as [number,number,number],count:2};
+  const first=plotCampaignPoint(squad,'patrol',[2,1,.25],'a','p1');
+  const second=plotCampaignPoint(first,'patrol',[2,6,.25],'a','p2');
+  const route={...second,behavior:{initialState:'moving_loop' as const,returnState:'alert' as const}};
+  const combat=plotCampaignPoint(route,'firing',[1,3,.5],'a','f1');
+  const reviewed=plotCampaignPoint(combat,'firing',[1,3,.5],'c','f2');
+  const reopened=JSON.parse(JSON.stringify(reviewed));
+  assert.equal(campaignPatrolPoints(first).length,1);
+  assert.equal(campaignPatrolPoints(reopened)[1].facingRadians,Math.PI/2);
+  assert.deepEqual(campaignEncounterStarts(reopened),campaignEncounterStarts(squad));
+  assert.deepEqual(campaignCombatPoints(reopened).map(p=>p.group),['a','a','a','c']);
+  assert.deepEqual(reopened.combat.groups,customizeCampaignCombat(squad).groups);
+  assert.deepEqual(reopened.behavior,route.behavior);
+  assert.throws(()=>plotCampaignPoint(first,'patrol',[2,1,.25]),/different spot/);
+  assert.throws(()=>plotCampaignPoint(reopened,'firing',[1,3,.5],'c'),/already/);
+  assert.throws(()=>plotCampaignPoint(first,'patrol',[1,1,2049]),/inside/);
+  assert.throws(()=>plotCampaignPoint(reopened,'firing',[3,7,0],'invalid'),/group/);
+  let full=second;
+  for(let i=2;i<32;i++)full=plotCampaignPoint(full,'patrol',[i,2,0]);
+  assert.equal(campaignPatrolPoints(full).length,32);
+  assert.throws(()=>plotCampaignPoint(full,'patrol',[90,0,0]),/32 patrol/);
 });

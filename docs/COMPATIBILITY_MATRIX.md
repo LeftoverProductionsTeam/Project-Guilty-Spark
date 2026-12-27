@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+**Campaign route drawing · source only** · Reuses the existing floor picker, patrol and combat schema and campaign writer. A single-worker in-memory check exercised two waypoints, loop behavior, derived and explicit firing points, tactical groups, JSON round trip, duplicate and range refusals and the 32-point patrol limit. Changed components passed syntax checks. The grouped Windows Workshop set case now includes drawing, Undo/Redo and saved squad readback. After Streaming Mode check the installed editor, generated scenario, route following and tactical behavior separately. No headset or gameplay acceptance is implied.
+
 **Workshop sets and direct wall joins · BSPW-source, BSPW-views, C32-bsp · source only**
 
 The [set controls](BSP_WORKSHOP.md#move-a-set-or-join-rooms-directly) reuse the existing Workshop source, prefab placement math, portal sections and project mutation path. No new engine, dependency, upstream adaptation or native field. Six in-memory assertion groups ran the actual TypeScript geometry functions on one low-priority worker. They covered a tilted set, independent and attached portals, four wall angles, a rotated saved wing, a four-piece curved tunnel, clearance through a taper and invalid or obstructed selections. The saved-wing source retained four brushes and one fitted portal at Y 27.875 after the join. Source containment checks and syntax parsing do not establish native collision, installed behavior or gameplay.

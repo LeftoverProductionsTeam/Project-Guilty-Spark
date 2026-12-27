@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**C34-creation-vision** · [Map-drawn patrols and firing positions](CREATOR_HANDOFF.md#draw-patrols-and-firing-positions) passed source serialization and validation checks. Windows interaction, native build and actual squad movement remain open.
+
 **Source update · BSPW-source, BSPW-views, C32-bsp and C34-creation-vision** · [Set transforms and direct wall joins](BSP_WORKSHOP.md#move-a-set-or-join-rooms-directly) passed in-memory geometry and gameplay item transfer checks. Installed controls, saved project history, native builds and traversal are queued in the [existing Windows group](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements). All four remain incomplete.
 
 **Source update · NEW-014 and C34-host-game** · [Co-op schedule authoring](CREATOR_HANDOFF.md#schedule-co-op-missions-in-forerunner) adds separate mission order, host defaults, difficulty, standing riders, preset exchange and saved report comparison. See [evidence and queued checks](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements). Both remain incomplete. The host’s prior gameplay evidence does not establish Spark’s export or installed editor. No count or release change.

@@ -297,6 +297,34 @@ export const campaignPatrolId=(encounter:string,point:string)=>'campaignPatrol:'
 export const campaignStartId=(encounter:string,start:string)=>'campaign:'+encounter+':'+start;
 
 export const campaignFiringId=(encounter:string,id:string)=>'campaignFiring:'+encounter+':'+id;
+/** Append to the authored squad. Keep existing tactics and point identities,
+ * including the native start-derived firing positions on the first edit. */
+export function plotCampaignPoint(entry:NativeEncounterAppend,kind:'patrol'|'firing',position:[number,number,number],
+  group='a',id:string=crypto.randomUUID()):NativeEncounterAppend {
+  const at=position.map(Math.fround) as [number,number,number];
+  if(at.length!==3||at.some(n=>!Number.isFinite(n)||Math.abs(n)>2048))throw Error('Choose a point inside the map.');
+  const same=(p:NativeEncounterStart|NativeFiringPoint)=>p.position.every((v,i)=>Math.fround(v)===at[i]);
+  if(kind==='patrol'){
+    const points=campaignPatrolPoints(entry);
+    if(points.length>=32)throw Error('This squad has 32 patrol points. Remove one before adding another.');
+    const last=points.at(-1);
+    if(last&&same(last))throw Error('Choose a different spot for the next waypoint.');
+    const start=last??campaignEncounterStarts(entry)[0];
+    const dx=at[0]-start.position[0],dy=at[1]-start.position[1];
+    const facingRadians=dx||dy?Math.atan2(dy,dx):start.facingRadians;
+    const point:NativePatrolPoint={id,position:at,facingRadians,weight:1,waitSeconds:[0,0]};
+    const result={...entry,patrol:{points:[...points,point]}};
+    campaignPatrolPoints(result);
+    return result;
+  }
+  const combat=entry.combat??customizeCampaignCombat(entry);
+  if(combat.points.length>=512)throw Error('This encounter has 512 firing positions. Remove one before adding another.');
+  if(combat.points.some(p=>p.group===group&&same(p)))throw Error('This group already has a firing position here.');
+  const result={...entry,combat:{...combat,points:[...combat.points,{id,position:at,group}]}};
+  campaignCombatPoints(result);
+  return result;
+}
+
 export function campaignCombatPoints(entry:NativeEncounterAppend):NativeFiringPoint[]{
  const points=entry.combat?.points??[];if(!entry.combat)return points;if(!points.length||points.length>512)throw Error('Native combat source needs1–512 firing positions.');
  for(const mode of campaignTacticalModes){const groups=entry.combat.groups?.[mode];if(!Array.isArray(groups)||groups.length>26||new Set(groups).size!==groups.length||groups.some(g=>typeof g!=='string'||!/^[a-z]$/.test(g)))throw Error('Each tactical mode needs distinct native groups A–Z (or an explicit empty selection).');}

@@ -72,6 +72,7 @@ type Props = {
     portal?:()=>Promise<boolean>;
   };
   encounterFloor?:(hit:import("three").Intersection)=>Vec3|null;
+  encounterDrawing?:boolean;
   onEncounterPoint?:(point:Vec3)=>boolean;
   onSelect:(id:string|null,face?:WorkshopSelection,point?:Vec3)=>void;
   snapStep:number;
@@ -632,7 +633,7 @@ export default function ImmersiveMapEditor(props:Props){
             try{
               const placed=floorAsset?await latest.onPlace(floorAsset.key,point):latest.onEncounterPoint?.(point);
               if(!xrSessionLive())return;
-              if(placed){tool='select';refresh();info.draw('AI start placed');}
+              if(placed){tool='select';refresh();info.draw(!floorAsset&&latest.encounterDrawing?'Squad point placed':'AI start placed');}
               else info.draw('Check the encounter and choose a valid floor');
             }catch(error){if(xrSessionLive())info.draw(error instanceof Error?error.message:String(error));}
             finally{waiting=false;}
@@ -646,7 +647,7 @@ export default function ImmersiveMapEditor(props:Props){
             .find(({target})=>target&&(tool==='bsp'||tool==='encounter'?target.bsp:tool!=='move'||target.id!==latest.selected));
           if(!found?.target)return;
           if(tool==='encounter'){
-            if(latest.onEncounterPoint?.(found.hit.point.toArray() as Vec3)){tool='select';refresh();info.draw('Encounter center set');}
+            if(latest.onEncounterPoint?.(found.hit.point.toArray() as Vec3)){tool='select';refresh();info.draw(latest.encounterDrawing?'Squad point placed':'Encounter center set');}
             else info.draw('Choose a point within the native encounter area');
             return;
           }

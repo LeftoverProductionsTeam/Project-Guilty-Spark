@@ -8,7 +8,7 @@ import AssetSourceBrowser from './AssetSourceBrowser';
 import {attachAssetImport,prepareCampaignActor} from '../nativeAssetImport';
 import {beginProjectMutation} from '../projectMutation';
 import { useMapState } from '../mapSession';
-import {campaignMccSearchReview,campaignCombatPoints,campaignFiringId,campaignTacticalModes,customizeCampaignCombat,campaignAiStates,campaignAiStateReady,campaignPatrolPoints,campaignPatrolId,campaignEncounterStarts,campaignStartId,scaleCampaignDifficulty} from '../nativeOperations';
+import {plotCampaignPoint,campaignMccSearchReview,campaignCombatPoints,campaignFiringId,campaignTacticalModes,customizeCampaignCombat,campaignAiStates,campaignAiStateReady,campaignPatrolPoints,campaignPatrolId,campaignEncounterStarts,campaignStartId,scaleCampaignDifficulty} from '../nativeOperations';
 import type { NativeEncounterAppend } from '../nativeOperations';
 import type { OpenProject,Project,Vec3 } from '../types';
 import { Notice, NumberField } from './ui';
@@ -65,7 +65,7 @@ export function addEncounterStart(squad:NativeEncounterAppend,position:Vec3){
 
 export default function CampaignEncounters({kitTarget,project,edit,onSelectStart,onPlaceStart,placing=false}:{
   kitTarget?:string|null; project:Project; edit:(next:Project,description:string)=>void;onSelectStart?:(id:string,frame?:boolean)=>void;
-  onPlaceStart?:(place:(position:Vec3)=>boolean)=>void; placing?:boolean;
+  onPlaceStart?:(place:(position:Vec3)=>boolean,repeatHint?:string)=>void; placing?:boolean;
 }) {
   const doc=project.quickForge;
   const entries=doc?.campaignEncounters??[];
@@ -168,6 +168,30 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
       if(remove)commit(removeForgeNodes(doc,[id]).campaignEncounters??[],'Remove campaign starting location');
       else {const next=duplicateForgeNodes(doc,[id]);commit(next.document.campaignEncounters??[],'Duplicate campaign starting location');setStartId(next.ids[0]?.slice(('campaign:'+entry.name+':').length)??'');}
     }catch(problem){setError(String(problem));}
+  }
+  const activeSquad=useRef(entry?.name);
+  activeSquad.current=entry?.name;
+  function drawPoints(kind:'patrol'|'firing'){
+    if(!entry||!onPlaceStart)return;
+    const life=scope.current, squadName=entry.name, group=firePoint?.group??'a';
+    const label=kind==='patrol'?'patrol points':'firing positions in group '+group.toUpperCase();
+    setError('');
+    onPlaceStart(position=>{
+      const input=latest.current,source=input.quickForge;
+      if(!life.active||scope.current!==life||input.id!==life.id||!source||source.native||source.gameMode!=='campaign')return false;
+      const values=source.campaignEncounters??[],squad=values.find(e=>e.name===squadName);
+      if(!squad||activeSquad.current!==squadName){setError('The squad changed. Finish placement and choose the squad again.');return false;}
+      try{
+        if(!pointInsideForgeRoom(source,[position[0],position[1],position[2]+.05]))
+          throw Error('Pick a floor with open space above it.');
+        const id=crypto.randomUUID();
+        const changed=plotCampaignPoint(squad,kind,position,group,id);
+        if(!commit(values.map(e=>e===squad?changed:e),'Place campaign '+(kind==='patrol'?'patrol point':'firing position'),input))return false;
+        if(kind==='patrol')setPatrolId(id);else setFiringId(id);
+        onSelectStart?.((kind==='patrol'?campaignPatrolId:campaignFiringId)(squadName,id),false);
+        return true;
+      }catch(e){setError(e instanceof Error?e.message:String(e));return false;}
+    },squadName+' · Click the floor to add '+label+'. Esc finishes.');
   }
   function updatePatrol(patch:Partial<import('../nativeOperations').NativePatrolPoint>){if(waypoint)update({patrol:{points:patrol.map(p=>p.id===waypoint.id?{...p,...patch}:p)}});}
   function mutatePatrol(remove=false){if(!entry||!waypoint||!doc)return;try{const id=campaignPatrolId(entry.name,waypoint.id);if(remove)commit(removeForgeNodes(doc,[id]).campaignEncounters??[],'Remove native patrol point');else{const result=duplicateForgeNodes(doc,[id]);commit(result.document.campaignEncounters??[],'Duplicate native patrol point');setPatrolId(result.ids[0]?.slice(('campaignPatrol:'+entry.name+':').length)??'');}}catch(problem){setError(String(problem));}}
@@ -369,6 +393,7 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
         </details>
         <details className="campaign-combat"><summary>Firing positions &amp; tactical groups · {entry.combat?firing.length:'start-derived defaults'}</summary>
           <p className="studio-hint">Firing positions are combat choices, not targets or forced actor teleports. Squad group selections determine which positions are eligible while attacking, searching or guarding. Navigation, cover and scripts still govern actual choices.</p>
+          {onPlaceStart&&<button type="button" disabled={placing||importing||firing.length>=512} onClick={()=>drawPoints('firing')}>Place firing positions · Group {(firePoint?.group??'a').toUpperCase()}</button>}
           {!entry.combat?<button onClick={()=>update({combat:customizeCampaignCombat(entry)})}>Customize firing source</button>:<>
             <button disabled={firing.length>=512} onClick={()=>{const id=crypto.randomUUID();update({combat:{...entry.combat!,points:[...firing,{id,position:[...(firePoint?.position??point?.position??entry.position)],group:firePoint?.group??'a'}]}});setFiringId(id);}}>Add firing position</button>
             <label>Firing position<select aria-label="Campaign firing position" value={firePoint?.id??''} onChange={e=>setFiringId(e.target.value)}>{firing.map((p,i)=><option key={p.id} value={p.id}>Point {i} · Group {p.group.toUpperCase()} · {p.position.join(', ')}</option>)}</select></label>
@@ -386,8 +411,10 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
             <p className="studio-hint">Reset restores start-derived positions and legacy group masks in one Undo step. Hidden/locked points still compile. Firing positions support XYZ only; Move/Frame/Inspector, Duplicate and same-map Copy/Paste use the existing source/history. Reprepare, Save and rebuild; verify actual combat in an owned session.</p>
           </>}
         </details>
-        <details className="campaign-patrol"><summary>Native patrol route · {patrol.length} points</summary>
-          <p className="studio-hint">Movement points are native squad source. Add points, arrange their order, then choose an Initial/Return moving state below. Lines show authored order, not generated navigation or guaranteed walkable paths. Loop modes need at least two points. Random modes use the engine's movement rules; positive weights and wait ranges are native fields.</p>
+        <details className="campaign-patrol"><summary>Native patrol route · {patrol.length} {patrol.length===1?'point':'points'}</summary>
+          <p className="studio-hint">Add two or more points to loop a route. The line shows their order. Check in game that the squad can reach each point.</p>
+          {onPlaceStart&&<button type="button" disabled={placing||importing||patrol.length>=32} onClick={()=>drawPoints('patrol')}>Draw patrol on map</button>}
+          {patrol.length>=2&&entry.behavior?.initialState!=='moving_loop'&&<button type="button" disabled={placing||importing} onClick={()=>update({behavior:{initialState:'moving_loop',returnState:entry.behavior?.returnState??'alert'}})}>Start on patrol loop</button>}
           <button disabled={patrol.length>=32} onClick={()=>{const id=crypto.randomUUID(),position=[...(waypoint?.position??point?.position??entry.position)] as [number,number,number];if(waypoint)position[0]=Math.min(2048,position[0]+2);update({patrol:{points:[...patrol,{id,position,facingRadians:waypoint?.facingRadians??0,weight:1,waitSeconds:[0,0]}]}});setPatrolId(id);}}>Add patrol point</button>
           {waypoint&&<><label>Patrol point<select aria-label="Campaign patrol point" value={waypoint.id} onChange={e=>setPatrolId(e.target.value)}>{patrol.map((p,i)=><option key={p.id} value={p.id}>Point {i} · {p.position.join(', ')}</option>)}</select></label>
             <fieldset disabled={!!waypoint.locked}><div className="studio-fields">{(['X','Y','Z'] as const).map((axis,i)=><label key={axis}>Patrol {axis}<NumberField label={'Campaign patrol '+axis} value={waypoint.position[i]} min={-2048} max={2048} step={.25} onCommit={value=>{const position=[...waypoint.position] as [number,number,number];position[i]=value;updatePatrol({position});}}/></label>)}
@@ -406,7 +433,7 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
           onChange={event=>update({startActive:event.target.checked})}/>Create actors when the map starts</label>}
         <p className="studio-hint">Leave initial creation off for mission-controlled encounters.
           Starting grids and firing points use the native source recipe; terrain contact, collision and AI navigation require native/game validation.</p>
-        <button type="button" disabled={points.some(point=>point.locked)} title="Unlock this group's AI points before removing the encounter." onClick={()=>commit(entries.filter(value=>value.name!==entry.name),'Remove campaign encounter source')}>
+        <button type="button" disabled={placing||[...points,...patrol,...firing].some(point=>point.locked)} title="Unlock this group's AI points before removing the encounter." onClick={()=>commit(entries.filter(value=>value.name!==entry.name),'Remove campaign encounter source')}>
           Remove encounter from source
         </button>
       </>}

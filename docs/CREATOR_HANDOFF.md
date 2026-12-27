@@ -693,6 +693,12 @@ Separately, installed 4717ed6f verified the Blood Gulch pistol preview and the r
 
 Earlier 7dc25793 passed the Scene preset and Undo check, individual material and lightmap selectors, dock collapse, fullscreen edge reveal and restore, and a shared tag value change through Save and reopen. Hunter opened on an idle animation. Sentinel rendered with one material unavailable.
 
+## Draw patrols and firing positions
+
+**Source build only.** In **Level editor → Objects & gameplay → AI encounters**, choose a campaign squad. Open **Native patrol route → Draw patrol on map**. Click the floor in travel order. Choose **Done placing** or press **Esc** to finish. Each point has its own Undo step. Choose **Start on patrol loop** after placing at least two points. You can still set the facing, wait range and weight of each point and choose a different return behavior.
+
+For cover positions, open **Firing positions & tactical groups → Place firing positions**. The button shows the group that will receive new points. The first edit keeps firing positions derived from the squad starts. To change groups, finish placing, choose a point and edit its group. Check which tactics use that group. Save, reopen and build the campaign to test the route. The line shows point order. Actual movement depends on native navigation.
+
 ## AI spawners in Halo 1 campaign projects
 
 1. In **Level editor → BSP Workshop**, start with a room. Switch to **Objects & gameplay**. Drag **Asset Library → AI spawner** onto the floor. In other modes, use **Switch to Campaign and place** only if you want campaign rules.
