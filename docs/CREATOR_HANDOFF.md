@@ -4,13 +4,13 @@
 
 Place an area in the next room and save. In **Level editor → AI encounters → Bring a squad or fight from another campaign**, choose a fight with travel between stages. Set **Travel area** to the new area. Keep **Start fight** on the timer if players should fight before traveling. A guest can advance the fight while the host stays behind.
 
-**In development** · Choose the stage range first. Open **Objectives, time limits & ending** to change the copy’s directions, objectives and deadlines. A blank deadline removes the timer. Choose a checkpoint to keep building the mission, or finish and optionally pick a compatible next map. Changing the stage range resets the copy settings.
+**Adapt the fight to your map.** Choose the stage range first. Open **Objectives, time limits & ending** to change the copy’s directions, objectives and deadlines. A blank deadline removes the timer. Choose a checkpoint to keep building the mission, or finish and optionally pick a compatible next map. Changing the stage range resets the copy settings.
 
 **Bring a fight into a second campaign**
 
 **Give teammates separate paths.** In **BSP Workshop → Halo material paths & player starts**, face the starts toward the opening and place them side by side. For an opening toward positive X, use the same X, different Y values and 0° facing. In the tested room, X 1 and Y −3, −1, 1, 3 left the guest a clear path even while the host stood still.
 
-**In development** · In Campaign, select a room, open **Halo material paths & player starts → Co-op starts**, choose the total number of starts in the room, facing and spacing, then **Line up co-op starts**. This centers the row, adds missing starts and checks the first unit ahead. Inspect the rest of the route in Play. This control is pending installed verification.
+**Line up players automatically.** In Campaign, select a room in BSP Workshop, open **Halo material paths & player starts → Co-op starts**, choose the total number of starts in the room, facing and spacing, then **Line up co-op starts**. This centers the row, adds missing starts and checks the first unit ahead. Inspect the rest of the route in Play. The installed test used four starts, 0° facing and 2 units of spacing.
 
 **Start a fight when the player enters the next room.** In **BSP Workshop → Halo material paths & player starts**, face your starts toward the opening. In **Objects & gameplay → Properties**, add a trigger volume beyond the join. Keep every starting point outside it. Save, then choose that area under **Start fight** when bringing in the encounter. If you want the enemies ahead of the player, place the formation beyond the trigger. Moving the trigger alone leaves the enemies where you placed them.
 

@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**P04-003, C34-connected-world and C34-ai-recovery** · Installed Spark d1b3b3af → CE 065d44c7, private two-player D3D11. Line up co-op starts created the four-position row in one edit. Undo, Redo, Save and reopen passed. Imported stages 2–3 retained local travel area, changed directions, second objective, 45 s deadline and linked reward. Source unchanged. First enemy death 39, guest inside 360 with host outside, second group 384 on both peers. Timeout recovery, displayed wording and mission handoff not verified in this run.
+
 **P04-003 and C34-ai-recovery** · Installed 8e4ec365 → CE 8c61b5e3. Rebound an imported fight’s travel area to the destination room. Host and guest saw first group at 33, first death 39, guest in area at 360 and second group at 372. New copy-specific objectives, timers and outcomes await installed verification.
 
 **P04-003, C34-connected-world and C34-ai-recovery** · CE e16f321b on installed Spark 8e4ec365. Two private Forerunner clients, guest alone walked across the direct room join and triggered imported stage 2. Both sampled the guest outside at 210 and inside at 240, first live enemy e27b0008 at 225. Host remained in room one. Manually spaced starts. New Workshop row action passed source checks only. No general reconnect, vehicle or between-stage acceptance.
