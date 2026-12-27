@@ -2,6 +2,8 @@
 
 **Bring a fight into a second campaign**
 
+**Start a fight when the player enters the next room.** In **BSP Workshop → Halo material paths & player starts**, face your starts toward the opening. In **Objects & gameplay → Properties**, add a trigger volume beyond the join. Keep every starting point outside it. Save, then choose that area under **Start fight** when bringing in the encounter. If you want the enemies ahead of the player, place the formation beyond the trigger. Moving the trigger alone leaves the enemies where you placed them.
+
 **Use a weapon already in your map.** Set **Properties → QuickForge game mode → Campaign** and place your starting area before dragging a weapon from the Asset Library. When bringing in the fight, choose **Reward → Use** and match the weapon’s name and coordinates. Place the fight and save. Undoing the import leaves your weapon where you placed it.
 
 To skip an opening patrol, set **First stage** to 2 before choosing **Start fight**. Pick an area you already placed in the new map. After **Check destination tags**, use **Enemy** to change every selected group that uses that enemy. Leave **Reward** on **Copy with formation** for a separate pickup. In the two-player playtest, expand **Fight supplies** to see when each player’s game first saw it. This tells you it appeared, not whether anyone picked it up.

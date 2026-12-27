@@ -1064,6 +1064,9 @@ try {
     const arrival=transfer&&process.env.SPARK_SQUAD_ARRIVAL==='1';
     const partial=arrival&&process.env.SPARK_SQUAD_PARTIAL==='1';
     const swap=partial&&process.env.SPARK_SQUAD_LOCAL_WEAPON==='1';
+    const walk=partial&&['1','joined'].includes(process.env.SPARK_SQUAD_WALK);
+    const beyond=walk&&process.env.SPARK_SQUAD_WALK==='joined';
+    let walkArea;
     let playTitle=campaignTitle;
     const reward=copyCE&&process.env.SPARK_SQUAD_REWARD==='1';
     const squadHealth=reward?5:copyCE&&process.env.SPARK_SQUAD_COMBAT==='1'?15:135;
@@ -1277,12 +1280,12 @@ try {
     }
     if(copyCE){
       const retry=process.env.SPARK_SQUAD_RETRY==='1';
-      async function addOccupiedArea(inspector){
+      async function addCampaignArea(inspector,walkIn=false){
         const logic=inspector.locator(".forge-logic-events");
         if(!await logic.evaluate(el=>el.open))await logic.locator(":scope > summary").click({timeout:8000});
-        // Cover the starting floor. This tests an occupied area, not walking into it.
+        const far=walkIn&&beyond;
         await logic.getByRole('button',{name:'Add trigger volume'}).click({timeout:8000});
-        for(const [label,value] of [['Position X','0'],['Position Y','0'],['Position Z','1'],['Trigger width','11'],['Trigger depth','9']]){
+        for(const [label,value] of [['Position X',far?'13':'0'],['Position Y','0'],['Position Z','1'],['Trigger width',far?'6':walkIn?'4':'11'],['Trigger depth',far?'8':walkIn?'4':'9']]){
           const field=inspector.getByLabel(label,{exact:true});
           await field.fill(value,{timeout:8000});await field.press('Tab');
           await expect(field).toHaveValue(value);
@@ -1328,7 +1331,7 @@ try {
           await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
           const logic=inspector.locator('.forge-logic-events');
           if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click({timeout:8000});
-          if(arrival)await addOccupiedArea(inspector);
+          if(arrival)await addCampaignArea(inspector);
           const setup=logic.locator('details').filter({has:page.getByText('Build a combat objective',{exact:true})}).last();
           await setup.getByText('Build a combat objective',{exact:true}).click({timeout:8000});
           if(partial){
@@ -1408,6 +1411,18 @@ try {
               const field=sources.getByLabel(label,{exact:true});
               await field.fill(value,{timeout:8000});await field.press('Tab');
             }
+            if(beyond){
+              const players=sources.getByRole('group',{name:/^Player (?:start )?\d+$/});
+              await expect(players).toHaveCount(4);
+              for(const [i,[x,y]] of [[1,-1],[1,1],[3,-1],[3,1]].entries()){
+                const facing=sources.getByLabel('Player start '+(i+1)+' facing',{exact:true});
+                for(const [input,n] of [[facing,0],[players.nth(i).getByLabel('X',{exact:true}),x],[players.nth(i).getByLabel('Y',{exact:true}),y]]){
+                  await input.fill(String(n),{timeout:8000});
+                  await input.press('Tab');
+                  await expect(input).toHaveValue(String(n));
+                }
+              }
+            }
             await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
             const properties=page.locator('.forge-inspector:visible');
             await properties.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
@@ -1416,7 +1431,7 @@ try {
             await page.keyboard.press('Control+s');
             await expect.poll(async()=> (await current()).gameMode,{timeout:12000}).toBe('campaign');
             if(partial){
-              await addOccupiedArea(properties);
+              await addCampaignArea(properties,walk);
               await page.keyboard.press('Control+s');
               await expect.poll(async()=> (await current()).logic?.triggers?.length,{timeout:10000}).toBe(1);
               entrance=(await current()).logic.triggers[0];
@@ -1471,6 +1486,12 @@ try {
             expect(steps.map(s=>s.kind)).toEqual(doc.logic.rules[0].actions.slice(partial?4:0).map(s=>s.kind));
             if(partial){
               expect(copy.logic.rules[0].event).toMatchObject({kind:'enter',triggerId:entrance.id});
+              if(walk){
+                walkArea=copy.logic.triggers.find(t=>t.id===entrance.id);
+                expect(walkArea).toMatchObject({position:[beyond?13:0,0,1],rotation:[0,0,0]});
+                expect(walkArea.dimensions.slice(0,2)).toEqual(beyond?[6,8]:[4,4]);
+                console.log('Walk-in starts',JSON.stringify(copy.spawns.map(s=>s.position)));
+              }
               expect(steps[0].text).toBe('Clear the entrance for supplies.');
               expect(a.actorPath).toBe(squads[1].actorPath);
               expect(b.actorPath).toBe(squads[1].actorPath);
@@ -1588,7 +1609,7 @@ try {
       }
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
-      receipt.squadCopy={crossing,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={crossing,walkArea,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';
