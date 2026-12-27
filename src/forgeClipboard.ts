@@ -410,7 +410,70 @@ export function pasteMaterialOptions(project:Project,clip:ForgeClipboard){
   });
 }
 
+function placementPath(p:ForgePlacement){
+  return p.tagClass+':'+workshopShaderKey(p.tagPath);
+}
+function placementIdentity(p:ForgePlacement){
+  return JSON.stringify([placementPath(p),p.sourceProjectId,p.sourceSha256,p.tagId]);
+}
+function placementConflicts(project:Project,nodes:ForgeNode[]){
+  const origins=new Map<string,Set<string|null>>();
+  for(const p of project.quickForge?.placements??[]){
+    const key=placementPath(p);
+    if(!origins.has(key))origins.set(key,new Set());
+    origins.get(key)!.add(p.sourceSha256);
+  }
+  const conflicts=new Set<string>();
+  for(const node of nodes){
+    if(node.type!=='placement'||node.value.publishedAssetId)continue;
+    const p=node.value,key=placementPath(p),existing=origins.get(key);
+    if(existing&&(existing.size>1||!existing.has(p.sourceSha256)))conflicts.add(placementIdentity(p));
+    else if(!existing)origins.set(key,new Set([p.sourceSha256]));
+  }
+  return conflicts;
+}
+
+/** One decision per original tag. A replacement supplies only the asset
+ * identity. Copied transforms, team and placement settings stay independent. */
+export function pastePlacementOptions(project:Project,clip:ForgeClipboard,includeChoices=true){
+  const groups=new Map<string,{placement:ForgePlacement;count:number}>();
+  for(const node of clip.nodes){
+    if(node.type!=='placement'||node.value.publishedAssetId)continue;
+    const p={...node.value,tagPath:placementAsset(node.value,clip.nativeImports).path};
+    const key=placementIdentity(p),group=groups.get(key);
+    if(group)group.count++;
+    else groups.set(key,{placement:p,count:1});
+  }
+  if(!groups.size)return [];
+  const local=new Map<string,ForgePlacement>();
+  if(includeChoices)for(const p of project.quickForge?.placements??[]){
+    if(!p.publishedAssetId)local.set(placementIdentity(p),p);
+  }
+  const conflicts=placementConflicts(project,[...groups.values()].map(g=>({type:'placement',value:g.placement})));
+  const crossMap=clip.sourceProjectId!==project.id;
+  return [...groups].map(([key,{placement,count}])=>{
+    const issue=conflicts.has(key)?'Different source at this path':
+      crossMap&&(!placement.sourceProjectId||!placement.sourceSha256||placement.tagId==null)?'Needs a local tag':'';
+    const alternatives=[...local].filter(([id,p])=>id!==key&&p.tagClass===placement.tagClass);
+    return {key,placement,count,issue,alternatives};
+  });
+}
+
+function checkPastePlacements(project:Project,paste:PreparedForgePaste){
+  const doc=project.quickForge!;
+  if(doc.placements.length+paste.nodes.filter(n=>n.type==='placement').length>1024)
+    throw Error('This paste would exceed 1024 placements. Copy fewer objects.');
+  if(paste.localAssets.size){
+    const local=new Set(doc.placements.filter(p=>!p.publishedAssetId).map(placementIdentity));
+    for(const key of paste.localAssets)if(!local.has(key))
+      throw Error('A replacement asset changed. Choose it again with Ctrl+Shift+V.');
+  }
+  if(placementConflicts(project,paste.nodes).size)
+    throw Error('Two different sources use the same tag path. Choose a replacement with Ctrl+Shift+V.');
+}
+
 export interface PreparedForgePaste {
+  localAssets:Set<string>;
   targetId: string;
   targetRuntime: RuntimeId;
   nodes: ForgeNode[];
@@ -425,10 +488,12 @@ export async function prepareForgePaste(
   clip: ForgeClipboard,
   prepare = prepareAssetImport,
   choices:ReadonlyMap<string,string>=new Map(),
+  assets:ReadonlyMap<string,string>=new Map(),
 ): Promise<PreparedForgePaste> {
   validate(clip);
   if (!project.quickForge) throw Error('Open an editable QuickForge map before pasting.');
   const result: PreparedForgePaste = {
+    localAssets:new Set(),
     targetId: project.id,
     targetRuntime: project.quickForge.runtimeId,
     nodes: structuredClone(clip.nodes),
@@ -468,27 +533,45 @@ export async function prepareForgePaste(
     if(node.value.terrainMaterials?.length)
       node.value.terrainMaterials=node.value.terrainMaterials.map(id=>id?remap(id):'');
   }
-  const resolve=importResolver(project,result.bindings,prepare);
-  for (const node of result.nodes) {
-    if (node.type !== 'placement') continue;
-    const v = node.value;
-    if (v.publishedAssetId) {
-      if (sameMap && project.quickForge.native?.assets.some((asset) => asset.id === v.publishedAssetId))
-        continue;
-      throw Error(
-        'Shared published assets require destination admission through SparkLink; raw clipboard copies cannot grant it.',
-      );
+  const localCopies=new Set<ForgePlacement>();
+  for(const node of result.nodes){
+    if(node.type!=='placement')continue;
+    const v=node.value;
+    if(v.publishedAssetId){
+      if(sameMap&&project.quickForge.native?.assets.some(a=>a.id===v.publishedAssetId))continue;
+      throw Error('Shared published assets require destination admission through SparkLink; raw clipboard copies cannot grant it.');
     }
-    // Authored loose-tag references have no compiled source to extract. They
-    // remain local to their original map and undergo the normal build preflight.
-    if (sameMap && v.sourceProjectId === null && v.sourceSha256 === null && v.tagId === null) continue;
-    // A copied imported instance may carry a staged path. Receipt metadata
-    // only locates its original identity; native admission still checks the
-    // actual original tag and complete dependency closure.
-    const admitted = await resolve(placementAsset(v,clip.nativeImports));
-    // Documents retain the original source identity. The native compiler's
-    // existing apply_quickforge binding rewrites only its staged copy.
-    v.tagPath = admitted.tagPath;
+    v.tagPath=placementAsset(v,clip.nativeImports).path;
+    const chosen=assets.get(placementIdentity(v));
+    if(!chosen){
+      if(!sameMap&&(!v.sourceProjectId||!v.sourceSha256||v.tagId==null))
+        throw Error('Choose a local tag for '+v.name+' with Ctrl+Shift+V.');
+      continue;
+    }
+    const local=project.quickForge.placements.find(p=>!p.publishedAssetId&&p.tagClass===v.tagClass&&placementIdentity(p)===chosen);
+    if(!local)throw Error('Choose an existing '+v.tagClass+' replacement for '+v.name+'.');
+    if((v.hmvPhysics==='fixed'||v.hmvPhysics==='phased')&&(local.tagId==null||!local.sourceSha256))throw Error('Choose a map asset for '+v.name+' to retain its physics settings.');
+    v.tagPath=local.tagPath;
+    v.tagId=local.tagId;
+    v.sourceProjectId=local.sourceProjectId;
+    v.sourceSha256=local.sourceSha256;
+    result.localAssets.add(chosen);
+    localCopies.add(v);
+  }
+  checkPastePlacements(project,result);
+  const resolve=importResolver(project,result.bindings,prepare);
+  const admittedPaths=new Map<string,string>();
+  for(const node of result.nodes){
+    if(node.type!=='placement')continue;
+    const v=node.value;
+    if(localCopies.has(v)||v.publishedAssetId)continue;
+    if(sameMap&&v.sourceProjectId===null&&v.sourceSha256===null&&v.tagId===null)continue;
+    const key=placementIdentity(v);
+    if(!admittedPaths.has(key)){
+      const admitted=await resolve(placementAsset(v,[]));
+      admittedPaths.set(key,admitted.tagPath);
+    }
+    v.tagPath=admittedPaths.get(key)!;
   }
   const resolved=new Map<string,string>();
   for(const material of result.materials){
@@ -527,14 +610,15 @@ export function applyForgePaste(
     throw Error(
       'A copied material changed during paste. Paste again to resolve its current source; no objects were added.',
     );
+  checkPastePlacements(current,paste);
   if(current.quickForge.materials.length+paste.materials.length>64)
     throw Error('The material list changed. Paste again and reuse more materials.');
   let project = current;
   for (const binding of paste.bindings){
-    if(binding.tagClass==='senv'&&project.nativeAssetImports?.some(b=>
-      (b.id===binding.id||b.tagClass==='senv'&&workshopShaderKey(b.nativePath)===workshopShaderKey(binding.nativePath))&&
+    if(project.nativeAssetImports?.some(b=>
+      (b.id===binding.id||b.tagClass===binding.tagClass&&workshopShaderKey(b.nativePath)===workshopShaderKey(binding.nativePath))&&
       (!sameSource(b,binding)||workshopShaderKey(b.nativePath)!==workshopShaderKey(binding.nativePath))))
-      throw Error('A different shader now uses this path. Paste with Ctrl+Shift+V to choose another material.');
+      throw Error(binding.tagClass==='senv'?'A different shader now uses this path. Paste with Ctrl+Shift+V to choose another material.':'A different asset now uses this path. Choose another tag with Ctrl+Shift+V.');
     project=attachAssetImport(project,binding);
   }
   const doc = { ...project.quickForge!, materials: [...project.quickForge!.materials, ...paste.materials] };

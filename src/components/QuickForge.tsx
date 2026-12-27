@@ -24,7 +24,7 @@ import {openMapPreviewSource} from '../mapPreviewSource';
 import { publishTextureResources, useTextureResourceScope } from '../textureResourceScope';
 import { prepareCampaignActor, prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard, useAssetPlacementFailures } from '../nativeAssetImport';
 import { draggedAsset } from '../assetDragRegistry';
-import {type ForgeClipboard,pasteMaterialOptions,copyForgeSelection,readForgeSelection,prepareVolumeMaterials,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
+import {type ForgeClipboard,pastePlacementOptions,pasteMaterialOptions,copyForgeSelection,readForgeSelection,prepareVolumeMaterials,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
 import MapExport from './MapExport';
 import BuildTargets from './BuildTargets';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
@@ -449,7 +449,7 @@ export function NewMapWizard({
   );
 }
 function PasteMaterials({project,clip,onPaste,onCancel}:{
-  project:Project;clip:ForgeClipboard;onPaste:(choices:Map<string,string>)=>void;onCancel:()=>void;
+  project:Project;clip:ForgeClipboard;onPaste:(choices:Map<string,string>,assets:Map<string,string>)=>void;onCancel:()=>void;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   const [choices,setChoices]=useState(new Map<string,string>());
@@ -460,12 +460,40 @@ function PasteMaterials({project,clip,onPaste,onCancel}:{
   },[]);
   const available=project.quickForge!.materials.filter(m=>!m.name.startsWith('+'));
   const rows=pasteMaterialOptions(project,clip);
+  const assets=useMemo(()=>pastePlacementOptions(project,clip),[project,clip]);
+  const [replacements,setReplacements]=useState(new Map<string,string>());
+  const [focusKey,setFocusKey]=useState('');
+  const unresolved=assets.filter(row=>row.issue&&!replacements.has(row.key));
+  const active=assets.find(row=>row.key===focusKey)??unresolved[0]??assets[0];
+  const title=assets.length?rows.length?'Paste assets and materials':'Paste assets':'Paste with materials';
   const needs=rows.filter(({material,required})=>required&&!choices.has(material.id));
   const total=project.quickForge!.materials.length+rows.filter(({material,same})=>!same&&!choices.has(material.id)).length;
-  return <dialog ref={dialog} role="dialog" aria-label="Paste with materials" className="forge-paste-materials"
+  return <dialog ref={dialog} role="dialog" aria-label={title} className="forge-paste-materials"
     onCancel={onCancel} onKeyDown={event=>event.stopPropagation()}>
-    <h3>Paste with materials</h3>
-    <p>Choose a surface for each material. Painted terrain keeps its pattern. Only the new objects change.</p>
+    <h3>{title}</h3>
+    {active&&<p>Choose a matching asset already placed here. Copies keep their layout and placement settings.</p>}
+    {active&&<div className="volume-materials">
+      <label>Copied asset
+        <select value={active.key} onChange={event=>setFocusKey(event.target.value)}>
+          {assets.map(row=><option key={row.key} value={row.key}>
+            {replacements.has(row.key)?'Replaced · ':row.issue?'Needs choice · ':''}{row.placement.name} × {row.count} · {row.placement.tagPath}
+          </option>)}
+        </select>
+      </label>
+      <label>Use for {active.count===1?'this object':active.count+' objects'}
+        <select value={replacements.get(active.key)??''} onChange={event=>{
+          const next=new Map(replacements);
+          if(event.target.value)next.set(active.key,event.target.value);else next.delete(active.key);
+          setFocusKey(active.key);setReplacements(next);
+        }}>
+          <option value="">{active.issue||'Keep original asset'}</option>
+          {active.alternatives.map(([id,p])=><option key={id} value={id}>{p.name} · {p.tagPath}</option>)}
+        </select>
+      </label>
+      {!active.alternatives.length&&<small>Place another asset of this type in the destination map to use it here.</small>}
+      {unresolved.length>0&&unresolved[0]!==active&&<button type="button" onClick={()=>setFocusKey(unresolved[0].key)}>Next unresolved asset</button>}
+    </div>}
+    {!!rows.length&&<p>Choose a surface for each material. Painted terrain keeps its pattern. Only the new objects change.</p>}
     <div className="volume-materials">
       {rows.map(({material,required,same})=><label key={material.id}>
         <span title={material.shaderPath??material.name}>{material.name}</span>
@@ -479,10 +507,10 @@ function PasteMaterials({project,clip,onPaste,onCancel}:{
         </select>
       </label>)}
     </div>
-    <p role="status">{needs.length?available.length?'Choose replacements for materials without a verified source.':'Add a surface material to this map first.':
+    <p role="status">{unresolved.length?unresolved.length+' asset choices remaining.':!rows.length?clip.nodes.length+' objects ready to paste.':needs.length?available.length?'Choose replacements for materials without a verified source.':'Add a surface material to this map first.':
       total>64?'Reuse '+(total-64)+' more materials to fit this map.':total+' of 64 material slots after paste.'}</p>
     <div className="button-row">
-      <button type="button" className="primary" disabled={!!needs.length||total>64} onClick={()=>onPaste(choices)}>Paste</button>
+      <button type="button" className="primary" disabled={!!unresolved.length||!!needs.length||total>64} onClick={()=>onPaste(choices,replacements)}>Paste</button>
       <button type="button" onClick={onCancel}>Cancel</button>
     </div>
   </dialog>;
@@ -1461,22 +1489,29 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }
   const [pasteRequest,setPasteRequest]=useState<{clip:ForgeClipboard;destination:QuickForgeDocument}>();
   useEffect(()=>setPasteRequest(undefined),[doc,project.id,activity.active,studioRole,bspMode]);
+  function copySelection(){
+    try{
+      const count=copyForgeSelection(latestProject.current,selected);
+      notify(count?count+' object(s) copied. Ctrl+V to paste. Ctrl+Shift+V to choose assets and materials.':'Select unlocked objects in QuickForge first.','info');
+    }catch(error){notify(String(error),'error');}
+  }
   function pasteSelection(choose=false){
     if(assetBusy||studioRole==='viewer')return;
     const copied=readForgeSelection();if(!copied){notify('Copy compatible QuickForge objects first (Ctrl+C).','info');return;}
     const rows=pasteMaterialOptions(project,copied);
-    if(rows.length&&(choose||rows.some(row=>row.required)||doc.materials.length+rows.filter(row=>!row.same).length>64)){
+    const assets=pastePlacementOptions(project,copied,false);
+    if((choose&&(rows.length||assets.length))||assets.some(a=>a.issue)||rows.some(row=>row.required)||doc.materials.length+rows.filter(row=>!row.same).length>64){
       setPasteRequest({clip:copied,destination:doc});
       return;
     }
     void commitPaste(copied);
   }
-  async function commitPaste(copied:ForgeClipboard,choices?:Map<string,string>){
+  async function commitPaste(copied:ForgeClipboard,choices?:Map<string,string>,assets?:Map<string,string>){
     setPasteRequest(undefined);
     if(assetBusy||studioRole==='viewer'||!activity.active||latestProject.current.quickForge!==doc)return;
     setAssetBusy(true);
     const valid=beginAssetImport();
-    try{const prepared=await prepareForgePaste(latestProject.current,copied,undefined,choices);if(!valid())return;const pasted=applyForgePaste(latestProject.current,prepared);edit(pasted.project,`Paste ${pasted.ids.length} QuickForge object(s)`);setSelected(pasted.ids);setWorkshopSelected(null);}
+    try{const prepared=await prepareForgePaste(latestProject.current,copied,undefined,choices,assets);if(!valid())return;const pasted=applyForgePaste(latestProject.current,prepared);edit(pasted.project,`Paste ${pasted.ids.length} QuickForge object(s)`);setSelected(pasted.ids);setWorkshopSelected(null);}
     catch(error){if(valid())notify(String(error),'error');}finally{if(valid())setAssetBusy(false);}
   }
   function remove() {
@@ -1515,7 +1550,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         return;
       if (document.querySelector('canvas[data-gs-fly-active="true"]')) return;
       if (event.ctrlKey || event.metaKey) {
-        if(event.key.toLowerCase()==='c'){event.preventDefault();try{const count=copyForgeSelection(latestProject.current,selected);if(count)notify(`${count} object(s) copied. Ctrl+V to paste. Ctrl+Shift+V to choose materials.`);}catch(error){notify(String(error),'error');}}
+        if(event.key.toLowerCase()==='c'){event.preventDefault();copySelection();}
         if(event.key.toLowerCase()==='v'&&!assetBusy){event.preventDefault();pasteSelection(event.shiftKey);}
         if (event.key.toLowerCase() === 'd') {
           event.preventDefault();
@@ -2277,7 +2312,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   return (
     <div className={`forge-workspace ${bspMode ? 'bsp-active' : ''}`}>
       {pasteRequest?.destination===doc&&activity.active&&<PasteMaterials project={project} clip={pasteRequest.clip}
-        onCancel={()=>setPasteRequest(undefined)} onPaste={choices=>void commitPaste(pasteRequest.clip,choices)}/>}
+        onCancel={()=>setPasteRequest(undefined)} onPaste={(choices,assets)=>void commitPaste(pasteRequest.clip,choices,assets)}/>}
       <div className="bsp-editor-switch" role="group" aria-label="Geometry authoring mode">
         <LevelToolbarSlot />
         <button
@@ -2591,6 +2626,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           )}
           {!nodes.length && <p className="forge-hint">Add a sealed room from the palette to begin.</p>}
           <div className="forge-hierarchy-footer">
+            {!bspMode&&<>
+              <button type="button" className="small-button" title="Copy selected objects (Ctrl+C)" disabled={!mutableNodes.length} onClick={copySelection}>Copy</button>
+              <button type="button" className="small-button" title="Paste and choose assets and materials (Ctrl+Shift+V)" disabled={assetBusy||studioRole==='viewer'} onClick={()=>pasteSelection(true)}>Paste…</button>
+            </>}
             <button className="small-button" disabled={!mutableNodes.length&&!pickup} onClick={duplicate}>
               <Copy size={13} />
               Duplicate

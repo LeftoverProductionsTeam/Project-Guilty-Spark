@@ -1,5 +1,11 @@
 # Native BSP Workshop
 
+## Copy objects between QuickForge maps
+
+In the World Outliner, select unlocked objects and choose **Copy**. Switch maps and choose **Paste…** to review the assets and materials together. Choose a copied asset and pick a replacement of the same type already placed in this map. One choice covers all copies of that tag. Copies keep their arrangement, facing and team. To use an asset that is missing from the list, place one instance from the Asset Library first.
+
+**Ctrl+V** keeps the originals when possible and opens the picker if tag sources conflict. **Ctrl+Shift+V** opens it directly. Replacements affect only the pasted group. Undo removes the group in one edit. This workflow is pending desktop verification.
+
 ## Copy painted QuickForge terrain between maps
 
 Select the terrain in QuickForge and press **Ctrl+C**. Switch to the destination QuickForge map and press **Ctrl+V**. Spark copies the heights, base surface and painted cells. Unpainted cells keep inheriting the base. If the original shader cannot be identified, choose a surface from this map before placing. Use **Ctrl+Shift+V** to choose replacements yourself, including when you want several painted surfaces to use the same material. Undo removes the paste as one edit.
