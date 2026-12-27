@@ -100,6 +100,8 @@ pub(crate) fn find(
     project: &Project,
     tools: &ForgeToolchain,
     jobs: &Path,
+    // The build plan includes both mission briefings and Logic / Events objectives.
+    mission_hud: bool,
 ) -> Option<QuickForgeBuildReceipt> {
     // Shared semantic recipes retain their own reviewed preparation protocol.
     // Local imports are eligible only with fresh receipt and source hash checks.
@@ -169,8 +171,6 @@ pub(crate) fn find(
             if crate::native_logic::has_source(document) {
                 required.insert("invaderScript");
             }
-            let mission_hud=crate::creative::native_mission_binding(project,document)?
-                .map(|binding|crate::creative::native_mission_hud(&binding)).transpose()?.flatten().is_some();
             if mission_hud || (document.game_mode!="campaign" && project.firefight.as_ref().is_some_and(|config|config.native_hud_messages==Some(true))){
                 required.insert("invaderString");
             }

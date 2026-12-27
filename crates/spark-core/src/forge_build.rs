@@ -419,7 +419,7 @@ pub fn run_prepared_job(
     let import_library = jobs_root.parent().ok_or_else(|| SparkError::Invalid("Managed jobs folder has no library root".into()))?;
     let jobs_root=future_jobs_root(jobs_root)?;
     if !export_only&&prepared.is_none()&&extra_blockers.is_empty()&&mission.is_ok(){
-        if let Some(receipt)=crate::forge_reuse::find(project,tools,&jobs_root).filter(|receipt|reuse_has_scene_sources(tools,receipt,document)){
+        if let Some(receipt)=crate::forge_reuse::find(project,tools,&jobs_root,mission_hud.is_some()).filter(|receipt|reuse_has_scene_sources(tools,receipt,document)){
             let readback=(|| -> Result<()> {
                 let round=crate::firefight::native_round_plan(project)?;
                 if project.firefight.is_some()&&document.game_mode!="campaign"&&round.is_none(){return invalid("The retained build has no current prepared native Firefight controller");}

@@ -108,6 +108,8 @@ struct CombatGroup {
     last_active_tick:Option<u32>,
     #[serde(skip)]
     first_actor:Option<u32>,
+    #[serde(skip)]
+    actor_start:Option<u32>,
     first_actor_death_tick:Option<u32>,
     host_sample:Option<BodySample>,
     guest_sample:Option<BodySample>,
@@ -135,7 +137,7 @@ fn observe_bodies(groups:&mut [CombatGroup],text:&str,guest:bool) {
         let Some(health)=fields.nth(4).and_then(|v|v.parse::<f32>().ok()).filter(|v|v.is_finite()) else {continue};
         let dead=match fields.nth(1){Some("1")=>true,Some("0")=>false,_=>continue};
         if fields.count()!=3 {continue;}
-        let Some(group)=groups.iter_mut().find(|g|g.first_actor==Some(id)&&g.first_active_tick.is_some_and(|start|tick>=start)) else {continue};
+        let Some(group)=groups.iter_mut().find(|g|g.first_actor==Some(id)&&g.actor_start.is_some_and(|start|tick>=start)) else {continue};
         let sample=if guest {&mut group.guest_sample} else {&mut group.host_sample};
         if sample.as_ref().is_some_and(|last|last.tick>=tick){continue;}
         *sample=Some(BodySample{tick,health:health.max(0.0),dead});
@@ -145,7 +147,18 @@ fn observe_bodies(groups:&mut [CombatGroup],text:&str,guest:bool) {
 
 // A runtime actor points at a compiled scenario index. Never infer activity from
 // the authored start flag, an objective change, or a missing actor sample.
-fn observe_combat(groups:&mut [CombatGroup],text:&str) {
+fn observe_combat(groups:&mut [CombatGroup],text:&str,restore:Option<u32>) {
+    // A retry can replace units or reuse a handle. Keep group history, but only
+    // pair host and guest readings from the first active unit of this attempt.
+    if let Some(boundary)=restore {
+        for group in groups.iter_mut().filter(|g|g.actor_start.is_some_and(|t|t<=boundary)) {
+            group.first_actor=None;
+            group.actor_start=None;
+            group.first_actor_death_tick=None;
+            group.host_sample=None;
+            group.guest_sample=None;
+        }
+    }
     for line in text.lines() {
         let Some((_,row))=line.split_once("network test: ai control ") else {continue};
         let Some((sample,index))=row.rsplit_once(" encounter ") else {continue};
@@ -158,7 +171,9 @@ fn observe_combat(groups:&mut [CombatGroup],text:&str) {
             !fields.take(4).eq(["active","1","dormant","0"]) {continue;}
         group.first_active_tick.get_or_insert(tick);
         group.last_active_tick=Some(group.last_active_tick.unwrap_or_default().max(tick));
+        if restore.is_some_and(|boundary|tick<=boundary){continue;}
         group.first_actor.get_or_insert(id);
+        group.actor_start.get_or_insert(tick);
     }
     observe_bodies(groups,text,false);
 }
@@ -1445,13 +1460,13 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 local_map_loaded |= tail.lines().any(|line|line.split_once(&map_marker).is_some_and(|(_,rest)|
                     rest.split_once(" tags, ").is_some_and(|(count,parts)|count.parse::<u32>().is_ok_and(|n|n>0) && parts.ends_with(" bytes of runtime tags)"))));
                 if local_map_loaded {
-                    observe_combat(&mut combat,&tail);
+                    if view.game_sha256.is_some(){observe_reload(&mut view.checkpoint_reload,&tail);}
+                    observe_combat(&mut combat,&tail,view.checkpoint_reload.as_ref().map(|r|r.at_tick));
                     if let Some(guest)=run.guest.as_ref().filter(|_|guest_map_loaded) {
                         let samples=String::from_utf8_lossy(&lock(&guest.tail)?).to_string();
                         observe_bodies(&mut combat,&samples,true);
                     }
                     if view.game_sha256.is_some() {
-                        observe_reload(&mut view.checkpoint_reload,&tail);
                         view.combat_groups.clone_from(&combat);
                     }
                 }
@@ -1622,7 +1637,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
                     doc.native.is_none() && !doc.campaign_encounters.is_empty()) {
                 return Err("AI combat tests require a CE or MCC campaign with authored AI spawners.".into());
             }
-            encounter_names.into_iter().map(|name|CombatGroup{name,first_active_tick:None,last_active_tick:None,first_actor:None,host_sample:None,guest_sample:None,first_actor_death_tick:None}).collect()
+            encounter_names.into_iter().map(|name|CombatGroup{name,first_active_tick:None,last_active_tick:None,first_actor:None,actor_start:None,host_sample:None,guest_sample:None,first_actor_death_tick:None}).collect()
         } else {Vec::new()};
         let local_variant = if mcc_desktop {
             let sha = expected_executable_sha256.as_deref().ok_or("Review Forerunner before starting this map.")?;
@@ -1812,21 +1827,21 @@ mod tests {
     }
     #[test]
     fn combat_readback_needs_an_active_controller_in_the_compiled_encounter(){
-        let mut groups=[CombatGroup{name:"gate".into(),first_active_tick:None,last_active_tick:None,first_actor:None,host_sample:None,guest_sample:None,first_actor_death_tick:None}];
+        let mut groups=[CombatGroup{name:"gate".into(),first_active_tick:None,last_active_tick:None,first_actor:None,actor_start:None,host_sample:None,guest_sample:None,first_actor_death_tick:None}];
         for row in ["1 abcd1234 active 0 dormant 0 encounter 0","2 abcd1234 active 1 dormant 1 encounter 0",
             "3 abcd1234 active 1 dormant 0 encounter -1","4 abcd1234 active 1 dormant 0 encounter 1"] {
-            observe_combat(&mut groups,&format!("network test: ai control {row}"));
+            observe_combat(&mut groups,&format!("network test: ai control {row}"),None);
         }
         assert_eq!(groups[0].first_active_tick,None);
         for tick in [30,45] {
-            observe_combat(&mut groups,&format!("prefix network test: ai control {tick} abcd1234 active 1 dormant 0 action 7 encounter 0"));
+            observe_combat(&mut groups,&format!("prefix network test: ai control {tick} abcd1234 active 1 dormant 0 action 7 encounter 0"),None);
         }
         assert_eq!(groups[0].first_active_tick,Some(30));
         for (id,dead) in [("abcd1235",1),("abcd1234",0)] {
-            observe_combat(&mut groups,&format!("network test: actor 45 host {id} e2840110 0 0 0 0 0 {dead} ffffffff -1 0"));
+            observe_combat(&mut groups,&format!("network test: actor 45 host {id} e2840110 0 0 0 0 0 {dead} ffffffff -1 0"),None);
         }
         assert_eq!(groups[0].first_actor_death_tick,None);
-        observe_combat(&mut groups,"network test: actor 60 host abcd1234 e2840110 0 0 0 -0.1 0 1 ffffffff -1 0");
+        observe_combat(&mut groups,"network test: actor 60 host abcd1234 e2840110 0 0 0 -0.1 0 1 ffffffff -1 0",None);
         assert_eq!(groups[0].first_actor_death_tick,Some(60));
         let host=groups[0].host_sample.as_ref().unwrap();
         assert!(host.dead && host.health==0.0);
@@ -1837,6 +1852,19 @@ mod tests {
         }
         let guest=groups[0].guest_sample.as_ref().unwrap();
         assert_eq!((guest.tick,guest.health,guest.dead),(57,0.58,false));
+        let old="network test: ai control 45 abcd1234 active 1 dormant 0 encounter 0";
+        observe_combat(&mut groups,old,Some(75));
+        assert!(groups[0].guest_sample.is_none() && groups[0].host_sample.is_none());
+        assert_eq!(groups[0].first_actor_death_tick,None);
+        let new="network test: ai control 90 abcd1235 active 1 dormant 0 encounter 0";
+        observe_combat(&mut groups,&format!("{old}\n{new}"),Some(75));
+        assert_eq!(groups[0].first_active_tick,Some(30));
+        assert_eq!(groups[0].last_active_tick,Some(90));
+        for tick in [60,90] {
+            observe_bodies(&mut groups,&format!("network test: actor {tick} client abcd1235 e2840110 0 0 0 1 0 0 ffffffff -1 1"),true);
+            observe_combat(&mut groups,old,Some(75));
+            assert_eq!(groups[0].guest_sample.as_ref().map(|s|s.tick),(tick==90).then_some(90));
+        }
     }
     fn session(id: &str, project: &str) -> Arc<Session> {
         Arc::new(Session { view:Mutex::new(View{crossing:None,pickup_types:vec![],vehicle_types:vec![],local_pair:false,guest_process_id:None,game_type_id:None,game_type_name:None,game_type_sha256:None,tracing_status:None,local_match:false,checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })

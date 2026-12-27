@@ -233,7 +233,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       </details>}
       {!!groups?.length&&!busy&&<details className="forge-combat-report">
         <summary>{running?'AI test':'Last AI test'} · {observed}/{groups.length} groups seen{reload?' · Checkpoint restored ×'+reload.count:''}</summary>
-        <small>{running?'Automatic aim and fire. Move to reach enemies. ':''}Times show the first actor seen in each group and its death if observed. Other actors may still be alive.</small>
+        <small>{running?'Automatic aim and fire. Move to reach enemies. ':''}{reload?'Group times start at mission launch. Health and deaths show only the current attempt.':'Times show the first actor seen in each group and its death if observed.'} Other actors may still be alive.</small>
         {reload&&<div>Last restore at {(reload.atTick/30).toFixed(1)} s · Rewound {(reload.rewoundTicks/30).toFixed(1)} s</div>}
         {session?.localPair&&<small>Host and guest report the same actor at separate times. A missing reading does not confirm a death.</small>}
         {groups.map((group,index)=><div key={index}>{group.name} · {group.firstActiveTick==null?'Not seen':(group.firstActiveTick/30).toFixed(1)+' s'}{group.firstActorDeathTick!=null&&' · Down at '+(group.firstActorDeathTick/30).toFixed(1)+' s'}{reload&&group.lastActiveTick!=null&&group.lastActiveTick>reload.atTick&&' · Active after restore'}
