@@ -553,6 +553,27 @@ impl CampaignWatch {
     }
 }
 
+// JoshRob's ChupathingyCE stats_log protocol (#435, see CONTRIBUTORS.md).
+// Count samples in one stream, never repeated polls or console/debug copies.
+fn campaign_rendered(log: &str, name: &str) -> bool {
+    let selector = format!("map={name}@ce");
+    log.split("\n--- Private ").any(|stream| {
+        let mut samples = 0;
+        for line in stream.split_inclusive('\n').filter(|s| s.ends_with('\n')) {
+            let Some((_, record)) = line.split_once("STATS fps=") else { continue };
+            let mut fields = record.split_ascii_whitespace();
+            let positive = fields.next().and_then(|s| s.parse::<f32>().ok())
+                .is_some_and(|n| n.is_finite() && n > 0.0);
+            let matching = fields.next() == Some("mode=campaign")
+                && fields.next().is_some_and(|field| field.eq_ignore_ascii_case(&selector));
+            let visible = record.rsplit_once(" res=").and_then(|(_, size)| size.trim().split_once('x'))
+                .is_some_and(|(w,h)| [w,h].iter().all(|n| n.parse::<u32>().is_ok_and(|v| v > 0)));
+            if positive && matching && visible { samples += 1; } else { samples = 0; }
+        }
+        samples >= 2
+    })
+}
+
 struct PlayClient {
     campaign: Option<Arc<CampaignWatch>>,
     process: ce_host_native::OwnedProcess,
@@ -1113,8 +1134,8 @@ fn forerunner_commands(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&
     if startup!=stage.forerunner_startup{return Err("Forerunner startup contract changed after staging; no process was launched".into());}
     apply_forerunner_startup(&mut command,startup)?;
     if stage.linked_campaign && !pair && stage.local_variant.is_none() {
-        // Keep the native map-start diagnostic in this private session only.
-        command.env("HALO_CONSOLE_LOG","all").env("HALO_FRAME_HITCHES","1");
+        // Request per-map rendering evidence in this private session only.
+        command.env("HALO_CONSOLE_LOG","all").env("HALO_STATS_LOG","true");
     }
     if let Some(variant) = stage.local_variant {
         if vehicle_test || stage.forerunner_vr || stage.forerunner_extraction || !core::ce_host::map_selector(&stage.map) {
@@ -1434,6 +1455,8 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
     let mut departed=false;
     let mut confirmed_before_departure=false;
     let mut reported_destination=false;
+    let mut checked_destination=None;
+    let mut rendered_destination=false;
     // The diagnostic file and console tail update on separate passes. Publish
     // a restore only alongside the corresponding per-attempt combat samples.
     let mut observed_reload=None;
@@ -1462,6 +1485,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                     if maps::hash_file(&path).map_err(error)? != *pin {
                         return Err(format!("{name}.map changed during the mission transition. Stop and play again."));
                     }
+                    checked_destination=Some((name.clone(),pin.clone()));
                     lock(&session.view)?.detail=format!(
                         "Forerunner read the tags for {name}. Private copy {:.8} matches the installed mission at launch. Check gameplay in Forerunner.", pin);
                 }
@@ -1492,6 +1516,14 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
             if let Some(watch) = run.host.campaign.as_ref().filter(|w| w.loaded.get().is_none()) {
                 watch.observe(&output);
                 if let Some(guest) = &guest_output { watch.observe(guest); }
+            }
+            if !rendered_destination && run.guest.is_none() && run.stage.local_variant.is_none() {
+                if let Some((name,pin)) = &checked_destination {
+                    if campaign_rendered(&output, name) {
+                        lock(&session.view)?.detail = format!("Forerunner rendered {name} in campaign mode. Private copy {:.8} matched the installed mission. Test the player controls in the game.", pin);
+                        rendered_destination=true;
+                    }
+                }
             }
             let fault=fatal_native_line(&output);
             let mut view=lock(&session.view)?;
@@ -1988,6 +2020,19 @@ mod tests {
         assert_eq!(pins[relative], maps::hash_file(&source).unwrap());
         assert_eq!(fs::read(root.join(relative)).unwrap(), data);
         assert_eq!(fs::read(source).unwrap(), data);
+    }
+
+    #[test]
+    fn campaign_link_requires_two_visible_samples_from_the_same_stream() {
+        let row = "STATS fps=59.9 mode=campaign map=second@ce gpu=\"Test device\" res=640x480\r\n";
+        assert!(campaign_rendered(&row.repeat(2), "second"));
+        assert!(!campaign_rendered(&row.repeat(2), "first"));
+        assert!(!campaign_rendered(&format!("{row}\n--- Private profile/logs/debug.txt ---\n{row}"), "second"));
+        assert!(!campaign_rendered(&format!("{row}{}",row.trim_end()), "second"));
+        for bad in [row.replace("campaign","menus"), row.replace("59.9","0"),
+            row.replace("59.9","inf"), row.replace("640x480","0x480"), row.replace("second","second2")] {
+            assert!(!campaign_rendered(&format!("{row}{bad}{row}"), "second"));
+        }
     }
 
     #[test]

@@ -1599,7 +1599,8 @@ try {
         expect(reviewed[1].behavior).toMatchObject({initialState:'moving_loop_back_and_forth',returnState:'moving_loop_back_and_forth'});
       }
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===playTitle).id;
-      const handoff=process.env.SPARK_SQUAD_HANDOFF==='1';
+      const renderHandoff=process.env.SPARK_SQUAD_HANDOFF==='render';
+      const handoff=renderHandoff||process.env.SPARK_SQUAD_HANDOFF==='1';
       if(handoff){
         const properties=page.locator('.forge-inspector:visible');
         await properties.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
@@ -1609,7 +1610,7 @@ try {
         const seq=logic.locator('.forge-logic-rule').last();
         await seq.getByLabel('Logic event',{exact:true}).selectOption('timer');
         const timer=seq.getByLabel('Logic timer seconds',{exact:true});
-        await timer.fill('10');await timer.press('Enter');
+        await timer.fill(renderHandoff?'12':'10');await timer.press('Enter');
         await seq.getByLabel('Sequence step 1',{exact:true}).selectOption('finishMission');
         const next=seq.getByLabel('Next campaign map');
         await next.fill('sounds.map');await next.press('Enter');
@@ -1621,7 +1622,7 @@ try {
         await page.keyboard.press('Control+y');await expect(next).toHaveValue('be_native');
         await page.keyboard.press('Control+s');
         const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge.logic?.rules.at(-1);
-        await expect.poll(saved,{timeout:12000}).toMatchObject({enabled:true,event:{kind:'timer',seconds:10},actions:[{kind:'finishMission',nextLevel:'be_native'}]});
+        await expect.poll(saved,{timeout:12000}).toMatchObject({enabled:true,event:{kind:'timer',seconds:renderHandoff?12:10},actions:[{kind:'finishMission',nextLevel:'be_native'}]});
         await page.reload();
         await chooseTool(page,'Map library');
         await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
@@ -1825,7 +1826,7 @@ try {
           let destination;
           if(handoff){
             const sha256=process.env.SPARK_AUTHORED_CE_DONOR;
-            let live,lastPhase;
+            let live,lastPhase,frames;
             try{
               await expect.poll(async()=>{
                 live=await call('runtime_rebuild_status');
@@ -1834,12 +1835,24 @@ try {
                 if(live.phase!=='campaignTransition')return false;
                 expect(live.gameSha256).toBeFalsy();
                 expect(live.gameBuildId).toBeFalsy();
-                return live.detail.includes('read the tags for be_native')&&live.detail.includes(sha256.slice(0,8));
+                if(!live.detail.includes(sha256.slice(0,8)))return false;
+                const rendered=live.detail.includes('rendered be_native in campaign mode');
+                if(!renderHandoff)return rendered||live.detail.includes('read the tags for be_native');
+                if(!rendered)return false;
+                // Recheck native output independently of the editor's status message.
+                for(const stream of live.consoleTail.split('\n--- Private ')){
+                  const rows=stream.split(/\r?\n/).filter(line=>line.includes('STATS fps=')).slice(-2);
+                  if(rows.length===2&&rows.every(line=>{
+                    const m=line.match(/STATS fps=(\d+(?:\.\d+)?) mode=campaign map=be_native@ce gpu=".*" res=(\d+)x(\d+)\s*$/i);
+                    return m&&m.slice(1).every(v=>Number(v)>0);
+                  })){frames=rows;return true;}
+                }
+                return false;
               },{timeout:80000,intervals:[500,1000]}).toBe(true);
               const lines=live.consoleTail.split(/\r?\n/).filter(s=>/map start:|the scripts end|Custom Edition map |spark-playtest-ready-v1|map_name |failed to load/i.test(s));
-              destination={name:'be_native',sha256,detail:live.detail,lines:lines.slice(-12)};
+              destination={name:'be_native',sha256,frames,detail:live.detail,lines:lines.slice(-12)};
             }catch(error){
-              console.error('Mission diagnostic',live?.detail,live?.consoleTail?.split(/\r?\n/).filter(s=>/map|mission|level|scenario|error|halt|failed/i.test(s)).slice(-22));
+              console.error('Mission diagnostic',live?.detail,live?.consoleTail?.split(/\r?\n/).filter(s=>/map|mission|level|scenario|error|halt|failed|STATS fps/i.test(s)).slice(-22));
               throw error;
             }
           }
