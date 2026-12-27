@@ -1065,7 +1065,8 @@ try {
     const partial=arrival&&process.env.SPARK_SQUAD_PARTIAL==='1';
     const swap=partial&&process.env.SPARK_SQUAD_LOCAL_WEAPON==='1';
     const rowWalk=partial&&process.env.SPARK_SQUAD_WALK==='row';
-    const guestWalk=rowWalk||partial&&process.env.SPARK_SQUAD_WALK==='guest';
+    const regroup=rowWalk||partial&&process.env.SPARK_SQUAD_WALK==='regroup';
+    const guestWalk=regroup||partial&&process.env.SPARK_SQUAD_WALK==='guest';
     const beyond=guestWalk||partial&&process.env.SPARK_SQUAD_WALK==='joined';
     const walk=beyond||partial&&process.env.SPARK_SQUAD_WALK==='1';
     let walkArea;
@@ -1472,7 +1473,14 @@ try {
             await expect(bring.getByLabel('Last stage')).toHaveValue(partial?'2':'1');
             if(partial){
               await bring.getByLabel('First stage').selectOption('1',{timeout:8000});
-              await bring.getByLabel('Start fight').selectOption(entrance.id,{timeout:8000});
+              if(regroup)await bring.getByRole('combobox',{name:/^Travel area ·/}).selectOption(entrance.id,{timeout:8000});
+              else await bring.getByLabel('Start fight').selectOption(entrance.id,{timeout:8000});
+              if(rowWalk){
+                await bring.getByText('Objectives, time limits & ending',{exact:true}).click({timeout:8000});
+                await bring.getByLabel('Directions before fight 2').fill('Cross into the east room.',{timeout:8000});
+                await bring.getByLabel('Fight 2 objective',{exact:true}).fill('Secure the east room.',{timeout:8000});
+                await bring.getByLabel('Fight 2 time limit (seconds)').fill('45',{timeout:8000});
+              }
               if(localWeapon)await bring.getByRole('combobox',{name:/^Reward ·/}).selectOption(localWeapon.id,{timeout:8000});
             }
             const confirm=bring.getByLabel(/My destination kit contains these tags/);
@@ -1510,9 +1518,14 @@ try {
             if(localWeapon)expect(prize.id).toBe(localWeapon.id);
             const [a,b]=copy.campaignEncounters;
             const steps=copy.logic.rules[0].actions;
-            expect(steps.map(s=>s.kind)).toEqual(doc.logic.rules[0].actions.slice(partial?4:0).map(s=>s.kind));
+            if(rowWalk){
+              expect(steps.map(s=>s.kind)).toEqual(['objective','aiPlace','waitForEncounterClear','releaseSupplies','objective','waitForArea','objective','timedEncounter','saveAndWait']);
+              expect(steps[4].text).toBe('Cross into the east room.');
+              expect(steps[6].text).toBe('Secure the east room.');
+              expect(steps[7].seconds).toBe(45);
+            }else expect(steps.map(s=>s.kind)).toEqual(doc.logic.rules[0].actions.slice(partial?4:0).map(s=>s.kind));
             if(partial){
-              expect(copy.logic.rules[0].event).toMatchObject({kind:'enter',triggerId:entrance.id});
+              expect(copy.logic.rules[0].event).toMatchObject(regroup?{kind:'timer',seconds:1}:{kind:'enter',triggerId:entrance.id});
               if(walk){
                 walkArea=copy.logic.triggers.find(t=>t.id===entrance.id);
                 expect(walkArea).toMatchObject({position:[beyond?13:0,0,1],rotation:[0,0,0]});
@@ -1527,8 +1540,11 @@ try {
             }
             expect(steps[3].targetId).toBe(prize.id);
             expect(steps[1].encounterName).toBe(a.name);
-            expect(steps[arrival?8:6].encounterName).toBe(b.name);
-            if(arrival){
+            expect(steps[rowWalk?7:arrival?8:6].encounterName).toBe(b.name);
+            if(regroup){
+              expect(copy.logic.triggers).toEqual([entrance]);
+              expect(steps[5]).toMatchObject({kind:'waitForArea',triggerId:entrance.id});
+            }else if(arrival){
               expect(copy.logic.triggers).toHaveLength(partial?2:1);
               const area=copy.logic.triggers.find(t=>t.id!==entrance?.id);
               expect(area.id).not.toBe(doc.logic.triggers[0].id);
@@ -1637,7 +1653,7 @@ try {
       }
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
-      receipt.squadCopy={crossing,walkArea,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={crossing,walkArea,regroup,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';

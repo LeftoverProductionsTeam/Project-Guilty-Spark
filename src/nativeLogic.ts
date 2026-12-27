@@ -428,7 +428,42 @@ export function copyWorkshopFight(doc:QuickForgeDocument,ruleId:string,areas:Map
   return insertCampaignFightCopy(doc,fight,areas,names,pickups);
 }
 
-export function insertCampaignFightCopy(doc:QuickForgeDocument,fight:CampaignFight,areas:Map<string,string>,names:Map<string,string>,pickups:ReadonlyMap<string,string>=new Map(),startOverride?:string){
+/** Overrides are indexed within the selected range. Area, reward and group
+ * identities stay under the transfer planner's control. */
+export interface FightCopyEdits {
+  objectives?:Partial<Record<number,string>>;
+  directions?:Partial<Record<number,string>>;
+  deadlines?:Partial<Record<number,string>>;
+  destination?:string;
+  finish?:boolean;
+  nextLevel?:string;
+}
+export function customizeFightCopy(fight:CampaignFight,edits:FightCopyEdits={}):CampaignFight{
+  const stages=combatStages(fight);
+  const text=(name:string,value:string)=>{
+    const issue=sequenceTextIssue('objective',value);
+    if(issue)throw Error(name+' · '+issue);
+    return value.trim();
+  };
+  const [first,second,...reinforcements]=stages.map((stage,i)=>({...stage,
+    objective:text('Fight '+(i+1),edits.objectives?.[i]??stage.objective)}));
+  const retrySeconds=stages.map((_,i)=>{
+    const value=edits.deadlines?.[i]??String(fight.retrySeconds?.[i]??'');
+    if(!value.trim())return undefined;
+    const seconds=Number(value);
+    if(!Number.isInteger(seconds)||seconds<1||seconds>1092)
+      throw Error('Fight '+(i+1)+' · Use 1–1092 whole seconds or clear the time limit.');
+    return seconds;
+  });
+  return {...fight,objective:first.objective,nextObjective:second?.objective??'',reinforcements,retrySeconds,
+    travel:fight.travel?.map((stop,i)=>stop&&{...stop,
+      objective:text('Before fight '+(i+2),edits.directions?.[i]??stop.objective)}),
+    destinationObjective:fight.destinationId?text('Destination',edits.destination??fight.destinationObjective??''):undefined,
+    finish:!!edits.finish,nextLevel:edits.finish?edits.nextLevel:undefined};
+}
+
+export function insertCampaignFightCopy(doc:QuickForgeDocument,source:CampaignFight,areas:Map<string,string>,names:Map<string,string>,pickups:ReadonlyMap<string,string>=new Map(),startOverride?:string,edits?:FightCopyEdits){
+  const fight=customizeFightCopy(source,edits);
   function mapped(map:Map<string,string>,key:string){
     const copy=map.get(key);
     if(!copy)throw Error('Include all start and destination areas and squads for this fight.');
@@ -445,8 +480,7 @@ export function insertCampaignFightCopy(doc:QuickForgeDocument,fight:CampaignFig
     travel:fight.travel?.map(stop=>stop?{...stop,id:mapped(areas,stop.id)}:undefined),
     destinationId:fight.destinationId?mapped(areas,fight.destinationId):undefined,
     first:first.groups[0],additionalFirst:first.groups.slice(1),
-    second:second?.groups[0]??'',additionalSecond:second?.groups.slice(1),reinforcements,
-    finish:false,nextLevel:undefined});
+    second:second?.groups[0]??'',additionalSecond:second?.groups.slice(1),reinforcements});
   return next;
 }
 

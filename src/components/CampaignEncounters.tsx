@@ -1,7 +1,8 @@
 import {call} from '../api';
 import {placeTransferredFight,planSquadTransfer,prepareSquadTransfer} from '../forgeClipboard';
 import type {MapDocument} from '../mapDocuments';
-import {campaignPickups,fightAreas,combatStages,readCampaignFight,campaignSequenceIssue} from '../nativeLogic';
+import { CampaignDestination } from './CampaignDestination';
+import {type FightCopyEdits,customizeFightCopy,campaignPickups,fightAreas,combatStages,readCampaignFight,campaignSequenceIssue} from '../nativeLogic';
 import {readKits} from '../kitAssets';
 import {sameKitFolder} from '../viewportAssets';
 import {reviewSquadPatrol,type BspWorkshopSource,type PatrolConflict} from '../bspWorkshop';
@@ -267,6 +268,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   const fights=useMemo(()=>origin?.quickForge?.logic?.manualSource==null?
     origin?.quickForge?.logic?.rules.filter(rule=>readCampaignFight(rule))??[]:[],[origin]);
   const [stages,setStages]=useState<{from:number;through:number}>();
+  const [copyEdits,setCopyEdits]=useState<FightCopyEdits>({});
   const [startOverride,setStartOverride]=useState<string>();
   const sourceStages=useMemo(()=>{
     const rule=fights.find(r=>r.id===fightId);
@@ -274,7 +276,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
     return fight?combatStages(fight):[];
   },[fights,fightId]);
   function selectStages(range?:typeof stages){
-    setStages(range);setStartOverride(undefined);setAreaLinks(new Map());setPickupLinks(new Map());
+    setStages(range);setCopyEdits({});setStartOverride(undefined);setAreaLinks(new Map());setPickupLinks(new Map());
     setTagLinks(new Map());setUseKit(false);setError('');
   }
   const [allTypes,setAllTypes]=useState(true);
@@ -315,12 +317,16 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   },[origin,originName,allTypes,fightId,pickupLinks,tagLinks,kit,stages,project.nativeAssetImports]);
   const transferPlan=overview?.plan;
   const selectedFight=transferPlan?.fight;
+  const copyIssue=useMemo(()=>{
+    if(selectedFight)try{customizeFightCopy(selectedFight,copyEdits);}catch(e){return String(e);}
+    return '';
+  },[selectedFight,copyEdits]);
   const rewards=selectedFight?.rewards?.flat()??[];
   const pickups=rewards.length&&doc?campaignPickups(doc):[];
   const options=overview?.plan?.rewardOptions;
   const needsPickup=rewards.some(id=>pickupLinks.get(id)?!pickups.some(p=>p.id===pickupLinks.get(id)):!!options?.get(id)?.issue);
   async function transferSquad(){
-    if(!origin||!onPlaceStart||importing||placing||needsPickup)return;
+    if(!origin||!onPlaceStart||importing||placing||needsPickup||copyIssue)return;
     const input=latest.current,life=scope.current,angle=copyTurn.trim()?Number(copyTurn):NaN;
     if(!Number.isFinite(angle)||Math.abs(angle)>360){setError('Choose a turn between −360° and 360°.');return;}
     const release=beginProjectMutation(input.id);
@@ -337,7 +343,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
           if(!unchanged())throw Error('The map changed. Press Esc and choose Place squad again.');
           const target=latest.current,source=target.quickForge!,existing=source.campaignEncounters??[];
           if(prepared.fight){
-            const imported=placeTransferredFight(target,origin,prepared,position,angle,areaLinks,pickupLinks,startOverride);
+            const imported=placeTransferredFight(target,origin,prepared,position,angle,areaLinks,pickupLinks,startOverride,copyEdits);
             checkedEncounters(imported.project.quickForge.campaignEncounters??[]);
             if(edit(imported.project,'Import campaign fight')===false)throw Error('Check editing access and try again.');
             setError('');openGroup(imported.first);return true;
@@ -497,7 +503,36 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
               </select></label>
             </div>}
             {selectedFight&&<>
-              <small>{combatStages(selectedFight).map(s=>s.objective).join(' → ')} · Ends at a checkpoint.</small>
+              <small>{combatStages(selectedFight).map((s,i)=>copyEdits.objectives?.[i]??s.objective).join(' → ')} · {copyEdits.finish?copyEdits.nextLevel?'Continue to '+copyEdits.nextLevel:'Finish mission':'Save checkpoint'}</small>
+              <details>
+                <summary>Objectives, time limits &amp; ending</summary>
+                <small>These changes apply to the copy. Leave the time blank for no limit. A missed deadline retries the fight.</small>
+                {combatStages(selectedFight).map((stage,i)=>{
+                  const stop=selectedFight.travel?.[i-1];
+                  return <div key={i}>
+                    {stop&&<label>Directions before fight {i+1}<input maxLength={254}
+                      value={copyEdits.directions?.[i-1]??stop.objective}
+                      onChange={e=>setCopyEdits({...copyEdits,directions:{...copyEdits.directions,[i-1]:e.target.value}})}/></label>}
+                    <label>Fight {i+1} objective<input maxLength={254} value={copyEdits.objectives?.[i]??stage.objective}
+                      onChange={e=>setCopyEdits({...copyEdits,objectives:{...copyEdits.objectives,[i]:e.target.value}})}/></label>
+                    <label>Fight {i+1} time limit (seconds)<input type="number" min={1} max={1092} placeholder="No limit"
+                      value={copyEdits.deadlines?.[i]??selectedFight.retrySeconds?.[i]??''}
+                      onChange={e=>setCopyEdits({...copyEdits,deadlines:{...copyEdits.deadlines,[i]:e.target.value}})}/></label>
+                  </div>;
+                })}
+                {selectedFight.destinationId&&<label>Final directions<input maxLength={254}
+                  value={copyEdits.destination??selectedFight.destinationObjective??''}
+                  onChange={e=>setCopyEdits({...copyEdits,destination:e.target.value})}/></label>}
+                <label>After the fight<select value={copyEdits.finish?'finish':'save'}
+                  onChange={e=>setCopyEdits({...copyEdits,finish:e.target.value==='finish',nextLevel:undefined})}>
+                  <option value="save">Save a checkpoint and continue</option>
+                  <option value="finish">Finish mission</option>
+                </select></label>
+                {copyEdits.finish&&<CampaignDestination version={doc.runtimeId==='mccSteam'?13:609} mapName={doc.name} optional
+                  label="Next campaign map" value={copyEdits.nextLevel??''} choose={name=>setCopyEdits(prev=>({...prev,nextLevel:name||undefined}))}/>}
+                <button type="button" onClick={()=>setCopyEdits({})}>Reset objectives, times and ending</button>
+              </details>
+              {copyIssue&&<Notice>{copyIssue}</Notice>}
               <label>Start fight<select value={startOverride===undefined?'copy':startOverride} onChange={e=>setStartOverride(e.target.value==='copy'?undefined:e.target.value)}>
                 {selectedFight.triggerId&&<option value="copy">Copy entrance · {origin.quickForge?.logic?.triggers.find(t=>t.id===selectedFight.triggerId)?.name??'Missing area'}</option>}
                 <option value={selectedFight.triggerId?'':'copy'}>One second into the mission</option>
@@ -556,7 +591,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
               </div>}
               {!!transferPlan.loose.length&&<label><input type="checkbox" checked={useKit} onChange={e=>setUseKit(e.target.checked)}/>My destination kit contains these tags
                 <small style={{overflowWrap:'anywhere'}}>{transferPlan.loose.join(' · ')}</small></label>}
-              <button type="button" disabled={needsPickup||!!transferPlan.issue||!!transferPlan.loose.length&&!useKit} onClick={()=>void transferSquad()}>{fightId?'Place fight':'Place squad'}</button>
+              <button type="button" disabled={!!copyIssue||needsPickup||!!transferPlan.issue||!!transferPlan.loose.length&&!useKit} onClick={()=>void transferSquad()}>{fightId?'Place fight':'Place squad'}</button>
             </>}
           </>}
         </fieldset>}

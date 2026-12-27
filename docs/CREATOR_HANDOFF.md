@@ -1,5 +1,11 @@
 # Spark creator handoff
 
+**Wait for a teammate between fights**
+
+Place an area in the next room and save. In **Level editor → AI encounters → Bring a squad or fight from another campaign**, choose a fight with travel between stages. Set **Travel area** to the new area. Keep **Start fight** on the timer if players should fight before traveling. A guest can advance the fight while the host stays behind.
+
+**In development** · Choose the stage range first. Open **Objectives, time limits & ending** to change the copy’s directions, objectives and deadlines. A blank deadline removes the timer. Choose a checkpoint to keep building the mission, or finish and optionally pick a compatible next map. Changing the stage range resets the copy settings.
+
 **Bring a fight into a second campaign**
 
 **Give teammates separate paths.** In **BSP Workshop → Halo material paths & player starts**, face the starts toward the opening and place them side by side. For an opening toward positive X, use the same X, different Y values and 0° facing. In the tested room, X 1 and Y −3, −1, 1, 3 left the guest a clear path even while the host stood still.

@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**P04-003 and C34-ai-recovery** · Installed 8e4ec365 → CE 8c61b5e3. Rebound an imported fight’s travel area to the destination room. Host and guest saw first group at 33, first death 39, guest in area at 360 and second group at 372. New copy-specific objectives, timers and outcomes await installed verification.
+
 **P04-003, C34-connected-world and C34-ai-recovery** · CE e16f321b on installed Spark 8e4ec365. Two private Forerunner clients, guest alone walked across the direct room join and triggered imported stage 2. Both sampled the guest outside at 210 and inside at 240, first live enemy e27b0008 at 225. Host remained in room one. Manually spaced starts. New Workshop row action passed source checks only. No general reconnect, vehicle or between-stage acceptance.
 
 **P04-003 and C34-connected-world** · Installed 8e4ec365, native CE solo walk-in. Entrance in first room 586e27bc outside/first live enemy/inside ticks 90/102/120. In fedc631d the player crossed the direct Workshop room join at full health (X 6.974 → 9.224 at ticks 120 → 150), then entered the second room trigger at X 10–16. First living actor at the authored start on tick 162, player inside at X 11.474 on tick 180. No exact entry tick, between-stage arrival, separate BSP switch, vehicle or paired traversal inferred.

@@ -719,6 +719,22 @@ it('copies fight rewards with shared dependency recovery or individual substitut
   assert.equal(parsedRoute.travel![0]!.objective,'Regroup');
   assert.ok(route.logic!.triggers.some(t=>t.id===parsedRoute.travel![0]!.id));
   assert.equal(parsedRoute.rewards![1].length,1);
+  const tailored=placeTransferredFight(dest,longer,middle,[0,0,0],0,new Map(),new Map(),undefined,{
+    objectives:{0:'Secure the landing.',1:'Hold the ridge.'},directions:{0:'Reach the ridge.'},
+    deadlines:{0:'',1:'60'},finish:true,nextLevel:'ridge'
+  }).project.quickForge!;
+  const editedRoute=readCampaignFight(tailored.logic!.rules[0])!;
+  assert.deepEqual(combatStages(editedRoute).map(s=>s.objective),['Secure the landing.','Hold the ridge.']);
+  assert.equal(editedRoute.retrySeconds?.[0],undefined);
+  assert.equal(editedRoute.retrySeconds?.[1],60);
+  assert.equal(editedRoute.travel?.[0]?.objective,'Reach the ridge.');
+  assert.equal(editedRoute.nextLevel,'ridge');
+  assert.equal(editedRoute.finish,true);
+  assert.ok(tailored.placements.some(p=>p.id===editedRoute.rewards![1][0]));
+  assert.equal(middle.fight?.retrySeconds?.[0],45);
+  assert.equal(middle.fight?.travel?.[0]?.objective,'Regroup');
+  for(const edits of [{directions:{0:' '}},{objectives:{1:'100%'}},{deadlines:{0:'1093'}},{deadlines:{1:'2.5'}}])
+    assert.throws(()=>placeTransferredFight(dest,longer,middle,[0,0,0],0,new Map(),new Map(),undefined,edits),/objective|percent|whole seconds/);
   calls.length=0;
   const lastOnly=await prepareSquadTransfer(dest,prizeMission,'guards',false,false,extract,id,new Map(),
     {links:new Map(),stages:{from:1,through:1}});
