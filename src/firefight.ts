@@ -318,8 +318,17 @@ export interface EncounterPreset {
   enemies:EnemyType[];
   zones:{id:string;number:number}[];
 }
-export function encounterPreset(config:FirefightConfig, name:string, waveId=''):EncounterPreset {
-  const waves=config.waves.filter(w=>!waveId||w.id===waveId);
+export function encounterPreset(config:FirefightConfig, name:string, waveId='',rememberAutomatic=false):EncounterPreset {
+  const assignments=rememberAutomatic?nativeZoneAssignments(config):undefined;
+  const waves=config.waves.flatMap((wave,w)=>{
+    if(waveId&&wave.id!==waveId)return [];
+    if(!assignments)return [wave];
+    return [{...wave,groups:wave.groups.map((group,g)=>{
+      const spawnZoneId=assignments[w][g];
+      if(!spawnZoneId)throw Error('Enable a zone to remember automatic spawn locations.');
+      return {...group,spawnZoneId};
+    })}];
+  });
   const groups=waves.flatMap(w=>w.groups);
   const enemies=config.enemies.filter(e=>groups.some(g=>g.enemyId===e.id));
   const zones=config.spawnZones.map((z,i)=>({id:z.id,number:i+1})).filter(z=>groups.some(g=>g.spawnZoneId===z.id));
@@ -332,9 +341,13 @@ export function encounterPreset(config:FirefightConfig, name:string, waveId=''):
 
 export const actorKey=(path:string)=>path.replaceAll('\\','/').toLowerCase();
 export function applyEncounter(config:FirefightConfig,preset:EncounterPreset,available:EnemyType[],
-  actors:Map<string,string>,zones:Map<string,string>,append:boolean):FirefightConfig {
+  actors:Map<string,string>,zones:Map<string,string>,placement:boolean|{waveId:string;replace:boolean}):FirefightConfig {
   const enemies=[...config.enemies],ids=new Map<string,string>();
-  if(preset.waves.length+(append?config.waves.length:0)>64)throw Error('A round can have up to 64 waves. Remove waves or replace the round.');
+  if(!preset.waves.length)throw Error('Choose a preset with at least one wave.');
+  const index=typeof placement==='boolean'?-1:config.waves.findIndex(w=>w.id===placement.waveId);
+  if(typeof placement!=='boolean'&&index<0)throw Error('The destination wave changed. Select a wave again.');
+  const kept=placement===false?0:config.waves.length-(typeof placement!=='boolean'&&placement.replace?1:0);
+  if(preset.waves.length+kept>64)throw Error('A round can have up to 64 waves. Remove waves or replace the round.');
   for(const original of preset.enemies){
     const path=actors.get(original.id)??actorKey(original.actorVariantPath);
     const match=available.find(e=>actorKey(e.actorVariantPath)===path);
@@ -359,5 +372,17 @@ export function applyEncounter(config:FirefightConfig,preset:EncounterPreset,ava
       return {...g,enemyId,spawnZoneId};
     })};
   });
-  return {...config,enemies,waves:append?[...config.waves,...waves]:waves};
+  if(typeof placement==='boolean')return {...config,enemies,waves:placement?[...config.waves,...waves]:waves};
+  // The original wave's clear event belongs to the end of its replacement sequence.
+  if(placement.replace)waves[waves.length-1].id=config.waves[index].id;
+  const tail=index+(placement.replace?1:0);
+  const ordered=[...config.waves.slice(0,index),...waves,...config.waves.slice(tail)];
+  const before=nativeZoneAssignments(config),after=nativeZoneAssignments({...config,waves:ordered});
+  for(let old=tail;old<config.waves.length;old++){
+    const next=index+waves.length+old-tail;
+    const current=config.waves[old];
+    ordered[next]={...current,groups:current.groups.map((group,g)=>
+      before[old][g]===after[next][g]?group:{...group,spawnZoneId:before[old][g]})};
+  }
+  return {...config,enemies,waves:ordered};
 }

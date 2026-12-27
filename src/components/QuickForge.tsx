@@ -11,7 +11,7 @@ import type {NativeVolumeView} from '../nativeTriggerVolume';
 import NativeAiStartOverlay from './NativeAiStartOverlay';
 import {NATIVE_AI_START_VIEW} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
-import {updateSurvivalZones,addCampaignArrival,attachNativeCampaignMission,nativeMissionBinding,reorderCampaignMission} from '../haloScript';
+import {updatePreparedSurvival,addCampaignArrival,attachNativeCampaignMission,nativeMissionBinding,reorderCampaignMission} from '../haloScript';
 import {beginProjectMutation} from '../projectMutation';
 import {PREFERRED_RUNTIME, runtimeNames, type OpenCeFlavor} from '../runtimeWorkbench';
 import HeaderRuntime from './HeaderRuntime';
@@ -1673,7 +1673,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }finally{if(valid())setAssetBusy(false);}
   }
   function commitZoneEdit(base:Project,config:FirefightConfig,description:string){
-    const change=updateSurvivalZones(base,config);
+    const change=updatePreparedSurvival(base,config);
     if(edit(change.project,description)===false)return false;
     if(change.warning)notify('Zones updated. Round script unchanged. '+change.warning,'info');
     return true;

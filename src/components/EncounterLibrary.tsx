@@ -16,13 +16,15 @@ export function EncounterLibrary({config,available,change,busy}:{
   const [selected,select]=useState('');
   const [name,setName]=useState('');
   const [wave,setWave]=useState('');
+  const [remember,setRemember]=useState(false);
+  const [destination,setDestination]=useState('');
   const [message,notify]=useState('');
   const [actors,setActors]=useState(new Map<string,string>());
   const [zones,setZones]=useState(new Map<string,string>());
   const [removing,remove]=useState(false);
   const preset=items.find(p=>p.name===selected);
   function choose(value:string){
-    select(value);setActors(new Map());setZones(new Map());remove(false);notify('');setName('');
+    select(value);setDestination('');setActors(new Map());setZones(new Map());remove(false);notify('');setName('');
   }
   function attempt(action:()=>void){
     try{action();}catch(error){notify(error instanceof DOMException?'Cannot access local presets. Check storage space and permissions.':String(error instanceof Error?error.message:error));}
@@ -33,10 +35,17 @@ export function EncounterLibrary({config,available,change,busy}:{
     if(action!=='delete'&&(!title||fresh.some(p=>p.name.toLowerCase()===title.toLowerCase())))throw Error('Enter a new, unique preset name.');
     if(action!=='save'&&(!preset||JSON.stringify(fresh.find(p=>p.name===selected))!==JSON.stringify(preset)))
       throw Error('This preset changed in another window. Close and reopen Saved waves.');
-    const next=action==='save'?[...fresh,encounterPreset(config,title,wave)]:
+    const next=action==='save'?[...fresh,encounterPreset(config,title,wave,remember)]:
       action==='rename'?fresh.map(p=>p.name===selected?{...p,name:title}:p):fresh.filter(p=>p.name!==selected);
     localStorage.setItem(key,JSON.stringify(next));
     setItems(next);choose(action==='delete'?'':title);notify(action==='delete'?'Preset removed. Placed waves stay in your maps.':'Saved on this device.');
+  }
+  function place(where:Parameters<typeof applyEncounter>[5],label:string){
+    if(!preset)return;
+    attempt(()=>{
+      const next=applyEncounter(config,preset,available,actors,zones,where);
+      notify('');change(next,label+' · '+preset.name);
+    });
   }
   const choices=new Map(available.map(e=>[actorKey(e.actorVariantPath),e]));
   return <details onToggle={event=>{if(event.currentTarget.open)attempt(()=>{setItems(read());choose('');setWave('');});}}>
@@ -46,6 +55,9 @@ export function EncounterLibrary({config,available,change,busy}:{
         <option value="">All waves</option>
         {config.waves.map((w,i)=><option key={w.id} value={w.id}>{i+1} · {w.name}</option>)}
       </select>
+    </label>
+    <label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>
+      Remember automatic spawn zones so I can match them in another map
     </label>
     <div className="analysis-actions">
       <input aria-label="Wave preset name" placeholder="Preset name" maxLength={80} value={name} onChange={e=>setName(e.target.value)}/>
@@ -73,11 +85,19 @@ export function EncounterLibrary({config,available,change,busy}:{
           {config.spawnZones.map((zone,i)=>zone.enabled&&<option key={zone.id} value={zone.id}>Zone {i+1} · {zone.position.join(', ')}</option>)}
         </select>
       </label>)}
+      <label>Place in this round
+        <select value={destination} onChange={e=>setDestination(e.target.value)}>
+          <option value="">End or entire round</option>
+          {destination&&!config.waves.some(w=>w.id===destination)&&<option disabled value={destination}>Wave removed · choose another</option>}
+          {config.waves.map((w,i)=><option key={w.id} value={w.id}>Wave {i+1} · {w.name}</option>)}
+        </select>
+      </label>
+      {destination&&<small>Replacing this wave moves its clear actions to the last wave in the preset. Later waves keep their actions and spawn zones.</small>}
       <div className="analysis-actions">
-        {[true,false].map(append=><button key={String(append)} disabled={busy} onClick={()=>attempt(()=>{
-          const next=applyEncounter(config,preset,available,actors,zones,append);
-          notify('');change(next,(append?'Append waves · ':'Replace waves · ')+preset.name);
-        })}>{append?'Append waves':'Replace waves'}</button>)}
+        {destination?<><button disabled={busy} onClick={()=>place({waveId:destination,replace:false},'Insert waves')}>Insert before wave</button>
+          <button disabled={busy} onClick={()=>place({waveId:destination,replace:true},'Replace selected wave')}>Replace selected wave</button></>:
+          <><button disabled={busy} onClick={()=>place(true,'Append waves')}>Append waves</button>
+          <button disabled={busy} onClick={()=>place(false,'Replace waves')}>Replace waves</button></>}
         <button disabled={!name.trim()} onClick={()=>attempt(()=>update('rename'))}>Rename preset</button>
         <button onClick={()=>removing?attempt(()=>update('delete')):remove(true)}>{removing?'Confirm removal':'Remove preset'}</button>
         {removing&&<button onClick={()=>remove(false)}>Cancel</button>}

@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Saved wave insertion reuses Spark’s encounter presets, native group ordering, timeline adjustment and generated script comparison. No upstream code added. In-memory sequence, binding, limits and undo passed. Installed play pending.
+
 Workshop enemy zones use Spark’s own `transformWorkshopSet` and the enabled-zone order of `crates/spark-core/src/firefight.rs` (`native_group_grid`). No third-party code added. Saved zones reuse the existing Workshop placement transform and local prefab storage. The in-memory Firefight to Zombie Survival test included a 90-degree room turn, group assignment, door and pickup. Room revision reuses Spark’s own `attachNativeFirefightRound` body comparison and rule binding. In-memory tests passed for repositioning, undo, redo and preserving edited scripts. Native placement pending the grouped session.
 
 - P03-007 / P03-008 saved survival rooms reuse Spark’s clipboard, Workshop transforms, device events and WaveCleared contract. Original Spark code. No external dependencies or attribution changes. In-memory local tag substitutions and event remapping checked. No release build.

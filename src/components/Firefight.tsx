@@ -7,7 +7,7 @@ import { ArrowDown, ArrowUp, Copy, Plus, ShieldCheck, Trash2, Play, Flag, Downlo
 import { editWaveTimeline, hudDefaults, resizeFirefightWaves, wavePopulation, isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
 import { beginProjectMutation } from '../projectMutation';
 import { attachAssetImport, prepareFirefightImports } from '../nativeAssetImport';
-import { exportHaloCeFirefightRound, matchGeneratedFirefightGroups, scriptManifest, firefightSourceIssue, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
+import { exportHaloCeFirefightRound, matchGeneratedFirefightGroups, updatePreparedSurvival, scriptManifest, firefightSourceIssue, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
 import { sourceZip } from '../sourceZip';
 import {useMapState} from '../mapSession';
 import { call, native } from '../api';
@@ -219,12 +219,18 @@ export default function Firefight({
     setEventOffset(0);
   }, [config,sourceId]);
   useEffect(()=>{setActorRemap({});setWeaponRemap({});},[sourceId,config?.sourceSha256]);
-  function change(next: FirefightConfig, description: string) {
+  function change(next: FirefightConfig, description: string, refreshRound=false) {
     let updated:Project;
     try { updated=editWaveTimeline(project,next); }
     catch(problem){ resetWaveInput(v=>v+1);setTimelineError(problem instanceof Error?problem.message:String(problem));return; }
-    setTimelineError('');
-    edit(updated, description);
+    if(refreshRound){
+      const revision=updatePreparedSurvival({...project,quickForge:updated.quickForge},next);
+      setTimelineError(revision.warning??'');
+      edit(revision.project,description);
+    }else{
+      setTimelineError('');
+      edit(updated, description);
+    }
   }
   function playerProfile(patch:Partial<NativePlayerProfile>) {
     if(config?.nativePlayerProfile)change({...config,nativePlayerProfile:{...config.nativePlayerProfile,...patch}},'Edit native player loadout');
@@ -618,7 +624,7 @@ export default function Firefight({
             </button>
           </div>
           {editableNativeRound&&<WaveSupplies key={project.id} project={project} busy={busy} edit={edit}/>}
-          <EncounterLibrary key={project.id+sourceId} config={config} available={sourceMatches&&catalog?catalog.enemies:config.enemies} busy={busy} change={change}/>
+          <EncounterLibrary key={project.id+sourceId} config={config} available={sourceMatches&&catalog?catalog.enemies:config.enemies} busy={busy} change={(next,label)=>change(next,label,true)}/>
           <div className="wave-plan-counts">
             <label>Waves per round
               <NumberField key={waveInputVersion} label="Waves per round" min={1} max={64} step={1} value={roundLength}

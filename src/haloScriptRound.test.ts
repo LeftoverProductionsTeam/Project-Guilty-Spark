@@ -7,7 +7,7 @@ import {setWaveSupply,waveSupplyOwners,removeLogicReferences} from './nativeLogi
 import {editWaveTimeline,transformWorkshopZones,nativeZoneAssignments} from './firefight';
 import { describe, expect, it, assert } from 'vitest';
 import {emptyCreatorStudio} from './creatorStudio';
-import { exportHaloCeFirefight, updateSurvivalZones, firefightSourceIssue, attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
+import { exportHaloCeFirefight, updatePreparedSurvival, firefightSourceIssue, attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
 import type { Project } from './types';
 import { encounterPreset,applyEncounter,wavePopulation,resizeFirefightWaves,defaultNativePlayerProfile, type FirefightConfig } from './firefight';
 export function nativeRoundFixture():FirefightConfig {
@@ -166,6 +166,44 @@ describe('native round attachment to existing source document',()=>{
       assert.throws(()=>setWaveSupply(saved,'p0','missing'),/unique wave/);
     }
   });
+  it('inserts and replaces saved waves without moving existing groups or losing clear actions',()=>{
+    const source=nativeRoundFixture();
+    source.spawnZones.push({...source.spawnZones[0],id:'west',position:[-7,3,1]});
+    const preset=encounterPreset(source,'Ambush','',true);
+    assert.deepEqual(preset.zones.map(z=>z.id),['first','west']);
+    assert.equal(source.waves[0].groups[0].spawnZoneId,undefined);
+    const input=project();
+    input.firefight!.spawnZones.push({...source.spawnZones[1],id:'second-zone'});
+    input.quickForge!.logic!.rules.push(...[1,2].map(wave=>({
+      id:'gate'+wave,name:'Gate '+wave,enabled:true,once:true,
+      event:{kind:'waveCleared' as const,wave},actions:[{kind:'devicePosition' as const,targetId:'door'+wave,value:1}]
+    })));
+    const ready=attachNativeFirefightRound({...input,history:[]});
+    const config=ready.firefight!;
+    const zones=new Map([['first','second-zone'],['west','first']]);
+    const replace=applyEncounter(config,preset,config.enemies,new Map(),zones,{waveId:'first',replace:true});
+    assert.deepEqual(nativeZoneAssignments(replace),[['second-zone'],['first'],['second-zone']]);
+    assert.equal(replace.waves[1].id,'first');
+    assert.equal(replace.waves[2].id,'second');
+    const timeline=editWaveTimeline(ready,replace);
+    assert.deepEqual(timeline.quickForge!.logic!.rules.map(r=>r.event),[2,3].map(wave=>({kind:'waveCleared',wave})));
+    const refreshed=updatePreparedSurvival({...ready,quickForge:timeline.quickForge},replace);
+    assert.equal(refreshed.warning,undefined);
+    const module=refreshed.project.quickForge!.logic!.handwrittenSources!.find(s=>s.filename==='gs_firefight.hsc')!;
+    assert.equal(firefightSourceIssue(module.content,replace),null);
+    const history=historyReducer(historyReducer(initialHistory,{type:'load',project:ready}),{type:'edit',project:refreshed.project,description:'Replace wave'});
+    assert.deepEqual(historyReducer(history,{type:'undo'}).current,ready);
+    const single=encounterPreset(source,'One','second',true);
+    const full=resizeFirefightWaves(config,64);
+    assert.throws(()=>applyEncounter(full,single,config.enemies,new Map(),zones,{waveId:'second',replace:false}),/64 waves/);
+    assert.equal(applyEncounter(full,single,config.enemies,new Map(),zones,{waveId:'second',replace:true}).waves.length,64);
+    const insert=applyEncounter(config,single,config.enemies,new Map(),zones,{waveId:'second',replace:false});
+    assert.deepEqual(nativeZoneAssignments(insert),[['first'],['first'],['second-zone']]);
+    assert.deepEqual(editWaveTimeline(ready,insert).quickForge!.logic!.rules.map(r=>r.event),[1,3].map(wave=>({kind:'waveCleared',wave})));
+    assert.throws(()=>applyEncounter(config,single,config.enemies,new Map(),zones,{waveId:'missing',replace:false}),/destination wave/);
+    assert.throws(()=>applyEncounter(config,single,config.enemies,new Map(),new Map(),{waveId:'first',replace:true}),/destination for each/);
+    assert.deepEqual(config.waves.map(w=>w.id),['first','second']);
+  });
   it('retargets a saved Firefight room and its selected rewards to a shorter Zombie round',async()=>{
     const from=project(),target=project();
     from.id='source';target.id='destination';
@@ -246,7 +284,7 @@ describe('native round attachment to existing source document',()=>{
       {kind:'move',offset:[4,2,0],degrees:0,percent:100});
     const adjusted=transformWorkshopZones(ready.firefight!,{ids:combined.zoneIds,waves:[]},revision,false);
     const candidate=applyWorkshopSet(ready.quickForge!,revision,combined.itemIds);
-    const change=updateSurvivalZones({...ready,quickForge:candidate},adjusted);
+    const change=updatePreparedSurvival({...ready,quickForge:candidate},adjusted);
     assert.equal(change.warning,undefined);
     const generated=(p:Project)=>p.quickForge!.logic!.handwrittenSources!.find(s=>s.filename==='gs_firefight.hsc')!;
     assert.equal(firefightSourceIssue(generated(change.project).content,adjusted),null);
@@ -260,11 +298,11 @@ describe('native round attachment to existing source document',()=>{
     assert.deepEqual(historyReducer(undo,{type:'redo'}).current,moved.current);
     const personal=structuredClone(ready);
     generated(personal).content+='; custom edits';
-    const manual=updateSurvivalZones(personal,adjusted);
+    const manual=updatePreparedSurvival(personal,adjusted);
     assert.match(manual.warning??'',/manual edits/);
     assert.equal(generated(manual.project).content,generated(personal).content);
-    assert.equal(updateSurvivalZones(target,adjusted).project.quickForge,target.quickForge);
-    const outdated=updateSurvivalZones({...ready,firefight:{...ready.firefight!,rounds:2}},adjusted);
+    assert.equal(updatePreparedSurvival(target,adjusted).project.quickForge,target.quickForge);
+    const outdated=updatePreparedSurvival({...ready,firefight:{...ready.firefight!,rounds:2}},adjusted);
     assert.match(outdated.warning??'',/Rules changed/);
     assert.equal(generated(outdated.project).content,generated(ready).content);
     assert.deepEqual(dormant.zoneIds,[dormant.survival!.spawnZones[1].id]);

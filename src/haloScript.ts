@@ -1153,7 +1153,7 @@ export function attachNativeFirefightRound(project: Project): Project {
 
 /** Only refresh rounds the creator has already prepared from the current rules.
  * attachNativeFirefightRound also compares the complete old body before replacing it. */
-export function updateSurvivalZones(base:Project,firefight:FirefightConfig):{project:Project;warning?:string}{
+export function updatePreparedSurvival(base:Project,firefight:FirefightConfig):{project:Project;warning?:string}{
   const project={...base,firefight};
   const doc=base.quickForge;
   if(!doc||doc.native||!isSoloSurvivalMode(doc.gameMode)||!base.firefight)return {project};
