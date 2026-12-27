@@ -1,6 +1,6 @@
-import {assignForgeSky,setForgeQuality,forgeNodes,mapForgeNodes,transformForgeNode,duplicateForgeNodes,removeForgeNodes} from './forge';
+import {pointInsideForgeRoom,assignForgeSky,setForgeQuality,forgeNodes,mapForgeNodes,transformForgeNode,duplicateForgeNodes,removeForgeNodes} from './forge';
 import {campaignMccSearchReview,campaignCombatPoints,customizeCampaignCombat,campaignAiStates,campaignEncounterStarts,campaignPatrolPoints,campaignPatrolId} from './nativeOperations';
-import {plotCampaignPoint,scaleCampaignDifficulty} from './nativeOperations';
+import {copyCampaignSpawner,type NativeEncounterAppend,plotCampaignPoint,scaleCampaignDifficulty} from './nativeOperations';
 import {describe,it,expect,assert} from 'vitest';
 import {mergeForge,portableForge,localForge} from './forgeSession';
 import {historyReducer,initialHistory} from './editor';
@@ -202,6 +202,45 @@ it('preserves complete Undo and Redo snapshots when locally verified native sour
   }
 });
 
+it('copies a mixed spawner as one independent rotated formation and history step',()=>{
+ const squad:NativeEncounterAppend={name:'guards',actorPath:'characters/marine',position:[-3,0,0],startActive:true,
+   count:2,spacing:1,grid:{total:2,offset:0},spawner:{group:'alpha',respawnSeconds:5,health:2,weapon:'weapons/pistol/pistol'},
+   patrol:{points:[{id:'watch',position:[-2.5,.5,0],facingRadians:0,weight:2,waitSeconds:[2,5]}]}};
+ squad.combat=customizeCampaignCombat(squad);
+ const entries:NativeEncounterAppend[]=[squad,{name:'scout',actorPath:'characters/grunt',position:[-3.5,1,0],
+   spawner:{group:'alpha'},startActive:true},{name:'GUARDS_COPY1',actorPath:'characters/marine',position:[0,-4,0],startActive:true}];
+ const before={...structuredClone(base),gameMode:'campaign' as const,campaignEncounters:entries};
+ const original=JSON.stringify(entries);
+ const inside=(p:[number,number,number])=>pointInsideForgeRoom(before,p);
+ const copies=copyCampaignSpawner(entries,'guards',[2,0,0],90,true,inside);
+ assert.deepEqual(copies.map(e=>e.name),['guards_copy2','scout_copy1']);
+ assert.equal(copies[0].spawner!.group,copies[1].spawner!.group);
+ assert.notEqual(copies[0].spawner!.group,'alpha');
+ assert.equal(copies[0].spawner!.respawnSeconds,5);
+ assert.deepEqual(copies[0].starts!.map(p=>p.position),[[2,0,0],[2,1,0]]);
+ assert.deepEqual(copies[0].patrol!.points[0].position,[1,1,0]);
+ assert.deepEqual(copies[0].patrol!.points[0].waitSeconds,[2,5]);
+ assert.equal(copies[0].patrol!.points[0].facingRadians,Math.PI/2);
+ assert.deepEqual(copies[0].combat!.points[1].position,[2,1,0]);
+ assert.equal(copies[1].starts![0].position[0],.5);
+ assert.ok(Math.abs(copies[1].starts![0].position[1])<1e-6);
+ assert.equal(copyCampaignSpawner(entries,'scout',[0,0,0],0,false,inside).length,1);
+ assert.throws(()=>copyCampaignSpawner(entries,'guards',[4.5,0,0],0,true,inside),/outside/);
+ assert.throws(()=>copyCampaignSpawner(entries,'guards',[-3.5,-.5,0],0,true,inside),/overlaps/);
+ assert.equal(JSON.stringify(entries),original);
+ const next={...before,campaignEncounters:[...entries,...copies]};
+ let history=historyReducer(initialHistory,{type:'load',project:project(before)});
+ history=historyReducer(history,{type:'edit',description:'Copy campaign spawner',project:project(next)});
+ history=historyReducer(history,{type:'undo'});
+ assert.equal(history.current!.quickForge!.campaignEncounters!.length,3);
+ history=historyReducer(history,{type:'redo'});
+ const reopened=JSON.parse(JSON.stringify(history.current!.quickForge!));
+ assert.equal(reopened.campaignEncounters.length,5);
+ assert.deepEqual(campaignEncounterStarts(reopened.campaignEncounters[3]),copies[0].starts);
+ assert.deepEqual(mergeForge(before,before,next).campaignEncounters,next.campaignEncounters);
+ const peer={...before,campaignEncounters:entries.slice(1)};
+ assert.throws(()=>mergeForge(before,peer,next),/campaign encounter/i);
+});
 it('scales campaign native population as one immutable source/history and conflict operation',()=>{
  const before={...structuredClone(base),gameMode:'campaign' as const,campaignEncounters:[{name:'marines',actorPath:'characters/marine',position:[1,2,3] as [number,number,number],startActive:false,count:4,spacing:1},{name:'flood',actorPath:'characters/flood',position:[5,2,3] as [number,number,number],startActive:false,count:2,spacing:1}]};
  const original=JSON.stringify(before),proposal=scaleCampaignDifficulty(before.campaignEncounters,.5,4);

@@ -286,6 +286,61 @@ export function campaignEncounterStarts(entry:NativeEncounterAppend):NativeEncou
  if(!Number.isInteger(count)||count<1||count>32||total<1||total>32||offset<0||offset+count>total)throw Error('Review the campaign starting grid.');
  return Array.from({length:count},(_,index)=>({id:'grid-'+index,position:[Math.fround(Math.fround(entry.position[0])+Math.fround(((offset+index)%side-half)*spacing)),Math.fround(Math.fround(entry.position[1])+Math.fround((Math.floor((offset+index)/side)-half)*spacing)),Math.fround(entry.position[2])],facingRadians}));
 }
+/** Materialize grid starts so the whole formation rotates about the chosen
+ * squad's first start. Keep point IDs local to their new encounter names. */
+export function copyCampaignSpawner(entries:NativeEncounterAppend[],selected:string,
+  target:[number,number,number],degrees:number,allTypes:boolean,
+  inside:(point:[number,number,number])=>boolean){
+  const base=entries.find(e=>e.name===selected);
+  if(!base)throw Error('Select the squad to copy again.');
+  if(!Number.isFinite(degrees)||Math.abs(degrees)>360)throw Error('Choose a turn between −360° and 360°.');
+  const members=entries.filter(e=>e===base||(allTypes&&base.spawner&&e.spawner?.group===base.spawner.group));
+  const occupied=entries.flatMap(campaignEncounterStarts);
+  if(entries.length+members.length>16||occupied.length+members.flatMap(campaignEncounterStarts).length>128)
+    throw Error('This copy would exceed 16 encounters or 128 starts. Copy fewer enemy types or remove unused squads.');
+  const [x,y,z]=campaignEncounterStarts(base)[0].position;
+  const angle=degrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+  const turn=(a:number)=>Math.atan2(Math.sin(a+angle),Math.cos(a+angle));
+  function move(p:[number,number,number]):[number,number,number]{
+    return [target[0]+(p[0]-x)*c-(p[1]-y)*s,target[1]+(p[0]-x)*s+(p[1]-y)*c,target[2]+(p[2]-z)].map(Math.fround) as [number,number,number];
+  }
+  const group=crypto.randomUUID(),taken=new Set(entries.map(e=>e.name.toLowerCase()));
+  return members.map(original=>{
+    const copy=structuredClone(original);
+    for(let i=1;;i++){
+      const suffix='_copy'+i;
+      copy.name=original.name.slice(0,31-suffix.length)+suffix;
+      if(!taken.has(copy.name.toLowerCase()))break;
+    }
+    taken.add(copy.name.toLowerCase());
+    function place(p:[number,number,number],kind:string,index:number){
+      const position=move(p);
+      if(!inside([position[0],position[1],position[2]+.05]))
+        throw Error(original.name+' · '+kind+' '+index+' would land outside open space. Turn the copy or choose another floor.');
+      return position;
+    }
+    const starts=campaignEncounterStarts(copy).map((p,i)=>{
+      const position=place(p.position,'Start',i);
+      if(occupied.some(q=>Math.hypot(...position.map((n,j)=>n-q.position[j]))<.1))
+        throw Error(original.name+' · Start '+i+' overlaps another start. Choose a different spot.');
+      const point={...p,position,facingRadians:turn(p.facingRadians)};
+      occupied.push(point);
+      return point;
+    });
+    copy.position=move(original.position);
+    if(copy.position.some(n=>!Number.isFinite(n)||Math.abs(n)>2048))
+      throw Error(original.name+' · The squad origin would be outside the map. Choose another spot.');
+    copy.starts=starts;
+    delete copy.grid;
+    if(copy.spawner)copy.spawner.group=group;
+    if(copy.patrol)copy.patrol.points=copy.patrol.points.map((p,i)=>({...p,
+      position:place(p.position,'Waypoint',i),facingRadians:turn(p.facingRadians)}));
+    if(copy.combat)copy.combat.points=copy.combat.points.map((p,i)=>({...p,position:place(p.position,'Firing point',i)}));
+    campaignEncounterStarts(copy);
+    return copy;
+  });
+}
+
 export function campaignAiStateReady(state:CampaignAiState,count:number){return !state.startsWith('moving_')||count>=(['moving_loop','moving_loop_back_and_forth','moving_loop_randomly'].includes(state)?2:1);}
 export function campaignPatrolPoints(entry:NativeEncounterAppend):NativePatrolPoint[]{
  const points=entry.patrol?.points??[];if(entry.patrol&&(!points.length||points.length>32))throw Error('A native patrol needs1–32 movement points.');

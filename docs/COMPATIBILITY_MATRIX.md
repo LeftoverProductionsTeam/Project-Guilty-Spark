@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Mixed AI spawner copies reuse Spark’s native start expansion, room checks, project history and Forge merge. Direct source checks covered a 90° turn with two actor types, a single-type copy, blocked placement, name collisions, Undo/Redo, JSON round trip and peer conflicts. No upstream adaptation. Include placement, disk reopen, native actor and route readback and observed squad activation in the same post-stream campaign check.
+
 Campaign patrol clearance uses Spark’s existing Workshop face planes and transforms. No external implementation was copied. Direct source assertions covered thin solids, doorway width and height, a narrow floor gap, a blocked loop return, waypoint order and stale or locked insertion. TypeScript syntax parsed. Queue Windows placement, Undo/Redo, Save/reopen, compilation and observation of a squad following the revised route with the existing campaign session after streaming. No release or gameplay run for this change.
 
 **Campaign route drawing · source only** · Reuses the existing floor picker, patrol and combat schema and campaign writer. A single-worker in-memory check exercised two waypoints, loop behavior, derived and explicit firing points, tactical groups, JSON round trip, duplicate and range refusals and the 32-point patrol limit. Changed components passed syntax checks. The grouped Windows Workshop set case now includes drawing, Undo/Redo and saved squad readback. After Streaming Mode check the installed editor, generated scenario, route following and tactical behavior separately. No headset or gameplay acceptance is implied.

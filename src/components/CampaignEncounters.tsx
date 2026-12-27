@@ -9,7 +9,7 @@ import AssetSourceBrowser from './AssetSourceBrowser';
 import {attachAssetImport,prepareCampaignActor} from '../nativeAssetImport';
 import {beginProjectMutation} from '../projectMutation';
 import { useMapState } from '../mapSession';
-import {plotCampaignPoint,campaignMccSearchReview,campaignCombatPoints,campaignFiringId,campaignTacticalModes,customizeCampaignCombat,campaignAiStates,campaignAiStateReady,campaignPatrolPoints,campaignPatrolId,campaignEncounterStarts,campaignStartId,scaleCampaignDifficulty} from '../nativeOperations';
+import {copyCampaignSpawner,plotCampaignPoint,campaignMccSearchReview,campaignCombatPoints,campaignFiringId,campaignTacticalModes,customizeCampaignCombat,campaignAiStates,campaignAiStateReady,campaignPatrolPoints,campaignPatrolId,campaignEncounterStarts,campaignStartId,scaleCampaignDifficulty} from '../nativeOperations';
 import type { NativeEncounterAppend } from '../nativeOperations';
 import type { OpenProject,Project,Vec3 } from '../types';
 import { Notice, NumberField } from './ui';
@@ -245,6 +245,27 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
     setSelected(row.name);setStartId(first.id);
     onSelectStart?.(campaignStartId(row.name,first.id),false);
   }
+  const [copyTurn,setCopyTurn]=useState('0');
+  function placeSpawnerCopy(allTypes:boolean){
+    if(!onPlaceStart||!entry)return;
+    const life=scope.current,selectedName=entry.name,angle=copyTurn.trim()?Number(copyTurn):NaN;
+    const selectedIndex=allTypes?members.indexOf(entry):0;
+    const snapshot=JSON.stringify(allTypes?members:[entry]);
+    setError('');
+    onPlaceStart(position=>{
+      const input=latest.current,source=input.quickForge;
+      if(scope.current!==life||!life.active||input.id!==life.id||!source||source.native||source.gameMode!=='campaign')return false;
+      try{
+        const current=source.campaignEncounters??[],base=current.find(e=>e.name===selectedName);
+        const selected=current.filter(e=>e===base||(allTypes&&base?.spawner&&e.spawner?.group===base.spawner.group));
+        if(JSON.stringify(selected)!==snapshot)throw Error('The squad changed. Cancel placement and select it again.');
+        const copies=copyCampaignSpawner(current,selectedName,position,angle,allTypes,p=>pointInsideForgeRoom(source,p));
+        if(!commit([...current,...copies],'Copy campaign spawner',input))return false;
+        openGroup(copies[selectedIndex]);
+        return true;
+      }catch(e){setError(e instanceof Error?e.message:String(e));return false;}
+    });
+  }
   function resizeGroup(row:NativeEncounterAppend,size:number,addType=false){
     if(!doc)return;
     try{
@@ -322,6 +343,16 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
     {(!entry.startActive||entry.difficulty)&&<p className="studio-hint">Enable map start and clear difficulty overrides to use random amounts or respawning.</p>}
     {spawn?.respawnSeconds&&<small>The timer starts when this group is defeated.</small>}
     <button type="button" disabled={placing||entries.length>=16||total>=128} onClick={()=>resizeGroup(entry,1,true)}>Add enemy type to squad</button>
+    <details>
+      <summary>Copy squad to another location</summary>
+      <small>Click the floor for the selected type’s first start. Other starts, patrols and firing positions move with it. Mission events stay with the original.</small>
+      <label>Turn copy (degrees)<input type="number" min={-360} max={360} value={copyTurn} disabled={placing}
+        onChange={e=>setCopyTurn(e.target.value)}/></label>
+      <div className="button-row">
+        <button type="button" disabled={placing||importing} onClick={()=>placeSpawnerCopy(true)}>Place squad copy</button>
+        {members.length>1&&<button type="button" disabled={placing||importing} onClick={()=>placeSpawnerCopy(false)}>Copy selected type only</button>}
+      </div>
+    </details>
     <small>Each type has its own starts. Move markers to open floor. Use a weapon the enemy can carry.</small>
     {error&&<Notice>{error}</Notice>}
   </section>;
