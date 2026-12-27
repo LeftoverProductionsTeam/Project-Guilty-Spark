@@ -1,5 +1,5 @@
 import {checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
-import {combatStages,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
+import {fightAreas,combatStages,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
 import {copyCampaignFormation,campaignEncounterStarts,campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
 import { pointInsideForgeRoom, appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
 import type { ForgeNode, ForgeMaterial, ForgeAsset } from './forge';
@@ -250,8 +250,7 @@ export function placeTransferredFight(target:Project,origin:SquadSource,
   const {copies,move,turn}=copyCampaignFormation(entries,members,fight.first,position,degrees,p=>pointInsideForgeRoom(doc,p));
   const names=new Map(members.map((member,i)=>[member.name,copies[i].name]));
   const logic=logicDocument(doc),areas=new Map<string,string>();
-  for(const id of [fight.triggerId,fight.destinationId]){
-    if(!id||areas.has(id))continue;
+  for(const id of fightAreas(fight)){
     const existing=destinations.get(id);
     if(existing){
       if(!doc.logic?.triggers.some(t=>t.id===existing))throw Error('Choose an existing destination area again.');

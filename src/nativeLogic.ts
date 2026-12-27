@@ -80,7 +80,12 @@ export function addLogicSequence(doc: QuickForgeDocument, event: LogicEvent, act
 
 export const sequenceStepLimit=16;
 export interface CombatStage {groups:string[];objective:string}
+export function fightAreas(plan:CampaignFight){
+  return [...new Set([plan.triggerId,...(plan.travel??[]).map(stop=>stop?.id),plan.destinationId].filter((id):id is string=>!!id))];
+}
 export interface CampaignFight {
+  /** Route between successive fights. Reordering squads leaves the route in place. */
+  travel?:({id:string;objective:string}|undefined)[];
   populations?:{before:FightGroup;counts:FightCounts}[];
   nextLevel?:string;
   retrySeconds?:(number|undefined)[];
@@ -159,7 +164,7 @@ export function moveCombatStage(plan:CampaignFight,index:number,delta:-1|1):Camp
 export function combatSteps(plan:CampaignFight) {
   // Each timed step owns its checkpoint. Ordinary fights need a separate
   // checkpoint before reinforcements and explicit spawn / wait pairs.
-  return 1+(plan.destinationId?2:0)+combatStages(plan).reduce((n,stage,i)=>n+(plan.retrySeconds?.[i]!=null?2:1+(i?1:0)+2*stage.groups.length),0);
+  return 1+2*(plan.travel?.filter(Boolean).length??0)+(plan.destinationId?2:0)+combatStages(plan).reduce((n,stage,i)=>n+(plan.retrySeconds?.[i]!=null?2:1+(i?1:0)+2*stage.groups.length),0);
 }
 
 function actionGroups(action:LogicAction){
@@ -174,6 +179,7 @@ export function readCampaignFight(rule:LogicRule):CampaignFight|undefined{
   const actions=rule.actions,last=actions.at(-1);
   if(last?.kind!=='finishMission'&&last?.kind!=='saveAndWait')return;
   const stages:CombatStage[]=[],retrySeconds:CampaignFight['retrySeconds']=[];
+  const travel:NonNullable<CampaignFight['travel']>=[];
   let destinationId:string|undefined,destinationObjective:string|undefined;
   let i=0;
   while(i<actions.length-1){
@@ -181,6 +187,12 @@ export function readCampaignFight(rule:LogicRule):CampaignFight|undefined{
     const objective=actions[i++],step=actions[i];
     if(objective?.kind!=='objective'||!step)return;
     if(step.kind==='waitForArea'){
+      if(i<actions.length-2){
+        if(!stages.length||travel[stages.length-1])return;
+        travel[stages.length-1]={id:step.triggerId,objective:objective.text};
+        i++;
+        continue;
+      }
       destinationId=step.triggerId;
       destinationObjective=objective.text;
       break;
@@ -202,7 +214,7 @@ export function readCampaignFight(rule:LogicRule):CampaignFight|undefined{
   const plan:CampaignFight={
     first:first.groups[0],additionalFirst:first.groups.slice(1),objective:first.objective,
     second:second?.groups[0]??'',additionalSecond:second?.groups.slice(1),nextObjective:second?.objective??'',
-    triggerId:event.kind==='enter'?event.triggerId:'',retrySeconds,reinforcements,destinationId,destinationObjective,
+    triggerId:event.kind==='enter'?event.triggerId:'',retrySeconds,reinforcements,destinationId,destinationObjective,...travel.length?{travel}:{},
     finish:last.kind==='finishMission',nextLevel:last.kind==='finishMission'?last.nextLevel:undefined
   };
   const rebuilt=fightSteps(plan);
@@ -233,6 +245,13 @@ export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight,ori
   if(plan.second&&plan.second===plan.first)return 'Choose a different group for the second fight.';
   if(!plan.second&&(plan.additionalSecond?.length||plan.reinforcements?.length))return 'Choose the second group before adding reinforcements.';
   const stages=combatStages(plan);
+  for(const [i,stop] of (plan.travel??[]).entries()){
+    if(!stop)continue;
+    if(i>=stages.length-1)return 'Remove the extra travel objective or add another fight.';
+    if(!doc.logic?.triggers.some(t=>t.id===stop.id))return 'Choose an existing area before fight '+(i+2)+'.';
+    const issue=sequenceTextIssue('objective',stop.objective);
+    if(issue)return 'Travel before fight '+(i+2)+' · '+issue;
+  }
   const cost=combatSteps(plan);
   if(plan.retrySeconds?.some(value=>value!=null&&(!Number.isInteger(value)||value<1||value>1092)))return 'Set each deadline between 1 and 1092 seconds.';
   if(plan.retrySeconds?.some(Boolean)&&rules.some(r=>r.enabled&&r.actions.some(a=>['timedEncounter','saveAndWait','checkpoint'].includes(a.kind))))
@@ -270,6 +289,8 @@ function fightSteps(plan:CampaignFight){
   for(const [index,stage] of combatStages(plan).entries()){
     const seconds=plan.retrySeconds?.[index];
     if(index){
+      const stop=plan.travel?.[index-1];
+      if(stop)rule.actions.push({kind:'objective',text:stop.objective.trim()},{kind:'waitForArea',triggerId:stop.id});
       if(seconds==null)rule.actions.push({kind:'saveAndWait'});
       rule.actions.push({kind:'objective',text:stage.objective.trim()});
     }
@@ -317,8 +338,9 @@ export function workshopFightItems(rule:LogicRule,nodes:readonly ForgeNode[]){
   const fight=readCampaignFight(rule);
   if(!fight?.triggerId)return;
   const groups=new Set(combatStages(fight).flatMap(stage=>stage.groups));
+  const areas=new Set(fightAreas(fight));
   const ids=nodes.filter(node=>node.type==='trigger'?
-    node.value.id===fight.triggerId||node.value.id===fight.destinationId:
+    areas.has(node.value.id):
     (node.type==='campaignStart'||node.type==='campaignPatrol'||node.type==='campaignFiring')&&groups.has(node.value.encounterName))
     .map(node=>node.value.id);
   return {id:rule.id,name:rule.name,ids,groups:[...groups]};
@@ -340,6 +362,7 @@ export function insertCampaignFightCopy(doc:QuickForgeDocument,fight:CampaignFig
   const stages=combatStages(fight).map(stage=>({...stage,groups:stage.groups.map(name=>mapped(names,name))}));
   const [first,second,...reinforcements]=stages;
   const next=addCampaignFight(doc,{...fight,triggerId:fight.triggerId?mapped(areas,fight.triggerId):'',
+    travel:fight.travel?.map(stop=>stop?{...stop,id:mapped(areas,stop.id)}:undefined),
     destinationId:fight.destinationId?mapped(areas,fight.destinationId):undefined,
     first:first.groups[0],additionalFirst:first.groups.slice(1),
     second:second?.groups[0]??'',additionalSecond:second?.groups.slice(1),reinforcements,

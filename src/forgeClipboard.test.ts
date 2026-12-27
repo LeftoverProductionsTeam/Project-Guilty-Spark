@@ -3,7 +3,7 @@ import { assert, beforeEach, expect, it, vi } from 'vitest';
 import { createBrush, appendForgeNodes, forgeNodes } from './forge';
 import {attachAssetImport} from './nativeAssetImport';
 import {copyCampaignSpawner,customizeCampaignCombat,type NativeEncounterAppend} from './nativeOperations';
-import {addLogicTrigger,addCampaignFight,readCampaignFight,combatStages} from './nativeLogic';
+import {addLogicTrigger,addCampaignFight,readCampaignFight,combatStages,combatSteps,moveCombatStage} from './nativeLogic';
 import { placeTransferredFight,planSquadTransfer,prepareSquadTransfer,pasteMaterialOptions, prepareVolumeMaterials, applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
 import { historyReducer, initialHistory } from './editor';
 import type { Project, NativeAssetImport } from './types';
@@ -293,7 +293,8 @@ it('moves a staged fight to another campaign with new and existing areas as one 
   const start=addLogicTrigger(origin.quickForge!,[2,0,1]);
   const end=addLogicTrigger(start.document,[3,0,1]);
   end.document.logic!.triggers[0].nativeName='old';
-  const mission={...origin,quickForge:addCampaignFight(end.document,{first:'guards',additionalFirst:['scout'],
+  const bridge=addLogicTrigger(end.document,[1,1,1]);
+  const mission={...origin,quickForge:addCampaignFight(bridge.document,{travel:[{id:bridge.id,objective:'Reach bridge'}],first:'guards',additionalFirst:['scout'],
     second:'backup',triggerId:start.id,objective:'Secure',nextObjective:'Hold',
     destinationId:end.id,destinationObjective:'Return',finish:true})};
   const existing=addLogicTrigger(dest.quickForge!,[-2,1,1]);
@@ -303,9 +304,10 @@ it('moves a staged fight to another campaign with new and existing areas as one 
   const calls:string[]=[];
   const scripted=structuredClone(dest);
   scripted.quickForge!.logic!.manualSource='(script startup example (sleep 1))';
-  await assert.rejects(prepareSquadTransfer(scripted,mission,'backup',false,false,async()=>{
+  const refusal=await prepareSquadTransfer(scripted,mission,'backup',false,false,async()=>{
     throw Error('Unexpected asset extraction');
-  },id),/visual rules/);
+  },id).then(()=>'',e=>String(e));
+  assert.match(refusal,/visual rules/);
   const prepared=await prepareSquadTransfer(dest,mission,'backup',false,false,async(_p,asset)=>{
     calls.push(asset.class);
     return {...(asset.class==='actv'?actor:gun),id:'new'+asset.class,nativePath:'gs_assets_dest/'+asset.class};
@@ -321,7 +323,7 @@ it('moves a staged fight to another campaign with new and existing areas as one 
   assert.equal(groups[0].spawner!.group,groups[1].spawner!.group);
   assert.ok(groups[0].spawner!.group!==groups[2].spawner!.group);
   assert.ok(groups.every(g=>!g.startActive));
-  assert.equal(logic.triggers.length,2);
+  assert.equal(logic.triggers.length,3);
   assert.deepEqual(logic.triggers[1].position,[5,4,1]);
   assert.equal(logic.triggers[1].nativeName,undefined);
   const parsed=readCampaignFight(logic.rules[0])!;
@@ -329,6 +331,20 @@ it('moves a staged fight to another campaign with new and existing areas as one 
   assert.equal(parsed.destinationId,existing.id);
   assert.equal(parsed.destinationObjective,'Return');
   assert.equal(parsed.finish,false);
+  const stop=logic.triggers[2];
+  assert.deepEqual(stop.position,[4,3,1]);
+  assert.deepEqual(parsed.travel,[{id:stop.id,objective:'Reach bridge'}]);
+  const rule=logic.rules[0];
+  assert.equal(combatSteps(parsed),rule.actions.length);
+  assert.deepEqual(rule.actions.slice(5,9),[{kind:'objective',text:'Reach bridge'},
+    {kind:'waitForArea',triggerId:stop.id},{kind:'saveAndWait'},{kind:'objective',text:'Hold'}]);
+  const reversed=moveCombatStage(parsed,1,-1);
+  const timed=addCampaignFight(reopened.quickForge!,{...reversed,retrySeconds:[undefined,45]},rule);
+  const revised=timed.logic!.rules[0];
+  assert.deepEqual(readCampaignFight(revised)!.travel,parsed.travel);
+  assert.equal(revised.actions[4].kind,'waitForArea');
+  assert.equal(revised.actions[6].kind,'timedEncounter');
+  assert.throws(()=>addCampaignFight(reopened.quickForge!,{...parsed,travel:[{id:'missing',objective:'Move'}]},rule),/existing area/);
   assert.deepEqual(combatStages(parsed),[{groups:['guards_copy1','scout_copy1'],objective:'Secure'},
     {groups:['backup_copy1'],objective:'Hold'}]);
   const history=historyReducer(historyReducer(initialHistory,{type:'load',project:dest}),{type:'edit',project:next,description:'Transfer fight'});

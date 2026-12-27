@@ -858,6 +858,22 @@ describe('Workshop sets with gameplay items',()=>{
     const selection=workshopRoomContents(source,pick,nodes);
     return {guard,doc,source,nodes,pick,plan,selection};
   }
+  it('moves intermediate mission areas with a Workshop fight',()=>{
+    const {doc,source,pick}=fixture();
+    const gate=doc.logic!.triggers[0];
+    doc.logic!.triggers.push({...gate,id:'bridge',name:'Bridge',position:[-2,0,.2]});
+    doc.campaignEncounters!.push({name:'east',actorPath:'characters/grunt',position:[-2,1,.1],startActive:true});
+    const mission=addCampaignFight(doc,{first:'guards',second:'east',objective:'Hold',nextObjective:'Defend',
+      travel:[{id:'bridge',objective:'Cross'}],triggerId:gate.id,finish:true});
+    const fight=workshopFightItems(mission.logic!.rules[0],forgeNodes(mission))!;
+    assert.ok(fight.ids.includes('bridge'));
+    const plan=transformWorkshopSet(source,pick,{kind:'move',offset:[25,1,0],degrees:90,percent:100});
+    const result=copyWorkshopSet(mission,plan,fight.ids,fight.id);
+    const logic=result.logic!;
+    assert.deepEqual(readCampaignFight(logic.rules[1])!.travel,[{id:logic.triggers[3].id,objective:'Cross'}]);
+    assert.throws(()=>copyWorkshopSet(mission,plan,fight.ids.filter(id=>id!=='bridge'),fight.id),/Include all/);
+  });
+
   it('copies fitted and loose portals, objects and whole independent squads with the set',()=>{
     const {doc,source,pick,selection}=fixture();
     const face=source.brushes[0].faces.find(f=>f.id==='face-3')!;

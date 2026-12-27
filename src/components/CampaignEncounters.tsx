@@ -1,7 +1,7 @@
 import {call} from '../api';
 import {placeTransferredFight,planSquadTransfer,prepareSquadTransfer} from '../forgeClipboard';
 import type {MapDocument} from '../mapDocuments';
-import {combatStages,readCampaignFight,campaignSequenceIssue} from '../nativeLogic';
+import {fightAreas,combatStages,readCampaignFight,campaignSequenceIssue} from '../nativeLogic';
 import {readKits} from '../kitAssets';
 import {sameKitFolder} from '../viewportAssets';
 import {reviewSquadPatrol,type BspWorkshopSource,type PatrolConflict} from '../bspWorkshop';
@@ -469,8 +469,8 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
             {selectedFight&&<>
               <small>{combatStages(selectedFight).map(s=>s.objective).join(' → ')} · Ends at a checkpoint.</small>
               {!selectedFight.triggerId&&<small>Starts automatically one second into the mission.</small>}
-              {[...new Set([selectedFight.triggerId,selectedFight.destinationId])].map(id=>id&&<label key={id}>
-                {id===selectedFight.triggerId?'Start area':'Destination'} · {origin.quickForge?.logic?.triggers.find(t=>t.id===id)?.name}
+              {fightAreas(selectedFight).map(id=><label key={id}>
+                {id===selectedFight.triggerId?'Start area':id===selectedFight.destinationId?'Destination':'Travel area'} · {origin.quickForge?.logic?.triggers.find(t=>t.id===id)?.name}
                 <select value={areaLinks.get(id)??''} onChange={e=>setAreaLinks(new Map(areaLinks).set(id,e.target.value))}>
                   <option value="">Copy with formation</option>
                   {doc.logic?.triggers.map(t=><option key={t.id} value={t.id}>Use {t.name}</option>)}

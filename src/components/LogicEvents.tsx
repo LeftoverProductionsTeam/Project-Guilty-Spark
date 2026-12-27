@@ -840,6 +840,13 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
           update({retrySeconds});
         };
         const removed=plan.retrySeconds?.slice(0,index);
+        const travel=plan.travel?.slice(0,index-1);
+        const stop=plan.travel?.[index-1];
+        const changeStop=(id:string,objective=stop?.objective??'')=>{
+          const route=[...(plan.travel??[])];
+          route[index-1]=id?{id,objective}:undefined;
+          update({travel:route});
+        };
         const change=(names:string[],objective=stage.objective)=>{
           const [name,...others]=names;
           if(index===0)update({first:name,additionalFirst:others,objective});
@@ -847,6 +854,14 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
           else update({reinforcements:extra.map((v,i)=>i===index-2?{groups:names,objective}:v)});
         };
         return <div key={index}>
+          {index>0&&(!!doc.logic?.triggers.length||!!stop)&&<>
+            <label>Before fight {index+1}<select value={stop?.id??''} onChange={e=>changeStop(e.target.value)}>
+              <option value="">Continue after the previous fight</option>
+              {doc.logic?.triggers.map(t=><option key={t.id} value={t.id}>Reach {t.name}</option>)}
+            </select></label>
+            {stop&&<label>Travel objective<input value={stop.objective} maxLength={254} placeholder="Move to the bridge"
+              onChange={e=>changeStop(stop.id,e.target.value)}/></label>}
+          </>}
           {stage.groups.map((name,i)=><div className="button-row" key={i}>
             <label>{label} group{i?' '+(i+1):''}<select value={name} onChange={e=>change(stage.groups.map((g,j)=>j===i?e.target.value:g))}>
               <option value="" disabled={index===1&&i===0}>Choose a group</option>{options}
@@ -875,10 +890,11 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
             {index>0&&<button type="button" disabled={!canMove} onClick={()=>update(moveCombatStage(plan,index,-1))}>Move fight earlier</button>}
             {index+1<stages.length&&<button type="button" disabled={!canMove} onClick={()=>update(moveCombatStage(plan,index,1))}>Move fight later</button>}
             {unused&&(seconds!=null||steps+2<=sequenceStepLimit)&&<button type="button" onClick={()=>change([...stage.groups,unused.name])}>Add group to this fight</button>}
-            {index>0&&index===stages.length-1&&<button type="button" onClick={()=>index===1?update({retrySeconds:removed,second:'',additionalSecond:[],nextObjective:''}):update({retrySeconds:removed,reinforcements:extra.slice(0,-1)})}>Remove last fight</button>}
+            {index>0&&index===stages.length-1&&<button type="button" onClick={()=>index===1?update({travel,retrySeconds:removed,second:'',additionalSecond:[],nextObjective:''}):update({travel,retrySeconds:removed,reinforcements:extra.slice(0,-1)})}>Remove last fight</button>}
           </div>
         </div>;
       })}
+      {plan.second&&<small>{doc.logic?.triggers.length?'Moving fights keeps the travel route in order.':'Add a trigger volume to require travel between fights.'}</small>}
       {!plan.second&&<label>Second group<select value="" onChange={e=>update({second:e.target.value})}>
         <option value="">No second fight</option>{options}
       </select></label>}
