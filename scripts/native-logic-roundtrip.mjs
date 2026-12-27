@@ -888,8 +888,7 @@ export async function verifyJoinedMaterialOwners({page,world,call,expect,paint=f
  }
 }
 
-// Follow the landing warning into the Inspector. The two source projects
-// stay untouched. Never raise a start from another region or a higher floor.
+// The landing repair is one destination edit, regardless of the number of starts.
 async function correctLandingSpawns({page,call,world,plan,expect}){
  const edited=[];
  const panel=page.getByRole('region',{name:'Construction panel',exact:true});
@@ -906,7 +905,7 @@ async function correctLandingSpawns({page,call,world,plan,expect}){
  const {terrainStartIssues:issues=[]}=await call('preview_bsp_assembly',{projectId:world.id,includeGeometry:true,draft:plan});
  console.log('Landing review',issues);
  expect(issues.length).toBeGreaterThan(0);
- const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
+ const expectedScene=structuredClone(world.scene);
  for(const issue of issues){
   const id='spawn-'+issue.index;
   const source=world.scene.find(p=>p.id===id);
@@ -914,33 +913,60 @@ async function correctLandingSpawns({page,call,world,plan,expect}){
   expect(source.kind).toBe('Player spawn');
   expect(edited.some(s=>s.id===id)).toBe(false);
   issue.position.forEach((x,i)=>expect(source.position[i]).toBeCloseTo(x,4));
-  const assembly=await preview();
-  const row=assembly.getByRole('listitem').filter({hasText:'Destination spawn '+(issue.index+1)+' '});
-  const choose=row.getByRole('button',{name:'Select spawn',exact:true});
-  await revealPagedControl(choose);await choose.click();
-  await openDrawer(page,'Inspector');
-  const details=inspector.getByRole('tab',{name:'Details',exact:true});
-  if(await details.isVisible())await details.click();
-  const field=inspector.getByRole('spinbutton',{name:'Position Z',exact:true});
-  await revealPagedControl(field);
-  expect(Number(await field.inputValue())).toBeCloseTo(source.position[2],2);
+  const rise=issue.floorHeight-source.position[2];
+  expect(rise).toBeGreaterThanOrEqual(.05);
+  expect(rise).toBeLessThanOrEqual(.7);
   const height=(Math.ceil(issue.floorHeight*100)+2)/100;
-  expect(height).toBeGreaterThan(source.position[2]);
-  expect(height-source.position[2]).toBeLessThan(.7);
-  await field.fill(String(height));await field.press('Tab');
-  const saved=async()=>(await call('open_project',{id:world.id})).project;
-  const dirty=async()=>(await call('read_workspace_history',{projectId:world.id})).history.head.dirty;
-  await expect.poll(dirty).toBe(true);
-  await page.keyboard.press('Control+s');await expect.poll(dirty).toBe(false);
-  const project=await saved(),expected=[source.position[0],source.position[1],height];
-  expect(project.bspAssembly).toEqual(plan);
-  const start=project.scene.find(p=>p.id===id);
-  expected.forEach((v,i)=>expect(start.position[i]).toBeCloseTo(v,4));
+  expect(Math.abs(height)).toBeLessThanOrEqual(2048);
+  const expected=[source.position[0],source.position[1],height];
+  expectedScene.find(p=>p.id===id).position=[...expected];
   edited.push({id,index:issue.index,expected,before:source.position[2],floor:issue.floorHeight});
  }
+ const label=edited.length===1?'Lift spawn onto landing':'Lift spawns onto landing';
+ const covered=async()=>{
+  const assembly=await preview();
+  for(const start of edited)await expect(assembly.getByRole('listitem').filter({hasText:'Destination spawn '+(start.index+1)+' '})).toHaveCount(1);
+  return nativeConnectionControl(page,'button',label);
+ };
+ const check=async scene=>{
+  const {project}=await call('open_project',{id:world.id});
+  expect(project.bspAssembly).toEqual(plan);
+  // Native scene coordinates round-trip through f32. Allow only the lifted Z to round.
+  if(scene===expectedScene)for(const {id,expected} of edited){
+   const start=project.scene.find(p=>p.id===id);
+   expect(start.position[2]).toBeCloseTo(expected[2],4);
+   expectedScene.find(p=>p.id===id).position[2]=start.position[2];
+  }
+  expect(project.scene).toEqual(scene);
+ };
+ const dirty=async()=>(await call('read_workspace_history',{projectId:world.id})).history.head.dirty;
+ const save=async scene=>{
+  await expect.poll(dirty).toBe(true);
+  await page.keyboard.press('Control+s');await expect.poll(dirty).toBe(false);
+  await check(scene);
+ };
+ const focusWorkspace=async()=>{
+  await panel.getByRole('button',{name:'Close Construction',exact:true}).click();
+  await page.locator('.runtime-dock-heading').click();
+ };
+ await expect.poll(dirty).toBe(false);
+ await (await covered()).click();
+ await expect(panel.getByRole('button',{name:label,exact:true})).toHaveCount(0);
+ await focusWorkspace();await save(expectedScene);
+ await page.keyboard.press('Control+z');await save(world.scene);
+ await expect(await covered()).toBeEnabled();
+ await focusWorkspace();await page.keyboard.press('Control+y');await save(expectedScene);
+ await page.reload();
+ await page.getByRole('button',{name:'Close new map',exact:true}).click();
+ await page.locator('.map-card').filter({has:page.getByRole('heading',{name:world.title,exact:true})}).click();
+ await chooseTool(page,'Level editor');
+ await expect(page.getByTestId('assembly-source-status')).toHaveAttribute('data-joined-triangles',/^[1-9]\d*$/,{timeout:45000});
+ await check(expectedScene);
  const checked=await preview();
  await expect(checked.getByText(/The landing covers/)).toHaveCount(0);
  await expect(checked.getByRole('button',{name:'Select spawn',exact:true})).toHaveCount(0);
+ await expect(checked.getByRole('button',{name:/^Lift spawns? onto landing$/})).toHaveCount(0);
+ await focusWorkspace();
  console.log('Landing starts saved and checked',edited);
  return edited;
 }
@@ -1049,7 +1075,7 @@ export async function verifyPaintedCrossing({page,call,world,root,receipt,paint,
   console.log('Verified crossing side',materials.at(-1));
  }
  expect((await project()).bspAssembly).toEqual(plan);
- return {sha256,materials,starts,walkSamples,collisionTriangles:proof.routes.collisionTriangles,
+ return {sha256,materials,starts,walkSamples,routePoints:plan.tunnelPoints,collisionTriangles:proof.routes.collisionTriangles,
    visibility:proof.visibility,buildMs:proof.durationMs,gameplayVerified:false};
 }
 

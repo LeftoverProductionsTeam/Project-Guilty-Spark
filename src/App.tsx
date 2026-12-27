@@ -118,7 +118,7 @@ import RetainedLevelView from './components/RetainedLevelView';
 import type { MapDocument } from './mapDocuments';
 import WorkspacePanels,{WorkspacePanel,closeOtherHeaderMenus,headerMenuKeyDown}from'./components/WorkspacePanels';
 import NavigationSettings from'./components/NavigationSettings';
-import { assemblySignature, type BspAssembly } from './bspAssembly';
+import { assemblySignature, crossingStartChoices, type BspAssembly } from './bspAssembly';
 import { BSP_STRUCTURE_WITNESS, parseHaloWrl, type BspStructureWitness } from './haloWrl';
 import {readMapSession,writeMapSession,useMapState,copyMapViewSession,configureMapViewWindow,rememberCompiledSource,VR_PLAYTEST_CONTROLS} from './mapSession';
 import AssetTransfer,{transferTag} from './components/AssetTransfer';
@@ -1826,11 +1826,15 @@ export default function App() {
           throw Error('Return to the editing window for this map before starting the playtest.');
         if(desktop?.gameTypeId&&(!originalGame||originalGame!==JSON.stringify(selectedGame())))
           throw Error('The selected game type changed. Check its rules and choose Play again.');
-        if(desktop?.localPair||desktop?.checkPickups){
+        if(desktop?.localPair||desktop?.checkPickups||desktop?.crossingStart){
           const map=historyRef.current.current;
           const target=map.buildTargets?.find(item=>item.id===map.activeBuildTarget);
           const scenario=documentsRef.current.documents.find(doc=>doc.id===projectId)?.inspection?.header.scenarioType;
           const multiplayer=localCeMultiplayer(target,map.quickForge,map.source?.cacheVersion,scenario);
+          const crossing=desktop.crossingStart;
+          if(crossing&&(!multiplayer||map.quickForge||desktop.checkPickups||desktop.gameTypeId||desktop.localPair||desktop.combatTest||
+              !crossingStartChoices(map.bspAssembly).some(({start})=>start.route===crossing.route&&start.fromDonor===crossing.fromDonor)))
+            throw Error('Choose a crossing in the saved CE world or return to regular spawns.');
           if(desktop.checkPickups&&(desktop.localPair||desktop.combatTest||!multiplayer||!(hasImportedPickup(map)||hasVehicleRules(map))))
             throw Error('To check spawns, use a solo CE match with an imported pickup or a change to vehicle game modes.');
           if(desktop.localPair&&(!desktop.gameTypeId||desktop.combatTest||preview!=='default'||!multiplayer))
@@ -1843,34 +1847,41 @@ export default function App() {
       const profile=desktop?.registration??(await call<RuntimeRegistration[]>('list_runtime_registrations')).find(item=>item.runtimeId==='openCe');
       if(!profile)throw Error('Connect and review the Forerunner Windows64 OpenXR build in Settings & tools.');
       const plan=await call<{executableSha256:string}>('inspect_runtime_launch',{registration:profile});
-      const expected=desktop?{desktop:true,gameTypeId:desktop.gameTypeId,...(desktop.localPair?{localPair:true}:{}),expectedRegistration:profile,expectedExecutableSha256:desktop.sha256}:{expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256,
+      const expected=desktop?{desktop:true,gameTypeId:desktop.gameTypeId,...(desktop.crossingStart?{crossingStart:desktop.crossingStart}:{}),...(desktop.localPair?{localPair:true}:{}),expectedRegistration:profile,expectedExecutableSha256:desktop.sha256}:{expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256,
         ...Object.fromEntries(VR_PLAYTEST_CONTROLS.map(control=>[control.argument,readMapSession<boolean>(projectId,control.key,false)===true]))};
       await call('runtime_rebuild_check_vr',expected);
       checkCurrent();
-      update('Saving and compiling this map…');
+      update(desktop?.crossingStart?'Checking the saved crossing…':'Saving and compiling this map…');
       await save(true,projectId);
       const project=checkCurrent();
-      const workingSource=await call<{expectedBuildId:string;expectedSourceDirectory:string}|null>('runtime_rebuild_check_vr',{projectId,...expected});
+      const workingSource=await call<{expectedBuildId:string;expectedSourceDirectory:string}|{reuseBuildId:string}|null>('runtime_rebuild_check_vr',{projectId,...expected});
       checkCurrent();
-      const terminal=new Map<string,JobEvent>();
-      unsubscribe=await listen<JobEvent>('spark:job',({payload})=>{
-        if(payload.projectId===projectId&&payload.progress===100)terminal.set(payload.jobId,payload);
-      });
-      const jobId=workingSource
-        ? await call<string>('build_working_tags',{projectId,...workingSource})
-        : await call<string>(project.quickForge?'quickforge_build':'start_build',project.quickForge?{projectId}:{id:projectId});
-      setActiveJob(jobId);
-      const deadline=Date.now()+20*60_000;
-      for(;;){
-        checkCurrent();
-        const done=terminal.get(jobId);
-        if(done&&(done.severity==='error'||['failed','blocked','cancelled'].includes(done.phase)))throw Error(done.message);
-        const history=await call<ProjectBuildHistory>('project_build_history',{id:projectId});
-        const result=history.builds.find(build=>build.id===jobId);
-        if(result?.status==='validated')break;
-        if(result)throw Error(result.message||'Native map validation failed.');
-        if(Date.now()>deadline)throw Error('The build is still in progress. Review the native build before starting this playtest.');
-        await new Promise(resolve=>setTimeout(resolve,1000));
+      let jobId:string;
+      if(workingSource&&'reuseBuildId' in workingSource){
+        if(!desktop?.crossingStart)throw Error('Unexpected crossing build. Choose Play again.');
+        jobId=workingSource.reuseBuildId;
+        update('Reusing the verified build for this crossing…');
+      }else{
+        const terminal=new Map<string,JobEvent>();
+        unsubscribe=await listen<JobEvent>('spark:job',({payload})=>{
+          if(payload.projectId===projectId&&payload.progress===100)terminal.set(payload.jobId,payload);
+        });
+        jobId=workingSource
+          ? await call<string>('build_working_tags',{projectId,...workingSource})
+          : await call<string>(project.quickForge?'quickforge_build':'start_build',project.quickForge?{projectId}:{id:projectId});
+        setActiveJob(jobId);
+        const deadline=Date.now()+20*60_000;
+        for(;;){
+          checkCurrent();
+          const done=terminal.get(jobId);
+          if(done&&(done.severity==='error'||['failed','blocked','cancelled'].includes(done.phase)))throw Error(done.message);
+          const history=await call<ProjectBuildHistory>('project_build_history',{id:projectId});
+          const result=history.builds.find(build=>build.id===jobId);
+          if(result?.status==='validated')break;
+          if(result)throw Error(result.message||'Native map validation failed.');
+          if(Date.now()>deadline)throw Error('The build is still in progress. Review the native build before starting this playtest.');
+          await new Promise(resolve=>setTimeout(resolve,1000));
+        }
       }
       checkCurrent();
       if(documentsRef.current.documents.find(map=>map.id===projectId)?.history.dirty)throw Error('Save and rebuild the newer edits before starting the playtest.');

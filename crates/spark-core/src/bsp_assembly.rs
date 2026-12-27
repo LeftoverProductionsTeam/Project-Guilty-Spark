@@ -6529,6 +6529,9 @@ pub struct CompiledWalkthroughReport {
     pub starts: Vec<CompiledWalkthroughStart>,
     pub player_traversal_verified: bool,
 }
+#[path = "bsp_rehearsal.rs"]
+pub mod rehearsal;
+
 /// Reuse the exact compiled collision checker in both directions and for the
 /// scenario's starts. It deliberately grants no native physics/portal/scenery
 /// or player acceptance, even when every geometric sample is clear.

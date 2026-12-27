@@ -505,6 +505,21 @@ export function assemblyRoutes(plan:BspAssembly){
     ...(plan.highGround?[{id:'highGround',label:'High-ground route',...plan.highGround}]:[]),...(plan.sections??[]).map(section=>({...section,label:section.name}))];
 }
 
+export interface CrossingStart { route: string; fromDonor: boolean }
+
+/** A saved route identity, independent of the current route picker and of
+ * other connections added or removed since the last playtest. */
+export function crossingStartChoices(plan?: BspAssembly | null) {
+  if (!plan || plan.separateNativeBsps) return [];
+  return assemblyRouteHandles(plan).flatMap(({ key: route, label }) => {
+    const name = route === 'primary' && plan.terrainSeam ? 'Terrain crossing' : label;
+    return [false, true].map(fromDonor => ({
+      start: { route, fromDonor },
+      label: name + (fromDonor ? ' · from ' + plan.donorTitle : ' · toward ' + plan.donorTitle),
+    }));
+  });
+}
+
 /** Keep exact native endpoints/materials while starting with an unraised strip. */
 export function flattenTerrainConnector(plan:BspAssembly):BspAssembly {
  if(!plan.terrainSeam)throw Error('Plan adjacent terrain before flattening its connector.');

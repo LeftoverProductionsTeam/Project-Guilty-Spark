@@ -1,5 +1,49 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+// A straight fitted terrain connection, in actual map coordinates. The
+// rehearsal's first point is just inside its mouth and faces the second.
+function crossingController(send, points) {
+  const [a, b] = points;
+  const dx=b[0]-a[0], dy=b[1]-a[1], length=Math.hypot(dx,dy);
+  if(points.length!==2||!(length>6&&length<=58))throw Error('Choose a straight walk within the private input budget.');
+  const samples=[];
+  let turn, middleOut, middleBack, returning=false;
+  return async function walk({tick,body,position,health,shield,riding}){
+    const [x,y,z]=position, u=x-a[0], v=y-a[1];
+    const along=(u*dx+v*dy)/length, lateral=(u*dy-v*dx)/length;
+    const height=a[2]+(b[2]-a[2])*(along/length);
+    const current={tick,position,along,health,shield};
+    const previous=samples.at(-1);
+    samples.push(current);
+    const fail=reason=>new Error('Crossing '+reason+' '+JSON.stringify({body,points,turn,recent:samples.slice(-5)}));
+    if(riding||!Number.isSafeInteger(tick)||![...position,health,shield].every(Number.isFinite)
+        ||Math.abs(lateral)>.55||Math.abs(height-z)>.42||along < -2.5||along>length+2.5)throw fail('outside the walking lane');
+    if(!previous){
+      if(Math.abs(along)>.25)throw fail('did not start at the chosen end');
+    }else{
+      const dt=tick-previous.tick;
+      if(dt<=0||dt>45||Math.abs(along-previous.along)>dt*.1+.25||Math.abs(z-previous.position[2])>.75)
+        throw fail('discontinuous movement');
+    }
+    if(Math.abs(along-length/2)<1.8){
+      if(returning)middleBack??=current;
+      else if(!turn)middleOut??=current;
+    }
+    if(!turn && along>=length-.5){
+      if(!middleOut)throw fail('no observation at the join on the way out');
+      turn=current;
+      console.log('Reached the far landing',JSON.stringify({body,turn,length}));
+    }
+    if(turn)returning=true;
+    if(returning&&along<=.45){
+      if(!middleBack)throw fail('no observation at the join on the way back');
+      return {body,length,samples:samples.length,first:samples[0],middleOut,turn,middleBack,last:current,returned:true};
+    }
+    const key=returning?'hold:S':'hold:W';
+    await send(key,key);
+  };
+}
+
 // The CE hill has a flat approach at X=-5, a crest at X=0 and a flat
 // turnaround beyond X=5. The cave has a raised floor between X=-6 and X=6,
 // with steps out to ±8. Native player telemetry is sampled once a second.
@@ -189,12 +233,12 @@ function branchController(send) {
 
 // Forerunner follow: each newline replaces the active sequence. One token
 // lasts one second. Use short renewable holds so stalled telemetry cuts power.
-export async function driveWorkshopRoute({ append, log, alive, branch = false, terrain = false, cave = false }) {
-  if ([terrain, branch, cave].filter(Boolean).length > 1) throw Error('Choose one Workshop route.');
+export async function driveWorkshopRoute({ append, log, alive, branch = false, terrain = false, cave = false, crossingPath }) {
+  if ([terrain, branch, cave, crossingPath].filter(Boolean).length > 1) throw Error('Choose one Workshop route.');
   const deadline = performance.now() + (terrain ? 48000 : branch ? 120000 : 72000);
   const send = (...keys) => append(keys.join(' ') + '\n');
   const advance = branch && branchController(send);
-  const walk = (terrain || cave) && terrainController(send, cave);
+  const walk = crossingPath ? crossingController(send, crossingPath) : (terrain || cave) && terrainController(send, cave);
   const crossings = [];
   let drive, parkTick, exitTick;
   const items = new Map();
@@ -235,7 +279,7 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false, t
         const [x, y, z] = position;
         const riding = !!player[6];
         if (walk) {
-          phase = cave ? 'cave' : 'terrain';
+          phase = crossingPath ? 'crossing' : cave ? 'cave' : 'terrain';
           body ??= unit.id;
           if (!body || unit.id !== body) throw failure('changed player body');
           const trip = await walk({ tick, body, position, health: Number(player[4]), shield: Number(player[5]),

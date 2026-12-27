@@ -2414,6 +2414,13 @@ If the preview warns that a landing covers a start, expand **Construction** and 
 
 For Custom Edition, choose the connected world’s editable tags and compatible tools in **Project setup → Map tools & tags → Engine build targets**. For supported stock maps, review the suggested corrections and use the separate corrected copy. Choose **Build & playtest** and build for the selected target. Check the compiled map before sharing.
 
+### Walk a connection from either end
+
+1. Open **Construction → BSP Connections** and choose **Preview joined seam & clearance**. Apply your connection. If the landing covers a player start, choose **Lift spawn onto landing** and preview again. The horizontal position stays put. **Undo** reverses the lift, including when several starts move together. For an imported start, adjust the landing instead.
+2. In a merged Custom Edition multiplayer world, open **Level editor** or **Build & playtest**. Connect Forerunner and choose **Map default** if you have custom rules selected. Turn off pickup and vehicle checks. Next to **Play**, open **Map spawns** and pick a direction. **Toward** starts you on the original side. **From** starts you on the imported side.
+3. Choose **Play crossing**. Spark saves the map and uses its matching verified build, compiling when needed. If you edited loose source files outside Spark, build them first. Only the temporary solo copy has its spawns moved. Follow the middle of the crossing on foot, pause at the far end for a second, then return. The **Crossing** readout follows the player positions that Forerunner reports. A respawn or leaving the route resets the check.
+4. Choose **Stop playtest** to discard the temporary copy. Use **Map spawns → Play** to test the real spawn layout before sharing. Separate regional BSPs use their regular starts.
+
 For a shared Custom Edition texture, **Inspector → Scene → Material previews** can now show the original image from the matching `bitmaps.map`. Connect the file when prompted. If you changed the native Bitmap, choose **Review Bitmap change** to inspect or reset that edit separately.
 
 ## Connect maps

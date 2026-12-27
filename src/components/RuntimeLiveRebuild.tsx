@@ -6,6 +6,7 @@ import type {Project,RuntimeId,RuntimeRegistration} from '../types';
 import {DesktopPlaytest,hasImportedPickup,hasVehicleRules,useWorkspaceActivity} from './WorkspaceActivity';
 import {localCeMultiplayer,localGameTypeIssue} from '../multiplayerSetup';
 import {Notice} from './ui';
+import {crossingStartChoices,type CrossingStart} from '../bspAssembly';
 function PreviewSelector({disabled,preview}:{disabled:boolean;preview:ReturnType<typeof getForerunnerPreview>}) {
   return <select aria-label="Forerunner preview renderer" disabled={disabled}
     style={{width:'auto',maxWidth:'100%'}}
@@ -17,6 +18,8 @@ function PreviewSelector({disabled,preview}:{disabled:boolean;preview:ReturnType
   </select>;
 }
 interface Session {
+  crossing?:{choice:CrossingStart;label:string;mapSha256:string;starts:number;
+    progress:{started:boolean;reachedOtherSide:boolean;returned:boolean}}|null;
   gameTypeId?:string|null;gameTypeName?:string|null;
   tracingStatus?:string|null;localMatch?:boolean;localPair?:boolean;
   checkpointReload?:{atTick:number;rewoundTicks:number;count:number}|null;
@@ -32,6 +35,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   const [progress,setProgress]=useState('');
   const preview=useSyncExternalStore(subscribeForerunnerPreview,getForerunnerPreview);
   const [choice,setChoice]=useState<{projectId:string;sessionId?:string;id:string;localPair?:boolean}|null>(null);
+  const [landing,setLanding]=useState<{projectId:string;sessionId?:string;start:CrossingStart}|null>(null);
   const [pickupProject,setPickupProject]=useState<string|null>(null);
   const {active}=useWorkspaceActivity(),[session,setSession]=useState<Session|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [profileEpoch,setProfileEpoch]=useState(0),[profile,setProfile]=useState<{registration:RuntimeRegistration;sha256:string}|null>(null),[profileIssue,setProfileIssue]=useState('');
@@ -80,10 +84,19 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   useEffect(()=>{
     if(!canCheck||running||pickupProject!==project?.id)setPickupProject(null);
   },[canCheck,running,pickupProject,project?.id]);
+  const crossings=useMemo(()=>canChoose&&!project?.quickForge?crossingStartChoices(project?.bspAssembly):[],
+    [canChoose,project?.quickForge,project?.bspAssembly]);
+  const test=matching?session?.crossing:null;
+  const candidate=running?test?.choice:
+    landing?.projectId===project?.id&&landing?.sessionId===sessionId?landing?.start:undefined;
+  const landingIndex=crossings.findIndex(({start})=>start.route===candidate?.route&&start.fromDonor===candidate.fromDonor);
+  const regularMatch=!gameTypeId&&!localPair&&!checkPickups&&!toolbar?.allowCombat;
+  const crossingStart=regularMatch?crossings[landingIndex]?.start:undefined;
+  const crossingIssue=running&&test&&!crossingStart?'The crossing changed. Stop the playtest and choose a start again.':'';
   const pairIssue=localPair&&(!canChoose||!gameTypeId||toolbar?.allowCombat)
     ? 'Stop the pair or choose a saved CE multiplayer game type.'
     :localPair&&preview!=='default'?'Choose Default renderer for two players on this PC.':'';
-  const gameIssue=pairIssue||localGameTypeIssue(server,gameTypeId);
+  const gameIssue=crossingIssue||pairIssue||localGameTypeIssue(server,gameTypeId);
   if(vehicleTest&&!canStart&&!(running&&session?.vehicleTest))return null;
   async function perform(action:'compile'|'replace'|'start'|'rebuild'|'stop',combatTest=false) {
     if(acting.current||(action==='start'&&!canStart))return;
@@ -94,7 +107,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         if(action==='replace'&&session?.gameTypeId&&!canChoose)throw Error('Stop the custom match before changing the map or build target.');
         const controller=new AbortController();
         pending.current=controller;
-        await compile(project.id,{...profile,...(gameTypeId?{gameTypeId}:{}),...(localPair?{localPair:true}:{}),...(checkPickups&&!combatTest?{checkPickups:true}:{}),combatTest,replaceSessionId:action==='replace'?session!.id:undefined},text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
+        await compile(project.id,{...profile,...(crossingStart?{crossingStart}:{}),...(gameTypeId?{gameTypeId}:{}),...(localPair?{localPair:true}:{}),...(checkPickups&&!combatTest?{checkPickups:true}:{}),combatTest,replaceSessionId:action==='replace'?session!.id:undefined},text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
         const next=await call<Session|null>('runtime_rebuild_status');
         if(epoch===generation.current)setSession(next);
         return;
@@ -122,11 +135,23 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
     const connect=!running&&!profile&&!checking;
     return <>
       {profile&&!running&&<PreviewSelector disabled={busy} preview={preview}/>}
-      {profile&&canChoose&&(!running||matching&&session?.localMatch)&&(games.length>0||!!gameTypeId)&&
+      {profile&&!running&&crossings.length>0&&regularMatch&&<select aria-label="Playtest start" disabled={busy}
+        style={{width:'auto',maxWidth:'min(100%, 15rem)'}} value={landingIndex}
+        title="Choose either end of a crossing for a solo walk. Spark changes only the private copy and reuses the last verified build when the map is unchanged."
+        onChange={event=>{
+          const start=crossings[Number(event.target.value)]?.start;
+          setLanding(start?{projectId:project.id,sessionId,start}:null);setError('');
+        }}>
+        <option value={-1}>Map spawns</option>
+        <optgroup label="Walk a crossing · temporary start">
+          {crossings.map(({start,label},index)=><option key={start.route+':'+start.fromDonor} value={index}>{label}</option>)}
+        </optgroup>
+      </select>}
+      {profile&&canChoose&&!(running&&test)&&(!running||matching&&session?.localMatch)&&(games.length>0||!!gameTypeId)&&
         <select aria-label="Private match game type" disabled={busy} value={gameTypeId}
           style={{width:'auto',maxWidth:'100%'}}
           title={gameIssue||'Choose rules from the Custom Game Type Workshop for the next private match.'}
-          onChange={event=>{setChoice({projectId:project.id,sessionId,id:event.target.value});setError('');}}>
+          onChange={event=>{setChoice({projectId:project.id,sessionId,id:event.target.value});setLanding(null);setError('');}}>
           <option value="" disabled={running&&localPair}>Map default</option>
           {!!gameTypeId&&!selected&&<option value={gameTypeId} disabled>Missing game type</option>}
           {games.map(game=><option key={game.id} value={game.id}>{game.name} · {game.baseVariant} · {game.scoreLimit}</option>)}
@@ -142,15 +167,15 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         title={hasVehicles?'Count each edited vehicle type across the map in a solo match. Imported pickups are also checked.':
           'Report which imported weapon and equipment types Forerunner sees during this solo match.'}>
         <input type="checkbox" checked={checkPickups} disabled={busy}
-          onChange={event=>setPickupProject(event.target.checked?project.id:null)}/>
+          onChange={event=>{setLanding(null);setPickupProject(event.target.checked?project.id:null);}}/>
         {hasVehicles?(hasPickups?'Check spawns':'Check vehicles'):'Check pickups'}
       </label>}
       <button type="button" className="primary"
         disabled={busy||(running?!matching:checking||!!profile&&!!(toolbar.blocked||gameIssue))}
-        title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||gameIssue||(selected?`Play ${selected.name} in a private match`:'Save, build and start this map in Forerunner')}
+        title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||gameIssue||(crossingStart?'Walk this connection in a temporary copy. Save and use the verified build, or compile if the project changed.':selected?`Play ${selected.name} in a private match`:'Save, build and start this map in Forerunner')}
         onClick={()=>{if(connect)toolbar.connect();else void perform(running?'stop':'compile');}}>
         {running?<Square size={14}/>:<Play size={14}/>}
-        {running?'Stop playtest':connect?'Connect Forerunner':busy?'Preparing…':'Play'}
+        {running?'Stop playtest':connect?'Connect Forerunner':busy?'Preparing…':crossingStart?'Play crossing':'Play'}
       </button>
       {matching&&session?.localMatch&&session.phase==='running'&&<button type="button"
         disabled={busy||!profile||!!toolbar.blocked||!!gameIssue}
@@ -161,6 +186,15 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       {toolbar.allowCombat&&!running&&profile&&<button type="button" disabled={busy||!!toolbar.blocked}
         title={toolbar.blocked||'Private campaign test. Forerunner aims and fires at enemies using your starting weapon. Move to reach the next fight. Use Play for manual control.'}
         onClick={()=>void perform('compile',true)}>Test AI combat</button>}
+      {test&&!busy&&(running||!crossingStart)&&<details className="forge-combat-report">
+        <summary>{running?'Crossing':'Last crossing'} · {test.progress.returned?'Walked both ways':test.progress.reachedOtherSide?
+          'Walk back':test.progress.started?'Walk to the far end':'Waiting for start'}</summary>
+        <small>{test.label} · {test.choice.fromDonor?'From the imported map':'Toward the imported map'}.
+          Follow the middle on foot, then return. Stay near each end for a second.
+          {running?' Leaving the route or respawning restarts the check.':''}</small>
+        <div>Build {session!.compiledSha256.slice(0,8)} · Temporary copy {test.mapSha256.slice(0,8)}</div>
+        <small>The {test.starts} normal spawns stay in your build. Only this private copy starts at the crossing.</small>
+      </details>}
       {!!pickups?.length&&!busy&&<details className="forge-combat-report">
         <summary>{running?'Pickups':'Last pickup check'} · {pickups.filter(item=>item.firstTick!=null).length}/{pickups.length} types seen</summary>
         <small>First sighting of each imported weapon or equipment type in Forerunner. Individual placements and collection are unverified.</small>
@@ -202,7 +236,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       {running&&session.runtimeId&&session.runtimeId!==runtimeId&&<p>The active test remains bound to {session.runtimeId==='openCe'?'Forerunner':'Chupathingy'}. Selecting another runtime does not retarget it; Stop closes only this owned test.</p>}
       {running&&!matching&&<p>This window is testing another map. Return to that map for its available actions, or stop its playtest.</p>}
       {session.error&&<Notice tone="error">{session.error}</Notice>}
-      <details><summary>Native playtest details</summary>{!!session.requiredNativeFeatures?.length&&<p>Required native features: {session.requiredNativeFeatures.join(', ')}. Confirmed by discovery before staging; gameplay is not confirmed.</p>}{session.runtimeId==='openCe'&&!session.vehicleTest&&<p>Forerunner solo test · staged map {session.stagedMap}.{session.startupMap?' Startup requested: '+session.startupMap+'.':' Select it in the native campaign chooser.'}{session.gameSha256 ? ' Map revision confirmed at startup.' : ' Map revision unconfirmed.'}</p>}{Object.entries(session.engineSha256??{}).map(([name,sha])=><p key={name}><code>{name}</code> · {sha.slice(0,12)}</p>)}{Object.keys(session.ceResourceSha256??{}).length===3&&<p>Custom Edition textures, sounds and messages verified and prepared automatically.</p>}<p>Build {session.compiledBuildId} · {session.phase}{session.processId?` · PID ${session.processId}`:''}</p><p className="subtle">Final console messages and a bounded private debug-log tail remain here after scratch cleanup. Copy them before closing Spark; missing logs do not confirm healthy gameplay.</p><pre className="log-tail" aria-label="Latest six engine messages">{session.consoleTail.split('\n').slice(-6).join('\n')||'No engine output yet.'}</pre></details></>}
+      <details><summary>Native playtest details</summary>{!!session.requiredNativeFeatures?.length&&<p>Required native features: {session.requiredNativeFeatures.join(', ')}. Confirmed by discovery before staging; gameplay is not confirmed.</p>}{session.crossing?<p>Temporary crossing playtest · saved build {session.compiledSha256.slice(0,8)} · test copy {session.crossing.mapSha256.slice(0,8)}.</p>:session.runtimeId==='openCe'&&!session.vehicleTest&&<p>Forerunner solo test · staged map {session.stagedMap}.{session.startupMap?' Startup requested: '+session.startupMap+'.':' Select it in the native campaign chooser.'}{session.gameSha256 ? ' Map revision confirmed at startup.' : ' Map revision unconfirmed.'}</p>}{Object.entries(session.engineSha256??{}).map(([name,sha])=><p key={name}><code>{name}</code> · {sha.slice(0,12)}</p>)}{Object.keys(session.ceResourceSha256??{}).length===3&&<p>Custom Edition textures, sounds and messages verified and prepared automatically.</p>}<p>Build {session.compiledBuildId} · {session.phase}{session.processId?` · PID ${session.processId}`:''}</p><p className="subtle">Final console messages and a bounded private debug-log tail remain here after scratch cleanup. Copy them before closing Spark; missing logs do not confirm healthy gameplay.</p><pre className="log-tail" aria-label="Latest six engine messages">{session.consoleTail.split('\n').slice(-6).join('\n')||'No engine output yet.'}</pre></details></>}
     {error&&<Notice tone="error">{error}</Notice>}
   </section>;
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
+import { crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -26,6 +26,20 @@ const plan: BspAssembly = {
   tunnelHeight: 1.6,
   tunnelShaderPath: 'fixture/stone',
 };
+describe('Crossing playtest starts', () => {
+  it('offers both directions of each merged route and keeps stable keys across edits', () => {
+    const three = makeThreeRouteSeam(plan);
+    const section = { id: 'primary', name: 'Garden', ...three.infantryTunnel!, edges: [] } as unknown as NonNullable<BspAssembly['sections']>[number];
+    const choices = crossingStartChoices({ ...three, sections: [section] });
+    expect(choices.map(c => c.start)).toEqual(['primary','infantry','highGround','section:primary']
+      .flatMap(route => [{ route, fromDonor: false }, { route, fromDonor: true }]));
+    expect(crossingStartChoices({ ...plan, sections: [section] }).slice(-2)).toEqual(choices.slice(-2));
+    expect(choices.at(-1)?.label).toContain('Garden');
+    expect(crossingStartChoices({ ...plan, separateNativeBsps:true })).toEqual([]);
+    expect(crossingStartChoices(null)).toEqual([]);
+  });
+});
+
 describe('BSP assembly transforms', () => {
   it('treats old omitted scenery options and reordered IPC keys as the same plan', () => {
     const reordered = Object.fromEntries(

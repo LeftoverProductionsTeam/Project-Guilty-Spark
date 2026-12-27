@@ -2,6 +2,8 @@
 //! Known field offsets are deliberately a small audited subset, never guessed from tag names.
 #[path = "scenario_logic_readback.rs"]
 mod scenario_logic_readback;
+mod rehearsal;
+pub(crate) use rehearsal::ce_rehearsal_bytes;
 pub(crate) use scenario_logic_readback::{scenario_pickup_flags, scenario_vehicle_bsp_mask, scenario_vehicle_bsp_masks, NAMED_OBJECT_BLOCKS, VEHICLE_SPAWN_FLAGS_KEY_PREFIX, VEHICLE_SPAWN_FLAGS_MASK};
 pub use scenario_logic_readback::scenario_gameplay_merge_budget;
 pub(crate) use scenario_logic_readback::{pickup_equipment, PickupEquipment, mcc13_sky_reference_count, native_item_collections, netgame_equipment_limit, netgame_equipment_read_limit, scenario_netgame_flags, scenario_netgame_pickups,
@@ -53,7 +55,7 @@ impl Diagnostic {
         }
     }
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MapHeader {
     pub version: u32,
@@ -1441,21 +1443,7 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
     match space.block(&r, scenario_at + 0x354, 52, 4096) {
         Ok((at, n)) => {
             for i in 0..n {
-                let p = at + i * 52;
-                objects.push(SceneObject {
-                    id: format!("spawn-{i}"),
-                    name: format!("Player spawn {} · team {}", i + 1, r.u16(p + 16)?),
-                    kind: "Player spawn".into(),
-                    tag_id: None,
-                    position: vec3(&r, p)?,
-                    rotation: [r.f32(p + 12)?, 0.0, 0.0],
-                    scale: [1.0; 3],
-                    visible: true,
-                    source_offset: Some(p),
-                    rotation_offset: Some(p + 12),
-                    asset_id: None,
-                    source_model: None,
-                });
+                objects.push(player_start_object(&r, at + i * 52, i)?);
             }
         }
         Err(e) => diagnostics.push(Diagnostic::warning(
@@ -1677,6 +1665,23 @@ fn external_raw_resource(r:&Reader,space:&Space,tag:&Tag,version:u32)->Result<Op
     }
     Ok(None)
 }
+fn player_start_object(r: &Reader, p: usize, i: usize) -> Result<SceneObject> {
+    Ok(SceneObject {
+        id: format!("spawn-{i}"),
+        name: format!("Player spawn {} · team {}", i + 1, r.u16(p + 16)?),
+        kind: "Player spawn".into(),
+        tag_id: None,
+        position: vec3(r, p)?,
+        rotation: [r.f32(p + 12)?, 0.0, 0.0],
+        scale: [1.0; 3],
+        visible: true,
+        source_offset: Some(p),
+        rotation_offset: Some(p + 12),
+        asset_id: None,
+        source_model: None,
+    })
+}
+
 fn vec3(r: &Reader, at: usize) -> Result<[f32; 3]> {
     Ok([r.f32(at)?, r.f32(at + 4)?, r.f32(at + 8)?])
 }

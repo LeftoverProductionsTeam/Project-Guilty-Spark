@@ -141,8 +141,7 @@ struct ExtensionSource {
     compiled_tag_hashes: Option<std::collections::BTreeMap<String, String>>,
 }
 
-/// Check the loose tags sealed by the same native job as the selected map.
-pub fn extension_tags(job: &Path, build: &BuildRecord) -> Result<Option<std::path::PathBuf>> {
+fn connected_receipt(job: &Path, build: &BuildRecord) -> Result<Option<ExtensionSource>> {
     use std::io::Read;
     const MAX_RECEIPT_BYTES: u64 = 4 * 1024 * 1024;
     let receipt = job.join("megaworld-receipt.json");
@@ -162,6 +161,18 @@ pub fn extension_tags(job: &Path, build: &BuildRecord) -> Result<Option<std::pat
     {
         return invalid("Connected-world source receipt differs from the selected validated cache");
     }
+    Ok(Some(source))
+}
+
+/// A playtest reuses the exact compiled file, without reading or accepting
+/// the editable tag tree. The caller independently verifies its hash.
+pub fn has_connected_receipt(job: &Path, build: &BuildRecord) -> Result<bool> {
+    Ok(connected_receipt(job, build)?.is_some())
+}
+
+/// Check the loose tags sealed by the same native job as the selected map.
+pub fn extension_tags(job: &Path, build: &BuildRecord) -> Result<Option<std::path::PathBuf>> {
+    let Some(source) = connected_receipt(job, build)? else { return Ok(None); };
     let Some(expected) = source.compiled_tag_hashes else { return Ok(None); };
     let tags = job.join("tags");
     if crate::tool_transaction::inventory(&tags)? != expected {

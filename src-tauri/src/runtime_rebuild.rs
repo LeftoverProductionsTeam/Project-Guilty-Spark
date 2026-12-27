@@ -6,6 +6,8 @@ use std::io::Write;
 mod private_rules;
 #[path = "runtime_rebuild/private_pair.rs"]
 mod private_pair;
+#[path = "runtime_rebuild/crossing.rs"]
+mod crossing;
 use private_rules::PrivateRules;
 
 const RESERVATION: u64 = 1536 * 1024 * 1024;
@@ -295,6 +297,7 @@ fn observe_reload(last:&mut Option<CheckpointReload>,output:&str){
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct View {
+    crossing: Option<CrossingTest>,
     tracing_status:Option<String>,
     checkpoint_reload:Option<CheckpointReload>,
     pickup_types: Vec<PickupType>,
@@ -336,7 +339,84 @@ pub(super) struct Session {
 impl Session {
     pub(super) fn stop(&self) { self.stopping.store(true, Ordering::Relaxed); }
 }
+#[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CrossingStart {
+    route: String,
+    from_donor: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CrossingTest {
+    choice: CrossingStart,
+    label: String,
+    path: Vec<[f32; 3]>,
+    starts: usize,
+    map_sha256: String,
+    progress: crossing::Progress,
+}
+
+impl CrossingStart {
+    fn route_index(&self, plan: &core::bsp_assembly::BspAssembly) -> Reply<usize> {
+        if plan.separate_native_bsps {
+            return Err("Use regular starts for worlds with separate regional BSPs.".into());
+        }
+        let mut index = 0;
+        if self.route == "primary" { return Ok(index); }
+        if plan.infantry_tunnel.is_some() {
+            index += 1;
+            if self.route == "infantry" { return Ok(index); }
+        }
+        if plan.high_ground.is_some() {
+            index += 1;
+            if self.route == "highGround" { return Ok(index); }
+        }
+        if let Some(id) = self.route.strip_prefix("section:") {
+            if let Some(slot) = plan.sections.iter().position(|s| s.id == id) {
+                return Ok(index + 1 + slot);
+            }
+        }
+        Err("This crossing changed. Choose another start or use the map's normal spawns.".into())
+    }
+}
+
+// Build the private variant directly into a new file. The release cache,
+// validated receipt and scenario tags remain byte-for-byte unchanged.
+fn stage_crossing(
+    source: &Path, target: &Path, expected: &str, total: &mut u64,
+    choice: &CrossingStart, project: &Project,
+) -> Reply<CrossingTest> {
+    use spark_core::bsp_assembly::rehearsal;
+    let plan = project.bsp_assembly.as_ref().ok_or("Apply a connection before testing it.")?;
+    let index = choice.route_index(plan)?;
+    core::reject_links(source).map_err(error)?;
+    core::reject_links(target).map_err(error)?;
+    let size = fs::metadata(source).map_err(error)?.len();
+    *total = total.checked_add(size).ok_or("Playtest copy size overflow")?;
+    if *total > COPY_LIMIT { return Err("Private playtest inputs exceed the staging limit.".into()); }
+    let rehearsal::Rehearsal { bytes, path, yaw, starts } =
+        rehearsal::prepare(source, expected, plan, index, choice.from_donor).map_err(error)?;
+    if bytes.len() as u64 != size { return Err("The map changed while preparing the crossing.".into()); }
+    let map_sha256 = core::hex_bytes(sha2::Sha256::digest(&bytes));
+    fs::create_dir_all(target.parent().ok_or("Missing playtest parent")?).map_err(error)?;
+    let mut out = fs::OpenOptions::new().write(true).create_new(true).open(target).map_err(error)?;
+    out.write_all(&bytes).map_err(error)?;
+    out.sync_all().map_err(error)?;
+    drop(out);
+    drop(bytes);
+    rehearsal::verify(target, &map_sha256, path[0], yaw, starts).map_err(error)?;
+    if maps::hash_file(source).map_err(error)? != expected {
+        return Err("The saved build changed while preparing the crossing.".into());
+    }
+    Ok(CrossingTest {
+        choice: choice.clone(), label: plan.route_label(index).to_owned(),
+        path, starts, map_sha256, progress: crossing::Progress::default(),
+    })
+}
+
 struct Stage {
+    crossing: Option<CrossingTest>,
     root: PathBuf,
     lease: Option<core::storage::Lease>,
     budget: core::storage::ToolBudget,
@@ -635,10 +715,10 @@ fn require_forerunner_vr(reg:&runtime::RuntimeRegistration,sha:&str,controls:&Vr
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct VrWorkingSource {
-    expected_build_id: String,
-    expected_source_directory: PathBuf,
+#[serde(untagged, rename_all_fields = "camelCase")]
+pub(crate) enum VrWorkingSource {
+    WorkingTags { expected_build_id: String, expected_source_directory: PathBuf },
+    CompiledCrossing { reuse_build_id: String },
 }
 
 #[tauri::command]
@@ -652,6 +732,7 @@ pub(crate) async fn runtime_rebuild_check_vr(
     desktop: Option<bool>,
     game_type_id: Option<String>,
     local_pair: Option<bool>,
+    crossing_start: Option<CrossingStart>,
     vr_manual_reload: Option<bool>,
     vr_two_hands: Option<bool>,
     vr_world_grip: Option<bool>,
@@ -685,12 +766,30 @@ pub(crate) async fn runtime_rebuild_check_vr(
             if !local { return Err("Choose a Custom Edition multiplayer map for these rules.".into()); }
             private_rules::for_runtime(&project, game_type_id.as_deref(), &reg)?;
         }
+        if let Some(choice) = &crossing_start {
+            if !local || game_type_id.is_some() || project.quick_forge.is_some()
+                || !core::megaworld_build::selected(&project)
+                || baboon_native::has_accepted_source(&state, &project_id)? {
+                return Err("Use a merged Custom Edition world and Map default to rehearse a crossing.".into());
+            }
+            choice.route_index(project.bsp_assembly.as_ref().ok_or("Apply a connection before testing it.")?)?;
+            if vr_build_id.is_none() {
+                // Rehearse either landing of the unchanged saved project without
+                // rebuilding geometry or lighting. Always validate again at launch.
+                if let Ok(build) = current_build_matching(&state, &project, Some("gbx-custom")) {
+                    if core::megaworld_build::has_connected_receipt(&state.root.join("jobs").join(&build.id), &build).map_err(error)? {
+                        return Ok(Some(VrWorkingSource::CompiledCrossing { reuse_build_id: build.id }));
+                    }
+                }
+                return Ok(None);
+            }
+        }
         if let Some(build_id) = vr_build_id {
             checked_build_for(&state, &project, Some(&build_id), u16::from(local), desktop == Some(true), None)?;
         } else if (!local || project.quick_forge.is_none()) && baboon_native::has_accepted_source(&state, &project_id)? {
             let (parent, tags) = runtime_workbench::native_operation_source(&state, &project)?;
             checked_build_for(&state, &project, Some(&parent.id), u16::from(local), false, None)?;
-            return Ok(Some(VrWorkingSource {
+            return Ok(Some(VrWorkingSource::WorkingTags {
                 expected_build_id: parent.id,
                 expected_source_directory: tags,
             }));
@@ -733,7 +832,7 @@ const PREVIEW_FILES:[(&str,&str);3]=[
     ("OpenRemix-ThirdPartyLicenses.txt","33308fc8e037c3fde849eb06092535096a70f209e8059e212be00bb198eb8e59"),
 ];
 
-fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:BuildRecord,vr:bool,desktop:bool,tracing:Option<WorldTracing>,pair:bool)->Reply<Stage>{
+fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:BuildRecord,vr:bool,desktop:bool,tracing:Option<WorldTracing>,pair:bool,crossing:Option<(&CrossingStart, &Project)>)->Reply<Stage>{
     let installed=runtime::inspect_registration(reg).map_err(error)?;
     let executable_sha=installed.executable_sha256.as_deref().ok_or("Forerunner identity is missing")?;
     let machine=runtime::forerunner_registration_machine(reg,executable_sha).map_err(error)?.ok_or("Forerunner changed or has no reviewed Windows profile; inspect the build before staging")?;
@@ -773,7 +872,7 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     fs::create_dir_all(&root).map_err(error)?;lease.mark_owned().map_err(error)?;
     let budget=store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
     let name=executable.file_name().and_then(|n|n.to_str()).ok_or("Invalid Forerunner executable name")?.to_owned();
-    let mut result=Stage{tracing,check_pickups:false,combat_test:false,fast_samples:false,rules:None,local_variant:None,forerunner_startup:startup,forerunner_vr:vr,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
+    let mut result=Stage{crossing:None,tracing,check_pickups:false,combat_test:false,fast_samples:false,rules:None,local_variant:None,forerunner_startup:startup,forerunner_vr:vr,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
     prepare_runtime_roots(&result.root)?;let mut total=0;
     for(source,relative,sha)in[(executable.to_path_buf(),format!("engine/{name}"),executable_sha.to_owned()),(library,"engine/SDL3.dll".into(),library_sha)]{
         copy_pin(&source,&result.root.join(&relative),&sha,&mut total)?;result.staged_sha256.insert(relative,sha);
@@ -802,8 +901,20 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     let directory = if mcc { "mcc_maps" } else { "maps_ce" };
     let relative = format!("data/{directory}/{}.map", result.map);
     let sha = build.sha256.clone().ok_or("Build has no SHA-256")?;
-    copy_pin(output, &result.root.join(&relative), &sha, &mut total)?;
-    result.staged_sha256.insert(relative, sha);
+    let target = result.root.join(&relative);
+    let staged_hash = if let Some((choice, project)) = crossing {
+        if !local || pair || vr || build.target != "gbx-custom" {
+            return Err("Select a single-player test of a merged Custom Edition multiplayer build.".into());
+        }
+        let test = stage_crossing(output, &target, &sha, &mut total, choice, project)?;
+        let hash = test.map_sha256.clone();
+        result.crossing = Some(test);
+        hash
+    } else {
+        copy_pin(output, &target, &sha, &mut total)?;
+        sha
+    };
+    result.staged_sha256.insert(relative, staged_hash);
     if mcc {
         result.budget.check().map_err(error)?;
         return Ok(result);
@@ -893,6 +1004,14 @@ fn forerunner_commands(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&
             .env("HALO_CONSOLE_LOG","all").env("HALO_MAX_FPS","60")
             .env("HALO_DISPLAY_MODE","windowed").env("HALO_WINDOW_SIZE","1280x720");
     }
+    if stage.crossing.is_some() {
+        if pair || stage.rules.is_some() || stage.local_variant != Some("slayer") {
+            return Err("A crossing rehearsal requires one local player and the map default.".into());
+        }
+        command.env("HALO_NETWORK_TEST_LOCAL_PLAYERS", "1")
+            .env("HALO_NET_MAP_SHARE", "false").env("HALO_NET_MAP_SEED", "false")
+            .env("HALO_NET_MAP_DOWNLOAD", "false");
+    }
     if let Some(mode)=stage.tracing {mode.apply(&mut command);}
     if stage.forerunner_vr {
         command.arg("--vr").env("HALO_WORLD_TRACING","off").env("HALO_HDR","false");
@@ -924,7 +1043,7 @@ fn forerunner_commands(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&
     Ok((command,guest))
 }
 fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecord, vr:bool) -> Reply<Stage> {
-    if reg.runtime_id==runtime::RuntimeId::OpenCe{return stage_forerunner(state,reg,build,vr,false,None,false);}
+    if reg.runtime_id==runtime::RuntimeId::OpenCe{return stage_forerunner(state,reg,build,vr,false,None,false,None);}
     let installed = runtime::inspect_registration(reg).map_err(error)?;
     let output = build.output.as_ref().ok_or("Build output is missing")?;
     let header = maps::inspect_header(output).map_err(error)?;
@@ -934,7 +1053,7 @@ fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecor
     fs::create_dir_all(&root).map_err(error)?;
     lease.mark_owned().map_err(error)?;
     let budget = store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
-    let mut result = Stage { tracing:None,check_pickups:false,combat_test:false,fast_samples:false,rules:None,local_variant:None,forerunner_startup:None,forerunner_vr:false,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
+    let mut result = Stage { crossing:None,tracing:None,check_pickups:false,combat_test:false,fast_samples:false,rules:None,local_variant:None,forerunner_startup:None,forerunner_vr:false,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
     prepare_runtime_roots(&result.root)?;
     let mut total = 0;
     let engine_source=installed.executable.as_deref().and_then(Path::parent).ok_or("Runtime executable has no package folder")?;
@@ -1083,6 +1202,7 @@ fn publish(session: &Session, run: &Running) -> Reply<()> {
     view.console_tail.clear(); // The next staged revision must not display the old child's log.
     view.guest_process_id=run.guest.as_ref().map(|guest|guest.process.child.id());
     view.process_id=Some(run.host.process.child.id()); view.compiled_build_id=run.stage.build.id.clone(); view.compiled_sha256=run.stage.build.sha256.clone().ok_or("Missing map hash")?;
+    view.crossing = run.stage.crossing.clone();
     view.ce_resource_sha256=run.stage.ce_resource_sha256.clone();
     view.staged_map=run.stage.map.clone();view.engine_sha256=run.stage.staged_sha256.iter().filter(|(name,_)|name.starts_with("engine/")).map(|(name,sha)|(name.clone(),sha.clone())).collect();
     if view.vehicle_test {
@@ -1196,7 +1316,8 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 if local_map_loaded && playing && joined {
                     let path=run.stage.root.join(if mcc { "data/mcc_maps" } else { "data/maps_ce" }).join(format!("{}.map",run.stage.map));
                     core::reject_links(&path).map_err(error)?;
-                    if maps::hash_file(&path).map_err(error)?!=view.compiled_sha256 {
+                    let played = view.crossing.as_ref().map(|c| &c.map_sha256).unwrap_or(&view.compiled_sha256).clone();
+                    if maps::hash_file(&path).map_err(error)? != played {
                         return Err("The private map changed while loading. Build and play again.".into());
                     }
                     view.detail = if let Some(rules) = &run.stage.rules {
@@ -1208,14 +1329,21 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                         if view.local_pair {
                             format!("Two players · {} · {} · score goal {}.",run.stage.map,rules.name,rules.score)
                         } else { format!("Playing {} · {} · score goal {}.",run.stage.map,rules.name,rules.score) }
+                    } else if let Some(test) = &view.crossing {
+                        format!("{} · temporary starts · copy {:.8}.", test.label, played)
                     } else { format!("Playing {} · build {:.8} verified.",run.stage.map,view.compiled_sha256) };
                     view.game_build_id=Some(view.compiled_build_id.clone());
-                    view.game_sha256=Some(view.compiled_sha256.clone());
+                    view.game_sha256=Some(played);
                     view.phase="running".into();
                 }
             }
             if run.stage.local_variant.is_none() && fault.is_none() { confirm_forerunner_startup(&mut view, ready_log, &output); }
 
+            if view.game_sha256.is_some() && fault.is_none() {
+                if let Some(test) = view.crossing.as_mut() {
+                    crossing::observe(&mut test.progress, &test.path, &output);
+                }
+            }
             if run.stage.combat_test && view.game_sha256.is_some() && fault.is_none(){
                 observe_reload(&mut view.checkpoint_reload,&output);
             }
@@ -1331,7 +1459,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
 }
 
 #[tauri::command]
-pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, desktop_build_id:Option<String>, replace_session_id:Option<String>, combat_test:Option<bool>, vr_manual_reload:Option<bool>, vr_two_hands:Option<bool>, vr_world_grip:Option<bool>, world_tracing:Option<WorldTracing>, game_type_id:Option<String>, local_pair:Option<bool>, check_pickups:Option<bool>) -> Reply<View> {
+pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, desktop_build_id:Option<String>, replace_session_id:Option<String>, combat_test:Option<bool>, vr_manual_reload:Option<bool>, vr_two_hands:Option<bool>, vr_world_grip:Option<bool>, world_tracing:Option<WorldTracing>, game_type_id:Option<String>, local_pair:Option<bool>, check_pickups:Option<bool>, crossing_start:Option<CrossingStart>) -> Reply<View> {
     let owner=window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move||{
         if !confirmed_restart { return Err("Confirm the window-owned private playtest before starting".into()); }
@@ -1387,6 +1515,18 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         }
         let rules = private_rules::for_runtime(&project, game_type_id.as_deref(), &reg)?;
         let local_pair = local_pair.unwrap_or(false);
+        if let Some(choice) = &crossing_start {
+            if desktop_build_id.is_none() || build.target != "gbx-custom" || local_variant != Some("slayer")
+                || rules.is_some() || local_pair || check_pickups || combat_test == Some(true)
+                || project.quick_forge.is_some() || !core::megaworld_build::selected(&project)
+                || baboon_native::has_accepted_source(&state, &project_id)? {
+                return Err("Choose a merged CE build, Map default and one player to test a crossing.".into());
+            }
+            choice.route_index(project.bsp_assembly.as_ref().ok_or("Apply the connection before testing it.")?)?;
+            if !core::megaworld_build::has_connected_receipt(&state.root.join("jobs").join(&build.id), &build).map_err(error)? {
+                return Err("Build this connected world before testing a crossing.".into());
+            }
+        }
         let pickup_types = if check_pickups {
             if local_pair || desktop_build_id.is_none() || local_variant.is_none() || build.target != "gbx-custom" {
                 return Err("Check pickups and vehicles in a local CE multiplayer match with one player.".into());
@@ -1442,12 +1582,12 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             Some(prior)
         }else{None};
         if workbench.rebuilds.values().any(|s|!previous.as_ref().is_some_and(|old|Arc::ptr_eq(old,s)) && s.view.lock().is_ok_and(|v|!matches!(v.phase.as_str(),"stopped"|"failed"))) { return Err("Stop the existing Live Rebuild playtest before starting another; other windows keep their own work".into()); }
-        let view=View{pickup_types,vehicle_types,local_pair,guest_process_id:None,game_type_id:game_type_id.clone(),game_type_name:rules.as_ref().map(|r|r.name.clone()),game_type_sha256:rules.as_ref().map(PrivateRules::hash),tracing_status:world_tracing.map(|_|"Tracing requested · waiting for a rendered frame".into()),local_match:desktop_build_id.is_some() && local_variant.is_some(),checkpoint_reload:None,combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
+        let view=View{crossing:None,pickup_types,vehicle_types,local_pair,guest_process_id:None,game_type_id:game_type_id.clone(),game_type_name:rules.as_ref().map(|r|r.name.clone()),game_type_sha256:rules.as_ref().map(PrivateRules::hash),tracing_status:world_tracing.map(|_|"Tracing requested · waiting for a rendered frame".into()),local_match:desktop_build_id.is_some() && local_variant.is_some(),checkpoint_reload:None,combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         if previous.is_none(){workbench.rebuilds.insert(owner.clone(),session.clone());}
         drop(workbench);
-        let result=(||{let mut staged=if local_pair || mcc_desktop || world_tracing.is_some() {
-                stage_forerunner(&state,&reg,build,false,mcc_desktop,world_tracing,local_pair)?
+        let result=(||{let mut staged=if local_pair || mcc_desktop || world_tracing.is_some() || crossing_start.is_some() {
+                stage_forerunner(&state,&reg,build,false,mcc_desktop,world_tracing,local_pair,crossing_start.as_ref().map(|choice| (choice, &project)))?
             } else { stage(&state,&reg,build,vr_build_id.is_some())? };staged.forerunner_extraction=compiled_extraction;
             staged.local_variant=local_variant;
             staged.check_pickups=check_pickups;
@@ -1615,7 +1755,7 @@ mod tests {
         assert_eq!(groups[0].first_actor_death_tick,Some(60));
     }
     fn session(id: &str, project: &str) -> Arc<Session> {
-        Arc::new(Session { view:Mutex::new(View{pickup_types:vec![],vehicle_types:vec![],local_pair:false,guest_process_id:None,game_type_id:None,game_type_name:None,game_type_sha256:None,tracing_status:None,local_match:false,checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
+        Arc::new(Session { view:Mutex::new(View{crossing:None,pickup_types:vec![],vehicle_types:vec![],local_pair:false,guest_process_id:None,game_type_id:None,game_type_name:None,game_type_sha256:None,tracing_status:None,local_match:false,checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
     }
     #[test]
     fn pickup_report_requires_an_actual_item_with_the_exact_imported_path() {
@@ -1856,7 +1996,7 @@ mod tests {
         build.output=Some(map);build.sha256=Some(hashes[3].clone());build.target="gbx-custom".into();
         let inspection=maps::inspect_map(build.output.as_ref().unwrap(),None).unwrap();assert_eq!((inspection.header.version,inspection.header.scenario_type,inspection.header.extended),(609,0,false));assert!(!inspection.resources.iter().any(|r|r.required)&&!inspection.tags.iter().any(|tag|tag.external),"Real candidate must meet the production self-contained-cache gate");let required=core::creative::compiled_extraction_requirements(build.output.as_ref().unwrap(),&inspection).unwrap().unwrap();
         runtime_connections::query_companion_capabilities(&executable,&original).unwrap().require_native_features(&required).unwrap();
-        let mut staged=stage_forerunner(&state,&registration,build,false,false,None,false).unwrap();let root=staged.root.clone();
+        let mut staged=stage_forerunner(&state,&registration,build,false,false,None,false,None).unwrap();let root=staged.root.clone();
         assert_eq!(staged.ce_resource_sha256.len(),3);for (name,sha) in &staged.ce_resource_sha256{assert_eq!(*sha,maps::hash_file(&staged.root.join("data/maps_ce").join(name)).unwrap());}
         staged.forerunner_extraction=true;let command=forerunner_command(&state,&registration,&staged).unwrap();
         let environment=command.get_envs().filter_map(|(key,value)|value.map(|value|(key.to_string_lossy().into_owned(),value.to_string_lossy().into_owned()))).collect::<std::collections::BTreeMap<_,_>>();
