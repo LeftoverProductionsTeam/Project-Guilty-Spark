@@ -1,4 +1,4 @@
-import { adapterFlags, confirmQaAdapter, assertQaOutputPath, withDevelopmentWorkspace, runDevelopmentCommand } from '../native-qa-storage.mjs';
+import { seedQaPlayer, adapterFlags, confirmQaAdapter, assertQaOutputPath, withDevelopmentWorkspace, runDevelopmentCommand } from '../native-qa-storage.mjs';
 // Real packaged WebView2 + native IPC. A fresh isolated library, no Halo required.
 import { chromium, expect } from '@playwright/test';
 import fs from 'node:fs/promises';
@@ -872,6 +872,20 @@ try {
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
     const nativeSpawner=process.env.SPARK_SPAWNER_TAGS;
     const copyCE=process.env.SPARK_COPY_CE==='1';
+    const playCopy=copyCE&&process.env.SPARK_SQUAD_PLAY==='1';
+    if(playCopy){
+      const engine=path.resolve(process.env.SPARK_SQUAD_ENGINE);
+      const registration={id:'qa-squad-play',runtimeId:'openCe',root:engine,
+        executable:path.join(engine,'forerunner.exe'),dataRoot:engine,version:null,networkVersion:null};
+      const expectedExecutableSha256=hash(await fs.readFile(registration.executable));
+      expect(expectedExecutableSha256).toBe(process.env.SPARK_QA_EXPECTED_RUNTIME);
+      await call('register_runtime',{registration});
+      const {executableSha256,dependencySha256,capabilities}=await call('inspect_companion_runtime',{registrationId:registration.id,expectedExecutableSha256});
+      await call('register_runtime',{registration:{...registration,reviewedCompanion:{executableSha256,dependencySha256,capabilities}}});
+      const ce=path.dirname(path.dirname(path.resolve(process.env.SPARK_SQUAD_MAP)));
+      await call('register_runtime',{registration:{id:'qa-ce',runtimeId:'haloCustomEdition',root:ce,executable:path.join(ce,'haloce.exe'),dataRoot:ce,version:null,networkVersion:null}});
+      await seedQaPlayer(root,engine,registration.id);
+    }
     if(copyCE&&(!nativeSpawner||process.env.SPARK_WORKSHOP_SET!=='1'))throw Error('Campaign copy requires the isolated CE tagset and Workshop rooms.');
     if(process.env.SPARK_CAMPAIGN_LINK)await connectCampaignRuntime(call,
       await assertQaOutputPath(path.resolve(process.env.SPARK_CAMPAIGN_LINK),{reservationBytes:0}));
@@ -1312,6 +1326,38 @@ try {
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
       receipt.squadCopy={sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      if(playCopy){
+        const actions=build.locator('.forge-build-actions');
+        const play=actions.getByRole('button',{name:'Play',exact:true});
+        await expect(play).toBeEnabled({timeout:12000});
+        const before=(await call('project_build_history',{id:projectId})).builds.map(b=>b.id);
+        try{
+          await play.click({timeout:10000});
+          let session;
+          await expect.poll(async()=>{
+            session=await call('runtime_rebuild_status');
+            const alert=actions.locator('.forge-play-status[role="alert"]');
+            if(await alert.count())throw Error('Play stopped: '+await alert.innerText());
+            if(session?.phase==='failed'||session?.phase==='stopped')throw Error(session.error||session.detail);
+            if(session?.consoleTail?.includes('startup map waiting for a player profile')&&!session.gameSha256)
+              throw Error('Test player was not loaded');
+            return session?.phase==='running'&&!!session.gameSha256;
+          },{timeout:90000,intervals:[750,1200]}).toBe(true);
+          expect(session.projectId).toBe(projectId);
+          expect(session.gameBuildId).toBe(job.build.id);
+          expect(session.compiledBuildId).toBe(job.build.id);
+          expect(session.gameSha256).toBe(sha256);
+          expect(session.compiledSha256).toBe(sha256);
+          expect((await call('project_build_history',{id:projectId})).builds.map(b=>b.id)).toEqual(before);
+          receipt.squadPlay={sha256,build:job.build.id,session:session.id,engine:session.engineSha256};
+          await actions.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
+          await expect.poll(async()=>(await call('runtime_rebuild_status'))?.phase,{timeout:20000}).toBe('stopped');
+        }finally{
+          const current=await call('runtime_rebuild_status');
+          if(current?.projectId===projectId&&!['failed','stopped'].includes(current.phase))
+            await call('runtime_rebuild_stop',{sessionId:current.id});
+        }
+      }
     }else if(nativeSpawner){
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
       console.log('Campaign start groups',JSON.stringify([first,second]));

@@ -1,4 +1,4 @@
-import { adapterFlags, confirmQaAdapter, windowsResources, intensivePressure, capturePlan, assertQaOutputPath, beginQaStorage, waitForQaExit, stopQaProcess } from './native-qa-storage.mjs';
+import { seedQaPlayer, adapterFlags, confirmQaAdapter, windowsResources, intensivePressure, capturePlan, assertQaOutputPath, beginQaStorage, waitForQaExit, stopQaProcess } from './native-qa-storage.mjs';
 // Opt-in real desktop acceptance. Separate WebViews, native ownership and disk
 // journals; never substitutes IPC responses or touches the user's projects.
 import fs from 'node:fs/promises';
@@ -143,15 +143,27 @@ if (source==='--installed') {
       await runDevelopmentCommand(path.resolve('tools/invader/invader-extract.exe'),
         ['-n','-m',path.dirname(donor),'-t',tags,donor],context);
       if(squadCopy){
+        const play=process.env.SPARK_SQUAD_PLAY==='1';
+        if(play){
+          await fs.access(path.join(runtime,'../playtest-data/saves/z/lastprof.txt'));
+          const sample=await windowsResources([context.directory],context.commandGuard);
+          intensivePressure(sample,true,0,true,442+419+273);
+          if(Math.min(sample.ram,sample.commit)<5120+3371+2550)throw Error('Not enough headroom for the editor and campaign together.');
+        }
         await context.beginRendering('editor');
         try{
           await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
-            {env:{...env,SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
+            {env:{...env,...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
+              SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
           if(!receipt.complete||receipt.executableSha256!==sha||receipt.squadCopy?.encounters!==4||!receipt.squadCopy.sha256)
             throw Error('Missing compiled squad copy evidence');
           console.log(JSON.stringify(receipt.squadCopy));
-          await verifyCopiedCampaign(context,runDevelopmentCommand,receipt.squadCopy,runtime,map);
+          if(play){
+            if(receipt.squadPlay?.sha256!==receipt.squadCopy.sha256||receipt.squadPlay?.build!==receipt.squadCopy.build)
+              throw Error('Play did not launch the exact validated campaign.');
+            console.log(JSON.stringify(receipt.squadPlay));
+          }else await verifyCopiedCampaign(context,runDevelopmentCommand,receipt.squadCopy,runtime,map);
         }finally{
           if(await digest(donor)!==donorSha)throw Error('Original campaign fixture changed');
         }
@@ -527,27 +539,6 @@ async function checkToolOverlay(page,brush){
 }
 // Only the shared Forerunner QA player may seed an isolated Spark library.
 // Never import checkpoints, global player settings or online identities.
-async function seedQaPlayer(engine,id,library='library'){
-  const saves=path.resolve(engine,'../playtest-data/saves');
-  const target=path.join(root,library,'runtime-state',id,'saves');
-  async function read(file,limit){
-    const source=path.join(saves,file);
-    const stat=await fs.lstat(source);
-    if(!stat.isFile()||stat.size>limit||await fs.realpath(source)!==source)throw Error('Invalid QA player fixture');
-    return fs.readFile(source);
-  }
-  const pointer=await read('z/lastprof.txt',256);
-  const player=/^u:\\UDATA\\([a-fA-F0-9]{12})\\$/.exec(pointer.toString('utf8').split('\0')[0])?.[1];
-  if(!player)throw Error('Select a native QA player before testing Play');
-  const dir=path.join('u','UDATA',player);
-  for(const file of ['blam.sav','SaveMeta.xbx','z/lastprof.txt']){
-    const relative=file.startsWith('z/')?file:path.join(dir,file);
-    const contents=file.startsWith('z/')?pointer:await read(relative,file==='blam.sav'?512:128);
-    const to=path.join(target,relative);
-    await fs.mkdir(path.dirname(to),{recursive:true});
-    await fs.writeFile(to,contents,{flag:'wx'});
-  }
-}
 async function receiveSoloRevision(engine,revision){
   await chooseTool(main,'Online');
   const browse=async()=>main.getByRole('button',{name:'Browse games',exact:true}).click();
@@ -584,7 +575,7 @@ async function receiveSoloRevision(engine,revision){
   }
   const registration=await registerCePlaytest(runtime,executable,'recipient-solo');
   const profile=path.join(root,'guest-library','runtime-state',registration.id);
-  await seedQaPlayer(engine,registration.id,'guest-library');
+  await seedQaPlayer(root,engine,registration.id,'guest-library');
   await fs.writeFile(path.join(profile,'config.toml'),'[debug]\nhidden_window = true\nexit_after = 30.0\nupdate_answer = "never"\n[display]\nmode = "windowed"\nwindow_size = "640x480"\nmax_fps = 30\n[audio]\nenabled = false\n',{flag:'wx'});
   await main.reload();
   await chooseTool(main,'Map library');
@@ -6379,7 +6370,7 @@ try{
       expect(authoring[section].some(row=>row.name===name)).toBe(true);
     step('Reviewed '+authoring.commit+' catalog · '+authoring.map_functions.length+' functions, '+authoring.runtime_settings.length+' settings, '+authoring.map_requirements.length+' requirements');
     if(process.env.SPARK_CHECK_DIRECT_PLAY==='1'){
-      if(process.env.SPARK_QA_PLAY_PLAYER==='1')await seedQaPlayer(engine,registration.id);
+      if(process.env.SPARK_QA_PLAY_PLAYER==='1')await seedQaPlayer(root,engine,registration.id);
       if(process.env.SPARK_DIRECT_PLAY_TAGS){
         const ce=path.dirname(path.dirname(path.resolve(nativeMap)));
         await invoke(main,'register_runtime',{registration:{id:'qa-ce',runtimeId:'haloCustomEdition',root:ce,executable:path.join(ce,'haloce.exe'),dataRoot:ce,version:null,networkVersion:null}});

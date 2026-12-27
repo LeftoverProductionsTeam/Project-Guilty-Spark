@@ -1816,7 +1816,7 @@ export default function App() {
     const preview=desktop?getForerunnerPreview():'default';
     if(immersiveTestBusy.current)throw Error('A playtest is already preparing.');
     immersiveTestBusy.current=true;
-    let unsubscribe:(()=>void)|undefined;
+    let unsubscribe:(()=>void)|undefined, unsubscribeReuse:(()=>void)|undefined;
     try{
       const selectedGame=()=>historyRef.current.current?.studio?.server?.gameTypes?.find(game=>game.id===desktop?.gameTypeId);
       const originalGame=desktop?.gameTypeId?JSON.stringify(selectedGame()):undefined;
@@ -1863,20 +1863,35 @@ export default function App() {
         update('Reusing the verified build for this crossing…');
       }else{
         const terminal=new Map<string,JobEvent>();
+        type Reuse={projectId:string;jobId:string;buildId:string;sha256:string};
+        const reused=new Map<string,Reuse>();
+        if(project.quickForge&&!workingSource){
+          unsubscribeReuse=await listen<Reuse>('spark:forge-reused',({payload})=>{
+            if(payload.projectId===projectId)reused.set(payload.jobId,payload);
+          });
+        }
         unsubscribe=await listen<JobEvent>('spark:job',({payload})=>{
           if(payload.projectId===projectId&&payload.progress===100)terminal.set(payload.jobId,payload);
         });
         jobId=workingSource
           ? await call<string>('build_working_tags',{projectId,...workingSource})
           : await call<string>(project.quickForge?'quickforge_build':'start_build',project.quickForge?{projectId}:{id:projectId});
-        setActiveJob(jobId);
+        if(!terminal.has(jobId))setActiveJob(jobId);
         const deadline=Date.now()+20*60_000;
         for(;;){
           checkCurrent();
           const done=terminal.get(jobId);
           if(done&&(done.severity==='error'||['failed','blocked','cancelled'].includes(done.phase)))throw Error(done.message);
           const history=await call<ProjectBuildHistory>('project_build_history',{id:projectId});
-          const result=history.builds.find(build=>build.id===jobId);
+          const reuse=reused.get(jobId);
+          const result=history.builds.find(build=>build.id===(reuse?.buildId??jobId));
+          if(reuse){
+            if(!result||result.status!=='validated'||!reuse.sha256||result.sha256!==reuse.sha256)
+              throw Error('The previous map no longer matches the verified build. Save and rebuild it before playing.');
+            jobId=result.id;
+            update('The saved map matches its verified build. Starting Forerunner…');
+            break;
+          }
           if(result?.status==='validated')break;
           if(result)throw Error(result.message||'Native map validation failed.');
           if(Date.now()>deadline)throw Error('The build is still in progress. Review the native build before starting this playtest.');
@@ -1897,6 +1912,7 @@ export default function App() {
       if(!signal.aborted)notice(String(error),'error');
       throw error;
     }finally{
+      unsubscribeReuse?.();
       unsubscribe?.();
       immersiveTestBusy.current=false;
     }

@@ -1301,7 +1301,19 @@ fn quickforge_build(app:tauri::AppHandle,project_id:String)->Reply<String> {
                     if let Some(binding)=&shared_binding {
                         project::atomic_write(&jobs_root.join(&job_id).join("studio-binding.json"),&serde_json::to_vec_pretty(binding).map_err(error)?,false).map_err(error)?;
                     }
-                    save_forge_receipt(&state,&receipt)
+                    save_forge_receipt(&state,&receipt)?;
+                    // An admitted reuse retains the original build ID. It must never
+                    // add a duplicate output or assign a new path to the old build.
+                    if receipt.job_id != job_id && receipt.status == "validated" {
+                        let record = receipt.build.as_ref()
+                            .filter(|b| b.id == receipt.job_id && b.status == "validated")
+                            .ok_or("The reused map has no matching build record. Rebuild this map.")?;
+                        app.emit("spark:forge-reused", serde_json::json!({
+                            "projectId": project.id, "jobId": job_id, "buildId": record.id,
+                            "sha256": record.sha256
+                        })).map_err(error)?;
+                    }
+                    Ok(())
                 }
                 Err(message)=>{
                     // Dependency planning can fail before there is a staging directory.

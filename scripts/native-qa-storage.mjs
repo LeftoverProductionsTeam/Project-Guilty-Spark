@@ -2395,3 +2395,25 @@ export async function confirmQaAdapter(page,receipt){
     receipt.renderer=renderer;
   }
 }
+
+export async function seedQaPlayer(root,engine,id,library='library'){
+  const saves=path.resolve(engine,'../playtest-data/saves');
+  const target=await assertQaOutputPath(path.join(root,library,'runtime-state',id,'saves'),{reservationBytes:0});
+  async function read(file,limit){
+    const source=path.join(saves,file);
+    const stat=await fs.lstat(source);
+    if(!stat.isFile()||stat.size>limit||await fs.realpath(source)!==source)throw Error('Invalid QA player fixture');
+    return fs.readFile(source);
+  }
+  const pointer=await read('z/lastprof.txt',256);
+  const player=/^u:\\UDATA\\([a-fA-F0-9]{12})\\$/.exec(pointer.toString('utf8').split('\0')[0])?.[1];
+  if(!player)throw Error('Select a native QA player before testing Play');
+  const dir=path.join('u','UDATA',player);
+  for(const file of ['blam.sav','SaveMeta.xbx','z/lastprof.txt']){
+    const relative=file.startsWith('z/')?file:path.join(dir,file);
+    const contents=file.startsWith('z/')?pointer:await read(relative,file==='blam.sav'?512:128);
+    const to=path.join(target,relative);
+    await fs.mkdir(path.dirname(to),{recursive:true});
+    await fs.writeFile(to,contents,{flag:'wx'});
+  }
+}
