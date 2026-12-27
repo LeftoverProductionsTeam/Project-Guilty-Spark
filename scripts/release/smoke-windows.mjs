@@ -1362,7 +1362,7 @@ try {
         const weaponChoice=bring.getByRole('combobox',{name:/^Weapon ·/});
         const choices=await weaponChoice.locator('option').evaluateAll(opts=>opts.map(o=>o.value));
         console.log('Available weapons',choices);
-        single={actorPath:'characters/marine_armored/marine_armored assault rifle',weapon:'weapons/pistol/pistol'};
+        single={actorPath:second.actorPath,weapon:'weapons/pistol/pistol'};
         expect(choices).toContain(single.weapon);
         expect(first.actorPath).not.toBe(single.actorPath);
         await bring.getByRole('combobox',{name:/^Enemy ·/}).selectOption(single.actorPath,{timeout:8000});
@@ -1810,6 +1810,29 @@ try {
         job=await call('quickforge_build_report',{projectId});
         return job?.status;
       },{timeout:240000,intervals:[1500]}).toMatch(/^(validated|failed|blocked|cancelled)$/);
+      if(single){
+        expect(job.status,JSON.stringify(job.blockers)).toBe('failed');
+        expect(job.build).toBeFalsy();
+        expect(job.blockers.join(' ')).toContain('no standing animation');
+        console.log('Refused incompatible Grunt loadout',job.blockers);
+        const rejected=job.jobId;
+        await mode.getByRole('button',{name:'AI encounters',exact:true}).click({timeout:8000});
+        const ai=page.locator('.forge-ai-encounters:visible');
+        const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge.campaignEncounters[0];
+        await ai.getByLabel('Campaign encounter',{exact:true}).selectOption((await saved()).name,{timeout:8000});
+        await panel.getByRole('button',{name:/^(Load kit enemies & weapons|Refresh kit)$/}).click({timeout:8000});
+        single.weapon='forerunner/be_native/technology_grunt';
+        await panel.getByLabel('Spawn weapon').selectOption(single.weapon,{timeout:30000});
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>(await saved()).spawner.weapon).toBe(single.weapon);
+        if(await summary.getAttribute('aria-expanded')==='false')await summary.click();
+        await compile.click({timeout:12000});
+        await expect.poll(async()=>{
+          job=await call('quickforge_build_report',{projectId});
+          return job?.jobId===rejected?'pending':job?.status;
+        },{timeout:240000,intervals:[1500]}).toMatch(/^(validated|failed|blocked|cancelled)$/);
+        single.rejected=rejected;
+      }
       expect(job.status,JSON.stringify([job.blockers,job.build?.message])).toBe('validated');
       expect(job.current).toBe(true);
       const {inspection}=await call('open_built_map',{projectId,buildId:job.build.id});
@@ -1822,7 +1845,7 @@ try {
         if(single){
           const linked=label=>inspection.tags.find(t=>t.id===actor.references.find(r=>r.label===label)?.targetId);
           expect(linked('Actor weapon')?.path.replaceAll('\\','/')).toBe(single.weapon);
-          expect(linked('Actor unit')?.path.replaceAll('\\','/')).toMatch(/^characters\/marine_armored\//i);
+          expect(linked('Actor unit')?.path.replaceAll('\\','/')).toMatch(/^characters\/grunt\//i);
         }
       }
       const sha256=hash(await fs.readFile(job.build.output));

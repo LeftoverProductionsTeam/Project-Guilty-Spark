@@ -1,5 +1,13 @@
 # Spark creator handoff
 
+**If a squad cannot equip a weapon**
+
+In **AI encounters**, select the group. Under **Spawns with**, choose **Enemy default** or use **Load kit enemies & weapons** to select a weapon the character can hold. Save and build again. For standard Custom Edition campaigns, Spark checks the character’s standing animations before accepting the map.
+
+**Copy a CTF base**
+
+In an empty multiplayer room, choose **Properties → Game mode → CTF**. Under **Palette → Halo CE game modes**, drag **Red CTF base** onto a clear floor. With the flag and four starts selected, press **Ctrl+C**, then **Ctrl+V**. Check **Swap Red and Blue on the copy**, click **Choose floor position**, then click the floor across the room. Leave at least four world units between flags. The formation turns toward the opposing flag. If it won’t fit, click another spot or press **Esc**. Use **Leave out Red flag** instead of swapping to add starts without another flag. **Ctrl+Z** removes the group in one step.
+
 **Move one squad between CE campaigns**
 
 In the destination campaign open **AI encounters → Bring a squad or fight from another campaign**. Choose the source, then **Squad only** if fights are listed. Choose **Squad type** and clear **Include other types in this squad** to copy just that group. Click **Check destination tags**. Pick the enemy and weapon, then **Place squad** and click the floor. Check **Create actors when the map starts** if the original group depended on a mission event. Save and build.

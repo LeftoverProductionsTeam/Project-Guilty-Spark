@@ -35,7 +35,7 @@ export async function configureArenaTarget(main: Page, reference: OpenProject): 
 }
 
 /** Reuse the reviewed Blood Gulch kit through the editor. Only saved-project readback uses invoke. */
-export async function createCeArena(main: Page, reference: OpenProject): Promise<OpenProject> {
+export async function createCeArena(main: Page, reference: OpenProject, ctf=false): Promise<OpenProject> {
   const source = reference.project;
   const profile = arenaProfile(reference);
   function dependency(kind: string, path: string) {
@@ -50,7 +50,8 @@ export async function createCeArena(main: Page, reference: OpenProject): Promise
   await main.getByRole('button', { name: 'Create a map', exact: true }).click();
   const dialog = main.getByRole('dialog', { name: 'New Multiplayer Map', exact: true });
   await dialog.getByLabel('New map name').fill(title);
-  await dialog.getByLabel('New map template').selectOption('guiltySparkTestArena');
+  const template=ctf?'emptyArena':'guiltySparkTestArena';
+  await dialog.getByLabel('New map template').selectOption(template);
   await dialog.getByLabel('New map runtime').selectOption('haloCustomEdition');
   await dialog.getByRole('button', { name: 'Create editable map', exact: true }).click();
   await dialog.waitFor({ state: 'hidden', timeout: 180000 });
@@ -66,10 +67,10 @@ export async function createCeArena(main: Page, reference: OpenProject): Promise
     (window as any).__TAURI_INTERNALS__.invoke('open_project', { id: projectId }), id);
   const original = (await read()).project.quickForge;
   if (!original) throw Error('The named QuickForge template was not saved.');
-  expect(original).toMatchObject({ template: 'guiltySparkTestArena', runtimeId: 'haloCustomEdition', gameMode: 'slayer' });
-  expect(original.geometry.map(b => b.id)).toEqual(['arena-room', 'ramp', 'cover-0', 'cover-1', 'cover-2', 'cover-3']);
-  expect(original.spawns).toHaveLength(32);
-  expect(original.objectives).toHaveLength(21);
+  expect(original).toMatchObject({ template, runtimeId: 'haloCustomEdition', gameMode: 'slayer' });
+  expect(original.geometry.map(b => b.id)).toEqual(ctf?['arena-room']:['arena-room', 'ramp', 'cover-0', 'cover-1', 'cover-2', 'cover-3']);
+  expect(original.spawns).toHaveLength(ctf?4:32);
+  expect(original.objectives).toHaveLength(ctf?0:21);
   expect(original.placements).toHaveLength(0);
 
   await configureArenaTarget(main, reference);
@@ -101,6 +102,63 @@ export async function createCeArena(main: Page, reference: OpenProject): Promise
   expect(configured.quickForge?.skyPath).toBe(sky);
   expect(configured.quickForge?.materials.find(m => m.id === 'surface')?.shaderPath).toBe(surface);
 
+  if(ctf){
+    await inspector.getByLabel('QuickForge game mode').selectOption('ctf');
+    await inspector.getByRole('button',{name:'Palette',exact:true}).click();
+    const canvas=main.locator('.forge-viewport canvas').first();
+    const bounds=await canvas.boundingBox();
+    if(!bounds)throw Error('No floor viewport');
+    const point=(offset:number)=>({x:bounds.width/2+offset*bounds.height,y:bounds.height*.55});
+    const base=inspector.getByRole('button',{name:'Red CTF base',exact:true});
+    await base.dragTo(canvas,{targetPosition:point(-.14),timeout:12000});
+    await main.evaluate(()=> (document.activeElement as HTMLElement)?.blur());
+    async function snapshot(flags:number,count:number){
+      const q=(await save()).project.quickForge!;
+      console.log('CTF formation',q.gameMode,q.objectives.map(o=>[o.team,o.position]),q.spawns.length);
+      expect(q.gameMode).toBe('ctf');
+      expect(q.objectives).toHaveLength(flags);
+      expect(q.spawns).toHaveLength(count);
+      return q;
+    }
+    const red=await snapshot(1,8);
+    expect(red.objectives[0]).toMatchObject({kind:'ctfFlag',team:0});
+    await main.keyboard.press('Control+c');
+    const dialog=main.getByRole('dialog',{name:'Paste team base'});
+    async function paste(omit:boolean){
+      await main.keyboard.press('Control+v');
+      const place=dialog.getByRole('button',{name:'Choose floor position'});
+      await expect(place).toBeDisabled({timeout:6000});
+      await dialog.getByLabel(omit?'Leave out Red flag':'Swap Red and Blue on the copy').check();
+      await place.click();
+      await expect(main.getByText(/Click the floor to position the copied base/)).toBeVisible();
+      await canvas.click({position:point(.14)});
+      await expect(main.getByRole('button',{name:'Cancel placement',exact:true})).toHaveCount(0,{timeout:4000});
+    }
+    await paste(true);
+    const omitted=await snapshot(1,12);
+    expect(omitted.spawns.slice(8).every(s=>s.team===0)).toBe(true);
+    await main.keyboard.press('Control+z');
+    expect(await snapshot(1,8)).toEqual(red);
+    await paste(false);
+    const both=await snapshot(2,12);
+    const [a,b]=both.objectives;
+    expect(b).toMatchObject({kind:'ctfFlag',team:1});
+    expect(Math.hypot(b.position[0]-a.position[0],b.position[1]-a.position[1])).toBeGreaterThanOrEqual(4);
+    expect(Math.cos(b.facing-Math.atan2(a.position[1]-b.position[1],a.position[0]-b.position[0]))).toBeCloseTo(1,4);
+    for(const team of [0,1])expect(both.spawns.filter(s=>s.team===team&&s.gameModes.length===1&&s.gameModes[0]==='ctf')).toHaveLength(4);
+    await main.keyboard.press('Control+z');
+    expect(await snapshot(1,8)).toEqual(red);
+    await main.keyboard.press('Control+y');
+    expect(await snapshot(2,12)).toEqual(both);
+    await main.reload();
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+id+'"]').click();
+    await chooseTool(main,'Level editor');
+    await expect(summary.locator('strong')).toHaveText(title);
+    const reopened=await read();
+    expect(reopened.project.quickForge).toEqual(both);
+    return reopened;
+  }
   const shelf = main.getByRole('region', { name: 'Asset library panel', exact: true });
   if (!await shelf.isVisible()) await openDrawer(main, 'Asset Library');
   await shelf.getByLabel('Asset library map', { exact: true }).selectOption('kits');
