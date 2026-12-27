@@ -4,7 +4,7 @@ import { duplicateWorkshopVolume, nextWorkshopName, pointInsideWorkshop, worldVe
 import type { BuildRecord, OpenProject, RuntimeId, Vec3 } from './types';
 import type { EditorEnvironment } from './environment';
 import type { HmvPlacementProperties } from './forgeHmv';
-import { removeLogicReferences } from './nativeLogic';
+import { copyWorkshopFight, removeLogicReferences } from './nativeLogic';
 import type { LogicTrigger, NativeLogicDocument, NativeLogicSource } from './nativeLogic';
 
 export type BrushKind = 'room' | 'box' | 'wall' | 'floor' | 'ramp' | 'stairs' | 'platform' | 'terrain' | 'caveTunnel';
@@ -384,7 +384,7 @@ export function remainingSquadPoints(nodes:readonly ForgeNode[],ids:ReadonlySet<
 /** Reuse the move preview but keep the source and its script bindings intact.
  * Campaign points are scoped by squad name. Never append them to the original. */
 export function copyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof transformWorkshopSet>,
-  ids:readonly string[]):QuickForgeDocument {
+  ids:readonly string[],fightId?:string):QuickForgeDocument {
   const moved=applyWorkshopSet(doc,plan,ids);
   let source=plan.basis;
   const volumes=plan.source.brushes.filter((b,i)=>b!==source.brushes[i]);
@@ -407,16 +407,22 @@ export function copyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof tr
       squads.add(node.value.encounterName);
     else ordinary.push(node);
   }
-  const result=ordinary.length?appendForgeNodes({...doc,workshop:source},ordinary).document:{...doc,workshop:source};
+  if((doc.logic?.triggers.length??0)+ordinary.filter(n=>n.type==='trigger').length>64)
+    throw Error('This copy would exceed 64 trigger areas. Select fewer areas or remove unused ones.');
+  const appended=ordinary.length?appendForgeNodes({...doc,workshop:source},ordinary):undefined;
+  const result=appended?.document??{...doc,workshop:source};
+  if(fightId&&!squads.size)throw Error('Include the squads used by this fight.');
   if(!squads.size)return result;
   const missing=remainingSquadPoints(nodes,chosen)[0];
   if(missing)throw Error('Include every start, patrol and firing point for '+missing.encounterName+' or deselect that squad.');
   const entries=doc.campaignEncounters??[],occupied=entries.flatMap(campaignEncounterStarts);
   if(entries.length+squads.size>16)throw Error('A campaign supports up to 16 squads. Choose fewer squads.');
   const taken=new Set(entries.map(e=>e.name.toLowerCase())),groups=new Map<string,string>();
+  const names=new Map<string,string>();
   const copies=(moved.campaignEncounters??[]).filter(e=>squads.has(e.name)).map(e=>{
     const copy=structuredClone(e);
     copy.name=nextCampaignCopyName(e.name,taken);
+    names.set(e.name,copy.name);
     if(copy.spawner){
       const group=copy.spawner.group;
       if(!groups.has(group))groups.set(group,crypto.randomUUID());
@@ -435,7 +441,17 @@ export function copyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof tr
     }
     return copy;
   });
-  return {...result,campaignEncounters:[...entries,...copies]};
+  const combined={...result,campaignEncounters:[...entries,...copies]};
+  if(!fightId)return combined;
+  const areas=new Map<string,string>();
+  ordinary.forEach((node,i)=>{
+    if(node.type==='trigger'&&appended){
+      if(!pointInsideForgeRoom(combined,node.value.position))
+        throw Error(node.value.name+' would be centered outside playable space. Include its room or change the offset.');
+      areas.set(node.value.id,appended.ids[i]);
+    }
+  });
+  return copyWorkshopFight(combined,fightId,areas,names);
 }
 
 export function removeForgeNodes(doc: QuickForgeDocument, ids: string[]): QuickForgeDocument {

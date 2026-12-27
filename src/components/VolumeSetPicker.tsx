@@ -1,3 +1,4 @@
+import {workshopFightItems,type LogicRule} from '../nativeLogic';
 import {memo,useEffect,useMemo,useRef,useState} from 'react';
 import {remainingSquadPoints,nodeCategory,workshopRoomContents,type ForgeNode} from '../forge';
 import {
@@ -13,7 +14,8 @@ interface Props {
   recent?:WorkshopSetSelection;
   save:(volumes:string[],portals:string[],name:string)=>boolean;
   nodes:ForgeNode[];
-  apply:(plan:ReturnType<typeof transformWorkshopSet>,ids:string[],label:string,copy:boolean)=>Promise<boolean>;
+  rules?:LogicRule[];
+  apply:(plan:ReturnType<typeof transformWorkshopSet>,ids:string[],label:string,copy:boolean,fight?:string)=>Promise<boolean>;
   disabled:boolean;
 }
 
@@ -117,12 +119,19 @@ function SetContents({nodes,source,selection,ids,setIds}:Pick<Props,'nodes'|'sou
   </details>;
 }
 
-function SetControls({source,anchor,faceId,selection,apply,disabled,nodes}:Pick<Props,'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
+function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules}:Pick<Props,'rules'|'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
   selection:WorkshopSetSelection;
 }) {
   const [ids,setIds]=useState<string[]>([]);
   const [error,setError]=useState('');
-  useEffect(()=>{setIds([]);setError('');},[selection.volumes]);
+  const [fightId,setFightId]=useState('');
+  const fights=useMemo(()=>rules?.flatMap(rule=>{
+    const option=workshopFightItems(rule,nodes);
+    return option?[option]:[];
+  })??[],[rules,nodes]);
+  const fight=fights.find(f=>f.id===fightId);
+  const included=useMemo(()=>fight?[...new Set([...ids,...fight.ids])]:ids,[ids,fight]);
+  useEffect(()=>{setIds([]);setFightId('');setError('');},[selection.volumes]);
   const [join,setJoin]=useState(false);
   const [height,setHeight]=useState('2');
   const [values,setValues]=useState(defaults);
@@ -147,15 +156,16 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes}:Pick<
   },[source,selection,join,chosen,target,targetWall,height,values]);
   const result=plan?.result;
   const points=useMemo(()=>{
-    if(!result||!ids.length)return [];
-    const selected=new Set(ids);
+    if(!result||!included.length)return [];
+    const selected=new Set(included);
     return nodes.filter(n=>selected.has(n.value.id)).map(n=>result.point(n.value.position));
-  },[ids,result,nodes]);
+  },[included,result,nodes]);
   const onApply=async(copy=false)=>{
     if(!result||disabled)return;
     try{
       setError('');
-      if(await apply(result,ids,copy?'Copy volume set':join?'Join volume set at walls':'Transform volume set',copy)){
+      if(await apply(result,included,fight?'Copy volume set and campaign fight':copy?'Copy volume set':join?'Join volume set at walls':'Transform volume set',copy,fight?.id)){
+        setFightId('');
         setValues(defaults);setEnd('');
       }
     }catch(e){setError(e instanceof Error?e.message:String(e));}
@@ -191,6 +201,13 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes}:Pick<
       <small>Distances use world units. Turn and size use the base of {anchor.name} as the center.</small>
     </>}
     {!!nodes.length&&<SetContents key={JSON.stringify(selection.volumes)} nodes={nodes} source={source} selection={selection} ids={ids} setIds={next=>{setError('');setIds(next);}}/>}
+    {!!fights.length&&<label>Campaign fight to copy
+      <select value={fight?.id??''} onChange={e=>{setFightId(e.target.value);setError('');}}>
+        <option value="">No fight</option>
+        {fights.map(f=><option key={f.id} value={f.id}>{f.name} · {f.groups.join(', ')}</option>)}
+      </select>
+    </label>}
+    {fight&&<small>Includes the fight’s areas and squads automatically. Include their rooms. The copy ends at a checkpoint. Only the original can end the mission.</small>}
     {plan?.error&&<small role="alert">{plan.error}</small>}
     {error&&<small role="alert">{error}</small>}
     {result&&<div className="volume-set-result">
@@ -200,19 +217,19 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes}:Pick<
         {result.openingWidth!==undefined&&<small role="status">{result.openingWidth>=.001?
           'Centered opening up to '+Math.floor(result.openingWidth*1000+1e-7)/1000+' units wide. Check obstacles after building.':
           'No level opening at this height. Choose a taller wall or check a lower height.'}</small>}
-        <small>{ids.length?ids.length+' gameplay items selected.':'Starts, objects and AI stay in place.'} Check the route in game.</small>
+        <small>{included.length?included.length+' gameplay items selected.':'Starts, objects and AI stay in place.'} Check the route in game.</small>
       </div>
     </div>}
     <div className="button-row">
-      <button type="button" className="primary" disabled={!result} onClick={()=>void onApply()}>{join?'Join set':'Apply to set'}</button>
-      <button type="button" disabled={!result} onClick={()=>void onApply(true)}>Copy set here</button>
+      <button type="button" className="primary" disabled={!result||!!fight} onClick={()=>void onApply()}>{join?'Join set':'Apply to set'}</button>
+      <button type="button" disabled={!result} onClick={()=>void onApply(true)}>{fight?'Copy set and fight':'Copy set here'}</button>
       {!join&&<button type="button" onClick={()=>setValues(defaults)}>Reset values</button>}
     </div>
-    <small>Copy keeps the originals and adds the previewed set. Include whole squads. Mission rules and named vehicle links stay with the originals.</small>
+    <small>Copy keeps the originals and adds the previewed set. Include whole squads. Other rules and named vehicle links stay with the originals.</small>
   </fieldset>;
 }
 
-export default function VolumeSetPicker({source,anchor,save,recent,apply,disabled,faceId,nodes}:Props) {
+export default function VolumeSetPicker({source,anchor,save,rules,recent,apply,disabled,faceId,nodes}:Props) {
   const initial=recent?.anchorId===anchor.id?recent:undefined;
   const [volumes,setVolumes]=useState<string[]>(initial?.volumes??[]);
   const [portals,setPortals]=useState<string[]>(()=>initial?.portals??source.portals.filter(p=>p.fit?.brushId===anchor.id).map(p=>p.id));
@@ -245,7 +262,7 @@ export default function VolumeSetPicker({source,anchor,save,recent,apply,disable
       </div>
       {source.portals.some(p=>p.fit&&include(p.fit.brushId))&&<small>Fitted portals move with their room. Check them to save them with the set.</small>}
       {disabled&&<small>Finish the current operation or leave shared editing to move this set.</small>}
-      <SetControls source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId}/>
+      <SetControls rules={rules} source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId}/>
       <div className="button-row">
         <input aria-label="Set name" placeholder="Set name" maxLength={48} value={name} onChange={e=>setName(e.target.value)}/>
         <button type="button" disabled={!volumes.length&&!portals.length} onClick={()=>{

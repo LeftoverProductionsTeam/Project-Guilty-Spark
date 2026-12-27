@@ -311,6 +311,39 @@ export function addCampaignFight(doc:QuickForgeDocument,plan:CampaignFight,origi
   return next;
 }
 
+/** Only duplicate area fights the campaign editor can reopen losslessly.
+ * Never create a second automatic mission start or mission transition. */
+export function workshopFightItems(rule:LogicRule,nodes:readonly ForgeNode[]){
+  const fight=readCampaignFight(rule);
+  if(!fight?.triggerId)return;
+  const groups=new Set(combatStages(fight).flatMap(stage=>stage.groups));
+  const ids=nodes.filter(node=>node.type==='trigger'?
+    node.value.id===fight.triggerId||node.value.id===fight.destinationId:
+    (node.type==='campaignStart'||node.type==='campaignPatrol'||node.type==='campaignFiring')&&groups.has(node.value.encounterName))
+    .map(node=>node.value.id);
+  return {id:rule.id,name:rule.name,ids,groups:[...groups]};
+}
+
+export function copyWorkshopFight(doc:QuickForgeDocument,ruleId:string,areas:Map<string,string>,names:Map<string,string>){
+  const rule=doc.logic?.rules.find(r=>r.id===ruleId);
+  const fight=rule&&readCampaignFight(rule);
+  if(!fight?.triggerId)throw Error('Choose an enabled campaign fight that starts in an area.');
+  function mapped(map:Map<string,string>,key:string){
+    const copy=map.get(key);
+    if(!copy)throw Error('Include all start and destination areas and squads for this fight.');
+    return copy;
+  }
+  const stages=combatStages(fight).map(stage=>({...stage,groups:stage.groups.map(name=>mapped(names,name))}));
+  const [first,second,...reinforcements]=stages;
+  const next=addCampaignFight(doc,{...fight,triggerId:mapped(areas,fight.triggerId),
+    destinationId:fight.destinationId?mapped(areas,fight.destinationId):undefined,
+    first:first.groups[0],additionalFirst:first.groups.slice(1),
+    second:second?.groups[0]??'',additionalSecond:second?.groups.slice(1),reinforcements,
+    finish:false,nextLevel:undefined});
+  delete next.logicPreview;
+  return next;
+}
+
 export function duplicateLogicSequence(doc: QuickForgeDocument, id: string): QuickForgeDocument {
   const logic = logicDocument(doc);
   if (logic.manualSource != null) throw Error('Return to generated logic before copying a sequence.');

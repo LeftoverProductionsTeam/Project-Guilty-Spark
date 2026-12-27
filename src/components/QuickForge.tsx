@@ -2288,12 +2288,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               {!doc.native&&!doc.workshop&&bspMode&&<button type="button" onClick={()=>setBspMode(false)}>Show construction shapes</button>}
             </div>
             {doc.workshop&&!doc.native&&<details className="construction-options" onToggle={event=>{if(event.currentTarget.open)setPrefabs(readVolumePrefabs());}}>
-              <summary>Tunnel settings &amp; saved volumes · {prefabs.length}{selectedVolume&&studioRole!=='viewer'?' · Move or join':''}</summary>
-              {selectedVolume&&studioRole!=='viewer'&&<VolumeSetPicker key={project.id+':'+selectedVolume.id}
+              <summary>Tunnel settings &amp; saved volumes · {prefabs.length}{selectedVolume&&studioRole!=='viewer'?' · Move, copy or join':''}</summary>
+              {selectedVolume&&studioRole!=='viewer'&&<VolumeSetPicker rules={doc.gameMode==='campaign'&&doc.logic?.manualSource==null?doc.logic?.rules:undefined} key={project.id+':'+selectedVolume.id}
                 anchor={selectedVolume} source={doc.workshop} nodes={nodes} save={saveSelectedVolume} recent={lastSet}
                 faceId={(bspMode?workshopSelection:surfaceSelection)?.faceId}
                 disabled={studioRole!==null||caveBusy||!activity.active}
-                apply={(plan,ids,label,copy)=>applyWorkshopSource((copy?copyWorkshopSet:applyWorkshopSet)(doc,plan,ids),label)}/>}
+                apply={(plan,ids,label,copy,fight)=>applyWorkshopSource(copy?copyWorkshopSet(doc,plan,ids,fight):applyWorkshopSet(doc,plan,ids),label)}/>}
               <div className="construction-dimensions">
                 <TunnelPlan options={tunnel}/>
                 {([['width','Width',1,100],['height','Height',1,100],['length','Length',1,500],['heading','Entrance °',-360,360],['bend','Bend °',-180,180]] as const).map(([field,name,min,max])=>

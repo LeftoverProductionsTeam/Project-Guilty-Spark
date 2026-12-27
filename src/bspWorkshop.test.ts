@@ -1,4 +1,5 @@
 import { describe, it, expect, assert } from 'vitest';
+import {addCampaignFight,readCampaignFight,combatStages,workshopFightItems} from './nativeLogic';
 import {plotCampaignPoint,campaignPatrolPoints,type NativeEncounterAppend} from './nativeOperations';
 import {
   placeWorkshopPrimitive,placeLibrarySection,saveVolumePrefab,tunnelDefaults,sectionNames,
@@ -891,6 +892,46 @@ describe('Workshop sets with gameplay items',()=>{
     assert.equal(new Set(nodes.map(n=>n.value.id)).size,nodes.length);
     assert.throws(()=>copyWorkshopSet(doc,plan,selection.included.filter(id=>!id.startsWith('campaignPatrol:'))),/every start/);
     assert.equal(JSON.stringify(doc),before);
+  });
+  it('copies a complete area fight with separate mission ownership and a checkpoint',()=>{
+    const {doc,source,pick}=fixture();
+    const gate=doc.logic!.triggers[0];
+    doc.logic!.triggers.push({...gate,id:'exit',name:'Exit',position:[-2,0,.2]});
+    for(const [i,name] of ['west','north','south'].entries())
+      doc.campaignEncounters!.push({name,actorPath:'characters/grunt',position:[-2,i-1,.1],startActive:true});
+    const mission=addCampaignFight(doc,{first:'guards',additionalFirst:['west'],second:'north',
+      objective:'Defend',nextObjective:'Regroup',reinforcements:[{groups:['south'],objective:'Hold'}],
+      triggerId:gate.id,destinationId:'exit',destinationObjective:'Leave',finish:true});
+    const original=JSON.stringify(mission);
+    const rule=mission.logic!.rules[0];
+    const fight=workshopFightItems(rule,forgeNodes(mission))!;
+    const plan=transformWorkshopSet(source,pick,{kind:'move',offset:[25,1,0],degrees:90,percent:100});
+    const copy=copyWorkshopSet(mission,plan,['vehicle',...fight.ids],fight.id);
+    assert.equal(JSON.stringify(mission),original);
+    const saved=JSON.parse(JSON.stringify(copy)) as QuickForgeDocument;
+    const logic=saved.logic!;
+    assert.equal(logic.rules.length,2);
+    assert.equal(logic.triggers.length,4);
+    assert.deepEqual(logic.rules[0],rule);
+    const parsed=readCampaignFight(logic.rules[1])!;
+    assert.equal(parsed.triggerId,logic.triggers[2].id);
+    assert.equal(parsed.destinationId,logic.triggers[3].id);
+    assert.equal(parsed.destinationObjective,'Leave');
+    assert.equal(parsed.finish,false);
+    assert.deepEqual(combatStages(parsed),[
+      {groups:['guards_copy1','west_copy1'],objective:'Defend'},
+      {groups:['north_copy1'],objective:'Regroup'},
+      {groups:['south_copy1'],objective:'Hold'}]);
+    assert.ok(saved.campaignEncounters!.every(e=>!e.startActive));
+    assert.throws(()=>copyWorkshopSet(mission,plan,fight.ids.filter(id=>id!=='exit'),fight.id),/Include all/);
+    assert.throws(()=>copyWorkshopSet(mission,plan,fight.ids.filter(id=>!id.startsWith('campaign:south:')),fight.id),/Include all/);
+    assert.equal(workshopFightItems({...rule,event:{kind:'timer',seconds:1}},forgeNodes(mission)),undefined);
+    const outside=structuredClone(mission);
+    outside.logic!.triggers[1].position=[90,0,1];
+    const outsidePlan=transformWorkshopSet(outside.workshop!,pick,{kind:'move',offset:[25,1,0],degrees:90,percent:100});
+    assert.throws(()=>copyWorkshopSet(outside,outsidePlan,fight.ids,fight.id),/playable space/);
+    const full={...mission,logic:{...mission.logic!,triggers:[...mission.logic!.triggers,...Array.from({length:61},(_,i)=>({...gate,id:'area'+i}))]}};
+    assert.throws(()=>copyWorkshopSet(full,plan,fight.ids,fight.id),/64/);
   });
   it('carries gameplay and individual AI poses while keeping campaign references intact',()=>{
     const {doc,source,nodes,plan,selection}=fixture();
