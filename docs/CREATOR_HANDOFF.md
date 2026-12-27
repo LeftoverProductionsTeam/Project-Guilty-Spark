@@ -1,5 +1,11 @@
 # Spark creator handoff
 
+**Move one squad between CE campaigns**
+
+In the destination campaign open **AI encounters → Bring a squad or fight from another campaign**. Choose the source, then **Squad only** if fights are listed. Choose **Squad type** and clear **Include other types in this squad** to copy just that group. Click **Check destination tags**. Pick the enemy and weapon, then **Place squad** and click the floor. Check **Create actors when the map starts** if the original group depended on a mission event. Save and build.
+
+An armored Marine equipped the human pistol in Forerunner. A Grunt Major kept the plasma pistol because its standing animations do not support the human pistol. For that Grunt use **Spawns with → Enemy default** or choose a supported weapon.
+
 **[Assign a campaign vehicle crew](#assign-a-campaign-vehicle-crew)** · Use separate driver and passenger groups. Set a drop-off area and minimum ride time for the passengers.
 
 **Confirm that a linked CE mission renders**
