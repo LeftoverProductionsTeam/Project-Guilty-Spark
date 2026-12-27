@@ -701,6 +701,8 @@ Choose a label or type a case-sensitive part of one. The number beside a label c
 
 For an inactive crew without another spawn event, check **Spawn this crew before boarding**. Choose **Seat AI at level start** or select a trigger and use **Enter → seat AI crew**. Leave the checkbox off if the mission creates those actors. Boarding waits for living actors and a working vehicle. The build checks the actual staged seats again. Verify occupancy and driving in-game.
 
+For passenger delivery, place a trigger volume at a safe stop. Under **AI vehicle seating**, choose that volume in **Drop-off area** and select a complete passenger seat label. Assign the driver separately and leave **Stay aboard** selected for the driver. The vehicle needs a route or someone driving it. This action does not steer, brake or verify landing. It checks the vehicle’s position, so a player entering on foot cannot trigger the drop. Avoid placing the volume across an airborne approach. The sequence waits while the vehicle and squad are alive and the vehicle has not reached the area. After arrival, the script requests exit only for assigned actors still in the selected seats. It does not wait for an exit animation to finish. Native verification is pending.
+
 ## Revise a combat objective
 
 **Source build only.** In **Inspector → Properties → Logic / Events → Build a combat objective**, choose a saved fight under **Combat sequence**. Choose **Include squad mates** to add the other available enemy types from a mixed spawner. Move a fight earlier or later to move the groups, objective and deadline together. Choose a destination area and optionally a next campaign map, then **Apply combat changes**. One Undo restores the previous sequence and its group settings.

@@ -11,7 +11,7 @@ import {
   addHandwrittenSource,
   centerDoorTrigger,
   connectDoor,
-  connectVehicleCrew, crewSeatReview,
+  connectVehicleCrew, crewSeatReview, passengerSeatIssue, removeLogicReferences,
   referencesLogicTarget, reservedSequenceTargets, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue, campaignSequenceIssue, eligibleCrew,
   type LogicRule, type LogicAction, removeSequenceStep, checkpointAfterFight, addCampaignFight, readCampaignFight, moveCombatStage,
   type CampaignFight, changeFightCount, fightPopulation,
@@ -331,6 +331,34 @@ it('authors dedicated transport groups through history, sharing and copying with
  expect(setNativeLogicName(disabled,forgeNodes(disabled).find(n=>n.value.id==='ship')!,'extraction_spirit').placements[0].nativeName).toBe('extraction_spirit');
 });
 
+
+it('keeps drop-off destinations bound to the vehicle and assigned passengers through history',()=>{
+ const doc=structuredClone(base);
+ doc.gameMode='campaign';
+ doc.placements=[{...doc.placements[0],id:'ship',tagClass:'vehi',name:'Dropship',tagPath:'vehicles/pelican/pelican',nativeName:'transport'}];
+ doc.campaignEncounters=[{name:'crew',actorPath:'characters/marine',position:[0,0,0],startActive:false,count:2}];
+ const labels=['P-driver','P-rider','P-rider'];
+ assert.equal(passengerSeatIssue(labels,['P-driver'],'P-rider'),'');
+ assert.match(passengerSeatIssue(labels,['P-driver'],'P-driver'),/Drivers/);
+ assert.match(passengerSeatIssue(labels,[],'rider'),/full/);
+ assert.match(passengerSeatIssue([...labels,'P-rider2'],[],'P-rider'),/full/);
+ assert.match(passengerSeatIssue(labels,null,'P-rider'),/could not/);
+ const zone=addLogicTrigger(doc,[5,0,0]);
+ const next=connectVehicleCrew(zone.document,'ship','crew','P-rider',undefined,true,zone.id);
+ const rule=next.logic!.rules[0];
+ assert.ok(referencesLogicTarget(rule,zone.id)&&referencesLogicTarget(rule,'ship'));
+ assert.equal(removeLogicReferences(next,new Set([zone.id]))!.rules.length,0);
+ assert.throws(()=>connectVehicleCrew(doc,'ship','crew','P-rider',undefined,true,'stale'),/drop-off/);
+ const legacy=connectVehicleCrew(doc,'ship','crew','P-rider',undefined,true);
+ assert.ok(!('unloadAt' in legacy.logic!.rules[0].actions[1]));
+ let h=historyReducer(initialHistory,{type:'load',project:project(zone.document)});
+ h=historyReducer(h,{type:'edit',project:project(next),description:'Deliver passengers'});
+ h=historyReducer(h,{type:'undo'});
+ assert.deepEqual(h.current!.quickForge!.logic,zone.document.logic);
+ h=historyReducer(h,{type:'redo'});
+ const restored=JSON.parse(JSON.stringify(h.current!.quickForge!.logic));
+ assert.equal(restored.rules[0].actions[1].unloadAt,zone.id);
+});
 
 it('reviews native seat capacity and reserves a single crew spawn and boarding step together',()=>{
  const original=structuredClone(base);

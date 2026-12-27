@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Campaign passenger drop-off is original Spark logic. API reference only, Project Forerunner `60937f10150c8963e8532647be7f2be5b272900f`, `source/hs/hs.c` and `source/units/units.c`. The individual seat test uses a full label. No implementation copied. Direct checks covered destination binding, driver and ambiguous-label warnings, history, serialization and legacy boarding. Template parentheses checked only. Queue Rust seat guards, actual script compilation and a driven arrival with driver, assigned passengers and an unrelated occupant in the same post-stream crew test.
+
 Vehicle crew assignment uses Spark’s existing checked Invader field reader, native seat and driver parsers and AI placement and loading actions. No external implementation copied. Direct source checks covered duplicate labels, case, maximum difficulty counts, reservations, existing spawn owners, combined trigger actions and Undo/Redo. Queue the Windows kit lookup, missing vehicle refusal, Save/reopen, staged seat validation and observed trigger boarding with campaign verification after streaming.
 
 Campaign populations reuse Spark’s existing encounter difficulty fields, sequence validation and HaloScript generator. Source checks covered complementary groups across Normal and Insane, reordering, zero totals, excessive counts, conflicts, serialization and Undo/Redo. The retry template matched seven ordered fragments and balanced parentheses. Rust tests, actual script compilation and a forced spawn failure followed by a successful retry are queued for the post-stream campaign session. No outside implementation added.

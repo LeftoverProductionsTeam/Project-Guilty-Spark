@@ -34,7 +34,7 @@ export type LogicAction =
   | { kind: 'hillLock'; hill: number; locked: boolean; initiallyLocked: boolean }
   | { kind: 'devicePosition' | 'devicePower'; targetId: string; value: number }
   | { kind: 'releaseSupplies'; targetId: string }
-  | { kind: 'aiVehicleLoad'; targetId: string; encounterName: string; seat: string }
+  | { kind: 'aiVehicleLoad'; targetId: string; encounterName: string; seat: string; unloadAt?:string }
   | { kind:'waitForArea'; triggerId:string }
   | { kind: 'delay'; seconds: number }
   | { kind: 'aiPlace' | 'waitForEncounterClear'; encounterName: string }
@@ -565,6 +565,14 @@ export function connectDoor(
 }
 /** Seat only existing native AI. Spawning stays with its encounter/mission owner. */
 /** Match the native build's case-sensitive substring and reservation rules. */
+export function passengerSeatIssue(labels:readonly string[],drivers:readonly string[]|null,seat:string){
+  const key=seat.toLowerCase();
+  if(!seat.trim()||!labels.includes(seat)||labels.some(s=>s!==seat&&s.toLowerCase().includes(key)))
+    return 'Choose a full passenger label that matches only one seat type.';
+  if(!drivers)return 'Driver seats could not be checked. Choose a different vehicle or leave the crew aboard.';
+  return drivers.some(s=>s.toLowerCase()===key)?'Drivers must stay aboard. Choose a passenger seat.':'';
+}
+
 export function crewSeatReview(labels:readonly string[],seat:string,group:FightGroup|undefined,
   vehicleId:string,rules:readonly LogicRule[],editing?:{ruleId:string;step:number}){
   const required=group?Math.max(fightCounts(group).normal,fightCounts(group).insane):0;
@@ -589,7 +597,7 @@ export function eligibleCrew(group:NonNullable<QuickForgeDocument['campaignEncou
     Math.min(normal,insane)>=1&&Math.max(normal,insane)<=count;
 }
 
-export function connectVehicleCrew(doc:QuickForgeDocument,targetId:string,encounterName:string,seat:string,event:LogicEvent={kind:'timer',seconds:.1},spawn=false):QuickForgeDocument {
+export function connectVehicleCrew(doc:QuickForgeDocument,targetId:string,encounterName:string,seat:string,event:LogicEvent={kind:'timer',seconds:.1},spawn=false,unloadAt?:string):QuickForgeDocument {
  const logic=logicDocument(doc),vehicle=doc.placements.find(p=>p.id===targetId&&p.tagClass==='vehi');
  if(doc.native||doc.gameMode!=='campaign'||!['haloCustomEdition','chupathingyCe','mccSteam'].includes(doc.runtimeId)||logic.manualSource!=null)
   throw Error('AI seating needs editable Campaign source and generated Logic / Events. Keep native/manual source in its existing workflow.');
@@ -610,7 +618,8 @@ export function connectVehicleCrew(doc:QuickForgeDocument,targetId:string,encoun
    if(owner)throw Error('“'+owner.name+'” already spawns this crew. Use the existing crew.');
    actions.push({kind:'aiPlace',encounterName});
  }
- actions.push({kind:'aiVehicleLoad',targetId,encounterName,seat});
+ if(unloadAt&&!logic.triggers.some(t=>t.id===unloadAt))throw Error('Select an existing passenger drop-off area.');
+ actions.push({kind:'aiVehicleLoad',targetId,encounterName,seat,...unloadAt?{unloadAt}:{}});
  logic.rules.push({id:crypto.randomUUID(),name:'Seat '+encounterName+' in '+vehicle.name,enabled:true,once:true,event,actions});
  return {...doc,logic};
 }
@@ -788,6 +797,7 @@ export function removeLogicReferences(
         !('triggerId' in r.event && removed.has(r.event.triggerId)) &&
         !('targetId' in r.event && removed.has(r.event.targetId)) &&
         !r.actions.some(a=>a.kind==='waitForArea'&&removed.has(a.triggerId)) &&
+        !r.actions.some(a=>a.kind==='aiVehicleLoad'&&a.unloadAt&&removed.has(a.unloadAt)) &&
         !r.actions.some((a) => 'targetId' in a && removed.has(a.targetId)) &&
         !(r.condition && removed.has(r.condition.targetId)),
     ),
@@ -797,7 +807,8 @@ export function referencesLogicTarget(rule:LogicRule,id:string):boolean {
   return rule.condition?.targetId===id ||
     ('triggerId' in rule.event && rule.event.triggerId===id) ||
     ('targetId' in rule.event && rule.event.targetId===id) ||
-    rule.actions.some(action=>action.kind==='waitForArea'?action.triggerId===id:'targetId' in action && action.targetId===id);
+    rule.actions.some(action=>action.kind==='waitForArea'?action.triggerId===id:
+      (action.kind==='aiVehicleLoad'&&action.unloadAt===id)||('targetId' in action&&action.targetId===id));
 }
 
 // The object filter only changes what the creator sees. Ownership is level-wide.

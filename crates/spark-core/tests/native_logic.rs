@@ -684,12 +684,36 @@ fn native_ai_crew_uses_existing_living_actors_and_exact_seat_text_without_spawni
  let mut disabled=doc.clone();disabled.logic.as_mut().unwrap().rules.last_mut().unwrap().enabled=false;assert!(!l::generate(&disabled).unwrap().unwrap().content.contains("vehicle_load_magic"));
 }
 #[test]
+fn campaign_passenger_exit_targets_only_the_assigned_crew_at_the_vehicle_destination() {
+    let mut doc=crew_level();
+    doc.campaign_encounters[0].count=2;
+    let action=|id:&str| l::Action::AiVehicleLoad{
+        target_id:"ship".into(),encounter_name:"pilot".into(),
+        seat:"P-passenger".into(),unload_at:Some(id.into()),
+    };
+    doc.logic.as_mut().unwrap().rules[1].actions[0]=action("volume");
+    let script=l::generate(&doc).unwrap().unwrap().content;
+    assert!(script.contains("(volume_test_object gs_tv_"));
+    assert!(script.contains("(vehicle_test_seat extraction_pelican \"P-passenger\" (unit (list_get (ai_actors pilot) 1)))"));
+    assert_eq!(script.matches("(unit_exit_vehicle ").count(),2);
+    assert!(!script.contains("(vehicle_unload "));
+    let mut labels=vec!["P-passenger".into(),"P-passenger".into()];
+    assert!(l::verify_drop_seats(&doc,"ship",Some(&[]),&labels).is_ok());
+    assert!(l::verify_drop_seats(&doc,"ship",None,&labels).is_err());
+    assert!(l::verify_drop_seats(&doc,"ship",Some(&["P-passenger".into()]),&labels).is_err());
+    labels.push("P-passenger_driver".into());
+    assert!(l::verify_drop_seats(&doc,"ship",Some(&[]),&labels).is_err());
+    doc.logic.as_mut().unwrap().rules[1].actions[0]=action("missing");
+    assert!(l::generate(&doc).is_err());
+}
+
+#[test]
 fn native_ai_seating_rejects_missing_capacity_overlapping_owners_and_changed_source(){
  let doc=crew_level();l::verify_vehicle_crew_seats(&doc,"ship",&["P-driver".into(),"P-passenger".into()]).unwrap();
  assert!(l::verify_vehicle_crew_seats(&doc,"ship",&["p-driver".into()]).is_err());assert!(l::verify_vehicle_crew_seats(&doc,"ship",&[]).is_err());
  let mut crew=doc.clone();crew.campaign_encounters[0].count=2;assert!(l::verify_vehicle_crew_seats(&crew,"ship",&["P-driver".into()]).is_err());
  l::verify_vehicle_crew_seats(&crew,"ship",&["P-driver".into(),"P-driver".into()]).unwrap();
- let mut other=crew.campaign_encounters[0].clone();other.name="passengers".into();other.count=1;crew.campaign_encounters.push(other);let mut rule=crew.logic.as_ref().unwrap().rules.last().unwrap().clone();rule.id="other-crew".into();rule.actions[0]=l::Action::AiVehicleLoad{target_id:"ship".into(),encounter_name:"passengers".into(),seat:"P-".into()};crew.logic.as_mut().unwrap().rules.push(rule);
+ let mut other=crew.campaign_encounters[0].clone();other.name="passengers".into();other.count=1;crew.campaign_encounters.push(other);let mut rule=crew.logic.as_ref().unwrap().rules.last().unwrap().clone();rule.id="other-crew".into();rule.actions[0]=l::Action::AiVehicleLoad{target_id:"ship".into(),encounter_name:"passengers".into(),seat:"P-".into(),unload_at:None};crew.logic.as_mut().unwrap().rules.push(rule);
  assert!(l::verify_vehicle_crew_seats(&crew,"ship",&["P-driver".into(),"P-driver".into(),"P-passenger".into()]).unwrap_err().to_string().contains("overlap"));
  for fault in 0..5{let mut bad=doc.clone();match fault{0=>bad.campaign_encounters.clear(),1=>bad.placements.retain(|p|p.id!="ship"),2=>bad.placements.last_mut().unwrap().native_name=None,3=>bad.campaign_encounters[0].difficulty=Some(spark_core::native_operations::EncounterDifficulty{normal:0,insane:1}),_=>{let mut copy=bad.logic.as_ref().unwrap().rules.last().unwrap().clone();copy.id="duplicate".into();bad.logic.as_mut().unwrap().rules.push(copy);}}assert!(l::validate(&bad).is_err(),"crew fault {fault}");}
 }

@@ -12,7 +12,7 @@ import {
   connectDoor,
   connectVehicleCrew,
   copyDeviceBehavior,
-  isLogicTarget, eligibleCrew, crewSeatReview, referencesLogicTarget, reservedSequenceTargets, removeSequenceStep, checkpointAfterFight, campaignSequenceIssue, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue,
+  isLogicTarget, eligibleCrew, crewSeatReview, passengerSeatIssue, referencesLogicTarget, reservedSequenceTargets, removeSequenceStep, checkpointAfterFight, campaignSequenceIssue, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue,
   logicDocument,
   setNativeLogicName,
   setDevicePositionControl,
@@ -27,7 +27,8 @@ import { haloSourceDeclarations } from '../haloScript';
 import { downloadLocalText } from '../exportHelpers';
 import { NumberField } from './ui';
 
-function CrewSeats({projectId,vehicle,group,rules,editing,value,change,label}:{
+function CrewSeats({projectId,vehicle,group,rules,editing,value,change,label,areas,unloadAt,onDropArea}:{
+  areas:NonNullable<QuickForgeDocument['logic']>['triggers'];unloadAt?:string;onDropArea:(id:string)=>void;
   projectId?:string;vehicle?:QuickForgeDocument['placements'][number];
   group?:NonNullable<QuickForgeDocument['campaignEncounters']>[number];rules:LogicRule[];
   editing?:{ruleId:string;step:number};value:string;change:(seat:string)=>void;label:string;
@@ -47,7 +48,11 @@ function CrewSeats({projectId,vehicle,group,rules,editing,value,change,label}:{
     }catch(error){setIssue(String(error));}
     finally{setBusy(false);}
   };
-  const review=(seat:string)=>crewSeatReview(seats?.labels??[],seat,group,vehicle?.id??'',rules,editing);
+  const review=(seat:string)=>{
+    const status=crewSeatReview(seats?.labels??[],seat,group,vehicle?.id??'',rules,editing);
+    if(!status.issue&&unloadAt&&seats)status.issue=passengerSeatIssue(seats.labels,seats.drivers,seat);
+    return status;
+  };
   const chosen=seats&&value?review(value):undefined;
   return <div>
     {projectId&&vehicle&&<button type="button" disabled={busy} onClick={read}>{busy?'Reading seats…':seats?'Refresh seats':'Read vehicle seats'}</button>}
@@ -64,6 +69,12 @@ function CrewSeats({projectId,vehicle,group,rules,editing,value,change,label}:{
     </>}
     <label>Seat label<input aria-label={label} maxLength={31} value={value}
       placeholder="Choose above or type part of a label" onChange={e=>change(e.target.value)}/></label>
+    <label>Drop-off area<select value={unloadAt??''} onChange={e=>onDropArea(e.target.value)}>
+      <option value="">Stay aboard</option>
+      {areas.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+    </select></label>
+    {!areas.length&&<small>Add a trigger volume at the destination to unload passengers.</small>}
+    {unloadAt&&<small>Use a full passenger label. This step waits for the vehicle to reach the area. Place it at a safe stop. The vehicle needs its own driver or route.</small>}
     {chosen&&<small role="status">{chosen.issue||chosen.count+' matching seats · '+chosen.required+' needed'}</small>}
   </div>;
 }
@@ -91,7 +102,8 @@ export default function LogicEvents({
 }) {
   const [crewEncounter,setCrewEncounter]=useState(''),[crewSeat,setCrewSeat]=useState('');
   const [spawnCrew,setSpawnCrew]=useState(false);
-  useEffect(()=>{setCrewEncounter('');setCrewSeat('');setSpawnCrew(false);},[node?.value.id,projectId]);
+  const [dropArea,setDropArea]=useState('');
+  useEffect(()=>{setCrewEncounter('');setCrewSeat('');setSpawnCrew(false);setDropArea('');},[node?.value.id,projectId]);
   const [open, setOpen] = useState(initiallyOpen),
     [error, setError] = useState('');
   const [triggerId, setTriggerId] = useState(''),
@@ -181,7 +193,7 @@ export default function LogicEvents({
     try{const next=setNativeTransportSignals(latestDocument.current,node,enabled);if(next!==latestDocument.current)commit(next,'Change native transport groups');setError('');}
     catch(problem){setError(String(problem));}
   };
-  const createCrewConnection=(atStart:boolean)=>{if(node?.type!=='placement'||node.value.tagClass!=='vehi')return;try{commit(connectVehicleCrew(latestDocument.current,node.value.id,crewEncounter,crewSeat,atStart?{kind:'timer',seconds:.1}:{kind:'enter',triggerId:trigger},spawnCrew&&!!crew&&!crew.startActive),'Connect native AI vehicle seating');setError('');}catch(problem){setError(String(problem));}};
+  const createCrewConnection=(atStart:boolean)=>{if(node?.type!=='placement'||node.value.tagClass!=='vehi')return;try{commit(connectVehicleCrew(latestDocument.current,node.value.id,crewEncounter,crewSeat,atStart?{kind:'timer',seconds:.1}:{kind:'enter',triggerId:trigger},spawnCrew&&!!crew&&!crew.startActive,dropArea),'Connect native AI vehicle seating');setError('');}catch(problem){setError(String(problem));}};
   const createExtractionZone=(role:'activation'|'return')=>{
     try {
       const added=addExtractionZone(latestDocument.current,role);
@@ -262,6 +274,7 @@ export default function LogicEvents({
               {doc.gameMode!=='campaign'||vehicleNamingUnavailable?<p className="forge-hint">Use editable Campaign source with authored encounters. Recovered maps and survival controllers retain their native script workflow.</p>:<>
               <div className="forge-logic-pair"><label>AI encounter<select aria-label="AI crew encounter" value={crewEncounter} onChange={event=>{setCrewEncounter(event.target.value);setSpawnCrew(false);}}><option value="">Choose an authored campaign group</option>{doc.campaignEncounters?.map(group=><option key={group.name} value={group.name}>{group.name} · {group.count??1} authored starts</option>)}</select></label>
               <CrewSeats key={node?.value.id} projectId={projectId} vehicle={node?.type==='placement'?node.value:undefined}
+                areas={logic?.triggers??[]} unloadAt={dropArea} onDropArea={setDropArea}
                 group={crew} rules={allRules} value={crewSeat} change={setCrewSeat} label="AI crew seat text"/></div>
               {crew&&!crew.startActive&&<label><input type="checkbox" checked={spawnCrew} onChange={e=>setSpawnCrew(e.target.checked)}/>Spawn this crew before boarding</label>}
               {crew&&!crew.startActive&&!spawnCrew&&<small>Another sequence or mission must spawn this crew first.</small>}
@@ -1211,6 +1224,7 @@ function RuleSequences({projectId,waves,allowCrew,hillIds,setStartLock,signals,r
                 </select></label>
                 <CrewSeats key={action.targetId} projectId={projectId} vehicle={vehicles.find(v=>v.id===action.targetId)}
                   group={groups.find(g=>g.name===action.encounterName)} rules={logic?.rules??[]} editing={{ruleId:rule.id,step:index}}
+                  areas={logic?.triggers??[]} unloadAt={action.unloadAt} onDropArea={id=>updateAction(index,{...action,unloadAt:id||undefined})}
                   value={action.seat} change={seat=>updateAction(index,{...action,seat})} label="Connection crew seat text"/>
               </div>}
               {action.kind==='objective' && <label>Objective text<SequenceText kind="objective" label="Sequence objective text"

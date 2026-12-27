@@ -122,7 +122,10 @@ pub enum Action {
     HillLock { hill: u16, locked: bool, initially_locked: bool },
     DevicePosition { target_id: String, value: f32 },
     DevicePower { target_id: String, value: f32 },
-    AiVehicleLoad { target_id: String, encounter_name: String, seat: String },
+    AiVehicleLoad { target_id: String, encounter_name: String, seat: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unload_at: Option<String>,
+    },
     ReleaseSupplies { target_id: String },
     WaitForArea { trigger_id: String },
     Delay { seconds: f32 },
@@ -248,13 +251,30 @@ fn crew_population(doc:&QuickForgeDocument,target:&str,encounter:&str,seat:&str)
 pub fn verify_vehicle_crew_seats(doc:&QuickForgeDocument,vehicle_id:&str,labels:&[String])->Result<()> {
  validate(doc)?;if labels.len()>16{return invalid("Native vehicle exceeds16seats");}
  let mut reserved=BTreeSet::new();
- for rule in doc.logic.iter().flat_map(|l|&l.rules).filter(|r|r.enabled){for action in &rule.actions{if let Action::AiVehicleLoad{target_id,encounter_name,seat}=action{if target_id!=vehicle_id{continue;}
+ for rule in doc.logic.iter().flat_map(|l|&l.rules).filter(|r|r.enabled){for action in &rule.actions{if let Action::AiVehicleLoad{target_id,encounter_name,seat,..}=action{if target_id!=vehicle_id{continue;}
   let required=crew_population(doc,target_id,encounter_name,seat)?;
   let matches=labels.iter().enumerate().filter_map(|(i,label)|label.contains(seat).then_some(i)).collect::<Vec<_>>();
   if matches.len()<required{return invalid(format!("AI encounter {encounter_name} needs {required} seats matching '{seat}'. Available native labels: {}. No vehicle tag was changed",labels.join(", ")));}
   for i in matches{if !reserved.insert(i){return invalid("Enabled AI seating connections overlap the same vehicle seats. Use distinct labels or combine the crew into one encounter; no source was changed");}}
  }}}Ok(())
 }
+/// Boarding accepts a substring. Per-actor exit checks require a full passenger label.
+pub fn verify_drop_seats(doc:&QuickForgeDocument, vehicle_id:&str, drivers:Option<&[String]>, labels:&[String])->Result<()> {
+    for action in doc.logic.iter().flat_map(|l| &l.rules).filter(|r| r.enabled).flat_map(|r| &r.actions) {
+        let Action::AiVehicleLoad{target_id,seat,unload_at:Some(_),..}=action else {continue};
+        if target_id!=vehicle_id {continue;}
+        let key=seat.to_ascii_lowercase();
+        if !labels.contains(seat) || labels.iter().any(|label| label.to_ascii_lowercase().contains(key.as_str()) && label!=seat) {
+            return invalid("For a drop-off choose a full passenger label that does not also match other seat types.");
+        }
+        let Some(drivers)=drivers else {return invalid("Cannot identify driver seats for this vehicle. Leave the crew aboard or choose a different vehicle.");};
+        if drivers.iter().any(|s|s.eq_ignore_ascii_case(seat)) {
+            return invalid("Choose a passenger seat for drop-off. Leave drivers aboard.");
+        }
+    }
+    Ok(())
+}
+
 // Forerunner writes these groups on Team King snapshots. Only create outputs
 // actually used by enabled visual rules. Device links follow the signal table.
 #[derive(Default)]
@@ -573,7 +593,10 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
                         ));
                     }
                 }
-                Action::AiVehicleLoad{target_id,encounter_name,seat}=>{
+                Action::AiVehicleLoad{target_id,encounter_name,seat,unload_at}=>{
+                    if unload_at.as_ref().is_some_and(|id| !logic.triggers.iter().any(|t| t.id==*id)) {
+                        return invalid("Choose an existing area for passenger drop-off.");
+                    }
                     crew_population(doc,target_id,encounter_name,seat)?;
                     if rule.enabled&&!crew_owners.insert(encounter_name){return invalid("One enabled AI seating owner per encounter; disable or edit the existing connection");}
                 }
@@ -866,10 +889,26 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 }
                 continue;
             }
-            if let Action::AiVehicleLoad{target_id,encounter_name,seat}=action {
+            if let Action::AiVehicleLoad{target_id,encounter_name,seat,unload_at}=action {
                 let vehicle=doc.placements.iter().find(|p|p.id==*target_id).unwrap().native_name.as_deref().unwrap();
                 lines.push(format!("  (sleep_until (and (> (ai_living_count {encounter_name}) 0) (> (unit_get_health (unit {vehicle})) 0)) 1)"));
                 lines.push(format!("  (vehicle_load_magic (unit {vehicle}) \"{seat}\" (ai_actors {encounter_name}))"));
+                if let Some(destination)=unload_at {
+                    let area=logic.triggers.iter().find(|t|t.id==*destination)
+                        .map(trigger_name).ok_or_else(||crate::SparkError::Invalid("Choose a passenger drop-off area.".into()))?;
+                    let count=crew_population(doc,target_id,encounter_name,seat)?;
+                    let alive=format!("(> (unit_get_health (unit {vehicle})) 0)");
+                    let arrived=format!("(volume_test_object {area} {vehicle})");
+                    lines.push("  (sleep 1)".into());
+                    lines.push(format!("  (sleep_until (or (not {alive}) (= (ai_living_count {encounter_name}) 0) {arrived}) 1)"));
+                    // Exit only assigned actors still riding this vehicle. Never unload a whole seat range.
+                    lines.push(format!("  (if (and {alive} {arrived}) (begin"));
+                    for index in (0..count).rev() {
+                        let actor=format!("(unit (list_get (ai_actors {encounter_name}) {index}))");
+                        lines.push(format!("    (if (> (list_count (ai_actors {encounter_name})) {index}) (if (vehicle_test_seat {vehicle} \"{seat}\" {actor}) (unit_exit_vehicle {actor})))"));
+                    }
+                    lines.push("  ))".into());
+                }
                 continue;
             }
             if let Action::AwardTicket { team } = action {
@@ -1482,8 +1521,12 @@ pub(crate) fn compile(
         for rule in logic.rules.iter().filter(|rule|rule.enabled){for action in &rule.actions{if let Action::AiVehicleLoad{target_id,..}=action{
             if !reviewed_vehicles.insert(target_id){continue;}
             let vehicle=doc.placements.iter().find(|p|p.id==*target_id).unwrap();
-            if !seat_labels.contains_key(&vehicle.tag_path){let fields=runner.run(edit,&["-t".into(),tags.clone(),"-L".into(),format!("{}.vehicle",vehicle.tag_path)],workspace,"crew-seats-review",72)?;seat_labels.insert(vehicle.tag_path.clone(),crate::native_operations::native_vehicle_seats(&fields)?);}
-            verify_vehicle_crew_seats(doc,target_id,&seat_labels[&vehicle.tag_path])?;
+            if !seat_labels.contains_key(&vehicle.tag_path){let fields=runner.run(edit,&["-t".into(),tags.clone(),"-L".into(),format!("{}.vehicle",vehicle.tag_path)],workspace,"crew-seats-review",72)?;let labels=crate::native_operations::native_vehicle_seats(&fields)?;
+                let drivers=crate::native_operations::native_vehicle_pilot_seats(&fields).ok();
+                seat_labels.insert(vehicle.tag_path.clone(),(labels,drivers));}
+            let (labels,drivers)=&seat_labels[&vehicle.tag_path];
+            verify_vehicle_crew_seats(doc,target_id,labels)?;
+            verify_drop_seats(doc,target_id,drivers.as_deref(),labels)?;
         }}}
     }
     let controls = position_group_controls(logic);
