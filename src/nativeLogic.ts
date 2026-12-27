@@ -35,7 +35,7 @@ export type LogicAction =
   | { kind: 'hillLock'; hill: number; locked: boolean; initiallyLocked: boolean }
   | { kind: 'devicePosition' | 'devicePower'; targetId: string; value: number }
   | { kind: 'releaseSupplies'; targetId: string }
-  | { kind: 'aiVehicleLoad'; targetId: string; encounterName: string; seat: string; unloadAt?:string }
+  | { kind: 'aiVehicleLoad'; targetId: string; encounterName: string; seat: string; unloadAt?:string; minimumRideSeconds?:number }
   | { kind:'waitForArea'; triggerId:string }
   | { kind: 'delay'; seconds: number }
   | { kind: 'aiPlace' | 'waitForEncounterClear'; encounterName: string }
@@ -893,7 +893,7 @@ export function eligibleCrew(group:NonNullable<QuickForgeDocument['campaignEncou
     Math.min(normal,insane)>=1&&Math.max(normal,insane)<=count;
 }
 
-export function connectVehicleCrew(doc:QuickForgeDocument,targetId:string,encounterName:string,seat:string,event:LogicEvent={kind:'timer',seconds:.1},spawn=false,unloadAt?:string):QuickForgeDocument {
+export function connectVehicleCrew(doc:QuickForgeDocument,targetId:string,encounterName:string,seat:string,event:LogicEvent={kind:'timer',seconds:.1},spawn=false,unloadAt?:string,minimumRideSeconds=0):QuickForgeDocument {
  const logic=logicDocument(doc),vehicle=doc.placements.find(p=>p.id===targetId&&p.tagClass==='vehi');
  if(doc.native||doc.gameMode!=='campaign'||!['haloCustomEdition','chupathingyCe','mccSteam'].includes(doc.runtimeId)||logic.manualSource!=null)
   throw Error('AI seating needs editable Campaign source and generated Logic / Events. Keep native/manual source in its existing workflow.');
@@ -915,7 +915,9 @@ export function connectVehicleCrew(doc:QuickForgeDocument,targetId:string,encoun
    actions.push({kind:'aiPlace',encounterName});
  }
  if(unloadAt&&!logic.triggers.some(t=>t.id===unloadAt))throw Error('Select an existing passenger drop-off area.');
- actions.push({kind:'aiVehicleLoad',targetId,encounterName,seat,...unloadAt?{unloadAt}:{}});
+ if(!Number.isFinite(minimumRideSeconds)||minimumRideSeconds<0||minimumRideSeconds>3600||(!unloadAt&&minimumRideSeconds))
+   throw Error('Choose a drop-off area and a minimum ride time from 0 to 3600 seconds.');
+ actions.push({kind:'aiVehicleLoad',targetId,encounterName,seat,...unloadAt?{unloadAt}:{},...minimumRideSeconds?{minimumRideSeconds}:{}});
  logic.rules.push({id:crypto.randomUUID(),name:'Seat '+encounterName+' in '+vehicle.name,enabled:true,once:true,event,actions});
  return {...doc,logic};
 }

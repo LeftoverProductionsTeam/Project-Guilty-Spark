@@ -1600,6 +1600,91 @@ try {
       }
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===playTitle).id;
       const renderHandoff=process.env.SPARK_SQUAD_HANDOFF==='render';
+      let crew;
+      if(process.env.SPARK_SQUAD_CREW==='1'){
+        const squads=await read();
+        const ai=page.locator('.forge-ai-encounters');
+        const selector=ai.getByLabel('Campaign encounter',{exact:true});
+        const marine='characters/marine_armored/marine_armored assault rifle';
+        const vehiclePath='forerunner/transport/pelican';
+        crew={driver:squads[2].name,passenger:squads[3].name,vehicle:'crew_transport',vehiclePath,driverSeat:0,passengerSeat:1};
+        await panel.getByRole('button',{name:/^(Load kit enemies & weapons|Refresh kit)$/}).click({timeout:8000});
+        for(const [i,squad] of squads.entries()){
+          await selector.selectOption(squad.name);
+          if(squad.spawner?.respawnSeconds)await panel.getByLabel('Respawn',{exact:true}).uncheck();
+          if(squad.spawner?.minimum)await panel.getByLabel('Random amount').uncheck();
+          if(i<2){
+            await panel.getByLabel('Create actors when the map starts').uncheck();
+            continue;
+          }
+          await number('Squad amount',1);
+          await panel.getByLabel('Squad faction').selectOption('human');
+          await panel.getByLabel('Enemy type').selectOption(marine,{timeout:15000});
+          await panel.getByLabel('Spawn weapon').selectOption('');
+          await panel.getByLabel('Create actors when the map starts').check();
+        }
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>(await read()).slice(2).map(e=>[e.actorPath,e.starts.length])).toEqual([[marine,1],[marine,1]]);
+        const inspector=page.locator('.forge-inspector:visible');
+        await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+        await addCampaignArea(inspector);
+        const logic=inspector.locator('.forge-logic-events');
+        const center=logic.getByLabel('Position X',{exact:true});
+        await center.fill('16');await center.press('Tab');
+        await page.keyboard.press('Control+s');
+        const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge;
+        await expect.poll(async()=>(await saved()).logic.triggers[0].position[0]).toBe(16);
+        const drop=(await saved()).logic.triggers[0].id;
+        await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits',{timeout:8000});
+        const filter=shelf.getByRole('button',{name:'Build folder only',exact:true});
+        if(await filter.isVisible()&&await filter.getAttribute('aria-pressed')!=='true')await filter.click();
+        await shelf.getByLabel('Search loaded assets').fill(vehiclePath+'.vehicle');
+        await shelf.getByRole('button',{name:/pelican\.vehicle.*Drag to place/}).first().dragTo(canvas,{timeout:20000});
+        await inspector.getByRole('button',{name:'Properties',exact:true}).click();
+        await expect(inspector.locator('.forge-tag-reference')).toContainText('pelican');
+        for(const [axis,value] of [['X','16'],['Y','0'],['Z','0.6']]){
+          const field=inspector.getByLabel('Position '+axis,{exact:true}).first();
+          await field.fill(value);await field.press('Tab');
+        }
+        if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+        const name=logic.getByLabel('Native scenario name',{exact:true});
+        await name.fill(crew.vehicle);await name.press('Enter');
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>(await saved()).placements.find(p=>p.nativeName===crew.vehicle)?.position).toEqual([16,0,.6]);
+        const seats=logic.locator('.native-ai-vehicle-seating');
+        await seats.locator(':scope > summary').click();
+        await seats.getByRole('button',{name:'Read vehicle seats'}).click();
+        const seat=async(group,label)=>{
+          await seats.getByLabel('AI crew encounter').selectOption(group);
+          await seats.getByRole('button',{name:new RegExp(label+' × 1$')}).click({timeout:10000});
+        };
+        const assign=seats.getByRole('button',{name:'Seat AI at level start'});
+        await seat(crew.driver,'P-driver');
+        const area=seats.getByLabel('Drop-off area');
+        await area.selectOption(drop);
+        await expect(assign).toBeDisabled();
+        await expect(seats).toContainText('Drivers must stay aboard');
+        await area.selectOption('');
+        await assign.click();
+        await seat(crew.passenger,'P-riderLF');
+        await seats.getByLabel('Drop-off area').selectOption(drop);
+        const time=seats.getByLabel('Minimum ride time (seconds)',{exact:true});
+        await time.fill('4');await time.press('Enter');await assign.click();
+        const rows=logic.locator('.forge-logic-rule');
+        await expect(rows).toHaveCount(2);
+        await page.keyboard.press('Control+z');await expect(rows).toHaveCount(1);
+        await page.keyboard.press('Control+y');await expect(rows).toHaveCount(2);
+        await page.keyboard.press('Control+s');
+        const connections=async()=>(await saved()).logic.rules.map(r=>r.actions.at(-1));
+        const expected=[{kind:'aiVehicleLoad',encounterName:crew.driver,seat:'P-driver'},
+          {kind:'aiVehicleLoad',encounterName:crew.passenger,seat:'P-riderLF',unloadAt:drop,minimumRideSeconds:4}];
+        await expect.poll(connections).toMatchObject(expected);
+        await page.reload();await chooseTool(page,'Map library');
+        await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+        await chooseTool(page,'Level editor');
+        expect(await connections()).toMatchObject(expected);
+        console.log('Saved and reopened kit crew and passenger destination',JSON.stringify(crew));
+      }
       const handoff=renderHandoff||process.env.SPARK_SQUAD_HANDOFF==='1';
       if(handoff){
         const properties=page.locator('.forge-inspector:visible');
@@ -1688,7 +1773,7 @@ try {
       }
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
-      receipt.squadCopy={crossing,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={crew,crossing,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';

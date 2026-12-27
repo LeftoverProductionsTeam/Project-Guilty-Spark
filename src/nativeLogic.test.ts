@@ -344,7 +344,9 @@ it('keeps drop-off destinations bound to the vehicle and assigned passengers thr
  assert.match(passengerSeatIssue([...labels,'P-rider2'],[],'P-rider'),/full/);
  assert.match(passengerSeatIssue(labels,null,'P-rider'),/could not/);
  const zone=addLogicTrigger(doc,[5,0,0]);
- const next=connectVehicleCrew(zone.document,'ship','crew','P-rider',undefined,true,zone.id);
+ const next=connectVehicleCrew(zone.document,'ship','crew','P-rider',undefined,true,zone.id,4);
+ for(const seconds of [-1,3601,NaN])assert.throws(()=>connectVehicleCrew(zone.document,'ship','crew','P-rider',undefined,true,zone.id,seconds),/ride time/);
+ assert.throws(()=>connectVehicleCrew(zone.document,'ship','crew','P-rider',undefined,true,undefined,4),/ride time/);
  const rule=next.logic!.rules[0];
  assert.ok(referencesLogicTarget(rule,zone.id)&&referencesLogicTarget(rule,'ship'));
  assert.equal(removeLogicReferences(next,new Set([zone.id]))!.rules.length,0);
@@ -358,6 +360,7 @@ it('keeps drop-off destinations bound to the vehicle and assigned passengers thr
  h=historyReducer(h,{type:'redo'});
  const restored=JSON.parse(JSON.stringify(h.current!.quickForge!.logic));
  assert.equal(restored.rules[0].actions[1].unloadAt,zone.id);
+ assert.equal(restored.rules[0].actions[1].minimumRideSeconds,4);
 });
 
 it('reviews native seat capacity and reserves a single crew spawn and boarding step together',()=>{

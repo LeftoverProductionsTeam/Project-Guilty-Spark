@@ -130,6 +130,8 @@ pub enum Action {
     AiVehicleLoad { target_id: String, encounter_name: String, seat: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         unload_at: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        minimum_ride_seconds: Option<f32>,
     },
     ReleaseSupplies { target_id: String },
     WaitForArea { trigger_id: String },
@@ -601,7 +603,10 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
                         ));
                     }
                 }
-                Action::AiVehicleLoad{target_id,encounter_name,seat,unload_at}=>{
+                Action::AiVehicleLoad{target_id,encounter_name,seat,unload_at,minimum_ride_seconds}=>{
+                    if minimum_ride_seconds.is_some_and(|duration| !seconds(duration) || unload_at.is_none()) {
+                        return invalid("Choose a drop-off area and a minimum ride time from 0 to 3600 seconds.");
+                    }
                     if unload_at.as_ref().is_some_and(|id| !logic.triggers.iter().any(|t| t.id==*id)) {
                         return invalid("Choose an existing area for passenger drop-off.");
                     }
@@ -912,7 +917,7 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 }
                 continue;
             }
-            if let Action::AiVehicleLoad{target_id,encounter_name,seat,unload_at}=action {
+            if let Action::AiVehicleLoad{target_id,encounter_name,seat,unload_at,minimum_ride_seconds}=action {
                 let vehicle=doc.placements.iter().find(|p|p.id==*target_id).unwrap().native_name.as_deref().unwrap();
                 lines.push(format!("  (sleep_until (and (> (ai_living_count {encounter_name}) 0) (> (unit_get_health (unit {vehicle})) 0)) 1)"));
                 lines.push(format!("  (vehicle_load_magic (unit {vehicle}) \"{seat}\" (ai_actors {encounter_name}))"));
@@ -922,7 +927,8 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                     let count=crew_population(doc,target_id,encounter_name,seat)?;
                     let alive=format!("(> (unit_get_health (unit {vehicle})) 0)");
                     let arrived=format!("(volume_test_object {area} {vehicle})");
-                    lines.push("  (sleep 1)".into());
+                    // Existing drops wait one tick. Only test the area after the requested ride.
+                    lines.extend(sleep_lines(minimum_ride_seconds.unwrap_or(0.0)));
                     lines.push(format!("  (sleep_until (or (not {alive}) (= (ai_living_count {encounter_name}) 0) {arrived}) 1)"));
                     // Exit only assigned actors still riding this vehicle. Never unload a whole seat range.
                     lines.push(format!("  (if (and {alive} {arrived}) (begin"));
