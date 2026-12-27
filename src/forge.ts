@@ -1,5 +1,5 @@
-import {campaignEncounterStarts,campaignStartId,campaignPatrolPoints,campaignPatrolId,campaignCombatPoints,campaignFiringId} from './nativeOperations';
-import { pointInsideWorkshop, worldVertex, worldFaceNormal, workshopPivot, type BspBrush,
+import {nextCampaignCopyName,campaignEncounterStarts,campaignStartId,campaignPatrolPoints,campaignPatrolId,campaignCombatPoints,campaignFiringId} from './nativeOperations';
+import { duplicateWorkshopVolume, nextWorkshopName, pointInsideWorkshop, worldVertex, worldFaceNormal, workshopPivot, type BspBrush,
   type BspWorkshopSource, type WorkshopSetSelection, type transformWorkshopSet } from './bspWorkshop';
 import type { BuildRecord, OpenProject, RuntimeId, Vec3 } from './types';
 import type { EditorEnvironment } from './environment';
@@ -373,6 +373,69 @@ export function applyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof t
     });
   }
   return result;
+}
+
+export function remainingSquadPoints(nodes:readonly ForgeNode[],ids:ReadonlySet<string>){
+  const points=nodes.flatMap(n=>n.type==='campaignStart'||n.type==='campaignPatrol'||n.type==='campaignFiring'?[n.value]:[]);
+  const squads=new Set(points.filter(p=>ids.has(p.id)).map(p=>p.encounterName));
+  return points.filter(p=>squads.has(p.encounterName)&&!ids.has(p.id));
+}
+
+/** Reuse the move preview but keep the source and its script bindings intact.
+ * Campaign points are scoped by squad name. Never append them to the original. */
+export function copyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof transformWorkshopSet>,
+  ids:readonly string[]):QuickForgeDocument {
+  const moved=applyWorkshopSet(doc,plan,ids);
+  let source=plan.basis;
+  const volumes=plan.source.brushes.filter((b,i)=>b!==source.brushes[i]);
+  if(source.brushes.length+volumes.length>64)throw Error('This copy would exceed 64 volumes. Select fewer pieces.');
+  const standalone=plan.source.portals.filter((p,i)=>!p.fit&&p!==source.portals[i]);
+  if(source.portals.length+plan.portalCount>32)throw Error('This copy would exceed 32 portals. Select fewer pieces.');
+  for(const volume of volumes){
+    const copy=structuredClone(volume);
+    copy.id=crypto.randomUUID();
+    copy.name=nextWorkshopName(source.brushes,volume.name+' copy');
+    if(new TextEncoder().encode(copy.name).length>100)copy.name=nextWorkshopName(source.brushes,'Copy');
+    source=duplicateWorkshopVolume(source,volume.id,copy);
+  }
+  source={...source,portals:[...source.portals,...standalone.map(p=>({...structuredClone(p),id:crypto.randomUUID()}))]};
+  const chosen=new Set(ids),squads=new Set<string>(),ordinary:ForgeNode[]=[];
+  const nodes=forgeNodes(moved);
+  for(const node of nodes){
+    if(!chosen.has(node.value.id))continue;
+    if(node.type==='campaignStart'||node.type==='campaignFiring'||node.type==='campaignPatrol')
+      squads.add(node.value.encounterName);
+    else ordinary.push(node);
+  }
+  const result=ordinary.length?appendForgeNodes({...doc,workshop:source},ordinary).document:{...doc,workshop:source};
+  if(!squads.size)return result;
+  const missing=remainingSquadPoints(nodes,chosen)[0];
+  if(missing)throw Error('Include every start, patrol and firing point for '+missing.encounterName+' or deselect that squad.');
+  const entries=doc.campaignEncounters??[],occupied=entries.flatMap(campaignEncounterStarts);
+  if(entries.length+squads.size>16)throw Error('A campaign supports up to 16 squads. Choose fewer squads.');
+  const taken=new Set(entries.map(e=>e.name.toLowerCase())),groups=new Map<string,string>();
+  const copies=(moved.campaignEncounters??[]).filter(e=>squads.has(e.name)).map(e=>{
+    const copy=structuredClone(e);
+    copy.name=nextCampaignCopyName(e.name,taken);
+    if(copy.spawner){
+      const group=copy.spawner.group;
+      if(!groups.has(group))groups.set(group,crypto.randomUUID());
+      copy.spawner.group=groups.get(group)!;
+    }
+    const starts=campaignEncounterStarts(copy);
+    if(occupied.length+starts.length>128)throw Error('A campaign supports up to 128 starts. Choose fewer squads.');
+    for(const p of [...starts,...campaignPatrolPoints(copy),...campaignCombatPoints(copy)]){
+      const [x,y,z]=p.position;
+      if(!pointInsideForgeRoom(result,[x,y,z+.05]))throw Error(e.name+' would have a point outside playable space. Include the connecting rooms or change the offset.');
+    }
+    for(const p of starts){
+      if(occupied.some(q=>Math.hypot(...p.position.map((v,i)=>v-q.position[i]))<.1))
+        throw Error(e.name+' would overlap another squad start. Move the copy farther away.');
+      occupied.push(p);
+    }
+    return copy;
+  });
+  return {...result,campaignEncounters:[...entries,...copies]};
 }
 
 export function removeForgeNodes(doc: QuickForgeDocument, ids: string[]): QuickForgeDocument {

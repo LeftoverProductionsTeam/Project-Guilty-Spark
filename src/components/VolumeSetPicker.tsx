@@ -1,5 +1,5 @@
 import {memo,useEffect,useMemo,useRef,useState} from 'react';
-import {nodeCategory,workshopRoomContents,type ForgeNode} from '../forge';
+import {remainingSquadPoints,nodeCategory,workshopRoomContents,type ForgeNode} from '../forge';
 import {
   transformWorkshopSet, workshopFaceLabel, workshopWalls, worldVertex,
   type BspBrush,type BspWorkshopSource,type WorkshopSetEdit,type WorkshopSetSelection,
@@ -13,7 +13,7 @@ interface Props {
   recent?:WorkshopSetSelection;
   save:(volumes:string[],portals:string[],name:string)=>boolean;
   nodes:ForgeNode[];
-  apply:(plan:ReturnType<typeof transformWorkshopSet>,ids:string[],label:string)=>Promise<boolean>;
+  apply:(plan:ReturnType<typeof transformWorkshopSet>,ids:string[],label:string,copy:boolean)=>Promise<boolean>;
   disabled:boolean;
 }
 
@@ -65,6 +65,7 @@ function SetContents({nodes,source,selection,ids,setIds}:Pick<Props,'nodes'|'sou
   const [onlyPicked,setOnlyPicked]=useState(false);
   const [notice,setNotice]=useState('');
   const selected=useMemo(()=>new Set(ids),[ids]);
+  const missing=useMemo(()=>open&&selected.size?remainingSquadPoints(nodes,selected):[],[nodes,selected,open]);
   const rows=useMemo(()=>{
     if(!open)return [];
     const needle=search.toLowerCase().trim();
@@ -82,11 +83,17 @@ function SetContents({nodes,source,selection,ids,setIds}:Pick<Props,'nodes'|'sou
   };
   const clear=()=>{setIds([]);setShared([]);setNotice('');setPage(0);setOnlyPicked(false);};
   return <details className="volume-contents" onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary>Move gameplay items · {ids.length} selected</summary>
+    <summary>Gameplay items · {ids.length} selected</summary>
     {open&&<>
       <small>Select by center or pick individual items. Locked and hidden items stay in place. Only trigger volumes resize.</small>
       <div className="button-row">
         <button type="button" onClick={inside}>Select inside rooms</button>
+        {!!missing.length&&<button type="button" onClick={()=>{
+          const blocked=missing.find(p=>p.locked||!p.visible);
+          if(blocked){setNotice('Show and unlock '+blocked.name+' to include the whole squad.');return;}
+          setIds([...ids,...missing.map(p=>p.id)]);setOnlyPicked(true);setPage(0);setSearch('');
+          setNotice('Included all points for selected squads. Check that their rooms are included too.');
+        }}>Include whole squads (+{missing.length})</button>}
         <button type="button" onClick={clear}>Clear items</button>
         <label><input type="checkbox" checked={onlyPicked} onChange={e=>{setOnlyPicked(e.target.checked);setPage(0);}}/>Selected only</label>
         <input type="search" placeholder="Find starts, objects, AI…" aria-label="Find gameplay items" value={search}
@@ -144,11 +151,11 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes}:Pick<
     const selected=new Set(ids);
     return nodes.filter(n=>selected.has(n.value.id)).map(n=>result.point(n.value.position));
   },[ids,result,nodes]);
-  const onApply=async()=>{
+  const onApply=async(copy=false)=>{
     if(!result||disabled)return;
     try{
       setError('');
-      if(await apply(result,ids,join?'Join volume set at walls':'Transform volume set')){
+      if(await apply(result,ids,copy?'Copy volume set':join?'Join volume set at walls':'Transform volume set',copy)){
         setValues(defaults);setEnd('');
       }
     }catch(e){setError(e instanceof Error?e.message:String(e));}
@@ -193,13 +200,15 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes}:Pick<
         {result.openingWidth!==undefined&&<small role="status">{result.openingWidth>=.001?
           'Centered opening up to '+Math.floor(result.openingWidth*1000+1e-7)/1000+' units wide. Check obstacles after building.':
           'No level opening at this height. Choose a taller wall or check a lower height.'}</small>}
-        <small>{ids.length?ids.length+' gameplay items move with the set.':'Starts, objects and AI stay in place.'} Check the route in game.</small>
+        <small>{ids.length?ids.length+' gameplay items selected.':'Starts, objects and AI stay in place.'} Check the route in game.</small>
       </div>
     </div>}
     <div className="button-row">
       <button type="button" className="primary" disabled={!result} onClick={()=>void onApply()}>{join?'Join set':'Apply to set'}</button>
+      <button type="button" disabled={!result} onClick={()=>void onApply(true)}>Copy set here</button>
       {!join&&<button type="button" onClick={()=>setValues(defaults)}>Reset values</button>}
     </div>
+    <small>Copy keeps the originals and adds the previewed set. Include whole squads. Mission rules and named vehicle links stay with the originals.</small>
   </fieldset>;
 }
 
@@ -220,7 +229,7 @@ export default function VolumeSetPicker({source,anchor,save,recent,apply,disable
     setPortals(next.includes(id)?[...new Set([...portals,...linked])]:portals.filter(p=>!linked.includes(p)));
   }
   return <details className="volume-set-picker" ref={panel} onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary>Move, join or save a set · {volumes.length+1} selected</summary>
+    <summary>Move, copy, join or save a set · {volumes.length+1} selected</summary>
     {open&&<>
       <div className="button-row">
         <button type="button" onClick={()=>{setVolumes(rest.map(b=>b.id));setPortals(source.portals.map(p=>p.id));}}>Select all</button>

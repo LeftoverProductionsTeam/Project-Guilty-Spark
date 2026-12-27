@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Workshop set copying reuses Spark's transform, volume duplication, Forge placement cloning and squad naming. No external adaptation. In memory, a 90° turn at 150% preserved the original, remapped the fitted portal, transformed a loose portal, vehicle, trigger, patrol and firing points, rejected a partial squad and preserved distinct node IDs through serialization. Named links and rules are deliberately left on originals. Queue grouped installed copy, Undo/Redo, Save/reopen, native build and independent encounter gameplay after streaming.
+
 Campaign route checks reuse Spark's Workshop geometry and native squad grid expansion. Direct approaches share the route's prepared geometry. In-memory checks covered individual and grid starts, a shared detour after serialization, a stationary spawn inside a wall, loop closure and stale or locked waypoint rejection. No external code added. Queue desktop selection and placement, Undo/Redo, Save/reopen and native squad navigation with the passage patrol session after streaming.
 
 Campaign passage patrols use Spark's existing plotCampaignPoint and native moving_loop_back_and_forth (state 5). No upstream adaptation. In-memory checks passed for fitted straight and diagonal ramps, both directions of an arched return, serialized routes, locked waypoint preservation, extension, blocked corridors and incompatible orders. Diagonal checks use the actual floor edges. Queue desktop selection, Undo/Redo, Save/reopen, native compilation and squad traversal after streaming.

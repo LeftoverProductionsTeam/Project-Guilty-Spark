@@ -286,6 +286,17 @@ export function campaignEncounterStarts(entry:NativeEncounterAppend):NativeEncou
  if(!Number.isInteger(count)||count<1||count>32||total<1||total>32||offset<0||offset+count>total)throw Error('Review the campaign starting grid.');
  return Array.from({length:count},(_,index)=>({id:'grid-'+index,position:[Math.fround(Math.fround(entry.position[0])+Math.fround(((offset+index)%side-half)*spacing)),Math.fround(Math.fround(entry.position[1])+Math.fround((Math.floor((offset+index)/side)-half)*spacing)),Math.fround(entry.position[2])],facingRadians}));
 }
+export function nextCampaignCopyName(name:string,taken:Set<string>){
+  for(let i=1;;i++){
+    const suffix='_copy'+i;
+    const candidate=name.slice(0,31-suffix.length)+suffix;
+    if(!taken.has(candidate.toLowerCase())){
+      taken.add(candidate.toLowerCase());
+      return candidate;
+    }
+  }
+}
+
 /** Materialize grid starts so the whole formation rotates about the chosen
  * squad's first start. Keep point IDs local to their new encounter names. */
 export function copyCampaignSpawner(entries:NativeEncounterAppend[],selected:string,
@@ -307,12 +318,7 @@ export function copyCampaignSpawner(entries:NativeEncounterAppend[],selected:str
   const group=crypto.randomUUID(),taken=new Set(entries.map(e=>e.name.toLowerCase()));
   return members.map(original=>{
     const copy=structuredClone(original);
-    for(let i=1;;i++){
-      const suffix='_copy'+i;
-      copy.name=original.name.slice(0,31-suffix.length)+suffix;
-      if(!taken.has(copy.name.toLowerCase()))break;
-    }
-    taken.add(copy.name.toLowerCase());
+    copy.name=nextCampaignCopyName(original.name,taken);
     function place(p:[number,number,number],kind:string,index:number){
       const position=move(p);
       if(!inside([position[0],position[1],position[2]+.05]))

@@ -26,7 +26,7 @@ import {
 import { beginProjectMutation, projectMutationPending } from './projectMutation';
 import { cross, sub, dot } from './bspWorkshop';
 import type { BspBrush } from './bspWorkshop';
-import {applyWorkshopSet,forgeNodes,workshopRoomContents,removeForgeNodes,duplicateForgeNodes,forgePlayerStart,mapForgeNodes,transformForgeNode,type QuickForgeDocument} from './forge';
+import {remainingSquadPoints,copyWorkshopSet,applyWorkshopSet,forgeNodes,workshopRoomContents,removeForgeNodes,duplicateForgeNodes,forgePlayerStart,mapForgeNodes,transformForgeNode,type QuickForgeDocument} from './forge';
 import {campaignEncounterStarts,customizeCampaignCombat} from './nativeOperations';
 function volume(b: BspBrush) {
   return b.faces.reduce(
@@ -857,6 +857,41 @@ describe('Workshop sets with gameplay items',()=>{
     const selection=workshopRoomContents(source,pick,nodes);
     return {guard,doc,source,nodes,pick,plan,selection};
   }
+  it('copies fitted and loose portals, objects and whole independent squads with the set',()=>{
+    const {doc,source,pick,selection}=fixture();
+    const face=source.brushes[0].faces.find(f=>f.id==='face-3')!;
+    const fit={brushId:'a',faceId:face.id,fraction:.25};
+    const points=workshopPortalSection(source.brushes[0],face.id,fit.fraction);
+    const basis={...source,portals:[{id:'door',points,fit,materialId:'metal'},{id:'loose',points,materialId:'metal'}]};
+    doc.workshop=basis;
+    const original=doc.campaignEncounters![0];
+    original.spawner={group:'original',health:2};
+    const before=JSON.stringify(doc);
+    const plan=transformWorkshopSet(basis,{...pick,portals:['loose']},{kind:'move',offset:[30,2,1],degrees:90,percent:150});
+    const partial=selection.included.filter(id=>!id.startsWith('campaignPatrol:'));
+    const missing=remainingSquadPoints(forgeNodes(doc),new Set(partial));
+    assert.deepEqual(missing.map(p=>p.id),['campaignPatrol:guards:pt']);
+    const moved=applyWorkshopSet(doc,plan,selection.included);
+    const copy=copyWorkshopSet(doc,plan,selection.included);
+    const w=copy.workshop!;
+    assert.equal(w.brushes.length,3);
+    assert.equal(w.portals.length,4);
+    assert.equal(w.portals[2].fit?.brushId,w.brushes[2].id);
+    assert.deepEqual(w.portals[3].points,plan.source.portals[1].points);
+    assert.equal(copy.placements.length,2);
+    assert.deepEqual(copy.placements[1].position,moved.placements[0].position);
+    assert.deepEqual(copy.logic!.triggers[1].dimensions,moved.logic!.triggers[0].dimensions);
+    const squad=copy.campaignEncounters![1];
+    assert.equal(squad.name,'guards_copy1');
+    assert.ok(squad.spawner?.group!=='original');
+    assert.deepEqual(squad.starts,moved.campaignEncounters![0].starts);
+    assert.deepEqual(squad.patrol,moved.campaignEncounters![0].patrol);
+    assert.deepEqual(squad.combat,moved.campaignEncounters![0].combat);
+    const nodes=forgeNodes(JSON.parse(JSON.stringify(copy)));
+    assert.equal(new Set(nodes.map(n=>n.value.id)).size,nodes.length);
+    assert.throws(()=>copyWorkshopSet(doc,plan,selection.included.filter(id=>!id.startsWith('campaignPatrol:'))),/every start/);
+    assert.equal(JSON.stringify(doc),before);
+  });
   it('carries gameplay and individual AI poses while keeping campaign references intact',()=>{
     const {doc,source,nodes,plan,selection}=fixture();
     const before=JSON.stringify(doc);

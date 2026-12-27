@@ -90,7 +90,7 @@ import {
   forgeGeometryKey,
   forgeNodes,
   forgeTargets,
-  mapForgeNodes, applyWorkshopSet,
+  mapForgeNodes, applyWorkshopSet, copyWorkshopSet,
   nodeCategory,
   nodeRotation,
   forgePlayerStart,
@@ -2293,7 +2293,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 anchor={selectedVolume} source={doc.workshop} nodes={nodes} save={saveSelectedVolume} recent={lastSet}
                 faceId={(bspMode?workshopSelection:surfaceSelection)?.faceId}
                 disabled={studioRole!==null||caveBusy||!activity.active}
-                apply={(plan,ids,label)=>applyWorkshopSource(applyWorkshopSet(doc,plan,ids),label)}/>}
+                apply={(plan,ids,label,copy)=>applyWorkshopSource((copy?copyWorkshopSet:applyWorkshopSet)(doc,plan,ids),label)}/>}
               <div className="construction-dimensions">
                 <TunnelPlan options={tunnel}/>
                 {([['width','Width',1,100],['height','Height',1,100],['length','Length',1,500],['heading','Entrance °',-360,360],['bend','Bend °',-180,180]] as const).map(([field,name,min,max])=>
