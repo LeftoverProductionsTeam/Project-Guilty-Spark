@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { hasImportedPickup, hasPickupRules, hasVehicleRules } from './components/WorkspaceActivity';
-import { nativeStartGroup, editStartGroup, nativePickupGroup, editPickupGroup, nativePickupRule, editNativePickup, vehiclePlacementRule, kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, createModelDetailHints, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
+import { nativeStartAvailability, nativeStartGroup, editStartGroup, nativePickupGroup, editPickupGroup, nativePickupRule, editNativePickup, vehiclePlacementRule, kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, createModelDetailHints, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project, SceneObject, MapInspection } from './types';
 
 it('offers pickup setting checks only for native CE pickup edits',()=>{
@@ -373,6 +373,10 @@ it.each([609,13])('edits original player starts as one change without replacing 
   const read=(project:Project,selection=rows)=>nativeStartGroup(project,info,originals,selection)!;
   expect(read(original,[rows[0]])).toMatchObject({team:0,modes:['allGames'],changed:false,count:1});
   expect(read(original,[rows[1]])).toMatchObject({team:9,modes:null});
+  const eligible=nativeStartAvailability(original.tagEdits,info)!;
+  expect(eligible.get('ctf')).toEqual({count:1,firstExcluded:'spawn-1'});
+  expect(eligible.get('slayer')).toEqual({count:2});
+  expect(nativeStartAvailability([{tagId:3,fieldKey:'start-1-mode-0',value:7}],info)).toBeUndefined();
   expect(read(original)).toMatchObject({team:null,modes:null,changed:false,count:2});
   const blue=editStartGroup(original,read(original),{team:1});
   expect(blue.tagEdits.slice(1).map(e=>e.fieldKey)).toEqual(['start-0-team','start-1-team']);
@@ -385,6 +389,9 @@ it.each([609,13])('edits original player starts as one change without replacing 
   const modes=['slayer','ctf','race','king'];
   const filtered=editStartGroup(blue,read(blue),{modes});
   expect(read(filtered)).toMatchObject({team:1,modes});
+  const updated=nativeStartAvailability(filtered.tagEdits,info)!;
+  expect(updated.get('oddball')).toEqual({count:0,firstExcluded:'spawn-0'});
+  expect(updated.get('ctf')).toEqual({count:2});
   expect(editStartGroup(filtered,read(filtered),'reset')).toEqual(original);
   expect(()=>editStartGroup(blue,read(blue),{team:2})).toThrow();
   expect(()=>editStartGroup(blue,read(blue),{modes:['king','king']})).toThrow();

@@ -537,7 +537,7 @@ export function vehiclePlacementRule(project: Pick<Project,'source'|'bspAssembly
 // filters stay untouched unless the creator explicitly replaces that list.
 const modeCodes = new Map<number,string>([[1,'ctf'],[2,'slayer'],[3,'oddball'],[4,'king'],[5,'race'],[12,'allGames']] as const);
 const modeNames = new Map<string,number>(Array.from(modeCodes,([code,name])=>[name,code] as const));
-function placementIndex(project:Project,inspection:MapInspection,kind:'start'|'pickup',only?:string){
+function placementIndex(project:Pick<Project,'tagEdits'>,inspection:MapInspection,kind:'start'|'pickup',only?:string){
   const tag=inspection.tags.find(t=>t.class==='scnr'&&!t.external&&t.path===inspection.scenarioPath);
   if(!tag)return;
   const fields=new Map<string,Map<string,TagField>>();
@@ -610,6 +610,29 @@ function startModeMask(code:number){
   if(code===13)return 30; // All except CTF
   if(code===14)return 14; // All except Race and CTF
   return code>=1&&code<=5?1<<(code-1):0;
+}
+
+// Reuse parsed scenario cells. Unknown filters must not prevent a native launch.
+export function nativeStartAvailability(tagEdits:Project['tagEdits'],inspection:MapInspection){
+  const index=placementIndex({tagEdits},inspection,'start');
+  if(!index?.fields.size)return;
+  const result=new Map<string,{count:number;firstExcluded?:string}>();
+  for(const [code,name] of modeCodes)if(code<=5)result.set(name,{count:0});
+  for(const [id,row] of index.fields){
+    let mask=0;
+    for(let slot=0;slot<4;slot++){
+      const field=row.get('mode-'+slot);
+      if(!field)return;
+      const code=index.edits.get(field.key)??field.value;
+      if(code!==0&&!startModeMask(code))return;
+      mask|=startModeMask(code);
+    }
+    for(const [name,entry] of result){
+      if(mask&startModeMask(modeNames.get(name)!))entry.count++;
+      else entry.firstExcluded??='spawn-'+id;
+    }
+  }
+  return result;
 }
 
 export function nativeStartGroup(project:Project,inspection:MapInspection|null|undefined,

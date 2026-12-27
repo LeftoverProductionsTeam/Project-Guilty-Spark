@@ -152,7 +152,7 @@ import { addHmvPlacement, isHmvPlacement, removeHmvPlacement, inspectForgeSideca
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {ViewportLibraryControls} from './ViewportAssetLibrary';
-import {nativeStartGroup,editStartGroup,nativePickupGroup,editPickupGroup,nativePickupRule,editNativePickup,vehiclePlacementRule,createViewportCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
+import {nativeStartAvailability,nativeStartGroup,editStartGroup,nativePickupGroup,editPickupGroup,nativePickupRule,editNativePickup,vehiclePlacementRule,createViewportCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
 import type {ViewportAsset} from '../viewportAssets';
 import {useOwnedForgeModels,useLibraryModelDrop,forgeModelKey} from '../useOwnedForgeModels';
 import type {LibraryModelDrop,OwnedModelView} from '../useOwnedForgeModels';
@@ -2378,6 +2378,9 @@ export default function World({
     return {ids,starts,tagId:tag.id};
   },[canSelectSpawnRules,inspection,originals]);
   const pickupIds=spawnRows?.ids;
+  const playStarts=useMemo(()=>ceCopyPlay&&spawnRows&&inspection
+    ?nativeStartAvailability(project.tagEdits,inspection):undefined,
+    [ceCopyPlay,spawnRows,inspection,project.tagEdits]);
   const startTeams=useMemo(()=>{
     const names=new Map<string,string>();
     if(spawnRows)for(const e of project.tagEdits){
@@ -3181,6 +3184,11 @@ export default function World({
             [0,1].includes(inspection.header.scenarioType)&&!project.shapeDraft?.vehicleMount&&<>
             <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
               sourceScenario:inspection.header.scenarioType,
+              playStarts,
+              editStart:id=>{
+                selectOutlinerObjects([id]);
+                inspector.show('details');
+              },
               connect:onSetupForerunner,
               blocked:!cePreviewTarget&&!ceCopyPlay?'Choose Custom Edition under Build for in Build & playtest.':
                 !immersiveWritable?'Start the playtest in the window editing this map.':

@@ -45,7 +45,7 @@ interface Session extends PairChoice {
   compiledBuildId:string;compiledSha256:string;gameBuildId:string|null;gameSha256:string|null;
   processId:number|null;pendingJobId:string|null;detail:string;error:string|null;consoleTail:string;ceResourceSha256?:Record<string,string>;requiredNativeFeatures?:string[];
 }
-export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathingyCe',vehicleBuildId,compact=false,toolbar}:{toolbar?:{sourceScenario?:number|null;allowCombat?:boolean;blocked:string;connect:()=>void};project:Project|null;onSave?:()=>Promise<void>;runtimeId?:'chupathingyCe'|'openCe';vehicleBuildId?:string|null;compact?:boolean}) {
+export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathingyCe',vehicleBuildId,compact=false,toolbar}:{toolbar?:{sourceScenario?:number|null;playStarts?:ReadonlyMap<string,{count:number;firstExcluded?:string}>;editStart?:(id:string)=>void;allowCombat?:boolean;blocked:string;connect:()=>void};project:Project|null;onSave?:()=>Promise<void>;runtimeId?:'chupathingyCe'|'openCe';vehicleBuildId?:string|null;compact?:boolean}) {
   const compile=useContext(DesktopPlaytest),pending=useRef<AbortController|null>(null);
   const [progress,setProgress]=useState('');
   const preview=useSyncExternalStore(subscribeForerunnerPreview,getForerunnerPreview);
@@ -123,6 +123,12 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
     localPair&&!campaignPair&&!canPairMatch
     ? 'Stop the two-player match before changing the map mode or build target.'
     :localPair&&preview!=='default'?'Choose Default renderer for two players on this PC.':'';
+  const copyMode=stockMode==='team_slayer'?'slayer':stockMode??'slayer';
+  const copyStarts=canChoose&&!gameTypeId&&!crossingStart&&!project?.quickForge
+    ?toolbar?.playStarts?.get(copyMode):undefined;
+  const missingStart=copyStarts&&copyStarts.count<(localPair?2:1)?copyStarts.firstExcluded:undefined;
+  const startIssue=missingStart
+    ?'Enable '+(stockLabel??'Slayer')+' on '+(localPair?'two player starts or turn off two players.':'a player start before playing.'):'';
   const stockIssue=useMemo(()=>{
     if(!stockMode||!project?.quickForge)return '';
     const mode=stockMode==='team_slayer'?'slayer':stockMode;
@@ -133,7 +139,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
     const missing=check.notes.find(note=>note.startsWith('Place '));
     return missing?missing+' in Palette before testing '+stockLabel+'.':'';
   },[stockMode,stockLabel,project?.quickForge,localPair]);
-  const gameIssue=crossingIssue||pairIssue||stockIssue||localGameTypeIssue(server,gameTypeId);
+  const gameIssue=crossingIssue||pairIssue||startIssue||stockIssue||localGameTypeIssue(server,gameTypeId);
   if(vehicleTest&&!canStart&&!(running&&session?.vehicleTest))return null;
   async function perform(action:'compile'|'replace'|'start'|'rebuild'|'stop',combatTest=false) {
     if(acting.current||(action==='start'&&!canStart))return;
@@ -211,6 +217,8 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
           {!!gameTypeId&&!selected&&<option value={gameTypeId} disabled>Missing game type</option>}
           {games.map(game=><option key={game.id} value={game.id}>{game.name} · {game.baseVariant} · {game.scoreLimit}</option>)}
         </select>}
+      {profile&&missingStart&&toolbar.editStart&&<button type="button" disabled={busy}
+        title={startIssue} onClick={()=>toolbar.editStart?.(missingStart)}>Edit player start</button>}
       {profile&&(campaign||canPairMatch)&&(!running||localPair&&campaignPair===campaign)&&
         <label style={{display:'inline-flex',alignItems:'center',gap:4,fontSize:11}}
           title={running?'Stop the match to change the player count.':'Private host and guest in two 640 × 480 windows at 30 FPS each. Requires the default renderer.'}>
