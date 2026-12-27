@@ -750,9 +750,10 @@ function Scene({
             onSurfaceClick={donor&&!cinematic&&!pickTarget&&onSelectDonor?(_triangle,point)=>onSelectDonor(point):undefined}/>
         </group>;
       })}
-      {!draggedDonor && !fly && !cinematic && !pickTarget && tunnelDimensions?.map(({route, ...props}) =>
+      {/* A material pick must reach the surface beneath an interactive route label. */}
+      {!bspLens && !draggedDonor && !fly && !cinematic && !pickTarget && tunnelDimensions?.map(({route, ...props}) =>
         <TunnelDimensions key={route} {...props}/>)}
-      {routePoints && onRoutePoint && onSelectRoutePoint && !cinematic && !pickTarget &&
+      {!bspLens && routePoints && onRoutePoint && onSelectRoutePoint && !cinematic && !pickTarget &&
         <BspRouteGizmo key={routeKey} points={routePoints} selected={routePointSelection} onSelect={onSelectRoutePoint} snap={snap} enabled={!fly && !cameraLocked} gradeLimit={routeGradeLimit} fixedEnds={routeFixedEnds}
           donor={moveDonor||movePassage} movingPath={routeMovingPath} squareLabel={movePassage?"Drag passage square":undefined} onPointPreview={moveDonor?setDraggedDonor:undefined}
           onChange={onRoutePoint} onDrag={moving=>moving ? onSceneDragStart?.() : onSceneDragEnd?.()} />}

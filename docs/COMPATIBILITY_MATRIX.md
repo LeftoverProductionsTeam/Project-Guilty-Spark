@@ -6,6 +6,36 @@
 
 ## Reusable upstream evidence and build measurements
 
+**Joined material selection** · Windows Latest `685e2a104a447aabcc70fa21e97bee89ccb3ffe7` passed the existing Build Latest updater and the packaged startup check. The release executable SHA-256 is `1964108fd490269355009668480e7bdeec3ca913ae5367ba3658316e957f7769`. The private NSIS installer SHA-256 is `4f856173b9a80efab5035cc48a4ad28d280cdfb6fdedd97e5939093d69787300`. The installer was removed with the temporary workspace. Clean-machine installation remains separate.
+
+The group combined the Scene bitmap reader, joined surface inspection, source navigation and terrain material staging. The implementation uses Spark's existing native terrain UV projection, ownership checks and tag editor. No new third-party code or dependency was added. The installed check uses [Three.js](../CONTRIBUTORS.md#integrated-upstream-work) to project real faces. In source checks, 16 bitmap and rendering tests and 43 assembly tests passed, as did type checking. The new Scene controls still need an installed shared-bitmap check.
+
+**Windows measurements** · Vite 5.75 s, Cargo release 617 s, complete build including NSIS 660.257 s and smoke 11.583 s. Total guarded duration 674.083 s. Peak build commit was 3,756 MiB. The sampled compiler working set reached 3,239 MiB and the linker 1,396 MiB. Minimum available RAM and commit headroom were 10,909 and 10,118 MiB respectively. The job sampled a temporary peak of 2,216,479,258 logical bytes in 128 readings. Cleanup removed the job workspace and reclaimed 72,915,081 logical bytes from the replaced release. Latest shrank by 9 bytes. No Previous directory or persistent compiler output was found.
+
+| Directory at promotion | Files | Logical bytes |
+|---|---:|---:|
+| Latest | 4 | 72,915,072 |
+| src | 617 | 7,372,698 |
+| src-tauri | 126 | 3,589,825 |
+| scripts | 343 | 5,111,700 |
+| crates | 261 | 6,695,692 |
+| tests | 57 | 1,667,321 |
+| docs/licenses | 407 | 1,482,478 |
+| .toolchain/cargo/registry/cache | 512 | 100,228,892 |
+| .toolchain/cargo/registry/src | 14,673 | 330,449,107 |
+| .toolchain/cargo/registry/index | 464 | 37,063,748 |
+| .toolchain/pnpm-store | 19,135 | 407,926,962 |
+| node_modules | 13,462 | 380,258,542 |
+| .toolchain/rustup | 168 | 657,417,566 |
+
+Directory sizes omit links and count hard-linked files per name. Sampled source peak was 336,912,574 bytes under the existing exclusions. The 16 GiB aggregate development budget and 12 GiB build reservation are unchanged. This group and `0ade950c` each used one Windows build. They do not establish a long-term frequency reduction.
+
+**Installed joined terrain** · `node scripts/test-workspace-lifecycle-native.mjs --installed ce-joined-materials` passed 3/3 in isolated WebView2 windows. CE609 Timberland SHA-256 `69d539409004bde866e3fb510d43fa9e155fb8dd0525fe6e2ffe1efe3664e0ea` and Sidewinder `ac8580a914f96249fa10fd95ee10065a4513fd6147f1d1e2d768adae59407b4a` remained unchanged. File → New → MegaWorld opened the creation window. The saved outdoor connection reopened, passed road preview checks and displayed 16,207 joined triangles. The imported region loaded 21 shaders and 26 lightmaps. Both materials have ID `3939436889`. Projected, unobstructed surface clicks and palette pixels identified face 376 as `levels/test/timberland/shaders/timberland_ground` and face 91 as `levels/test/sidewinder/shaders/sidewinder ice`. Opening the imported material in Tag editor selected the latter path. The joined recipe still matched the saved plan.
+
+The job took 65.988 s and the guard reported 66.717 s overall. Peak commit was 4,829 MiB and the sampled whole-desktop VRAM change was 489 MiB. Minimum free RAM and commit headroom were 9,867 and 9,266 MiB. The workspace peaked at 130,639,556 logical bytes. Four earlier attempts exposed a separate creation window, the road-specific clearance label, a construction handle intercepting a click and a full build check unintentionally running after the focused case. Their temporary peaks were 119,207,264, 133,489,263, 134,098,452 and 133,566,270 bytes. Each workspace was removed. The successful test used real unobstructed clicks. Hiding the construction handles while picking materials was implemented afterward and has source checks only. The installed test does not establish changed texture projection, native compilation or gameplay for that join.
+
+**Test output** · Vitest's second cache had accumulated 1,296 files totaling 74,945,055 logical bytes in dependencies. The generated cache was identified by its marker, exact inventory and project path, then removed after checking for active tests. The existing guarded job now owns both caches. The next 15 tests and type check passed in 5.608 s with 174,270 temporary logical bytes at peak and no retained Vitest cache. A fresh count of node_modules returned 12,166 files totaling 305,313,487 bytes. The six dependency and toolchain directories total 1,838,399,762 logical bytes after cleanup.
+
 **Material Lens and preview handoff** · Windows x64 0ade950c9d2f30291b5e555e14c474902805c2cf installed by Latest/Build Latest.bat --no-pause. EXE SHA-256 b8a2708c04498908b3517778b330b8ababc141895918eb4f3cabe8a110284983. Private NSIS SHA-256 891423c218d3b2565ccfa0a8d128458c2320597bb489006a8a13d6f53a296703. Packaged smoke passed. Installer removed after validation. No clean-machine installation claim. The shader ID palette, source selection and common temporary image layer are original Spark work. The [notices](../THIRD_PARTY_NOTICES.md) cover 625 dependencies and 27 upstream pins. Full release-specific texts remain unverified for `maath` 0.10.8 and `stats-gl` 2.4.2. The maath component notice applies only to that component.
 
 **Release measurements** · One grouped build. Cargo release 614 s, compilation and NSIS 653.561 s, packaged check 11.901 s and complete job 668.339 s. Peak build commit 3,767 MiB. Available RAM stayed at or above 9,983 MiB and commit headroom at or above 9,625 MiB. The QA directory peaked at 2,212,188,487 logical bytes in 113 samples and was removed. The updater reclaimed 72,910,985 logical bytes. Latest holds four files totaling 72,915,081 bytes, up 4,096. No retained installer, compiler output or Vite cache. No Previous folder was present.

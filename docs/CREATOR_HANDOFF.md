@@ -2401,6 +2401,15 @@ For Xbox maps, use **Check conversion routes → Find a Halo version**, check th
 - **Tag editor → Map source → All tag classes** lets you narrow the imported map to **Bitmap (bitm)** or **Animation graph (antr)**. Check the map name first. A shared definition can affect several placements. Replacement artwork and animation playback still need in-game review.
 - **Asset workshop → Shape & paint** (checked on the immediately preceding c1d7fd10 build) edits a project mesh. Choose **Mesh**, change **Blade profile** and **Width**, then use **Paint mesh** and **Brush**. Check Undo before saving. Reopen the project and verify the paint before attempting a native build.
 
+## Check the material on each side of a crossing
+
+1. Choose **File → New → MegaWorld**. Pick two outdoor maps, choose **Blend outdoor terrain** under **Starting crossing**, and create the world.
+2. In **Level editor**, choose **Material Lens** and click the ground on either side. Colors help locate surfaces, but two maps can share a color. Check the material path in **Inspector → Shared tag**. **Imported from** names the second map.
+3. To try an opaque ground material on the crossing, select the **Preview on** button for that map. Review the join in **Construction**. Choose **Apply connection** after the terrain checks pass. Use **Undo** to revert the connection or **Save** to keep it. If the preview cannot use the texture coordinates, pick a different stretch of floor on the same side.
+4. For the imported side, choose a texture layer to inspect its image. **Open source material** and **Open source bitmap** go to the separate source project. Changes there do not rewrite the copy used by this crossing. For an edited set of source tags, see [Connect maps](#connect-maps). Choose **Back to Textured** to see the level again.
+
+For a shared Custom Edition texture, **Inspector → Scene → Material previews** can now show the original image from the matching `bitmaps.map`. Connect the file when prompted. If you changed the native Bitmap, choose **Review Bitmap change** to inspect or reset that edit separately.
+
 ## Connect maps
 
 1. Import compatible maps separately. The desktop test used Custom Edition Timberland as the base and Sidewinder as the donor. Invader extracted 69 donor dependency files during test setup. For that test, the editable donor folder was supplied. The connected CE build can now recover missing donor source when the folder is empty. This path needs Invader and the donor's original resource maps. The native check imported stock Timberland and Sidewinder, recovered the Sidewinder BSP and dependencies, inspected detail data and confirmed explicit source precedence. The packaged combined-map build remains pending.

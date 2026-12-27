@@ -791,11 +791,13 @@ export async function verifyJoinedMaterialOwners({page,world,call,expect}){
   }
   // Prefer broad interiors and discard candidates hidden behind scenery or panels.
   const png=(await canvas.screenshot({scale:'css'})).toString('base64');
-  const visible=await page.evaluate(async({png,color,points})=>{
+  const visible=await canvas.evaluate(async(canvas,{png,color,points})=>{
    const image=await createImageBitmap(new Blob([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],{type:'image/png'}));
    const ctx=new OffscreenCanvas(image.width,image.height).getContext('2d',{willReadFrequently:true});
    ctx.drawImage(image,0,0);image.close();
-   return points.filter(({x,y})=>ctx.getImageData(x-1,y-1,3,3).data.every((v,i)=>i%4===3||Math.abs(v-color[i%4])<=5));
+   const rect=canvas.getBoundingClientRect();
+   return points.filter(({x,y})=>ctx.getImageData(x-1,y-1,3,3).data.every((v,i)=>i%4===3||Math.abs(v-color[i%4])<=5)
+     && document.elementFromPoint(rect.left+x,rect.top+y)===canvas);
   },{png,color,points:points.sort((a,b)=>b.margin-a.margin)});
   // A palette swatch can repeat. Require the clicked ray's nearest BSP face
   // to belong to the intended source and match the projected triangle.
@@ -806,7 +808,8 @@ export async function verifyJoinedMaterialOwners({page,world,call,expect}){
    return first?.object===target&&first.faceIndex===triangle;
   });
   expect(p,'No visible interior for '+[base,donor][source].path).toBeTruthy();
-  await canvas.click({position:{x:p.x,y:p.y}});
+  console.log('Clicking unobstructed '+[base,donor][source].path,p);
+  await canvas.click({position:{x:p.x,y:p.y},timeout:5000});
   return p;
  }
  try{
@@ -823,7 +826,11 @@ export async function verifyJoinedMaterialOwners({page,world,call,expect}){
   await expect(preview).toHaveAttribute('data-source-sha',donor.sha256);
   await expect(preview).toHaveAttribute('data-shader-id',String(shaderId));
   expect(normalize(await preview.getAttribute('data-shader-path'))).toBe(donor.path);
-  return {shaderId,base,donor};
+  await expect(joined).toHaveAttribute('data-ready','true',{timeout:60000});
+  const shaders=Number(await joined.getAttribute('data-shaders')),lightmaps=Number(await joined.getAttribute('data-lightmaps'));
+  expect(shaders).toBeGreaterThan(0);
+  expect(lightmaps).toBeGreaterThan(0);
+  return {shaderId,base,donor,triangles,shaders,lightmaps};
  }finally{
   meshes.forEach(m=>m.geometry.dispose());
   material.dispose();
@@ -847,6 +854,11 @@ export async function nativeMegaWorldCreation({page,call,receipt,expect,baseFile
  const originals=await Promise.all([baseFile,donorFile].map(async file=>({file,sha256:await hash(file)})));
  const boot=await call('bootstrap'),before=[];for(const entry of boot.entries.filter(row=>originals.some(input=>input.sha256===row.sha256)))before.push({id:entry.id,project:JSON.stringify((await call('open_project',{id:entry.id})).project)});
  await page.getByLabel('File menu',{exact:true}).click();await page.getByRole('menuitem',{name:'New',exact:true}).click();await page.getByRole('menuitem',{name:'MegaWorld',exact:true}).click();
+ // Desktop File > New opens an independent creation window.
+ const origin=page, windows=()=>origin.context().browser().contexts().flatMap(c=>c.pages());
+ const created=()=>windows().find(p=>p.url().includes('tauri.localhost') && new URL(p.url()).searchParams.get('create')==='megaworld');
+ await expect.poll(()=>!!created()).toBe(true);
+ page=created();
  const dialog=page.getByRole('dialog',{name:'New MegaWorld',exact:true}),sources=[];
  const inventory=await call('discover_asset_sources');
  for(const [index,file]of [baseFile,donorFile].entries()){
@@ -935,7 +947,10 @@ export async function nativeMegaWorldCreation({page,call,receipt,expect,baseFile
  receipt.projectId=world.id;receipt.sourceHash=world.source.sha256;receipt.donorHash=world.bspAssembly.donorSource.sha256;receipt.plan=world.bspAssembly;receipt.sourceObjectCount=world.scene.length;receipt.fileNewActualGestures=true;receipt.nativeCompilation=false;receipt.gameplayAccepted=false;
  for(const input of originals)expect(await hash(input.file)).toBe(input.sha256);receipt.originals=originals;receipt.originalSourceProjectsUnchanged=true;
  if(process.env.SPARK_QA_ATLAS_LAYOUT==='1')await nativeAtlasLayout({page,call,receipt,expect,root});
- await page.reload();await page.locator('.map-card').filter({has:page.getByRole('heading',{name:world.title,exact:true})}).click();await chooseTool(page,'Level editor');await openDrawer(page,'Construction');await expect(page.locator('.bsp-assembly')).toHaveAttribute('open','');receipt.sameProcessReopen=true;
+ await page.reload();
+ await page.getByRole('button',{name:'Close new map',exact:true}).click();
+ await page.locator('.map-card').filter({has:page.getByRole('heading',{name:world.title,exact:true})}).click();await chooseTool(page,'Level editor');await openDrawer(page,'Construction');await expect(page.locator('.bsp-assembly')).toHaveAttribute('open','');receipt.sameProcessReopen=true;
+ return page;
 }
 
 async function nativeAtlasLayout({page,call,receipt,expect,root}){

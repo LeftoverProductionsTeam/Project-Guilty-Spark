@@ -2461,13 +2461,16 @@ try{
     await call('register_runtime',{registration:{id:crypto.randomUUID(),runtimeId:'haloCustomEdition',root:gameRoot,
       executable:path.join(gameRoot,'haloce.exe'),dataRoot:gameRoot,version:null,networkVersion:null}});
     await main.reload();
-    const receipt=report.megaWorldCreation={};
-    await nativeMegaWorldCreation({page:main,call,receipt,expect,baseFile,donorFile,root});
+    // Keep this profile separate from the full cross-runtime build suite.
+    const receipt=report.joinedMaterialCreation={};
+    main=await nativeMegaWorldCreation({page:main,call,receipt,expect,baseFile,donorFile,root});
     const {project:world}=await call('open_project',{id:receipt.projectId});
     expect(world.bspAssembly).toEqual(receipt.plan);
     await (await nativeConnectionControl(main,'button','Preview joined seam & clearance')).click();
     const construction=main.getByRole('region',{name:'Construction panel',exact:true});
-    await expect(construction.locator('.bsp-assembly')).toContainText('Source clearance checked at',{timeout:180000});
+    await expect(construction.locator('.bsp-assembly')).toContainText(
+      world.bspAssembly.terrainSeam ? 'Road preview checked from side to side' : 'Source clearance checked at',{timeout:45000});
+    step('Reopened the joined terrain and checked road clearance', {projectId:world.id});
     await expect(main.getByTestId('assembly-source-status')).toHaveAttribute('data-joined-triangles',/^[1-9]\d*$/);
     await construction.getByRole('button',{name:'Close Construction',exact:true}).click();
     await expect(construction).toBeHidden();
@@ -6986,7 +6989,7 @@ try{
     }
     if(process.env.SPARK_QA_MEGAWORLD_BASE&&process.env.SPARK_QA_MEGAWORLD_DONOR){
       report.megaWorldCreation={};const {nativeMegaWorldCreation}=await import('./native-logic-roundtrip.mjs');
-      await nativeMegaWorldCreation({page:main,call:(command,args)=>invoke(main,command,args),receipt:report.megaWorldCreation,expect,root,run:runOwned,invader:path.resolve(invaderDirectory),baseFile:process.env.SPARK_QA_MEGAWORLD_BASE,donorFile:process.env.SPARK_QA_MEGAWORLD_DONOR});
+      main=await nativeMegaWorldCreation({page:main,call:(command,args)=>invoke(main,command,args),receipt:report.megaWorldCreation,expect,root,run:runOwned,invader:path.resolve(invaderDirectory),baseFile:process.env.SPARK_QA_MEGAWORLD_BASE,donorFile:process.env.SPARK_QA_MEGAWORLD_DONOR});
       step('File/New creates an independent native two-source world, then Save and reopen retain its plan');
       if(process.env.SPARK_QA_MEGAWORLD_AUTHORED==='1'){
         if(process.env.SPARK_QA_MEGAWORLD_TARGET!=='chupathingyCe')throw Error('Authored connected native scenario acceptance requires the explicit CE/Chupathingy target');
@@ -7154,7 +7157,7 @@ try{
     const donorStatus=main.getByTestId('assembly-source-status');
     await expect(donorStatus).toHaveAttribute('data-source-sha',report.megaWorldCreation.donorHash,{timeout:120000});
     await expect(donorStatus).toHaveAttribute('data-ready','true',{timeout:180000});
-    await expect(donorStatus).toContainText('2 source regions');
+    await expect(donorStatus).toContainText(/Source regions|Joined source geometry/);
     const previewId=await donorStatus.getAttribute('data-preview-id');expect(previewId).toBeTruthy();expect(previewId).not.toBe(world.id);expect(previewId).not.toBe(world.bspAssembly.donorProjectId);
     const counts={shaders:Number(await donorStatus.getAttribute('data-shaders')),lightmaps:Number(await donorStatus.getAttribute('data-lightmaps'))};expect(counts.shaders).toBeGreaterThan(0);expect(counts.lightmaps).toBeGreaterThan(0);
     const donorTextureId=await donorStatus.getAttribute('data-texture-id');expect(donorTextureId).toBeTruthy();const sharedViewportReadyMs=Math.round(performance.now()-sharedViewportStarted);
@@ -7182,7 +7185,7 @@ try{
     await openDrawer(main,'Construction');
     step('Original base and donor render together with source-specific native materials and lightmaps; moving and undoing retain the donor preview',report.megaWorldCreation.sharedViewport);
     await (await nativeConnectionControl(main,'button','Preview joined seam & clearance')).click();
-    await expect.poll(async()=>await main.locator('.bsp-assembly .bsp-error').count()?'blocked':(await main.locator('.bsp-assembly').innerText()).includes('Source clearance checked at')?'checked':'working',{timeout:180000}).not.toBe('working');
+    await expect.poll(async()=>await main.locator('.bsp-assembly .bsp-error').count()?'blocked':/Source clearance checked at|Road preview checked from side to side/.test(await main.locator('.bsp-assembly').innerText())?'checked':'working',{timeout:180000}).not.toBe('working');
     const failure=main.locator('.bsp-assembly .bsp-error');if(await failure.count()){report.megaWorldCreation.sourceClearance={accepted:false,error:await failure.innerText()};throw Error('Native source clearance failed: '+report.megaWorldCreation.sourceClearance.error);}
     report.megaWorldCreation.sourceClearance={accepted:true,scope:'Source reconstruction and capsule diagnostics; no compiled-map or gameplay acceptance',summary:(await main.locator('.bsp-assembly').innerText()).match(/Source clearance checked at[^\n]*/)?.[0]};
     if(process.env.SPARK_QA_MEGAWORLD_ROUTES==='1'){
