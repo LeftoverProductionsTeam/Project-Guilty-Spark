@@ -211,6 +211,80 @@ fn direct_copy_retains_original_resource_pins_without_rebinding_its_native_ident
     assert_eq!(serde_json::to_value(&copy).unwrap(),expected);assert_eq!(std::fs::read(&file).unwrap(),bytes);
 }
 
+#[test]
+fn ce609_and_mcc13_player_start_rules_preserve_bsp_and_other_starts() {
+    const START: usize = 0x3200;
+    let edit = |suffix: &str, value: u16| TagEdit {
+        tag_id: 0xe0000000,
+        field_key: format!("start-0-{suffix}"),
+        value: value.into(),
+    };
+    let changes = [("team", 16, 1), ("mode-0", 20, 1), ("mode-1", 22, 2),
+        ("mode-2", 24, 4), ("mode-3", 26, 5)];
+    for version in [609, 13] {
+        let root = tempfile::tempdir().unwrap();
+        let input = root.path().join("starts.map");
+        let mut bytes = common::fixture(version);
+        common::put_u32(&mut bytes, 0x1354, 2);
+        for row in [START, START + 52] {
+            common::put_u16(&mut bytes, row + 18, 3); // BSP index, independent of team.
+            common::put_u16(&mut bytes, row + 20, 12);
+        }
+        std::fs::write(&input, &bytes).unwrap();
+        let library = Library::open(&root.path().join("library")).unwrap();
+        let (mut project, mut inspection) = library.import_map(&input, None).unwrap();
+        let start = project.scene.iter().find(|o| o.id == "spawn-0").unwrap();
+        assert_eq!(start.source_offset, Some(START));
+        // The first slot switches away from All games after the other three
+        // edits in this batch. Only the final selection must be validated.
+        project.tag_edits = changes.iter().rev().map(|&(key, _, value)| edit(key, value)).collect();
+        let plan = smart_edit::analyze(&project, &inspection).unwrap();
+        assert!(plan.direct_blockers.is_empty(), "{:?}", plan.direct_blockers);
+        assert_eq!(plan.cells.len(), changes.len());
+        let mut expected = bytes.clone();
+        for (cell, (_, relative, value)) in plan.cells.iter().zip(changes) {
+            assert_eq!(cell.offset, START + relative);
+            assert_eq!(cell.after.len(), 2);
+            common::put_u16(&mut expected, START + relative, value);
+        }
+        let output = smart_edit::apply(&bytes, &plan.cells).unwrap();
+        assert_eq!(output, expected);
+        let copy = root.path().join("edited.map");
+        std::fs::write(&copy, output).unwrap();
+        let reopened = maps::inspect_map(&copy, None).unwrap();
+        let scenario = reopened.tags.iter().find(|tag| tag.class == "scnr").unwrap();
+        for (suffix, relative, value) in changes {
+            let key = format!("start-0-{suffix}");
+            let field = scenario.fields.iter().find(|f| f.key == key).unwrap();
+            assert_eq!(field.offset, START + relative);
+            assert_eq!(field.value.as_u64(), Some(value.into()));
+        }
+        let revised = reopened.objects.iter().find(|o| o.id == "spawn-0").unwrap();
+        assert_eq!(revised.position, start.position);
+        assert_eq!(revised.rotation, start.rotation);
+        assert_eq!(std::fs::read(&input).unwrap(), bytes);
+
+        let refused = |edits, map: &maps::MapInspection| {
+            let mut invalid = project.clone();
+            invalid.tag_edits = edits;
+            if let Ok(plan) = smart_edit::analyze(&invalid, map) {
+                assert!(!plan.direct_blockers.is_empty(), "accepted {:?}", invalid.tag_edits);
+            }
+        };
+        refused(vec![edit("team", 2)], &inspection);
+        refused(vec![edit("mode-0", 0)], &inspection);
+        refused(vec![edit("mode-0", 8)], &inspection);
+        refused(vec![edit("mode-1", 3)], &inspection);
+        refused(vec![edit("mode-0", 2), edit("mode-1", 2)], &inspection);
+        refused(vec![edit("mode-0", 3), edit("mode-2", 4)], &inspection);
+        // Same original red team in both rows. Matching old bytes alone
+        // cannot authorize a write to another player's team.
+        let scenario = inspection.tags.iter_mut().find(|tag| tag.class == "scnr").unwrap();
+        scenario.fields.iter_mut().find(|f| f.key == "start-0-team").unwrap().offset += 52;
+        refused(vec![edit("team", 1)], &inspection);
+    }
+}
+
 fn pickup_fixture(version: u32) -> Vec<u8> {
     let mut bytes = common::fixture(version);
     // Two placements share a collection, but their scenario rules are independent.

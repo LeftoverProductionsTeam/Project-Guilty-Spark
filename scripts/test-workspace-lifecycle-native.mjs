@@ -1619,6 +1619,17 @@ async function verifyImportedCeModes(main, importedId, mapSha, runtimeSha, hash)
   const selector=bar.getByLabel('Private match game type',{exact:true});
   await expect(selector).toBeEnabled({timeout:30000});
   expect(await history()).toHaveLength(0);
+  async function startWords(file,start){
+    const handle=await fs.open(file,'r');
+    try{
+      const buffer=Buffer.alloc(12);
+      expect(Number.isSafeInteger(start.sourceOffset)).toBe(true);
+      const {bytesRead}=await handle.read(buffer,0,12,start.sourceOffset+16);
+      expect(bytesRead).toBe(12);
+      const [team,bsp,...modes]=[0,2,4,6,8,10].map(at=>buffer.readUInt16LE(at));
+      return {team,bsp,modes};
+    }finally{await handle.close();}
+  }
   async function reviseWeaponAndSpawn(){
     const {inspection}=await invoke(main,'open_project',{id:importedId});
     expect(inspection.sha256).toBe(mapSha);
@@ -1665,12 +1676,33 @@ async function verifyImportedCeModes(main, importedId, mapSha, runtimeSha, hash)
     await expect.poll(current).toEqual(start.position);
     await main.keyboard.press('Control+y');
     await expect.poll(current).toEqual(position);
+    const original=await startWords((await history())[0].output,start);
+    expect([0,1]).toContain(original.team);
+    expect(original.modes).toEqual([12,0,0,0]);
+    const rules=main.getByRole('region',{name:'Inspector panel',exact:true}).getByRole('group',{name:'Player start',exact:true});
+    const team=rules.getByLabel('Spawn team',{exact:true});
+    await revealPagedControl(team);
+    await expect(team).toHaveValue(String(original.team));
+    await team.selectOption(String(1-original.team));
+    const race=rules.getByRole('checkbox',{name:'Race',exact:true});
+    await race.uncheck();
+    await main.keyboard.press('Control+z');
+    await expect(race).toBeChecked();
+    await expect(team).toHaveValue(String(1-original.team));
+    await main.keyboard.press('Control+y');
+    await expect(race).not.toBeChecked();
     await main.keyboard.press('Control+s');
     await expect.poll(async()=>(await state(main,importedId)).history.head.dirty).toBe(false);
     const reopened=await invoke(main,'open_project',{id:importedId});
     expect(reopened.project.scene.find(row=>row.id===start.id)?.position).toEqual(position);
     expect(reopened.inspection.objects.find(row=>row.id===start.id)?.position).toEqual(start.position);
-    return {path:weapon.path,before,after,spawn:{id:start.id,before:start.position,position,rotation:start.rotation}};
+    const prefix='start-'+start.id.slice('spawn-'.length)+'-';
+    const value=suffix=>reopened.project.tagEdits.find(e=>e.fieldKey===prefix+suffix)?.value;
+    const modes=[0,1,2,3].map(i=>value('mode-'+i));
+    expect([...modes].sort()).toEqual([1,2,3,4]);
+    expect(value('team')).toBe(1-original.team);
+    return {path:weapon.path,before,after,spawn:{id:start.id,before:start.position,position,rotation:start.rotation,
+      original,expected:{team:value('team'),bsp:original.bsp,modes}}};
   }
   const sessions=[];
   try{
@@ -1709,6 +1741,8 @@ async function verifyImportedCeModes(main, importedId, mapSha, runtimeSha, hash)
         expect(changed.fields.find(f=>f.key==='bounding-radius').value).toBeCloseTo(edit.after,6);
         const moved=inspection.objects.find(row=>row.id===edit.spawn.id);
         expect(moved).toMatchObject({kind:'Player spawn',position:edit.spawn.position,rotation:edit.spawn.rotation});
+        expect(await startWords(active.output,moved)).toEqual(edit.spawn.expected);
+        expect(await startWords(builds[0].output,moved)).toEqual(edit.spawn.original);
       }else if(sessions.length)expect(active.id).toBe(sessions[0].buildId);
       sessions.push({id:playing.id,mode,buildId:active.id,sha256:active.sha256,edit});
     }

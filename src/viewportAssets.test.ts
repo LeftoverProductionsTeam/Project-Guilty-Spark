@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { hasImportedPickup, hasPickupRules, hasVehicleRules } from './components/WorkspaceActivity';
-import { nativePickupGroup, editPickupGroup, nativePickupRule, editNativePickup, vehiclePlacementRule, kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, createModelDetailHints, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
+import { nativeStartGroup, editStartGroup, nativePickupGroup, editPickupGroup, nativePickupRule, editNativePickup, vehiclePlacementRule, kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, createModelDetailHints, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project, SceneObject, MapInspection } from './types';
 
 it('offers pickup setting checks only for native CE pickup edits',()=>{
@@ -358,4 +358,34 @@ it('rejects incomplete pickup selections and invalid batch edits without partial
     expect(()=>editPickupGroup(original,valid,change)).toThrow();
   }
   expect(original.tagEdits).toEqual([{tagId:3,fieldKey:'pickup-1-seconds',value:40}]);
+});
+
+it.each([609,13])('edits original player starts as one change without replacing custom rules (%i)',version=>{
+  const rows=[0,1].map(n=>({kind:'Player spawn',id:'spawn-'+n,tagId:null,sourceOffset:4096+52*n} as SceneObject));
+  const originals=new Map(rows.map(row=>[row.id,row]));
+  const fields=rows.flatMap((_,n)=>['team','mode-0','mode-1','mode-2','mode-3'].map((key,i)=>({
+    key:'start-'+n+'-'+key,kind:'u16',value:(n?[9,13,0,0,0]:[0,12,0,0,0])[i],min:0,max:65535,
+  })));
+  const info={header:{version,scenarioType:1},sha256:'map',scenarioPath:'arena',
+    tags:[{class:'scnr',id:3,path:'arena',external:false,fields}]} as MapInspection;
+  const original={source:{sha256:'map',cacheVersion:version},
+    tagEdits:[{tagId:3,fieldKey:'pickup-0-seconds',value:40}]} as Project;
+  const read=(project:Project,selection=rows)=>nativeStartGroup(project,info,originals,selection)!;
+  expect(read(original,[rows[0]])).toMatchObject({team:0,modes:['allGames'],changed:false,count:1});
+  expect(read(original,[rows[1]])).toMatchObject({team:9,modes:null});
+  expect(read(original)).toMatchObject({team:null,modes:null,changed:false,count:2});
+  const blue=editStartGroup(original,read(original),{team:1});
+  expect(blue.tagEdits.slice(1).map(e=>e.fieldKey)).toEqual(['start-0-team','start-1-team']);
+  expect(read(blue)).toMatchObject({team:1,modes:null,changed:true});
+  const modes=['slayer','ctf','race','king'];
+  const filtered=editStartGroup(blue,read(blue),{modes});
+  expect(read(filtered)).toMatchObject({team:1,modes});
+  expect(editStartGroup(filtered,read(filtered),'reset')).toEqual(original);
+  expect(()=>editStartGroup(blue,read(blue),{team:2})).toThrow();
+  expect(()=>editStartGroup(blue,read(blue),{modes:['king','king']})).toThrow();
+  expect(read(blue,[rows[0],rows[0]])).toBeUndefined();
+  expect(read(blue,[{...rows[0],tagId:2}])).toBeUndefined();
+  expect(read(blue,[{...rows[0],sourceOffset:15}])).toBeUndefined();
+  info.header.scenarioType=0;
+  expect(read(blue)).toBeUndefined();
 });

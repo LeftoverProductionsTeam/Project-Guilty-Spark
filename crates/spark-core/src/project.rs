@@ -1369,36 +1369,52 @@ fn decode_project(bytes: &[u8]) -> Result<Project> {
 }
 
 // Validate the final four-slot selection together. A map may contain legacy
-// mode codes that must stay untouched when only its timer or float bit changes.
-fn validate_pickup_edits(project: &Project, map: &MapInspection) -> Result<()> {
-    let mut edits = project.tag_edits.iter().filter(|e| e.field_key.starts_with("pickup-")).peekable();
+// mode codes that must stay untouched when only its team, timer or float bit changes.
+fn validate_placement_edits(project: &Project, map: &MapInspection) -> Result<()> {
+    let placement = |key: &str| key.starts_with("pickup-") || key.starts_with("start-");
+    let mut edits = project.tag_edits.iter().filter(|e| placement(&e.field_key)).peekable();
     if edits.peek().is_none() { return Ok(()); }
     if !matches!(map.header.version, 609 | 13) || map.header.scenario_type != 1
         || map.header.compressed || map.header.extended || map.header.legacy_tag_size_repair {
-        return invalid("Open a standard Custom Edition or MCC multiplayer map to edit pickups.");
+        return invalid("Open a standard Custom Edition or MCC multiplayer map to edit pickups or player starts.");
     }
     let scenario = map.tags.iter().find(|t| t.class == "scnr" && !t.external && t.path == map.scenario_path)
-        .ok_or_else(|| crate::SparkError::Invalid("The original pickup scenario is missing.".into()))?;
+        .ok_or_else(|| crate::SparkError::Invalid("The original multiplayer scenario is missing.".into()))?;
     let fields: std::collections::HashMap<_, _> = scenario.fields.iter()
-        .filter(|f| f.key.starts_with("pickup-")).map(|f| (f.key.as_str(), f)).collect();
+        .filter(|f| placement(&f.key)).map(|f| (f.key.as_str(), f)).collect();
     let mut changed = std::collections::HashMap::new();
     let mut modes = std::collections::BTreeSet::new();
     for edit in edits {
         let key = edit.field_key.as_str();
-        let Some((index, suffix)) = key[7..].split_once('-') else { return invalid("Invalid pickup field"); };
-        let Some((_, relative)) = crate::maps::PICKUP_CELLS.iter().find(|(name, _)| *name == suffix)
-            else { return invalid("Unknown pickup setting"); };
-        let id = format!("netgame-equipment-{index}");
-        let field = fields.get(key).ok_or_else(|| crate::SparkError::Invalid("Reopen the original pickup map.".into()))?;
-        let row = map.objects.iter().find(|o| o.id == id && o.kind == "Netgame item");
+        let Some((prefix, rest)) = key.split_once('-') else { return invalid("Invalid placement"); };
+        let Some((index, suffix)) = rest.split_once('-') else { return invalid("Invalid placement field"); };
+        let pickup = prefix == "pickup";
+        let (cells, id, kind, delta) = if pickup {
+            (&crate::maps::PICKUP_CELLS[..], format!("netgame-equipment-{index}"), "Netgame item", 64)
+        } else {
+            (&crate::maps::START_CELLS[..], format!("spawn-{index}"), "Player spawn", 0)
+        };
+        let Some((_, relative)) = cells.iter().find(|(name, _)| *name == suffix)
+            else { return invalid("Unknown placement setting"); };
+        let field = fields.get(key).ok_or_else(|| crate::SparkError::Invalid("Reopen the original multiplayer map.".into()))?;
+        let Some(row) = map.objects.iter().find(|o| o.id == id && o.kind == kind)
+            else { return invalid("The placement is missing. Reopen the original map."); };
+        let valid_reference = if pickup {
+            map.tags.iter().any(|t| Some(t.id) == row.tag_id && t.class == "itmc" && !t.external)
+        } else {
+            row.tag_id.is_none()
+        };
         if scenario.id != edit.tag_id || changed.insert(key, &edit.value).is_some()
             || field.kind != (if suffix == "seconds" { "i16" } else { "u16" })
-            || row.and_then(|o| o.source_offset).and_then(|at| at.checked_sub(64)).and_then(|base| base.checked_add(*relative)) != Some(field.offset)
-            || !map.tags.iter().any(|t| Some(t.id) == row.and_then(|o| o.tag_id) && t.class == "itmc" && !t.external)
+            || row.source_offset.and_then(|at| at.checked_sub(delta)).and_then(|base| base.checked_add(*relative)) != Some(field.offset)
+            || !valid_reference
         {
-            return invalid("This pickup no longer matches its original item collection. Reopen the map.");
+            return invalid("This placement no longer matches the original scenario. Reopen the map.");
         }
         match suffix {
+            "team" => if !matches!(edit.value.as_u64(), Some(0 | 1)) {
+                return invalid("Choose Red or Blue for this player start.");
+            },
             "flags" => {
                 if !field.value.as_u64().zip(edit.value.as_u64()).is_some_and(|(a,b)| (a ^ b) <= 1) {
                     return invalid("Only the float setting may change on a pickup.");
@@ -1407,24 +1423,24 @@ fn validate_pickup_edits(project: &Project, map: &MapInspection) -> Result<()> {
             "seconds" => if !edit.value.as_u64().is_some_and(|v| v <= 3600) {
                 return invalid("Enter a whole pickup delay from 0 to 3600 seconds.");
             },
-            _ => { modes.insert(index); }
+            _ => { modes.insert((prefix, index)); }
         }
     }
-    for index in modes {
+    for (prefix, index) in modes {
         let mut seen = 0u16;
         let mut ended = false;
         for slot in 0..4 {
-            let key = format!("pickup-{index}-mode-{slot}");
+            let key = format!("{prefix}-{index}-mode-{slot}");
             let code = changed.get(key.as_str()).copied()
                 .or_else(|| fields.get(key.as_str()).map(|f| &f.value)).and_then(Value::as_u64);
             match code {
                 Some(0) => ended = true,
                 Some(v @ (1..=5 | 12)) if !ended && seen & (1 << v) == 0 => seen |= 1 << v,
-                _ => return invalid("Choose up to four different pickup modes or All games."),
+                _ => return invalid("Choose up to four different game modes or All games."),
             }
         }
         if seen == 0 || (seen & (1 << 12) != 0 && seen.count_ones() != 1) {
-            return invalid("Choose at least one pickup mode. All games must be selected alone.");
+            return invalid("Choose at least one game mode. All games must be selected alone.");
         }
     }
     Ok(())
@@ -1441,7 +1457,7 @@ pub fn validate_edits(project: &Project, inspection: &MapInspection) -> Result<(
         }
     }
     crate::tag_renames::validate_source(project, inspection)?;
-    validate_pickup_edits(project, inspection)?;
+    validate_placement_edits(project, inspection)?;
     for edit in &project.tag_edits {
         let field = inspection
             .tags

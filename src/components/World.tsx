@@ -152,7 +152,7 @@ import { addHmvPlacement, isHmvPlacement, removeHmvPlacement, inspectForgeSideca
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {ViewportLibraryControls} from './ViewportAssetLibrary';
-import {nativePickupGroup,editPickupGroup,nativePickupRule,editNativePickup,vehiclePlacementRule,createViewportCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
+import {nativeStartGroup,editStartGroup,nativePickupGroup,editPickupGroup,nativePickupRule,editNativePickup,vehiclePlacementRule,createViewportCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
 import type {ViewportAsset} from '../viewportAssets';
 import {useOwnedForgeModels,useLibraryModelDrop,forgeModelKey} from '../useOwnedForgeModels';
 import type {LibraryModelDrop,OwnedModelView} from '../useOwnedForgeModels';
@@ -875,6 +875,35 @@ function Scene({
     </>
   );
 }
+function PlayerStartFields({group,apply}:{
+  group:NonNullable<ReturnType<typeof nativeStartGroup>>;
+  apply:(change:Parameters<typeof editStartGroup>[2])=>void;
+}) {
+  const [modes,setModes]=useState<string[]>(['allGames']);
+  const multi=group.count>1;
+  const standard=group.team===0||group.team===1;
+  return <fieldset className="forge-pickup-modes" style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
+    <legend>{multi?'Selected player starts':'Player start'}</legend>
+    {multi&&<small>Changes affect all {group.count} selected starts.</small>}
+    <label>Spawn team
+      <select aria-label="Spawn team" value={standard?String(group.team):''}
+        onChange={event=>apply({team:Number(event.target.value)})}>
+        {!standard&&<option value="" disabled>{group.team===null?'Mixed teams':'Original team '+group.team}</option>}
+        <option value="0">Red</option>
+        <option value="1">Blue</option>
+      </select>
+    </label>
+    <span className="section-label">Player start game modes</span>
+    {!group.modes&&<small>Current filters vary or use custom modes. Apply to replace them.</small>}
+    <PickupModeChoices gameModes={group.modes??modes}
+      onChange={next=>group.modes?apply({modes:next}):setModes(next)}/>
+    {!group.modes&&<button type="button" onClick={()=>apply({modes})}>Apply game modes</button>}
+    <button type="button" disabled={!group.changed} onClick={()=>apply('reset')}>
+      {multi?'Reset selected player starts':'Reset player start'}
+    </button>
+  </fieldset>;
+}
+
 function SelectedPickupFields({group,apply}:{
   group:NonNullable<ReturnType<typeof nativePickupGroup>>;
   apply:(change:Parameters<typeof editPickupGroup>[2])=>void;
@@ -2204,7 +2233,7 @@ export default function World({
       {key:'hmv-delay',label:'Respawn delay',value:placement.respawnSeconds,unit:'s'},
     ]:[]),
     ...(vrTag?.fields
-    .filter(field=>field.kind!=='reference'&&!field.key.startsWith('vehicle-spawn-flags-')&&!/^pickup-\d+-/.test(field.key)&&field.max>field.min)
+    .filter(field=>field.kind!=='reference'&&!field.key.startsWith('vehicle-spawn-flags-')&&!/^(?:pickup|start)-\d+-/.test(field.key)&&field.max>field.min)
     .map(field=>({key:field.key,label:field.label,value:fieldValue(project,vrTag,field),unit:field.unit}))??[])],[project,vrTag,placement]);
   const xrReview=!!(nativeSourceScope||nativeAiStart?.active||nativeVolume?.active||nativeCommand?.active||nativeCamera?.active||pickTarget);
   const vrMayEdit=()=>activity.active&&immersiveWritable&&!xrReview&&!forgeLivePreview&&!ortho;
@@ -2290,6 +2319,24 @@ export default function World({
     ? originals.get(chosen.id) : undefined;
   const pickupRule=useMemo(()=>groupSelection.length>1?undefined:nativePickupRule(project,inspection,originalPickup,chosen),
     [groupSelection.length,project,inspection,originalPickup,chosen]);
+  const startGroup=useMemo(()=>{
+    if(!chosen||chosen.kind!=='Player spawn'||cinematic||nativeSourceScope||cePoseLocked||!immersiveWritable)return;
+    if(groupSelection.length<2)return nativeStartGroup(project,inspection,originals,[chosen]);
+    const ids=new Set(groupSelection);
+    if(!ids.has(chosen.id))return;
+    const rows=project.scene.filter(row=>ids.has(row.id));
+    if(rows.length!==groupSelection.length)return;
+    return nativeStartGroup(project,inspection,originals,rows);
+  },[groupSelection,cinematic,nativeSourceScope,cePoseLocked,immersiveWritable,chosen,project,inspection,originals]);
+  function changeStarts(change:Parameters<typeof editStartGroup>[2]){
+    if(!startGroup||selectionChanged()||!immersiveWritable)return;
+    try{
+      const next=editStartGroup(project,startGroup,change);
+      if(next!==project)edit(next,change==='reset'?'Reset player starts':'Edit player starts');
+    }catch(error){notify(String(error));}
+  }
+  const startFields=startGroup&&<PlayerStartFields key={JSON.stringify([chosen?.id,...groupSelection])}
+    group={startGroup} apply={changeStarts}/>;
   const pickupGroup=useMemo(()=>{
     if(groupSelection.length<2||!originalPickup||cinematic||nativeSourceScope||cePoseLocked||
       !immersiveWritable||!chosen||!groupSelection.includes(chosen.id))return;
@@ -2305,24 +2352,37 @@ export default function World({
       if(next!==project)edit(next,change==='reset'?'Reset selected pickups':'Edit selected pickups');
     }catch(error){notify(String(error));}
   }
-  const canSelectPickups=!cinematic&&!nativeSourceScope&&immersiveWritable&&!project.bspAssembly&&
+  const canSelectSpawnRules=!cinematic&&!nativeSourceScope&&immersiveWritable&&!project.bspAssembly&&
     !project.quickForge&&inspection?.header.scenarioType===1&&[609,13].includes(inspection.header.version)&&
     !inspection.header.compressed&&!inspection.header.extended&&!inspection.header.legacyTagSizeRepair&&
     project.source?.sha256===inspection.sha256;
-  const pickupIds=useMemo(()=>{
-    if(!canSelectPickups||!inspection)return;
+  const spawnRows=useMemo(()=>{
+    if(!canSelectSpawnRules||!inspection)return;
     const tag=inspection.tags.find(t=>t.class==='scnr'&&!t.external&&t.path===inspection.scenarioPath);
     if(!tag)return;
     const ids=new Map<string,string>();
+    const starts=new Set<string>();
     for(const field of tag.fields){
+      const start=/^start-(\d+)-team$/.exec(field.key);
+      if(start)starts.add('spawn-'+start[1]);
       const row=/^pickup-(\d+)-flags$/.exec(field.key);
       if(!row)continue;
       const id='netgame-equipment-'+row[1];
       const collection=lookupTag(inspection.tags,originals.get(id)?.tagId);
       if(collection?.class==='itmc'&&!collection.external)ids.set(id,collection.path.replaceAll('\\','/'));
     }
-    return ids;
-  },[canSelectPickups,inspection,originals]);
+    return {ids,starts,tagId:tag.id};
+  },[canSelectSpawnRules,inspection,originals]);
+  const pickupIds=spawnRows?.ids;
+  const startTeams=useMemo(()=>{
+    const names=new Map<string,string>();
+    if(spawnRows)for(const e of project.tagEdits){
+      if(e.tagId!==spawnRows.tagId)continue;
+      const match=/^start-(\d+)-team$/.exec(e.fieldKey);
+      if(match&&(e.value===0||e.value===1))names.set('spawn-'+match[1],e.value===0?'Red':'Blue');
+    }
+    return names;
+  },[spawnRows,project.tagEdits]);
   const importedSettings=cePickup?(chosen?.sourceModel?.pickup??{
     respawnSeconds:30,levitate:false,pickupModes:['allGames'],
   }):null;
@@ -2352,6 +2412,10 @@ export default function World({
     ? inspection?.authoredObjectNames : undefined;
   function authoredName(object: SceneObject) {
     const name = authoredNames?.[object.id];
+    const team=startTeams.get(object.id);
+    if(team&&object.kind==='Player spawn'&&object.sourceOffset!=null&&
+      originals.get(object.id)?.sourceOffset===object.sourceOffset&&!object.sourceModel&&!object.assetId)
+      return (name??object.name).replace(/ · team \d+$/i,'')+' · '+team;
     if (!name || object.sourceModel || object.sourceOffset == null) return undefined;
     const original = originals.get(object.id);
     return original?.sourceOffset === object.sourceOffset && original.tagId === object.tagId
@@ -2444,6 +2508,12 @@ export default function World({
     return [...placementGroups].map(([category, objects]) =>
       <OutlinerGroup projectId={project.id} searching={!!query.trim()} key={category} label={category} count={objects.length}
         select={() => outlinerActions.current.select(objects.map(object => object.id))}>
+        {category==='Player spawns'&&spawnRows&&objects.length>1&&
+          objects.every(row=>spawnRows.starts.has(row.id)&&originals.has(row.id)&&!row.sourceModel&&!row.assetId)&&
+          <button type="button" className="small-button" onClick={()=>{
+            outlinerActions.current.select(objects.map(object=>object.id));
+            outlinerActions.current.show('details');
+          }}>{query.trim()?'Edit matching player spawns':'Edit all player spawns'}</button>}
         {category==='Item spawns'&&pickupIds&&objects.length>1&&
           objects.every(row=>pickupIds.has(row.id)&&originals.has(row.id)&&!row.sourceModel&&!row.assetId)&&
           <button type="button" className="small-button" onClick={()=>{
@@ -2459,7 +2529,7 @@ export default function World({
               onClick={event => {
                 const ids = event.shiftKey ? outlinerRange(objects.map(row => row.id), chosen?.id, object.id) : [object.id];
                 outlinerActions.current.select(ids, !event.shiftKey && (event.ctrlKey || event.metaKey));
-                if(query.trim()&&pickupIds?.has(object.id)&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey)
+                if(query.trim()&&(pickupIds?.has(object.id)||spawnRows?.starts.has(object.id))&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey)
                   outlinerActions.current.show('details');
               }}
               onDoubleClick={() => outlinerActions.current.focus('object',object.id)}>
@@ -2475,7 +2545,7 @@ export default function World({
           </div>;
         })}
       </OutlinerGroup>);
-  },[showPlacements,placementLabel,project.scene,project.id,query,authoredNames,originals,selected,groupSelection,chosen?.id,ceSourceBuild,pickupIds]);
+  },[showPlacements,placementLabel,project.scene,project.id,query,authoredNames,originals,selected,groupSelection,chosen?.id,ceSourceBuild,pickupIds,spawnRows,startTeams]);
   const selectNativeMarker = (id: string) => setSelected(id, undefined, false);
 
   const campaignForgeMap = inspection?.header.version === 5 && inspection.header.scenarioType === 0 &&
@@ -4410,7 +4480,7 @@ export default function World({
               : selectedAuthoredName ?? chosen?.name ?? selectedMarker?.label ?? (selectedLevel === -1 ? 'Whole map' : terrain ? 'Terrain surface' : 'No selection')}</strong>
             {chosen && groupSelection.length<=1 && <small>Placed instance · {chosen.kind}</small>}
             {selectedMarker && <small>Compiled scenario · {selectedMarker.category}</small>}
-            {chosen && groupSelection.length>1 && !pickupGroup && <small>Select one object to edit its properties.</small>}
+            {chosen && groupSelection.length>1 && !pickupGroup && !startGroup && <small>Select one object to edit its properties.</small>}
           </div>
           {terrain && <section className="inspector-body" aria-label="Terrain surface">
             <div className="terrain-material-rows">
@@ -4434,6 +4504,7 @@ export default function World({
             <TranslationFields action="Set map offset" value={project.ceWorldTranslation ?? null} onApply={stageWholeMap} />
           </div>}
           {chosen && groupSelection.length > 1 && immersiveWritable && !nativeSourceScope && <div className="inspector-body">
+            {startFields}
             {pickupGroup&&<SelectedPickupFields key={JSON.stringify(groupSelection)} group={pickupGroup} apply={changeSelectedPickups}/>}
             {cePoseLocked?<Notice>Select only placements with supported CE transforms to move them together.</Notice>
               :<TranslationFields action="Move selected objects" onApply={moveSelectedObjects} />}
@@ -4541,6 +4612,7 @@ export default function World({
                     Restore CE visibility and scale{cePickup?' and clear tilt':''}
                   </button>}
               </>}
+              {startFields}
               {pickupSettings&&<fieldset key={chosen.id} className="forge-pickup-modes" disabled={!immersiveWritable||!!nativeSourceScope||!!pickupRule&&cePoseLocked}
                 style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
                 <legend>{pickupRule?'Map pickup':'Imported pickup'}</legend>

@@ -2364,7 +2364,7 @@ pub(crate) struct BaseTransform {
     #[serde(skip_serializing_if = "Option::is_none")]
     vehicle_rules: Option<VehicleRules>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pickup_rules: Option<PickupRules>,
+    spawn_rules: Option<SpawnRules>,
 }
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 struct VehicleRules {
@@ -2372,17 +2372,22 @@ struct VehicleRules {
     after: u16,
 }
 #[derive(Clone, Copy, Debug, serde::Serialize)]
-struct PickupWords {
+struct SpawnWords {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    team: Option<u16>,
     flags: u16,
     seconds: i16,
     modes: [u16; 4],
 }
-impl PickupWords {
+impl SpawnWords {
     fn fields(self) -> Vec<(&'static str, String)> {
-        let mut fields = vec![
-            ("flags.levitate", (self.flags & 1).to_string()),
-            ("spawn_time", self.seconds.to_string()),
-        ];
+        let mut fields = match self.team {
+            Some(team) => vec![("team_index", (team as i16).to_string())],
+            None => vec![
+                ("flags.levitate", (self.flags & 1).to_string()),
+                ("spawn_time", self.seconds.to_string()),
+            ],
+        };
         for (name, code) in ["type_0", "type_1", "type_2", "type_3"].into_iter().zip(self.modes) {
             if let Some(mode) = maps::NATIVE_SPAWN_TYPES.get(code as usize).copied().flatten() {
                 fields.push((name, mode.into()));
@@ -2390,57 +2395,73 @@ impl PickupWords {
         }
         fields
     }
+    fn matches_start(self, row: &maps::NativeRegionStart) -> bool {
+        self.team == Some(row.team_index as u16) && self.modes == row.spawn_types
+    }
     fn matches(self, row: &maps::NativeNetgamePickup) -> bool {
         self.flags == row.flags as u16 && self.seconds == row.spawn_time && self.modes == row.spawn_types
     }
 }
 #[derive(Clone, Copy, Debug, serde::Serialize)]
-struct PickupRules {
-    before: PickupWords,
-    after: PickupWords,
+struct SpawnRules {
+    before: SpawnWords,
+    after: SpawnWords,
 }
-impl PickupRules {
+impl SpawnRules {
     fn read(project: &Project, base: &MapInspection) -> Result<BTreeMap<String, Self>> {
         let mut rules = BTreeMap::new();
-        let mut edits = project.tag_edits.iter().filter(|e| e.field_key.starts_with("pickup-")).peekable();
+        let mut edits = project.tag_edits.iter().filter(|e|
+            e.field_key.starts_with("pickup-") || e.field_key.starts_with("start-")).peekable();
         if edits.peek().is_none() { return Ok(rules); }
         // Shared validation binds the scenario, collection, offsets and editable bits.
         crate::project::validate_edits(project, base)?;
         let tag = base.tags.iter().find(|tag| tag.class == "scnr" && !tag.external
             && tag.path == base.scenario_path && base.header.version == 609)
-            .ok_or_else(|| SparkError::Invalid("Choose a Custom Edition multiplayer scenario for pickup rules".into()))?;
+            .ok_or_else(|| SparkError::Invalid("Choose a Custom Edition multiplayer scenario for spawn rules".into()))?;
         let fields: BTreeMap<_, _> = tag.fields.iter().map(|field| (field.key.as_str(), field)).collect();
         let mut changed = BTreeMap::new();
         let mut indices = BTreeSet::new();
         for edit in edits {
-            let (index, _) = edit.field_key[7..].split_once('-')
-                .ok_or_else(|| SparkError::Invalid("Invalid pickup placement key".into()))?;
-            indices.insert(index);
+            let mut parts = edit.field_key.splitn(3, '-');
+            let (Some(kind), Some(index), Some(_)) = (parts.next(), parts.next(), parts.next()) else {
+                return invalid("Invalid spawn placement key");
+            };
+            indices.insert((kind, index));
             changed.insert(edit.field_key.as_str(), &edit.value);
         }
-        for index in indices {
-            let id = format!("netgame-equipment-{index}");
-            let mut before = PickupWords { flags: 0, seconds: 0, modes: [0; 4] };
+        for (kind, index) in indices {
+            let (id, cells) = if kind == "start" {
+                (format!("spawn-{index}"), maps::START_CELLS.as_slice())
+            } else {
+                (format!("netgame-equipment-{index}"), maps::PICKUP_CELLS.as_slice())
+            };
+            let mut before = SpawnWords { team: None, flags: 0, seconds: 0, modes: [0; 4] };
             let mut after = before;
-            for (suffix, offset) in maps::PICKUP_CELLS {
-                let key = format!("pickup-{index}-{suffix}");
+            for &(suffix, _) in cells {
+                let key = format!("{kind}-{index}-{suffix}");
                 let field = fields.get(key.as_str())
-                    .ok_or_else(|| SparkError::Invalid(format!("Missing original pickup field {key}")))?;
+                    .ok_or_else(|| SparkError::Invalid(format!("Missing original spawn field {key}")))?;
                 let value = changed.get(key.as_str()).copied().unwrap_or(&field.value);
                 for (words, raw) in [(&mut before, &field.value), (&mut after, value)] {
-                    let number = raw.as_i64().ok_or_else(|| SparkError::Invalid("Invalid pickup value".into()))?;
-                    let invalid_value = |_| SparkError::Invalid(format!("Invalid pickup setting {key}"));
+                    let number = raw.as_i64().ok_or_else(|| SparkError::Invalid("Invalid spawn value".into()))?;
+                    let invalid_value = |_| SparkError::Invalid(format!("Invalid spawn setting {key}"));
                     match suffix {
                         "flags" => words.flags = u16::try_from(number).map_err(invalid_value)?,
                         "seconds" => words.seconds = i16::try_from(number).map_err(invalid_value)?,
-                        _ => words.modes[(offset - 4) / 2] = u16::try_from(number).map_err(invalid_value)?,
+                        "team" => words.team = Some(u16::try_from(number).map_err(invalid_value)?),
+                        _ => {
+                            let slot = suffix.strip_prefix("mode-").and_then(|s| s.parse::<usize>().ok())
+                                .and_then(|i| words.modes.get_mut(i))
+                                .ok_or_else(|| SparkError::Invalid(format!("Unknown spawn field {key}")))?;
+                            *slot = u16::try_from(number).map_err(invalid_value)?;
+                        }
                     }
                 }
             }
             if (before.flags ^ after.flags) & !1 != 0
                 || before.modes.iter().zip(after.modes).any(|(&a,b)| a != b &&
                     [a,b].iter().any(|code| maps::NATIVE_SPAWN_TYPES.get(*code as usize).copied().flatten().is_none())) {
-                return invalid("Rebuilding cannot replace unknown pickup flags or mode codes. Save a direct map copy instead.");
+                return invalid("Rebuilding cannot replace unknown spawn flags or mode codes. Save a direct map copy instead.");
             }
             rules.insert(id, Self { before, after });
         }
@@ -2501,11 +2522,11 @@ pub(crate) fn ce_transforms(project: &Project, base: &MapInspection) -> Result<V
             return invalid("Only one set of standard game modes may change per vehicle");
         }
     }
-    original_transforms(project, base, modes, PickupRules::read(project, base)?)
+    original_transforms(project, base, modes, SpawnRules::read(project, base)?)
 }
 
 fn original_transforms(project: &Project, base: &MapInspection, mut modes: BTreeMap<String, VehicleRules>,
-    mut pickups: BTreeMap<String, PickupRules>) -> Result<Vec<BaseTransform>> {
+    mut spawns: BTreeMap<String, SpawnRules>) -> Result<Vec<BaseTransform>> {
     let originals: BTreeMap<_,_> = base.objects.iter().map(|row|(row.id.as_str(),row)).collect();
     let mut counts = BTreeMap::new();for row in &base.objects { *counts.entry(row.kind.as_str()).or_insert(0usize) += 1; }
     let mut result = vec![];
@@ -2517,8 +2538,8 @@ fn original_transforms(project: &Project, base: &MapInspection, mut modes: BTree
         }
         let vehicle_rules = modes.remove(&old.id);
         if vehicle_rules.is_some() && old.kind != "Vehicle" { return invalid("The selected vehicle has changed"); }
-        let pickup_rules = pickups.remove(&old.id);
-        if object == old && vehicle_rules.is_none() && pickup_rules.is_none() { continue; }
+        let spawn_rules = spawns.remove(&old.id);
+        if object == old && vehicle_rules.is_none() && spawn_rules.is_none() { continue; }
         let (block, prefix, yaw_only) = match old.kind.as_str() {
             "Player spawn" => ("player_starting_locations", "spawn", true),
             "Netgame item" => ("netgame_equipment", "netgame-equipment", true),
@@ -2558,9 +2579,9 @@ fn original_transforms(project: &Project, base: &MapInspection, mut modes: BTree
         if tag.is_none() && block != "player_starting_locations" { return invalid("Native placement has no verified source tag"); }
         result.push(BaseTransform { object_id: old.id.clone(), block: block.into(), source_count: counts[old.kind.as_str()], index,
             before_position: old.position, position: object.position, before_rotation: old.rotation,
-            rotation: object.rotation, yaw_only, tag, vehicle_rules, pickup_rules });
+            rotation: object.rotation, yaw_only, tag, vehicle_rules, spawn_rules });
     }
-    if !pickups.is_empty() { return invalid("The selected pickup is missing from this map"); }
+    if !spawns.is_empty() { return invalid("The selected start or pickup is missing from this map"); }
     if !modes.is_empty() { return invalid("The selected vehicle is missing from this map"); }
     Ok(result)
 }
@@ -2663,10 +2684,10 @@ pub(crate) fn stage_original_transforms(rows: &[BaseTransform], base: &MapInspec
             let mut fields = Vec::new();
             let mut expected = Vec::new();
             for row in batch {
-                if let Some(rules) = row.pickup_rules {
+                if let Some(rules) = row.spawn_rules {
                     let words = if original { rules.before } else { rules.after };
                     for (key, value) in words.fields() {
-                        fields.push(format!("netgame_equipment[{}].{key}", row.index));
+                        fields.push(format!("{}[{}].{key}", row.block, row.index));
                         expected.push(value);
                     }
                 }
@@ -2692,7 +2713,7 @@ pub(crate) fn stage_original_transforms(rows: &[BaseTransform], base: &MapInspec
         let mut args = vec!["-t".into(),tags.to_string_lossy().into_owned()];
         for row in batch {
             let prefix = format!("{}[{}]",row.block,row.index);
-            if let Some(rules) = row.pickup_rules {
+            if let Some(rules) = row.spawn_rules {
                 for ((key, old), (_, value)) in rules.before.fields().into_iter().zip(rules.after.fields()) {
                     if old != value {
                         args.extend(["-S".into(), format!("{prefix}.{key}"), value]);
@@ -2770,7 +2791,10 @@ pub(crate) fn verify_ce_transforms(project: &Project, base: &MapInspection, sour
         let built = maps::scenario_region_starts(output, compiled)?;
         for row in rows.iter().filter(|row| row.block == "player_starting_locations") {
             if !original.get(row.index).zip(built.get(row.index)).is_some_and(|(a,b)| {
-                a.team_index == b.team_index && a.bsp_index == b.bsp_index && a.spawn_types == b.spawn_types
+                a.bsp_index == b.bsp_index && match row.spawn_rules {
+                    Some(rules) => rules.before.matches_start(a) && rules.after.matches_start(b),
+                    None => a.team_index == b.team_index && a.spawn_types == b.spawn_types,
+                }
             }) {
                 return invalid(format!("{} changed team, BSP or game modes. Select matching CE scenario tags.", row.object_id));
             }
@@ -2781,7 +2805,7 @@ pub(crate) fn verify_ce_transforms(project: &Project, base: &MapInspection, sour
         let built = maps::scenario_netgame_pickups(output, compiled)?;
         for row in rows.iter().filter(|row| row.block == "netgame_equipment") {
             if !original.get(row.index).zip(built.get(row.index)).is_some_and(|(a,b)| {
-                a.collection == b.collection && a.team_index == b.team_index && match row.pickup_rules {
+                a.collection == b.collection && a.team_index == b.team_index && match row.spawn_rules {
                     Some(rules) => (a.flags ^ b.flags) & !1 == 0 && rules.before.matches(a) && rules.after.matches(b),
                     None => a.flags == b.flags && a.spawn_types == b.spawn_types && a.spawn_time == b.spawn_time,
                 }
@@ -2970,6 +2994,47 @@ mod base_transform_tests {
         assert!(ce_transforms(&valid, &base).is_err());
     }
     #[test]
+    fn ce_start_rules_bind_existing_team_and_modes_with_optional_pose() {
+        let (mut project, mut base) = source();
+        let fields = maps::START_CELLS.into_iter().map(|(suffix, offset)| maps::TagField {
+            key: format!("start-0-{suffix}"), label: suffix.into(), offset: 100 + offset,
+            kind: "u16".into(), value: if suffix == "mode-0" { 12.into() } else { 0.into() },
+            min: 0., max: 65535., unit: String::new(), target_class: None,
+        }).collect();
+        base.tags.push(maps::Tag { id: 43, index: 0, class: "scnr".into(), path: base.scenario_path.clone(),
+            data_offset: Some(1200), external: false, fields, references: vec![],
+            primary_bitmap_status: None, shader_preview: None });
+        for (name, value) in [("team", 1), ("mode-0", 1), ("mode-1", 2)] {
+            project.tag_edits.push(crate::project::TagEdit {
+                tag_id: 43, field_key: format!("start-0-{name}"), value: value.into(),
+            });
+        }
+        let plan = ce_transforms(&project, &base).unwrap();
+        assert_eq!(plan.len(), 1);
+        assert_eq!(plan[0].block, "player_starting_locations");
+        let rules = plan[0].spawn_rules.unwrap();
+        assert_eq!(rules.before.fields()[1].1, "all_games");
+        assert_eq!(rules.after.fields(), [
+            ("team_index", "1".to_string()), ("type_0", "ctf".into()),
+            ("type_1", "slayer".into()), ("type_2", "none".into()), ("type_3", "none".into()),
+        ]);
+        project.scene[0].position[0] += 1.;
+        project.scene[0].rotation[0] = 0.5;
+        let moved = ce_transforms(&project, &base).unwrap();
+        assert_eq!(moved[0].spawn_rules.unwrap().after.team, Some(1));
+        let mut compiled = base.clone();
+        compiled.objects = project.scene.clone();
+        compiled.objects[0].name = "Player spawn 1 · team 1".into();
+        verify_original_poses(&project, &base, &compiled, ["spawn-0"].into_iter().collect()).unwrap();
+        let mut actual = maps::NativeRegionStart { position: moved[0].position, facing: 0.5,
+            team_index: 1, bsp_index: 3, spawn_types: [1,2,0,0] };
+        assert!(rules.after.matches_start(&actual));
+        actual.team_index = 0;
+        assert!(!rules.after.matches_start(&actual));
+        project.tag_edits[0].value = 2.into();
+        assert!(ce_transforms(&project, &base).is_err());
+    }
+    #[test]
     fn ce_pickup_rules_bind_stationary_and_moved_rows() {
         let (mut project, mut base) = source();
         let row = &mut base.objects[0];
@@ -2999,7 +3064,7 @@ mod base_transform_tests {
         }
         let plan = ce_transforms(&project, &base).unwrap();
         assert_eq!(plan.len(), 1);
-        let rules = plan[0].pickup_rules.unwrap();
+        let rules = plan[0].spawn_rules.unwrap();
         assert_eq!(rules.before.fields()[2].1, "all_games");
         assert_eq!(rules.after.fields(), [
             ("flags.levitate", "1".to_string()), ("spawn_time", "60".into()),
@@ -3008,7 +3073,7 @@ mod base_transform_tests {
         ]);
         project.scene[0].position[0] += 1.;
         let moved = ce_transforms(&project, &base).unwrap();
-        assert_eq!(moved[0].pickup_rules.unwrap().after.flags, 0x8001);
+        assert_eq!(moved[0].spawn_rules.unwrap().after.flags, 0x8001);
         assert_eq!(moved[0].position[0], 2.);
         project.tag_edits[0].value = 1.into();
         assert!(ce_transforms(&project, &base).is_err());

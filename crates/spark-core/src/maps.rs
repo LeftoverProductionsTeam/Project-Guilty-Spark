@@ -1439,10 +1439,17 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
             scenario.fields.extend(fields);
         }
     }
+    let mut placement_fields = Vec::new();
+    let editable_placements = header.scenario_type == 1 && matches!(header.version, 609 | 13)
+        && !header.extended && !header.compressed && !header.legacy_tag_size_repair;
     match space.block(&r, scenario_at + 0x354, 52, 4096) {
         Ok((at, n)) => {
             for i in 0..n {
-                objects.push(player_start_object(&r, at + i * 52, i)?);
+                let row = at + i * 52;
+                objects.push(player_start_object(&r, row, i)?);
+                if editable_placements {
+                    placement_rule_fields(&r, &mut placement_fields, "start", "Player start", i, row, &START_CELLS)?;
+                }
             }
         }
         Err(e) => diagnostics.push(Diagnostic::warning(
@@ -1453,31 +1460,13 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
     let mut encounters = vec![];
     // Multiplayer pickups live in a different scenario block from ordinary
     // placed equipment. Each references an item collection, not a model.
-    let mut pickup_fields = Vec::new();
-    let editable_pickups = header.scenario_type == 1 && matches!(header.version, 609 | 13)
-        && !header.extended && !header.compressed && !header.legacy_tag_size_repair;
     match space.block(&r, scenario_at + 0x384, 144, netgame_equipment_read_limit(header.version)) {
         Ok((table,count))=>for index in 0..count {
             let row=table+index*144;let datum=r.u32(row+92)?;
             let Some(collection)=tags.iter().find(|t|t.id==datum&&t.class=="itmc")else{continue};
             if r.fourcc(row+80)?!="itmc"{continue;}
-            if editable_pickups && !collection.external {
-                for (suffix, relative) in PICKUP_CELLS {
-                    let offset = row + relative;
-                    let word = r.u16(offset)?;
-                    let time = suffix == "seconds";
-                    pickup_fields.push(TagField {
-                        key: format!("pickup-{index}-{suffix}"),
-                        label: format!("Pickup {} · {suffix}", index + 1),
-                        offset,
-                        kind: if time { "i16" } else { "u16" }.into(),
-                        value: if time { (word as i16).into() } else { word.into() },
-                        min: if time { i16::MIN.into() } else { 0. },
-                        max: if time { 3600. } else { u16::MAX.into() },
-                        unit: if time { "seconds".into() } else { String::new() },
-                        target_class: None,
-                    });
-                }
+            if editable_placements && !collection.external {
+                placement_rule_fields(&r, &mut placement_fields, "pickup", "Pickup", index, row, &PICKUP_CELLS)?;
             }
             objects.push(SceneObject{id:format!("netgame-equipment-{index}"),name:format!("{} · pickup {}",collection.path.rsplit('\\').next().unwrap_or(&collection.path),index+1),
                 kind:"Netgame item".into(),tag_id:Some(datum),position:vec3(&r,row+64)?,rotation:[r.f32(row+76)?,0.,0.],scale:[1.;3],visible:true,
@@ -1485,9 +1474,9 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
         },
         Err(error)=>diagnostics.push(Diagnostic::warning("NETGAME_ITEMS_UNREADABLE",error.to_string())),
     }
-    if !pickup_fields.is_empty() {
+    if !placement_fields.is_empty() {
         if let Some(scenario) = tags.iter_mut().find(|tag| tag.id == scenario_id && !tag.external) {
-            scenario.fields.extend(pickup_fields);
+            scenario.fields.extend(placement_fields);
         }
     }
     // Standard scenario player profiles precede player-start locations.
@@ -1695,6 +1684,33 @@ fn external_raw_resource(r:&Reader,space:&Space,tag:&Tag,version:u32)->Result<Op
 pub(crate) const PICKUP_CELLS: [(&str, usize); 6] = [
     ("flags", 0), ("seconds", 14), ("mode-0", 4), ("mode-1", 6), ("mode-2", 8), ("mode-3", 10),
 ];
+
+pub(crate) const START_CELLS: [(&str, usize); 5] = [
+    ("team", 16), ("mode-0", 20), ("mode-1", 22), ("mode-2", 24), ("mode-3", 26),
+];
+
+fn placement_rule_fields(
+    r: &Reader, fields: &mut Vec<TagField>, prefix: &str, label: &str,
+    index: usize, row: usize, cells: &[(&str, usize)],
+) -> Result<()> {
+    for &(suffix, relative) in cells {
+        let offset = row + relative;
+        let word = r.u16(offset)?;
+        let time = suffix == "seconds";
+        fields.push(TagField {
+            key: format!("{prefix}-{index}-{suffix}"),
+            label: format!("{label} {} · {suffix}", index + 1),
+            offset,
+            kind: if time { "i16" } else { "u16" }.into(),
+            value: if time { (word as i16).into() } else { word.into() },
+            min: if time { i16::MIN.into() } else { 0. },
+            max: if time { 3600. } else { u16::MAX.into() },
+            unit: if time { "seconds".into() } else { String::new() },
+            target_class: None,
+        });
+    }
+    Ok(())
+}
 
 fn player_start_object(r: &Reader, p: usize, i: usize) -> Result<SceneObject> {
     Ok(SceneObject {

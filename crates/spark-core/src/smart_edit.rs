@@ -271,15 +271,15 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
         if edit.value.as_f64() == field.value.as_f64() {
             continue;
         }
-        // validate_pickup_edits has already rebound every changed field to
-        // its original item collection row and checked the final mode set.
-        if tag.class == "scnr" && field.key.starts_with("pickup-") {
+        // validate_placement_edits has already rebound every changed field to
+        // its original scenario row and checked the final mode set.
+        if tag.class == "scnr" && (field.key.starts_with("pickup-") || field.key.starts_with("start-")) {
             let word = |value: &serde_json::Value| -> Result<i64> {
                 value.as_i64().filter(|n| match field.kind.as_str() {
                     "i16" => i16::try_from(*n).is_ok(),
                     "u16" => u16::try_from(*n).is_ok(),
                     _ => false,
-                }).ok_or_else(|| crate::SparkError::Invalid("Invalid native pickup setting".into()))
+                }).ok_or_else(|| crate::SparkError::Invalid("Invalid native placement setting".into()))
             };
             let before = word(&field.value)?;
             let after = word(&edit.value)?;
