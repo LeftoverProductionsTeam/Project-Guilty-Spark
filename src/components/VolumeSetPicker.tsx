@@ -183,11 +183,23 @@ function SetControls({encounters,survival,source,anchor,faceId,selection,apply,d
     const chosen=new Set(included);
     return collectDeviceLinks({logic},nodes.filter(n=>chosen.has(n.value.id)));
   },[logic,included,nodes]);
+  const previousRooms=useRef(selection);
+  const [roomNotice,setRoomNotice]=useState('');
   useEffect(()=>{
-    setTeams({});setWire(false);
-    setIds(selection.volumes===recent?.volumes?recent.itemIds??[]:[]);
-    setFightId('');setError('');
-  },[selection.volumes,recent]);
+    const before=previousRooms.current;
+    previousRooms.current=selection;
+    setError('');
+    if(selection.volumes===recent?.volumes){
+      setIds(recent.itemIds??[]);setRoomNotice('');
+    }else if(before.anchorId===selection.anchorId&&before.volumes.every(id=>selection.volumes.includes(id))){
+      setRoomNotice(ids.length?'Kept your gameplay items. Use Select inside rooms to replace them with items in all selected rooms.':'');
+      return;
+    }else{
+      setRoomNotice(ids.length||fightId?'Room removed. Select the gameplay items or fight again before moving or copying.':'');
+      setIds([]);
+    }
+    setTeams({});setWire(false);setFightId('');
+  },[selection.anchorId,selection.volumes,recent]);
   useEffect(()=>{
     setZones(selection.volumes===recent?.volumes?recent.zoneIds??[]:[]);
     setWaveIds([]);
@@ -290,7 +302,8 @@ function SetControls({encounters,survival,source,anchor,faceId,selection,apply,d
         <small>Only groups using selected zones move to the copy. Other groups keep their original zones. Previously prepared rounds update with the room when their scripts are unchanged.</small>
       </>}
     </details>}
-    {!!nodes.length&&<SetContents encounters={encounters} key={JSON.stringify(selection.volumes)} nodes={nodes} source={source} selection={selection} ids={ids} setIds={next=>{setError('');setIds(next);}}/>}
+    {roomNotice&&<small role="status">{roomNotice}</small>}
+    {!!nodes.length&&<SetContents encounters={encounters} key={JSON.stringify(selection.volumes)} nodes={nodes} source={source} selection={selection} ids={ids} setIds={next=>{setRoomNotice('');setError('');setIds(next);}}/>}
     {!!fights.length&&<label>Campaign fight to copy
       <select value={fight?.id??''} onChange={e=>{setFightId(e.target.value);setError('');}}>
         <option value="">No fight</option>

@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Campaign rooms and multiplayer pickups** · Windows 7deb8d8a copied four connected volumes with a mixed spawner, five starts, two patrol points and three firing positions. Independent spawn group, unchanged originals, 50-unit translation, Undo, Redo, Save and reopen passed before promotion. Native compilation and gameplay of this copied group remain open. Installed 7deb8d8a pickup-layout passed three pickups, drag, duplication, shelf reuse, batch respawn settings, Undo, Redo and saved readback. No new native run. Keeping selections when adding rooms awaits the next desktop check.
+
 **C33R-powerups · timing.** 3097a8cc → Forerunner 3a20f3cb77: CE Slayer with 32 authored camouflage pickups, four-second duration and nine-second respawn. The same stationary living player had camouflage at ticks 30–120 and 300–390, absent at 150–270 and 420–510 (one-second samples). Other effects, custom assets and the new batch control still require installed checks.
 
 **C33R-powerups · Windows and CE.** Installed Spark 3097a8cc passed pickup-layout (three independent placements) and ce-arena-powerups with Forerunner 1c8c5e4ad9. The editor placed camouflage at 32 starts, undid, redid, saved and reopened. The compiled and played CE609 hashes matched. Live Slayer player 0 had camouflage at tick 30. Remaining checks include duration, respawn, other effects and custom visuals/audio.
