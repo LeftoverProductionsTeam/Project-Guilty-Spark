@@ -1,6 +1,7 @@
 import {campaignSequenceIssue} from '../nativeLogic';
 import {readKits} from '../kitAssets';
 import {sameKitFolder} from '../viewportAssets';
+import {reviewWorkshopPatrol,type BspWorkshopSource,type PatrolConflict} from '../bspWorkshop';
 import {pointInsideForgeRoom,duplicateForgeNodes,removeForgeNodes} from '../forge';
 import {nativeAiFacingDegrees} from '../nativeAiStart';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -61,6 +62,44 @@ export function addEncounterStart(squad:NativeEncounterAppend,position:Vec3){
     throw Error('Choose a different spot for this start.');
   const added={id:crypto.randomUUID(),position,facingRadians:0};
   return {entry:{...squad,grid:undefined,starts:[...starts,added],count:starts.length+1},point:added};
+}
+
+function PatrolCheck({source,squad,placing,insert,select}:{
+  source:BspWorkshopSource;squad:NativeEncounterAppend;placing:boolean;
+  insert?:(id:string)=>void;select?:(id:string)=>void;
+}){
+  const [width,setWidth]=useState('1'),[height,setHeight]=useState('1'),[drop,setDrop]=useState('0.25');
+  const [checked,setChecked]=useState<{source:BspWorkshopSource;squad:NativeEncounterAppend;results:PatrolConflict[];error?:string}>();
+  const report=checked?.source===source&&checked.squad===squad?checked:undefined;
+  const patrol=campaignPatrolPoints(squad);
+  const loop=squad.behavior?.initialState==='moving_loop'||squad.behavior?.returnState==='moving_loop';
+  useEffect(()=>setChecked(undefined),[source,squad,width,height,drop]);
+  function check(){
+    try{setChecked({source,squad,results:reviewWorkshopPatrol(source,patrol.map(p=>p.position),loop,Number(width),Number(height),Number(drop))});}
+    catch(e){setChecked({source,squad,results:[],error:e instanceof Error?e.message:String(e)});}
+  }
+  return <details className="campaign-path-check">
+    <summary>Check route through rooms</summary>
+    <div className="studio-fields">
+      <label>Width<input type="number" step="any" value={width} onChange={e=>setWidth(e.target.value)}/></label>
+      <label>Height<input type="number" step="any" value={height} onChange={e=>setHeight(e.target.value)}/></label>
+      <label>Floor depth<input type="number" step="any" value={drop} onChange={e=>setDrop(e.target.value)}/></label>
+    </div>
+    <small>Checks straight lines down the center and both sides in Workshop geometry, including a line below the route for gaps. Distances are in world units. Scenery and AI navigation need a playtest.</small>
+    <button type="button" disabled={placing} onClick={check}>Check route</button>
+    {report&&<div role="status">
+      {report.error||(!report.results.length?'No conflicts found along the checked lines.':report.results.map(hit=>
+        <div key={hit.from}>
+          <strong>Point {hit.from} → {hit.to}</strong> · {hit.reason} · {hit.part}, {Number(hit.distance.toFixed(3))} units from start
+          <div className="button-row">
+            <button type="button" disabled={placing||patrol[hit.from].visible===false} onClick={()=>{
+              select?.(patrol[hit.from].id);
+            }}>Select point {hit.from}</button>
+            {insert&&<button type="button" disabled={placing||patrol.length>=32} onClick={()=>insert(patrol[hit.from].id)}>Insert waypoint on map</button>}
+          </div>
+        </div>))}
+    </div>}
+  </details>;
 }
 
 export default function CampaignEncounters({kitTarget,project,edit,onSelectStart,onPlaceStart,placing=false}:{
@@ -171,10 +210,11 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
   }
   const activeSquad=useRef(entry?.name);
   activeSquad.current=entry?.name;
-  function drawPoints(kind:'patrol'|'firing'){
+  function drawPoints(kind:'patrol'|'firing',after?:string){
     if(!entry||!onPlaceStart)return;
     const life=scope.current, squadName=entry.name, group=firePoint?.group??'a';
-    const label=kind==='patrol'?'patrol points':'firing positions in group '+group.toUpperCase();
+    let cursor=after;
+    const label=after?'waypoints along this section':kind==='patrol'?'patrol points':'firing positions in group '+group.toUpperCase();
     setError('');
     onPlaceStart(position=>{
       const input=latest.current,source=input.quickForge;
@@ -185,8 +225,9 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
         if(!pointInsideForgeRoom(source,[position[0],position[1],position[2]+.05]))
           throw Error('Pick a floor with open space above it.');
         const id=crypto.randomUUID();
-        const changed=plotCampaignPoint(squad,kind,position,group,id);
+        const changed=plotCampaignPoint(squad,kind,position,group,id,cursor);
         if(!commit(values.map(e=>e===squad?changed:e),'Place campaign '+(kind==='patrol'?'patrol point':'firing position'),input))return false;
+        if(cursor!==undefined)cursor=id;
         if(kind==='patrol')setPatrolId(id);else setFiringId(id);
         onSelectStart?.((kind==='patrol'?campaignPatrolId:campaignFiringId)(squadName,id),false);
         return true;
@@ -414,6 +455,9 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
         <details className="campaign-patrol"><summary>Native patrol route · {patrol.length} {patrol.length===1?'point':'points'}</summary>
           <p className="studio-hint">Add two or more points to loop a route. The line shows their order. Check in game that the squad can reach each point.</p>
           {onPlaceStart&&<button type="button" disabled={placing||importing||patrol.length>=32} onClick={()=>drawPoints('patrol')}>Draw patrol on map</button>}
+          {doc.workshop&&patrol.length>=2&&<PatrolCheck source={doc.workshop} squad={entry} placing={placing||importing}
+            insert={onPlaceStart?id=>drawPoints('patrol',id):undefined}
+            select={id=>{setPatrolId(id);onSelectStart?.(campaignPatrolId(entry.name,id));}}/>}
           {patrol.length>=2&&entry.behavior?.initialState!=='moving_loop'&&<button type="button" disabled={placing||importing} onClick={()=>update({behavior:{initialState:'moving_loop',returnState:entry.behavior?.returnState??'alert'}})}>Start on patrol loop</button>}
           <button disabled={patrol.length>=32} onClick={()=>{const id=crypto.randomUUID(),position=[...(waypoint?.position??point?.position??entry.position)] as [number,number,number];if(waypoint)position[0]=Math.min(2048,position[0]+2);update({patrol:{points:[...patrol,{id,position,facingRadians:waypoint?.facingRadians??0,weight:1,waitSeconds:[0,0]}]}});setPatrolId(id);}}>Add patrol point</button>
           {waypoint&&<><label>Patrol point<select aria-label="Campaign patrol point" value={waypoint.id} onChange={e=>setPatrolId(e.target.value)}>{patrol.map((p,i)=><option key={p.id} value={p.id}>Point {i} · {p.position.join(', ')}</option>)}</select></label>

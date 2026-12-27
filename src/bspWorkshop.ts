@@ -1286,6 +1286,75 @@ export function workshopFromPrimitives(doc: QuickForgeDocument): QuickForgeDocum
   return { ...structuredClone(doc), geometry: [], workshop: { schemaVersion: 1, brushes, portals: [] } };
 }
 
+export type PatrolConflict={from:number;to:number;part:string;reason:string;distance:number};
+
+/** Clip each probe against the authored half-spaces once per brush. Walk
+ * the ordered boundaries with the same space / solid / cut precedence as
+ * pointInsideWorkshop. A narrow wall can lie between any two fixed samples. */
+export function reviewWorkshopPatrol(source:BspWorkshopSource,points:readonly Vec3[],loop:boolean,
+  width:number,height:number,drop:number):PatrolConflict[]{
+  if(points.length<2||points.length>32||points.some(p=>p.length!==3||!p.every(Number.isFinite))||
+      ![width,height,drop].every(n=>Number.isFinite(n)&&n>0&&n<=1500))
+    throw Error('Use 2–32 points and positive check dimensions up to 1500 world units.');
+  const hulls=source.brushes.map(b=>({b,planes:b.faces.map(f=>({
+    normal:faceNormal(b,f),origin:b.vertices[f.vertices[0]]
+  }))}));
+  function probe(a:Vec3,b:Vec3,below:boolean){
+    const events:{t:number;brush:BspBrush;enter:boolean}[]=[];
+    for(const {b:brush,planes} of hulls){
+      const start=localVertex(brush,a),end=localVertex(brush,b);
+      const tolerance=brush.role==='solid'?-1e-5:1e-5;
+      let lo=0,hi=1;
+      for(const {normal,origin} of planes){
+        const x=dot(sub(start,origin),normal)-tolerance,y=dot(sub(end,origin),normal)-tolerance;
+        if(x>0&&y>0){hi=-1;break;}
+        if(x>0)lo=Math.max(lo,x/(x-y));
+        else if(y>0)hi=Math.min(hi,x/(x-y));
+        if(hi<=lo)break;
+      }
+      if(hi>lo)events.push({t:lo,brush,enter:true},{t:hi,brush,enter:false});
+    }
+    events.sort((x,y)=>x.t-y.t);
+    const inside={space:new Set<BspBrush>(),solid:new Set<BspBrush>(),cut:new Set<BspBrush>()};
+    let t=0;
+    for(let i=0;i<=events.length;i++){
+      const event=events[i],next=event?.t??1;
+      if(next-t>1e-9){
+        const solid=inside.solid.size>0&&!inside.cut.size;
+        const open=inside.space.size>0&&!solid;
+        if(open===below)return {t,reason:below?'Open space below the route':
+          !inside.space.size?'Outside the room or passage':'Blocked by '+[...inside.solid][0].name};
+      }
+      if(event){
+        if(event.enter)inside[event.brush.role].add(event.brush);
+        else inside[event.brush.role].delete(event.brush);
+      }
+      t=next;
+    }
+  }
+  const results:PatrolConflict[]=[];
+  for(let i=0;i<points.length-(loop?0:1);i++){
+    const j=(i+1)%points.length,a=points[i],b=points[j],delta=sub(b,a);
+    const length=Math.hypot(...delta),flat=Math.hypot(delta[0],delta[1]);
+    if(flat<1e-6){
+      results.push({from:i,to:j,part:'Center',reason:length<1e-6?'Repeated waypoint':'Vertical leg',distance:0});
+      continue;
+    }
+    let first:PatrolConflict|undefined;
+    for(const side of [0,1,-1]){
+      for(const z of [Math.min(.05,height),height/2,height,-drop]){
+        const offset:Vec3=[-delta[1]/flat*width*side/2,delta[0]/flat*width*side/2,z];
+        const hit=probe(add(a,offset),add(b,offset),z<0);
+        if(hit&&(!first||hit.t*length<first.distance))first={
+          from:i,to:j,part:(side===0?'Center':side>0?'Left':'Right')+(z<0?' floor':' at +'+z),
+          reason:hit.reason,distance:hit.t*length};
+      }
+    }
+    if(first)results.push(first);
+  }
+  return results;
+}
+
 /** Convex source containment for placement. Native Halo collision remains authoritative. */
 export function pointInsideWorkshop(source: BspWorkshopSource, point: Vec3): boolean {
   if (!point.every(Number.isFinite)) return false;

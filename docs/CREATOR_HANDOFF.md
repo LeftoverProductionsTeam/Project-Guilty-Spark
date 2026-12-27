@@ -697,6 +697,8 @@ Earlier 7dc25793 passed the Scene preset and Undo check, individual material and
 
 **Source build only.** In **Level editor → Objects & gameplay → AI encounters**, choose a campaign squad. Open **Native patrol route → Draw patrol on map**. Click the floor in travel order. Choose **Done placing** or press **Esc** to finish. Each point has its own Undo step. Choose **Start on patrol loop** after placing at least two points. You can still set the facing, wait range and weight of each point and choose a different return behavior.
 
+In a Workshop map with two or more waypoints, open **Check route through rooms**. Set the width and height to check and the floor depth you want to allow below the route. Choose **Check route**. For a blocked section, choose **Insert waypoint on map**, click around the obstacle in travel order, then finish placing and check again. Unlock later points first if their order is locked. The check follows the center and both sides of each straight section, including the return to the first point for a loop. It can miss objects between the lines, scenery and paths chosen by the game.
+
 For cover positions, open **Firing positions & tactical groups → Place firing positions**. The button shows the group that will receive new points. The first edit keeps firing positions derived from the squad starts. To change groups, finish placing, choose a point and edit its group. Check which tactics use that group. Save, reopen and build the campaign to test the route. The line shows point order. Actual movement depends on native navigation.
 
 ## AI spawners in Halo 1 campaign projects

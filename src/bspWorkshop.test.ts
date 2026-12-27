@@ -1,8 +1,9 @@
 import { describe, it, expect, assert } from 'vitest';
+import {plotCampaignPoint,campaignPatrolPoints,type NativeEncounterAppend} from './nativeOperations';
 import {
   placeWorkshopPrimitive,placeLibrarySection,saveVolumePrefab,tunnelDefaults,sectionNames,
   transformWorkshopSet,workshopWalls,worldFaceNormal,
-  pointInsideWorkshop,
+  pointInsideWorkshop, reviewWorkshopPatrol,
   boxBrush,
   clipBrush, workshopCutLine, cutWorkshopVolume,
   extrudeFace,
@@ -618,6 +619,37 @@ function worldFaceNormalForTest(brush:BspBrush,vertices:number[]) {
   const [a,b,c]=vertices.slice(0,3).map(index=>worldVertex(brush,brush.vertices[index]));
   return cross(sub(b,a),sub(c,a));
 }
+
+it('checks patrol clearance through cuts, across gaps and back to the first point after insertion',()=>{
+  const room=boxBrush('r','space',[-8,-5,0],[8,5,4],'m');
+  const thin=boxBrush('w','solid',[-.01,-2,0],[.01,2,3],'m');
+  thin.name='Fence';
+  const src={schemaVersion:1 as const,brushes:[room,thin],portals:[]};
+  const points:[number,number,number][]=[[-4,0,.1],[4,0,.1]];
+  const hits=reviewWorkshopPatrol(src,points,false,1,2,.25);
+  assert.equal(hits.length,1);
+  assert.ok(hits[0].reason.includes('Fence'));
+  const door=boxBrush('door','cut',[-1,-1,-1],[1,1,1.8],'m');
+  const passage={...src,brushes:[room,thin,door]};
+  assert.deepEqual(reviewWorkshopPatrol(passage,points,false,1,1,.25),[]);
+  assert.equal(reviewWorkshopPatrol(passage,points,false,3,1,.25).length,1);
+  assert.equal(reviewWorkshopPatrol(passage,points,false,1,2,.25).length,1);
+  const gap={...src,brushes:[boxBrush('pit','space',[-8,-5,-1],[8,5,4],'m'),
+    boxBrush('left','solid',[-8,-5,-1],[-.03,5,0],'m'),boxBrush('right','solid',[.03,-5,-1],[8,5,0],'m')]};
+  assert.equal(reviewWorkshopPatrol(gap,points,false,1,1,.25)[0].part,'Center floor');
+  const squad:NativeEncounterAppend={name:'guards',actorPath:'guard',position:[0,0,0],startActive:true,
+    patrol:{points:points.map((position,i)=>({id:'p'+i,position,facingRadians:0,weight:1,waitSeconds:[0,0]}))}};
+  const changed=plotCampaignPoint(squad,'patrol',[0,4,.1],'a','added','p0');
+  const route=campaignPatrolPoints(changed);
+  assert.deepEqual(route.map(p=>p.id),['p0','added','p1']);
+  assert.equal(campaignPatrolPoints(squad).length,2);
+  const path=route.map(p=>p.position);
+  assert.deepEqual(reviewWorkshopPatrol(src,path,false,.5,1,.25),[]);
+  assert.deepEqual(reviewWorkshopPatrol(src,path,true,.5,1,.25).map(h=>[h.from,h.to]),[[2,0]]);
+  assert.throws(()=>plotCampaignPoint(squad,'patrol',[0,4,.1],'a','extra','gone'),/changed/);
+  const locked={...squad,patrol:{points:route.map(p=>({...p,locked:p.id==='p1'}))}};
+  assert.throws(()=>plotCampaignPoint(locked,'patrol',[1,2,.1],'a','extra','added'),/Unlock/);
+});
 
 describe('Workshop sets with gameplay items',()=>{
   function fixture(){
