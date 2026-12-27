@@ -4101,6 +4101,15 @@ try{
         step('Changed a shared terrain image, undid and redid it, saved and reopened the viewport',materials);
       }
       const bar=main.locator(ceArena?'.forge-build-actions:visible':'.viewport-toolbar:visible');
+      if(ceGroups){
+        expect(project.quickForge.gameMode).toBe('slayer');
+        const mode=bar.getByLabel('Private match game type',{exact:true});
+        await expect(mode).toHaveValue('',{timeout:30000});
+        for(const label of ['Race','Oddball','King of the Hill']){
+          await mode.selectOption({label});
+          await expect(bar.getByRole('button',{name:'Play',exact:true})).toHaveAttribute('title','Play '+label+' in a private match');
+        }
+      }
       const play=bar.getByRole('button',{name:'Play',exact:true});
       await expect(play).toBeEnabled({timeout:30000});
       await finishStorage.beginRendering?.('large');
@@ -4510,6 +4519,7 @@ try{
           evidence.padFrames=await verifyPadCaptures(build,revisedSurface,evidence,running.ceResourceSha256,hash);
           step('Both CE pad revisions showed the assigned artwork under a stationary player',{frames:evidence.padFrames});
         }else if(ceGroups){
+          expect((await read()).project.quickForge.gameMode).toBe('slayer');
           evidence.kingWalk=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
           step('Verified time on hill and both teleporter channels on the same life',evidence.kingWalk);
         }else if(ceCtf&&!ceFlagPair){

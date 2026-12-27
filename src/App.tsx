@@ -1832,6 +1832,8 @@ export default function App() {
           const target=map.buildTargets?.find(item=>item.id===map.activeBuildTarget);
           const scenario=documentsRef.current.documents.find(doc=>doc.id===projectId)?.inspection?.header.scenarioType;
           const multiplayer=localCeMultiplayer(target,map.quickForge,map.source?.cacheVersion,scenario);
+          if(desktop.stockMode&&(!multiplayer||desktop.gameTypeId||desktop.crossingStart||desktop.combatTest))
+            throw Error('Choose a built-in mode on a CE multiplayer map and press Play again.');
           const crossing=desktop.crossingStart;
           if(crossing&&(!multiplayer||map.quickForge||desktop.checkPickups||desktop.gameTypeId||desktop.localPair||desktop.combatTest||
               !crossingStartChoices(map.bspAssembly).some(({start,canDrive})=>start.route===crossing.route&&start.fromDonor===crossing.fromDonor&&(!crossing.drive||canDrive))))
@@ -1849,7 +1851,7 @@ export default function App() {
       const profile=desktop?.registration??(await call<RuntimeRegistration[]>('list_runtime_registrations')).find(item=>item.runtimeId==='openCe');
       if(!profile)throw Error('Connect and review the Forerunner Windows64 OpenXR build in Settings & tools.');
       const plan=await call<{executableSha256:string}>('inspect_runtime_launch',{registration:profile});
-      const expected=desktop?{desktop:true,gameTypeId:desktop.gameTypeId,...(desktop.crossingStart?{crossingStart:desktop.crossingStart}:{}),...(desktop.localPair?{localPair:true}:{}),expectedRegistration:profile,expectedExecutableSha256:desktop.sha256}:{expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256,
+      const expected=desktop?{desktop:true,gameTypeId:desktop.gameTypeId,stockMode:desktop.stockMode,...(desktop.crossingStart?{crossingStart:desktop.crossingStart}:{}),...(desktop.localPair?{localPair:true}:{}),expectedRegistration:profile,expectedExecutableSha256:desktop.sha256}:{expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256,
         ...Object.fromEntries(VR_PLAYTEST_CONTROLS.map(control=>[control.argument,readMapSession<boolean>(projectId,control.key,false)===true]))};
       await call('runtime_rebuild_check_vr',expected);
       checkCurrent();

@@ -80,6 +80,11 @@ export function localCeMultiplayer(
     sourceVersion===609&&sourceScenario===1;
 }
 
+export const privateMatchModes=[
+  ['slayer','Slayer'],['team_slayer','Team Slayer'],['ctf','Capture the Flag'],
+  ['king','King of the Hill'],['oddball','Oddball'],['race','Race'],
+] as const;
+
 export function localGameTypeIssue(server:ServerPlan|undefined,id:string):string {
   if(!id)return '';
   const matches=server?.gameTypes?.filter(game=>game.id===id);

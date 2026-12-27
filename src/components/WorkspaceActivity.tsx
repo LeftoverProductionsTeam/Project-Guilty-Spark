@@ -17,5 +17,5 @@ export function hasImportedPickup(project:import('../types').Project) {
         binding.tagId===source.tagId&&binding.tagClass===source.class&&binding.tagPath===source.path);
   });
 }
-export type DesktopProfile = {crossingStart?:import('../bspAssembly').CrossingStart;gameTypeId?:string;localPair?:boolean;checkPickups?:boolean;replaceSessionId?:string;combatTest?:boolean;registration:import('../types').RuntimeRegistration;sha256:string};
+export type DesktopProfile = {crossingStart?:import('../bspAssembly').CrossingStart;gameTypeId?:string;stockMode?:string;localPair?:boolean;checkPickups?:boolean;replaceSessionId?:string;combatTest?:boolean;registration:import('../types').RuntimeRegistration;sha256:string};
 export const DesktopPlaytest = createContext<null | ((id:string,profile:DesktopProfile,progress:(text:string)=>void,signal:AbortSignal)=>Promise<void>)>(null);

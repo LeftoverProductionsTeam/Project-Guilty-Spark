@@ -153,15 +153,17 @@ impl PairReceipt {
         self.observe_limit(host, guest, 0)
     }
 
+    pub(super) fn selected_stock(&mut self, log: &str, mode: &str) -> bool {
+        if let Some((_, selected)) = log.lines().rev().find_map(|line|line.split_once("network test: game 1, ")) {
+            self.selected_mode = Some(selected.trim_end().to_owned());
+        }
+        self.selected_mode.as_deref() == Some(mode)
+    }
+
     // Stock goals depend on the installed game. Require the requested host
     // selection, then check both players against the same live score limit.
     pub(super) fn map_default(&mut self, host: &str, guest: &str, mode: &str) -> bool {
-        for line in host.lines() {
-            if let Some((_, selected)) = line.split_once("network test: game 1, ") {
-                self.selected_mode = Some(selected.trim_end().to_owned());
-            }
-        }
-        if self.selected_mode.as_deref() != Some(mode) { return false; }
+        if !self.selected_stock(host,mode) { return false; }
         let Some(limit) = host.lines().rev().find_map(|line| {
             let (_, tick) = line.split_once("network test: tick ")?;
             tick.split_once(" | playing to ")?.1.split_once(" |")?.0.parse::<u16>().ok()

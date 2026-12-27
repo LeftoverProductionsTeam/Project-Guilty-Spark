@@ -9,12 +9,12 @@ export async function verifyCeObjectiveGroups(main: Page, configured: OpenProjec
   const read = (): Promise<OpenProject> => main.evaluate(id =>
     (window as any).__TAURI_INTERNALS__.invoke('open_project', { id }), configured.id);
   const palette = inspector.getByRole('button', { name: 'Palette', exact: true });
-  async function save(count: number) {
+  async function save(count: number, mode='king') {
     await expect(status).toHaveText('Unsaved changes', { timeout: 12000 });
     await main.keyboard.press('Control+s');
     await expect(status).toHaveText('Saved', { timeout: 30000 });
     const doc = (await read()).project.quickForge!;
-    expect(doc.gameMode).toBe('king');
+    expect(doc.gameMode).toBe(mode);
     expect(doc.spawns).toHaveLength(4);
     expect(doc.spawns.every(s => s.gameModes.includes('allGames'))).toBe(true);
     expect(doc.objectives).toHaveLength(count);
@@ -98,8 +98,7 @@ export async function verifyCeObjectiveGroups(main: Page, configured: OpenProjec
     expect(await save(edited.objectives.length)).toEqual(edited);
     previous = edited;
   }
-  // Compile all four objective families in this same map. Leave King active
-  // for the subsequent gameplay check. Race and Oddball here are data checks.
+  // Compile all four objective families in this same map. Race and Oddball here are data checks.
   const base=previous.objectives.length;
   await palette.click();
   await inspector.getByRole('button',{name:/Add Race loop/}).click();
@@ -150,6 +149,14 @@ export async function verifyCeObjectiveGroups(main: Page, configured: OpenProjec
   await expect(x).toHaveValue('-3');
   await inspector.getByRole('button',{name:'Select all ball starts',exact:true}).click();
   await expect(inspector.locator('.selection-details-header strong')).toHaveText('2 objects selected');
+  // Leave the saved default different from the requested private game.
+  await main.evaluate(()=> (document.activeElement as HTMLElement)?.blur());
+  await main.keyboard.press('Escape');
+  await inspector.getByRole('button',{name:'Properties',exact:true}).click();
+  await inspector.getByLabel('QuickForge game mode').selectOption('slayer');
+  const beforeSwitch=previous;
+  previous=await save(base+6,'slayer');
+  expect(previous.objectives).toEqual(beforeSwitch.objectives);
   await main.reload();
   await chooseTool(main, 'Map library');
   await main.locator('.map-card[data-project-id="' + configured.id + '"]').click();
