@@ -150,7 +150,7 @@ if (source==='--installed') {
         if(retry&&(!play||combat||crossing||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Choose only squad Play and Retry for the timed objective.');
         const swap=process.env.SPARK_SQUAD_LOCAL_WEAPON==='1';
         const walk=process.env.SPARK_SQUAD_WALK;
-        if(walk&&!['1','joined','guest','row','regroup'].includes(walk))throw Error('Choose 1, joined, guest, regroup or row for the entrance check.');
+        if(walk&&!['1','joined','guest','row','regroup','expiry'].includes(walk))throw Error('Choose 1, joined, guest, regroup, expiry or row for the entrance check.');
         if(walk&&(play||combat||crossing||retry||swap||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Use walk-in alone for the private campaign entrance test.');
         const partial=!!walk||swap||process.env.SPARK_SQUAD_PARTIAL==='1';
         const arrival=partial||process.env.SPARK_SQUAD_ARRIVAL==='1';
@@ -173,7 +173,7 @@ if (source==='--installed') {
             {env:{...env,SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
               SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
-          if((['regroup','row'].includes(walk)&&!receipt.squadCopy?.regroup)||(walk&&!receipt.squadCopy?.walkArea)||(crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||receipt.squadCopy?.encounters!==(transfer?2:4)||!receipt.squadCopy.sha256)
+          if((walk==='expiry'&&!receipt.squadCopy?.expiry)||(['regroup','row','expiry'].includes(walk)&&!receipt.squadCopy?.regroup)||(walk&&!receipt.squadCopy?.walkArea)||(crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||receipt.squadCopy?.encounters!==(transfer?2:4)||!receipt.squadCopy.sha256)
             throw Error('Missing compiled squad copy evidence');
           console.log(JSON.stringify(receipt.squadCopy));
           if(play){
@@ -684,7 +684,7 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   if(build.walkArea)Object.assign(env,{HALO_TEST_INPUT:'menu:'+[
     ...Array(8).fill('wait'),...Array(7).fill('hold:W'),'wait'].join(','),HALO_NETWORK_TEST_ACTORS:'0.1',HALO_EXIT_AFTER:'22'});
   const combat=process.env.SPARK_SQUAD_COMBAT==='1';
-  const guestWalk=!!build.walkArea&&['guest','row','regroup'].includes(process.env.SPARK_SQUAD_WALK);
+  const guestWalk=!!build.walkArea&&['guest','row','regroup','expiry'].includes(process.env.SPARK_SQUAD_WALK);
   const paired=guestWalk||combat||process.env.SPARK_SQUAD_COOP==='1';
   if(paired&&!guestWalk&&!combat&&!build.crossing)throw Error('Co-op requires the joined-room patrol fixture.');
   const peers=[{cwd:dir,env}];
@@ -699,7 +699,7 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     env.HALO_NETWORK_TEST='host:'+map+'@ce:coop';
     env.HALO_NETWORK_TEST_START='9';
     env.HALO_NET_BROADCAST='127.0.0.232';
-    env.HALO_EXIT_AFTER=guestWalk?'36':combat?'46':'72';
+    env.HALO_EXIT_AFTER=build.expiry?'42':guestWalk?'36':combat?'46':'72';
     if(guestWalk)Object.assign(env,{HALO_TEST_INPUT:'menu:wait',HALO_NET_COOP_PUBLIC:'false'});
     // A menu input script returns before Forerunner applies its ordinary trigger input.
     if(combat||build.regroup)Object.assign(env,{HALO_TEST_INPUT:'',HALO_NETWORK_TEST_AIM_AI:'1',HALO_NETWORK_TEST_ACTORS:'0.1',
@@ -733,12 +733,33 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   for(const result of runs)if(result.status==='rejected')throw result.reason;
   const reports=runs.map(({value},i)=>checkCampaignTrace(value,map,build,runtime,paired?(i?'client':'host'):null));
   if(paired)assertion(reports[0].local).not.toBe(reports[1].local);
+  if(build.expiry){
+    const reloads=[...runs[0].value.matchAll(/co-op: reverted (\d+) ticks, clock kept at (\d+)/g)]
+      .map(m=>({rewound:+m[1],tick:+m[2]})).sort((a,b)=>a.tick-b.tick);
+    const reload=reloads.find(r=>r.rewound>=60&&r.tick>=reports[0].first.tick+60);
+    console.log('Campaign reverts',JSON.stringify(reloads));
+    console.log('Checkpoint notices',runs[0].value.split(/\r?\n/).filter(l=>/checkpoint|revert|game lost|game over/i.test(l)).slice(-12));
+    assertion(reload,'Expected campaign checkpoint after the two-second deadline').toBeDefined();
+    const attempts=reports.map(({retry})=>{
+      const before=retry.track.filter(p=>p.tick<reload.tick).at(-1);
+      const after=retry.track.find(p=>p.tick>reload.tick&&p.health>0);
+      const restarted=retry.spawns.filter(a=>a.tick>reload.tick&&a.tick<=reload.tick+30);
+      console.log('Restored campaign',JSON.stringify({before,after,first:restarted.slice(0,3)}));
+      assertion(before.pos[0]-after.pos[0]).toBeGreaterThan(1);
+      assertion(after.tick-reload.tick).toBeLessThanOrEqual(30);
+      assertion(restarted.length).toBeGreaterThan(0);
+      return {after,restarted};
+    });
+    assertion(Math.abs(attempts[0].after.pos[0]-attempts[1].after.pos[0])).toBeLessThan(1);
+    assertion(attempts[0].restarted.some(a=>attempts[1].restarted.some(b=>b.definition===a.definition&&
+      Math.abs(a.tick-b.tick)<=3&&Math.hypot(...a.pos.map((n,j)=>n-b.pos[j]))<0.5))).toBe(true);
+  }
   if(guestWalk){
     const [host,client]=reports;
     assertion(host.first.definition).toBe(client.first.definition);
     assertion(Math.abs(host.first.tick-client.first.tick)).toBeLessThanOrEqual(30);
     assertion(Math.abs(host.entered.tick-client.entered.tick)).toBeLessThanOrEqual(30);
-    console.log('Guest entrance observed on both peers',JSON.stringify(reports));
+    console.log('Guest entrance observed on both peers',JSON.stringify(reports.map(({local,entered,first})=>({local,entered,first}))));
   }
   if(combat){
     // Run Forerunner's existing checker in place. No runtime or tool files are installed by Spark.
@@ -859,7 +880,10 @@ function checkCampaignTrace(log,map,build,runtime,role){
       assertion(deaths[0]).toBeLessThan(outside.at(-1).tick);
       assertion(ids.has(first.id)).toBe(false);
     }else assertion(nearStart(first,0)).toBe(true);
-    return {local,entered,first};
+    const retry=build.expiry?{track,spawns:actors.filter(a=>nearStart(a,1))}:undefined;
+    if(retry)console.log('Wave samples',JSON.stringify(retry.spawns.filter((a,i)=>!i||a.tick!==retry.spawns[i-1].tick).filter((_,i)=>i%10===0)));
+    if(retry)console.log('Guest checkpoint track',JSON.stringify(track.filter(p=>p.tick>=entered.tick)));
+    return {local,entered,first,retry};
   }
   assertion(near,'Expected living actors at both authored spawn groups on the same early tick').toBeDefined();
   let local;

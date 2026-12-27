@@ -1,5 +1,9 @@
 # Spark creator handoff
 
+**Retry a fight after crossing into a room**
+
+In Level editor → AI encounters → Objectives, time limits & ending, set Fight 2 time limit (seconds). Line up co-op starts and place the entrance trigger inside the next room. Save and rebuild. Let the second fight run out of time with an enemy still alive to check the return to the checkpoint.
+
 **Wait for a teammate between fights**
 
 Place an area in the next room and save. In **Level editor → AI encounters → Bring a squad or fight from another campaign**, choose a fight with travel between stages. Set **Travel area** to the new area. Keep **Start fight** on the timer if players should fight before traveling. A guest can advance the fight while the host stays behind.

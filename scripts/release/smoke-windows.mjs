@@ -1064,7 +1064,8 @@ try {
     const arrival=transfer&&process.env.SPARK_SQUAD_ARRIVAL==='1';
     const partial=arrival&&process.env.SPARK_SQUAD_PARTIAL==='1';
     const swap=partial&&process.env.SPARK_SQUAD_LOCAL_WEAPON==='1';
-    const rowWalk=partial&&process.env.SPARK_SQUAD_WALK==='row';
+    const expiry=partial&&process.env.SPARK_SQUAD_WALK==='expiry';
+    const rowWalk=expiry||partial&&process.env.SPARK_SQUAD_WALK==='row';
     const regroup=rowWalk||partial&&process.env.SPARK_SQUAD_WALK==='regroup';
     const guestWalk=regroup||partial&&process.env.SPARK_SQUAD_WALK==='guest';
     const beyond=guestWalk||partial&&process.env.SPARK_SQUAD_WALK==='joined';
@@ -1303,6 +1304,8 @@ try {
           await selector.selectOption(squad.name);
           if(squad.spawner?.respawnSeconds)await panel.getByLabel('Respawn',{exact:true}).uncheck();
           if(squad.spawner?.minimum)await panel.getByLabel('Random amount').uncheck();
+          // Keep the timed wave alive under automatic fire through the deadline.
+          if(expiry&&squad===squads[2])await number('Spawn health',10000);
           if(reward&&squad!==squads[0]&&squad!==squads[2])await panel.getByLabel('Create actors when the map starts').uncheck({timeout:8000});
         }
         const id=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
@@ -1479,7 +1482,7 @@ try {
                 await bring.getByText('Objectives, time limits & ending',{exact:true}).click({timeout:8000});
                 await bring.getByLabel('Directions before fight 2').fill('Cross into the east room.',{timeout:8000});
                 await bring.getByLabel('Fight 2 objective',{exact:true}).fill('Secure the east room.',{timeout:8000});
-                await bring.getByLabel('Fight 2 time limit (seconds)').fill('45',{timeout:8000});
+                await bring.getByLabel('Fight 2 time limit (seconds)').fill(expiry?'2':'45',{timeout:8000});
               }
               if(localWeapon)await bring.getByRole('combobox',{name:/^Reward ·/}).selectOption(localWeapon.id,{timeout:8000});
             }
@@ -1522,7 +1525,7 @@ try {
               expect(steps.map(s=>s.kind)).toEqual(['objective','aiPlace','waitForEncounterClear','releaseSupplies','objective','waitForArea','objective','timedEncounter','saveAndWait']);
               expect(steps[4].text).toBe('Cross into the east room.');
               expect(steps[6].text).toBe('Secure the east room.');
-              expect(steps[7].seconds).toBe(45);
+              expect(steps[7].seconds).toBe(expiry?2:45);
             }else expect(steps.map(s=>s.kind)).toEqual(doc.logic.rules[0].actions.slice(partial?4:0).map(s=>s.kind));
             if(partial){
               expect(copy.logic.rules[0].event).toMatchObject(regroup?{kind:'timer',seconds:1}:{kind:'enter',triggerId:entrance.id});
@@ -1538,6 +1541,7 @@ try {
               expect(b.actorPath).toBe(squads[1].actorPath);
               expect(a.actorPath).not.toBe(squads[0].actorPath);
             }
+            if(expiry)expect(b.spawner.health).toBe(10000);
             expect(steps[3].targetId).toBe(prize.id);
             expect(steps[1].encounterName).toBe(a.name);
             expect(steps[rowWalk?7:arrival?8:6].encounterName).toBe(b.name);
@@ -1653,7 +1657,7 @@ try {
       }
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
-      receipt.squadCopy={crossing,walkArea,regroup,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={crossing,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';

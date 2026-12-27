@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**P04-003 and C34-ai-recovery** · Installed Spark d1b3b3af compiled CE 79721c52 after Undo/Redo, Save and reopen. The guest entered the linked room at tick 360. The host restored the checkpoint at ticks 535 and 689 after a two-second fight deadline. Both clients showed the guest back near the checkpoint and living enemies after the first restore. Fresh-process persistence and mission handoff remain open.
+
 **P04-003, C34-connected-world and C34-ai-recovery** · Installed Spark d1b3b3af → CE 065d44c7, private two-player D3D11. Line up co-op starts created the four-position row in one edit. Undo, Redo, Save and reopen passed. Imported stages 2–3 retained local travel area, changed directions, second objective, 45 s deadline and linked reward. Source unchanged. First enemy death 39, guest inside 360 with host outside, second group 384 on both peers. Timeout recovery, displayed wording and mission handoff not verified in this run.
 
 **P04-003 and C34-ai-recovery** · Installed 8e4ec365 → CE 8c61b5e3. Rebound an imported fight’s travel area to the destination room. Host and guest saw first group at 33, first death 39, guest in area at 360 and second group at 372. New copy-specific objectives, timers and outcomes await installed verification.
