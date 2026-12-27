@@ -278,7 +278,7 @@ it('firing points preserve native group on same-map paste and refuse cross-map o
  const original=project();original.quickForge!.gameMode='campaign';original.quickForge!.campaignEncounters=[{name:'guards',actorPath:'characters/grunt',position:[0,0,0],startActive:false,count:1,combat:{points:[{id:'f',position:[1,2,3],group:'z'}],groups:{attacking:['z'],attackingSearch:[],attackingGuard:['z'],defending:[],defendingSearch:[],defendingGuard:[]}}}];const point=forgeNodes(original.quickForge!).find(n=>n.type==='campaignFiring')!;copyForgeSelection(original,[point.value.id]);const clip=readForgeSelection()!;const next=applyForgePaste(original,await prepareForgePaste(original,clip));expect(next.project.quickForge!.campaignEncounters![0].combat!.points[1].group).toBe('z');await expect(prepareForgePaste({...original,id:'elsewhere'},clip)).rejects.toThrow(/belong to their source encounter/);const raw=JSON.parse(storage.get('guilty-spark:forge-clipboard-v1')!);raw.nodes[0].value.group='bad';storage.set('guilty-spark:forge-clipboard-v1',JSON.stringify(raw));expect(readForgeSelection()).toBeNull();
 });
 
-it('moves a staged fight to another campaign with new and existing areas as one edit',async()=>{
+function campaignTransferFixture(){
   const origin=project(),dest={...project(),id:'dest'};
   origin.quickForge!.gameMode=dest.quickForge!.gameMode='campaign';
   dest.quickForge!.runtimeId='haloCustomEdition';
@@ -299,8 +299,16 @@ it('moves a staged fight to another campaign with new and existing areas as one 
     destinationId:end.id,destinationObjective:'Return',finish:true})};
   const existing=addLogicTrigger(dest.quickForge!,[-2,1,1]);
   dest.quickForge=existing.document;
-  const snapshot=JSON.stringify([mission,dest]);
   const id=mission.quickForge.logic!.rules[0].id;
+  const local=structuredClone(dest);
+  local.quickForge!.placements.push({id:'local',tagClass:'weap',name:'Local weapon',tagPath:'weapons/rifle',
+    tagId:3,sourceProjectId:null,sourceSha256:null,position:[0,0,0],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:false});
+  return {dest,mission,actor,gun,id,end,existing,local};
+}
+
+it('moves a staged fight to another campaign with new and existing areas as one edit',async()=>{
+  const {dest,mission,actor,gun,id,end,existing,local}=campaignTransferFixture();
+  const snapshot=JSON.stringify([mission,dest]);
   const calls:string[]=[];
   const scripted=structuredClone(dest);
   scripted.quickForge!.logic!.manualSource='(script startup example (sleep 1))';
@@ -353,14 +361,78 @@ it('moves a staged fight to another campaign with new and existing areas as one 
   assert.deepEqual(historyReducer(undone,{type:'redo'}).current!.quickForge!.logic,logic);
   assert.throws(()=>place(new Map([[end.id,'gone']])),/existing destination/);
   assert.equal(JSON.stringify([mission,dest]),snapshot);
-  const local=structuredClone(dest);
-  local.quickForge!.placements.push({id:'local',tagClass:'weap',name:'Local weapon',tagPath:'weapons/rifle',
-    tagId:3,sourceProjectId:null,sourceSha256:null,position:[0,0,0],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:false});
   const withPrize={...prepared,fight:{...prepared.fight!,rewards:[['source']]}};
   assert.throws(()=>placeTransferredFight(local,mission,withPrize,[5,2,0],90,new Map()),/pickup/);
   const bound=placeTransferredFight(local,mission,withPrize,[5,2,0],90,new Map(),new Map([['source','local']]));
   const rebound=readCampaignFight(bound.project.quickForge.logic!.rules[0])!;
   assert.deepEqual(rebound.rewards,[['local'],[]]);
+});
+
+it('copies fight rewards with shared dependency recovery or individual substitutions',async()=>{
+  const {dest,mission,actor,gun,id,local}=campaignTransferFixture();
+  const calls:string[]=[];
+  const prizeDoc=structuredClone(mission.quickForge);
+  const template=local.quickForge!.placements.find(p=>p.id==='local')!;
+  const kit={...gun,id:'med',tagClass:'eqip',tagPath:'powerups/health',tagId:14,nativePath:'gs_assets_c/health'};
+  for(const b of [gun,kit]){
+    prizeDoc.placements.push({...template,id:b.id,tagPath:b.nativePath,tagClass:b.tagClass as 'weap'|'eqip',
+      sourceProjectId:b.sourceProjectId,sourceSha256:b.sourceSha256,tagId:b.tagId,locked:true,position:[2,1,0]});
+  }
+  const ruleBefore=prizeDoc.logic!.rules[0];
+  const prizeMission={...mission,nativeAssetImports:[actor,gun,kit],quickForge:addCampaignFight(prizeDoc,
+    {...readCampaignFight(ruleBefore)!,rewards:[['rifle'],['med']]},ruleBefore)};
+  const prizeSnapshot=JSON.stringify(prizeMission);
+  const extract=async(_p:Project,asset:{class:string})=>{
+    calls.push(asset.class);
+    return {...(asset.class==='actv'?actor:asset.class==='weap'?gun:kit),id:'new'+asset.class,nativePath:'gs_assets_dest/'+asset.class};
+  };
+  calls.length=0;
+  const all=await prepareSquadTransfer(dest,prizeMission,'guards',false,false,extract,id);
+  assert.deepEqual(calls,['actv','weap','eqip']);
+  const moved=placeTransferredFight(dest,prizeMission,all,[5,2,0],90,new Map());
+  const roundTrip=JSON.parse(JSON.stringify(moved.project)) as Project;
+  const after=roundTrip.quickForge!;
+  const rewards=readCampaignFight(after.logic!.rules[0])!.rewards!;
+  for(const [i,b] of [gun,kit].entries()){
+    const placed=after.placements.find(p=>p.id===rewards[i][0])!;
+    assert.ok(placed.id!==b.id&&!placed.locked);
+    assert.equal(placed.tagPath,b.tagPath);
+    assert.deepEqual(placed.position,[4,4,0]);
+    assert.ok(Math.abs(placed.rotation[2]-Math.PI/2)<1e-5);
+  }
+  assert.equal(JSON.stringify(prizeMission),prizeSnapshot);
+  calls.length=0;
+  const localLinks=new Map([['med','local']]);
+  const mixed=await prepareSquadTransfer(local,prizeMission,'guards',false,false,extract,id,localLinks).catch(e=>String(e));
+  assert.match(String(mixed),/different version/);
+  assert.deepEqual(calls,[]);
+  local.quickForge!.placements.find(p=>p.id==='local')!.tagPath='weapons/pistol';
+  const mixedReady=await prepareSquadTransfer(local,prizeMission,'guards',false,false,extract,id,localLinks);
+  assert.deepEqual(calls,['actv','weap']);
+  const mixedDoc=placeTransferredFight(local,prizeMission,mixedReady,[5,2,0],90,new Map(),localLinks).project.quickForge;
+  assert.deepEqual(readCampaignFight(mixedDoc.logic!.rules[0])!.rewards![1],['local']);
+  assert.equal(mixedDoc.placements.length,local.quickForge!.placements.length+1);
+  const loose=structuredClone(prizeMission);
+  const medicine=loose.quickForge.placements.find(p=>p.id==='med')!;
+  Object.assign(medicine,{tagPath:'powerups/health',tagId:null,sourceProjectId:null,sourceSha256:null});
+  calls.length=0;
+  const unconfirmed=await prepareSquadTransfer(dest,loose,'guards',false,false,extract,id).catch(String);
+  assert.match(String(unconfirmed),/editing kit/);
+  assert.deepEqual(calls,[]);
+  const confirmed=await prepareSquadTransfer(dest,loose,'guards',false,true,extract,id);
+  assert.equal(confirmed.pending.find(p=>p.id==='med')!.tagPath,'powerups/health');
+  assert.deepEqual(calls,['actv','weap']);
+  medicine.publishedAssetId='published';
+  calls.length=0;
+  const shared=await prepareSquadTransfer(dest,loose,'guards',false,true,extract,id).catch(String);
+  assert.match(String(shared),/shared item/);
+  assert.deepEqual(calls,[]);
+  const substitute=await prepareSquadTransfer(local,loose,'guards',false,false,extract,id,localLinks);
+  assert.deepEqual(substitute.pending.map(p=>p.id),['rifle']);
+  const historyWithRewards=historyReducer(historyReducer(initialHistory,{type:'load',project:dest}),{type:'edit',project:moved.project,description:'Import rewards'});
+  const beforeRewards=historyReducer(historyWithRewards,{type:'undo'});
+  assert.deepEqual(beforeRewards.current,dest);
+  assert.deepEqual(historyReducer(beforeRewards,{type:'redo'}).current!.quickForge!.placements,after.placements);
 });
 
 it('transfers a mixed campaign squad with shared actor and weapon ownership in one edit',async()=>{

@@ -296,13 +296,14 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   }
   const overview=useMemo(()=>{
     if(!origin||!originName)return;
-    try{return {plan:planSquadTransfer(origin,originName,allTypes,fightId||undefined)};}
+    try{return {plan:planSquadTransfer(origin,originName,allTypes,fightId||undefined,pickupLinks)};}
     catch(e){return {issue:String(e)};}
-  },[origin,originName,allTypes,fightId]);
+  },[origin,originName,allTypes,fightId,pickupLinks]);
   const selectedFight=overview?.plan?.fight;
   const rewards=selectedFight?.rewards?.flat()??[];
   const pickups=rewards.length&&doc?campaignPickups(doc):[];
-  const needsPickup=rewards.some(id=>!pickups.some(p=>p.id===pickupLinks.get(id)));
+  const options=overview?.plan?.rewardOptions;
+  const needsPickup=rewards.some(id=>pickupLinks.get(id)?!pickups.some(p=>p.id===pickupLinks.get(id)):!!options?.get(id)?.issue);
   async function transferSquad(){
     if(!origin||!onPlaceStart||importing||placing||needsPickup)return;
     const input=latest.current,life=scope.current,angle=copyTurn.trim()?Number(copyTurn):NaN;
@@ -310,7 +311,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
     const release=beginProjectMutation(input.id);
     setImporting(true);setError('');
     try{
-      const prepared=await prepareSquadTransfer(input,origin,originName,allTypes,useKit,undefined,fightId||undefined);
+      const prepared=await prepareSquadTransfer(input,origin,originName,allTypes,useKit,undefined,fightId||undefined,pickupLinks);
       const {bindings,members}=prepared;
       if(!life.active||scope.current!==life)return;
       const unchanged=()=>latest.current.quickForge===input.quickForge&&latest.current.nativeAssetImports===input.nativeAssetImports;
@@ -473,12 +474,13 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
             {selectedFight&&<>
               <small>{combatStages(selectedFight).map(s=>s.objective).join(' → ')} · Ends at a checkpoint.</small>
               {!selectedFight.triggerId&&<small>Starts automatically one second into the mission.</small>}
-              {rewards.map(id=><label key={id}>Replace reward · {origin.quickForge?.placements.find(p=>p.id===id)?.name??'Missing pickup'}
-                <select value={pickupLinks.get(id)??''} onChange={e=>setPickupLinks(new Map(pickupLinks).set(id,e.target.value))}>
-                  <option value="">{pickups.length<rewards.length?'Place more weapons or equipment first':'Choose a pickup here'}</option>
-                  {pickups.map(p=><option key={p.id} value={p.id} disabled={rewards.some(r=>r!==id&&pickupLinks.get(r)===p.id)}>{p.name} · {p.position.map(n=>Number(n.toFixed(1))).join(', ')}</option>)}
+              {rewards.map(id=><label key={id}>Reward · {origin.quickForge?.placements.find(p=>p.id===id)?.name??'Missing pickup'}
+                <select value={pickupLinks.get(id)??''} onChange={e=>{setPickupLinks(new Map(pickupLinks).set(id,e.target.value));setUseKit(false);setError('');}}>
+                  <option value="">{options?.get(id)?.issue?options.get(id)?.issue:options?.get(id)?.kitPath?'Copy with formation · use kit tag':'Copy with formation · import asset'}</option>
+                  {pickups.map(p=><option key={p.id} value={p.id} disabled={rewards.some(r=>r!==id&&pickupLinks.get(r)===p.id)}>Use {p.name} · {p.position.map(n=>Number(n.toFixed(1))).join(', ')}</option>)}
                 </select>
               </label>)}
+              {needsPickup&&<small role="status">Choose an unused weapon or equipment for each unavailable reward. Place one in this map first if needed.</small>}
               {fightAreas(selectedFight).map(id=><label key={id}>
                 {id===selectedFight.triggerId?'Start area':id===selectedFight.destinationId?'Destination':'Travel area'} · {origin.quickForge?.logic?.triggers.find(t=>t.id===id)?.name}
                 <select value={areaLinks.get(id)??''} onChange={e=>setAreaLinks(new Map(areaLinks).set(id,e.target.value))}>
@@ -494,7 +496,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
             <label>Turn (degrees)<input type="number" min={-360} max={360} value={copyTurn} onChange={e=>setCopyTurn(e.target.value)}/></label>
             {overview?.issue&&<Notice>{overview.issue}</Notice>}
             {overview?.plan&&<>
-              <small>{overview.plan.starts} starts · {overview.plan.dependencies.size} imported tags. Click the floor for the first start. Patrols and firing points follow. {fightId?'Other mission events stay in the original.':'Mission events stay in the original.'}</small>
+              <small>{overview.plan.starts} starts · {overview.plan.dependencies.size} squad tags to check. Click the floor for the first start. Patrols, firing points and copied rewards follow. {fightId?'Other mission events stay in the original.':'Mission events stay in the original.'}</small>
               {!fightId&&overview.plan.members.some(m=>!m.startActive)&&<small>Some groups need a new spawn event or Create actors when the map starts.</small>}
               {!!overview.plan.loose.length&&<label><input type="checkbox" checked={useKit} onChange={e=>setUseKit(e.target.checked)}/>My destination kit contains these tags
                 <small style={{overflowWrap:'anywhere'}}>{overview.plan.loose.join(' · ')}</small></label>}

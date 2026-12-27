@@ -1,8 +1,8 @@
 import {checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
-import {fightAreas,combatStages,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
+import {campaignPickups,fightAreas,combatStages,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
 import {copyCampaignFormation,campaignEncounterStarts,campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
 import { pointInsideForgeRoom, appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
-import type { ForgeNode, ForgeMaterial, ForgeAsset } from './forge';
+import type { ForgePlacement, ForgeNode, ForgeMaterial, ForgeAsset } from './forge';
 import type { Project, NativeAssetImport, RuntimeId, Vec3 } from './types';
 import { prepareAssetImport, attachAssetImport } from './nativeAssetImport';
 
@@ -180,7 +180,30 @@ const sameSource=(a:NativeAssetImport,b:NativeAssetImport)=>a.tagClass===b.tagCl
 /** Resolve dependencies before entering floor placement. Keep the target
  * unchanged until the whole formation fits and its single edit is accepted. */
 type SquadSource=Pick<Project,'id'|'title'|'quickForge'|'nativeAssetImports'>;
-export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolean,fightId?:string){
+function placementAsset(v:ForgePlacement,imports:readonly NativeAssetImport[]){
+  const path=workshopShaderKey(v.tagPath);
+  const source=imports.find(b=>workshopShaderKey(b.nativePath)===path&&b.tagClass===v.tagClass&&
+    b.tagId===v.tagId&&b.sourceProjectId===v.sourceProjectId&&b.sourceSha256===v.sourceSha256);
+  return {key:'clipboard',name:v.name,path:source?.tagPath??v.tagPath,class:v.tagClass,
+    tagId:v.tagId!,sourceProjectId:v.sourceProjectId!,sourceSha256:v.sourceSha256!,cacheVersion:0};
+}
+
+function rewardOption(origin:SquadSource,id:string){
+  const item=origin.quickForge?.placements.find(p=>p.id===id);
+  if(!item||!['weap','eqip'].includes(item.tagClass))return {issue:'Source pickup missing'};
+  if(item.publishedAssetId)return {issue:'Choose a local replacement for this shared item'};
+  const asset=placementAsset(item,origin.nativeAssetImports??[]);
+  if(!asset.path.trim()||workshopShaderKey(asset.path).startsWith('gs_assets_'))
+    return {issue:'Original tag unavailable'};
+  if(item.sourceProjectId==null&&item.sourceSha256==null&&item.tagId==null)
+    return {item,kitPath:item.tagPath};
+  if(!asset.sourceProjectId||!asset.sourceSha256||!/^[a-f0-9]{64}$/i.test(asset.sourceSha256)||
+    !Number.isSafeInteger(asset.tagId)||asset.tagId<0||asset.tagId>0xffffffff)
+    return {issue:'Missing original map identity'};
+  return {item,asset};
+}
+
+export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolean,fightId?:string,pickupLinks:ReadonlyMap<string,string>=new Map()){
   const doc=origin.quickForge;
   if(!doc||doc.native||doc.gameMode!=='campaign')throw Error('Choose a QuickForge campaign with editable squads.');
   const rule=doc.logic?.rules.find(r=>r.id===fightId);
@@ -206,15 +229,36 @@ export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolea
     inspect(row.actorPath,'actv');
     if(row.spawner?.weapon)inspect(row.spawner.weapon,'weap');
   }
-  return {members,starts:starts.length,dependencies,loose:[...loose],fight};
+  const rewardOptions=new Map((fight?.rewards?.flat()??[]).map(id=>[id,rewardOption(origin,id)] as const));
+  for(const [id,option] of rewardOptions)if(!pickupLinks.get(id)&&option.kitPath)loose.add(option.kitPath);
+  return {members,starts:starts.length,dependencies,loose:[...loose],fight,rewardOptions};
 }
 
 export async function prepareSquadTransfer(target:Project,origin:SquadSource,name:string,allTypes:boolean,
-  useKit:boolean,prepare=prepareAssetImport,fightId?:string){
+  useKit:boolean,prepare=prepareAssetImport,fightId?:string,pickupLinks:ReadonlyMap<string,string>=new Map()){
   const doc=target.quickForge;
   if(!doc||doc.native||doc.gameMode!=='campaign'||!['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId))
     throw Error('Open an editable Halo 1 campaign before bringing in a squad.');
-  const plan=planSquadTransfer(origin,name,allTypes,fightId);
+  const plan=planSquadTransfer(origin,name,allTypes,fightId,pickupLinks);
+  const options=plan.rewardOptions;
+  const available=new Set(campaignPickups(doc).map(p=>p.id));
+  const pending:ForgePlacement[]=[];
+  for(const [id,option] of options){
+    const linked=pickupLinks.get(id);
+    if(linked){
+      if(!available.delete(linked))throw Error('Choose a different unused pickup for each reward.');
+      continue;
+    }
+    if(!option.item)throw Error(option.issue+'. Choose a pickup in this map.');
+    const copy=structuredClone(option.item);
+    if(option.asset)copy.tagPath=option.asset.path;
+    if([...doc.placements,...pending].some(p=>p.tagClass===copy.tagClass&&
+      workshopShaderKey(p.tagPath)===workshopShaderKey(copy.tagPath)&&p.sourceSha256!==copy.sourceSha256))
+      throw Error(copy.name+' uses a different version of a tag in this map. Choose a local reward instead.');
+    pending.push(copy);
+  }
+  if(doc.placements.length+pending.length>1024)throw Error('This map supports 1024 placements. Use existing pickups for the rewards.');
+
   if(plan.fight&&doc.logic?.manualSource!=null)throw Error('This campaign uses a custom script. Switch to visual rules or bring the squad alone.');
   if(plan.loose.length&&!useKit)throw Error('Confirm that the destination editing kit contains the listed tags.');
   const current=doc.campaignEncounters??[];
@@ -222,21 +266,32 @@ export async function prepareSquadTransfer(target:Project,origin:SquadSource,nam
     throw Error('This map has room for 16 groups and 128 starts. Copy fewer types or remove unused groups.');
   const bindings:NativeAssetImport[]=[],resolve=importResolver(target,bindings,prepare);
   const paths=new Map<string,string>();
-  for(const [key,source] of plan.dependencies){
-    const admitted=await resolve({key,name:source.tagPath,path:source.tagPath,class:source.tagClass,
-      tagId:source.tagId,sourceProjectId:source.sourceProjectId,sourceSha256:source.sourceSha256,cacheVersion:0});
+  async function admit(asset:Parameters<typeof resolve>[0]){
+    const prior=bindings.find(b=>b.tagClass===asset.class&&b.sourceProjectId===asset.sourceProjectId&&
+      b.sourceSha256===asset.sourceSha256&&b.tagId===asset.tagId&&workshopShaderKey(b.tagPath)===workshopShaderKey(asset.path));
+    if(prior)return prior;
+    const admitted=await resolve(asset);
     if([...(target.nativeAssetImports??[]),...bindings].some(b=>
       (b.id===admitted.id||b.tagClass===admitted.tagClass&&workshopShaderKey(b.nativePath)===workshopShaderKey(admitted.nativePath))&&
       (!sameSource(b,admitted)||workshopShaderKey(b.nativePath)!==workshopShaderKey(admitted.nativePath))))
-      throw Error('Another asset uses the destination path for '+source.tagPath+'. Resolve the import conflict first.');
+      throw Error('Another asset uses the destination path for '+asset.path+'. Resolve the import conflict first.');
+    return admitted;
+  }
+  for(const [key,source] of plan.dependencies){
+    const admitted=await admit({key,name:source.tagPath,path:source.tagPath,class:source.tagClass,
+      tagId:source.tagId,sourceProjectId:source.sourceProjectId,sourceSha256:source.sourceSha256,cacheVersion:0});
     paths.set(key,admitted.nativePath);
+  }
+  for(const item of pending){
+    const asset=options.get(item.id)?.asset;
+    if(asset)item.tagPath=(await admit(asset)).tagPath;
   }
   const members=structuredClone(plan.members);
   for(const row of members){
     row.actorPath=paths.get('actv:'+workshopShaderKey(row.actorPath))??row.actorPath;
     if(row.spawner?.weapon)row.spawner.weapon=paths.get('weap:'+workshopShaderKey(row.spawner.weapon))??row.spawner.weapon;
   }
-  return {bindings,members,fight:plan.fight};
+  return {bindings,members,fight:plan.fight,pending};
 }
 
 /** Keep all stages in a single rigid transform, even when their squads
@@ -273,7 +328,25 @@ export function placeTransferredFight(target:Project,origin:SquadSource,
     logic.triggers.push(copy);
     areas.set(id,copy.id);
   }
-  const next=insertCampaignFightCopy({...doc,logic,campaignEncounters:[...entries,...copies]},fight,areas,names,pickups);
+  const rewardIds=new Map(pickups);
+  let placed=doc;
+  if(prepared.pending.length){
+    const nodes=prepared.pending.map(item=>{
+      const center=move(item.position);
+      if(!pointInsideForgeRoom(doc,center))
+        throw Error(item.name+' would land outside playable space. Move the formation or choose a local pickup.');
+      const value=structuredClone(item);
+      value.position=center;
+      value.rotation[2]=turn(value.rotation[2]);
+      value.visible=true;
+      value.locked=false;
+      return {type:'placement' as const,value};
+    });
+    const added=appendForgeNodes(doc,nodes);
+    placed=added.document;
+    prepared.pending.forEach((item,i)=>rewardIds.set(item.id,added.ids[i]));
+  }
+  const next=insertCampaignFightCopy({...placed,logic,campaignEncounters:[...entries,...copies]},fight,areas,names,rewardIds);
   return {project:{...bindings.reduce(attachAssetImport,target),quickForge:next},first:copies[members.findIndex(e=>e.name===fight.first)]};
 }
 
@@ -412,24 +485,7 @@ export async function prepareForgePaste(
     // A copied imported instance may carry a staged path. Receipt metadata
     // only locates its original identity; native admission still checks the
     // actual original tag and complete dependency closure.
-    const origin = clip.nativeImports.find(
-      (b) =>
-        b.nativePath.replaceAll('\\', '/').toLowerCase() === v.tagPath.replaceAll('\\', '/').toLowerCase() &&
-        b.tagId === v.tagId &&
-        b.tagClass === v.tagClass &&
-        b.sourceProjectId === v.sourceProjectId &&
-        b.sourceSha256 === v.sourceSha256,
-    );
-    const admitted = await resolve({
-      key: 'clipboard',
-      name: v.name,
-      path: origin?.tagPath ?? v.tagPath,
-      class: v.tagClass,
-      tagId: v.tagId!,
-      sourceProjectId: v.sourceProjectId!,
-      sourceSha256: v.sourceSha256!,
-      cacheVersion: 0,
-    });
+    const admitted = await resolve(placementAsset(v,clip.nativeImports));
     // Documents retain the original source identity. The native compiler's
     // existing apply_quickforge binding rewrites only its staged copy.
     v.tagPath = admitted.tagPath;
