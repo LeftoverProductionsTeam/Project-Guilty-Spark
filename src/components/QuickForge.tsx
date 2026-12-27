@@ -95,7 +95,7 @@ import {
   nodeRotation,
   forgePlayerStart,
   placeAsset,
-  pointInsideForgeRoom, forgeAreaFits, teleportPlacement, placeCtfBase,
+  pointInsideForgeRoom, forgeAreaFits, placeRaceLoop, editRaceCourse, teleportPlacement, placeCtfBase,
   patchForgeNode,
   removeForgeNodes,
   snapPoint,
@@ -248,6 +248,7 @@ type PaletteItem =
   | { type: 'trigger' }
   | { type: 'spawner' }
   | { type:'powerup'; choice:string }
+  | { type: 'raceLoop' }
   | { type: 'hillPolygon' }
   | { type: 'ctfBase'; team: number }
   | { type: 'teleportPair' }
@@ -1093,7 +1094,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   pointerDrop.current = (item, point) => {
     if(item.type==='powerup'&&!point){notify('Drop the power-up on a playable floor.','error');return;}
     if(item.type==='spawner'&&!point){notify('Drop the AI spawner on a playable floor.','error');return;}
-    if ((item.type === 'hillPolygon'||item.type === 'teleportPair'||item.type==='ctfBase') && !point) {
+    if ((item.type==='raceLoop'||item.type === 'hillPolygon'||item.type === 'teleportPair'||item.type==='ctfBase') && !point) {
       notify('Point to an editable map surface to place this objective.', 'error');
       return;
     }
@@ -1810,6 +1811,20 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
     throw Error('No clear preset position. Drag Add four-corner hill onto an open area in the map.');
   }
+  function addRaceLoop(rawPoint?:Vec3){
+    if(!multiplayer||doc.native||studioRole==='viewer'||assetBusy||bspMode)return false;
+    const space=doc.workshop?.brushes.find(b=>b.role==='space');
+    const room=doc.geometry.find(b=>b.kind==='room');
+    const [x,y]=space?workshopPivot(space):room?.position??[0,0];
+    const floor=space?Math.min(...space.vertices.map(v=>worldVertex(space,v)[2])):room?room.position[2]-room.dimensions[2]/2:0;
+    try{
+      const {next,first}=placeRaceLoop(doc,objectiveFloor(rawPoint??[x,y,floor],gridSnap?snap:0));
+      if(!commit(next,'Add Race loop'))return false;
+      setSelected([first]);setTab('properties');setShowGameRoutes(true);
+      notify('Move each checkpoint to shape the route. Add vehicle starts and check the driving path before racing.','info');
+      return true;
+    }catch(error){notify(String(error),'error');return false;}
+  }
   function addPolygonHill(rawPoint?: Vec3) {
     const usageId = nextFreeUsageId(doc, 'hill');
     if (usageId === null || doc.objectives.length + 4 > 200) {
@@ -1868,6 +1883,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     );
   }
   function add(item: PaletteItem, rawPoint: Vec3 = [0, 0, 0],switchToCampaign=false) {
+    if(item.type==='raceLoop')return addRaceLoop(rawPoint);
     const point = snapPoint(rawPoint, gridSnap ? snap : 0);
     if (item.type === 'brush' && doc.workshop) {
       if (item.kind === 'floor' && studioRole !== 'viewer' && !doc.native) {
@@ -2093,6 +2109,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     ...(project.firefight?[{key:'zone',item:{type:'zone'} as const,name:'AI spawn zone',group:'Gameplay'}]:[]),
     ...(multiplayer?[
       ...(!doc.native?['Red','Blue'].map((label,team)=>({key:'ctfBase:'+team,item:{type:'ctfBase',team} as const,name:label+' CTF base',group:'Objectives',floorOnly:true})):[]),
+      ...(!doc.native&&!doc.objectives.some(o=>o.kind==='raceCheckpoint')?[{key:'raceLoop',item:{type:'raceLoop'} as const,name:'Race loop',group:'Objectives',floorOnly:true}]:[]),
       {key:'hillPolygon',item:{type:'hillPolygon'} as const,name:'Four-corner hill',group:'Objectives'},
       {key:'teleportPair',item:{type:'teleportPair'} as const,name:'Teleporter pair',group:'Objectives'},
     ]:[]),
@@ -3175,6 +3192,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         'objective',
                         'asset',
                         'zone',
+                        'raceLoop',
                         'hillPolygon',
                         'teleportPair',
                         'ctfBase',
@@ -3183,7 +3201,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       const hit = dropPoint.current?.(event.clientX, event.clientY) ?? ghost;
                       if(item.type==='powerup'&&!hit)throw Error('Drop the power-up on a playable floor.');
                       if(item.type==='spawner'&&!hit)throw Error('Drop the AI spawner on a playable floor.');
-                      if ((item.type === 'hillPolygon'||item.type === 'teleportPair'||item.type==='ctfBase') && !hit)
+                      if ((item.type==='raceLoop'||item.type === 'hillPolygon'||item.type === 'teleportPair'||item.type==='ctfBase') && !hit)
                         throw new Error(
                           'Point to an editable map surface to place this objective. No geometry is changed.',
                         );
@@ -4047,6 +4065,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                               onClick={()=>pointerDrop.current({type:'ctfBase',team},viewPoint()??null)}>
                               <Flag size={17}/> {label} CTF base
                             </button>)}
+                          {multiplayer&&!doc.native&&!doc.objectives.some(o=>o.kind==='raceCheckpoint')&&
+                            <button type="button" {...draggable({type:'raceLoop'})} onClick={()=>addRaceLoop()}
+                              title="Place four movable checkpoints on a flat floor, 8 units apart">
+                              <Flag size={17}/> Add Race loop · drag into map
+                            </button>}
                           <button
                             type="button"
                             title="Place four editable hill boundary markers as a 5×5 convex square with one shared usage ID. Each corner is movable with XYZ arrows. Compiled Halo CE King game rules read these flags."
@@ -5196,6 +5219,14 @@ function ForgeProperties({
   const node = chosen.length === 1 ? chosen[0] : null;
   const orderedMarker=node?.type==='objective'&&(node.value.kind==='raceCheckpoint'||node.value.kind==='oddball')?node.value:undefined;
   const orderedCount=orderedMarker?doc.objectives.filter(o=>o.kind===orderedMarker.kind).length:0;
+  function changeCourse(action:'reverse'|'aim'|'start'){
+    if(!orderedMarker||readOnly)return;
+    try{
+      const next=editRaceCourse(doc,action,orderedMarker.id);
+      if(next!==doc)commit(next,{reverse:'Reverse Race course',aim:'Aim checkpoints',start:'Move lap start'}[action]);
+      else notify('The course already matches.','info');
+    }catch(error){notify(String(error),'error');}
+  }
   function changeOrder(index?:number){
     if(!orderedMarker||readOnly)return;
     try{
@@ -5658,6 +5689,17 @@ function ForgeProperties({
                 </label>
                 <p className="forge-hint">
                   {orderedMarker&&<button type="button" disabled={readOnly} onClick={()=>changeOrder()}>Fix numbering</button>}
+                  {orderedMarker?.kind==='raceCheckpoint'&&orderedCount>=2&&<>
+                    {orderedMarker.sequence!==0&&<button type="button" disabled={readOnly} onClick={()=>changeCourse('start')}>Start lap here</button>}
+                    {orderedCount>2&&<button type="button" disabled={readOnly} title="Keep the start and face each checkpoint toward the next one" onClick={()=>changeCourse('reverse')}>Reverse course</button>}
+                    <button type="button" disabled={readOnly} onClick={()=>changeCourse('aim')}>Aim along course</button>
+                  </>}
+                  {orderedMarker&&orderedCount>1&&<button type="button" onClick={()=>{
+                    const markers=doc.objectives.filter(o=>o.kind===orderedMarker.kind);
+                    const locked=markers.find(o=>o.locked);
+                    if(locked){notify('Unlock '+locked.name+' to select the group.','info');return;}
+                    selectMarkers(markers.map(o=>o.id));
+                  }}>{orderedMarker.kind==='raceCheckpoint'?'Select whole course':'Select all ball starts'}</button>}
                   {linked.length>1&&<button type="button" onClick={()=>{
                     const locked=linked.find(o=>o.locked);
                     if(locked){notify('Unlock '+locked.name+' before selecting the entire group.','info');return;}
@@ -5668,7 +5710,7 @@ function ForgeProperties({
                   {node.value.kind === 'hill'
                     ? 'Use one marker for a 2×2 hill or 3–8 corners for a larger hill. Never use two. Copy the whole hill to make a separate area.'
                     : node.value.kind === 'raceCheckpoint'
-                      ? 'Changing the order moves the other checkpoints with it. Start at 0 and face each checkpoint along the course.'
+                      ? 'Checkpoint 0 starts the lap. After moving checkpoints, use Aim along course to face each one toward the next.'
                       : node.value.kind === 'teleportFrom' || node.value.kind === 'teleportTo'
                         ? 'Copy both ends for a separate link. Copy one end to share this channel. Check exit direction to avoid loops.'
                         : 'Start 0 spawns first. Changing the order shifts the other starts automatically.'}

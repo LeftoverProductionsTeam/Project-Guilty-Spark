@@ -862,6 +862,50 @@ export function hillCopyOffset(doc:QuickForgeDocument,nodes:ForgeNode[]):Vec3|un
   }
 }
 
+/** Only the sequence and facing change. Preserve map row order and object identities. */
+export function editRaceCourse(doc:QuickForgeDocument,action:'reverse'|'aim'|'start',selected:string){
+  const course=doc.objectives.filter(o=>o.kind==='raceCheckpoint').sort((a,b)=>a.sequence-b.sequence);
+  if(course.length<2||course.length>32||course.some((o,i)=>o.sequence!==i))
+    throw Error('Use 2–32 checkpoints and Fix numbering before editing the course.');
+  const start=course.findIndex(o=>o.id===selected);
+  if(start<0)throw Error('Select a checkpoint again.');
+  if(action==='start')course.push(...course.splice(0,start));
+  if(action==='reverse'){
+    if(course.length===2)return doc;
+    course.push(...course.splice(1).reverse());
+  }
+  const changes=new Map<ForgeObjective,ForgeObjective>();
+  course.forEach((o,sequence)=>{
+    let facing=o.facing;
+    if(action!=='start'){
+      const [x,y]=course[(sequence+1)%course.length].position;
+      const dx=x-o.position[0],dy=y-o.position[1];
+      if(!(Math.hypot(dx,dy)>0))throw Error('Move '+o.name+' apart from the next checkpoint first.');
+      facing=Math.atan2(dy,dx);
+    }
+    if(o.sequence===sequence&&o.facing===facing)return;
+    if(o.locked)throw Error('Unlock '+o.name+' to change the course.');
+    changes.set(o,{...o,sequence,facing});
+  });
+  return changes.size?{...doc,objectives:doc.objectives.map(o=>changes.get(o)??o)}:doc;
+}
+
+export function placeRaceLoop(doc:QuickForgeDocument,center:Vec3,ids:()=>string=()=>crypto.randomUUID()){
+  if(doc.objectives.some(o=>o.kind==='raceCheckpoint'))throw Error('This map already has a course. Add individual checkpoints to extend it.');
+  if(doc.objectives.length>196)throw Error('Free four objective slots before placing a loop.');
+  const [x,y,z]=center;
+  const corners:Vec3[]=[[x-4,y-4,z],[x+4,y-4,z],[x+4,y+4,z],[x-4,y+4,z]];
+  if(!corners.every(p=>forgeAreaFits(doc,p,.25)&&(!doc.geometry.length&&!doc.workshop||!pointInsideForgeRoom(doc,[p[0],p[1],z-.05]))&&
+    (doc.workshop||!doc.geometry.some(b=>b.kind!=='room'&&insideBrushBounds(b,raisedMarker(p))))))
+    throw Error('Drag the loop onto a flat floor with room for four corners 8 units apart, or place individual checkpoints.');
+  const markers:ForgeObjective[]=corners.map((p,sequence)=>({
+    id:ids(),kind:'raceCheckpoint',name:'Checkpoint '+['A','B','C','D'][sequence],
+    position:raisedMarker(p),facing:0,team:-1,sequence,visible:true,locked:false,
+  }));
+  const next=editRaceCourse({...doc,objectives:[...doc.objectives,...markers]},'aim',markers[0].id);
+  return {next,first:markers[0].id};
+}
+
 /** Check the complete group before adding any markers to history. These are
  * containment samples, not a substitute for native traversal checks. */
 export function forgeAreaFits(doc:QuickForgeDocument,[x,y,z]:Vec3,radius:number):boolean {
