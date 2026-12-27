@@ -153,14 +153,18 @@ if (source==='--installed') {
         await context.beginRendering('editor');
         try{
           await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
-            {env:{...env,...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
+            {env:{...env,...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
               SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
           if(!receipt.complete||receipt.executableSha256!==sha||receipt.squadCopy?.encounters!==4||!receipt.squadCopy.sha256)
             throw Error('Missing compiled squad copy evidence');
           console.log(JSON.stringify(receipt.squadCopy));
           if(play){
-            if(receipt.squadPlay?.sha256!==receipt.squadCopy.sha256||receipt.squadPlay?.build!==receipt.squadCopy.build)
+            if(process.env.SPARK_SQUAD_REVISION==='1'){
+              const revised=receipt.squadPlay;
+              if(!revised?.sha256||!revised.build||revised.health!==175||revised.sha256===receipt.squadCopy.sha256||revised.build===receipt.squadCopy.build)
+                throw Error('Play did not compile and load the revised squad.');
+            }else if(receipt.squadPlay?.sha256!==receipt.squadCopy.sha256||receipt.squadPlay?.build!==receipt.squadCopy.build)
               throw Error('Play did not launch the exact validated campaign.');
             console.log(JSON.stringify(receipt.squadPlay));
           }else await verifyCopiedCampaign(context,runDevelopmentCommand,receipt.squadCopy,runtime,map);

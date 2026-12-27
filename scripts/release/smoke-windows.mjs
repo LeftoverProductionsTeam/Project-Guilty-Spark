@@ -1330,6 +1330,16 @@ try {
         const actions=build.locator('.forge-build-actions');
         const play=actions.getByRole('button',{name:'Play',exact:true});
         await expect(play).toBeEnabled({timeout:12000});
+        const revision=process.env.SPARK_SQUAD_REVISION==='1';
+        const edited=entries.find(e=>e.spawner.health===135 && e.name.endsWith('_copy1'));
+        if(revision){
+          expect(edited).toBeTruthy();
+          await page.locator('.forge-ai-encounters').getByLabel('Campaign encounter',{exact:true}).selectOption(edited.name);
+          await number('Spawn health',175);
+          await panel.locator('strong').first().click();
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>(await read()).find(e=>e.name===edited.name)?.spawner.health,{timeout:12000}).toBe(175);
+        }
         const before=(await call('project_build_history',{id:projectId})).builds.map(b=>b.id);
         try{
           await play.click({timeout:10000});
@@ -1344,12 +1354,33 @@ try {
             return session?.phase==='running'&&!!session.gameSha256;
           },{timeout:90000,intervals:[750,1200]}).toBe(true);
           expect(session.projectId).toBe(projectId);
-          expect(session.gameBuildId).toBe(job.build.id);
-          expect(session.compiledBuildId).toBe(job.build.id);
-          expect(session.gameSha256).toBe(sha256);
-          expect(session.compiledSha256).toBe(sha256);
-          expect((await call('project_build_history',{id:projectId})).builds.map(b=>b.id)).toEqual(before);
-          receipt.squadPlay={sha256,build:job.build.id,session:session.id,engine:session.engineSha256};
+          const after=(await call('project_build_history',{id:projectId})).builds.map(b=>b.id);
+          if(revision){
+            expect(session.gameBuildId).toBeTruthy();
+            expect(before).not.toContain(session.gameBuildId);
+            expect(after.slice().sort()).toEqual([...before,session.gameBuildId].sort());
+            expect(session.gameSha256).not.toBe(sha256);
+            const revised=await call('quickforge_build_report',{projectId});
+            expect(revised.current).toBe(true);
+            expect(revised.status).toBe('validated');
+            expect(revised.build.id).toBe(session.gameBuildId);
+            expect(revised.build.sha256).toBe(session.gameSha256);
+            expect(hash(await fs.readFile(revised.build.output))).toBe(session.gameSha256);
+            expect(hash(await fs.readFile(job.build.output))).toBe(sha256);
+            const updated=await call('open_built_map',{projectId,buildId:session.gameBuildId});
+            for(const entry of entries.filter(e=>e.spawner.health)){
+              const actor=updated.inspection.tags.find(t=>t.class==='actv'&&t.path==='gs_actor_'+entry.name);
+              expect(actor?.fields.find(f=>f.key==='actor-variant-health')?.value).toBe(entry.name===edited.name?175:entry.spawner.health);
+            }
+          }else{
+            expect(session.gameBuildId).toBe(job.build.id);
+            expect(session.gameSha256).toBe(sha256);
+            expect(after).toEqual(before);
+          }
+          expect(session.compiledBuildId).toBe(session.gameBuildId);
+          expect(session.compiledSha256).toBe(session.gameSha256);
+          receipt.squadPlay={sha256:session.gameSha256,build:session.gameBuildId,session:session.id,engine:session.engineSha256,
+            ...(revision?{changed:edited.name,health:175}:{})};
           await actions.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
           await expect.poll(async()=>(await call('runtime_rebuild_status'))?.phase,{timeout:20000}).toBe('stopped');
         }finally{

@@ -1,5 +1,9 @@
 # Native BSP Workshop
 
+## Play a revised campaign squad
+
+Open **AI encounters**, select the copied squad, enable **Custom health** and change **Body health**. Save and click **Play** with a reviewed Forerunner campaign target. Spark keeps the earlier build. The installed test checked the compiled actor values and the exact file loaded by Forerunner.
+
 ## Replace placed models together
 
 In **Objects & gameplay**, select a placed model. In the Inspector choose **Select matching objects** to select the same tag from the same source, or select individual objects of one type. Review the selection, including any hidden copies. In the **Asset Library**, use the double-arrow **Replace** button on a compatible model. Its tooltip shows the number of selected objects. To use an indexed map, click its result first to load the model cards.
