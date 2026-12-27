@@ -1,4 +1,4 @@
-import {transformWorkshopSet,boxBrush,addWorkshopPortal,workshopPortalSection,saveVolumePrefab,placeLibrarySection,tunnelDefaults} from './bspWorkshop';
+import {SavedSurfaceError,transformWorkshopSet,boxBrush,addWorkshopPortal,workshopPortalSection,saveVolumePrefab,placeLibrarySection,tunnelDefaults} from './bspWorkshop';
 import { assert, beforeEach, expect, it, vi } from 'vitest';
 import {auditClassicNetgame,classicModeChecklist,linkedMarkers,makeFourPointHill,makeTeleporterPair,netgameUsageId,orderGameMarkers,teleporterLinks} from './haloGametypeScenario';
 import { planTeamCopy, copyWorkshopSet, placeCtfBase, removeForgeNodes, duplicateForgeNodes, createBrush, appendForgeNodes, forgeNodes } from './forge';
@@ -882,6 +882,77 @@ it('saves and places a populated Workshop room without overwriting the clipboard
   assert.equal(empty.document.placements.length,1);
   assert.equal(JSON.stringify([from,target]),snapshot);
   assert.deepEqual(prefab,saved);
+});
+
+it('recovers missing saved surfaces and full palettes without losing the populated drop',async()=>{
+  const from=project(),src=from.quickForge!;
+  const room=boxBrush('store','space',[-3,-3,0],[3,3,4],'a');
+  room.faces[0].materialId='b';
+  room.faces[1].materialId='c';
+  src.workshop={schemaVersion:1,brushes:[room],portals:[]};
+  const shader={...binding,id:'wall-shader',tagClass:'senv',tagPath:'walls/stone',nativePath:'gs_assets_map/stone'};
+  src.materials=[
+    {id:'a',name:'Stone',shaderPath:shader.nativePath,color:[1,1,1]},
+    {id:'b',name:'Stone trim',shaderPath:'GS_ASSETS_MAP\\stone',color:[1,1,1]},
+    {id:'c',name:'Floor',shaderPath:'gs_assets_other/gone',color:[1,1,1]},
+  ];
+  const start=placeCtfBase(src,0,[0,0,0]);
+  from.quickForge=start.document;
+  const prefab=saveVolumePrefab(src,'store',[],[],[shader]);
+  prefab.items=saveVolumeItems(from,start.ids,false);
+  const target=project();
+  target.id='target';
+  target.nativeAssetImports=[shader,{...shader,id:'other',tagId:777,nativePath:'gs_assets_other/gone'}];
+  const doc=target.quickForge!;
+  doc.workshop={schemaVersion:1,brushes:[],portals:[]};
+  doc.materials=[{id:'dark',name:'Basalt',shaderPath:'dark',color:[0,0,0]},
+    {id:'light',name:'Ice',shaderPath:'ice',color:[1,1,1]}];
+  const before=JSON.stringify([from,target,prefab]);
+  const choices=new Map<string,string>();
+  const options={tunnel:tunnelDefaults,prefabs:[prefab],prefabHeading:90,replacements:{prefabId:prefab.id,materials:choices}};
+  const items={assets:new Map<string,string>(),wire:false,teams:{swap:true}};
+  let calls=0;
+  const offline=async()=>{calls++;throw Error('Source is offline');};
+  const place=()=>prepareSavedVolume(target,prefab,[11,8,2],'dark',options,items,offline);
+  const recover=async(ids:string[])=>{
+    let problem:unknown;
+    try{await place();}catch(error){problem=error;}
+    assert.ok(problem instanceof SavedSurfaceError);
+    assert.deepEqual((problem as SavedSurfaceError).ids,ids);
+  };
+  await recover(['c']);
+  assert.equal(calls,0);
+  choices.set('c','light');
+  await recover(['a','b']);
+  assert.equal(calls,1);
+  choices.set('a','dark');choices.set('b','light');
+  const result=await place();
+  assert.equal(calls,1);
+  assert.equal(result.bindings.length,0);
+  assert.deepEqual(result.document.workshop!.brushes[0].faces.map(f=>f.materialId),['light','light','dark','dark','dark','dark']);
+  assert.equal(result.document.objectives[0].team,1);
+  assert.deepEqual(result.document.objectives[0].position,[11,8,2.1]);
+  assert.equal(result.document.spawns.length,4);
+  const recovered=await prepareVolumeMaterials(target,prefab,async()=>{calls++;return shader;},new Map([['c','light']]));
+  assert.equal(calls,2);
+  assert.equal(recovered.bindings.length,1);
+  assert.equal(JSON.stringify([from,target,prefab]),before);
+  const full=project(),dest=full.quickForge!;
+  dest.workshop={schemaVersion:1,brushes:[],portals:[]};
+  dest.materials=Array.from({length:64},(_,i)=>({id:'m'+i,name:'Surface '+i,shaderPath:'surface'+i,color:[1,1,1] as [number,number,number]}));
+  const extra=saveVolumePrefab(src,'store');
+  extra.materials.forEach(m=>{m.shaderPath='surface0';});
+  extra.materials[0].shaderPath='extra';
+  const setup={tunnel:tunnelDefaults,prefabs:[extra]};
+  let limit:unknown;
+  try{await prepareSavedVolume(full,extra,[0,0,0],'m0',setup);}catch(error){limit=error;}
+  assert.ok(limit instanceof SavedSurfaceError);
+  assert.equal((limit as SavedSurfaceError).canRetry,false);
+  assert.deepEqual((limit as SavedSurfaceError).ids,['a']);
+  const fit=await prepareSavedVolume(full,extra,[0,0,0],'m0',{...setup,replacements:{prefabId:extra.id,materials:new Map([['a','m63']])}});
+  assert.equal(fit.document.materials.length,64);
+  assert.equal(fit.document.workshop!.brushes[0].faces[3].materialId,'m63');
+  assert.equal(dest.workshop!.brushes.length,0);
 });
 
 it('substitutes exact destination materials before staging and protects original and portal surfaces',async()=>{

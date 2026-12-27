@@ -8,6 +8,8 @@
 
 **C32-gametypes · source only** · [Multiplayer markers](BSP_WORKSHOP.md#copy-multiplayer-objectives) passed in-memory duplicate and cross-map clipboard checks with separate teleporter links, hills, ordered Race and Oddball markers, channel exhaustion, locked edits and history reversal. After streaming verify the installed Inspector, saved room, reopen, native markers and gameplay. No acceptance change.
 
+**BSPW-source · material recovery in source** · [Recover room materials](BSP_WORKSHOP.md#recover-missing-room-materials). A rotated furnished drop rejected a same-path shader without source identity, handled simulated offline recovery, retained the swapped flag and four starts, and reused slot 64 on a full palette. Existing portal protection and shader identity checks passed in memory. After streaming, check installed retry and cancel with real source loss, Save/reopen, compile and render. No acceptance change.
+
 **BSPW-source · source only** · [Furnished Workshop sets](BSP_WORKSHOP.md#save-a-furnished-room) passed a JSON round trip, 90° placement with five gameplay items, switch and trigger remapping, clipboard isolation, geometry-only placement and Undo/Redo in memory with simulated imports. After Streaming Mode check installed selection, asset recovery, Save/reopen, native compilation and traversal with independent controls. No acceptance change.
 
 **C63-native-door-logic · source only** · [Copy connected devices](BSP_WORKSHOP.md#copy-a-door-and-its-controls) passed isolated remapping, history and rotated Workshop checks. Verify deployed doors independently after a native build.

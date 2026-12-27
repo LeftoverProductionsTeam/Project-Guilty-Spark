@@ -24,7 +24,7 @@ import {openMapPreviewSource} from '../mapPreviewSource';
 import { publishTextureResources, useTextureResourceScope } from '../textureResourceScope';
 import { prepareCampaignActor, prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard, useAssetPlacementFailures } from '../nativeAssetImport';
 import { draggedAsset } from '../assetDragRegistry';
-import {type ForgeClipboard,pastePlacementOptions,pasteMaterialOptions,copyForgeSelection,readForgeSelection,saveVolumeItems,validateVolumeItems,prepareSavedVolume,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
+import {missingVolumeMaterials,type ForgeClipboard,pastePlacementOptions,pasteMaterialOptions,copyForgeSelection,readForgeSelection,saveVolumeItems,validateVolumeItems,prepareSavedVolume,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
 import MapExport from './MapExport';
 import BuildTargets from './BuildTargets';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
@@ -125,7 +125,7 @@ import VolumeSetPicker,{CopyTeams} from './VolumeSetPicker';
 import LogicEvents from './LogicEvents';
 import { pasteWiringIssue, addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
 import {workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
-  addWorkshopPortal, updateWorkshopVolume, workshopPortalSection, extrudeFace, placeWorkshopPrimitive, placeLibrarySection, nextWorkshopName, saveVolumePrefab, sectionNames, tunnelDefaults, tunnelRings, type VolumePrefab} from '../bspWorkshop';
+  addWorkshopPortal, updateWorkshopVolume, workshopPortalSection, extrudeFace, placeWorkshopPrimitive, placeLibrarySection, nextWorkshopName, saveVolumePrefab, sectionNames, tunnelDefaults, tunnelRings, SavedSurfaceError, type VolumePrefab} from '../bspWorkshop';
 import type {BspBrush,WorkshopPrimitive,WorkshopSelection,WorkshopSetSelection} from '../bspWorkshop';
 import {nearestWorkshopPart} from '../bspPicking';
 import type {BspTool} from '../bspWorkshop';
@@ -450,6 +450,62 @@ export function NewMapWizard({
     </div>
   );
 }
+type SavedItems={assets:Map<string,string>;wire:boolean;teams?:TeamCopy};
+type SurfaceRetry={
+  source:VolumePrefab;message:string;ids:string[];canRetry:boolean;destination:QuickForgeDocument;
+  choices:Map<string,string>;retry:(choices:Map<string,string>)=>void;
+};
+
+function SavedSurfaceFields({source,choices,change,doc,only}:{
+  source:VolumePrefab;choices:Map<string,string>;change:(value:Map<string,string>)=>void;
+  doc:QuickForgeDocument;only?:string[];
+}){
+  const missing=new Set(missingVolumeMaterials(source).map(m=>m.id));
+  const available=doc.materials.filter(d=>!d.name.startsWith('+'));
+  return <>{source.materials.filter(m=>(!only||only.includes(m.id))&&!m.name.startsWith('+')&&
+    !source.portals?.some(p=>p.materialId===m.id)).map(m=>{
+    const target=choices.get(m.id);
+    return <label key={m.id}><span title={m.shaderPath??m.name}>{m.name}</span>
+      <select value={target??''} onChange={event=>{
+        const materials=new Map(choices);
+        if(event.target.value)materials.set(m.id,event.target.value);else materials.delete(m.id);
+        change(materials);
+      }}>
+        <option value="">{missing.has(m.id)||only?'Choose a replacement':'Keep saved material'}</option>
+        {target&&!available.some(d=>d.id===target)&&<option disabled value={target}>Choose again</option>}
+        {available.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
+      </select>
+    </label>;
+  })}</>;
+}
+
+function RecoverSavedSurfaces({request,cancel}:{request:SurfaceRetry;cancel:()=>void}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    const element=dialog.current!;
+    element.showModal();
+    return ()=>element.close();
+  },[]);
+  const [choices,change]=useState(request.choices);
+  const {destination,ids,source}=request;
+  const available=destination.materials.filter(m=>!m.name.startsWith('+'));
+  const ready=ids.every(id=>available.some(m=>m.id===choices.get(id)));
+  return <dialog className="forge-paste-materials" ref={dialog} aria-label="Replace missing materials"
+    onCancel={cancel} onKeyDown={e=>e.stopPropagation()}>
+    <h3>Replace missing materials</h3>
+    <p role="alert">{request.message}</p>
+    <p>{available.length?'Choose surfaces from this map. Your drop position, rotation and item choices are held for this placement.':'Add a surface material to this map before placing the set.'}</p>
+    <div className="volume-materials">
+      <SavedSurfaceFields source={source} doc={destination} only={ids} choices={choices} change={change}/>
+    </div>
+    <div className="button-row">
+      <button type="button" className="primary" disabled={!ready} onClick={()=>request.retry(choices)}>Place with replacements</button>
+      {request.canRetry&&<button type="button" onClick={()=>request.retry(request.choices)}>Retry original</button>}
+      <button type="button" onClick={cancel}>Cancel</button>
+    </div>
+  </dialog>;
+}
+
 function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly}:{
   shapesOnly?:()=>void;
   project:Project;clip:ForgeClipboard;onPaste:(choices:Map<string,string>,assets:Map<string,string>,wire:boolean,teams:TeamCopy)=>void;onCancel:()=>void;
@@ -1508,8 +1564,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
     return false;
   }
+  const [surfaceRetry,setSurfaceRetry]=useState<SurfaceRetry>();
   const [pasteRequest,setPasteRequest]=useState<{clip:ForgeClipboard;destination:QuickForgeDocument;saved?:{key:string;point:Vec3;material:string}}>();
-  useEffect(()=>setPasteRequest(undefined),[doc,project.id,activity.active,studioRole,bspMode]);
+  useEffect(()=>{setPasteRequest(undefined);setSurfaceRetry(undefined);},[doc,project.id,activity.active,studioRole,bspMode]);
   function copySelection(){
     try{
       const count=copyForgeSelection(latestProject.current,selected);
@@ -2177,7 +2234,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       if(bspMode)setWorkshopSelection({brushId});else setSurfaceSelection({brushId});
     });
   }
-  async function placeSavedVolume(key:string,point:Vec3,material:string,items?:{assets:Map<string,string>;wire:boolean;teams?:TeamCopy}|null){
+  async function placeSavedVolume(key:string,point:Vec3,material:string,items?:SavedItems|null,override?:Map<string,string>){
     if(!doc.workshop||doc.native||studioRole==='viewer'||surfaceEditing.current||bspBusy||assetBusy)return;
     const source=construction.prefabs.find(p=>'prefab:'+p.id===key);
     if(!source){notify('This saved volume is no longer available.','error');return;}
@@ -2192,14 +2249,29 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const release=beginProjectMutation(project.id);
     let failure:Error|undefined;
     try{
-      const placed=await prepareSavedVolume(latestProject.current,source,point,material,construction,items??undefined);
+      const plan=override?{...construction,replacements:{prefabId:source.id,materials:override}}:construction;
+      const placed=await prepareSavedVolume(latestProject.current,source,point,material,plan,items??undefined);
       if(!assetAlive.current||latestProject.current.quickForge!==doc)throw Error('The map changed while loading the set. Drop it again.');
       await validateWorkshopEdit(placed.document,items?'Place saved set with items':'Place saved volume',placed.bindings);
       rememberPlacedSet(placed.document,placed.brushId,placed.itemIds);
       return placed.brushId;
     }catch(error){
       failure=new Error('The saved volume could not be placed.');
-      notify(String(error),'error');
+      if(error instanceof SavedSurfaceError&&assetAlive.current&&latestProject.current.quickForge===doc&&
+          error.ids.every(id=>source.materials.some(m=>m.id===id&&!m.name.startsWith('+'))&&!source.portals?.some(p=>p.materialId===id))){
+        setSurfaceRetry({
+          source,destination:doc,message:error.message,ids:error.ids,canRetry:error.canRetry,
+          choices:override??new Map(construction.replacements?.prefabId===source.id?construction.replacements.materials:undefined),
+          retry:choices=>{
+            setSurfaceRetry(undefined);
+            if(!assetAlive.current||latestProject.current.quickForge!==doc)return;
+            void placeSavedVolume(key,point,material,items,choices).then(brushId=>{
+              if(!brushId||!assetAlive.current)return;
+              if(bspMode)setWorkshopSelection({brushId});else setSurfaceSelection({brushId});
+            });
+          },
+        });
+      }else notify(String(error),'error');
     }finally{release(failure);surfaceEditing.current=false;setSurfaceBusy(false);}
   }
   async function validateWorkshopEdit(candidate:QuickForgeDocument,description:string,bindings:import('../types').NativeAssetImport[]=[]){
@@ -2357,6 +2429,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   </> : undefined;
   return (
     <div className={`forge-workspace ${bspMode ? 'bsp-active' : ''}`}>
+      {surfaceRetry?.destination===doc&&activity.active&&studioRole!=='viewer'&&
+        <RecoverSavedSurfaces request={surfaceRetry} cancel={()=>setSurfaceRetry(undefined)}/>}
       {pasteRequest?.destination===doc&&activity.active&&<PasteMaterials project={project} clip={pasteRequest.clip}
         shapesOnly={pasteRequest.saved?()=>finishSavedDrop():undefined}
         onCancel={()=>setPasteRequest(undefined)} onPaste={(choices,assets,wire,teams)=>pasteRequest.saved?finishSavedDrop(assets,wire,teams):void commitPaste(pasteRequest.clip,choices,assets,wire,teams)}/>}
@@ -2460,20 +2534,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               {editingPrefab&&replacements&&<fieldset className="volume-materials" disabled={surfaceBusy}>
                 <legend>{editingPrefab.label??editingPrefab.brush.name} · Materials</legend>
                 <small>Applies to new drops of this set until you close Materials or choose another set. Portal surfaces stay unchanged.</small>
-                {editingPrefab.materials.filter(m=>!m.name.startsWith('+')&&!editingPrefab.portals?.some(p=>p.materialId===m.id)).map(m=>{
-                  const target=replacements.materials.get(m.id);
-                  return <label key={m.id}><span title={m.shaderPath??m.name}>{m.name}</span>
-                    <select value={target??''} onChange={event=>{
-                      const materials=new Map(replacements.materials);
-                      if(event.target.value)materials.set(m.id,event.target.value);else materials.delete(m.id);
-                      setMaterialPlan({...replacements,materials});
-                    }}>
-                      <option value="">Keep saved material</option>
-                      {target&&!doc.materials.some(d=>d.id===target)&&<option disabled value={target}>Choose again</option>}
-                      {doc.materials.filter(d=>!d.name.startsWith('+')).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
-                    </select>
-                  </label>;
-                })}
+                <SavedSurfaceFields source={editingPrefab} doc={doc} choices={replacements.materials}
+                  change={materials=>setMaterialPlan({...replacements,materials})}/>
                 <button type="button" disabled={!replacements.materials.size} onClick={()=>setMaterialPlan({...replacements,materials:new Map()})}>Reset to saved materials</button>
               </fieldset>}
             </details>}

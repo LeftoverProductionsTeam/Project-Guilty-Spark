@@ -942,6 +942,16 @@ export const sectionNames = {
 } as const;
 export const tunnelDefaults={width:4,height:3.5,length:8,bend:60,heading:0};
 export type TunnelOptions=typeof tunnelDefaults;
+export class SavedSurfaceError extends Error {
+  readonly ids:string[];
+  readonly canRetry:boolean;
+  constructor(message:string,ids:string[],canRetry=true){
+    super(message);
+    this.ids=ids;
+    this.canRetry=canRetry;
+  }
+}
+
 export type VolumePrefab={
   items?:import('./forgeClipboard').ForgeClipboard;
   id:string;
@@ -1038,7 +1048,13 @@ function applyPrefabMaterials(doc:QuickForgeDocument,prefab:VolumePrefab,surface
         m.name===source.name&&!m.shaderPath&&m.color.every((v,i)=>source.color[i]===v));
       if(match)id=match.id;
       else {
-        if(materials.length>=64)throw Error('This volume needs another material. Free a material slot in this map first (64 maximum).');
+        if(materials.length>=64){
+          const replaceable=(m:QuickForgeDocument['materials'][number])=>!m.name.startsWith('+')&&!prefab.portals?.some(p=>p.materialId===m.id);
+          const candidate=replaceable(source)?source:prefab.materials.find(m=>replaceable(m)&&
+            !choices?.has(m.id)&&materials.slice(doc.materials.length).some(added=>added.id===bindings.get(m.id)));
+          if(candidate)throw new SavedSurfaceError('All 64 material slots are in use. Reuse a surface for '+candidate.name+'.',[candidate.id],false);
+          throw Error('This volume needs another material. Free a material slot in this map first (64 maximum).');
+        }
         if(!Array.isArray(source.color)||source.color.length!==3||source.color.some(v=>!Number.isFinite(v)||v<0||v>1))
           throw Error('Invalid saved material color. Save the volume again from the original map.');
         const names=new Set(materials.map(m=>m.name.toLowerCase()));

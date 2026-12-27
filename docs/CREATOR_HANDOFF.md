@@ -729,6 +729,8 @@ For a staged encounter, choose **What to bring → Fight**. Only fights the visu
 
 **Multiplayer markers · source only.** [Copy links and hills, reorder or repair starts and checkpoints](BSP_WORKSHOP.md#copy-multiplayer-objectives). Native playtest queued.
 
+**Room material recovery · source only.** [Replace missing materials during a drop](BSP_WORKSHOP.md#recover-missing-room-materials) or retry a temporarily unavailable shader without repeating placement.
+
 **Furnished rooms · source only.** [Save a room with its gameplay items](BSP_WORKSHOP.md#save-a-furnished-room) and reuse it with independent door controls or as empty geometry. Installed verification pending.
 
 **Connected rooms · source only.** Select the door, switch and trigger areas together. [Keep connections in QuickForge paste or include them in a BSP Workshop set](BSP_WORKSHOP.md#copy-a-door-and-its-controls).

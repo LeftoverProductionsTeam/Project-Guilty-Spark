@@ -6,6 +6,12 @@ In the World Outliner, select unlocked objects and choose **Copy**. Switch maps 
 
 **Ctrl+V** keeps the originals when possible and opens the picker if tag sources conflict. **Ctrl+Shift+V** opens it directly. Replacements affect only the pasted group. Undo removes the group in one edit. This workflow is pending desktop verification.
 
+### Recover missing room materials
+
+If Spark cannot verify an imported surface when you drop a saved room, **Replace missing materials** keeps the position, rotation, team and item choices for that drop. Pick a surface from the destination map for each affected material and choose **Place with replacements**. If the original source was temporarily unavailable, reconnect it and choose **Retry original** when offered. Cancel leaves the destination unchanged.
+
+At the 64-material limit, choose an existing surface to avoid adding another slot. Portal and special surfaces cannot be replaced here. For repeated drops, set the replacements under **Materials** before dragging the room. Neither option edits the saved room or its source map.
+
 ## Place a CTF base
 
 In an editable multiplayer arena, open **Objects & gameplay**. In the Inspector palette, drag **Red CTF base** and **Blue CTF base** onto clear flat floors at least four units apart. In VR use **Objectives**. Each placement adds one flag and four editable starts for that team in a single Undo step. Choose **CTF** for the match. Placing markers keeps your current game mode.

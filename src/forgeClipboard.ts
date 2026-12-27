@@ -1,4 +1,4 @@
-import {type VolumePrefab,type ConstructionOptions,placeLibrarySection,baseOfBrush,workshopPlacement,checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
+import {SavedSurfaceError,type VolumePrefab,type ConstructionOptions,placeLibrarySection,baseOfBrush,workshopPlacement,checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
 import {type DeviceLinks,collectDeviceLinks,validateDeviceLinks,pasteWiringIssue,attachDeviceLinks,campaignPickups,fightAreas,combatStages,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
 import {copyCampaignFormation,campaignEncounterStarts,campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
 import { type TeamCopy, planTeamCopy, pointInsideForgeRoom, appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
@@ -393,6 +393,12 @@ export function placeTransferredFight(target:Project,origin:SquadSource,
   return {project:{...bindings.reduce(attachAssetImport,target),quickForge:next},first:copies[members.findIndex(e=>e.name===fight.first)]};
 }
 
+export function missingVolumeMaterials(prefab:VolumePrefab,choices?:ReadonlyMap<string,string>){
+  const paths=new Set(prefab.shaderSources?.filter(s=>s.tagClass==='senv').map(s=>workshopShaderKey(s.nativePath)));
+  return prefab.materials.filter(m=>!choices?.has(m.id)&&m.shaderPath&&/^gs_assets_/i.test(m.shaderPath)&&
+    !paths.has(workshopShaderKey(m.shaderPath)));
+}
+
 // The saved paths belong to the original project. Only destination receipts can authorize staging.
 export async function prepareVolumeMaterials(project:Project, prefab:import('./bspWorkshop').VolumePrefab,
   prepare=prepareAssetImport,choices?:ReadonlyMap<string,string>) {
@@ -403,6 +409,8 @@ export async function prepareVolumeMaterials(project:Project, prefab:import('./b
     if(!project.quickForge)throw Error('Open the destination map first.');
     checkVolumeReplacements(project.quickForge,prefab,choices);
   }
+  const missing=missingVolumeMaterials(prefab,choices);
+  if(missing.length)throw new SavedSurfaceError('Choose replacements for '+missing.map(m=>m.name).join(', ')+' or save this set again from the original map.',missing.map(m=>m.id),false);
   const imports=project.nativeAssetImports??[];
   const byId=new Map(imports.map(b=>[b.id,b]));
   const byPath=new Map(imports.filter(b=>b.tagClass==='senv').map(b=>[workshopShaderKey(b.nativePath),b]));
@@ -413,20 +421,21 @@ export async function prepareVolumeMaterials(project:Project, prefab:import('./b
     if(choices?.has(material.id)||!path||!/^gs_assets_/i.test(path))continue;
     const key=workshopShaderKey(path);
     const source=prefab.shaderSources?.find(b=>b.tagClass==='senv'&&workshopShaderKey(b.nativePath)===key);
-    const local=byPath.get(key);
-    if(local&&(!source||sameSource(local,source))){
-      material.shaderPath=local.nativePath;
-      continue;
-    }
     if(!source)throw Error('Choose a replacement for '+material.name+' under Materials or save the volume again from the original map.');
     if(!replacements.has(key)){
-      const admitted=await resolve({key:'saved-shader',name:material.name,path:source.tagPath,class:'senv',
-        tagId:source.tagId,sourceProjectId:source.sourceProjectId,sourceSha256:source.sourceSha256,cacheVersion:0});
+      const affected=()=>materials.filter(m=>!choices?.has(m.id)&&m.shaderPath&&workshopShaderKey(m.shaderPath)===key).map(m=>m.id);
+      let admitted:NativeAssetImport;
+      try{
+        admitted=await resolve({key:'saved-shader',name:material.name,path:source.tagPath,class:'senv',
+          tagId:source.tagId,sourceProjectId:source.sourceProjectId,sourceSha256:source.sourceSha256,cacheVersion:0});
+      }catch(error){
+        throw new SavedSurfaceError('Could not load '+material.name+'. '+(error instanceof Error?error.message:String(error)),affected());
+      }
       const destination=workshopShaderKey(admitted.nativePath);
       const existing=byPath.get(destination),receipt=byId.get(admitted.id);
       if((existing&&!sameSource(existing,admitted))||
         (receipt&&(!sameSource(receipt,admitted)||workshopShaderKey(receipt.nativePath)!==destination)))
-        throw Error('A different shader already uses this path. Choose a replacement for '+material.name+' under Materials.');
+        throw new SavedSurfaceError('A different shader already uses this path. Choose a replacement for '+material.name+'.',affected());
       byPath.set(destination,admitted);
       byId.set(admitted.id,admitted);
       replacements.set(key,admitted.nativePath);
