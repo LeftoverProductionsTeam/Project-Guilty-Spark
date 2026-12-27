@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+7e226c36 · Build Latest.bat from Latest passed. Optimized compile 338 s, build job 368.952 s, grouped session 399.756 s. Build peak commit 3,967 MiB. Minimum available RAM/commit 11,672/18,014 MiB. Desktop VRAM delta 404 MiB. Temporary peak 2,224,880,061 bytes disposed. pnpm store 407,926,962 bytes. No retained target. Latest 73,217,477 bytes (+329,542), Previous absent. Installed executable SHA-256 7969a8194f623f62a61a50d904587437df71bbbe1d342a8df8c37be45d65876e rechecked. Disposable NSIS 17,267,581 bytes SHA-256 46aff6c659ae7e62018ea9c46d97e78c030b404435f425406e438b39c5d140be matched the source revision and executable. Setup was not executed.
+
 Spark local changes after 36e6a26a, no upstream code added. Guarded four-suite Rust job took 66.302 s (63 s compilation), peak commit 2,855 MiB, minimum free physical/commit 12,201/19,037 MiB, temporary peak 722,961,363 bytes disposed. Focused frontend and type checks took 5.527 s, peak commit 1,230 MiB, temporary peak 3,503,614 bytes disposed. Pre-release Latest 72,887,935 bytes, Cargo registry archive cache 100,228,892 bytes.
 
 Passage materials reuse Spark’s world face normals, native material references and existing Workshop joins. No external code added. Geometry and saved set checks passed in memory only.

@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Installed Windows checkpoint.** Windows 7e226c36 passed Workshop set transfer with a fitted portal, rotated placement in another project, direct wall join, Undo/Redo and saved coordinates. Moved player starts read back. AI spawner drag, group settings, patrols and firing positions passed separately. Moving an edited squad with the set and playing that exact compiled route remain open.
+
 **Grouped verification after 36e6a26a.** Final acceptance is 58 of 475 (12.21%), with 412 incomplete, 5 blocked and 0 explicitly deferred. The summary and generated report count the final acceptance column. All 166 focused editor tests and type checking passed. Native logic, Firefight, QuickForge and Workshop passed 78 tests with six fixture skips. Generated script checks cover survival outcomes, delayed pickups, campaign retries and selective crew exits. Installed gameplay remains separate.
 
 **BSPW-source · passage materials.** In-memory source checks passed for sloped rectangular, arched and gallery returns, shelf tunnels and saved finishes. Route results and portal cuts stayed unchanged. Installed rendering and native material readback remain open.
