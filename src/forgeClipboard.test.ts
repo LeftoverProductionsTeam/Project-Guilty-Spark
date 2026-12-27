@@ -2,7 +2,7 @@ import {matchingForgeModels,placeLibraryModel,replaceForgeModels} from './viewpo
 import {SavedSurfaceError,transformWorkshopSet,boxBrush,addWorkshopPortal,workshopPortalSection,saveVolumePrefab,placeLibrarySection,tunnelDefaults} from './bspWorkshop';
 import { assert, beforeEach, expect, it, vi } from 'vitest';
 import {auditClassicNetgame,classicModeChecklist,linkedMarkers,makeFourPointHill,makeTeleporterPair,netgameUsageId,orderGameMarkers,teleporterLinks} from './haloGametypeScenario';
-import { planTeamCopy, copyWorkshopSet, placeCtfBase, removeForgeNodes, duplicateForgeNodes, createBrush, appendForgeNodes, forgeNodes } from './forge';
+import { copiedCtfAnchor, positionCtfCopy, planTeamCopy, copyWorkshopSet, placeCtfBase, removeForgeNodes, duplicateForgeNodes, createBrush, appendForgeNodes, forgeNodes } from './forge';
 import {attachAssetImport} from './nativeAssetImport';
 import {copyCampaignSpawner,customizeCampaignCombat,type NativeEncounterAppend} from './nativeOperations';
 import {connectGarageDoor,connectDoor,setDevicePositionControl,addLogicTrigger,addCampaignFight,readCampaignFight,combatStages,combatSteps,moveCombatStage} from './nativeLogic';
@@ -1010,6 +1010,39 @@ it('reuses a team base with independent flags, channels and dedicated starts',as
   assert.ok(extra.document.spawns.slice(-4).every(s=>s.team===1));
   assert.equal(JSON.stringify(map),before);
   assert.deepEqual(readForgeSelection(),clip);
+});
+
+it('aims a pasted CTF formation at its opponent, retries invalid floors and keeps omissions flag-free',async()=>{
+  const input=project(),doc=input.quickForge!;
+  doc.gameMode='ctf';
+  doc.workshop={schemaVersion:1,brushes:[boxBrush('arena','space',[-12,-9,0],[12,9,4],'floor')],portals:[]};
+  const red=placeCtfBase(doc,0,[-5,0,0]);
+  const map={...input,quickForge:red.document};
+  copyForgeSelection(map,red.ids);
+  const clip=readForgeSelection()!,anchor=copiedCtfAnchor(clip.nodes)!;
+  const prepared=await prepareForgePaste(map,clip,undefined,undefined,undefined,true,{swap:true});
+  const place=(p:[number,number,number])=>positionCtfCopy(red.document,anchor,prepared.nodes,p);
+  const before=JSON.stringify(prepared.nodes);
+  assert.throws(()=>place([-4,0,0]),/apart|closer|flat/);
+  assert.throws(()=>place([11.8,0,0]),/flat/);
+  const nodes=place([5,0,0]);
+  const pasted=applyForgePaste(map,{...prepared,nodes},[0,0,0]).project.quickForge!;
+  assert.deepEqual(pasted.objectives[1].position,[5,0,.1]);
+  assert.equal(pasted.objectives[1].team,1);
+  for(const [i,start] of pasted.spawns.slice(4).entries()){
+    assert.equal(start.team,1);
+    assert.ok(Math.cos(start.facing)<-.99);
+    assert.ok(Math.abs(start.position[0]+pasted.spawns[i].position[0])<.0001);
+    assert.ok(Math.abs(start.position[1]+pasted.spawns[i].position[1])<.0001);
+  }
+  assert.equal(JSON.stringify(prepared.nodes),before);
+  assert.equal(red.document.spawns.length,4);
+  const extra=await prepareForgePaste(map,clip,undefined,undefined,undefined,true,{omitFlags:true});
+  const more=positionCtfCopy(red.document,anchor,extra.nodes,[-5,5,0]);
+  const result=applyForgePaste(map,{...extra,nodes:more},[0,0,0]).project.quickForge!;
+  assert.equal(result.objectives.length,1);
+  assert.equal(result.spawns.length,8);
+  assert.ok(result.spawns.every(s=>s.team===0));
 });
 
 it('places paired CTF bases and keeps team starts and ordered objectives editable',()=>{

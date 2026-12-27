@@ -84,7 +84,7 @@ import {
   brushNames,
   catalogAssets,
   createBrush,
-  duplicateForgeNodes,planTeamCopy,type TeamCopy,
+  duplicateForgeNodes,planTeamCopy,copiedCtfAnchor,positionCtfCopy,type TeamCopy,
   appendForgeNodes,
   forgeModes,
   forgeGeometryKey,
@@ -643,7 +643,7 @@ function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery,zones
     <p role="status">{unresolved.length?unresolved.length+' asset choices remaining.':!rows.length?(!clip.nodes.length?'':clip.nodes.length+' objects ready to paste.'):needs.length?available.length?'Choose replacements for materials without a verified source.':'Add a surface material to this map first.':
       total>64?'Reuse '+(total-64)+' more materials to fit this map.':total+' of 64 material slots after paste.'}</p>
     <div className="button-row">
-      <button type="button" className="primary" disabled={changedPlan||!!teamPlan.issue||(!teamPlan.nodes.length&&!zoneDrop)||!!wiringIssue||!!unresolved.length||!!needs.length||total>64} onClick={()=>onPaste(choices,replacements,wire,teams,waves,zoneDrop)}>{recovery?'Retry placement':zoneDrop?'Place with zones':shapesOnly?'Place with items':'Paste'}</button>
+      <button type="button" className="primary" disabled={changedPlan||!!teamPlan.issue||(!teamPlan.nodes.length&&!zoneDrop)||!!wiringIssue||!!unresolved.length||!!needs.length||total>64} onClick={()=>onPaste(choices,replacements,wire,teams,waves,zoneDrop)}>{recovery?'Retry placement':zoneDrop?'Place with zones':shapesOnly?'Place with items':copiedCtfAnchor(clip.nodes)?'Choose floor position':'Paste'}</button>
       {shapesOnly&&<button type="button" onClick={shapesOnly}>Place shapes only</button>}
       <button type="button" onClick={onCancel}>Cancel</button>
     </div>
@@ -729,7 +729,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     'properties',
   );
   const [actorId, setActorId] = useState('');
-  const [encounterPlacement,setEncounterPlacement] = useState<{place:(position:Vec3)=>boolean;repeatHint?:string}|null>(null);
+  const [encounterPlacement,setEncounterPlacement] = useState<{place:(position:Vec3)=>boolean;repeatHint?:string;base?:QuickForgeDocument}|null>(null);
   const [pendingSpawner,setPendingSpawner]=useState<{point:Vec3;source:QuickForgeDocument;kitAlternative?:string;actor?:{key:string;indexed?:IndexedAsset}}|null>(null);
   const [encounterMessage,setEncounterMessage] = useState('');
   const encounterPointer = useRef<[number,number]|null>(null);
@@ -1609,9 +1609,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
   }
   useEffect(()=>{
-    if(bspMode||tab!=='encounters'||doc.gameMode!=='campaign'||studioRole==='viewer'||cameraMode!=='orbit'||!activity.active)
-      cancelEncounterPlacement();
-  },[bspMode,tab,doc.gameMode,studioRole,cameraMode,activity.active]);
+    const base=encounterPlacement?.base;
+    if(bspMode||studioRole==='viewer'||cameraMode!=='orbit'||!activity.active||
+      (base?base!==doc:tab!=='encounters'||doc.gameMode!=='campaign'))cancelEncounterPlacement();
+  },[bspMode,tab,doc,studioRole,cameraMode,activity.active,encounterPlacement?.base]);
   function changeNode(update: (node: ForgeNode) => ForgeNode, description: string) {
     try {
       return commit(
@@ -1665,7 +1666,23 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     if(assetBusy||studioRole==='viewer'||!activity.active||latestProject.current.quickForge!==doc)return;
     setAssetBusy(true);
     const valid=beginAssetImport();
-    try{const prepared=await prepareForgePaste(latestProject.current,copied,undefined,choices,assets,wire,teams,waves);if(!valid())return;const pasted=applyForgePaste(latestProject.current,prepared);edit(pasted.project,`Paste ${pasted.ids.length} QuickForge object(s)`);setSelected(pasted.ids);setWorkshopSelected(null);}
+    try{const prepared=await prepareForgePaste(latestProject.current,copied,undefined,choices,assets,wire,teams,waves);if(!valid())return;
+      const anchor=copiedCtfAnchor(copied.nodes);
+      if(anchor){
+        if(latestProject.current.quickForge!==doc)throw Error('The map changed. Paste the base again.');
+        setCameraMode('orbit');setEncounterMessage('');
+        setEncounterPlacement({base:doc,place:floor=>{
+          if(latestProject.current.quickForge!==doc)return false;
+          try{
+            const nodes=positionCtfCopy(doc,anchor,prepared.nodes,floor);
+            const pasted=applyForgePaste(latestProject.current,{...prepared,nodes},[0,0,0]);
+            if(edit(pasted.project,'Place copied CTF formation')===false)return false;
+            setSelected(pasted.ids);setWorkshopSelected(null);return true;
+          }catch(error){setEncounterMessage(error instanceof Error?error.message:String(error));return false;}
+        }});
+        return;
+      }
+      const pasted=applyForgePaste(latestProject.current,prepared);edit(pasted.project,`Paste ${pasted.ids.length} QuickForge object(s)`);setSelected(pasted.ids);setWorkshopSelected(null);}
     catch(error){
       if(!valid())return;
       if(error instanceof PlacementImportError&&latestProject.current.quickForge===doc){
@@ -3095,7 +3112,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   encounterPointer.current=null;
                   if(!start||Math.hypot(event.clientX-start[0],event.clientY-start[1])>5)return;
                   const point=dropPoint.current?.(event.clientX,event.clientY,true);
-                  if(!point){setEncounterMessage(encounterPlacement.repeatHint?'Choose a floor or gentle slope.':'Click a floor or gentle slope to place the start.');return;}
+                  if(!point){setEncounterMessage(encounterPlacement.base?'Click a clear, flat floor for the formation.':encounterPlacement.repeatHint?'Choose a floor or gentle slope.':'Click a floor or gentle slope to place the start.');return;}
                   if(encounterPlacement.place(point)){
                     if(encounterPlacement.repeatHint)setEncounterMessage('');
                     else cancelEncounterPlacement();
@@ -3168,7 +3185,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   <button onClick={()=>setPendingSpawner(null)}>Cancel</button>
                 </div>}
                 {encounterPlacement&&<div className="forge-source-actions" role="status">
-                  <span>{encounterMessage||encounterPlacement.repeatHint||'Click the floor to place the AI start.'}</span>
+                  <span>{encounterMessage||encounterPlacement.repeatHint||(encounterPlacement.base?'Click the floor to position the copied base. Esc cancels.':'Click the floor to place the AI start.')}</span>
                   <button type="button" onClick={cancelEncounterPlacement}>{encounterPlacement.repeatHint?'Done placing':'Cancel placement'}</button>
                 </div>}
                 {activeSculpt&&<div className="forge-source-actions" role="status">

@@ -1,6 +1,6 @@
 import {assignCopiedObjectives,orderGameMarkers} from './haloGametypeScenario';
 import {nextCampaignCopyName,campaignEncounterStarts,campaignStartId,campaignPatrolPoints,campaignPatrolId,campaignCombatPoints,campaignFiringId} from './nativeOperations';
-import { duplicateWorkshopVolume, nextWorkshopName, pointInsideWorkshop, worldVertex, worldFaceNormal, workshopPivot, type BspBrush,
+import { workshopPlacement, duplicateWorkshopVolume, nextWorkshopName, pointInsideWorkshop, worldVertex, worldFaceNormal, workshopPivot, type BspBrush,
   type BspWorkshopSource, type WorkshopSetSelection, type transformWorkshopSet } from './bspWorkshop';
 import type { BuildRecord, OpenProject, RuntimeId, Vec3 } from './types';
 import type { EditorEnvironment } from './environment';
@@ -772,6 +772,52 @@ export function forgeAreaFits(doc:QuickForgeDocument,[x,y,z]:Vec3,radius:number)
     pointInsideForgeRoom(doc,[x+dx,y+dy,z+.05])&&pointInsideForgeRoom(doc,[x+dx,y+dy,z+.35])&&pointInsideForgeRoom(doc,[x+dx,y+dy,z+.7])));
 }
 
+/** A single flag and its CTF starts can be aimed as a formation. Mixed
+ * selections and saved rooms retain their own transform and wiring. */
+export function copiedCtfAnchor(nodes:ForgeNode[]){
+  const flags=nodes.filter(n=>n.type==='objective'&&n.value.kind==='ctfFlag');
+  const flag=flags[0];
+  if(flags.length!==1||flag.type!=='objective'||nodes.some(n=>n!==flag&&
+    (n.type!=='spawn'||n.value.team!==flag.value.team||n.value.gameModes.length!==1||n.value.gameModes[0]!=='ctf')))return;
+  return flag.value;
+}
+
+function clearBasePoint(doc:QuickForgeDocument,p:Vec3,ground:number,starts:ForgeSpawn[]){
+  if([...doc.placements,...doc.spawns,...starts].some(o=>Math.hypot(...o.position.map((x,i)=>x-p[i]))<1))return false;
+  if(!doc.workshop&&doc.geometry.some(brush=>brush.kind!=='room'&&
+    [-.25,0,.25].some(dx=>[-.25,0,.25].some(dy=>[.05,.35,.7].some(dz=>
+      insideBrushBounds(brush,[p[0]+dx,p[1]+dy,ground+dz]))))))return false;
+  return [-.2,.2,0].every(dx=>[-.2,.2,0].every(dy=>!pointInsideForgeRoom(doc,[p[0]+dx,p[1]+dy,ground-.05])))
+    &&forgeAreaFits(doc,[p[0],p[1],ground],.25);
+}
+
+export function positionCtfCopy(doc:QuickForgeDocument,anchor:ForgeObjective,nodes:ForgeNode[],floor:Vec3){
+  if(doc.native||['campaign','firefight','zombie'].includes(doc.gameMode))
+    throw Error('Open an editable multiplayer level to place a CTF base.');
+  const first=nodes[0];
+  if(!first||(first.type!=='spawn'&&first.type!=='objective'))throw Error('Choose a flag or team starts.');
+  const team=first.value.team;
+  const enemy=doc.objectives.find(o=>o.kind==='ctfFlag'&&o.team!==team);
+  const target:Vec3=[floor[0],floor[1],floor[2]+.1];
+  const angle=enemy?Math.atan2(enemy.position[1]-target[1],enemy.position[0]-target[0])-anchor.facing:0;
+  const transform=workshopPlacement(anchor.position,target,angle,1);
+  const starts:ForgeSpawn[]=[];
+  const distance=(a:Vec3,b:Vec3)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+  const own=doc.objectives.find(o=>o.kind==='ctfFlag'&&o.team===team)?.position??target;
+  return nodes.map(node=>{
+    if(node.type!=='spawn'&&node.type!=='objective')throw Error('Choose only team starts and a flag.');
+    const p=transform.point(node.value.position);
+    const yaw=node.value.facing+angle;
+    if(node.type==='objective'&&enemy&&distance(p,enemy.position)<4)throw Error('Place the two flags at least four units apart.');
+    if(!clearBasePoint(doc,p,p[2]-.1,starts))throw Error('Choose a flat floor with space for the whole formation.');
+    if(node.type==='spawn'){
+      if(enemy&&distance(p,enemy.position)<=distance(p,own))throw Error('Place these starts closer to their own flag.');
+      starts.push({...node.value,position:p});
+    }
+    return transformForgeNode(node,p,[0,0,Math.atan2(Math.sin(yaw),Math.cos(yaw))]);
+  });
+}
+
 /** One CE team flag and/or CTF-only starts. Sample the supported flat floor
  * before committing anything. Existing teams and mode filters remain untouched. */
 export function placeCtfBase(doc:QuickForgeDocument,team:number,floor?:Vec3,count=4){
@@ -799,14 +845,7 @@ export function placeCtfBase(doc:QuickForgeDocument,team:number,floor?:Vec3,coun
   }:own[0];
   if(enemy&&distance(flag.position,enemy.position)<4)throw Error('Place the two flags at least four units apart.');
   const starts:ForgeSpawn[]=[];
-  const clear=(p:Vec3)=>{
-    if([...doc.placements,...doc.spawns,...starts].some(o=>distance(o.position,p)<1))return false;
-    if(!doc.workshop&&doc.geometry.some(brush=>brush.kind!=='room'&&
-      [-.25,0,.25].some(dx=>[-.25,0,.25].some(dy=>[.05,.35,.7].some(dz=>
-        insideBrushBounds(brush,[p[0]+dx,p[1]+dy,ground+dz]))))))return false;
-    return [-.2,.2,0].every(dx=>[-.2,.2,0].every(dy=>!pointInsideForgeRoom(doc,[p[0]+dx,p[1]+dy,ground-.05])))
-      &&forgeAreaFits(doc,[p[0],p[1],ground],.25);
-  };
+  const clear=(p:Vec3)=>clearBasePoint(doc,p,ground,starts);
   if(floor&&!clear(flag.position))throw Error('Drop the flag on a clear, flat floor away from objects and starts.');
   for(const radius of [1.5,2.75,4]){
     for(const step of [1,3,5,7,0,2,4,6]){
