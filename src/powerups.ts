@@ -46,6 +46,21 @@ export function duplicatePowerup(item:CustomPowerup,offset=0):CustomPowerup {
   copy.name=name.join('')+' copy';
   return copy;
 }
+export function placePowerup(items: readonly CustomPowerup[], choice: string, point: Vec3): CustomPowerup {
+  if (choice.startsWith('copy:')) {
+    const source = items.find(item => item.id === choice.slice(5));
+    if (!source) throw Error('That pickup is no longer on this map. Choose another power-up.');
+    const copy = duplicatePowerup(source);
+    copy.position = [...point];
+    return copy;
+  }
+  const effect = POWERUP_EFFECTS.find(row => row.value === choice);
+  if (!effect) throw Error('Choose a supported power-up effect.');
+  const next = createPowerup(point);
+  next.effect = effect.value;
+  next.name = effect.label.split(' · ')[0] + ' ' + (items.length + 1);
+  return next;
+}
 const encoder = new TextEncoder();
 export const PICKUP_PAGE_SIZE = 40;
 function validPickupPath(path: string, extension: string) {

@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { createPowerup, duplicatePowerup, pickupFileMatches, validatePowerups } from './powerups';
+import { placePowerup, POWERUP_EFFECTS, createPowerup, duplicatePowerup, pickupFileMatches, validatePowerups } from './powerups';
 describe('custom native power-ups', () => {
+  it('places every shelf effect and copies the exact selected pickup independently', () => {
+    const items=POWERUP_EFFECTS.map(({value})=>placePowerup([],value,[1,2,3]));
+    expect(items.map(item=>item.effect)).toEqual(POWERUP_EFFECTS.map(e=>e.value));
+    const source=items[2];
+    Object.assign(source,{name:items[0].name,pickupModes:['race'],modelTag:'pickups/kit.gbxmodel',
+      pickupSound:'pickups/heal.sound',respawnSeconds:42,facingDegrees:90,levitate:false});
+    const choice='copy:'+source.id;
+    const copy=placePowerup(items,choice,[7,8,9]);
+    expect(copy).toEqual({...source,name:source.name+' copy',position:[7,8,9],id:expect.any(String)});
+    expect(validatePowerups([...items,copy])).toEqual([]);
+    copy.pickupModes!.push('ctf');
+    expect(source.pickupModes).toEqual(['race']);
+    expect(source.position).toEqual([1,2,3]);
+    expect(()=>placePowerup([],choice,[0,0,0])).toThrow(/no longer/);
+    expect(()=>placePowerup([],'unknown',[0,0,0])).toThrow(/supported/);
+  });
   it('keeps independent recipe positions and rejects duplicate identities and escaping tags', () => {
     const position: [number, number, number] = [1, 2, 3],
       a = createPowerup(position),

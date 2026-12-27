@@ -6494,14 +6494,20 @@ try{
     await expect(pickup).toBeVisible();
     const canvas=main.locator('.forge-viewport canvas:visible').first();
     await expect(canvas).toBeVisible();
-    await pickup.scrollIntoViewIfNeeded();
-    const from=await pickup.boundingBox(),to=await canvas.boundingBox();
-    await main.mouse.move(from.x+from.width/2,from.y+from.height/2);
-    await main.mouse.down();
-    try{await main.mouse.move(to.x+to.width*.5,to.y+to.height*.56,{steps:18});}finally{await main.mouse.up()}
+    const choice=shelf.getByLabel('Power-up to place',{exact:true});
+    const dropPickup=async(value,x)=>{
+      await choice.selectOption(value);
+      await pickup.scrollIntoViewIfNeeded();
+      const from=await pickup.boundingBox(),to=await canvas.boundingBox();
+      await main.mouse.move(from.x+from.width/2,from.y+from.height/2);
+      await main.mouse.down();
+      try{await main.mouse.move(to.x+to.width*x,to.y+to.height*.56,{steps:18});}finally{await main.mouse.up()}
+    };
+    await dropPickup('overshield',.5);
     const panel=main.locator('.forge-inspector .powerup-studio:visible');
     const name=panel.getByLabel('Power-up name',{exact:true});
     await expect(name).toBeVisible();
+    await expect(panel.getByLabel('Power-up effect')).toHaveValue('overshield');
     await name.fill('Arena health');await name.press('Tab');
     await panel.getByLabel('Power-up effect').selectOption('health');
     await expect(panel.getByLabel('Power-up duration (seconds)')).toHaveCount(0);
@@ -6527,10 +6533,19 @@ try{
     const items=await saved();
     expect(items[0].id).not.toBe(items[1].id);
     for(const item of items)expect(item).toMatchObject({effect:'health',facingDegrees:45,pickupModes:['slayer','ctf','oddball','king']});
+    await dropPickup('copy:'+items[0].id,.62);
+    await expect(name).toHaveValue('Arena health copy');
+    await main.keyboard.press('Control+s');
+    await expect.poll(async()=>(await saved())?.length).toBe(3);
+    const placed=await saved();
+    expect(placed.slice(0,2)).toEqual(items);
+    expect(placed[2]).toEqual({...items[0],id:expect.any(String),position:expect.any(Array),name:'Arena health copy'});
+    expect(placed[2].position).not.toEqual(items[0].position);
+    expect(new Set(placed.map(item=>item.id)).size).toBe(3);
     await main.reload();
-    expect(await saved()).toEqual(items);
-    report.pickups=items;
-    step('Multiplayer pickup drag, inspector settings, duplication, undo, redo and saved project readback',items);
+    expect(await saved()).toEqual(placed);
+    report.pickups=placed;
+    step('Multiplayer pickup choice, drag, inspector settings, duplication, undo, redo, shelf reuse and saved project readback',placed);
   }
   if(process.env.SPARK_CHECK_CONSTRUCTION_SHELF==='1'){
     if(!launchOnly)throw Error('Use the isolated desktop library');

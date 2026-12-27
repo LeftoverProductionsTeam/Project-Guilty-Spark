@@ -326,6 +326,8 @@ In **Creator Studio → Halo server → Custom Game Type Workshop**, choose a cl
 
 In a new multiplayer QuickForge map, choose **Level editor → Objects & gameplay → Asset Library → Power-up**. Drag it onto the floor. If the shelf is closed, use **Inspector → Palette**. Select its diamond or find it in **World Outliner → Power-ups**. Use **W** to move, **E** to turn and **F** to frame it. **Inspector → Properties** edits the effect, time where applicable, respawn, position, facing, levitation, model and sound. **Ctrl+D** duplicates the selected pickup.
 
+In builds with **Power-up to place**, choose an effect beside **Power-up**, then drag the button onto a playable floor. Under **Copy from this map**, choose a numbered pickup to reuse its model, sound, settings and game modes. Each drop is independent. Select its diamond to change just that copy.
+
 Windows 4483e744 verified mode filtering, drag, Inspector editing, duplication, Undo, Redo and saved project readback. All six original templates compiled separately with MCC Tool. Compilation of these QuickForge placements and collection in play remain open.
 
 Use **Pickup game modes** to choose Slayer (including Team Slayer), CTF, Oddball, King or Race for each pickup. Leave all five selected for all games. Older custom pickups keep that default.

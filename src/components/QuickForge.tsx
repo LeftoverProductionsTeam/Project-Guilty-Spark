@@ -1,7 +1,7 @@
 import PowerupStudio, { PickupModeChoices } from './PowerupStudio';
 import { isModelDrop } from '../modelImport';
 import HaloTransformControls from './HaloTransformControls';
-import {createPowerup,duplicatePowerup,validatePowerups,type CustomPowerup} from '../powerups';
+import {placePowerup,POWERUP_EFFECTS,duplicatePowerup,validatePowerups,type CustomPowerup} from '../powerups';
 import { VehicleModeTable } from './TagFields';
 import {useOutlinerFocus} from './OutlinerGroup';
 import OutlinerGroup, { matchesOutlinerSearch, modelLabels, outlinerFilter, outlinerRange } from './OutlinerGroup';
@@ -247,7 +247,7 @@ type PaletteItem =
   | { type: 'spawn' }
   | { type: 'trigger' }
   | { type: 'spawner' }
-  | { type:'powerup' }
+  | { type:'powerup'; choice:string }
   | { type: 'hillPolygon' }
   | { type: 'ctfBase'; team: number }
   | { type: 'teleportPair' }
@@ -1855,8 +1855,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
     if(item.type==='powerup'){
       if(doc.native||!multiplayer||assetBusy||bspMode||studioRole!==null)return false;
-      const next=createPowerup(point);
-      next.name='Power-up '+(pickups.length+1);
+      let next:CustomPowerup;
+      try{next=placePowerup(pickups,item.choice,point);}
+      catch(error){notify(String(error),'error');return false;}
       if(!savePickups([...pickups,next],'Place custom power-up'))return false;
       selectPickup(next.id);return true;
     }
@@ -2025,9 +2026,21 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     if(!xrEditable&&(xrActive||xrOpening))void xrControl?.stop().catch(error=>notify(String(error),'error'));
   },[xrEditable,xrActive,xrOpening,xrControl,notify]);
   const multiplayer=!['campaign','firefight','zombie'].includes(doc.gameMode);
-  const pickupTool=!doc.native&&multiplayer&&!bspMode&&<button type="button" disabled={studioRole!==null||assetBusy||pickups.length>=64||library?.busy} {...draggable({type:'powerup'})}
-    title="Drag to a floor, then select the diamond to edit the effect, model and respawn time."
-    onClick={()=>pointerDrop.current({type:'powerup'},viewPoint()??null)}><Box size={15}/>Power-up</button>;
+  const [savedChoice,setPickupChoice]=useMapState(project.id,'powerup.shelf.choice','camouflage');
+  const choice=savedChoice.startsWith('copy:')&&!pickups.some(p=>p.id===savedChoice.slice(5))?'camouflage':savedChoice;
+  const pickupItem:PaletteItem={type:'powerup',choice};
+  const pickupDisabled=studioRole!==null||assetBusy||pickups.length>=64||library?.busy;
+  const pickupTool=!doc.native&&multiplayer&&!bspMode&&<span style={{display:'inline-flex',alignItems:'center',gap:3,maxWidth:'100%'}}>
+    <button type="button" disabled={pickupDisabled} {...draggable(pickupItem)}
+      title={pickups.length>=64?'This map has the maximum of 64 custom pickups.':'Choose an effect or copy a pickup, then drag Power-up onto a floor. Edit the diamond in the Inspector.'}
+      onClick={()=>pointerDrop.current(pickupItem,viewPoint()??null)}><Box size={15}/>Power-up</button>
+    <select aria-label="Power-up to place" value={choice} disabled={pickupDisabled}
+      style={{width:'16ch',minWidth:0}} onChange={e=>setPickupChoice(e.target.value)}>
+      <optgroup label="New effect">{POWERUP_EFFECTS.map(e=><option key={e.value} value={e.value}>{e.label}</option>)}</optgroup>
+      {!!pickups.length&&<optgroup label="Copy from this map">{pickups.map((p,i)=>
+        <option key={p.id} value={'copy:'+p.id}>{i+1} · {p.name}</option>)}</optgroup>}
+    </select>
+  </span>;
   const vrCanPlay=!!props.onImmersivePlaytest&&['campaign','firefight','zombie'].includes(doc.gameMode);
   const vrCampaign=doc.gameMode==='campaign'&&!doc.native&&!encounterPlacement;
   const actors=new Map<string,string>(stockEnemies.map(([name,path])=>[path,name]));
