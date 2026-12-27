@@ -44,11 +44,12 @@ if (source==='--installed') {
   const drive=cave||terrain||branch||preflightOnly||destination==='ce-workshop-drive';
   const arena=drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
   const materials=destination==='ce-materials';
-  const joinedMaterials=destination==='ce-joined-materials';
+  const paintJoin=destination==='ce-joined-paint';
+  const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=materials||arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-joined-materials, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -90,7 +91,7 @@ if (source==='--installed') {
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
       ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_CE_MATERIALS:materials?'1':'0',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_TAG_ROUNDTRIP:tagRoundtrip?'1':weaponRoundtrip?'weapon':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
         {SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
-    }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
+    }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_LIFECYCLE_JOINED_PAINT:paintJoin?'1':'0',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
     }:traced?{}:placements?{SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
@@ -144,6 +145,12 @@ if (source==='--installed') {
       if((pickupSha&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+    if(paintJoin){
+      if(!result.complete || result.appSha256!==sha || !result.crossingPaint?.undoRedo || !result.crossingPaint.reopened ||
+          result.crossingPaint.before===result.crossingPaint.after || result.ceLocal)throw Error('Missing installed terrain change evidence');
+      console.log(JSON.stringify({suite:destination,crossingPaint:result.crossingPaint}));
+      return;
+    }
     if(joinedMaterials){
       const proof=result.joinedMaterials;
       if(!result.complete||result.appSha256!==sha||result.ceLocal||!proof?.base?.hit||!proof.donor?.hit||proof.sourceTag!==proof.donor.path||
@@ -2475,17 +2482,30 @@ try{
     await construction.getByRole('button',{name:'Close Construction',exact:true}).click();
     await expect(construction).toBeHidden();
     expect(world.bspAssembly.terrainSeam).toBeTruthy();
-    report.joinedMaterials=await verifyJoinedMaterialOwners({page:main,world,call,expect});
-    await expect(construction).toBeHidden();
-    const source=main.getByTestId('assembly-material-source');
-    await source.getByRole('button',{name:'Open source material',exact:true}).click();
-    const chosenTag=main.locator('.tag-row.selected:visible');
-    await expect(chosenTag).toHaveAttribute('aria-pressed','true',{timeout:45000});
-    const pathShown=(await chosenTag.getAttribute('title')).replaceAll('\\','/').toLowerCase();
-    expect(pathShown).toBe(report.joinedMaterials.donor.path);
-    report.joinedMaterials.sourceTag=pathShown;
-    expect((await call('open_project',{id:world.id})).project.bspAssembly).toEqual(receipt.plan);
-    step('Material Lens identified the same shader ID in Timberland and Sidewinder by source after reopening the joined world',report.joinedMaterials);
+    if(process.env.SPARK_LIFECYCLE_JOINED_PAINT==='1'){
+      const paint=await verifyJoinedMaterialOwners({page:main,world,call,expect,paint:true});
+      await main.reload();
+      await main.getByRole('button',{name:'Close new map',exact:true}).click();
+      await main.locator('.map-card').filter({has:main.getByRole('heading',{name:world.title,exact:true})}).click();
+      await chooseTool(main,'Level editor');
+      await expect(main.getByTestId('assembly-source-status')).toHaveAttribute('data-joined-triangles',/^[1-9]\d*$/,{timeout:45000});
+      const reopened=(await call('open_project',{id:world.id})).project.bspAssembly;
+      expect(reopened.terrainSeam.donorShaderPath).toBe(paint.after);
+      report.crossingPaint={...paint,reopened:true};
+      step('Changed the imported ground projection, applied, saved, undid, redid and reopened',report.crossingPaint);
+    }else{
+      report.joinedMaterials=await verifyJoinedMaterialOwners({page:main,world,call,expect});
+      await expect(construction).toBeHidden();
+      const source=main.getByTestId('assembly-material-source');
+      await source.getByRole('button',{name:'Open source material',exact:true}).click();
+      const chosenTag=main.locator('.tag-row.selected:visible');
+      await expect(chosenTag).toHaveAttribute('aria-pressed','true',{timeout:45000});
+      const pathShown=(await chosenTag.getAttribute('title')).replaceAll('\\','/').toLowerCase();
+      expect(pathShown).toBe(report.joinedMaterials.donor.path);
+      report.joinedMaterials.sourceTag=pathShown;
+      expect((await call('open_project',{id:world.id})).project.bspAssembly).toEqual(receipt.plan);
+      step('Material Lens identified the same shader ID in Timberland and Sidewinder by source after reopening the joined world',report.joinedMaterials);
+    }
   }
 
 

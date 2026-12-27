@@ -2408,6 +2408,8 @@ For Xbox maps, use **Check conversion routes → Find a Halo version**, check th
 3. To try an opaque ground material on the crossing, select the **Preview on** button for that map. Review the join in **Construction**. Choose **Apply connection** after the terrain checks pass. Use **Undo** to revert the connection or **Save** to keep it. If the preview cannot use the texture coordinates, pick a different stretch of floor on the same side.
 4. For the imported side, choose a texture layer to inspect its image. **Open source material** and **Open source bitmap** go to the separate source project. Changes there do not rewrite the copy used by this crossing. For an edited set of source tags, see [Connect maps](#connect-maps). Choose **Back to Textured** to see the level again.
 
+For example, click the ice in Sidewinder and choose **Preview on** for Sidewinder. Applying it changes the imported half of the crossing. The Timberland half keeps its own material. This edit passed Save, Undo, Redo and reopen in Windows Latest `685e2a10`. Compilation and traversal of the revised crossing remain unverified.
+
 For a shared Custom Edition texture, **Inspector → Scene → Material previews** can now show the original image from the matching `bitmaps.map`. Connect the file when prompted. If you changed the native Bitmap, choose **Review Bitmap change** to inspect or reset that edit separately.
 
 ## Connect maps

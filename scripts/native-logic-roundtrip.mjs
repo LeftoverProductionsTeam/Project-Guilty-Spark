@@ -743,7 +743,7 @@ export async function nativeFinishConnectedSourceTagImport({page,call,root,recei
 
 // Installed CE609 joined preview, with Construction closed. Use the same
 // Three.js projection as the placement helpers (three.js authors, CONTRIBUTORS.md).
-export async function verifyJoinedMaterialOwners({page,world,call,expect}){
+export async function verifyJoinedMaterialOwners({page,world,call,expect,paint=false}){
  const {shaderDebugColor}=await import('../src/renderView.ts');
  const {BufferGeometry,DoubleSide,Float32BufferAttribute,Mesh,MeshBasicMaterial,Raycaster,Vector2}=await import('three');
  const shaderId=3939436889,plan=world.bspAssembly;
@@ -759,7 +759,6 @@ export async function verifyJoinedMaterialOwners({page,world,call,expect}){
  expect(await joined.getAttribute('data-preview-id')).not.toBe(donor.projectId);
  const canvas=page.getByTestId('viewport').locator('canvas:visible');
  const mode=page.getByRole('combobox',{name:'Viewport display mode',exact:true});
- const color=shaderDebugColor(shaderId).slice(1).match(/../g).map(hex=>parseInt(hex,16));
  const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
  const normalize=path=>path.replaceAll('\\','/').toLowerCase();
  await openDrawer(page,'Inspector');
@@ -769,8 +768,9 @@ export async function verifyJoinedMaterialOwners({page,world,call,expect}){
  const material=new MeshBasicMaterial({side:DoubleSide});
  const meshes=viewport.surfaces.map(({mesh})=>new Mesh(new BufferGeometry()
    .setAttribute('position',new Float32BufferAttribute(mesh.positions,3)).setIndex(mesh.indices),material));
- async function hit(source){
+ async function hit(source,id=shaderId){
   const {mesh}=viewport.surfaces.find(s=>s.source===source);
+  const color=shaderDebugColor(id).slice(1).match(/../g).map(hex=>parseInt(hex,16));
   // Reproject after opening the Inspector, since the dock can resize the canvas.
   await page.waitForTimeout(500);
   const box=await canvas.boundingBox(),pose=JSON.parse(await canvas.getAttribute('data-gs-camera-pose'));
@@ -779,7 +779,7 @@ export async function verifyJoinedMaterialOwners({page,world,call,expect}){
   camera.position.fromArray(pose.position);camera.quaternion.fromArray(pose.quaternion);
   camera.zoom=pose.zoom;camera.updateMatrixWorld(true);camera.updateProjectionMatrix();
   const points=[];
-  for(const r of mesh.materialRanges.filter(r=>r.shaderTagId===shaderId)){
+  for(const r of mesh.materialRanges.filter(r=>r.shaderTagId===id)){
    for(let i=r.indexStart;i<r.indexStart+r.indexCount;i+=3){
     const [a,b,c]=[0,1,2].map(j=>new Vector3().fromArray(mesh.positions,3*mesh.indices[i+j]).project(camera));
     const center=a.clone().add(b).add(c).divideScalar(3);
@@ -807,12 +807,61 @@ export async function verifyJoinedMaterialOwners({page,world,call,expect}){
    const first=ray.intersectObjects(meshes,false)[0];
    return first?.object===target&&first.faceIndex===triangle;
   });
+  if(!p && paint)return null;
   expect(p,'No visible interior for '+[base,donor][source].path).toBeTruthy();
-  console.log('Clicking unobstructed '+[base,donor][source].path,p);
+  console.log('Clicking unobstructed shader',id,'region',source,p);
   await canvas.click({position:{x:p.x,y:p.y},timeout:5000});
   return p;
  }
  try{
+  if(paint){
+    // Choose a different floor from the imported region. No hand-written
+    // recipe edits or same-material preview can satisfy this check.
+    const before=plan.terrainSeam.donorShaderPath;
+    const {inspection}=await call('open_project',{id:donor.projectId});
+    expect(inspection.sha256).toBe(donor.sha256);
+    const tags=new Map(inspection.tags.map(tag=>[tag.id,tag]));
+    const scores=new Map(),mesh=viewport.surfaces.find(row=>row.source===1).mesh;
+    for(const range of mesh.materialRanges){
+      const t=tags.get(range.shaderTagId);
+      if(t?.class!=='senv'||t.path===before||t.shaderPreview?.alphaTest||t.shaderPreview?.alphaBlended||/clip/i.test(t.path))continue;
+      for(let i=range.indexStart;i<range.indexStart+range.indexCount;i+=3){
+        const [a,b,c]=[0,1,2].map(j=>new Vector3().fromArray(mesh.positions,3*mesh.indices[i+j]));
+        const n=b.sub(a).cross(c.sub(a));
+        if(Math.abs(n.z)>.55*n.length())scores.set(t,(scores.get(t)??0)+Math.abs(n.z));
+      }
+    }
+    const candidates=[...scores].sort((a,b)=>b[1]-a[1]).map(([t])=>t);
+    console.log('Existing and alternative floor materials',before,candidates.slice(0,6).map(t=>t.path));
+    for(const tag of candidates.slice(0,8)){
+      const point=await hit(1,tag.id);if(!point)continue;
+      const source=page.getByTestId('assembly-material-source');
+      await expect(source).toHaveAttribute('data-shader-id',String(tag.id));
+      await expect(source).toHaveAttribute('data-source-project',donor.projectId);
+      const button=inspector.locator('.assembly-paint');
+      await expect(button).toHaveAttribute('title',tag.path);
+      await expect(button).toBeEnabled();
+      await button.click();
+      const apply=await nativeConnectionControl(page,'button','Apply connection');
+      const error=page.locator('.bsp-assembly .bsp-error:visible');
+      await expect.poll(async()=>await error.count()||await apply.isEnabled(),{timeout:45000}).toBeTruthy();
+      if(await error.count())throw Error('Crossing preview refused: '+await error.innerText());
+      await apply.click();
+      const save=async()=>{
+        const history=async()=>(await call('read_workspace_history',{projectId:world.id})).history.head.dirty;
+        await expect.poll(history).toBe(true);
+        await page.keyboard.press('Control+s');
+        await expect.poll(history).toBe(false);
+        return (await call('open_project',{id:world.id})).project.bspAssembly;
+      };
+      const changed=await save();
+      expect(changed).toEqual({...plan,terrainSeam:{...plan.terrainSeam,donorShaderPath:tag.path}});
+      await page.keyboard.press('Control+z');expect(await save()).toEqual(plan);
+      await page.keyboard.press('Control+y');expect(await save()).toEqual(changed);
+      return {before,after:tag.path,projectId:donor.projectId,shaderId:tag.id,hit:point,undoRedo:true};
+    }
+    throw Error('No different floor was visible in the imported region');
+  }
   base.hit=await hit(0);
   const tag=inspector.locator('.viewport-tags[data-tag-id]');
   await expect(inspector.getByRole('tab',{name:'Shared tag',exact:true})).toHaveAttribute('aria-selected','true');
