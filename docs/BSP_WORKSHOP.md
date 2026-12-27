@@ -1,5 +1,9 @@
 # Native BSP Workshop
 
+## Send a squad through a room join
+
+Choose the squad in **AI encounters**. Use **Draw patrol on map** to place a point inside each room. Set **Initial behavior** and **Return behavior** to **Moving loop back and forth** to retrace the path. A loop instead connects the last point directly to the first. Check clearance and playtest with friendly squads before adding combat. The combined **Start and resume back-and-forth patrol** button is pending the next packaged build.
+
 ## Play a revised campaign squad
 
 Open **AI encounters**, select the copied squad, enable **Custom health** and change **Body health**. Save and click **Play** with a reviewed Forerunner campaign target. Spark keeps the earlier build. The installed test checked the compiled actor values and the exact file loaded by Forerunner.

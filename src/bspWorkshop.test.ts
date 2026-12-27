@@ -1,6 +1,6 @@
 import { describe, it, expect, assert } from 'vitest';
 import {connectDoor,setDevicePositionControl,addCampaignFight,readCampaignFight,combatStages,workshopFightItems} from './nativeLogic';
-import {plotCampaignPoint,campaignPatrolPoints,type NativeEncounterAppend} from './nativeOperations';
+import {backAndForthOrders,plotCampaignPoint,campaignPatrolPoints,type NativeEncounterAppend} from './nativeOperations';
 import {
   placeWorkshopPrimitive,placeLibrarySection,saveVolumePrefab,tunnelDefaults,sectionNames,
   finishWorkshopSpaces,transformWorkshopSet,workshopWalls,worldFaceNormal,
@@ -846,6 +846,11 @@ it('checks all squad approaches and repairs a shared route without reordering lo
   assert.throws(()=>plotCampaignPoint(loop,'patrol',[0,4,.1],'a','again',{beforeFirst:'east'}),/different spot/);
   const back=plotCampaignPoint(loop,'patrol',[-4,0,.1],'a','west');
   assert.deepEqual(check(back).map(h=>[h.startIndex,h.from,h.to]),[[1,1,0],[undefined,2,0]]);
+  assert.throws(()=>backAndForthOrders(single),/two patrol points/);
+  const retrace={...back,behavior:backAndForthOrders(back)};
+  assert.deepEqual(retrace.behavior,{initialState:'moving_loop_back_and_forth',returnState:'moving_loop_back_and_forth'});
+  assert.deepEqual(check(retrace).map(h=>[h.startIndex,h.from,h.to]),[[1,1,0]]);
+  assert.equal(back.behavior?.returnState,'alert');
   const inside=plotCampaignPoint({...squad,count:1,starts:undefined,position:[0,0,.1]},'patrol',[0,0,.1],'a','inside');
   assert.equal(check(inside)[0].reason,'Blocked by Fence');
 });

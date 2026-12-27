@@ -1266,6 +1266,38 @@ try {
       receipt.checks.push('Mixed spawner and connected rooms copied together, independent group, patrol and firing positions, Undo, Redo, Save and reopen');
     }
     if(copyCE){
+      const crossing=process.env.SPARK_SQUAD_CROSSING==='1';
+      if(crossing){
+        const ai=page.locator('.forge-ai-encounters');
+        const selector=ai.getByLabel('Campaign encounter',{exact:true});
+        const route=ai.locator('.campaign-patrol');
+        const squads=await read();
+        for(const squad of squads){
+          await selector.selectOption(squad.name);
+          await panel.getByLabel('Squad faction').selectOption('human');
+        }
+        await selector.selectOption(squads[1].name);
+        if(!await route.evaluate(el=>el.open))await route.locator(':scope > summary').click();
+        for(const [index,x] of [2,11].entries()){
+          await route.getByLabel('Campaign patrol point',{exact:true}).selectOption({index});
+          for(const [axis,n] of [['X',x],['Y',-2],['Z',0]]){
+            const field=route.getByLabel('Campaign patrol '+axis,{exact:true});
+            await field.fill(String(n));
+            await field.press('Enter');
+            await expect(field).toHaveValue(String(n));
+          }
+        }
+        const orders=route.getByRole('button',{name:'Start and resume back-and-forth patrol'});
+        if(commit==='3ff9669d39eed8194066c9277541710a6ca097e9'){
+          for(const when of ['initial','return'])await ai.getByLabel('Campaign '+when+' AI state').selectOption('moving_loop_back_and_forth');
+        }else await orders.click({timeout:8000});
+        await route.locator(':scope > summary').click();
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=> (await read())[1].patrol.points.map(p=>p.position),{timeout:12000}).toEqual([[2,-2,0],[11,-2,0]]);
+        const reviewed=await read();
+        expect(reviewed.every(e=>e.team==='human')).toBe(true);
+        expect(reviewed[1].behavior).toMatchObject({initialState:'moving_loop_back_and_forth',returnState:'moving_loop_back_and_forth'});
+      }
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
       const build=page.getByRole('region',{name:'QuickForge build & playtest'});
       const summary=build.locator('.forge-build-summary');
@@ -1325,7 +1357,7 @@ try {
       }
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
-      receipt.squadCopy={sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={crossing,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const play=actions.getByRole('button',{name:'Play',exact:true});

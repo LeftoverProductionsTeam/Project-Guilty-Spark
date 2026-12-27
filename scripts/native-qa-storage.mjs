@@ -1543,7 +1543,9 @@ const focusedJobs=new Map([
   // spawning, the Windows job may use surplus up to 2862 MiB while keeping
   // the same 2048 MiB available RAM and commit floor.
   ['core-types',{limit:2088,flag:'--run-core-types'}],
-  ['frontend-types',{limit:1152,flag:'--run-types'}],
+  // The same tsc invocation used by focused tests reached 1223 MiB.
+  // Match that job cap and retain the standalone 5120 MiB reserve.
+  ['frontend-types',{limit:1536,flag:'--run-types'}],
   ['native-tag-check',{limit:512,flag:'--run-tag-check'}],
 ]);
 

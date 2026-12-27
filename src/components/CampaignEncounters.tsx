@@ -12,7 +12,7 @@ import AssetSourceBrowser from './AssetSourceBrowser';
 import {attachAssetImport,prepareCampaignActor} from '../nativeAssetImport';
 import {beginProjectMutation} from '../projectMutation';
 import { useMapState } from '../mapSession';
-import {copyCampaignSpawner,plotCampaignPoint,campaignMccSearchReview,campaignCombatPoints,campaignFiringId,campaignTacticalModes,customizeCampaignCombat,campaignAiStates,campaignAiStateReady,campaignPatrolPoints,campaignPatrolId,campaignEncounterStarts,campaignStartId,scaleCampaignDifficulty} from '../nativeOperations';
+import {backAndForthOrders,copyCampaignSpawner,plotCampaignPoint,campaignMccSearchReview,campaignCombatPoints,campaignFiringId,campaignTacticalModes,customizeCampaignCombat,campaignAiStates,campaignAiStateReady,campaignPatrolPoints,campaignPatrolId,campaignEncounterStarts,campaignStartId,scaleCampaignDifficulty} from '../nativeOperations';
 import type { NativeEncounterAppend } from '../nativeOperations';
 import type { OpenProject,Project,Vec3 } from '../types';
 import { Notice, NumberField } from './ui';
@@ -676,6 +676,9 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
             selectStart={id=>{setStartId(id);onSelectStart?.(campaignStartId(entry.name,id));}}
             insert={onPlaceStart?id=>drawPoints('patrol',id):undefined}
             select={id=>{setPatrolId(id);onSelectStart?.(campaignPatrolId(entry.name,id));}}/>}
+          {patrol.length>=2&&(entry.behavior?.initialState!=='moving_loop_back_and_forth'||entry.behavior?.returnState!=='moving_loop_back_and_forth')&&
+            <button type="button" disabled={placing||importing} title="Follow the points in order, turn around at the end and resume the patrol after combat."
+              onClick={()=>update({behavior:backAndForthOrders(entry)})}>Start and resume back-and-forth patrol</button>}
           {patrol.length>=2&&entry.behavior?.initialState!=='moving_loop'&&<button type="button" disabled={placing||importing} onClick={()=>update({behavior:{initialState:'moving_loop',returnState:entry.behavior?.returnState??'alert'}})}>Start on patrol loop</button>}
           <button disabled={patrol.length>=32} onClick={()=>{const id=crypto.randomUUID(),position=[...(waypoint?.position??point?.position??entry.position)] as [number,number,number];if(waypoint)position[0]=Math.min(2048,position[0]+2);update({patrol:{points:[...patrol,{id,position,facingRadians:waypoint?.facingRadians??0,weight:1,waitSeconds:[0,0]}]}});setPatrolId(id);}}>Add patrol point</button>
           {waypoint&&<><label>Patrol point<select aria-label="Campaign patrol point" value={waypoint.id} onChange={e=>setPatrolId(e.target.value)}>{patrol.map((p,i)=><option key={p.id} value={p.id}>Point {i} · {p.position.join(', ')}</option>)}</select></label>

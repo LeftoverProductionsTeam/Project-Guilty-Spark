@@ -1,5 +1,7 @@
 # Spark creator handoff
 
+**Patrol between rooms** · In **Level editor → AI encounters**, choose the squad, expand **Native patrol route** and draw a point on each side of the opening. Use **Check route through rooms → Check route**. Set both **Initial behavior** and **Return behavior** to **Moving loop back and forth**, save and click **Play**. Give the squad time to turn around.
+
 **Play your campaign** · In **Level editor**, expand the map’s build details, open **Engine build targets**, add **Forerunner campaign (CE)**, and choose **Use this target**. Connect the matching tools and editable CE tags. Review the source again if you change the tags folder. With a Forerunner player profile ready, save and click **Play**. Spark builds changed content and reuses a verified map when it still matches. Choose **Stop playtest** to return to editing.
 
 **Custom Edition campaign builds** · In the expanded build panel, open **Engine build targets**. Select your Custom Edition profile, verify the editable CE tags and review any MCC differences before ticking the CE source checkbox. Save and choose **Build map**. **Review CE source tags** takes you straight to that checkbox. It never approves the files for you.

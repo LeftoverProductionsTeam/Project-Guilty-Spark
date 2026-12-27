@@ -144,6 +144,8 @@ if (source==='--installed') {
         ['-n','-m',path.dirname(donor),'-t',tags,donor],context);
       if(squadCopy){
         const play=process.env.SPARK_SQUAD_PLAY==='1';
+        const crossing=process.env.SPARK_SQUAD_CROSSING==='1';
+        if(play&&crossing)throw Error('Run patrol tracking separately from editor Play.');
         if(play){
           await fs.access(path.join(runtime,'../playtest-data/saves/z/lastprof.txt'));
           const sample=await windowsResources([context.directory],context.commandGuard);
@@ -153,10 +155,10 @@ if (source==='--installed') {
         await context.beginRendering('editor');
         try{
           await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
-            {env:{...env,...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
+            {env:{...env,SPARK_SQUAD_CROSSING:crossing?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
               SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
-          if(!receipt.complete||receipt.executableSha256!==sha||receipt.squadCopy?.encounters!==4||!receipt.squadCopy.sha256)
+          if((crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||receipt.squadCopy?.encounters!==4||!receipt.squadCopy.sha256)
             throw Error('Missing compiled squad copy evidence');
           console.log(JSON.stringify(receipt.squadCopy));
           if(play){
@@ -658,7 +660,7 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
     HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'menu:wait',
-    HALO_NETWORK_TEST_ACTORS:'0.2',HALO_EXIT_AFTER:'18',HALO_SCREENSHOT_LIMIT:'2'});
+    HALO_NETWORK_TEST_ACTORS:'0.2',HALO_EXIT_AFTER:build.crossing?'62':'18',HALO_SCREENSHOT_LIMIT:'2'});
   await context.beginRendering('large');
   const sample=await windowsResources([dir],context.commandGuard);
   intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
@@ -666,7 +668,7 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   const file=path.join(logs,'session.log');
   const stream=await fs.open(file,'wx');
   try{
-    await run(path.join(dir,'forerunner.exe'),[],{...context,deadlineSeconds:42},
+    await run(path.join(dir,'forerunner.exe'),[],{...context,deadlineSeconds:build.crossing?75:42},
       {cwd:dir,env,stdio:['ignore',stream.fd,stream.fd]});
   }finally{
     await stream.close();
@@ -690,6 +692,33 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   assertion(log.includes('renderer=bgfx-d3d11')).toBe(true);
   assertion(ticks.some(t=>t>=90)).toBe(true);
   assertion(near,'Expected living actors at both authored spawn groups on the same early tick').toBeDefined();
+  if(build.crossing){
+    // Tie both sides of the passage to one continuously observed living unit.
+    const tracks=new Map();
+    for(const actor of actors){
+      if(!tracks.has(actor.id))tracks.set(actor.id,[]);
+      const track=tracks.get(actor.id);
+      // Some runtime builds mirror the console log in debug.txt.
+      if(!track.length||actor.tick>track.at(-1).tick)track.push(actor);
+    }
+    const candidates=[...tracks.values()].filter(t=>t[0].tick<=30&&t[0].pos[0]<4);
+    console.log('Patrol travel',JSON.stringify(candidates.map(t=>[t[0].id,t.filter((_,i)=>i%5===0).map(a=>a.pos.map(v=>+v.toFixed(2)))]).slice(0,6)));
+    const passage=candidates.find(track=>{
+      let outbound=false,far=false,inbound=false;
+      for(let i=1;i<track.length;i++){
+        const a=track[i-1],b=track[i];
+        if(b.tick<=a.tick||b.tick-a.tick>7||Math.hypot(...a.pos.map((n,j)=>n-b.pos[j]))>1.5)return false;
+        if(Math.abs(b.pos[1]+2)>2||Math.abs(b.pos[2])>1)return false;
+        if(a.pos[0]<7.94&&b.pos[0]>=7.94)outbound=true;
+        if(outbound&&b.pos[0]>=10)far=true;
+        if(far&&a.pos[0]>=7.94&&b.pos[0]<7.94)inbound=true;
+        if(inbound&&b.pos[0]<=3)return true;
+      }
+      return false;
+    });
+    assertion(passage,'No continuous outbound and return patrol through the shared wall').toBeDefined();
+    console.log('Round trip actor',passage[0].id);
+  }
   const frame=path.join(logs,'frame00180.bmp'),bmp=await fs.readFile(frame);
   assertion(bmp.toString('ascii',0,2)).toBe('BM');
   assertion([bmp.readInt32LE(18),Math.abs(bmp.readInt32LE(22)),bmp.readUInt16LE(28)]).toEqual([640,480,32]);

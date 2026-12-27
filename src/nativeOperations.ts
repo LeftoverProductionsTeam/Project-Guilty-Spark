@@ -360,6 +360,11 @@ export function copyCampaignFormation(entries:NativeEncounterAppend[],members:Na
 }
 
 export function campaignAiStateReady(state:CampaignAiState,count:number){return !state.startsWith('moving_')||count>=(['moving_loop','moving_loop_back_and_forth','moving_loop_randomly'].includes(state)?2:1);}
+export function backAndForthOrders(entry:NativeEncounterAppend):NonNullable<NativeEncounterAppend['behavior']>{
+ const state='moving_loop_back_and_forth';
+ if(!campaignAiStateReady(state,campaignPatrolPoints(entry).length))throw Error('Add two patrol points first.');
+ return {initialState:state,returnState:state};
+}
 export function campaignPatrolPoints(entry:NativeEncounterAppend):NativePatrolPoint[]{
  const points=entry.patrol?.points??[];if(entry.patrol&&(!points.length||points.length>32))throw Error('A native patrol needs1–32 movement points.');
  const ids=new Set<string>();for(const point of points){if(!/^[A-Za-z0-9_-]{1,64}$/.test(point.id)||ids.has(point.id)||point.position.length!==3||point.position.some(v=>!Number.isFinite(v)||Math.abs(v)>2048)||!Number.isFinite(point.facingRadians)||Math.abs(point.facingRadians)>Math.PI*2+1e-6||!Array.isArray(point.waitSeconds)||point.waitSeconds.length!==2||point.waitSeconds.some(v=>!Number.isFinite(v)||v<0||v>3600)||point.waitSeconds[0]>point.waitSeconds[1]||!Number.isFinite(point.weight)||point.weight<=0||point.weight>100)throw Error('Patrol points need unique IDs, finite XYZ/facing, positive weights≤100 and ordered0–3600second waits.');ids.add(point.id);}

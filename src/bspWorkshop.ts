@@ -1,5 +1,5 @@
 /** Versioned editable source; derived boolean meshes are never saved as brushes. */
-import {campaignEncounterStarts,campaignPatrolPoints,plotCampaignPoint,type NativeEncounterAppend} from './nativeOperations';
+import {backAndForthOrders,campaignEncounterStarts,campaignPatrolPoints,plotCampaignPoint,type NativeEncounterAppend} from './nativeOperations';
 import { createBrush, forgePlayerStart, workshopStartCount } from './forge';
 import { auditCaveExtensions } from './caveSeamRepair';
 import type { QuickForgeDocument, ForgeBrush, BrushKind } from './forge';
@@ -1438,7 +1438,7 @@ export function patrolWorkshopPassage(joined:QuickForgeDocument, segments:BspBru
     if(hit)throw Error('Patrol: '+hit.reason+'. Check the approach or reverse the route.');
   }
   return {...joined,campaignEncounters:entries.map(e=>e===squad?
-    {...edited,behavior:{initialState:state,returnState:state}}:e)};
+    {...edited,behavior:backAndForthOrders(edited)}:e)};
 }
 
 /** Test all direct approaches with the same hulls as the waypoint legs.
