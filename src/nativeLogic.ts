@@ -1,4 +1,4 @@
-import {sameJson} from './semanticJson';
+import {sameJson} from './semanticJson.ts';
 import {conquestMarker,conquestReview} from './haloGametypeScenario.ts';
 import type { ForgeNode, QuickForgeDocument } from './forge';
 import type { Vec3 } from './types';

@@ -12,7 +12,6 @@ import {chooseTool,openMissionBeats,openStudioMenu,openDrawer,revealPagedControl
 import {assertQaOutputPath,withDevelopmentWorkspace,waitForQaExit,stopQaProcess} from './native-qa-storage.mjs';
 import {nativeStandaloneBaseline,nativeTagPath} from './native-standalone-baseline.mjs';
 import {campaignEncounterStarts} from '../src/nativeOperations.ts';
-import {sameCinematicData} from '../src/haloScript.ts';
 const [appArg,outputArg,kitArg,archiveArg,invaderArg]=process.argv.slice(2);
 if(!invaderArg)throw Error('test-firefight-native <source-matched app> <fresh output> <owned H1A kit> <owned SDK archive> <Invader>');
 const app=path.resolve(appArg),output=path.resolve(outputArg),kit=path.resolve(kitArg),archive=path.resolve(archiveArg),invader=path.resolve(invaderArg);
@@ -811,10 +810,12 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     ];
    }
    const countReview=creatorModeReview&&!zombieModeReview&&!enhancedZombieReview;
-   if(countReview){
+   if(countReview||zombieModeReview){
     // Pin the disposable tags to this project across discovery and restart.
     p.activeBuildTarget=crypto.randomUUID();
-    p.buildTargets=[{id:p.activeBuildTarget,name:'Relay Sweep H1A',runtimeId:'mccSteam',builder:'h1a-tool',hekDirectory:kit,hekFlavor:'h1aEk',tagsDirectory:tags,invaderDirectory:invader,ceCompatibleTagset:false,openSauce:false}];
+    p.buildTargets=[{id:p.activeBuildTarget,name:zombieModeReview?'Survival Supply H1A':'Relay Sweep H1A',runtimeId:'mccSteam',builder:'h1a-tool',hekDirectory:kit,hekFlavor:'h1aEk',tagsDirectory:tags,invaderDirectory:invader,ceCompatibleTagset:false,openSauce:false}];
+   }
+   if(countReview){
     // Keep the ramp out of the line of sight for the native combat check.
     p.quickForge.spawns[0].position=[-1,3,0.1];
     // Separate firing lanes for co-op. A single start stacks the joining player
@@ -1394,7 +1395,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     if(blackEchoCameraReview){
      record.stage='independent camera and mission readback';const camera=record.nativeCamera={complete:false,gameplayVerified:false,launchTested:false};
      let meta,metaFile,cameraNames;
-     if(blackEchoStoryReview){if(blackEchoIntroReview)expect(scripts).toContain('gs_cinematic');else expect(scripts).not.toContain('gs_cinematic');if(blackEchoSceneReview)for(const name of ['gs_scene_2','gs_scene_5'])expect(scripts).toContain(name);expect(scripts).not.toContain('gs_record_start');const binding=JSON.parse(prepared.split('\n')[0].slice('; Spark native mission configuration: '.length));expect(binding.cinematicIntro??true).toBe(blackEchoIntroReview);expect(sameCinematicData(binding.cinematic,frozen.studio.shots)).toBe(true);cameraNames=frozen.studio.shots.map((shot,i)=>shot.cameraMarker||'gs_cs_'+String(i+1).padStart(3,'0'));}
+     if(blackEchoStoryReview){const {sameCinematicData}=await import('../src/haloScript.ts');if(blackEchoIntroReview)expect(scripts).toContain('gs_cinematic');else expect(scripts).not.toContain('gs_cinematic');if(blackEchoSceneReview)for(const name of ['gs_scene_2','gs_scene_5'])expect(scripts).toContain(name);expect(scripts).not.toContain('gs_record_start');const binding=JSON.parse(prepared.split('\n')[0].slice('; Spark native mission configuration: '.length));expect(binding.cinematicIntro??true).toBe(blackEchoIntroReview);expect(sameCinematicData(binding.cinematic,frozen.studio.shots)).toBe(true);cameraNames=frozen.studio.shots.map((shot,i)=>shot.cameraMarker||'gs_cs_'+String(i+1).padStart(3,'0'));}
      else{
       for(const name of ['gs_record_start','gs_record_stop','gs_mc_initialize','gs_mc_controls','gs_mc_sequence'])expect(scripts).toContain(name);for(const name of ['gs_mc_active','gs_mc_ready','gs_mc_flash'])expect(globals).toContain(name);
       metaFile=path.join(build.sources.directory,'engine-machinima.json');meta=JSON.parse(await fs.readFile(metaFile,'utf8'));expect(meta.sourceMode).toBe('authored');expect(meta.sourceRecoveryToolSha256).toBeNull();expect(meta.projectFingerprint).toBe(build.projectFingerprint);expect(meta.inheritedScripts).toEqual(expect.arrayContaining(['gs_logic_init','gs_mission','gs_mission_bootstrap','gs_complete_4','gs_complete_7']));cameraNames=meta.cameras;

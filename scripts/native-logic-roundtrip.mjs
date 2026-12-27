@@ -510,7 +510,7 @@ export async function nativeCrossRuntimeAssetRoundTrip({page,root,kit,tags,invad
   await openDrawer(page,'Inspector');const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
   if(quick)await inspector.getByRole('button',{name:'Properties',exact:true}).click();
   for(let axis=0;axis<3;axis++){await field(inspector.getByRole('spinbutton',{name:quick?`Position ${['X','Y','Z'][axis]}`:`position ${axis}`,exact:true}),(index===0?[-5,0,.05]:[25,-2,.05])[axis]);await trace('Inspector axis '+axis);}
-  await page.locator('.runtime-dock-heading').click();await save(id);
+  await page.locator('.runtime-dock-heading .runtime-dock-save').click();await save(id);
   const historyStep=async stage=>{const history=(await call('read_workspace_history',{projectId:id})).history;const current=history.snapshots.find(value=>value.key===history.head.current).project;const step={stage,revision:history.revision,head:history.head,placements:placements(current).map(({id,position})=>({id,position}))};(record.historySteps??=[]).push(step);console.log('CROSS_HISTORY',JSON.stringify(step));};
   await expect.poll(async()=>placements(await project(id)).at(-1).position).toEqual(index===0?[-5,0,.05]:[25,-2,.05]);
   await trace('before copy');expect(placements(await project(id))).toHaveLength(baseline+1);await historyStep('transformed and saved before copy');await page.keyboard.press('Control+c');await page.keyboard.press('Control+v');
@@ -522,7 +522,7 @@ export async function nativeCrossRuntimeAssetRoundTrip({page,root,kit,tags,invad
   await openDrawer(page,'Inspector');
   if(quick)await inspector.getByRole('button',{name:'Properties',exact:true}).click();
   for(let axis=0;axis<3;axis++)await field(inspector.getByRole('spinbutton',{name:quick?`Position ${['X','Y','Z'][axis]}`:`position ${axis}`,exact:true}),(index===0?[5,-3,.05]:[32,2,.05])[axis]);
-  await page.locator('.runtime-dock-heading').click();await save(id);
+  await page.locator('.runtime-dock-heading .runtime-dock-save').click();await save(id);
   record.copyPasteUndoRedoSaved=true;record.authoredPlacements=placements(await project(id)).slice(-2);expect(new Set(record.authoredPlacements.map(value=>value.id)).size).toBe(2);
   await page.screenshot({path:path.join(root,`cross-runtime-${index+1}-placed.png`)});
   const importRoot=path.join(root,'library/asset-imports',id,binding.id),manifest=JSON.parse(await fs.readFile(path.join(importRoot,'import.json'),'utf8'));
@@ -618,7 +618,7 @@ export async function nativeConnectedSceneryRoundTrip({page,call,root,receipt,ex
  const position=[start.position[0]+2,start.position[1],start.position[2]+.25].map(value=>Number(value.toFixed(6)));
  for(let axis=0;axis<3;axis++){const field=inspector.getByRole('spinbutton',{name:'Position '+['X','Y','Z'][axis],exact:true});await revealPagedControl(field);await field.fill(String(position[axis]));await field.press('Tab');}
  const degrees=[17,-11,7];for(let axis=0;axis<3;axis++){const field=inspector.getByRole('spinbutton',{name:'Rotation '+['Yaw','Pitch','Roll'][axis],exact:true});await revealPagedControl(field);await field.fill(String(degrees[axis]));await field.press('Tab');}
- await page.locator('.runtime-dock-heading').click();await save();await expect.poll(async()=>placements(await project())[0].position).toEqual(position);
+ await page.locator('.runtime-dock-heading .runtime-dock-save').click();await save();await expect.poll(async()=>placements(await project())[0].position).toEqual(position);
  const rotation=placements(await project())[0].rotation;rotation.forEach((value,axis)=>expect(value).toBeCloseTo(degrees[axis]*Math.PI/180,5));
  await page.keyboard.press('Control+c');await page.keyboard.press('Control+v');await expect.poll(async()=>placements(await project()).length).toBe(2);
  await page.keyboard.press('Control+z');await expect.poll(async()=>placements(await project()).length).toBe(1);
@@ -716,7 +716,7 @@ export async function nativeFinishConnectedSourceTagImport({page,call,root,recei
   await library.getByRole('combobox',{name:'Asset library map',exact:true}).selectOption(copy.project.id);await library.getByRole('combobox',{name:'Asset library type',exact:true}).selectOption('scen');await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill(tag.path);
   const replace=library.getByRole('button',{name:'Replace selected with '+tag.path.replaceAll('\\','/').split('/').at(-1),exact:true,includeHidden:true});await revealPagedControl(replace);await expect(replace).toBeEnabled();await replace.click();
   await expect.poll(async()=>(await project()).scene.find(object=>object.id===prior.id).sourceModel.projectId,{timeout:180000}).toBe(copy.project.id);
-  await library.getByRole('button',{name:'Close Asset library',exact:true}).click();await page.locator('.runtime-dock-heading').click();
+  await library.getByRole('button',{name:'Close Asset library',exact:true}).click();await page.locator('.runtime-dock-heading .runtime-dock-save').click();
   await page.keyboard.press('Control+z');await expect.poll(async()=>(await project()).scene.find(object=>object.id===prior.id).sourceModel.projectId).toBe(prior.sourceModel.projectId);
   await page.keyboard.press('Control+y');await expect.poll(async()=>(await project()).scene.find(object=>object.id===prior.id).sourceModel.projectId).toBe(copy.project.id);await save();
   const result=(await project()).scene.find(object=>object.id===prior.id);for(const field of ['id','position','rotation','scale','visible'])expect(result[field]).toEqual(prior[field]);
@@ -947,7 +947,7 @@ async function correctLandingSpawns({page,call,world,plan,expect}){
  };
  const focusWorkspace=async()=>{
   await panel.getByRole('button',{name:'Close Construction',exact:true}).click();
-  await page.locator('.runtime-dock-heading').click();
+  await page.locator('.runtime-dock-heading .runtime-dock-save').click();
  };
  await expect.poll(dirty).toBe(false);
  await (await covered()).click();
@@ -1378,7 +1378,7 @@ export async function nativeThreeMapAssetReuse({page,root,tags,invader,cache,cal
   const priorX=await x(),editedX=Math.round((priorX+1.25)*10000)/10000;
   await position.fill(String(editedX));await position.press('Tab');
   await expect.poll(x).toBeCloseTo(editedX,5);
-  await page.locator('.runtime-dock-heading').click();
+  await page.locator('.runtime-dock-heading .runtime-dock-save').click();
   await page.keyboard.press('Control+z');await expect.poll(x).toBeCloseTo(priorX,5);
   await page.keyboard.press('Control+y');await expect.poll(x).toBeCloseTo(editedX,5);
   const saved=await models();

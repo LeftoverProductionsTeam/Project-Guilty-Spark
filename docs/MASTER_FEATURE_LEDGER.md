@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Installed authoring checks.** 7e226c36 installed Survival Supply Gate passed visual wave-clear barricade and supply setup, Undo, Save, restart, H1A compilation, independent readback and hash-matched zombieSurvival export with network.firefight_encounter false. No restored actors or live wave progression inferred. 7e226c36 joined Timberland and Sidewinder editor check passed road clearance, ground projection editing, Undo/Redo, Save, reopen and spawn lift. Fourteen targeted Rust tests passed including stock Timberland byte preservation and driver continuity.
+
 **Installed Windows checkpoint.** Windows 7e226c36 passed Workshop set transfer with a fitted portal, rotated placement in another project, direct wall join, Undo/Redo and saved coordinates. Moved player starts read back. AI spawner drag, group settings, patrols and firing positions passed separately. Moving an edited squad with the set and playing that exact compiled route remain open.
 
 **Grouped verification after 36e6a26a.** Final acceptance is 58 of 475 (12.21%), with 412 incomplete, 5 blocked and 0 explicitly deferred. The summary and generated report count the final acceptance column. All 166 focused editor tests and type checking passed. Native logic, Firefight, QuickForge and Workshop passed 78 tests with six fixture skips. Generated script checks cover survival outcomes, delayed pickups, campaign retries and selective crew exits. Installed gameplay remains separate.

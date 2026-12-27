@@ -378,6 +378,7 @@ mod tests {
             let mut p = Progress::default();
             observe_drive(&mut p, &ROAD, &outbound);
             assert!(p.reached_other_side);
+            assert_eq!(serde_json::to_value(&p).unwrap()["parked"], true);
             observe_drive(&mut p, &ROAD, &interrupted);
             assert!(!p.returned);
         }
@@ -397,8 +398,13 @@ mod tests {
         assert!(p.returned);
         assert_eq!(p.last_position, Some([0., 0., 0.1]));
         let json = serde_json::to_value(&p).unwrap();
-        assert_eq!(json["reachedOtherSide"], true);
-        assert_eq!(json.as_object().unwrap().len(), 4);
+        assert_eq!(json, serde_json::json!({
+            "started": true,
+            "parked": false,
+            "reachedOtherSide": true,
+            "returned": true,
+            "lastPosition": [0.0, 0.0, 0.1_f32],
+        }));
     }
 
     #[test]
