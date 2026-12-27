@@ -2,7 +2,7 @@
 
 ## Send a squad through a room join
 
-Choose the squad in **AI encounters**. Use **Draw patrol on map** to place a point inside each room. Set **Initial behavior** and **Return behavior** to **Moving loop back and forth** to retrace the path. A loop instead connects the last point directly to the first. Check clearance and playtest with friendly squads before adding combat. The combined **Start and resume back-and-forth patrol** button is pending the next packaged build.
+Choose the squad in **AI encounters**. Use **Draw patrol on map** to place a point inside each room. Set **Initial behavior** and **Return behavior** to **Moving loop back and forth** to retrace the path. A loop instead connects the last point directly to the first. Check clearance and playtest with friendly squads before adding combat. Choose **Start and resume back-and-forth patrol** to set both orders together. For an editable CE campaign, tick **Two-player co-op on this PC** beside **Play** to compare the patrol in both windows.
 
 ## Play a revised campaign squad
 

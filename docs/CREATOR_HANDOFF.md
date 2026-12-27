@@ -1,5 +1,7 @@
 # Spark creator handoff
 
+**Test a campaign with two players on one PC** · Open your editable Custom Edition campaign in **Level editor**. In the build panel choose the default renderer, tick **Two-player co-op on this PC**, then click **Play**. Spark opens two private Forerunner windows using the same map. Wait for the two-player verification message. Use **Stop playtest** to close both. You don’t need a multiplayer rules file. This tests a local pair, without publishing a lobby.
+
 **Patrol between rooms** · In **Level editor → AI encounters**, choose the squad, expand **Native patrol route** and draw a point on each side of the opening. Use **Check route through rooms → Check route**. Set both **Initial behavior** and **Return behavior** to **Moving loop back and forth**, save and click **Play**. Give the squad time to turn around.
 
 **Play your campaign** · In **Level editor**, expand the map’s build details, open **Engine build targets**, add **Forerunner campaign (CE)**, and choose **Use this target**. Connect the matching tools and editable CE tags. Review the source again if you change the tags folder. With a Forerunner player profile ready, save and click **Play**. Spark builds changed content and reuses a verified map when it still matches. Choose **Stop playtest** to return to editing.
