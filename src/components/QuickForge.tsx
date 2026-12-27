@@ -24,7 +24,7 @@ import {openMapPreviewSource} from '../mapPreviewSource';
 import { publishTextureResources, useTextureResourceScope } from '../textureResourceScope';
 import { prepareCampaignActor, prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard, useAssetPlacementFailures } from '../nativeAssetImport';
 import { draggedAsset } from '../assetDragRegistry';
-import {PlacementImportError,missingVolumeMaterials,type ForgeClipboard,pastePlacementOptions,pasteMaterialOptions,copyForgeSelection,readForgeSelection,saveVolumeItems,validateVolumeItems,prepareSavedVolume,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
+import {PlacementImportError,missingVolumeMaterials,type ForgeClipboard,pastePlacementOptions,pasteMaterialOptions,copyForgeSelection,readForgeSelection,saveVolumeItems,saveVolumeZones,validateVolumeZones,zoneGroupKey,type ZoneDrop,validateVolumeItems,prepareSavedVolume,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
 import MapExport from './MapExport';
 import BuildTargets from './BuildTargets';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
@@ -450,7 +450,7 @@ export function NewMapWizard({
     </div>
   );
 }
-type SavedItems={assets:Map<string,string>;wire:boolean;teams?:TeamCopy;waves?:WaveTargets};
+type SavedItems={zones?:ZoneDrop;assets:Map<string,string>;wire:boolean;teams?:TeamCopy;waves?:WaveTargets};
 type SurfaceRetry={
   source:VolumePrefab;message:string;ids:string[];canRetry:boolean;destination:QuickForgeDocument;
   choices:Map<string,string>;retry:(choices:Map<string,string>)=>void;
@@ -507,10 +507,11 @@ function RecoverSavedSurfaces({request,cancel}:{request:SurfaceRetry;cancel:()=>
 }
 
 type PasteRecovery=SavedItems & {error:PlacementImportError;choices?:Map<string,string>};
-function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery}:{
+function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery,zones}:{
+  zones?:VolumePrefab['zones'];
   recovery?:PasteRecovery;
   shapesOnly?:()=>void;
-  project:Project;clip:ForgeClipboard;onPaste:(choices:Map<string,string>,assets:Map<string,string>,wire:boolean,teams:TeamCopy,waves:WaveTargets)=>void;onCancel:()=>void;
+  project:Project;clip:ForgeClipboard;onPaste:(choices:Map<string,string>,assets:Map<string,string>,wire:boolean,teams:TeamCopy,waves:WaveTargets,zones?:ZoneDrop)=>void;onCancel:()=>void;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   const [choices,setChoices]=useState(()=>recovery?.choices??new Map<string,string>());
@@ -540,6 +541,12 @@ function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery}:{
   const links=clip.wiring;
   const [waves,setWaves]=useState<WaveTargets>(()=>recovery?.waves??new Map());
   const slots=copiedWaveSlots(links),plan=project.firefight;
+  const canPlaceZones=!!zones?.length&&!!plan&&isSoloSurvivalMode(project.quickForge?.gameMode)&&plan.spawnZones.length+zones.length<=64;
+  const [keepZones,setKeepZones]=useState(!recovery||!!recovery.zones);
+  const [routes,setRoutes]=useState<Map<string,string>>(()=>recovery?.zones?.routes??new Map());
+  const [initialPlan]=useState(()=>recovery?.zones?.plan??plan);
+  const changedPlan=!!zones?.length&&initialPlan!==plan;
+  const zoneDrop=canPlaceZones&&keepZones&&plan&&!changedPlan?{plan,routes}:undefined;
   const wiringIssue=wire&&links?pasteWiringIssue(project.quickForge!,retargetWaves(links,waves),project):'';
   const title=shapesOnly?'Place saved set':teamPlan.flags.length?'Paste team base':links?'Paste objects and connections':assets.length?rows.length?'Paste assets and materials':'Paste assets':'Paste with materials';
   const needs=rows.filter(({material,required})=>required&&!choices.has(material.id));
@@ -549,7 +556,31 @@ function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery}:{
     <h3>{title}</h3>
     {recovery&&<p role="alert">{recovery.error.message} Choose another asset below or restore its source and retry.</p>}
     <CopyTeams options={teams} plan={teamPlan} change={setTeams}/>
-    {shapesOnly&&<small>{teamPlan.nodes.length} gameplay item{teamPlan.nodes.length===1?'':'s'} will move and rotate with the set.</small>}
+    {!!zones?.length&&<fieldset className="studio-fields">
+      <legend>Enemy zones · {zones.length}</legend>
+      {changedPlan?<small role="alert">The wave plan changed. Cancel and drop the room again to assign enemy groups.</small>:canPlaceZones&&plan?<><label><input type="checkbox" checked={keepZones} onChange={e=>setKeepZones(e.target.checked)}/> Include enemy zones</label>
+        {keepZones&&<>
+          <small>Choose which groups spawn here. Unused new zones stay disabled. Prepare the native round again after placement.</small>
+          {plan.waves.map((wave,w)=><details key={wave.id}>
+            <summary>Wave {w+1} · {wave.name}</summary>
+            {wave.groups.map((group,g)=>{
+              const key=zoneGroupKey(wave.id,g);
+              return <label key={key}>Group {g+1} · {group.count} × {plan.enemies.find(enemy=>enemy.id===group.enemyId)?.name??group.enemyId}
+                <select value={routes.get(key)??''} onChange={e=>{
+                  const next=new Map(routes);
+                  if(e.target.value)next.set(key,e.target.value);else next.delete(key);
+                  setRoutes(next);
+                }}>
+                  <option value="">Keep current zone</option>
+                  {zones.map((z,i)=><option key={z.id} value={z.id}>Room zone {i+1} · {z.position.map(n=>+n.toFixed(1)).join(', ')}</option>)}
+                </select>
+              </label>;
+            })}
+          </details>)}
+        </>}
+      </>:<small>{plan&&isSoloSurvivalMode(project.quickForge?.gameMode)?'This room would exceed 64 zones.':'Choose Firefight or Zombie Survival and set up waves first.'} You can place the room without enemy zones.</small>}
+    </fieldset>}
+    {shapesOnly&&teamPlan.nodes.length>0&&<small>{teamPlan.nodes.length} gameplay item{teamPlan.nodes.length===1?'':'s'} will move and rotate with the set.</small>}
     {links&&<>
       {!!(links.devices.length||links.rules.length)&&<label><input type="checkbox" checked={wire} onChange={e=>setWire(e.target.checked)}/>
         Keep connections and independent counters ({links.devices.length} devices · {links.rules.length} sequences)
@@ -609,10 +640,10 @@ function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery}:{
         </select>
       </label>)}
     </div>
-    <p role="status">{unresolved.length?unresolved.length+' asset choices remaining.':!rows.length?clip.nodes.length+' objects ready to paste.':needs.length?available.length?'Choose replacements for materials without a verified source.':'Add a surface material to this map first.':
+    <p role="status">{unresolved.length?unresolved.length+' asset choices remaining.':!rows.length?(!clip.nodes.length?'':clip.nodes.length+' objects ready to paste.'):needs.length?available.length?'Choose replacements for materials without a verified source.':'Add a surface material to this map first.':
       total>64?'Reuse '+(total-64)+' more materials to fit this map.':total+' of 64 material slots after paste.'}</p>
     <div className="button-row">
-      <button type="button" className="primary" disabled={!!teamPlan.issue||!teamPlan.nodes.length||!!wiringIssue||!!unresolved.length||!!needs.length||total>64} onClick={()=>onPaste(choices,replacements,wire,teams,waves)}>{recovery?'Retry placement':shapesOnly?'Place with items':'Paste'}</button>
+      <button type="button" className="primary" disabled={changedPlan||!!teamPlan.issue||(!teamPlan.nodes.length&&!zoneDrop)||!!wiringIssue||!!unresolved.length||!!needs.length||total>64} onClick={()=>onPaste(choices,replacements,wire,teams,waves,zoneDrop)}>{recovery?'Retry placement':zoneDrop?'Place with zones':shapesOnly?'Place with items':'Paste'}</button>
       {shapesOnly&&<button type="button" onClick={shapesOnly}>Place shapes only</button>}
       <button type="button" onClick={onCancel}>Cancel</button>
     </div>
@@ -985,15 +1016,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     catch{notify('Could not save volumes on this device. Free local storage and try again.','error');return false;}
   };
   const selectedVolume=doc.workshop?.brushes.find(b=>b.id===(bspMode?workshopSelection:surfaceSelection)?.brushId);
-  function saveSelectedVolume(volumes:string[]=[],portals?:string[],name="",items:string[]=[],wire=false){
+  function saveSelectedVolume(volumes:string[]=[],portals?:string[],name="",items:string[]=[],wire=false,zones:string[]=[]){
     if(!selectedVolume)return false;
     try{
       const included=portals??doc.workshop?.portals.filter(p=>p.fit?.brushId===selectedVolume.id).map(p=>p.id)??[];
       const prefab=saveVolumePrefab(doc,selectedVolume.id,volumes,included,project.nativeAssetImports);
+      if(zones.length)prefab.zones=saveVolumeZones(project,zones);
       if(items.length)prefab.items=saveVolumeItems(project,items,wire);
       const saved=readVolumePrefabs();
       const labels=saved.map(p=>({...p.brush,name:p.label??p.brush.name}));
-      if(volumes.length||portals?.length||items.length||name){
+      if(volumes.length||portals?.length||items.length||zones.length||name){
         const label=name||selectedVolume.name.slice(0,24)+' set';
         prefab.label=labels.some(b=>b.name.toLowerCase()===label.toLowerCase())?nextWorkshopName(labels,label):label;
       }else prefab.brush.name=nextWorkshopName(labels,selectedVolume.name.slice(0,26)+' copy');
@@ -1607,7 +1639,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     return false;
   }
   const [surfaceRetry,setSurfaceRetry]=useState<SurfaceRetry>();
-  const [pasteRequest,setPasteRequest]=useState<{clip:ForgeClipboard;destination:QuickForgeDocument;recovery?:PasteRecovery;saved?:{key:string;point:Vec3;material:string;override?:Map<string,string>}}>();
+  const [pasteRequest,setPasteRequest]=useState<{clip:ForgeClipboard;destination:QuickForgeDocument;recovery?:PasteRecovery;saved?:{key:string;point:Vec3;material:string;zones?:VolumePrefab['zones'];override?:Map<string,string>}}>();
   useEffect(()=>{setPasteRequest(undefined);setSurfaceRetry(undefined);},[doc,project.id,activity.active,studioRole,bspMode]);
   function copySelection(){
     try{
@@ -2276,11 +2308,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const source = doc.workshop!;
     return {...doc, workshop:updateWorkshopVolume(source,brush)};
   }
-  function finishSavedDrop(assets?:Map<string,string>,wire=false,teams?:TeamCopy,waves?:WaveTargets){
+  function finishSavedDrop(assets?:Map<string,string>,wire=false,teams?:TeamCopy,waves?:WaveTargets,zones?:ZoneDrop){
     const request=pasteRequest?.saved;
     setPasteRequest(undefined);
     if(!request||!activity.active||latestProject.current.quickForge!==doc)return;
-    void placeSavedVolume(request.key,request.point,request.material,assets?{assets,wire,teams,waves}:null,request.override).then(brushId=>{
+    void placeSavedVolume(request.key,request.point,request.material,assets?{assets,wire,teams,waves,zones}:null,request.override).then(brushId=>{
       if(!brushId||!assetAlive.current)return;
       if(bspMode)setWorkshopSelection({brushId});else setSurfaceSelection({brushId});
     });
@@ -2289,10 +2321,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     if(!doc.workshop||doc.native||studioRole==='viewer'||surfaceEditing.current||bspBusy||assetBusy)return;
     const source=construction.prefabs.find(p=>'prefab:'+p.id===key);
     if(!source){notify('This saved volume is no longer available.','error');return;}
-    if(source.items&&items===undefined){
-      try{validateVolumeItems(source.items);}
+    if((source.items||source.zones)&&items===undefined){
+      try{if(source.items)validateVolumeItems(source.items);}
       catch(error){notify(String(error),'error');return;}
-      setPasteRequest({clip:source.items,destination:doc,saved:{key,point,material}});
+      let zones=source.zones;
+      try{if(zones)validateVolumeZones(zones);}
+      catch(error){zones=undefined;notify(String(error),'error');}
+      const clip:ForgeClipboard=source.items??{version:1,sourceProjectId:project.id,runtimeId:doc.runtimeId,nodes:[],materials:[],nativeImports:[]};
+      setPasteRequest({clip,destination:doc,saved:{key,point,material,zones,override}});
       return;
     }
     surfaceEditing.current=true;
@@ -2303,13 +2339,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       const plan=override?{...construction,replacements:{prefabId:source.id,materials:override}}:construction;
       const placed=await prepareSavedVolume(latestProject.current,source,point,material,plan,items??undefined);
       if(!assetAlive.current||latestProject.current.quickForge!==doc)throw Error('The map changed while loading the set. Drop it again.');
-      await validateWorkshopEdit(placed.document,items?'Place saved set with items':'Place saved volume',placed.bindings);
+      await validateWorkshopEdit(placed.document,items?'Place saved set with items':'Place saved volume',placed.bindings,placed.survival);
       rememberPlacedSet(placed.document,placed.brushId,placed.itemIds);
       return placed.brushId;
     }catch(error){
       failure=new Error('The saved volume could not be placed.');
       if(error instanceof PlacementImportError&&source.items&&items&&assetAlive.current&&latestProject.current.quickForge===doc){
-        setPasteRequest({clip:source.items,destination:doc,saved:{key,point,material,override},recovery:{...items,error}});
+        setPasteRequest({clip:source.items,destination:doc,saved:{key,point,material,override,zones:items.zones?source.zones:undefined},recovery:{...items,error}});
       }else if(error instanceof SavedSurfaceError&&assetAlive.current&&latestProject.current.quickForge===doc&&
           error.ids.every(id=>source.materials.some(m=>m.id===id&&!m.name.startsWith('+'))&&!source.portals?.some(p=>p.materialId===id))){
         setSurfaceRetry({
@@ -2486,9 +2522,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     <div className={`forge-workspace ${bspMode ? 'bsp-active' : ''}`}>
       {surfaceRetry?.destination===doc&&activity.active&&studioRole!=='viewer'&&
         <RecoverSavedSurfaces request={surfaceRetry} cancel={()=>setSurfaceRetry(undefined)}/>}
-      {pasteRequest?.destination===doc&&activity.active&&<PasteMaterials project={project} clip={pasteRequest.clip} recovery={pasteRequest.recovery}
+      {pasteRequest?.destination===doc&&activity.active&&<PasteMaterials project={project} zones={pasteRequest.saved?.zones} clip={pasteRequest.clip} recovery={pasteRequest.recovery}
         shapesOnly={pasteRequest.saved?()=>finishSavedDrop():undefined}
-        onCancel={()=>setPasteRequest(undefined)} onPaste={(choices,assets,wire,teams,waves)=>pasteRequest.saved?finishSavedDrop(assets,wire,teams,waves):void commitPaste(pasteRequest.clip,choices,assets,wire,teams,waves)}/>}
+        onCancel={()=>setPasteRequest(undefined)} onPaste={(choices,assets,wire,teams,waves,zones)=>pasteRequest.saved?finishSavedDrop(assets,wire,teams,waves,zones):void commitPaste(pasteRequest.clip,choices,assets,wire,teams,waves)}/>}
       <div className="bsp-editor-switch" role="group" aria-label="Geometry authoring mode">
         <LevelToolbarSlot />
         <button
@@ -2579,8 +2615,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 </button>
                 {!!prefabs.length&&<label>Rotate saved shapes °<NumberField label="Saved shape rotation" value={prefabHeading}
                   min={-360} max={360} step={15} onCommit={setPrefabHeading}/></label>}
-                {prefabs.map(({brush,id,label,companions,items})=><span className="volume-prefab" key={id}>
-                  {sectionButton('prefab:'+id,(label?label+' · '+(1+(companions?.length??0)):brush.name)+(items?.nodes?.length?' · '+items.nodes.length+' items':''),'Drag to reuse the shape and its materials. Building needs the referenced Halo shaders.')}
+                {prefabs.map(({brush,id,label,companions,items,zones})=><span className="volume-prefab" key={id}>
+                  {sectionButton('prefab:'+id,(label?label+' · '+(1+(companions?.length??0)):brush.name)+(items?.nodes?.length?' · '+items.nodes.length+' items':'')+(zones?.length?' · '+zones.length+' enemy zone'+(zones.length===1?'':'s'):''),'Drag to reuse the shape and its materials. Building needs the referenced Halo shaders.')}
                   <button type="button" disabled={surfaceBusy} aria-pressed={editingPrefab?.id===id}
                     aria-label={'Materials for '+(label??brush.name)}
                     onClick={()=>setMaterialPlan(editingPrefab?.id===id?undefined:{projectId:project.id,prefabId:id,materials:new Map()})}>

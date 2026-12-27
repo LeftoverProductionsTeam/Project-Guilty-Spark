@@ -15,7 +15,7 @@ interface Props {
   anchor:BspBrush;
   faceId?:string;
   recent?:WorkshopSetSelection & {itemIds?:string[]};
-  save:(volumes:string[],portals:string[],name:string,items?:string[],wire?:boolean)=>boolean;
+  save:(volumes:string[],portals:string[],name:string,items?:string[],wire?:boolean,zones?:string[])=>boolean;
   nodes:ForgeNode[];
   rules?:LogicRule[];
   logic?:NativeLogicDocument;
@@ -139,7 +139,7 @@ export function CopyTeams({plan,options,change}:{
 
 function SetControls({survival,source,anchor,faceId,selection,apply,disabled,nodes,rules,logic,saveItems,recent}:Pick<Props,'survival'|'recent'|'logic'|'rules'|'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
   selection:WorkshopSetSelection;
-  saveItems:(name:string,ids:string[],wire:boolean)=>void;
+  saveItems:(name:string,ids:string[],wire:boolean,zones?:string[])=>void;
 }) {
   const [name,setName]=useState('');
   const [ids,setIds]=useState<string[]>([]);
@@ -257,7 +257,7 @@ function SetControls({survival,source,anchor,faceId,selection,apply,disabled,nod
         Zone {i+1} · {z.position.map(v=>Number(v.toFixed(1))).join(', ')}{!z.enabled?' · disabled':''}
       </label>)}
       {!!zones.length&&<>
-        <small>Move and Join carry selected zones. Saved prefabs omit them. Copies start disabled unless you send a wave to them.</small>
+        <small>Move and Join carry selected zones. Copies start disabled unless you send a wave to them.</small>
         {survival.waves.map((w,i)=>zoneGroups[i]?.some(id=>id&&zones.includes(id))&&<label key={w.id}>
           <input type="checkbox" checked={waveIds.includes(w.id)} onChange={()=>setWaveIds(toggle(waveIds,w.id))}/>
           Send wave {i+1} · {w.name} to the copy
@@ -299,7 +299,9 @@ function SetControls({survival,source,anchor,faceId,selection,apply,disabled,nod
     <div className="button-row">
       <input aria-label="Set name" placeholder="Set name" maxLength={48} value={name} onChange={e=>setName(e.target.value)}/>
       <button type="button" onClick={()=>saveItems(name.trim(),[],false)}>Save shapes only</button>
-      {!!included.length&&<button type="button" disabled={!!fight} onClick={()=>saveItems(name.trim(),included,wire)}>Save set with {included.length} item{included.length===1?'':'s'}</button>}
+      {(included.length>0||zones.length>0)&&<button type="button" disabled={!!fight} onClick={()=>saveItems(name.trim(),included,wire,zones)}>
+        Save set with {[included.length?included.length+' item'+(included.length===1?'':'s'):'',zones.length?zones.length+' zone'+(zones.length===1?'':'s'):''].filter(Boolean).join(' and ')}
+      </button>}
     </div>
     {fight&&<small>Use Copy set and fight for encounters. Saved shapes exclude campaign squads.</small>}
   </fieldset>;
@@ -338,8 +340,8 @@ export default function VolumeSetPicker({survival,source,anchor,save,rules,logic
       </div>
       {source.portals.some(p=>p.fit&&include(p.fit.brushId))&&<small>Fitted portals move with their room. Check them to save them with the set.</small>}
       {disabled&&<small>Finish the current operation or leave shared editing to move this set.</small>}
-      <SetControls survival={survival} key={restore} recent={initial} logic={logic} rules={rules} source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId} saveItems={(name,ids,wire)=>{
-        if(save(volumes,portals,name,ids,wire)){
+      <SetControls survival={survival} key={restore} recent={initial} logic={logic} rules={rules} source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId} saveItems={(name,ids,wire,zones)=>{
+        if(save(volumes,portals,name,ids,wire,zones)){
           setVolumes([]);setPortals([]);
           if(panel.current)panel.current.open=false;
         }

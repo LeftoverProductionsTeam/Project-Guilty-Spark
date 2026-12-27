@@ -1,3 +1,4 @@
+import {isSoloSurvivalMode,nativeZoneAssignments,type FirefightConfig,type SpawnZone} from './firefight';
 import {SavedSurfaceError,type VolumePrefab,type ConstructionOptions,placeLibrarySection,baseOfBrush,workshopPlacement,checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
 import {type WaveTargets,retargetWaves,copiedWaveSlots,type DeviceLinks,collectDeviceLinks,validateDeviceLinks,pasteWiringIssue,attachDeviceLinks,campaignPickups,fightAreas,combatStages,campaignStageRange,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
 import {copyCampaignFormation,campaignEncounterStarts,campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
@@ -146,6 +147,58 @@ export function validateVolumeItems(clip:ForgeClipboard){
   validate(clip);
   if(clip.materials.length||clip.nodes.some(n=>!['spawn','objective','placement','trigger'].includes(n.type)))
     throw Error('Save this set again with only placements, player starts, objectives and trigger areas.');
+}
+
+export type ZoneDrop={plan:FirefightConfig;routes:Map<string,string>};
+export const zoneGroupKey=(wave:string,index:number)=>JSON.stringify([wave,index]);
+
+export function saveVolumeZones(project:Project,ids:string[]){
+  const zones=project.firefight?.spawnZones.filter(z=>ids.includes(z.id));
+  if(!zones||!isSoloSurvivalMode(project.quickForge?.gameMode)||zones.length!==ids.length)
+    throw Error('The spawn zones changed. Select the zones again.');
+  return structuredClone(zones);
+}
+
+export function validateVolumeZones(zones:SpawnZone[]){
+  if(!Array.isArray(zones)||!zones.length||zones.length>64||zones.some(z=>!text(z?.id,128)||
+    !Array.isArray(z.position)||z.position.length!==3||!z.position.every(Number.isFinite)||
+    !Number.isFinite(z.radius)||z.radius<0||z.radius>10000||
+    (z.facingDegrees!=null&&(!Number.isFinite(z.facingDegrees)||Math.abs(z.facingDegrees)>180)))||
+    new Set(zones.map(z=>z.id)).size!==zones.length)
+    throw Error('Invalid saved enemy zones. Save the room again or place just the shapes.');
+}
+
+function placeVolumeZones(project:Project,prefab:VolumePrefab,point:Vec3,heading:number,drop:ZoneDrop){
+  const config=project.firefight,zones=prefab.zones;
+  if(!zones||!config||config!==drop.plan||!isSoloSurvivalMode(project.quickForge?.gameMode))
+    throw Error('The survival plan changed. Drop the room again and review the enemy groups.');
+  validateVolumeZones(zones);
+  if(config.spawnZones.length+zones.length>64)throw Error('This room would exceed 64 spawn zones. Place it without enemy zones.');
+  const transform=workshopPlacement(baseOfBrush(prefab.brush),point,heading*Math.PI/180,1);
+  const enabled=new Set(drop.routes.values());
+  const additions=zones.map(z=>{
+    const position=transform.point(z.position);
+    if(position.some(n=>!Number.isFinite(n)||Math.abs(n)>1500))throw Error('Place the room closer to the map center to fit its enemy zones.');
+    return {id:crypto.randomUUID(),position,radius:z.radius,enabled:enabled.has(z.id),
+      facingDegrees:z.facingDegrees==null?undefined:((z.facingDegrees+heading+540)%360+360)%360-180};
+  });
+  const targets=new Map(zones.map((z,i)=>[z.id,additions[i].id]));
+  const spawnZones=[...config.spawnZones,...additions];
+  const before=nativeZoneAssignments(config),after=nativeZoneAssignments({...config,spawnZones});
+  let assigned=0;
+  const waves=config.waves.map((wave,w)=>({...wave,groups:wave.groups.map((group,g)=>{
+    const route=drop.routes.get(zoneGroupKey(wave.id,g));
+    if(route&&targets.has(route)){
+      assigned++;
+      return {...group,spawnZoneId:targets.get(route)!};
+    }
+    const original=before[w][g];
+    if(original===after[w][g])return group;
+    if(!original)throw Error('Assign every automatic group or enable a zone in Firefight rules first.');
+    return {...group,spawnZoneId:original};
+  })}));
+  if(assigned!==drop.routes.size)throw Error('A group or zone changed. Review the room placement again.');
+  return {...config,waves,spawnZones};
 }
 
 /** Use exactly the geometry anchor and heading, without normal paste's nudge. */
@@ -485,10 +538,11 @@ export async function prepareVolumeMaterials(project:Project, prefab:import('./b
 
 /** Stage one complete library drop before the editor's geometry check and history edit. */
 export async function prepareSavedVolume(project:Project,source:VolumePrefab,point:Vec3,material:string,
-  options:ConstructionOptions,items?:{assets:ReadonlyMap<string,string>;wire:boolean;teams?:TeamCopy;waves?:WaveTargets},prepare=prepareAssetImport){
+  options:ConstructionOptions,items?:{assets:ReadonlyMap<string,string>;wire:boolean;teams?:TeamCopy;waves?:WaveTargets;zones?:ZoneDrop},prepare=prepareAssetImport){
   const doc=project.quickForge;
   if(!doc?.workshop||doc.native)throw Error('Open an editable Workshop level first.');
-  const clip=items?positionVolumeItems(source,point,options.prefabHeading??0):undefined;
+  const survival=items?.zones?placeVolumeZones(project,source,point,options.prefabHeading??0,items.zones):undefined;
+  const clip=items&&source.items?positionVolumeItems(source,point,options.prefabHeading??0):undefined;
   if(clip){
     const plan=planTeamCopy(doc.objectives,clip.nodes,items?.teams);
     if(plan.issue)throw Error(plan.issue);
@@ -498,11 +552,11 @@ export async function prepareSavedVolume(project:Project,source:VolumePrefab,poi
   const {prefab,bindings}=await prepareVolumeMaterials(project,source,prepare,
     options.replacements?.prefabId===source.id?options.replacements.materials:undefined);
   const placed=placeLibrarySection(doc,'prefab:'+source.id,point,material,{...options,prefabs:[prefab]});
-  if(!clip?.nodes.length||!items)return {...placed,bindings,itemIds:[] as string[]};
+  if(!clip?.nodes.length||!items)return {...placed,survival,bindings,itemIds:[] as string[]};
   const target={...bindings.reduce(attachAssetImport,project),quickForge:placed.document};
   const paste=await prepareForgePaste(target,clip,prepare,undefined,items.assets,items.wire,undefined,items.waves);
   const result=applyForgePaste(target,paste,[0,0,0]);
-  return {...placed,itemIds:result.ids,document:result.project.quickForge!,bindings:[...bindings,...paste.bindings]};
+  return {...placed,survival,itemIds:result.ids,document:result.project.quickForge!,bindings:[...bindings,...paste.bindings]};
 }
 
 export function pasteMaterialOptions(project:Project,clip:ForgeClipboard){

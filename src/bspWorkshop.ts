@@ -953,6 +953,7 @@ export class SavedSurfaceError extends Error {
 }
 
 export type VolumePrefab={
+  zones?:import('./firefight').SpawnZone[];
   items?:import('./forgeClipboard').ForgeClipboard;
   id:string;
   brush:BspBrush;
