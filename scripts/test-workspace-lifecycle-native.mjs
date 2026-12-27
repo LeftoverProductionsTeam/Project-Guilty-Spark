@@ -45,7 +45,8 @@ if (source==='--installed') {
   const arenaPowerups=destination==='ce-arena-powerups';
   const flagPair=destination==='ce-ctf-pair';
   const ctf=flagPair||destination==='ce-arena-ctf';
-  const arena=ctf||arenaPowerups||drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
+  const groups=destination==='ce-objective-groups';
+  const arena=groups||ctf||arenaPowerups||drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
   const materials=destination==='ce-materials';
   const driveJoin=destination==='ce-joined-drive';
   const walkJoin=driveJoin||destination==='ce-joined-walk';
@@ -57,7 +58,7 @@ if (source==='--installed') {
   const squadCopy=destination==='ce-squad-copy';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!squadCopy&&!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-squad-copy, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!squadCopy&&!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-squad-copy, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -118,6 +119,7 @@ if (source==='--installed') {
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
       if(drive)env.SPARK_CE_WORKSHOP_DRIVE=cave?'cave':terrain?'terrain':preflightOnly?'preflight':branch?'branch':'1';
+      if(groups)env.SPARK_CE_ARENA_GROUPS='1';
       if(ctf)env.SPARK_CE_ARENA_CTF=flagPair?'pair':'1';
       if(arenaPowerups)env.SPARK_CE_ARENA_POWERUPS='1';
       if(brushRoundtrip)env.SPARK_CE_ARENA_BRUSHES='1';
@@ -288,9 +290,10 @@ if (source==='--installed') {
     if(arenaPowerups&&(!result.ceLocal?.arena?.camouflage||!result.ceLocal.arena.powerups))
       throw Error('Missing native pickup placement or live camouflage evidence');
     if(ctf&&!flagPair&&result.ceLocal?.capture?.finish?.score!==1)throw Error('Missing native CTF capture');
-    if(flagPair&&result.ceLocal?.arena?.clients?.length!==2)throw Error('No two-player CE flag evidence');
+    if(flagPair&&(result.ceLocal?.arena?.clients?.length!==2||result.ceLocal?.capture?.peers?.length!==2))throw Error('No two-player CE flag evidence');
     if(ctf&&(result.ceLocal?.arena?.ctf!==8||result.ceLocal.arena.flags.length!==2||!result.ceLocal.arena.collisionTriangles))throw Error('Missing compiled flag formation or native CTF spawn');
-    if(arena&&!drive&&!ctf&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
+    if(groups&&(!result.ceLocal?.groups?.rows||!result.ceLocal?.mode?.endsWith('king')))throw Error('Missing compiled objectives or King playtest');
+    if(arena&&!drive&&!ctf&&!groups&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
       throw Error('Missing arena BSP, player starts or weapon readback');
     if(surface&&result.ceLocal?.padFrames?.length!==2)throw Error('Missing native red and blue pad comparisons');
     if(contact&&(!result.ceLocal?.scenery?.standing||!result.ceLocal?.revision?.scenery?.standing))
@@ -348,6 +351,7 @@ const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
 const ceMaterials=ceLocal&&process.env.SPARK_CE_MATERIALS==='1';
 const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
+const ceGroups=ceArena&&process.env.SPARK_CE_ARENA_GROUPS==='1';
 const ceFlagPair=ceArena&&process.env.SPARK_CE_ARENA_CTF==='pair';
 const ceCtf=ceFlagPair||ceArena&&process.env.SPARK_CE_ARENA_CTF==='1';
 const cePowerups=ceArena&&process.env.SPARK_CE_ARENA_POWERUPS==='1';
@@ -1509,7 +1513,7 @@ async function playPaintedCrossing(build,verified){
 }
 
 async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
-  const {driveWorkshopRoute,captureWorkshopFlag}=await import('./workshop-drive.mjs');
+  const {driveWorkshopRoute,captureWorkshopFlag,flagScoreReceipt}=await import('./workshop-drive.mjs');
   const {data,engine,files:inputs,copy}=fixture??await privateCeFiles(build,proof,banks,hash,proof.map);
   const files=inputs.slice();
   const dir=await finishStorage.createScratch(proof.crossingVehicle?'private-drive-host':'private-match-host');
@@ -1530,12 +1534,30 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
     HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_EXIT_AFTER:ceBranch?'125':'77',HALO_MOUSE_SENSITIVITY:'1',
     HALO_NETWORK_TEST_ITEMS:'1',HALO_NETWORK_TEST_ACTORS:'0.5',HALO_VIRTUAL_GAMEPADS:'1',HALO_TEST_INPUT:'follow:'+file});
   if(capture)Object.assign(env,{HALO_NETWORK_TEST_SCORE:'1',HALO_NETWORK_TEST_ITEMS:'0.2',HALO_NETWORK_TEST_ACTORS:'0.1'});
+  const paired=!!capture&&!!ceFlagPair;
+  let guestDir,guestEnv;
+  if(paired){
+    guestDir=await finishStorage.createScratch('private-match-guest');
+    for(const name of ['saves','logs','cache'])await fs.mkdir(path.join(guestDir,name));
+    for(const name of ['forerunner.exe','SDL3.dll','openxr_loader.dll']){
+      const src=path.join(engine,name);
+      await copy(src,path.join(guestDir,name),name==='forerunner.exe'?proof.runtimeSha:await hash(src),files);
+    }
+    Object.assign(env,{HALO_NETWORK_TEST:'host:'+proof.map+'@ce:ctf',HALO_NETWORK_TEST_START:'9',
+      HALO_NET_BROADCAST:'127.0.0.232',HALO_NET_MAP_DOWNLOADS:'never',HALO_NET_MAP_DOWNLOADS_FROM_HOST:'off',
+      HALO_NET_LIST_GAMES:'false',HALO_NETWORK_TEST_PUBLIC:'false',HALO_NETWORK_TEST_LOCAL_PLAYERS:'1'});
+    guestEnv={...env,HALO_NETWORK_TEST:'join',HALO_NETWORK_TEST_SCORE:'0',HALO_TEST_INPUT:'menu:wait',
+      HALO_NET_ADDRESS:'127.0.0.232',HALO_NET_BROADCAST:'127.0.0.231',
+      HALO_CONFIG_FILE:path.join(guestDir,'config.toml'),HALO_LOG_ROOT:path.join(guestDir,'logs'),
+      HALO_CACHE_ROOT:path.join(guestDir,'cache'),HALO_SAVE_ROOT:path.join(guestDir,'saves')};
+  }
   // The first periodic request can occur at frame zero. Reserve the
   // second for the required frame 90, as in the CE capture check above.
   if(proof.crossingPath)Object.assign(env,{HALO_SCREENSHOT_DIR:path.join(dir,'logs'),HALO_SCREENSHOT_EVERY:'90',HALO_SCREENSHOT_LIMIT:'2'});
   const sample=await windowsResources([data],finishStorage.commandGuard);
-  intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
-  if(Math.min(sample.ram,sample.commit)<5120+2550)throw Error('Insufficient headroom for the private gameplay session');
+  const clients=paired?2:1;
+  intensivePressure(sample,true,0,true,clients*capturePlan(sample.vram,true).planned);
+  if(Math.min(sample.ram,sample.commit)<5120+2550*clients)throw Error('Insufficient headroom for the private gameplay session');
   // Run the exact cache after the editor releases its game. Keep automated input
   // out of the product launch, and bind both boarding and crossings to one body.
   const pending=promisify(execFile)(path.join(dir,'forerunner.exe'),[],{
@@ -1545,10 +1567,34 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
   const alive=()=>game.exitCode===null&&game.signalCode===null&&!game.killed;
   const done=pending.then(()=>null,error=>error);
   for(const pipe of [game.stdout,game.stderr])pipe.on('data',chunk=>{output+=chunk;});
+  let guest,guestDone,guestLog='';
+  const guestAlive=()=>guest&&guest.exitCode===null&&guest.signalCode===null&&!guest.killed;
   try{
     await finishStorage.trackProcess(game);
+    if(paired){
+      const peer=promisify(execFile)(path.join(guestDir,'forerunner.exe'),[],{
+        cwd:guestDir,env:guestEnv,windowsHide:true,encoding:'utf8',timeout:84000,maxBuffer:16000000});
+      guest=peer.child;
+      guestDone=peer.then(()=>null,error=>error);
+      for(const pipe of [guest.stdout,guest.stderr])pipe.on('data',chunk=>{guestLog+=chunk;});
+      await finishStorage.trackProcess(guest);
+    }
     if(capture){
-      const trip=await captureWorkshopFlag({flags:capture,append:line=>fs.appendFile(file,line),log:()=>output,alive});
+      const trip=await captureWorkshopFlag({flags:capture,paired,append:line=>fs.appendFile(file,line),log:()=>output,alive:()=>alive()&&(!paired||guestAlive())});
+      if(paired){
+        const host=flagScoreReceipt(output,trip.scorer,trip);
+        expect(host?.tick).toBe(trip.finish.tick);
+        await expect.poll(()=>flagScoreReceipt(guestLog,1-trip.scorer,trip),{timeout:8000}).toBeTruthy();
+        const peer=flagScoreReceipt(guestLog,1-trip.scorer,trip);
+        expect(peer.teams).toEqual(host.teams);
+        expect(peer.scores).toEqual(host.scores);
+        for(const [folder,log] of [[dir,output],[guestDir,guestLog]]){
+          expect(log).toContain('renderer=bgfx-d3d11');
+          const debug=await fs.readFile(path.join(folder,'logs/debug.txt'),'utf8');
+          expect(debug+log).toContain('Custom Edition map '+proof.map+'@ce:');
+        }
+        trip.peers=[host,peer];
+      }
       for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
       return trip;
     }
@@ -1592,13 +1638,15 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
     for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
     return trip;
   }catch(error){
+    if(paired)console.error('Peer CTF result',guestLog.split(/\r?\n/).filter(s=>/network test: (tick|game)|error:/i.test(s)).slice(-2));
     if(capture)console.error('CTF diagnostics',output.split(/\r?\n/).filter(s=>/network test: (tick|game|item .*flag)/i.test(s)).slice(0,7));
     console.error('Workshop driver diagnostics',output.split(/\r?\n/).filter(s=>
       /network test: (body|tick|boarding|seated)|follow:|warthog|error|failed/i.test(s)).slice(-14));
     throw error;
   }finally{
+    if(guestAlive())guest.kill();
     if(alive())game.kill();
-    await done;
+    await Promise.all([done,guestDone]);
   }
 }
 
@@ -3702,10 +3750,10 @@ try{
         }
       }else if(ceArena){
         const {createCeArena,widenArenaRamp}=await import('../tests/ui/helpers/ceArena.ts');
-        const arena=await createCeArena(main,await read(),!!ceCtf);
+        const arena=await createCeArena(main,await read(),!!ceCtf,!!ceGroups);
         project=arena.project;
-        expect(project.quickForge.template).toBe(ceCtf?'emptyArena':'guiltySparkTestArena');
-        step(ceCtf?'Reopened both CTF bases after team swap and flag omission':'Reopened the named CE arena with a native kit shotgun');
+        expect(project.quickForge.template).toBe(ceCtf||ceGroups?'emptyArena':'guiltySparkTestArena');
+        step(ceGroups?'Reopened copied hills and teleporters':ceCtf?'Reopened both CTF bases after team swap and flag omission':'Reopened the named CE arena with a native kit shotgun');
         if(cePowerups){
           const shelf=main.getByRole('region',{name:'Asset library panel',exact:true});
           if(!await shelf.isVisible())await openDrawer(main,'Asset Library');
@@ -4088,6 +4136,7 @@ try{
             const score=log.match(/network test: tick ([1-9]\d*) player 0: \([^\r\n]+? \| (playing to 50) \|/);
             if(score)evidence.score??={tick:Number(score[1]),goal:score[2]};
           }else if(ceCtf)evidence.mode??=log.match(/network test: game 1, ctf\b/i)?.[0];
+          else if(ceGroups)evidence.mode??=log.match(/network test: game 1, king\b/i)?.[0];
           else evidence.mode??=log.match(/network test: game 1, slayer\b/i)?.[0];
           const spawn=log.match(/network test: tick [1-9]\d* player 0: \(-?\d+\.\d+ -?\d+\.\d+ -?\d+\.\d+\) h(\d+\.\d+)\/\d+\.\d+/);
           if(spawn&&Number(spawn[1])>0)evidence.spawn??=spawn[0];
@@ -4236,6 +4285,11 @@ try{
             evidence.workshop.visibility={areas:bsp.clusters.length,doors:bsp.portalCount,pvs:bsp.pvsSha256};
             step('Reopened the compiled arched road with native visibility and collision',evidence.workshop);
           }
+        }else if(ceGroups){
+          const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+          const {verifyCeObjectiveGroups}=await import('../tests/ui/helpers/ceObjectiveNative.ts');
+          evidence.groups=verifyCeObjectiveGroups(await fs.readFile(build.output),inspection,project.quickForge,build.sha256);
+          step('Verified separate native hill and teleporter groups in the loaded King map',evidence.groups);
         }else if(ceCtf){
           const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
           expect(inspection.header).toMatchObject({version:609,scenarioType:1});
@@ -4453,6 +4507,8 @@ try{
         }else if(ceFlagPair){
           expect((await status()).guestProcessId).toBeNull();
           step('Both players agreed on opposing starts and the private pair stopped',evidence.arena.clients);
+          evidence.capture=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
+          step('Host and guest saw the same flag capture and final score',evidence.capture);
         }else if(cePair){
           expect((await status()).guestProcessId).toBeNull();
           step('Played and revised both clients from the Level editor',evidence.revision);
@@ -4465,7 +4521,7 @@ try{
         if(session?.projectId===project.id&&!['failed','stopped'].includes(session.phase))
           await invoke(main,'runtime_rebuild_stop',{sessionId:session.id});
       }
-      step(ceCave?'Crossed the reopened cave in both directions':ceTerrain?'Crossed the reopened terrain ridge in both directions':ceDrive?'Drove the reopened Workshop cache through both rooms':ceCtf?'Copied bases loaded in CTF and stopped':ceArena?'The named Test Arena loaded in Slayer and stopped':ceCustom?'Level editor Play loaded Private50 Oddball, spawned a player, confirmed a 50-point goal and stopped':
+      step(ceCave?'Crossed the reopened cave in both directions':ceTerrain?'Crossed the reopened terrain ridge in both directions':ceDrive?'Drove the reopened Workshop cache through both rooms':ceGroups?'King loaded the copied objectives and stopped':ceCtf?'Copied bases loaded in CTF and stopped':ceArena?'The named Test Arena loaded in Slayer and stopped':ceCustom?'Level editor Play loaded Private50 Oddball, spawned a player, confirmed a 50-point goal and stopped':
         'Level editor Play compiled the imported CE map, spawned a local Slayer player and stopped',evidence);
       };
       if(!cePreflight&&!(ceLod&&process.env.SPARK_LIFECYCLE_CE_WORKSHOP_ONLY==='1')) await playAndRevise();

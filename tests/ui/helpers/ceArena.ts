@@ -35,7 +35,7 @@ export async function configureArenaTarget(main: Page, reference: OpenProject): 
 }
 
 /** Reuse the reviewed Blood Gulch kit through the editor. Only saved-project readback uses invoke. */
-export async function createCeArena(main: Page, reference: OpenProject, ctf=false): Promise<OpenProject> {
+export async function createCeArena(main: Page, reference: OpenProject, ctf=false, groups=false): Promise<OpenProject> {
   const source = reference.project;
   const profile = arenaProfile(reference);
   function dependency(kind: string, path: string) {
@@ -50,7 +50,8 @@ export async function createCeArena(main: Page, reference: OpenProject, ctf=fals
   await main.getByRole('button', { name: 'Create a map', exact: true }).click();
   const dialog = main.getByRole('dialog', { name: 'New Multiplayer Map', exact: true });
   await dialog.getByLabel('New map name').fill(title);
-  const template=ctf?'emptyArena':'guiltySparkTestArena';
+  const empty=ctf||groups;
+  const template=empty?'emptyArena':'guiltySparkTestArena';
   await dialog.getByLabel('New map template').selectOption(template);
   await dialog.getByLabel('New map runtime').selectOption('haloCustomEdition');
   await dialog.getByRole('button', { name: 'Create editable map', exact: true }).click();
@@ -68,9 +69,9 @@ export async function createCeArena(main: Page, reference: OpenProject, ctf=fals
   const original = (await read()).project.quickForge;
   if (!original) throw Error('The named QuickForge template was not saved.');
   expect(original).toMatchObject({ template, runtimeId: 'haloCustomEdition', gameMode: 'slayer' });
-  expect(original.geometry.map(b => b.id)).toEqual(ctf?['arena-room']:['arena-room', 'ramp', 'cover-0', 'cover-1', 'cover-2', 'cover-3']);
-  expect(original.spawns).toHaveLength(ctf?4:32);
-  expect(original.objectives).toHaveLength(ctf?0:21);
+  expect(original.geometry.map(b => b.id)).toEqual(empty?['arena-room']:['arena-room', 'ramp', 'cover-0', 'cover-1', 'cover-2', 'cover-3']);
+  expect(original.spawns).toHaveLength(empty?4:32);
+  expect(original.objectives).toHaveLength(empty?0:21);
   expect(original.placements).toHaveLength(0);
 
   await configureArenaTarget(main, reference);
@@ -102,6 +103,10 @@ export async function createCeArena(main: Page, reference: OpenProject, ctf=fals
   expect(configured.quickForge?.skyPath).toBe(sky);
   expect(configured.quickForge?.materials.find(m => m.id === 'surface')?.shaderPath).toBe(surface);
 
+  if(groups){
+    const {verifyCeObjectiveGroups}=await import('./ceObjectiveGroups.ts');
+    return verifyCeObjectiveGroups(main,configured);
+  }
   if(ctf){
     await inspector.getByLabel('QuickForge game mode').selectOption('ctf');
     await inspector.getByRole('button',{name:'Palette',exact:true}).click();

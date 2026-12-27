@@ -1,4 +1,4 @@
-import {assignCopiedObjectives,orderGameMarkers} from './haloGametypeScenario';
+import {assignCopiedObjectives,orderGameMarkers,hillAreas} from './haloGametypeScenario';
 import {nextCampaignCopyName,campaignEncounterStarts,campaignStartId,campaignPatrolPoints,campaignPatrolId,campaignCombatPoints,campaignFiringId} from './nativeOperations';
 import { workshopPlacement, duplicateWorkshopVolume, nextWorkshopName, pointInsideWorkshop, worldVertex, worldFaceNormal, workshopPivot, type BspBrush,
   type BspWorkshopSource, type WorkshopSetSelection, type transformWorkshopSet } from './bspWorkshop';
@@ -564,7 +564,8 @@ export function duplicateForgeNodes(
   doc: QuickForgeDocument,
   ids: string[],
 ): { document: QuickForgeDocument; ids: string[] } {
-  return appendForgeNodes(doc,forgeNodes(doc).filter(n=>ids.includes(n.value.id)&&!n.value.locked),[1,1,0]);
+  const nodes=forgeNodes(doc).filter(n=>ids.includes(n.value.id)&&!n.value.locked);
+  return appendForgeNodes(doc,nodes,hillCopyOffset(doc,nodes)??[1,1,0]);
 }
 /** Clone source references, never source instance identities. Used by copy/paste
  * and Alt-drag so the entire placement change is one authored transaction. */
@@ -763,6 +764,39 @@ export function roomPlayerStarts(doc:QuickForgeDocument,room:BspBrush):ForgeSpaw
     if(starts.length===count)return starts;
   }
   throw Error('No clear layout fits here. Choose a larger room or place starts in Objects & gameplay → Inspector → Palette.');
+}
+
+/** Snap horizontally. CE requires the marker itself to be inside the room,
+ * even when the player clicked the exact floor plane. */
+export function objectiveFloor(point:Vec3,step:number):Vec3{
+  const [x,y]=snapPoint(point,step);
+  return [x,y,point[2]];
+}
+
+export function raisedMarker([x,y,z]:Vec3):Vec3{
+  return [x,y,z+.1];
+}
+
+/** A whole polygon needs room for its footprint. Preserve custom shapes and
+ * heights and leave partial selections and mixed room copies unchanged. */
+export function hillCopyOffset(doc:QuickForgeDocument,nodes:ForgeNode[]):Vec3|undefined{
+  if(nodes.length<3||nodes.length>8)return;
+  const hills=nodes.flatMap(n=>n.type==='objective'&&n.value.kind==='hill'?[n.value]:[]);
+  if(hills.length!==nodes.length)return;
+  const [area,...rest]=hillAreas(hills);
+  if(!area?.valid||rest.length)return;
+  const bounds=(points:Vec3[])=>{
+    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+    return {x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)};
+  };
+  const b=bounds(area.polygon);
+  const occupied=hillAreas(doc.objectives).filter(h=>h.valid).map(h=>bounds(h.polygon));
+  const w=b.x1-b.x0+.5,h=b.y1-b.y0+.5;
+  for(const [dx,dy] of [[w,0],[-w,0],[0,h],[0,-h],[w,h],[-w,h],[w,-h],[-w,-h]]){
+    if(occupied.some(o=>b.x1+dx>=o.x0&&b.x0+dx<=o.x1&&b.y1+dy>=o.y0&&b.y0+dy<=o.y1))continue;
+    if(hills.every(({position:[x,y,z]})=>pointInsideForgeRoom(doc,[x+dx,y+dy,z])&&forgeAreaFits(doc,[x+dx,y+dy,z],0)))
+      return [dx,dy,0];
+  }
 }
 
 /** Check the complete group before adding any markers to history. These are

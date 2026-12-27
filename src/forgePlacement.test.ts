@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
-import {makeTeleporterPair} from './haloGametypeScenario';
-import {trackedMotionAxes,forgeAreaFits,teleportPlacement,blocksWorkshopEdit,pointInsideForgeRoom} from './forge';
+import {makeFourPointHill,makeTeleporterPair} from './haloGametypeScenario';
+import {raisedMarker,objectiveFloor,duplicateForgeNodes,trackedMotionAxes,forgeAreaFits,teleportPlacement,blocksWorkshopEdit,pointInsideForgeRoom} from './forge';
 import type {QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('QuickForge source placement containment',()=>{
@@ -65,6 +65,17 @@ it('allows unfinished layouts in the Workshop without muting geometry or build e
 });
 
 describe('grouped objective clearance',()=>{
+  it('keeps grouped markers inside the room and separates copied hills',()=>{
+    const floor=objectiveFloor([.19,.15,.23],.5);
+    expect(floor).toEqual([0,0,.23]);
+    const hill=makeFourPointHill(raisedMarker([0,0,0]),0,2.5,2.5);
+    const [a,b]=teleportPlacement(document);
+    const doc={...document,objectives:[...hill,...makeTeleporterPair(raisedMarker(a),raisedMarker(b),0)]};
+    const copy=duplicateForgeNodes(doc,hill.map(o=>o.id)).document;
+    expect(copy.objectives.every(o=>pointInsideForgeRoom(doc,o.position))).toBe(true);
+    expect(copy.objectives.slice(-4).every(o=>o.team===1&&o.position[0]>2.5)).toBe(true);
+    expect(doc.objectives).toHaveLength(6);
+  });
   it('preserves the requested entrance and turns the exit away from walls',()=>{
     expect(teleportPlacement(document,[10,0,0])).toEqual([[10,0,0],[6,0,0]]);
     expect(forgeAreaFits(document,[10,0,0],2.5)).toBe(false);

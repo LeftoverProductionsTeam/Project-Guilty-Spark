@@ -31,11 +31,15 @@ export function preflightSourceExport(
   if (busy || !sameDocument || !validation) {
     return {ready:false,blockers:['Current edit has not finished geometry generation and validation; wait for the updated mesh.'],warnings,triangles:0,sameDocument,meshIntegrity};
   }
-  if (!validation.valid) blockers.push('Rust geometry report contains errors: repair them before exporting.');
+
   for (const issue of validation.issues ?? []) {
-    if (issue.severity === 'error') blockers.push(`${issue.code}: ${issue.message}`);
+    if (issue.severity === 'error') {
+      const marker=issue.code==='PLACEMENT_OUTSIDE_ROOM'&&doc.objectives?.find(o=>issue.brushIds.includes(o.id));
+      blockers.push(marker ? `${marker.name} is outside the room. Move it above the floor and inside the walls in Properties.` : `${issue.code}: ${issue.message}`);
+    }
     else warnings.push(`${issue.code}: ${issue.message}`);
   }
+  if (!validation.valid&&!blockers.length) blockers.push('Check the geometry errors before building.');
   if (!/^[0-9a-f]{64}$/i.test(validation.sourceSha256)) blockers.push('Invalid source SHA-256 evidence in geometry report.');
   const mesh = snapshot.mesh;
   const brushes=doc.workshop?.brushes??doc.geometry;

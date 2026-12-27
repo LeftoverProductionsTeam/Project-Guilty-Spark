@@ -84,7 +84,7 @@ import {
   brushNames,
   catalogAssets,
   createBrush,
-  duplicateForgeNodes,planTeamCopy,copiedCtfAnchor,positionCtfCopy,type TeamCopy,
+  duplicateForgeNodes,planTeamCopy,hillCopyOffset,objectiveFloor,raisedMarker,copiedCtfAnchor,positionCtfCopy,type TeamCopy,
   appendForgeNodes,
   forgeModes,
   forgeGeometryKey,
@@ -1682,7 +1682,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         }});
         return;
       }
-      const pasted=applyForgePaste(latestProject.current,prepared);edit(pasted.project,`Paste ${pasted.ids.length} QuickForge object(s)`);setSelected(pasted.ids);setWorkshopSelected(null);}
+      const pasted=applyForgePaste(latestProject.current,prepared,hillCopyOffset(doc,prepared.nodes));edit(pasted.project,`Paste ${pasted.ids.length} QuickForge object(s)`);setSelected(pasted.ids);setWorkshopSelected(null);}
     catch(error){
       if(!valid())return;
       if(error instanceof PlacementImportError&&latestProject.current.quickForge===doc){
@@ -1778,13 +1778,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       bottom:Math.min(...polygon.map(p=>p[1])),top:Math.max(...polygon.map(p=>p[1])),
     }));
     const source=doc.workshop;
+    const sealed=doc.geometry.find(b=>b.kind==='room');
     const rooms=source?.brushes.filter(b=>b.role==='space')??[];
     const offsets=[0,5.5,-5.5];
     for(const room of rooms.length?rooms:[null]){
-      const [cx,cy]=room?workshopPivot(room):[0,0];
-      const floor=room?Math.min(...room.vertices.map(v=>worldVertex(room,v)[2])):0;
+      const [cx,cy]=room?workshopPivot(room):sealed?.position??[0,0];
+      const floor=room?Math.min(...room.vertices.map(v=>worldVertex(room,v)[2])):sealed?sealed.position[2]-sealed.dimensions[2]/2:0;
       for(const dy of offsets)for(const dx of offsets){
-        const [x,y,z]=snapPoint([cx+dx,cy+dy,floor],gridSnap?snap:0);
+        const [x,y,z]=objectiveFloor([cx+dx,cy+dy,floor],gridSnap?snap:0);
         if(occupied.some(b=>x+2.5>=b.left&&x-2.5<=b.right&&y+2.5>=b.bottom&&y-2.5<=b.top))continue;
         if(!forgeAreaFits(doc,[x,y,z],2.5))continue;
         return [x,y,z];
@@ -1799,9 +1800,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       return;
     }
     try {
-      const center=rawPoint?snapPoint(rawPoint, gridSnap ? snap : 0):nextHillCenter();
+      const center=rawPoint?objectiveFloor(rawPoint, gridSnap ? snap : 0):nextHillCenter();
       if(rawPoint&&!forgeAreaFits(doc,center,2.5))throw Error('The hill crosses a wall or solid. Choose a clear 5 × 5 area or place individual corners.');
-      const markers = makeFourPointHill(center, usageId, 2.5, 2.5);
+      const markers = makeFourPointHill(raisedMarker(center), usageId, 2.5, 2.5);
       if(!commit({ ...doc, objectives: [...doc.objectives, ...markers] }, `Add polygonal King hill ${usageId}`))return false;
       setSelected([markers[0].id]);
       setTab('properties');
@@ -1820,8 +1821,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       return;
     }
     try {
-      const [start,end] = teleportPlacement(doc,rawPoint?snapPoint(rawPoint, gridSnap ? snap : 0):undefined);
-      const markers = makeTeleporterPair(start, end, channel);
+      const [start,end] = teleportPlacement(doc,rawPoint?objectiveFloor(rawPoint, gridSnap ? snap : 0):undefined);
+      const markers = makeTeleporterPair(raisedMarker(start), raisedMarker(end), channel);
       if(!commit(
         { ...doc, objectives: [...doc.objectives, ...markers] },
         `Add paired CE teleporter channel ${channel}`,

@@ -1,11 +1,31 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+// Read each peer independently. The guest must see the host score a point,
+// not merely receive the shortened goal or an end-of-round notification.
+export function flagScoreReceipt(output,local,{team,scorer}){
+  let start;
+  for(const line of output.split(/\r?\n/)){
+    const row=line.split('network test: tick ')[1];
+    if(!row||!row.includes(' | local '+local+' camera '))continue;
+    const players=[...row.matchAll(/player ([01]): \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\/[^|]*? s(-?\d+) k(\d+) d(\d+) f(\d+) t(\d+) m\d+/g)];
+    if(players.length!==2)continue;
+    const states=players.map(m=>({slot:+m[1],health:+m[5],score:+m[6],kills:+m[7],deaths:+m[8],team:+m[10]})).sort((a,b)=>a.slot-b.slot);
+    if(states.some((p,i)=>p.slot!==i||p.team!==(i===scorer?team:1-team)||!(p.health>0)||p.kills||p.deaths))
+      throw Error('Unexpected CTF teams or casualties '+row);
+    const tick=parseInt(row,10);
+    const scores=states.map(p=>p.score);
+    if(scores[0]===0&&scores[1]===0&&row.includes(' | playing to 1 |'))start??=tick;
+    if(start&&tick>start&&scores[scorer]===1&&scores[1-scorer]===0&&row.includes(' | game over to 1 |'))
+      return {local,start,tick,scores,teams:states.map(p=>p.team)};
+  }
+}
+
 // Follow the compiled objectives using ordinary movement. Only a private QA
 // process reads these keys. A proximity check alone cannot prove a capture.
-export async function captureWorkshopFlag({append,log,alive,flags}){
+export async function captureWorkshopFlag({append,log,alive,flags,paired=false}){
   const until=performance.now()+65000;
-  let offset=0,body,identity,team,flag,taken,first,last,carry,selected=false;
-  const loose=new Map(),recent=[];
+  let offset=0,body,scorer,team,flag,taken,first,last,carry,selected=false;
+  const identities=new Map(),loose=new Map(),recent=[];
   const fail=message=>Error(message+' '+JSON.stringify({first,body,team,flag,taken,carry,flags,recent}));
   const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   try{
@@ -23,22 +43,25 @@ export async function captureWorkshopFlag({append,log,alive,flags}){
           selected=row.trim()==='game 1, ctf';
         }
         if(kind==='cheat:')throw fail('Unexpected position override');
-        if(kind==='body'&&id==='0')identity={tick,value};
+        if(kind==='body')identities.set(+id,{tick,value});
         if(kind==='item'&&/(?:^|[\\/])flag$/i.test(tag)){
           if(+parent===-1&&!first)loose.set(id,[+value,+y,+z]);
           if(body&&id===flag&&+parent===(parseInt(body,16)&65535)&&tick>=first.tick) taken??=tick;
         }
         if(kind!=='tick')continue;
-        const pose=row.match(/^tick \d+ player 0: \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\/[\d.]+/);
-        const stats=row.match(/ s([01]) k0 d0 f0 t([01]) m\d+ \|/);
-        const yaw=Number(row.match(/\ba(-?\d+)\//)?.[1])*Math.PI/180;
+        const local=Number(row.match(/\| local ([01]) camera /)?.[1]);
+        const identity=identities.get(local);
+        const player=row.split(' player '+local+': ')[1]?.split(/ player | \|/)[0]??'';
+        const pose=player.match(/^\(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\/[\d.]+/);
+        const stats=player.match(/ s([01]) k0 d0 f0 t([01]) m\d+(?: \||$)/);
+        const yaw=Number(player.match(/\ba(-?\d+)\//)?.[1])*Math.PI/180;
         if(!first&&(!pose||!stats||!identity))continue;
         if(!selected||!stats||!pose||!(+pose[4]>0)||!Number.isFinite(yaw)||identity?.tick!==tick||
           !/^[\da-f]{8}$/i.test(identity.value)||identity.value==='ffffffff'||row.includes(' riding')||
-          row.includes(' player 1:')||!row.includes(' | local 0 camera ')||!row.includes(') respawn 0 |'))
+          row.includes(' player 1:')!==paired||(scorer!=null&&scorer!==local)||!row.includes(') respawn 0 |'))
           throw fail('Unexpected CTF state '+row);
         const position=pose.slice(1,4).map(Number),score=+stats[1];
-        team??=+stats[2];body??=identity.value;
+        scorer??=local;team??=+stats[2];body??=identity.value;
         const home=flags[team],away=flags[1-team];
         const sample={tick,position,score,yaw};
         recent.push(sample);if(recent.length>5)recent.shift();
@@ -57,7 +80,7 @@ export async function captureWorkshopFlag({append,log,alive,flags}){
         if(taken&&tick>=taken&&distance(position,away)<2)carry??=sample;
         if(score===1&&row.includes(' | game over to 1 |')){
           if(!carry||tick<=carry.tick||distance(position,home)>2)throw fail('Missing carried return');
-          return {team,body,flag,first,taken,carry,finish:sample};
+          return {team,scorer,body,flag,first,taken,carry,finish:sample};
         }
         if(!row.includes(' | playing to 1 |'))throw fail('Unexpected match goal '+row);
         const target=taken?home:away;
