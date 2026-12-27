@@ -5,7 +5,7 @@ import { planTeamCopy, copyWorkshopSet, placeCtfBase, removeForgeNodes, duplicat
 import {attachAssetImport} from './nativeAssetImport';
 import {copyCampaignSpawner,customizeCampaignCombat,type NativeEncounterAppend} from './nativeOperations';
 import {connectDoor,setDevicePositionControl,addLogicTrigger,addCampaignFight,readCampaignFight,combatStages,combatSteps,moveCombatStage} from './nativeLogic';
-import { placeTransferredFight,planSquadTransfer,prepareSquadTransfer,pastePlacementOptions,pasteMaterialOptions, saveVolumeItems, prepareSavedVolume, prepareVolumeMaterials, applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
+import { PlacementImportError, placeTransferredFight,planSquadTransfer,prepareSquadTransfer,pastePlacementOptions,pasteMaterialOptions, saveVolumeItems, prepareSavedVolume, prepareVolumeMaterials, applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
 import { historyReducer, initialHistory } from './editor';
 import type { Project, NativeAssetImport } from './types';
 const project = (): Project => ({
@@ -199,6 +199,62 @@ it('remaps connected doors, switch conditions and triggers as one paste and refu
   assert.ok(partial.wiring!.omitted>0);
   assert.equal(partial.wiring!.rules.length,0);
   assert.equal(partial.wiring!.devices[0].positionControlId,undefined);
+});
+
+it('recovers grouped objects from project imports without temporary placements',async()=>{
+  const from=project(),doc=from.quickForge!;
+  doc.placements.push({...doc.placements[0],id:'second',position:[-1,0,0],team:1});
+  doc.workshop={schemaVersion:1,brushes:[boxBrush('room','space',[-4,-4,0],[4,4,4],'rock')],portals:[]};
+  doc.materials=[{id:'rock',name:'Rock',shaderPath:'gs_assets_source/missing',color:[1,1,1]}];
+  const prefab=saveVolumePrefab(doc,'room');
+  prefab.items=saveVolumeItems(from,['boulder','second'],false);
+  const target=project(),dest=target.quickForge!;
+  target.id='other';dest.placements=[];
+  dest.workshop={schemaVersion:1,brushes:[],portals:[]};
+  dest.materials=[{id:'stone',name:'Stone',shaderPath:'stone',color:[1,1,1]}];
+  const alternate={...binding,id:'stored',sourceSha256:'c'.repeat(64),tagId:99,tagPath:'rocks/small',nativePath:'gs_assets_dest/rocks/small'};
+  target.nativeAssetImports=[alternate,{...alternate,id:'other-class',tagClass:'weap'}];
+  const blocked=structuredClone(target);
+  blocked.quickForge!.placements.push({...doc.placements[0],tagPath:alternate.tagPath});
+  const allowed=pastePlacementOptions(blocked,prefab.items)[0].alternatives;
+  assert.deepEqual(allowed.map(([,choice])=>choice.sourceSha256),[doc.placements[0].sourceSha256]);
+  const before=JSON.stringify([from,target,prefab]);
+  const [row]=pastePlacementOptions(target,prefab.items);
+  assert.equal(row.count,2);
+  assert.equal(row.alternatives.length,1);
+  const options={tunnel:tunnelDefaults,prefabs:[prefab],prefabHeading:90,
+    replacements:{prefabId:prefab.id,materials:new Map([['rock','stone']])}};
+  const items={assets:new Map<string,string>(),wire:false};
+  const offline=async()=>{throw Error('Source unavailable');};
+  const drop=async(prepare:()=>Promise<NativeAssetImport>)=>prepareSavedVolume(target,prefab,[12,3,0],'stone',options,items,prepare);
+  const fails=async(task:Promise<unknown>,reason:RegExp)=>{
+    const error=await task.catch(e=>e);
+    assert.ok(error instanceof PlacementImportError);
+    assert.equal(error.key,row.key);
+    assert.match(error.message,reason);
+  };
+  await fails(drop(offline),/unavailable/);
+  items.assets.set(row.key,row.alternatives[0][0]);
+  await fails(drop(offline),/unavailable/);
+  await fails(drop(async()=>({...alternate,tagId:90})),/identity/);
+  await fails(drop(async()=>({...alternate,receiptSha256:'f'.repeat(64)})),/changed/);
+  let calls=0;
+  const result=await drop(async()=>{calls++;return alternate;});
+  assert.equal(calls,1);
+  assert.deepEqual(result.document.placements.map(p=>p.position),[[10,4,0],[12,2,0]]);
+  assert.ok(result.document.placements.every(p=>p.tagId===99&&p.tagPath===alternate.tagPath));
+  assert.ok(result.document.workshop!.brushes[0].faces.every(f=>f.materialId==='stone'));
+  const prepared=await prepareForgePaste(target,prefab.items,async()=>alternate,undefined,items.assets);
+  const stale=structuredClone(target);
+  stale.nativeAssetImports![0].receiptSha256='d'.repeat(64);
+  assert.throws(()=>applyForgePaste(stale,prepared),/replacement changed/);
+  const applied=applyForgePaste(target,prepared);
+  assert.equal(applied.project.nativeAssetImports!.length,2);
+  const history=historyReducer(historyReducer(initialHistory,{type:'load',project:target}),{type:'edit',project:applied.project,description:'Paste recovered group'});
+  const undo=historyReducer(history,{type:'undo'});
+  assert.deepEqual(undo.current,target);
+  assert.deepEqual(historyReducer(undo,{type:'redo'}).current,history.current);
+  assert.equal(JSON.stringify([from,target,prefab]),before);
 });
 
 it('resolves repeated placement conflicts as a group and rejects stale choices before commit',async()=>{

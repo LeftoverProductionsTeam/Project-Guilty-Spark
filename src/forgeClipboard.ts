@@ -483,10 +483,36 @@ export function pasteMaterialOptions(project:Project,clip:ForgeClipboard){
   });
 }
 
-function placementPath(p:ForgePlacement){
+type PlacementSource=Pick<ForgePlacement,'tagPath'|'tagClass'|'sourceProjectId'|'sourceSha256'|'tagId'|'name'>;
+
+export class PlacementImportError extends Error {
+  readonly key:string;
+  constructor(key:string,name:string,error:unknown){
+    super('Could not load '+name+'. '+(error instanceof Error?error.message:String(error)));
+    this.key=key;
+  }
+}
+
+function importIdentity(item:NativeAssetImport){
+  return JSON.stringify([item.id,item.nativePath,item.receiptSha256,item.fileCount]);
+}
+function importedChoices(project:Project){
+  const choices=new Map<string,PlacementSource & {receipt:string}>();
+  for(const item of project.nativeAssetImports??[]){
+    if(!['scen','weap','eqip','vehi','itmc','bipd','mach','ctrl'].includes(item.tagClass))continue;
+    const source:PlacementSource={
+      name:'Imported',tagPath:item.tagPath,tagClass:item.tagClass as ForgePlacement['tagClass'],
+      sourceProjectId:item.sourceProjectId,sourceSha256:item.sourceSha256,tagId:item.tagId,
+    };
+    choices.set(placementIdentity(source),{...source,receipt:importIdentity(item)});
+  }
+  return choices;
+}
+
+function placementPath(p:PlacementSource){
   return p.tagClass+':'+workshopShaderKey(p.tagPath);
 }
-function placementIdentity(p:ForgePlacement){
+function placementIdentity(p:PlacementSource){
   return JSON.stringify([placementPath(p),p.sourceProjectId,p.sourceSha256,p.tagId]);
 }
 function placementConflicts(project:Project,nodes:ForgeNode[]){
@@ -518,16 +544,28 @@ export function pastePlacementOptions(project:Project,clip:ForgeClipboard,includ
     else groups.set(key,{placement:p,count:1});
   }
   if(!groups.size)return [];
-  const local=new Map<string,ForgePlacement>();
+  const local:Map<string,PlacementSource>=includeChoices?importedChoices(project):new Map();
+  const occupied=new Map<string,Set<string|null>>();
   if(includeChoices)for(const p of project.quickForge?.placements??[]){
     if(!p.publishedAssetId)local.set(placementIdentity(p),p);
+    const path=placementPath(p);
+    if(!occupied.has(path))occupied.set(path,new Set());
+    occupied.get(path)!.add(p.sourceSha256);
+  }
+  const byClass=new Map<string,[string,PlacementSource][]>();
+  for(const entry of local){
+    const p=entry[1],origins=occupied.get(placementPath(p));
+    if(origins&&(origins.size>1||!origins.has(p.sourceSha256)))continue;
+    if(!byClass.has(p.tagClass))byClass.set(p.tagClass,[]);
+    byClass.get(p.tagClass)!.push(entry);
   }
   const conflicts=placementConflicts(project,[...groups.values()].map(g=>({type:'placement',value:g.placement})));
   const crossMap=clip.sourceProjectId!==project.id;
   return [...groups].map(([key,{placement,count}])=>{
     const issue=conflicts.has(key)?'Different source at this path':
       crossMap&&(!placement.sourceProjectId||!placement.sourceSha256||placement.tagId==null)?'Needs a local tag':'';
-    const alternatives=[...local].filter(([id,p])=>id!==key&&p.tagClass===placement.tagClass);
+    const alternatives=(byClass.get(placement.tagClass)??[]).filter(([id,p])=>id!==key&&
+      (!(placement.hmvPhysics==='fixed'||placement.hmvPhysics==='phased')||(p.tagId!=null&&!!p.sourceSha256)));
     return {key,placement,count,issue,alternatives};
   });
 }
@@ -540,6 +578,11 @@ function checkPastePlacements(project:Project,paste:PreparedForgePaste){
     throw Error('This paste would exceed 64 trigger areas. Select fewer areas.');
   if(doc.placements.length+paste.nodes.filter(n=>n.type==='placement').length>1024)
     throw Error('This paste would exceed 1024 placements. Copy fewer objects.');
+  if(paste.importedAssets.size){
+    const imports=importedChoices(project);
+    for(const [key,receipt] of paste.importedAssets)if(imports.get(key)?.receipt!==receipt)
+      throw Error('An imported replacement changed. Select another asset before pasting.');
+  }
   if(paste.localAssets.size){
     const local=new Set(doc.placements.filter(p=>!p.publishedAssetId).map(placementIdentity));
     for(const key of paste.localAssets)if(!local.has(key))
@@ -552,6 +595,7 @@ function checkPastePlacements(project:Project,paste:PreparedForgePaste){
 export interface PreparedForgePaste {
   wiring?:DeviceLinks;
   localAssets:Set<string>;
+  importedAssets:Map<string,string>;
   targetId: string;
   targetRuntime: RuntimeId;
   nodes: ForgeNode[];
@@ -577,7 +621,7 @@ export async function prepareForgePaste(
   if(!plan.nodes.length)throw Error('No items remain after excluding flags.');
   const result: PreparedForgePaste = {
     wiring:includeWiring&&clip.wiring&&(clip.wiring.devices.length||clip.wiring.rules.length)?structuredClone(clip.wiring):undefined,
-    localAssets:new Set(),
+    localAssets:new Set(),importedAssets:new Map(),
     targetId: project.id,
     targetRuntime: project.quickForge.runtimeId,
     nodes: structuredClone(plan.nodes),
@@ -618,6 +662,8 @@ export async function prepareForgePaste(
       node.value.terrainMaterials=node.value.terrainMaterials.map(id=>id?remap(id):'');
   }
   const localCopies=new Set<ForgePlacement>();
+  const imports=assets.size?importedChoices(project):undefined;
+  const originalKeys=new Map<ForgePlacement,string>();
   for(const node of result.nodes){
     if(node.type!=='placement')continue;
     const v=node.value;
@@ -626,21 +672,27 @@ export async function prepareForgePaste(
       throw Error('Shared published assets require destination admission through SparkLink; raw clipboard copies cannot grant it.');
     }
     v.tagPath=placementAsset(v,clip.nativeImports).path;
-    const chosen=assets.get(placementIdentity(v));
+    const originalKey=placementIdentity(v);
+    originalKeys.set(v,originalKey);
+    const chosen=assets.get(originalKey);
     if(!chosen){
       if(!sameMap&&(!v.sourceProjectId||!v.sourceSha256||v.tagId==null))
         throw Error('Choose a local tag for '+v.name+' with Ctrl+Shift+V.');
       continue;
     }
-    const local=project.quickForge.placements.find(p=>!p.publishedAssetId&&p.tagClass===v.tagClass&&placementIdentity(p)===chosen);
-    if(!local)throw Error('Choose an existing '+v.tagClass+' replacement for '+v.name+'.');
+    const placed=project.quickForge.placements.find(p=>!p.publishedAssetId&&p.tagClass===v.tagClass&&placementIdentity(p)===chosen);
+    const imported=imports?.get(chosen);
+    const local=placed??imported;
+    if(!local||local.tagClass!==v.tagClass)throw Error('Choose an existing '+v.tagClass+' replacement for '+v.name+'.');
     if((v.hmvPhysics==='fixed'||v.hmvPhysics==='phased')&&(local.tagId==null||!local.sourceSha256))throw Error('Choose a map asset for '+v.name+' to retain its physics settings.');
     v.tagPath=local.tagPath;
     v.tagId=local.tagId;
     v.sourceProjectId=local.sourceProjectId;
     v.sourceSha256=local.sourceSha256;
-    result.localAssets.add(chosen);
-    localCopies.add(v);
+    if(placed){
+      result.localAssets.add(chosen);
+      localCopies.add(v);
+    }else if(imported)result.importedAssets.set(chosen,imported.receipt);
   }
   checkPastePlacements(project,result);
   const resolve=importResolver(project,result.bindings,prepare);
@@ -652,8 +704,14 @@ export async function prepareForgePaste(
     if(sameMap&&v.sourceProjectId===null&&v.sourceSha256===null&&v.tagId===null)continue;
     const key=placementIdentity(v);
     if(!admittedPaths.has(key)){
-      const admitted=await resolve(placementAsset(v,[]));
-      admittedPaths.set(key,admitted.tagPath);
+      try{
+        const admitted=await resolve(placementAsset(v,[]));
+        if(result.importedAssets.has(key)&&result.importedAssets.get(key)!==importIdentity(admitted))
+          throw Error('The imported tag changed. Refresh its source before using it.');
+        admittedPaths.set(key,admitted.tagPath);
+      }catch(error){
+        throw new PlacementImportError(originalKeys.get(v)??key,v.name,error);
+      }
     }
     v.tagPath=admittedPaths.get(key)!;
   }

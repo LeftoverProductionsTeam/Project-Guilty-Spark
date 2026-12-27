@@ -2,7 +2,9 @@
 
 ## Copy objects between QuickForge maps
 
-In the World Outliner, select unlocked objects and choose **Copy**. Switch maps and choose **Paste…** to review the assets and materials together. Choose a copied asset and pick a replacement of the same type already placed in this map. One choice covers all copies of that tag. Copies keep their arrangement, facing and team. To use an asset that is missing from the list, place one instance from the Asset Library first.
+In the World Outliner, select unlocked objects and choose **Copy**. Switch maps and choose **Paste…** to review the assets and materials together. Choose a copied asset and pick a replacement of the same type. The list includes placed objects and assets imported into this project, even if you haven't placed them yet. One choice covers all copies of that tag. Copies keep their arrangement, facing and team unless you choose to swap teams.
+
+If an object cannot load, Spark returns to that object in the picker. Choose an alternative or restore its source, then choose **Retry placement**. For a saved room, the drop position, rotation, material replacements and item settings stay in place. Cancel leaves the map unchanged.
 
 **Ctrl+V** keeps the originals when possible and opens the picker if tag sources conflict. **Ctrl+Shift+V** opens it directly. Replacements affect only the pasted group. Undo removes the group in one edit. This workflow is pending desktop verification.
 
