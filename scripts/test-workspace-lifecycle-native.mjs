@@ -148,7 +148,8 @@ if (source==='--installed') {
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';
         const retry=process.env.SPARK_SQUAD_RETRY==='1';
         if(retry&&(!play||combat||crossing||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Choose only squad Play and Retry for the timed objective.');
-        const partial=process.env.SPARK_SQUAD_PARTIAL==='1';
+        const swap=process.env.SPARK_SQUAD_LOCAL_WEAPON==='1';
+        const partial=swap||process.env.SPARK_SQUAD_PARTIAL==='1';
         const arrival=partial||process.env.SPARK_SQUAD_ARRIVAL==='1';
         const transfer=arrival||process.env.SPARK_SQUAD_TRANSFER==='1';
         const reward=transfer||process.env.SPARK_SQUAD_REWARD==='1';
@@ -166,7 +167,7 @@ if (source==='--installed') {
         await context.beginRendering('editor');
         try{
           await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
-            {env:{...env,SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
+            {env:{...env,SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
               SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
           if((crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||receipt.squadCopy?.encounters!==(transfer?2:4)||!receipt.squadCopy.sha256)
@@ -180,6 +181,7 @@ if (source==='--installed') {
             }else if(receipt.squadPlay?.sha256!==receipt.squadCopy.sha256||receipt.squadPlay?.build!==receipt.squadCopy.build)
               throw Error('Play did not launch the exact validated campaign.');
             if(editorPair&&!receipt.squadPlay?.twoPlayers)throw Error('Missing editor co-op readback');
+            if(swap&&receipt.squadPlay?.fightSupply?.pickup?.nativePath!=='weapons/pistol/pistol')throw Error('Missing destination pistol reward');
             if(reward&&!receipt.squadPlay?.fightSupply)throw Error('Missing first-stage supply sighting');
             if(retry&&!receipt.squadPlay?.restored)throw Error('Missing checkpoint restore');
             if(combat&&!receipt.squadPlay?.observedDown)throw Error('Missing host and guest combat readback');

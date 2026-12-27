@@ -1063,6 +1063,7 @@ try {
     const transfer=copyCE&&process.env.SPARK_SQUAD_TRANSFER==='1';
     const arrival=transfer&&process.env.SPARK_SQUAD_ARRIVAL==='1';
     const partial=arrival&&process.env.SPARK_SQUAD_PARTIAL==='1';
+    const swap=partial&&process.env.SPARK_SQUAD_LOCAL_WEAPON==='1';
     let playTitle=campaignTitle;
     const reward=copyCE&&process.env.SPARK_SQUAD_REWARD==='1';
     const squadHealth=reward?5:copyCE&&process.env.SPARK_SQUAD_COMBAT==='1'?15:135;
@@ -1300,24 +1301,28 @@ try {
         }
         const id=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
         const savedDoc=async()=>(await call('open_project',{id})).project.quickForge;
+        async function placeSupply(readMap,equipment){
+          await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits',{timeout:8000});
+          const filter=shelf.getByRole('button',{name:'Build folder only',exact:true});
+          if(await filter.isVisible()&&await filter.getAttribute('aria-pressed')!=='true')await filter.click({timeout:8000});
+          const kitPath=equipment?'powerups/pistol ammo/pistol ammo.equipment':'weapons/pistol/pistol.weapon';
+          await fs.access(path.join(nativeSpawner,kitPath));
+          await shelf.getByLabel('Search loaded assets').fill(kitPath,{timeout:8000});
+          const rect=await canvas.boundingBox();
+          const asset=shelf.getByRole('button',{name:equipment?/\.equipment.*Drag to place/:/pistol\.weapon.*Drag to place/}).first();
+          await asset.dragTo(canvas,{targetPosition:{x:rect.width*.44,y:rect.height*.59},timeout:20000});
+          await expect(page.getByText(/^Placed a tag reference\./).first()).toBeVisible({timeout:8000});
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=> (await readMap()).placements?.length,{timeout:12000}).toBe(1);
+          const [supply]=(await readMap()).placements;
+          expect(supply).toMatchObject({tagClass:equipment?'eqip':'weap',tagPath:kitPath.slice(0,kitPath.lastIndexOf('.'))});
+          return supply;
+        }
         if(reward){
           await selector.selectOption(squads[0].name);
           await number('Squad amount',1);
           await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
-          await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits',{timeout:8000});
-          const filter=shelf.getByRole('button',{name:'Build folder only',exact:true});
-          if(await filter.isVisible()&&await filter.getAttribute('aria-pressed')!=='true')await filter.click({timeout:8000});
-          const kitPath=transfer?'powerups/pistol ammo/pistol ammo.equipment':'weapons/pistol/pistol.weapon';
-          await fs.access(path.join(nativeSpawner,kitPath));
-          await shelf.getByLabel('Search loaded assets').fill(kitPath,{timeout:8000});
-          const rect=await canvas.boundingBox();
-          const asset=shelf.getByRole('button',{name:transfer?/\.equipment.*Drag to place/:/pistol\.weapon.*Drag to place/}).first();
-          await asset.dragTo(canvas,{targetPosition:{x:rect.width*.44,y:rect.height*.59},timeout:20000});
-          await expect(page.getByText(/^Placed a tag reference\./).first()).toBeVisible({timeout:8000});
-          await page.keyboard.press('Control+s');
-          await expect.poll(async()=> (await savedDoc()).placements?.length,{timeout:12000}).toBe(1);
-          [supply]=(await savedDoc()).placements;
-          expect(supply).toMatchObject({tagClass:transfer?'eqip':'weap',tagPath:kitPath.slice(0,kitPath.lastIndexOf('.'))});
+          supply=await placeSupply(savedDoc,transfer);
           console.log('Fight reward placed',supply.position);
           const inspector=page.locator('.forge-inspector:visible');
           await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
@@ -1416,6 +1421,7 @@ try {
               await expect.poll(async()=> (await current()).logic?.triggers?.length,{timeout:10000}).toBe(1);
               entrance=(await current()).logic.triggers[0];
             }
+            const localWeapon=swap?await placeSupply(current,false):undefined;
             await mode.getByRole('button',{name:'AI encounters',exact:true}).click({timeout:8000});
             const bring=properties.locator('details').filter({has:page.getByText('Bring a squad or fight from another campaign',{exact:true})}).last();
             await bring.locator(':scope > summary').click({timeout:8000});
@@ -1425,6 +1431,7 @@ try {
             if(partial){
               await bring.getByLabel('First stage').selectOption('1',{timeout:8000});
               await bring.getByLabel('Start fight').selectOption(entrance.id,{timeout:8000});
+              if(localWeapon)await bring.getByRole('combobox',{name:/^Reward ·/}).selectOption(localWeapon.id,{timeout:8000});
             }
             const confirm=bring.getByLabel(/My destination kit contains these tags/);
             await bring.getByRole('button',{name:'Check destination tags',exact:true}).click({timeout:8000});
@@ -1446,7 +1453,8 @@ try {
               await page.keyboard.press('Control+s');
               await expect.poll(async()=> (await current()).campaignEncounters?.length??0,{timeout:10000}).toBe(n);
               const snapshot=await current();
-              expect(snapshot.placements.length).toBe(n?1:0);
+              expect(snapshot.placements.length).toBe(n||swap?1:0);
+              if(localWeapon)expect(snapshot.placements[0]).toMatchObject({id:localWeapon.id,position:localWeapon.position,tagPath:localWeapon.tagPath});
               expect(snapshot.logic?.rules?.length??0).toBe(n?1:0);
             }
             await chooseTool(page,'Map library');
@@ -1456,7 +1464,8 @@ try {
             expect((await call('open_project',{id:originId})).project.quickForge).toEqual(doc);
             const prize=copy.placements[0];
             expect(prize.id).not.toBe(supply.id);
-            expect(prize.tagPath).toBe(supply.tagPath);
+            expect(prize.tagPath).toBe((localWeapon??supply).tagPath);
+            if(localWeapon)expect(prize.id).toBe(localWeapon.id);
             const [a,b]=copy.campaignEncounters;
             const steps=copy.logic.rules[0].actions;
             expect(steps.map(s=>s.kind)).toEqual(doc.logic.rules[0].actions.slice(partial?4:0).map(s=>s.kind));
@@ -1477,7 +1486,7 @@ try {
               expect(steps[5].triggerId).toBe(area.id);
               for(let i=0;i<3;i++)expect(area.position[i]-a.starts[0].position[i]).toBeCloseTo(doc.logic.triggers[0].position[i]-doc.campaignEncounters[0].starts[0].position[i],3);
             }
-            for(let i=0;i<3;i++)expect(prize.position[i]-a.starts[0].position[i]).toBeCloseTo(supply.position[i]-doc.campaignEncounters[0].starts[0].position[i],3);
+            if(!swap)for(let i=0;i<3;i++)expect(prize.position[i]-a.starts[0].position[i]).toBeCloseTo(supply.position[i]-doc.campaignEncounters[0].starts[0].position[i],3);
             console.log('Transferred independent reward and two stages',prize.position);
             supply=prize;
             playTitle=title;
