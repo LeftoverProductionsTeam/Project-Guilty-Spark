@@ -12,6 +12,17 @@ describe('drop to actual collision', () => {
     expect(floorSnapDelta([box],[floor(0)])).toBeCloseTo(-2.4999,8);
     for(const invalid of [-1,Infinity,NaN,.1])expect(()=>floorSnapDelta([box],[floor(0)],invalid)).toThrow(/clearance/);
   });
+  it('snaps linked point markers as one selection and checks only referenced bounds',()=>{
+    const points=[1,3].map(z=>collisionBounds({positions:[0,0,-.1],indices:[]},new Matrix4().makeTranslation(z,0,z)));
+    expect(floorSnapDelta(points,[floor(0)],0)).toBeCloseTo(-.9,8);
+    const sparse={positions:[0,0,99,1,2,3],indices:[1]};
+    const box=collisionBounds(sparse,new Matrix4());
+    expect(box.min.toArray()).toEqual([1,2,3]);
+    expect(box.max.toArray()).toEqual([1,2,3]);
+    const bad=floor(0);
+    bad.mesh.positions[2]=Infinity;
+    expect(()=>floorSnapDelta(points,[bad])).toThrow(/non-finite/);
+  });
   it('uses the highest support below the feet and ignores a ceiling', () => {
     const box = new Box3(new Vector3(-0.2, -0.2, 5), new Vector3(0.2, 0.2, 6));
     expect(floorSnapDelta([box], [floor(0), floor(2), floor(8)])).toBeCloseTo(-2.9999, 6);
