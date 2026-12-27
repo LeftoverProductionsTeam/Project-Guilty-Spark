@@ -6,6 +6,12 @@
 
 ## Reusable upstream evidence and build measurements
 
+**Workshop sets and direct wall joins · BSPW-source, BSPW-views, C32-bsp · source only**
+
+The [set controls](BSP_WORKSHOP.md#move-a-set-or-join-rooms-directly) reuse the existing Workshop source, prefab placement math, portal sections and project mutation path. No new engine, dependency, upstream adaptation or native field. Six in-memory assertion groups ran the actual TypeScript geometry functions on one low-priority worker. They covered a tilted set, independent and attached portals, four wall angles, a rotated saved wing, a four-piece curved tunnel, clearance through a taper and invalid or obstructed selections. The saved-wing source retained four brushes and one fitted portal at Y 27.875 after the join. Source containment checks and syntax parsing do not establish native collision, installed behavior or gameplay.
+
+After Streaming Mode, include the changed `SPARK_WORKSHOP_SET` case in the existing Windows spawner group. Check placement, selection, join, Undo/Redo, Save, reopen and the compiled render and collision samples near Y 6 and Y 27.875. Then verify lighting, portal behavior, AI navigation and traversal in the changed native build. Prior hallway runs remain separate.
+
 **Forerunner co-op schedules · NEW-014 and C34-host-game · source only**
 
 Spark’s existing Halo server editor now stores an ordered co-op schedule independently of the CE multiplayer map cycle. It uses the reviewed authoring catalog’s `dedicated_coop_rotation` contract. The optional local scan shares the existing before/after runtime identity check and reads campaign headers only. Local names are candidates. Saved host lists can supply different folders. A separate unlisted preset targets Forerunner's integrated server. No running host, installation, server credentials or game files are modified. [Credit and compatibility references](../CONTRIBUTORS.md#integrated-upstream-work) cover the original server and OpenCE difficulty work.

@@ -75,6 +75,7 @@ export const WORKSHOP_SHAPES: readonly [WorkshopPrimitive, string, string, strin
 ];
 interface Props {
   onPlacePrefab:(key:string,point:Vec3,material:string)=>Promise<string|undefined>;
+  onPlacedSet?:(next:QuickForgeDocument,anchorId:string)=>void;
   construction?: import('../bspWorkshop').ConstructionOptions;
   libraryShapes?: React.Ref<ReturnType<typeof useViewportAssetDrop>>;
   atlasLayout?: import('../megaworldLayout').MegaworldLayout | null;
@@ -693,6 +694,7 @@ export default function BspWorkshop(props: Props) {
       if(shapeMenu.current)shapeMenu.current.open=false;
       void apply(placed.document,'Place Workshop '+key.replace(/^library:/,'')).then(committed=>{
         if(!committed||!alive.current)return;
+        props.onPlacedSet?.(placed.document,placed.brushId);
         setSelection({brushId:placed.brushId});
         setTool('move');
       });

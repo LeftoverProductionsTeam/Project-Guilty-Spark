@@ -930,6 +930,34 @@ try {
       await page.keyboard.press('Control+y');await count(4);
       await expect(workshop.locator('footer')).toContainText('1 authored portals');
       console.log('Placed a rotated set in a second project. Undo and Redo preserved its portal.');
+      // Undo may leave no volume selected after dropping the wing. Pick
+      // the anchor explicitly, then join the existing set without a corridor.
+      await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room A 1$/}).click();
+      const picker=shelf.locator('.volume-set-picker');
+      if(!await picker.evaluate(el=>el.open))await picker.locator('summary').click();
+      await picker.getByRole('button',{name:'Select last drop'}).click();
+      await expect(picker.locator('summary')).toContainText('3 selected');
+      await picker.getByRole('button',{name:'Join walls',exact:true}).click();
+      await picker.getByLabel('Wall on Room A 1',{exact:true}).selectOption('face-5');
+      await picker.getByLabel('Join to',{exact:true}).selectOption({index:1});
+      const meeting=picker.getByLabel('Wall to meet',{exact:true});
+      await meeting.selectOption('face-4');
+      await expect(picker.getByRole('img',{name:'Top view of the joined rooms'})).toBeVisible();
+      await picker.getByRole('button',{name:'Join set',exact:true}).click();
+      await expect(meeting).toHaveValue('');
+      await picker.locator('summary').click();
+      const savedY=async()=>{
+        const item=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle);
+        if(!item)return undefined;
+        const w=(await call('open_project',{id:item.id})).project.quickForge.workshop;
+        return w?.portals[0]?.points[0]?.[1]??null;
+      };
+      for(const [action,y] of [['Control+z',24],['Control+y',27.875]]){
+        await page.keyboard.press(action);
+        await page.keyboard.press('Control+s');
+        await expect.poll(savedY,{intervals:[250,500,1000]}).toBeCloseTo(y,3);
+      }
+      console.log('Direct wall join moved three volumes and the fitted portal in one edit. Undo, Redo and saved coordinates matched.');
     }
     if(sloped)await joinOffsetSlope();
     if(nativeSpawner){
@@ -1261,7 +1289,8 @@ try {
           expect(target.nativeAssetImports.some(b=>b.nativePath===metal(target)&&b.tagClass==='senv')).toBe(true);
           expect(source.brushes.slice(1).every(b=>b.faces.every(f=>f.materialId==='surface'))).toBe(true);
           expect(source.brushes).toHaveLength(4);
-          expect(source.portals[0].points.every(p=>Math.abs(p[1]-24)<0.01)).toBe(true);
+          expect(source.portals[0].fit?.brushId).toBe(source.brushes[2].id);
+          expect(source.portals[0].points.every(p=>Math.abs(p[1]-27.875)<0.01)).toBe(true);
         }else expect(source.brushes.find(b=>b.id==='room-b').faces.some(f=>f.id.startsWith('cap-'))).toBe(true);
         expect(source.portals).toHaveLength(reuse ? 1 : 2);
         if(sloped){
@@ -1276,8 +1305,9 @@ try {
           expect(mesh?.indices.length).toBeGreaterThan(0);
           const {positions:p,indices}=mesh;
           const heights=[];
-          for(const sample of [9,14,19]){
-            const x=reuse ? 0.25 : sample,y=reuse ? 10+sample : 0.25,hits=[];
+          // Sample the direct room seam as well as both passage ends and its portal.
+          for(const sample of reuse?[5.75,5.9375,6.125,22.875,27.875,32.875]:[9,14,19]){
+            const x=reuse ? 0.25 : sample,y=reuse ? sample : 0.25,hits=[];
             for(let i=0;i<indices.length;i+=3){
               const a=3*indices[i],b=3*indices[i+1],c=3*indices[i+2];
               const bx=p[b]-p[a],by=p[b+1]-p[a+1],cx=p[c]-p[a],cy=p[c+1]-p[a+1];

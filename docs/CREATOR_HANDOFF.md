@@ -1,5 +1,7 @@
 # Spark creator handoff
 
+**Source build only** · [Move a saved wing, resize a tunnel or join two rooms directly](BSP_WORKSHOP.md#move-a-set-or-join-rooms-directly) from the Level editor’s Asset Library. The placement preview shows the moving pieces and the opening width at your chosen height.
+
 ## Find and change a terrain texture
 
 1. Open a supported map in **Level editor**. In the viewport toolbar, change **Textured** to **Material Lens**. Click a floor or wall. **Inspector → Shared tag** opens its shader. Check the full path. Two unrelated materials can share a color.

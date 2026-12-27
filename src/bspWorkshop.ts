@@ -1009,6 +1009,147 @@ function applyPrefabMaterials(doc:QuickForgeDocument,prefab:VolumePrefab,surface
   return materials.length===doc.materials.length?doc.materials:materials;
 }
 
+/** Move an existing collection through the same world transform as a library
+ * drop. Only the individual brushes and portals persist, never a second mesh.
+ * A wall join turns the whole set around the selected wall's floor midpoint. */
+export type WorkshopSetEdit =
+  | {kind:'move'; offset:Vec3; degrees:number; percent:number}
+  | {kind:'join'; wallId:string; targetId:string; targetWallId:string; headroom?:number};
+export type WorkshopSetSelection = {anchorId:string; volumes:string[]; portals:string[]};
+
+function baseOfBrush(brush:BspBrush):Vec3 {
+  const pivot=workshopPivot(brush);
+  pivot[2]=Math.min(...brush.vertices.map(v=>worldVertex(brush,v)[2]));
+  return pivot;
+}
+
+function workshopPlacement(origin:Vec3, destination:Vec3, angle:number, scale:number) {
+  const point=(p:Vec3):Vec3=>{
+    const relative=sub(p,origin);
+    if(scale!==1)for(let k=0;k<3;k++)relative[k]*=scale;
+    return add(destination,rotateVertex(relative,[0,0,angle],[2]));
+  };
+  const volume=(b:BspBrush):BspBrush=>({...b,position:point(b.position),
+    rotation:[b.rotation[0],b.rotation[1],b.rotation[2]+angle],
+    scale:scale===1?b.scale:b.scale.map(x=>x*scale) as Vec3});
+  return {point,volume};
+}
+
+function workshopWall(brush:BspBrush, face:BspFace) {
+  if(brush.role!=='space')throw Error('Choose a playable room or passage.');
+  const normal=worldFaceNormal(brush,face);
+  if(Math.abs(normal[2])>1e-6)throw Error('Choose an upright wall.');
+  const corners=face.vertices.map(i=>worldVertex(brush,brush.vertices[i]));
+  const floor=Math.min(...corners.map(v=>v[2]));
+  const rim=corners.filter(v=>Math.abs(v[2]-floor)<1e-6);
+  if(rim.length<2)throw Error('Choose a wall with a flat bottom edge.');
+  const side=cross([0,0,1],normal);
+  rim.sort((p,q)=>dot(sub(p,q),side));
+  const left=rim[0], right=rim[rim.length-1];
+  if(Math.hypot(...sub(right,left))<0.01)throw Error('Choose a wall with a flat bottom edge.');
+  const center:Vec3=[(left[0]+right[0])/2,(left[1]+right[1])/2,floor];
+  return {normal,center};
+}
+
+export function workshopWalls(brush:BspBrush) {
+  return brush.faces.filter(face=>{
+    try { workshopWall(brush,face); return true; }
+    catch { return false; }
+  });
+}
+
+// Bound a centered upright opening across the full overlap, using the two
+// convex room hulls. A face's limiting corner lies at one of the two ends,
+// at the floor or at head height. No sampling grid or render mesh is needed.
+function joinedWallWidth(rooms:BspBrush[],start:Vec3,end:Vec3,height:number) {
+  if(!Number.isFinite(height)||height<=0)throw Error('Enter a positive height to check the opening.');
+  const travel=sub(end,start);
+  const side=cross([0,0,1],travel);
+  const length=Math.hypot(...side);
+  let half=Infinity;
+  for(const room of rooms)for(const face of room.faces){
+    const n=worldFaceNormal(room,face);
+    const p=worldVertex(room,room.vertices[face.vertices[0]]);
+    const margin=dot(sub(p,start),n)-Math.max(0,dot(n,travel))-Math.max(0,n[2]*height);
+    if(margin< -1e-6)return 0;
+    const across=Math.abs(dot(n,side))/length;
+    if(across>1e-7)half=Math.min(half,Math.max(0,margin)/across);
+  }
+  return Number.isFinite(half)?2*half:0;
+}
+
+export function transformWorkshopSet(source:BspWorkshopSource, selection:WorkshopSetSelection, edit:WorkshopSetEdit) {
+  const {anchorId,volumes,portals}=selection;
+  const moving=new Set([anchorId,...volumes]),picked=new Set(portals);
+  const anchor=source.brushes.find(b=>b.id===anchorId);
+  if(!anchor||moving.size!==volumes.length+1||picked.size!==portals.length||
+      source.brushes.filter(b=>moving.has(b.id)).length!==moving.size||
+      source.portals.filter(p=>picked.has(p.id)).length!==picked.size)
+    throw Error('The set changed. Clear the selection and choose its pieces again.');
+  let origin:Vec3, destination:Vec3, angle:number, scale=1;
+  let joint: {center:Vec3;target:BspBrush}|undefined;
+  const overlap=0.125; // Same overlap as joinWorkshopFaces, without a passage brush.
+  if(edit.kind==='join'){
+    const target=source.brushes.find(b=>b.id===edit.targetId);
+    const a=anchor.faces.find(f=>f.id===edit.wallId), b=target?.faces.find(f=>f.id===edit.targetWallId);
+    if(!target||moving.has(target.id)||!a||!b)throw Error('Choose a wall on a room outside the moving set.');
+    const from=workshopWall(anchor,a), to=workshopWall(target,b);
+    const back:Vec3=[-to.normal[0],-to.normal[1],0];
+    angle=Math.atan2(cross(from.normal,back)[2],dot(from.normal,back));
+    origin=from.center;
+    destination=add(to.center,[back[0]*overlap,back[1]*overlap,0]);
+    joint={center:to.center,target};
+  }else{
+    if(edit.offset.length!==3||![...edit.offset,edit.degrees,edit.percent].every(Number.isFinite)||
+       edit.percent<=0||Math.abs(edit.degrees)>360)
+      throw Error('Use numbers for all five values, a positive size and a turn of up to 360°.');
+    origin=baseOfBrush(anchor);
+    destination=add(origin,edit.offset);
+    angle=(edit.degrees%360)*Math.PI/180;
+    scale=edit.percent/100;
+  }
+  if(scale===1 && Math.abs(angle)<1e-9 && Math.hypot(...sub(destination,origin))<1e-8)
+    throw Error(edit.kind==='join'?'These walls are already aligned.':'Change a distance, turn or size to move this set.');
+  const placement=workshopPlacement(origin,destination,angle,scale);
+  const inBounds=(point:Vec3)=>point.every(n=>Number.isFinite(n)&&Math.abs(n)<=1500);
+  const moved=new Map<string,BspBrush>();
+  const brushes=source.brushes.map(b=>{
+    if(!moving.has(b.id))return b;
+    const next=placement.volume(b);
+    if(next.scale.some(n=>!Number.isFinite(n)||n<0.01||n>100))
+      throw Error('Choose a different size. '+b.name+' would exceed the Workshop scale range.');
+    if(!inBounds(next.position)||!inBounds(next.rotation)||next.vertices.some(v=>!inBounds(worldVertex(next,v))))
+      throw Error(b.name+' would be outside the Workshop. Move closer or use a smaller size.');
+    moved.set(next.id,next);
+    return next;
+  });
+  let portalCount=0;
+  const nextPortals=source.portals.map(p=>{
+    const attached=p.fit&&moved.get(p.fit.brushId);
+    if(!attached&&!picked.has(p.id))return p;
+    if(p.fit&&!attached)throw Error('Include the room attached to the selected portal or uncheck that portal.');
+    const points=attached&&p.fit?workshopPortalSection(attached,p.fit.faceId,p.fit.fraction):p.points.map(placement.point);
+    if(!points.every(inBounds))throw Error('A portal would be outside the Workshop. Move closer or use a smaller size.');
+    portalCount++;
+    return {...p,points};
+  });
+  const result={...source,brushes,portals:nextPortals};
+  let openingWidth:number|undefined;
+  if(joint&&edit.kind==='join'){
+    // Check each chosen room at the same interior point. Other volumes must
+    // not hide a bad join. Full geometry validation still runs on Apply.
+    const middle:Vec3=[(joint.center[0]+destination[0])/2,(joint.center[1]+destination[1])/2,joint.center[2]+overlap/2];
+    const rooms=[moved.get(anchorId)!,joint.target];
+    for(const room of rooms){
+      if(!pointInsideWorkshop({...result,brushes:[room]},middle))
+        throw Error('These walls do not share an opening above their floor. Choose deeper rooms or different walls.');
+    }
+    if(!pointInsideWorkshop(result,middle))throw Error('A solid blocks the middle of this join. Move it or cut a doorway.');
+    if(edit.headroom!==undefined)openingWidth=joinedWallWidth(rooms,joint.center,destination,edit.headroom);
+  }
+  return {source:result,portalCount,turn:angle*180/Math.PI,offset:sub(destination,origin),openingWidth};
+}
+
 export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3,material:string,options:ConstructionOptions){
   if(!doc.workshop||doc.native||!point.every(Number.isFinite)||!doc.materials.some(m=>m.id===material))
     throw Error('Choose a Workshop surface and a valid material.');
@@ -1027,21 +1168,17 @@ export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3
     if((prefab.portals?.length??0)+portals.length>32)
       throw Error('This set would exceed 32 portals. Remove unused portals first.');
     brushes=structuredClone([prefab.brush,...prefab.companions??[]]);
-    const anchor=brushes[0],pivot=workshopPivot(anchor);
-    pivot[2]=Math.min(...anchor.vertices.map(v=>worldVertex(anchor,v)[2]));
-    const transform=(p:Vec3)=>add(point,rotateVertex(sub(p,pivot),[0,0,angle],[2]));
+    const placement=workshopPlacement(baseOfBrush(brushes[0]),point,angle,1);
     const newIds=new Map<string,string>();
-    for(const brush of brushes){
-      const oldId=brush.id;
-      brush.id=crypto.randomUUID();
-      newIds.set(oldId,brush.id);
-      brush.position=transform(brush.position);
-      brush.rotation[2]+=angle;
-    }
+    brushes=brushes.map(brush=>{
+      const id=crypto.randomUUID();
+      newIds.set(brush.id,id);
+      return {...placement.volume(brush),id};
+    });
     const copies=structuredClone(prefab.portals??[]);
     for(const portal of copies){
       portal.id=crypto.randomUUID();
-      portal.points=portal.points.map(transform);
+      portal.points=portal.points.map(placement.point);
       if(portal.fit){
         const id=newIds.get(portal.fit.brushId);
         if(id)portal.fit.brushId=id;

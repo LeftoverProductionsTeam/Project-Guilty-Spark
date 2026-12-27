@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows Latest 10e54457c20debd7afb712f21affa59a30ab3bc8, CE609 painted join d0d13f10 rendered spawn. New source fccc80a8 private crossing starts and optional Warthog, 445d8e2a CPU check limits. Forerunner co-op schedule source passed in-memory round trip, independent TOML read and synthetic report checks. See COMPATIBILITY_MATRIX.md for exact evidence and gaps. Ledger 58 verified, 412 incomplete, 5 blocked, 0 deferred.
-Next action: Streaming Mode stays active until Pat explicitly ends it. Below-normal priority, max two active helpers and one compiler worker per project. Continue source and lightweight checks. Defer GPU, gameplay, benchmarks and release packaging. Later group co-op and crossing tests, guarded Windows installer and Latest, installed ce-joined-drive and a changed private co-op preset. No push.
+Latest verified revision: Windows Latest 10e54457c20debd7afb712f21affa59a30ab3bc8, CE609 painted join d0d13f10 rendered spawn. Changed source fccc80a8 private crossing starts and optional Warthog, 445d8e2a CPU checks, 15345e4c co-op schedule round trip. Workshop set moves and direct wall joins passed six in-memory assertion groups. Installed checks pending. See COMPATIBILITY_MATRIX.md. Ledger 58 verified, 412 incomplete, 5 blocked, 0 deferred.
+Next action: Streaming Mode remains active until Pat explicitly disables it. Below-normal, two helpers maximum and one compiler worker. No GPU sessions, gameplay, benchmarks or release packaging. Continue lightweight engineering. After streaming group the queued Workshop set and co-op checks, crossing tests, guarded Windows installer and Latest, then the changed private host and traversal. No active operations. No push.
 
 ## Acceptance
 

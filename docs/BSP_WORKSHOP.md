@@ -1,5 +1,17 @@
 # Native BSP Workshop
 
+## Move a set or join rooms directly
+
+**Source build only.** Open **Level editor → BSP Workshop**. Select a room, a passage or one of its faces. In **Asset Library → Tunnel settings & saved volumes**, open **Move, join or save a set**.
+
+1. Check the pieces that should travel together. The selected volume is the anchor. A freshly placed set, stairway or curved tunnel starts with its accompanying pieces selected. **Clear** keeps only the anchor. Fitted portals travel with their rooms. Check any loose portals you want to move too.
+2. Choose **Move together** for a distance along each axis, a turn in degrees or a uniform size. **100%** keeps the current size. The center is at the base of the anchor. In the top view, dashes show the old position and yellow marks the moving portals. Choose **Apply to set**.
+3. To place adjacent rooms without adding a corridor, choose **Join walls** instead. Leave the destination room unchecked. Pick the moving wall, the destination room and the wall it should meet. Spark turns the set, matches the bottom centers and overlaps the rooms by one eighth of a world unit. Use upright walls with level bottom edges.
+4. Set **Height to check** to see the centered opening width through both room shapes. The measurement covers just the join. Solids, scenery and the rest of the route still need clearance checks. If a solid blocks the center, move it or cut an opening. Choose **Join set** to validate the edit. Undo and Redo act on the set together.
+5. Starts, scenery, triggers and AI remain where you placed them. Check their positions before building. To reuse the new arrangement, check the portals you want in the copy, name it and choose **Save set**. Save the project separately.
+
+Use **Join source faces** for a new passage between stationary rooms. Use **BSP Connections** for imported levels. Direct joins work on editable Workshop volumes.
+
 ## Connect rooms around a corner
 
 In **Level editor → BSP Workshop**, select a playable room and an upright face. Open **Join source faces** and choose the destination room and wall. Pick walls that point toward the same corner and have level floors. For example, a north-facing wall can turn toward a west-facing wall on a room farther northeast.

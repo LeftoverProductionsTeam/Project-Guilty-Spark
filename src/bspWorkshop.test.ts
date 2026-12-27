@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, assert } from 'vitest';
 import {
   placeWorkshopPrimitive,placeLibrarySection,saveVolumePrefab,tunnelDefaults,sectionNames,
+  transformWorkshopSet,workshopWalls,worldFaceNormal,
   pointInsideWorkshop,
   boxBrush,
   clipBrush, workshopCutLine, cutWorkshopVolume,
@@ -616,6 +617,149 @@ function worldFaceNormalForTest(brush:BspBrush,vertices:number[]) {
   const [a,b,c]=vertices.slice(0,3).map(index=>worldVertex(brush,brush.vertices[index]));
   return cross(sub(b,a),sub(c,a));
 }
+
+describe('Workshop set transforms and direct connections',()=>{
+  it('measures centered clearance through the full overlap without assuming all tunnels are rectangular',()=>{
+    const a=boxBrush('a','space',[-4,-2,0],[4,2,4],'m');
+    const target=boxBrush('b','space',[12,-5,0],[20,5,3],'m');
+    const source={schemaVersion:1 as const,brushes:[a,target],portals:[]};
+    const picked={anchorId:'a',volumes:[],portals:[]};
+    const width=(headroom:number)=>transformWorkshopSet(source,picked,
+      {kind:'join',wallId:'face-3',targetId:'b',targetWallId:'face-5',headroom}).openingWidth;
+    assert.equal(width(2),4);
+    assert.equal(width(3.1),0);
+    assert.throws(()=>width(0),/positive height/);
+    for(const p of a.vertices)if(p[2])p[1]*=.5;
+    assert.equal(width(2),3);
+    assert.ok(Math.abs(width(3)!-2.5)<1e-7);
+    // The narrowest section of the moving room is behind its end wall.
+    for(const p of a.vertices)if(p[0]<0)p[1]-=Math.sign(p[1])*.5;
+    assert.ok(Math.abs(width(2)!-2.984375)<1e-7);
+  });
+  it('moves and uniformly resizes a tilted set about its base with linked and independent portals',()=>{
+    const a=boxBrush('a','space',[-4,-2,0],[4,2,4],'steel');
+    a.position=[3,1,2];
+    const b=boxBrush('b','space',[-2,-2,0],[2,2,3],'stone');
+    b.rotation=[.11,-.15,.64];
+    b.position=[5,1,2];
+    b.scale=[1.25,2,1];
+    const other=boxBrush('c','space',[5,15,0],[13,22,4],'metal');
+    const portal={id:'p',materialId:'split',fit:{brushId:'b',faceId:'face-3',fraction:.5},points:workshopPortalSection(b,'face-3',.5)};
+    const free={id:'free',materialId:'split',points:workshopPortalSection(a,'face-3',.5)};
+    const fixed={...free,id:'fixed',points:workshopPortalSection(other,'face-2',.5)};
+    const source={schemaVersion:1 as const,brushes:[a,b,other],portals:[portal,free,fixed]};
+    const original=JSON.stringify(source);
+    const selection={anchorId:'a',volumes:['b'],portals:['free']};
+    const moved=transformWorkshopSet(source,selection,{kind:'move',offset:[2,-1,3],degrees:90,percent:150});
+    assert.equal(moved.portalCount,2);
+    const [left,right,untouched]=moved.source.brushes;
+    assert.equal(other,untouched);
+    assert.equal(right.faces,b.faces);
+    assert.equal(left.id,a.id);
+    assert.equal(right.id,b.id);
+    for(const [before,after] of [[a,left],[b,right]]){
+      for(const v of before.vertices){
+        const [x,y,z]=worldVertex(before,v);
+        const [u,w,h]=worldVertex(after,v);
+        assert.ok(Math.hypot(u-(5-1.5*(y-1)),w-1.5*(x-3),h-(5+1.5*(z-2)))<1e-8);
+      }
+    }
+    const [relinked,shifted,stayed]=moved.source.portals;
+    assert.deepEqual(relinked.points,workshopPortalSection(right,'face-3',.5));
+    assert.equal(relinked.fit,portal.fit);
+    assert.deepEqual(shifted.points,free.points.map(([x,y,z])=>[5-1.5*(y-1),1.5*(x-3),5+1.5*(z-2)]));
+    assert.equal(stayed,fixed);
+    assert.equal(original,JSON.stringify(source));
+  });
+  it('joins floor centers on turned walls, keeping the adjoining chamber and its doorway together',()=>{
+    for(const turn of [0,Math.PI/2,-Math.PI/2,.43]){
+      const a=boxBrush('a','space',[-4,-2,0],[4,2,4],'m');
+      a.rotation[2]=-.23;a.position=[3,-18,5];
+      const b=boxBrush('b','space',[-8,-1,0],[-3,1,3],'m');
+      b.rotation[2]=a.rotation[2];b.position=a.position;
+      const target=boxBrush('c','space',[-5,-3,0],[5,3,5],'metal');
+      target.position=[30,5,1];target.rotation[2]=turn;target.scale=[.8,1.25,.5];
+      const linked={id:'p',materialId:'split',fit:{brushId:'b',faceId:'face-3',fraction:.5},points:workshopPortalSection(b,'face-3',.5)};
+      const source={schemaVersion:1 as const,brushes:[a,b,target],portals:[linked]};
+      assert.deepEqual(workshopWalls(a).map(f=>f.id),['face-2','face-3','face-4','face-5']);
+      const joined=transformWorkshopSet(source,{anchorId:'a',volumes:['b'],portals:[]},
+        {kind:'join',wallId:'face-3',targetId:'c',targetWallId:'face-2'});
+      const [room,passage,base]=joined.source.brushes;
+      assert.equal(base,target);
+      assert.equal(joined.source.brushes.length,3);
+      assert.deepEqual(joined.source.portals[0].points,workshopPortalSection(passage,'face-3',.5));
+      const normal=worldFaceNormal(target,target.faces[2]);
+      const other=worldFaceNormal(room,room.faces[3]);
+      assert.ok(Math.hypot(normal[0]+other[0],normal[1]+other[1])<1e-8);
+      const start=worldVertex(target,[0,-3,0]);
+      const end=worldVertex(room,[4,0,0]);
+      assert.ok(Math.hypot(start[0]-end[0]-.125*normal[0],start[1]-end[1]-.125*normal[1],start[2]-end[2])<1e-8);
+      const reopened=JSON.parse(JSON.stringify(joined.source));
+      for(let step=-2;step<=11;step+=.25){
+        assert.ok(pointInsideWorkshop(reopened,[start[0]+step*normal[0],start[1]+step*normal[1],start[2]+1]));
+      }
+    }
+  });
+  it('refuses stale, detached, oversized or obstructed joins without changing the source',()=>{
+    const a=boxBrush('a','space',[-4,-2,0],[4,2,4],'a');
+    const b=boxBrush('b','space',[8,-3,0],[16,3,4],'b');
+    const wall=boxBrush('wall','solid',[7.5,-1,0],[8.5,1,3],'m');
+    const portal={id:'pb',materialId:'split',fit:{brushId:'b',faceId:'face-5',fraction:.5},points:workshopPortalSection(b,'face-5',.5)};
+    const source={schemaVersion:1 as const,brushes:[a,b,wall],portals:[portal]};
+    const before=JSON.stringify(source),pick={anchorId:'a',volumes:[],portals:[]};
+    const join={kind:'join' as const,wallId:'face-3',targetId:'b',targetWallId:'face-5'};
+    const move={kind:'move' as const,offset:[1,0,0] as [number,number,number],degrees:0,percent:100};
+    assert.throws(()=>transformWorkshopSet(source,pick,join),/solid blocks/);
+    assert.throws(()=>transformWorkshopSet(source,pick,{...join,wallId:'face-1'}),/upright/);
+    assert.throws(()=>transformWorkshopSet(source,{...pick,volumes:['b']},join),/outside/);
+    assert.throws(()=>transformWorkshopSet(source,{...pick,volumes:['gone']},move),/changed/);
+    assert.throws(()=>transformWorkshopSet(source,{...pick,portals:['pb']},move),/attached/);
+    assert.throws(()=>transformWorkshopSet(source,pick,{...move,percent:10100}),/scale/);
+    assert.throws(()=>transformWorkshopSet(source,pick,{...move,offset:[1500,0,0]}),/outside/);
+    assert.throws(()=>transformWorkshopSet(source,pick,{...move,degrees:Infinity}),/numbers/);
+    assert.equal(JSON.stringify(source),before);
+  });
+  it('places a saved wing, directly joins it to the starter room and preserves the fitted portal',()=>{
+    const room=boxBrush('room-a','space',[-8,-6,0],[8,6,5],'surface');
+    const passage=boxBrush('corridor','space',[7,-2,0],[21,2,3],'surface');
+    const wing=boxBrush('room-b','space',[20,-6,0],[36,6,5],'surface');
+    const blank={workshop:{schemaVersion:1,brushes:[room,passage,wing],portals:[]},materials:[{id:'surface',name:'metal',color:[.5,.5,.5],shaderPath:'surface'}]} as unknown as QuickForgeDocument;
+    const original=addWorkshopPortal(blank,workshopPortalSection(passage,'face-3',.5),{brushId:passage.id,faceId:'face-3',fraction:.5});
+    const prefab=saveVolumePrefab(original,'room-a',['room-b','corridor'],[original.workshop!.portals[0].id]);
+    const snapshot=JSON.stringify(prefab);
+    const placed=placeLibrarySection({...blank,workshop:{schemaVersion:1,brushes:[room],portals:[]}},'prefab:'+prefab.id,
+      [0,10,0],'surface',{tunnel:tunnelDefaults,prefabs:[prefab],prefabHeading:90});
+    const set=placed.document.workshop!;
+    const picked={anchorId:placed.brushId,volumes:set.brushes.slice(2).map(b=>b.id),portals:set.portals.map(p=>p.id)};
+    const match={kind:'join' as const,wallId:'face-5',targetId:'room-a',targetWallId:'face-4'};
+    const {source}=transformWorkshopSet(set,picked,match);
+    assert.equal(source.brushes.length,4);
+    assert.equal(source.portals.length,1);
+    assert.equal(source.portals[0].fit?.brushId,source.brushes[2].id);
+    assert.ok(source.portals[0].points.every(p=>Math.abs(p[1]-27.875)<1e-6));
+    assert.ok(set.portals[0].points.every(p=>Math.abs(p[1]-24)<1e-6));
+    assert.throws(()=>transformWorkshopSet(source,picked,match),/already aligned/);
+    for(let y=0;y<=48;y+=.25)assert.ok(pointInsideWorkshop(source,[.25,y,1]));
+    assert.equal(snapshot,JSON.stringify(prefab));
+  });
+  it('moves every chord of a curved tunnel onto an existing room without opening seams',()=>{
+    const room=boxBrush('room','space',[-8,-6,0],[8,6,5],'surface');
+    const blank={workshop:{schemaVersion:1,brushes:[room],portals:[]},materials:[{id:'surface',name:'stone'}]} as unknown as QuickForgeDocument;
+    const placed=placeLibrarySection(blank,'bend',[5,22,4],'surface',{tunnel:{...tunnelDefaults,heading:38,bend:-90,length:16},prefabs:[]});
+    const set=placed.document.workshop!,first=set.brushes[1];
+    const wall=workshopWalls(first).find(f=>f.vertices.length===11&&f.vertices.every(i=>i<11));
+    if(!wall)throw Error('Missing tunnel entrance');
+    const picked={anchorId:placed.brushId,volumes:set.brushes.slice(2).map(b=>b.id),portals:[]};
+    const {source}=transformWorkshopSet(set,picked,{kind:'join',wallId:wall.id,targetId:'room',targetWallId:'face-4'});
+    assert.equal(source.brushes.length,5);
+    for(let i=1;i<source.brushes.length;i++){
+      const brush=source.brushes[i];
+      const p=worldVertex(brush,brush.vertices[0]),q=worldVertex(brush,brush.vertices[1]);
+      const shared:[number,number,number]=[(p[0]+q[0])/2,(p[1]+q[1])/2,1];
+      for(const b of [source.brushes[i-1],brush])assert.ok(pointInsideWorkshop({...source,brushes:[b]},shared));
+    }
+  });
+});
 
 describe('Asset Library construction',()=>{
  const doc={workshop:{schemaVersion:1,brushes:[],portals:[]},materials:[{id:'metal',name:'Metal',color:[1,.5,0],shaderPath:'test/metal'}],geometry:[]} as unknown as QuickForgeDocument;

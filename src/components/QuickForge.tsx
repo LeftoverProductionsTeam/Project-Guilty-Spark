@@ -120,12 +120,13 @@ import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
 import CampaignEncounters, {addEncounterStart,checkedEncounters,newEncounter,stockEnemies} from './CampaignEncounters';
 import {campaignStartId} from '../nativeOperations';
 import BspWorkshop, {WORKSHOP_SHAPES} from './BspWorkshop';
+import VolumeSetPicker from './VolumeSetPicker';
 
 import LogicEvents from './LogicEvents';
 import { addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
 import {workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
   addWorkshopPortal, updateWorkshopVolume, workshopPortalSection, extrudeFace, placeWorkshopPrimitive, placeLibrarySection, nextWorkshopName, saveVolumePrefab, sectionNames, tunnelDefaults, tunnelRings, type VolumePrefab} from '../bspWorkshop';
-import type {BspBrush,WorkshopPrimitive,WorkshopSelection} from '../bspWorkshop';
+import type {BspBrush,WorkshopPrimitive,WorkshopSelection,WorkshopSetSelection} from '../bspWorkshop';
 import {nearestWorkshopPart} from '../bspPicking';
 import type {BspTool} from '../bspWorkshop';
 import EnvironmentControls from './EnvironmentControls';
@@ -191,37 +192,6 @@ const shapeIcons = {ceiling:Layers3,bridge:Layers3,cliff:Mountain,corridor:Cuboi
   archedTunnel:DoorOpen,cavern:Mountain,sphere:Circle,sphereCut:CircleDashed,boxCut:SquareDashed,
   caveTunnel:DoorOpen,terrain:Mountain,platform:Layers3};
 
-function VolumeSetPicker({source,anchor,save}:{source:NonNullable<QuickForgeDocument['workshop']>;anchor:BspBrush;
-  save:(volumes:string[],portals:string[],name:string)=>boolean}){
-  const [volumes,setVolumes]=useState<string[]>([]),[portals,setPortals]=useState<string[]>([]);
-  const [name,setName]=useState('');
-  const panel=useRef<HTMLDetailsElement>(null);
-  const toggle=(values:string[],id:string)=>values.includes(id)?values.filter(v=>v!==id):[...values,id];
-  const rest=source.brushes.filter(b=>b.id!==anchor.id);
-  if(!rest.length&&!source.portals.length)return null;
-  return <details className="volume-set-picker" ref={panel}>
-    <summary>Save a set of volumes</summary>
-    <small>Drop point is the base of {anchor.name}. Each piece stays editable.</small>
-    <div className="button-row">
-      <input aria-label="Set name" placeholder="Set name" maxLength={48} value={name} onChange={e=>setName(e.target.value)}/>
-      <button type="button" onClick={()=>{setVolumes(rest.map(b=>b.id));setPortals(source.portals.map(p=>p.id));}}>Select all</button>
-      <button type="button" onClick={()=>{setVolumes([]);setPortals([]);}}>Clear</button>
-    </div>
-    <div className="volume-set-items">
-      <label><input type="checkbox" checked disabled/>{anchor.name} · anchor</label>
-      {rest.map(b=><label key={b.id}><input type="checkbox" checked={volumes.includes(b.id)}
-        onChange={()=>setVolumes(toggle(volumes,b.id))}/>{b.name}</label>)}
-      {source.portals.map((p,i)=><label key={p.id}><input type="checkbox" checked={portals.includes(p.id)}
-        onChange={()=>setPortals(toggle(portals,p.id))}/>Portal {i+1} · {source.brushes.find(b=>b.id===p.fit?.brushId)?.name??'Fixed'}</label>)}
-    </div>
-    <button type="button" disabled={!volumes.length&&!portals.length} onClick={()=>{
-      if(save(volumes,portals,name.trim())){
-        setVolumes([]);setPortals([]);setName('');
-        if(panel.current)panel.current.open=false;
-      }
-    }}>Save set · {volumes.length+1} volume{volumes.length?'s':''} · {portals.length} portal{portals.length===1?'':'s'}</button>
-  </details>;
-}
 const templates = [
   {
     id:'vrCampaign',
@@ -824,6 +794,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }
   const [tunnel,setTunnel]=useMapState(project.id,'bsp.tunnelOptions',()=>({...tunnelDefaults}));
   const [prefabs,setPrefabs]=useState(readVolumePrefabs);
+  const [lastSet,setLastSet]=useState<WorkshopSetSelection>();
+  function rememberPlacedSet(next:QuickForgeDocument,anchorId:string){
+    if(!next.workshop||!doc.workshop)return;
+    const volumes=next.workshop.brushes.slice(doc.workshop.brushes.length).map(b=>b.id).filter(id=>id!==anchorId);
+    const portals=next.workshop.portals.slice(doc.workshop.portals.length).map(p=>p.id);
+    setLastSet(volumes.length||portals.length?{anchorId,volumes,portals}:undefined);
+  }
   const [prefabHeading,setPrefabHeading]=useMapState(project.id,'bsp.prefabHeading',0);
   const construction=useMemo(()=>({tunnel,prefabs,prefabHeading}),[tunnel,prefabs,prefabHeading]);
   const rememberPrefabs=(next:VolumePrefab[])=>{
@@ -877,7 +854,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           return;
         }
         const placed=placeLibrarySection(doc,shape,snapPoint(point,gridSnap?snap:0),material.id,construction);
-        void applyWorkshopSource(placed.document,'Place Workshop '+shape).then(ok=>{if(ok)setSurfaceSelection({brushId:placed.brushId});});
+        void applyWorkshopSource(placed.document,'Place Workshop '+shape).then(ok=>{
+          if(!ok||!assetAlive.current)return;
+          rememberPlacedSet(placed.document,placed.brushId);
+          setSurfaceSelection({brushId:placed.brushId});
+        });
       }catch(error){notify(String(error),'error');}
     },
     library ? (paths, point) => void dropFiles(paths, point) : undefined,
@@ -2077,6 +2058,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       if(!assetAlive.current||latestProject.current.quickForge!==doc)throw Error('The map changed while loading shaders. Drop the set again.');
       const placed=placeLibrarySection(doc,key,point,material,{...construction,prefabs:[prefab]});
       await validateWorkshopEdit(placed.document,'Place saved volume',bindings);
+      rememberPlacedSet(placed.document,placed.brushId);
       return placed.brushId;
     }catch(error){
       failure=new Error('The saved volume could not be placed.');
@@ -2306,7 +2288,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               {!doc.native&&!doc.workshop&&bspMode&&<button type="button" onClick={()=>setBspMode(false)}>Show construction shapes</button>}
             </div>
             {doc.workshop&&!doc.native&&<details className="construction-options" onToggle={event=>{if(event.currentTarget.open)setPrefabs(readVolumePrefabs());}}>
-              <summary>Tunnel settings &amp; saved volumes · {prefabs.length}</summary>
+              <summary>Tunnel settings &amp; saved volumes · {prefabs.length}{selectedVolume&&studioRole!=='viewer'?' · Move or join':''}</summary>
+              {selectedVolume&&studioRole!=='viewer'&&<VolumeSetPicker key={project.id+':'+selectedVolume.id}
+                anchor={selectedVolume} source={doc.workshop} save={saveSelectedVolume} recent={lastSet}
+                faceId={(bspMode?workshopSelection:surfaceSelection)?.faceId}
+                disabled={studioRole!==null||caveBusy||!activity.active}
+                apply={(workshop,label)=>applyWorkshopSource({...doc,workshop},label)}/>}
               <div className="construction-dimensions">
                 <TunnelPlan options={tunnel}/>
                 {([['width','Width',1,100],['height','Height',1,100],['length','Length',1,500],['heading','Entrance °',-360,360],['bend','Bend °',-180,180]] as const).map(([field,name,min,max])=>
@@ -2326,7 +2313,6 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   <button type="button" aria-label={'Remove saved volume '+(label??brush.name)} title="Remove from this library only" onClick={()=>rememberPrefabs(readVolumePrefabs().filter(p=>p.id!==id))}>×</button>
                 </span>)}
               </div>
-              {selectedVolume&&studioRole!=='viewer'&&<VolumeSetPicker key={project.id+selectedVolume.id} anchor={selectedVolume} source={doc.workshop} save={saveSelectedVolume}/>}
             </details>}
             </>}
             acceptClick={assetDrag.acceptClick}
@@ -2543,7 +2529,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         {bspMode ? (
           <>
           <BspWorkshop
-            libraryShapes={libraryShapes} construction={construction} onPlacePrefab={placeSavedVolume}
+            libraryShapes={libraryShapes} construction={construction} onPlacePrefab={placeSavedVolume} onPlacedSet={rememberPlacedSet}
             projectId={project.id}
             frameBrush={frameBrush}
             frameErrors={wrlFocus}

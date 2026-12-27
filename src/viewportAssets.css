@@ -479,3 +479,12 @@
 .volume-set-items {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));max-height:9rem;overflow:auto;margin:4px 0}
 .volume-set-items label {display:flex;gap:4px;align-items:center;overflow-wrap:anywhere;min-width:0}
 .volume-set-items input {flex:none}
+.volume-set-controls {display:grid; min-width:0; margin:4px 0; gap:4px; padding:5px; border:1px solid var(--line); border-radius:6px}
+.volume-set-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:5px}
+.volume-set-grid.distances {grid-template-columns:repeat(auto-fit,minmax(min(74px,100%),1fr))}
+.volume-set-grid label {display:grid;min-width:0;gap:2px;color:inherit}
+.volume-set-grid :is(input,select) {min-width:0;max-width:100%;width:100%}
+.volume-set-result {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.volume-set-result > div {display:grid;gap:3px;flex:1 1 140px}
+.volume-set-result svg.volume-set-plan {width:130px;max-width:100%;height:78px;flex:none;background:#0003;border-radius:6px}
+.volume-set-controls [role=alert] {color:#f1c479}
