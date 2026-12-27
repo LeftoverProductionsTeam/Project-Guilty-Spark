@@ -923,7 +923,10 @@ try {
       receipt.checks.push('Workshop set moved with player starts and fitted portal. Saved source read back.');
       await contents.locator(':scope > summary').click();
       await picker.getByLabel('Ramp',{exact:true}).uncheck();
-      await picker.getByRole('button',{name:'Save set · 3 volumes · 1 portal'}).click();
+      await expect(picker.locator(':scope > summary')).toContainText('3 selected');
+      await expect(picker.getByLabel(/^Portal 1 ·/)).toBeChecked();
+      await expect(picker.locator('.volume-set-items input:checked')).toHaveCount(4);
+      await picker.getByRole('button',{name:'Save shapes only',exact:true}).click();
       await expect(shelf.getByRole('button',{name:'East wing · 3',exact:true})).toBeAttached();
       await page.keyboard.press('Control+s');
       await expect.poll(async()=>{

@@ -163,7 +163,6 @@ export function editWaveTimeline(project:import('./types').Project, next:Firefig
   });
   if(!changed)return updated;
   const quickForge={...doc,logic:{...logic,rules}};
-  delete quickForge.logicPreview;
   return {...updated,quickForge};
 }
 
@@ -361,7 +360,7 @@ export function applyEncounter(config:FirefightConfig,preset:EncounterPreset,ava
     ids.set(original.id,enemy.id);
   }
   if(!config.spawnZones.some(z=>z.enabled))throw Error('Enable a spawn zone before placing these waves.');
-  const waves=preset.waves.map(w=>{
+  const waves:WaveDefinition[]=preset.waves.map(w=>{
     const count=w.groups.reduce((sum,g)=>sum+g.count,0);
     if(count>config.maxTotalPerWave)throw Error('Raise Wave enemy limit to at least '+count+' for '+w.name+'.');
     return {...w,id:crypto.randomUUID(),groups:w.groups.map(g=>{

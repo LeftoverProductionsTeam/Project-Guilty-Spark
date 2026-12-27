@@ -31,6 +31,17 @@ const ledgerPath='docs/MASTER_FEATURE_LEDGER.csv';
 const traceHeaders=['Prompt queue links','Workflow entry point','Frontend state / owner','Verified UI command paths','Native/core declaration paths','Native result / boundary','Related requirement IDs','Integration review'];
 const slash=value=>value.split(String.fromCharCode(92)).join('/');
 const csvQuote=value=>'"'+String(value??'').replaceAll('"','""')+'"';
+// Compute acceptance separately from prompt links, command paths and supplemental directives.
+function completionCounts(acceptance){
+ const totals=new Map();
+ for(const status of acceptance.values())totals.set(status,(totals.get(status)??0)+1);
+ const verified=totals.get('Verified')??0;
+ return {requirements:acceptance.size,verified,incomplete:totals.get('Incomplete')??0,
+   blocked:totals.get('Blocked')??0,explicitlyDeferred:totals.get('Explicitly deferred by owner')??0,
+   percentVerified:Number((verified*100/acceptance.size).toFixed(2))};
+}
+const summaryOnly=process.argv.includes('--summary');
+if(summaryOnly&&process.argv.length!==3)throw Error('Use --summary alone. It reads final acceptance without running integration checks.');
 async function reconcileCurrent(){
  const originalText=await fs.readFile(ledgerPath,'utf8'),table=parseCsv(originalText),headers=table.shift();
  if(table.length!==475||new Set(table.map(row=>row[0])).size!==475)throw Error('Preserve all475 distinct requirement IDs before integration');
@@ -47,6 +58,12 @@ async function reconcileCurrent(){
  // of the mutable evidence fields. Counting distinct IDs misses substitutions.
  if(originalIdentity!=='a47797f3d35e6632c7889b0c1e084b56c05212653e01df53a2909fe5d3e9797a')
    throw Error('Historical requirement ID, feature, document or topic differs from the 475-row C63 ledger');
+ const completion=retainFinal?completionCounts(acceptance):null;
+ if(summaryOnly){
+   if(!completion)throw Error('Final acceptance is missing. No completion counter is available.');
+   console.log(JSON.stringify(completion));
+   return;
+ }
  const manifest=JSON.parse(await fs.readFile('docs/Master Engineering Prompts/MANIFEST.json','utf8'));
  if(manifest.length!==25||manifest.some((row,index)=>row.index!==index+4))throw Error('Numbered prompt manifest differs');
  const promptIdentity=crypto.createHash('sha256').update(JSON.stringify(manifest.map(item=>[item.index,item.filename,item.sha256]))).digest('hex');
@@ -179,7 +196,7 @@ async function reconcileCurrent(){
  if(identity(out)!==originalIdentity||out.some((row,index)=>JSON.stringify(row.slice(0,19))!==JSON.stringify(before[index])))throw Error('Integration changed an original requirement or evidence field');
  const unlinked=manifest.filter(item=>!covered.has(item.index));
  if(unlinked.length)throw Error('Unlinked master prompts: '+unlinked.map(item=>item.filename).join(', '));
- const result={requirements:out.length,linkedPrompts:covered.size,letteredTests:cases.length,linkedSupplements:supplements.length,guideLinks:SPARK_FEATURES.length,directives:directives.length,workflowFamilies:families.size,numberedPrompts:manifest.length,identitySha256:originalIdentity,withNativeCommandPaths:reviews.filter(row=>row.commands>0).length,researchRows:reviews.filter(row=>row.family==='research').map(row=>row.id),unresolvedHistoricalOwners:reviews.filter(row=>row.missing.length),nativeGameplayNewlyAccepted:false};
+ const result={requirements:out.length,completion,linkedPrompts:covered.size,letteredTests:cases.length,linkedSupplements:supplements.length,guideLinks:SPARK_FEATURES.length,directives:directives.length,workflowFamilies:families.size,numberedPrompts:manifest.length,identitySha256:originalIdentity,withNativeCommandPaths:reviews.filter(row=>row.commands>0).length,researchRows:reviews.filter(row=>row.family==='research').map(row=>row.id),unresolvedHistoricalOwners:reviews.filter(row=>row.missing.length),nativeGameplayNewlyAccepted:false};
  const serialized=[...headers.slice(0,19),...traceHeaders,...(retainFinal?[finalHeader]:[])];
  const reviewed=retainFinal?out.map(row=>[...row,acceptance.get(row[0])]):out;
  const csv=[serialized,...reviewed].map(row=>row.map(csvQuote).join(',')).join('\n')+'\n';
@@ -188,7 +205,7 @@ async function reconcileCurrent(){
  if(process.argv.includes('--check')){if(originalText!==csv)throw Error('Feature workflow cross-reference is stale. Reconcile the current ledger before accepting this check.');}
  else if(originalText!==csv)await fs.writeFile(ledgerPath,csv);
  const htmlArgument=process.argv.find(argument=>argument.startsWith('--html='));
- if(htmlArgument){const output=path.resolve(htmlArgument.slice(7)),relative=path.relative(path.resolve('.'),output);if(!relative.startsWith('..'+path.sep)&&!path.isAbsolute(relative))throw Error('Choose an external derived review HTML; no runtime catalog is created');const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');await fs.writeFile(output,`<!doctype html><meta charset="utf-8"><title>Spark requirement workflow cross-reference</title><style>body{font:14px system-ui;background:#111b24;color:#ddebf2;margin:24px}input{width:90%;padding:10px}details{padding:10px;border-bottom:1px solid #456}dt{font-weight:bold;margin-top:12px}dd{white-space:pre-wrap;margin:4px 0;color:#bcd}summary{cursor:pointer}</style><h1>475 preserved requirements: source workflow cross-reference</h1><p>Derived from MASTER_FEATURE_LEDGER.csv. Wiring evidence does not establish native/game/peer/release acceptance. ${escape(result.identitySha256)}</p><input aria-label="Filter requirements" placeholder="Requirement ID, feature, file, command, prompt or gate"><main>${out.map(row=>`<details><summary>${escape(row[0])} - ${escape(row[1])}</summary><dl>${serialized.map((header,index)=>`<dt>${escape(header)}</dt><dd>${escape(row[index])}</dd>`).join('')}</dl></details>`).join('')}</main><script>document.querySelector('input').oninput=event=>{const query=event.target.value.toLowerCase();document.querySelectorAll('details').forEach(row=>{row.hidden=!row.textContent.toLowerCase().includes(query);});};</script>`);}
+ if(htmlArgument){const output=path.resolve(htmlArgument.slice(7)),relative=path.relative(path.resolve('.'),output);if(!relative.startsWith('..'+path.sep)&&!path.isAbsolute(relative))throw Error('Choose an external derived review HTML; no runtime catalog is created');const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');await fs.writeFile(output,`<!doctype html><meta charset="utf-8"><title>Spark requirement workflow cross-reference</title><style>body{font:14px system-ui;background:#111b24;color:#ddebf2;margin:24px}input{width:90%;padding:10px}details{padding:10px;border-bottom:1px solid #456}dt{font-weight:bold;margin-top:12px}dd{white-space:pre-wrap;margin:4px 0;color:#bcd}summary{cursor:pointer}</style><h1>Requirement workflow cross-reference</h1>${completion?`<p><strong>${completion.verified} of ${completion.requirements} verified (${completion.percentVerified}%)</strong> · ${completion.incomplete} incomplete · ${completion.blocked} blocked · ${completion.explicitlyDeferred} explicitly deferred</p>`:"<p>Final acceptance unavailable</p>"}<p>Derived from MASTER_FEATURE_LEDGER.csv. Wiring evidence does not establish native/game/peer/release acceptance. ${escape(result.identitySha256)}</p><input aria-label="Filter requirements" placeholder="Requirement ID, feature, file, command, prompt or gate"><main>${reviewed.map(row=>`<details><summary>${escape(row[0])} - ${escape(row[1])}${retainFinal?" · "+escape(row.at(-1)):""}</summary><dl>${serialized.map((header,index)=>`<dt>${escape(header)}</dt><dd>${escape(row[index])}</dd>`).join('')}</dl></details>`).join('')}</main><script>document.querySelector('input').oninput=event=>{const query=event.target.value.toLowerCase();document.querySelectorAll('details').forEach(row=>{row.hidden=!row.textContent.toLowerCase().includes(query);});};</script>`);}
  console.log(JSON.stringify({...result,unresolvedHistoricalOwners:result.unresolvedHistoricalOwners.map(row=>({id:row.id,missing:row.missing}))}));
 }
 if(!process.argv.includes('--rebuild-history')){await reconcileCurrent();process.exit(0);}

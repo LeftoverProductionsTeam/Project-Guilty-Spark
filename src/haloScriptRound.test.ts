@@ -272,7 +272,7 @@ describe('native round attachment to existing source document',()=>{
     assert.equal(replace.waves[1].id,'first');
     assert.equal(replace.waves[2].id,'second');
     const timeline=editWaveTimeline(ready,replace);
-    assert.deepEqual(timeline.quickForge!.logic!.rules.map(r=>r.event),[2,3].map(wave=>({kind:'waveCleared',wave})));
+    assert.deepEqual(timeline.quickForge!.logic!.rules.map(r=>r.event),[2,3].map(wave=>({kind:'waveCleared' as const,wave})));
     const refreshed=updatePreparedSurvival({...ready,quickForge:timeline.quickForge},replace);
     assert.equal(refreshed.warning,undefined);
     const module=refreshed.project.quickForge!.logic!.handwrittenSources!.find(s=>s.filename==='gs_firefight.hsc')!;
@@ -285,7 +285,7 @@ describe('native round attachment to existing source document',()=>{
     assert.equal(applyEncounter(full,single,config.enemies,new Map(),zones,{waveId:'second',replace:true}).waves.length,64);
     const insert=applyEncounter(config,single,config.enemies,new Map(),zones,{waveId:'second',replace:false});
     assert.deepEqual(nativeZoneAssignments(insert),[['first'],['first'],['second-zone']]);
-    assert.deepEqual(editWaveTimeline(ready,insert).quickForge!.logic!.rules.map(r=>r.event),[1,3].map(wave=>({kind:'waveCleared',wave})));
+    assert.deepEqual(editWaveTimeline(ready,insert).quickForge!.logic!.rules.map(r=>r.event),[1,3].map(wave=>({kind:'waveCleared' as const,wave})));
     assert.throws(()=>applyEncounter(config,single,config.enemies,new Map(),zones,{waveId:'missing',replace:false}),/destination wave/);
     assert.throws(()=>applyEncounter(config,single,config.enemies,new Map(),new Map(),{waveId:'first',replace:true}),/destination for each/);
     assert.deepEqual(config.waves.map(w=>w.id),['first','second']);

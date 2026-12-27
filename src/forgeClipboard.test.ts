@@ -174,8 +174,8 @@ it('connects and transfers independent campaign garage doors',async()=>{
   assert.deepEqual(cars.map(p=>p.nativeName),['garage_vehicle_1','garage_vehicle_2']);
   for(const i of [0,1]){
     const pair=reopened.quickForge!.logic!.rules.slice(i*2,i*2+2);
-    assert.deepEqual(pair.map(r=>r.event),['vehicleOccupied','vehicleEmpty'].map(kind=>({kind,targetId:cars[i].id})));
-    assert.deepEqual(pair.map(r=>r.actions),[1,0].map(value=>[{kind:'devicePosition',targetId:doors[i].id,value}]));
+    assert.deepEqual(pair.map(r=>r.event),(['vehicleOccupied','vehicleEmpty'] as const).map(kind=>({kind,targetId:cars[i].id})));
+    assert.deepEqual(pair.map(r=>r.actions),[1,0].map(value=>[{kind:'devicePosition' as const,targetId:doors[i].id,value}]));
     assert.ok(pair.every(r=>r.enabled&&!r.once));
   }
   const history=historyReducer(historyReducer(initialHistory,{type:'load',project:first}),{type:'edit',project:second,description:'Copy garage'});
@@ -968,7 +968,7 @@ it('reuses a team base with independent flags, channels and dedicated starts',as
   copyForgeSelection(map,ids);
   const clip=readForgeSelection()!;
   const dest={...map,id:'other',quickForge:structuredClone(source)};
-  await assert.rejects(prepareForgePaste(dest,clip),/two flags/);
+  await expect(prepareForgePaste(dest,clip)).rejects.toThrow(/two flags/);
   const prepared=await prepareForgePaste(dest,clip,undefined,undefined,undefined,true,{swap:true});
   const pasted=applyForgePaste(dest,prepared);
   assert.equal(pasted.ids.length,7);

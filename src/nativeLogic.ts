@@ -403,7 +403,6 @@ export function joinCampaignFights(doc:QuickForgeDocument,original:LogicRule,dra
     finish:tail.finish,nextLevel:tail.nextLevel
   };
   const next=addCampaignFight(remaining,plan,original);
-  delete next.logicPreview;
   return next;
 }
 
@@ -448,7 +447,6 @@ export function insertCampaignFightCopy(doc:QuickForgeDocument,fight:CampaignFig
     first:first.groups[0],additionalFirst:first.groups.slice(1),
     second:second?.groups[0]??'',additionalSecond:second?.groups.slice(1),reinforcements,
     finish:false,nextLevel:undefined});
-  delete next.logicPreview;
   return next;
 }
 
@@ -749,7 +747,6 @@ export function setWaveSupply(project:import('./types').Project,targetIds:string
   }
   const next={...doc,logic};
   if(wave&&logicNameCount(next)>512)throw Error('Free a named object slot before assigning more wave actions.');
-  delete next.logicPreview;
   return {...project,quickForge:next};
 }
 
@@ -794,7 +791,6 @@ export function connectGarageDoor(doc:QuickForgeDocument,vehicleId:string,doorId
       event:{kind,targetId:vehicleId},actions:[{kind:'devicePosition',targetId:doorId,value:enter?1:0}]});
   }
   const next={...target,logic};
-  delete next.logicPreview;
   return next;
 }
 
@@ -1294,7 +1290,7 @@ export function attachDeviceLinks(doc:QuickForgeDocument,links:DeviceLinks,nodes
     if(e.kind!=='timer'&&e.kind!=='enter'&&e.kind!=='exit'&&e.kind!=='variable'&&e.kind!=='vehicleOccupied'&&e.kind!=='vehicleEmpty'&&e.kind!=='waveCleared'&&e.kind!=='survivalEnded')throw Error('Unsupported copied event.');
     logic.rules.push({id:(simpleWaveSupplies(r)?'wave-supply-':simpleWaveDoors(r)?'wave-door-':'')+crypto.randomUUID(),name:r.name,enabled:r.enabled,once:r.once,
       event:e.kind==='survivalEnded'?{kind:e.kind,victory:e.victory}:e.kind==='waveCleared'?{kind:e.kind,wave:e.wave,...(e.round?{round:e.round}:{})}:
-        e.kind==='vehicleOccupied'||e.kind==='vehicleEmpty'?{kind:e.kind,targetId:local(e.targetId)}:e.kind==='timer'?{kind:e.kind,seconds:e.seconds}:e.kind==='variable'?
+        'targetId' in e?{kind:e.kind,targetId:local(e.targetId)}:e.kind==='timer'?{kind:e.kind,seconds:e.seconds}:e.kind==='variable'?
         {kind:e.kind,name:counter(e.name),atLeast:e.atLeast,comparison:e.comparison}:{kind:e.kind,triggerId:local(e.triggerId)},
       ...(b?{branch:{name:counter(b.name),comparison:b.comparison,value:b.value,otherwiseFrom:b.otherwiseFrom}}:{}),
       ...(r.condition?{condition:{targetId:local(r.condition.targetId),atLeast:r.condition.atLeast}}:{}),
@@ -1309,7 +1305,6 @@ export function attachDeviceLinks(doc:QuickForgeDocument,links:DeviceLinks,nodes
       })});
   }
   const next={...target,logic};
-  delete next.logicPreview;
   return next;
 }
 

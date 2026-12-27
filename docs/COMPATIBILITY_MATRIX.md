@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Spark local changes after 36e6a26a, no upstream code added. Guarded four-suite Rust job took 66.302 s (63 s compilation), peak commit 2,855 MiB, minimum free physical/commit 12,201/19,037 MiB, temporary peak 722,961,363 bytes disposed. Focused frontend and type checks took 5.527 s, peak commit 1,230 MiB, temporary peak 3,503,614 bytes disposed. Pre-release Latest 72,887,935 bytes, Cargo registry archive cache 100,228,892 bytes.
+
 Passage materials reuse Spark’s world face normals, native material references and existing Workshop joins. No external code added. Geometry and saved set checks passed in memory only.
 
 Survival result events consume the existing Spark solo controller’s gs_ff_state 4 (won) and 5 (failed) through native Logic / Events. No new runtime binding or external code. Editor source transfer passed and Rust parsed. Native compilation and play remain unverified.

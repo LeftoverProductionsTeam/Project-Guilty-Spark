@@ -1282,7 +1282,7 @@ describe('Asset Library construction',()=>{
    expect(result.workshop!.brushes[0].faces.every(f=>f.materialId===result.materials[1].id)).toBe(true);
    expect(drop(result).materials).toBe(result.materials);
    expect(target.materials).toHaveLength(1);
-   expect(()=>drop({...target,materials:Array.from({length:64},(_,i)=>({...target.materials[0],id:i?String(i):'metal'}))})).toThrow(/64 maximum/);
+   expect(()=>drop({...target,materials:Array.from({length:64},(_,i)=>({...target.materials[0],id:i?String(i):'metal'}))})).toThrow(/64 material slots are in use\. Reuse a surface for Metal/);
    prefab.materials=[];
    expect(()=>drop(target)).toThrow(/missing a face material/);
  });
