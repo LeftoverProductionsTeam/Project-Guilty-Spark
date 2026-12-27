@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**C33R-powerups · Windows and CE.** Installed Spark 3097a8cc passed pickup-layout (three independent placements) and ce-arena-powerups with Forerunner 1c8c5e4ad9. The editor placed camouflage at 32 starts, undid, redid, saved and reopened. The compiled and played CE609 hashes matched. Live Slayer player 0 had camouflage at tick 30. Remaining checks include duration, respawn, other effects and custom visuals/audio.
+
 **C33R-powerups.** Asset Library source supports choosing any of six native effects or copying a configured pickup by identity to a new drop position. Seven editor checks and type checking passed. Separate guarded CE suite passed six cases, including Invader compile and readback of six pickups in 45d424c5. Updated installed shelf and in-game pickup/respawn checks remain open.
 
 **Joined terrain.** Spark 7e226c36 and Forerunner 33771f4389, joined Timberland and Sidewinder. CE compile, both terrain shaders and collision readback, D3D11 frame and 36-sample infantry round trip passed. Warthog slot 7 reached the far landing but exceeded the 2-unit lane on return (2.079 at tick 450). Full driving acceptance open.

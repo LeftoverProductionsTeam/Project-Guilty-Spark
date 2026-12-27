@@ -256,7 +256,7 @@ if (source==='--installed') {
       throw Error('Missing native shader, lens or image evidence');
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
-        placements?result.placements?.length!==3:traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==2))
+        placements?result.placements?.length!==3:traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
     console.log(JSON.stringify({suite:destination,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
@@ -3279,6 +3279,21 @@ try{
         if(cePowerups){
           const shelf=main.getByRole('region',{name:'Asset library panel',exact:true});
           if(!await shelf.isVisible())await openDrawer(main,'Asset Library');
+          // The installed 3097a8cc release predates the placement toggle.
+          if(await shelf.getByLabel('Asset library map',{exact:true}).inputValue()==='kits'){
+            const placement=shelf.getByRole('button',{name:'Placement tools',exact:true});
+            if(await placement.count()){
+              const query=shelf.getByLabel('Search loaded assets');
+              const prior=await query.inputValue();
+              if(await placement.getAttribute('aria-expanded')==='false')await placement.click();
+              await expect(query).toHaveValue(prior);
+              await expect(shelf.getByLabel('Asset library map',{exact:true})).toHaveValue('kits');
+            }else{
+              await shelf.getByLabel('Search loaded assets').fill('');
+              await shelf.getByLabel('Asset library map',{exact:true}).selectOption('all');
+              await shelf.getByLabel('Asset library type',{exact:true}).selectOption('all');
+            }
+          }
           await shelf.getByLabel('Power-up to place',{exact:true}).selectOption('camouflage');
           const pickup=shelf.getByRole('button',{name:'Power-up',exact:true});
           await pickup.scrollIntoViewIfNeeded();

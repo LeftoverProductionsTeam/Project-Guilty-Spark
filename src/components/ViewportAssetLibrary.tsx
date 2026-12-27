@@ -201,6 +201,7 @@ export default function ViewportAssetLibrary({
   }
   const category=Object.hasOwn(tagCategories,kind)?tagCategories[kind as keyof typeof tagCategories]:undefined;
   const kitMode=source==='kits';
+  const [showKitTools,setShowKitTools]=useState(false);
   const tagMode=kind==='tags'||!!category||kitMode;
   const [loadedKits,setKits]=useState<KitListing[]|null>(null);
   const kits=pendingKit?null:loadedKits;
@@ -451,6 +452,9 @@ export default function ViewportAssetLibrary({
         </select>
 
         {kitMode&&<>
+          {scenarioTools&&<button type="button" aria-expanded={showKitTools}
+            title="Show placement tools without leaving your kit search"
+            onClick={()=>setShowKitTools(open=>!open)}>Placement tools</button>}
           {hasBuildFolder&&kits&&kits.length>1&&<button type="button" aria-pressed={filterKits}
             className={filterKits?'active':''} title="Show only files from this map’s build folder"
             onClick={()=>{setOnlyBuildFolder(!filterKits);setAssetPage(0);}}>Build folder only</button>}
@@ -514,7 +518,7 @@ export default function ViewportAssetLibrary({
         <button type="button" disabled={unavailable} onClick={()=>dismissFailure?.(item.key)} aria-label={`Dismiss failed placement of ${item.name}`}>Dismiss</button>
       </div>)}
       <div className="asset-results" data-cards={!tagMode&&!!total||undefined}>
-        {!kitMode&&scenarioTools&&<div className="asset-shapes">{scenarioTools}</div>}
+        {(!kitMode||showKitTools)&&scenarioTools&&<div className="asset-shapes">{scenarioTools}</div>}
         {!!indexKey&&searchableMaps.length>0 && <section className="indexed-asset-results" data-browsing={!term||undefined} data-icon-grid={!total||undefined} aria-label="Assets in other maps" title="Drag to place or click to load the source map">
           <header className="asset-result-pages">
             <small role="status">{searching?'Searching other maps…':term?'Other matches':'Other maps'} · {searchableMaps.length}</small>
