@@ -945,6 +945,23 @@ describe('Workshop sets with gameplay items',()=>{
     assert.throws(()=>copyWorkshopSet(mission,plan,fight.ids.filter(id=>id!=='bridge'),fight.id),/Include all/);
   });
 
+  it('snaps a complete copy to the original without moving the only room',()=>{
+    const {source,doc,pick}=fixture();
+    source.brushes=source.brushes.slice(0,1);
+    const original=JSON.stringify(doc);
+    const edit={kind:'join' as const,wallId:'face-5',targetId:'a',targetWallId:'face-3',headroom:2};
+    assert.throws(()=>transformWorkshopSet(source,pick,edit),/outside/);
+    const plan=transformWorkshopSet(source,pick,{...edit,copyToOriginal:true});
+    assert.equal(plan.copyOnly,true);
+    assert.ok(Math.abs(Math.hypot(...plan.offset)-7.875)<1e-6);
+    assert.equal(plan.openingWidth,8);
+    assert.throws(()=>applyWorkshopSet(doc,plan,[]),/Copy set/);
+    const result=copyWorkshopSet(doc,plan,[]);
+    assert.equal(result.workshop!.brushes.length,2);
+    assert.equal(JSON.stringify(doc),original);
+    assert.notEqual(result.workshop!.brushes[1].id,'a');
+  });
+
   it('copies mixed spawners with every route and independent group identity',()=>{
     const {doc,source,pick}=fixture();
     const first=doc.campaignEncounters![0];

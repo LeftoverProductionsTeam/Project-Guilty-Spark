@@ -43,8 +43,8 @@ const SetPlan=memo(function SetPlan({before,after,target,points}:{before:BspWork
     for(const face of b.faces)outline(face.vertices.map(i=>vertices[i]),group);
   }
   after.brushes.forEach((brush,index)=>{
-    if(brush.id===target)draw(brush,1);
-    else if(before.brushes[index]!==brush){
+    if(brush.id===target)draw(before.brushes[index],1);
+    if(before.brushes[index]!==brush){
       if(!target)draw(before.brushes[index],0);
       draw(brush,2);
     }
@@ -215,7 +215,9 @@ function SetControls({encounters,survival,source,anchor,faceId,selection,apply,d
   const [wall,setWall]=useState<string>();
   const [targetId,setTargetId]=useState('');
   const [end,setEnd]=useState('');
-  const targets=source.brushes.filter(b=>b.role==='space'&&b.id!==anchor.id&&!selection.volumes.includes(b.id));
+  const selectedRoom=(b:BspBrush)=>b.id===anchor.id||selection.volumes.includes(b.id);
+  const rooms=source.brushes.filter(b=>b.role==='space');
+  const targets=[...rooms.filter(b=>!selectedRoom(b)),...rooms.filter(selectedRoom)];
   const target=targets.find(b=>b.id===targetId);
   const walls=useMemo(()=>workshopWalls(anchor),[anchor]);
   const ends=useMemo(()=>target?workshopWalls(target):[],[target]);
@@ -226,7 +228,7 @@ function SetControls({encounters,survival,source,anchor,faceId,selection,apply,d
     if(!join&&values.every((v,i)=>v.trim()!==''&&Number(v)===Number(defaults[i])))return;
     try{
       const numbers=values.map(v=>v.trim()?Number(v):NaN);
-      const edit:WorkshopSetEdit=join?{kind:'join',wallId:chosen,targetId:target!.id,targetWallId:targetWall,headroom:Number(height)}:
+      const edit:WorkshopSetEdit=join?{kind:'join',wallId:chosen,targetId:target!.id,targetWallId:targetWall,headroom:Number(height),copyToOriginal:true}:
         {kind:'move',offset:[numbers[0],numbers[1],numbers[2]],degrees:numbers[3],percent:numbers[4]};
       return {result:transformWorkshopSet(source,selection,edit)};
     }catch(reason){return {error:reason instanceof Error?reason.message:String(reason)};}
@@ -255,7 +257,7 @@ function SetControls({encounters,survival,source,anchor,faceId,selection,apply,d
       <button type="button" aria-pressed={join} onClick={()=>setJoin(true)}>Join walls</button>
     </div>
     {join?<>{!walls.length?<small>Start with a room or tunnel that has an upright wall and a flat bottom edge.</small>:
-      !targets.length?<small>Leave one room or passage unchecked to join this set to it.</small>:
+      !targets.length?<small>Add a room or passage to join this set to it.</small>:
       <div className="volume-set-grid">
         <label>Wall on {anchor.name}<select aria-label={'Wall on '+anchor.name} value={chosen} onChange={e=>setWall(e.target.value)}>
           <option value="">Choose a wall</option>
@@ -263,7 +265,7 @@ function SetControls({encounters,survival,source,anchor,faceId,selection,apply,d
         </select></label>
         <label>Join to<select aria-label="Join to" value={target?.id??''} onChange={e=>{setTargetId(e.target.value);setEnd('');}}>
           <option value="">Choose a room</option>
-          {targets.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
+          {targets.map(b=><option key={b.id} value={b.id}>{b.name}{selectedRoom(b)?' · original (copy only)':''}</option>)}
         </select></label>
         {target&&<label>Wall to meet<select aria-label="Wall to meet" value={targetWall} disabled={!ends.length} onChange={e=>setEnd(e.target.value)}>
           <option value="">{ends.length?'Choose a wall':'No upright walls'}</option>
@@ -271,7 +273,7 @@ function SetControls({encounters,survival,source,anchor,faceId,selection,apply,d
         </select></label>}
         {target&&targetWall&&<label>Height to check<input type="number" min="0" step="any" value={height} onChange={e=>setHeight(e.target.value)}/></label>}
       </div>}
-      <small>Matches the centers of the two floor edges with a small overlap. No corridor is added.</small>
+      <small>{target&&selectedRoom(target)?'The copy snaps to the original wall. The original rooms stay in place.':'Matches the centers of the two floor edges with a small overlap. No corridor is added.'}</small>
     </>:<>
       <div className="volume-set-grid distances">
         {fields.map((field,i)=><label key={field}>{field}<input type="number" step="any" value={values[i]}
@@ -329,7 +331,7 @@ function SetControls({encounters,survival,source,anchor,faceId,selection,apply,d
     </>}
     {!!links?.omitted&&<small role="status">{links.omitted} links or settings left out. Include all switches, machines and areas sharing a counter. Mission scripts stay in the source.</small>}
     <div className="button-row">
-      <button type="button" className="primary" disabled={!result||!!fight} onClick={()=>void onApply()}>{join?'Join set':'Apply to set'}</button>
+      <button type="button" className="primary" disabled={!result||result.copyOnly||!!fight} onClick={()=>void onApply()}>{join?'Join set':'Apply to set'}</button>
       <button type="button" disabled={!result||!!teamPlan.issue} onClick={()=>void onApply(true)}>{fight?'Copy set and fight':'Copy set here'}</button>
       {!join&&<button type="button" onClick={()=>setValues(defaults)}>Reset values</button>}
     </div>

@@ -1107,7 +1107,7 @@ function applyPrefabMaterials(doc:QuickForgeDocument,prefab:VolumePrefab,surface
  * A wall join turns the whole set around the selected wall's floor midpoint. */
 export type WorkshopSetEdit =
   | {kind:'move'; offset:Vec3; degrees:number; percent:number}
-  | {kind:'join'; wallId:string; targetId:string; targetWallId:string; headroom?:number};
+  | {kind:'join'; wallId:string; targetId:string; targetWallId:string; headroom?:number; copyToOriginal?:boolean};
 export type WorkshopSetSelection = {anchorId:string; volumes:string[]; portals:string[]};
 
 export function baseOfBrush(brush:BspBrush):Vec3 {
@@ -1185,7 +1185,7 @@ export function transformWorkshopSet(source:BspWorkshopSource, selection:Worksho
   if(edit.kind==='join'){
     const target=source.brushes.find(b=>b.id===edit.targetId);
     const a=anchor.faces.find(f=>f.id===edit.wallId), b=target?.faces.find(f=>f.id===edit.targetWallId);
-    if(!target||moving.has(target.id)||!a||!b)throw Error('Choose a wall on a room outside the moving set.');
+    if(!target||(moving.has(target.id)&&!edit.copyToOriginal)||!a||!b)throw Error('Choose a wall on a room outside the moving set.');
     const from=workshopWall(anchor,a), to=workshopWall(target,b);
     const back:Vec3=[-to.normal[0],-to.normal[1],0];
     angle=Math.atan2(cross(from.normal,back)[2],dot(from.normal,back));
@@ -1237,10 +1237,10 @@ export function transformWorkshopSet(source:BspWorkshopSource, selection:Worksho
       if(!pointInsideWorkshop({...result,brushes:[room]},middle))
         throw Error('These walls do not share an opening above their floor. Choose deeper rooms or different walls.');
     }
-    if(!pointInsideWorkshop(result,middle))throw Error('A solid blocks the middle of this join. Move it or cut a doorway.');
+    if(!pointInsideWorkshop(result,middle)||(edit.copyToOriginal&&!pointInsideWorkshop(source,middle)))throw Error('A solid blocks the middle of this join. Move it or cut a doorway.');
     if(edit.headroom!==undefined)openingWidth=joinedWallWidth(rooms,joint.center,destination,edit.headroom);
   }
-  return {source:result,portalCount,turn:angle*180/Math.PI,offset:sub(destination,origin),openingWidth,
+  return {source:result,copyOnly:edit.kind==='join'&&moving.has(edit.targetId),portalCount,turn:angle*180/Math.PI,offset:sub(destination,origin),openingWidth,
     basis:source,point:placement.point,radians:angle,scale};
 }
 

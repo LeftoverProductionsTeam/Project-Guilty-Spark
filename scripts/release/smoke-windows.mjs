@@ -92,6 +92,14 @@ try {
     'native bootstrap returned',
     'native application version matches',
   );
+  if(process.env.SPARK_COPY_CE==='1'&&app===path.resolve('Latest/GuiltySpark.exe')){
+    // Installed acceptance is pinned to the already qualified binary. The working tree may have advanced.
+    const installed=JSON.parse(await fs.readFile(path.join(path.dirname(app),'BUILD.json'),'utf8'));
+    expect(installed.workingTreeDirty).toBe(false);
+    expect(installed.sourceCommit).toBe(commit);
+    expect(installed.files.find(f=>f.file==='GuiltySpark.exe')?.sha256).toBe(receipt.executableSha256);
+    receipt.checks.push('Installed binary matches the qualified release receipt');
+  }else{
   const scripts = await page.locator('script[src]').evaluateAll((nodes) => nodes.map((n) => n.src));
   const cdp = await page.context().newCDPSession(page),
     parsed = [];
@@ -117,6 +125,7 @@ try {
   });
   await cdp.detach();
   receipt.checks.push('embedded frontend bytes match build');
+  }
 
   if(process.env.SPARK_CORNER_QA==='1'){
     await page.evaluate(settings=>window.__TAURI_INTERNALS__.invoke('save_settings',{settings}),{
@@ -862,6 +871,8 @@ try {
   if (process.env.SPARK_SPAWNER === '1') {
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
     const nativeSpawner=process.env.SPARK_SPAWNER_TAGS;
+    const copyCE=process.env.SPARK_COPY_CE==='1';
+    if(copyCE&&(!nativeSpawner||process.env.SPARK_WORKSHOP_SET!=='1'))throw Error('Campaign copy requires the isolated CE tagset and Workshop rooms.');
     if(process.env.SPARK_CAMPAIGN_LINK)await connectCampaignRuntime(call,
       await assertQaOutputPath(path.resolve(process.env.SPARK_CAMPAIGN_LINK),{reservationBytes:0}));
     const kitSettings=nativeSpawner?{hekDirectory:process.env.SPARK_SPAWNER_KIT,hekFlavor:'h1aEk',
@@ -871,7 +882,7 @@ try {
     await page.setViewportSize({width:1600,height:960});
     const reuse=process.env.SPARK_WORKSHOP_SET==='1';
     if(reuse){
-      await createMultiplayerMap(page,'Passage source','mccSteam');
+      await createMultiplayerMap(page,'Passage source',copyCE?'haloCustomEdition':'mccSteam');
       await chooseTool(page,'Level editor');
       await page.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'BSP Workshop',exact:true}).click();
       await page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();
@@ -936,7 +947,7 @@ try {
       await page.reload();
       console.log('Saved three volumes and one portal in the local Asset Library');
     }
-    await createMultiplayerMap(page,campaignTitle,nativeSpawner?'mccSteam':'haloCustomEdition');
+    await createMultiplayerMap(page,campaignTitle,nativeSpawner&&!copyCE?'mccSteam':'haloCustomEdition');
     await chooseTool(page,'Level editor');
     const mode=page.getByRole('group',{name:'Geometry authoring mode'});
     await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
@@ -999,7 +1010,7 @@ try {
       const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
       if(!await sources.evaluate(el=>el.open))await sources.locator(':scope > summary').click();
       for(const [label,value] of [['Shader path surface','levels/test/bloodgulch/shaders/cap_metal'],['Halo sky tag','levels/test/bloodgulch/bloodgulch']]){
-        if(reuse&&label==='Shader path surface')continue;
+        if(reuse&&!copyCE&&label==='Shader path surface')continue;
         const field=sources.getByLabel(label,{exact:true});
         await field.fill(value);
         await field.press('Tab');
@@ -1173,26 +1184,39 @@ try {
       await expect(panel.getByLabel('Respawn time')).toHaveValue('15');
       console.log('Viewport click restored correct AI group');
     }
-    if(reuse&&!nativeSpawner){
+    if(reuse&&(!nativeSpawner||copyCE)){
       await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
       const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
-      await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room A 1$/}).click();
+      await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room 1$/}).click();
       const options=page.locator('.construction-options');
       const picker=options.locator('.volume-set-picker');
       const contents=picker.locator('.volume-contents');
       for(const section of [options,picker]){
         if(!await section.evaluate(el=>el.open))await section.locator(':scope > summary').click();
       }
-      await picker.getByRole('button',{name:'Clear',exact:true}).click();
-      await expect(picker.locator(':scope > summary')).toContainText('1 selected');
+      await picker.getByRole('button',{name:copyCE?'Select all':'Clear',exact:true}).click();
+      await expect(picker.locator(':scope > summary')).toContainText(copyCE?'4 selected':'1 selected');
       if(!await contents.evaluate(el=>el.open))await contents.locator(':scope > summary').click();
       await contents.getByRole('button',{name:/^Include spawner/}).click();
       await expect(contents.locator(':scope > summary')).toContainText('10 selected');
-      await picker.getByRole('button',{name:'Select all',exact:true}).click();
-      await expect(picker.locator(':scope > summary')).toContainText('4 selected');
-      await expect(picker.getByText(/^Kept your gameplay items/)).toBeVisible();
+      if(!copyCE){
+        await picker.getByRole('button',{name:'Select all',exact:true}).click();
+        await expect(picker.locator(':scope > summary')).toContainText('4 selected');
+        await expect(picker.getByText(/^Kept your gameplay items/)).toBeVisible();
+      }
       await expect(contents.locator(':scope > summary')).toContainText('10 selected');
-      await picker.getByLabel('Move X',{exact:true}).fill('50');
+      // The base room spans -8..8. Overlap its twin by 1/8 so the native shell joins.
+      const offset=15.875;
+      if(copyCE&&commit==='7deb8d8a544a34a664e2e7fd5613dabd82622a9e'){
+        await picker.getByLabel('Move X',{exact:true}).fill(String(offset));
+      }else{
+        await picker.getByRole('button',{name:'Join walls',exact:true}).click();
+        await picker.getByLabel('Wall on Room 1',{exact:true}).selectOption('face-5');
+        await picker.getByLabel('Join to',{exact:true}).selectOption({label:'Room 1 · original (copy only)'});
+        await picker.getByLabel('Wall to meet',{exact:true}).selectOption('face-3');
+        await expect(picker.getByRole('button',{name:'Join set',exact:true})).toBeDisabled();
+        await expect(picker.getByText(/Centered opening up to 12 units wide/)).toBeVisible();
+      }
       await picker.getByRole('button',{name:'Copy set here',exact:true}).click();
       await expect(workshop.locator('footer')).toContainText('2 authored portals');
       for(const [key,count] of [['',4],['Control+z',2],['Control+y',4]]){
@@ -1212,7 +1236,7 @@ try {
         const before=positions(source),after=positions(copy);
         expect(after.length).toBe(before.length);
         before.forEach(([x,y,z],i)=>{
-          expect(after[i][0]).toBeCloseTo(x+50,4);
+          expect(after[i][0]).toBeCloseTo(x+offset,4);
           expect(after[i][1]).toBeCloseTo(y,4);
           expect(after[i][2]).toBeCloseTo(z,4);
         });
@@ -1227,7 +1251,56 @@ try {
       expect(await read()).toEqual(saved);
       receipt.checks.push('Mixed spawner and connected rooms copied together, independent group, patrol and firing positions, Undo, Redo, Save and reopen');
     }
-    if(nativeSpawner){
+    if(copyCE){
+      const projectId=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
+      const build=page.getByRole('region',{name:'QuickForge build & playtest'});
+      const summary=build.locator('.forge-build-summary');
+      if(await summary.getAttribute('aria-expanded')==='false')await summary.click();
+      const targets=build.locator('.gs-build-targets');
+      if(!await targets.evaluate(el=>el.open))await targets.locator(':scope > summary').click();
+      await targets.getByLabel('New engine target runtime').selectOption('haloCustomEdition');
+      await targets.getByRole('button',{name:'Add runtime target'}).click();
+      const target=targets.locator('.build-target-profile').last();
+      await target.locator('select').first().selectOption('h1aEk');
+      for(const [label,folder] of [['Map Builder folder',kitSettings.hekDirectory],['Editable Halo Tags folder',nativeSpawner],['Invader folder',kitSettings.invaderDirectory]]){
+        const field=target.getByLabel(label,{exact:true});
+        await field.fill(folder);await field.press('Tab');
+      }
+      await target.getByRole('button',{name:'Use this target'}).click();
+      // Only the pinned, previously reviewed CE campaign donor is accepted here.
+      expect(process.env.SPARK_AUTHORED_CE_DONOR).toBe('bce7a0a352338c9e34b94cfae0cf84bcd950b4d5052dff33887369f8a41f4d90');
+      const review=build.getByRole('button',{name:'Review CE source tags',exact:true});
+      const check=target.locator('.build-target-check input');
+      if(commit!=='7deb8d8a544a34a664e2e7fd5613dabd82622a9e'){
+        await expect(review).toBeVisible();
+        await targets.locator(':scope > summary').click();
+        await review.click();
+        await expect(check).toBeFocused();
+      }
+      await check.check();
+      await page.keyboard.press('Control+s');
+      const compile=page.getByRole('button',{name:'Build map',exact:true});
+      await expect(compile).toBeEnabled({timeout:8000});
+      await compile.click({timeout:15000});
+      let job;
+      await expect.poll(async()=>{
+        job=await call('quickforge_build_report',{projectId});
+        return job?.status;
+      },{timeout:240000,intervals:[1500]}).toMatch(/^(validated|failed|blocked|cancelled)$/);
+      expect(job.status,JSON.stringify([job.blockers,job.build?.message])).toBe('validated');
+      expect(job.current).toBe(true);
+      const {inspection}=await call('open_built_map',{projectId,buildId:job.build.id});
+      expect(inspection.header.scenarioType).toBe(0);
+      const entries=await read();
+      expect(entries).toHaveLength(4);
+      for(const entry of entries.filter(e=>e.spawner.health)){
+        const actor=inspection.tags.find(t=>t.class==='actv'&&t.path==='gs_actor_'+entry.name);
+        expect(actor?.fields.find(f=>f.key==='actor-variant-health')?.value).toBe(entry.spawner.health);
+      }
+      const sha256=hash(await fs.readFile(job.build.output));
+      expect(sha256).toBe(job.build.sha256);
+      receipt.squadCopy={sha256,encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+    }else if(nativeSpawner){
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
       console.log('Campaign start groups',JSON.stringify([first,second]));
       await page.reload();

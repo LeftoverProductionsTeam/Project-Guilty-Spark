@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Mixed campaign spawner compilation** · Installed 7deb8d8a compiled CE campaign 258170fde125c931bfe7f7898fac9c171dacd87b2df9aaea4ddb4094680534fa. Two joined room sets, two fitted portals and four encounters (gs_patrol_1, gs_patrol_2 and their _copy1 groups) survived Undo, Redo, Save, reopen and native encounter checks. Used a 15.875-unit translation with CE source review selected in the isolated window during the run. Gameplay and automatic join-to-original UI pending.
+
 **Campaign rooms and multiplayer pickups** · Windows 7deb8d8a copied four connected volumes with a mixed spawner, five starts, two patrol points and three firing positions. Independent spawn group, unchanged originals, 50-unit translation, Undo, Redo, Save and reopen passed before promotion. Native compilation and gameplay of this copied group remain open. Installed 7deb8d8a pickup-layout passed three pickups, drag, duplication, shelf reuse, batch respawn settings, Undo, Redo and saved readback. No new native run. Keeping selections when adding rooms awaits the next desktop check.
 
 **C33R-powerups · timing.** 3097a8cc → Forerunner 3a20f3cb77: CE Slayer with 32 authored camouflage pickups, four-second duration and nine-second respawn. The same stationary living player had camouflage at ticks 30–120 and 300–390, absent at 150–270 and 420–510 (one-second samples). Other effects, custom assets and the new batch control still require installed checks.

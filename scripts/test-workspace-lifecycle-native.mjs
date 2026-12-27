@@ -52,9 +52,10 @@ if (source==='--installed') {
   const paintJoin=compileJoin||destination==='ce-joined-paint';
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=materials||arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
+  const squadCopy=destination==='ce-squad-copy';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!squadCopy&&!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-squad-copy, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -101,7 +102,7 @@ if (source==='--installed') {
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
     }:traced?{}:placements?{SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
-    const donorSha=traced?await digest(donor):null;
+    const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
       // 993b847c Direct Play 1280x720: whole desktop peak plus largest interval,
       // and combined editor/game job commit above the existing emergency floor.
@@ -128,17 +129,33 @@ if (source==='--installed') {
       env.SPARK_LIFECYCLE_CE_LOD_VIEW=lodView?'1':'0';
       env.SPARK_LIFECYCLE_CE_FORMATS=formats?'1':'0';
     }
-    if(traced){
+    if(traced||squadCopy){
       if(donorSha!=='bce7a0a352338c9e34b94cfae0cf84bcd950b4d5052dff33887369f8a41f4d90')
         throw Error('Check the CE campaign donor identity before reusing the fixture.');
       const tags=path.join(context.directory,'tags');
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
-      await fs.access(path.join(runtime,'../playtest-data/saves/z/lastprof.txt'));
-      await traceAdmission();
+      if(traced){
+        await fs.access(path.join(runtime,'../playtest-data/saves/z/lastprof.txt'));
+        await traceAdmission();
+      }
       await fs.mkdir(tags);
       await runDevelopmentCommand(path.resolve('tools/invader/invader-extract.exe'),
         ['-n','-m',path.dirname(donor),'-t',tags,donor],context);
+      if(squadCopy){
+        await context.beginRendering('editor');
+        try{
+          await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
+            {env:{...env,SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
+          const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
+          if(!receipt.complete||receipt.executableSha256!==sha||receipt.squadCopy?.encounters!==4||!receipt.squadCopy.sha256)
+            throw Error('Missing compiled squad copy evidence');
+          console.log(JSON.stringify(receipt.squadCopy));
+        }finally{
+          if(await digest(donor)!==donorSha)throw Error('Original campaign fixture changed');
+        }
+        return;
+      }
       Object.assign(env,{SPARK_LIFECYCLE_RUNTIME_CATALOG:'1',SPARK_CHECK_DIRECT_PLAY:'1',
         SPARK_LIFECYCLE_FORERUNNER:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha,SPARK_QA_PLAY_PLAYER:'1',
         SPARK_DIRECT_PLAY_TAGS:tags,SPARK_DIRECT_PLAY_HEK:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_QA_WORLD_TRACING:destination.slice(3)});

@@ -1,5 +1,7 @@
 # Spark creator handoff
 
+**Custom Edition campaign builds** · In the expanded build panel, open **Engine build targets**. Select your Custom Edition profile, verify the editable CE tags and review any MCC differences before ticking the CE source checkbox. Save and choose **Build map**. The upcoming **Review CE source tags** shortcut focuses the checkbox. It never approves the files for you.
+
 **Copy an AI encounter with its rooms** · In **Level editor → BSP Workshop**, select a room. Open **Move, copy, join or save a set**. Choose the connected rooms first. Under **Gameplay items**, choose **Include spawner** for every enemy type in one group. Check the point count and preview, set **Move X** or **Move Y**, then choose **Copy set here**. The copy has its own group. For mission triggers, use **Campaign fight to copy** instead.
 
 **Source build only** · [Move a saved wing, resize a tunnel or join two rooms directly](BSP_WORKSHOP.md#move-a-set-or-join-rooms-directly) from the Level editor’s Asset Library. **Move gameplay items → Select inside rooms** brings visible, unlocked items along. Check items shared with another room individually. The placement preview shows the moving pieces and the opening width at your chosen height.

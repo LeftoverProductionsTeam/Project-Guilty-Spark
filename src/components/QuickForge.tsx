@@ -2107,7 +2107,20 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }
   const pickupIssue=!multiplayer&&pickups.length?'Custom power-ups require multiplayer. Switch modes or remove them in the Outliner.':'';
   const sourceBlocked=exporting||!!props.activeJob||!preflight.ready||scenarioRiskErrors||netgameBlocked;
-  const buildBlocked=!!pickupIssue||sourceBlocked;
+  const ceReview=activeBuildTarget&&['haloCustomEdition','chupathingyCe'].includes(buildRuntime)&&!activeBuildTarget.ceCompatibleTagset
+    ?'Review the Custom Edition source tags for '+activeBuildTarget.name+' before building.':'';
+  const buildBlocked=!!ceReview||!!pickupIssue||sourceBlocked;
+  function showCeReview(){
+    setExpandedBuild(true);
+    requestAnimationFrame(()=>{
+      const panel=buildPanel.current?.querySelector<HTMLDetailsElement>('.gs-build-targets');
+      if(!panel)return;
+      panel.open=true;
+      const check=panel.querySelector<HTMLInputElement>('.build-target-profile[data-active="true"] .build-target-check input');
+      check?.focus();
+      check?.scrollIntoView({block:'center'});
+    });
+  }
   const vrSquad=vrCampaign&&vrNode?.type==='campaignStart'
     ?doc.campaignEncounters?.find(row=>row.name===vrNode.value.encounterName):undefined;
   const vrDims=vrNode&&(vrNode.type==='brush'||vrNode.type==='trigger')?vrNode.value.dimensions:undefined;
@@ -3241,7 +3254,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           cancelEncounterPlacement();return true;
                         }:undefined}
                         onCompile={async()=>{
-                          if(!xrEditable||buildBlocked||assetBusy)throw Error(preflight.blockers[0]||'Resolve Build & playtest checks or wait for the active job.');
+                          if(!xrEditable||buildBlocked||assetBusy)throw Error(ceReview||preflight.blockers[0]||'Resolve Build & playtest checks or wait for the active job.');
                           await props.onBuild(project.id);
                         }}
                         fields={[
@@ -4412,7 +4425,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 allowCombat:buildRuntime==='mccSteam'&&!doc.native&&doc.gameMode==='campaign'&&!!doc.campaignEncounters?.length,
                 connect:()=>props.onSetupFlavor('forerunner'),
                 blocked:buildBlocked||assetBusy||studioRole==='viewer'?
-                  (pickupIssue||preflight.blockers[0]||'Finish active edits and resolve build checks in the editing window.'):''
+                  (pickupIssue||ceReview||preflight.blockers[0]||'Finish active edits and resolve build checks in the editing window.'):''
               }}/>}
 
             {doc.template==='vrCampaign' && doc.gameMode==='campaign' && !activeBuildTarget && (
@@ -4434,7 +4447,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               <Download size={14} />
               {exporting ? 'Exporting…' : 'Export JMS sources'}
             </button>
-            <button
+            {ceReview?<button type="button" title={ceReview} onClick={showCeReview}>Review CE source tags</button>:<button
               className={multiplayer?'primary':undefined}
               disabled={buildBlocked}
               title={
@@ -4459,7 +4472,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             >
               <Hammer size={14} />
               {props.activeJob ? 'Build running…' : 'Build map'}
-            </button>
+            </button>}
             {lightingId&&<button type="button" className="small-button" aria-expanded={showLighting}
               onClick={()=>{setGpuBuild(showLighting?undefined:lightingId);setExpandedBuild(true);}}>
               GPU lightmaps

@@ -161,7 +161,7 @@ export default function BuildTargets({
         Invader builds one map for desktop and VR.
       </p>}
       {targets.map((t) => (
-        <fieldset className="build-target-profile" key={t.id}>
+        <fieldset className="build-target-profile" key={t.id} data-active={t.id===active?.id}>
           <legend>
             {t.name} {t.id === active?.id ? '· selected' : ''}
           </legend>

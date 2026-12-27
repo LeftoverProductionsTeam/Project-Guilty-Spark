@@ -344,6 +344,12 @@ export function workshopRoomContents(source:BspWorkshopSource,selection:Workshop
  * trigger bounds scale. Models, AI and player starts keep native dimensions. */
 export function applyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof transformWorkshopSet>,
   ids:readonly string[]):QuickForgeDocument {
+  if(plan.copyOnly)throw Error('Use Copy set here to join a copy to the original room.');
+  return transformSetContents(doc,plan,ids);
+}
+
+function transformSetContents(doc:QuickForgeDocument,plan:ReturnType<typeof transformWorkshopSet>,
+  ids:readonly string[]):QuickForgeDocument {
   if(!doc.workshop||doc.native||doc.workshop!==plan.basis)
     throw Error('The level changed. Select the Workshop set again.');
   const chosen=new Set(ids),pending=new Set(ids);
@@ -453,7 +459,7 @@ export function planTeamCopy(existing:readonly ForgeObjective[],nodes:ForgeNode[
  * Campaign points are scoped by squad name. Never append them to the original. */
 export function copyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof transformWorkshopSet>,
   ids:readonly string[],fightId?:string,wire=false,teams?:TeamCopy):QuickForgeDocument {
-  const moved=applyWorkshopSet(doc,plan,ids);
+  const moved=transformSetContents(doc,plan,ids);
   let source=plan.basis;
   const volumes=plan.source.brushes.filter((b,i)=>b!==source.brushes[i]);
   if(source.brushes.length+volumes.length>64)throw Error('This copy would exceed 64 volumes. Select fewer pieces.');
