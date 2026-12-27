@@ -4661,6 +4661,7 @@ pub fn run() {
             startup_status,
             asset_sources_native::discover_asset_sources,
             asset_sources_native::editing_kit_assets,
+            asset_sources_native::campaign_vehicle_seats,
             asset_sources_native::preview_kit_object_model,
             asset_sources_native::read_asset_source_index,
             asset_sources_native::search_asset_source_indexes,

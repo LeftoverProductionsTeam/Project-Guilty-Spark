@@ -564,13 +564,32 @@ export function connectDoor(
   return { ...doc, logic };
 }
 /** Seat only existing native AI. Spawning stays with its encounter/mission owner. */
+/** Match the native build's case-sensitive substring and reservation rules. */
+export function crewSeatReview(labels:readonly string[],seat:string,group:FightGroup|undefined,
+  vehicleId:string,rules:readonly LogicRule[],editing?:{ruleId:string;step:number}){
+  const required=group?Math.max(fightCounts(group).normal,fightCounts(group).insane):0;
+  const matches=seat.trim()?labels.filter(label=>label.includes(seat)):[];
+  const owners=new Set<string>();
+  for(const rule of rules)if(rule.enabled)rule.actions.forEach((step,index)=>{
+    if(editing?.ruleId===rule.id&&editing.step===index)return;
+    if(step.kind==='aiVehicleLoad'&&step.targetId===vehicleId&&step.seat.trim()&&matches.some(label=>label.includes(step.seat)))
+      owners.add(step.encounterName);
+  });
+  const issue=!/^[\x20-\x7e]{1,31}$/.test(seat)||!seat.trim()||/["\\]/.test(seat)?'Choose a printable seat label without quotes or backslashes.':
+    owners.size?'Reserved by '+[...owners].join(', '):
+    !matches.length?'No matching seat':
+    group&&!eligibleCrew(group)?'Choose a crew with actors on both difficulties':
+    matches.length<required?'Needs '+required+' seats':'';
+  return {count:matches.length,required,issue};
+}
+
 export function eligibleCrew(group:NonNullable<QuickForgeDocument['campaignEncounters']>[number]){
   const count=group.count??1, normal=group.difficulty?.normal??count, insane=group.difficulty?.insane??count;
   return /^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(group.name)&&count>=1&&count<=32&&
     Math.min(normal,insane)>=1&&Math.max(normal,insane)<=count;
 }
 
-export function connectVehicleCrew(doc:QuickForgeDocument,targetId:string,encounterName:string,seat:string,event:LogicEvent={kind:'timer',seconds:.1}):QuickForgeDocument {
+export function connectVehicleCrew(doc:QuickForgeDocument,targetId:string,encounterName:string,seat:string,event:LogicEvent={kind:'timer',seconds:.1},spawn=false):QuickForgeDocument {
  const logic=logicDocument(doc),vehicle=doc.placements.find(p=>p.id===targetId&&p.tagClass==='vehi');
  if(doc.native||doc.gameMode!=='campaign'||!['haloCustomEdition','chupathingyCe','mccSteam'].includes(doc.runtimeId)||logic.manualSource!=null)
   throw Error('AI seating needs editable Campaign source and generated Logic / Events. Keep native/manual source in its existing workflow.');
@@ -582,7 +601,17 @@ export function connectVehicleCrew(doc:QuickForgeDocument,targetId:string,encoun
  if(logic.rules.length>=32)throw Error('Native logic supports at most32 connections.');
  if(logic.rules.some(rule=>rule.enabled&&rule.actions.some(a=>a.kind==='aiVehicleLoad'&&a.encounterName===encounterName)))throw Error('This encounter already has an enabled seating owner. Disable or edit that connection first.');
  if(event.kind==='timer'?(!Number.isFinite(event.seconds)||event.seconds<0||event.seconds>3600):!('triggerId' in event)||!logic.triggers.some(t=>t.id===event.triggerId))throw Error('Choose an existing trigger or a finite startup delay within one hour.');
- logic.rules.push({id:crypto.randomUUID(),name:'Seat '+encounterName+' in '+vehicle.name,enabled:true,once:true,event,actions:[{kind:'aiVehicleLoad',targetId,encounterName,seat}]});
+ const actions:LogicAction[]=[];
+ if(spawn){
+   if(group.startActive||group.spawner?.minimum||group.spawner?.respawnSeconds)
+     throw Error('This group already starts automatically. Use the existing crew.');
+   const owner=logic.rules.find(r=>r.enabled&&r.actions.some(a=>
+     (a.kind==='aiPlace'||a.kind==='timedEncounter')&&actionGroups(a).includes(encounterName)));
+   if(owner)throw Error('“'+owner.name+'” already spawns this crew. Use the existing crew.');
+   actions.push({kind:'aiPlace',encounterName});
+ }
+ actions.push({kind:'aiVehicleLoad',targetId,encounterName,seat});
+ logic.rules.push({id:crypto.randomUUID(),name:'Seat '+encounterName+' in '+vehicle.name,enabled:true,once:true,event,actions});
  return {...doc,logic};
 }
 /** Explicit template reuse. Clone the complete self-contained behavior with

@@ -700,6 +700,47 @@ pub(super) async fn editing_kit_assets(app:tauri::AppHandle, project_id:Option<S
     }).await.map_err(error)?
 }
 
+fn saved_kit_root(state: &AppState, project: &Project) -> Reply<PathBuf> {
+    if let Some(target) = project.build_targets.iter()
+        .find(|t| Some(&t.id) == project.active_build_target.as_ref()) {
+        target.tags_directory.clone().or_else(|| target.hek_directory.as_ref().map(|dir| dir.join("tags")))
+    } else {
+        let settings = lock(&state.settings)?;
+        settings.hek_tags_directory.clone().or_else(|| settings.hek_directory.as_ref().map(|dir| dir.join("tags")))
+    }.ok_or_else(|| "Select a build tags folder and save the project.".into())
+}
+
+/// Resolve the vehicle from the saved campaign. No caller-supplied filesystem path.
+#[tauri::command]
+pub(super) async fn campaign_vehicle_seats(
+    app: tauri::AppHandle, project_id: String, placement_id: String, expected_tag: String,
+) -> Reply<(Vec<String>, Option<Vec<String>>)> {
+    static READING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = READING.try_lock().map_err(|_| "Another seat check is running. Try again shortly.")?;
+        let state = app.state::<AppState>();
+        let project = lock(&state.library)?.get(&project_id).map_err(error)?;
+        let doc = project.quick_forge.as_ref()
+            .filter(|d| d.game_mode == "campaign" && d.native.is_none())
+            .ok_or("Save the editable campaign first.")?;
+        let vehicle = doc.placements.iter()
+            .find(|p| p.id == placement_id && p.tag_class == "vehi" && p.tag_path == expected_tag)
+            .ok_or("Save this vehicle in the campaign before reading its seats.")?;
+        let root = saved_kit_root(&state, &project)?;
+        let tag = format!("{}.vehicle", vehicle.tag_path);
+        let file = root.join(core::safe_relative(&tag).map_err(error)?);
+        core::reject_links(&file).map_err(error)?;
+        let metadata = fs::metadata(&file).map_err(|_| "Vehicle not found in the saved build tags. Check the kit or prepare the imported vehicle first.")?;
+        if !metadata.is_file() || !(64..=64*1024*1024).contains(&metadata.len()) {
+            return Err("Choose a vehicle tag between 64 bytes and 64 MiB.".into());
+        }
+        let listing = native_operations_native::fields(&state, &project, &root, &tag)?;
+        let labels = core::native_operations::native_vehicle_seats(&listing).map_err(error)?;
+        let drivers = core::native_operations::native_vehicle_pilot_seats(&listing).ok();
+        Ok((labels, drivers))
+    }).await.map_err(error)?
+}
+
 #[tauri::command]
 pub(super) async fn preview_kit_object_model(
     app: tauri::AppHandle, project_id: String, expected_root: String,
@@ -710,13 +751,7 @@ pub(super) async fn preview_kit_object_model(
         let _permit = PREVIEW.lock().map_err(error)?;
         let state = app.state::<AppState>();
         let project = lock(&state.library)?.get(&project_id).map_err(error)?;
-        let root = if let Some(target) = project.build_targets.iter()
-            .find(|t| Some(&t.id) == project.active_build_target.as_ref()) {
-            target.tags_directory.clone().or_else(|| target.hek_directory.as_ref().map(|dir| dir.join("tags")))
-        } else {
-            let settings = lock(&state.settings)?;
-            settings.hek_tags_directory.clone().or_else(|| settings.hek_directory.as_ref().map(|dir| dir.join("tags")))
-        }.ok_or("Select a build tags folder and save the project.")?;
+        let root = saved_kit_root(&state, &project)?;
         // Only the saved project or application settings can authorize the root.
         let identity = |path: &str| {
             let path = path.replace('\\', "/");

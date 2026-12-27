@@ -11,7 +11,7 @@ import {
   addHandwrittenSource,
   centerDoorTrigger,
   connectDoor,
-  connectVehicleCrew,
+  connectVehicleCrew, crewSeatReview,
   referencesLogicTarget, reservedSequenceTargets, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue, campaignSequenceIssue, eligibleCrew,
   type LogicRule, type LogicAction, removeSequenceStep, checkpointAfterFight, addCampaignFight, readCampaignFight, moveCombatStage,
   type CampaignFight, changeFightCount, fightPopulation,
@@ -331,6 +331,40 @@ it('authors dedicated transport groups through history, sharing and copying with
  expect(setNativeLogicName(disabled,forgeNodes(disabled).find(n=>n.value.id==='ship')!,'extraction_spirit').placements[0].nativeName).toBe('extraction_spirit');
 });
 
+
+it('reviews native seat capacity and reserves a single crew spawn and boarding step together',()=>{
+ const original=structuredClone(base);
+ original.gameMode='campaign';
+ original.placements=[{...original.placements[0],id:'ship',tagClass:'vehi',name:'Aircraft',tagPath:'vehicles/pelican/pelican',nativeName:'transport'}];
+ const crew={name:'boarding',actorPath:'characters/marine',position:[0,0,0] as [number,number,number],startActive:false,count:3,difficulty:{normal:1,insane:2}};
+ original.campaignEncounters=[crew];
+ const labels=['P-driver','P-rider','P-rider',''];
+ const check=(value:string,rules:LogicRule[]=[])=>crewSeatReview(labels,value,crew,'ship',rules);
+ assert.deepEqual(check('rider'),{count:2,required:2,issue:''});
+ assert.match(check('driver').issue,/Needs 2/);
+ assert.equal(check('Rider').count,0);
+ const area=addLogicTrigger(original,[2,3,0]);
+ const event={kind:'enter' as const,triggerId:area.id};
+ const next=connectVehicleCrew(area.document,'ship',crew.name,'rider',event,true);
+ const rules=next.logic!.rules;
+ assert.deepEqual(rules[0].actions.map(a=>a.kind),['aiPlace','aiVehicleLoad']);
+ assert.deepEqual(rules[0].event,event);
+ assert.match(check('P-',rules).issue,/boarding/);
+ assert.equal(crewSeatReview(labels,'rider',crew,'ship',rules,{ruleId:rules[0].id,step:1}).issue,'');
+ assert.equal(check('rider',[{...rules[0],enabled:false}]).issue,'');
+ assert.equal(crewSeatReview(labels,'rider',crew,'other',rules).issue,'');
+ const active={...area.document,campaignEncounters:[{...crew,startActive:true}]};
+ assert.throws(()=>connectVehicleCrew(active,'ship',crew.name,'rider',event,true),/automatically/);
+ const owned=addLogicSequence(area.document,event,{kind:'aiPlace',encounterName:crew.name});
+ assert.throws(()=>connectVehicleCrew(owned,'ship',crew.name,'rider',event,true),/already spawns/);
+ assert.equal(connectVehicleCrew(owned,'ship',crew.name,'rider',event).logic!.rules[1].actions.length,1);
+ let h=historyReducer(initialHistory,{type:'load',project:project(area.document)});
+ h=historyReducer(h,{type:'edit',project:project(next),description:'Spawn and board'});
+ h=historyReducer(h,{type:'undo'});
+ assert.equal(h.current!.quickForge!.logic!.rules.length,0);
+ h=historyReducer(h,{type:'redo'});
+ assert.deepEqual(JSON.parse(JSON.stringify(h.current!.quickForge!.logic!.rules)),rules);
+});
 
 it('connects named campaign aircraft to existing AI through immutable source and project history',()=>{
  const original=structuredClone(base);original.gameMode='campaign';original.placements=[{...original.placements[0],id:'ship',tagClass:'vehi',name:'Aircraft',tagPath:'vehicles/pelican/pelican',nativeName:'extraction_pelican'}];

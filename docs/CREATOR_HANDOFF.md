@@ -693,6 +693,14 @@ Separately, installed 4717ed6f verified the Blood Gulch pistol preview and the r
 
 Earlier 7dc25793 passed the Scene preset and Undo check, individual material and lightmap selectors, dock collapse, fullscreen edge reveal and restore, and a shared tag value change through Save and reopen. Hunter opened on an idle animation. Sentinel rendered with one material unavailable.
 
+## Assign a campaign vehicle crew
+
+**Source build only.** Select a vehicle in an editable campaign, give it a scenario name in **Logic / Events**, and save. Open **AI vehicle seating**, select a squad and choose **Read vehicle seats**. Spark uses the saved build kit and configured Invader reader. The same picker appears when editing a seating step. For an imported vehicle, its tag must already be available in the build kit.
+
+Choose a label or type a case-sensitive part of one. The number beside a label counts every matching seat, including repeated labels. The crew must fit at its larger difficulty count. Separate assignments cannot claim overlapping seats. Driver labels appear only when the reader can identify them.
+
+For an inactive crew without another spawn event, check **Spawn this crew before boarding**. Choose **Seat AI at level start** or select a trigger and use **Enter → seat AI crew**. Leave the checkbox off if the mission creates those actors. Boarding waits for living actors and a working vehicle. The build checks the actual staged seats again. Verify occupancy and driving in-game.
+
 ## Revise a combat objective
 
 **Source build only.** In **Inspector → Properties → Logic / Events → Build a combat objective**, choose a saved fight under **Combat sequence**. Choose **Include squad mates** to add the other available enemy types from a mixed spawner. Move a fight earlier or later to move the groups, objective and deadline together. Choose a destination area and optionally a next campaign map, then **Apply combat changes**. One Undo restores the previous sequence and its group settings.

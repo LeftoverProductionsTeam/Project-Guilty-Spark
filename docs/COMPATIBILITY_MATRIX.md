@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Vehicle crew assignment uses Spark’s existing checked Invader field reader, native seat and driver parsers and AI placement and loading actions. No external implementation copied. Direct source checks covered duplicate labels, case, maximum difficulty counts, reservations, existing spawn owners, combined trigger actions and Undo/Redo. Queue the Windows kit lookup, missing vehicle refusal, Save/reopen, staged seat validation and observed trigger boarding with campaign verification after streaming.
+
 Campaign populations reuse Spark’s existing encounter difficulty fields, sequence validation and HaloScript generator. Source checks covered complementary groups across Normal and Insane, reordering, zero totals, excessive counts, conflicts, serialization and Undo/Redo. The retry template matched seven ordered fragments and balanced parentheses. Rust tests, actual script compilation and a forced spawn failure followed by a successful retry are queued for the post-stream campaign session. No outside implementation added.
 
 Campaign revisions use Spark’s existing visual actions and next-map chooser. No external code added. Eight three-stage deadline combinations round-tripped in memory. Reordering, retained rule identity and transition, Undo/Redo, stale edit refusal and custom-action exclusion passed direct source checks. Queue installed Save/reopen, native script compilation, checkpoint retry, mixed-group activation and mission transition in the post-stream campaign run.

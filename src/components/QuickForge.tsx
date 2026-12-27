@@ -3961,7 +3961,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       edit={(next,label)=>savePickups(next.powerups??[],label)} onBuild={configureBuildTools}/>}
                   </>}
                   {tab === 'properties' && !pickup && chosen.length <= 1 && (
-                    <ForgeProperties waves={project.firefight?.waves}
+                    <ForgeProperties projectId={project.id} waves={project.firefight?.waves}
                       caveControls={caveControls}
                       readOnly={studioRole === 'viewer'}
                       missionGatedExtraction={project.studio?.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}
@@ -4737,7 +4737,7 @@ function ForgeSourceText({value,onCommit,placeholder,materialName=false}:{
 }
 
 function ForgeProperties({
-  waves,
+  projectId,waves,
   caveControls,
   document: doc,
   weaponPaths,
@@ -4752,6 +4752,7 @@ function ForgeProperties({
   sculpt,
   readOnly,
 }: {
+  projectId:string;
   document: QuickForgeDocument;
   caveControls: import('react').ReactNode;
   readOnly: boolean;
@@ -4810,7 +4811,7 @@ function ForgeProperties({
         <strong>{chosen.length ? `${chosen.length} selected` : 'Map properties'}</strong>
         <Pill>{node ? nodeCategory(node) : doc.gameMode}</Pill>
       </div>
-      <LogicEvents waves={waves} missionGatedExtraction={missionGatedExtraction} document={doc} node={node} source={logicSource} commit={commit} onSelect={onSelectLogic} />
+      <LogicEvents projectId={projectId} waves={waves} missionGatedExtraction={missionGatedExtraction} document={doc} node={node} source={logicSource} commit={commit} onSelect={onSelectLogic} />
       {node ? (
         <fieldset disabled={node.value.locked}>
           <label className="forge-field">
