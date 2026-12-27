@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**P04-003 and C34-ai-recovery** · Installed babd778d Play, changed 12-second CE transition. Save, reopen, native build and first tick on spawner_review a0fecd7d passed. The script advanced to be_native bce7a0a3. After a pinned copy check Forerunner reported campaign frames at 8.2 then 95.4 FPS at 968×408. Spark retired the starting revision and Stop passed. No player control or co-op transition claim.
+
 **P04-003 and C34-ai-recovery** · Installed Spark f4c29f10, CE private Play. A 10-second Finish mission timer targeting be_native survived Undo, Redo, Save, reopen and compilation. Forerunner confirmed the first gameplay tick on spawner_review 39101adb, ended it by script and loaded 3681 tags and 526 model parts from be_native bce7a0a3. The old build confirmation cleared, the pinned destination was rechecked and Stop passed. Second-mission rendering and control remain unverified.
 
 **P04-003 and C34-ai-recovery** · CE private Play now stages directly linked installed missions using the existing copy budget and pin checks. Six Rust checks and 42 Creator Studio tests passed. Actual packaged second-map gameplay remains unverified.

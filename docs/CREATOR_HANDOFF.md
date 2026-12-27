@@ -1,5 +1,9 @@
 # Spark creator handoff
 
+**Confirm that a linked CE mission renders**
+
+In solo Play, wait for “Forerunner rendered” and the next map’s name. Spark checks two consecutive campaign frame samples. If only “read the tags” appears, rendering hasn’t been confirmed. Use Stop playtest to return to editing.
+
 **Play into the next CE mission**
 
 Use Properties → Add sequence. Choose Timer, enter the delay and set the last step to Finish mission. Choose Browse Forerunner campaigns → Installed campaigns. Save, build and click Play. The status clears the first map’s confirmation when Halo changes missions. “Read the tags” means that the second map opened. Check that you can see and play it before sharing.
