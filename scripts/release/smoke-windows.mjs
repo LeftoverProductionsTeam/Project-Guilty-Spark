@@ -1258,7 +1258,10 @@ try {
       if(await summary.getAttribute('aria-expanded')==='false')await summary.click();
       const targets=build.locator('.gs-build-targets');
       if(!await targets.evaluate(el=>el.open))await targets.locator(':scope > summary').click();
-      await targets.getByLabel('New engine target runtime').selectOption('haloCustomEdition');
+      const route=targets.getByLabel('New engine target runtime');
+      const forerunnerProfile=process.env.SPARK_SQUAD_FORERUNNER_PROFILE==='1';
+      if(forerunnerProfile)await route.selectOption({label:'Forerunner campaign (CE)'},{timeout:6000});
+      else await route.selectOption('haloCustomEdition');
       await targets.getByRole('button',{name:'Add runtime target'}).click();
       const target=targets.locator('.build-target-profile').last();
       await target.locator('select').first().selectOption('h1aEk');
@@ -1278,6 +1281,15 @@ try {
         await expect(check).toBeFocused();
       }
       await check.check();
+      if(forerunnerProfile){
+        const folder=target.getByLabel('Editable Halo Tags folder',{exact:true});
+        await folder.clear();
+        await expect(check).not.toBeChecked();
+        await folder.fill(nativeSpawner);
+        await folder.press('Tab');
+        await expect(check).not.toBeChecked();
+        await check.check();
+      }
       await page.keyboard.press('Control+s');
       const compile=page.getByRole('button',{name:'Build map',exact:true});
       await expect(compile).toBeEnabled({timeout:8000});

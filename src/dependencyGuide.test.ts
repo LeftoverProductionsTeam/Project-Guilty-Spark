@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dependencyContextMatches, mergeDependencyChoice } from './dependencyGuide';
+import { addBuildTarget } from './components/BuildTargets';
+import { reviseBuildTarget, dependencyContextMatches, mergeDependencyChoice } from './dependencyGuide';
 import type { EngineBuildTarget, OpenProject, Project } from './types';
 
 function project(): Project {
@@ -52,6 +53,27 @@ function opened(p: Project): OpenProject {
   return { project: p, inspection: null };
 }
 describe('dependency picker integration', () => {
+  it('uses the CE builder for a new Forerunner campaign without inheriting MCC tags',()=>{
+    const before=project();
+    before.quickForge={gameMode:'campaign',template:'blank',runtimeId:'mccSteam'} as NonNullable<Project['quickForge']>;
+    const result=addBuildTarget(before,{hekFlavor:'h1aEk',hekDirectory:'H:/kit',hekTagsDirectory:'H:/MCC'} as import('./types').Settings,true,'forerunner');
+    expect(result.quickForge?.runtimeId).toBe('haloCustomEdition');
+    expect(result.buildTargets?.at(-1)).toMatchObject({runtimeId:'haloCustomEdition',builder:'invader-ce',
+      hekDirectory:'H:/kit',tagsDirectory:null,ceCompatibleTagset:false});
+    expect(before.quickForge.runtimeId).toBe('mccSteam');
+  });
+  it('ties CE review to the current tag folder across setup and direct changes',()=>{
+    const before=project();
+    const profile=before.buildTargets![0];
+    Object.assign(profile,{runtimeId:'haloCustomEdition',builder:'invader-ce',ceCompatibleTagset:true});
+    expect(reviseBuildTarget(profile,{name:'Base'}).ceCompatibleTagset).toBe(true);
+    expect(reviseBuildTarget(profile,{tagsDirectory:null}).ceCompatibleTagset).toBe(false);
+    const chosen=structuredClone(before);
+    chosen.buildTargets![0].tagsDirectory='H:/new-tags';
+    const merged=mergeDependencyChoice(before,before,opened(chosen),'tags.choose');
+    expect(merged.project.buildTargets![0].ceCompatibleTagset).toBe(false);
+    expect(profile.ceCompatibleTagset).toBe(true);
+  });
   it('retains authored edits while merging only the chosen per-map tool path', () => {
     const before = project(),
       current = structuredClone(before),

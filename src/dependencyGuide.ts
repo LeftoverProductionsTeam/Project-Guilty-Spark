@@ -1,4 +1,11 @@
-import type { Bootstrap, OpenProject, Project, RuntimeId } from './types';
+import type { Bootstrap, EngineBuildTarget, OpenProject, Project, RuntimeId } from './types';
+
+/** A CE review belongs to one source folder, not every folder used by this profile. */
+export function reviseBuildTarget(target:EngineBuildTarget,change:Partial<EngineBuildTarget>):EngineBuildTarget{
+  const next={...target,...change};
+  if(next.tagsDirectory!==target.tagsDirectory)next.ceCompatibleTagset=false;
+  return next;
+}
 
 export type DependencyState = 'ready' | 'setupRequired' | 'unverified' | 'notApplicable' | 'blocked';
 export interface DependencyAction {
@@ -132,7 +139,7 @@ export function mergeDependencyChoice(
         );
       const updated = { ...latest };
       for (const key of fields) Object.assign(updated, { [key]: chosen[key] });
-      project.buildTargets = current.buildTargets?.map((target) => (target.id === id ? updated : target));
+      project.buildTargets = current.buildTargets?.map((target) => (target.id === id ? reviseBuildTarget(latest,updated) : target));
     }
   }
   return { project, inspection: actionId === 'resources.choose' ? incoming.inspection : null };

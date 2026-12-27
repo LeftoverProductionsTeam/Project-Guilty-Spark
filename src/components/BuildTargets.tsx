@@ -1,3 +1,4 @@
+import {reviseBuildTarget} from '../dependencyGuide';
 import {PREFERRED_RUNTIME} from '../runtimeWorkbench';
 import CeSourceRecovery from './CeSourceRecovery';
 import { runtimeNames, runtimeProfileLabel, reviewedMcc13Target } from '../runtimeWorkbench';
@@ -5,12 +6,15 @@ import { useEffect, useId, useState } from 'react';
 import { call, native } from '../api';
 import { useMapState } from '../mapSession';
 import type { EngineBuildTarget, Project, RuntimeId, RuntimeRegistration, Settings } from '../types';
+function isEditableCampaign(project:Project){
+  return project.quickForge?.gameMode==='campaign'&&!project.quickForge.native;
+}
 export function addBuildTarget(project: Project, defaults: Settings | undefined, select: boolean, selection: RuntimeId | 'forerunner'): Project {
     const targets = project.buildTargets ?? [];
-    const vrCampaign = project.quickForge?.template === "vrCampaign" && project.quickForge.gameMode === "campaign";
+    const campaign = isEditableCampaign(project);
     // Campaign playback uses Forerunner's CE609 loader. Only the kit
     // directory can be shared with MCC. Its tag source needs CE review.
-    const campaignTarget = selection === 'forerunner' && vrCampaign;
+    const campaignTarget = selection === 'forerunner' && campaign;
     const runtimeId = selection === 'forerunner' ? (campaignTarget ? 'haloCustomEdition' : 'openCe') : selection;
     const useH1a = runtimeId === 'mccSteam' || (campaignTarget && defaults?.hekFlavor === 'h1aEk');
     const id = crypto.randomUUID();
@@ -60,7 +64,8 @@ export default function BuildTargets({
 }) {
   const fieldId = useId();
   const [error, setError] = useState('');
-  const vrCampaign = project.quickForge?.template === 'vrCampaign' && project.quickForge.gameMode === 'campaign';
+  const campaign=isEditableCampaign(project);
+  const vrCampaign=campaign&&project.quickForge?.template==='vrCampaign';
   const [newRuntime, setNewRuntime] = useMapState<RuntimeId | 'forerunner'>(
     project.id, 'tools.newRuntime', vrCampaign ? 'forerunner' : defaults?.preferredHalo ?? PREFERRED_RUNTIME,
   );
@@ -95,7 +100,7 @@ export default function BuildTargets({
   function update(target: EngineBuildTarget, change: Partial<EngineBuildTarget>) {
     onChange({
       ...project,
-      buildTargets: targets.map((t) => (t.id === target.id ? { ...t, ...change } : t)),
+      buildTargets: targets.map((t) => (t.id === target.id ? reviseBuildTarget(t,change) : t)),
     });
   }
   async function browse(t: EngineBuildTarget, key: 'hekDirectory' | 'tagsDirectory' | 'invaderDirectory') {
@@ -144,7 +149,7 @@ export default function BuildTargets({
             value={newRuntime}
             onChange={(e) => setNewRuntime(e.target.value as RuntimeId | 'forerunner')}
           >
-            <option value="forerunner">{vrCampaign?'Forerunner campaign (CE)':'Forerunner'}</option>
+            <option value="forerunner">{campaign?'Forerunner campaign (CE)':'Forerunner'}</option>
             {Object.entries(runtimeNames).map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
@@ -156,7 +161,7 @@ export default function BuildTargets({
           Add runtime target
         </button>
       </div>
-      {vrCampaign && newRuntime==='forerunner' && <p>
+      {campaign && newRuntime==='forerunner' && <p>
         Choose an editing kit and a separate set of Custom Edition campaign tags.
         Invader builds one map for desktop and VR.
       </p>}

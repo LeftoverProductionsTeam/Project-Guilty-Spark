@@ -72,7 +72,7 @@ The choices apply to new drops of that shape. Click its **Materials** button aga
 
 ## Move a set or join rooms directly
 
-**Attach a copy to the original** (next build) · Choose the rooms and gameplay items to copy. In **Join walls**, pick the wall of the copy, then choose a room marked **original (copy only)** and the wall it should meet. Check the opening width and the white outline of the original room. Choose **Copy set here**. This keeps the original in place. Check the geometry report for obstacles, other intersections and disconnected rooms.
+**Attach a copy to the original** · Choose the rooms and gameplay items to copy. In **Join walls**, pick the wall of the copy, then choose a room marked **original (copy only)** and the wall it should meet. Check the opening width and the white outline of the original room. Choose **Copy set here**. This keeps the original in place. Check the geometry report for obstacles, other intersections and disconnected rooms.
 
 **Source build only.** Open **Level editor → BSP Workshop**. Select a room, a passage or one of its faces. In **Asset Library → Tunnel settings & saved volumes**, open **Move, copy, join or save a set**.
 

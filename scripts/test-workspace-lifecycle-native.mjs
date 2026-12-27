@@ -681,16 +681,20 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   for(const [name,sha]of files)assertion(await hash(name)).toBe(sha);
   const log=await fs.readFile(file,'utf8')+'\n'+await fs.readFile(path.join(logs,'debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
   const marker=log.split(/\r?\n/).find(l=>l.toLowerCase().includes('custom edition map '+map.toLowerCase()+'@ce:')&&/\d+ tags, \d+ model parts/.test(l));
-  const ticks=[...log.matchAll(/network test: tick (\d+) player 0:/g)].map(m=>Number(m[1]));
-  const actors=[...log.matchAll(/network test: actor (\d+) local (\w+) (\w+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([01]) /g)]
+  const ticks=[...log.matchAll(/network test: tick (\d+) player 0: \([-\d.]+ [-\d.]+ [-\d.]+\) h([\d.]+)\//g)]
+    .filter(m=>Number(m[2])>0).map(m=>Number(m[1]));
+  const actors=[...log.matchAll(/network test: actor (\d+) (?:host|local) (\w+) (\w+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([01]) /g)]
     .filter(m=>+m[7]>0&&m[9]==='0').map(m=>({tick:+m[1],id:m[2],pos:m.slice(4,7).map(Number)}));
   const groups=[build.starts.slice(0,2).flat(),build.starts.slice(2).flat()];
-  const near=groups.map(starts=>actors.find(a=>starts.some(p=>Math.hypot(...p.map((x,i)=>x-a.pos[i]))<2)));
+  // Compare both groups at the same early simulation instant, before traversal could mimic a duplicate.
+  const near=[...new Set(actors.filter(a=>a.tick>0&&a.tick<=90).map(a=>a.tick))]
+    .map(tick=>groups.map(starts=>actors.find(a=>a.tick===tick&&starts.some(p=>Math.hypot(...p.map((x,i)=>x-a.pos[i]))<2))))
+    .find(pair=>pair[0]&&pair[1]&&pair[0].id!==pair[1].id);
   console.log(JSON.stringify({runtime,marker,tick:ticks.at(-1),firstActors:actors.slice(0,4),near}));
   assertion(marker).toBeTruthy();
   assertion(log.includes('renderer=bgfx-d3d11')).toBe(true);
   assertion(ticks.some(t=>t>=90)).toBe(true);
-  assertion(near.every(Boolean)&&near[0].id!==near[1].id).toBe(true);
+  assertion(near,'Expected living actors at both authored spawn groups on the same early tick').toBeDefined();
   const frame=path.join(logs,'frame00180.bmp'),bmp=await fs.readFile(frame);
   assertion(bmp.toString('ascii',0,2)).toBe('BM');
   assertion([bmp.readInt32LE(18),Math.abs(bmp.readInt32LE(22)),bmp.readUInt16LE(28)]).toEqual([640,480,32]);
