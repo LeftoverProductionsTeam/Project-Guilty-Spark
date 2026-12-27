@@ -1524,7 +1524,7 @@ async function verifyImportedCeModes(main, importedId, mapSha, runtimeSha, hash)
   const selector=bar.getByLabel('Private match game type',{exact:true});
   await expect(selector).toBeEnabled({timeout:30000});
   expect(await history()).toHaveLength(0);
-  async function reviseWeapon(){
+  async function reviseWeaponAndSpawn(){
     const {inspection}=await invoke(main,'open_project',{id:importedId});
     expect(inspection.sha256).toBe(mapSha);
     const weapon=inspection.tags.find(t=>t.class==='weap'&&!t.external&&
@@ -1552,12 +1552,35 @@ async function verifyImportedCeModes(main, importedId, mapSha, runtimeSha, hash)
     }).toBe(after);
     await chooseTool(main,'Level editor');
     await expect(bar.getByRole('button',{name:'Play changes',exact:true})).toBeVisible({timeout:15000});
-    return {path:weapon.path,before,after};
+    const start=inspection.objects.find(row=>row.kind==='Player spawn');
+    expect(start,'A native player start is required for the revised arena').toBeTruthy();
+    await openDrawer(main,'Objects');
+    const objects=main.getByRole('region',{name:'Objects panel',exact:true});
+    await objects.getByLabel('Search scene objects',{exact:true}).fill(start.name);
+    await objects.getByRole('button',{name:start.name,exact:true}).click();
+    await openDrawer(main,'Inspector');
+    const field=main.getByRole('region',{name:'Inspector panel',exact:true}).getByRole('spinbutton',{name:'Position X',exact:true});
+    await revealPagedControl(field);
+    const position=[start.position[0]+0.25,...start.position.slice(1)];
+    await field.fill(String(position[0]));
+    await field.press('Tab');
+    const current=async()=>(await state(main,importedId)).project.scene.find(row=>row.id===start.id)?.position;
+    await expect.poll(current).toEqual(position);
+    await main.keyboard.press('Control+z');
+    await expect.poll(current).toEqual(start.position);
+    await main.keyboard.press('Control+y');
+    await expect.poll(current).toEqual(position);
+    await main.keyboard.press('Control+s');
+    await expect.poll(async()=>(await state(main,importedId)).history.head.dirty).toBe(false);
+    const reopened=await invoke(main,'open_project',{id:importedId});
+    expect(reopened.project.scene.find(row=>row.id===start.id)?.position).toEqual(position);
+    expect(reopened.inspection.objects.find(row=>row.id===start.id)?.position).toEqual(start.position);
+    return {path:weapon.path,before,after,spawn:{id:start.id,before:start.position,position,rotation:start.rotation}};
   }
   const sessions=[];
   try{
     for(const [label,mode] of [['Race','race'],['Oddball','oddball'],['Team Slayer','team_slayer']]){
-      const edit=sessions.length===2?await reviseWeapon():null;
+      const edit=sessions.length===2?await reviseWeaponAndSpawn():null;
       await selector.selectOption({label});
       const action=bar.getByRole('button',{name:sessions.length?'Play changes':'Play',exact:true});
       await expect(action).toBeEnabled({timeout:15000});
@@ -1589,6 +1612,8 @@ async function verifyImportedCeModes(main, importedId, mapSha, runtimeSha, hash)
         expect(inspection.sha256).toBe(active.sha256);
         const changed=inspection.tags.find(t=>t.class==='weap'&&t.path===edit.path);
         expect(changed.fields.find(f=>f.key==='bounding-radius').value).toBeCloseTo(edit.after,6);
+        const moved=inspection.objects.find(row=>row.id===edit.spawn.id);
+        expect(moved).toMatchObject({kind:'Player spawn',position:edit.spawn.position,rotation:edit.spawn.rotation});
       }else if(sessions.length)expect(active.id).toBe(sessions[0].buildId);
       sessions.push({id:playing.id,mode,buildId:active.id,sha256:active.sha256,edit});
     }

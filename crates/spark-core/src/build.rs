@@ -990,7 +990,7 @@ pub fn can_play_unchanged_ce(project:&Project, inspection:&MapInspection)->bool 
 /// An edited copy still requires the Smart Edit planner and its full set of
 /// native validators. Only offer it when no other authored inputs would be lost.
 pub fn ce_direct_play_candidate(project:&Project,inspection:&MapInspection)->bool {
-    !project.tag_edits.is_empty() && project.scene==inspection.objects
+    (!project.tag_edits.is_empty() || project.scene!=inspection.objects)
         && can_play_ce_source(project,inspection)
         && project.ce_world_translation.is_none() && project.quick_forge.is_none()
         && project.assets.is_empty() && project.native_asset_imports.is_empty()

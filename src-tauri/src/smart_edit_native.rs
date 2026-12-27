@@ -203,7 +203,7 @@ fn plan(
     let tools = editing_tools(state, &p)?;
     let mut choices = Vec::new();
     let direct_issue = if !inspection.as_ref().is_some_and(|map|router::direct_runtime_compatible(runtime_id,map.header.version)) {
-        Some("Choose MCC for an MCC13 source, or Custom Edition/Chupathingy for the reviewed CE609 object and weapon settings. Runtime selection never converts the cache format.".into())
+        Some("Choose MCC for an MCC13 source, or Custom Edition/Chupathingy for the supported CE object settings, player starts and pickups. Runtime selection never converts the cache format.".into())
     } else if let Some(issue) = analysis.direct_blockers.first() {
         Some(issue.clone())
     } else if inspection.is_none() {
@@ -714,7 +714,7 @@ fn direct(app: &tauri::AppHandle, owner: &str, plan: Plan, analysis: Analysis) -
             return Err("Reopened cache edition/tag index differs unexpectedly.".into());
         }
         let desired = router::analyze(&p, &inspected).map_err(error)?;
-        if !desired.cells.is_empty() {
+        if !desired.cells.is_empty() || !desired.direct_blockers.is_empty() {
             return Err("Reopened cache values do not match the semantic edit plan.".into());
         }
         if cancel.load(Ordering::Acquire) {

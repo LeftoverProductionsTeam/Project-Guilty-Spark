@@ -210,3 +210,67 @@ fn direct_copy_retains_original_resource_pins_without_rebinding_its_native_ident
     let mut wrong=map.clone();wrong.header.compressed=true;assert!(smart_edit::bind_copy_resources(&origin,&mut copy,&wrong).is_err());
     assert_eq!(serde_json::to_value(&copy).unwrap(),expected);assert_eq!(std::fs::read(&file).unwrap(),bytes);
 }
+
+#[test]
+fn ce609_single_bsp_starts_and_pickups_roundtrip_only_position_and_yaw() {
+    let root = tempfile::tempdir().unwrap();
+    let input = root.path().join("ce-markers.map");
+    let mut bytes = common::fixture(609);
+    // Add a scenario pickup referencing a local item collection beside spawn 0.
+    common::fourcc(&mut bytes, 0x828 + 3 * 32, "itmc");
+    common::put_u32(&mut bytes, 0x1384, 1);
+    common::put_u32(&mut bytes, 0x1388, common::pointer(609, 0x3300));
+    common::fourcc(&mut bytes, 0x3300 + 80, "itmc");
+    common::put_u32(&mut bytes, 0x3300 + 92, 0xe0000003);
+    common::put_f32(&mut bytes, 0x3340, 2.0);
+    std::fs::write(&input, &bytes).unwrap();
+    let library = Library::open(&root.path().join("library")).unwrap();
+    let (original, mut inspection) = library.import_map(&input, None).unwrap();
+    // The synthetic cache has no compiled BSP. Supply bounds for planning only.
+    inspection.mesh.positions = vec![-8., -8., 0., 8., -8., 0., 0., 8., 0., 0., 0., 4.];
+    inspection.mesh.indices = vec![0, 1, 2, 0, 2, 3];
+    let part = maps::MeshPart {
+        name: "Room".into(),
+        index_start: 0,
+        index_count: 6,
+    };
+    inspection.mesh.parts = vec![part.clone()];
+    for (kind, base) in [("Player spawn", 0x3200), ("Netgame item", 0x3340)] {
+        let mut project = original.clone();
+        let index = project.scene.iter().position(|o| o.kind == kind).unwrap();
+        let marker = &mut project.scene[index];
+        assert_eq!(marker.source_offset, Some(base));
+        assert_eq!(marker.rotation_offset, Some(base + 12));
+        marker.position = [1., 1., 0.25];
+        marker.rotation[0] = 1.25;
+        let plan = smart_edit::analyze(&project, &inspection).unwrap();
+        assert!(plan.direct_blockers.is_empty(), "{:?}", plan.direct_blockers);
+        assert_eq!(
+            plan.cells.iter().map(|cell| cell.offset).collect::<Vec<_>>(),
+            [base, base + 4, base + 8, base + 12]
+        );
+        let copied = smart_edit::apply(&bytes, &plan.cells).unwrap();
+        assert_eq!(&copied[..base], &bytes[..base]);
+        assert_eq!(&copied[base + 16..], &bytes[base + 16..]);
+        let output = root.path().join("copy.map");
+        std::fs::write(&output, copied).unwrap();
+        let reopened = maps::inspect_map(&output, None).unwrap();
+        assert_eq!(reopened.objects, project.scene);
+        inspection.mesh.parts.push(part.clone());
+        let regional = smart_edit::analyze(&project, &inspection).unwrap();
+        assert!(!regional.direct_blockers.is_empty() && regional.cells.is_empty());
+        inspection.mesh.parts.pop();
+        project.scene[index].position[0] = 9.;
+        let outside = smart_edit::analyze(&project, &inspection).unwrap();
+        assert!(!outside.direct_blockers.is_empty() && outside.cells.is_empty());
+        project.scene[index].position[0] = 1.;
+        project.scene[index].rotation[1] = 0.25;
+        let pitched = smart_edit::analyze(&project, &inspection).unwrap();
+        assert!(!pitched.direct_blockers.is_empty() && pitched.cells.is_empty());
+    }
+    let mut scenery = original;
+    scenery.scene.iter_mut().find(|o| o.kind == "Scenery").unwrap().position = [1., 1., 1.];
+    let unsupported = smart_edit::analyze(&scenery, &inspection).unwrap();
+    assert!(!unsupported.direct_blockers.is_empty() && unsupported.cells.is_empty());
+    assert_eq!(std::fs::read(input).unwrap(), bytes);
+}

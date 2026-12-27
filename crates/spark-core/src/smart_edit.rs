@@ -358,8 +358,13 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
         });
         a.direct_blockers.push("Adding/removing scenario entries changes native arrays and cannot use the fixed-cell writer.".into());
     }
+    // Consume each source row once. Repeating a placement must never stand
+    // in for a missing one, even if only one of the two rows was moved.
+    let mut originals: std::collections::HashMap<_, _> =
+        map.objects.iter().map(|o| (o.id.as_str(), o)).collect();
+    let mut ce_bounds = None;
     for object in &project.scene {
-        let Some(old) = map.objects.iter().find(|o| o.id == object.id) else {
+        let Some(old) = originals.remove(object.id.as_str()) else {
             a.direct_blockers.push("New placements and imported preview assets require scenario/native import support.".into());
             continue;
         };
@@ -374,8 +379,42 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
             continue;
         }
         if map.header.version == 609 {
-            a.direct_blockers.push("Rebuild the scenario to save moved objects. Direct Custom Edition copies support tag settings only.".into());
-            continue;
+            // Both CE scenario arrays store XYZ followed by yaw. Keep the
+            // compiled team, mode, collection and BSP fields byte-identical.
+            if map.header.scenario_type != 1 || map.mesh.parts.len() != 1
+                || !match old.kind.as_str() {
+                    "Player spawn" => old.tag_id.is_none(),
+                    "Netgame item" => map.tags.iter().any(|tag|
+                        Some(tag.id) == old.tag_id && tag.class == "itmc" && !tag.external),
+                    _ => false,
+                }
+                || old.source_offset.and_then(|at| at.checked_add(12)) != old.rotation_offset
+            {
+                a.direct_blockers.push(format!(
+                    "Rebuild the scenario to move {}. A direct Custom Edition copy can move player starts and pickups in a single multiplayer area.", old.name));
+                continue;
+            }
+            if object.position != old.position {
+                let bounds = ce_bounds.get_or_insert_with(|| {
+                    let mut limits = [(f32::INFINITY, f32::NEG_INFINITY); 3];
+                    for point in map.mesh.positions.chunks_exact(3) {
+                        for i in 0..3 {
+                            limits[i].0 = limits[i].0.min(point[i]);
+                            limits[i].1 = limits[i].1.max(point[i]);
+                        }
+                    }
+                    limits
+                });
+                if object.position.iter().zip(bounds.iter()).any(|(&v, &(lo, hi))|
+                    !v.is_finite() || v < lo || v > hi)
+                {
+                    a.direct_blockers.push(format!("Place {} inside the map bounds before saving a copy.", old.name));
+                    continue;
+                }
+            }
+            if !object.rotation[0].is_finite() {
+                return invalid("Choose a finite facing angle for the placement");
+            }
         }
         if !["Scenery", "Vehicle", "Player spawn", "Netgame item"].contains(&old.kind.as_str())
             || old.source_offset.is_none()

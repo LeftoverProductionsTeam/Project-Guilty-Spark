@@ -4492,7 +4492,9 @@ export default function World({
               </div>
                 :chosen.sourceOffset !== null && (
                 <Notice>
-                  Native rebuild: position and rotation. Scale and new instances are editor-only.
+                  {ceCopyPlay && bspCount===1 && (chosen.kind==='Player spawn'||chosen.kind==='Netgame item')
+                    ? 'Move or turn this marker, then choose Play to check a private copy. New markers and size changes need a rebuild.'
+                    : 'Native rebuild: position and rotation. Scale and new instances are editor-only.'}
                 </Notice>
               )}
               <div className="inspector-actions">
