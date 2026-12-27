@@ -1,5 +1,12 @@
 # Spark creator handoff
 
+**Restart a fight when time runs out**
+
+1. In **Level editor → AI encounters**, choose each enemy group and turn off **Random amount** and **Respawn**. Place the groups before adding them to the fight.
+2. In **Inspector → Properties → Logic / Events → Build a combat objective**, choose **First group**, enter the objective and use **Add group to this fight** for each additional group.
+3. Check **Retry on timeout**, set **Seconds**, then choose **Add combat sequence**. Save. The mission waits for a safe checkpoint before starting the fight. Allow time for the game to restore it after the deadline.
+4. For a Custom Edition campaign with Forerunner connected, open the build panel. Choose **Default renderer**, **Two-player co-op on this PC** and **Test AI combat**. Expand **AI test** after the timeout. **Checkpoint restored** reports the host rewind. Check each player's reading after the restore time to confirm that the tracked actor returned. Other squad members can have different outcomes. Choose **Stop playtest** when finished.
+
 **Test a fight in a Custom Edition campaign** · In **Level editor**, place an AI spawner and choose an enemy faction. Save. Open the build panel and select **Test AI combat**. For a local comparison, first choose **Default renderer** and check **Two-player co-op on this PC**. Forerunner aims and fires automatically. Use **Play** instead for manual control. Expand **AI test** to see the first active actor in each group. Compare the host and guest health readings at the displayed simulation times. **Down** refers to that actor, not the whole group. **Waiting** means Spark has no matching reading yet. Choose **Stop playtest** when finished.
 
 **Test a campaign with two players on one PC** · Open your editable Custom Edition campaign in **Level editor**. In the build panel choose the default renderer, tick **Two-player co-op on this PC**, then click **Play**. Spark opens two private Forerunner windows using the same map. Wait for the two-player verification message. Use **Stop playtest** to close both. You don’t need a multiplayer rules file. This tests a local pair, without publishing a lobby.

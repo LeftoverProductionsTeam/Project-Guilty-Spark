@@ -1322,6 +1322,9 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
     let mut receipt = MatchReceipt::default();
     let mut pair_receipt = private_pair::PairReceipt::default();
     let mut guest_map_loaded=false;
+    // The diagnostic file and console tail update on separate passes. Publish
+    // a restore only alongside the corresponding per-attempt combat samples.
+    let mut observed_reload=None;
     let mut combat=if run.stage.combat_test {lock(&session.view)?.combat_groups.clone()} else {Vec::new()};
     let map_marker=format!("mcc: loaded mcc_maps\\{} (",run.stage.map);
     let ready_log = reg.reviewed_companion.as_ref()
@@ -1427,7 +1430,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 }
             }
             if run.stage.combat_test && view.game_sha256.is_some() && fault.is_none(){
-                observe_reload(&mut view.checkpoint_reload,&output);
+                observe_reload(&mut observed_reload,&output);
             }
             if run.stage.check_pickups && fault.is_none() && view.game_sha256.is_some() {
                 observe_pickups(&mut view.pickup_types, &output);
@@ -1460,13 +1463,14 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 local_map_loaded |= tail.lines().any(|line|line.split_once(&map_marker).is_some_and(|(_,rest)|
                     rest.split_once(" tags, ").is_some_and(|(count,parts)|count.parse::<u32>().is_ok_and(|n|n>0) && parts.ends_with(" bytes of runtime tags)"))));
                 if local_map_loaded {
-                    if view.game_sha256.is_some(){observe_reload(&mut view.checkpoint_reload,&tail);}
-                    observe_combat(&mut combat,&tail,view.checkpoint_reload.as_ref().map(|r|r.at_tick));
+                    if view.game_sha256.is_some(){observe_reload(&mut observed_reload,&tail);}
+                    observe_combat(&mut combat,&tail,observed_reload.as_ref().map(|r|r.at_tick));
                     if let Some(guest)=run.guest.as_ref().filter(|_|guest_map_loaded) {
                         let samples=String::from_utf8_lossy(&lock(&guest.tail)?).to_string();
                         observe_bodies(&mut combat,&samples,true);
                     }
                     if view.game_sha256.is_some() {
+                        view.checkpoint_reload.clone_from(&observed_reload);
                         view.combat_groups.clone_from(&combat);
                     }
                 }
