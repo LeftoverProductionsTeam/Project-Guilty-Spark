@@ -1173,6 +1173,54 @@ try {
       await expect(panel.getByLabel('Respawn time')).toHaveValue('15');
       console.log('Viewport click restored correct AI group');
     }
+    if(reuse&&!nativeSpawner){
+      await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+      const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
+      await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room A 1$/}).click();
+      const options=page.locator('.construction-options');
+      const picker=options.locator('.volume-set-picker');
+      const contents=picker.locator('.volume-contents');
+      for(const section of [options,picker,contents]){
+        if(!await section.evaluate(el=>el.open))await section.locator(':scope > summary').click();
+      }
+      await picker.getByRole('button',{name:'Select all',exact:true}).click();
+      await contents.getByRole('button',{name:/^Include spawner/}).click();
+      await expect(contents.locator(':scope > summary')).toContainText('10 selected');
+      await picker.getByLabel('Move X',{exact:true}).fill('50');
+      await picker.getByRole('button',{name:'Copy set here',exact:true}).click();
+      await expect(workshop.locator('footer')).toContainText('2 authored portals');
+      for(const [key,count] of [['',4],['Control+z',2],['Control+y',4]]){
+        if(key)await page.keyboard.press(key);
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>(await read())?.length,{timeout:12000}).toBe(count);
+      }
+      const saved=await read();
+      expect(saved.slice(0,2)).toEqual([first,second]);
+      expect(saved[2].spawner.group).not.toBe(first.spawner.group);
+      expect(saved[3].spawner.group).toBe(saved[2].spawner.group);
+      for(const [index,source] of [first,second].entries()){
+        const copy=saved[index+2];
+        expect(copy.actorPath).toBe(source.actorPath);
+        expect(copy.spawner).toEqual({...source.spawner,group:saved[2].spawner.group});
+        const positions=e=>[...e.starts,...e.patrol?.points??[],...e.combat?.points??[]].map(p=>p.position);
+        const before=positions(source),after=positions(copy);
+        expect(after.length).toBe(before.length);
+        before.forEach(([x,y,z],i)=>{
+          expect(after[i][0]).toBeCloseTo(x+50,4);
+          expect(after[i][1]).toBeCloseTo(y,4);
+          expect(after[i][2]).toBeCloseTo(z,4);
+        });
+      }
+      const id=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
+      await page.reload();
+      await chooseTool(page,'Map library');
+      await page.locator('.map-card[data-project-id="'+id+'"]').click();
+      await chooseTool(page,'Level editor');
+      await mode.getByRole('button',{name:'AI encounters',exact:true}).click();
+      await expect(page.locator('.forge-ai-encounters').getByLabel('Campaign encounter',{exact:true}).locator('option')).toHaveCount(4);
+      expect(await read()).toEqual(saved);
+      receipt.checks.push('Mixed spawner and connected rooms copied together, independent group, patrol and firing positions, Undo, Redo, Save and reopen');
+    }
     if(nativeSpawner){
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
       console.log('Campaign start groups',JSON.stringify([first,second]));

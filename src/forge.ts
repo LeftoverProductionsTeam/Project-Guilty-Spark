@@ -376,6 +376,27 @@ export function applyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof t
   return result;
 }
 
+/** A mixed spawner has one encounter per enemy type, but moves as a unit. */
+export function workshopSpawnerGroups(entries:QuickForgeDocument['campaignEncounters'],nodes:readonly ForgeNode[]){
+  const groups=new Map<string,{names:string[];ids:string[];blocked?:string}>();
+  const byName=new Map<string,string>();
+  for(const entry of entries??[]){
+    const key=entry.spawner?.group;
+    if(!key)continue;
+    if(!groups.has(key))groups.set(key,{names:[],ids:[]});
+    groups.get(key)!.names.push(entry.name);
+    byName.set(entry.name,key);
+  }
+  for(const node of nodes){
+    if(node.type!=='campaignStart'&&node.type!=='campaignPatrol'&&node.type!=='campaignFiring')continue;
+    const group=groups.get(byName.get(node.value.encounterName)??'');
+    if(!group)continue;
+    group.ids.push(node.value.id);
+    if(node.value.locked||!node.value.visible)group.blocked??=node.value.name;
+  }
+  return [...groups.values()].filter(group=>group.ids.length);
+}
+
 export function remainingSquadPoints(nodes:readonly ForgeNode[],ids:ReadonlySet<string>){
   const points=nodes.flatMap(n=>n.type==='campaignStart'||n.type==='campaignPatrol'||n.type==='campaignFiring'?[n.value]:[]);
   const squads=new Set(points.filter(p=>ids.has(p.id)).map(p=>p.encounterName));

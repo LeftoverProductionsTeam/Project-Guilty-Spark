@@ -27,7 +27,7 @@ import {
 import { beginProjectMutation, projectMutationPending } from './projectMutation';
 import { cross, sub, dot } from './bspWorkshop';
 import type { BspBrush } from './bspWorkshop';
-import {remainingSquadPoints,copyWorkshopSet,applyWorkshopSet,forgeNodes,workshopRoomContents,removeForgeNodes,duplicateForgeNodes,forgePlayerStart,mapForgeNodes,transformForgeNode,type QuickForgeDocument} from './forge';
+import {workshopSpawnerGroups,remainingSquadPoints,copyWorkshopSet,applyWorkshopSet,forgeNodes,workshopRoomContents,removeForgeNodes,duplicateForgeNodes,forgePlayerStart,mapForgeNodes,transformForgeNode,type QuickForgeDocument} from './forge';
 import {campaignEncounterStarts,customizeCampaignCombat} from './nativeOperations';
 function volume(b: BspBrush) {
   return b.faces.reduce(
@@ -943,6 +943,29 @@ describe('Workshop sets with gameplay items',()=>{
     assert.throws(()=>copyWorkshopSet(mission,plan,fight.ids.filter(id=>id!=='gun'),fight.id),/pickup/);
     assert.deepEqual(readCampaignFight(logic.rules[1])!.travel,[{id:logic.triggers[3].id,objective:'Cross'}]);
     assert.throws(()=>copyWorkshopSet(mission,plan,fight.ids.filter(id=>id!=='bridge'),fight.id),/Include all/);
+  });
+
+  it('copies mixed spawners with every route and independent group identity',()=>{
+    const {doc,source,pick}=fixture();
+    const first=doc.campaignEncounters![0];
+    first.spawner={group:'mixed',health:135,respawnSeconds:15};
+    const other=structuredClone(first);
+    other.name='backup';
+    other.position[0]+=.5;
+    doc.campaignEncounters!.push(other);
+    const list=(d:QuickForgeDocument)=>workshopSpawnerGroups(d.campaignEncounters,forgeNodes(d));
+    const [unit]=list(doc);
+    assert.deepEqual(unit.names,[first.name,other.name]);
+    assert.ok(unit.ids.includes('campaignPatrol:backup:pt'));
+    const plan=transformWorkshopSet(source,pick,{kind:'move',offset:[30,2,1],degrees:90,percent:150});
+    const copy=JSON.parse(JSON.stringify(copyWorkshopSet(doc,plan,unit.ids))) as QuickForgeDocument;
+    const groups=list(copy);
+    assert.equal(groups.length,2);
+    assert.deepEqual(groups[0],unit);
+    assert.equal(groups[1].ids.length,unit.ids.length);
+    assert.equal(copy.campaignEncounters![3].spawner?.health,135);
+    other.patrol!.points[0].locked=true;
+    assert.match(list(doc)[0].blocked!,/backup/);
   });
 
   it('copies fitted and loose portals, objects and whole independent squads with the set',()=>{

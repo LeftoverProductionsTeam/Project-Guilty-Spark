@@ -2601,7 +2601,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             {doc.workshop&&!doc.native&&<details className="construction-options" onToggle={event=>{if(event.currentTarget.open)setPrefabs(readVolumePrefabs());}}>
               <summary>Tunnel settings &amp; saved volumes · {prefabs.length}{selectedVolume&&studioRole!=='viewer'?' · Move, copy or join':''}</summary>
               <PassageFinishes materials={doc.materials} finish={passageMaterials} change={setPassageMaterials}/>
-              {selectedVolume&&studioRole!=='viewer'&&<VolumeSetPicker survival={!doc.native&&isSoloSurvivalMode(doc.gameMode)?project.firefight??undefined:undefined}
+              {selectedVolume&&studioRole!=='viewer'&&<VolumeSetPicker encounters={doc.campaignEncounters} survival={!doc.native&&isSoloSurvivalMode(doc.gameMode)?project.firefight??undefined:undefined}
                 logic={doc.native?undefined:doc.logic} rules={doc.gameMode==='campaign'&&doc.logic?.manualSource==null?doc.logic?.rules:undefined} key={project.id+':'+selectedVolume.id}
                 paint={Object.values(passageMaterials).some(Boolean)?async ids=>{
                   try{

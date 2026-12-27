@@ -1,6 +1,6 @@
 import {collectDeviceLinks,type NativeLogicDocument,workshopFightItems,type LogicRule} from '../nativeLogic';
 import {memo,useEffect,useMemo,useRef,useState} from 'react';
-import {planTeamCopy,type TeamCopy,remainingSquadPoints,nodeCategory,workshopRoomContents,type ForgeNode} from '../forge';
+import {workshopSpawnerGroups,type QuickForgeDocument,planTeamCopy,type TeamCopy,remainingSquadPoints,nodeCategory,workshopRoomContents,type ForgeNode} from '../forge';
 import {
   transformWorkshopSet, workshopFaceLabel, workshopWalls, worldVertex,
   type BspBrush,type BspWorkshopSource,type WorkshopSetEdit,type WorkshopSetSelection,
@@ -10,6 +10,7 @@ import type {Vec3} from '../types';
 import {nativeZoneAssignments,type FirefightConfig,type WorkshopZones} from '../firefight';
 
 interface Props {
+  encounters?:QuickForgeDocument['campaignEncounters'];
   paint?:(ids:string[])=>Promise<void>;
   survival?:FirefightConfig;
   source:BspWorkshopSource;
@@ -62,7 +63,7 @@ const SetPlan=memo(function SetPlan({before,after,target,points}:{before:BspWork
   </svg>;
 });
 
-function SetContents({nodes,source,selection,ids,setIds}:Pick<Props,'nodes'|'source'>&{
+function SetContents({encounters,nodes,source,selection,ids,setIds}:Pick<Props,'encounters'|'nodes'|'source'>&{
   selection:WorkshopSetSelection;ids:string[];setIds:(ids:string[])=>void;
 }){
   const [search,setSearch]=useState('');
@@ -72,6 +73,7 @@ function SetContents({nodes,source,selection,ids,setIds}:Pick<Props,'nodes'|'sou
   const [onlyPicked,setOnlyPicked]=useState(false);
   const [notice,setNotice]=useState('');
   const selected=useMemo(()=>new Set(ids),[ids]);
+  const spawners=useMemo(()=>open?workshopSpawnerGroups(encounters,nodes):[],[encounters,nodes,open]);
   const missing=useMemo(()=>open&&selected.size?remainingSquadPoints(nodes,selected):[],[nodes,selected,open]);
   const rows=useMemo(()=>{
     if(!open)return [];
@@ -106,6 +108,20 @@ function SetContents({nodes,source,selection,ids,setIds}:Pick<Props,'nodes'|'sou
         <input type="search" placeholder="Find starts, objects, AI…" aria-label="Find gameplay items" value={search}
           onChange={e=>{setSearch(e.target.value);setPage(0);}}/>
       </div>
+      {spawners.length>0&&<div className="button-row" role="group" aria-label="Whole AI spawners">
+        {spawners.map(({names,ids:points,blocked})=>{
+          const count=points.filter(id=>selected.has(id)).length;
+          const all=count===points.length;
+          return <button type="button" key={names[0]} aria-pressed={all?'true':count?'mixed':'false'}
+            title={names.join(', ')} onClick={()=>{
+              if(!all&&blocked){setNotice('Show and unlock '+blocked+' to include this spawner.');return;}
+              const group=new Set(points);
+              setIds(all?ids.filter(id=>!group.has(id)):[...new Set([...ids,...points])]);
+              setPage(0);setSearch('');setOnlyPicked(!all);
+              setNotice(all?'Spawner deselected.':'All enemy types, starts, patrols and firing positions selected. Include their rooms too.');
+            }}>{all?'Remove':'Include'} spawner · {names[0]} · {count}/{points.length} points</button>;
+        })}
+      </div>}
       {notice&&<small role="status">{notice}</small>}
       <div className="volume-set-items">
         {!rows.length&&<small>No matching items.</small>}
@@ -138,7 +154,7 @@ export function CopyTeams({plan,options,change}:{
   </div>;
 }
 
-function SetControls({survival,source,anchor,faceId,selection,apply,disabled,nodes,rules,logic,saveItems,recent}:Pick<Props,'survival'|'recent'|'logic'|'rules'|'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
+function SetControls({encounters,survival,source,anchor,faceId,selection,apply,disabled,nodes,rules,logic,saveItems,recent}:Pick<Props,'encounters'|'survival'|'recent'|'logic'|'rules'|'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
   selection:WorkshopSetSelection;
   saveItems:(name:string,ids:string[],wire:boolean,zones?:string[])=>void;
 }) {
@@ -274,7 +290,7 @@ function SetControls({survival,source,anchor,faceId,selection,apply,disabled,nod
         <small>Only groups using selected zones move to the copy. Other groups keep their original zones. Previously prepared rounds update with the room when their scripts are unchanged.</small>
       </>}
     </details>}
-    {!!nodes.length&&<SetContents key={JSON.stringify(selection.volumes)} nodes={nodes} source={source} selection={selection} ids={ids} setIds={next=>{setError('');setIds(next);}}/>}
+    {!!nodes.length&&<SetContents encounters={encounters} key={JSON.stringify(selection.volumes)} nodes={nodes} source={source} selection={selection} ids={ids} setIds={next=>{setError('');setIds(next);}}/>}
     {!!fights.length&&<label>Campaign fight to copy
       <select value={fight?.id??''} onChange={e=>{setFightId(e.target.value);setError('');}}>
         <option value="">No fight</option>
@@ -316,7 +332,7 @@ function SetControls({survival,source,anchor,faceId,selection,apply,disabled,nod
   </fieldset>;
 }
 
-export default function VolumeSetPicker({paint,survival,source,anchor,save,rules,logic,recent,apply,disabled,faceId,nodes}:Props) {
+export default function VolumeSetPicker({encounters,paint,survival,source,anchor,save,rules,logic,recent,apply,disabled,faceId,nodes}:Props) {
   const [restore,setRestore]=useState(0);
   const initial=recent?.anchorId===anchor.id?recent:undefined;
   const [volumes,setVolumes]=useState<string[]>(initial?.volumes??[]);
@@ -350,7 +366,7 @@ export default function VolumeSetPicker({paint,survival,source,anchor,save,rules
       </div>
       {source.portals.some(p=>p.fit&&include(p.fit.brushId))&&<small>Fitted portals move with their room. Check them to save them with the set.</small>}
       {disabled&&<small>Finish the current operation or leave shared editing to move this set.</small>}
-      <SetControls survival={survival} key={restore} recent={initial} logic={logic} rules={rules} source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId} saveItems={(name,ids,wire,zones)=>{
+      <SetControls encounters={encounters} survival={survival} key={restore} recent={initial} logic={logic} rules={rules} source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId} saveItems={(name,ids,wire,zones)=>{
         if(save(volumes,portals,name,ids,wire,zones)){
           setVolumes([]);setPortals([]);
           if(panel.current)panel.current.open=false;
