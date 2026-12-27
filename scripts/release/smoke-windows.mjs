@@ -1062,6 +1062,7 @@ try {
     await panel.getByLabel('Custom health').check();
     const transfer=copyCE&&process.env.SPARK_SQUAD_TRANSFER==='1';
     const arrival=transfer&&process.env.SPARK_SQUAD_ARRIVAL==='1';
+    const partial=arrival&&process.env.SPARK_SQUAD_PARTIAL==='1';
     let playTitle=campaignTitle;
     const reward=copyCE&&process.env.SPARK_SQUAD_REWARD==='1';
     const squadHealth=reward?5:copyCE&&process.env.SPARK_SQUAD_COMBAT==='1'?15:135;
@@ -1275,6 +1276,18 @@ try {
     }
     if(copyCE){
       const retry=process.env.SPARK_SQUAD_RETRY==='1';
+      async function addOccupiedArea(inspector){
+        const logic=inspector.locator(".forge-logic-events");
+        if(!await logic.evaluate(el=>el.open))await logic.locator(":scope > summary").click({timeout:8000});
+        // Cover the starting floor. This tests an occupied area, not walking into it.
+        await logic.getByRole('button',{name:'Add trigger volume'}).click({timeout:8000});
+        for(const [label,value] of [['Position X','0'],['Position Y','0'],['Position Z','1'],['Trigger width','11'],['Trigger depth','9']]){
+          const field=inspector.getByLabel(label,{exact:true});
+          await field.fill(value,{timeout:8000});await field.press('Tab');
+          await expect(field).toHaveValue(value);
+        }
+        if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click({timeout:8000});
+      }
       let supply;
       if(retry||reward){
         const squads=await read();
@@ -1310,31 +1323,35 @@ try {
           await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
           const logic=inspector.locator('.forge-logic-events');
           if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click({timeout:8000});
-          if(arrival){
-            // Cover the starting floor. This tests an occupied area, not walking into it.
-            await logic.getByRole('button',{name:'Add trigger volume'}).click({timeout:8000});
-            for(const [label,value] of [['Position X','0'],['Position Y','0'],['Position Z','1'],['Trigger width','11'],['Trigger depth','9']]){
-              const field=inspector.getByLabel(label,{exact:true});
-              await field.fill(value,{timeout:8000});await field.press('Tab');
-              await expect(field).toHaveValue(value);
-            }
-            if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click({timeout:8000});
-          }
+          if(arrival)await addOccupiedArea(inspector);
           const setup=logic.locator('details').filter({has:page.getByText('Build a combat objective',{exact:true})}).last();
           await setup.getByText('Build a combat objective',{exact:true}).click({timeout:8000});
+          if(partial){
+            await setup.getByRole('combobox',{name:'First group',exact:true}).selectOption(squads[1].name,{timeout:8000});
+            await setup.getByLabel('First objective').fill('Source only patrol.',{timeout:8000});
+            await setup.getByRole('combobox',{name:'Second group',exact:true}).selectOption(squads[0].name,{timeout:8000});
+            await setup.getByLabel('Second objective').fill('Clear the entrance for supplies.',{timeout:8000});
+            await setup.getByRole('button',{name:'Add reinforcement stage'}).click({timeout:8000});
+            await setup.getByRole('combobox',{name:'Stage 3 group',exact:true}).selectOption(squads[2].name,{timeout:8000});
+            await setup.getByLabel('Stage 3 objective').fill('Clear the next room.',{timeout:8000});
+            const prizes=setup.locator('details').filter({has:page.getByText(/^Supplies after fight 2/)}).last();
+            await prizes.locator(':scope > summary').click({timeout:8000});
+            await prizes.getByLabel('Add pickup').selectOption(supply.id,{timeout:8000});
+          }else{
           await setup.getByRole('combobox',{name:'First group',exact:true}).selectOption(squads[0].name,{timeout:8000});
           await setup.getByLabel('First objective').fill(transfer?'Clear the entrance for supplies.':'Clear the entrance for a pistol.',{timeout:8000});
           await setup.getByText(/^Supplies after fight 1/).click({timeout:8000});
           await setup.getByLabel('Add pickup').selectOption(supply.id,{timeout:8000});
           await setup.getByRole('combobox',{name:'Second group',exact:true}).selectOption(squads[2].name,{timeout:8000});
           await setup.getByLabel('Second objective').fill('Clear the next room.',{timeout:8000});
+          }
           if(arrival){
-            await setup.getByLabel('Before fight 2').selectOption({index:1},{timeout:8000});
+            await setup.getByLabel(partial?'Before fight 3':'Before fight 2').selectOption({index:1},{timeout:8000});
             await setup.getByLabel('Travel objective').fill('Regroup at the entry.',{timeout:8000});
           }
           await setup.getByLabel('Mission outcome').selectOption('save',{timeout:8000});
           await setup.getByRole('button',{name:'Add combat sequence'}).click({timeout:8000});
-          const step=logic.getByLabel('Sequence step 4',{exact:true});
+          const step=logic.getByLabel(partial?'Sequence step 8':'Sequence step 4',{exact:true});
           await expect(step).toHaveValue('releaseSupplies');
           await page.evaluate(()=>document.activeElement?.blur());
           await page.keyboard.press('Control+z');
@@ -1353,13 +1370,15 @@ try {
           expect(doc.placements).toEqual([supply]);
           expect(doc.campaignEncounters[0].starts).toHaveLength(1);
           expect(doc.logic.rules[0].actions).toMatchObject([
+            ...(partial?[{kind:'objective',text:'Source only patrol.'},{kind:'aiPlace',encounterName:squads[1].name},{kind:'waitForEncounterClear',encounterName:squads[1].name},{kind:'saveAndWait'}]:[]),
             {kind:'objective'},{kind:'aiPlace',encounterName:squads[0].name},{kind:'waitForEncounterClear',encounterName:squads[0].name},
             {kind:'releaseSupplies',targetId:supply.id},
             ...(arrival?[{kind:'objective',text:'Regroup at the entry.'},{kind:'waitForArea',triggerId:doc.logic.triggers[0].id}]:[]),
             {kind:'saveAndWait'},
             {kind:'objective'},{kind:'aiPlace',encounterName:squads[2].name},{kind:'waitForEncounterClear',encounterName:squads[2].name},{kind:'saveAndWait'},
           ]);
-          console.log('Reopened two-stage combat sequence with first-fight supply',supply.id);
+          console.log('Reopened campaign with supply',supply.id);
+          let entrance;
           if(transfer){
             const originId=id;
             const title='Supply passage';
@@ -1391,15 +1410,30 @@ try {
             await properties.getByLabel('Use campaign starting loadout',{exact:true}).check({timeout:8000});
             await page.keyboard.press('Control+s');
             await expect.poll(async()=> (await current()).gameMode,{timeout:12000}).toBe('campaign');
+            if(partial){
+              await addOccupiedArea(properties);
+              await page.keyboard.press('Control+s');
+              await expect.poll(async()=> (await current()).logic?.triggers?.length,{timeout:10000}).toBe(1);
+              entrance=(await current()).logic.triggers[0];
+            }
             await mode.getByRole('button',{name:'AI encounters',exact:true}).click({timeout:8000});
             const bring=properties.locator('details').filter({has:page.getByText('Bring a squad or fight from another campaign',{exact:true})}).last();
             await bring.locator(':scope > summary').click({timeout:8000});
             await bring.getByLabel('Source campaign').selectOption(originId,{timeout:8000});
             await bring.getByLabel('What to bring').selectOption(doc.logic.rules[0].id,{timeout:8000});
-            await expect(bring.getByLabel('Last stage')).toHaveValue('1');
+            await expect(bring.getByLabel('Last stage')).toHaveValue(partial?'2':'1');
+            if(partial){
+              await bring.getByLabel('First stage').selectOption('1',{timeout:8000});
+              await bring.getByLabel('Start fight').selectOption(entrance.id,{timeout:8000});
+            }
             const confirm=bring.getByLabel(/My destination kit contains these tags/);
             await bring.getByRole('button',{name:'Check destination tags',exact:true}).click({timeout:8000});
             await expect(bring.getByText(/^([1-9]\d*)\/\1 files found by name\.$/)).toBeVisible({timeout:30000});
+            if(partial){
+              const enemy=bring.getByRole('combobox',{name:/^Enemy ·/});
+              await enemy.selectOption(squads[1].actorPath,{timeout:8000});
+              await expect(enemy).toHaveValue(squads[1].actorPath);
+            }
             await confirm.check({timeout:8000});
             await bring.getByRole('button',{name:'Place fight',exact:true}).click({timeout:8000});
             const rect=await canvas.boundingBox();
@@ -1425,13 +1459,20 @@ try {
             expect(prize.tagPath).toBe(supply.tagPath);
             const [a,b]=copy.campaignEncounters;
             const steps=copy.logic.rules[0].actions;
-            expect(steps.map(s=>s.kind)).toEqual(doc.logic.rules[0].actions.map(s=>s.kind));
+            expect(steps.map(s=>s.kind)).toEqual(doc.logic.rules[0].actions.slice(partial?4:0).map(s=>s.kind));
+            if(partial){
+              expect(copy.logic.rules[0].event).toMatchObject({kind:'enter',triggerId:entrance.id});
+              expect(steps[0].text).toBe('Clear the entrance for supplies.');
+              expect(a.actorPath).toBe(squads[1].actorPath);
+              expect(b.actorPath).toBe(squads[1].actorPath);
+              expect(a.actorPath).not.toBe(squads[0].actorPath);
+            }
             expect(steps[3].targetId).toBe(prize.id);
             expect(steps[1].encounterName).toBe(a.name);
             expect(steps[arrival?8:6].encounterName).toBe(b.name);
             if(arrival){
-              expect(copy.logic.triggers).toHaveLength(1);
-              const area=copy.logic.triggers[0];
+              expect(copy.logic.triggers).toHaveLength(partial?2:1);
+              const area=copy.logic.triggers.find(t=>t.id!==entrance?.id);
               expect(area.id).not.toBe(doc.logic.triggers[0].id);
               expect(steps[5].triggerId).toBe(area.id);
               for(let i=0;i<3;i++)expect(area.position[i]-a.starts[0].position[i]).toBeCloseTo(doc.logic.triggers[0].position[i]-doc.campaignEncounters[0].starts[0].position[i],3);

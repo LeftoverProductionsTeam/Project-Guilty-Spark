@@ -2,6 +2,8 @@
 
 **Bring a fight into a second campaign**
 
+To skip an opening patrol, set **First stage** to 2 before choosing **Start fight**. Pick an area you already placed in the new map. After **Check destination tags**, use **Enemy** to change every selected group that uses that enemy. Leave **Reward** on **Copy with formation** for a separate pickup. In the two-player playtest, expand **Fight supplies** to see when each player’s game first saw it. This tells you it appeared, not whether anyone picked it up.
+
 1. Save the source campaign. In the destination, choose **Level editor → AI encounters → Bring a squad or fight from another campaign**.
 2. Pick **Source campaign**, then **What to bring → Fight**. Set the first and last stages. Leave **Reward** and **Travel area** on **Copy with formation** to move them with the squad. Pick an existing item or area to use it instead.
 3. Choose **Check destination tags**. Spark checks filenames and types. Review any missing files and confirm the destination has the required tags, and choose **Place fight**. Click the floor for the first enemy. Keep enough space for the rest of the formation, rewards and areas.
