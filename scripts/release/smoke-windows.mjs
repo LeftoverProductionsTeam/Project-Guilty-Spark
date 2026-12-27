@@ -1599,6 +1599,36 @@ try {
         expect(reviewed[1].behavior).toMatchObject({initialState:'moving_loop_back_and_forth',returnState:'moving_loop_back_and_forth'});
       }
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===playTitle).id;
+      const handoff=process.env.SPARK_SQUAD_HANDOFF==='1';
+      if(handoff){
+        const properties=page.locator('.forge-inspector:visible');
+        await properties.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+        const logic=properties.locator('.forge-logic-events');
+        if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+        await logic.getByRole('button',{name:'Add sequence',exact:true}).click({timeout:10000});
+        const seq=logic.locator('.forge-logic-rule').last();
+        await seq.getByLabel('Logic event',{exact:true}).selectOption('timer');
+        const timer=seq.getByLabel('Logic timer seconds',{exact:true});
+        await timer.fill('10');await timer.press('Enter');
+        await seq.getByLabel('Sequence step 1',{exact:true}).selectOption('finishMission');
+        const next=seq.getByLabel('Next campaign map');
+        await next.fill('sounds.map');await next.press('Enter');
+        await expect(seq).toContainText('shared game resources');
+        await seq.getByRole('button',{name:'Browse Forerunner campaigns'}).click();
+        await seq.getByLabel('Installed campaigns',{exact:true}).selectOption('be_native',{timeout:10000});
+        await expect(next).toHaveValue('be_native');
+        await page.keyboard.press('Control+z');await expect(next).toHaveValue('');
+        await page.keyboard.press('Control+y');await expect(next).toHaveValue('be_native');
+        await page.keyboard.press('Control+s');
+        const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge.logic?.rules.at(-1);
+        await expect.poll(saved,{timeout:12000}).toMatchObject({enabled:true,event:{kind:'timer',seconds:10},actions:[{kind:'finishMission',nextLevel:'be_native'}]});
+        await page.reload();
+        await chooseTool(page,'Map library');
+        await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+        await chooseTool(page,'Level editor');
+        expect((await saved()).actions[0].nextLevel).toBe('be_native');
+        console.log('CE mission link saved and reopened');
+      }
       const build=page.getByRole('region',{name:'QuickForge build & playtest'});
       const summary=build.locator('.forge-build-summary');
       if(await summary.getAttribute('aria-expanded')==='false')await summary.click();
@@ -1792,7 +1822,28 @@ try {
             await expect(group).toContainText('Host · Down');
             await expect(group).toContainText('Guest · Down');
           }
-          receipt.squadPlay={observedDown,restored,fightSupply,sha256:session.gameSha256,build:session.gameBuildId,session:session.id,engine:session.engineSha256,twoPlayers:session.localPair,
+          let destination;
+          if(handoff){
+            const sha256=process.env.SPARK_AUTHORED_CE_DONOR;
+            let live,lastPhase;
+            try{
+              await expect.poll(async()=>{
+                live=await call('runtime_rebuild_status');
+                if(!live||live.id!==session.id||['failed','stopped'].includes(live.phase))throw Error(live?.error||'Campaign ended unexpectedly');
+                if(live.phase!==lastPhase){lastPhase=live.phase;console.log('Mission status',lastPhase,live.detail);}
+                if(live.phase!=='campaignTransition')return false;
+                expect(live.gameSha256).toBeFalsy();
+                expect(live.gameBuildId).toBeFalsy();
+                return live.detail.includes('read the tags for be_native')&&live.detail.includes(sha256.slice(0,8));
+              },{timeout:80000,intervals:[500,1000]}).toBe(true);
+              const lines=live.consoleTail.split(/\r?\n/).filter(s=>/map start:|the scripts end|Custom Edition map |spark-playtest-ready-v1|map_name |failed to load/i.test(s));
+              destination={name:'be_native',sha256,detail:live.detail,lines:lines.slice(-12)};
+            }catch(error){
+              console.error('Mission diagnostic',live?.detail,live?.consoleTail?.split(/\r?\n/).filter(s=>/map|mission|level|scenario|error|halt|failed/i.test(s)).slice(-22));
+              throw error;
+            }
+          }
+          receipt.squadPlay={destination,observedDown,restored,fightSupply,sha256:session.gameSha256,build:session.gameBuildId,session:session.id,engine:session.engineSha256,twoPlayers:session.localPair,
             ...(revision?{changed:edited.name,health:175}:{})};
           await actions.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
           await expect.poll(async()=>(await call('runtime_rebuild_status'))?.phase,{timeout:20000}).toBe('stopped');

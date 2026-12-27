@@ -530,20 +530,26 @@ struct Running {
 struct CampaignWatch {
     start: String,
     departed: AtomicBool,
+    loaded: std::sync::OnceLock<String>,
 }
 impl CampaignWatch {
     fn observe(&self, log: &str) {
-        let departure = log.lines().any(|line| {
+        for line in log.lines() {
             if let Some((_, rest)) = line.split_once("the scripts end ") {
                 if let Some((_, next)) = rest.split_once(", with ") {
-                    if next.contains("@ce next") { return true; }
+                    if next.contains("@ce next") { self.departed.store(true, Ordering::Relaxed); }
                 }
             }
-            line.split_once("Custom Edition map ").and_then(|(_, rest)| rest.split_once("@ce: "))
-                .is_some_and(|(name, details)| !name.eq_ignore_ascii_case(&self.start)
-                    && details.contains(" tags, ") && details.contains(" model parts ("))
-        });
-        if departure { self.departed.store(true, Ordering::Relaxed); }
+            let Some((name, details)) = line.split_once("Custom Edition map ")
+                .and_then(|(_, rest)| rest.split_once("@ce: ")) else { continue };
+            let Some((tags, parts)) = details.split_once(" tags, ") else { continue };
+            if !name.eq_ignore_ascii_case(&self.start) && (1..=31).contains(&name.len())
+                && name.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+                && tags.parse::<u32>().is_ok_and(|v|v>0) && parts.contains(" model parts (") {
+                let _ = self.loaded.set(name.to_ascii_lowercase());
+                self.departed.store(true, Ordering::Relaxed);
+            }
+        }
     }
 }
 
@@ -1106,6 +1112,10 @@ fn forerunner_commands(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&
     };
     if startup!=stage.forerunner_startup{return Err("Forerunner startup contract changed after staging; no process was launched".into());}
     apply_forerunner_startup(&mut command,startup)?;
+    if stage.linked_campaign && !pair && stage.local_variant.is_none() {
+        // Keep the native map-start diagnostic in this private session only.
+        command.env("HALO_CONSOLE_LOG","all").env("HALO_FRAME_HITCHES","1");
+    }
     if let Some(variant) = stage.local_variant {
         if vehicle_test || stage.forerunner_vr || stage.forerunner_extraction || !core::ce_host::map_selector(&stage.map) {
             return Err("This map cannot start as a private local match.".into());
@@ -1267,7 +1277,7 @@ fn capture(mut pipe: impl Read + Send + 'static, tail: Arc<Mutex<Vec<u8>>>, driv
         let mut recent = Vec::new();
         while let Ok(n) = pipe.read(&mut bytes) {
             if n==0 { break; }
-            if let Some(watch) = campaign.as_ref().filter(|w| !w.departed.load(Ordering::Relaxed)) {
+            if let Some(watch) = campaign.as_ref().filter(|w| w.loaded.get().is_none()) {
                 recent.extend_from_slice(&bytes[..n]);
                 watch.observe(&String::from_utf8_lossy(&recent));
                 let discard = recent.len().saturating_sub(256);
@@ -1345,7 +1355,7 @@ fn prepare_clients(state:&AppState, reg:&runtime::RuntimeRegistration, stage:&St
     Ok((play_command(state,reg,stage)?,None))
 }
 fn launch_command((command,second): (Command,Option<Command>), stage: Stage) -> Reply<Running> {
-    let campaign = stage.linked_campaign.then(|| Arc::new(CampaignWatch { start: stage.map.clone(), departed: AtomicBool::new(false) }));
+    let campaign = stage.linked_campaign.then(|| Arc::new(CampaignWatch { start: stage.map.clone(), departed: AtomicBool::new(false), loaded:Default::default() }));
     let host=launch_with_telemetry(command,stage.crossing.as_ref().is_some_and(|c| c.choice.drive),campaign.clone())?;
     let guest=second.map(|command| launch_with_telemetry(command,false,campaign)).transpose()?;
     Ok(Running{guest,host,stage,started:Instant::now()})
@@ -1423,6 +1433,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
     let mut guest_map_loaded=false;
     let mut departed=false;
     let mut confirmed_before_departure=false;
+    let mut reported_destination=false;
     // The diagnostic file and console tail update on separate passes. Publish
     // a restore only alongside the corresponding per-attempt combat samples.
     let mut observed_reload=None;
@@ -1441,6 +1452,21 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
             view.game_sha256=None;
             view.phase="campaignTransition".into();
             view.detail="Mission changed. The starting build no longer identifies the current map. Check the next mission in Forerunner.".into();
+        }
+        if departed && !reported_destination {
+            if let Some(name) = run.host.campaign.as_ref().and_then(|watch| watch.loaded.get()) {
+                let relative = format!("data/maps_ce/{name}.map");
+                if let Some(pin) = run.stage.staged_sha256.get(&relative) {
+                    let path = run.stage.root.join(&relative);
+                    core::reject_links(&path).map_err(error)?;
+                    if maps::hash_file(&path).map_err(error)? != *pin {
+                        return Err(format!("{name}.map changed during the mission transition. Stop and play again."));
+                    }
+                    lock(&session.view)?.detail=format!(
+                        "Forerunner read the tags for {name}. Private copy {:.8} matches the installed mission at launch. Check gameplay in Forerunner.", pin);
+                }
+                reported_destination=true;
+            }
         }
         if let Some(guest)=&mut run.guest {
             if let Some(exit)=guest.process.child.try_wait().map_err(error)? {
@@ -1463,6 +1489,10 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 if let Some(fault)=fatal_native_line(&log){return Err(format!("Player two reported: {fault}"));}
                 Some(log)
             } else { None };
+            if let Some(watch) = run.host.campaign.as_ref().filter(|w| w.loaded.get().is_none()) {
+                watch.observe(&output);
+                if let Some(guest) = &guest_output { watch.observe(guest); }
+            }
             let fault=fatal_native_line(&output);
             let mut view=lock(&session.view)?;
             if let Some(mode)=run.stage.tracing {
@@ -1962,7 +1992,7 @@ mod tests {
 
     #[test]
     fn campaign_link_departure_survives_split_and_evicted_messages() {
-        let watch = Arc::new(CampaignWatch { start:"first".into(), departed:AtomicBool::new(false) });
+        let watch = Arc::new(CampaignWatch { start:"first".into(), departed:AtomicBool::new(false), loaded:Default::default() });
         watch.observe("Custom Edition map first@ce: 42 tags, 1 model parts (ok)");
         assert!(!watch.departed.load(Ordering::Relaxed));
         let bytes = format!("{}the scripts end first@ce, with second@ce next\n{}", " ".repeat(4088), " ".repeat(40000));
@@ -1971,7 +2001,9 @@ mod tests {
         assert!(watch.departed.load(Ordering::Relaxed));
         assert_eq!(tail.lock().unwrap().len(),32768);
         watch.departed.store(false, Ordering::Relaxed);
+        assert!(watch.loaded.get().is_none());
         watch.observe("Custom Edition map second@ce: 42 tags, 1 model parts (ok)");
+        assert_eq!(watch.loaded.get().unwrap(),"second");
         assert!(watch.departed.load(Ordering::Relaxed));
     }
     #[test]
