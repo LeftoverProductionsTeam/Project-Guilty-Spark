@@ -87,7 +87,7 @@ import {nativeEdgePick,donorPoint} from '../seamEdges';
 import {nativeSurfacePicks,type NativeSurfacePick,type NativeSurfaceSelection} from '../nativeSurfacePick';
 import {configureSourceTexture} from '../sourceTexture';
 import {useReplacementTextures} from '../useReplacementTextures';
-import {readOwnedBitmapMipmaps} from '../ownedBitmapMipmaps';
+import {readOwnedBitmapMipmaps, readReplacementTexture} from '../ownedBitmapMipmaps';
 import {playerStartCamera} from '../sourceCamera';
 import {sourceSpartan} from '../sourceSpartan';
 import SceneEnvironment from './SceneEnvironment';
@@ -108,7 +108,6 @@ import { decodeHaloDds } from '../haloDds';
 import { call, native } from '../api';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {PickupModeChoices} from './PowerupStudio';
-import { decodeOwnedBitmapPreview } from '../ownedBitmapPreview';
 import { MAX_OWNED_PREVIEWS_PER_CLICK, materialPreviewBatch,remainingMaterialTasks,canRequestBitmapMetadata } from '../ownedMaterialBatch';
 import type { OwnedMaterialPreviewTask } from '../ownedMaterialBatch';
 import {bitmapImageKey, groupBitmapSlots, decodeOwnedBitmapBatch, uniqueBitmapTargets, MAX_NATIVE_BATCH_RGBA_BYTES} from '../ownedBitmapBatch';
@@ -123,7 +122,6 @@ import MapSounds from './MapSounds';
 import SpatialAudioListener from './SpatialAudioListener';
 import ViewportTelemetry from './ViewportTelemetry';
 import type {OpenProject} from '../types';
-import type { OwnedBitmapPreview } from '../ownedBitmapPreview';
 import { verifyResourceAudit } from '../resourceAudit';
 import type { ResourceMapAudit } from '../resourceAudit';
 import { encodeHaloSourceTiff } from '../haloTiff';
@@ -1692,50 +1690,51 @@ export default function World({
   },[shaderTextures,replacements,inspectorImages]);
   const extraTextures=useMemo(()=>({...sourceExtraTextures,...extraReplacements}),[sourceExtraTextures,extraReplacements]);
   extrasRef.current = extraTextures;
-  /** Preview a matching classic bitmap using verified internal cache data or
-   * strictly indexed external pixels from the user's explicitly pinned file. */
-  async function previewInternalBitmap(shaderTagId: number, bitmapTagId: number) {
-    if (!inspection || !native || bitmapRequests.current.has(shaderTagId)) return;
-    if (!inspection.tags.some(t => t.id === bitmapTagId && t.class === 'bitm')) {
-      notify('The shader bitmap is not verified in the current cache'); return;
-    }
-    bitmapRequests.current.add(shaderTagId);
-    setLoadingOwnedBitmap(old => ({...old, [shaderTagId]:true}));
-    const sourceSha256 = inspection.sha256;
-    const expectedProjectId = project.id;
-    try {
-      const response = await call<OwnedBitmapPreview>('preview_owned_cache_bitmap', {
-        projectId: project.id, bitmapTagId, imageIndex: 0,
-      });
-      const image = decodeOwnedBitmapPreview(response, {
-        bitmapTagId, sourceSha256,
-        resourceSha256: bitmapResourceSha256(project.source),
-      });
-      const texture = new THREE.DataTexture(image.pixels, image.width, image.height, THREE.RGBAFormat);
-      const target={bitmapTagId,imageIndex:0,sourceSha256,resourceSha256:bitmapResourceSha256(project.source)};
-      const chain=await readOwnedBitmapMipmaps(expectedProjectId,[target],new Map([[bitmapImageKey(bitmapTagId,0),{bitmapTagId,imageIndex:0,mipLevel:0,mipLevels:response.mipLevels,nativeMipmaps:response.nativeMipmaps,imageCount:response.imageCount,image,sourceKind:response.sourceKind??'internal-cache',error:null}]]),()=>currentInspectionRef.current===sourceSha256&&currentProjectRef.current===expectedProjectId);
-      const original=chain.get(bitmapImageKey(bitmapTagId,0))!;
-      configureSourceTexture(texture,'shader',original.originalMipmaps??[image]);
-      if(original.mipError)notify(original.mipError);
-      const metadata=lookupTag(inspection?.tags,shaderTagId)?.shaderPreview;
-      if(metadata){texture.userData.alphaTest=metadata.alphaTest;texture.repeat.set(...metadata.uvScale);}
-      texture.userData.rgbaBytes=texture.userData.rgbaBytes??image.pixels.byteLength;
-      texture.name = `Read-only Halo cache bitmap ${image.format} #${bitmapTagId}`;
-      withinTextureBudget(texture,texturesRef.current[shaderTagId]);
-      if (currentInspectionRef.current !== sourceSha256 || currentProjectRef.current !== expectedProjectId) {
-        texture.dispose(); notify('Source project or cache changed during bitmap extraction; preview discarded.'); return;
-      }
+  // Use the same pinned source, native mip levels and cancellation boundary as
+  // Shared tag. A compatible runtime fallback is never an original bitmap.
+  async function previewOriginalBitmap(shaderTagId:number,bitmapTagId:number) {
+    if(!native || !inspection || inspection.sha256!==project.source?.sha256 ||
+        !canRequestBitmapMetadata(lookupTag(inspection.tags,bitmapTagId),inspection.header.version))return;
+    const resident=texturesRef.current[shaderTagId];
+    if(resident?.userData.originalBitmapId===bitmapTagId && !resident.userData.runtimePreview){
       clearLocalImage(shaderTagId);
-      setShaderTextures(old => { old[shaderTagId]?.dispose(); return {...old,[shaderTagId]:texture}; });
-      const origin = response.sourceKind === 'verified-resource' ? 'Verified bitmaps.map' : 'Preserved cache';
-      setTextureNames(old => ({...old,[shaderTagId]:`${origin} #${bitmapTagId} · ${image.format}`}));
       setViewMode('render');
-      notify(replacements[shaderTagId]?'Original image loaded. Reset the Bitmap change in Shared tag to see it.':'Showing the original image from '+origin+'.');
-    } catch (error) {
-      notify(`Automatic bitmap preview unavailable: ${String(error)}. You can still select an extracted local DDS/PNG image.`);
-    } finally {
+      notify('Showing the original map image.');
+      return;
+    }
+    if(bitmapRequests.current.has(shaderTagId)){
+      notify('This texture is already loading. Wait for the first preview to finish.');
+      return;
+    }
+    const token=Symbol();
+    localImageRequests.current.set(shaderTagId,token);
+    const current=()=>localImageRequests.current.get(shaderTagId)===token &&
+      currentInspectionRef.current===inspection.sha256 && currentProjectRef.current===project.id &&
+      currentTextureScopeRef.current===textureScope;
+    bitmapRequests.current.add(shaderTagId);
+    setLoadingOwnedBitmap(old=>({...old,[shaderTagId]:true}));
+    try {
+      const result=await readReplacementTexture(project,bitmapTagId,current);
+      if(!result||!current())return;
+      const {image,levels,warning}=result;
+      const texture=new THREE.DataTexture(image.pixels,image.width,image.height,THREE.RGBAFormat);
+      configureSourceTexture(texture,'shader',levels);
+      const metadata=lookupTag(inspection.tags,shaderTagId)?.shaderPreview;
+      if(metadata){texture.userData.alphaTest=metadata.alphaTest;texture.repeat.set(...metadata.uvScale);}
+      texture.userData.originalBitmapId=bitmapTagId;
+      texture.name='Original bitmap '+bitmapTagId;
+      withinTextureBudget(texture,texturesRef.current[shaderTagId]);
+      clearLocalImage(shaderTagId);
+      setShaderTextures(old=>{old[shaderTagId]?.dispose();return {...old,[shaderTagId]:texture};});
+      setTextureNames(old=>({...old,[shaderTagId]:'Original · '+image.format}));
+      setViewMode('render');
+      notify(warning||'Showing the original map image.');
+    }catch(error){
+      if(current())notify('Cannot preview the original. '+String(error));
+    }finally{
+      if(localImageRequests.current.get(shaderTagId)===token)localImageRequests.current.delete(shaderTagId);
       bitmapRequests.current.delete(shaderTagId);
-      setLoadingOwnedBitmap(old => ({...old,[shaderTagId]:false}));
+      setLoadingOwnedBitmap(old=>({...old,[shaderTagId]:false}));
     }
   }
 
@@ -1852,6 +1851,7 @@ export default function World({
           texture.userData.nativeLightmapKey=task.key;
         }
         texture.userData.rgbaBytes=byteCount;
+        if(task.kind==='shader'&&!found.compatibleRuntime)texture.userData.originalBitmapId=task.bitmapTagId;
         if(found.recoveredResourceProjectId)texture.userData.originalResourceProject=found.recoveredResourceProjectId;
         if(found.compatibleRuntime)texture.userData.runtimePreview={runtime:found.compatibleRuntime,sourceSha256:found.compatibleSourceSha256,bitmapTagId:found.compatibleBitmapTagId};
         texture.name=`Verified Halo ${task.kind} bitmap ${task.bitmapTagId} image ${task.imageIndex}`;
@@ -4180,8 +4180,8 @@ export default function World({
                 </select>
                 {materials.filter(entry=>entry===selectedMaterial).map((entry) => {
                   const tag = lookupTag(inspection?.tags,entry.tagId);
-                  const bitmapRef = tag?.references?.find((r) => /^(base map|diffuse map)$/i.test(r.label));
-                  const target = lookupTag(inspection?.tags,bitmapRef?.targetId);
+                  const binding=materialAudit?.shaders.find(row=>row.shaderTagId===entry.tagId);
+                  const target = lookupTag(inspection?.tags,binding?.bitmapTagId);
                   const bitmapTag = target?.class==='bitm'?target:undefined;
                   return (
                     <div className="material-lens-assignment" key={entry.tagId}>
@@ -4208,26 +4208,21 @@ export default function World({
                           </small>
                         </span>
                       </button>
-                      {native &&
-                        tag?.primaryBitmapStatus === 'resolved' &&
-                        bitmapTag &&
-                        !bitmapTag.external && (
-                          <button
-                            className="small-button"
-                            type="button"
-                            disabled={!!loadingOwnedBitmap[entry.tagId]}
-                            title="Preview this map’s original image. External textures need the matching bitmaps.map."
-                            onClick={() => void previewInternalBitmap(entry.tagId, bitmapTag.id)}
-                          >
-                            {loadingOwnedBitmap[entry.tagId]
-                              ? 'Verifying bitmap source…'
-                              : 'Preview original texture'}
-                          </button>
-                        )}
-                      {bitmapTag?.external && (
-                        <small title="The bitmap tag *body* is external. The new resource bridge only handles external raw pixels whose tag metadata remains internal and whose byte range can be proven. Use an authorized tag extraction workflow for external tag metadata.">
-                          External bitmap tag metadata · local extraction required
-                        </small>
+                      {native && bitmapTag && inspection && (
+                        !canRequestBitmapMetadata(bitmapTag,inspection.header.version)
+                          ? <small>This edition cannot preview that shared image. Choose a local file below.</small>
+                          : bitmapTag.external && !bitmapResourceSha256(project.source)
+                            ? <button type="button" disabled={connectingTextures} onClick={()=>void locateTextures()}>
+                                {connectingTextures?'Connecting…':'Connect matching bitmaps.map'}
+                              </button>
+                            : bitmapSwaps.some(slot=>slot.shader===entry.tagId&&slot.role==='base')
+                              ? <button type="button" title="Use Reset Bitmap in Shared tag to restore the original reference."
+                                  onClick={()=>openObjectTag(entry.tagId)}>Review Bitmap change</button>
+                              : <button className="small-button" type="button" disabled={!!loadingOwnedBitmap[entry.tagId]}
+                                  title="Show the image from this map or its matching resources. Clears the local preview."
+                                  onClick={()=>void previewOriginalBitmap(entry.tagId,bitmapTag.id)}>
+                                  {loadingOwnedBitmap[entry.tagId]?'Loading original…':'Preview original texture'}
+                                </button>
                       )}
                       <label className="shader-file-pick">
                         {inspectorImages[entry.tagId] ? 'Preview: '+inspectorImages[entry.tagId].file.name : textureNames[entry.tagId]

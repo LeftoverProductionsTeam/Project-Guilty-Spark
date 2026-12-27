@@ -15,6 +15,12 @@ const mesh={positions:new Array(36).fill(0),indices:Array.from({length:12},(_,i)
   materialRanges:[range(10,0,0,200),range(12,0,3,200),range(11,1,6,201),range(10,1,9,201)]};
 let report=planOwnedMaterialPreviews(inspection,mesh);
 assert.deepEqual(report.shaderTasks.map(t=>t.bitmapTagId),[100]);
+const ce={...inspection,header:{...inspection.header,version:609}};
+assert.deepEqual(planOwnedMaterialPreviews(ce,mesh).shaderTasks.map(t=>t.bitmapTagId),[100,101]);
+for(const conflict of [{label:'Diffuse map',class:'bitm',targetId:900},{label:'Base map',class:'snd!',targetId:101}]) {
+  const tags=ce.tags.map(tag=>tag.id===11?{...tag,references:[...tag.references,conflict]}:tag);
+  assert.deepEqual(planOwnedMaterialPreviews({...ce,tags},mesh).shaderTasks.map(t=>t.bitmapTagId),[100]);
+}
 assert.deepEqual(report.lightmapTasks.map(t=>[t.key,t.bitmapTagId,t.imageIndex]),[
   ['bsp0:page0',200,0],['bsp1:page0',201,0]
 ]);

@@ -74,8 +74,10 @@ function auditMesh(inspection:Pick<MapInspection,'header'|'sha256'>, mesh:MeshDa
   const shaders=[...counts].sort(([a],[b])=>a-b).map(([shaderTagId,info]):MaterialDependency=>{
     const tag=tags.get(shaderTagId);
     const bitmapRefs=(tag?.references??[]).filter(ref=>ref.class==='bitm'&&tags.get(ref.targetId)?.class==='bitm');
-    const primaryRefs=bitmapRefs.filter(ref=>primaryLabel.test(ref.label.trim()));
-    const primary=primaryRefs.length===1?tags.get(primaryRefs[0].targetId):undefined;
+    // Count declared primary slots before lookup so a broken second reference
+    // cannot make an ambiguous pair appear to identify one verified image.
+    const primaryRefs=(tag?.references??[]).filter(ref=>primaryLabel.test(ref.label.trim()));
+    const primary=primaryRefs.length===1&&primaryRefs[0].class==='bitm'?tags.get(primaryRefs[0].targetId):undefined;
     const state=shaderState(tag,primary,primaryRefs.length);
     const otherBitmaps=bitmapRefs.filter(ref=>!primaryRefs.includes(ref))
       .map(ref=>({role:ref.label,tagId:ref.targetId,path:tags.get(ref.targetId)!.path}));
