@@ -287,6 +287,7 @@ if (source==='--installed') {
         !result.ceLocal?.diagnostics?.hiddenOnRevision))throw Error('Missing native Workshop route, return trip or failed-job capture');
     if(arenaPowerups&&(!result.ceLocal?.arena?.camouflage||!result.ceLocal.arena.powerups))
       throw Error('Missing native pickup placement or live camouflage evidence');
+    if(ctf&&!flagPair&&result.ceLocal?.capture?.finish?.score!==1)throw Error('Missing native CTF capture');
     if(flagPair&&result.ceLocal?.arena?.clients?.length!==2)throw Error('No two-player CE flag evidence');
     if(ctf&&(result.ceLocal?.arena?.ctf!==8||result.ceLocal.arena.flags.length!==2||!result.ceLocal.arena.collisionTriangles))throw Error('Missing compiled flag formation or native CTF spawn');
     if(arena&&!drive&&!ctf&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
@@ -1508,7 +1509,7 @@ async function playPaintedCrossing(build,verified){
 }
 
 async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
-  const {driveWorkshopRoute}=await import('./workshop-drive.mjs');
+  const {driveWorkshopRoute,captureWorkshopFlag}=await import('./workshop-drive.mjs');
   const {data,engine,files:inputs,copy}=fixture??await privateCeFiles(build,proof,banks,hash,proof.map);
   const files=inputs.slice();
   const dir=await finishStorage.createScratch(proof.crossingVehicle?'private-drive-host':'private-match-host');
@@ -1520,13 +1521,15 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
   const file=path.join(dir,'control.txt');
   if(Buffer.byteLength('follow:'+file)>=256)throw Error('The private driver input path exceeds the supported length.');
   await fs.writeFile(file,'wait\n',{flag:'wx'});
-  const env=privateCaptureEnv(dir,'d3d11',proof.map+'@ce:slayer','',path.join(dir,'logs'),true);
+  const capture=proof.arena?.flags;
+  const env=privateCaptureEnv(dir,'d3d11',proof.map+(capture?'@ce:ctf':'@ce:slayer'),'',path.join(dir,'logs'),true);
   for(const key of Object.keys(env))if(/^HALO_(PATHTRACE|SCREENSHOT)_/.test(key))delete env[key];
   Object.assign(env,{HALO_DATA_ROOT:data,HALO_NET_ADDRESS:'127.0.0.231',HALO_NET_BROADCAST:'127.0.0.231',
     HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
     HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_EXIT_AFTER:ceBranch?'125':'77',HALO_MOUSE_SENSITIVITY:'1',
     HALO_NETWORK_TEST_ITEMS:'1',HALO_NETWORK_TEST_ACTORS:'0.5',HALO_VIRTUAL_GAMEPADS:'1',HALO_TEST_INPUT:'follow:'+file});
+  if(capture)Object.assign(env,{HALO_NETWORK_TEST_SCORE:'1',HALO_NETWORK_TEST_ITEMS:'0.2',HALO_NETWORK_TEST_ACTORS:'0.1'});
   // The first periodic request can occur at frame zero. Reserve the
   // second for the required frame 90, as in the CE capture check above.
   if(proof.crossingPath)Object.assign(env,{HALO_SCREENSHOT_DIR:path.join(dir,'logs'),HALO_SCREENSHOT_EVERY:'90',HALO_SCREENSHOT_LIMIT:'2'});
@@ -1544,6 +1547,11 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
   for(const pipe of [game.stdout,game.stderr])pipe.on('data',chunk=>{output+=chunk;});
   try{
     await finishStorage.trackProcess(game);
+    if(capture){
+      const trip=await captureWorkshopFlag({flags:capture,append:line=>fs.appendFile(file,line),log:()=>output,alive});
+      for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
+      return trip;
+    }
     const trip=await driveWorkshopRoute({crossingPath:proof.crossingPath,crossingVehicle:proof.crossingVehicle,cave:!!ceCave,terrain:!!ceTerrain,branch:!!ceBranch,append:line=>fs.appendFile(file,line),log:()=>output,alive});
     if(proof.crossingPath){
       expect(trip.returned).toBe(true);
@@ -1584,6 +1592,7 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
     for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
     return trip;
   }catch(error){
+    if(capture)console.error('CTF diagnostics',output.split(/\r?\n/).filter(s=>/network test: (tick|game|item .*flag)/i.test(s)).slice(0,7));
     console.error('Workshop driver diagnostics',output.split(/\r?\n/).filter(s=>
       /network test: (body|tick|boarding|seated)|follow:|warthog|error|failed/i.test(s)).slice(-14));
     throw error;
@@ -4259,7 +4268,7 @@ try{
           const spawn=evidence.spawn.match(/\((-?\d+\.\d+) (-?\d+\.\d+) /);
           const used=eligible.find(p=>Math.hypot(...vector(p).slice(0,2).map((x,i)=>x-Number(spawn[i+1])))<.02);
           expect(used).toBeDefined();
-          evidence.arena={starts:starts.length,ctf:eligible.length,flags:flags.map(vector),team:bytes.readUInt16LE(used+16),collisionTriangles:inspection.mesh.indices.length/3};
+          evidence.arena={starts:starts.length,ctf:eligible.length,flags:flags.slice().sort((a,b)=>bytes.readUInt16LE(a+18)-bytes.readUInt16LE(b+18)).map(vector),team:bytes.readUInt16LE(used+16),collisionTriangles:inspection.mesh.indices.length/3};
           if(ceFlagPair){
             expect(running).toMatchObject({localPair:true,campaignPair:false,gameTypeId:null});
             expect(running.guestProcessId).toBeGreaterThan(0);
@@ -4438,6 +4447,9 @@ try{
         }else if(ceSurface){
           evidence.padFrames=await verifyPadCaptures(build,revisedSurface,evidence,running.ceResourceSha256,hash);
           step('Both CE pad revisions showed the assigned artwork under a stationary player',{frames:evidence.padFrames});
+        }else if(ceCtf&&!ceFlagPair){
+          evidence.capture=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
+          step('Carried the opposing flag home and scored on the compiled map',evidence.capture);
         }else if(ceFlagPair){
           expect((await status()).guestProcessId).toBeNull();
           step('Both players agreed on opposing starts and the private pair stopped',evidence.arena.clients);

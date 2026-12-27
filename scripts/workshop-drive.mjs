@@ -1,5 +1,83 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+// Follow the compiled objectives using ordinary movement. Only a private QA
+// process reads these keys. A proximity check alone cannot prove a capture.
+export async function captureWorkshopFlag({append,log,alive,flags}){
+  const until=performance.now()+65000;
+  let offset=0,body,identity,team,flag,taken,first,last,carry,selected=false;
+  const loose=new Map(),recent=[];
+  const fail=message=>Error(message+' '+JSON.stringify({first,body,team,flag,taken,carry,flags,recent}));
+  const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  try{
+    while(alive()&&performance.now()<until){
+      const text=log(),end=text.lastIndexOf('\n')+1;
+      const lines=text.slice(offset,end).split(/\r?\n/);
+      offset=end;
+      for(const line of lines){
+        const row=line.split('network test: ')[1];
+        if(!row)continue;
+        const [kind,time,id,value,y,z,parent,,tag]=row.split(' ');
+        const tick=Number(time);
+        if(kind==='game'){
+          if(first)throw fail('Unexpected restart');
+          selected=row.trim()==='game 1, ctf';
+        }
+        if(kind==='cheat:')throw fail('Unexpected position override');
+        if(kind==='body'&&id==='0')identity={tick,value};
+        if(kind==='item'&&/(?:^|[\\/])flag$/i.test(tag)){
+          if(+parent===-1&&!first)loose.set(id,[+value,+y,+z]);
+          if(body&&id===flag&&+parent===(parseInt(body,16)&65535)&&tick>=first.tick) taken??=tick;
+        }
+        if(kind!=='tick')continue;
+        const pose=row.match(/^tick \d+ player 0: \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\/[\d.]+/);
+        const stats=row.match(/ s([01]) k0 d0 f0 t([01]) m\d+ \|/);
+        const yaw=Number(row.match(/\ba(-?\d+)\//)?.[1])*Math.PI/180;
+        if(!first&&(!pose||!stats||!identity))continue;
+        if(!selected||!stats||!pose||!(+pose[4]>0)||!Number.isFinite(yaw)||identity?.tick!==tick||
+          !/^[\da-f]{8}$/i.test(identity.value)||identity.value==='ffffffff'||row.includes(' riding')||
+          row.includes(' player 1:')||!row.includes(' | local 0 camera ')||!row.includes(') respawn 0 |'))
+          throw fail('Unexpected CTF state '+row);
+        const position=pose.slice(1,4).map(Number),score=+stats[1];
+        team??=+stats[2];body??=identity.value;
+        const home=flags[team],away=flags[1-team];
+        const sample={tick,position,score,yaw};
+        recent.push(sample);if(recent.length>5)recent.shift();
+        if(!first){
+          const enemy=[...loose].filter(([,p])=>distance(p,away)<.35);
+          if(enemy.length!==1||![...loose.values()].some(p=>distance(p,home)<.35)){
+            if(tick<=90)continue;
+            throw fail('Expected both flags at their compiled bases '+JSON.stringify([...loose]));
+          }
+          flag=enemy[0][0];first=sample;
+          if(score||distance(position,home)>3||distance(home,away)<4)throw fail('Invalid starting formation');
+        }
+        if(body!==identity.value||team!==+stats[2]||last&&(tick<=last.tick||tick-last.tick>45||distance(last.position,position)>4))
+          throw fail('Player continuity lost');
+        last=sample;
+        if(taken&&tick>=taken&&distance(position,away)<2)carry??=sample;
+        if(score===1&&row.includes(' | game over to 1 |')){
+          if(!carry||tick<=carry.tick||distance(position,home)>2)throw fail('Missing carried return');
+          return {team,body,flag,first,taken,carry,finish:sample};
+        }
+        if(!row.includes(' | playing to 1 |'))throw fail('Unexpected match goal '+row);
+        const target=taken?home:away;
+        const dx=target[0]-position[0],dy=target[1]-position[1];
+        const sector=Math.round((Math.atan2(dy,dx)-yaw)*4/Math.PI);
+        const key=['W','W+A','A','S+A','S','S+D','D','W+D'][(sector%8+8)%8];
+        const range=distance(target,position);
+        if(range<.12){await append('wait\n');continue;}
+        await append('hold:'+key+'\n');
+        if(range<2.7){
+          await delay(Math.min(800,Math.max(120,range*350)));
+          await append('wait\n');
+        }
+      }
+      await delay(45);
+    }
+    throw fail('No capture within the private session');
+  }finally{if(alive())await append('wait\n');}
+}
+
 // A straight fitted terrain connection, in actual map coordinates. The
 // rehearsal's first point is just inside its mouth and faces the second.
 function crossingController(send, points) {
