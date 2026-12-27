@@ -84,7 +84,7 @@ import {
   brushNames,
   catalogAssets,
   createBrush,
-  duplicateForgeNodes,planTeamCopy,hillCopyOffset,objectiveFloor,raisedMarker,copiedCtfAnchor,positionCtfCopy,type TeamCopy,
+  duplicateForgeNodes,planTeamCopy,floorMarkerRepair,hillCopyOffset,objectiveFloor,raisedMarker,copiedCtfAnchor,positionCtfCopy,type TeamCopy,
   appendForgeNodes,
   forgeModes,
   forgeGeometryKey,
@@ -1254,6 +1254,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     () => preflightSourceExport(doc, snapshot, report, validatedDoc, previewBusy || bspBusy),
     [doc, snapshot, report, validatedDoc, previewBusy, bspBusy],
   );
+  const floorRepair=useMemo(()=>validatedDoc===doc?floorMarkerRepair(doc,report):undefined,[doc,validatedDoc,report]);
   const meshReview = preflight.meshIntegrity;
   const [buildReview, setBuildReview] = useState<{ epoch: number; receipt: QuickForgeBuildReceipt } | null>(null);
   const receipt = buildReview?.receipt ?? null;
@@ -1900,10 +1901,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       }catch(error){notify(String(error),'error');return false;}
     }
     if (item.type === 'hillPolygon') {
-      return addPolygonHill(point);
+      return addPolygonHill(rawPoint);
     }
     if (item.type === 'teleportPair') {
-      return addTeleportPair(point);
+      return addTeleportPair(rawPoint);
     }
     let next = structuredClone(doc),
       id = '';
@@ -4437,6 +4438,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           <LevelPanelShortcuts placement="status" />
           <div className="forge-build-actions">
             {!showBuildContent && attemptProblem?.status === 'failed' && structureMatches && showStructureErrors}
+            {floorRepair&&<button type="button" disabled={assetBusy||studioRole==='viewer'||props.immersiveWritable===false||previewBusy||bspBusy}
+              title="Lift unlocked hill and teleporter markers just above the floor. Undo restores their positions."
+              onClick={()=>{if(latestProject.current.quickForge===doc&&commit(floorRepair.document,'Lift markers above the floor'))setSelected(floorRepair.ids);}}>
+              Fix floor markers ({floorRepair.ids.length})
+            </button>}
             {pickupIssue&&<button type="button" onClick={()=>selectPickup(pickups[0].id)} title={pickupIssue}>Review multiplayer pickups</button>}
             {['mccSteam','haloCustomEdition','chupathingyCe'].includes(buildRuntime)&&
               <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{

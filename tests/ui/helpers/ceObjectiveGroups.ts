@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import type { OpenProject } from '../../../src/types';
 import { chooseTool } from './navigation.ts';
 
-/** Start on the configured empty Arena. Only saved-project readback uses IPC. */
+/** Start on the configured empty Arena. Only saved-project readback and native validation use IPC. */
 export async function verifyCeObjectiveGroups(main: Page, configured: OpenProject['project']): Promise<OpenProject> {
   const inspector = main.locator('.forge-inspector');
   const status = main.locator('.runtime-dock-save');
@@ -68,5 +68,8 @@ export async function verifyCeObjectiveGroups(main: Page, configured: OpenProjec
   await expect(main.locator('.forge-build-summary strong')).toHaveText(configured.title);
   const reopened = await read();
   expect(reopened.project.quickForge).toEqual(previous);
+  const report=await main.evaluate(document=>(window as any).__TAURI_INTERNALS__.invoke('quickforge_validate',{document}),previous);
+  expect(report.issues.filter((issue:{severity:string})=>issue.severity==='error')).toEqual([]);
+  expect(report.valid).toBe(true);
   return reopened;
 }

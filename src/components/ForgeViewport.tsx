@@ -553,7 +553,7 @@ function ForgeScene(props: ForgeViewportProps) {
   const brushMesh=(id:string)=>snapshot?{positions:snapshot.mesh.positions,indices:snapshot.mesh.parts.filter(p=>p.brushId===id).flatMap(p=>snapshot.mesh.indices.slice(p.indexStart,p.indexStart+p.indexCount))}:undefined;
   const selectedBrushes=new Set(chosen.filter(n=>n.type==='brush').map(n=>n.value.id));
   const dropBody=(node:ForgeNode):DropBody=>{
-    const placement=node.type==='placement'?node.value:undefined,preview=node.type==='brush'?brushMesh(node.value.id):placement?props.ownedModels?.[forgeModelKey(placement)]?.mesh:{positions:[0,0,node.type==='spawn'?-.2:0],indices:[]};
+    const placement=node.type==='placement'?node.value:undefined,preview=node.type==='brush'?brushMesh(node.value.id):placement?props.ownedModels?.[forgeModelKey(placement)]?.mesh:{positions:[0,0,node.type==='spawn'?-.2:node.type==='objective'?-.1:0],indices:[]};
     return {id:node.value.id,name:node.value.name,preview,collision:node.type==='brush'?preview:undefined,source:placement?.sourceProjectId&&placement.sourceSha256&&placement.tagId!=null?{projectId:placement.sourceProjectId,sourceSha256:placement.sourceSha256,tagId:placement.tagId}:undefined,matrix:node.type==='brush'?new THREE.Matrix4():new THREE.Matrix4().compose(new THREE.Vector3(...node.value.position),new THREE.Quaternion().setFromEuler(new THREE.Euler(...nodeRotation(node),'XYZ')),new THREE.Vector3(1,1,1))};
   };
   useEndToFloor({

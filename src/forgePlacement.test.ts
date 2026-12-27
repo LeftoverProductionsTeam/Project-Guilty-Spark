@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {makeFourPointHill,makeTeleporterPair} from './haloGametypeScenario';
-import {raisedMarker,objectiveFloor,duplicateForgeNodes,trackedMotionAxes,forgeAreaFits,teleportPlacement,blocksWorkshopEdit,pointInsideForgeRoom} from './forge';
-import type {QuickForgeDocument} from './forge';
+import {floorMarkerRepair,raisedMarker,objectiveFloor,duplicateForgeNodes,trackedMotionAxes,forgeAreaFits,teleportPlacement,blocksWorkshopEdit,pointInsideForgeRoom} from './forge';
+import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('QuickForge source placement containment',()=>{
   it('rejects wall/roof/exterior drops and accepts the interior',()=>{
@@ -75,6 +75,21 @@ describe('grouped objective clearance',()=>{
     expect(copy.objectives.every(o=>pointInsideForgeRoom(doc,o.position))).toBe(true);
     expect(copy.objectives.slice(-4).every(o=>o.team===1&&o.position[0]>2.5)).toBe(true);
     expect(doc.objectives).toHaveLength(6);
+  });
+  it('repairs only identified legacy floor markers, preserving the source and other errors',()=>{
+    const objectives=makeFourPointHill([0,0,0],0);
+    objectives[1].locked=true;
+    objectives[2].position[0]=12;
+    objectives[3].position[2]=-.5;
+    const doc={...document,objectives};
+    const report:GeometryReport={valid:false,vertices:0,triangles:0,closedComponents:0,sourceSha256:'',
+      issues:[{code:'PLACEMENT_OUTSIDE_ROOM',severity:'error',message:'Outside',triangleIndices:[],brushIds:objectives.map(o=>o.id)}]};
+    const result=floorMarkerRepair(doc,report)!;
+    expect(result.ids).toEqual([objectives[0].id]);
+    expect(result.document.objectives[0].position[2]).toBe(.1);
+    expect(objectives[0].position[2]).toBe(0);
+    expect(result.document.objectives.slice(1)).toEqual(objectives.slice(1));
+    expect(floorMarkerRepair(result.document,report)).toBeUndefined();
   });
   it('preserves the requested entrance and turns the exit away from walls',()=>{
     expect(teleportPlacement(document,[10,0,0])).toEqual([[10,0,0],[6,0,0]]);

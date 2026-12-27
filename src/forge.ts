@@ -777,6 +777,25 @@ export function raisedMarker([x,y,z]:Vec3):Vec3{
   return [x,y,z+.1];
 }
 
+/** Repair the exact boundary placement produced by older palette presets.
+ * Never move a locked marker, an intentional height or a wall violation. */
+export function floorMarkerRepair(doc:QuickForgeDocument,report:GeometryReport|null){
+  if(!report||report.valid||doc.native||doc.workshop)return;
+  const room=doc.geometry.find(b=>b.kind==='room');
+  if(!room||room.rotation.some(n=>n!==0))return;
+  const floor=room.position[2]-room.dimensions[2]/2;
+  const outside=new Set(report.issues.filter(i=>i.code==='PLACEMENT_OUTSIDE_ROOM').flatMap(i=>i.brushIds));
+  const ids:string[]=[];
+  const objectives=doc.objectives.map(o=>{
+    if(!outside.has(o.id)||o.locked||!['hill','teleportFrom','teleportTo'].includes(o.kind)||Math.abs(o.position[2]-floor)>.00001)return o;
+    const position=raisedMarker(o.position);
+    if(!pointInsideForgeRoom(doc,position))return o;
+    ids.push(o.id);
+    return {...o,position};
+  });
+  if(ids.length)return {ids,document:{...doc,objectives}};
+}
+
 /** A whole polygon needs room for its footprint. Preserve custom shapes and
  * heights and leave partial selections and mixed room copies unchanged. */
 export function hillCopyOffset(doc:QuickForgeDocument,nodes:ForgeNode[]):Vec3|undefined{
