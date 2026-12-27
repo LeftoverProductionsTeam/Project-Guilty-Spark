@@ -17,6 +17,7 @@
   {"key":"indicators.players_on_radar","label":"Players on motion tracker","kind":"choice","choices":["all","friends","none"]},
   {"key":"indicators.friends_on_screen","label":"Show teammates on screen","kind":"boolean","teamsOnly":true},
   {"key":"vehicles.respawn_time","label":"Vehicle respawn (s)","kind":"integer","min":0,"max":3600,"help":"Choose 0 to keep destroyed vehicles from respawning."},
+  {"key":"vehicles.enemy_vehicle_entry","label":"Enemy vehicle entry","kind":"boolean","help":"Allow players to take an open seat in a vehicle occupied by an opponent. They cannot displace a rider. All players need compatible Forerunner builds when enabled."},
   {"key":"vehicles.red","label":"Red team or free-for-all","kind":"choice","choices":["default","none","warthog","ghost","scorpion","rocket_warthog","banshee","gun_turret","pc"],"help":"In free-for-all matches this applies to everyone."},
   {"key":"vehicles.blue","label":"Blue team","kind":"choice","choices":["default","none","warthog","ghost","scorpion","rocket_warthog","banshee","gun_turret","pc"],"teamsOnly":true},
   {"key":"ctf.single_flag_time","label":"One flag per side (s)","kind":"integer","min":0,"max":3600,"modes":["ctf","assault"],"help":"0 turns off single flag play."},

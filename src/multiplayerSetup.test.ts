@@ -165,10 +165,24 @@ describe('CE Workshop match options', () => {
       .toMatchObject({ text: expect.stringMatching(/\[ctf\]\nassault = true\nsingle_flag_time = 60\n$/) });
   });
 
+  it('inherits enemy vehicle entry unless explicitly turned on or off in Vehicles', () => {
+    const key = 'vehicles.enemy_vehicle_entry';
+    expect(forerunnerGameType(oddball)).toMatchObject({ text: expect.not.stringContaining('enemy_vehicle_entry') });
+    for (const enabled of [true, false]) {
+      const matchOptions = { 'vehicles.respawn_time': 15, [key]: enabled };
+      const game = { ...oddball, matchOptions };
+      expect(eligibleMatchOptions(game)).toEqual(matchOptions);
+      expect(forerunnerGameType(game)).toMatchObject({
+        text: expect.stringContaining('[vehicles]\nrespawn_time = 15\nenemy_vehicle_entry = ' + enabled + '\n'),
+      });
+    }
+  });
+
   it('blocks unsafe keys, incorrect types and stale options on both save and launch', () => {
     const studio = emptyCreatorStudio();
     for (const matchOptions of [
       { 'players.health': 24 }, { 'players.health': 401 }, { 'players.health': 99.5 },
+      { 'vehicles.enemy_vehicle_entry': 'false' }, { 'vehicles.enemy_vehicle_entry': 1 }, { 'custom_mode.enemy_vehicle_entry': true },
       { 'players.shields': 'false' }, { 'players.lives': '0' }, { 'items.weapon_set': 'normal"\nteams = true' },
       { 'teams': true }, { 'players.respawn_time': 12 }, { 'vehicles.blue': 'ghost' }, { 'ctf.single_flag_time': 1 },
       { 'constructor': 'x' }, JSON.parse('{"__proto__":true}'), null, [],

@@ -60,7 +60,7 @@ if (source==='--installed') {
     const sidewinder=path.join(path.dirname(map),'sidewinder.map');
     const pickupSha=pickup||transfer?await digest(sidewinder):null;
     const installed=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
-    const privateVariant=custom&&!reduced;
+    const privateVariant=custom&&!pair&&process.env.SPARK_QA_LEGACY_PRIVATE50==='1';
     const runtime=privateVariant?path.join(context.directory,'custom-runtime'):installed;
     if(privateVariant){
       const candidate='D:/Project Forerunner/build/windows64/halo.exe';
@@ -80,6 +80,8 @@ if (source==='--installed') {
       }
     }
     const runtimeSha=ce?await digest(path.join(runtime,'forerunner.exe')):undefined;
+    if(custom&&!reduced&&!privateVariant&&runtimeSha!=='6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d')
+      throw Error('Review the Forerunner CE vehicle rule contract before changing the e7b4d4a913 fixture.');
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
     const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather||local?{
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
@@ -948,7 +950,7 @@ function observedPair(){
     const logs=(view.consoleTail??'').split(separator);
     expect(logs.length).toBeLessThanOrEqual(2);
     return logs.map((text,i)=>{
-      for(const marker of ['Custom Edition map bloodgulch@ce: ','game types: loaded gs_private50.toml as Private50','network test: game 1, file:gs_private50']){
+      for(const marker of ['Custom Edition map bloodgulch@ce: ','game types: loaded gs_private50.toml as Private50','network test: game 1, file:gs_private50','network test: enemy vehicle entry at tick 30: ']){
         const line=text.split(/\r?\n/).find(row=>row.includes(marker));
         if(line)startup[i].set(marker,line.slice(0,512));
       }
@@ -973,6 +975,8 @@ async function checkPlayedLoadouts(main,projectId,build,consoleTail,goal=50){
   const results=logs.map((log,i)=>{
     expect(log).toContain('Custom Edition map bloodgulch@ce: ');
     if(i)expect(log).not.toContain('game types: loaded gs_private50.toml');
+    const enemyEntry=goal===50?'enabled':'disabled';
+    expect(log).toContain('network test: enemy vehicle entry at tick 30: '+enemyEntry);
     const ticks=log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&l.includes(' player 0: (')&&l.includes(' player 1: (')&&l.includes('| playing to '+goal+' |'));
     const slots=ticks.map(line=>{
       const local=line.match(/\| local ([01]) camera/)?.[1];
@@ -983,7 +987,7 @@ async function checkPlayedLoadouts(main,projectId,build,consoleTail,goal=50){
     console.log('Local equipment',i,weapons,slots.slice(0,3),ticks[0]);
     const match=slots.find(row=>row.local&&row.tick>0&&row.ids.length===2&&row.ids.every((id,index)=>id===weapons[index]));
     expect(match).toBeTruthy();
-    return {...match,role:i?'guest':'host'};
+    return {...match,role:i?'guest':'host',enemyEntry};
   });
   expect(results[0].local).not.toBe(results[1].local);
   return results;
@@ -1330,6 +1334,11 @@ async function playCeRevision(main,bar,projectId,first,proof,status,hash){
   return {second,build};
 }
 
+function hasSeatReceipts(log){
+  const peers=log.split('\n--- Private second player ---\n');
+  return peers.length===2&&peers.every(text=>text.includes('network test: enemy vehicle entry at tick 30: '));
+}
+
 async function revisePair(main,bar,projectId,first,proof,status,read,hash){
   await chooseTool(main,'Creator Studio');
   await main.getByRole('tab',{name:'Halo server',exact:true}).click();
@@ -1338,6 +1347,11 @@ async function revisePair(main,bar,projectId,first,proof,status,read,hash){
   await expect(entry).toHaveCount(1);
   if(!(await entry.evaluate(e=>e.open)))await entry.locator(':scope > summary').click();
   const score=entry.getByRole('spinbutton',{name:'Score goal',exact:true});
+  const group=entry.locator('.gs-match-options');
+  if(!(await group.evaluate(el=>el.open)))await group.locator(':scope > summary').click();
+  const seats=entry.getByRole('combobox',{name:'Enemy vehicle entry',exact:true});
+  await expect(seats).toHaveValue('true');
+  await seats.selectOption('false');
   await expect(score).toHaveValue('50');
   await score.fill('60');
   await score.press('Enter');
@@ -1347,6 +1361,7 @@ async function revisePair(main,bar,projectId,first,proof,status,read,hash){
   const {server}=(await read()).project.studio;
   const updated=server.gameTypes.find(game=>game.id===proof.gameTypeId);
   expect(updated?.scoreLimit).toBe(60);
+  expect(updated.matchOptions['vehicles.enemy_vehicle_entry']).toBe(false);
   const parsed=forerunnerGameType(updated,server.runtime);
   if('error' in parsed)throw Error(parsed.error);
   const gameTypeSha256=crypto.createHash('sha256').update(parsed.text).digest('hex');
@@ -1366,7 +1381,7 @@ async function revisePair(main,bar,projectId,first,proof,status,read,hash){
     if(view?.phase==='failed'||view?.error)throw Error(view.error||view.detail);
     if(!view||view.id===first.id)return false;
     const consoleTail=observe(view);
-    if(view.phase!=='running')return false;
+    if(view.phase!=='running'||!hasSeatReceipts(consoleTail))return false;
     second={...view,consoleTail};
     return true;
   },{timeout:180000,intervals:[1000,1600]}).toBe(true);
@@ -3059,7 +3074,7 @@ try{
         const {authorCustomMatch}=await import('../tests/ui/helpers/customMatch.ts');
         const {forerunnerGameType}=await import('../src/multiplayerSetup.ts');
         expect(await status()).toBeNull();
-        const {gameTypeId,preview}=await authorCustomMatch(main,cePair);
+        const {gameTypeId,preview}=await authorCustomMatch(main,cePair,cePair&&!ceReduced);
         expect(gameTypeId).toBeTruthy();
         const server=(await read()).project.studio.server;
         const designs=server.gameTypes.filter(game=>game.id===gameTypeId);
@@ -3131,6 +3146,7 @@ try{
             }
           }
           if(!evidence.mode||!evidence.spawn||!session.gameSha256||ceCustom&&(!evidence.selector||!evidence.score))return false;
+          if(cePair&&!ceReduced&&!hasSeatReceipts(log))return false;
           running={...session,consoleTail:log};
           return true;
         },{timeout:180000,intervals:[750,1200]}).toBe(true);

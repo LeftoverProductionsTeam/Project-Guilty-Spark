@@ -1,5 +1,6 @@
 /** Versioned editable source; derived boolean meshes are never saved as brushes. */
 import { createBrush, forgePlayerStart, workshopStartCount } from './forge';
+import { auditCaveExtensions } from './caveSeamRepair';
 import type { QuickForgeDocument, ForgeBrush, BrushKind } from './forge';
 import type { Vec3, NativeAssetImport } from './types';
 export interface BspFace {
@@ -1099,6 +1100,14 @@ export function placeWorkshopPrimitive(doc:QuickForgeDocument,kind:WorkshopPrimi
 
 export function workshopFromPrimitives(doc: QuickForgeDocument): QuickForgeDocument {
   if (doc.native) throw Error('Keep admitted shared native source separate; use a new Workshop project');
+  if (doc.workshop) throw Error('This level already has Workshop geometry. Edit its volumes directly.');
+  const terrain = doc.geometry.find(b => b.kind === 'terrain' || b.terrainMaterials?.length);
+  if (terrain)
+    throw Error(`${terrain.name}: terrain and painted cells cannot be converted. Keep this source and create a separate Workshop level.`);
+  const count = doc.geometry.reduce((sum, b) =>
+    sum + (b.kind === 'caveTunnel' || b.kind === 'stairs' ? b.steps : 1), 0);
+  if (count > 64)
+    throw Error(`This layout needs ${count} volumes. Workshop supports at most 64 source volumes. Reduce cave subdivisions or stair steps.`);
   // QuickForge rotates Z, Y, X. Bake its order into local vertices so the
   // Workshop X, Y, Z convention does not change compound-rotated source.
   const converted = doc.geometry.map(source => primitiveWorkshopBrushes(source).map(brush => ({
@@ -1108,10 +1117,9 @@ export function workshopFromPrimitives(doc: QuickForgeDocument): QuickForgeDocum
     worldUv: true,
   })));
   const brushes = converted.flat();
-  if(brushes.length>64)throw Error('Workshop supports at most 64 source volumes. Reduce cave rim sides or split the level.');
   const rooms = brushes.filter(brush => brush.role === 'space');
   if (!rooms.length)
-    throw Error('Create a room shell in QuickForge first, or use the two-room source example');
+    throw Error('Add a room shell in QuickForge first. Each cave must fit entirely inside one room.');
   for (const [index, source] of doc.geometry.entries()) {
     if (source.kind !== 'caveTunnel') continue;
     const corners = converted[index].flatMap(sector => sector.vertices.map(vertex => worldVertex(sector, vertex)));
@@ -1123,6 +1131,11 @@ export function workshopFromPrimitives(doc: QuickForgeDocument): QuickForgeDocum
     }));
     if (!enclosed)
       throw Error(source.name + ': put the whole cave shell inside one room before converting. This preserves both rims.');
+  }
+  // Once the shell is split into volumes, the source preflight can no longer inspect its mouths.
+  if (doc.geometry.some(b => b.kind === 'caveTunnel')) {
+    const issue = auditCaveExtensions(doc).issues.find(i => i.severity === 'error');
+    if (issue) throw Error(`${issue.code}: ${issue.message}`);
   }
   return { ...structuredClone(doc), geometry: [], workshop: { schemaVersion: 1, brushes, portals: [] } };
 }

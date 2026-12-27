@@ -648,6 +648,14 @@ export default function BspWorkshop(props: Props) {
     q = useRendererQuality(projectId),
     latest = useRef(doc);
   latest.current = doc;
+  const caveReview = useMemo(() => {
+    if (doc.workshop || !doc.geometry.some(b => b.kind === 'caveTunnel')) return null;
+    try {
+      return { candidate: workshopFromPrimitives(doc), problem: null };
+    } catch (e) {
+      return { candidate: null, problem: e instanceof Error ? e.message : String(e) };
+    }
+  }, [doc]);
   const materialPreview = useWorkshopTextures(doc, props.materialSource, props.materialBindings);
   const [selection, setSelection] = useMapState<Selection | null>(projectId, 'bsp.selection', () => null),
     [tool, setTool] = useMapState<BspTool>(projectId, 'bsp.tool', 'select'),
@@ -1058,11 +1066,23 @@ export default function BspWorkshop(props: Props) {
     return (
       <section className="bsp-intro">
         <h2>BSP Workshop</h2>
-        <p>
+        {caveReview ? <>
+          <h3>Review cave conversion</h3>
+          <p>Standalone tunnel shells cannot build directly. Workshop converts each rim segment into a
+            solid volume around an open bore. It does not cut through walls or terrain.</p>
+          {caveReview.candidate
+            ? <p>Conversion replaces all {doc.geometry.length} source brushes
+              with {caveReview.candidate.workshop!.brushes.length} editable volumes in one undoable edit.
+              Materials, starts, placements and game settings stay in the level. Save a separate copy
+              first to keep both versions. Native validation runs before the edit. Build separately to
+              verify collision.</p>
+            : <Notice tone="warning">{caveReview.problem}</Notice>}
+        </> : <p>
           Build rooms, openings and ramps here. The original brush source, materials and UVs stay editable.
           Halo Tool builds the structure and collision in a separate job.
-        </p>
+        </p>}
         <div className="bsp-entry-actions">
+          {!caveReview && <>
           <button disabled={disabled || !!doc.native} onClick={() => {
             try {
               const source = {schemaVersion: 1 as const, brushes: [], portals: []};
@@ -1078,11 +1098,13 @@ export default function BspWorkshop(props: Props) {
             {workshopStartCount(doc.gameMode)===1?'Include a player start':'Include 4 player starts'}
           </label>}
           {props.onOutdoor && <button disabled={disabled||!!doc.native} onClick={props.onOutdoor}>Start with terrain</button>}
+          </>}
           <button
-            disabled={disabled || !!doc.native}
+            disabled={disabled || !!doc.native || !!caveReview?.problem}
             onClick={() => {
               try {
-                void apply(workshopFromPrimitives(doc), 'Convert simple QuickForge source to BSP Workshop');
+                const source = caveReview ? caveReview.candidate : workshopFromPrimitives(doc);
+                if (source) void apply(source, 'Convert simple QuickForge source to BSP Workshop');
               } catch (e) {
                 setError(String(e));
               }
@@ -1090,7 +1112,7 @@ export default function BspWorkshop(props: Props) {
           >
             Use current QuickForge geometry
           </button>
-          <button
+          {!caveReview && <button
             disabled={disabled || !!doc.native}
             onClick={() => {
               try {
@@ -1101,15 +1123,15 @@ export default function BspWorkshop(props: Props) {
             }}
           >
             Two rooms + corridor + ramp
-          </button>
-          <button disabled={disabled} onClick={props.onBack}>Back to QuickForge</button>
+          </button>}
+          <button disabled={busy} onClick={props.onBack}>Back to QuickForge</button>
         </div>
-        <p>
+        {!caveReview && <p>
           Starting the example replaces the geometry as one undoable edit. Existing assets, starts, objectives
           and game mode are kept; validation identifies anything that needs moving. Save a separate project
           copy to keep both versions. Admitted native collaboration source requires a separate Workshop
           project.
-        </p>
+        </p>}
         {error && <Notice>{error}</Notice>}
         {retainedDraftNotice}
       </section>

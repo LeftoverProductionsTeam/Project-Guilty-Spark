@@ -989,6 +989,14 @@ Installed Spark f4a21a6b (SHA-256 `4b5dc4ed078b37581b0a1e325d3f286796ca6fd0554d9
 
 SHA-256 map `440ef3407d3dc64261bc5dd39e40a2439e22ee0fd5bc05f0ed880e84c98a0be1`, mode `cc740d2c6fcd9bb7a9e0eebf1ba9276cf43d132761709cc1530d99d5b376a95e`, ZIP `5717f0da2e57c5d67d3725d319e591deba4e37cede8107ac4de56bb51fe2a100`, Forerunner `e33681b49149d03dd95687cf06d8e6288488c17b2d9a7691a7e6649ddf7e9aab`. Original inputs unchanged. Temporary outputs disposed.
 
+### Let opposing players ride together
+
+Open **Creator Studio → Halo server**, choose **Halo Custom Edition**, open your game type and choose **Match options → Vehicles → Enemy vehicle entry**. **On** allows players to take an empty seat beside an opponent. It does not eject anyone. **Off** explicitly prohibits it. **Use base rule** removes the override for older hosts. Save, choose the game type in **Level editor** and choose **Play**. With two local players, use **Play changes** to try another setting. This rule applies at match start.
+
+### Bring a QuickForge cave into BSP Workshop
+
+Select the cave in **World Outliner → Properties → Review cave conversion in BSP Workshop**. Place the entire shell inside one room. Resolve rim errors and show and unlock the brushes. Use **Use current QuickForge geometry** to validate and convert the level in one undoable edit. Reduce rim sides or stair steps if the layout exceeds 64 volumes. A terrain tile cannot be converted with this operation. **Back to QuickForge** leaves the review without applying it.
+
 ### Paint a terrain surface
 
 Open **Level editor → QuickForge → World Outliner**, choose a terrain tile and open **Inspector → Properties**.

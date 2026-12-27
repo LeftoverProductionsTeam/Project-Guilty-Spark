@@ -437,6 +437,12 @@ fn identifier(s: &str) -> bool {
         && s.bytes()
             .all(|x| x.is_ascii_alphanumeric() || b"_-".contains(&x))
 }
+// A material's display label can have spaces ("Material 2"). Its key and
+// the tag path used for compilation have separate, stricter validation.
+fn material_label(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 31 && s.trim() == s
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b" _-".contains(&b))
+}
 fn mode(s: &str) -> bool {
     [
         "slayer",
@@ -674,13 +680,17 @@ fn validate_document_scope(doc: &QuickForgeDocument, portable: bool) -> Result<(
     for m in &doc.materials {
         if !identifier(&m.id)
             || !material_ids.insert(&m.id)
-            || !(identifier(&m.name) || crate::bsp_workshop::special_material(doc, &m.id))
-            || m.name.len() > 31
-            || m.color
+        {
+            return invalid("Material IDs must be unique and use only letters, digits, underscores or hyphens");
+        }
+        if !material_label(&m.name) && !crate::bsp_workshop::special_material(doc, &m.id) {
+            return invalid("Use a material name of 1–31 letters, digits, spaces, underscores or hyphens. Remove leading or trailing spaces.");
+        }
+        if m.color
                 .iter()
                 .any(|v| !v.is_finite() || !(0.0..=1.0).contains(v))
         {
-            return invalid("Invalid QuickForge material identifier or color");
+            return invalid("Use a material preview color with each channel between 0 and 1");
         }
         if let Some(path) = &m.shader_path {
             safe_relative(path)?;
@@ -2200,6 +2210,32 @@ mod terrain_seams {
             tile("se", 5., 0., 10., 8.), tile("nw", -3., 11., 6., 14.),
         ]);
         exact_shell(&doc, 4);
+    }
+
+    #[test]
+    fn material_labels_allow_spaces_without_changing_shader_identity_or_opening_reserved_names() {
+        let mut doc = pair();
+        doc.materials.push(ForgeMaterial {
+            id: "grass".into(), name: "Material 2".into(), shader_path: None, color: [0.5; 3],
+        });
+        validate_document(&doc).unwrap();
+        doc.materials[1].name = "Ridge grass".into();
+        doc.materials[1].shader_path = Some("levels/test/bloodgulch/shaders/blood ground".into());
+        doc.geometry[2].terrain_materials = vec!["grass".into(); 9];
+        let reopened: QuickForgeDocument = serde_json::from_slice(&serde_json::to_vec(&doc).unwrap()).unwrap();
+        let jms = export_jms(&reopened).unwrap();
+        assert!(jms.contains("\nblood ground\n<none>\n"));
+        assert!(!jms.contains("Ridge grass"));
+        for label in ["", " ", " x", "x ", "a\tb", "a\nb", "../c", "+sky", "01234567890123456789012345678901"] {
+            doc.materials[1].name = label.into();
+            assert!(validate_document(&doc).is_err(), "accepted {label:?}");
+        }
+        doc.materials[1].name = "Ridge grass".into();
+        doc.materials[1].id = "bad key".into();
+        assert!(validate_document(&doc).is_err());
+        doc.materials[1].id = "grass".into();
+        doc.materials[1].shader_path = Some("../x".into());
+        assert!(validate_document(&doc).is_err());
     }
 
     #[test]

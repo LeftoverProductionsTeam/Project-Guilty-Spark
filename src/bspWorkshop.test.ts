@@ -427,9 +427,14 @@ describe('editable Workshop source', () => {
       visible:true, locked:false, steps:4, heights:[]};
     const cave = {...room, id:'cave', name:'Cave', kind:'caveTunnel' as const, steps:12,
       dimensions:[4,12,4], rotation:[.1,.3,.2]};
-    const doc = {geometry:[room,cave],materials:[],placements:[]} as unknown as QuickForgeDocument;
+    const doc = {geometry:[room,cave],materials:[{id:'m',name:'Stone'}],gameMode:'slayer',
+      placements:[{id:'pickup',tagClass:'weap',position:[6,0,1]}],
+      spawns:[{id:'start',position:[0,0,4]}]} as unknown as QuickForgeDocument;
     const before = structuredClone(doc);
     const converted = workshopFromPrimitives(doc);
+    expect(converted).toMatchObject({...before,geometry:[]});
+    expect(converted.placements).not.toBe(doc.placements);
+    expect(() => workshopFromPrimitives(converted)).toThrow(/already has Workshop/);
     const source = converted.workshop!;
     expect(source.brushes).toHaveLength(13);
     const sectors = source.brushes.slice(1);
@@ -441,6 +446,26 @@ describe('editable Workshop source', () => {
     expect(() => workshopFromPrimitives({
       ...doc, geometry:[doc.geometry[0],{...doc.geometry[1],position:[0,14,4]}],
     })).toThrow(/whole cave shell/);
+  });
+  it('rejects incomplete or lossy cave conversions without changing the source', () => {
+    const room = {id:'r',name:'Room',kind:'room',visible:true,locked:false,steps:4,
+      rotation:[0,0,0],position:[0,0,4],dimensions:[24,32,8],materialId:'m'};
+    const cave = {...room,id:'c',name:'Tunnel',kind:'caveTunnel',steps:12,dimensions:[4,12,4]};
+    const terrain = {...room,id:'t',name:'Hill',kind:'terrain',terrainMaterials:['snow',...Array(15).fill('')]};
+    function reject(geometry: unknown[], error: RegExp) {
+      const doc = {geometry} as QuickForgeDocument;
+      const before = structuredClone(doc);
+      expect(() => workshopFromPrimitives(doc)).toThrow(error);
+      expect(doc).toEqual(before);
+    }
+    reject([cave], /room shell/);
+    reject([room,cave,terrain], /Hill.*painted cells/);
+    reject([room,{...cave,steps:64}], /65 volumes.*64 source volumes/);
+    reject([room,{...cave,locked:true}], /show and unlock/);
+    reject([room,{...cave,visible:false}], /show and unlock/);
+    reject([room,{...cave,position:[0,10,4]}], /TUNNEL_ROOM_UNCUT/);
+    reject([room,{...cave,position:[0,-6,4]},
+      {...cave,id:'other',position:[0,6,4],steps:16}], /TUNNEL_INCOMPATIBLE/);
   });
   it('retains pre-existing source rather than accepting unsupported primitive conversion', () => {
     const doc = {

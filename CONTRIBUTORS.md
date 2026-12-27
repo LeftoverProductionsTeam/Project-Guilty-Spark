@@ -26,6 +26,8 @@ Spark’s terrain sculpting, seam handling, cell painting, material grouping and
 - **Three.js authors** provide the [rendering and post-processing library](https://github.com/mrdoob/three.js/tree/9b4a2ac29c63ccb43fd51c5661f2f873ac2c39b8). Its BokehShader credits **Martins Upitis** for the original lens blur shader. The included meshoptimizer simplifier is by **Arseny Kapoulkine**.
 - **Paul Henschel and the Poimandres contributors** provide [React Three Fiber 9.8.2](https://github.com/pmndrs/react-three-fiber/tree/d74622ea8ed717f7212d7e19d65ff3e325508389). **Eric Fennis and the Lucide contributors** provide [Lucide 1.65.0](https://github.com/lucide-icons/lucide/tree/81875c8c42d2320fa5123b37fee3554f4ca2bddc). Lucide retains the separate Feather notice for **Cole Bemis**. The original license files are searchable under **Community Thanks → Offline licenses and notices**.
 
+- **Leftover Production's** published Forerunner’s [CE enemy vehicle entry contract](https://github.com/LeftoverProductionsTeam/Project-Forerunner/commit/1afa4315988d1f5adbcc0d52ae100d85cc62cf38). Spark implements its own game type editor, export and compatibility checks. The host and network code remains in Forerunner.
+
 ## Maintaining attribution
 
 Preserve the original Git author when cherry-picking. For adaptations, record the upstream repository, full source commit, verified author names, relevant pull request when available, license, notices and what changed. Use Co-authored-by trailers only for genuine co-authors with confirmed identities. Preserve earlier history and correct omissions through additive commits. Apply this to delegated work as well.

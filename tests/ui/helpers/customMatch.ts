@@ -3,7 +3,7 @@ import { chooseTool } from './navigation.ts';
 
 /** Start on a writable CE multiplayer project with a reviewed Forerunner profile.
  * Return the saved design ID selected for Play. The caller owns launching and cleanup. */
-export async function authorCustomMatch(main: Page, verifyLoadout = false): Promise<{ gameTypeId: string; preview: string }> {
+export async function authorCustomMatch(main: Page, verifyLoadout = false, verifySeats = false): Promise<{ gameTypeId: string; preview: string }> {
   const active = main.locator('.map-tab.active[data-map-tab-id]');
   const projectId = await active.getAttribute('data-map-tab-id');
   if (!projectId) throw Error('Open the CE multiplayer map before authoring Private50.');
@@ -31,6 +31,7 @@ export async function authorCustomMatch(main: Page, verifyLoadout = false): Prom
   const equipment = choice('Equipment intent');
   const primary = choice('Primary weapon');
   const secondary = choice('Secondary weapon');
+  const seats = choice('Enemy vehicle entry');
   const speed = choice('Carrier speed');
   const options = private50.locator('.gs-match-options > summary');
   await mode.selectOption('oddball');
@@ -52,6 +53,10 @@ export async function authorCustomMatch(main: Page, verifyLoadout = false): Prom
     await expect(secondary).toHaveValue('none');
     await secondary.selectOption('pistol');
     await options.click();
+    if (verifySeats) {
+      await expect(seats).toHaveValue('');
+      await seats.selectOption('true');
+    }
     await expect(speed).toHaveValue('');
     await speed.selectOption('fast');
     await expect(speed).toHaveValue('fast');
@@ -80,6 +85,7 @@ export async function authorCustomMatch(main: Page, verifyLoadout = false): Prom
     await expect(primary).toHaveValue('shotgun');
     await expect(secondary).toHaveValue('pistol');
     await options.click();
+    if (verifySeats) await expect(seats).toHaveValue('true');
     await expect(speed).toHaveValue('fast');
   }
   await private50.getByText('Optional export for a separate host', { exact: true }).click();
@@ -87,6 +93,7 @@ export async function authorCustomMatch(main: Page, verifyLoadout = false): Prom
   await expect(private50.getByLabel('Forerunner rules preview')).toBeVisible();
   const preview = await private50.getByLabel('Forerunner rules preview').inputValue();
   await expect(private50.getByLabel('Forerunner rules preview')).toHaveValue(/^base = "oddball"\nname = "Private50"\nscore_limit = 50\n/);
+  if (verifySeats) expect(preview).toContain('[vehicles]\nenemy_vehicle_entry = true\n');
   if (verifyLoadout) {
     expect(preview).toContain('[items]\nloadout = "custom"\nprimary_weapon = "shotgun"\nsecondary_weapon = "pistol"\n');
     expect(preview).toContain('[oddball]\nspeed_with_ball = "fast"\n');

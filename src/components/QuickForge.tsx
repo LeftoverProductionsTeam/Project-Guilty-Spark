@@ -2144,6 +2144,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     writeMapSession(project.id, 'bsp.tool', tool);
     setBspMode(true);
   }
+  const caveConversion = !doc.workshop && (
+    <button type="button" disabled={bspBusy || assetBusy || surfaceBusy || !!props.activeJob}
+      onClick={() => { setExpandedBuild(false); setBspMode(true); }}>
+      Review cave conversion in BSP Workshop
+    </button>
+  );
   function sectionButton(kind:string,label:string,hint?:string){
     const Icon=Object.hasOwn(shapeIcons,kind)?shapeIcons[kind as keyof typeof shapeIcons]:Cuboid;
     const item={key:(bspMode?'library:':'shape:')+kind};
@@ -3914,6 +3920,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   </>}
                   {tab === 'properties' && !pickup && chosen.length <= 1 && (
                     <ForgeProperties waves={project.firefight?.waves}
+                      caveConversion={caveConversion}
                       readOnly={studioRole === 'viewer'}
                       missionGatedExtraction={project.studio?.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}
                       document={doc}
@@ -4203,7 +4210,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 <br />
                 Invader: {(activeBuildTarget ? activeBuildTarget.invaderDirectory : data.settings.invaderDirectory) || 'not configured'}
               </div>
-              {caveReview.ports.length > 0 && (
+              {doc.geometry.some(b => b.kind === 'caveTunnel') && (
                 <Notice tone="info">
                   Cave topology preflight: {caveReview.ports.length} tunnel mouths, {caveReview.weldedPairs}{' '}
                   matching source seam pairs, {caveReview.unpaired.length} unmatched mouths. Matching polygon
@@ -4212,6 +4219,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   lighting or navigation.
                   {caveReview.candidates.some((c) => !c.sourceWeldEligible) &&
                     ' Some neighboring mouths have incompatible geometry or ambiguous matching.'}
+                  <p>Standalone cave shells block native builds. Review the whole layout before converting.</p>
+                  {caveConversion}
                 </Notice>
               )}
               {(caveSafety.error || (caveSafety.result?.issues.length ?? 0) > 0) && (
@@ -4686,8 +4695,44 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   );
 }
 
+// Commit only complete words and tag paths. A trailing slash while typing
+// is not a valid recovery snapshot. Save blurs focused fields before capture.
+function ForgeSourceText({value,onCommit,placeholder,materialName=false}:{
+  value:string;onCommit:(value:string)=>void;placeholder?:string;materialName?:boolean;
+}) {
+  const [draft,setDraft]=useState(value);
+  const [warning,setWarning]=useState('');
+  useEffect(()=>{setDraft(value);setWarning('');},[value]);
+  function finish() {
+    const next=draft.trim();
+    setDraft(value);
+    if(next===value)return;
+    const invalid=materialName
+      ? !/^[a-z0-9 _-]{1,31}$/i.test(next)
+      : !!next&&(new TextEncoder().encode(next).length>240||next.split(/[\\/]/).some(part=>
+          !part||/[. ]$|[<>:"|?*\x00-\x1f\x7f]/.test(part)||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part)));
+    if(invalid){
+      setWarning(materialName
+        ? 'Name unchanged. Use 1–31 letters, digits, spaces, underscores or hyphens.'
+        : 'Path unchanged. Enter a complete path relative to the tags folder, or clear the field.');
+      return;
+    }
+    onCommit(next);
+  }
+  return <>
+    <input value={draft} placeholder={placeholder} onChange={e=>{setDraft(e.target.value);setWarning('');}}
+      onBlur={finish} onKeyDown={e=>{
+        if(e.nativeEvent.isComposing)return;
+        if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}
+        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setDraft(value);setWarning('');}
+      }}/>
+    {warning&&<small role="alert">{warning}</small>}
+  </>;
+}
+
 function ForgeProperties({
   waves,
+  caveConversion,
   document: doc,
   weaponPaths,
   onBakeNative,
@@ -4702,6 +4747,7 @@ function ForgeProperties({
   readOnly,
 }: {
   document: QuickForgeDocument;
+  caveConversion: import('react').ReactNode;
   readOnly: boolean;
   waves?: readonly import('../firefight').WaveDefinition[];
   weaponPaths?: string[];
@@ -5013,6 +5059,8 @@ function ForgeProperties({
                     shared cap faces in the Rust JMS generator. Terrain/room openings, collision, Halo
                     portals, PVS, navigation and gameplay still require real compiler validation.
                   </Notice>
+                  <p>To build this shell, enclose it in a room and convert the layout to Workshop volumes.</p>
+                  {caveConversion}
                 </div>
               )}
               <p className="forge-hint">
@@ -5269,14 +5317,14 @@ function ForgeProperties({
           <div className="forge-material" key={material.id}>
             <label className="forge-field">
               Material name
-              <input
+              <ForgeSourceText materialName
                 value={material.name}
-                onChange={(e) =>
+                onCommit={(value) =>
                   commit(
                     {
                       ...doc,
                       materials: doc.materials.map((m) =>
-                        m.id === material.id ? { ...m, name: e.target.value } : m,
+                        m.id === material.id ? { ...m, name: value } : m,
                       ),
                     },
                     'Rename material',
@@ -5286,15 +5334,15 @@ function ForgeProperties({
             </label>
             <label className="forge-field">
               Existing shader tag path
-              <input
+              <ForgeSourceText
                 placeholder="levels\...\shader_name"
                 value={material.shaderPath ?? ''}
-                onChange={(e) =>
+                onCommit={(value) =>
                   commit(
                     {
                       ...doc,
                       materials: doc.materials.map((m) =>
-                        m.id === material.id ? { ...m, shaderPath: e.target.value || null } : m,
+                        m.id === material.id ? { ...m, shaderPath: value || null } : m,
                       ),
                     },
                     'Assign source shader',
@@ -5352,9 +5400,9 @@ function ForgeProperties({
         </button>
         <label className="forge-field">
           Existing sky tag path
-          <input
+          <ForgeSourceText
             value={doc.skyPath ?? ''}
-            onChange={(e) => commit(assignForgeSky(doc,e.target.value || null), 'Assign sky tag')}
+            onCommit={(value) => commit(assignForgeSky(doc,value || null), 'Assign sky tag')}
             placeholder="sky tag path (build dependency)"
           />
         </label>

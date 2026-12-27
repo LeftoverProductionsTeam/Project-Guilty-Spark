@@ -12,6 +12,17 @@ pub(super) struct PrivateRules {
 }
 
 pub(super) fn selected(project: &Project, id: Option<&str>) -> Reply<Option<PrivateRules>> {
+    selected_game(project, id)?.map(encode).transpose()
+}
+
+pub(super) fn for_runtime(project: &Project, id: Option<&str>, reg: &runtime::RuntimeRegistration) -> Reply<Option<PrivateRules>> {
+    let Some(game) = selected_game(project, id)? else { return Ok(None) };
+    let rules = encode(game)?;
+    require_custom_match(reg, Some(game))?;
+    Ok(Some(rules))
+}
+
+fn selected_game<'a>(project: &'a Project, id: Option<&str>) -> Reply<Option<&'a core::creative::GameTypeDesign>> {
     let Some(id) = id else { return Ok(None) };
     let studio = project.studio.as_ref().ok_or("Save a game type in Creator Studio first.")?;
     studio.validate().map_err(error)?;
@@ -21,7 +32,26 @@ pub(super) fn selected(project: &Project, id: Option<&str>) -> Reply<Option<Priv
     }
     let game = server.game_types.iter().find(|game| game.id == id)
         .ok_or("The selected game type is missing. Choose another or use the map default.")?;
-    encode(game).map(Some)
+    Ok(Some(game))
+}
+
+// Discovery contract: Leftover Production's, Project Forerunner
+// 1afa4315988d1f5adbcc0d52ae100d85cc62cf38, port/linux/src/server_mode.c.
+pub(super) fn check_catalog(catalog: Option<&serde_json::Value>, game: Option<&core::creative::GameTypeDesign>) -> Reply<()> {
+    let mode = catalog.and_then(|data| data.get("custom_mode"));
+    if !mode.is_some_and(|m| m["gametype_file"].as_str().is_some_and(|s| !s.trim().is_empty())) {
+        return Err("This Forerunner version cannot load saved game types. Choose Map default or connect a version with CE game type file support.".into());
+    }
+    // Explicit Off still needs the file parser to recognize the override.
+    if game.is_some_and(|g| g.match_options.contains_key("vehicles.enemy_vehicle_entry"))
+        && !mode.and_then(|m| m.get("enemy_vehicle_entry")).is_some_and(|field| {
+            field["property"] == "enemy_vehicle_entry" && field["type"] == "boolean"
+                && field["gametype"] == "gametypes/<name>.toml [vehicles] enemy_vehicle_entry"
+        })
+    {
+        return Err("This Forerunner build does not support Enemy vehicle entry in saved games. Choose Use base rule under Match options → Vehicles or connect a compatible build.".into());
+    }
+    Ok(())
 }
 
 // Match src/multiplayerSetup.ts and Forerunner server/src/server_config.c.
@@ -206,6 +236,33 @@ loadout = "weapon_set"
         let studio = project.studio.as_mut().unwrap();
         studio.server.game_types[0].starting_equipment = "rockets".into();
         assert!(studio.validate().is_err());
+    }
+
+    #[test]
+    fn enemy_vehicle_entry_needs_file_support_for_both_explicit_values_only() {
+        use serde_json::json;
+        let mut game = fixture().studio.unwrap().server.game_types.remove(0);
+        let legacy = json!({"custom_mode":{"gametype_file":"gametypes/<name>.toml"}});
+        let mut supported = legacy.clone();
+        supported["custom_mode"]["enemy_vehicle_entry"] = json!({
+            "property":"enemy_vehicle_entry", "type":"boolean",
+            "gametype":"gametypes/<name>.toml [vehicles] enemy_vehicle_entry"
+        });
+        assert!(check_catalog(None, None).is_err());
+        assert!(check_catalog(Some(&legacy), None).is_ok());
+        assert!(check_catalog(Some(&legacy), Some(&game)).is_ok());
+        assert!(!encode(&game).unwrap().text.contains("enemy_vehicle_entry"));
+        for enabled in [true, false] {
+            game.match_options.insert("vehicles.enemy_vehicle_entry".into(), json!(enabled));
+            assert!(encode(&game).unwrap().text.ends_with(&format!("[vehicles]\nenemy_vehicle_entry = {enabled}\n")));
+            assert!(check_catalog(Some(&supported), Some(&game)).is_ok());
+            assert!(check_catalog(Some(&legacy), Some(&game)).is_err());
+            for key in ["property", "type", "gametype"] {
+                let mut wrong = supported.clone();
+                wrong["custom_mode"]["enemy_vehicle_entry"][key] = json!("unsupported");
+                assert!(check_catalog(Some(&wrong), Some(&game)).is_err());
+            }
+        }
     }
 
     #[test]

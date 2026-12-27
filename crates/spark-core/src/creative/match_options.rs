@@ -133,13 +133,15 @@ mod tests {
             json!({"players.shields":1}), json!({"players.shields":null}),
             json!({"items.weapon_set":"Normal"}), json!({"items.weapon_set":"normal\"\nteams = true"}),
             json!({"vehicles.blue":"ghost"}), json!({"ctf.reset_on_capture":true}),
+            json!({"vehicles.enemy_vehicle_entry":"false"}), json!({"vehicles.enemy_vehicle_entry":1}),
+            json!({"vehicles.enemy_vehicle_entry":null}), json!({"custom_mode.enemy_vehicle_entry":true}),
             json!({"items.primary_weapon":"pistol"}), json!({"oddball.balls":[1]}),
         ] {
             game.match_options = serde_json::from_value(bad).unwrap();
             assert!(game.validated_match_options().is_err(), "{:?}", game.match_options);
         }
         game.match_options = serde_json::from_value(json!({
-            "players.health":400, "players.shields":false, "oddball.balls":1
+            "players.health":400, "players.shields":false, "oddball.balls":1, "vehicles.enemy_vehicle_entry":false
         })).unwrap();
         assert!(game.validated_match_options().is_ok());
         game.special_rules = "infectionConcept".into();

@@ -422,14 +422,10 @@ pub(crate) fn checked_build(state: &AppState, project: &Project, build_id: Optio
     checked_build_for(state,project,build_id,1,false,None).map(|(build,_,_,_)|build)
 }
 
-fn require_custom_match(reg: &runtime::RuntimeRegistration) -> Reply<()> {
+fn require_custom_match(reg: &runtime::RuntimeRegistration, game: Option<&core::creative::GameTypeDesign>) -> Reply<()> {
     let review = reg.reviewed_companion.as_ref().ok_or("Review the connected Forerunner build first.")?;
     let catalog = runtime_connections::authoring_catalog(&reg.executable, &review.capabilities)?;
-    if catalog.as_ref().is_some_and(|data| data["custom_mode"]["gametype_file"].as_str().is_some_and(|s| !s.trim().is_empty())) {
-        Ok(())
-    } else {
-        Err("This Forerunner version cannot load saved game types. Choose Map default or connect a version with CE game type file support.".into())
-    }
+    private_rules::check_catalog(catalog.as_ref(), game)
 }
 
 impl PrivateRules {
@@ -679,7 +675,7 @@ pub(crate) async fn runtime_rebuild_check_vr(
         }
         if game_type_id.is_some() {
             if desktop != Some(true) { return Err("Custom matches require desktop multiplayer.".into()); }
-            if project_id.is_none() { require_custom_match(&reg)?; }
+            if project_id.is_none() { require_custom_match(&reg, None)?; }
         }
         let Some(project_id) = project_id else { return Ok(None); };
         check_document_owner(&state, &project_id, &owner)?;
@@ -687,7 +683,7 @@ pub(crate) async fn runtime_rebuild_check_vr(
         let local = desktop == Some(true) && workshop_variant(&project)?.is_some();
         if game_type_id.is_some() {
             if !local { return Err("Choose a Custom Edition multiplayer map for these rules.".into()); }
-            private_rules::selected(&project, game_type_id.as_deref())?;
+            private_rules::for_runtime(&project, game_type_id.as_deref(), &reg)?;
         }
         if let Some(build_id) = vr_build_id {
             checked_build_for(&state, &project, Some(&build_id), u16::from(local), desktop == Some(true), None)?;
@@ -1386,7 +1382,10 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             (checked_build(&state, &project, None)?, false, vec![],vec![])
         };
         let mcc_desktop = desktop_build_id.is_some() && build.target == "mcc-cea";
-        let rules = private_rules::selected(&project, game_type_id.as_deref())?;
+        if game_type_id.is_some() && (local_variant.is_none() || mcc_desktop) {
+            return Err("Custom matches require a desktop CE multiplayer build.".into());
+        }
+        let rules = private_rules::for_runtime(&project, game_type_id.as_deref(), &reg)?;
         let local_pair = local_pair.unwrap_or(false);
         let pickup_types = if check_pickups {
             if local_pair || desktop_build_id.is_none() || local_variant.is_none() || build.target != "gbx-custom" {
@@ -1400,10 +1399,6 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         } else { Vec::new() };
         if local_pair && (rules.is_none() || world_tracing.is_some() || combat_test == Some(true)) {
             return Err("Use a saved CE game type and the default renderer to test with two players.".into());
-        }
-        if rules.is_some() {
-            if local_variant.is_none() || mcc_desktop { return Err("Custom matches require a desktop CE multiplayer build.".into()); }
-            require_custom_match(&reg)?;
         }
         let combat_test = combat_test.unwrap_or(false);
         let combat_groups = if combat_test {
