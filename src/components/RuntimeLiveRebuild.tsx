@@ -17,13 +17,18 @@ function PreviewSelector({disabled,preview}:{disabled:boolean;preview:ReturnType
     <option value="path">Path tracing</option>
   </select>;
 }
+interface BodySample {tick:number;health:number;dead:boolean}
+function describeBody(sample?:BodySample|null){
+  if(!sample)return 'Waiting';
+  return (sample.dead?'Down':Math.round(sample.health*100)+'% health')+' at '+(sample.tick/30).toFixed(1)+' s';
+}
 interface Session {
   crossing?:{choice:CrossingStart;label:string;mapSha256:string;starts:number;warthog?:number|null;
     progress:{started:boolean;parked:boolean;reachedOtherSide:boolean;returned:boolean}}|null;
   gameTypeId?:string|null;gameTypeName?:string|null;
   tracingStatus?:string|null;localMatch?:boolean;localPair?:boolean;
   checkpointReload?:{atTick:number;rewoundTicks:number;count:number}|null;
-  combatGroups?:{name:string;lastActiveTick:number|null;firstActiveTick:number|null;firstActorDeathTick:number|null}[];
+  combatGroups?:{name:string;lastActiveTick:number|null;firstActiveTick:number|null;firstActorDeathTick:number|null;hostSample?:BodySample|null;guestSample?:BodySample|null}[];
   vehicleTypes?:{nativePath:string;firstTick:number|null;count:number|null}[];
   pickupTypes?:{name:string;nativePath:string;firstTick:number|null}[];
   id:string;runtimeId?:RuntimeId;stagedMap?:string;startupMap?:string|null;vehicleTest?:boolean;engineSha256?:Record<string,string>;projectId:string;phase:string;sourceFingerprint:string;
@@ -70,6 +75,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   const canChoose=!!toolbar&&!!project&&forerunner&&!vehicleTest&&
     localCeMultiplayer(target,project.quickForge,project.source?.cacheVersion,toolbar.sourceScenario);
   const campaign=!!toolbar&&!!project&&forerunner&&!vehicleTest&&!toolbar.allowCombat&&localCeCampaign(target,project.quickForge);
+  const canFight=toolbar?.allowCombat||(campaign&&!!project?.quickForge?.campaignEncounters?.length);
   const sessionId=matching?session?.id:undefined;
   const activeChoice=choice&&choice.projectId===project?.id&&choice.sessionId===sessionId?choice:null;
   const gameTypeId=canChoose?(activeChoice?.id??(matching?session?.gameTypeId??'':'')):'';
@@ -197,11 +203,11 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       {matching&&session?.localMatch&&session.phase==='running'&&<button type="button"
         disabled={busy||!profile||!!toolbar.blocked||!!gameIssue}
         title={profileIssue||toolbar.blocked||gameIssue||(campaignPair?'Save and verify the updated campaign before restarting both players from the beginning.':selected?`Restart with ${selected.name} after the new map passes checks.`:'Save and build while you play. Restart this match from the beginning once the new map passes checks.')}
-        onClick={()=>void perform('replace',!!groups?.length&&!!toolbar.allowCombat)}>
+        onClick={()=>void perform('replace',!!groups?.length&&!!canFight)}>
         <RefreshCw size={14}/>Play changes
       </button>}
-      {toolbar.allowCombat&&!running&&profile&&<button type="button" disabled={busy||!!toolbar.blocked}
-        title={toolbar.blocked||'Private campaign test. Forerunner aims and fires at enemies using your starting weapon. Move to reach the next fight. Use Play for manual control.'}
+      {canFight&&!running&&profile&&<button type="button" disabled={busy||!!toolbar.blocked||!!gameIssue}
+        title={toolbar.blocked||gameIssue||(campaignPair?'Both players aim and fire automatically. Compare the first actor in each group on both screens.':'Forerunner aims and fires at enemies with your starting weapon. Move to reach the next fight. Use Play for manual control.')}
         onClick={()=>void perform('compile',true)}>Test AI combat</button>}
       {test&&!busy&&(running||!crossingStart)&&<details className="forge-combat-report">
         <summary>{running?'Crossing':'Last crossing'} · {test.choice.drive
@@ -229,7 +235,11 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         <summary>{running?'AI test':'Last AI test'} · {observed}/{groups.length} groups seen{reload?' · Checkpoint restored ×'+reload.count:''}</summary>
         <small>{running?'Automatic aim and fire. Move to reach enemies. ':''}Times show the first actor seen in each group and its death if observed. Other actors may still be alive.</small>
         {reload&&<div>Last restore at {(reload.atTick/30).toFixed(1)} s · Rewound {(reload.rewoundTicks/30).toFixed(1)} s</div>}
-        {groups.map((group,index)=><div key={index}>{group.name} · {group.firstActiveTick==null?'Not seen':(group.firstActiveTick/30).toFixed(1)+' s'}{group.firstActorDeathTick!=null&&' · Down at '+(group.firstActorDeathTick/30).toFixed(1)+' s'}{reload&&group.lastActiveTick!=null&&group.lastActiveTick>reload.atTick&&' · Active after restore'}</div>)}
+        {session?.localPair&&<small>Host and guest report the same actor at separate times. A missing reading does not confirm a death.</small>}
+        {groups.map((group,index)=><div key={index}>{group.name} · {group.firstActiveTick==null?'Not seen':(group.firstActiveTick/30).toFixed(1)+' s'}{group.firstActorDeathTick!=null&&' · Down at '+(group.firstActorDeathTick/30).toFixed(1)+' s'}{reload&&group.lastActiveTick!=null&&group.lastActiveTick>reload.atTick&&' · Active after restore'}
+          {group.firstActiveTick!=null&&<small>{session?.localPair?'Host · ':''}{describeBody(group.hostSample)}
+            {session?.localPair&&<><br/>Guest · {describeBody(group.guestSample)}</>}</small>}
+        </div>)}
       </details>}
       {status&&<span className="forge-play-status" role={error||session?.phase==='failed'?'alert':'status'} title={status}>{status}</span>}
     </>;

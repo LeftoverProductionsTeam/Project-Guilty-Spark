@@ -145,7 +145,9 @@ if (source==='--installed') {
       if(squadCopy){
         const play=process.env.SPARK_SQUAD_PLAY==='1';
         const crossing=process.env.SPARK_SQUAD_CROSSING==='1';
-        const editorPair=play&&crossing;
+        const combat=process.env.SPARK_SQUAD_COMBAT==='1';
+        const editorPair=play&&(crossing||combat);
+        if(combat&&(crossing||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Use the original opposing squads for the private paired combat check.');
         if(process.env.SPARK_SQUAD_COOP==='1'&&(play||!crossing))throw Error('Use the co-op trace with the patrol fixture after editor exit.');
         if(play){
           await fs.access(path.join(runtime,'../playtest-data/saves/z/lastprof.txt'));
@@ -157,7 +159,7 @@ if (source==='--installed') {
         await context.beginRendering('editor');
         try{
           await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
-            {env:{...env,SPARK_SQUAD_CROSSING:crossing?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
+            {env:{...env,SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
               SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
           if((crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||receipt.squadCopy?.encounters!==4||!receipt.squadCopy.sha256)
@@ -171,6 +173,7 @@ if (source==='--installed') {
             }else if(receipt.squadPlay?.sha256!==receipt.squadCopy.sha256||receipt.squadPlay?.build!==receipt.squadCopy.build)
               throw Error('Play did not launch the exact validated campaign.');
             if(editorPair&&!receipt.squadPlay?.twoPlayers)throw Error('Missing editor co-op readback');
+            if(combat&&!receipt.squadPlay?.observedDown)throw Error('Missing host and guest combat readback');
             console.log(JSON.stringify(receipt.squadPlay));
           }else await verifyCopiedCampaign(context,runDevelopmentCommand,receipt.squadCopy,runtime,map);
         }finally{
@@ -664,8 +667,9 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
     HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'menu:wait',
     HALO_NETWORK_TEST_ACTORS:'0.2',HALO_EXIT_AFTER:build.crossing?'62':'18',HALO_SCREENSHOT_LIMIT:'2'});
-  const paired=process.env.SPARK_SQUAD_COOP==='1';
-  if(paired&&!build.crossing)throw Error('Co-op requires the joined-room patrol fixture.');
+  const combat=process.env.SPARK_SQUAD_COMBAT==='1';
+  const paired=combat||process.env.SPARK_SQUAD_COOP==='1';
+  if(paired&&!combat&&!build.crossing)throw Error('Co-op requires the joined-room patrol fixture.');
   const peers=[{cwd:dir,env}];
   if(paired){
     const guest=path.join(context.directory,'squad-guest');
@@ -678,7 +682,10 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     env.HALO_NETWORK_TEST='host:'+map+'@ce:coop';
     env.HALO_NETWORK_TEST_START='9';
     env.HALO_NET_BROADCAST='127.0.0.232';
-    env.HALO_EXIT_AFTER='72';
+    env.HALO_EXIT_AFTER=combat?'46':'72';
+    // A menu input script returns before Forerunner applies its ordinary trigger input.
+    if(combat)Object.assign(env,{HALO_TEST_INPUT:'',HALO_NETWORK_TEST_AIM_AI:'1',HALO_NETWORK_TEST_ACTORS:'0.1',
+      HALO_NETWORK_TEST_SHOOT:'0',HALO_NETWORK_TEST_KILL:'0',HALO_NET_COOP_PUBLIC:'false'});
     peers.push({cwd:guest,env:{...env,HALO_NET_ADDRESS:'127.0.0.232',HALO_NET_BROADCAST:'127.0.0.231',
       HALO_NETWORK_TEST:'join',HALO_SAVE_ROOT:path.join(guest,'saves'),HALO_SCREENSHOT_DIR:path.join(guest,'logs'),
       HALO_LOG_ROOT:path.join(guest,'logs'),HALO_CONFIG_FILE:path.join(guest,'config.toml'),HALO_CACHE_ROOT:path.join(guest,'cache')}});
@@ -704,9 +711,35 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   for(const [name,sha]of files)assertion(await hash(name)).toBe(sha);
   for(const result of runs)if(result.status==='rejected')throw result.reason;
   const reports=runs.map(({value},i)=>checkCampaignTrace(value,map,build,runtime,paired?(i?'client':'host'):null));
-  if(paired){
+  if(paired)assertion(reports[0].local).not.toBe(reports[1].local);
+  if(combat){
+    // Run Forerunner's existing checker in place. No runtime or tool files are installed by Spark.
+    // Leftover Production's, LeftoverProductionsTeam/Project-Forerunner, 1f539c49e06ed94f883aec6d9af54614cdb02c04.
+    const checker=path.resolve(engine,'../tools/forerunner_actor_check.py');
+    const python=process.env.SPARK_QA_PYTHON;
+    if(!python||!path.isAbsolute(python))throw Error('Select a local Python executable with SPARK_QA_PYTHON.');
+    const bytes=await fs.readFile(checker,'utf8');
+    const digest=crypto.createHash('sha256').update(bytes).digest('hex');
+    if(digest!=='37c25d4d653b4cecd28c8b86eb3a32f706e13a984e1c7be0c39bd4c389d5d008')
+      throw Error('Review the changed Forerunner actor checker before using it.');
+    const report=path.join(dir,'comparison.json');
+    for(const [i,result] of runs.entries()){
+      const changes=new Map();
+      for(const m of result.value.matchAll(/network test: actor (\d+) (?:host|client) (\w+) (\w+) [-.\d]+ [-.\d]+ [-.\d]+ ([-.\d]+) ([-.\d]+) ([01]) /g)){
+        const id=m[2]+'/'+m[3],track=changes.get(id)??[];
+        if(!track.length||+m[1]>track.at(-1)[0]&&(+m[6]!==track.at(-1)[2]||+m[4]<track.at(-1)[1]))track.push([+m[1],+m[4],+m[6]]);
+        changes.set(id,track);
+      }
+      console.log('Observed vitality',i,JSON.stringify([...changes].slice(0,16).map(([id,t])=>[id,t[0],t.at(-1)])));
+    }
+    await run(python,['-I','-B',checker,...peers.map(p=>path.join(p.cwd,'logs','session.log')),'--require-damage','--json',report],
+      {...context,deadlineSeconds:20},{cwd:dir});
+    const result=JSON.parse(await fs.readFile(report,'utf8'));
+    assertion(result.verdict).toBe('PASS');
+    for(const field of ['damaged_units','deaths'])assertion(result.stats[field].common).toBeGreaterThan(0);
+  }
+  if(paired&&build.crossing){
     const [host,guest]=reports;
-    assertion(host.local).not.toBe(guest.local);
     const matches=[];
     for(const a of host.routes){
       const b=guest.routes.find(track=>track[0].id===a[0].id&&track[0].definition===a[0].definition);

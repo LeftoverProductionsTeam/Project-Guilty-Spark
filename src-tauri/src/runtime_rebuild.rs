@@ -109,25 +109,44 @@ struct CombatGroup {
     #[serde(skip)]
     first_actor:Option<u32>,
     first_actor_death_tick:Option<u32>,
+    host_sample:Option<BodySample>,
+    guest_sample:Option<BodySample>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all="camelCase")]
+struct BodySample {
+    tick:u32,
+    health:f32,
+    dead:bool,
+}
+
+// Only compare the unit selected by the host's active encounter record.
+// Console tails overlap. Ignore stale ticks and never infer a death from absence.
+fn observe_bodies(groups:&mut [CombatGroup],text:&str,guest:bool) {
+    for row in text.lines().filter_map(|line|line.split_once("network test: actor ").map(|(_,r)|r)) {
+        let mut fields=row.split_ascii_whitespace();
+        let Some(tick)=fields.next().and_then(|v|v.parse::<u32>().ok()) else {continue};
+        match (guest,fields.next()) {
+            (true,Some("client")) | (false,Some("host"|"local")) => {},
+            _=>continue,
+        }
+        let Some(id)=fields.next().filter(|s|s.len()==8).and_then(|s|u32::from_str_radix(s,16).ok()) else {continue};
+        let Some(health)=fields.nth(4).and_then(|v|v.parse::<f32>().ok()).filter(|v|v.is_finite()) else {continue};
+        let dead=match fields.nth(1){Some("1")=>true,Some("0")=>false,_=>continue};
+        if fields.count()!=3 {continue;}
+        let Some(group)=groups.iter_mut().find(|g|g.first_actor==Some(id)&&g.first_active_tick.is_some_and(|start|tick>=start)) else {continue};
+        let sample=if guest {&mut group.guest_sample} else {&mut group.host_sample};
+        if sample.as_ref().is_some_and(|last|last.tick>=tick){continue;}
+        *sample=Some(BodySample{tick,health:health.max(0.0),dead});
+        if dead&&!guest {group.first_actor_death_tick.get_or_insert(tick);}
+    }
 }
 
 // A runtime actor points at a compiled scenario index. Never infer activity from
 // the authored start flag, an objective change, or a missing actor sample.
 fn observe_combat(groups:&mut [CombatGroup],text:&str) {
     for line in text.lines() {
-        if let Some((_,row))=line.split_once("network test: actor ") {
-            let mut fields=row.split_ascii_whitespace();
-            let Some(tick)=fields.next().and_then(|v|v.parse::<u32>().ok()) else {continue};
-            if !matches!(fields.next(),Some("host"|"local")) {continue;}
-            let Some(id)=fields.next().filter(|id|id.len()==8).and_then(|id|u32::from_str_radix(id,16).ok()) else {continue};
-            // definition, XYZ, body, shield, native death flag
-            if fields.nth(6)==Some("1") {
-                if let Some(group)=groups.iter_mut().find(|g|g.first_actor==Some(id)&&g.first_active_tick.is_some_and(|start|tick>=start)) {
-                    group.first_actor_death_tick.get_or_insert(tick);
-                }
-            }
-            continue;
-        }
         let Some((_,row))=line.split_once("network test: ai control ") else {continue};
         let Some((sample,index))=row.rsplit_once(" encounter ") else {continue};
         let Some(group)=index.trim().parse::<usize>().ok().and_then(|i|groups.get_mut(i)) else {continue};
@@ -141,6 +160,7 @@ fn observe_combat(groups:&mut [CombatGroup],text:&str) {
         group.last_active_tick=Some(group.last_active_tick.unwrap_or_default().max(tick));
         group.first_actor.get_or_insert(id);
     }
+    observe_bodies(groups,text,false);
 }
 
 #[derive(Clone, Serialize)]
@@ -863,7 +883,7 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     let mcc = build.target == "mcc-cea" && header.version == 13;
     let vehicle_test = mcc && !desktop && header.scenario_type == 1;
     let mcc_local = mcc && desktop && !vr && header.scenario_type <= 1;
-    let local = !vr && header.version == 609 && (header.scenario_type == 1 || (pair && header.scenario_type == 0));
+    let local = !vr && header.version == 609 && (header.scenario_type == 1 || ((pair || desktop) && header.scenario_type == 0));
     if !vehicle_test && !mcc_local && !local && (header.version != 609 || header.scenario_type != 0) {
         return Err("Forerunner needs a validated CE solo, CE multiplayer or MCC multiplayer vehicle build".into());
     }
@@ -993,8 +1013,8 @@ fn forerunner_commands(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&
             format!("{}@ce", stage.map)
         };
         if stage.combat_test {
-            if variant!="coop" || stage.build.target!="mcc-cea" {
-                return Err("AI combat tests only run on private local MCC campaigns.".into());
+            if variant!="coop" || !matches!(stage.build.target.as_str(),"mcc-cea"|"gbx-custom") {
+                return Err("Use a private CE or MCC campaign for AI combat tests.".into());
             }
             command.env("HALO_NETWORK_TEST_ACTORS",if stage.fast_samples {"0.1"} else {"0.5"}).env("HALO_NETWORK_TEST_AIM_AI","1");
         }
@@ -1054,6 +1074,10 @@ fn forerunner_commands(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&
             (None, Some("coop")) => private_pair::configure_campaign(&mut command,&mut second,&stage.map)?,
             (Some(rules), Some(mode)) if mode != "coop" => private_pair::configure(&mut command,&mut second,&stage.map,rules)?,
             _ => return Err("Choose a campaign or a saved multiplayer game type.".into()),
+        }
+        if stage.combat_test {
+            second.env("HALO_NETWORK_TEST_ACTORS",if stage.fast_samples {"0.1"} else {"0.5"})
+                .env("HALO_NETWORK_TEST_AIM_AI","1");
         }
         Some(second)
     } else { None };
@@ -1422,6 +1446,10 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                     rest.split_once(" tags, ").is_some_and(|(count,parts)|count.parse::<u32>().is_ok_and(|n|n>0) && parts.ends_with(" bytes of runtime tags)"))));
                 if local_map_loaded {
                     observe_combat(&mut combat,&tail);
+                    if let Some(guest)=run.guest.as_ref().filter(|_|guest_map_loaded) {
+                        let samples=String::from_utf8_lossy(&lock(&guest.tail)?).to_string();
+                        observe_bodies(&mut combat,&samples,true);
+                    }
                     if view.game_sha256.is_some() {
                         observe_reload(&mut view.checkpoint_reload,&tail);
                         view.combat_groups.clone_from(&combat);
@@ -1580,20 +1608,21 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             }
             types
         } else { Vec::new() };
-        let campaign_pair = local_pair && desktop_build_id.is_some() && runtime_id==runtime::RuntimeId::OpenCe
+        let ce_campaign = desktop_build_id.is_some() && runtime_id==runtime::RuntimeId::OpenCe
             && build.target=="gbx-custom" && local_variant.is_none() && !compiled_extraction && !mission_extraction
             && game_type_id.is_none() && editable_campaign(&project);
-        if local_pair && ((!campaign_pair && rules.is_none()) || world_tracing.is_some() || combat_test == Some(true)) {
+        let ce_test = ce_campaign && (local_pair || combat_test == Some(true));
+        if local_pair && ((!ce_campaign && (rules.is_none() || combat_test == Some(true))) || world_tracing.is_some()) {
             return Err("Use an editable CE campaign or a saved multiplayer game type with the default renderer.".into());
         }
         let combat_test = combat_test.unwrap_or(false);
         let combat_groups = if combat_test {
-            if !mcc_desktop || local_variant.is_some() || compiled_extraction || encounter_names.is_empty()
+            if !(mcc_desktop || ce_campaign) || local_variant.is_some() || compiled_extraction || encounter_names.is_empty()
                 || !project.quick_forge.as_ref().is_some_and(|doc|doc.game_mode=="campaign" &&
                     doc.native.is_none() && !doc.campaign_encounters.is_empty()) {
-                return Err("AI combat tests require a local MCC campaign with authored AI spawners.".into());
+                return Err("AI combat tests require a CE or MCC campaign with authored AI spawners.".into());
             }
-            encounter_names.into_iter().map(|name|CombatGroup{name,first_active_tick:None,last_active_tick:None,first_actor:None,first_actor_death_tick:None}).collect()
+            encounter_names.into_iter().map(|name|CombatGroup{name,first_active_tick:None,last_active_tick:None,first_actor:None,host_sample:None,guest_sample:None,first_actor_death_tick:None}).collect()
         } else {Vec::new()};
         let local_variant = if mcc_desktop {
             let sha = expected_executable_sha256.as_deref().ok_or("Review Forerunner before starting this map.")?;
@@ -1603,7 +1632,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
                 return Err("Connect a reviewed Windows 64-bit Forerunner build with MCC map support.".into());
             }
             Some(local_variant.unwrap_or("coop"))
-        } else if campaign_pair { Some("coop") } else { local_variant };
+        } else if ce_test { Some("coop") } else { local_variant };
         if !required_native_features.is_empty(){
             let sha=expected_executable_sha256.as_deref().ok_or("Inspect the required Forerunner build before starting")?;
             runtime_connections::query_companion_capabilities(&reg.executable,sha)?.require_native_features(&required_native_features).map_err(error)?;
@@ -1632,8 +1661,8 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         if previous.is_none(){workbench.rebuilds.insert(owner.clone(),session.clone());}
         drop(workbench);
-        let result=(||{let mut staged=if local_pair || mcc_desktop || world_tracing.is_some() || crossing_start.is_some() {
-                stage_forerunner(&state,&reg,build,false,mcc_desktop,world_tracing,local_pair,crossing_start.as_ref().map(|choice| (choice, &project)))?
+        let result=(||{let mut staged=if local_pair || ce_test || mcc_desktop || world_tracing.is_some() || crossing_start.is_some() {
+                stage_forerunner(&state,&reg,build,false,mcc_desktop || ce_test,world_tracing,local_pair,crossing_start.as_ref().map(|choice| (choice, &project)))?
             } else { stage(&state,&reg,build,vr_build_id.is_some())? };staged.forerunner_extraction=compiled_extraction;
             staged.local_variant=local_variant;
             staged.check_pickups=check_pickups;
@@ -1783,7 +1812,7 @@ mod tests {
     }
     #[test]
     fn combat_readback_needs_an_active_controller_in_the_compiled_encounter(){
-        let mut groups=[CombatGroup{name:"gate".into(),first_active_tick:None,last_active_tick:None,first_actor:None,first_actor_death_tick:None}];
+        let mut groups=[CombatGroup{name:"gate".into(),first_active_tick:None,last_active_tick:None,first_actor:None,host_sample:None,guest_sample:None,first_actor_death_tick:None}];
         for row in ["1 abcd1234 active 0 dormant 0 encounter 0","2 abcd1234 active 1 dormant 1 encounter 0",
             "3 abcd1234 active 1 dormant 0 encounter -1","4 abcd1234 active 1 dormant 0 encounter 1"] {
             observe_combat(&mut groups,&format!("network test: ai control {row}"));
@@ -1799,6 +1828,15 @@ mod tests {
         assert_eq!(groups[0].first_actor_death_tick,None);
         observe_combat(&mut groups,"network test: actor 60 host abcd1234 e2840110 0 0 0 -0.1 0 1 ffffffff -1 0");
         assert_eq!(groups[0].first_actor_death_tick,Some(60));
+        let host=groups[0].host_sample.as_ref().unwrap();
+        assert!(host.dead && host.health==0.0);
+        observe_bodies(&mut groups,"network test: actor 60 host abcd1234 e2840110 0 0 0 1 0 0 ffffffff -1 1",true);
+        assert!(groups[0].guest_sample.is_none());
+        for (tick,health) in [(57,"0.58"),(54,"1"),(60,"NaN")] {
+            observe_bodies(&mut groups,&format!("network test: actor {tick} client abcd1234 e2840110 0 0 0 {health} 0 0 ffffffff -1 1"),true);
+        }
+        let guest=groups[0].guest_sample.as_ref().unwrap();
+        assert_eq!((guest.tick,guest.health,guest.dead),(57,0.58,false));
     }
     fn session(id: &str, project: &str) -> Arc<Session> {
         Arc::new(Session { view:Mutex::new(View{crossing:None,pickup_types:vec![],vehicle_types:vec![],local_pair:false,guest_process_id:None,game_type_id:None,game_type_name:None,game_type_sha256:None,tracing_status:None,local_match:false,checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })

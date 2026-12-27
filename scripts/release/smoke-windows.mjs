@@ -1057,7 +1057,8 @@ try {
     await panel.getByLabel('Random amount').check();
     await number('Minimum enemies',2);
     await panel.getByLabel('Custom health').check();
-    await number('Spawn health',135);
+    const squadHealth=copyCE&&process.env.SPARK_SQUAD_COMBAT==='1'?15:135;
+    await number('Spawn health',squadHealth);
     await panel.getByLabel('Spawn weapon').selectOption('weapons/plasma pistol/plasma pistol');
     await panel.getByLabel('Respawn',{exact:true}).check();
     await number('Respawn time',15);
@@ -1113,7 +1114,7 @@ try {
       receipt.checks.push('Map-drawn patrol loop and firing positions, Undo, Redo, Save and campaign source readback');
     }
     const [first,second]=await read();
-    expect(first.spawner).toMatchObject({minimum:2,health:135,weapon:'weapons/plasma pistol/plasma pistol',respawnSeconds:15});
+    expect(first.spawner).toMatchObject({minimum:2,health:squadHealth,weapon:'weapons/plasma pistol/plasma pistol',respawnSeconds:15});
     expect(first.team).toBe('covenant');expect(second.team).toBe('covenant');
     expect(second.spawner.group).toBe(first.spawner.group);
     expect(first.actorPath).not.toBe(second.actorPath);
@@ -1194,7 +1195,7 @@ try {
         console.log('Marker click',await page.locator('.selection-details-header').first().innerText({timeout:1500}).catch(()=>''));
         if(await panel.getByLabel('Spawn health').isVisible())break;
       }
-      await expect(panel.getByLabel('Spawn health')).toHaveValue('135');
+      await expect(panel.getByLabel('Spawn health')).toHaveValue(String(squadHealth));
       await expect(panel.getByLabel('Respawn time')).toHaveValue('15');
       console.log('Viewport click restored correct AI group');
     }
@@ -1360,7 +1361,8 @@ try {
       receipt.squadCopy={crossing,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
-        const play=actions.getByRole('button',{name:'Play',exact:true});
+        const combat=process.env.SPARK_SQUAD_COMBAT==='1';
+        const play=actions.getByRole('button',{name:combat?'Test AI combat':'Play',exact:true});
         await expect(play).toBeEnabled({timeout:12000});
         const revision=process.env.SPARK_SQUAD_REVISION==='1';
         const edited=entries.find(e=>e.spawner.health===135 && e.name.endsWith('_copy1'));
@@ -1372,7 +1374,7 @@ try {
           await page.keyboard.press('Control+s');
           await expect.poll(async()=>(await read()).find(e=>e.name===edited.name)?.spawner.health,{timeout:12000}).toBe(175);
         }
-        if(crossing)await actions.getByRole('checkbox',{name:'Two-player co-op on this PC'}).check({timeout:8000});
+        if(crossing||combat)await actions.getByRole('checkbox',{name:'Two-player co-op on this PC'}).check({timeout:8000});
         const before=(await call('project_build_history',{id:projectId})).builds.map(b=>b.id);
         try{
           await play.click({timeout:10000});
@@ -1412,7 +1414,7 @@ try {
           }
           expect(session.compiledBuildId).toBe(session.gameBuildId);
           expect(session.compiledSha256).toBe(session.gameSha256);
-          if(crossing){
+          if(crossing||combat){
             expect(session.localPair).toBe(true);
             expect(session.localMatch).toBe(true);
             expect(session.gameTypeId).toBeFalsy();
@@ -1421,7 +1423,21 @@ try {
             expect(session.guestProcessId).not.toBe(session.processId);
             expect(session.detail).toContain('Two-player co-op');
           }
-          receipt.squadPlay={sha256:session.gameSha256,build:session.gameBuildId,session:session.id,engine:session.engineSha256,twoPlayers:session.localPair,
+          let observedDown;
+          if(combat){
+            await expect.poll(async()=>{
+              const live=await call('runtime_rebuild_status');
+              if(live?.id!==session.id||live.gameSha256!==sha256)throw Error('The running campaign changed during combat.');
+              observedDown=live.combatGroups.find(group=>group.hostSample?.dead&&group.guestSample?.dead);
+              return !!observedDown;
+            },{timeout:45000,intervals:[600,1000]}).toBe(true);
+            const report=actions.locator('.forge-combat-report').filter({hasText:'AI test'});
+            await report.locator('summary').click({timeout:6000});
+            const group=report.locator('div').filter({hasText:observedDown.name+' ·'}).first();
+            await expect(group).toContainText('Host · Down');
+            await expect(group).toContainText('Guest · Down');
+          }
+          receipt.squadPlay={observedDown,sha256:session.gameSha256,build:session.gameBuildId,session:session.id,engine:session.engineSha256,twoPlayers:session.localPair,
             ...(revision?{changed:edited.name,health:175}:{})};
           await actions.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
           await expect.poll(async()=>(await call('runtime_rebuild_status'))?.phase,{timeout:20000}).toBe('stopped');

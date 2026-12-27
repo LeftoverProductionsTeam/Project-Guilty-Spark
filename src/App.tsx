@@ -1837,8 +1837,8 @@ export default function App() {
             throw Error('Choose a crossing in the saved CE world or return to regular spawns.');
           if(desktop.checkPickups&&(desktop.localPair||desktop.combatTest||!multiplayer||!(hasImportedPickup(map)||hasVehicleRules(map))))
             throw Error('To check spawns, use a solo CE match with an imported pickup or a change to vehicle game modes.');
-          if(desktop.localPair&&(desktop.combatTest||preview!=='default'||!(desktop.gameTypeId?multiplayer:localCeCampaign(target,map.quickForge))))
-            throw Error('Use a CE campaign or a saved CE multiplayer game type with the default renderer. Turn off AI combat testing.');
+          if(desktop.localPair&&(preview!=='default'||!(desktop.gameTypeId?multiplayer&&!desktop.combatTest:localCeCampaign(target,map.quickForge))))
+            throw Error('Use a CE campaign or a saved CE multiplayer game type with the default renderer. AI combat testing requires a campaign.');
         }
         return historyRef.current.current;
       };
