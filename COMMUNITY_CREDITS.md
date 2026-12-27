@@ -1,5 +1,7 @@
 # Community credits and historical foundations
 
+**Native co-op QA** · Spark’s campaign controls and combat report are original Spark work. The optional paired QA check runs [Forerunner’s actor comparison tool](https://github.com/LeftoverProductionsTeam/Project-Forerunner/blob/1f539c49e06ed94f883aec6d9af54614cdb02c04/tools/forerunner_actor_check.py) in its own checkout. Git credits Leftover Production's at revision `1f539c49e06ed94f883aec6d9af54614cdb02c04`. No PR identified. Spark does not package the Python source.
+
 C38 continues Zoephie/Baboon and SnowyMouse/Invader native workflows, with research profiles for General-101's Blender toolset, num0005/Osoyoos, Sigmmma and MosesOfEgypt/MEK, Gravemind2401/Reclaimer, XboxChaos/Assembly, Crisp/Foundry and Microsoft's official tools. [Exact integration and licensing boundaries](docs/COMPATIBLE_TOOLS.md). No upstream program, parser or schema implementation is redistributed by these profiles.
 
 Project Guilty Spark stands on more than twenty years of research, experimentation, documentation, tools, discoveries, and shared knowledge from the Halo modding community. This project would not exist without the people who explored the Blam engine, created the original editors, reverse-engineered file formats, preserved old maps, documented workflows, and helped generations of modders learn.

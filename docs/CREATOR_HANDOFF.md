@@ -1,5 +1,7 @@
 # Spark creator handoff
 
+**Test a fight in a Custom Edition campaign** · In **Level editor**, place an AI spawner and choose an enemy faction. Save. Open the build panel and select **Test AI combat**. For a local comparison, first choose **Default renderer** and check **Two-player co-op on this PC**. Forerunner aims and fires automatically. Use **Play** instead for manual control. Expand **AI test** to see the first active actor in each group. Compare the host and guest health readings at the displayed simulation times. **Down** refers to that actor, not the whole group. **Waiting** means Spark has no matching reading yet. Choose **Stop playtest** when finished.
+
 **Test a campaign with two players on one PC** · Open your editable Custom Edition campaign in **Level editor**. In the build panel choose the default renderer, tick **Two-player co-op on this PC**, then click **Play**. Spark opens two private Forerunner windows using the same map. Wait for the two-player verification message. Use **Stop playtest** to close both. You don’t need a multiplayer rules file. This tests a local pair, without publishing a lobby.
 
 **Patrol between rooms** · In **Level editor → AI encounters**, choose the squad, expand **Native patrol route** and draw a point on each side of the opening. Use **Check route through rooms → Check route**. Set both **Initial behavior** and **Return behavior** to **Moving loop back and forth**, save and click **Play**. Give the squad time to turn around.
