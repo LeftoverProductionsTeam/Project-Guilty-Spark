@@ -1,11 +1,11 @@
 import fs from 'node:fs/promises';
 import net from 'node:net';
-import { withDevelopmentWorkspace, runDevelopmentCommand } from './native-qa-storage.mjs';
+import { withDevelopmentWorkspace, runDevelopmentCommand, isFocusedSourceTest } from './native-qa-storage.mjs';
 import { checkSourceEntrypoints } from './check-source-entrypoints.mjs';
 const kind = process.argv[2] ?? 'unit';
 if (!['unit', 'browser', 'offline', 'focused', 'types'].includes(kind)) throw Error('Choose unit, types, focused, browser or offline tests');
 const files=process.argv.slice(3);
-if(kind==='focused' && (!files.length || files.some(file=>!/^src[\\/](?:[\w.-]+[\\/])*[\w.-]+\.test\.tsx?$/.test(file) || file.split(/[\\/]/).includes('..'))))
+if(kind==='focused' && (!files.length || files.some(file=>!isFocusedSourceTest(file))))
   throw Error('Choose specific source tests, for example node scripts/frontend-tests.mjs focused src/components/TagFields.test.tsx');
 try {
   if(kind==='focused')for(const file of files){

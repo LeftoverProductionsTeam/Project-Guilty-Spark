@@ -47,13 +47,22 @@ public static class SparkPhysicalMain {
     [DllImport("psapi.dll",SetLastError=true)]
     static extern bool GetPerformanceInfo(out Performance info,int size);
 
-    static int Memory() {
+    static bool ReadHeadroom(out ulong ramMiB,out ulong commitMiB) {
+        ramMiB=commitMiB=0;
         Performance info;
-        if(!GetPerformanceInfo(out info,Marshal.SizeOf(typeof(Performance))))return 1;
+        if(!GetPerformanceInfo(out info,Marshal.SizeOf(typeof(Performance))))return false;
         ulong page=info.pageSize.ToUInt64();
         ulong free=info.limit.ToUInt64()-Math.Min(info.limit.ToUInt64(),info.commit.ToUInt64());
-        Console.WriteLine((info.available.ToUInt64()*page)>>20);
-        Console.WriteLine((free*page)>>20);
+        if(page==0)return false;
+        ramMiB=(info.available.ToUInt64()*page)>>20;
+        commitMiB=(free*page)>>20;
+        return true;
+    }
+    static int Memory() {
+        ulong ram,commit;
+        if(!ReadHeadroom(out ram,out commit))return 1;
+        Console.WriteLine(ram);
+        Console.WriteLine(commit);
         return 0;
     }
 
@@ -145,7 +154,19 @@ public static class SparkPhysicalMain {
             // Its sole non-inherited handle closes at process exit, even on a crash.
             var job=CreateJobObjectW(IntPtr.Zero,IntPtr.Zero);
             var limits=new Limits { flags=0x2000|0x20, priority=0x4000 };
-            ulong budget=args[0]=="--run-latest-single"?4096UL:args[0]=="--run-core-types"?2048UL:args[0]=="--run-tag-check"?512UL:args[0]=="--run-types"?1152UL:1536UL;
+            ulong budget=args[0]=="--run-latest-single"?4096UL:args[0]=="--run-core-types"?2088UL:args[0]=="--run-tag-check"?512UL:args[0]=="--run-types"?1152UL:1536UL;
+            if(args[0]=="--run-core-types") {
+                // The offline check ran out of job memory at 2048 MiB. Use only
+                // surplus above the same 2 GiB reserve. Never exceed the measured
+                // 2862 MiB Rust compiler peak for the related desktop check.
+                ulong ram,commit;
+                if(!ReadHeadroom(out ram,out commit) || Math.Min(ram,commit)<budget+2048UL) {
+                    Console.Error.WriteLine("Core check paused before starting. RAM or commit headroom changed.");
+                    return 125;
+                }
+                budget=Math.Min(2862UL,Math.Min(ram,commit)-2048UL);
+                Console.Error.WriteLine("Core check RAM {0} MiB commit {1} MiB job limit {2} MiB",ram,commit,budget);
+            }
             bool focused=args[0]!="--run-owned";
             if(focused) {
                 // JOB_OBJECT_LIMIT_JOB_MEMORY applies to the supervisor and every descendant.

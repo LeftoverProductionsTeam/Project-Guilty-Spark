@@ -7,6 +7,7 @@ import { spawnSync, spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import {
   isCoreTypeCheck,
+  isFocusedFrontendCheck,
   assertQaOutputPath,
   beginQaStorage,
   disposeQaScratch,
@@ -1207,15 +1208,31 @@ test('only the offline single-worker core library check can use the focused Rust
   assert.equal(isCoreTypeCheck(args.slice(0,-2)),false);
 });
 
+test('focused frontend headroom is restricted to explicit single-worker source checks',()=>{
+  const testArgs=['node_modules/vitest/vitest.mjs','run','src/bspAssembly.test.ts','src\\components\\TagFields.test.tsx','--maxWorkers=1'];
+  const typeArgs=['--single-threaded','node_modules/typescript/bin/tsc','--noEmit','--incremental','false'];
+  assert.ok(isFocusedFrontendCheck(testArgs));
+  assert.ok(isFocusedFrontendCheck(typeArgs));
+  for (const args of [
+    testArgs.toSpliced(2,2),testArgs.with(2,'src/../other.test.ts'),testArgs.with(3,'--browser'),
+    testArgs.with(4,'--maxWorkers=4'),testArgs.with(0,'scripts/desktop.mjs'),testArgs.slice(0,-1),
+    typeArgs.slice(1),typeArgs.with(2,'--build'),[...typeArgs,'--watch'],
+  ]) assert.equal(isFocusedFrontendCheck(args),false);
+});
+
 test('shared intensive limits gate admission, hard pressure and sustained load',()=>{
   const base={cpu:64,gpu:34,ram:8192,commit:8192,vram:4096,disk:12288};
   assert.equal(intensivePressure(base,true),0);
-  const small={...base,commit:6656,ram:6656};
+  const small={...base,commit:4096,ram:4096};
   assert.equal(intensivePressure(small,true,0,false,0,undefined,true),0);
-  assert.throws(()=>intensivePressure({...small,commit:6655},true,0,false,0,undefined,true));
+  for(const key of ['ram','commit']){
+    assert.throws(()=>intensivePressure({...small,[key]:4095},true,0,false,0,undefined,true));
+    assert.equal(intensivePressure({...small,[key]:2560},false,0,false,0,undefined,true),0);
+    assert.throws(()=>intensivePressure({...small,[key]:2559},false,0,false,0,undefined,true));
+  }
   assert.throws(()=>intensivePressure(small,true,0,false));
   assert.throws(()=>intensivePressure(small,true,0,true,0,undefined,true));
-  assert.throws(()=>intensivePressure({...small,ram:5119},false,0,false,0,undefined,true));
+  assert.throws(()=>intensivePressure({...base,ram:5119},false,0,true,0,undefined,true));
   for(const [kind,limit] of [['native-tag-check',512],['frontend-types',1152]]){
     const constrained={...base,ram:5120+limit,commit:5120+limit};
     assert.equal(intensivePressure(constrained,true,0,false,0,undefined,kind),0);
@@ -1223,7 +1240,7 @@ test('shared intensive limits gate admission, hard pressure and sustained load',
     assert.throws(()=>intensivePressure(constrained,true,0,true,0,undefined,kind));
     assert.throws(()=>intensivePressure(constrained,true,0,false,0,undefined,'other'));
   }
-  const core={...base,ram:4096,commit:4096,cpu:100};
+  const core={...base,ram:4136,commit:4136,cpu:100};
   for(const key of ['ram','commit']){
     const full=(v,entry,rendering=false)=>intensivePressure({...base,[key]:v},entry,0,rendering,0,undefined,'latest-single');
     assert.equal(full(6144,true),0);
@@ -1233,8 +1250,8 @@ test('shared intensive limits gate admission, hard pressure and sustained load',
     assert.throws(()=>full(2047,false));
     assert.equal(compileWorkers(base,'latest-single'),1);
     const check=(v,entry)=>intensivePressure({...core,[key]:v},entry,2,false,0,undefined,'core-types');
-    assert.equal(check(4096,true),0);
-    assert.throws(()=>check(4095,true));
+    assert.equal(check(4136,true),0);
+    assert.throws(()=>check(4135,true));
     assert.equal(check(2048,false),0);
     assert.throws(()=>check(2047,false));
     assert.equal(compileWorkers({...base,ram:16000,commit:16000,[key]:10240}),2);
@@ -1307,11 +1324,18 @@ test('Windows QA job drains descendants on success, failure and timeout',
     assert.match(capped.stderr,/Spark job wallMs=\d+ peakCommitMiB=[1-9]/);
     assert.equal(capped.stdout,'focused output');
     assert.match(capped.stderr,/peak job commit [1-9][0-9]* MiB of 1536 MiB/);
-    for(const [flag,limit] of [['--run-tag-check',512],['--run-types',1152],['--run-core-types',2048],['--run-latest-single',4096]]){
+    for(const [flag,limit] of [['--run-tag-check',512],['--run-types',1152],['--run-core-types',2088],['--run-latest-single',4096]]){
       const run=spawnSync(finish.commandGuard.executable,[flag,String(process.pid),'8',process.execPath,'-e','process.exit(0)'],
         {encoding:'utf8',windowsHide:true,timeout:10000});
       assert.equal(run.status,0);
-      assert.ok(run.stderr.includes('of '+limit+' MiB'));
+      if (flag==='--run-core-types') {
+        const measured=run.stderr.match(/Core check RAM (\d+) MiB commit (\d+) MiB job limit (\d+) MiB/);
+        assert.ok(measured,run.stderr);
+        const [,ram,commit,budget]=measured.map(Number);
+        assert.equal(budget, Math.min(2862,Math.min(ram,commit)-2048));
+        assert.ok(budget>=limit);
+        assert.ok(run.stderr.includes('of '+budget+' MiB'));
+      } else assert.ok(run.stderr.includes('of '+limit+' MiB'));
     }
     const scratch=await finish.createScratch('clients');
     for(const [mode,code] of [['success',0],['failure',7],['timeout',124]]){

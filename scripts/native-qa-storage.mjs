@@ -1519,11 +1519,30 @@ export function isCoreTypeCheck(args) {
   return args.length===coreTypeArgs.length && coreTypeArgs.every((arg,i)=>args[i]===arg);
 }
 
+export function isFocusedSourceTest(file) {
+  return typeof file==='string' && /^src[\\/](?:[\w.-]+[\\/])*[\w.-]+\.test\.tsx?$/.test(file) &&
+    !file.split(/[\\/]/).includes('..');
+}
+export function isFocusedFrontendCheck(args) {
+  if (!Array.isArray(args)) return false;
+  if (args[0]==='--single-threaded') {
+    const expected=['--single-threaded','node_modules/typescript/bin/tsc','--noEmit','--incremental','false'];
+    return args.length===expected.length && expected.every((arg,i)=>args[i]===arg);
+  }
+  return args.length>=4 && args[0]==='node_modules/vitest/vitest.mjs' && args[1]==='run' &&
+    args.at(-1)==='--maxWorkers=1' && args.slice(2,-1).every(isFocusedSourceTest);
+}
+
 const focusedJobs=new Map([
-  [true,{limit:1536,flag:'--run-focused'}],
+  // Single-worker, CPU-only Vitest and tsc run sequentially. Their measured
+  // peaks were 325 and 1124 MiB. Keep 2560 MiB free under the 4 GiB target.
+  [true,{limit:1536,flag:'--run-focused',floor:2560}],
   // 4483e744 release + NSIS peaked at 3701 MiB job commit, startup at 2253.
   ['latest-single',{limit:4096,flag:'--run-latest-single'}],
-  ['core-types',{limit:2048,flag:'--run-core-types'}],
+  // The isolated offline check peaked at 2088 MiB. Immediately before
+  // spawning, the Windows job may use surplus up to 2862 MiB while keeping
+  // the same 2048 MiB available RAM and commit floor.
+  ['core-types',{limit:2088,flag:'--run-core-types'}],
   ['frontend-types',{limit:1152,flag:'--run-types'}],
   ['native-tag-check',{limit:512,flag:'--run-tag-check'}],
 ]);
@@ -1551,7 +1570,7 @@ export function intensivePressure(sample, admission, consecutive = 0, rendering 
   // All headroom measurements are MiB, including available commit.
   // Only single, job-capped CPU checks can use less than the full build reservation.
   const job=focusedJobs.get(focused);
-  const floor=(focused==='core-types'||focused==='latest-single')&&!rendering?2048:5120;
+  const floor=rendering?5120:job?.floor??(focused==='core-types'||focused==='latest-single'?2048:5120);
   const reserve=job&&!rendering?floor+job.limit:8192;
   if (Math.min(ram,commit)<(admission?reserve:floor) || exhausted ||
       disk<(admission?12288:8192) || streak>=3)
@@ -2098,8 +2117,9 @@ export async function runDevelopmentCommand(command, args, context, options = {}
   const allowed=context.focused==='core-types'
     ? command===path.join(projectRoot,'.toolchain','cargo','bin','cargo.exe') &&
       isCoreTypeCheck(args)
-    : command===process.execPath;
-  if(!context.commandGuard||context.checkRunning||!allowed||(context.focused==='core-types'&&Object.keys(options).length))
+    : command===process.execPath && (context.focused!==true || isFocusedFrontendCheck(args));
+  const strict=context.focused==='core-types'||context.focused===true;
+  if(!context.commandGuard||context.checkRunning||!allowed||(strict&&Object.keys(options).length))
     throw Error('Focused checks require one approved, guarded command');
   context.checkRunning=true;
   try{
