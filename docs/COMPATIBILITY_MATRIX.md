@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Sloped Workshop bends reuse Spark’s passage profiles, convex lofts, portal sections and route probes. No external code added. In-memory checks covered three profiles ascending and descending, a 45° arch, coplanar faces, closed edges, matching seams, two portal cuts, a thin obstacle, a flat turn and a diagonal ramp. Queue Windows Undo/Redo, Save/reopen, native shell and portal validation, lighting, compilation and on-foot and vehicle traversal in the grouped Workshop run.
+
 Campaign passenger drop-off is original Spark logic. API reference only, Project Forerunner `60937f10150c8963e8532647be7f2be5b272900f`, `source/hs/hs.c` and `source/units/units.c`. The individual seat test uses a full label. No implementation copied. Direct checks covered destination binding, driver and ambiguous-label warnings, history, serialization and legacy boarding. Template parentheses checked only. Queue Rust seat guards, actual script compilation and a driven arrival with driver, assigned passengers and an unrelated occupant in the same post-stream crew test.
 
 Vehicle crew assignment uses Spark’s existing checked Invader field reader, native seat and driver parsers and AI placement and loading actions. No external implementation copied. Direct source checks covered duplicate labels, case, maximum difficulty counts, reservations, existing spawn owners, combined trigger actions and Undo/Redo. Queue the Windows kit lookup, missing vehicle refusal, Save/reopen, staged seat validation and observed trigger boarding with campaign verification after streaming.

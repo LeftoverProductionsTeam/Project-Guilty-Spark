@@ -16,13 +16,15 @@ Use **Join source faces** for a new passage between stationary rooms. Use **BSP 
 
 ## Connect rooms around a corner
 
-In **Level editor → BSP Workshop**, select a playable room and an upright face. Open **Join source faces** and choose the destination room and wall. Pick walls that point toward the same corner and have level floors. For example, a north-facing wall can turn toward a west-facing wall on a room farther northeast.
+In **Level editor → BSP Workshop**, select a playable room and an upright face. Open **Join source faces** and choose the destination room and wall. Pick walls that point toward the same corner. For example, a north-facing wall can turn toward a west-facing wall on a room farther northeast.
 
 1. Choose **Flat ceiling**, **Arched tunnel** or **Forerunner hall**. Enter the width and center height. Set **Headroom** to the height you need and **Clear width** to the space you need across the path. The line on the cross-section shows the usable span at that height. Choose **Widen to fit** to enlarge an opening that fits its walls. At the very top of an arch, raise the ceiling first. Spark shows the bend angle and distance. If the inside edge is too short, narrow the opening or move the rooms apart.
-2. Keep **Fit visibility portals at both ends** checked to separate the rooms. Select **Create connecting bend**. Both legs share one corner. They remain individually editable. One Undo removes the pair and both portals together.
+2. **Source build only.** For different floor heights, check **Slope to the other floor**. Spark fits two ramps and a flat turn using four editable volumes. Move the rooms farther apart to reduce the grade. Level bends still use two volumes.
+3. Choose **Check path before joining**. Spark follows the center and sides of the proposed passage at your requested width and headroom, including a check for floor gaps. A reported section starts at the selected room and counts toward the destination. These lines can miss obstacles between them and do not measure steering room.
+4. Keep **Fit visibility portals at both ends** checked to separate the rooms. Select **Create connecting bend**. One Undo removes the whole connection and both portals together.
 3. Save, then choose **Play** in QuickForge. Spark checks the compiled Custom Edition doorway outlines and both directions of visibility between the neighboring areas. For multiplayer vehicle placements, Spark also checks the vehicle, position, rotation, team and spawn rules in the compiled map. **Use Warthog opening** sizes the entrance. Test the turn itself in game.
 
-For different floor heights, use facing parallel walls and **Slope to the other floor**. If Halo Tool supplies a supported error file for the current geometry, **Show last build errors in viewport** locates the problem even with build details collapsed.
+For facing parallel walls, use **Fit passage to shared wall area** to access the slope and path controls. If Halo Tool supplies a supported error file for the current geometry, **Show last build errors in viewport** locates the problem even with build details collapsed.
 
 ## Arched branch acceptance
 

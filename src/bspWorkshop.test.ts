@@ -3,7 +3,7 @@ import {plotCampaignPoint,campaignPatrolPoints,type NativeEncounterAppend} from 
 import {
   placeWorkshopPrimitive,placeLibrarySection,saveVolumePrefab,tunnelDefaults,sectionNames,
   transformWorkshopSet,workshopWalls,worldFaceNormal,
-  pointInsideWorkshop, reviewWorkshopPatrol,
+  pointInsideWorkshop, reviewWorkshopPatrol, reviewWorkshopPassage,
   boxBrush,
   clipBrush, workshopCutLine, cutWorkshopVolume,
   extrudeFace,
@@ -249,6 +249,70 @@ describe('editable Workshop source', () => {
       const doc={workshop:{schemaVersion:1,brushes:[a,b],portals:[]},materials:[]} as unknown as QuickForgeDocument;
       return {a,b,doc};
     }
+    it('fits sloped bends with level turns and checks floor clearance across the proposed route',()=>{
+      for(const shape of ['rectangle','arch','gallery'] as const)for(const reverse of [false,true]){
+        const {doc,a,b}=rooms();
+        b.position=[0,6,5];
+        const original=JSON.stringify(doc);
+        const opening={width:6,height:4,shape,ramp:true};
+        const result=reverse?connectWorkshopBend(doc,b,'face-2',a,'face-3','c','Bend',.125,opening):
+          connectWorkshopBend(doc,a,'face-3',b,'face-2','c','Bend',.125,opening);
+        const {brushes,grade,landing,corner,portals}=result;
+        assert.equal(JSON.stringify(doc),original);
+        assert.equal(brushes.length,4);
+        assert.ok(Math.abs(grade-(reverse?-5:5)/(46-2*landing))<1e-8);
+        assert.ok(Math.abs(corner[2]-(20-landing)*Math.abs(grade))<1e-8);
+        for(const [i,brush] of brushes.entries()){
+          assert.ok(manifold(brush)&&volume(brush)>0);
+          const n=brush.vertices.length/2;
+          if(i)assert.deepEqual(brush.vertices.slice(0,n),brushes[i-1].vertices.slice(n));
+          for(const face of brush.faces){
+            const normal=worldFaceNormal(brush,face);
+            for(const index of face.vertices)
+              assert.ok(Math.abs(dot(normal,sub(brush.vertices[index],brush.vertices[face.vertices[0]])))<1e-6);
+          }
+        }
+        assert.equal(portals.length,2);
+        portals.forEach((p,i)=>{
+          const end=brushes[i?3:0];
+          assert.equal(p.fit!.brushId,end.id);
+          assert.deepEqual(workshopPortalSection(end,p.fit!.faceId,p.fit!.fraction),p.points);
+        });
+        const restored=JSON.parse(JSON.stringify(result.document.workshop));
+        const path:[number,number,number][]=[[8,0,0],[28-landing,0,corner[2]],corner,[28,landing,corner[2]],[28,26,5]];
+        assert.deepEqual(reviewWorkshopPatrol(restored,path,false,2,2,.25),[]);
+        const trace=reviewWorkshopPassage(doc.workshop!,brushes,2,2);
+        assert.deepEqual(trace.conflicts,[]);
+        if(reverse)path.reverse();
+        trace.route.forEach((p,i)=>assert.ok(Math.hypot(...sub(p,path[i]))<1e-6));
+        const wall=boxBrush('obstruction','solid',[14,-2,-2],[14.02,2,5],'stone');
+        wall.name='Column';
+        const blocked=reviewWorkshopPassage({...doc.workshop!,brushes:[a,b,wall]},brushes,2,2);
+        assert.equal(blocked.conflicts.length,1);
+        assert.equal(blocked.conflicts[0].reason,'Blocked by Column');
+      }
+      const {doc,a,b}=rooms();
+      b.position=[0,0,4];
+      const full={...doc,workshop:{...doc.workshop!,brushes:[a,...Array(60).fill(b)]}};
+      assert.throws(()=>connectWorkshopBend(full,a,'face-3',b,'face-2','c','Hall',.125,{width:6,height:4,ramp:true}),/four free/);
+      const flat=rooms();
+      const turn=connectWorkshopBend(flat.doc,flat.a,'face-3',flat.b,'face-2','c','Hall',.125,{width:6,height:4});
+      assert.equal(turn.brushes.length,2);
+      assert.deepEqual(reviewWorkshopPassage(flat.doc.workshop!,turn.brushes,2,2).conflicts,[]);
+      const far=boxBrush('far','space',[24,6,4],[40,18,10],'stone');
+      const hall=joinWorkshopFaces(a,'face-3',far,'face-5','hall','Hall',.125,{width:4,height:4,diagonal:true,ramp:true});
+      const diagonal=reviewWorkshopPassage({...doc.workshop!,brushes:[a,far]},[hall],2,2);
+      assert.deepEqual(diagonal.conflicts,[]);
+      assert.deepEqual(diagonal.route,[[8,0,0],[24,12,4]]);
+      const angled=rooms();
+      Object.assign(angled.b,boxBrush('b','space',[-6,0,0],[6,16,6],'stone'));
+      angled.b.rotation[2]=-Math.PI/4;
+      angled.b.position=[28+10*Math.SQRT2,10*Math.SQRT2,3];
+      const slope=connectWorkshopBend(angled.doc,angled.a,'face-3',angled.b,'face-2','c','Hall',.125,{width:6,height:4,ramp:true,shape:'arch'},false);
+      assert.ok(Math.abs(slope.angleDegrees-45)<1e-6);
+      assert.equal(slope.portals.length,0);
+      assert.deepEqual(reviewWorkshopPassage(angled.doc.workshop!,slope.brushes,2,2).conflicts,[]);
+    });
     it('shares the miter exactly and fits one portal outside each room in either direction',()=>{
       const {doc,a,b}=rooms();
       const opening={width:6,height:4};

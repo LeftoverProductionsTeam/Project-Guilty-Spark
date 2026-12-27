@@ -45,7 +45,7 @@ import {
   drawWorkshopShape,
   renameWorkshopBrush,
   moveWorkshopVertices,
-  joinWorkshopFaces, passageClearance, type PassageShape,
+  joinWorkshopFaces, reviewWorkshopPassage, passageClearance, type PassageShape,
   connectWorkshopBend, connectWorkshopRooms, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
   workshopPortalSection,
   addWorkshopPortal,
@@ -975,20 +975,32 @@ export default function BspWorkshop(props: Props) {
         const section={...opening,width,shape:passageShape};
         if(bend){
           const passage=connectWorkshopBend(doc,brush,face.id,seamTarget,seamEnd.id,
-            'preview-bend','Preview',undefined,section,pairedPortals);
-          return {turn:passage.angleDegrees,length:passage.length};
+            'preview-bend','Preview',undefined,{...section,ramp:rampJoin},pairedPortals);
+          return {segments:passage.brushes,turn:passage.angleDegrees,length:passage.length,bendGrade:Math.abs(passage.grade)};
         }
         const hall=joinWorkshopFaces(brush,face.id,seamTarget,seamEnd.id,'preview','Preview',undefined,
           {...section,ramp:rampJoin,diagonal:diagonalJoin});
         const [x,y,z]=sub(hall.vertices[hall.vertices.length/2],hall.vertices[0]);
         const wallWidth=Math.hypot(...sub(hall.vertices[1],hall.vertices[0]));
-        return {grade:Math.abs(z)/Math.hypot(x,y),wallWidth};
+        return {segments:[hall],grade:Math.abs(z)/Math.hypot(x,y),wallWidth};
       }catch(e){return {issue:e instanceof Error?e.message:String(e)};}
     }
     const joinInfo=preview(opening.width);
     const widenIssue=widenTo&&joinInfo&&!joinInfo.issue?preview(widenTo)?.issue:undefined;
     return {joinInfo,widenIssue};
   },[fitOpening,brush,face,seamTarget,seamEnd,opening,rampJoin,diagonalJoin,passageShape,bend,doc,pairedPortals,widenTo]);
+  const [pathReport,setPathReport]=useState<{preview:typeof joinInfo;width:number;height:number;message:string}>();
+  function checkPassage(){
+    if(!w||!joinInfo?.segments)return;
+    let message:string;
+    try{
+      const result=reviewWorkshopPassage(w,joinInfo.segments,clearWidth,headroom);
+      message=result.conflicts.map(hit=>'Section '+(hit.from+1)+' · '+hit.reason+' · '+hit.part+
+        ', '+Number(hit.distance.toFixed(2))+' units in.').join(' ')||
+        'Center and side checks passed. Test the actual collision and turning space in play.';
+    }catch(error){message=error instanceof Error?error.message:String(error);}
+    setPathReport({preview:joinInfo,width:clearWidth,height:headroom,message});
+  }
   function chooseTool(next: BspTool) {
     setTool(next);
     if (selection && brush) setSelection({...selection,
@@ -1592,9 +1604,14 @@ export default function BspWorkshop(props: Props) {
                               widenIssue?'Cannot widen. '+widenIssue:'Needs a passage width of '+widenTo+'.')}</small>
                           <button type="button" disabled={!widenTo||!joinInfo||!!joinInfo.issue||!!widenIssue}
                             onClick={()=>{if(widenTo)setOpening({...opening,width:widenTo});}}>Widen to fit</button>
-                          {!bend && <label><input type="checkbox" checked={rampJoin} onChange={e=>setRampJoin(e.target.checked)}/>Slope to the other floor</label>}
+                          <label><input type="checkbox" checked={rampJoin} onChange={e=>setRampJoin(e.target.checked)}/>Slope to the other floor</label>
+                          <button type="button" onClick={checkPassage} disabled={!joinInfo?.segments||!clearance}>Check path before joining</button>
+                          {pathReport&&pathReport.preview===joinInfo&&pathReport.width===clearWidth&&pathReport.height===headroom&&
+                            <small role="status">{pathReport.message}</small>}
                           <small role="status">{joinInfo?.issue??(joinInfo?.turn!==undefined?
-                            Math.round(joinInfo.turn)+'° bend · '+joinInfo.length.toFixed(2)+' units long · Check turning clearance in playtest.':joinInfo?.grade!==undefined?
+                            Math.round(joinInfo.turn)+'° bend · '+joinInfo.length.toFixed(2)+' units long'+
+                            (joinInfo.bendGrade?' · Level turn · '+Math.round(joinInfo.bendGrade*100)+'% ramp grade'+
+                            (joinInfo.bendGrade>0.35?' · Steep. Move the rooms farther apart.':''):'')+' · Check turning clearance in playtest.':joinInfo?.grade!==undefined?
                             'Grade '+Math.round(joinInfo.grade*100)+'%'+(joinInfo.grade>0.35?' · Steep. Increase the gap or reduce the height difference.':' · Check vehicle clearance in playtest.'):'Choose facing walls.')}</small>
                         </>}
                         <label><input type="checkbox" checked={pairedPortals} onChange={e=>setPairedPortals(e.target.checked)}/>Fit visibility portals at both ends</label>
@@ -1602,7 +1619,7 @@ export default function BspWorkshop(props: Props) {
                           try {
                             if(bend) {
                               const turn=connectWorkshopBend(doc,brush,face.id,seamTarget!,seamEnd!.id,
-                                crypto.randomUUID(),nextWorkshopName(w.brushes,'Bend'),undefined,{...opening,shape:passageShape},pairedPortals);
+                                crypto.randomUUID(),nextWorkshopName(w.brushes,'Bend'),undefined,{...opening,shape:passageShape,ramp:rampJoin},pairedPortals);
                               if(await apply(turn.document,pairedPortals?'Join rooms with bend and two portals':'Join rooms with bend'))
                                 setSelection({brushId:turn.brushes[0].id});
                               return;

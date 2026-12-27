@@ -374,7 +374,7 @@ export function workshopPortalSection(brush: BspBrush, faceId: string, fraction:
 export function connectWorkshopBend(
   doc:QuickForgeDocument, from:BspBrush, fromFace:string, to:BspBrush, toFace:string,
   id:string, name:string, overlap=0.125,
-  opening:{width:number; height:number; shape?:PassageShape}, createPortals=true,
+  opening:{width:number; height:number; shape?:PassageShape; ramp?:boolean}, createPortals=true,
 ) {
   const w=doc.workshop;
   if(!w)throw Error('Open an editable BSP Workshop source.');
@@ -410,7 +410,8 @@ export function connectWorkshopBend(
     return {center,face,normal,across,floor};
   };
   const start=wall(from,fromFace), finish=wall(to,toFace);
-  if(Math.abs(start.floor-finish.floor)>1e-5)throw Error('Align the two floor heights before adding a bend.');
+  const rise=finish.floor-start.floor,sloped=Math.abs(rise)>1e-5;
+  if(sloped&&!opening.ramp)throw Error('Align the two floor heights or choose Slope to the other floor.');
   const incoming=start.normal, outgoing=sub([0,0,0],finish.normal);
   const turn=cross(incoming,outgoing)[2], cosine=dot(incoming,outgoing);
   if(Math.abs(turn)<1e-6)throw Error('For parallel walls, use a straight or diagonal passage.');
@@ -425,29 +426,50 @@ export function connectWorkshopBend(
   const setback=width/2*Math.abs(turn)/(1+cosine);
   if(legLengths.some(l=>l-setback<0.1))
     throw Error('The inside corner is too short. Move the rooms apart or narrow the bend.');
-  const section=(center:Vec3,across:Vec3):Vec3[]=>profile.map(([side,level])=>[
-    center[0]+side*width/2*across[0],center[1]+side*width/2*across[1],start.floor+level*height,
+  // A sloped floor cannot meet another slope along a level diagonal seam.
+  // End both ramps perpendicular to travel and keep the entire turn level.
+  const landing=sloped?setback+Math.min(overlap,(Math.min(...legLengths)-setback)/2):0;
+  const runs=legLengths.map(l=>l-landing);
+  const grade=sloped?rise/(runs[0]+runs[1]):0;
+  if(sloped){
+    if(w.brushes.length>60)throw Error('A sloped bend needs four free volumes for two ramps and a level turn.');
+    if(w.brushes.some(b=>b.id===id+'-3'||b.id===id+'-4'))throw Error('Choose a new volume ID for the bend.');
+    corner[2]=start.floor+grade*runs[0];
+  }
+  const section=(center:Vec3,across:Vec3,floor=corner[2]):Vec3[]=>profile.map(([side,level])=>[
+    center[0]+side*width/2*across[0],center[1]+side*width/2*across[1],floor+level*height,
   ]);
   const cap=(end:typeof start)=>sub(end.center,end.normal.map(v=>v*overlap) as Vec3);
   const joint=section(corner,miter);
-  const brushes:[BspBrush,BspBrush]=[
-    loftPassage(from,start.face,id,name,section(cap(start),start.across),joint),
-    loftPassage(to,finish.face,id+'-2',name+' 2',structuredClone(joint),section(cap(finish),cross(up,outgoing))),
+  const exitAcross=cross(up,outgoing);
+  const entry=section(cap(start),start.across,start.floor-grade*overlap);
+  const exit=section(cap(finish),exitAcross,sloped?finish.floor+grade*overlap:start.floor);
+  const before=sloped?section(sub(corner,incoming.map(v=>v*landing) as Vec3),start.across):joint;
+  const after=sloped?section(add(corner,outgoing.map(v=>v*landing) as Vec3),exitAcross):joint;
+  const ends:[BspBrush,BspBrush]=[
+    loftPassage(from,start.face,id,name,entry,before),
+    loftPassage(to,finish.face,id+'-2',name+' 2',structuredClone(after),exit),
   ];
+  const brushes=sloped?[
+    ends[0],
+    loftPassage(from,start.face,id+'-3',name+' 3',structuredClone(before),joint),
+    loftPassage(to,finish.face,id+'-4',name+' 4',structuredClone(joint),after),
+    ends[1],
+  ]:ends;
   let document:QuickForgeDocument={...doc,workshop:{...w,brushes:[...w.brushes,...brushes]}};
-  if(createPortals)brushes.forEach((brush,i)=>{
+  if(createPortals)ends.forEach((brush,i)=>{
     const faceId=i===0?'base':'end';
     // Portal fractions measure to the farthest vertex, but the cut must
     // stay inside the shortest edge to span the entire profile.
-    const span=overlap+legLengths[i]+setback;
-    const clear=legLengths[i]-setback;
+    const span=overlap+runs[i]+(sloped?0:setback);
+    const clear=runs[i]-(sloped?0:setback);
     const fraction=Math.max(0.05,(overlap+clear/8)/span);
     if(fraction*span>=overlap+clear-1e-5)
       throw Error('Move the rooms apart or turn off automatic portals for this short bend.');
     document=addWorkshopPortal(document,workshopPortalSection(brush,faceId,fraction),{brushId:brush.id,faceId,fraction});
   });
   return {document,brushes,portals:document.workshop!.portals.slice(w.portals.length),corner,legLengths,
-    angleDegrees:Math.atan2(Math.abs(turn),cosine)*180/Math.PI,length:legLengths[0]+legLengths[1]};
+    grade,landing,angleDegrees:Math.atan2(Math.abs(turn),cosine)*180/Math.PI,length:legLengths[0]+legLengths[1]};
 }
 
 /** Keep both portal cuts inside the clear span, outside the overlap with each room. */
@@ -1286,6 +1308,31 @@ export function workshopFromPrimitives(doc: QuickForgeDocument): QuickForgeDocum
   return { ...structuredClone(doc), geometry: [], workshop: { schemaVersion: 1, brushes, portals: [] } };
 }
 
+/** Profile lofts start with the floor edge. Follow each shared edge, trimming
+ * the embedded caps at the actual room walls (also for diagonal ramps). */
+export function reviewWorkshopPassage(source:BspWorkshopSource,segments:BspBrush[],
+  width:number,height:number,overlap=0.125){
+  if(!segments.length)throw Error('Choose a connecting passage first.');
+  const bottom=(b:BspBrush,offset:number)=>add(b.vertices[offset],b.vertices[offset+1]).map(x=>x/2) as Vec3;
+  const route=segments.map(b=>bottom(b,0));
+  const last=segments[segments.length-1];
+  route.push(bottom(last,last.vertices.length/2));
+  const trim=(b:BspBrush,end:string,a:Vec3,next:Vec3):Vec3=>{
+    const n=worldFaceNormal(b,b.faces.find(f=>f.id===end)!);
+    const delta=sub(next,a),depth=-dot(n,delta);
+    if(!(depth>overlap))throw Error('The passage does not reach beyond the room overlap.');
+    return add(a,delta.map(x=>x*overlap/depth) as Vec3);
+  };
+  const end=route.length-1;
+  const start=trim(segments[0],'base',route[0],route[1]);
+  route[end]=trim(last,'end',route[end],route[end-1]);
+  route[0]=start;
+  // Diagonal ramps rise normal to the room wall. Probe along the floor
+  // edges, expanding the wall span to preserve width across the travel axis.
+  const edge=segments.length===1?sub(last.vertices[1],last.vertices[0]):undefined;
+  return {route,conflicts:probeWorkshopRoute({...source,brushes:[...source.brushes,...segments]},route,false,width,height,.05,edge)};
+}
+
 export type PatrolConflict={from:number;to:number;part:string;reason:string;distance:number};
 
 /** Clip each probe against the authored half-spaces once per brush. Walk
@@ -1293,6 +1340,11 @@ export type PatrolConflict={from:number;to:number;part:string;reason:string;dist
  * pointInsideWorkshop. A narrow wall can lie between any two fixed samples. */
 export function reviewWorkshopPatrol(source:BspWorkshopSource,points:readonly Vec3[],loop:boolean,
   width:number,height:number,drop:number):PatrolConflict[]{
+  return probeWorkshopRoute(source,points,loop,width,height,drop);
+}
+
+function probeWorkshopRoute(source:BspWorkshopSource,points:readonly Vec3[],loop:boolean,
+  width:number,height:number,drop:number,edge?:Vec3):PatrolConflict[]{
   if(points.length<2||points.length>32||points.some(p=>p.length!==3||!p.every(Number.isFinite))||
       ![width,height,drop].every(n=>Number.isFinite(n)&&n>0&&n<=1500))
     throw Error('Use 2–32 points and positive check dimensions up to 1500 world units.');
@@ -1341,9 +1393,13 @@ export function reviewWorkshopPatrol(source:BspWorkshopSource,points:readonly Ve
       continue;
     }
     let first:PatrolConflict|undefined;
+    const left:Vec3=[-delta[1]/flat,delta[0]/flat,0];
+    const span=edge?dot(left,edge):1;
+    if(Math.abs(span)<1e-8)throw Error('Choose a passage with an open floor edge.');
+    const across=edge??left;
     for(const side of [0,1,-1]){
       for(const z of [Math.min(.05,height),height/2,height,-drop]){
-        const offset:Vec3=[-delta[1]/flat*width*side/2,delta[0]/flat*width*side/2,z];
+        const offset:Vec3=[across[0]/span*width*side/2,across[1]/span*width*side/2,z];
         const hit=probe(add(a,offset),add(b,offset),z<0);
         if(hit&&(!first||hit.t*length<first.distance))first={
           from:i,to:j,part:(side===0?'Center':side>0?'Left':'Right')+(z<0?' floor':' at +'+z),
