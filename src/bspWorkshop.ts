@@ -1147,7 +1147,8 @@ export function transformWorkshopSet(source:BspWorkshopSource, selection:Worksho
     if(!pointInsideWorkshop(result,middle))throw Error('A solid blocks the middle of this join. Move it or cut a doorway.');
     if(edit.headroom!==undefined)openingWidth=joinedWallWidth(rooms,joint.center,destination,edit.headroom);
   }
-  return {source:result,portalCount,turn:angle*180/Math.PI,offset:sub(destination,origin),openingWidth};
+  return {source:result,portalCount,turn:angle*180/Math.PI,offset:sub(destination,origin),openingWidth,
+    basis:source,point:placement.point,radians:angle,scale};
 }
 
 export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3,material:string,options:ConstructionOptions){

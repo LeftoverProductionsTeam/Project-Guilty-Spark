@@ -887,9 +887,41 @@ try {
       await expect(shelf).toBeAttached();
       if(!await shelf.evaluate(el=>el.open))await shelf.locator(':scope > summary').click();
       const picker=shelf.locator('.volume-set-picker');
-      await picker.locator('summary').click();
+      await picker.locator(':scope > summary').click();
       await picker.getByLabel('Set name').fill('East wing');
       await picker.getByRole('button',{name:'Select all',exact:true}).click();
+      // Keep the unscaled source for the gameplay check. Translation changes
+      // the donor while a drop still anchors its saved copy at the same base.
+      const readWingSource=async()=>{
+        const item=(await call('bootstrap')).entries.find(e=>e.title==='Passage source');
+        if(!item)return null;
+        const doc=(await call('open_project',{id:item.id})).project.quickForge;
+        return doc?.workshop?.portals?.length===1?doc:null;
+      };
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=>!!(await readWingSource()),{intervals:[250,500,1000]}).toBe(true);
+      const before=await readWingSource();
+      expect(before.spawns.length).toBeGreaterThan(0);
+      const contents=picker.locator('.volume-contents');
+      await contents.locator(':scope > summary').click();
+      await contents.getByRole('button',{name:'Select inside rooms',exact:true}).click();
+      await expect(contents.locator(':scope > summary')).toContainText(/[1-9][0-9]* selected/);
+      const distance=picker.getByLabel('Move X',{exact:true});
+      await distance.fill('0.25');
+      await picker.getByRole('button',{name:'Apply to set',exact:true}).click();
+      await expect(distance).toHaveValue('0');
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=>(await readWingSource())?.workshop.brushes[0].position[0],{intervals:[250,500,1000]})
+        .toBeCloseTo(before.workshop.brushes[0].position[0]+.25,4);
+      const revised=await readWingSource();
+      for(const start of before.spawns){
+        const after=revised.spawns.find(s=>s.id===start.id);
+        expect(after.position[0]).toBeCloseTo(start.position[0]+.25,4);
+        expect(after.position.slice(1)).toEqual(start.position.slice(1));
+      }
+      expect(revised.workshop.portals[0].points[0][0]).toBeCloseTo(before.workshop.portals[0].points[0][0]+.25,4);
+      receipt.checks.push('Workshop set moved with player starts and fitted portal. Saved source read back.');
+      await contents.locator(':scope > summary').click();
       await picker.getByLabel('Ramp',{exact:true}).uncheck();
       await picker.getByRole('button',{name:'Save set · 3 volumes · 1 portal'}).click();
       await expect(shelf.getByRole('button',{name:'East wing · 3',exact:true})).toBeAttached();
@@ -934,9 +966,9 @@ try {
       // the anchor explicitly, then join the existing set without a corridor.
       await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room A 1$/}).click();
       const picker=shelf.locator('.volume-set-picker');
-      if(!await picker.evaluate(el=>el.open))await picker.locator('summary').click();
+      if(!await picker.evaluate(el=>el.open))await picker.locator(':scope > summary').click();
       await picker.getByRole('button',{name:'Select last drop'}).click();
-      await expect(picker.locator('summary')).toContainText('3 selected');
+      await expect(picker.locator(':scope > summary')).toContainText('3 selected');
       await picker.getByRole('button',{name:'Join walls',exact:true}).click();
       await picker.getByLabel('Wall on Room A 1',{exact:true}).selectOption('face-5');
       await picker.getByLabel('Join to',{exact:true}).selectOption({index:1});
@@ -945,7 +977,7 @@ try {
       await expect(picker.getByRole('img',{name:'Top view of the joined rooms'})).toBeVisible();
       await picker.getByRole('button',{name:'Join set',exact:true}).click();
       await expect(meeting).toHaveValue('');
-      await picker.locator('summary').click();
+      await picker.locator(':scope > summary').click();
       const savedY=async()=>{
         const item=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle);
         if(!item)return undefined;

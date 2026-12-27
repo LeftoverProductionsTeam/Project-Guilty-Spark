@@ -10,7 +10,9 @@
 
 The [set controls](BSP_WORKSHOP.md#move-a-set-or-join-rooms-directly) reuse the existing Workshop source, prefab placement math, portal sections and project mutation path. No new engine, dependency, upstream adaptation or native field. Six in-memory assertion groups ran the actual TypeScript geometry functions on one low-priority worker. They covered a tilted set, independent and attached portals, four wall angles, a rotated saved wing, a four-piece curved tunnel, clearance through a taper and invalid or obstructed selections. The saved-wing source retained four brushes and one fitted portal at Y 27.875 after the join. Source containment checks and syntax parsing do not establish native collision, installed behavior or gameplay.
 
-After Streaming Mode, include the changed `SPARK_WORKSHOP_SET` case in the existing Windows spawner group. Check placement, selection, join, Undo/Redo, Save, reopen and the compiled render and collision samples near Y 6 and Y 27.875. Then verify lighting, portal behavior, AI navigation and traversal in the changed native build. Prior hallway runs remain separate.
+The optional gameplay selection uses the same transform and the existing QuickForge object and campaign editors. Three additional in-memory TypeScript cases checked positions, aim, trigger dimensions, retained identities and patrol data through JSON, exclusions, stale edits, oversized triggers and the conversion of generated campaign grids to individual starts on edit, duplicate and removal. They did not execute AI in game. Firefight controller grids and recorded flight routes are outside this selection.
+
+After Streaming Mode, include the changed `SPARK_WORKSHOP_SET` case in the existing Windows spawner group. Check the saved quarter-unit translation of the donor’s starts and portal, then placement, direct join, Undo/Redo, Save, reopen and compiled render and collision samples near Y 6 and Y 27.875. Include a changed squad in the campaign check. Then verify lighting, portal behavior, AI navigation and traversal in the changed native build. Prior hallway runs remain separate.
 
 **Forerunner co-op schedules · NEW-014 and C34-host-game · source only**
 

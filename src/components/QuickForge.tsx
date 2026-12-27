@@ -90,7 +90,7 @@ import {
   forgeGeometryKey,
   forgeNodes,
   forgeTargets,
-  mapForgeNodes,
+  mapForgeNodes, applyWorkshopSet,
   nodeCategory,
   nodeRotation,
   forgePlayerStart,
@@ -2290,10 +2290,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             {doc.workshop&&!doc.native&&<details className="construction-options" onToggle={event=>{if(event.currentTarget.open)setPrefabs(readVolumePrefabs());}}>
               <summary>Tunnel settings &amp; saved volumes · {prefabs.length}{selectedVolume&&studioRole!=='viewer'?' · Move or join':''}</summary>
               {selectedVolume&&studioRole!=='viewer'&&<VolumeSetPicker key={project.id+':'+selectedVolume.id}
-                anchor={selectedVolume} source={doc.workshop} save={saveSelectedVolume} recent={lastSet}
+                anchor={selectedVolume} source={doc.workshop} nodes={nodes} save={saveSelectedVolume} recent={lastSet}
                 faceId={(bspMode?workshopSelection:surfaceSelection)?.faceId}
                 disabled={studioRole!==null||caveBusy||!activity.active}
-                apply={(workshop,label)=>applyWorkshopSource({...doc,workshop},label)}/>}
+                apply={(plan,ids,label)=>applyWorkshopSource(applyWorkshopSet(doc,plan,ids),label)}/>}
               <div className="construction-dimensions">
                 <TunnelPlan options={tunnel}/>
                 {([['width','Width',1,100],['height','Height',1,100],['length','Length',1,500],['heading','Entrance °',-360,360],['bend','Bend °',-180,180]] as const).map(([field,name,min,max])=>

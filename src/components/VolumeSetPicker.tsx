@@ -1,4 +1,5 @@
-import {memo,useMemo,useRef,useState} from 'react';
+import {memo,useEffect,useMemo,useRef,useState} from 'react';
+import {nodeCategory,workshopRoomContents,type ForgeNode} from '../forge';
 import {
   transformWorkshopSet, workshopFaceLabel, workshopWalls, worldVertex,
   type BspBrush,type BspWorkshopSource,type WorkshopSetEdit,type WorkshopSetSelection,
@@ -11,7 +12,8 @@ interface Props {
   faceId?:string;
   recent?:WorkshopSetSelection;
   save:(volumes:string[],portals:string[],name:string)=>boolean;
-  apply:(next:BspWorkshopSource,label:string)=>Promise<boolean>;
+  nodes:ForgeNode[];
+  apply:(plan:ReturnType<typeof transformWorkshopSet>,ids:string[],label:string)=>Promise<boolean>;
   disabled:boolean;
 }
 
@@ -19,7 +21,7 @@ const defaults=['0','0','0','0','100'];
 const fields=['Move X','Move Y','Lift Z','Turn °','Size %'];
 const toggle=(values:string[],id:string)=>values.includes(id)?values.filter(v=>v!==id):[...values,id];
 
-const SetPlan=memo(function SetPlan({before,after,target}:{before:BspWorkshopSource;after:BspWorkshopSource;target?:string}) {
+const SetPlan=memo(function SetPlan({before,after,target,points}:{before:BspWorkshopSource;after:BspWorkshopSource;target?:string;points:Vec3[]}) {
   const paths:string[]=['','','',''];
   let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
   function outline(points:Vec3[],group:number) {
@@ -40,17 +42,80 @@ const SetPlan=memo(function SetPlan({before,after,target}:{before:BspWorkshopSou
     }
   });
   after.portals.forEach((p,i)=>{if(before.portals[i]!==p)outline(p.points,3);});
+  for(const [x,y] of points){
+    minX=Math.min(minX,x);minY=Math.min(minY,-y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,-y);
+  }
   const pad=Math.max(maxX-minX,maxY-minY,1)*0.06;
   return <svg className="volume-set-plan" role="img" aria-label={target?'Top view of the joined rooms':'Top view before and after moving'}
     viewBox={[minX-pad,minY-pad,maxX-minX+2*pad,maxY-minY+2*pad].join(' ')} fill="none">
     {paths.map((d,i)=>d&&<path key={i} d={d} vectorEffect="non-scaling-stroke" strokeWidth={i===3?2:1.25}
       strokeDasharray={i===0?'3 3':undefined} stroke={['var(--muted)','#f4f6ff','var(--accent)','#f1c479'][i]}/>)}
+    {!!points.length&&<path stroke="#f1c479" strokeWidth={4} strokeLinecap="round" vectorEffect="non-scaling-stroke"
+      d={points.map(([x,y])=>'M'+x+','+(-y)+'h0').join('')}/>}
   </svg>;
 });
 
-function SetControls({source,anchor,faceId,selection,apply,disabled}:Pick<Props,'source'|'anchor'|'faceId'|'apply'|'disabled'>&{
+function SetContents({nodes,source,selection,ids,setIds}:Pick<Props,'nodes'|'source'>&{
+  selection:WorkshopSetSelection;ids:string[];setIds:(ids:string[])=>void;
+}){
+  const [search,setSearch]=useState('');
+  const [open,setOpen]=useState(false);
+  const [page,setPage]=useState(0);
+  const [shared,setShared]=useState<string[]>([]);
+  const [onlyPicked,setOnlyPicked]=useState(false);
+  const [notice,setNotice]=useState('');
+  const selected=useMemo(()=>new Set(ids),[ids]);
+  const rows=useMemo(()=>{
+    if(!open)return [];
+    const needle=search.toLowerCase().trim();
+    const overlaps=new Set(shared);
+    return nodes.filter(node=>node.type!=='brush'&&(!onlyPicked||selected.has(node.value.id)))
+      .map(node=>({item:node.value,label:nodeCategory(node)+' · '+node.value.name,overlap:overlaps.has(node.value.id)}))
+      .filter(row=>row.label.toLowerCase().includes(needle));
+  },[nodes,open,onlyPicked,search,selected,shared]);
+  const size=24,last=Math.max(0,Math.ceil(rows.length/size)-1),index=Math.min(page,last);
+  const inside=()=>{
+    const result=workshopRoomContents(source,selection,nodes);
+    setIds(result.included);setShared(result.shared);setOnlyPicked(false);setPage(0);setSearch('');
+    setNotice(result.included.length+' selected inside. '+(result.shared.length?
+      result.shared.length+' also touch a stationary room. Choose them individually.':''));
+  };
+  const clear=()=>{setIds([]);setShared([]);setNotice('');setPage(0);setOnlyPicked(false);};
+  return <details className="volume-contents" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>Move gameplay items · {ids.length} selected</summary>
+    {open&&<>
+      <small>Select by center or pick individual items. Locked and hidden items stay in place. Only trigger volumes resize.</small>
+      <div className="button-row">
+        <button type="button" onClick={inside}>Select inside rooms</button>
+        <button type="button" onClick={clear}>Clear items</button>
+        <label><input type="checkbox" checked={onlyPicked} onChange={e=>{setOnlyPicked(e.target.checked);setPage(0);}}/>Selected only</label>
+        <input type="search" placeholder="Find starts, objects, AI…" aria-label="Find gameplay items" value={search}
+          onChange={e=>{setSearch(e.target.value);setPage(0);}}/>
+      </div>
+      {notice&&<small role="status">{notice}</small>}
+      <div className="volume-set-items">
+        {!rows.length&&<small>No matching items.</small>}
+        {rows.slice(index*size,(index+1)*size).map(({item,label,overlap})=><label key={item.id}>
+          <input type="checkbox" checked={selected.has(item.id)} disabled={item.locked||!item.visible}
+            onChange={()=>{setIds(toggle(ids,item.id));setNotice('');}}/>
+          {label}{overlap?' · shared edge':''}{item.locked?' · locked':!item.visible?' · hidden':''}
+        </label>)}
+      </div>
+      {last>0&&<div className="button-row">
+        <button type="button" disabled={index===0} onClick={()=>setPage(index-1)}>Previous items</button>
+        <small>{index+1} / {last+1}</small>
+        <button type="button" disabled={index===last} onClick={()=>setPage(index+1)}>Next items</button>
+      </div>}
+    </>}
+  </details>;
+}
+
+function SetControls({source,anchor,faceId,selection,apply,disabled,nodes}:Pick<Props,'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
   selection:WorkshopSetSelection;
 }) {
+  const [ids,setIds]=useState<string[]>([]);
+  const [error,setError]=useState('');
+  useEffect(()=>{setIds([]);setError('');},[selection.volumes]);
   const [join,setJoin]=useState(false);
   const [height,setHeight]=useState('2');
   const [values,setValues]=useState(defaults);
@@ -74,11 +139,19 @@ function SetControls({source,anchor,faceId,selection,apply,disabled}:Pick<Props,
     }catch(reason){return {error:reason instanceof Error?reason.message:String(reason)};}
   },[source,selection,join,chosen,target,targetWall,height,values]);
   const result=plan?.result;
+  const points=useMemo(()=>{
+    if(!result||!ids.length)return [];
+    const selected=new Set(ids);
+    return nodes.filter(n=>selected.has(n.value.id)).map(n=>result.point(n.value.position));
+  },[ids,result,nodes]);
   const onApply=async()=>{
     if(!result||disabled)return;
-    if(await apply(result.source,join?'Join volume set at walls':'Transform volume set')){
-      setValues(defaults);setEnd('');
-    }
+    try{
+      setError('');
+      if(await apply(result,ids,join?'Join volume set at walls':'Transform volume set')){
+        setValues(defaults);setEnd('');
+      }
+    }catch(e){setError(e instanceof Error?e.message:String(e));}
   };
   return <fieldset className="volume-set-controls" disabled={disabled}>
     <div className="button-row">
@@ -110,15 +183,17 @@ function SetControls({source,anchor,faceId,selection,apply,disabled}:Pick<Props,
       </div>
       <small>Distances use world units. Turn and size use the base of {anchor.name} as the center.</small>
     </>}
+    {!!nodes.length&&<SetContents key={JSON.stringify(selection.volumes)} nodes={nodes} source={source} selection={selection} ids={ids} setIds={next=>{setError('');setIds(next);}}/>}
     {plan?.error&&<small role="alert">{plan.error}</small>}
+    {error&&<small role="alert">{error}</small>}
     {result&&<div className="volume-set-result">
-      <SetPlan before={source} after={result.source} target={join?target?.id:undefined}/>
+      <SetPlan before={source} after={result.source} points={points} target={join?target?.id:undefined}/>
       <div><small>Top view · {join?'white shows the fixed room':'dashes show the old position'} · {result.portalCount} moving portal{result.portalCount===1?'':'s'}</small>
         {join&&<small>Turn {Number(result.turn.toFixed(2))}° · change in height {Number(result.offset[2].toFixed(3))}</small>}
         {result.openingWidth!==undefined&&<small role="status">{result.openingWidth>=.001?
           'Centered opening up to '+Math.floor(result.openingWidth*1000+1e-7)/1000+' units wide. Check obstacles after building.':
           'No level opening at this height. Choose a taller wall or check a lower height.'}</small>}
-        <small>Starts, objects and AI stay in place. Check the route in game.</small>
+        <small>{ids.length?ids.length+' gameplay items move with the set.':'Starts, objects and AI stay in place.'} Check the route in game.</small>
       </div>
     </div>}
     <div className="button-row">
@@ -128,7 +203,7 @@ function SetControls({source,anchor,faceId,selection,apply,disabled}:Pick<Props,
   </fieldset>;
 }
 
-export default function VolumeSetPicker({source,anchor,save,recent,apply,disabled,faceId}:Props) {
+export default function VolumeSetPicker({source,anchor,save,recent,apply,disabled,faceId,nodes}:Props) {
   const initial=recent?.anchorId===anchor.id?recent:undefined;
   const [volumes,setVolumes]=useState<string[]>(initial?.volumes??[]);
   const [portals,setPortals]=useState<string[]>(()=>initial?.portals??source.portals.filter(p=>p.fit?.brushId===anchor.id).map(p=>p.id));
@@ -161,7 +236,7 @@ export default function VolumeSetPicker({source,anchor,save,recent,apply,disable
       </div>
       {source.portals.some(p=>p.fit&&include(p.fit.brushId))&&<small>Fitted portals move with their room. Check them to save them with the set.</small>}
       {disabled&&<small>Finish the current operation or leave shared editing to move this set.</small>}
-      <SetControls source={source} anchor={anchor} selection={selection} apply={apply} disabled={disabled} faceId={faceId}/>
+      <SetControls source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId}/>
       <div className="button-row">
         <input aria-label="Set name" placeholder="Set name" maxLength={48} value={name} onChange={e=>setName(e.target.value)}/>
         <button type="button" disabled={!volumes.length&&!portals.length} onClick={()=>{

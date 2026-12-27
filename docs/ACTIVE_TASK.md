@@ -3,7 +3,7 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows Latest 10e54457c20debd7afb712f21affa59a30ab3bc8, CE609 painted join d0d13f10 rendered spawn. Changed source fccc80a8 private crossing starts and optional Warthog, 445d8e2a CPU checks, 15345e4c co-op schedule round trip. Workshop set moves and direct wall joins passed six in-memory assertion groups. Installed checks pending. See COMPATIBILITY_MATRIX.md. Ledger 58 verified, 412 incomplete, 5 blocked, 0 deferred.
+Latest verified revision: Windows Latest 10e54457c20debd7afb712f21affa59a30ab3bc8, CE609 painted join d0d13f10 rendered spawn. Changed source fccc80a8 private crossing starts and optional Warthog, 445d8e2a CPU checks, 15345e4c co-op schedule round trip. 4ed185fd Workshop sets and direct joins passed six in-memory groups. Gameplay item moves and campaign grid editing passed three more source checks. Installed checks pending. See COMPATIBILITY_MATRIX.md. Ledger 58 verified, 412 incomplete, 5 blocked, 0 deferred.
 Next action: Streaming Mode remains active until Pat explicitly disables it. Below-normal, two helpers maximum and one compiler worker. No GPU sessions, gameplay, benchmarks or release packaging. Continue lightweight engineering. After streaming group the queued Workshop set and co-op checks, crossing tests, guarded Windows installer and Latest, then the changed private host and traversal. No active operations. No push.
 
 ## Acceptance

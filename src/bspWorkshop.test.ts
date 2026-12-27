@@ -25,7 +25,8 @@ import {
 import { beginProjectMutation, projectMutationPending } from './projectMutation';
 import { cross, sub, dot } from './bspWorkshop';
 import type { BspBrush } from './bspWorkshop';
-import type { QuickForgeDocument } from './forge';
+import {applyWorkshopSet,forgeNodes,workshopRoomContents,removeForgeNodes,duplicateForgeNodes,forgePlayerStart,mapForgeNodes,transformForgeNode,type QuickForgeDocument} from './forge';
+import {campaignEncounterStarts,customizeCampaignCombat} from './nativeOperations';
 function volume(b: BspBrush) {
   return b.faces.reduce(
     (sum, f) =>
@@ -617,6 +618,92 @@ function worldFaceNormalForTest(brush:BspBrush,vertices:number[]) {
   const [a,b,c]=vertices.slice(0,3).map(index=>worldVertex(brush,brush.vertices[index]));
   return cross(sub(b,a),sub(c,a));
 }
+
+describe('Workshop sets with gameplay items',()=>{
+  function fixture(){
+    const room=boxBrush('a','space',[-4,-4,0],[4,4,4],'metal'),fixed=boxBrush('b','space',[3,-3,0],[11,3,4],'metal');
+    const source={schemaVersion:1 as const,brushes:[room,fixed],portals:[]};
+    const guard={name:'guards',actorPath:'characters/grunt',position:[1,1,.25] as [number,number,number],startActive:true,
+      count:2,spacing:1,grid:{total:4,offset:1,facingRadians:.25},patrol:{points:[{id:'pt',position:[2,1,.25] as [number,number,number],
+        facingRadians:.5,waitSeconds:[1,2] as [number,number],weight:2}]}};
+    const player=forgePlayerStart('campaign',0,[0,1,0],.5);
+    const doc:QuickForgeDocument={workshop:source,geometry:[],schemaVersion:1,name:'Rooms',template:'blank',
+      runtimeId:'haloCustomEdition',gameMode:'campaign',skyPath:null,buildQuality:'draft',materials:[],
+      campaignEncounters:[{...guard,combat:customizeCampaignCombat(guard)}],
+      spawns:[player,{...player,id:'edge',position:[3.5,0,.1]},{...player,id:'locked',locked:true},
+        {...player,id:'other',position:[9,0,.1]},{...player,id:'hidden',visible:false}],
+      objectives:[{...player,id:'marker',kind:'raceCheckpoint',sequence:1}],
+      placements:[{id:'vehicle',name:'Car',position:[2,0,.1],visible:true,locked:false,rotation:[.1,.2,0],
+        team:0,tagId:5,tagPath:'vehicles/warthog',tagClass:'vehi',sourceProjectId:null,sourceSha256:null,respawnSeconds:10}],
+      logic:{schemaVersion:1,triggers:[{id:'switch',name:'Go',position:[1,2,.25],rotation:[0,0,0],dimensions:[2,3,4],visible:true,locked:false}],devices:[],rules:[]}};
+    const pick={anchorId:'a',volumes:[],portals:[]};
+    const plan=transformWorkshopSet(source,pick,{kind:'move',offset:[5,1,2],degrees:90,percent:150});
+    const nodes=forgeNodes(doc);
+    const selection=workshopRoomContents(source,pick,nodes);
+    return {guard,doc,source,nodes,pick,plan,selection};
+  }
+  it('carries gameplay and individual AI poses while keeping campaign references intact',()=>{
+    const {doc,source,nodes,plan,selection}=fixture();
+    const before=JSON.stringify(doc);
+    assert.equal(selection.included.length,9);
+    assert.deepEqual(selection.shared,['edge']);
+    const revised=applyWorkshopSet(doc,plan,selection.included);
+    assert.equal(revised.workshop,plan.source);
+    assert.equal(revised.placements[0].tagId,5);
+    assert.deepEqual(revised.placements[0].rotation,[.1,.2,Math.PI/2]);
+    assert.deepEqual(revised.placements[0].position,[5,4,2.15]);
+    assert.deepEqual(revised.logic!.triggers[0].dimensions,[3,4.5,6]);
+    assert.deepEqual(revised.logic!.triggers[0].position,[2,2.5,2.375]);
+    assert.deepEqual(revised.spawns[0].position,[3.5,1,2.15]);
+    assert.equal(revised.objectives[0].id,'marker');
+    assert.ok(Math.abs(revised.objectives[0].facing-.5-Math.PI/2)<1e-7);
+    for(let i=1;i<doc.spawns.length;i++)assert.equal(revised.spawns[i],doc.spawns[i]);
+    const reopened=JSON.parse(JSON.stringify(revised)) as QuickForgeDocument;
+    const encounter=reopened.campaignEncounters![0];
+    assert.deepEqual(encounter.position,[3.5,2.5,2.375]);
+    assert.equal(encounter.grid,undefined);
+    const starts=campaignEncounterStarts(encounter);
+    assert.equal(starts.length,2);
+    assert.ok(Math.abs(starts[1].facingRadians-.25-Math.PI/2)<1e-7);
+    assert.deepEqual(encounter.combat!.points.map(p=>p.position),starts.map(p=>p.position));
+    assert.deepEqual(encounter.combat!.groups,doc.campaignEncounters![0].combat!.groups);
+    assert.deepEqual(encounter.patrol!.points[0].position,[3.5,4,2.375]);
+    assert.deepEqual(encounter.patrol!.points[0].waitSeconds,[1,2]);
+    assert.deepEqual(forgeNodes(reopened).map(n=>n.value.id),nodes.map(n=>n.value.id));
+    assert.equal(JSON.stringify(doc),before);
+  });
+  it('keeps gameplay stationary by default and refuses stale, locked, duplicate and oversized edits',()=>{
+    const {doc,source,pick,plan}=fixture();
+    const before=JSON.stringify(doc);
+    const geometryOnly=applyWorkshopSet(doc,plan,[]);
+    assert.equal(geometryOnly.spawns,doc.spawns);
+    assert.equal(geometryOnly.campaignEncounters,doc.campaignEncounters);
+    assert.throws(()=>applyWorkshopSet(geometryOnly,plan,['edge']),/changed/);
+    assert.throws(()=>applyWorkshopSet(doc,plan,['locked']),/Unlock/);
+    assert.throws(()=>applyWorkshopSet(doc,plan,['hidden']),/Unlock/);
+    assert.throws(()=>applyWorkshopSet(doc,plan,['edge','edge']),/once/);
+    assert.throws(()=>applyWorkshopSet(doc,plan,['unknown']),/changed/);
+    const enlarged=transformWorkshopSet(source,pick,{kind:'move',offset:[0,0,0],degrees:0,percent:3300});
+    assert.throws(()=>applyWorkshopSet(doc,enlarged,['switch']),/Trigger dimensions/);
+    assert.equal(JSON.stringify(doc),before);
+  });
+  it('materializes partitioned campaign grids once for edits, duplicates and removal',()=>{
+    const {guard,doc,nodes}=fixture();
+    const id=nodes.find(n=>n.type==='campaignStart')!.value.id;
+    const edited=mapForgeNodes(doc,node=>node.value.id===id?transformForgeNode(node,[1,0,0],[0,0,.4]):node);
+    const duplicated=duplicateForgeNodes(doc,[id]).document;
+    const reduced=removeForgeNodes(doc,[id]);
+    for(const revised of [edited,duplicated,reduced]){
+      const entry=revised.campaignEncounters![0];
+      assert.equal(entry.grid,undefined);
+      assert.equal(campaignEncounterStarts(entry).length,entry.count);
+    }
+    assert.deepEqual(campaignEncounterStarts(edited.campaignEncounters![0])[1],campaignEncounterStarts(guard)[1]);
+    assert.equal(duplicated.campaignEncounters![0].count,3);
+    assert.equal(reduced.campaignEncounters![0].count,1);
+    assert.equal(doc.campaignEncounters![0].grid,guard.grid);
+  });
+});
 
 describe('Workshop set transforms and direct connections',()=>{
   it('measures centered clearance through the full overlap without assuming all tunnels are rectangular',()=>{

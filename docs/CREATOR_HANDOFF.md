@@ -1,6 +1,6 @@
 # Spark creator handoff
 
-**Source build only** · [Move a saved wing, resize a tunnel or join two rooms directly](BSP_WORKSHOP.md#move-a-set-or-join-rooms-directly) from the Level editor’s Asset Library. The placement preview shows the moving pieces and the opening width at your chosen height.
+**Source build only** · [Move a saved wing, resize a tunnel or join two rooms directly](BSP_WORKSHOP.md#move-a-set-or-join-rooms-directly) from the Level editor’s Asset Library. **Move gameplay items → Select inside rooms** brings visible, unlocked items along. Check items shared with another room individually. The placement preview shows the moving pieces and the opening width at your chosen height.
 
 ## Find and change a terrain texture
 

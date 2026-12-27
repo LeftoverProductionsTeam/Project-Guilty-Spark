@@ -1,5 +1,6 @@
 import {campaignEncounterStarts,campaignStartId,campaignPatrolPoints,campaignPatrolId,campaignCombatPoints,campaignFiringId} from './nativeOperations';
-import { pointInsideWorkshop, worldVertex, worldFaceNormal, workshopPivot, type BspBrush } from './bspWorkshop';
+import { pointInsideWorkshop, worldVertex, worldFaceNormal, workshopPivot, type BspBrush,
+  type BspWorkshopSource, type WorkshopSetSelection, type transformWorkshopSet } from './bspWorkshop';
 import type { BuildRecord, OpenProject, RuntimeId, Vec3 } from './types';
 import type { EditorEnvironment } from './environment';
 import type { HmvPlacementProperties } from './forgeHmv';
@@ -274,7 +275,7 @@ export function mapForgeNodes(
       });
       const oldPatrol=campaignPatrolPoints(entry),patrol=oldPatrol.map((point,index)=>{const node:ForgeNode={type:'campaignPatrol',value:{id:campaignPatrolId(entry.name,point.id),name:entry.name+' / Patrol '+index,encounterName:entry.name,startId:point.id,position:point.position,facing:point.facingRadians,waitSeconds:point.waitSeconds,weight:point.weight,visible:point.visible!==false,locked:!!point.locked}};const revised=update(node);if(revised.type!=='campaignPatrol'||revised.value.encounterName!==entry.name||revised.value.startId!==point.id)throw Error('Patrol ownership cannot be reassigned.');const v=revised.value;return v.position.every((n,i)=>n===point.position[i])&&v.facing===point.facingRadians&&v.visible===(point.visible!==false)&&v.locked===!!point.locked?point:{...point,position:v.position,facingRadians:v.facing,visible:v.visible,locked:v.locked};});
       const oldCombat=campaignCombatPoints(entry),firing=oldCombat.map((point,index)=>{const node:ForgeNode={type:'campaignFiring',value:{id:campaignFiringId(entry.name,point.id),name:entry.name+' / Firing '+index,encounterName:entry.name,startId:point.id,position:point.position,facing:0,group:point.group,visible:point.visible!==false,locked:!!point.locked}};const revised=update(node);if(revised.type!=='campaignFiring'||revised.value.encounterName!==entry.name||revised.value.startId!==point.id)throw Error('Firing position ownership cannot be reassigned.');const v=revised.value;return v.position.every((n,i)=>n===point.position[i])&&v.visible===(point.visible!==false)&&v.locked===!!point.locked?point:{...point,position:v.position,visible:v.visible,locked:v.locked};});
-      const firingChanged=firing.some((p,i)=>p!==oldCombat[i]);const startChanged=starts.some((p,i)=>p!==old[i]),patrolChanged=patrol.some((p,i)=>p!==oldPatrol[i]);return startChanged||patrolChanged||firingChanged?{...entry,...(firingChanged?{combat:{...entry.combat!,points:firing}}:{}),...(startChanged?{starts}:{}),...(patrolChanged?{patrol:{points:patrol}}:{})}:entry;
+      const firingChanged=firing.some((p,i)=>p!==oldCombat[i]);const startChanged=starts.some((p,i)=>p!==old[i]),patrolChanged=patrol.some((p,i)=>p!==oldPatrol[i]);return startChanged||patrolChanged||firingChanged?{...entry,...(firingChanged?{combat:{...entry.combat!,points:firing}}:{}),...(startChanged?{starts,grid:undefined}:{}),...(patrolChanged?{patrol:{points:patrol}}:{})}:entry;
     })}:{}),
     geometry: doc.geometry.map((value) => update({ type: 'brush', value }).value as ForgeBrush),
     placements: doc.placements.map((value) => update({ type: 'placement', value }).value as ForgePlacement),
@@ -311,6 +312,69 @@ export function transformForgeNode(
   if (node.type === 'spawn') return { ...node, value: { ...node.value, position, facing: rotation[2] } };
   return { ...node, value: { ...node.value, position, facing: rotation[2] } };
 }
+/** Pick by source room, only when requested. A marker in two rooms is
+ * ambiguous if only one moves. Leave those for explicit selection. */
+export function workshopRoomContents(source:BspWorkshopSource,selection:WorkshopSetSelection,nodes:readonly ForgeNode[]){
+  const ids=new Set([selection.anchorId,...selection.volumes]);
+  const rooms=source.brushes.filter(b=>b.role==='space').map(b=>{
+    const corners=b.vertices.map(p=>worldVertex(b,p));
+    const min=[0,1,2].map(i=>Math.min(...corners.map(v=>v[i]))-1e-5);
+    const max=[0,1,2].map(i=>Math.max(...corners.map(v=>v[i]))+1e-5);
+    return {moves:ids.has(b.id),room:{...source,brushes:[b]},min,max};
+  });
+  const included:string[]=[],shared:string[]=[];
+  for(const node of nodes){
+    if(node.type==='brush'||node.value.locked||!node.value.visible)continue;
+    const p=node.value.position;
+    let moving=false,fixed=false;
+    for(const {moves,room,min,max} of rooms){
+      if(moves?moving:fixed)continue;
+      if(p.some((n,i)=>n<min[i]||n>max[i])||!pointInsideWorkshop(room,p))continue;
+      if(moves)moving=true;
+      else fixed=true;
+      if(moving&&fixed)break;
+    }
+    if(moving)(fixed?shared:included).push(node.value.id);
+  }
+  return {included,shared};
+}
+
+/** Existing QuickForge poses and Workshop hulls share one edit. Only the
+ * trigger bounds scale. Models, AI and player starts keep native dimensions. */
+export function applyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof transformWorkshopSet>,
+  ids:readonly string[]):QuickForgeDocument {
+  if(!doc.workshop||doc.native||doc.workshop!==plan.basis)
+    throw Error('The level changed. Select the Workshop set again.');
+  const chosen=new Set(ids),pending=new Set(ids);
+  if(chosen.size!==ids.length)throw Error('Choose each gameplay item once.');
+  const next={...doc,workshop:plan.source};
+  if(!chosen.size)return next;
+  const result=mapForgeNodes(next,node=>{
+    if(!chosen.has(node.value.id))return node;
+    if(node.type==='brush'||!pending.delete(node.value.id))
+      throw Error('The selected gameplay item is not unique. Review the selection.');
+    if(node.value.locked||!node.value.visible)
+      throw Error('Unlock and show '+node.value.name+' before moving it with this set.');
+    const [x,y,z]=nodeRotation(node);
+    const yaw=z+plan.radians;
+    const rotation:Vec3=node.type==='campaignFiring'?[0,0,0]:[x,y,plan.radians===0?z:Math.atan2(Math.sin(yaw),Math.cos(yaw))];
+    const k=node.type==='trigger'?plan.scale:1;
+    return transformForgeNode(node,plan.point(node.value.position),rotation,[k,k,k]);
+  });
+  if(pending.size)throw Error('A gameplay item changed. Clear the list and choose the items again.');
+  if(result.gameMode==='campaign'&&result.campaignEncounters){
+    result.campaignEncounters=result.campaignEncounters.map(entry=>{
+      const starts=campaignEncounterStarts(entry);
+      if(!starts.every(p=>chosen.has(campaignStartId(entry.name,p.id))))return entry;
+      const position=plan.point(entry.position);
+      if(position.some(v=>!Number.isFinite(v)||Math.abs(v)>2048))
+        throw Error('The center of '+entry.name+' would leave the map. Move it closer.');
+      return {...entry,position};
+    });
+  }
+  return result;
+}
+
 export function removeForgeNodes(doc: QuickForgeDocument, ids: string[]): QuickForgeDocument {
   const keep = (value: ForgeEntity) => value.locked || !ids.includes(value.id);
   const removed=new Set(forgeNodes(doc).filter(n=>!keep(n.value)).map(n=>n.value.id));
@@ -322,7 +386,7 @@ export function removeForgeNodes(doc: QuickForgeDocument, ids: string[]): QuickF
       if(starts.length===old.length)return revised;
       if(entry.spawner?.minimum && starts.length<entry.spawner.minimum)throw Error('Lower Minimum enemies in the AI inspector before removing these starts.');
       if(!starts.length||entry.difficulty&&[entry.difficulty.normal,entry.difficulty.insane].some(count=>count>starts.length))throw Error('Keep at least one campaign start and enough for both difficulty populations. Lower overrides first, or Remove encounter in Creator Studio.');
-      return {...revised,starts,count:starts.length};
+      return {...revised,starts,count:starts.length,grid:undefined};
     })}:{}),
     geometry: doc.geometry.filter(keep),
     placements: doc.placements.filter(keep),
@@ -351,7 +415,7 @@ export function appendForgeNodes(doc:QuickForgeDocument,nodes:ForgeNode[],offset
       const group=result.campaignEncounters?.find(entry=>entry.name===node.value.encounterName);if(!group||result.gameMode!=='campaign')throw Error('Include this encounter and its actor in the destination campaign first.');
       const starts=campaignEncounterStarts(group);if(starts.length>=32||(result.campaignEncounters??[]).reduce((sum,entry)=>sum+(entry.count??1),0)>=128)throw Error('Campaign start capacity reached (32 per group,128 total).');
       const position=node.value.position.map((value,i)=>value+offset[i]) as Vec3;transformForgeNode(node,position,nodeRotation(node));
-      const id=crypto.randomUUID();group.starts=[...starts,{id,position,facingRadians:node.value.facing,visible:node.value.visible,locked:false}];group.count=group.starts.length;created.push(campaignStartId(group.name,id));continue;
+      const id=crypto.randomUUID();group.starts=[...starts,{id,position,facingRadians:node.value.facing,visible:node.value.visible,locked:false}];group.count=group.starts.length;delete group.grid;created.push(campaignStartId(group.name,id));continue;
     }
     const copy = structuredClone(node);
     copy.value.id = crypto.randomUUID();
