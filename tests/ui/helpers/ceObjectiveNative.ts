@@ -59,5 +59,9 @@ export function verifyCeObjectiveGroups(
     }
     return ids;
   }
+  const course=rows.filter(row=>row.type===flagTypes.raceCheckpoint);
+  expect(course.map(row=>row.usage)).toEqual([1,0,3,2]);
+  expect(rows.filter(row=>row.type===flagTypes.oddball).map(row=>[row.usage,row.position[0]]))
+    .toEqual([[1,-3],[0,3]]);
   return { hillIds: groups([8, 8, 8, 8]), channels: groups([6, 7]), rows };
 }

@@ -98,6 +98,58 @@ export async function verifyCeObjectiveGroups(main: Page, configured: OpenProjec
     expect(await save(edited.objectives.length)).toEqual(edited);
     previous = edited;
   }
+  // Compile all four objective families in this same map. Leave King active
+  // for the subsequent gameplay check. Race and Oddball here are data checks.
+  const base=previous.objectives.length;
+  await palette.click();
+  await inspector.getByRole('button',{name:/Add Race loop/}).click();
+  const loop=await save(base+4);
+  expect(loop.objectives.slice(0,base)).toEqual(previous.objectives);
+  const checkpoints=loop.objectives.slice(base);
+  expect(checkpoints.map(o=>o.sequence)).toEqual([0,1,2,3]);
+  expect(checkpoints.every(o=>o.kind==='raceCheckpoint'&&o.position[2]>0)).toBe(true);
+  const jump=inspector.getByLabel('Select checkpoint',{exact:true});
+  await jump.selectOption(checkpoints[1].id);
+  await inspector.getByRole('button',{name:'Start lap here',exact:true}).click();
+  await inspector.getByRole('button',{name:'Reverse course',exact:true}).click();
+  const reversed=await save(base+4);
+  expect(reversed.objectives.slice(base).map(o=>o.sequence)).toEqual([1,0,3,2]);
+  await main.keyboard.press('Control+z');
+  const rotated=await save(base+4);
+  expect(rotated.objectives.slice(base).map(o=>o.sequence)).toEqual([3,0,1,2]);
+  await main.keyboard.press('Control+y');
+  expect(await save(base+4)).toEqual(reversed);
+  await jump.selectOption(checkpoints[2].id);
+  const x=inspector.getByLabel('Position X',{exact:true});
+  await x.fill('6');
+  await x.press('Tab');
+  await inspector.getByRole('button',{name:'Aim along course',exact:true}).click();
+  const aimed=await save(base+4);
+  expect(aimed.objectives[base+2].position[0]).toBe(6);
+  const route=aimed.objectives.slice(base).sort((a,b)=>a.sequence-b.sequence);
+  for(const [i,o] of route.entries()){
+    const [nx,ny]=route[(i+1)%route.length].position;
+    expect(o.facing).toBeCloseTo(Math.atan2(ny-o.position[1],nx-o.position[0]),5);
+  }
+  await inspector.getByRole('button',{name:'Select whole course',exact:true}).click();
+  await expect(inspector.locator('.selection-details-header strong')).toHaveText('4 objects selected');
+  for(const offset of [-3,3]){
+    await palette.click();
+    await inspector.getByRole('button',{name:'Oddball',exact:true}).click();
+    await x.fill(String(offset));
+    await x.press('Tab');
+  }
+  const order=inspector.getByLabel('Position in order',{exact:true});
+  await order.fill('0');
+  await order.press('Tab');
+  previous=await save(base+6);
+  expect(previous.objectives.slice(0,base+4)).toEqual(aimed.objectives);
+  const balls=previous.objectives.slice(-2);
+  expect(balls.map(o=>[o.kind,o.team,o.position[0]])).toEqual([['oddball',1,-3],['oddball',0,3]]);
+  await inspector.getByLabel('Select ball start',{exact:true}).selectOption(balls[0].id);
+  await expect(x).toHaveValue('-3');
+  await inspector.getByRole('button',{name:'Select all ball starts',exact:true}).click();
+  await expect(inspector.locator('.selection-details-header strong')).toHaveText('2 objects selected');
   await main.reload();
   await chooseTool(main, 'Map library');
   await main.locator('.map-card[data-project-id="' + configured.id + '"]').click();

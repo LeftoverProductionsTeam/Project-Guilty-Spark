@@ -24,6 +24,14 @@ describe('Race course edits',()=>{
     expect(editRaceCourse(reverse,'reverse','2')).toEqual(next);
     expect(room.objectives).toHaveLength(0);
   });
+  it('accepts a flat raised deck only when all four corners have support',()=>{
+    const doc=structuredClone(room);
+    doc.geometry.push({...doc.geometry[0],id:'deck',kind:'platform',position:[0,0,1],
+      dimensions:[10,10,2],rotation:[0,0,Math.PI/2]});
+    expect(placeRaceLoop(doc,[0,0,2]).next.objectives.map(o=>o.position[2])).toEqual([2.1,2.1,2.1,2.1]);
+    expect(()=>placeRaceLoop(doc,[.9,0,2])).toThrow(/flat floor/);
+    expect(()=>placeRaceLoop(doc,[0,0,0])).toThrow(/flat floor/);
+  });
   it('rejects unsafe placements and preserves locked markers atomically',()=>{
     const {next,first}=placeRaceLoop(room,[0,0,0]);
     expect(()=>placeRaceLoop(next,[0,0,0])).toThrow(/already/);

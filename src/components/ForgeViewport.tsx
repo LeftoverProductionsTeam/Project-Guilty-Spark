@@ -346,10 +346,11 @@ function NetgameRoutes({objectives}:{objectives:QuickForgeDocument['objectives']
     const result:{id:string;geometry:THREE.BufferGeometry;color:string;label:string;midpoint:Vec3}[]=[];
     const course=raceCoursePoints(objectives);
     if(course.length>=2&&course.length<=32){
-      for(let i=0;i<course.length;i++){
+      // Two checkpoints share a single outbound and return segment.
+      for(let i=0;i<(course.length===2?1:course.length);i++){
         const a=course[i],b=course[(i+1)%course.length];
         const geom=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a[0],a[1],a[2]+0.2),new THREE.Vector3(b[0],b[1],b[2]+0.2)]);
-        result.push({id:`race-${i}`,geometry:geom,color:'#ffd07f',label:`Race ${i} → ${(i+1)%course.length}`,midpoint:[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2+0.3]});
+        result.push({id:`race-${i}`,geometry:geom,color:'#ffd07f',label:course.length===2?'Race 0 ↔ 1':`Race ${i} → ${(i+1)%course.length}`,midpoint:[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2+0.3]});
       }
     }
     for(const [i,link] of teleporterLinks(objectives).entries()){

@@ -1884,7 +1884,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }
   function add(item: PaletteItem, rawPoint: Vec3 = [0, 0, 0],switchToCampaign=false) {
     if(item.type==='raceLoop')return addRaceLoop(rawPoint);
-    const point = snapPoint(rawPoint, gridSnap ? snap : 0);
+    const point = item.type==='objective'?objectiveFloor(rawPoint,gridSnap?snap:0):snapPoint(rawPoint, gridSnap ? snap : 0);
     if (item.type === 'brush' && doc.workshop) {
       if (item.kind === 'floor' && studioRole !== 'viewer' && !doc.native) {
         writeMapSession(project.id, 'bsp.dropSquare', point);
@@ -2065,7 +2065,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       setTab('firefight');
       return true;
     }
-    commit(next, `Place ${item.type === 'brush' ? brushNames[item.kind] : item.type}`);
+    if(!commit(next, `Place ${item.type === 'brush' ? brushNames[item.kind] : item.type}`))return false;
     setSelected([id]);
     setSelectedZone(null);
     setTab('properties');
@@ -5218,7 +5218,9 @@ function ForgeProperties({
 }) {
   const node = chosen.length === 1 ? chosen[0] : null;
   const orderedMarker=node?.type==='objective'&&(node.value.kind==='raceCheckpoint'||node.value.kind==='oddball')?node.value:undefined;
-  const orderedCount=orderedMarker?doc.objectives.filter(o=>o.kind===orderedMarker.kind).length:0;
+  const orderedMarkers=orderedMarker?doc.objectives.filter(o=>o.kind===orderedMarker.kind)
+    .sort((a,b)=>netgameUsageId(a)-netgameUsageId(b)):[];
+  const orderedCount=orderedMarkers.length;
   function changeCourse(action:'reverse'|'aim'|'start'){
     if(!orderedMarker||readOnly)return;
     try{
@@ -5648,6 +5650,15 @@ function ForgeProperties({
             node.value.kind !== 'ctfFlag' &&
             node.value.kind !== 'raceVehicle' && (
               <div className="forge-sculpt-panel">
+                {orderedMarker&&orderedCount>1&&<label className="forge-field">
+                  {orderedMarker.kind==='raceCheckpoint'?'Checkpoint':'Ball start'}
+                  <select aria-label={orderedMarker.kind==='raceCheckpoint'?'Select checkpoint':'Select ball start'}
+                    value={orderedMarker.id} onChange={e=>selectMarkers([e.currentTarget.value])}>
+                    {orderedMarkers.map(o=><option key={o.id} value={o.id} disabled={!!o.locked}>
+                      {netgameUsageId(o)} · {o.name}{o.locked?' (locked)':''}
+                    </option>)}
+                  </select>
+                </label>}
                 <label
                   className="forge-field"
                   title={
@@ -5695,10 +5706,9 @@ function ForgeProperties({
                     <button type="button" disabled={readOnly} onClick={()=>changeCourse('aim')}>Aim along course</button>
                   </>}
                   {orderedMarker&&orderedCount>1&&<button type="button" onClick={()=>{
-                    const markers=doc.objectives.filter(o=>o.kind===orderedMarker.kind);
-                    const locked=markers.find(o=>o.locked);
+                    const locked=orderedMarkers.find(o=>o.locked);
                     if(locked){notify('Unlock '+locked.name+' to select the group.','info');return;}
-                    selectMarkers(markers.map(o=>o.id));
+                    selectMarkers(orderedMarkers.map(o=>o.id));
                   }}>{orderedMarker.kind==='raceCheckpoint'?'Select whole course':'Select all ball starts'}</button>}
                   {linked.length>1&&<button type="button" onClick={()=>{
                     const locked=linked.find(o=>o.locked);

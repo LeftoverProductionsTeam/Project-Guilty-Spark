@@ -895,8 +895,21 @@ export function placeRaceLoop(doc:QuickForgeDocument,center:Vec3,ids:()=>string=
   if(doc.objectives.length>196)throw Error('Free four objective slots before placing a loop.');
   const [x,y,z]=center;
   const corners:Vec3[]=[[x-4,y-4,z],[x+4,y-4,z],[x+4,y+4,z],[x-4,y+4,z]];
-  if(!corners.every(p=>forgeAreaFits(doc,p,.25)&&(!doc.geometry.length&&!doc.workshop||!pointInsideForgeRoom(doc,[p[0],p[1],z-.05]))&&
-    (doc.workshop||!doc.geometry.some(b=>b.kind!=='room'&&insideBrushBounds(b,raisedMarker(p))))))
+  const solids=doc.workshop?[]:doc.geometry.filter(b=>b.kind!=='room');
+  const decks=solids.filter(b=>['box','floor','platform'].includes(b.kind)&&
+    b.rotation[0]===0&&b.rotation[1]===0&&Math.abs(b.position[2]+b.dimensions[2]/2-z)<.01);
+  function supported([cx,cy]:Vec3){
+    // Workshop containment already excludes solids. A QuickForge deck can
+    // support a marker above the room floor, including a rotated platform.
+    return [-.25,0,.25].every(dx=>[-.25,0,.25].every(dy=>{
+      const px=cx+dx,py=cy+dy;
+      if(solids.some(b=>insideBrushBounds(b,[px,py,z+.1])))return false;
+      if(!doc.workshop&&!doc.geometry.length)return true;
+      return !pointInsideForgeRoom(doc,[px,py,z-.05])||
+        decks.some(b=>insideBrushBounds(b,[px,py,b.position[2]]));
+    }));
+  }
+  if(!corners.every(p=>forgeAreaFits(doc,p,.25)&&supported(p)))
     throw Error('Drag the loop onto a flat floor with room for four corners 8 units apart, or place individual checkpoints.');
   const markers:ForgeObjective[]=corners.map((p,sequence)=>({
     id:ids(),kind:'raceCheckpoint',name:'Checkpoint '+['A','B','C','D'][sequence],
