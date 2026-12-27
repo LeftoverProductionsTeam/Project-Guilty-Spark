@@ -13,7 +13,7 @@ import {
   connectDoor,
   connectVehicleCrew, crewSeatReview, passengerSeatIssue, removeLogicReferences,
   referencesLogicTarget, reservedSequenceTargets, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue, campaignSequenceIssue, eligibleCrew,
-  type LogicRule, type LogicAction, removeSequenceStep, checkpointAfterFight, addCampaignFight, readCampaignFight, moveCombatStage,
+  type LogicRule, type LogicAction, removeSequenceStep, checkpointAfterFight, joinCampaignFights, addCampaignFight, readCampaignFight, moveCombatStage,
   type CampaignFight, changeFightCount, fightPopulation,
   copyDeviceBehavior,
   extractionLayout,
@@ -584,6 +584,47 @@ it('reopens and revises combat stages without replacing unrelated or custom step
     const draft=readCampaignFight(prior)!;
     assert.deepEqual(addCampaignFight(saved,draft,prior).logic,saved.logic);
   }
+});
+
+it('joins two visual fights into one guarded route with a single mission outcome',()=>{
+  const doc:QuickForgeDocument={...base,gameMode:'campaign',campaignEncounters:['pier','ridge','tower'].map(name=>({
+    name,position:[0,0,0],actorPath:'characters/grunt/grunt',startActive:true}))};
+  const bridge=addLogicTrigger(doc,[1,0,0]);
+  const high=addLogicTrigger(bridge.document,[3,0,0]);
+  const first={first:'pier',second:'',triggerId:'',objective:'Secure',nextObjective:'',finish:false};
+  const mission=addCampaignFight(addCampaignFight(high.document,first),{
+    first:'ridge',second:'tower',objective:'Defend',nextObjective:'Hold',triggerId:bridge.id,
+    travel:[{id:high.id,objective:'Climb'}],finish:true,nextLevel:'a30'});
+  const [start,end]=mission.logic!.rules;
+  const snapshot=JSON.stringify(mission);
+  const join=(draft:CampaignFight,following=end)=>joinCampaignFights(mission,start,draft,following,'Cross');
+  const result=join(first);
+  const restored:QuickForgeDocument=JSON.parse(JSON.stringify(result));
+  const rules=restored.logic!.rules;
+  assert.equal(rules.length,1);
+  assert.equal(rules[0].id,start.id);
+  const plan=readCampaignFight(rules[0])!;
+  assert.equal(plan.nextLevel,'a30');
+  assert.deepEqual(plan.travel,[{id:bridge.id,objective:'Cross'},{id:high.id,objective:'Climb'}]);
+  assert.equal(rules[0].actions.length,16);
+  assert.deepEqual(addCampaignFight(restored,plan,rules[0]).logic,restored.logic);
+  const shared=join({...first,destinationId:bridge.id,destinationObjective:'Reach'});
+  assert.equal(readCampaignFight(shared.logic!.rules[0])!.travel![0]!.objective,'Reach');
+  assert.throws(()=>join({...first,destinationId:high.id,destinationObjective:'Reach'}),/same area/);
+  assert.throws(()=>join(first,{...end,name:'Changed'}),/changed/);
+  assert.throws(()=>join(first,start),/another combat/);
+  assert.throws(()=>join({...first,finish:true}),/checkpoint/);
+  const timed=join({...first,retrySeconds:[25]});
+  assert.equal(readCampaignFight(timed.logic!.rules[0])!.retrySeconds![0],25);
+  const longer=addCampaignFight(mission,{...readCampaignFight(end)!,destinationId:high.id,destinationObjective:'Return'},end);
+  assert.throws(()=>joinCampaignFights(longer,start,first,longer.logic!.rules[1],'Cross'),/18 steps/);
+  assert.equal(longer.logic!.rules.length,2);
+  const auto=addCampaignFight(mission,{...readCampaignFight(end)!,triggerId:''},end);
+  const chained=joinCampaignFights(auto,start,first,auto.logic!.rules[1],'');
+  const chain=readCampaignFight(chained.logic!.rules[0])!;
+  assert.equal(chain.travel?.[0],undefined);
+  assert.equal(chain.travel?.[1]?.id,high.id);
+  assert.equal(JSON.stringify(mission),snapshot);
 });
 
 it('keeps mixed fight populations with their squads and protects timed retries across difficulty edits',()=>{

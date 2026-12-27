@@ -332,6 +332,33 @@ export function addCampaignFight(doc:QuickForgeDocument,plan:CampaignFight,origi
   return next;
 }
 
+/** The next start becomes an arrival gate instead of a separate script. */
+export function joinCampaignFights(doc:QuickForgeDocument,original:LogicRule,draft:CampaignFight,following:LogicRule,arrival:string){
+  if(original.id===following.id)throw Error('Choose another combat sequence.');
+  if(draft.finish)throw Error('Change the first outcome to a checkpoint before joining fights.');
+  const remaining=fightContext(doc,following);
+  const firstIssue=campaignFightIssue(remaining,draft,original);
+  if(firstIssue)throw Error(firstIssue);
+  const tail=readCampaignFight(following)!;
+  if(draft.destinationId&&tail.triggerId&&draft.destinationId!==tail.triggerId)
+    throw Error('Use the same area for the first destination and the next start, or choose Continue immediately for the first destination.');
+  const left=combatStages(draft),right=combatStages(tail);
+  const [,second,...reinforcements]=[...left,...right];
+  const gate=draft.destinationId||tail.triggerId;
+  const travel=left.map((_,i)=>draft.travel?.[i]);
+  if(gate)travel[left.length-1]={id:gate,objective:draft.destinationId?draft.destinationObjective!:arrival};
+  const plan:CampaignFight={
+    ...draft,second:second.groups[0],additionalSecond:second.groups.slice(1),nextObjective:second.objective,
+    reinforcements,travel:[...travel,...(tail.travel??[])],
+    retrySeconds:[...left.map((_,i)=>draft.retrySeconds?.[i]),...(tail.retrySeconds??[])],
+    destinationId:tail.destinationId,destinationObjective:tail.destinationObjective,
+    finish:tail.finish,nextLevel:tail.nextLevel
+  };
+  const next=addCampaignFight(remaining,plan,original);
+  delete next.logicPreview;
+  return next;
+}
+
 /** Only duplicate area fights the campaign editor can reopen losslessly.
  * Never create a second automatic mission start or mission transition. */
 export function workshopFightItems(rule:LogicRule,nodes:readonly ForgeNode[]){
