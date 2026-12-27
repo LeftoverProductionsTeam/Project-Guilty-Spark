@@ -151,6 +151,7 @@ if (source==='--installed') {
           if(!receipt.complete||receipt.executableSha256!==sha||receipt.squadCopy?.encounters!==4||!receipt.squadCopy.sha256)
             throw Error('Missing compiled squad copy evidence');
           console.log(JSON.stringify(receipt.squadCopy));
+          await verifyCopiedCampaign(context,runDevelopmentCommand,receipt.squadCopy,runtime,map);
         }finally{
           if(await digest(donor)!==donorSha)throw Error('Original campaign fixture changed');
         }
@@ -633,9 +634,76 @@ async function companionExecutable(engine){
   try{await fs.access(file);return file;}
   catch(error){if(error.code!=='ENOENT')throw error;return path.join(engine,'halo.exe');}
 }
-async function privateCeFiles(build,proof,banks,hash,map='bloodgulch'){
-  const data=await finishStorage.createScratch('private-match-data');
-  const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
+async function verifyCopiedCampaign(context,run,build,engine,bankMap){
+  const output=await assertQaOutputPath(path.resolve(build.output),{reservationBytes:0});
+  const map=path.basename(output,'.map');
+  const hash=async file=>{
+    const input=await fs.open(file,'r');
+    try{
+      const sha=crypto.createHash('sha256');
+      for await(const chunk of input.createReadStream({autoClose:false}))sha.update(chunk);
+      return sha.digest('hex');
+    }finally{await input.close();}
+  };
+  const dir=path.join(context.directory,'squad-game');
+  await fs.mkdir(dir);
+  for(const name of ['saves','logs','cache'])await fs.mkdir(path.join(dir,name));
+  const banks={};
+  for(const name of ['bitmaps.map','sounds.map','loc.map'])banks[name]=await hash(path.join(path.dirname(bankMap),name));
+  const {files,copy}=await privateCeFiles({output},{map,cache:build.sha256},banks,hash,map,{data:dir,engine,nativeMap:bankMap});
+  const runtime=await hash(path.join(engine,'forerunner.exe'));
+  for(const name of ['forerunner.exe','SDL3.dll','openxr_loader.dll']){
+    const input=path.join(engine,name);
+    await copy(input,path.join(dir,name),name==='forerunner.exe'?runtime:await hash(input));
+  }
+  const logs=path.join(dir,'logs');
+  const env=privateCaptureEnv(dir,'d3d11',map+'@ce:coop','',logs,true);
+  for(const key of Object.keys(env))if(key.startsWith('HALO_PATHTRACE_'))delete env[key];
+  Object.assign(env,{HALO_NET_ADDRESS:'127.0.0.231',HALO_NET_BROADCAST:'127.0.0.231',
+    HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
+    HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
+    HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'menu:wait',
+    HALO_NETWORK_TEST_ACTORS:'0.2',HALO_EXIT_AFTER:'18',HALO_SCREENSHOT_LIMIT:'2'});
+  await context.beginRendering('large');
+  const sample=await windowsResources([dir],context.commandGuard);
+  intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
+  if(Math.min(sample.ram,sample.commit)<5120+2550)throw Error('Insufficient headroom for one rendered client');
+  const file=path.join(logs,'session.log');
+  const stream=await fs.open(file,'wx');
+  try{
+    await run(path.join(dir,'forerunner.exe'),[],{...context,deadlineSeconds:42},
+      {cwd:dir,env,stdio:['ignore',stream.fd,stream.fd]});
+  }finally{
+    await stream.close();
+    const trace=await fs.readFile(file,'utf8');
+    console.log(trace.split(/\r?\n/).filter(l=>/cannot|failed|error|network test: actors |Custom Edition map/i.test(l)).slice(-6));
+  }
+  for(const [name,sha]of files)assertion(await hash(name)).toBe(sha);
+  const log=await fs.readFile(file,'utf8')+'\n'+await fs.readFile(path.join(logs,'debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
+  const marker=log.split(/\r?\n/).find(l=>l.toLowerCase().includes('custom edition map '+map.toLowerCase()+'@ce:')&&/\d+ tags, \d+ model parts/.test(l));
+  const ticks=[...log.matchAll(/network test: tick (\d+) player 0:/g)].map(m=>Number(m[1]));
+  const actors=[...log.matchAll(/network test: actor (\d+) local (\w+) (\w+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([01]) /g)]
+    .filter(m=>+m[7]>0&&m[9]==='0').map(m=>({tick:+m[1],id:m[2],pos:m.slice(4,7).map(Number)}));
+  const groups=[build.starts.slice(0,2).flat(),build.starts.slice(2).flat()];
+  const near=groups.map(starts=>actors.find(a=>starts.some(p=>Math.hypot(...p.map((x,i)=>x-a.pos[i]))<2)));
+  console.log(JSON.stringify({runtime,marker,tick:ticks.at(-1),firstActors:actors.slice(0,4),near}));
+  assertion(marker).toBeTruthy();
+  assertion(log.includes('renderer=bgfx-d3d11')).toBe(true);
+  assertion(ticks.some(t=>t>=90)).toBe(true);
+  assertion(near.every(Boolean)&&near[0].id!==near[1].id).toBe(true);
+  const frame=path.join(logs,'frame00180.bmp'),bmp=await fs.readFile(frame);
+  assertion(bmp.toString('ascii',0,2)).toBe('BM');
+  assertion([bmp.readInt32LE(18),Math.abs(bmp.readInt32LE(22)),bmp.readUInt16LE(28)]).toEqual([640,480,32]);
+  const colors=new Set();
+  for(let i=bmp.readUInt32LE(10);i+4<=bmp.length;i+=64)colors.add(bmp.readUInt32LE(i)&0xffffff);
+  assertion(colors.size).toBeGreaterThan(32);
+  console.log(JSON.stringify({compiled:build.sha256,frame:await hash(frame),colors:colors.size}));
+}
+
+async function privateCeFiles(build,proof,banks,hash,map='bloodgulch',fixture={}){
+  const expect=assertion;
+  const data=fixture.data??await finishStorage.createScratch('private-match-data');
+  const engine=fixture.engine??path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
   const files=[];
   async function copy(input,output,sha,tracked=files){
     expect(sha).toMatch(/^[a-f0-9]{64}$/i);
@@ -650,7 +718,7 @@ async function privateCeFiles(build,proof,banks,hash,map='bloodgulch'){
   const ui=path.join(engine,'maps/ui.map');
   await copy(ui,path.join(data,'maps/ui.map'),await hash(ui));
   for(const name of ['bitmaps.map','sounds.map','loc.map'])
-    await copy(path.join(path.dirname(nativeMap),name),path.join(data,'maps_ce',name),banks[name]);
+    await copy(path.join(path.dirname(fixture.nativeMap??nativeMap),name),path.join(data,'maps_ce',name),banks[name]);
   await copy(build.output,path.join(data,'maps_ce',map+'.map'),proof.cache);
   return {data,engine,files,copy};
 }

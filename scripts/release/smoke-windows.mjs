@@ -1299,7 +1299,7 @@ try {
       }
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
-      receipt.squadCopy={sha256,encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
     }else if(nativeSpawner){
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
       console.log('Campaign start groups',JSON.stringify([first,second]));
