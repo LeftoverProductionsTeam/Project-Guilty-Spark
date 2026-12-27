@@ -767,6 +767,26 @@ fn visual_campaign_sequence_emits_ordered_native_actions_and_one_objective() {
 }
 
 #[test]
+fn survival_result_waits_for_the_controller_instead_of_a_numbered_wave() {
+    let mut doc = level();
+    for (mode, victory, state) in [("firefight", true, 4), ("zombie", false, 5)] {
+        doc.game_mode = mode.into();
+        doc.logic.as_mut().unwrap().rules[0].event = l::Event::SurvivalEnded { victory };
+        let code = l::generate(&doc).unwrap().unwrap().content;
+        assert!(code.contains(&format!("(sleep_until (= gs_ff_state {state}) 1)")));
+        assert!(!code.contains("gs_ff_wave"));
+        assert!(code.contains("(device_set_position "));
+        assert_eq!(serde_json::to_value(&doc.logic.as_ref().unwrap().rules[0].event).unwrap(),
+            serde_json::json!({"kind":"survivalEnded","victory":victory}));
+    }
+    doc.logic.as_mut().unwrap().rules[0].once = false;
+    assert!(l::validate(&doc).is_err());
+    doc.logic.as_mut().unwrap().rules[0].once = true;
+    doc.game_mode = "campaign".into();
+    assert!(l::validate(&doc).is_err());
+}
+
+#[test]
 fn survival_wave_releases_one_dormant_pickup_and_rejects_duplicate_ownership() {
     let mut doc = level();
     doc.game_mode = "zombie".into();

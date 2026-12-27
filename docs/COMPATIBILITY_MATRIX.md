@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Survival result events consume the existing Spark solo controller’s gs_ff_state 4 (won) and 5 (failed) through native Logic / Events. No new runtime binding or external code. Editor source transfer passed and Rust parsed. Native compilation and play remain unverified.
+
 Wave doors use Spark’s visual events, existing device binding, room transfer and native device position action in `crates/spark-core/src/native_logic.rs`. No new dependency or upstream adaptation. Source scheduling and partial transfer passed. Native traversal pending.
 
 Saved wave insertion reuses Spark’s encounter presets, native group ordering, timeline adjustment and generated script comparison. No upstream code added. In-memory sequence, binding, limits and undo passed. Installed play pending.

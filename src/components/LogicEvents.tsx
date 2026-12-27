@@ -1017,6 +1017,7 @@ function RuleSequences({projectId,waves,rounds,allowCrew,hillIds,setStartLock,si
     if (kind==='variable') return {kind,name:variables[0]??'Stage',atLeast:1};
     if (kind==='conquest') return {kind,signal:signals[0].signal,percent:50};
     if (kind==='timer') return {kind, seconds:1};
+    if (kind==='survivalEnded') return {kind,victory:true};
     if (kind==='waveCleared') return {kind, wave:1};
     if (kind==='enter' || kind==='exit') return {kind, triggerId:trigger};
     return {kind, targetId:firstVehicle!.id};
@@ -1080,13 +1081,14 @@ function RuleSequences({projectId,waves,rounds,allowCrew,hillIds,setStartLock,si
           <label>When<select aria-label="Logic event" value={rule.event.kind}
             onChange={e=>changeRule(rule.id,r=>{
               const event=eventFor(e.target.value as LogicEvent['kind']);
-              return {...r,event,once:event.kind==='waveCleared'||r.once};
+              return {...r,event,once:event.kind==='waveCleared'||event.kind==='survivalEnded'||r.once};
             })}>
             <option value="enter" disabled={!trigger}>Player enters volume</option>
             <option value="exit" disabled={!trigger}>Player leaves volume</option>
             <option value="timer">Timer</option>
             <option value="variable" disabled={!variables.length}>Variable reaches a value{!variables.length&&" · set a variable first"}</option>
             {(signals.length>0||rule.event.kind==="conquest")&&<option disabled={!signals.length} value="conquest">Conquest signal</option>}
+            {(survival||rule.event.kind==='survivalEnded')&&<option value="survivalEnded" disabled={!survival}>Survival match ends</option>}
             {(survival||rule.event.kind==='waveCleared')&&<option value="waveCleared" disabled={!survival}>Survival wave cleared</option>}
             {(firstVehicle || 'targetId' in rule.event) && <>
               <option value="vehicleOccupied" disabled={!firstVehicle}>Vehicle becomes occupied</option>
@@ -1111,6 +1113,15 @@ function RuleSequences({projectId,waves,rounds,allowCrew,hillIds,setStartLock,si
                     onCommit={percent=>changeRule(rule.id,r=>r.event.kind==='conquest'?{...r,event:{...r.event,percent:Math.round(percent)}}:r)}/>
                 </label>}
             </>
+            : rule.event.kind==='survivalEnded' ? <label>Match result
+              <select aria-label="Survival match result" value={rule.event.victory?'victory':'failure'}
+                onChange={e=>changeRule(rule.id,r=>({...r,event:{kind:'survivalEnded',victory:e.target.value==='victory'}}))}>
+                <option value="victory">Victory after all rounds</option>
+                <option value="failure" disabled={rule.actions.some(a=>a.kind==='releaseSupplies')}>Defeat or timeout</option>
+              </select>
+              <small>Runs once. Prepare the native solo round in Firefight rules before building.
+                {rule.actions.some(a=>a.kind==='releaseSupplies')?' Remove pickup rewards before choosing defeat.':''}</small>
+            </label>
             : rule.event.kind==='waveCleared' ? <>
               <label>Round
                 <select aria-label="Cleared round number" value={rule.event.round??1}
@@ -1182,7 +1193,7 @@ function RuleSequences({projectId,waves,rounds,allowCrew,hillIds,setStartLock,si
               const chosen=(step.kind==='timedEncounter'?timedGroups:spawnGroups)[0];
               return chosen?{...item,action:{...step,encounterName:chosen.name}}:item;
             });
-            if((campaign||rule.event.kind==='waveCleared')&&availablePickups[0])
+            if((campaign||rule.event.kind==='waveCleared'||(rule.event.kind==='survivalEnded'&&rule.event.victory))&&availablePickups[0])
               availableActions.push({label:'Release weapon or supplies',action:{kind:'releaseSupplies',targetId:availablePickups[0].id}});
             const crewGroups=allowCrew?groups.filter(group=>eligibleCrew(group)&&!crews.has(group.name)):[];
             const craft=firstVehicle&&!firstVehicle.locked?firstVehicle:vehicles.find(v=>!v.locked);
@@ -1340,7 +1351,7 @@ function RuleSequences({projectId,waves,rounds,allowCrew,hillIds,setStartLock,si
             ...r,actions:[...r.actions,{kind:'delay',seconds:1}],
           }))}>{split===undefined?'Add step':'Add otherwise step'}</button>
           <label><input type="checkbox" checked={rule.enabled} onChange={e=>changeRule(rule.id,r=>({...r,enabled:e.target.checked}))}/>Enabled</label>
-          <label><input type="checkbox" checked={rule.once} disabled={rule.event.kind==='waveCleared'||rule.actions.some(step=>step.kind==='timedEncounter'||step.kind==='finishMission'||step.kind==='releaseSupplies')} onChange={e=>changeRule(rule.id,r=>({...r,once:e.target.checked}))}/>Once</label>
+          <label><input type="checkbox" checked={rule.once} disabled={rule.event.kind==='waveCleared'||rule.event.kind==='survivalEnded'||rule.actions.some(step=>step.kind==='timedEncounter'||step.kind==='finishMission'||step.kind==='releaseSupplies')} onChange={e=>changeRule(rule.id,r=>({...r,once:e.target.checked}))}/>Once</label>
         </div>
         {(selectedDoor || rule.condition) && <label title="Evaluate this door's position when the event starts">
           <input type="checkbox" checked={!!rule.condition} disabled={!selectedDoor && !rule.condition}

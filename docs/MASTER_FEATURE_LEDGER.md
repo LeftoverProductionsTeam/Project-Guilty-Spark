@@ -8,6 +8,8 @@
 
 **C32-gametypes · source only** · [Multiplayer markers](BSP_WORKSHOP.md#copy-multiplayer-objectives) passed in-memory duplicate and cross-map clipboard checks with separate teleporter links, hills, ordered Race and Oddball markers, channel exhaustion, locked edits and history reversal. After streaming verify the installed Inspector, saved room, reopen, native markers and gameplay. No acceptance change.
 
+**P03-007 / P03-008 · survival match results.** In-memory room transfer retained victory and failure actions through a one-to-three-wave revision, rebound a pickup and gate, generated the existing controller and rejected campaign placement. Rust source and tests parsed only. Run `survival_result_waits_for_the_controller_instead_of_a_numbered_wave`, build the changed native source and check victory, failure and no early release in the grouped survival session.
+
 **P03-007 / P03-008 · timed doors.** The source case in `haloScriptRound.test.ts` scheduled 17 machines, reassigned one, retained peers on deletion, protected switched and custom-controlled doors and transferred one scheduled gate to Zombie Survival with a new round and wave. Check installed controls and physical passage before and after clearance during the grouped run.
 
 **P03-007 / P03-008 · saved wave placement.** Source check in `haloScriptRound.test.ts` inserted a saved wave, replaced one with two, followed both clear triggers, retained later spawn zones, refreshed the native script binding and reversed the edit. At 64 waves, single replacement passed and insertion was rejected. Check the installed picker and run the resulting wave sequence in the grouped survival session. No installed or gameplay claim.

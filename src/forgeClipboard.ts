@@ -723,7 +723,7 @@ export async function prepareForgePaste(
   if(plan.issue)throw Error(plan.issue);
   if(!plan.nodes.length)throw Error('No items remain after excluding flags.');
   const result: PreparedForgePaste = {
-    wavePlan:includeWiring&&copiedWaveSlots(clip.wiring).size?project.firefight:undefined,
+    wavePlan:includeWiring&&(copiedWaveSlots(clip.wiring).size||clip.wiring?.rules.some(r=>r.event.kind==='survivalEnded'))?project.firefight:undefined,
     wiring:includeWiring&&clip.wiring&&(clip.wiring.devices.length||clip.wiring.rules.length)?structuredClone(checkWavePlan(project,clip.wiring,waves)):undefined,
     localAssets:new Set(),importedAssets:new Map(),
     targetId: project.id,

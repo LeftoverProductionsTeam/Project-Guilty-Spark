@@ -19,6 +19,7 @@ export type LogicEvent =
   | { kind:'variable'; name:string; atLeast:number; comparison?:VariableComparison }
   | { kind: 'enter' | 'exit'; triggerId: string }
   | { kind: 'timer'; seconds: number }
+  | { kind: 'survivalEnded'; victory:boolean }
   | { kind: 'waveCleared'; wave: number; round?:number }
   | { kind: 'conquest'; signal: string; percent: number }
   | { kind: 'vehicleOccupied' | 'vehicleEmpty'; targetId: string };
@@ -1120,14 +1121,14 @@ function localDeviceRule(r:LogicRule,triggers:Set<string>,bound:Set<string>,vehi
     Array.isArray(r.actions)&&r.actions.length>0&&r.actions.length<=16&&
     (!b||validName(b.name)&&comparison(b.comparison)&&short(b.value)&&
       (b.otherwiseFrom===undefined||Number.isInteger(b.otherwiseFrom)&&b.otherwiseFrom>0&&b.otherwiseFrom<r.actions.length))&&
-    (e.kind==='waveCleared'?r.once&&Number.isInteger(e.wave)&&e.wave>=1&&e.wave<=32&&
+    (e.kind==='survivalEnded'?r.once&&typeof e.victory==='boolean':e.kind==='waveCleared'?r.once&&Number.isInteger(e.wave)&&e.wave>=1&&e.wave<=32&&
       Number.isInteger(e.round??1)&&(e.round??1)>=1&&(e.round??1)<=32:
       e.kind==='timer'?seconds(e.seconds)&&(r.once||e.seconds>=1/30):e.kind==='vehicleOccupied'||e.kind==='vehicleEmpty'?vehicles.has(e.targetId):e.kind==='variable'?validName(e.name)&&short(e.atLeast)&&(e.comparison===undefined||comparison(e.comparison)):
       (e.kind==='enter'||e.kind==='exit')&&triggers.has(e.triggerId))&&
     (r.condition==null||bound.has(r.condition.targetId)&&unit(r.condition.atLeast))&&
     r.actions.every(a=>{
       switch(a.kind){
-        case 'releaseSupplies':return e.kind==='waveCleared'&&pickups.has(a.targetId);
+        case 'releaseSupplies':return (e.kind==='waveCleared'||(e.kind==='survivalEnded'&&e.victory))&&pickups.has(a.targetId);
         case 'delay':return seconds(a.seconds);
         case 'devicePosition':case 'devicePower':return bound.has(a.targetId)&&unit(a.value);
         case 'waitForArea':return triggers.has(a.triggerId);
@@ -1234,6 +1235,10 @@ export function retargetWaves(links:DeviceLinks,targets?:WaveTargets):DeviceLink
 export function pasteWiringIssue(doc:QuickForgeDocument,links?:DeviceLinks,project?:Pick<import('./types').Project,'firefight'>){
   if(!links||(!links.rules.length&&!links.devices.length))return '';
   if(doc.native||doc.logic?.manualSource!=null)return 'Use an editable level with visual events or paste without connections.';
+  if(links.rules.some(r=>r.event.kind==='survivalEnded')){
+    if(!['firefight','zombie'].includes(doc.gameMode))return 'Survival outcomes need Firefight or Zombie Survival. Paste without connections to keep only the objects.';
+    if(project&&!project.firefight)return 'Set up survival rules first or paste without connections.';
+  }
   for(const {round,wave} of copiedWaveSlots(links).values()){
     if(!Number.isInteger(round)||!Number.isInteger(wave)||round<1||wave<1||round>32||wave>32)
       return 'Choose a native round and wave from 1 to 32.';
@@ -1286,9 +1291,9 @@ export function attachDeviceLinks(doc:QuickForgeDocument,links:DeviceLinks,nodes
   };
   for(const r of links.rules){
     const e=r.event,b=r.branch;
-    if(e.kind!=='timer'&&e.kind!=='enter'&&e.kind!=='exit'&&e.kind!=='variable'&&e.kind!=='vehicleOccupied'&&e.kind!=='vehicleEmpty'&&e.kind!=='waveCleared')throw Error('Unsupported copied event.');
+    if(e.kind!=='timer'&&e.kind!=='enter'&&e.kind!=='exit'&&e.kind!=='variable'&&e.kind!=='vehicleOccupied'&&e.kind!=='vehicleEmpty'&&e.kind!=='waveCleared'&&e.kind!=='survivalEnded')throw Error('Unsupported copied event.');
     logic.rules.push({id:(simpleWaveSupplies(r)?'wave-supply-':simpleWaveDoors(r)?'wave-door-':'')+crypto.randomUUID(),name:r.name,enabled:r.enabled,once:r.once,
-      event:e.kind==='waveCleared'?{kind:e.kind,wave:e.wave,...(e.round?{round:e.round}:{})}:
+      event:e.kind==='survivalEnded'?{kind:e.kind,victory:e.victory}:e.kind==='waveCleared'?{kind:e.kind,wave:e.wave,...(e.round?{round:e.round}:{})}:
         e.kind==='vehicleOccupied'||e.kind==='vehicleEmpty'?{kind:e.kind,targetId:local(e.targetId)}:e.kind==='timer'?{kind:e.kind,seconds:e.seconds}:e.kind==='variable'?
         {kind:e.kind,name:counter(e.name),atLeast:e.atLeast,comparison:e.comparison}:{kind:e.kind,triggerId:local(e.triggerId)},
       ...(b?{branch:{name:counter(b.name),comparison:b.comparison,value:b.value,otherwiseFrom:b.otherwiseFrom}}:{}),

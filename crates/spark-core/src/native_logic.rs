@@ -89,6 +89,7 @@ pub enum Event {
     Enter { trigger_id: String },
     Exit { trigger_id: String },
     Timer { seconds: f32 },
+    SurvivalEnded { victory: bool },
     WaveCleared {
         wave: u8,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -519,6 +520,9 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
             Event::VehicleOccupied { target_id } | Event::VehicleEmpty { target_id }
                 if !campaign_sequence || !doc.placements.iter().any(|p| p.id == *target_id && p.tag_class == "vehi" && p.native_name.is_some()) =>
                     return invalid("Vehicle occupancy events require a named vehicle in editable Campaign source"),
+            Event::SurvivalEnded { .. } if doc.native.is_some()
+                || !matches!(doc.game_mode.as_str(), "firefight" | "zombie") || !rule.once =>
+                return invalid("A survival outcome needs editable Firefight or Zombie Survival source and Once enabled"),
             Event::WaveCleared { wave, round } if doc.native.is_some()
                 || !matches!(doc.game_mode.as_str(), "firefight" | "zombie")
                 || !rule.once || !(1..=32).contains(wave) || !(1..=32).contains(&round.unwrap_or(1)) =>
@@ -622,10 +626,10 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
                     || script_name.to_ascii_lowercase().starts_with("gs_") =>
                     return invalid("Start script requires a valid, non-reserved dormant script name"),
                 Action::ReleaseSupplies {target_id} if rule.enabled => {
-                    if !(matches!(rule.event,Event::WaveCleared{..}) || (campaign_sequence && rule.once))
+                    if !(matches!(rule.event,Event::WaveCleared{..} | Event::SurvivalEnded { victory: true }) || (campaign_sequence && rule.once))
                         || !doc.placements.iter().any(|p|
                         p.id==*target_id && matches!(p.tag_class.as_str(),"weap"|"eqip")) {
-                        return invalid("Release supplies requires a placed weapon or equipment and a campaign event with Once enabled or a survival wave clear");
+                        return invalid("Release supplies requires a placed weapon or equipment and a campaign event with Once enabled or a survival wave clear or victory");
                     }
                     if logic.manual_source.is_some() || !supply_owners.insert(target_id) {
                         return invalid("Use generated logic and one release action per supply placement");
@@ -834,6 +838,11 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 lines.push(format!("  (sleep_until {} 1)", variable_condition(name, *at_least, *comparison))),
             Event::Conquest { signal, percent } => lines.push(format!("  (sleep_until {} 1)", conquest_condition(signal, *percent))),
             Event::Timer { seconds } => lines.extend(sleep_lines(*seconds)),
+            Event::SurvivalEnded { victory } => {
+                // gs_firefight sets 4 only after the last round and final player health check.
+                let outcome = if *victory { 4 } else { 5 };
+                lines.push(format!("  (sleep_until (= gs_ff_state {outcome}) 1)"));
+            }
             Event::WaveCleared { wave, round } => {
                 let round = round.unwrap_or(1);
                 // The controller advances the round before replacing the old wave

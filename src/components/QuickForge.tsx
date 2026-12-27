@@ -2358,7 +2358,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const result=await call<GeometryReport>('quickforge_validate',{document:candidate});
     if(!assetAlive.current||latestProject.current.quickForge!==doc)
       throw Error('The map changed during validation. Select the geometry again.');
-    if((survival||candidate.logic?.rules.some(r=>r.event.kind==='waveCleared'))&&project.firefight!==latestProject.current.firefight)
+    if((survival||candidate.logic?.rules.some(r=>r.event.kind==='waveCleared'||r.event.kind==='survivalEnded'))&&project.firefight!==latestProject.current.firefight)
       throw Error('The wave plan changed during placement. Review the destination waves and try again.');
     const blockers=result.issues.filter(blocksWorkshopEdit);
     if(blockers.length)throw Error(blockers.map(issue=>issue.message).join('\n'));

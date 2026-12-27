@@ -166,6 +166,47 @@ describe('native round attachment to existing source document',()=>{
       assert.throws(()=>setWaveSupply(saved,'p0','missing'),/unique wave/);
     }
   });
+  it('reuses match outcomes across survival maps independently of the wave count',async()=>{
+    const source=project(),target=project();
+    source.id='won';target.id='won-again';
+    for(const p of [source,target]){
+      const doc=p.quickForge!;
+      doc.geometry=[];doc.objectives=[];doc.spawns=[];
+      doc.materials=[{id:'floor',name:'Floor',shaderPath:'metal',color:[1,1,1]}];
+      doc.workshop={schemaVersion:1,brushes:[],portals:[]};
+      doc.placements=['mach','weap'].map((type,i)=>({
+        id:'item'+i,name:'Reward '+i,tagId:null,tagClass:type as 'mach'|'weap',
+        tagPath:(i?'weapons/pistol':'devices/gate')+(p===target?'_local':''),
+        sourceProjectId:null,sourceSha256:null,position:[i,0,0] as [number,number,number],
+        rotation:[0,0,0] as [number,number,number],team:0,respawnSeconds:0,locked:false,visible:true
+      }));
+    }
+    const doc=source.quickForge!;
+    doc.workshop!.brushes.push(boxBrush('exit','space',[-4,-4,0],[4,4,4],'floor'));
+    doc.logic!.devices.push({placementId:'item0',powered:true,initialPosition:0});
+    doc.logic!.rules.push({id:'won',name:'Open exit',enabled:true,once:true,event:{kind:'survivalEnded',victory:true},
+      actions:[{kind:'devicePosition',targetId:'item0',value:1},{kind:'releaseSupplies',targetId:'item1'}]},
+      {id:'lost',name:'Power down',enabled:true,once:true,event:{kind:'survivalEnded',victory:false},
+      actions:[{kind:'devicePower',targetId:'item0',value:0}]});
+    const room=saveVolumePrefab(doc,'exit');
+    room.items=saveVolumeItems(source,['item0','item1'],true);
+    assert.equal(room.items.wiring!.rules.length,2);
+    target.quickForge!.gameMode='zombie';
+    target.firefight=resizeFirefightWaves(target.firefight!,1);
+    const assets=new Map(pastePlacementOptions(target,room.items).map(row=>[row.key,row.alternatives[0][0]] as const));
+    const options={tunnel:tunnelDefaults,prefabs:[room]};
+    const placed=await prepareSavedVolume(target,room,[10,4,2],'floor',options,{assets,wire:true});
+    const edited=editWaveTimeline({...target,quickForge:placed.document},resizeFirefightWaves(target.firefight,3));
+    const rebuilt=attachNativeFirefightRound(edited);
+    const logic=rebuilt.quickForge!.logic!;
+    assert.deepEqual(logic.rules.map(r=>r.event),doc.logic!.rules.map(r=>r.event));
+    assert.deepEqual(logic.rules[0].actions,[{kind:'devicePosition',targetId:placed.itemIds[0],value:1},{kind:'releaseSupplies',targetId:placed.itemIds[1]}]);
+    const hsc=logic.handwrittenSources!.find(s=>s.filename==='gs_firefight.hsc')!.content;
+    assert.match(hsc,/\(set gs_ff_state 4\)/);
+    assert.match(hsc,/\(set gs_ff_state 5\)/);
+    target.quickForge!.gameMode='campaign';
+    assert.match(String(await prepareSavedVolume(target,room,[10,4,2],'floor',options,{assets,wire:true}).catch(String)),/Survival outcomes/);
+  });
   it('schedules survival doors, transfers one gate independently and preserves authored controls',async()=>{
     const input=project(),doc=input.quickForge!;
     input.id='gates';input.firefight!.rounds=3;
