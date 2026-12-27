@@ -1,3 +1,4 @@
+import {checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
 import {campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
 import { appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
 import type { ForgeNode, ForgeMaterial, ForgeAsset } from './forge';
@@ -162,24 +163,45 @@ function importResolver(project:Project,bindings:NativeAssetImport[],prepare:typ
 
 // The saved paths belong to the original project. Only destination receipts can authorize staging.
 export async function prepareVolumeMaterials(project:Project, prefab:import('./bspWorkshop').VolumePrefab,
-  prepare=prepareAssetImport) {
+  prepare=prepareAssetImport,choices?:ReadonlyMap<string,string>) {
   const bindings:NativeAssetImport[]=[];
   const resolve=importResolver(project,bindings,prepare);
   if(!Array.isArray(prefab.materials)||prefab.materials.length>64)throw Error('Save this volume again from its original map.');
+  if(choices){
+    if(!project.quickForge)throw Error('Open the destination map first.');
+    checkVolumeReplacements(project.quickForge,prefab,choices);
+  }
+  const sameSource=(a:NativeAssetImport,b:NativeAssetImport)=>a.tagClass===b.tagClass&&a.sourceProjectId===b.sourceProjectId&&
+    a.sourceSha256===b.sourceSha256&&a.tagId===b.tagId&&workshopShaderKey(a.tagPath)===workshopShaderKey(b.tagPath);
+  const imports=project.nativeAssetImports??[];
+  const byId=new Map(imports.map(b=>[b.id,b]));
+  const byPath=new Map(imports.filter(b=>b.tagClass==='senv').map(b=>[workshopShaderKey(b.nativePath),b]));
   const materials=structuredClone(prefab.materials);
   const replacements=new Map<string,string>();
   for(const material of materials){
     const path=material.shaderPath;
-    if(!path||!/^gs_assets_/i.test(path))continue;
-    if(project.nativeAssetImports?.some(b=>b.tagClass==='senv'&&b.nativePath===path))continue;
-    const source=prefab.shaderSources?.find(b=>b.tagClass==='senv'&&b.nativePath===path);
-    if(!source)throw Error('Save this volume again from its original map to include the shader for '+material.name+'.');
-    if(!replacements.has(path)){
+    if(choices?.has(material.id)||!path||!/^gs_assets_/i.test(path))continue;
+    const key=workshopShaderKey(path);
+    const source=prefab.shaderSources?.find(b=>b.tagClass==='senv'&&workshopShaderKey(b.nativePath)===key);
+    const local=byPath.get(key);
+    if(local&&(!source||sameSource(local,source))){
+      material.shaderPath=local.nativePath;
+      continue;
+    }
+    if(!source)throw Error('Choose a replacement for '+material.name+' under Materials or save the volume again from the original map.');
+    if(!replacements.has(key)){
       const admitted=await resolve({key:'saved-shader',name:material.name,path:source.tagPath,class:'senv',
         tagId:source.tagId,sourceProjectId:source.sourceProjectId,sourceSha256:source.sourceSha256,cacheVersion:0});
-      replacements.set(path,admitted.nativePath);
+      const destination=workshopShaderKey(admitted.nativePath);
+      const existing=byPath.get(destination),receipt=byId.get(admitted.id);
+      if((existing&&!sameSource(existing,admitted))||
+        (receipt&&(!sameSource(receipt,admitted)||workshopShaderKey(receipt.nativePath)!==destination)))
+        throw Error('A different shader already uses this path. Choose a replacement for '+material.name+' under Materials.');
+      byPath.set(destination,admitted);
+      byId.set(admitted.id,admitted);
+      replacements.set(key,admitted.nativePath);
     }
-    material.shaderPath=replacements.get(path)!;
+    material.shaderPath=replacements.get(key)!;
   }
   return {prefab:{...prefab,materials},bindings};
 }

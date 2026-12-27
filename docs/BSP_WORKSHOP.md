@@ -1,5 +1,11 @@
 # Native BSP Workshop
 
+## Choose materials before placing a saved room
+
+In **Asset Library → Tunnel settings & saved volumes**, choose **Materials** beside a saved shape. Leave each surface on **Keep saved material** or select a material from the open map. Then drag the set into the viewport. A replacement skips importing the original shader for that surface, so you can use it when a source map is unavailable. Other surfaces that still reference that shader need the original source.
+
+The choices apply to new drops of that shape. Click its **Materials** button again to clear them or choose **Reset to saved materials**. Existing rooms, the library copy and portal materials stay unchanged.
+
 ## Move a set or join rooms directly
 
 **Source build only.** Open **Level editor → BSP Workshop**. Select a room, a passage or one of its faces. In **Asset Library → Tunnel settings & saved volumes**, open **Move, copy, join or save a set**.

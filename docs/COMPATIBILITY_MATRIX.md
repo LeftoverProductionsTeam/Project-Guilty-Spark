@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Saved-volume material choices reuse Spark's existing Workshop placement and native import resolver. No external code. In-memory geometry placement with a simulated import callback preserved exact destination IDs and portal materials, skipped fully replaced shaders and rejected deleted choices and competing shader identities. Queue desktop click/drag, actual Invader extraction, native compilation, reopen and rendering together after streaming.
+
 Workshop area fight copies reuse Spark's readCampaignFight, combatStages and addCampaignFight. No outside source added. An in-memory rotated room copy passed four squads across three stages, entry and destination remapping, serialized plan readback, checkpoint ending and original preservation. Missing references, an outside area and exceeding 64 triggers were rejected. Queue desktop copying, Undo/Redo, Save/reopen, native build, activation, reinforcement and checkpoint reload after streaming.
 
 Workshop set copying reuses Spark's transform, volume duplication, Forge placement cloning and squad naming. No external adaptation. In memory, a 90° turn at 150% preserved the original, remapped the fitted portal, transformed a loose portal, vehicle, trigger, patrol and firing points, rejected a partial squad and preserved distinct node IDs through serialization. Named links and rules are deliberately left on originals. Queue grouped installed copy, Undo/Redo, Save/reopen, native build and independent encounter gameplay after streaming.

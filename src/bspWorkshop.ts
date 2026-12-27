@@ -951,7 +951,19 @@ export type VolumePrefab={
   portals?:BspPortal[];
   label?:string;
 };
-export interface ConstructionOptions { tunnel:TunnelOptions; prefabs:VolumePrefab[]; prefabHeading?:number }
+export interface ConstructionOptions { tunnel:TunnelOptions; prefabs:VolumePrefab[]; prefabHeading?:number; replacements?:{prefabId:string;materials:ReadonlyMap<string,string>} }
+
+export const workshopShaderKey=(path:string)=>path.replaceAll('\\','/').toLowerCase();
+
+export function checkVolumeReplacements(doc:QuickForgeDocument,prefab:VolumePrefab,choices:ReadonlyMap<string,string>){
+  for(const [from,to] of choices){
+    const original=prefab.materials.find(m=>m.id===from);
+    const target=doc.materials.find(m=>m.id===to);
+    if(!original||!target)throw Error('A material changed. Choose replacements again or reset to saved materials.');
+    if(original.name.startsWith('+')||target.name.startsWith('+')||prefab.portals?.some(p=>p.materialId===from))
+      throw Error('Portal and special surfaces keep their saved materials.');
+  }
+}
 
 export function saveVolumePrefab(doc:QuickForgeDocument,id:string,additionalIds:string[]=[],portalIds:string[]=[],imports:NativeAssetImport[]=[]):VolumePrefab {
   const source=doc.workshop,brush=source?.brushes.find(b=>b.id===id);
@@ -964,7 +976,7 @@ export function saveVolumePrefab(doc:QuickForgeDocument,id:string,additionalIds:
   for(const p of portals)used.add(p.materialId);
   const materials=doc.materials.filter(m=>used.has(m.id));
   if(materials.length!==used.size)throw Error('Repair missing materials before saving this volume.');
-  const shaderSources=imports.filter(b=>b.tagClass==='senv'&&materials.some(m=>m.shaderPath===b.nativePath));
+  const shaderSources=imports.filter(b=>b.tagClass==='senv'&&materials.some(m=>m.shaderPath&&workshopShaderKey(m.shaderPath)===workshopShaderKey(b.nativePath)));
   return structuredClone({id:crypto.randomUUID(),brush,materials,...(shaderSources.length?{shaderSources}:{}),...(companions.length?{companions}:{}),...(portals.length?{portals}:{})});
 }
 
@@ -1007,13 +1019,14 @@ function passageParts(point:Vec3,material:string,options:TunnelOptions,curved:bo
 
 // Carry references with the brush in the same undoable Workshop edit. The
 // native Workshop validator checks shader paths before accepting the edit.
-function applyPrefabMaterials(doc:QuickForgeDocument,prefab:VolumePrefab,surfaces:{materialId:string}[]) {
+function applyPrefabMaterials(doc:QuickForgeDocument,prefab:VolumePrefab,surfaces:{materialId:string}[],choices?:ReadonlyMap<string,string>) {
   const materials=doc.materials.slice();
   const sources=new Map(prefab.materials.map(m=>[m.id,m]));
   if(sources.size!==prefab.materials.length||sources.size>64)
     throw Error('This saved volume has invalid materials. Save it again from the original map.');
-  const bindings=new Map<string,string>();
-  const normalize=(path:string)=>path.replaceAll('\\','/').toLowerCase();
+  if(choices)checkVolumeReplacements(doc,prefab,choices);
+  const bindings=new Map<string,string>(choices);
+  const normalize=workshopShaderKey;
   for(const face of surfaces){
     const source=sources.get(face.materialId);
     if(!source)throw Error('This volume is missing a face material. Save it again from the original map.');
@@ -1221,7 +1234,8 @@ export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3
       }
     }
     if(copies.length)portals=[...portals,...copies];
-    materials=applyPrefabMaterials(doc,prefab,[...brushes.flatMap(b=>b.faces),...copies]);
+    materials=applyPrefabMaterials(doc,prefab,[...brushes.flatMap(b=>b.faces),...copies],
+      options.replacements?.prefabId===prefab.id?options.replacements.materials:undefined);
   }else if(Object.hasOwn(sectionNames,key)){
     const id=crypto.randomUUID();
     let brush:BspBrush;

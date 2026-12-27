@@ -1,4 +1,5 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import {boxBrush,addWorkshopPortal,workshopPortalSection,saveVolumePrefab,placeLibrarySection,tunnelDefaults} from './bspWorkshop';
+import { assert, beforeEach, expect, it, vi } from 'vitest';
 import { appendForgeNodes, forgeNodes } from './forge';
 import { prepareVolumeMaterials, applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
 import { historyReducer, initialHistory } from './editor';
@@ -272,6 +273,57 @@ it('copies native patrol source within its encounter and rejects malformed waits
 
 it('firing points preserve native group on same-map paste and refuse cross-map ownership or malformed groups',async()=>{
  const original=project();original.quickForge!.gameMode='campaign';original.quickForge!.campaignEncounters=[{name:'guards',actorPath:'characters/grunt',position:[0,0,0],startActive:false,count:1,combat:{points:[{id:'f',position:[1,2,3],group:'z'}],groups:{attacking:['z'],attackingSearch:[],attackingGuard:['z'],defending:[],defendingSearch:[],defendingGuard:[]}}}];const point=forgeNodes(original.quickForge!).find(n=>n.type==='campaignFiring')!;copyForgeSelection(original,[point.value.id]);const clip=readForgeSelection()!;const next=applyForgePaste(original,await prepareForgePaste(original,clip));expect(next.project.quickForge!.campaignEncounters![0].combat!.points[1].group).toBe('z');await expect(prepareForgePaste({...original,id:'elsewhere'},clip)).rejects.toThrow(/belong to their source encounter/);const raw=JSON.parse(storage.get('guilty-spark:forge-clipboard-v1')!);raw.nodes[0].value.group='bad';storage.set('guilty-spark:forge-clipboard-v1',JSON.stringify(raw));expect(readForgeSelection()).toBeNull();
+});
+
+it('substitutes exact destination materials before staging and protects original and portal surfaces',async()=>{
+  const src=project(), target=project();
+  const shader={...binding,tagClass:'senv',nativePath:'gs_assets_old/stone',tagPath:'walls/stone'};
+  const doc=src.quickForge!,dest=target.quickForge!;
+  const wall=boxBrush('hall','space',[-4,-4,0],[4,4,4],'stone');
+  wall.faces[0].materialId='floor';
+  doc.workshop={schemaVersion:1,brushes:[wall],portals:[]};
+  doc.materials=[{id:'stone',name:'Stone',shaderPath:'GS_ASSETS_OLD\\stone',color:[1,1,1]},
+    {id:'floor',name:'Floor',shaderPath:'gs_assets_old/missing',color:[1,0,0]}];
+  const original=addWorkshopPortal(doc,workshopPortalSection(wall,'face-3',.5),{brushId:'hall',faceId:'face-3',fraction:.5});
+  const portal=original.workshop!.portals[0];
+  const prefab=saveVolumePrefab(original,'hall',[],[portal.id],[shader]);
+  const saved=JSON.stringify(prefab);
+  dest.workshop={schemaVersion:1,brushes:[],portals:[]};
+  dest.materials=[{id:'a',name:'Metal',shaderPath:'metal',color:[1,1,1]},
+    {id:'b',name:'Metal blue',shaderPath:'metal',color:[0,0,1]}];
+  target.nativeAssetImports=[{...shader,tagId:42,id:'other'}];
+  const before=JSON.stringify(target);
+  const choices=new Map([['floor','b']]);
+  let calls=0;
+  const prepare=async()=>{calls++;return {...shader,id:'new',nativePath:'gs_assets_new/stone'};};
+  const prepared=await prepareVolumeMaterials(target,prefab,prepare,choices);
+  assert.equal(calls,1);
+  assert.equal(prepared.bindings.length,1);
+  const drop=placeLibrarySection(dest,'prefab:'+prefab.id,[8,0,0],'a',{tunnel:tunnelDefaults,prefabs:[prepared.prefab],
+    replacements:{prefabId:prefab.id,materials:choices}}).document;
+  const placed=JSON.parse(JSON.stringify(drop)) as typeof dest;
+  const faces=placed.workshop!.brushes[0].faces;
+  assert.equal(faces[0].materialId,'b');
+  assert.equal(placed.materials.find(m=>m.id===faces[1].materialId)?.shaderPath,'gs_assets_new/stone');
+  assert.equal(placed.materials.find(m=>m.id===placed.workshop!.portals[0].materialId)?.name,'+exactportal');
+  const failure=async(task:Promise<unknown>,pattern:RegExp)=>{
+    let message='';
+    try{await task;}catch(e){message=String(e);}
+    assert.match(message,pattern);
+  };
+  await failure(prepareVolumeMaterials(target,prefab,async()=>shader,choices),/different shader/);
+  await failure(prepareVolumeMaterials(target,prefab,prepare,new Map([[portal.materialId,'b']])),/special/);
+  await failure(prepareVolumeMaterials(target,prefab,prepare,new Map([['floor','gone']])),/changed/);
+  const floor={...shader,id:'floor-source',tagId:15,tagPath:'floor',nativePath:'gs_assets_old/missing'};
+  await failure(prepareVolumeMaterials(target,{...prefab,shaderSources:[shader,floor]},async(_project,item)=>({
+    ...(item.tagId===15?floor:shader),id:'local-'+item.tagId,nativePath:'gs_assets_new/shared'
+  })),/different shader/);
+  choices.set('stone','a');
+  const replaced=await prepareVolumeMaterials(target,prefab,prepare,choices);
+  assert.equal(replaced.bindings.length,0);
+  assert.equal(calls,1);
+  assert.equal(JSON.stringify(target),before);
+  assert.equal(JSON.stringify(prefab),saved);
 });
 
 it('admits a foreign set shader once and refuses missing or mismatched sources before placing anything',async()=>{

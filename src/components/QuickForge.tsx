@@ -802,7 +802,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setLastSet(volumes.length||portals.length?{anchorId,volumes,portals}:undefined);
   }
   const [prefabHeading,setPrefabHeading]=useMapState(project.id,'bsp.prefabHeading',0);
-  const construction=useMemo(()=>({tunnel,prefabs,prefabHeading}),[tunnel,prefabs,prefabHeading]);
+  const [materialPlan,setMaterialPlan]=useState<{projectId:string;prefabId:string;materials:Map<string,string>}>();
+  const replacements=materialPlan?.projectId===project.id?materialPlan:undefined;
+  const editingPrefab=replacements&&prefabs.find(p=>p.id===replacements.prefabId);
+  const construction=useMemo(()=>({tunnel,prefabs,prefabHeading,replacements}),[tunnel,prefabs,prefabHeading,replacements]);
   const rememberPrefabs=(next:VolumePrefab[])=>{
     try{localStorage.setItem(prefabStorage,JSON.stringify(next));setPrefabs(next);return true;}
     catch{notify('Could not save volumes on this device. Free local storage and try again.','error');return false;}
@@ -2054,7 +2057,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const release=beginProjectMutation(project.id);
     let failure:Error|undefined;
     try{
-      const {prefab,bindings}=await prepareVolumeMaterials(latestProject.current,source);
+      const {prefab,bindings}=await prepareVolumeMaterials(latestProject.current,source,undefined,
+        replacements?.prefabId===source.id?replacements.materials:undefined);
       if(!assetAlive.current||latestProject.current.quickForge!==doc)throw Error('The map changed while loading shaders. Drop the set again.');
       const placed=placeLibrarySection(doc,key,point,material,{...construction,prefabs:[prefab]});
       await validateWorkshopEdit(placed.document,'Place saved volume',bindings);
@@ -2310,9 +2314,32 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   min={-360} max={360} step={15} onCommit={setPrefabHeading}/></label>}
                 {prefabs.map(({brush,id,label,companions})=><span className="volume-prefab" key={id}>
                   {sectionButton('prefab:'+id,label?label+' · '+(1+(companions?.length??0)):brush.name,'Drag to reuse the shape and its materials. Building needs the referenced Halo shaders.')}
+                  <button type="button" disabled={surfaceBusy} aria-pressed={editingPrefab?.id===id}
+                    aria-label={'Materials for '+(label??brush.name)}
+                    onClick={()=>setMaterialPlan(editingPrefab?.id===id?undefined:{projectId:project.id,prefabId:id,materials:new Map()})}>
+                    Materials{editingPrefab?.id===id&&replacements?.materials.size?' · '+replacements.materials.size:''}</button>
                   <button type="button" aria-label={'Remove saved volume '+(label??brush.name)} title="Remove from this library only" onClick={()=>rememberPrefabs(readVolumePrefabs().filter(p=>p.id!==id))}>×</button>
                 </span>)}
               </div>
+              {editingPrefab&&replacements&&<fieldset className="volume-materials" disabled={surfaceBusy}>
+                <legend>{editingPrefab.label??editingPrefab.brush.name} · Materials</legend>
+                <small>Applies to new drops of this set until you close Materials or choose another set. Portal surfaces stay unchanged.</small>
+                {editingPrefab.materials.filter(m=>!m.name.startsWith('+')&&!editingPrefab.portals?.some(p=>p.materialId===m.id)).map(m=>{
+                  const target=replacements.materials.get(m.id);
+                  return <label key={m.id}><span title={m.shaderPath??m.name}>{m.name}</span>
+                    <select value={target??''} onChange={event=>{
+                      const materials=new Map(replacements.materials);
+                      if(event.target.value)materials.set(m.id,event.target.value);else materials.delete(m.id);
+                      setMaterialPlan({...replacements,materials});
+                    }}>
+                      <option value="">Keep saved material</option>
+                      {target&&!doc.materials.some(d=>d.id===target)&&<option disabled value={target}>Choose again</option>}
+                      {doc.materials.filter(d=>!d.name.startsWith('+')).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
+                    </select>
+                  </label>;
+                })}
+                <button type="button" disabled={!replacements.materials.size} onClick={()=>setMaterialPlan({...replacements,materials:new Map()})}>Reset to saved materials</button>
+              </fieldset>}
             </details>}
             </>}
             acceptClick={assetDrag.acceptClick}
