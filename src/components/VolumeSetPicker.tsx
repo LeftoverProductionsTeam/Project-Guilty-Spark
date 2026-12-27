@@ -10,6 +10,7 @@ import type {Vec3} from '../types';
 import {nativeZoneAssignments,type FirefightConfig,type WorkshopZones} from '../firefight';
 
 interface Props {
+  paint?:(ids:string[])=>Promise<void>;
   survival?:FirefightConfig;
   source:BspWorkshopSource;
   anchor:BspBrush;
@@ -315,7 +316,7 @@ function SetControls({survival,source,anchor,faceId,selection,apply,disabled,nod
   </fieldset>;
 }
 
-export default function VolumeSetPicker({survival,source,anchor,save,rules,logic,recent,apply,disabled,faceId,nodes}:Props) {
+export default function VolumeSetPicker({paint,survival,source,anchor,save,rules,logic,recent,apply,disabled,faceId,nodes}:Props) {
   const [restore,setRestore]=useState(0);
   const initial=recent?.anchorId===anchor.id?recent:undefined;
   const [volumes,setVolumes]=useState<string[]>(initial?.volumes??[]);
@@ -337,6 +338,7 @@ export default function VolumeSetPicker({survival,source,anchor,save,rules,logic
       <div className="button-row">
         <button type="button" onClick={()=>{setVolumes(rest.map(b=>b.id));setPortals(source.portals.map(p=>p.id));}}>Select all</button>
         <button type="button" onClick={()=>{setVolumes([]);setPortals([]);}}>Clear</button>
+        {paint&&source.brushes.some(b=>include(b.id)&&b.role==='space')&&<button type="button" disabled={disabled} onClick={()=>void paint([anchor.id,...volumes])}>Apply passage materials to selected rooms</button>}
         {initial&&<button type="button" onClick={()=>{setVolumes(initial.volumes);setPortals(initial.portals);setRestore(n=>n+1);}}>Select last drop</button>}
       </div>
       <div className="volume-set-items">

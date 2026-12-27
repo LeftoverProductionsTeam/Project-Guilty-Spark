@@ -963,7 +963,35 @@ export type VolumePrefab={
   portals?:BspPortal[];
   label?:string;
 };
-export interface ConstructionOptions { tunnel:TunnelOptions; prefabs:VolumePrefab[]; prefabHeading?:number; replacements?:{prefabId:string;materials:ReadonlyMap<string,string>} }
+export type PassageMaterials=Partial<Record<'floor'|'walls'|'ceiling',string>>;
+
+/** Space brushes have outward normals. Preserve named special surfaces and portal cuts. */
+export function finishWorkshopSpaces(source:BspWorkshopSource,materials:QuickForgeDocument['materials'],
+  ids:readonly string[],finish?:PassageMaterials):BspWorkshopSource {
+  if(!finish||!Object.values(finish).some(Boolean))return source;
+  const selected=new Set(ids);
+  const special=new Set(materials.filter(m=>m.name.startsWith('+')).map(m=>m.id));
+  for(const id of Object.values(finish))if(id&&(special.has(id)||!materials.some(m=>m.id===id)))
+    throw Error('A passage material is unavailable. Choose another material or keep the existing surface.');
+  let changed=false;
+  const brushes=source.brushes.map(brush=>{
+    if(!selected.delete(brush.id)||brush.role!=='space')return brush;
+    let painted=false;
+    const faces=brush.faces.map(face=>{
+      if(special.has(face.materialId))return face;
+      const z=worldFaceNormal(brush,face)[2];
+      const materialId=z < -1e-6?finish.floor:z > 1e-6?finish.ceiling:finish.walls;
+      if(!materialId||materialId===face.materialId)return face;
+      painted=changed=true;
+      return {...face,materialId};
+    });
+    return painted?{...brush,faces}:brush;
+  });
+  if(selected.size)throw Error('The selected rooms changed. Select them again.');
+  return changed?{...source,brushes}:source;
+}
+
+export interface ConstructionOptions { passageMaterials?:PassageMaterials; tunnel:TunnelOptions; prefabs:VolumePrefab[]; prefabHeading?:number; replacements?:{prefabId:string;materials:ReadonlyMap<string,string>} }
 
 export const workshopShaderKey=(path:string)=>path.replaceAll('\\','/').toLowerCase();
 
@@ -1278,7 +1306,10 @@ export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3
   if(doc.workshop.brushes.length+brushes.length>64)throw Error('Workshop allows 64 volumes. Reduce the bend or remove unused volumes.');
   const all=[...doc.workshop.brushes];
   for(const b of brushes){b.name=nextWorkshopName(all,b.name.slice(0,30));all.push(b);}
-  return {document:{...doc,materials,workshop:{...doc.workshop,brushes:all,portals}},brushId:brushes[0].id};
+  const source={...doc.workshop,brushes:all,portals};
+  const workshop=['corridor','gallery','bend','archedTunnel'].includes(key)
+    ?finishWorkshopSpaces(source,materials,brushes.map(b=>b.id),options.passageMaterials):source;
+  return {document:{...doc,materials,workshop},brushId:brushes[0].id};
 }
 
 export function placeWorkshopPrimitive(doc:QuickForgeDocument,kind:WorkshopPrimitive,point:Vec3,materialId:string) {

@@ -119,13 +119,13 @@ import ImmersiveMapEditor,{VrPlaytestOptions} from './ImmersiveMapEditor';
 import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
 import CampaignEncounters, {addEncounterStart,checkedEncounters,newEncounter,stockEnemies} from './CampaignEncounters';
 import {campaignStartId} from '../nativeOperations';
-import BspWorkshop, {WORKSHOP_SHAPES} from './BspWorkshop';
+import BspWorkshop, {PassageFinishes,WORKSHOP_SHAPES} from './BspWorkshop';
 import VolumeSetPicker,{CopyTeams} from './VolumeSetPicker';
 
 import LogicEvents from './LogicEvents';
 import { copiedWaveSlots,retargetWaves,type WaveTargets,pasteWiringIssue, addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
 import {workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
-  addWorkshopPortal, updateWorkshopVolume, workshopPortalSection, extrudeFace, placeWorkshopPrimitive, placeLibrarySection, nextWorkshopName, saveVolumePrefab, sectionNames, tunnelDefaults, tunnelRings, SavedSurfaceError, type VolumePrefab} from '../bspWorkshop';
+  finishWorkshopSpaces, type PassageMaterials, addWorkshopPortal, updateWorkshopVolume, workshopPortalSection, extrudeFace, placeWorkshopPrimitive, placeLibrarySection, nextWorkshopName, saveVolumePrefab, sectionNames, tunnelDefaults, tunnelRings, SavedSurfaceError, type VolumePrefab} from '../bspWorkshop';
 import type {BspBrush,WorkshopPrimitive,WorkshopSelection,WorkshopSetSelection} from '../bspWorkshop';
 import {nearestWorkshopPart} from '../bspPicking';
 import type {BspTool} from '../bspWorkshop';
@@ -1010,7 +1010,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const [materialPlan,setMaterialPlan]=useState<{projectId:string;prefabId:string;materials:Map<string,string>}>();
   const replacements=materialPlan?.projectId===project.id?materialPlan:undefined;
   const editingPrefab=replacements&&prefabs.find(p=>p.id===replacements.prefabId);
-  const construction=useMemo(()=>({tunnel,prefabs,prefabHeading,replacements}),[tunnel,prefabs,prefabHeading,replacements]);
+  const [passageMaterials,setPassageMaterials]=useMapState<PassageMaterials>(project.id,'bsp.passageMaterials',()=>({}));
+  const construction=useMemo(()=>({tunnel,prefabs,prefabHeading,replacements,passageMaterials}),[tunnel,prefabs,prefabHeading,replacements,passageMaterials]);
   const rememberPrefabs=(next:VolumePrefab[])=>{
     try{localStorage.setItem(prefabStorage,JSON.stringify(next));setPrefabs(next);return true;}
     catch{notify('Could not save volumes on this device. Free local storage and try again.','error');return false;}
@@ -2586,8 +2587,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             </div>
             {doc.workshop&&!doc.native&&<details className="construction-options" onToggle={event=>{if(event.currentTarget.open)setPrefabs(readVolumePrefabs());}}>
               <summary>Tunnel settings &amp; saved volumes · {prefabs.length}{selectedVolume&&studioRole!=='viewer'?' · Move, copy or join':''}</summary>
+              <PassageFinishes materials={doc.materials} finish={passageMaterials} change={setPassageMaterials}/>
               {selectedVolume&&studioRole!=='viewer'&&<VolumeSetPicker survival={!doc.native&&isSoloSurvivalMode(doc.gameMode)?project.firefight??undefined:undefined}
                 logic={doc.native?undefined:doc.logic} rules={doc.gameMode==='campaign'&&doc.logic?.manualSource==null?doc.logic?.rules:undefined} key={project.id+':'+selectedVolume.id}
+                paint={Object.values(passageMaterials).some(Boolean)?async ids=>{
+                  try{
+                    const workshop=finishWorkshopSpaces(doc.workshop!,doc.materials,ids,passageMaterials);
+                    if(workshop===doc.workshop){notify('No room surfaces need changing. Choose different passage materials.','info');return;}
+                    await applyWorkshopSource({...doc,workshop},'Apply passage materials to rooms');
+                  }catch(error){notify(String(error),'error');}
+                }:undefined}
                 anchor={selectedVolume} source={doc.workshop} nodes={nodes} save={saveSelectedVolume} recent={lastSet}
                 faceId={(bspMode?workshopSelection:surfaceSelection)?.faceId}
                 disabled={studioRole!==null||caveBusy||!activity.active}
@@ -2840,7 +2849,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         {bspMode ? (
           <>
           <BspWorkshop
-            libraryShapes={libraryShapes} construction={construction} onPlacePrefab={placeSavedVolume} onPlacedSet={rememberPlacedSet}
+            libraryShapes={libraryShapes} construction={construction} onPassageMaterials={setPassageMaterials} onPlacePrefab={placeSavedVolume} onPlacedSet={rememberPlacedSet}
             projectId={project.id}
             frameBrush={frameBrush}
             frameErrors={wrlFocus}

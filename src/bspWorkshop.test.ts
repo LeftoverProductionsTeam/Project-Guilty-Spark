@@ -3,7 +3,7 @@ import {connectDoor,setDevicePositionControl,addCampaignFight,readCampaignFight,
 import {plotCampaignPoint,campaignPatrolPoints,type NativeEncounterAppend} from './nativeOperations';
 import {
   placeWorkshopPrimitive,placeLibrarySection,saveVolumePrefab,tunnelDefaults,sectionNames,
-  transformWorkshopSet,workshopWalls,worldFaceNormal,
+  finishWorkshopSpaces,transformWorkshopSet,workshopWalls,worldFaceNormal,
   pointInsideWorkshop, reviewSquadPatrol, reviewWorkshopPatrol, reviewWorkshopPassage, patrolWorkshopPassage,
   boxBrush,
   clipBrush, workshopCutLine, cutWorkshopVolume,
@@ -250,6 +250,52 @@ describe('editable Workshop source', () => {
       const doc={workshop:{schemaVersion:1,brushes:[a,b],portals:[]},materials:[]} as unknown as QuickForgeDocument;
       return {a,b,doc};
     }
+    it('paints sloped passage sets and shelf tunnels without changing routes, portals or saved finishes',()=>{
+      const {doc,a,b}=rooms();
+      doc.materials=['stone','deck','panels','roof','+sky'].map(id=>({id,name:id,shaderPath:null,color:[1,1,1] as [number,number,number]}));
+      const finish={floor:'deck',walls:'panels',ceiling:'roof'};
+      b.position=[-22,-8,4];
+      for(const shape of ['arch','gallery','rectangle'] as const){
+        const turn=connectWorkshopBend(doc,a,'face-3',b,'face-3','u','Return',.125,{width:6,height:4,shape,ramp:true,returnDepth:12});
+        const source=turn.document.workshop!;
+        const materials=turn.document.materials;
+        const ids=turn.brushes.map(s=>s.id);
+        const result=finishWorkshopSpaces(source,materials,ids,finish);
+        assert.equal(result.portals,source.portals);
+        assert.equal(result.brushes[0],a);
+        assert.equal(result.brushes[1],b);
+        for(const segment of result.brushes.slice(2)){
+          const original=source.brushes.find(s=>s.id===segment.id)!;
+          assert.equal(segment.vertices,original.vertices);
+          assert.equal(segment.faces.find(f=>f.id==='side-0')!.materialId,'deck');
+          assert.equal(segment.faces.find(f=>f.id==='side-1')!.materialId,'panels');
+          assert.equal(segment.faces.filter(f=>f.materialId==='roof').length,shape==='arch'?8:shape==='gallery'?3:1);
+          assert.ok(original.faces.every(f=>f.materialId==='stone'));
+          assert.deepEqual(segment.faces.map(f=>({...f,materialId:'stone'})),original.faces);
+        }
+        assert.deepEqual(reviewWorkshopPassage(doc.workshop!,result.brushes.slice(2),2,2),
+          reviewWorkshopPassage(doc.workshop!,turn.brushes,2,2));
+        const saved=saveVolumePrefab({...turn.document,workshop:result},ids[0],ids.slice(1),result.portals.map(p=>p.id));
+        const reopened=JSON.parse(JSON.stringify(saved)) as typeof saved;
+        const drop=placeLibrarySection({...doc,materials},'prefab:'+saved.id,[30,0,0],'stone',
+          {prefabs:[reopened],tunnel:tunnelDefaults,passageMaterials:{floor:'roof'}});
+        assert.ok(drop.document.workshop!.brushes.slice(2).every(s=>s.faces.find(f=>f.id==='side-0')!.materialId==='deck'));
+        assert.equal(drop.document.workshop!.portals.length,2);
+      }
+      for(const key of ['corridor','gallery','bend','archedTunnel']){
+        const placed=placeLibrarySection(doc,key,[0,0,0],'stone',{prefabs:[],tunnel:{...tunnelDefaults,heading:37},passageMaterials:finish});
+        for(const part of placed.document.workshop!.brushes.slice(2)){
+          assert.equal(part.faces.filter(f=>f.materialId==='deck').length,1);
+          assert.ok(part.faces.some(f=>f.materialId==='roof'));
+          assert.ok(part.faces.some(f=>f.materialId==='panels'));
+        }
+      }
+      a.faces[1].materialId='+sky';
+      const painted=finishWorkshopSpaces(doc.workshop!,doc.materials,['a'],finish);
+      assert.equal(painted.brushes[0].faces[1].materialId,'+sky');
+      assert.throws(()=>finishWorkshopSpaces(doc.workshop!,doc.materials,['a'],{walls:'+sky'}),/unavailable/);
+      assert.throws(()=>finishWorkshopSpaces(doc.workshop!,doc.materials,['a'],{floor:'gone'}),/unavailable/);
+    });
     it('fits sloped bends with level turns and checks floor clearance across the proposed route',()=>{
       for(const shape of ['rectangle','arch','gallery'] as const)for(const reverse of [false,true]){
         const {doc,a,b}=rooms();

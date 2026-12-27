@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**BSPW-source · passage materials.** In-memory source checks passed for sloped rectangular, arched and gallery returns, shelf tunnels and saved finishes. Route results and portal cuts stayed unchanged. Installed rendering and native material readback remain open.
+
 **C34-creation-vision** · [Map-drawn patrols and firing positions](CREATOR_HANDOFF.md#draw-patrols-and-firing-positions) passed source serialization and validation checks. Workshop clearance probes, waypoint insertion and mixed spawner copies with Undo/Redo and peer conflict handling passed direct source checks. [Combat revisions](CREATOR_HANDOFF.md#revise-a-combat-objective) passed in-memory round trips for eight deadline combinations. Stage counts passed source checks across both difficulty columns. [Crew assignment](CREATOR_HANDOFF.md#assign-a-campaign-vehicle-crew) passed source checks for seat matching, spawn ownership and passenger drop-off bindings. Windows kit reads, native build, failed-spawn retry, boarding, passenger exit, squad movement and mission transitions remain open.
 
 **C32-gametypes · opposing base in source** · [Reuse a base](BSP_WORKSHOP.md#build-the-opposing-base-from-the-first-one). In-memory tests covered 180° Workshop copy, saved set placement, cross-map clipboard, flag conflict rejection and omission, independent channels, neutral items and custom names. Include the changed layouts in the queued team gameplay session. No installed or gameplay acceptance added.

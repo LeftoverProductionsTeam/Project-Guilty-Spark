@@ -45,7 +45,7 @@ import {
   drawWorkshopShape,
   renameWorkshopBrush,
   moveWorkshopVertices,
-  joinWorkshopFaces, reviewWorkshopPassage, patrolWorkshopPassage, passageClearance, type PassageShape,
+  finishWorkshopSpaces, type PassageMaterials, joinWorkshopFaces, reviewWorkshopPassage, patrolWorkshopPassage, passageClearance, type PassageShape,
   connectWorkshopBend, connectWorkshopRooms, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
   workshopPortalSection,
   addWorkshopPortal,
@@ -73,7 +73,27 @@ export const WORKSHOP_SHAPES: readonly [WorkshopPrimitive, string, string, strin
   ['sphereCut','Sphere cut','Place BSP sphere cut','Carve a round opening through solid brushes inside an editable room. Scale adjusts the radius.'],
   ['boxCut','Box cut','Place BSP box cut','Carve a rectangular opening through solid brushes inside an editable room. Scale adjusts width, depth and height.'],
 ];
+export function PassageFinishes({materials,finish={},change}:{
+  materials:QuickForgeDocument['materials'];finish?:PassageMaterials;change:(value:PassageMaterials)=>void;
+}){
+  const choices=materials.filter(m=>!m.name.startsWith('+'));
+  return <details className="forge-details">
+    <summary>Passage materials{Object.values(finish).some(Boolean)?' · custom':''}</summary>
+    <small>Used for new joins, corridors, tunnels and Forerunner halls. Saved shapes keep their materials.</small>
+    {(['floor','walls','ceiling'] as const).map(part=><label key={part}>
+      {part==='floor'?'Floor':part==='walls'?'Walls':'Ceiling and arch'}
+      <select value={finish[part]??''} onChange={e=>change({...finish,[part]:e.target.value})}>
+        <option value="">Keep existing material</option>
+        {finish[part]&&!choices.some(m=>m.id===finish[part])&&<option disabled value={finish[part]}>Missing · choose another</option>}
+        {choices.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+      </select>
+    </label>)}
+    <button type="button" onClick={()=>change({})}>Reset passage choices</button>
+  </details>;
+}
+
 interface Props {
+  onPassageMaterials?:(value:PassageMaterials)=>void;
   onPlacePrefab:(key:string,point:Vec3,material:string)=>Promise<string|undefined>;
   onPlacedSet?:(next:QuickForgeDocument,anchorId:string)=>void;
   construction?: import('../bspWorkshop').ConstructionOptions;
@@ -975,7 +995,9 @@ export default function BspWorkshop(props: Props) {
   useEffect(()=>{setRouteSquad('');setReverseRoute(false);},[projectId,brush?.id,face?.id,seamTargetId,seamFaceId]);
   const patrolName=(bend||fitOpening)&&campaignSquads.some(e=>e.name===routeSquad)?routeSquad:'';
   function withPatrol(joined:QuickForgeDocument,segments:BspBrush[]){
-    return patrolName?patrolWorkshopPassage(joined,segments,patrolName,reverseRoute,clearWidth,headroom):joined;
+    const workshop=finishWorkshopSpaces(joined.workshop!,joined.materials,segments.map(b=>b.id),props.construction?.passageMaterials);
+    const finished={...joined,workshop};
+    return patrolName?patrolWorkshopPassage(finished,segments,patrolName,reverseRoute,clearWidth,headroom):finished;
   }
   const clearance=passageClearance(passageShape,opening,headroom,clearWidth);
   const widenTo=clearance?.widenTo;
@@ -1636,6 +1658,7 @@ export default function BspWorkshop(props: Props) {
                             (joinInfo.bendGrade>0.35?' · Steep. Move the rooms farther apart.':''):'')+' · Check turning clearance in playtest.':joinInfo?.grade!==undefined?
                             'Grade '+Math.round(joinInfo.grade*100)+'%'+(joinInfo.grade>0.35?' · Steep. Increase the gap or reduce the height difference.':' · Check vehicle clearance in playtest.'):'Choose facing walls.')}</small>
                         </>}
+                        {props.onPassageMaterials&&<PassageFinishes materials={doc.materials} finish={props.construction?.passageMaterials} change={props.onPassageMaterials}/>}
                         <label><input type="checkbox" checked={pairedPortals} onChange={e=>setPairedPortals(e.target.checked)}/>Fit visibility portals at both ends</label>
                         <button disabled={!seamTarget || !seamEnd||!!joinInfo?.issue} onClick={async() => {
                           try {

@@ -86,6 +86,12 @@ The choices apply to new drops of that shape. Click its **Materials** button aga
 
 Use **Join source faces** for a new passage between stationary rooms. Use **BSP Connections** for imported levels. Direct joins work on editable Workshop volumes.
 
+## Finish a passage
+
+Choose **Passage materials** in **Join source faces** or **Tunnel settings & saved volumes**. Set the floor, walls and ceiling separately. Ceiling includes the arch. Leave any choice unchanged to use the original surface. These choices apply to new joins, corridors, tunnels and Forerunner halls. Saved shapes keep their existing materials.
+
+To change an existing route, select its rooms and passage pieces under **Move, copy, join or save a set**, then **Apply passage materials to selected rooms**. Solid obstacles, cuts and special surfaces such as +sky are skipped. Resetting the choices affects future work. Use Undo to reverse an applied edit.
+
 ## Patrol a new passage
 
 In a Workshop campaign, add a squad in the encounter editor. When joining rooms, use a fitted corridor, bend or return. Set the check width and height for the patrol, then pick **Squad patrol**. The first door is the selected wall unless you choose **Start at the other door**. Create the passage and patrol together. Both initial and return behavior become back-and-forth movement. Existing back-and-forth routes extend from their last point. Choose **Passage only** to leave orders unchanged.
