@@ -1,4 +1,5 @@
-import { CLASSIC_GAME_MODES } from './haloGametypeScenario';
+import type { ForgeSpawn } from './forge';
+import { CLASSIC_GAME_MODES, validSpawnForMode } from './haloGametypeScenario';
 import type { Vec3 } from './types';
 export type PowerupEffect =
   'camouflage' | 'overshield' | 'health' | 'fragGrenade' | 'plasmaGrenade' | 'doubleSpeed';
@@ -60,6 +61,26 @@ export function placePowerup(items: readonly CustomPowerup[], choice: string, po
   next.effect = effect.value;
   next.name = effect.label.split(' · ')[0] + ' ' + (items.length + 1);
   return next;
+}
+// One native item can serve several modes at a shared player start.
+// Keep existing recipes intact, including items active in only some modes.
+export function pickupStartPlan(source: CustomPowerup, items: readonly CustomPowerup[],
+  starts: readonly Pick<ForgeSpawn, 'position'|'team'|'gameModes'>[], team: number|null) {
+  const matches = (a: Vec3,b: Vec3) => Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]) < 0.01;
+  const allowed = (item: CustomPowerup,mode: typeof CLASSIC_GAME_MODES[number]) =>
+    validSpawnForMode({gameModes:item.pickupModes??['allGames']},mode);
+  const groups: {position:Vec3; pickupModes:string[]}[]=[];
+  for(const start of starts){
+    if(team!==null && start.team!==team)continue;
+    const modes=CLASSIC_GAME_MODES.filter(mode=>allowed(source,mode)&&validSpawnForMode(start,mode)
+      &&!items.some(item=>matches(start.position,item.position)&&allowed(item,mode)));
+    if(!modes.length)continue;
+    const group=groups.find(row=>matches(start.position,row.position));
+    if(group)group.pickupModes=Array.from(new Set([...group.pickupModes,...modes]));
+    else groups.push({position:[...start.position],pickupModes:modes});
+  }
+  for(const group of groups)if(group.pickupModes.length===CLASSIC_GAME_MODES.length)group.pickupModes=['allGames'];
+  return groups;
 }
 const encoder = new TextEncoder();
 export const PICKUP_PAGE_SIZE = 40;

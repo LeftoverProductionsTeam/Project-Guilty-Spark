@@ -42,7 +42,8 @@ if (source==='--installed') {
   const terrain=destination==='ce-terrain';
   const cave=destination==='ce-cave';
   const drive=cave||terrain||branch||preflightOnly||destination==='ce-workshop-drive';
-  const arena=drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
+  const arenaPowerups=destination==='ce-arena-powerups';
+  const arena=arenaPowerups||drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
   const materials=destination==='ce-materials';
   const driveJoin=destination==='ce-joined-drive';
   const walkJoin=driveJoin||destination==='ce-joined-walk';
@@ -53,7 +54,7 @@ if (source==='--installed') {
   const local=materials||arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -114,6 +115,7 @@ if (source==='--installed') {
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
       if(drive)env.SPARK_CE_WORKSHOP_DRIVE=cave?'cave':terrain?'terrain':preflightOnly?'preflight':branch?'branch':'1';
+      if(arenaPowerups)env.SPARK_CE_ARENA_POWERUPS='1';
       if(brushRoundtrip)env.SPARK_CE_ARENA_BRUSHES='1';
       if(sourceRoundtrip)env.SPARK_CE_ARENA_SOURCES='1';
       if(arena)env.SPARK_LIFECYCLE_CE_ARENA=kit;
@@ -212,6 +214,8 @@ if (source==='--installed') {
     if(drive&&!cave&&!terrain&&!branch&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.collisionTriangles||
         result.ceLocal?.drive?.crossings?.length!==4||result.ceLocal?.drive?.onFoot?.crossings?.length!==4||
         !result.ceLocal?.diagnostics?.hiddenOnRevision))throw Error('Missing native Workshop route, return trip or failed-job capture');
+    if(arenaPowerups&&(!result.ceLocal?.arena?.camouflage||!result.ceLocal.arena.powerups))
+      throw Error('Missing native pickup placement or live camouflage evidence');
     if(arena&&!drive&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
       throw Error('Missing arena BSP, player starts or weapon readback');
     if(surface&&result.ceLocal?.padFrames?.length!==2)throw Error('Missing native red and blue pad comparisons');
@@ -270,6 +274,7 @@ const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
 const ceMaterials=ceLocal&&process.env.SPARK_CE_MATERIALS==='1';
 const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
+const cePowerups=ceArena&&process.env.SPARK_CE_ARENA_POWERUPS==='1';
 const cePreflight=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='preflight';
 const ceBranch=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='branch';
 const ceTerrain=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='terrain';
@@ -3271,7 +3276,41 @@ try{
         project=arena.project;
         expect(project.quickForge.template).toBe('guiltySparkTestArena');
         step('Reopened the named CE arena with a native kit shotgun');
-        if(process.env.SPARK_CE_ARENA_BRUSHES==='1'){
+        if(cePowerups){
+          const shelf=main.getByRole('region',{name:'Asset library panel',exact:true});
+          if(!await shelf.isVisible())await openDrawer(main,'Asset Library');
+          await shelf.getByLabel('Power-up to place',{exact:true}).selectOption('camouflage');
+          const pickup=shelf.getByRole('button',{name:'Power-up',exact:true});
+          await pickup.scrollIntoViewIfNeeded();
+          const from=await pickup.boundingBox(),to=await main.locator('.forge-viewport canvas:visible').first().boundingBox();
+          await main.mouse.move(from.x+from.width/2,from.y+from.height/2);
+          await main.mouse.down();
+          try{await main.mouse.move(to.x+to.width*.5,to.y+to.height*.56,{steps:18});}finally{await main.mouse.up()}
+          const editor=main.locator('.forge-inspector .powerup-studio:visible');
+          await expect(editor.getByLabel('Power-up effect')).toHaveValue('camouflage');
+          await editor.getByRole('button',{name:'Use first player spawn position'}).click();
+          await editor.locator('summary').filter({hasText:'Copy to player starts'}).click();
+          const copyStarts=editor.getByRole('button',{name:/^Copy to \d+ starts?$/});
+          await copyStarts.click();
+          await expect(copyStarts).toHaveCount(0);
+          await main.keyboard.press('Control+z');
+          await expect(copyStarts).toBeVisible();
+          await main.keyboard.press('Control+y');
+          await expect(copyStarts).toHaveCount(0);
+          await main.keyboard.press('Control+s');
+          await expect(main.locator('.runtime-dock-save')).toHaveText('Saved',{timeout:30000});
+          const saved=(await invoke(main,'open_project',{id:project.id})).project.powerups;
+          expect(saved.length).toBeGreaterThan(1);
+          for(const start of project.quickForge.spawns)expect(saved.some(item=>item.effect==='camouflage'&&
+            Math.hypot(...start.position.map((n,i)=>n-item.position[i]))<.01)).toBe(true);
+          await main.reload();
+          await chooseTool(main,'Map library');
+          await main.locator('.map-card[data-project-id="'+project.id+'"]').click();
+          await chooseTool(main,'Level editor');
+          project=(await invoke(main,'open_project',{id:project.id})).project;
+          expect(project.powerups).toEqual(saved);
+          step('Reopened an arena with camouflage at its starts after grouped Undo and Redo',saved.length);
+        }else if(process.env.SPARK_CE_ARENA_BRUSHES==='1'){
           const {authorArenaBrushes}=await import('../tests/ui/helpers/ceArenaBrushes.ts');
           arenaBrushes=await authorArenaBrushes(main,project.id);
           console.log('Reopened six edited brush types',JSON.stringify(arenaBrushes));
@@ -3612,6 +3651,10 @@ try{
               }
             }
           }
+          if(cePowerups){
+            evidence.camouflage??=log.match(/network test: tick [1-9]\d* player 0: \([^)]+\) h[1-9]\d*\.\d+\/\d+\.\d+ camo g\d+\/\d+/)?.[0];
+            if(!evidence.camouflage)return false;
+          }
           if(!evidence.mode||!evidence.spawn||!session.gameSha256||ceCustom&&(!evidence.selector||!evidence.score))return false;
           if(cePair&&!ceReduced&&!hasSeatReceipts(log))return false;
           running={...session,consoleTail:log};
@@ -3722,7 +3765,9 @@ try{
           const starts=inspection.objects.filter(row=>row.kind==='Player spawn');
           expect(starts).toHaveLength(32);
           const pickups=inspection.objects.filter(row=>row.kind==='Netgame item');
-          expect(pickups).toHaveLength(1);
+          expect(pickups).toHaveLength(1+(cePowerups?project.powerups.length:0));
+          if(cePowerups)for(const recipe of project.powerups)
+            expect(pickups.some(item=>Math.hypot(...item.position.map((n,i)=>n-recipe.position[i]))<.001)).toBe(true);
           const weapon=inspection.tags.find(tag=>tag.class==='weap'&&tag.path.replaceAll('\\','/')==='weapons/shotgun/shotgun');
           expect(weapon).toBeTruthy();
           const collisionTriangles=inspection.mesh.indices.length/3;
@@ -3730,6 +3775,7 @@ try{
           const spawn=evidence.spawn.match(/\((-?\d+\.\d+) (-?\d+\.\d+) /);
           expect(starts.some(row=>Math.hypot(row.position[0]-Number(spawn[1]),row.position[1]-Number(spawn[2]))<0.02)).toBe(true);
           evidence.arena={starts:starts.length,weapon:weapon.path,collisionTriangles,scenario:inspection.scenarioPath,pickup:pickups[0].position};
+          if(cePowerups)Object.assign(evidence.arena,{powerups:project.powerups.length,camouflage:evidence.camouflage});
           if(exportedArena||arenaBrushes){
             const receipt=await invoke(main,'quickforge_build_report',{projectId:project.id});
             expect(receipt.status).toBe('validated');

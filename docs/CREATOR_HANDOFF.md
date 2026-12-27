@@ -328,6 +328,8 @@ In a new multiplayer QuickForge map, choose **Level editor → Objects & gamepla
 
 In builds with **Power-up to place**, choose an effect beside **Power-up**, then drag the button onto a playable floor. Under **Copy from this map**, choose a numbered pickup to reuse its model, sound, settings and game modes. Each drop is independent. Select its diamond to change just that copy.
 
+In **Inspector → Properties → Copy to player starts**, choose all teams or one team's starts. Review the count and click **Copy to … starts**. This keeps the original and places independent copies where the start and pickup game modes overlap. Existing custom pickups at the same position take priority for their modes. The team selects locations only. Either team can collect the items. **Ctrl+Z** removes the whole batch.
+
 Windows 4483e744 verified mode filtering, drag, Inspector editing, duplication, Undo, Redo and saved project readback. All six original templates compiled separately with MCC Tool. Compilation of these QuickForge placements and collection in play remain open.
 
 Use **Pickup game modes** to choose Slayer (including Team Slayer), CTF, Oddball, King or Race for each pickup. Leave all five selected for all games. Older custom pickups keep that default.

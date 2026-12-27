@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { placePowerup, POWERUP_EFFECTS, createPowerup, duplicatePowerup, pickupFileMatches, validatePowerups } from './powerups';
+import { pickupStartPlan, placePowerup, POWERUP_EFFECTS, createPowerup, duplicatePowerup, pickupFileMatches, validatePowerups } from './powerups';
 describe('custom native power-ups', () => {
+  it('merges shared start modes, skips occupied slots and leaves the other team untouched',()=>{
+    const source=createPowerup([0,0,0]);
+    const used={...createPowerup([2,0,0]),pickupModes:['ctf']};
+    const start=(team:number,x:number,...gameModes:string[])=>({team,position:[x,0,0] as [number,number,number],gameModes});
+    const starts=[start(0,0,'allGames'),start(0,2,'ctf','race'),start(0,2,'teamSlayer','race'),start(1,3,'allGames')];
+    const plan=pickupStartPlan(source,[source,used],starts,0);
+    expect(plan).toEqual([{position:[2,0,0],pickupModes:['race','slayer']}]);
+    expect(pickupStartPlan(source,[source,used],starts,null)[1].pickupModes).toEqual(['allGames']);
+    expect(pickupStartPlan(source,[source,used,{...source,...plan[0]}],starts,0)).toEqual([]);
+    source.pickupModes=['king'];
+    expect(pickupStartPlan(source,[source,used],starts,null)).toEqual([{position:[3,0,0],pickupModes:['king']}]);
+  });
   it('places every shelf effect and copies the exact selected pickup independently', () => {
     const items=POWERUP_EFFECTS.map(({value})=>placePowerup([],value,[1,2,3]));
     expect(items.map(item=>item.effect)).toEqual(POWERUP_EFFECTS.map(e=>e.value));

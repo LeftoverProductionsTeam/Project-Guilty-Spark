@@ -5,7 +5,7 @@ import { CLASSIC_GAME_MODES, spawnModeFilters, validSpawnForMode } from '../halo
 import { forgeModes } from '../forge';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MapInspection, Project, Vec3 } from '../types';
-import { createPowerup, duplicatePowerup, pickupFileMatches, PICKUP_PAGE_SIZE, POWERUP_EFFECTS, validatePowerups } from '../powerups';
+import { pickupStartPlan, createPowerup, duplicatePowerup, pickupFileMatches, PICKUP_PAGE_SIZE, POWERUP_EFFECTS, validatePowerups } from '../powerups';
 import type { CustomPowerup } from '../powerups';
 import { useMapState } from '../mapSession';
 import { Notice, NumberField } from './ui';
@@ -101,6 +101,28 @@ function PickupFiles({projectId,root,onPick}:{projectId:string;root:string;onPic
   </div>;
 }
 
+function PickupStarts({project,current,onCopy}:{project:Project;current:CustomPowerup;onCopy:(copies:CustomPowerup[])=>void}){
+  const [team,setTeam]=useState<number|null>(null);
+  const doc=project.quickForge;
+  const items=project.powerups??[];
+  const plan=useMemo(()=>pickupStartPlan(current,items,doc?.spawns??[],team),[current,items,doc?.spawns,team]);
+  if(!doc||doc.native||['campaign','firefight','zombie'].includes(doc.gameMode))return null;
+  const remaining=64-items.length;
+  return <details>
+    <summary>Copy to player starts</summary>
+    <label>Starts <select value={team??'all'} onChange={e=>setTeam(e.target.value==='all'?null:Number(e.target.value))}>
+      <option value="all">All teams</option>
+      {[...new Set(doc.spawns.map(s=>s.team))].sort((a,b)=>a-b).map(id=>
+        <option key={id} value={id}>{id===0?'Red':id===1?'Blue':'Team '+id}</option>)}
+    </select></label>
+    <small>Copies appear only in matching game modes. Occupied starts are skipped. Players from either team can collect them.</small>
+    {!plan.length?<p>No free starts match these teams and game modes.</p>:plan.length>remaining?
+      <p role="alert">{plan.length} copies need more than the {remaining} remaining slots. Choose fewer starts or remove pickups.</p>:
+      <button type="button" onClick={()=>onCopy(plan.map(row=>({...duplicatePowerup(current),...row})))}>
+        Copy to {plan.length} {plan.length===1?'start':'starts'}
+      </button>}
+  </details>;
+}
 export default function PowerupStudio({
   kitTarget, pendingKit,
   project,
@@ -248,6 +270,7 @@ export default function PowerupStudio({
             Levitate at this position
           </label>
           <button onClick={() => update({ position: [...origin] })}>Use first player spawn position</button>
+          <PickupStarts project={project} current={current} onCopy={copies=>save([...items,...copies],'Copy power-up to player starts')}/>
           {native&&(pendingKit?<small>Save your build target to browse its tags.</small>:kitTarget?<button type="button"
             aria-expanded={browse} onClick={()=>setBrowse(!browse)}>{browse?'Close file browser':'Browse models and sounds'}</button>
             :<button type="button" onClick={onBuild}>Set up build tags</button>)}
