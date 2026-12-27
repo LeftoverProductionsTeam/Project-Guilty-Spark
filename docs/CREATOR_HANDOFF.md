@@ -1,5 +1,7 @@
 # Spark creator handoff
 
+**Multiplayer starts in existing maps** · In Level editor → Objects → Player spawns, select a start or filter the list and choose Edit matching player spawns. Use Inspector → Spawn team and Player start game modes. Review any warnings about losing team starts. Reset player start restores its original rules. For a direct CE copy, choose a Private match game type before Play. If prompted, Edit player start selects an excluded start. Installed gameplay validation is pending.
+
 **Two-player Capture the Flag.** Both players should see the same result when a flag is brought home. The private test confirmed both clients reporting Blue’s capture through the same-PC connection. The one-capture limit was specific to the test. Standard Play used three captures.
 
 **Score in Capture the Flag.** Walk into the opposing flag to pick it up. Carry it back to your own flag while it is at home. Leave enough clear floor at each base to approach the flag and turn back.

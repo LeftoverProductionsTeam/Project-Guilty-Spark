@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import type { OpenProject } from '../../../src/types';
-import { chooseTool } from './navigation.ts';
+import { chooseTool, openDrawer } from './navigation.ts';
 
 /** Start on the configured empty Arena. Only saved-project readback and native validation use IPC. */
 export async function verifyCeObjectiveGroups(main: Page, configured: OpenProject['project']): Promise<OpenProject> {
@@ -152,6 +152,9 @@ export async function verifyCeObjectiveGroups(main: Page, configured: OpenProjec
   // Leave the saved default different from the requested private game.
   await main.evaluate(()=> (document.activeElement as HTMLElement)?.blur());
   await main.keyboard.press('Escape');
+  // Escape can dismiss the Inspector drawer as it clears the selection.
+  await openDrawer(main,'Inspector');
+  await expect(inspector.locator('.selection-details-header strong')).toHaveText('Map properties');
   await inspector.getByRole('button',{name:'Properties',exact:true}).click();
   await inspector.getByLabel('QuickForge game mode').selectOption('slayer');
   const beforeSwitch=previous;
