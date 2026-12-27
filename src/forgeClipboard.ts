@@ -302,7 +302,7 @@ function rewardOption(origin:SquadSource,id:string){
 type SquadReplacements={
   stages?:{from:number;through:number};
   links:ReadonlyMap<string,string>;
-  kit?:{actors:readonly string[];weapons:readonly string[]};
+  kit?:{actors:readonly string[];weapons:readonly string[];equipment?:readonly string[]};
 };
 
 export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolean,fightId?:string,pickupLinks:ReadonlyMap<string,string>=new Map(),
@@ -320,6 +320,12 @@ export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolea
   if(groups&&members.length!==groups.size)throw Error('Repair the missing groups in the source fight first.');
   const starts=members.flatMap(campaignEncounterStarts);
   const dependencies=new Map<string,NativeAssetImport>(),loose=new Set<string>();
+  const requiredFiles=new Map<string,string>();
+  function requireKit(kind:string,path:string){
+    loose.add(path);
+    const ext=kind==='actv'?'actor_variant':kind==='weap'?'weapon':'equipment';
+    requiredFiles.set(workshopShaderKey(path)+'.'+ext,path+'.'+ext);
+  }
   const tags=new Map<string,{path:string;kind:'actv'|'weap';issue?:string}>();
   const paths=new Map<string,string>();
   const choices={actv:new Map<string,string>(),weap:new Map<string,string>()};
@@ -351,7 +357,7 @@ export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolea
     if(matches.some(b=>!sameSource(b,source)))tag.issue='Multiple source tags use '+path+'. Choose a replacement or repair the source.';
     else if(source)dependencies.set(id,source);
     else if(key.startsWith('gs_assets_'))tag.issue='Reimport '+path+' in the original campaign or choose a replacement.';
-    else loose.add(path);
+    else requireKit(kind,path);
     if(tag.issue&&!review)throw Error(tag.issue);
   }
   for(const row of members){
@@ -359,9 +365,15 @@ export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolea
     if(row.spawner?.weapon)inspect(row.spawner.weapon,'weap');
   }
   const rewardOptions=new Map((fight?.rewards?.flat()??[]).map(id=>[id,rewardOption(origin,id)] as const));
-  for(const [id,option] of rewardOptions)if(!pickupLinks.get(id)&&option.kitPath)loose.add(option.kitPath);
+  for(const [id,option] of rewardOptions)if(!pickupLinks.get(id)&&option.kitPath&&option.item)requireKit(option.item.tagClass,option.kitPath);
+  const unmatched=new Map(requiredFiles);
+  if(review?.kit){
+    for(const file of review.kit.actors)unmatched.delete(workshopShaderKey(file)+'.actor_variant');
+    for(const file of review.kit.weapons)unmatched.delete(workshopShaderKey(file)+'.weapon');
+    for(const file of review.kit.equipment??[])unmatched.delete(workshopShaderKey(file)+'.equipment');
+  }
   const alternatives={actv:[...choices.actv.values()].filter(Boolean),weap:[...choices.weap.values()].filter(Boolean)};
-  return {members,tags,paths,alternatives,issue:[...tags.values()].find(t=>t.issue)?.issue,starts:starts.length,dependencies,loose:[...loose],fight,rewardOptions};
+  return {members,tags,paths,alternatives,issue:[...tags.values()].find(t=>t.issue)?.issue,starts:starts.length,dependencies,loose:[...loose],kitFiles:requiredFiles.size,unmatched:[...unmatched.values()],fight,rewardOptions};
 }
 
 export async function prepareSquadTransfer(target:Project,origin:SquadSource,name:string,allTypes:boolean,

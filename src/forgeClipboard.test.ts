@@ -791,6 +791,10 @@ it('copies fight rewards with shared dependency recovery or individual substitut
   const unconfirmed=await prepareSquadTransfer(dest,loose,'guards',false,false,extract,id).catch(String);
   assert.match(String(unconfirmed),/editing kit/);
   assert.deepEqual(calls,[]);
+  const checkKit=(equipment:string[])=>planSquadTransfer(loose,'guards',false,id,new Map(),
+    {links:new Map(),kit:{actors:[],weapons:['powerups/health'],equipment}});
+  assert.deepEqual(checkKit([]).unmatched,['powerups/health.equipment']);
+  assert.deepEqual(checkKit(['POWERUPS\\Health']).unmatched,[]);
   const confirmed=await prepareSquadTransfer(dest,loose,'guards',false,true,extract,id);
   assert.equal(confirmed.pending.find(p=>p.id==='med')!.tagPath,'powerups/health');
   assert.deepEqual(calls,['actv','weap']);

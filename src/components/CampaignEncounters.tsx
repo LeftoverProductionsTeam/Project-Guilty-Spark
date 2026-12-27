@@ -150,23 +150,25 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   const patrol=entry?campaignPatrolPoints(entry):[],waypoint=patrol.find(p=>p.id===patrolId)??patrol[0];
   const firing=entry?campaignCombatPoints(entry):[],firePoint=firing.find(p=>p.id===firingId)??firing[0];
   const mccSearch=entry?.combat?campaignMccSearchReview(entry.combat):undefined;
-  const [catalog,setCatalog]=useState<{scope:string;actors:string[];weapons:string[];message:string}>();
+  const [catalog,setCatalog]=useState<{scope:string;actors:string[];weapons:string[];equipment?:string[];message:string}>();
   const kitScope=JSON.stringify([project.id,kitTarget]);
   const kit=catalog?.scope===kitScope?catalog:undefined;
   async function loadRoster(){
     if(!kitTarget)return;
+    setUseKit(false);
     const empty={scope:kitScope,actors:[],weapons:[]};
     setCatalog({...empty,message:'Reading tags…'});
     try{
       const listing=(await readKits(project.id,kitTarget)).find(([root])=>sameKitFolder(kitTarget,root))?.[1];
       if(!listing)throw Error('Save the build tags folder in Build & playtest, then try again.');
-      const actors:string[]=[],weapons:string[]=[];
+      const actors:string[]=[],weapons:string[]=[],equipment:string[]=[];
       for(const [id,file] of listing.tags){
+        if(id==='eqip'&&/\.equipment$/i.test(file)){equipment.push(file.slice(0,-10));continue;}
         if(id!=='actv'&&id!=='weap')continue;
         const path=file.replace(/\.(actor_variant|weapon)$/i,'');
         if(file!==path&&safeActor(path))(id==='actv'?actors:weapons).push(path);
       }
-      setCatalog({scope:kitScope,actors,weapons,message:actors.length+' enemies · '+weapons.length+' weapons'+(listing.truncated||listing.skipped?' · Some tags skipped':'')});
+      setCatalog({scope:kitScope,actors,weapons,equipment,message:actors.length+' enemies · '+weapons.length+' weapons'+(listing.truncated||listing.skipped?' · Some tags skipped':'')});
     }catch(error){setCatalog({...empty,message:String(error)});}
   }
   const actors=[...new Set([...(kit?.actors??[]),...(project.nativeAssetImports??[]).filter(binding=>binding.tagClass==='actv').map(binding=>binding.nativePath),...entries.map(value=>value.actorPath)])];
@@ -527,7 +529,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
               {!fightId&&transferPlan.members.some(m=>!m.startActive)&&<small>Some groups need a new spawn event or Create actors when the map starts.</small>}
               <strong>Enemies and weapons</strong>
               <small>Changes apply to every use in this formation. Rewards stay separate.</small>
-              {kitTarget&&!entry&&<button type="button" onClick={loadRoster} disabled={kit?.message==='Reading tags…'}>{kit?'Refresh kit choices':'Load kit enemies & weapons'}</button>}
+              {kitTarget&&!entry&&!transferPlan.kitFiles&&<button type="button" onClick={loadRoster} disabled={kit?.message==='Reading tags…'}>{kit?'Refresh kit choices':'Load kit enemies & weapons'}</button>}
               {kit&&!entry&&<small role="status">{kit.message}</small>}
               {Array.from(transferPlan.tags,([key,tag])=>{
                 const choices=transferPlan.alternatives[tag.kind];
@@ -545,6 +547,13 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
                   {!choices.length&&<small>Import a matching {tag.kind==='actv'?'enemy':'weapon'} into this map to replace it.</small>}
                 </label>;
               })}
+              {!!transferPlan.kitFiles&&kitTarget&&<div>
+                <button type="button" disabled={kit?.message==='Reading tags…'} onClick={loadRoster}>Check destination tags</button>
+                {kit?.equipment&&<small role="status" style={{overflowWrap:'anywhere'}}>
+                  {transferPlan.kitFiles-transferPlan.unmatched.length}/{transferPlan.kitFiles} files found by name.
+                  {!!transferPlan.unmatched.length&&<> This scan missed {transferPlan.unmatched.join(' · ')}. Choose replacements above or check the build folder.</>}
+                </small>}
+              </div>}
               {!!transferPlan.loose.length&&<label><input type="checkbox" checked={useKit} onChange={e=>setUseKit(e.target.checked)}/>My destination kit contains these tags
                 <small style={{overflowWrap:'anywhere'}}>{transferPlan.loose.join(' · ')}</small></label>}
               <button type="button" disabled={needsPickup||!!transferPlan.issue||!!transferPlan.loose.length&&!useKit} onClick={()=>void transferSquad()}>{fightId?'Place fight':'Place squad'}</button>

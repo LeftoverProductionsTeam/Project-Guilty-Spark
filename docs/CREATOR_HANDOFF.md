@@ -1,5 +1,12 @@
 # Spark creator handoff
 
+**Bring a fight into a second campaign**
+
+1. Save the source campaign. In the destination, choose **Level editor → AI encounters → Bring a squad or fight from another campaign**.
+2. Pick **Source campaign**, then **What to bring → Fight**. Set the first and last stages. Leave **Reward** and **Travel area** on **Copy with formation** to move them with the squad. Pick an existing item or area to use it instead.
+3. Review the kit files, confirm the destination has them, and choose **Place fight**. Click the floor for the first enemy. Keep enough space for the rest of the formation, rewards and areas.
+4. Check both stages under **Properties → Logic / Events**. The copied sequence ends at a checkpoint. Save and use **Test AI combat** to compare the fight with the supply report.
+
 **Restart a fight when time runs out**
 
 1. In **Level editor → AI encounters**, choose each enemy group and turn off **Random amount** and **Respawn**. Place the groups before adding them to the fight.
@@ -776,7 +783,7 @@ For a staged encounter, choose **What to bring → Fight**. Only fights the visu
 
 **Check a fight reward** · For a campaign with AI and a supply reward, choose **Test AI combat → Fight supplies**. Look for the item name, drop coordinates and time in seconds. The time is the first matching sighting on the host across all attempts. Forerunner reports unheld items near the drop. Give identical items more than half a world unit of space so their search areas do not overlap. A moving item or a pickup collected between samples can go unseen. A matching drop does not prove who collected it.
 
-**Campaign rewards · CE pistol tested.** Place weapons or equipment where you want players to collect them. In **Inspector → Properties → Logic / Events → Build a combat objective**, open **Supplies after fight** for a stage and choose each pickup. The generated mission holds those items back until the stage clears. Each pickup takes one step and belongs to one release. To use a different event, choose **Release weapon or supplies** in a visual sequence. It runs once. Removing a reward from the fight returns that item to normal placement. Workshop copies need the rewarded items included. When importing a fight from another campaign, **Copy with formation** brings the pickup along and rotates it with its squad. Spark checks the original map for imported tags. Confirm any loose tags in the destination kit. To use a different reward, choose a placed weapon or equipment in the destination instead. Shared items and missing sources require a local replacement.
+**Campaign rewards · CE pistol and transferred pistol ammo tested.** Place weapons or equipment where you want players to collect them. In **Inspector → Properties → Logic / Events → Build a combat objective**, open **Supplies after fight** for a stage and choose each pickup. The generated mission holds those items back until the stage clears. Each pickup takes one step and belongs to one release. To use a different event, choose **Release weapon or supplies** in a visual sequence. It runs once. Removing a reward from the fight returns that item to normal placement. Workshop copies need the rewarded items included. When importing a fight from another campaign, **Copy with formation** brings the pickup along and rotates it with its squad. Spark checks the original map for imported tags. Confirm any loose tags in the destination kit. To use a different reward, choose a placed weapon or equipment in the destination instead. Shared items and missing sources require a local replacement.
 
 **Join saved encounters · source only.** Open **Inspector → Properties → Logic / Events → Build a combat objective**. Choose the first saved combat sequence, set **Mission outcome → Save a checkpoint and continue**, then select the next sequence under **Continue this mission**. Enter a travel objective if the second sequence starts in an area. If both sequences specify an area at the join, use the same one or set the first destination to **Continue immediately**. Review the final outcome and choose **Join combat sequences**. The second sequence now waits for the first instead of starting independently. The combined route must fit 16 steps. Undo restores both sequences.
 

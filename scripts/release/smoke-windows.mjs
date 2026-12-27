@@ -1398,6 +1398,8 @@ try {
             await bring.getByLabel('What to bring').selectOption(doc.logic.rules[0].id,{timeout:8000});
             await expect(bring.getByLabel('Last stage')).toHaveValue('1');
             const confirm=bring.getByLabel(/My destination kit contains these tags/);
+            await bring.getByRole('button',{name:'Check destination tags',exact:true}).click({timeout:8000});
+            await expect(bring.getByText(/^([1-9]\d*)\/\1 files found by name\.$/)).toBeVisible({timeout:30000});
             await confirm.check({timeout:8000});
             await bring.getByRole('button',{name:'Place fight',exact:true}).click({timeout:8000});
             const rect=await canvas.boundingBox();
@@ -1621,7 +1623,8 @@ try {
               expect(first.firstActorDeathTick).toBeGreaterThan(first.firstActiveTick);
               expect(pickup.firstTick).toBeGreaterThan(first.firstActorDeathTick);
               expect(next.firstActiveTick).toBeGreaterThan(first.firstActorDeathTick);
-              if(arrival&&(!next.guestSample||!next.hostSample))return false;
+              if(arrival&&(!next.guestSample||!next.hostSample||pickup.guestFirstTick==null))return false;
+              if(arrival)expect(pickup.guestFirstTick).toBeGreaterThan(first.firstActorDeathTick);
               fightSupply={...state,nextHost:next.hostSample,nextGuest:next.guestSample};
               return true;
             },{timeout:60000,intervals:[500,900]}).toBe(true);
@@ -1629,6 +1632,11 @@ try {
             await expect(report.locator('summary')).toContainText('Fight supplies');
             await report.locator('summary').click({timeout:6000});
             await expect(report).toContainText(supply.name);
+            if(arrival){
+              await expect(report.locator('summary')).toContainText('1/1 seen by both');
+              await expect(report).toContainText('Host · '+(fightSupply.pickup.firstTick/30).toFixed(1)+' s');
+              await expect(report).toContainText('Guest · '+(fightSupply.pickup.guestFirstTick/30).toFixed(1)+' s');
+            }
             await report.locator('summary').click({timeout:6000});
           }
           if(retry){
