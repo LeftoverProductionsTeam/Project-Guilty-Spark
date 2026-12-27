@@ -374,7 +374,7 @@ export function workshopPortalSection(brush: BspBrush, faceId: string, fraction:
 export function connectWorkshopBend(
   doc:QuickForgeDocument, from:BspBrush, fromFace:string, to:BspBrush, toFace:string,
   id:string, name:string, overlap=0.125,
-  opening:{width:number; height:number; shape?:PassageShape; ramp?:boolean}, createPortals=true,
+  opening:{width:number; height:number; shape?:PassageShape; ramp?:boolean; returnDepth?:number}, createPortals=true,
 ) {
   const w=doc.workshop;
   if(!w)throw Error('Open an editable BSP Workshop source.');
@@ -413,16 +413,26 @@ export function connectWorkshopBend(
   const rise=finish.floor-start.floor,sloped=Math.abs(rise)>1e-5;
   if(sloped&&!opening.ramp)throw Error('Align the two floor heights or choose Slope to the other floor.');
   const incoming=start.normal, outgoing=sub([0,0,0],finish.normal);
-  const turn=cross(incoming,outgoing)[2], cosine=dot(incoming,outgoing);
-  if(Math.abs(turn)<1e-6)throw Error('For parallel walls, use a straight or diagonal passage.');
+  const depth=opening.returnDepth, returning=depth!==undefined;
   const delta=sub(finish.center,start.center);
-  const legLengths:[number,number]=[cross(delta,outgoing)[2]/turn,cross(incoming,delta)[2]/turn];
+  const along=dot(delta,incoming),side=dot(delta,start.across),spanAcross=Math.abs(side);
+  if(returning){
+    if(Math.hypot(...sub(start.normal,finish.normal))>1e-6)throw Error('Choose two walls facing the same direction for a return passage.');
+    if(!Number.isFinite(depth)||depth<=0)throw Error('Enter a positive return depth.');
+    if(spanAcross-width<0.1||spanAcross>512)throw Error('Space the door centers at least 0.1 units farther apart than the passage width and within 512 units.');
+    if(w.brushes.length+(sloped?5:3)>64)throw Error(sloped?'A sloped return needs five free volumes.':'A return needs three free volumes.');
+    if(w.brushes.some(b=>b.id===id+'-5'))throw Error('Choose a new volume ID for the bend.');
+  }
+  const middle=returning?start.across.map(v=>v*Math.sign(side)) as Vec3:outgoing;
+  const turn=cross(incoming,middle)[2], cosine=dot(incoming,middle);
+  if(Math.abs(turn)<1e-6)throw Error('For parallel walls, use a straight or diagonal passage.');
+  const legLengths:[number,number]=returning?[depth+Math.max(0,along),depth+Math.max(0,-along)]:[cross(delta,outgoing)[2]/turn,cross(incoming,delta)[2]/turn];
   if(legLengths.some(l=>l<=0))throw Error('The outward wall directions must meet ahead of both rooms.');
   if(legLengths.some(l=>l>512))throw Error('Keep each leg of the bend within 512 units.');
   const corner:Vec3=[start.center[0]+legLengths[0]*incoming[0],start.center[1]+legLengths[0]*incoming[1],start.floor];
   // This vector projects to one unit across either passage. The inside
   // corner consumes half the width times tan(half the turn angle).
-  const miter=cross(up,add(incoming,outgoing)).map(v=>v/(1+cosine)) as Vec3;
+  const miter=cross(up,add(incoming,middle)).map(v=>v/(1+cosine)) as Vec3;
   const setback=width/2*Math.abs(turn)/(1+cosine);
   if(legLengths.some(l=>l-setback<0.1))
     throw Error('The inside corner is too short. Move the rooms apart or narrow the bend.');
@@ -441,21 +451,22 @@ export function connectWorkshopBend(
   ]);
   const cap=(end:typeof start)=>sub(end.center,end.normal.map(v=>v*overlap) as Vec3);
   const joint=section(corner,miter);
+  const farCorner=returning?add(corner,middle.map(v=>v*spanAcross) as Vec3):corner;
+  const farJoint=returning?section(farCorner,cross(up,add(middle,outgoing))):joint;
   const exitAcross=cross(up,outgoing);
   const entry=section(cap(start),start.across,start.floor-grade*overlap);
   const exit=section(cap(finish),exitAcross,sloped?finish.floor+grade*overlap:start.floor);
   const before=sloped?section(sub(corner,incoming.map(v=>v*landing) as Vec3),start.across):joint;
-  const after=sloped?section(add(corner,outgoing.map(v=>v*landing) as Vec3),exitAcross):joint;
+  const after=sloped?section(add(farCorner,outgoing.map(v=>v*landing) as Vec3),exitAcross):farJoint;
   const ends:[BspBrush,BspBrush]=[
     loftPassage(from,start.face,id,name,entry,before),
     loftPassage(to,finish.face,id+'-2',name+' 2',structuredClone(after),exit),
   ];
-  const brushes=sloped?[
-    ends[0],
-    loftPassage(from,start.face,id+'-3',name+' 3',structuredClone(before),joint),
-    loftPassage(to,finish.face,id+'-4',name+' 4',structuredClone(joint),after),
-    ends[1],
-  ]:ends;
+  const brushes=[ends[0]];
+  if(sloped)brushes.push(loftPassage(from,start.face,id+'-3',name+' 3',structuredClone(before),joint));
+  if(returning)brushes.push(loftPassage(from,start.face,id+'-5',name+' 5',structuredClone(joint),structuredClone(farJoint)));
+  if(sloped)brushes.push(loftPassage(to,finish.face,id+'-4',name+' 4',structuredClone(farJoint),after));
+  brushes.push(ends[1]);
   let document:QuickForgeDocument={...doc,workshop:{...w,brushes:[...w.brushes,...brushes]}};
   if(createPortals)ends.forEach((brush,i)=>{
     const faceId=i===0?'base':'end';
@@ -469,7 +480,7 @@ export function connectWorkshopBend(
     document=addWorkshopPortal(document,workshopPortalSection(brush,faceId,fraction),{brushId:brush.id,faceId,fraction});
   });
   return {document,brushes,portals:document.workshop!.portals.slice(w.portals.length),corner,legLengths,
-    grade,landing,angleDegrees:Math.atan2(Math.abs(turn),cosine)*180/Math.PI,length:legLengths[0]+legLengths[1]};
+    grade,landing,angleDegrees:returning?180:Math.atan2(Math.abs(turn),cosine)*180/Math.PI,length:legLengths[0]+legLengths[1]+(returning?spanAcross:0)};
 }
 
 /** Keep both portal cuts inside the clear span, outside the overlap with each room. */

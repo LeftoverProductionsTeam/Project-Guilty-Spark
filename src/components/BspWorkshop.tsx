@@ -715,6 +715,7 @@ export default function BspWorkshop(props: Props) {
   };
   const [passageShape,setPassageShape]=useState<PassageShape>('rectangle');
   const [diagonalJoin,setDiagonalJoin]=useState(false);
+  const [returnDepth,setReturnDepth]=useState(12);
   const [rampJoin,setRampJoin]=useState(false);
   const [pairedPortals,setPairedPortals] = useState(true);
   const [fitOpening,setFitOpening] = useState(false);
@@ -964,7 +965,8 @@ export default function BspWorkshop(props: Props) {
     !!brush && !!face && dot(worldFaceNormal(brush, face), worldFaceNormal(seamTarget, f)) < -0.99999);
   const fromNormal=brush&&face&&worldFaceNormal(brush,face);
   const toNormal=seamTarget&&seamEnd&&worldFaceNormal(seamTarget,seamEnd);
-  const bend=!!(fromNormal && toNormal && Math.abs(fromNormal[2])<=1e-6 &&
+  const returning=!!(fromNormal&&toNormal&&Math.abs(fromNormal[2])<=1e-6&&Math.hypot(...sub(fromNormal,toNormal))<=1e-6);
+  const bend=returning||!!(fromNormal && toNormal && Math.abs(fromNormal[2])<=1e-6 &&
     Math.abs(toNormal[2])<=1e-6 && Math.abs(dot(fromNormal,toNormal))<0.99999);
   const clearance=passageClearance(passageShape,opening,headroom,clearWidth);
   const widenTo=clearance?.widenTo;
@@ -975,7 +977,7 @@ export default function BspWorkshop(props: Props) {
         const section={...opening,width,shape:passageShape};
         if(bend){
           const passage=connectWorkshopBend(doc,brush,face.id,seamTarget,seamEnd.id,
-            'preview-bend','Preview',undefined,{...section,ramp:rampJoin},pairedPortals);
+            'preview-bend','Preview',undefined,{...section,ramp:rampJoin,returnDepth:returning?returnDepth:undefined},pairedPortals);
           return {segments:passage.brushes,turn:passage.angleDegrees,length:passage.length,bendGrade:Math.abs(passage.grade)};
         }
         const hall=joinWorkshopFaces(brush,face.id,seamTarget,seamEnd.id,'preview','Preview',undefined,
@@ -988,7 +990,7 @@ export default function BspWorkshop(props: Props) {
     const joinInfo=preview(opening.width);
     const widenIssue=widenTo&&joinInfo&&!joinInfo.issue?preview(widenTo)?.issue:undefined;
     return {joinInfo,widenIssue};
-  },[fitOpening,brush,face,seamTarget,seamEnd,opening,rampJoin,diagonalJoin,passageShape,bend,doc,pairedPortals,widenTo]);
+  },[fitOpening,brush,face,seamTarget,seamEnd,opening,rampJoin,diagonalJoin,passageShape,bend,returning,returnDepth,doc,pairedPortals,widenTo]);
   const [pathReport,setPathReport]=useState<{preview:typeof joinInfo;width:number;height:number;message:string}>();
   function checkPassage(){
     if(!w||!joinInfo?.segments)return;
@@ -1562,7 +1564,7 @@ export default function BspWorkshop(props: Props) {
                       </button>
                       {brush.role === 'space' && <details className="bsp-seam-tools">
                         <summary>Join source faces</summary>
-                        <p>Choose facing walls for a straight passage or angled walls for a bend.</p>
+                        <p>Choose facing walls for a straight passage or angled walls for a bend. For a U-turn, choose walls facing the same way.</p>
                         <label>To volume<select aria-label="Join target volume" value={seamTarget?.id ?? ''}
                           onChange={event => {setSeamTargetId(event.target.value); setSeamFaceId('');}}>
                           {!seamTargets.length && <option value="">Add another room first</option>}
@@ -1604,6 +1606,7 @@ export default function BspWorkshop(props: Props) {
                               widenIssue?'Cannot widen. '+widenIssue:'Needs a passage width of '+widenTo+'.')}</small>
                           <button type="button" disabled={!widenTo||!joinInfo||!!joinInfo.issue||!!widenIssue}
                             onClick={()=>{if(widenTo)setOpening({...opening,width:widenTo});}}>Widen to fit</button>
+                          {returning&&<label>Return depth beyond the farther wall<input type="number" min="0.1" max="512" step="any" value={returnDepth||''} onChange={e=>setReturnDepth(Number(e.target.value))}/></label>}
                           <label><input type="checkbox" checked={rampJoin} onChange={e=>setRampJoin(e.target.checked)}/>Slope to the other floor</label>
                           <button type="button" onClick={checkPassage} disabled={!joinInfo?.segments||!clearance}>Check path before joining</button>
                           {pathReport&&pathReport.preview===joinInfo&&pathReport.width===clearWidth&&pathReport.height===headroom&&
@@ -1619,7 +1622,7 @@ export default function BspWorkshop(props: Props) {
                           try {
                             if(bend) {
                               const turn=connectWorkshopBend(doc,brush,face.id,seamTarget!,seamEnd!.id,
-                                crypto.randomUUID(),nextWorkshopName(w.brushes,'Bend'),undefined,{...opening,shape:passageShape,ramp:rampJoin},pairedPortals);
+                                crypto.randomUUID(),nextWorkshopName(w.brushes,'Bend'),undefined,{...opening,shape:passageShape,ramp:rampJoin,returnDepth:returning?returnDepth:undefined},pairedPortals);
                               if(await apply(turn.document,pairedPortals?'Join rooms with bend and two portals':'Join rooms with bend'))
                                 setSelection({brushId:turn.brushes[0].id});
                               return;
@@ -1628,7 +1631,7 @@ export default function BspWorkshop(props: Props) {
                               crypto.randomUUID(), nextWorkshopName(w.brushes, 'Corridor'), undefined, fitOpening ? {...opening,shape:passageShape,ramp:rampJoin,diagonal:diagonalJoin} : undefined);
                             if(await apply(connectWorkshopRooms(doc,next,pairedPortals), pairedPortals ? 'Join rooms with corridor and two portals' : 'Join BSP source faces with corridor'))setSelection({brushId: next.id});
                           } catch (error) {setError(String(error));}
-                        }}>{bend?'Create connecting bend':'Create connecting corridor'}</button>
+                        }}>{returning?'Create return passage':bend?'Create connecting bend':'Create connecting corridor'}</button>
                       </details>}
                     </>
                   )}

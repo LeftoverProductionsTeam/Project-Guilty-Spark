@@ -313,6 +313,54 @@ describe('editable Workshop source', () => {
       assert.equal(slope.portals.length,0);
       assert.deepEqual(reviewWorkshopPassage(angled.doc.workshop!,slope.brushes,2,2).conflicts,[]);
     });
+    it('joins same-facing walls across a level return with optional ramps and checks the full route',()=>{
+      for(const shape of ['rectangle','arch','gallery'] as const)for(const reverse of [false,true])for(const rise of [0,4]){
+        const {doc,a,b}=rooms();
+        b.position=[-22,-8,rise];
+        const opening={width:6,height:4,shape,ramp:true,returnDepth:12};
+        const result=connectWorkshopBend(doc,reverse?b:a,'face-3',reverse?a:b,'face-3','u','Return',.125,opening);
+        const {brushes,portals,corner,landing,grade}=result;
+        assert.equal(result.length,48);
+        assert.equal(result.angleDegrees,180);
+        assert.equal(brushes.length,rise?5:3);
+        assert.equal(doc.workshop!.brushes.length,2);
+        assert.ok(Math.abs(grade-(reverse?-rise:rise)/(28-2*landing))<1e-8);
+        for(const [i,brush] of brushes.entries()){
+          assert.ok(manifold(brush)&&volume(brush)>0);
+          const n=brush.vertices.length/2;
+          if(i)assert.deepEqual(brush.vertices.slice(0,n),brushes[i-1].vertices.slice(n));
+        }
+        assert.equal(portals.length,2);
+        portals.forEach((p,i)=>{
+          const end=brushes[i?brushes.length-1:0];
+          assert.deepEqual(workshopPortalSection(end,p.fit!.faceId,p.fit!.fraction),p.points);
+        });
+        const path:[number,number,number][]=[[8,0,0],[24,0,corner[2]],[24,20,corner[2]],[12,20,rise]];
+        if(rise){
+          path.splice(3,0,[24-landing,20,corner[2]]);
+          path.splice(1,0,[24-landing,0,corner[2]]);
+        }
+        if(reverse)path.reverse();
+        const trace=reviewWorkshopPassage(doc.workshop!,brushes,2,2);
+        assert.deepEqual(trace.conflicts,[]);
+        assert.equal(trace.route.length,path.length);
+        trace.route.forEach((p,i)=>assert.ok(Math.hypot(...sub(p,path[i]))<1e-6));
+        const restored=JSON.parse(JSON.stringify(result.document.workshop));
+        assert.deepEqual(reviewWorkshopPatrol(restored,path,false,2,2,.25),[]);
+        const wall=boxBrush('column','solid',[22,10,-1],[26,10.05,6],'stone');
+        assert.ok(reviewWorkshopPassage({...doc.workshop!,brushes:[a,b,wall]},brushes,2,2).conflicts.length);
+      }
+      const {doc,a,b}=rooms();
+      const make=(returnDepth?:number)=>connectWorkshopBend(doc,a,'face-3',b,'face-3','u','Hall',.125,{width:6,height:4,returnDepth});
+      assert.throws(()=>make(),/parallel/);
+      assert.throws(()=>make(NaN),/positive/);
+      assert.throws(()=>make(2),/short/);
+      b.position=[-22,-23,0];
+      assert.throws(()=>make(12),/door centers/);
+      b.position=[-22,-8,0];
+      doc.workshop!.brushes.push(...Array(60).fill(b));
+      assert.throws(()=>make(12),/three free/);
+    });
     it('shares the miter exactly and fits one portal outside each room in either direction',()=>{
       const {doc,a,b}=rooms();
       const opening={width:6,height:4};

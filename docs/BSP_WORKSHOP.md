@@ -16,6 +16,8 @@ Use **Join source faces** for a new passage between stationary rooms. Use **BSP 
 
 ## Connect rooms around a corner
 
+For a U-shaped route, select two upright walls facing the same way. Set **Return depth** to the distance the route extends beyond the farther wall. Leave more than half the passage width for each corner. Choose **Slope to the other floor** for rooms at different heights. The middle stays level. Review the route and choose **Create return passage**. A flat return uses three editable volumes and a sloped one uses five. Check actual clearance in playtest.
+
 In **Level editor → BSP Workshop**, select a playable room and an upright face. Open **Join source faces** and choose the destination room and wall. Pick walls that point toward the same corner. For example, a north-facing wall can turn toward a west-facing wall on a room farther northeast.
 
 1. Choose **Flat ceiling**, **Arched tunnel** or **Forerunner hall**. Enter the width and center height. Set **Headroom** to the height you need and **Clear width** to the space you need across the path. The line on the cross-section shows the usable span at that height. Choose **Widen to fit** to enlarge an opening that fits its walls. At the very top of an arch, raise the ceiling first. Spark shows the bend angle and distance. If the inside edge is too short, narrow the opening or move the rooms apart.
