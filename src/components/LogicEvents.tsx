@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ForgeNode, QuickForgeDocument } from '../forge';
 import {
   type VariableComparison, addLogicTrigger,
-  addLogicSequence, duplicateLogicSequence, addCampaignFight, campaignFightIssue, combatStages, combatSteps, sequenceStepLimit, type CampaignFight,
+  addLogicSequence, duplicateLogicSequence, addCampaignFight, readCampaignFight, moveCombatStage, campaignFightIssue, combatStages, combatSteps, sequenceStepLimit, type CampaignFight,
   bindLogicDevice,
   addHandwrittenSource,
   centerDoorTrigger,
@@ -423,10 +423,11 @@ export default function LogicEvents({
               <option value="all">Entire level ({allRules.length})</option>
             </select>
           </label>}
-          {campaign&&<CampaignFightSetup doc={doc} commit={plan=>{
-            const next=addCampaignFight(latestDocument.current,plan);
-            if(filterId&&!referencesLogicTarget(next.logic!.rules.at(-1)!,filterId))setAllSequences(true);
-            commit(next,'Add combat objective');
+          {campaign&&<CampaignFightSetup doc={doc} commit={(plan,original)=>{
+            const next=addCampaignFight(latestDocument.current,plan,original);
+            const changed=original?next.logic!.rules.find(r=>r.id===original.id)!:next.logic!.rules.at(-1)!;
+            if(filterId&&!referencesLogicTarget(changed,filterId))setAllSequences(true);
+            commit(next,original?'Revise combat objective':'Add combat objective');
             setError('');
           }}/>}
           <RuleSequences mapName={doc.name} mapVersion={doc.runtimeId==='mccSteam'?13:609} waves={waves} hillIds={hillAreas(doc.objectives).map(h=>h.usageId)}
@@ -720,10 +721,11 @@ type SequenceProps = {
   removeRule: (id:string)=>void;
 };
 
-function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:CampaignFight)=>void}){
+function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:CampaignFight,original?:LogicRule)=>void}){
   const groups=doc.campaignEncounters??[];
   const empty:CampaignFight={first:'',second:'',objective:'',nextObjective:'',triggerId:'',finish:true};
   const [plan,setPlan]=useState<CampaignFight>(empty);
+  const [original,setOriginal]=useState<LogicRule>();
   const [open,setOpen]=useState(false);
   const [failure,setFailure]=useState('');
   const update=(patch:Partial<CampaignFight>)=>{setFailure('');setPlan(p=>({...p,...patch}));};
@@ -731,10 +733,32 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
   const used=new Set(stages.flatMap(stage=>stage.groups));
   const unused=groups.find(g=>!used.has(g.name)&&!g.spawner?.minimum&&!g.spawner?.respawnSeconds);
   const steps=combatSteps(plan);
-  const issue=open?campaignFightIssue(doc,plan):'';
+  const issue=open?campaignFightIssue(doc,plan,original):'';
+  const editable=useMemo(()=>open?(doc.logic?.rules??[]).filter(rule=>readCampaignFight(rule)):[],[open,doc.logic?.rules]);
+  const priorGroups=useMemo(()=>original?combatStages(readCampaignFight(original)!).flatMap(s=>s.groups):[],[original]);
+  const removedNames=priorGroups.filter(n=>!used.has(n));
   const options=open&&groups.map(g=><option key={g.name} value={g.name}>{g.name} · {g.actorPath.split(/[\\/]/).at(-1)}</option>);
   return <details open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>Build a combat objective</summary>
+    {open&&(editable.length>0||original)&&<>
+      <label>Combat sequence<select value={original?.id??''} onChange={e=>{
+        const picked=editable.find(r=>r.id===e.target.value);
+        setOriginal(picked?structuredClone(picked):undefined);
+        setPlan(picked?readCampaignFight(picked)!:empty);
+        setFailure('');
+      }}>
+        <option value="">New combat objective</option>
+        {editable.map((r,i)=><option value={r.id} key={r.id}>{i+1} · {r.name}</option>)}
+        {original&&!editable.some(r=>r.id===original.id)&&<option value={original.id}>Sequence changed</option>}
+      </select></label>
+      <small>Switching sequences discards unapplied edits. Use the step editor for custom sequences.</small>
+    </>}
+    {open&&original&&issue&&<button type="button" onClick={()=>{
+      const current=editable.find(r=>r.id===original.id);
+      setOriginal(current?structuredClone(current):undefined);
+      setPlan(current?readCampaignFight(current)!:empty);
+      setFailure('');
+    }}>Discard edits and reload</button>}
     {open&&(!groups.length?<small>Place an AI spawner or add a group in AI encounters first.</small>:<>
       <label>Start<select value={plan.triggerId} onChange={e=>update({triggerId:e.target.value})}>
         <option value="">At mission start</option>
@@ -742,6 +766,9 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
       </select></label>
       {stages.map((stage,index)=>{
         const label=['First','Second'][index]??'Stage '+(index+1);
+        const canMove=stages.every(s=>s.groups[0]);
+        const spawners=new Set(groups.filter(g=>stage.groups.includes(g.name)&&g.spawner).map(g=>g.spawner!.group));
+        const companions=groups.filter(g=>g.spawner&&spawners.has(g.spawner.group)&&!used.has(g.name));
         const extra=plan.reinforcements??[];
         const seconds=plan.retrySeconds?.[index];
         const setLimit=(value?:number)=>{
@@ -759,7 +786,7 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
         return <div key={index}>
           {stage.groups.map((name,i)=><div className="button-row" key={i}>
             <label>{label} group{i?' '+(i+1):''}<select value={name} onChange={e=>change(stage.groups.map((g,j)=>j===i?e.target.value:g))}>
-              <option value="">Choose a group</option>{options}
+              <option value="" disabled={index===1&&i===0}>Choose a group</option>{options}
             </select></label>
             {i>0&&<button type="button" onClick={()=>change(stage.groups.filter((_,j)=>i!==j))}>Remove group</button>}
           </div>)}
@@ -767,6 +794,9 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
           <div className="button-row">
             <label><input type="checkbox" checked={seconds!=null} onChange={e=>setLimit(e.target.checked?60:undefined)}/>Retry on timeout</label>
             {seconds!=null&&<label>Seconds<NumberField label={label+' fight seconds'} value={seconds} min={1} max={1092} step={1} onCommit={n=>setLimit(Math.round(n))}/></label>}
+            {!!companions.length&&<button type="button" onClick={()=>change([...stage.groups,...companions.map(g=>g.name)])}>Include squad mates ({companions.length})</button>}
+            {index>0&&<button type="button" disabled={!canMove} onClick={()=>update(moveCombatStage(plan,index,-1))}>Move fight earlier</button>}
+            {index+1<stages.length&&<button type="button" disabled={!canMove} onClick={()=>update(moveCombatStage(plan,index,1))}>Move fight later</button>}
             {unused&&(seconds!=null||steps+2<=sequenceStepLimit)&&<button type="button" onClick={()=>change([...stage.groups,unused.name])}>Add group to this fight</button>}
             {index>0&&index===stages.length-1&&<button type="button" onClick={()=>index===1?update({retrySeconds:removed,second:'',additionalSecond:[],nextObjective:''}):update({retrySeconds:removed,reinforcements:extra.slice(0,-1)})}>Remove last fight</button>}
           </div>
@@ -787,12 +817,16 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
       <label>Mission outcome<select value={plan.finish?'finish':'save'} onChange={e=>update({finish:e.target.value==='finish'})}>
         <option value="finish">Finish mission</option><option value="save">Save a checkpoint and continue</option>
       </select></label>
+      {plan.finish&&<CampaignDestination key={(original?.id??'new')+doc.runtimeId} mapName={doc.name}
+        version={doc.runtimeId==='mccSteam'?13:609} optional label="Next campaign map"
+        value={plan.nextLevel??''} choose={name=>update({nextLevel:name||undefined})}/>}
+      {!!removedNames.length&&<small>Removed groups stay inactive until assigned elsewhere or enabled at map start in AI encounters. {removedNames.join(', ')}</small>}
       <small>{steps}/{sequenceStepLimit} steps. Groups in each fight appear together. Defeat all of them to advance. {plan.second?'Halo waits for a safe checkpoint between fights. ':''}{plan.retrySeconds?.some(Boolean)?'Timed fights save before spawning. All selected groups share one deadline.':'You can edit each step afterward.'}</small>
       {(failure||issue)&&<small role="status">{failure||issue}</small>}
       <button type="button" disabled={!!issue} onClick={()=>{
-        try{commit(plan);setOpen(false);update({...empty,destinationId:undefined,destinationObjective:undefined,retrySeconds:[],additionalFirst:[],additionalSecond:[],reinforcements:[]});}
+        try{commit(plan,original);setOpen(false);setOriginal(undefined);setPlan(empty);setFailure('');}
         catch(error){setFailure(String(error));}
-      }}>Add combat sequence</button>
+      }}>{original?'Apply combat changes':'Add combat sequence'}</button>
     </>)}
   </details>;
 }

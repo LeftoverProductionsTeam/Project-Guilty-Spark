@@ -1,6 +1,6 @@
 import {pickupModeFilter,spawnModeFilters,validSpawnForMode,auditClassicNetgame,conquestMarker,conquestReview,makeFourPointHill} from './haloGametypeScenario';
 import {defaultNativePlayerProfile} from './firefight';
-import { expect, it } from 'vitest';
+import { assert, expect, it } from 'vitest';
 import {
   setNativeLogicName,
   setConquest,
@@ -13,7 +13,7 @@ import {
   connectDoor,
   connectVehicleCrew,
   referencesLogicTarget, reservedSequenceTargets, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue, campaignSequenceIssue, eligibleCrew,
-  type LogicRule, type LogicAction, removeSequenceStep, checkpointAfterFight, addCampaignFight,
+  type LogicRule, type LogicAction, removeSequenceStep, checkpointAfterFight, addCampaignFight, readCampaignFight, moveCombatStage,
   copyDeviceBehavior,
   extractionLayout,
 } from './nativeLogic';
@@ -474,6 +474,53 @@ it('spawns each stage together, waits for every group, then checkpoints before r
   expect(next.campaignEncounters!.filter(g=>g.startActive).map(g=>g.name)).toEqual(['f']);
   expect(()=>addCampaignFight(doc,{...plan,additionalSecond:['b']})).toThrow(/already appears/);
   expect(()=>addCampaignFight(doc,{...plan,additionalSecond:['d','f']})).toThrow(/18 steps/);
+});
+
+it('reopens and revises combat stages without replacing unrelated or custom steps',()=>{
+  const doc:QuickForgeDocument={...base,gameMode:'campaign',campaignEncounters:['a','b','c','d','e'].map(name=>({
+    name,position:[0,0,0],actorPath:'characters/grunt/grunt',startActive:true}))};
+  const area=addLogicTrigger(doc,[1,2,0]);
+  const plan={first:'a',additionalFirst:['b'],second:'c',objective:'Hold',nextObjective:'Advance',triggerId:area.id,
+    finish:true,nextLevel:'a30',destinationId:area.id,destinationObjective:'Return',retrySeconds:[30,undefined,45],
+    reinforcements:[{groups:['d'],objective:'Secure'}]};
+  const created=addCampaignFight(area.document,plan);
+  const rule=created.logic!.rules[0];
+  rule.name='North gate';
+  const reopened:QuickForgeDocument=JSON.parse(JSON.stringify(created));
+  const recovered=readCampaignFight(reopened.logic!.rules[0])!;
+  assert.deepEqual(addCampaignFight(reopened,recovered,rule).logic,reopened.logic);
+  const swapped=moveCombatStage(recovered,1,-1);
+  assert.deepEqual(swapped.retrySeconds,[undefined,30,45]);
+  assert.equal(swapped.nextObjective,'Hold');
+  assert.deepEqual(swapped.additionalSecond,['b']);
+  const revised=addCampaignFight(reopened,{...swapped,first:'e'},rule);
+  const changed=revised.logic!.rules[0];
+  assert.equal(changed.id,rule.id);
+  assert.equal(changed.name,'North gate');
+  assert.equal(revised.logic!.rules.length,1);
+  assert.equal(revised.campaignEncounters!.find(e=>e.name==='e')!.startActive,false);
+  assert.deepEqual(changed.actions.at(-1),{kind:'finishMission',nextLevel:'a30'});
+  assert.equal(readCampaignFight(changed)!.destinationId,area.id);
+  assert.throws(()=>addCampaignFight(revised,recovered,rule),/changed/);
+  assert.equal(readCampaignFight({...rule,actions:[...rule.actions.slice(0,-1),{kind:'delay',seconds:1},rule.actions.at(-1)!]}),undefined);
+  assert.equal(readCampaignFight({...rule,condition:{targetId:'gate',atLeast:1}}),undefined);
+  assert.equal(readCampaignFight({...rule,enabled:false}),undefined);
+  const checkpoint=addCampaignFight(doc,{...plan,triggerId:'',destinationId:undefined,finish:false,retrySeconds:[]});
+  assert.equal(readCampaignFight(checkpoint.logic!.rules[0])!.finish,false);
+  let history=historyReducer(initialHistory,{type:'load',project:project(reopened)});
+  history=historyReducer(history,{type:'edit',project:project(revised),description:'Revise combat objective'});
+  history=historyReducer(history,{type:'undo'});
+  assert.deepEqual(history.current!.quickForge!.logic,reopened.logic);
+  history=historyReducer(history,{type:'redo'});
+  assert.deepEqual(history.current!.quickForge!.logic,revised.logic);
+  for(let mask=0;mask<8;mask++){
+    const retrySeconds=[1,2,4].map(flag=>mask&flag?flag*10:undefined);
+    const current=addCampaignFight(area.document,{...plan,retrySeconds,destinationId:undefined});
+    const saved=JSON.parse(JSON.stringify(current));
+    const prior=saved.logic.rules[0];
+    const draft=readCampaignFight(prior)!;
+    assert.deepEqual(addCampaignFight(saved,draft,prior).logic,saved.logic);
+  }
 });
 
 it('shares one deadline across a mixed fight and reserves every participant',()=>{

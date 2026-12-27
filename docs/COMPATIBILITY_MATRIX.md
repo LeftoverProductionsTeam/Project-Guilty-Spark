@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Campaign revisions use Spark’s existing visual actions and next-map chooser. No external code added. Eight three-stage deadline combinations round-tripped in memory. Reordering, retained rule identity and transition, Undo/Redo, stale edit refusal and custom-action exclusion passed direct source checks. Queue installed Save/reopen, native script compilation, checkpoint retry, mixed-group activation and mission transition in the post-stream campaign run.
+
 Mixed AI spawner copies reuse Spark’s native start expansion, room checks, project history and Forge merge. Direct source checks covered a 90° turn with two actor types, a single-type copy, blocked placement, name collisions, Undo/Redo, JSON round trip and peer conflicts. No upstream adaptation. Include placement, disk reopen, native actor and route readback and observed squad activation in the same post-stream campaign check.
 
 Campaign patrol clearance uses Spark’s existing Workshop face planes and transforms. No external implementation was copied. Direct source assertions covered thin solids, doorway width and height, a narrow floor gap, a blocked loop return, waypoint order and stale or locked insertion. TypeScript syntax parsed. Queue Windows placement, Undo/Redo, Save/reopen, compilation and observation of a squad following the revised route with the existing campaign session after streaming. No release or gameplay run for this change.

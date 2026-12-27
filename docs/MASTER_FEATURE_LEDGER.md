@@ -1,6 +1,6 @@
 # Canonical cumulative feature and evidence ledger
 
-**C34-creation-vision** · [Map-drawn patrols and firing positions](CREATOR_HANDOFF.md#draw-patrols-and-firing-positions) passed source serialization and validation checks. Workshop clearance probes, waypoint insertion and mixed spawner copies with Undo/Redo and peer conflict handling passed direct source checks. Windows interaction, native build and actual squad movement remain open.
+**C34-creation-vision** · [Map-drawn patrols and firing positions](CREATOR_HANDOFF.md#draw-patrols-and-firing-positions) passed source serialization and validation checks. Workshop clearance probes, waypoint insertion and mixed spawner copies with Undo/Redo and peer conflict handling passed direct source checks. [Combat revisions](CREATOR_HANDOFF.md#revise-a-combat-objective) passed in-memory round trips for eight deadline combinations. Windows interaction, native build, actual squad movement and mission transitions remain open.
 
 **Source update · BSPW-source, BSPW-views, C32-bsp and C34-creation-vision** · [Set transforms and direct wall joins](BSP_WORKSHOP.md#move-a-set-or-join-rooms-directly) passed in-memory geometry and gameplay item transfer checks. Installed controls, saved project history, native builds and traversal are queued in the [existing Windows group](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements). All four remain incomplete.
 

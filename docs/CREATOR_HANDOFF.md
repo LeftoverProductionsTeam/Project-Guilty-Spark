@@ -693,6 +693,12 @@ Separately, installed 4717ed6f verified the Blood Gulch pistol preview and the r
 
 Earlier 7dc25793 passed the Scene preset and Undo check, individual material and lightmap selectors, dock collapse, fullscreen edge reveal and restore, and a shared tag value change through Save and reopen. Hunter opened on an idle animation. Sentinel rendered with one material unavailable.
 
+## Revise a combat objective
+
+**Source build only.** In **Inspector → Properties → Logic / Events → Build a combat objective**, choose a saved fight under **Combat sequence**. Choose **Include squad mates** to add the other available enemy types from a mixed spawner. Move a fight earlier or later to move the groups, objective and deadline together. Choose a destination area and optionally a next campaign map, then **Apply combat changes**. One Undo restores the previous sequence and its group settings.
+
+Removed groups stay inactive until you give them a new role. Switching sequences discards unapplied changes. If a fight has custom actions, branches or conditions, use the individual steps instead. The builder only opens active, one-time sequences it can reproduce exactly.
+
 ## Draw patrols and firing positions
 
 **Source build only.** In **Level editor → Objects & gameplay → AI encounters**, choose a campaign squad. Open **Native patrol route → Draw patrol on map**. Click the floor in travel order. Choose **Done placing** or press **Esc** to finish. Each point has its own Undo step. Choose **Start on patrol loop** after placing at least two points. You can still set the facing, wait range and weight of each point and choose a different return behavior.

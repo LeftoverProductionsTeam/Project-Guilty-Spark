@@ -1,3 +1,4 @@
+import {sameJson} from './semanticJson';
 import {conquestMarker,conquestReview} from './haloGametypeScenario.ts';
 import type { ForgeNode, QuickForgeDocument } from './forge';
 import type { Vec3 } from './types';
@@ -80,6 +81,7 @@ export function addLogicSequence(doc: QuickForgeDocument, event: LogicEvent, act
 export const sequenceStepLimit=16;
 export interface CombatStage {groups:string[];objective:string}
 export interface CampaignFight {
+  nextLevel?:string;
   retrySeconds?:(number|undefined)[];
   additionalFirst?:string[];
   additionalSecond?:string[];
@@ -99,6 +101,17 @@ export function combatStages(plan:CampaignFight):CombatStage[]{
     ...(plan.second?[{groups:[plan.second,...(plan.additionalSecond??[])],objective:plan.nextObjective},...(plan.reinforcements??[])]:[])];
 }
 
+export function moveCombatStage(plan:CampaignFight,index:number,delta:-1|1):CampaignFight{
+  const stages=combatStages(plan).map((stage,i)=>({...stage,deadline:plan.retrySeconds?.[i]}));
+  const to=index+delta;
+  if(!stages[index]||!stages[to]||stages.some(s=>!s.groups[0]))throw Error('Choose each group before moving a fight.');
+  [stages[index],stages[to]]=[stages[to],stages[index]];
+  const [first,second,...rest]=stages;
+  return {...plan,first:first.groups[0],additionalFirst:first.groups.slice(1),objective:first.objective,
+    second:second.groups[0],additionalSecond:second.groups.slice(1),nextObjective:second.objective,
+    reinforcements:rest.map(({groups,objective})=>({groups,objective})),retrySeconds:stages.map(s=>s.deadline)};
+}
+
 export function combatSteps(plan:CampaignFight) {
   // Each timed step owns its checkpoint. Ordinary fights need a separate
   // checkpoint before reinforcements and explicit spawn / wait pairs.
@@ -109,7 +122,60 @@ function actionGroups(action:LogicAction){
   return 'encounterName' in action?[action.encounterName,...(action.kind==='timedEncounter'?action.additionalGroups??[]:[])]:[];
 }
 
-export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight) {
+/** Only reopen sequences the builder can reproduce without dropping a step. */
+export function readCampaignFight(rule:LogicRule):CampaignFight|undefined{
+  if(!rule.once||!rule.enabled||rule.branch||rule.condition)return;
+  const event=rule.event;
+  if(event.kind!=='enter'&&!(event.kind==='timer'&&event.seconds===1))return;
+  const actions=rule.actions,last=actions.at(-1);
+  if(last?.kind!=='finishMission'&&last?.kind!=='saveAndWait')return;
+  const stages:CombatStage[]=[],retrySeconds:CampaignFight['retrySeconds']=[];
+  let destinationId:string|undefined,destinationObjective:string|undefined;
+  let i=0;
+  while(i<actions.length-1){
+    if(actions[i].kind==='saveAndWait')i++;
+    const objective=actions[i++],step=actions[i];
+    if(objective?.kind!=='objective'||!step)return;
+    if(step.kind==='waitForArea'){
+      destinationId=step.triggerId;
+      destinationObjective=objective.text;
+      break;
+    }
+    if(step.kind==='timedEncounter'){
+      retrySeconds[stages.length]=step.seconds;
+      stages.push({objective:objective.text,groups:actionGroups(step)});
+      i++;
+    }else{
+      const groups:string[]=[];
+      while(actions[i]?.kind==='aiPlace')groups.push(...actionGroups(actions[i++]));
+      if(!groups.length)return;
+      i+=groups.length; // Exact wait order is checked against regenerated actions below.
+      stages.push({objective:objective.text,groups});
+    }
+  }
+  const [first,second,...reinforcements]=stages;
+  if(!first)return;
+  const plan:CampaignFight={
+    first:first.groups[0],additionalFirst:first.groups.slice(1),objective:first.objective,
+    second:second?.groups[0]??'',additionalSecond:second?.groups.slice(1),nextObjective:second?.objective??'',
+    triggerId:event.kind==='enter'?event.triggerId:'',retrySeconds,reinforcements,destinationId,destinationObjective,
+    finish:last.kind==='finishMission',nextLevel:last.kind==='finishMission'?last.nextLevel:undefined
+  };
+  const rebuilt=fightSteps(plan);
+  return sameJson(rebuilt.actions,actions)&&sameJson(rebuilt.event,event)?plan:undefined;
+}
+
+function fightContext(doc:QuickForgeDocument,original?:LogicRule){
+  if(!original)return doc;
+  const logic=doc.logic;
+  const matches=logic?.rules.filter(r=>r.id===original.id);
+  if(!logic||matches?.length!==1||!sameJson(matches[0],original)||!readCampaignFight(original))
+    throw Error('This sequence changed. Reopen it before applying edits.');
+  return {...doc,logic:{...logic,rules:logic.rules.filter(r=>r.id!==original.id)}};
+}
+
+export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight,original?:LogicRule) {
+  try{doc=fightContext(doc,original);}catch(error){return String(error);}
   if(doc.gameMode!=='campaign'||doc.native)return 'Open an editable campaign first.';
   if(doc.logic?.manualSource!=null)return 'Return to generated logic to add a fight.';
   const rules=doc.logic?.rules??[];
@@ -149,13 +215,11 @@ export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight) {
   return '';
 }
 
-export function addCampaignFight(doc:QuickForgeDocument,plan:CampaignFight):QuickForgeDocument {
-  const issue=campaignFightIssue(doc,plan);
-  if(issue)throw Error(issue);
-  const next=addLogicSequence(doc,plan.triggerId?{kind:'enter',triggerId:plan.triggerId}:{kind:'timer',seconds:1},
-    {kind:'objective',text:plan.objective.trim()});
-  const rule=next.logic!.rules.at(-1)!;
-  rule.name='Clear '+plan.first;
+function fightSteps(plan:CampaignFight){
+  const rule:Pick<LogicRule,'event'|'actions'>={
+    event:plan.triggerId?{kind:'enter',triggerId:plan.triggerId}:{kind:'timer',seconds:1},
+    actions:[{kind:'objective',text:plan.objective.trim()}]
+  };
   const selected=new Set<string>();
   for(const [index,stage] of combatStages(plan).entries()){
     const seconds=plan.retrySeconds?.[index];
@@ -178,9 +242,23 @@ export function addCampaignFight(doc:QuickForgeDocument,plan:CampaignFight):Quic
   if(plan.destinationId)rule.actions.push(
     {kind:'objective',text:plan.destinationObjective!.trim()},
     {kind:'waitForArea',triggerId:plan.destinationId});
-  rule.actions.push(plan.finish?{kind:'finishMission'}:{kind:'saveAndWait'});
-  next.campaignEncounters=doc.campaignEncounters!.map(group=>
-    selected.has(group.name)?{...group,startActive:false}:group);
+  rule.actions.push(plan.finish?{kind:'finishMission',...(plan.nextLevel?{nextLevel:plan.nextLevel}:{})}:{kind:'saveAndWait'});
+  return {...rule,selected};
+}
+
+export function addCampaignFight(doc:QuickForgeDocument,plan:CampaignFight,original?:LogicRule):QuickForgeDocument {
+  const issue=campaignFightIssue(doc,plan,original);
+  if(issue)throw Error(issue);
+  const {event,actions,selected}=fightSteps(plan);
+  const logic=logicDocument(doc);
+  if(original){
+    const index=logic.rules.findIndex(r=>r.id===original.id);
+    logic.rules[index]={...logic.rules[index],event,actions};
+  }else{
+    logic.rules.push({id:crypto.randomUUID(),name:'Clear '+plan.first,enabled:true,once:true,event,actions});
+  }
+  const next={...doc,logic,campaignEncounters:doc.campaignEncounters!.map(group=>
+    selected.has(group.name)?{...group,startActive:false}:group)};
   const problem=campaignSequenceIssue(next.logic!.rules,next.campaignEncounters);
   if(problem)throw Error(problem);
   return next;
