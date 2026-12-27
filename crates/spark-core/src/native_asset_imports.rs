@@ -298,6 +298,15 @@ pub fn is_used(project: &Project, binding: &Binding) -> bool {
         }
         if binding.tag_class=="actv" && document.game_mode=="campaign" &&
             document.campaign_encounters.iter().any(|entry|key(&entry.actor_path)==key(&binding.native_path)) {return true;}
+        if binding.tag_class == "weap" && document.game_mode == "campaign" {
+            let path = key(&binding.native_path);
+            if document.campaign_encounters.iter().any(|entry| {
+                entry.spawner.as_ref().and_then(|s| s.weapon.as_deref())
+                    .is_some_and(|weapon| key(weapon) == path)
+            }) {
+                return true;
+            }
+        }
         if binding.tag_class == "weap" && crate::quickforge::campaign_profile(document).is_some_and(|profile| {
             let path=key(&binding.native_path);
             key(&profile.primary_weapon)==path || profile.secondary_weapon.as_ref().is_some_and(|weapon|key(weapon)==path)
@@ -1327,6 +1336,29 @@ mod tests {
         assert_eq!(path.rsplit('/').next().unwrap().len(), 31);
         assert_eq!(native_path(&id, "rock", "senv"), legacy_native_path(&id, "rock", "senv"));
         assert_eq!(native_path(&id, name, "scen"), legacy_native_path(&id, name, "scen"));
+    }
+
+    #[test]
+    fn campaign_weapon_used_only_by_a_squad_requires_import_verification() {
+        let mut project = Project::new("Squad weapon");
+        let id = uuid::Uuid::new_v4().to_string();
+        let binding = Binding {
+            native_path: format!("gs_assets_{}/weapons/rifle", id.replace('-', "")),
+            id, source_project_id: uuid::Uuid::new_v4().to_string(),
+            source_sha256: "a".repeat(64), tag_id: 42, tag_class: "weap".into(),
+            tag_path: "weapons/rifle".into(), receipt_sha256: "b".repeat(64), file_count: 1,
+        };
+        let mut doc = crate::quickforge::create_arena("Squad", "smallIndoorArena").unwrap();
+        doc.game_mode = "campaign".into();
+        doc.campaign_encounters = serde_json::from_value(serde_json::json!([{
+            "name":"guard","actorPath":"enemy","position":[0,0,0],"startActive":true,
+            "spawner":{"group":"a","weapon":binding.native_path.to_uppercase().replace('/', "\\")}
+        }])).unwrap();
+        project.quick_forge = Some(doc);
+        project.native_asset_imports.push(binding.clone());
+        assert!(is_used(&project, &binding));
+        project.quick_forge.as_mut().unwrap().campaign_encounters.clear();
+        assert!(!is_used(&project, &binding));
     }
 
     #[test]

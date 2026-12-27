@@ -301,11 +301,11 @@ export function nextCampaignCopyName(name:string,taken:Set<string>){
  * squad's first start. Keep point IDs local to their new encounter names. */
 export function copyCampaignSpawner(entries:NativeEncounterAppend[],selected:string,
   target:[number,number,number],degrees:number,allTypes:boolean,
-  inside:(point:[number,number,number])=>boolean){
-  const base=entries.find(e=>e.name===selected);
+  inside:(point:[number,number,number])=>boolean,sourceEntries=entries){
+  const base=sourceEntries.find(e=>e.name===selected);
   if(!base)throw Error('Select the squad to copy again.');
   if(!Number.isFinite(degrees)||Math.abs(degrees)>360)throw Error('Choose a turn between −360° and 360°.');
-  const members=entries.filter(e=>e===base||(allTypes&&base.spawner&&e.spawner?.group===base.spawner.group));
+  const members=sourceEntries.filter(e=>e===base||(allTypes&&base.spawner&&e.spawner?.group===base.spawner.group));
   const occupied=entries.flatMap(campaignEncounterStarts);
   if(entries.length+members.length>16||occupied.length+members.flatMap(campaignEncounterStarts).length>128)
     throw Error('This copy would exceed 16 encounters or 128 starts. Copy fewer enemy types or remove unused squads.');

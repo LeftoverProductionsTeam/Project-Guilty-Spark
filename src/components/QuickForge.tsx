@@ -3520,7 +3520,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   </section>}
                   {tab==='encounters'&&(doc.gameMode!=='campaign'||studioRole==='viewer'
                     ?<p>{doc.gameMode!=='campaign'?'Choose Campaign in Map properties to place encounters.':'Only the editing participant can place AI starts.'}</p>
-                    :<CampaignEncounters kitTarget={previewRoot} project={project} edit={edit} onSelectStart={selectEncounterStart} placing={!!encounterPlacement}
+                    :<CampaignEncounters sources={data.entries} documents={library?.documents} kitTarget={previewRoot} project={project} edit={edit} onSelectStart={selectEncounterStart} placing={!!encounterPlacement}
                       onPlaceStart={(place,repeatHint)=>{setEncounterMessage('');setEncounterPlacement({place,repeatHint});}}/>)}
                   {tab === 'sound' && !library && (
                     <>

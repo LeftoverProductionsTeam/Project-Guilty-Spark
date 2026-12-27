@@ -1,7 +1,9 @@
 import {boxBrush,addWorkshopPortal,workshopPortalSection,saveVolumePrefab,placeLibrarySection,tunnelDefaults} from './bspWorkshop';
 import { assert, beforeEach, expect, it, vi } from 'vitest';
 import { createBrush, appendForgeNodes, forgeNodes } from './forge';
-import { pasteMaterialOptions, prepareVolumeMaterials, applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
+import {attachAssetImport} from './nativeAssetImport';
+import {copyCampaignSpawner,customizeCampaignCombat,type NativeEncounterAppend} from './nativeOperations';
+import { planSquadTransfer,prepareSquadTransfer,pasteMaterialOptions, prepareVolumeMaterials, applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
 import { historyReducer, initialHistory } from './editor';
 import type { Project, NativeAssetImport } from './types';
 const project = (): Project => ({
@@ -273,6 +275,54 @@ it('copies native patrol source within its encounter and rejects malformed waits
 
 it('firing points preserve native group on same-map paste and refuse cross-map ownership or malformed groups',async()=>{
  const original=project();original.quickForge!.gameMode='campaign';original.quickForge!.campaignEncounters=[{name:'guards',actorPath:'characters/grunt',position:[0,0,0],startActive:false,count:1,combat:{points:[{id:'f',position:[1,2,3],group:'z'}],groups:{attacking:['z'],attackingSearch:[],attackingGuard:['z'],defending:[],defendingSearch:[],defendingGuard:[]}}}];const point=forgeNodes(original.quickForge!).find(n=>n.type==='campaignFiring')!;copyForgeSelection(original,[point.value.id]);const clip=readForgeSelection()!;const next=applyForgePaste(original,await prepareForgePaste(original,clip));expect(next.project.quickForge!.campaignEncounters![0].combat!.points[1].group).toBe('z');await expect(prepareForgePaste({...original,id:'elsewhere'},clip)).rejects.toThrow(/belong to their source encounter/);const raw=JSON.parse(storage.get('guilty-spark:forge-clipboard-v1')!);raw.nodes[0].value.group='bad';storage.set('guilty-spark:forge-clipboard-v1',JSON.stringify(raw));expect(readForgeSelection()).toBeNull();
+});
+
+it('transfers a mixed campaign squad with shared actor and weapon ownership in one edit',async()=>{
+  const origin=project(),dest={...project(),id:'dest'};
+  origin.quickForge!.gameMode=dest.quickForge!.gameMode='campaign';
+  dest.quickForge!.runtimeId='haloCustomEdition';
+  const actor={...binding,id:'enemy',tagClass:'actv',tagPath:'characters/grunt',nativePath:'gs_assets_a/grunt'};
+  const gun={...binding,id:'rifle',tagId:12,tagClass:'weap',tagPath:'weapons/rifle',nativePath:'gs_assets_b/rifle'};
+  origin.nativeAssetImports=[actor,gun];
+  const squad:NativeEncounterAppend={name:'guards',actorPath:actor.nativePath,startActive:true,position:[0,0,0],
+    spawner:{group:'a',health:2,weapon:gun.nativePath},patrol:{points:[{id:'watch',position:[1,0,0],facingRadians:0,weight:1,waitSeconds:[1,2]}]}};
+  squad.combat=customizeCampaignCombat(squad);
+  origin.quickForge!.campaignEncounters=[squad,{...squad,name:'scout',position:[0,2,0],patrol:undefined,combat:undefined}];
+  const before=JSON.stringify(origin);
+  const calls:string[]=[];
+  const result=await prepareSquadTransfer(dest,origin,'scout',true,false,async(_p,asset)=>{
+    calls.push(asset.class);
+    return {...(asset.class==='actv'?actor:gun),id:'new'+asset.class,nativePath:'gs_assets_dest/'+asset.class};
+  });
+  assert.deepEqual(calls,['actv','weap']);
+  const copies=copyCampaignSpawner([],'scout',[5,2,0],90,true,p=>p[0]<10,result.members);
+  assert.equal(copies.length,2);
+  assert.equal(copies[0].spawner!.group,copies[1].spawner!.group);
+  assert.ok(copies[0].spawner!.group!=='a');
+  assert.equal(copies[0].actorPath,'gs_assets_dest/actv');
+  assert.equal(copies[0].spawner!.weapon,'gs_assets_dest/weap');
+  assert.deepEqual(copies[0].starts![0].position,[7,2,0]);
+  assert.deepEqual(copies[0].patrol!.points[0].position,[7,3,0]);
+  assert.deepEqual(copies[0].combat!.points[0].position,[7,2,0]);
+  const mapped=result.bindings.reduce(attachAssetImport,dest);
+  const edited={...mapped,quickForge:{...mapped.quickForge!,campaignEncounters:copies}};
+  const saved=JSON.parse(JSON.stringify(edited));
+  assert.equal(saved.nativeAssetImports.length,2);
+  assert.equal(saved.quickForge.campaignEncounters[0].actorPath,saved.nativeAssetImports[0].nativePath);
+  const history=historyReducer(historyReducer(initialHistory,{type:'load',project:dest}),{type:'edit',project:edited,description:'Import squad'});
+  const undone=historyReducer(history,{type:'undo'});
+  assert.deepEqual(undone.current,dest);
+  assert.deepEqual(historyReducer(undone,{type:'redo'}).current!.quickForge!.campaignEncounters,copies);
+  assert.equal(JSON.stringify(origin),before);
+  assert.throws(()=>copyCampaignSpawner(copies,'scout',[5,2,0],90,true,()=>true,result.members),/overlaps/);
+  origin.nativeAssetImports=[];
+  assert.throws(()=>planSquadTransfer(origin,'scout',true),/Reimport/);
+  squad.actorPath='characters/grunt';
+  delete squad.spawner!.weapon;
+  let error='';
+  try{await prepareSquadTransfer(dest,origin,'guards',false,false);}catch(e){error=String(e);}
+  assert.match(error,/editing kit/);
+  assert.equal((await prepareSquadTransfer(dest,origin,'guards',false,true)).members.length,1);
 });
 
 it('keeps terrain paint through cross-map admission, material replacement, history and repeated paste',async()=>{

@@ -1,5 +1,5 @@
 import {checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
-import {campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
+import {campaignEncounterStarts,campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
 import { appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
 import type { ForgeNode, ForgeMaterial, ForgeAsset } from './forge';
 import type { Project, NativeAssetImport, RuntimeId } from './types';
@@ -175,6 +175,62 @@ function importResolver(project:Project,bindings:NativeAssetImport[],prepare:typ
 
 const sameSource=(a:NativeAssetImport,b:NativeAssetImport)=>a.tagClass===b.tagClass&&a.sourceProjectId===b.sourceProjectId&&
   a.sourceSha256===b.sourceSha256&&a.tagId===b.tagId&&workshopShaderKey(a.tagPath)===workshopShaderKey(b.tagPath);
+
+/** Resolve dependencies before entering floor placement. Keep the target
+ * unchanged until the whole formation fits and its single edit is accepted. */
+type SquadSource=Pick<Project,'id'|'title'|'quickForge'|'nativeAssetImports'>;
+export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolean){
+  const doc=origin.quickForge;
+  if(!doc||doc.native||doc.gameMode!=='campaign')throw Error('Choose a QuickForge campaign with editable squads.');
+  const entries=doc.campaignEncounters??[],base=entries.find(row=>row.name===name);
+  if(!base)throw Error('Choose a squad from the source campaign.');
+  const members=entries.filter(row=>row===base||(allTypes&&base.spawner&&row.spawner?.group===base.spawner.group));
+  const starts=members.flatMap(campaignEncounterStarts);
+  const dependencies=new Map<string,NativeAssetImport>(),loose=new Set<string>();
+  function inspect(path:string,kind:'actv'|'weap'){
+    const key=workshopShaderKey(path);
+    const matches=origin.nativeAssetImports?.filter(b=>b.tagClass===kind&&workshopShaderKey(b.nativePath)===key)??[];
+    const source=matches[0];
+    if(matches.some(b=>!sameSource(b,source)))throw Error('Multiple source tags use '+path+'. Resolve the conflict in the original campaign.');
+    if(source)dependencies.set(kind+':'+key,source);
+    else if(key.startsWith('gs_assets_'))throw Error('Reimport '+path+' in the original campaign before copying the squad.');
+    else loose.add(path);
+  }
+  for(const row of members){
+    inspect(row.actorPath,'actv');
+    if(row.spawner?.weapon)inspect(row.spawner.weapon,'weap');
+  }
+  return {members,starts:starts.length,dependencies,loose:[...loose]};
+}
+
+export async function prepareSquadTransfer(target:Project,origin:SquadSource,name:string,allTypes:boolean,
+  useKit:boolean,prepare=prepareAssetImport){
+  const doc=target.quickForge;
+  if(!doc||doc.native||doc.gameMode!=='campaign'||!['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId))
+    throw Error('Open an editable Halo 1 campaign before bringing in a squad.');
+  const plan=planSquadTransfer(origin,name,allTypes);
+  if(plan.loose.length&&!useKit)throw Error('Confirm that the destination editing kit contains the listed tags.');
+  const current=doc.campaignEncounters??[];
+  if(current.length+plan.members.length>16||current.flatMap(campaignEncounterStarts).length+plan.starts>128)
+    throw Error('This map has room for 16 groups and 128 starts. Copy fewer types or remove unused groups.');
+  const bindings:NativeAssetImport[]=[],resolve=importResolver(target,bindings,prepare);
+  const paths=new Map<string,string>();
+  for(const [key,source] of plan.dependencies){
+    const admitted=await resolve({key,name:source.tagPath,path:source.tagPath,class:source.tagClass,
+      tagId:source.tagId,sourceProjectId:source.sourceProjectId,sourceSha256:source.sourceSha256,cacheVersion:0});
+    if([...(target.nativeAssetImports??[]),...bindings].some(b=>
+      (b.id===admitted.id||b.tagClass===admitted.tagClass&&workshopShaderKey(b.nativePath)===workshopShaderKey(admitted.nativePath))&&
+      (!sameSource(b,admitted)||workshopShaderKey(b.nativePath)!==workshopShaderKey(admitted.nativePath))))
+      throw Error('Another asset uses the destination path for '+source.tagPath+'. Resolve the import conflict first.');
+    paths.set(key,admitted.nativePath);
+  }
+  const members=structuredClone(plan.members);
+  for(const row of members){
+    row.actorPath=paths.get('actv:'+workshopShaderKey(row.actorPath))??row.actorPath;
+    if(row.spawner?.weapon)row.spawner.weapon=paths.get('weap:'+workshopShaderKey(row.spawner.weapon))??row.spawner.weapon;
+  }
+  return {bindings,members};
+}
 
 // The saved paths belong to the original project. Only destination receipts can authorize staging.
 export async function prepareVolumeMaterials(project:Project, prefab:import('./bspWorkshop').VolumePrefab,

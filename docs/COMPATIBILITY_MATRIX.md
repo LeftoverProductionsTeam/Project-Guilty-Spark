@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Cross-project campaign squad placement reuses Spark's project loader, recursive asset import and formation transforms. No new external code. A rotated two-type transfer passed in memory with simulated actor and weapon admission, patrol and firing positions, one edit, Undo/Redo, serialization, occupied starts and missing source checks. The native import usage check now includes squad-only weapons. Queue native_asset_imports::tests::campaign_weapon_used_only_by_a_squad_requires_import_verification, desktop project selection, actual extraction, placement, Save/reopen, compilation and in-game weapon and patrol verification after streaming.
+
 QuickForge terrain copy uses Spark's existing clipboard, material resolver and edit history. Grid checks follow quickforge.rs. In-memory tests with simulated storage and shader admission preserved heights, base inheritance and per-cell paint across conflicting map IDs, user replacement, Undo/Redo and serialization. Repeat paste allocated zero extra materials. Changed destinations, conflicting shader paths and incomplete grids were rejected. Queue installed Ctrl+V and Ctrl+Shift+V, actual extraction, project reopen, native build and surface rendering after streaming. No new upstream sources.
 
 Saved-volume material choices reuse Spark's existing Workshop placement and native import resolver. No external code. In-memory geometry placement with a simulated import callback preserved exact destination IDs and portal materials, skipped fully replaced shaders and rejected deleted choices and competing shader identities. Queue desktop click/drag, actual Invader extraction, native compilation, reopen and rendering together after streaming.

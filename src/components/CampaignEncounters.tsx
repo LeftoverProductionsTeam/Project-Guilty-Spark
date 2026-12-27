@@ -1,10 +1,13 @@
+import {call} from '../api';
+import {planSquadTransfer,prepareSquadTransfer} from '../forgeClipboard';
+import type {MapDocument} from '../mapDocuments';
 import {campaignSequenceIssue} from '../nativeLogic';
 import {readKits} from '../kitAssets';
 import {sameKitFolder} from '../viewportAssets';
 import {reviewSquadPatrol,type BspWorkshopSource,type PatrolConflict} from '../bspWorkshop';
 import {pointInsideForgeRoom,duplicateForgeNodes,removeForgeNodes} from '../forge';
 import {nativeAiFacingDegrees} from '../nativeAiStart';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useMemo, useId, useRef, useState } from 'react';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import {attachAssetImport,prepareCampaignActor} from '../nativeAssetImport';
 import {beginProjectMutation} from '../projectMutation';
@@ -105,8 +108,9 @@ function PatrolCheck({source,squad,placing,insert,select,selectStart}:{
   </details>;
 }
 
-export default function CampaignEncounters({kitTarget,project,edit,onSelectStart,onPlaceStart,placing=false}:{
-  kitTarget?:string|null; project:Project; edit:(next:Project,description:string)=>void;onSelectStart?:(id:string,frame?:boolean)=>void;
+export default function CampaignEncounters({sources=[],documents=[],kitTarget,project,edit,onSelectStart,onPlaceStart,placing=false}:{
+  sources?:readonly {id:string;title:string}[];documents?:readonly MapDocument[];
+  kitTarget?:string|null; project:Project; edit:(next:Project,description:string)=>boolean|void;onSelectStart?:(id:string,frame?:boolean)=>void;
   onPlaceStart?:(place:(position:Vec3)=>boolean,repeatHint?:string)=>void; placing?:boolean;
 }) {
   const doc=project.quickForge;
@@ -173,7 +177,10 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
     const conflict=campaignSequenceIssue(source.logic?.rules??[],values);
     if(conflict){setError(conflict);return false;}
     try{checkedEncounters(values);}catch(problem){setError(String(problem));return false;}
-    edit({...input,quickForge:{...source,campaignEncounters:values.length?values:undefined}},label);setError('');return true;
+    if(edit({...input,quickForge:{...source,campaignEncounters:values.length?values:undefined}},label)===false){
+      setError('The map could not accept this edit. Check editing access and try again.');return false;
+    }
+    setError('');return true;
   };
   const canAdd=!importing&&safeName(name)&&safeActor(actor)&&entries.length<16&&total<128&&
     !entries.some(value=>value.name.toLowerCase()===name.toLowerCase());
@@ -249,6 +256,69 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
     onSelectStart?.(campaignStartId(row.name,first.id),false);
   }
   const [copyTurn,setCopyTurn]=useState('0');
+  const [origin,setOrigin]=useState<Pick<Project,'id'|'title'|'quickForge'|'nativeAssetImports'>>();
+  const [originName,setOriginName]=useState('');
+  const [allTypes,setAllTypes]=useState(true);
+  const [useKit,setUseKit]=useState(false);
+  const [sourceFilter,setSourceFilter]=useState('');
+  const [choosing,setChoosing]=useState(false);
+  const sourceChoices=useMemo(()=>{
+    if(!choosing)return [];
+    const rows=new Map(sources.filter(row=>row.id!==project.id).map(row=>[row.id,row.title]));
+    for(const d of documents){
+      const open=d.history.current;
+      if(open&&open.id!==project.id&&open.quickForge?.gameMode==='campaign')rows.set(open.id,open.title);
+    }
+    return [...rows].filter(([,title])=>title.toLowerCase().includes(sourceFilter.trim().toLowerCase()));
+  },[choosing,sources,documents,sourceFilter,project.id]);
+  useEffect(()=>{setOrigin(undefined);setOriginName('');setUseKit(false);},[project.id]);
+  async function loadSquads(id:string){
+    if(importing||placing)return;
+    setOrigin(undefined);setOriginName('');setError('');setUseKit(false);
+    if(!id)return;
+    const life=scope.current;
+    setImporting(true);
+    try{
+      const open=documents.find(d=>d.id===id)?.history.current??(await call<OpenProject>('open_project',{id})).project;
+      if(!life.active||life!==scope.current)return;
+      const first=open.quickForge?.campaignEncounters?.[0];
+      if(open.id!==id||open.quickForge?.native||open.quickForge?.gameMode!=='campaign'||!first)
+        throw Error('Choose a QuickForge campaign with an authored squad. For compiled maps, use Choose an enemy from a map.');
+      setOrigin({id:open.id,title:open.title,quickForge:open.quickForge,nativeAssetImports:open.nativeAssetImports});
+      setOriginName(first.name);
+    }catch(e){if(life.active)setError(String(e));}
+    finally{if(life.active)setImporting(false);}
+  }
+  const overview=useMemo(()=>{
+    if(!origin||!originName)return;
+    try{return {plan:planSquadTransfer(origin,originName,allTypes)};}
+    catch(e){return {issue:String(e)};}
+  },[origin,originName,allTypes]);
+  async function transferSquad(){
+    if(!origin||!onPlaceStart||importing||placing)return;
+    const input=latest.current,life=scope.current,angle=copyTurn.trim()?Number(copyTurn):NaN;
+    if(!Number.isFinite(angle)||Math.abs(angle)>360){setError('Choose a turn between −360° and 360°.');return;}
+    const release=beginProjectMutation(input.id);
+    setImporting(true);setError('');
+    try{
+      const {bindings,members}=await prepareSquadTransfer(input,origin,originName,allTypes,useKit);
+      if(!life.active||scope.current!==life)return;
+      const unchanged=()=>latest.current.quickForge===input.quickForge&&latest.current.nativeAssetImports===input.nativeAssetImports;
+      if(!unchanged())throw Error('The destination changed. Choose Place squad again.');
+      onPlaceStart(position=>{
+        if(!life.active||scope.current!==life)return false;
+        try{
+          if(!unchanged())throw Error('The map changed. Press Esc and choose Place squad again.');
+          const target=latest.current,source=target.quickForge!,existing=source.campaignEncounters??[];
+          const copies=copyCampaignSpawner(existing,originName,position,angle,allTypes,p=>pointInsideForgeRoom(source,p),members);
+          if(!commit([...existing,...copies],'Import squad from campaign',bindings.reduce(attachAssetImport,target)))return false;
+          openGroup(copies[members.findIndex(m=>m.name===originName)]);
+          return true;
+        }catch(e){setError(String(e));return false;}
+      });
+    }catch(e){if(life.active)setError(String(e));}
+    finally{release();if(life.active)setImporting(false);}
+  }
   function placeSpawnerCopy(allTypes:boolean){
     if(!onPlaceStart||!entry)return;
     const life=scope.current,selectedName=entry.name,angle=copyTurn.trim()?Number(copyTurn):NaN;
@@ -369,6 +439,33 @@ export default function CampaignEncounters({kitTarget,project,edit,onSelectStart
       {!onPlaceStart&&<p className="studio-hint">Build &amp; playtest uses the existing native encounter writer.
         Choose a reviewed actor import below, or enter its exact editing-kit actor-variant path without an extension.
         These source groups do not enable a wave director or multiplayer replication.</p>}
+      {onPlaceStart&&<details onToggle={e=>setChoosing(e.currentTarget.open)}>
+        <summary>Bring a squad from another campaign</summary>
+        {importing&&<small role="status">Preparing source…</small>}
+        {choosing&&<fieldset disabled={placing||importing} className="studio-fields">
+          <label>Find a project<input type="search" value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}/></label>
+          <label>Source campaign<select value={origin?.id??''} onChange={e=>void loadSquads(e.target.value)}>
+            <option value="">Choose a project</option>
+            {origin&&!sourceChoices.some(([id])=>id===origin.id)&&<option value={origin.id}>{origin.title}</option>}
+            {sourceChoices.map(([id,title])=><option key={id} value={id}>{title}</option>)}
+          </select></label>
+          {origin&&<>
+            <label>Squad type<select value={originName} onChange={e=>{setOriginName(e.target.value);setUseKit(false);}}>
+              {origin.quickForge?.campaignEncounters?.map(s=><option key={s.name} value={s.name}>{s.name} · {nameOf(s.actorPath)}</option>)}
+            </select></label>
+            <label><input type="checkbox" checked={allTypes} onChange={e=>{setAllTypes(e.target.checked);setUseKit(false);}}/>Include other types in this squad</label>
+            <label>Turn (degrees)<input type="number" min={-360} max={360} value={copyTurn} onChange={e=>setCopyTurn(e.target.value)}/></label>
+            {overview?.issue&&<Notice>{overview.issue}</Notice>}
+            {overview?.plan&&<>
+              <small>{overview.plan.starts} starts · {overview.plan.dependencies.size} imported tags. Click the floor for the first start. Patrols and firing points follow. Mission events stay in the original.</small>
+              {overview.plan.members.some(m=>!m.startActive)&&<small>Some groups need a new spawn event or Create actors when the map starts.</small>}
+              {!!overview.plan.loose.length&&<label><input type="checkbox" checked={useKit} onChange={e=>setUseKit(e.target.checked)}/>My destination kit contains these tags
+                <small style={{overflowWrap:'anywhere'}}>{overview.plan.loose.join(' · ')}</small></label>}
+              <button type="button" disabled={!!overview.plan.loose.length&&!useKit} onClick={()=>void transferSquad()}>Place squad</button>
+            </>}
+          </>}
+        </fieldset>}
+      </details>}
       <details><summary>{onPlaceStart?'Choose an enemy from a map':'Include actors from a map · Xbox and other native sources'}</summary>
         <AssetSourceBrowser actionLabel="Read campaign actor source" onLoaded={source=>{setActorSource(source);setSourceTag('');setSourceQuery('');}}/>
         {actorSource&&<>
