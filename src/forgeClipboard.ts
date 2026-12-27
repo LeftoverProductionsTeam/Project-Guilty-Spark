@@ -246,7 +246,13 @@ function rewardOption(origin:SquadSource,id:string){
   return {item,asset};
 }
 
-export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolean,fightId?:string,pickupLinks:ReadonlyMap<string,string>=new Map()){
+type SquadReplacements={
+  links:ReadonlyMap<string,string>;
+  kit?:{actors:readonly string[];weapons:readonly string[]};
+};
+
+export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolean,fightId?:string,pickupLinks:ReadonlyMap<string,string>=new Map(),
+  review?: SquadReplacements & Pick<Project,'nativeAssetImports'>){
   const doc=origin.quickForge;
   if(!doc||doc.native||doc.gameMode!=='campaign')throw Error('Choose a QuickForge campaign with editable squads.');
   const rule=doc.logic?.rules.find(r=>r.id===fightId);
@@ -259,14 +265,39 @@ export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolea
   if(groups&&members.length!==groups.size)throw Error('Repair the missing groups in the source fight first.');
   const starts=members.flatMap(campaignEncounterStarts);
   const dependencies=new Map<string,NativeAssetImport>(),loose=new Set<string>();
+  const tags=new Map<string,{path:string;kind:'actv'|'weap';issue?:string}>();
+  const paths=new Map<string,string>();
+  const choices={actv:new Map<string,string>(),weap:new Map<string,string>()};
+  for(const b of review?.nativeAssetImports??[]){
+    if(b.tagClass!=='actv'&&b.tagClass!=='weap')continue;
+    const pool=choices[b.tagClass],key=workshopShaderKey(b.nativePath);
+    pool.set(key,pool.has(key)?'':b.nativePath);
+  }
+  for(const kind of ['actv','weap'] as const){
+    for(const path of (kind==='actv'?review?.kit?.actors:review?.kit?.weapons)??[]){
+      const key=workshopShaderKey(path);
+      if(!key.startsWith('gs_assets_')&&!choices[kind].has(key))choices[kind].set(key,path);
+    }
+  }
   function inspect(path:string,kind:'actv'|'weap'){
-    const key=workshopShaderKey(path);
+    const key=workshopShaderKey(path),id=kind+':'+key;
+    if(tags.has(id))return;
+    const tag:{path:string;kind:typeof kind;issue?:string}={path,kind};
+    tags.set(id,tag);
+    const replacement=review?.links.get(id);
+    if(replacement){
+      const found=choices[kind].get(workshopShaderKey(replacement));
+      if(found){paths.set(id,found);return;}
+      tag.issue='Replacement unavailable. Choose another tag or keep the original.';
+      return;
+    }
     const matches=origin.nativeAssetImports?.filter(b=>b.tagClass===kind&&workshopShaderKey(b.nativePath)===key)??[];
     const source=matches[0];
-    if(matches.some(b=>!sameSource(b,source)))throw Error('Multiple source tags use '+path+'. Resolve the conflict in the original campaign.');
-    if(source)dependencies.set(kind+':'+key,source);
-    else if(key.startsWith('gs_assets_'))throw Error('Reimport '+path+' in the original campaign before copying the squad.');
+    if(matches.some(b=>!sameSource(b,source)))tag.issue='Multiple source tags use '+path+'. Choose a replacement or repair the source.';
+    else if(source)dependencies.set(id,source);
+    else if(key.startsWith('gs_assets_'))tag.issue='Reimport '+path+' in the original campaign or choose a replacement.';
     else loose.add(path);
+    if(tag.issue&&!review)throw Error(tag.issue);
   }
   for(const row of members){
     inspect(row.actorPath,'actv');
@@ -274,15 +305,19 @@ export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolea
   }
   const rewardOptions=new Map((fight?.rewards?.flat()??[]).map(id=>[id,rewardOption(origin,id)] as const));
   for(const [id,option] of rewardOptions)if(!pickupLinks.get(id)&&option.kitPath)loose.add(option.kitPath);
-  return {members,starts:starts.length,dependencies,loose:[...loose],fight,rewardOptions};
+  const alternatives={actv:[...choices.actv.values()].filter(Boolean),weap:[...choices.weap.values()].filter(Boolean)};
+  return {members,tags,paths,alternatives,issue:[...tags.values()].find(t=>t.issue)?.issue,starts:starts.length,dependencies,loose:[...loose],fight,rewardOptions};
 }
 
 export async function prepareSquadTransfer(target:Project,origin:SquadSource,name:string,allTypes:boolean,
-  useKit:boolean,prepare=prepareAssetImport,fightId?:string,pickupLinks:ReadonlyMap<string,string>=new Map()){
+  useKit:boolean,prepare=prepareAssetImport,fightId?:string,pickupLinks:ReadonlyMap<string,string>=new Map(),
+  replacements?:SquadReplacements){
   const doc=target.quickForge;
   if(!doc||doc.native||doc.gameMode!=='campaign'||!['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId))
     throw Error('Open an editable Halo 1 campaign before bringing in a squad.');
-  const plan=planSquadTransfer(origin,name,allTypes,fightId,pickupLinks);
+  const plan=planSquadTransfer(origin,name,allTypes,fightId,pickupLinks,
+    replacements&&{...replacements,nativeAssetImports:target.nativeAssetImports});
+  if(plan.issue)throw Error(plan.issue);
   const options=plan.rewardOptions;
   const available=new Set(campaignPickups(doc).map(p=>p.id));
   const pending:ForgePlacement[]=[];
@@ -308,7 +343,7 @@ export async function prepareSquadTransfer(target:Project,origin:SquadSource,nam
   if(current.length+plan.members.length>16||current.flatMap(campaignEncounterStarts).length+plan.starts>128)
     throw Error('This map has room for 16 groups and 128 starts. Copy fewer types or remove unused groups.');
   const bindings:NativeAssetImport[]=[],resolve=importResolver(target,bindings,prepare);
-  const paths=new Map<string,string>();
+  const paths=plan.paths;
   async function admit(asset:Parameters<typeof resolve>[0]){
     const prior=bindings.find(b=>b.tagClass===asset.class&&b.sourceProjectId===asset.sourceProjectId&&
       b.sourceSha256===asset.sourceSha256&&b.tagId===asset.tagId&&workshopShaderKey(b.tagPath)===workshopShaderKey(asset.path));

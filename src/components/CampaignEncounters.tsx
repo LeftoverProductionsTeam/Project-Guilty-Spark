@@ -259,6 +259,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   const [origin,setOrigin]=useState<Pick<Project,'id'|'title'|'quickForge'|'nativeAssetImports'>>();
   const [originName,setOriginName]=useState('');
   const [fightId,setFightId]=useState('');
+  const [tagLinks,setTagLinks]=useState(new Map<string,string>());
   const [pickupLinks,setPickupLinks]=useState(new Map<string,string>());
   const [areaLinks,setAreaLinks]=useState(new Map<string,string>());
   const fights=useMemo(()=>origin?.quickForge?.logic?.manualSource==null?
@@ -279,7 +280,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   useEffect(()=>{setOrigin(undefined);setOriginName('');setUseKit(false);},[project.id]);
   async function loadSquads(id:string){
     if(importing||placing)return;
-    setOrigin(undefined);setOriginName('');setFightId('');setPickupLinks(new Map());setAreaLinks(new Map());setError('');setUseKit(false);
+    setOrigin(undefined);setOriginName('');setFightId('');setTagLinks(new Map());setPickupLinks(new Map());setAreaLinks(new Map());setError('');setUseKit(false);
     if(!id)return;
     const life=scope.current;
     setImporting(true);
@@ -296,10 +297,11 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   }
   const overview=useMemo(()=>{
     if(!origin||!originName)return;
-    try{return {plan:planSquadTransfer(origin,originName,allTypes,fightId||undefined,pickupLinks)};}
+    try{return {plan:planSquadTransfer(origin,originName,allTypes,fightId||undefined,pickupLinks,{links:tagLinks,kit,nativeAssetImports:project.nativeAssetImports})};}
     catch(e){return {issue:String(e)};}
-  },[origin,originName,allTypes,fightId,pickupLinks]);
-  const selectedFight=overview?.plan?.fight;
+  },[origin,originName,allTypes,fightId,pickupLinks,tagLinks,kit,project.nativeAssetImports]);
+  const transferPlan=overview?.plan;
+  const selectedFight=transferPlan?.fight;
   const rewards=selectedFight?.rewards?.flat()??[];
   const pickups=rewards.length&&doc?campaignPickups(doc):[];
   const options=overview?.plan?.rewardOptions;
@@ -311,7 +313,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
     const release=beginProjectMutation(input.id);
     setImporting(true);setError('');
     try{
-      const prepared=await prepareSquadTransfer(input,origin,originName,allTypes,useKit,undefined,fightId||undefined,pickupLinks);
+      const prepared=await prepareSquadTransfer(input,origin,originName,allTypes,useKit,undefined,fightId||undefined,pickupLinks,{links:tagLinks,kit});
       const {bindings,members}=prepared;
       if(!life.active||scope.current!==life)return;
       const unchanged=()=>latest.current.quickForge===input.quickForge&&latest.current.nativeAssetImports===input.nativeAssetImports;
@@ -467,7 +469,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
             {sourceChoices.map(([id,title])=><option key={id} value={id}>{title}</option>)}
           </select></label>
           {origin&&<>
-            {!!fights.length&&<label>What to bring<select value={fightId} onChange={e=>{setFightId(e.target.value);setPickupLinks(new Map());setUseKit(false);setAreaLinks(new Map());setError('');}}>
+            {!!fights.length&&<label>What to bring<select value={fightId} onChange={e=>{setFightId(e.target.value);setTagLinks(new Map());setPickupLinks(new Map());setUseKit(false);setAreaLinks(new Map());setError('');}}>
               <option value="">Squad only</option>
               {fights.map(rule=><option key={rule.id} value={rule.id}>Fight · {rule.name}</option>)}
             </select></label>}
@@ -489,18 +491,38 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
                 </select>
               </label>)}
             </>}
-            {!fightId&&<><label>Squad type<select value={originName} onChange={e=>{setOriginName(e.target.value);setUseKit(false);}}>
+            {!fightId&&<><label>Squad type<select value={originName} onChange={e=>{setOriginName(e.target.value);setTagLinks(new Map());setUseKit(false);}}>
               {origin.quickForge?.campaignEncounters?.map(s=><option key={s.name} value={s.name}>{s.name} · {nameOf(s.actorPath)}</option>)}
             </select></label>
-            <label><input type="checkbox" checked={allTypes} onChange={e=>{setAllTypes(e.target.checked);setUseKit(false);}}/>Include other types in this squad</label></>}
+            <label><input type="checkbox" checked={allTypes} onChange={e=>{setAllTypes(e.target.checked);setTagLinks(new Map());setUseKit(false);}}/>Include other types in this squad</label></>}
             <label>Turn (degrees)<input type="number" min={-360} max={360} value={copyTurn} onChange={e=>setCopyTurn(e.target.value)}/></label>
             {overview?.issue&&<Notice>{overview.issue}</Notice>}
-            {overview?.plan&&<>
-              <small>{overview.plan.starts} starts · {overview.plan.dependencies.size} squad tags to check. Click the floor for the first start. Patrols, firing points and copied rewards follow. {fightId?'Other mission events stay in the original.':'Mission events stay in the original.'}</small>
-              {!fightId&&overview.plan.members.some(m=>!m.startActive)&&<small>Some groups need a new spawn event or Create actors when the map starts.</small>}
-              {!!overview.plan.loose.length&&<label><input type="checkbox" checked={useKit} onChange={e=>setUseKit(e.target.checked)}/>My destination kit contains these tags
-                <small style={{overflowWrap:'anywhere'}}>{overview.plan.loose.join(' · ')}</small></label>}
-              <button type="button" disabled={needsPickup||!!overview.plan.loose.length&&!useKit} onClick={()=>void transferSquad()}>{fightId?'Place fight':'Place squad'}</button>
+            {transferPlan&&<>
+              <small>{transferPlan.starts} starts · {transferPlan.dependencies.size} squad tags to check. Click the floor for the first start. Patrols, firing points and copied rewards follow. {fightId?'Other mission events stay in the original.':'Mission events stay in the original.'}</small>
+              {!fightId&&transferPlan.members.some(m=>!m.startActive)&&<small>Some groups need a new spawn event or Create actors when the map starts.</small>}
+              <strong>Enemies and weapons</strong>
+              <small>Changes apply to every use in this formation. Rewards stay separate.</small>
+              {kitTarget&&!entry&&<button type="button" onClick={loadRoster} disabled={kit?.message==='Reading tags…'}>{kit?'Refresh kit choices':'Load kit enemies & weapons'}</button>}
+              {kit&&!entry&&<small role="status">{kit.message}</small>}
+              {Array.from(transferPlan.tags,([key,tag])=>{
+                const choices=transferPlan.alternatives[tag.kind];
+                const value=tagLinks.get(key)??'';
+                return <label key={key} style={{overflowWrap:'anywhere'}}>
+                  {tag.kind==='actv'?'Enemy':'Weapon'} · {nameOf(tag.path)}
+                  <select title={tag.path} value={value} onChange={e=>{
+                    setTagLinks(new Map(tagLinks).set(key,e.target.value));setUseKit(false);setError('');
+                  }}>
+                    <option value="">Keep · {tag.path}</option>
+                    {value&&!choices.includes(value)&&<option value={value} disabled>Unavailable · {value}</option>}
+                    {choices.map(path=><option key={path} value={path}>{nameOf(path)} · {path}</option>)}
+                  </select>
+                  {tag.issue&&<small role="alert">{tag.issue}</small>}
+                  {!choices.length&&<small>Import a matching {tag.kind==='actv'?'enemy':'weapon'} into this map to replace it.</small>}
+                </label>;
+              })}
+              {!!transferPlan.loose.length&&<label><input type="checkbox" checked={useKit} onChange={e=>setUseKit(e.target.checked)}/>My destination kit contains these tags
+                <small style={{overflowWrap:'anywhere'}}>{transferPlan.loose.join(' · ')}</small></label>}
+              <button type="button" disabled={needsPickup||!!transferPlan.issue||!!transferPlan.loose.length&&!useKit} onClick={()=>void transferSquad()}>{fightId?'Place fight':'Place squad'}</button>
             </>}
           </>}
         </fieldset>}

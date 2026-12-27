@@ -609,6 +609,18 @@ it('copies fight rewards with shared dependency recovery or individual substitut
     return {...(asset.class==='actv'?actor:asset.class==='weap'?gun:kit),id:'new'+asset.class,nativePath:'gs_assets_dest/'+asset.class};
   };
   calls.length=0;
+  const changed=await prepareSquadTransfer(dest,prizeMission,'guards',false,false,extract,id,new Map(),{
+    kit:{actors:['characters/elite'],weapons:['weapons/pistol']},
+    links:new Map([['actv:'+actor.nativePath,'characters/elite'],['weap:'+gun.nativePath,'weapons/pistol']])
+  });
+  assert.deepEqual(calls,['weap','eqip']);
+  const revised=placeTransferredFight(dest,prizeMission,changed,[5,2,0],90,new Map());
+  const savedFight=JSON.parse(JSON.stringify(revised.project.quickForge)) as typeof prizeDoc;
+  assert.deepEqual(savedFight.campaignEncounters!.map(e=>[e.actorPath,e.spawner?.weapon]),[
+    ['characters/elite','weapons/pistol'],['characters/elite','weapons/pistol'],['characters/elite',undefined]]);
+  const rifle=readCampaignFight(savedFight.logic!.rules[0])!.rewards![0][0];
+  assert.equal(savedFight.placements.find(p=>p.id===rifle)?.tagPath,gun.tagPath);
+  calls.length=0;
   const all=await prepareSquadTransfer(dest,prizeMission,'guards',false,false,extract,id);
   assert.deepEqual(calls,['actv','weap','eqip']);
   const moved=placeTransferredFight(dest,prizeMission,all,[5,2,0],90,new Map());
@@ -695,6 +707,27 @@ it('transfers a mixed campaign squad with shared actor and weapon ownership in o
   assert.deepEqual(historyReducer(undone,{type:'redo'}).current!.quickForge!.campaignEncounters,copies);
   assert.equal(JSON.stringify(origin),before);
   assert.throws(()=>copyCampaignSpawner(copies,'scout',[5,2,0],90,true,()=>true,result.members),/overlaps/);
+  const localActor={...actor,id:'local',nativePath:'gs_assets_local/elite',tagId:42,tagPath:'characters/elite'};
+  const local={...dest,nativeAssetImports:[localActor]};
+  const damaged={...origin,nativeAssetImports:[gun]};
+  const links=new Map([['actv:gs_assets_a/grunt',localActor.nativePath],['weap:gs_assets_b/rifle','weapons/pistol']]);
+  const kit={actors:[],weapons:['weapons/pistol']};
+  const rejectImport=async()=>{throw Error('Unexpected import');};
+  const remap=await prepareSquadTransfer(local,damaged,'scout',true,false,rejectImport,undefined,new Map(),{links,kit});
+  assert.equal(remap.bindings.length,0);
+  assert.deepEqual(remap.members.map(m=>[m.actorPath,m.spawner?.weapon]),Array(2).fill([localActor.nativePath,'weapons/pistol']));
+  assert.deepEqual(remap.members[0].patrol,squad.patrol);
+  assert.deepEqual(remap.members[0].combat,squad.combat);
+  for(const bad of ['gs_assets_missing/elite','weapons/pistol']){
+    const invalid=new Map(links).set('actv:gs_assets_a/grunt',bad);
+    const issue=await prepareSquadTransfer(local,damaged,'scout',true,true,rejectImport,undefined,new Map(),{links:invalid,kit}).catch(String);
+    assert.match(String(issue),/Replacement unavailable/);
+  }
+  const partial=await prepareSquadTransfer(local,damaged,'scout',true,false,async()=>gun,undefined,new Map(),
+    {links:new Map([['actv:gs_assets_a/grunt',localActor.nativePath]])});
+  assert.equal(partial.members[0].actorPath,localActor.nativePath);
+  assert.equal(partial.bindings.length,1);
+  assert.equal(JSON.stringify(origin),before);
   origin.nativeAssetImports=[];
   assert.throws(()=>planSquadTransfer(origin,'scout',true),/Reimport/);
   squad.actorPath='characters/grunt';
