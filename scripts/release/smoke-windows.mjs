@@ -1307,11 +1307,11 @@ try {
           if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click({timeout:8000});
           const setup=logic.locator('details').filter({has:page.getByText('Build a combat objective',{exact:true})}).last();
           await setup.getByText('Build a combat objective',{exact:true}).click({timeout:8000});
-          await setup.getByLabel('First group',{exact:true}).selectOption(squads[0].name,{timeout:8000});
+          await setup.getByRole('combobox',{name:'First group',exact:true}).selectOption(squads[0].name,{timeout:8000});
           await setup.getByLabel('First objective').fill('Clear the entrance for a pistol.',{timeout:8000});
           await setup.getByText(/^Supplies after fight 1/).click({timeout:8000});
           await setup.getByLabel('Add pickup').selectOption(supply.id,{timeout:8000});
-          await setup.getByLabel('Second group',{exact:true}).selectOption(squads[2].name,{timeout:8000});
+          await setup.getByRole('combobox',{name:'Second group',exact:true}).selectOption(squads[2].name,{timeout:8000});
           await setup.getByLabel('Second objective').fill('Clear the next room.',{timeout:8000});
           await setup.getByLabel('Mission outcome').selectOption('save',{timeout:8000});
           await setup.getByRole('button',{name:'Add combat sequence'}).click({timeout:8000});
@@ -1517,8 +1517,10 @@ try {
               if(pickup?.firstTick==null||first?.firstActiveTick==null||next?.firstActiveTick==null)return false;
               expect(live.pickupTypes).toHaveLength(1);
               expect(pickup.nativePath).toBe(supply.tagPath);
-              expect(pickup.firstTick).toBeGreaterThan(first.firstActiveTick);
-              expect(next.firstActiveTick).toBeGreaterThan(first.firstActiveTick);
+              expect(first.firstActorDeathTick).not.toBeNull();
+              expect(first.firstActorDeathTick).toBeGreaterThan(first.firstActiveTick);
+              expect(pickup.firstTick).toBeGreaterThan(first.firstActorDeathTick);
+              expect(next.firstActiveTick).toBeGreaterThan(first.firstActorDeathTick);
               fightSupply=state;
               return true;
             },{timeout:60000,intervals:[500,900]}).toBe(true);
