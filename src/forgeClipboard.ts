@@ -1,5 +1,5 @@
 import {SavedSurfaceError,type VolumePrefab,type ConstructionOptions,placeLibrarySection,baseOfBrush,workshopPlacement,checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
-import {type DeviceLinks,collectDeviceLinks,validateDeviceLinks,pasteWiringIssue,attachDeviceLinks,campaignPickups,fightAreas,combatStages,campaignStageRange,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
+import {type WaveTargets,retargetWaves,copiedWaveSlots,type DeviceLinks,collectDeviceLinks,validateDeviceLinks,pasteWiringIssue,attachDeviceLinks,campaignPickups,fightAreas,combatStages,campaignStageRange,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
 import {copyCampaignFormation,campaignEncounterStarts,campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
 import { type TeamCopy, planTeamCopy, pointInsideForgeRoom, appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
 import type { ForgePlacement, ForgeNode, ForgeMaterial, ForgeAsset } from './forge';
@@ -485,7 +485,7 @@ export async function prepareVolumeMaterials(project:Project, prefab:import('./b
 
 /** Stage one complete library drop before the editor's geometry check and history edit. */
 export async function prepareSavedVolume(project:Project,source:VolumePrefab,point:Vec3,material:string,
-  options:ConstructionOptions,items?:{assets:ReadonlyMap<string,string>;wire:boolean;teams?:TeamCopy},prepare=prepareAssetImport){
+  options:ConstructionOptions,items?:{assets:ReadonlyMap<string,string>;wire:boolean;teams?:TeamCopy;waves?:WaveTargets},prepare=prepareAssetImport){
   const doc=project.quickForge;
   if(!doc?.workshop||doc.native)throw Error('Open an editable Workshop level first.');
   const clip=items?positionVolumeItems(source,point,options.prefabHeading??0):undefined;
@@ -493,13 +493,14 @@ export async function prepareSavedVolume(project:Project,source:VolumePrefab,poi
     const plan=planTeamCopy(doc.objectives,clip.nodes,items?.teams);
     if(plan.issue)throw Error(plan.issue);
     clip.nodes=plan.nodes;
+    if(items?.wire&&clip.wiring)checkWavePlan(project,clip.wiring,items.waves);
   }
   const {prefab,bindings}=await prepareVolumeMaterials(project,source,prepare,
     options.replacements?.prefabId===source.id?options.replacements.materials:undefined);
   const placed=placeLibrarySection(doc,'prefab:'+source.id,point,material,{...options,prefabs:[prefab]});
   if(!clip?.nodes.length||!items)return {...placed,bindings,itemIds:[] as string[]};
   const target={...bindings.reduce(attachAssetImport,project),quickForge:placed.document};
-  const paste=await prepareForgePaste(target,clip,prepare,undefined,items.assets,items.wire);
+  const paste=await prepareForgePaste(target,clip,prepare,undefined,items.assets,items.wire,undefined,items.waves);
   const result=applyForgePaste(target,paste,[0,0,0]);
   return {...placed,itemIds:result.ids,document:result.project.quickForge!,bindings:[...bindings,...paste.bindings]};
 }
@@ -608,9 +609,17 @@ export function pastePlacementOptions(project:Project,clip:ForgeClipboard,includ
   });
 }
 
+function checkWavePlan(project:Project,links:DeviceLinks,targets?:WaveTargets){
+  const wiring=retargetWaves(links,targets);
+  const issue=pasteWiringIssue(project.quickForge!,wiring,project);
+  if(issue)throw Error(issue);
+  return wiring;
+}
+
 function checkPastePlacements(project:Project,paste:PreparedForgePaste){
   const doc=project.quickForge!;
-  const issue=pasteWiringIssue(doc,paste.wiring);
+  if(paste.wavePlan&&paste.wavePlan!==project.firefight)throw Error('The wave plan changed. Review the destination waves and paste again.');
+  const issue=pasteWiringIssue(doc,paste.wiring,project);
   if(issue)throw Error(issue);
   if((doc.logic?.triggers.length??0)+paste.nodes.filter(n=>n.type==='trigger').length>64)
     throw Error('This paste would exceed 64 trigger areas. Select fewer areas.');
@@ -631,6 +640,7 @@ function checkPastePlacements(project:Project,paste:PreparedForgePaste){
 }
 
 export interface PreparedForgePaste {
+  wavePlan?:Project["firefight"];
   wiring?:DeviceLinks;
   localAssets:Set<string>;
   importedAssets:Map<string,string>;
@@ -650,7 +660,7 @@ export async function prepareForgePaste(
   choices:ReadonlyMap<string,string>=new Map(),
   assets:ReadonlyMap<string,string>=new Map(),
   includeWiring=true,
-  teams?:TeamCopy,
+  teams?:TeamCopy,waves?:WaveTargets,
 ): Promise<PreparedForgePaste> {
   validate(clip);
   if (!project.quickForge) throw Error('Open an editable QuickForge map before pasting.');
@@ -658,7 +668,8 @@ export async function prepareForgePaste(
   if(plan.issue)throw Error(plan.issue);
   if(!plan.nodes.length)throw Error('No items remain after excluding flags.');
   const result: PreparedForgePaste = {
-    wiring:includeWiring&&clip.wiring&&(clip.wiring.devices.length||clip.wiring.rules.length)?structuredClone(clip.wiring):undefined,
+    wavePlan:includeWiring&&copiedWaveSlots(clip.wiring).size?project.firefight:undefined,
+    wiring:includeWiring&&clip.wiring&&(clip.wiring.devices.length||clip.wiring.rules.length)?structuredClone(checkWavePlan(project,clip.wiring,waves)):undefined,
     localAssets:new Set(),importedAssets:new Map(),
     targetId: project.id,
     targetRuntime: project.quickForge.runtimeId,

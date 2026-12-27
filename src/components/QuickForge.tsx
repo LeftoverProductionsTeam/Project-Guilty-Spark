@@ -123,7 +123,7 @@ import BspWorkshop, {WORKSHOP_SHAPES} from './BspWorkshop';
 import VolumeSetPicker,{CopyTeams} from './VolumeSetPicker';
 
 import LogicEvents from './LogicEvents';
-import { pasteWiringIssue, addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
+import { copiedWaveSlots,retargetWaves,type WaveTargets,pasteWiringIssue, addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
 import {workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
   addWorkshopPortal, updateWorkshopVolume, workshopPortalSection, extrudeFace, placeWorkshopPrimitive, placeLibrarySection, nextWorkshopName, saveVolumePrefab, sectionNames, tunnelDefaults, tunnelRings, SavedSurfaceError, type VolumePrefab} from '../bspWorkshop';
 import type {BspBrush,WorkshopPrimitive,WorkshopSelection,WorkshopSetSelection} from '../bspWorkshop';
@@ -450,7 +450,7 @@ export function NewMapWizard({
     </div>
   );
 }
-type SavedItems={assets:Map<string,string>;wire:boolean;teams?:TeamCopy};
+type SavedItems={assets:Map<string,string>;wire:boolean;teams?:TeamCopy;waves?:WaveTargets};
 type SurfaceRetry={
   source:VolumePrefab;message:string;ids:string[];canRetry:boolean;destination:QuickForgeDocument;
   choices:Map<string,string>;retry:(choices:Map<string,string>)=>void;
@@ -510,7 +510,7 @@ type PasteRecovery=SavedItems & {error:PlacementImportError;choices?:Map<string,
 function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery}:{
   recovery?:PasteRecovery;
   shapesOnly?:()=>void;
-  project:Project;clip:ForgeClipboard;onPaste:(choices:Map<string,string>,assets:Map<string,string>,wire:boolean,teams:TeamCopy)=>void;onCancel:()=>void;
+  project:Project;clip:ForgeClipboard;onPaste:(choices:Map<string,string>,assets:Map<string,string>,wire:boolean,teams:TeamCopy,waves:WaveTargets)=>void;onCancel:()=>void;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   const [choices,setChoices]=useState(()=>recovery?.choices??new Map<string,string>());
@@ -538,7 +538,9 @@ function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery}:{
   const [teams,setTeams]=useState<TeamCopy>(recovery?.teams??{});
   const teamPlan=useMemo(()=>planTeamCopy(project.quickForge!.objectives,clip.nodes,teams),[project,clip,teams]);
   const links=clip.wiring;
-  const wiringIssue=wire?pasteWiringIssue(project.quickForge!,links):'';
+  const [waves,setWaves]=useState<WaveTargets>(()=>recovery?.waves??new Map());
+  const slots=copiedWaveSlots(links),plan=project.firefight;
+  const wiringIssue=wire&&links?pasteWiringIssue(project.quickForge!,retargetWaves(links,waves),project):'';
   const title=shapesOnly?'Place saved set':teamPlan.flags.length?'Paste team base':links?'Paste objects and connections':assets.length?rows.length?'Paste assets and materials':'Paste assets':'Paste with materials';
   const needs=rows.filter(({material,required})=>required&&!choices.has(material.id));
   const total=project.quickForge!.materials.length+rows.filter(({material,same})=>!same&&!choices.has(material.id)).length;
@@ -552,7 +554,23 @@ function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery}:{
       {!!(links.devices.length||links.rules.length)&&<label><input type="checkbox" checked={wire} onChange={e=>setWire(e.target.checked)}/>
         Keep connections and independent counters ({links.devices.length} devices · {links.rules.length} sequences)
       </label>}
-      {!!links.omitted&&<p role="status">{links.omitted} links or settings left out. Include every switch, machine and area that shares a counter. Custom scripts and mission events stay in the source map.</p>}
+      {wire&&plan&&!!slots.size&&['firefight','zombie'].includes(project.quickForge!.gameMode)&&
+        Array.from(slots,([key,source])=>{
+          const slot=waves.get(key)??source;
+          const change=(patch:Partial<typeof source>)=>setWaves(new Map(waves).set(key,{...slot,...patch}));
+          return <fieldset key={key} className="studio-fields">
+            <legend>After round {source.round}, wave {source.wave} in the original</legend>
+            <label>New round<select value={slot.round} onChange={e=>change({round:Number(e.target.value)})}>
+              {slot.round>plan.rounds&&<option disabled value={slot.round}>Choose a round</option>}
+              {Array.from({length:Math.min(plan.rounds,32)},(_,i)=><option key={i} value={i+1}>Round {i+1}</option>)}
+            </select></label>
+            <label>New wave<select value={slot.wave} onChange={e=>change({wave:Number(e.target.value)})}>
+              {slot.wave>plan.waves.length&&<option disabled value={slot.wave}>Choose a wave</option>}
+              {plan.waves.slice(0,32).map((wave,i)=><option key={wave.id} value={i+1}>{i+1} · {wave.name}</option>)}
+            </select></label>
+          </fieldset>;
+        })}
+      {!!links.omitted&&<p role="status">{links.omitted} links or settings left out. Include every device, vehicle, pickup and area used by the same sequence. Custom scripts and campaign fights stay in the source map.</p>}
       {wiringIssue&&<p role="alert">{wiringIssue}</p>}
     </>}
     {active&&<p>Choose a placed or imported asset of the same type. Copies keep their layout and settings.</p>}
@@ -594,7 +612,7 @@ function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery}:{
     <p role="status">{unresolved.length?unresolved.length+' asset choices remaining.':!rows.length?clip.nodes.length+' objects ready to paste.':needs.length?available.length?'Choose replacements for materials without a verified source.':'Add a surface material to this map first.':
       total>64?'Reuse '+(total-64)+' more materials to fit this map.':total+' of 64 material slots after paste.'}</p>
     <div className="button-row">
-      <button type="button" className="primary" disabled={!!teamPlan.issue||!teamPlan.nodes.length||!!wiringIssue||!!unresolved.length||!!needs.length||total>64} onClick={()=>onPaste(choices,replacements,wire,teams)}>{recovery?'Retry placement':shapesOnly?'Place with items':'Paste'}</button>
+      <button type="button" className="primary" disabled={!!teamPlan.issue||!teamPlan.nodes.length||!!wiringIssue||!!unresolved.length||!!needs.length||total>64} onClick={()=>onPaste(choices,replacements,wire,teams,waves)}>{recovery?'Retry placement':shapesOnly?'Place with items':'Paste'}</button>
       {shapesOnly&&<button type="button" onClick={shapesOnly}>Place shapes only</button>}
       <button type="button" onClick={onCancel}>Cancel</button>
     </div>
@@ -1609,16 +1627,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
     void commitPaste(copied);
   }
-  async function commitPaste(copied:ForgeClipboard,choices?:Map<string,string>,assets?:Map<string,string>,wire=true,teams?:TeamCopy){
+  async function commitPaste(copied:ForgeClipboard,choices?:Map<string,string>,assets?:Map<string,string>,wire=true,teams?:TeamCopy,waves?:WaveTargets){
     setPasteRequest(undefined);
     if(assetBusy||studioRole==='viewer'||!activity.active||latestProject.current.quickForge!==doc)return;
     setAssetBusy(true);
     const valid=beginAssetImport();
-    try{const prepared=await prepareForgePaste(latestProject.current,copied,undefined,choices,assets,wire,teams);if(!valid())return;const pasted=applyForgePaste(latestProject.current,prepared);edit(pasted.project,`Paste ${pasted.ids.length} QuickForge object(s)`);setSelected(pasted.ids);setWorkshopSelected(null);}
+    try{const prepared=await prepareForgePaste(latestProject.current,copied,undefined,choices,assets,wire,teams,waves);if(!valid())return;const pasted=applyForgePaste(latestProject.current,prepared);edit(pasted.project,`Paste ${pasted.ids.length} QuickForge object(s)`);setSelected(pasted.ids);setWorkshopSelected(null);}
     catch(error){
       if(!valid())return;
       if(error instanceof PlacementImportError&&latestProject.current.quickForge===doc){
-        setPasteRequest({clip:copied,destination:doc,recovery:{error,choices,assets:assets??new Map(),wire,teams}});
+        setPasteRequest({clip:copied,destination:doc,recovery:{error,choices,assets:assets??new Map(),wire,teams,waves}});
       }else notify(String(error),'error');
     }finally{if(valid())setAssetBusy(false);}
   }
@@ -2254,11 +2272,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const source = doc.workshop!;
     return {...doc, workshop:updateWorkshopVolume(source,brush)};
   }
-  function finishSavedDrop(assets?:Map<string,string>,wire=false,teams?:TeamCopy){
+  function finishSavedDrop(assets?:Map<string,string>,wire=false,teams?:TeamCopy,waves?:WaveTargets){
     const request=pasteRequest?.saved;
     setPasteRequest(undefined);
     if(!request||!activity.active||latestProject.current.quickForge!==doc)return;
-    void placeSavedVolume(request.key,request.point,request.material,assets?{assets,wire,teams}:null,request.override).then(brushId=>{
+    void placeSavedVolume(request.key,request.point,request.material,assets?{assets,wire,teams,waves}:null,request.override).then(brushId=>{
       if(!brushId||!assetAlive.current)return;
       if(bspMode)setWorkshopSelection({brushId});else setSurfaceSelection({brushId});
     });
@@ -2309,6 +2327,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const result=await call<GeometryReport>('quickforge_validate',{document:candidate});
     if(!assetAlive.current||latestProject.current.quickForge!==doc)
       throw Error('The map changed during validation. Select the geometry again.');
+    if(candidate.logic?.rules.some(r=>r.event.kind==='waveCleared')&&project.firefight!==latestProject.current.firefight)
+      throw Error('The wave plan changed during placement. Review the destination waves and try again.');
     const blockers=result.issues.filter(blocksWorkshopEdit);
     if(blockers.length)throw Error(blockers.map(issue=>issue.message).join('\n'));
     const target=bindings.reduce(attachAssetImport,latestProject.current);
@@ -2464,7 +2484,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         <RecoverSavedSurfaces request={surfaceRetry} cancel={()=>setSurfaceRetry(undefined)}/>}
       {pasteRequest?.destination===doc&&activity.active&&<PasteMaterials project={project} clip={pasteRequest.clip} recovery={pasteRequest.recovery}
         shapesOnly={pasteRequest.saved?()=>finishSavedDrop():undefined}
-        onCancel={()=>setPasteRequest(undefined)} onPaste={(choices,assets,wire,teams)=>pasteRequest.saved?finishSavedDrop(assets,wire,teams):void commitPaste(pasteRequest.clip,choices,assets,wire,teams)}/>}
+        onCancel={()=>setPasteRequest(undefined)} onPaste={(choices,assets,wire,teams,waves)=>pasteRequest.saved?finishSavedDrop(assets,wire,teams,waves):void commitPaste(pasteRequest.clip,choices,assets,wire,teams,waves)}/>}
       <div className="bsp-editor-switch" role="group" aria-label="Geometry authoring mode">
         <LevelToolbarSlot />
         <button

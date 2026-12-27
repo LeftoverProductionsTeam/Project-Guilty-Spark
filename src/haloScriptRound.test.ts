@@ -1,4 +1,6 @@
 import {exportHaloCeMission,exportHaloCeTransport,readNativeTransportSource,recoveredCampaignMission,composeRecoveredCampaignMission,haloSourceDeclarations,readRecoveredMissionSource} from './haloScript';
+import {pastePlacementOptions,saveVolumeItems,prepareSavedVolume,prepareForgePaste,applyForgePaste} from './forgeClipboard';
+import {boxBrush,saveVolumePrefab,tunnelDefaults} from './bspWorkshop';
 import {setWaveSupply,waveSupplyOwners,removeLogicReferences} from './nativeLogic';
 import {editWaveTimeline} from './firefight';
 import { describe, expect, it, assert } from 'vitest';
@@ -161,6 +163,59 @@ describe('native round attachment to existing source document',()=>{
       assert.throws(()=>setWaveSupply(saved,'p1','second'),/Logic/);
       assert.throws(()=>setWaveSupply(saved,'p0','missing'),/unique wave/);
     }
+  });
+  it('retargets a saved Firefight room and its selected rewards to a shorter Zombie round',async()=>{
+    const from=project(),target=project();
+    from.id='source';target.id='destination';
+    for(const p of [from,target]){
+      const doc=p.quickForge!;
+      doc.geometry=[];doc.objectives=[];doc.spawns=[];doc.placements=[];
+      doc.workshop={schemaVersion:1,brushes:[],portals:[]};
+      doc.materials=[{id:'floor',name:'Floor',shaderPath:'metal',color:[1,1,1]}];
+    }
+    from.firefight!.rounds=3;
+    target.firefight!.waves=target.firefight!.waves.slice(0,1);
+    target.quickForge!.gameMode='zombie';
+    const src=from.quickForge!;
+    src.workshop!.brushes.push(boxBrush('hall','space',[-4,-4,0],[4,4,4],'floor'));
+    src.placements=['door','ammo','other'].map((id,i)=>({
+      id,name:id,tagClass:i?'weap' as const:'mach' as const,tagPath:i?'weapons/pistol/pistol':'devices/door',
+      tagId:null,sourceSha256:null,sourceProjectId:null,position:[i,0,0] as [number,number,number],
+      rotation:[0,0,0] as [number,number,number],team:0,respawnSeconds:0,locked:false,visible:true
+    }));
+    src.logic!.devices.push({placementId:'door',powered:true,initialPosition:0});
+    src.logic!.rules.push({id:'open',name:'Open after clear',once:true,enabled:true,
+      event:{kind:'waveCleared',round:3,wave:2},actions:[{kind:'devicePosition',targetId:'door',value:1}]});
+    const scheduled=setWaveSupply(from,['ammo','other'],'second',3);
+    const original=JSON.stringify(scheduled);
+    const room=saveVolumePrefab(scheduled.quickForge!,'hall');
+    room.items=saveVolumeItems(scheduled,['door','ammo'],true);
+    const options={tunnel:tunnelDefaults,prefabs:[room],prefabHeading:90};
+    target.quickForge!.placements=src.placements.slice(0,2).map(p=>({...p,id:'local-'+p.id,name:'Local '+p.name,tagPath:p.tagPath+'_local'}));
+    const assets=new Map(pastePlacementOptions(target,room.items).map(row=>[row.key,row.alternatives[0][0]] as const));
+    const items={wire:true,assets};
+    const refused=await prepareSavedVolume(target,room,[10,4,2],'floor',options,items).catch(String);
+    assert.match(String(refused),/missing/);
+    const waves=new Map([['3:2',{round:1,wave:1}]]);
+    const invalid=new Map([['3:2',{round:0,wave:1}]]);
+    assert.match(String(await prepareForgePaste(target,room.items,undefined,undefined,assets,true,undefined,invalid).catch(String)),/1 to 32/);
+    const drop=await prepareSavedVolume(target,room,[10,4,2],'floor',options,{...items,waves});
+    const placed=JSON.parse(JSON.stringify(drop.document)) as typeof src;
+    assert.equal(placed.placements.length,4);
+    const pickup=placed.placements.find(p=>p.name.startsWith('ammo'))!;
+    assert.deepEqual(pickup.position,[10,5,2]);
+    assert.equal(waveSupplyOwners(placed).get(pickup.id)?.wave,1);
+    assert.ok(!waveSupplyOwners(placed).get(pickup.id)?.custom);
+    assert.deepEqual(placed.logic!.rules.map(r=>r.event),Array(2).fill({kind:'waveCleared',wave:1}));
+    const door=placed.placements.find(p=>p.tagClass==='mach'&&p.id!=='local-door')!;
+    assert.deepEqual(placed.logic!.rules[0].actions,[{kind:'devicePosition',value:1,targetId:door.id}]);
+    const revised=setWaveSupply({...target,quickForge:placed},pickup.id,'');
+    assert.equal(attachNativeFirefightRound(revised).quickForge!.logic!.rules.length,1);
+    assert.equal(JSON.stringify(scheduled),original);
+    const paste=await prepareForgePaste(target,room.items,undefined,undefined,assets,true,undefined,waves);
+    assert.throws(()=>applyForgePaste({...target,firefight:nativeRoundFixture()},paste),/plan changed/);
+    const plain=await prepareForgePaste(target,room.items,undefined,undefined,assets,false);
+    assert.equal(applyForgePaste(target,plain).project.quickForge!.logic!.rules.length,0);
   });
   it('binds the current rules and startup through existing handwritten modules, preserving unrelated source and input identity',()=>{
     const original=project(),next=attachNativeFirefightRound(original);

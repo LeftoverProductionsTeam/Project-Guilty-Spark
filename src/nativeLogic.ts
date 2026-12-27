@@ -676,7 +676,7 @@ export function addLogicTrigger(
 // timeline-owned sequences here. Keep custom branches and delays in Logic / Events.
 const waveSupplyName='Wave supplies';
 function simpleWaveSupplies(rule:LogicRule){
-  return rule.id.startsWith('wave-supply-')&&rule.name===waveSupplyName&&rule.enabled&&rule.once&&!rule.condition&&!rule.branch&&
+  return typeof rule.id==='string'&&rule.id.startsWith('wave-supply-')&&rule.name===waveSupplyName&&rule.enabled&&rule.once&&!rule.condition&&!rule.branch&&
     rule.event.kind==='waveCleared'&&rule.actions.every(a=>a.kind==='releaseSupplies');
 }
 
@@ -1083,7 +1083,11 @@ function circuitGroups(rules:LogicRule[]){
   return groups;
 }
 
-function localDeviceRule(r:LogicRule,triggers:Set<string>,bound:Set<string>,vehicles:Set<string>){
+function pickupIds(nodes:ForgeNode[]){
+  return new Set(nodes.filter(n=>n.type==='placement'&&(n.value.tagClass==='weap'||n.value.tagClass==='eqip')).map(n=>n.value.id));
+}
+
+function localDeviceRule(r:LogicRule,triggers:Set<string>,bound:Set<string>,vehicles:Set<string>,pickups:Set<string>){
   const unit=(n:number)=>Number.isFinite(n)&&n>=0&&n<=1;
   const seconds=(n:number)=>Number.isFinite(n)&&n>=0&&n<=3600;
   const short=(n:number)=>Number.isInteger(n)&&n>=-32768&&n<=32767;
@@ -1094,11 +1098,14 @@ function localDeviceRule(r:LogicRule,triggers:Set<string>,bound:Set<string>,vehi
     Array.isArray(r.actions)&&r.actions.length>0&&r.actions.length<=16&&
     (!b||validName(b.name)&&comparison(b.comparison)&&short(b.value)&&
       (b.otherwiseFrom===undefined||Number.isInteger(b.otherwiseFrom)&&b.otherwiseFrom>0&&b.otherwiseFrom<r.actions.length))&&
-    (e.kind==='timer'?seconds(e.seconds)&&(r.once||e.seconds>=1/30):e.kind==='vehicleOccupied'||e.kind==='vehicleEmpty'?vehicles.has(e.targetId):e.kind==='variable'?validName(e.name)&&short(e.atLeast)&&(e.comparison===undefined||comparison(e.comparison)):
+    (e.kind==='waveCleared'?r.once&&Number.isInteger(e.wave)&&e.wave>=1&&e.wave<=32&&
+      Number.isInteger(e.round??1)&&(e.round??1)>=1&&(e.round??1)<=32:
+      e.kind==='timer'?seconds(e.seconds)&&(r.once||e.seconds>=1/30):e.kind==='vehicleOccupied'||e.kind==='vehicleEmpty'?vehicles.has(e.targetId):e.kind==='variable'?validName(e.name)&&short(e.atLeast)&&(e.comparison===undefined||comparison(e.comparison)):
       (e.kind==='enter'||e.kind==='exit')&&triggers.has(e.triggerId))&&
     (r.condition==null||bound.has(r.condition.targetId)&&unit(r.condition.atLeast))&&
     r.actions.every(a=>{
       switch(a.kind){
+        case 'releaseSupplies':return e.kind==='waveCleared'&&pickups.has(a.targetId);
         case 'delay':return seconds(a.seconds);
         case 'devicePosition':case 'devicePower':return bound.has(a.targetId)&&unit(a.value);
         case 'waitForArea':return triggers.has(a.triggerId);
@@ -1118,6 +1125,8 @@ export function collectDeviceLinks(doc:Pick<QuickForgeDocument,'logic'|'native'>
   const vehicles=new Set(nodes.filter(n=>n.type==='placement'&&n.value.tagClass==='vehi').map(n=>n.value.id));
   const selected=new Set(nodes.filter(n=>n.type==='trigger'||(n.type==='placement'&&
     (n.value.tagClass==='mach'||n.value.tagClass==='ctrl'||n.value.tagClass==='vehi'))).map(n=>n.value.id));
+  const pickups=pickupIds(nodes);
+  for(const id of pickups)selected.add(id);
   if(!selected.size)return;
   const links:DeviceLinks={devices:[],rules:[],omitted:0};
   const bound=new Set(logic.devices.filter(d=>selected.has(d.placementId)&&
@@ -1134,15 +1143,19 @@ export function collectDeviceLinks(doc:Pick<QuickForgeDocument,'logic'|'native'>
   }
   const triggers=new Set(nodes.filter(n=>n.type==='trigger').map(n=>n.value.id));
   const kept=new Set<LogicRule>();
-  for(const group of circuitGroups(logic.rules)){
+  // The timeline packs independent pickups together to save script slots.
+  // Split those batches by selection, never split an authored sequence.
+  const rules=logic.rules.map(rule=>simpleWaveSupplies(rule)
+    ?{...rule,actions:rule.actions.filter(a=>a.kind==='releaseSupplies'&&pickups.has(a.targetId))}:rule);
+  for(const group of circuitGroups(rules)){
     if(!group.some(rule=>[...selected].some(id=>referencesLogicTarget(rule,id))))continue;
-    if(!group.every(rule=>localDeviceRule(rule,triggers,bound,vehicles))||variableSequenceIssue(group)){
+    if(!group.every(rule=>localDeviceRule(rule,triggers,bound,vehicles,pickups))||variableSequenceIssue(group)){
       links.omitted+=group.length;
       continue;
     }
     for(const rule of group)kept.add(rule);
   }
-  links.rules=structuredClone(logic.rules.filter(rule=>kept.has(rule)));
+  links.rules=structuredClone(rules.filter(rule=>kept.has(rule)));
   if(!links.devices.length&&!links.rules.length&&!links.omitted)return;
   if(doc.native||logic.manualSource!=null)return {devices:[],rules:[],omitted:links.omitted+links.devices.length+links.rules.length};
   return links;
@@ -1166,21 +1179,54 @@ export function validateDeviceLinks(links:DeviceLinks,nodes:ForgeNode[]){
   for(const d of links.devices)if(d.positionControlId!=null&&
     (devices.get(d.placementId)!=='mach'||devices.get(d.positionControlId)!=='ctrl'||!bound.has(d.positionControlId)))
     throw Error('Include the switch with its machine.');
-  if(!links.rules.every(r=>localDeviceRule(r,triggers,bound,vehicles))||variableSequenceIssue(links.rules)||
-    circuitGroups(links.rules).some(group=>!group.some(r=>[...bound,...triggers,...vehicles].some(id=>referencesLogicTarget(r,id)))))
+  const pickups=pickupIds(nodes);
+  if(!links.rules.every(r=>localDeviceRule(r,triggers,bound,vehicles,pickups))||variableSequenceIssue(links.rules)||
+    circuitGroups(links.rules).some(group=>!group.some(r=>[...bound,...triggers,...vehicles,...pickups].some(id=>referencesLogicTarget(r,id)))))
     throw Error('A copied connection is incomplete or unsupported.');
+  for(const rule of links.rules)for(const a of rule.actions)
+    if(a.kind==='releaseSupplies'&&!pickups.delete(a.targetId))throw Error('Only one release is allowed per copied pickup.');
 }
 
-export function pasteWiringIssue(doc:QuickForgeDocument,links?:DeviceLinks){
+export type WaveSlot={round:number;wave:number};
+export type WaveTargets=ReadonlyMap<string,WaveSlot>;
+export function copiedWaveSlots(links?:DeviceLinks){
+  const slots=new Map<string,WaveSlot>();
+  for(const {event:e} of links?.rules??[])if(e.kind==='waveCleared')
+    slots.set((e.round??1)+':'+e.wave,{round:e.round??1,wave:e.wave});
+  return slots;
+}
+
+export function retargetWaves(links:DeviceLinks,targets?:WaveTargets):DeviceLinks{
+  if(!targets?.size)return links;
+  return {...links,rules:links.rules.map(rule=>{
+    const e=rule.event;
+    if(e.kind!=='waveCleared')return rule;
+    const slot=targets.get((e.round??1)+':'+e.wave);
+    if(!slot)return rule;
+    const {wave,round}=slot;
+    return {...rule,event:{kind:'waveCleared' as const,wave,...(round===1?{}:{round})}};
+  })};
+}
+
+export function pasteWiringIssue(doc:QuickForgeDocument,links?:DeviceLinks,project?:Pick<import('./types').Project,'firefight'>){
   if(!links||(!links.rules.length&&!links.devices.length))return '';
   if(doc.native||doc.logic?.manualSource!=null)return 'Use an editable level with visual events or paste without connections.';
+  for(const {round,wave} of copiedWaveSlots(links).values()){
+    if(!Number.isInteger(round)||!Number.isInteger(wave)||round<1||wave<1||round>32||wave>32)
+      return 'Choose a native round and wave from 1 to 32.';
+    if(!['firefight','zombie'].includes(doc.gameMode))return 'Wave events need Firefight or Zombie Survival. Paste without connections to keep only the objects.';
+    if(project&&!project.firefight)return 'Set up waves in Firefight rules or paste without connections.';
+    if(project?.firefight&&(round>project.firefight.rounds||wave>project.firefight.waves.length))
+      return 'Round '+round+', wave '+wave+' is missing. Choose an existing round and wave.';
+  }
   if(doc.gameMode!=='campaign'&&links.rules.some(r=>r.actions.some(a=>a.kind==='waitForArea')))
     return 'Waiting for an area requires a campaign. Paste without connections or choose a campaign.';
   if((doc.logic?.devices.length??0)+links.devices.length>64||(doc.logic?.rules.length??0)+links.rules.length>32)
     return 'The level supports 64 devices and 32 sequences. Free space or paste without connections.';
   const vehicles=new Set(links.rules.flatMap(r=>'targetId' in r.event?[r.event.targetId]:[]));
   if(vehicles.size&&doc.gameMode!=='campaign')return 'Vehicle connections require a campaign. Paste without connections or choose a campaign.';
-  if(logicNameCount(doc)+links.devices.length+vehicles.size>512)return 'This would exceed 512 named objects. Paste without connections or remove unused names.';
+  const supplies=links.rules.reduce((n,r)=>n+(r.enabled?r.actions.filter(a=>a.kind==='releaseSupplies').length:0),0);
+  if(logicNameCount(doc)+links.devices.length+vehicles.size+supplies>512)return 'This would exceed 512 named objects. Paste without connections or remove unused names.';
   return '';
 }
 
@@ -1217,13 +1263,15 @@ export function attachDeviceLinks(doc:QuickForgeDocument,links:DeviceLinks,nodes
   };
   for(const r of links.rules){
     const e=r.event,b=r.branch;
-    if(e.kind!=='timer'&&e.kind!=='enter'&&e.kind!=='exit'&&e.kind!=='variable'&&e.kind!=='vehicleOccupied'&&e.kind!=='vehicleEmpty')throw Error('Unsupported copied event.');
-    logic.rules.push({id:crypto.randomUUID(),name:r.name,enabled:r.enabled,once:r.once,
-      event:e.kind==='vehicleOccupied'||e.kind==='vehicleEmpty'?{kind:e.kind,targetId:local(e.targetId)}:e.kind==='timer'?{kind:e.kind,seconds:e.seconds}:e.kind==='variable'?
+    if(e.kind!=='timer'&&e.kind!=='enter'&&e.kind!=='exit'&&e.kind!=='variable'&&e.kind!=='vehicleOccupied'&&e.kind!=='vehicleEmpty'&&e.kind!=='waveCleared')throw Error('Unsupported copied event.');
+    logic.rules.push({id:(simpleWaveSupplies(r)?'wave-supply-':'')+crypto.randomUUID(),name:r.name,enabled:r.enabled,once:r.once,
+      event:e.kind==='waveCleared'?{kind:e.kind,wave:e.wave,...(e.round?{round:e.round}:{})}:
+        e.kind==='vehicleOccupied'||e.kind==='vehicleEmpty'?{kind:e.kind,targetId:local(e.targetId)}:e.kind==='timer'?{kind:e.kind,seconds:e.seconds}:e.kind==='variable'?
         {kind:e.kind,name:counter(e.name),atLeast:e.atLeast,comparison:e.comparison}:{kind:e.kind,triggerId:local(e.triggerId)},
       ...(b?{branch:{name:counter(b.name),comparison:b.comparison,value:b.value,otherwiseFrom:b.otherwiseFrom}}:{}),
       ...(r.condition?{condition:{targetId:local(r.condition.targetId),atLeast:r.condition.atLeast}}:{}),
       actions:r.actions.map(a=>{
+        if(a.kind==='releaseSupplies')return {kind:a.kind,targetId:local(a.targetId)};
         if(a.kind==='delay')return {kind:a.kind,seconds:a.seconds};
         if(a.kind==='devicePower'||a.kind==='devicePosition')return {kind:a.kind,targetId:local(a.targetId),value:a.value};
         if(a.kind==='waitForArea')return {kind:a.kind,triggerId:local(a.triggerId)};

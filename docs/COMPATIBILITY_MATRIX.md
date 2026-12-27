@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+- P03-007 / P03-008 saved survival rooms reuse Spark’s clipboard, Workshop transforms, device events and WaveCleared contract. Original Spark code. No external dependencies or attribution changes. In-memory local tag substitutions and event remapping checked. No release build.
+
 - P03-007 / P03-008 round-aware wave events extend Spark’s own WaveCleared schema and use the existing gs_ff_round, gs_ff_wave and gs_ff_state controller values. No external code, dependencies or notice changes. Frontend plan and controller attachment checks passed. Rust parsed only. Later-round timing requires native verification.
 
 - P03-007 / P03-008 use Spark’s existing native_logic.rs WaveCleared and ReleaseSupplies, gs_ff_round 1, with editWaveTimeline and attachNativeFirefightRound. Original Spark work. No imported code or dependency changes. Generated controller attachment checked in memory, no native build or runtime claim.

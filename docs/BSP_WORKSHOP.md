@@ -48,6 +48,8 @@ Set the rotation and drag the saved set into a Workshop map. Review the destinat
 
 ## Copy a door and its controls
 
+For a survival room, include its devices, triggers and pickups. In the destination choose **New round** and **New wave** for each original wave clear. You can copy individual pickups scheduled together in Map pickups. Include every target of a custom event to keep that event. Clear the connections checkbox to place the objects without the original schedule.
+
 For a campaign garage, select the vehicle and use **Logic / Events → Garage door → Connect garage door**. Include the vehicle and its door together in the saved set. Each connected copy gets its own vehicle name. Transport roles and crew assignments remain in the source.
 
 Select the door, its switch, the trigger areas and any other devices used by the same event. In the World Outliner choose **Copy**. Open the destination and choose **Paste…**. Leave **Keep connections and independent counters** checked. Review any omitted links before pasting. To copy only the objects, clear the checkbox.
