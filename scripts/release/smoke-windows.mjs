@@ -925,7 +925,7 @@ try {
       await picker.getByLabel('Ramp',{exact:true}).uncheck();
       await expect(picker.locator(':scope > summary')).toContainText('3 selected');
       await expect(picker.getByLabel(/^Portal 1 ·/)).toBeChecked();
-      await expect(picker.locator('.volume-set-items input:checked')).toHaveCount(4);
+      await expect(picker.locator(':scope > .volume-set-items input:checked')).toHaveCount(4);
       await picker.getByRole('button',{name:'Save shapes only',exact:true}).click();
       await expect(shelf.getByRole('button',{name:'East wing · 3',exact:true})).toBeAttached();
       await page.keyboard.press('Control+s');
