@@ -1,7 +1,7 @@
 import {boxBrush,addWorkshopPortal,workshopPortalSection,saveVolumePrefab,placeLibrarySection,tunnelDefaults} from './bspWorkshop';
 import { assert, beforeEach, expect, it, vi } from 'vitest';
-import { appendForgeNodes, forgeNodes } from './forge';
-import { prepareVolumeMaterials, applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
+import { createBrush, appendForgeNodes, forgeNodes } from './forge';
+import { pasteMaterialOptions, prepareVolumeMaterials, applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
 import { historyReducer, initialHistory } from './editor';
 import type { Project, NativeAssetImport } from './types';
 const project = (): Project => ({
@@ -273,6 +273,64 @@ it('copies native patrol source within its encounter and rejects malformed waits
 
 it('firing points preserve native group on same-map paste and refuse cross-map ownership or malformed groups',async()=>{
  const original=project();original.quickForge!.gameMode='campaign';original.quickForge!.campaignEncounters=[{name:'guards',actorPath:'characters/grunt',position:[0,0,0],startActive:false,count:1,combat:{points:[{id:'f',position:[1,2,3],group:'z'}],groups:{attacking:['z'],attackingSearch:[],attackingGuard:['z'],defending:[],defendingSearch:[],defendingGuard:[]}}}];const point=forgeNodes(original.quickForge!).find(n=>n.type==='campaignFiring')!;copyForgeSelection(original,[point.value.id]);const clip=readForgeSelection()!;const next=applyForgePaste(original,await prepareForgePaste(original,clip));expect(next.project.quickForge!.campaignEncounters![0].combat!.points[1].group).toBe('z');await expect(prepareForgePaste({...original,id:'elsewhere'},clip)).rejects.toThrow(/belong to their source encounter/);const raw=JSON.parse(storage.get('guilty-spark:forge-clipboard-v1')!);raw.nodes[0].value.group='bad';storage.set('guilty-spark:forge-clipboard-v1',JSON.stringify(raw));expect(readForgeSelection()).toBeNull();
+});
+
+it('keeps terrain paint through cross-map admission, material replacement, history and repeated paste',async()=>{
+  const source=project(),dest={...project(),id:'other'};
+  const tile=createBrush('terrain',[1,2,3],'sand');
+  tile.heights![2]=.75;
+  tile.terrainMaterials=Array.from({length:tile.steps**2},(_,i)=>['','grass','stone','grass'][i%4]);
+  source.quickForge!.geometry=[tile];
+  const shader={...binding,tagClass:'senv',tagPath:'levels/grass',nativePath:'gs_assets_src/grass'};
+  source.nativeAssetImports=[shader];
+  source.quickForge!.materials=[
+    {id:'sand',name:'Sand',color:[1,1,0],shaderPath:null},
+    {id:'grass',name:'Grass',color:[0,1,0],shaderPath:'GS_ASSETS_SRC\\Grass'},
+    {id:'stone',name:'Stone',color:[.5,.5,.5],shaderPath:'levels/stone'}];
+  dest.quickForge!.materials=[{id:'grass',name:'Marble',color:[1,1,1],shaderPath:null}];
+  const before=JSON.stringify(source);
+  copyForgeSelection(source,[tile.id]);
+  const clip=readForgeSelection()!;
+  assert.equal(clip.materials.length,3);
+  assert.deepEqual(pasteMaterialOptions(dest,clip).filter(r=>r.required).map(r=>r.material.id),['stone']);
+  let calls=0;
+  const prepare=async()=>{calls++;return {...shader,id:'dest',nativePath:'gs_assets_dest/grass'};};
+  const choices=new Map([['stone','grass']]);
+  const prepared=await prepareForgePaste(dest,clip,prepare,choices);
+  assert.equal(calls,1);
+  const pasted=applyForgePaste(dest,prepared);
+  const reopened=JSON.parse(JSON.stringify(pasted.project)) as Project;
+  const map=reopened.quickForge!,copy=map.geometry[0];
+  const grass=map.materials.find(m=>m.shaderPath==='gs_assets_dest/grass')!;
+  assert.ok(grass.id!=='grass');
+  assert.deepEqual(copy.heights,tile.heights);
+  assert.deepEqual(copy.terrainMaterials,tile.terrainMaterials.map(id=>id==='grass'?grass.id:id==='stone'?'grass':''));
+  assert.equal(copy.materialId,map.materials.find(m=>m.name==='Sand')!.id);
+  assert.equal(JSON.stringify(source),before);
+  const history=historyReducer(historyReducer(initialHistory,{type:'load',project:dest}),{type:'edit',project:pasted.project,description:'Paste terrain'});
+  const undone=historyReducer(history,{type:'undo'});
+  assert.deepEqual(undone.current,dest);
+  assert.deepEqual(historyReducer(undone,{type:'redo'}).current!.quickForge!.geometry[0].terrainMaterials,copy.terrainMaterials);
+  const same=await prepareForgePaste(source,clip,prepare);
+  assert.equal(same.materials.length,0);
+  assert.equal(same.reusedMaterials.length,3);
+  assert.equal(calls,1);
+  const again=await prepareForgePaste(reopened,clip,prepare,choices);
+  assert.equal(again.materials.length,0);
+  assert.equal(again.reusedMaterials.length,3);
+  assert.equal(calls,1);
+  const conflict={...dest,nativeAssetImports:[{...shader,id:'foreign',nativePath:'gs_assets_dest/grass',tagId:97}]};
+  assert.throws(()=>applyForgePaste(conflict,prepared),/different shader/);
+  const changed=structuredClone(dest);
+  changed.quickForge!.materials[0].name='Changed';
+  assert.throws(()=>applyForgePaste(changed,prepared),/material changed/);
+  const missing=structuredClone(clip);
+  missing.materials=missing.materials.filter(m=>m.id!=='grass');
+  let issue='';
+  try{await prepareForgePaste(dest,missing,prepare,choices);}catch(e){issue=String(e);}
+  assert.match(issue,/missing its source material/);
+  tile.terrainMaterials.pop();
+  assert.throws(()=>copyForgeSelection(source,[tile.id]),/terrain grid/);
 });
 
 it('substitutes exact destination materials before staging and protects original and portal surfaces',async()=>{

@@ -5,7 +5,7 @@ import type { ForgeNode, ForgeMaterial, ForgeAsset } from './forge';
 import type { Project, NativeAssetImport, RuntimeId } from './types';
 import { prepareAssetImport, attachAssetImport } from './nativeAssetImport';
 
-interface ForgeClipboard {
+export interface ForgeClipboard {
   version: 1;
   sourceProjectId: string;
   runtimeId: RuntimeId;
@@ -34,6 +34,7 @@ function validate(value: unknown): asserts value is ForgeClipboard {
     clip.nativeImports.length > 128
   )
     throw Error('The copied QuickForge selection is invalid or too large.');
+  if(new Set(clip.materials.map(m=>m.id)).size!==clip.materials.length)throw Error('Copied material IDs must be unique.');
   const ids = new Set<string>();
   for (const node of clip.nodes) {
     if (
@@ -54,6 +55,12 @@ function validate(value: unknown): asserts value is ForgeClipboard {
     if(node.type==='campaignPatrol'){const v=node.value;campaignPatrolPoints({name:v.encounterName,actorPath:'clipboard',position:[0,0,0],startActive:false,patrol:{points:[{id:v.startId,position:v.position,facingRadians:v.facing,waitSeconds:v.waitSeconds,weight:v.weight}]}});}
     ids.add(node.value.id);
     transformForgeNode(node, node.value.position, nodeRotation(node), [1, 1, 1]);
+    if(node.type==='brush'&&node.value.terrainMaterials!==undefined){
+      const {kind,steps,terrainMaterials:cells}=node.value;
+      if(!Array.isArray(cells)||(cells.length&&(kind!=='terrain'||!Number.isInteger(steps)||steps<1||
+        cells.length!==steps**2||cells.some(id=>id!==''&&!text(id,128)))))
+        throw Error('The painted cells do not match the terrain grid. Repair the terrain before copying.');
+    }
     if (node.type === 'brush' && !Object.hasOwn(brushNames, node.value.kind))
       throw Error('The copied geometry kind is unsupported.');
     if (
@@ -78,8 +85,13 @@ export function copyForgeSelection(project: Project, ids: string[]): number {
   if (!project.quickForge) return 0;
   const nodes = forgeNodes(project.quickForge).filter((n) => ids.includes(n.value.id) && !n.value.locked);
   if (!nodes.length) return 0;
-  const materialIds = new Set(nodes.flatMap((n) => (n.type === 'brush' ? [n.value.materialId] : [])));
+  const materialIds=new Set<string>();
+  for(const node of nodes)if(node.type==='brush'){
+    materialIds.add(node.value.materialId);
+    for(const id of node.value.terrainMaterials??[])if(id)materialIds.add(id);
+  }
   const materials = project.quickForge.materials.filter((m) => materialIds.has(m.id));
+  if(materials.length!==materialIds.size)throw Error('Repair missing terrain or surface materials before copying.');
   const value: ForgeClipboard = {
     version: 1,
     sourceProjectId: project.id,
@@ -89,7 +101,7 @@ export function copyForgeSelection(project: Project, ids: string[]): number {
     nativeImports: structuredClone(
       (project.nativeAssetImports ?? []).filter(
         (b) =>
-          materials.some((m) => m.shaderPath === b.nativePath) ||
+          materials.some((m) => m.shaderPath && workshopShaderKey(m.shaderPath)===workshopShaderKey(b.nativePath)) ||
           nodes.some(
             (n) =>
               n.type === 'placement' &&
@@ -161,6 +173,9 @@ function importResolver(project:Project,bindings:NativeAssetImport[],prepare:typ
   };
 }
 
+const sameSource=(a:NativeAssetImport,b:NativeAssetImport)=>a.tagClass===b.tagClass&&a.sourceProjectId===b.sourceProjectId&&
+  a.sourceSha256===b.sourceSha256&&a.tagId===b.tagId&&workshopShaderKey(a.tagPath)===workshopShaderKey(b.tagPath);
+
 // The saved paths belong to the original project. Only destination receipts can authorize staging.
 export async function prepareVolumeMaterials(project:Project, prefab:import('./bspWorkshop').VolumePrefab,
   prepare=prepareAssetImport,choices?:ReadonlyMap<string,string>) {
@@ -171,8 +186,6 @@ export async function prepareVolumeMaterials(project:Project, prefab:import('./b
     if(!project.quickForge)throw Error('Open the destination map first.');
     checkVolumeReplacements(project.quickForge,prefab,choices);
   }
-  const sameSource=(a:NativeAssetImport,b:NativeAssetImport)=>a.tagClass===b.tagClass&&a.sourceProjectId===b.sourceProjectId&&
-    a.sourceSha256===b.sourceSha256&&a.tagId===b.tagId&&workshopShaderKey(a.tagPath)===workshopShaderKey(b.tagPath);
   const imports=project.nativeAssetImports??[];
   const byId=new Map(imports.map(b=>[b.id,b]));
   const byPath=new Map(imports.filter(b=>b.tagClass==='senv').map(b=>[workshopShaderKey(b.nativePath),b]));
@@ -206,6 +219,23 @@ export async function prepareVolumeMaterials(project:Project, prefab:import('./b
   return {prefab:{...prefab,materials},bindings};
 }
 
+export function pasteMaterialOptions(project:Project,clip:ForgeClipboard){
+  const destination=project.quickForge?.materials??[];
+  return clip.materials.map(material=>{
+    const exact=project.id===clip.sourceProjectId&&destination.find(m=>JSON.stringify(m)===JSON.stringify(material));
+    const path=material.shaderPath&&workshopShaderKey(material.shaderPath);
+    const source=path?clip.nativeImports.find(b=>b.tagClass==='senv'&&workshopShaderKey(b.nativePath)===path):undefined;
+    const same=exact||destination.find(m=>{
+      if(m.name!==material.name||!m.color.every((v,i)=>v===material.color[i]))return false;
+      if(!path)return !m.shaderPath;
+      if(!m.shaderPath||!source)return false;
+      const localKey=workshopShaderKey(m.shaderPath);
+      return project.nativeAssetImports?.some(b=>workshopShaderKey(b.nativePath)===localKey&&sameSource(b,source));
+    });
+    return {material,source,same,required:!!path&&!same&&!source};
+  });
+}
+
 export interface PreparedForgePaste {
   targetId: string;
   targetRuntime: RuntimeId;
@@ -220,6 +250,7 @@ export async function prepareForgePaste(
   project: Project,
   clip: ForgeClipboard,
   prepare = prepareAssetImport,
+  choices:ReadonlyMap<string,string>=new Map(),
 ): Promise<PreparedForgePaste> {
   validate(clip);
   if (!project.quickForge) throw Error('Open an editable QuickForge map before pasting.');
@@ -233,6 +264,36 @@ export async function prepareForgePaste(
   };
   const sameMap = clip.sourceProjectId === project.id;
   if(!sameMap&&clip.nodes.some(node=>(node.type==='campaignStart'||node.type==='campaignPatrol'||node.type==='campaignFiring')))throw Error('Campaign AI points belong to their source encounter. Include the actor and create a campaign encounter in the other map first; same-map Copy/Paste and Duplicate remain available.');
+  const materialMap=new Map<string,string>();
+  const pending=new Map<string,NativeAssetImport>();
+  for(const {material,source,same,required} of pasteMaterialOptions(project,clip)){
+    const choice=choices.get(material.id);
+    const target=choice!==undefined?project.quickForge.materials.find(m=>m.id===choice):same;
+    if(choice!==undefined&&(!target||target.name.startsWith('+')||material.name.startsWith('+')))
+      throw Error('Choose an available surface material for '+material.name+'.');
+    if(target){
+      materialMap.set(material.id,target.id);
+      if(!result.reusedMaterials.some(m=>m.id===target.id))result.reusedMaterials.push(structuredClone(target));
+      continue;
+    }
+    if(required)throw Error('Material “'+material.name+'” has no verified recursive source binding. Choose a destination material when pasting.');
+    const next={...structuredClone(material),id:crypto.randomUUID()};
+    if(source)pending.set(next.id,source);
+    materialMap.set(material.id,next.id);
+    result.materials.push(next);
+  }
+  if(project.quickForge.materials.length+result.materials.length>64)
+    throw Error('This paste would exceed 64 materials. Use Ctrl+Shift+V to reuse materials from this map.');
+  const remap=(id:string)=>{
+    const target=materialMap.get(id);
+    if(!target)throw Error('A painted surface is missing its source material. Copy the terrain again.');
+    return target;
+  };
+  for(const node of result.nodes)if(node.type==='brush'){
+    node.value.materialId=remap(node.value.materialId);
+    if(node.value.terrainMaterials?.length)
+      node.value.terrainMaterials=node.value.terrainMaterials.map(id=>id?remap(id):'');
+  }
   const resolve=importResolver(project,result.bindings,prepare);
   for (const node of result.nodes) {
     if (node.type !== 'placement') continue;
@@ -272,43 +333,20 @@ export async function prepareForgePaste(
     // existing apply_quickforge binding rewrites only its staged copy.
     v.tagPath = admitted.tagPath;
   }
-  const materialMap = new Map<string, string>();
-  for (const material of clip.materials) {
-    if (sameMap && project.quickForge.materials.some((m) => JSON.stringify(m) === JSON.stringify(material))) {
-      materialMap.set(material.id, material.id);
-      result.reusedMaterials.push(structuredClone(material));
-      continue;
-    }
-    const next = { ...structuredClone(material), id: crypto.randomUUID() };
-    if (material.shaderPath) {
-      const original = clip.nativeImports.find(
-        (b) => b.tagClass === 'senv' && b.nativePath === material.shaderPath,
-      );
-      if (!original)
-        throw Error(
-          `Material “${material.name}” has no verified recursive source binding. Import its original shader before cross-map paste.`,
-        );
-      const binding = await resolve({
-        key: 'clipboard-material',
-        name: material.name,
-        path: original.tagPath,
-        class: original.tagClass,
-        tagId: original.tagId,
-        sourceProjectId: original.sourceProjectId,
-        sourceSha256: original.sourceSha256,
-        cacheVersion: 0,
+  const resolved=new Map<string,string>();
+  for(const material of result.materials){
+    const original=pending.get(material.id);
+    if(!original)continue;
+    const key=workshopShaderKey(original.nativePath);
+    if(!resolved.has(key)){
+      const binding=await resolve({
+        key:'clipboard-material', name:material.name, path:original.tagPath, class:original.tagClass,
+        tagId:original.tagId,sourceProjectId:original.sourceProjectId,sourceSha256:original.sourceSha256,cacheVersion:0,
       });
-      next.shaderPath = binding.nativePath;
+      resolved.set(key,binding.nativePath);
     }
-    materialMap.set(material.id, next.id);
-    result.materials.push(next);
+    material.shaderPath=resolved.get(key)!;
   }
-  for (const node of result.nodes)
-    if (node.type === 'brush') {
-      const id = materialMap.get(node.value.materialId);
-      if (!id) throw Error('The copied geometry is missing its source material.');
-      node.value.materialId = id;
-    }
   return result;
 }
 /** Rebase the prepared closure onto the current document, preserving edits
@@ -332,8 +370,16 @@ export function applyForgePaste(
     throw Error(
       'A copied material changed during paste. Paste again to resolve its current source; no objects were added.',
     );
+  if(current.quickForge.materials.length+paste.materials.length>64)
+    throw Error('The material list changed. Paste again and reuse more materials.');
   let project = current;
-  for (const binding of paste.bindings) project = attachAssetImport(project, binding);
+  for (const binding of paste.bindings){
+    if(binding.tagClass==='senv'&&project.nativeAssetImports?.some(b=>
+      (b.id===binding.id||b.tagClass==='senv'&&workshopShaderKey(b.nativePath)===workshopShaderKey(binding.nativePath))&&
+      (!sameSource(b,binding)||workshopShaderKey(b.nativePath)!==workshopShaderKey(binding.nativePath))))
+      throw Error('A different shader now uses this path. Paste with Ctrl+Shift+V to choose another material.');
+    project=attachAssetImport(project,binding);
+  }
   const doc = { ...project.quickForge!, materials: [...project.quickForge!.materials, ...paste.materials] };
   const copied = appendForgeNodes(doc, paste.nodes, [1, 1, 0]);
   return { project: { ...project, quickForge: copied.document }, ids: copied.ids };

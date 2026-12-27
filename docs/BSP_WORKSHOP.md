@@ -1,5 +1,9 @@
 # Native BSP Workshop
 
+## Copy painted QuickForge terrain between maps
+
+Select the terrain in QuickForge and press **Ctrl+C**. Switch to the destination QuickForge map and press **Ctrl+V**. Spark copies the heights, base surface and painted cells. Unpainted cells keep inheriting the base. If the original shader cannot be identified, choose a surface from this map before placing. Use **Ctrl+Shift+V** to choose replacements yourself, including when you want several painted surfaces to use the same material. Undo removes the paste as one edit.
+
 ## Choose materials before placing a saved room
 
 In **Asset Library → Tunnel settings & saved volumes**, choose **Materials** beside a saved shape. Leave each surface on **Keep saved material** or select a material from the open map. Then drag the set into the viewport. A replacement skips importing the original shader for that surface, so you can use it when a source map is unavailable. Other surfaces that still reference that shader need the original source.

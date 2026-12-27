@@ -350,6 +350,9 @@
 
 .construction-options {font-size:12px; color:var(--muted); padding:2px 4px}
 .construction-options summary {cursor:pointer;color:var(--accent);font-weight:600}
+.forge-paste-materials {color:inherit;background:var(--panel);border:1px solid var(--border);border-radius:12px;width:min(460px,90vw);max-height:85vh;overflow:auto;padding:16px;margin:auto}
+.forge-paste-materials::backdrop {background:rgb(0 0 0 / 55%)}
+.forge-paste-materials p {margin:8px 0}
 .volume-materials {display:grid;gap:5px;min-width:0;margin:5px 0}
 .volume-materials label {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);align-items:center;gap:6px}
 .volume-materials select {min-width:0;width:100%}
