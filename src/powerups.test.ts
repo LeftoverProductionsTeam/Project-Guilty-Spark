@@ -1,6 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { pickupStartPlan, placePowerup, POWERUP_EFFECTS, createPowerup, duplicatePowerup, pickupFileMatches, validatePowerups } from './powerups';
+import { applyPickupSettings, pickupStartPlan, placePowerup, POWERUP_EFFECTS, createPowerup, duplicatePowerup, pickupFileMatches, validatePowerups } from './powerups';
 describe('custom native power-ups', () => {
+  it('copies only chosen settings to the selected matching pickups without changing placements or modes',()=>{
+    const source=createPowerup([0,0,0]);
+    const peer=createPowerup([1,2,3]);
+    peer.pickupModes=['king'];peer.facingDegrees=35;peer.levitate=false;
+    peer.modelTag='custom/boost.gbxmodel';peer.pickupSound='custom/ring.sound';
+    const other=createPowerup([3,3,3]);
+    const health=placePowerup([],'health',[4,3,3]);
+    const items=[source,peer,other,health];
+    source.durationSeconds=4;source.respawnSeconds=9;
+    const ids=new Set([peer.id,health.id,source.id]);
+    const before=structuredClone(items);
+    const timed=applyPickupSettings(items,source.id,['respawnSeconds','durationSeconds'],ids);
+    expect(timed[1]).toEqual({...peer,durationSeconds:4,respawnSeconds:9});
+    for(const i of [0,2,3])expect(timed[i]).toBe(items[i]);
+    expect(items).toEqual(before);
+    const reset=applyPickupSettings(timed,source.id,['modelTag','pickupSound'],ids);
+    expect(reset[1]).toEqual({...timed[1],modelTag:null,pickupSound:null});
+    expect(validatePowerups(reset)).toEqual([]);
+    source.effect=peer.effect='overshield';
+    expect(applyPickupSettings(items,source.id,['durationSeconds'],ids)[1]).toBe(peer);
+    expect(()=>applyPickupSettings(items,'stale',['pickupSound'],ids)).toThrow(/Select a pickup/);
+  });
   it('merges shared start modes, skips occupied slots and leaves the other team untouched',()=>{
     const source=createPowerup([0,0,0]);
     const used={...createPowerup([2,0,0]),pickupModes:['ctf']};

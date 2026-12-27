@@ -38,6 +38,24 @@ export function createPowerup(position: Vec3 = [0, 0, 0]): CustomPowerup {
     pickupSound: null,
   };
 }
+export function timedPowerup(effect:PowerupEffect){
+  return effect==='camouflage'||effect==='doubleSpeed';
+}
+
+export type PickupSetting = 'durationSeconds'|'respawnSeconds'|'modelTag'|'pickupSound';
+export function applyPickupSettings(items:CustomPowerup[],sourceId:string,fields:readonly PickupSetting[],targets:ReadonlySet<string>){
+  const source=items.find(p=>p.id===sourceId);
+  if(!source)throw Error('Select a pickup on the current map.');
+  return items.map(item=>{
+    if(item===source||item.effect!==source.effect||!targets.has(item.id))return item;
+    const next={...item};
+    if(fields.includes('durationSeconds')&&timedPowerup(source.effect))next.durationSeconds=source.durationSeconds;
+    if(fields.includes('respawnSeconds'))next.respawnSeconds=source.respawnSeconds;
+    if(fields.includes('modelTag'))next.modelTag=source.modelTag;
+    if(fields.includes('pickupSound'))next.pickupSound=source.pickupSound;
+    return fields.some(key=>next[key]!==item[key])?next:item;
+  });
+}
 export function duplicatePowerup(item:CustomPowerup,offset=0):CustomPowerup {
   const copy=structuredClone(item);
   copy.id=crypto.randomUUID();

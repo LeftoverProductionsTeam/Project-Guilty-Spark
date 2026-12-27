@@ -3303,6 +3303,11 @@ try{
           try{await main.mouse.move(to.x+to.width*.5,to.y+to.height*.56,{steps:18});}finally{await main.mouse.up()}
           const editor=main.locator('.forge-inspector .powerup-studio:visible');
           await expect(editor.getByLabel('Power-up effect')).toHaveValue('camouflage');
+          for(const [label,value] of [['Power-up duration (seconds)','4'],['Power-up respawn (seconds)','9']]){
+            const field=editor.getByLabel(label,{exact:true});
+            await field.fill(value);await field.press('Tab');
+            await expect(field).toHaveValue(value);
+          }
           await editor.getByRole('button',{name:'Use first player spawn position'}).click();
           await editor.locator('summary').filter({hasText:'Copy to player starts'}).click();
           const copyStarts=editor.getByRole('button',{name:/^Copy to \d+ starts?$/});
@@ -3316,6 +3321,7 @@ try{
           await expect(main.locator('.runtime-dock-save')).toHaveText('Saved',{timeout:30000});
           const saved=(await invoke(main,'open_project',{id:project.id})).project.powerups;
           expect(saved.length).toBeGreaterThan(1);
+          for(const pickup of saved)expect(pickup).toMatchObject({durationSeconds:4,respawnSeconds:9,effect:'camouflage'});
           for(const start of project.quickForge.spawns)expect(saved.some(item=>item.effect==='camouflage'&&
             Math.hypot(...start.position.map((n,i)=>n-item.position[i]))<.01)).toBe(true);
           await main.reload();
@@ -3628,6 +3634,7 @@ try{
       try{
         await play.click({timeout:10000});
         let running,firstLive,drivePhase;
+        const pickupSamples=new Map();
         await expect.poll(async()=>{
           const error=bar.locator('.forge-play-status[role="alert"]');
           if(await error.count())throw Error('Play blocked: '+await error.innerText());
@@ -3668,7 +3675,32 @@ try{
           }
           if(cePowerups){
             evidence.camouflage??=log.match(/network test: tick [1-9]\d* player 0: \([^)]+\) h[1-9]\d*\.\d+\/\d+\.\d+ camo g\d+\/\d+/)?.[0];
-            if(!evidence.camouflage)return false;
+            // Keep overlapping tails idempotent. Bound expiry and reacquisition
+            // by consecutive whole-second samples of one stationary living player.
+            for(const row of log.matchAll(/network test: tick (\d+) player 0: \(([^)]+)\) h([\d.]+)\/[\d.]+( camo)? g\d+\/\d+[^\r\n|]*? d(\d+)\b/g)){
+              const tick=Number(row[1]);
+              if(!tick||tick>510)continue;
+              const sample={position:row[2],alive:Number(row[3])>0&&row[5]==='0',active:!!row[4]};
+              if(pickupSamples.has(tick))expect(sample).toEqual(pickupSamples.get(tick));
+              pickupSamples.set(tick,sample);
+            }
+            if(!session.gameSha256)return false;
+            const samples=[...pickupSamples].sort((a,b)=>a[0]-b[0]);
+            firstLive??=performance.now();
+            if(!pickupSamples.has(510)){
+              if(performance.now()-firstLive>40000)throw Error('Missing pickup samples: '+JSON.stringify(samples)+' '+log.slice(-680));
+              return false;
+            }
+            const active=samples.filter(([,s])=>s.active).map(([t])=>t);
+            console.log('Camouflage active ticks',active);
+            for(let t=30;t<=510;t+=30){
+              const sample=pickupSamples.get(t);
+              expect(sample?.alive,'living player at '+t).toBe(true);
+              expect(sample.position).toBe(pickupSamples.get(30).position);
+              if(t!==120&&t!==270&&t!==390)expect(sample.active,'camouflage at '+t).toBe(t<120||(t>270&&t<390));
+            }
+            expect(evidence.camouflage).toBeTruthy();
+            evidence.pickupTiming={duration:4,respawn:9,active,through:510};
           }
           if(!evidence.mode||!evidence.spawn||!session.gameSha256||ceCustom&&(!evidence.selector||!evidence.score))return false;
           if(cePair&&!ceReduced&&!hasSeatReceipts(log))return false;
@@ -6569,6 +6601,8 @@ try{
     const name=panel.getByLabel('Power-up name',{exact:true});
     await expect(name).toBeVisible();
     await expect(panel.getByLabel('Power-up effect')).toHaveValue('overshield');
+    await expect(panel.getByLabel('Power-up duration (seconds)')).toHaveCount(0);
+    await expect(panel.getByLabel('Power-up respawn (seconds)')).toBeVisible();
     await name.fill('Arena health');await name.press('Tab');
     await panel.getByLabel('Power-up effect').selectOption('health');
     await expect(panel.getByLabel('Power-up duration (seconds)')).toHaveCount(0);
@@ -6603,10 +6637,26 @@ try{
     expect(placed[2]).toEqual({...items[0],id:expect.any(String),position:expect.any(Array),name:'Arena health copy'});
     expect(placed[2].position).not.toEqual(items[0].position);
     expect(new Set(placed.map(item=>item.id)).size).toBe(3);
+    const interval=panel.getByLabel('Power-up respawn (seconds)',{exact:true});
+    await interval.fill('27');await interval.press('Tab');
+    const batch=panel.locator('details').filter({hasText:'Copy settings to similar pickups'});
+    await batch.locator('summary').click();
+    await batch.getByRole('button',{name:'Select all 2',exact:true}).click();
+    await batch.getByRole('button',{name:'Apply to 2 pickups',exact:true}).click();
+    const checkSave=async expected=>{
+      await main.keyboard.press('Control+s');
+      await expect.poll(saved).toEqual(expected);
+    };
+    const revised=placed.map(item=>({...item,respawnSeconds:27}));
+    await checkSave(revised);
+    await main.keyboard.press('Control+z');
+    await checkSave([placed[0],placed[1],revised[2]]);
+    await main.keyboard.press('Control+y');
+    await checkSave(revised);
     await main.reload();
-    expect(await saved()).toEqual(placed);
-    report.pickups=placed;
-    step('Multiplayer pickup choice, drag, inspector settings, duplication, undo, redo, shelf reuse and saved project readback',placed);
+    expect(await saved()).toEqual(revised);
+    report.pickups=revised;
+    step('Multiplayer pickup choice, drag, inspector settings, duplication, shelf reuse, batch respawn, Undo, Redo and saved project readback',revised);
   }
   if(process.env.SPARK_CHECK_CONSTRUCTION_SHELF==='1'){
     if(!launchOnly)throw Error('Use the isolated desktop library');

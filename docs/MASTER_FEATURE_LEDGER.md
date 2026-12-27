@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**C33R-powerups · timing.** 3097a8cc → Forerunner 3a20f3cb77: CE Slayer with 32 authored camouflage pickups, four-second duration and nine-second respawn. The same stationary living player had camouflage at ticks 30–120 and 300–390, absent at 150–270 and 420–510 (one-second samples). Other effects, custom assets and the new batch control still require installed checks.
+
 **C33R-powerups · Windows and CE.** Installed Spark 3097a8cc passed pickup-layout (three independent placements) and ce-arena-powerups with Forerunner 1c8c5e4ad9. The editor placed camouflage at 32 starts, undid, redid, saved and reopened. The compiled and played CE609 hashes matched. Live Slayer player 0 had camouflage at tick 30. Remaining checks include duration, respawn, other effects and custom visuals/audio.
 
 **C33R-powerups.** Asset Library source supports choosing any of six native effects or copying a configured pickup by identity to a new drop position. Seven editor checks and type checking passed. Separate guarded CE suite passed six cases, including Invader compile and readback of six pickups in 45d424c5. Updated installed shelf and in-game pickup/respawn checks remain open.

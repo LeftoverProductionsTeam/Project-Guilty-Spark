@@ -330,7 +330,9 @@ If the shelf shows **Editing kit tags**, open **Placement tools** if available o
 
 In **Inspector → Properties → Copy to player starts**, choose all teams or one team's starts. Review the count and click **Copy to … starts**. This keeps the original and places independent copies where the start and pickup game modes overlap. Existing custom pickups at the same position take priority for their modes. The team selects locations only. Either team can collect the items. **Ctrl+Z** removes the whole batch.
 
-Windows 4483e744 verified mode filtering, drag, Inspector editing, duplication, Undo, Redo and saved project readback. All six original templates compiled separately with MCC Tool. Windows 3097a8cc verified shelf reuse and a CE arena with 32 camouflage pickups, including Undo, Redo, Save, reopen, Play and active camouflage in Slayer. Other effects, duration and respawn still need gameplay checks.
+Windows 4483e744 verified mode filtering, drag, Inspector editing, duplication, Undo, Redo and saved project readback. All six original templates compiled separately with MCC Tool. Windows 3097a8cc verified shelf reuse and a CE arena with 32 camouflage pickups, including Undo, Redo, Save, reopen, Play and active camouflage in Slayer. In Forerunner CE Slayer, a four-second camouflage pickup with a nine-second respawn expired, returned and expired again. Other effects still need gameplay checks.
+
+In builds with **Copy settings to similar pickups**, edit one pickup first. Expand the control, choose the fields and destination pickups, then check the count before applying. Only pickups with the same effect are listed. Selecting a default model or sound clears that override on the chosen pickups. **Ctrl+Z** reverses the batch without undoing the first pickup's edit.
 
 Use **Pickup game modes** to choose Slayer (including Team Slayer), CTF, Oddball, King or Race for each pickup. Leave all five selected for all games. Older custom pickups keep that default.
 

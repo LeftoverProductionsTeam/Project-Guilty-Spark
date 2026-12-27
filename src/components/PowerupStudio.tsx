@@ -5,7 +5,7 @@ import { CLASSIC_GAME_MODES, spawnModeFilters, validSpawnForMode } from '../halo
 import { forgeModes } from '../forge';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MapInspection, Project, Vec3 } from '../types';
-import { pickupStartPlan, createPowerup, duplicatePowerup, pickupFileMatches, PICKUP_PAGE_SIZE, POWERUP_EFFECTS, validatePowerups } from '../powerups';
+import { timedPowerup, applyPickupSettings, type PickupSetting, pickupStartPlan, createPowerup, duplicatePowerup, pickupFileMatches, PICKUP_PAGE_SIZE, POWERUP_EFFECTS, validatePowerups } from '../powerups';
 import type { CustomPowerup } from '../powerups';
 import { useMapState } from '../mapSession';
 import { Notice, NumberField } from './ui';
@@ -101,6 +101,43 @@ function PickupFiles({projectId,root,onPick}:{projectId:string;root:string;onPic
   </div>;
 }
 
+const pickupFields: [PickupSetting,string][]=[
+  ['durationSeconds','Duration'],['respawnSeconds','Respawn'],['modelTag','Model'],['pickupSound','Sound']
+];
+function CopyPickupSettings({current,items,save}:{current:CustomPowerup;items:CustomPowerup[];
+  save:(items:CustomPowerup[],label:string)=>boolean|undefined}){
+  const [fields,setFields]=useState<PickupSetting[]>(['respawnSeconds']);
+  const [targets,setTargets]=useState<Set<string>>(()=>new Set());
+  const peers=items.filter(p=>p.id!==current.id&&p.effect===current.effect);
+  if(!peers.length)return null;
+  const next=applyPickupSettings(items,current.id,fields,targets);
+  const count=next.filter((p,i)=>p!==items[i]).length;
+  return <details>
+    <summary>Copy settings to similar pickups</summary>
+    <small>Only pickups with this effect are listed. Locations and game modes stay the same.</small>
+    <div className="button-row">
+      {pickupFields.map(([key,label])=>key==='durationSeconds'&&!timedPowerup(current.effect)?null:
+        <label key={key}><input type="checkbox" checked={fields.includes(key)}
+          onChange={e=>setFields(e.target.checked?[...fields,key]:fields.filter(k=>k!==key))}/>
+          {label} · {key==='respawnSeconds'||key==='durationSeconds'?current[key]+'s':current[key]?.split(/[\\/]/).pop()||'Default'}
+        </label>)}
+    </div>
+    <div className="button-row">
+      <button type="button" onClick={()=>setTargets(new Set(peers.map(p=>p.id)))}>Select all {peers.length}</button>
+      <button type="button" onClick={()=>setTargets(new Set())}>Clear selection</button>
+    </div>
+    <div className="volume-set-items">
+      {items.map((p,i)=>p===current||p.effect!==current.effect?null:
+        <label key={p.id}><input type="checkbox" checked={targets.has(p.id)}
+          onChange={e=>{const selected=new Set(targets);if(e.target.checked)selected.add(p.id);else selected.delete(p.id);setTargets(selected);}}/>
+          {i+1} · {p.name} ({p.position.map(v=>+v.toFixed(2)).join(', ')})
+        </label>)}
+    </div>
+    <button type="button" disabled={!count} onClick={()=>{
+      if(save(next,'Copy power-up settings'))setTargets(new Set());
+    }}>{count?'Apply to '+count+(count===1?' pickup':' pickups'):'No changes selected'}</button>
+  </details>;
+}
 function PickupStarts({project,current,onCopy}:{project:Project;current:CustomPowerup;onCopy:(copies:CustomPowerup[])=>void}){
   const [team,setTeam]=useState<number|null>(null);
   const doc=project.quickForge;
@@ -217,7 +254,9 @@ export default function PowerupStudio({
               ))}
             </select>
           </label>
-          {!['health','fragGrenade','plasmaGrenade'].includes(current.effect)&&<NumberField
+          {current.effect==='overshield'&&<small>Overshields add shield charge. The game controls how fast it drains.</small>}
+          {current.effect==='doubleSpeed'&&<small>Experimental in Halo CE. Speed can affect the whole match.</small>}
+          {timedPowerup(current.effect)&&<NumberField
             label="Power-up duration (seconds)"
             value={current.durationSeconds}
             min={1}
@@ -270,6 +309,7 @@ export default function PowerupStudio({
             Levitate at this position
           </label>
           <button onClick={() => update({ position: [...origin] })}>Use first player spawn position</button>
+          <CopyPickupSettings key={current.effect} current={current} items={items} save={save}/>
           <PickupStarts project={project} current={current} onCopy={copies=>save([...items,...copies],'Copy power-up to player starts')}/>
           {native&&(pendingKit?<small>Save your build target to browse its tags.</small>:kitTarget?<button type="button"
             aria-expanded={browse} onClick={()=>setBrowse(!browse)}>{browse?'Close file browser':'Browse models and sounds'}</button>
@@ -333,10 +373,8 @@ export default function PowerupStudio({
       )}
       {error && <Notice tone="error">{error}</Notice>}
       {!inlineId&&<Notice>
-        Halo 1 multiplayer builds generate separate equipment and item-collection tags and append pickups to
-        the scenario. Rebuild and load the map to use new pickups. Effects use native Halo rules; duration
-        does not turn health or grenades into timed buffs. Native double speed and pickup behavior still need
-        target-game acceptance.
+        Rebuild the map to play your changes. Respawn controls when the item returns to the map.
+        Game rules can override the interval.
       </Notice>}
     </section>
   );
