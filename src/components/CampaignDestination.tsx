@@ -16,7 +16,7 @@ export function CampaignDestination({version,mapName,value,label,choose,optional
     try{
       const {maps,errors}=await call<{maps:SharedMapChoice[];errors:string[]}>('shared_map_choices',{builds:true});
       const names=maps.filter(m=>m.campaign&&m.version===version).map(m=>m.name.toLowerCase())
-        .filter(name=>name!==current&&validCampaignLevel(name));
+        .filter(name=>name!==current&&validCampaignLevel(name,version));
       setLocal([...new Set(names)].sort());
       if(!names.length)setMessage('Build or import another '+(version===13?'MCC':'Custom Edition')+' campaign map. '+(errors[0]??''));
     }catch(error){setMessage(String(error));}
@@ -41,6 +41,9 @@ export function CampaignDestination({version,mapName,value,label,choose,optional
     if(name===current&&name){setMessage('Choose a different map. This is the current mission.');return;}
     if(!(optional&&!input.trim())&&!validCampaignLevel(name)){
       setMessage('Use 1–31 letters, digits, dashes or underscores. Start with a letter or digit. The destination has not changed.');return;
+    }
+    if(name&&!validCampaignLevel(name,version)){
+      setMessage(name+'.map holds shared game resources. Choose a campaign map instead.');return;
     }
     setMessage('');
     if(name!==value)choose(name);
@@ -74,6 +77,6 @@ export function CampaignDestination({version,mapName,value,label,choose,optional
       </select>
     </label>}
     {message&&<small role="status">{message}</small>}
-    <small>{value?'Install '+value+'.map alongside this mission on each player’s PC. Forerunner needs both maps to continue.':optional?'Leave blank to follow the campaign order or end a standalone mission.':'Choose the next campaign map before building.'}</small>
+    <small>{value?(version===609?'For a private test, install '+value+'.map in Forerunner’s CE campaigns. Play copies the installed version.':'Install '+value+'.map alongside this mission on each player’s PC. Forerunner needs both maps to continue.'):optional?'Leave blank to follow the campaign order or end a standalone mission.':'Choose the next campaign map before building.'}</small>
   </>;
 }

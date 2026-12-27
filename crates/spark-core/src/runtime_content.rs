@@ -197,33 +197,127 @@ pub fn install_ce_campaign(
 }
 
 pub fn campaign_destinations(root:&Path, version:u32) -> Result<Vec<String>> {
+    let mut names: Vec<_> = campaign_files(root, version, None)?
+        .into_iter().map(|(name, _)| name).collect();
+    names.sort_unstable();
+    names.dedup();
+    Ok(names)
+}
+
+/// Resolve only explicitly linked missions in the registered CE folder. Missing
+/// missions can be installed later. The caller still pins the bytes on copy.
+pub fn installed_ce_links(root: &Path, levels: &[String]) -> Result<Vec<(String, PathBuf)>> {
+    if levels.is_empty() { return Ok(Vec::new()); }
+    let mut wanted = std::collections::BTreeSet::new();
+    for level in levels {
+        let name = level.to_ascii_lowercase();
+        if !crate::creative::valid_campaign_level(&name) || ce_bank_name(&name) {
+            return invalid("Choose a valid next mission name that does not replace a CE resource bank.");
+        }
+        wanted.insert(name);
+    }
+    campaign_files(root, 609, Some(&wanted))
+}
+
+fn ce_bank_name(name: &str) -> bool {
+    RESOURCES.iter().any(|(bank, _)| bank.strip_suffix(".map") == Some(name))
+}
+
+fn campaign_files(
+    root: &Path, version: u32, wanted: Option<&std::collections::BTreeSet<String>>,
+) -> Result<Vec<(String, PathBuf)>> {
     let folder = match version {
         13 => mcc_map_folder(root),
         609 => "maps_ce",
         _ => return invalid("Choose an MCC or Custom Edition campaign."),
     };
     let directory = root.join(folder);
-    if !directory.exists() { return Ok(Vec::new()); }
     reject_links(&directory)?;
-    let mut names = Vec::new();
+    if !directory.try_exists()? { return Ok(Vec::new()); }
+    let mut files = Vec::new();
     for (index, entry) in fs::read_dir(&directory)?.enumerate() {
         if index >= 4096 { return invalid("Too many entries in this map folder. Enter the next map name directly."); }
         let entry = entry?;
         let path = entry.path();
-        if !path.extension().is_some_and(|s|s.eq_ignore_ascii_case("map"))
-            || !entry.file_type()?.is_file() || reject_links(&path).is_err() { continue; }
+        if !path.extension().is_some_and(|s|s.eq_ignore_ascii_case("map")) { continue; }
         let Some(stem) = path.file_stem().and_then(|s|s.to_str()) else { continue };
         let name = stem.to_ascii_lowercase();
-        if !crate::creative::valid_campaign_level(&name) { continue; }
+        if !crate::creative::valid_campaign_level(&name) || (version == 609 && ce_bank_name(&name))
+            || wanted.is_some_and(|set| !set.contains(&name)) { continue; }
+        if !entry.file_type()?.is_file() || reject_links(&path).is_err() {
+            if wanted.is_some() { return invalid(format!("Replace {name}.map with a regular CE mission file.")); }
+            continue;
+        }
         // A picker needs the header only. Installation still verifies the complete cache.
         if let Ok(header) = maps::inspect_header(&path) {
             if !header.extended && header.version == version && header.scenario_type == 0
-                && header.name.eq_ignore_ascii_case(&name) { names.push(name); }
+                && header.name.eq_ignore_ascii_case(&name) {
+                files.push((name, path));
+                continue;
+            }
+        }
+        if wanted.is_some() {
+            return invalid(format!("Install a matching Custom Edition campaign map for {name}.map."));
         }
     }
-    names.sort_unstable();
-    names.dedup();
-    Ok(names)
+    if wanted.is_some() {
+        files.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        if let Some(pair) = files.windows(2).find(|pair| pair[0].0 == pair[1].0) {
+            return invalid(format!("More than one file matches {}.map. Keep one matching campaign map.", pair[0].0));
+        }
+    }
+    Ok(files)
+}
+
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod link_fixture;
+
+#[cfg(test)]
+mod installed_ce_links_tests {
+    use super::*;
+
+    #[test]
+    fn resolves_only_named_missions_once_and_preserves_disk_spelling() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("maps_ce");
+        let levels = ["fixture".into(), "FIXTURE".into(), "missing".into()];
+        assert!(installed_ce_links(root.path(), &levels).unwrap().is_empty());
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("Fixture.MAP");
+        let mut map = link_fixture::fixture(609);
+        map[0x60..0x62].fill(0);
+        fs::write(&path, &map).unwrap();
+        fs::write(dir.join("other.map"), b"unrelated").unwrap();
+        assert_eq!(installed_ce_links(root.path(), &levels).unwrap(), vec![("fixture".to_owned(), path)]);
+        let second = dir.join("fixture.map");
+        if !second.exists() {
+            fs::write(second, map).unwrap();
+            assert!(installed_ce_links(root.path(), &levels).is_err());
+        }
+    }
+
+    #[test]
+    fn rejects_unsafe_reserved_or_mismatched_links() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("maps_ce");
+        fs::write(&dir, b"not a directory").unwrap();
+        assert!(installed_ce_links(root.path(), &[]).unwrap().is_empty());
+        fs::remove_file(&dir).unwrap();
+        fs::create_dir(&dir).unwrap();
+        for name in ["../fixture", "bitmaps", "SOUNDS", "loc", ""] {
+            assert!(installed_ce_links(root.path(), &[name.into()]).is_err());
+        }
+        let path = dir.join("fixture.map");
+        fs::write(&path, link_fixture::fixture(609)).unwrap();
+        assert!(installed_ce_links(root.path(), &["fixture".into()]).is_err());
+        for (version, name) in [(13, "fixture"), (609, "renamed")] {
+            let mut map = link_fixture::fixture(version);
+            map[0x60..0x62].fill(0);
+            fs::write(dir.join(format!("{name}.map")), map).unwrap();
+            assert!(installed_ce_links(root.path(), &[name.into()]).is_err());
+        }
+    }
 }
 
 /// Forerunner reads maps_mcc first. Keep the existing Spark destination when

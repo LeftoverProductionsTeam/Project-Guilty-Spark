@@ -1,5 +1,9 @@
 # Spark creator handoff
 
+**Link a CE mission in private Play (source build)**
+
+In the final sequence, choose Finish mission → Next campaign map → Browse Forerunner campaigns. Pick an installed CE mission. Save and rebuild. Play copies direct links from the installed CE folder. Choosing a Spark project by name does not install its build. If you revise the destination, install the revised copy before testing. Check the second mission in Forerunner when the starting map’s confirmation clears.
+
 **Retry a fight after crossing into a room**
 
 In Level editor → AI encounters → Objectives, time limits & ending, set Fight 2 time limit (seconds). Line up co-op starts and place the entrance trigger inside the next room. Save and rebuild. Let the second fight run out of time with an enemy still alive to check the return to the checkpoint.

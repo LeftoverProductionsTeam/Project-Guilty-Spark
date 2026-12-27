@@ -6,7 +6,16 @@ import {addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,att
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
-import type { MissionBeat } from './creatorStudio';
+import { validCampaignLevel, type MissionBeat } from './creatorStudio';
+
+it('keeps CE resource filenames out of linked missions without changing MCC names',()=>{
+  for(const name of ['loc','sounds','bitmaps']){
+    expect(validCampaignLevel(name,609)).toBe(false);
+    expect(validCampaignLevel(name,13)).toBe(true);
+  }
+  expect(validCampaignLevel('sounds_2',609)).toBe(true);
+  expect(validCampaignLevel('../sounds_2',609)).toBe(false);
+});
 import { extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
 
 describe('Project-integrated Creator Studio', () => {

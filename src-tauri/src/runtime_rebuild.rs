@@ -489,6 +489,8 @@ fn stage_crossing(
 }
 
 struct Stage {
+    linked_campaign: bool,
+    missing_missions: Vec<String>,
     crossing: Option<CrossingTest>,
     root: PathBuf,
     lease: Option<core::storage::Lease>,
@@ -523,7 +525,30 @@ struct Running {
     stage: Stage,
     started: Instant,
 }
+// Remember a departure even when a burst of engine output rolls the original
+// line out of the diagnostic tail between UI updates.
+struct CampaignWatch {
+    start: String,
+    departed: AtomicBool,
+}
+impl CampaignWatch {
+    fn observe(&self, log: &str) {
+        let departure = log.lines().any(|line| {
+            if let Some((_, rest)) = line.split_once("the scripts end ") {
+                if let Some((_, next)) = rest.split_once(", with ") {
+                    if next.contains("@ce next") { return true; }
+                }
+            }
+            line.split_once("Custom Edition map ").and_then(|(_, rest)| rest.split_once("@ce: "))
+                .is_some_and(|(name, details)| !name.eq_ignore_ascii_case(&self.start)
+                    && details.contains(" tags, ") && details.contains(" model parts ("))
+        });
+        if departure { self.departed.store(true, Ordering::Relaxed); }
+    }
+}
+
 struct PlayClient {
+    campaign: Option<Arc<CampaignWatch>>,
     process: ce_host_native::OwnedProcess,
     tail: Arc<Mutex<Vec<u8>>>,
     captures:Vec<std::thread::JoinHandle<()>>,
@@ -912,7 +937,33 @@ const PREVIEW_FILES:[(&str,&str);3]=[
     ("OpenRemix-ThirdPartyLicenses.txt","33308fc8e037c3fde849eb06092535096a70f209e8059e212be00bb198eb8e59"),
 ];
 
-fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:BuildRecord,vr:bool,desktop:bool,tracing:Option<WorldTracing>,pair:bool,crossing:Option<(&CrossingStart, &Project)>)->Reply<Stage>{
+fn stage_campaign_links(
+    root: &Path, installed: &Path, start: &str, levels: &[String],
+    total: &mut u64, pins: &mut std::collections::BTreeMap<String, String>,
+) -> Reply<Vec<String>> {
+    let wanted: Vec<_> = levels.iter().filter(|name| !name.eq_ignore_ascii_case(start)).cloned().collect();
+    let files = core::runtime_content::installed_ce_links(installed, &wanted).map_err(error)?;
+    for (name, source) in files {
+        let relative = format!("data/maps_ce/{name}.map");
+        let target = root.join(&relative);
+        core::reject_links(&source).map_err(error)?;
+        if fs::metadata(&source).map_err(error)?.len() > COPY_LIMIT.saturating_sub(*total) {
+            return Err(format!("Adding {name}.map exceeds the private Play limit of 512 MiB. Test this campaign from its installed maps."));
+        }
+        let hash = maps::hash_file(&source).map_err(error)?;
+        copy_pin(&source, &target, &hash, total)?;
+        let header = maps::inspect_header(&target).map_err(error)?;
+        if header.version != 609 || header.extended || header.scenario_type != 0 || !header.name.eq_ignore_ascii_case(&name) {
+            return Err(format!("{name}.map changed while preparing Play. Check the installed CE campaign."));
+        }
+        pins.insert(relative, hash);
+    }
+    Ok(wanted.into_iter().filter(|name|
+        !pins.contains_key(&format!("data/maps_ce/{}.map",name.to_ascii_lowercase()))
+    ).collect())
+}
+
+fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:BuildRecord,vr:bool,desktop:bool,tracing:Option<WorldTracing>,pair:bool,crossing:Option<(&CrossingStart, &Project)>,levels:&[String])->Reply<Stage>{
     let installed=runtime::inspect_registration(reg).map_err(error)?;
     let executable_sha=installed.executable_sha256.as_deref().ok_or("Forerunner identity is missing")?;
     let machine=runtime::forerunner_registration_machine(reg,executable_sha).map_err(error)?.ok_or("Forerunner changed or has no reviewed Windows profile; inspect the build before staging")?;
@@ -952,7 +1003,7 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     fs::create_dir_all(&root).map_err(error)?;lease.mark_owned().map_err(error)?;
     let budget=store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
     let name=executable.file_name().and_then(|n|n.to_str()).ok_or("Invalid Forerunner executable name")?.to_owned();
-    let mut result=Stage{crossing:None,tracing,check_pickups:false,combat_test:false,fast_samples:false,rules:None,local_variant:None,forerunner_startup:startup,forerunner_vr:vr,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
+    let mut result=Stage{linked_campaign:false,missing_missions:Vec::new(),crossing:None,tracing,check_pickups:false,combat_test:false,fast_samples:false,rules:None,local_variant:None,forerunner_startup:startup,forerunner_vr:vr,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
     prepare_runtime_roots(&result.root)?;let mut total=0;
     for(source,relative,sha)in[(executable.to_path_buf(),format!("engine/{name}"),executable_sha.to_owned()),(library,"engine/SDL3.dll".into(),library_sha)]{
         copy_pin(&source,&result.root.join(&relative),&sha,&mut total)?;result.staged_sha256.insert(relative,sha);
@@ -1002,6 +1053,11 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     let ce=runtime_connections::ce_resource_source(state)?;
     for name in ["bitmaps.map","sounds.map","loc.map"]{total=total.checked_add(fs::metadata(ce.join("maps").join(name)).map_err(error)?.len()).ok_or("Playtest resource size overflow")?;}
     if total>COPY_LIMIT{return Err("Private playtest inputs exceed 512 MiB; no original resource was changed".into());}
+    if header.scenario_type == 0 && !levels.is_empty() {
+        result.linked_campaign = true;
+        result.missing_missions = stage_campaign_links(&result.root, &installed.data_root, &result.map,
+            levels, &mut total, &mut result.staged_sha256)?;
+    }
     result.ce_resource_sha256=core::runtime_content::prepare_ce_resources(&result.root.join("data"),&ce).map_err(error)?.resource_sha256;
     for(name,sha)in &result.ce_resource_sha256{result.staged_sha256.insert(format!("data/maps_ce/{name}"),sha.clone());}
     result.budget.check().map_err(error)?;Ok(result)
@@ -1134,7 +1190,7 @@ fn forerunner_commands(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&
     Ok((command,guest))
 }
 fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecord, vr:bool) -> Reply<Stage> {
-    if reg.runtime_id==runtime::RuntimeId::OpenCe{return stage_forerunner(state,reg,build,vr,false,None,false,None);}
+    if reg.runtime_id==runtime::RuntimeId::OpenCe{return stage_forerunner(state,reg,build,vr,false,None,false,None,&[]);}
     let installed = runtime::inspect_registration(reg).map_err(error)?;
     let output = build.output.as_ref().ok_or("Build output is missing")?;
     let header = maps::inspect_header(output).map_err(error)?;
@@ -1144,7 +1200,7 @@ fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecor
     fs::create_dir_all(&root).map_err(error)?;
     lease.mark_owned().map_err(error)?;
     let budget = store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
-    let mut result = Stage { crossing:None,tracing:None,check_pickups:false,combat_test:false,fast_samples:false,rules:None,local_variant:None,forerunner_startup:None,forerunner_vr:false,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
+    let mut result = Stage { linked_campaign:false,missing_missions:Vec::new(),crossing:None,tracing:None,check_pickups:false,combat_test:false,fast_samples:false,rules:None,local_variant:None,forerunner_startup:None,forerunner_vr:false,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
     prepare_runtime_roots(&result.root)?;
     let mut total = 0;
     let engine_source=installed.executable.as_deref().and_then(Path::parent).ok_or("Runtime executable has no package folder")?;
@@ -1205,11 +1261,18 @@ fn play_command(state:&AppState, reg: &runtime::RuntimeRegistration, stage: &Sta
     #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
     Ok(command)
 }
-fn capture(mut pipe: impl Read + Send + 'static, tail: Arc<Mutex<Vec<u8>>>, drive: bool) -> std::thread::JoinHandle<()> {
+fn capture(mut pipe: impl Read + Send + 'static, tail: Arc<Mutex<Vec<u8>>>, drive: bool, campaign: Option<Arc<CampaignWatch>>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let mut bytes = [0;4096];
+        let mut recent = Vec::new();
         while let Ok(n) = pipe.read(&mut bytes) {
             if n==0 { break; }
+            if let Some(watch) = campaign.as_ref().filter(|w| !w.departed.load(Ordering::Relaxed)) {
+                recent.extend_from_slice(&bytes[..n]);
+                watch.observe(&String::from_utf8_lossy(&recent));
+                let discard = recent.len().saturating_sub(256);
+                recent.drain(..discard);
+            }
             if let Ok(mut out) = tail.lock() {
                 out.extend_from_slice(&bytes[..n]);
                 // Drive observations need complete item tables from consecutive
@@ -1263,16 +1326,16 @@ fn finish_session(session:&Session,result:Reply<()>){
     }
 }
 fn launch_client(command: Command) -> Reply<PlayClient> {
-    launch_with_telemetry(command, false)
+    launch_with_telemetry(command, false, None)
 }
-fn launch_with_telemetry(mut command: Command, drive: bool) -> Reply<PlayClient> {
+fn launch_with_telemetry(mut command: Command, drive: bool, campaign: Option<Arc<CampaignWatch>>) -> Reply<PlayClient> {
     // Reuse the existing kill-on-owner-exit native process lifetime guard.
     let mut process=ce_host_native::OwnedProcess::spawn(&mut command)?;
     let tail=Arc::new(Mutex::new(Vec::new()));
     let mut captures=Vec::new();
-    if let Some(pipe)=process.child.stdout.take(){captures.push(capture(pipe,tail.clone(),drive));}
-    if let Some(pipe)=process.child.stderr.take(){captures.push(capture(pipe,tail.clone(),drive));}
-    Ok(PlayClient{process,tail,captures})
+    if let Some(pipe)=process.child.stdout.take(){captures.push(capture(pipe,tail.clone(),drive,campaign.clone()));}
+    if let Some(pipe)=process.child.stderr.take(){captures.push(capture(pipe,tail.clone(),drive,campaign.clone()));}
+    Ok(PlayClient{process,tail,captures,campaign})
 }
 fn prepare_clients(state:&AppState, reg:&runtime::RuntimeRegistration, stage:&Stage, pair:bool) -> Reply<(Command,Option<Command>)> {
     if pair {
@@ -1282,8 +1345,9 @@ fn prepare_clients(state:&AppState, reg:&runtime::RuntimeRegistration, stage:&St
     Ok((play_command(state,reg,stage)?,None))
 }
 fn launch_command((command,second): (Command,Option<Command>), stage: Stage) -> Reply<Running> {
-    let host=launch_with_telemetry(command,stage.crossing.as_ref().is_some_and(|c| c.choice.drive))?;
-    let guest=second.map(launch_client).transpose()?;
+    let campaign = stage.linked_campaign.then(|| Arc::new(CampaignWatch { start: stage.map.clone(), departed: AtomicBool::new(false) }));
+    let host=launch_with_telemetry(command,stage.crossing.as_ref().is_some_and(|c| c.choice.drive),campaign.clone())?;
+    let guest=second.map(|command| launch_with_telemetry(command,false,campaign)).transpose()?;
     Ok(Running{guest,host,stage,started:Instant::now()})
 }
 fn owned_session(workbench: &WorkbenchState, owner: &str, id: &str) -> Reply<Arc<Session>> {
@@ -1357,6 +1421,8 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
     let mut receipt = MatchReceipt::default();
     let mut pair_receipt = private_pair::PairReceipt::default();
     let mut guest_map_loaded=false;
+    let mut departed=false;
+    let mut confirmed_before_departure=false;
     // The diagnostic file and console tail update on separate passes. Publish
     // a restore only alongside the corresponding per-attempt combat samples.
     let mut observed_reload=None;
@@ -1368,13 +1434,21 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
     let result=(||{loop {
         if session.stopping.load(Ordering::Relaxed) || app.get_webview_window(&owner).is_none() { return Ok(()); }
         if began.elapsed()>Duration::from_secs(8*60*60) { return Err("Private playtest reached its eight-hour lifetime; source and builds stay saved".into()); }
+        if !departed && run.host.campaign.as_ref().is_some_and(|watch| watch.departed.load(Ordering::Relaxed)) {
+            departed=true;
+            let mut view=lock(&session.view)?;
+            confirmed_before_departure=view.game_build_id.take().is_some();
+            view.game_sha256=None;
+            view.phase="campaignTransition".into();
+            view.detail="Mission changed. The starting build no longer identifies the current map. Check the next mission in Forerunner.".into();
+        }
         if let Some(guest)=&mut run.guest {
             if let Some(exit)=guest.process.child.try_wait().map_err(error)? {
-                if exit.success() && lock(&session.view)?.game_build_id.is_some() { return Ok(()); }
+                if exit.success() && (confirmed_before_departure || lock(&session.view)?.game_build_id.is_some()) { return Ok(()); }
                 return Err(format!("Player two exited ({exit}). Check both game windows or try Play with two players turned off."));
             }
         }
-        if let Some(exit)=run.host.process.child.try_wait().map_err(error)? { if reg.runtime_id==runtime::RuntimeId::OpenCe&&exit.success()&&(run.guest.is_none()||lock(&session.view)?.game_build_id.is_some()){return Ok(());} return Err(format!("Private playtest exited ({exit}); source and previous-good native builds remain available")); }
+        if let Some(exit)=run.host.process.child.try_wait().map_err(error)? { if reg.runtime_id==runtime::RuntimeId::OpenCe&&exit.success()&&(run.guest.is_none()||confirmed_before_departure||lock(&session.view)?.game_build_id.is_some()){return Ok(());} return Err(format!("Private playtest exited ({exit}); source and previous-good native builds remain available")); }
         if checked.elapsed()>Duration::from_secs(2) {
             run.stage.budget.check().map_err(error)?;checked=Instant::now();
             let (output, drive_trace) = {
@@ -1404,7 +1478,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                     view.detail="Forerunner fell back to the desktop. Check the active OpenXR runtime and headset before retrying.".into();
                 }
             }
-            if run.stage.local_variant.is_some() && view.game_build_id.is_none() && fault.is_none() {
+            if !departed && run.stage.local_variant.is_some() && view.game_build_id.is_none() && fault.is_none() {
                 let mcc = run.stage.build.target == "mcc-cea";
                 let prefix = if mcc {
                     format!("mcc: loaded mcc_maps\\{} (", run.stage.map)
@@ -1474,6 +1548,10 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 }
                 observe_vehicles(&mut view.vehicle_types, &output);
             }
+            if !departed && !run.stage.missing_missions.is_empty() {
+                let warning = format!(" Install these next missions in Forerunner before testing the transition: {}.", run.stage.missing_missions.join(", "));
+                if !view.detail.ends_with(&warning) { view.detail.push_str(&warning); }
+            }
             view.console_tail=output;
             if let Some(guest)=guest_output {
                 view.console_tail.push_str("\n--- Private second player ---\n");
@@ -1481,7 +1559,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
             }
             if let Some(fault)=fault{return Err(format!("Native playtest reported: {fault}"));}
         }
-        if run.stage.local_variant.is_some() && run.started.elapsed()>Duration::from_secs(180) && lock(&session.view)?.game_build_id.is_none() {
+        if !departed && run.stage.local_variant.is_some() && run.started.elapsed()>Duration::from_secs(180) && lock(&session.view)?.game_build_id.is_none() {
             if run.guest.is_some(){
                 return Err("The two players did not join the same match within three minutes. Check both logs or turn off Two players on this PC.".into());
             }
@@ -1497,7 +1575,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
         {
             if let Some(fault)=fatal_native_line(&tail){return Err(format!("Native playtest reported: {fault}"));}
             let mut view=lock(&session.view)?;
-            if run.stage.combat_test {
+            if !departed && run.stage.combat_test {
                 local_map_loaded |= tail.lines().any(|line|line.split_once(&map_marker).is_some_and(|(_,rest)|
                     rest.split_once(" tags, ").is_some_and(|(count,parts)|count.parse::<u32>().is_ok_and(|n|n>0) && parts.ends_with(" bytes of runtime tags)"))));
                 if local_map_loaded {
@@ -1726,8 +1804,11 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         if previous.is_none(){workbench.rebuilds.insert(owner.clone(),session.clone());}
         drop(workbench);
-        let result=(||{let mut staged=if local_pair || ce_test || mcc_desktop || world_tracing.is_some() || crossing_start.is_some() {
-                stage_forerunner(&state,&reg,build,false,mcc_desktop || ce_test,world_tracing,local_pair,crossing_start.as_ref().map(|choice| (choice, &project)))?
+        let levels = if runtime_id == runtime::RuntimeId::OpenCe && editable_campaign(&project) && build.target == "gbx-custom" {
+            runtime_workbench::campaign_links(&project)
+        } else { Vec::new() };
+        let result=(||{let mut staged=if !levels.is_empty() || local_pair || ce_test || mcc_desktop || world_tracing.is_some() || crossing_start.is_some() {
+                stage_forerunner(&state,&reg,build,vr_build_id.is_some(),mcc_desktop || ce_test,world_tracing,local_pair,crossing_start.as_ref().map(|choice| (choice, &project)),&levels)?
             } else { stage(&state,&reg,build,vr_build_id.is_some())? };staged.forerunner_extraction=compiled_extraction;
             staged.local_variant=local_variant;
             staged.check_pickups=report_items;
@@ -1847,8 +1928,52 @@ pub(crate) fn runtime_rebuild_stop(state: State<AppState>, window: tauri::Webvie
 }
 
 #[cfg(test)]
+#[path = "../../crates/spark-core/tests/common/mod.rs"]
+mod campaign_fixture;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn campaign_link_pins_only_direct_missions_under_the_shared_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("maps_ce/fixture.map");
+        fs::create_dir(source.parent().unwrap()).unwrap();
+        let mut data = super::campaign_fixture::fixture(609);
+        data[0x60..0x62].fill(0);
+        fs::write(&source, &data).unwrap();
+        let levels = vec!["start".into(), "fixture".into(), "missing".into()];
+        let root = dir.path().join("play");
+        let mut pins = std::collections::BTreeMap::new();
+        let mut used = COPY_LIMIT - 1;
+        assert!(stage_campaign_links(&root, dir.path(), "start", &levels, &mut used, &mut pins).is_err());
+        assert!(!root.exists() && pins.is_empty());
+        used = 42;
+        let missing = stage_campaign_links(&root, dir.path(), "start", &levels, &mut used, &mut pins).unwrap();
+        assert_eq!(missing, vec!["missing"]);
+        assert_eq!(used, 42 + data.len() as u64);
+        assert_eq!(pins.len(), 1);
+        let relative = "data/maps_ce/fixture.map";
+        assert_eq!(pins[relative], maps::hash_file(&source).unwrap());
+        assert_eq!(fs::read(root.join(relative)).unwrap(), data);
+        assert_eq!(fs::read(source).unwrap(), data);
+    }
+
+    #[test]
+    fn campaign_link_departure_survives_split_and_evicted_messages() {
+        let watch = Arc::new(CampaignWatch { start:"first".into(), departed:AtomicBool::new(false) });
+        watch.observe("Custom Edition map first@ce: 42 tags, 1 model parts (ok)");
+        assert!(!watch.departed.load(Ordering::Relaxed));
+        let bytes = format!("{}the scripts end first@ce, with second@ce next\n{}", " ".repeat(4088), " ".repeat(40000));
+        let tail = Arc::new(Mutex::new(Vec::new()));
+        capture(std::io::Cursor::new(bytes.into_bytes()),tail.clone(),false,Some(watch.clone())).join().unwrap();
+        assert!(watch.departed.load(Ordering::Relaxed));
+        assert_eq!(tail.lock().unwrap().len(),32768);
+        watch.departed.store(false, Ordering::Relaxed);
+        watch.observe("Custom Edition map second@ce: 42 tags, 1 model parts (ok)");
+        assert!(watch.departed.load(Ordering::Relaxed));
+    }
     #[test]
     fn tracing_requires_a_live_frame_and_uses_only_the_selected_child() {
         let mut command=Command::new("forerunner.exe");
@@ -1989,7 +2114,7 @@ mod tests {
     }
     #[test]fn console_reader_retains_final_fatal_bytes_and_keeps_its_original_bound(){
         let tail=Arc::new(Mutex::new(Vec::new()));let mut bytes=vec![b'x';65536];bytes.extend_from_slice(b"\nEXCEPTION halt final native diagnostic\n");
-        let reader=capture(std::io::Cursor::new(bytes),tail.clone(),false);reader.join().unwrap();let output=lock(&tail).unwrap();
+        let reader=capture(std::io::Cursor::new(bytes),tail.clone(),false,None);reader.join().unwrap();let output=lock(&tail).unwrap();
         assert_eq!(output.len(),32768);assert!(String::from_utf8_lossy(&output).ends_with("EXCEPTION halt final native diagnostic\n"));
     }
     #[test]
@@ -2177,7 +2302,7 @@ mod tests {
         build.output=Some(map);build.sha256=Some(hashes[3].clone());build.target="gbx-custom".into();
         let inspection=maps::inspect_map(build.output.as_ref().unwrap(),None).unwrap();assert_eq!((inspection.header.version,inspection.header.scenario_type,inspection.header.extended),(609,0,false));assert!(!inspection.resources.iter().any(|r|r.required)&&!inspection.tags.iter().any(|tag|tag.external),"Real candidate must meet the production self-contained-cache gate");let required=core::creative::compiled_extraction_requirements(build.output.as_ref().unwrap(),&inspection).unwrap().unwrap();
         runtime_connections::query_companion_capabilities(&executable,&original).unwrap().require_native_features(&required).unwrap();
-        let mut staged=stage_forerunner(&state,&registration,build,false,false,None,false,None).unwrap();let root=staged.root.clone();
+        let mut staged=stage_forerunner(&state,&registration,build,false,false,None,false,None,&[]).unwrap();let root=staged.root.clone();
         assert_eq!(staged.ce_resource_sha256.len(),3);for (name,sha) in &staged.ce_resource_sha256{assert_eq!(*sha,maps::hash_file(&staged.root.join("data/maps_ce").join(name)).unwrap());}
         staged.forerunner_extraction=true;let command=forerunner_command(&state,&registration,&staged).unwrap();
         let environment=command.get_envs().filter_map(|(key,value)|value.map(|value|(key.to_string_lossy().into_owned(),value.to_string_lossy().into_owned()))).collect::<std::collections::BTreeMap<_,_>>();

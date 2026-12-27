@@ -1584,6 +1584,17 @@ pub(super) struct JoinHandoff {
     detail: String,
 }
 
+pub(super) fn campaign_links(project: &Project) -> Vec<String> {
+    let mut levels = Vec::new();
+    let Some(doc) = project.quick_forge.as_ref().filter(|doc| doc.game_mode == "campaign") else { return levels };
+    for action in doc.logic.iter().flat_map(|d| &d.rules).filter(|r| r.enabled).flat_map(|r| &r.actions) {
+        if let core::native_logic::Action::FinishMission { next_level: Some(level) } = action {
+            if !levels.contains(level) { levels.push(level.clone()); }
+        }
+    }
+    levels
+}
+
 fn campaign_output(state: &AppState, project: &Project) -> Reply<(PathBuf, maps::MapHeader, String)> {
     if project.source.is_some() || !project.quick_forge.as_ref().is_some_and(|doc| doc.game_mode == "campaign") {
         return Err("Choose a campaign project.".into());
@@ -1659,15 +1670,10 @@ pub(super) async fn shared_map_choices(
                 Err(reason) => { result.errors.push(error(reason)); continue; }
             };
             if builds && project.source.is_none() {
-                let Some(doc) = project.quick_forge.as_ref().filter(|doc| doc.game_mode == "campaign") else { continue; };
+                if !project.quick_forge.as_ref().is_some_and(|doc| doc.game_mode == "campaign") { continue; }
                 match campaign_output(&state, &project) {
                     Ok((_, header, sha256)) if seen.insert(sha256.clone()) => {
-                        let mut destinations = Vec::new();
-                        for action in doc.logic.iter().flat_map(|d| &d.rules).filter(|r| r.enabled).flat_map(|r| &r.actions) {
-                            if let core::native_logic::Action::FinishMission { next_level: Some(level) } = action {
-                                if !destinations.contains(level) { destinations.push(level.clone()); }
-                            }
-                        }
+                        let destinations = campaign_links(&project);
                         result.maps.push(SharedMapChoice {
                             id, name: header.name, sha256, version: header.version, campaign: true, archived: false, destinations: Some(destinations),
                         });

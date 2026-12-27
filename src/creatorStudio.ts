@@ -404,9 +404,9 @@ const boundedPos = (v: number[]) => Array.isArray(v) && v.length === 3 && v.ever
 export function missionCollectionSources(missions:MissionBeat[],index:number):MissionBeat[] {
   return missions.slice(0,index).filter(source=>source.trigger==='weaponOwned'&&(source.squadNumber??0)===(missions[index]?.squadNumber??0)&&source.conditionVolume==null&&source.conditionResult==null);
 }
-/** Validate area conditions and assign stable numbers to shared decisions. */
-export function validCampaignLevel(value:unknown):value is string {
-  return typeof value==='string'&&/^[a-z0-9][a-z0-9_-]{0,30}$/.test(value);
+/** CE resource banks share the mission directory in Forerunner. */
+export function validCampaignLevel(value:unknown,version?:13|609):value is string {
+  return typeof value==='string'&&!(version===609&&['bitmaps','sounds','loc'].includes(value))&&/^[a-z0-9][a-z0-9_-]{0,30}$/.test(value);
 }
 
 export function isCampaignRetryCheckpoint(beat:MissionBeat):boolean {
