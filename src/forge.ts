@@ -1,4 +1,4 @@
-import {assignCopiedObjectives} from './haloGametypeScenario';
+import {assignCopiedObjectives,orderGameMarkers} from './haloGametypeScenario';
 import {nextCampaignCopyName,campaignEncounterStarts,campaignStartId,campaignPatrolPoints,campaignPatrolId,campaignCombatPoints,campaignFiringId} from './nativeOperations';
 import { duplicateWorkshopVolume, nextWorkshopName, pointInsideWorkshop, worldVertex, worldFaceNormal, workshopPivot, type BspBrush,
   type BspWorkshopSource, type WorkshopSetSelection, type transformWorkshopSet } from './bspWorkshop';
@@ -462,7 +462,7 @@ export function copyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof tr
 export function removeForgeNodes(doc: QuickForgeDocument, ids: string[]): QuickForgeDocument {
   const keep = (value: ForgeEntity) => value.locked || !ids.includes(value.id);
   const removed=new Set(forgeNodes(doc).filter(n=>!keep(n.value)).map(n=>n.value.id));
-  return {
+  let result:QuickForgeDocument={
     ...doc,
     ...(doc.gameMode==='campaign'&&doc.campaignEncounters?{campaignEncounters:doc.campaignEncounters.map(entry=>{
       const old=campaignEncounterStarts(entry),starts=old.filter(point=>point.locked||!ids.includes(campaignStartId(entry.name,point.id)));
@@ -478,6 +478,12 @@ export function removeForgeNodes(doc: QuickForgeDocument, ids: string[]): QuickF
     objectives: doc.objectives.filter(keep),
     ...(doc.logic?{logic:removeLogicReferences(doc,removed)}:{}),
   };
+  for(const kind of ['raceCheckpoint','oddball'] as const){
+    if(!doc.objectives.some(o=>o.kind===kind&&removed.has(o.id)))continue;
+    const remaining=result.objectives.find(o=>o.kind===kind);
+    if(remaining)result=orderGameMarkers(result,remaining);
+  }
+  return result;
 }
 export function duplicateForgeNodes(
   doc: QuickForgeDocument,
@@ -647,6 +653,62 @@ export function forgeAreaFits(doc:QuickForgeDocument,[x,y,z]:Vec3,radius:number)
     pointInsideForgeRoom(doc,[x+dx,y+dy,z+.05])&&pointInsideForgeRoom(doc,[x+dx,y+dy,z+.35])&&pointInsideForgeRoom(doc,[x+dx,y+dy,z+.7])));
 }
 
+/** One CE team flag and/or CTF-only starts. Sample the supported flat floor
+ * before committing anything. Existing teams and mode filters remain untouched. */
+export function placeCtfBase(doc:QuickForgeDocument,team:number,floor?:Vec3,count=4){
+  if(doc.native||['campaign','firefight','zombie'].includes(doc.gameMode))
+    throw Error('Open an editable multiplayer level to place a CTF base.');
+  if(team!==0&&team!==1)throw Error('Choose Red or Blue.');
+  if(!Number.isInteger(count)||count<1||count>16)throw Error('Choose 1–16 player starts.');
+  if(!doc.workshop&&!doc.geometry.some(b=>b.kind==='room'))throw Error('Construct a room first.');
+  const label=team===0?'Red':'Blue';
+  const flags=doc.objectives.filter(o=>o.kind==='ctfFlag');
+  const own=flags.filter(o=>o.team===team);
+  if(own.length>1||flags.filter(o=>o.team!==team).length>1)throw Error('Keep one flag per team before placing starts.');
+  if(floor&&own.length)throw Error(label+' already has a flag. Select it to add starts or move it with the arrows.');
+  if(!floor&&!own.length)throw Error('Place the '+label+' flag first.');
+  if(floor&&doc.objectives.length>=200)throw Error('Remove an objective to make room for the flag.');
+  if(doc.spawns.length+count>256)throw Error('The map can hold 256 starts. Choose fewer or remove some first.');
+  const enemy=flags.find(o=>o.team!==team);
+  const [x,y,z]=floor??own[0].position;
+  const ground=floor?z:z-.1;
+  const distance=(a:Vec3,b:Vec3)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+  const flag:ForgeObjective=floor?{
+    id:crypto.randomUUID(),name:label+' flag',kind:'ctfFlag',position:[x,y,ground+.1],
+    facing:enemy?Math.atan2(enemy.position[1]-y,enemy.position[0]-x):team===0?0:Math.PI,
+    team,sequence:0,visible:true,locked:false,
+  }:own[0];
+  if(enemy&&distance(flag.position,enemy.position)<4)throw Error('Place the two flags at least four units apart.');
+  const starts:ForgeSpawn[]=[];
+  const clear=(p:Vec3)=>{
+    if([...doc.placements,...doc.spawns,...starts].some(o=>distance(o.position,p)<1))return false;
+    if(!doc.workshop&&doc.geometry.some(brush=>brush.kind!=='room'&&
+      [-.25,0,.25].some(dx=>[-.25,0,.25].some(dy=>[.05,.35,.7].some(dz=>
+        insideBrushBounds(brush,[p[0]+dx,p[1]+dy,ground+dz]))))))return false;
+    return [-.2,.2,0].every(dx=>[-.2,.2,0].every(dy=>!pointInsideForgeRoom(doc,[p[0]+dx,p[1]+dy,ground-.05])))
+      &&forgeAreaFits(doc,[p[0],p[1],ground],.25);
+  };
+  if(floor&&!clear(flag.position))throw Error('Drop the flag on a clear, flat floor away from objects and starts.');
+  for(const radius of [1.5,2.75,4]){
+    for(const step of [1,3,5,7,0,2,4,6]){
+      const angle=flag.facing+step*Math.PI/4;
+      const point:Vec3=[x+radius*Math.cos(angle),y+radius*Math.sin(angle),ground];
+      const start=forgePlayerStart('ctf',doc.spawns.length+starts.length,point,enemy?
+        Math.atan2(enemy.position[1]-point[1],enemy.position[0]-point[0]):flag.facing);
+      if(enemy&&distance(start.position,enemy.position)<=radius)continue;
+      if(!clear(start.position))continue;
+      start.team=team;
+      start.name=label+' CTF start '+(doc.spawns.length+starts.length+1);
+      starts.push(start);
+      if(starts.length===count)return {
+        document:{...doc,spawns:[...doc.spawns,...starts],objectives:floor?[...doc.objectives,flag]:doc.objectives},
+        ids:[...(floor?[flag.id]:[]),...starts.map(s=>s.id)],
+      };
+    }
+  }
+  throw Error('Only '+starts.length+' clear starts fit. Choose a larger flat floor or place individual starts near the flag.');
+}
+
 export function teleportPlacement(doc:QuickForgeDocument,requested?:Vec3):[Vec3,Vec3] {
   const used=doc.objectives.filter(o=>o.kind==='teleportFrom'||o.kind==='teleportTo');
   const clear=(p:Vec3)=>used.every(o=>Math.hypot(...p.map((v,i)=>v-o.position[i]))>=1)&&forgeAreaFits(doc,p,.25);
@@ -680,6 +742,9 @@ export function pointInsideForgeRoom(document:QuickForgeDocument,point:Vec3):boo
   if(document.workshop)return pointInsideWorkshop(document.workshop,point);
   const room=document.geometry.find(brush=>brush.kind==='room');
   if(!room)return true; // Incomplete blank projects remain editable.
+  return insideBrushBounds(room,point);
+}
+function insideBrushBounds(room:ForgeBrush,point:Vec3){
   const local=point.map((value,index)=>value-room.position[index]) as Vec3;
   for(let axis=2;axis>=0;axis--){
     const [a,b]=axis===0?[1,2]:axis===1?[2,0]:[0,1];

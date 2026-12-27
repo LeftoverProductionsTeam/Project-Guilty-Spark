@@ -6,11 +6,17 @@ In the World Outliner, select unlocked objects and choose **Copy**. Switch maps 
 
 **Ctrl+V** keeps the originals when possible and opens the picker if tag sources conflict. **Ctrl+Shift+V** opens it directly. Replacements affect only the pasted group. Undo removes the group in one edit. This workflow is pending desktop verification.
 
+## Place a CTF base
+
+In an editable multiplayer arena, open **Objects & gameplay**. In the Inspector palette, drag **Red CTF base** and **Blue CTF base** onto clear flat floors at least four units apart. In VR use **Objectives**. Each placement adds one flag and four editable starts for that team in a single Undo step. Choose **CTF** for the match. Placing markers keeps your current game mode.
+
+Select a flag to add one, two or four starts. **Select flag + team’s CTF-only starts** selects every dedicated start on that team, including any placed elsewhere. Starts shared across modes stay put. Check both teams’ spawn directions after moving or rotating the group. Placement samples the floor and nearby obstacles. Check collision, respawns and captures in the built map.
+
 ## Copy multiplayer objectives
 
 Select a teleporter in the Inspector and choose **Select linked teleporters**. Duplicate the selection or copy it to another map. A complete link gets its own channel if the original channel is occupied. Copy a single endpoint to share the original channel. Check the exit direction and clearance. **Select whole hill** groups the corners for the same purpose. Use one marker or 3–8 corners per hill.
 
-Select a race checkpoint or Oddball start to change its place in the order. The first position is 0. Other markers shift in the same edit. Use **Fix numbering** to close gaps or resolve duplicate numbers in the selected mode. Ties follow map order. Unlock affected markers first.
+Select a race checkpoint or Oddball start to change its place in the order. The first position is 0. Other markers shift in the same edit. Deleting a checkpoint or Oddball start closes gaps automatically. Use **Fix numbering** to close gaps or resolve duplicate numbers in the selected mode. Ties follow map order. Unlock affected markers first.
 
 ## Save a furnished room
 

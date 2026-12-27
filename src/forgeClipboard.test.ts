@@ -1,7 +1,7 @@
 import {boxBrush,addWorkshopPortal,workshopPortalSection,saveVolumePrefab,placeLibrarySection,tunnelDefaults} from './bspWorkshop';
 import { assert, beforeEach, expect, it, vi } from 'vitest';
-import {linkedMarkers,makeFourPointHill,makeTeleporterPair,netgameUsageId,orderGameMarkers,teleporterLinks} from './haloGametypeScenario';
-import { duplicateForgeNodes, createBrush, appendForgeNodes, forgeNodes } from './forge';
+import {auditClassicNetgame,classicModeChecklist,linkedMarkers,makeFourPointHill,makeTeleporterPair,netgameUsageId,orderGameMarkers,teleporterLinks} from './haloGametypeScenario';
+import { placeCtfBase, removeForgeNodes, duplicateForgeNodes, createBrush, appendForgeNodes, forgeNodes } from './forge';
 import {attachAssetImport} from './nativeAssetImport';
 import {copyCampaignSpawner,customizeCampaignCombat,type NativeEncounterAppend} from './nativeOperations';
 import {connectDoor,setDevicePositionControl,addLogicTrigger,addCampaignFight,readCampaignFight,combatStages,combatSteps,moveCombatStage} from './nativeLogic';
@@ -660,6 +660,54 @@ it('keeps terrain paint through cross-map admission, material replacement, histo
   assert.match(issue,/missing its source material/);
   tile.terrainMaterials.pop();
   assert.throws(()=>copyForgeSelection(source,[tile.id]),/terrain grid/);
+});
+
+it('places paired CTF bases and keeps team starts and ordered objectives editable',()=>{
+  const input=project(),doc=input.quickForge!;
+  doc.gameMode='ctf';
+  doc.workshop={schemaVersion:1,brushes:[boxBrush('arena','space',[-10,-6,0],[10,6,4],'floor')],portals:[]};
+  const before=JSON.stringify(doc);
+  const red=placeCtfBase(doc,0,[-5,0,0]);
+  const blue=placeCtfBase(red.document,1,[5,0,0]);
+  assert.equal(red.ids.length,5);
+  const both=blue.document;
+  assert.equal(both.spawns.length,8);
+  assert.equal(both.objectives.length,2);
+  assert.equal(classicModeChecklist(both).find(s=>s.mode==='ctf')!.ready,true);
+  assert.deepEqual(auditClassicNetgame(both).filter(i=>i.code.includes('CTF')),[]);
+  const expanded=placeCtfBase(both,1,undefined,2);
+  assert.equal(expanded.ids.length,2);
+  assert.deepEqual(expanded.document.objectives,both.objectives);
+  assert.deepEqual(expanded.document.spawns.slice(0,8),both.spawns);
+  for(const start of expanded.document.spawns){
+    assert.deepEqual(start.gameModes,['ctf']);
+    assert.equal(start.team,start.position[0]<0?0:1);
+    for(const other of expanded.document.spawns)if(other!==start)
+      assert.ok(Math.hypot(...start.position.map((n,i)=>n-other.position[i]))>=1);
+  }
+  assert.throws(()=>placeCtfBase(doc,0,[0,0,1]),/flat floor/);
+  assert.throws(()=>placeCtfBase(doc,0,[1,2,0]),/clear/);
+  assert.throws(()=>placeCtfBase(red.document,0,[4,2,0]),/already/);
+  assert.throws(()=>placeCtfBase(red.document,1,[-3,0,0]),/apart/);
+  assert.throws(()=>placeCtfBase({...doc,gameMode:'campaign'},0,[0,0,0]),/multiplayer/);
+  assert.equal(JSON.stringify(doc),before);
+  const history=historyReducer(historyReducer(initialHistory,{type:'load',project:input}),{type:'edit',project:{...input,quickForge:red.document},description:'Place Red base'});
+  const undo=historyReducer(history,{type:'undo'});
+  assert.deepEqual(undo.current,input);
+  assert.deepEqual(historyReducer(undo,{type:'redo'}).current,history.current);
+  const room=createBrush('room',[0,0,3],'floor');
+  room.position=[0,0,3];room.dimensions=[16,20,6];
+  const wall=createBrush('wall',[0,0,1],'floor');
+  wall.position=[0,0,1];wall.rotation=[0,0,Math.PI/4];
+  const classic={...doc,workshop:undefined,geometry:[room,wall]};
+  assert.throws(()=>placeCtfBase(classic,0,[0,0,0]),/clear/);
+  assert.equal(placeCtfBase(classic,1,[5,0,0]).ids.length,5);
+  const course={...both,objectives:[...both.objectives,...[0,1,2].map(sequence=>({...both.objectives[0],id:'race'+sequence,kind:'raceCheckpoint' as const,sequence}))]};
+  const shortened=removeForgeNodes(course,['race1']);
+  assert.deepEqual(shortened.objectives.map(netgameUsageId),[0,1,0,1]);
+  course.objectives[4].locked=true;
+  assert.throws(()=>removeForgeNodes(course,['race1']),/Unlock/);
+  assert.equal(course.objectives.length,5);
 });
 
 it('isolates copied links and hills and keeps a reversible native marker order',async()=>{

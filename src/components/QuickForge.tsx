@@ -95,7 +95,7 @@ import {
   nodeRotation,
   forgePlayerStart,
   placeAsset,
-  pointInsideForgeRoom, forgeAreaFits, teleportPlacement,
+  pointInsideForgeRoom, forgeAreaFits, teleportPlacement, placeCtfBase,
   patchForgeNode,
   removeForgeNodes,
   snapPoint,
@@ -249,6 +249,7 @@ type PaletteItem =
   | { type: 'spawner' }
   | { type:'powerup' }
   | { type: 'hillPolygon' }
+  | { type: 'ctfBase'; team: number }
   | { type: 'teleportPair' }
   | { type: 'objective'; kind: ForgeObjective['kind'] }
   | { type: 'asset'; key: string }
@@ -968,7 +969,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   pointerDrop.current = (item, point) => {
     if(item.type==='powerup'&&!point){notify('Drop the power-up on a playable floor.','error');return;}
     if(item.type==='spawner'&&!point){notify('Drop the AI spawner on a playable floor.','error');return;}
-    if ((item.type === 'hillPolygon'||item.type === 'teleportPair') && !point) {
+    if ((item.type === 'hillPolygon'||item.type === 'teleportPair'||item.type==='ctfBase') && !point) {
       notify('Point to an editable map surface to place this objective.', 'error');
       return;
     }
@@ -1549,8 +1550,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       );
       setSelectedZone(null);
     } else if (mutableNodes.length) {
-      commit(removeForgeNodes(doc, selected), `Delete ${mutableNodes.length} QuickForge object(s)`);
-      setSelected([]);
+      try{
+        if(commit(removeForgeNodes(doc,selected),`Delete ${mutableNodes.length} QuickForge object(s)`))setSelected([]);
+      }catch(error){notify(String(error),'error');}
     }
   }
   useEffect(() => {
@@ -1725,6 +1727,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         selectEncounterStart(campaignStartId(entry.name,start.id),false);inspector.show('details');return true;
       }catch(problem){notify(String(problem),'error');return false;}
     }
+    if(item.type==='ctfBase'){
+      try{
+        const base=placeCtfBase(doc,item.team,point);
+        if(!commit(base.document,'Place CTF flag and team starts'))return false;
+        setSelected(base.ids);setTab('properties');
+        notify('Flag and four CTF starts placed. Select a flag to add more starts.','info');
+        return true;
+      }catch(error){notify(String(error),'error');return false;}
+    }
     if (item.type === 'hillPolygon') {
       return addPolygonHill(point);
     }
@@ -1897,6 +1908,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     {key:'trigger',item:{type:'trigger'},name:'Trigger volume',group:'Gameplay'},
     ...(project.firefight?[{key:'zone',item:{type:'zone'} as const,name:'AI spawn zone',group:'Gameplay'}]:[]),
     ...(multiplayer?[
+      ...(!doc.native?['Red','Blue'].map((label,team)=>({key:'ctfBase:'+team,item:{type:'ctfBase',team} as const,name:label+' CTF base',group:'Objectives',floorOnly:true})):[]),
       {key:'hillPolygon',item:{type:'hillPolygon'} as const,name:'Four-corner hill',group:'Objectives'},
       {key:'teleportPair',item:{type:'teleportPair'} as const,name:'Teleporter pair',group:'Objectives'},
     ]:[]),
@@ -2947,12 +2959,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         'zone',
                         'hillPolygon',
                         'teleportPair',
+                        'ctfBase',
                       ].includes(item.type)
                     ) {
                       const hit = dropPoint.current?.(event.clientX, event.clientY) ?? ghost;
                       if(item.type==='powerup'&&!hit)throw Error('Drop the power-up on a playable floor.');
                       if(item.type==='spawner'&&!hit)throw Error('Drop the AI spawner on a playable floor.');
-                      if ((item.type === 'hillPolygon'||item.type === 'teleportPair') && !hit)
+                      if ((item.type === 'hillPolygon'||item.type === 'teleportPair'||item.type==='ctfBase') && !hit)
                         throw new Error(
                           'Point to an editable map surface to place this objective. No geometry is changed.',
                         );
@@ -3818,6 +3831,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           ))}
                         </div>
                         <div className="forge-brush-palette">
+                          {!doc.native&&multiplayer&&['Red','Blue'].map((label,team)=>
+                            <button type="button" key={team} {...draggable({type:'ctfBase',team})}
+                              title="Drag to a flat floor for a flag and four CTF starts. Click to use the center of the view."
+                              onClick={()=>pointerDrop.current({type:'ctfBase',team},viewPoint()??null)}>
+                              <Flag size={17}/> {label} CTF base
+                            </button>)}
                           <button
                             type="button"
                             title="Place four editable hill boundary markers as a 5×5 convex square with one shared usage ID. Each corner is movable with XYZ arrows. Compiled Halo CE King game rules read these flags."
@@ -5327,12 +5346,27 @@ function ForgeProperties({
                   )
                 }
               >
-                <option value={-1}>Neutral / none</option>
-                <option value={0}>Red / team 0</option>
-                <option value={1}>Blue / team 1</option>
+                {node.type!=='objective'&&<option value={-1}>Neutral / none</option>}
+                {['Red','Blue'].map((label,team)=><option key={team} value={team}
+                  disabled={node.type==='objective'&&node.value.team!==team&&doc.objectives.some(o=>o.kind==='ctfFlag'&&o.team===team)}>
+                  {label} / team {team}
+                </option>)}
               </select>
             </label>
           )}
+          {node.type==='objective'&&node.value.kind==='ctfFlag'&&!doc.native&&
+            <div className="button-row">
+              <button type="button" onClick={()=>{
+                const starts=doc.spawns.filter(s=>s.team===node.value.team&&s.gameModes?.length===1&&s.gameModes[0]==='ctf');
+                if(!starts.length){notify('This team has no CTF-only starts yet.','info');return;}
+                if(node.value.locked||starts.some(s=>s.locked)){notify('Unlock the flag and its team starts before moving them together.','info');return;}
+                selectMarkers([node.value.id,...starts.map(s=>s.id)]);
+              }}>Select flag + team’s CTF-only starts</button>
+              {[1,2,4].map(count=><button type="button" disabled={readOnly} key={count} onClick={()=>{
+                try{commit(placeCtfBase(doc,node.value.team,undefined,count).document,'Add CTF team starts');}
+                catch(error){notify(String(error),'error');}
+              }}>+{count} CTF start{count===1?'':'s'}</button>)}
+            </div>}
           {node.type === 'objective' &&
             node.value.kind !== 'ctfFlag' &&
             node.value.kind !== 'raceVehicle' && (

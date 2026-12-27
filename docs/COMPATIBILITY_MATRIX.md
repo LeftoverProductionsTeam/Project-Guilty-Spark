@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+- CTF base placement reuses Spark’s existing CE player starts, objectives, source containment and game checklist for desktop and VR. Original Spark work. No third-party changes or release build in Streaming Mode.
+
 - C32-gametypes uses Spark’s existing CE marker allocators and native validation rules for copied layouts. Original Spark code, no new dependencies or adaptations. No build or release measurements during Streaming Mode.
 
 - Furnished room reuse is original Spark work using existing Workshop transforms, asset paste and device links. No upstream code or dependency change. See BSPW-source for the in-memory result. Streaming Mode deferred the release and its storage and timing measurements.
