@@ -6,7 +6,7 @@
  */
 import type { ForgeBrush, QuickForgeDocument } from './forge';
 import type { Vec3 } from './types';
-import { analyzeCaveJoins, cavePorts } from './caveJoinAnalysis.ts';
+import { analyzeCaveJoins, caveBrushHalfSize, cavePorts } from './caveJoinAnalysis.ts';
 
 export interface CaveSeamSnap {
   movingBrushId: string;
@@ -129,8 +129,8 @@ export function auditCaveExtensions(doc:Pick<QuickForgeDocument,'geometry'>):Cav
     }
     issues.push({code:d>EPS?'TUNNEL_GAP':'TUNNEL_INCOMPATIBLE',severity:'error',
       brushIds:[a.brushId,b.brushId],message:d>EPS
-        ? `Nearby opposing tunnel mouths are ${d.toFixed(4)} units apart, not welded. Snap a unique exact rim or separate the geometry before JMS export.`
-        : 'Coincident tunnel mouths lack an exact unique rim weld. Check radii, segments and rotations.'});
+        ? `Tunnel ends are ${d.toFixed(4)} units apart. Align matching ends or move the sections farther apart.`
+        : 'These ends overlap. Match their width, height, number of sides and rotation.'});
   }
   for(const [name,count] of closeMatches)if(count>1){
     const id=name.split(':')[0];
@@ -147,9 +147,107 @@ export function auditCaveExtensions(doc:Pick<QuickForgeDocument,'geometry'>):Cav
       if(face>0.05 || Math.abs(port.outward[axis])<0.99 ||
          [0,1,2].some(k=>k!==axis && Math.abs(offset[k])>room.dimensions[k]/2-0.05))continue;
       issues.push({code:'TUNNEL_ROOM_UNCUT',severity:'error',brushIds:[tunnel.id,room.id],
-        message:'Tunnel mouth meets an uncut sealed room wall. The current generator cannot Boolean-cut this aperture; create a real connected source opening in a DCC tool first.'});
+        message:'The wall closes this entrance. Move the whole tunnel inside the room or build a connected opening in BSP Workshop.'});
       break;
     }
   }
   return {issues,corrections:corrections.slice(0,16),complete:true,compiledCollisionVerified:false};
+}
+
+/** Add ordinary editable floor slabs to the open ends of a connected run.
+ * Work from the current rim report so a previously open end cannot gain a
+ * staircase inside a newer join. Both ends succeed or neither is changed.
+ */
+export function addCaveEntranceSteps(doc: QuickForgeDocument, selected: string): QuickForgeDocument {
+  if (doc.workshop || doc.native) throw Error('Select an editable QuickForge tunnel before converting to Workshop.');
+  const audit = auditCaveExtensions(doc);
+  if (!audit.complete) throw Error(audit.issues[0].message);
+  const report = analyzeCaveJoins(doc);
+  const chain = new Set([selected]);
+  for (const id of chain) {
+    const tunnel = doc.geometry.find(b => b.id === id);
+    if (!tunnel || tunnel.kind !== 'caveTunnel') throw Error('Select a hollow cave tunnel.');
+    if (!tunnel.visible || tunnel.locked) throw Error('Show and unlock the connected tunnel sections first.');
+    const conflict = audit.issues.find(issue => issue.brushIds.includes(id));
+    if (conflict) throw Error(conflict.message);
+    for (const pair of report.candidates) {
+      if (!pair.sourceWeldEligible) continue;
+      if (pair.first.brushId === id) chain.add(pair.second.brushId);
+      if (pair.second.brushId === id) chain.add(pair.first.brushId);
+    }
+  }
+  const mouths = report.unpaired.filter(p => chain.has(p.brushId));
+  if (mouths.length !== 2) throw Error('Choose a continuous tunnel with two open ends.');
+  const sections = doc.geometry.filter(b => chain.has(b.id));
+  if (sections.some(b => b.rotation[0] || b.rotation[1] || Math.abs(Math.sin(2 * b.rotation[2])) > 1e-6))
+    throw Error('Level the tunnel and turn it to a multiple of 90° before adding steps.');
+  if (doc.geometry.some(b => b.kind === 'terrain'))
+    throw Error('Steps need a flat room floor. Terrain tiles cannot convert with a cave.');
+  const sizes = new Map(doc.geometry.map(b => [b, caveBrushHalfSize(b)]));
+  const rooms = doc.geometry.filter(b => b.kind === 'room' && b.rotation.every(v => v === 0) &&
+    sections.every(part => part.position.every((c,i) =>
+      Math.abs(c-b.position[i]) + sizes.get(part)![i] <= b.dimensions[i] / 2 + EPS)));
+  if (rooms.length !== 1) throw Error('Fit the whole tunnel inside one unrotated room first.');
+  const room = rooms[0];
+  const floor = room.position[2] - room.dimensions[2] / 2;
+  const added: ForgeBrush[] = [];
+  let volumes = doc.geometry.reduce((n,b) => n + (b.kind === 'caveTunnel' || b.kind === 'stairs' ? b.steps : 1), 0);
+  for (const [end, port] of mouths.entries()) {
+    const section = sections.find(b => b.id === port.brushId)!;
+    const along = Math.abs(port.outward[0]) > .5 ? 0 : 1;
+    const across = 1 - along;
+    const sign = Math.sign(port.outward[along]);
+    const [width, height] = port.crossSection;
+    // Compute the centerline floor of the polygon, including rims whose
+    // lowest point lies between two vertices rather than on a vertex.
+    const halfAngle = Math.PI / port.steps;
+    const bottomAngle = (Math.floor(.75 * port.steps) * 2 + 1) * halfAngle;
+    const innerRadius = height * .5 * Math.cos(halfAngle) / -Math.sin(bottomAngle);
+    const rise = port.center[2] - innerRadius - floor;
+    if (innerRadius * 2 < 1 || width < 1)
+      throw Error('Widen or raise the tunnel opening before adding entrance steps.');
+    // Keep each riser at the native minimum slab height and leave less
+    // than one riser at the lip. Never extend the stairs into the bore.
+    const count = Math.floor((rise + EPS) * 10);
+    if (count < 1) throw Error('The entrance is already within one step of the room floor.');
+    volumes += count;
+    if (volumes > 64) throw Error('The steps would exceed 64 Workshop volumes. Lower the tunnel or reduce its rim sides.');
+    const run = room.dimensions[along] / 2 - sign * (port.center[along] - room.position[along]);
+    const tread = Math.min(1, (run - .5) / count);
+    if (tread < .5) throw Error('Leave more floor space between the tunnel entrance and the room wall.');
+    const span = width * 8 / 9; // leave both edges inside the polygonal opening
+    const center = [...port.center] as Vec3;
+    center[along] = section.position[along] + sign * (section.dimensions[1] + tread * count) / 2;
+    center[across] = section.position[across];
+    center[2] = floor;
+    const clearance: Vec3 = [span / 2, span / 2, count / 10 + 1];
+    clearance[along] = count * tread / 2;
+    for (const b of doc.geometry) {
+      if (b === room || b === section) continue;
+      const half = sizes.get(b)!;
+      if (b.position[2] + half[2] <= floor + EPS) continue;
+      if (b.position.every((x,i) => Math.abs(x - center[i]) < clearance[i] + half[i] - EPS))
+        throw Error('Move ' + b.name + ' away from the entrance before adding steps.');
+    }
+    for (const obj of [...doc.spawns, ...doc.placements, ...doc.objectives]) {
+      if (obj.position.every((x,i) => Math.abs(x - center[i]) <= clearance[i] + .25))
+        throw Error('Move ' + obj.name + ' clear of the entrance before adding steps.');
+    }
+    for (let i = 1; i <= count; i++) {
+      const position: Vec3 = [...center];
+      position[along] += sign * ((count + 1) / 2 - i) * tread;
+      position[2] = floor + i / 20;
+      const dimensions: Vec3 = [span, span, i / 10];
+      dimensions[along] = tread;
+      added.push({
+        id: crypto.randomUUID(), name: 'Entrance ' + (end === 0 ? 'A' : 'B') + ' · step ' + i,
+        kind: 'floor', position, dimensions, rotation: [0, 0, 0], materialId: section.materialId,
+        visible: true, locked: false, steps: 4, heights: [],
+      });
+    }
+  }
+  // Cut the flat steps before the more complex shell sectors during
+  // Workshop conversion. Keep the relative order of all existing brushes.
+  const first = doc.geometry.findIndex(b => chain.has(b.id));
+  return { ...doc, geometry: [...doc.geometry.slice(0, first), ...added, ...doc.geometry.slice(first)] };
 }

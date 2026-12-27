@@ -19,6 +19,18 @@ function rotate(v:Vec3, rotation:Vec3):Vec3 {
   }
   return p;
 }
+/** Conservatively bound other brushes in the same coordinate system as a tunnel mouth. */
+export function caveBrushHalfSize(brush: ForgeBrush): Vec3 {
+  if (![...brush.position, ...brush.rotation, ...brush.dimensions].every(Number.isFinite) ||
+      brush.dimensions.some(n => n <= 0)) throw Error('Check the size and position of ' + brush.name + '.');
+  const half: Vec3 = [0, 0, 0];
+  for (let axis = 0; axis < 3; axis++) {
+    const edge: Vec3 = [0, 0, 0];
+    edge[axis] = brush.dimensions[axis] / 2;
+    rotate(edge, brush.rotation).forEach((value, i) => { half[i] += Math.abs(value); });
+  }
+  return half;
+}
 export function cavePorts(brush:ForgeBrush):CavePort[] {
   if(brush.kind!=='caveTunnel')return [];
   if(![...brush.position,...brush.rotation,...brush.dimensions].every(Number.isFinite) || brush.dimensions.some(v=>v<=0))

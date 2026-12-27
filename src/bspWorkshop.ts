@@ -519,12 +519,20 @@ export function addWorkshopPortal(doc: QuickForgeDocument, points: Vec3[], fit?:
   };
 }
 
+const quarterSine = [0, 1, 0, -1] as const;
 function rotateVertex(p: Vec3, rotation: Vec3, order: readonly number[]): Vec3 {
   for (const axis of order) {
+    const angle = rotation[axis];
+    if (angle === 0) continue;
+    // QuickForge saves f32 angles. A pair of opposite quarter turns must
+    // still meet on one plane after reopening, even at a long brush edge.
+    const quadrant = Math.round(angle / (Math.PI / 2));
+    const cardinal = Math.abs(quadrant) <= 4 &&
+      Math.fround(angle) === Math.fround(quadrant * (Math.PI / 2));
     const i = (axis + 1) % 3,
       j = (axis + 2) % 3,
-      s = Math.sin(rotation[axis]),
-      c = Math.cos(rotation[axis]),
+      s = cardinal ? quarterSine[quadrant & 3] : Math.sin(angle),
+      c = cardinal ? quarterSine[(quadrant + 1) & 3] : Math.cos(angle),
       a = p[i],
       z = p[j];
     p[i] = a * c - z * s;

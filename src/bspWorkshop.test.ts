@@ -421,6 +421,22 @@ describe('editable Workshop source', () => {
     expect(() => joinWorkshopFaces(a, 'face-3', {...b, scale: [1, 0.5, 1]}, 'face-5', 'bad', 'Bad')).toThrow(/matching width/);
     expect(() => joinWorkshopFaces(a, 'face-3', a, 'face-5', 'bad', 'Bad')).toThrow(/different/);
   });
+  it('keeps opposed saved quarter turns coplanar at a cave lip without snapping oblique ramps', () => {
+    const room = {id:'r',name:'Room',kind:'room',visible:true,locked:false,steps:4,
+      rotation:[0,0,0],position:[0,0,4],dimensions:[40,24,8],materialId:'m'};
+    const tunnel = {...room,id:'tube',kind:'caveTunnel',position:[0,0,.82],dimensions:[12,12,1.6],
+      steps:12,rotation:[0,0,-1.5707964]};
+    const ramp = {...room,id:'rise',kind:'ramp',position:[7,0,.105],dimensions:[8,2,.21]};
+    const convert = (yaw: number) => workshopFromPrimitives({
+      geometry:[room,tunnel,{...ramp,rotation:[0,0,yaw]}],
+    } as QuickForgeDocument).workshop!.brushes;
+    const brushes = convert(Math.fround(Math.PI / 2));
+    for (const face of brushes.slice(1,-1)) {
+      expect(new Set(face.vertices.map(v => v[0]))).toEqual(new Set([-6,6]));
+    }
+    expect(new Set(brushes.at(-1)!.vertices.map(v => v[0]))).toEqual(new Set([-1,1]));
+    expect(convert(Math.PI / 2 + .0001).at(-1)!.vertices.some(v => Math.abs(v[0]) > 1)).toBe(true);
+  });
   it('converts a rotated legacy cave without filling its bore or clipping its rim', () => {
     const room = {id:'room', name:'Room', kind:'room' as const, position:[0,0,4] as const,
       rotation:[0,0,0] as const, dimensions:[24,32,8] as const, materialId:'m',

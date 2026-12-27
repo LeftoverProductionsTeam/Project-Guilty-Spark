@@ -157,12 +157,6 @@ export async function prepareCeCave(main: Page, reference: OpenProject): Promise
   const steps = [-1, 1].flatMap(sign => [
     { x: 7.5 * sign, height: .1 }, { x: 6.5 * sign, height: .2 },
   ]);
-  for (const { x, height } of steps) {
-    await addBrush('Floor slab');
-    await material.selectOption('surface');
-    await size(1, 8, height);
-    await position(x, 0, height / 2);
-  }
   for (const x of [-3, 3.1]) {
     await addBrush(cave);
     await material.selectOption('surface');
@@ -175,24 +169,37 @@ export async function prepareCeCave(main: Page, reference: OpenProject): Promise
   if(await summary.getAttribute('aria-expanded')!=='true')await summary.click();
   const details=main.locator('.forge-build-details');
   if(!await details.evaluate(el=>(el as HTMLDetailsElement).open))await details.locator(':scope > summary').click();
-  const snap=details.getByRole('button',{name:/Snap verified source seam/});
+  const controls = inspector.locator('.forge-sculpt-panel');
+  const snap = controls.getByRole('button', { name: /Align tunnel ends/ });
+  await expect(details.getByRole('button', { name: /Align tunnel ends/ })).toContainText('0.100 units');
   await expect(snap).toContainText('0.100 units');
   await snap.click();
-  await expect(details).toContainText('4 tunnel mouths, 1 matching source seam pairs, 2 unmatched mouths');
+  await expect(details).toContainText('4 tunnel ends · 1 joined pair · 2 open ends');
   await expect(snap).toHaveCount(0);
   await main.keyboard.press('Control+z');
   await expect(snap).toContainText('0.100 units');
   await main.keyboard.press('Control+y');
-  await expect(details).toContainText('4 tunnel mouths, 1 matching source seam pairs, 2 unmatched mouths');
+  await expect(details).toContainText('4 tunnel ends · 1 joined pair · 2 open ends');
   if(await summary.getAttribute('aria-expanded')==='true')await summary.click();
   console.log('Snapped a 0.100 gap across the two cave rims, undid and redid the repair');
+  const bare = (await save()).quickForge!;
+  expect(bare.geometry).toHaveLength(3);
+  const addSteps = controls.getByRole('button', { name: 'Add entrance steps', exact: true });
+  await addSteps.click();
+  const stepped = (await save()).quickForge!;
+  expect(stepped.geometry).toHaveLength(7);
+  await main.keyboard.press('Control+z');
+  expect((await save()).quickForge).toEqual(bare);
+  await main.keyboard.press('Control+y');
   const saved = await save();
   const source = saved.quickForge!;
+  expect(source).toEqual(stepped);
+  console.log('Added both entrance staircases in the Inspector, undid and redid the entire edit');
   expect(source).toMatchObject({ template: 'emptyArena', runtimeId: 'haloCustomEdition', gameMode: 'slayer', skyPath: sky });
   expect(source.materials[index]).toMatchObject({ id: 'surface', shaderPath: surface });
   expect(source.geometry).toMatchObject([
     { kind: 'room', position: [0, 0, 4], dimensions: [40, 24, 8] },
-    ...steps.map(({ x, height }) => ({ kind: 'floor', position: [x, 0, height / 2], dimensions: [1, 8, height] })),
+    ...steps.map(({ x, height }) => ({ kind: 'floor', position: [expect.closeTo(x,5), expect.closeTo(0,5), height / 2], dimensions: [1, 8, height] })),
     ...[-3,3].map(x=>({ kind: 'caveTunnel', position: [expect.closeTo(x,5),expect.closeTo(0,5),.82],
       dimensions: [12, 6, 1.6], steps: 12, rotation: [0, 0, expect.closeTo(-Math.PI / 2, 6)] })),
   ]);

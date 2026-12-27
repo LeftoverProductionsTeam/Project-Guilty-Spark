@@ -150,7 +150,7 @@ import type { ForgeCamera, ForgeSnapshot } from './ForgeViewport';
 import Firefight from './Firefight';
 import { sculptJoinedTerrain, terrainGridAt, terrainRefinementPlan, refineTerrain, terrainSideName, paintTerrain, terrainCellAt } from '../terrain';
 import { analyzeCaveJoins } from '../caveJoinAnalysis';
-import { auditCaveExtensions, applyCaveSeamSnap } from '../caveSeamRepair';
+import { addCaveEntranceSteps, auditCaveExtensions, applyCaveSeamSnap, type CaveSeamSnap } from '../caveSeamRepair';
 import { exactTerrainJoins, describeTerrainJoins, terrainBlendTargets, blendTerrainBorder, stitchTerrain, extendTerrain, type TerrainSide } from '../terrainJoinAnalysis';
 import { preflightSourceExport } from '../sourcePreflight';
 import { makeHaloBspSourceReport } from '../haloBspSourceReport';
@@ -978,14 +978,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       biped && sourceOpen ? catalogAssets(sourceOpen).find((asset) => asset.tagId === biped.id) : null;
     return asset ? { ...placeAsset(asset, [0, 0, 0]), id: 'spawn-preview' } : null;
   }, [sourceOpen]);
-  const caveReview = useMemo(() => analyzeCaveJoins(doc), [doc]);
+  const caveReview = useMemo(() => analyzeCaveJoins({ geometry: doc.geometry }), [doc.geometry]);
   const caveSafety = useMemo(() => {
     try {
-      return { result: auditCaveExtensions(doc), error: '' };
+      return { result: auditCaveExtensions({ geometry: doc.geometry }), error: '' };
     } catch (error) {
       return { result: null, error: String(error) };
     }
-  }, [doc]);
+  }, [doc.geometry]);
   const scenarioRisks = useMemo(
     () => inspectScenarioRisks(doc, project.firefight, sourceOpen?.inspection),
     [doc, project.firefight, sourceOpen],
@@ -2144,12 +2144,64 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     writeMapSession(project.id, 'bsp.tool', tool);
     setBspMode(true);
   }
+  const caveBusy = bspBusy || assetBusy || surfaceBusy || library?.busy || exporting || !!props.activeJob;
+  const caveReadOnly = caveBusy || studioRole === 'viewer' || !!doc.native || !!doc.workshop;
+  const selectedCave = chosen.length === 1 && chosen[0].type === 'brush' && chosen[0].value.kind === 'caveTunnel'
+    ? chosen[0].value : null;
+  function snapCaveButton(proposal: CaveSeamSnap, index: number) {
+    const moving = doc.geometry.find(b => b.id === proposal.movingBrushId);
+    const target = doc.geometry.find(b => b.id === proposal.targetBrushId);
+    return (
+      <button
+        key={`${proposal.movingBrushId}-${proposal.targetBrushId}-${index}`}
+        type="button"
+        className="small-button"
+        title={`Move ${moving?.name} to meet ${target?.name}. The other tunnel stays in place.`}
+        disabled={caveReadOnly || !moving?.visible || moving.locked || !target?.visible}
+        onClick={() => {
+          try {
+            const next = applyCaveSeamSnap(doc, proposal);
+            if (!commit(next, `Snap tunnel ${proposal.movingBrushId} to exact source rim`)) return;
+            setSelected([proposal.movingBrushId]);
+            setTab('properties');
+            notify('Tunnel ends aligned. Build the map to check collision.');
+          } catch (e) {
+            notify(`Could not align tunnel ends: ${String(e)}`, 'error');
+          }
+        }}
+      >
+        Align tunnel ends · {proposal.distance.toFixed(3)} units
+      </button>
+    );
+  }
   const caveConversion = !doc.workshop && (
-    <button type="button" disabled={bspBusy || assetBusy || surfaceBusy || !!props.activeJob}
+    <button type="button" disabled={caveBusy}
       onClick={() => { setExpandedBuild(false); setBspMode(true); }}>
       Review cave conversion in BSP Workshop
     </button>
   );
+  const caveControls = selectedCave && <>
+    {caveSafety.result?.corrections.filter(p =>
+      p.movingBrushId === selectedCave.id || p.targetBrushId === selectedCave.id
+    ).map(snapCaveButton)}
+    <button type="button" disabled={caveReadOnly || selectedCave.locked || !selectedCave.visible}
+      title="Add steps at clear entrances to a level tunnel in a flat room."
+      onClick={() => {
+        try {
+          const next = addCaveEntranceSteps(doc, selectedCave.id);
+          if (!commit(next, 'Add cave entrance steps')) {
+            notify('Could not save the entrance steps to this map.', 'error');
+            return;
+          }
+          notify('Entrance steps added. Undo removes them together.');
+        } catch (e) {
+          notify(e instanceof Error ? e.message : String(e), 'error');
+        }
+      }}>
+      Add entrance steps
+    </button>
+    {caveConversion}
+  </>;
   function sectionButton(kind:string,label:string,hint?:string){
     const Icon=Object.hasOwn(shapeIcons,kind)?shapeIcons[kind as keyof typeof shapeIcons]:Cuboid;
     const item={key:(bspMode?'library:':'shape:')+kind};
@@ -3920,7 +3972,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   </>}
                   {tab === 'properties' && !pickup && chosen.length <= 1 && (
                     <ForgeProperties waves={project.firefight?.waves}
-                      caveConversion={caveConversion}
+                      caveControls={caveControls}
                       readOnly={studioRole === 'viewer'}
                       missionGatedExtraction={project.studio?.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}
                       document={doc}
@@ -4212,28 +4264,19 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               </div>
               {doc.geometry.some(b => b.kind === 'caveTunnel') && (
                 <Notice tone="info">
-                  Cave topology preflight: {caveReview.ports.length} tunnel mouths, {caveReview.weldedPairs}{' '}
-                  matching source seam pairs, {caveReview.unpaired.length} unmatched mouths. Matching polygon
-                  rims are welded during Rust preview/JMS generation by removing duplicate annular cap faces.
-                  This does not cut through a room or terrain, nor compile Halo collision, portals, PVS,
-                  lighting or navigation.
-                  {caveReview.candidates.some((c) => !c.sourceWeldEligible) &&
-                    ' Some neighboring mouths have incompatible geometry or ambiguous matching.'}
-                  <p>Standalone cave shells block native builds. Review the whole layout before converting.</p>
+                  {caveReview.ports.length} tunnel ends · {caveReview.weldedPairs} {caveReview.weldedPairs === 1 ? 'joined pair' : 'joined pairs'} · {caveReview.unpaired.length} open ends
+                  <p>Check both entrances before converting. Build and play to test the passage.</p>
                   {caveConversion}
                 </Notice>
               )}
               {(caveSafety.error || (caveSafety.result?.issues.length ?? 0) > 0) && (
                 <details className="forge-tool-diagnostics" open>
-                  <summary title="Source-only extension collision guard. Repairs are limited to a unique, exact polygon rim translation, never compiled BSP mutation.">
-                    Tunnel extension / collision safety · {caveSafety.result?.issues.length ?? 0} issue(s)
-                  </summary>
+                  <summary>Check tunnel connections · {caveSafety.result?.issues.length ?? 0}</summary>
                   {caveSafety.error && (
-                    <Notice tone="warning">Cave inspection failed closed: {caveSafety.error}</Notice>
+                    <Notice tone="warning">Could not check tunnel connections. {caveSafety.error}</Notice>
                   )}
                   {caveSafety.result?.issues.slice(0, 16).map((issue, index) => (
                     <div key={`${issue.code}-${index}`} className={`forge-issue ${issue.severity}`}>
-                      <strong>{issue.code}</strong>
                       <span>{issue.message}</span>
                       <button
                         type="button"
@@ -4243,38 +4286,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           setTab('properties');
                         }}
                       >
-                        Select related brushes
+                        Select affected pieces
                       </button>
                     </div>
                   ))}
-                  {caveSafety.result?.corrections.map((proposal, index) => (
-                    <button
-                      key={`${proposal.movingBrushId}-${proposal.targetBrushId}-${index}`}
-                      type="button"
-                      className="small-button"
-                      title="Recheck the current source, then translate only the unlocked tunnel. Creates a normal undoable QuickForge edit. Does NOT repair Halo collision tags."
-                      disabled={exporting || !!props.activeJob}
-                      onClick={() => {
-                        try {
-                          const next = applyCaveSeamSnap(doc, proposal);
-                          commit(next, `Snap tunnel ${proposal.movingBrushId} to exact source rim`);
-                          setSelected([proposal.movingBrushId]);
-                          setTab('properties');
-                          notify(
-                            'Source tunnel rim snapped. Revalidate generated mesh and compile with Halo Tool to check BSP collision.',
-                          );
-                        } catch (e) {
-                          notify(`Tunnel source correction refused: ${String(e)}`, 'error');
-                        }
-                      }}
-                    >
-                      Snap verified source seam · {proposal.distance.toFixed(3)} units (undoable)
-                    </button>
-                  ))}
-                  <p className="forge-hint">
-                    A tunnel touching a solid room wall is NOT a carved doorway. Unsupported room/terrain
-                    Boolean cuts and compiled BSP collision must be rebuilt and tested in Halo Tool.
-                  </p>
+                  {caveSafety.result?.corrections.map(snapCaveButton)}
                 </details>
               )}
               <p className="forge-hint">
@@ -4732,7 +4748,7 @@ function ForgeSourceText({value,onCommit,placeholder,materialName=false}:{
 
 function ForgeProperties({
   waves,
-  caveConversion,
+  caveControls,
   document: doc,
   weaponPaths,
   onBakeNative,
@@ -4747,7 +4763,7 @@ function ForgeProperties({
   readOnly,
 }: {
   document: QuickForgeDocument;
-  caveConversion: import('react').ReactNode;
+  caveControls: import('react').ReactNode;
   readOnly: boolean;
   waves?: readonly import('../firefight').WaveDefinition[];
   weaponPaths?: string[];
@@ -5054,13 +5070,9 @@ function ForgeProperties({
                       }
                     />
                   </label>
-                  <Notice tone="info">
-                    The tunnel is a manifold source shell. Exact matching tunnel rims are joined by removing
-                    shared cap faces in the Rust JMS generator. Terrain/room openings, collision, Halo
-                    portals, PVS, navigation and gameplay still require real compiler validation.
-                  </Notice>
-                  <p>To build this shell, enclose it in a room and convert the layout to Workshop volumes.</p>
-                  {caveConversion}
+                  <p className="forge-hint">Keep the tunnel inside one room. Align nearby ends and add
+                    steps before converting to BSP Workshop. Walls stay closed.</p>
+                  {caveControls}
                 </div>
               )}
               <p className="forge-hint">
