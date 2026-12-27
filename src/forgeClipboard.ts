@@ -542,6 +542,7 @@ export async function prepareSavedVolume(project:Project,source:VolumePrefab,poi
   const doc=project.quickForge;
   if(!doc?.workshop||doc.native)throw Error('Open an editable Workshop level first.');
   const survival=items?.zones?placeVolumeZones(project,source,point,options.prefabHeading??0,items.zones):undefined;
+  const zoneIds=survival?.spawnZones.slice(project.firefight!.spawnZones.length).map(z=>z.id)??[];
   const clip=items&&source.items?positionVolumeItems(source,point,options.prefabHeading??0):undefined;
   if(clip){
     const plan=planTeamCopy(doc.objectives,clip.nodes,items?.teams);
@@ -552,11 +553,11 @@ export async function prepareSavedVolume(project:Project,source:VolumePrefab,poi
   const {prefab,bindings}=await prepareVolumeMaterials(project,source,prepare,
     options.replacements?.prefabId===source.id?options.replacements.materials:undefined);
   const placed=placeLibrarySection(doc,'prefab:'+source.id,point,material,{...options,prefabs:[prefab]});
-  if(!clip?.nodes.length||!items)return {...placed,survival,bindings,itemIds:[] as string[]};
+  if(!clip?.nodes.length||!items)return {...placed,survival,zoneIds,bindings,itemIds:[] as string[]};
   const target={...bindings.reduce(attachAssetImport,project),quickForge:placed.document};
   const paste=await prepareForgePaste(target,clip,prepare,undefined,items.assets,items.wire,undefined,items.waves);
   const result=applyForgePaste(target,paste,[0,0,0]);
-  return {...placed,survival,itemIds:result.ids,document:result.project.quickForge!,bindings:[...bindings,...paste.bindings]};
+  return {...placed,survival,zoneIds,itemIds:result.ids,document:result.project.quickForge!,bindings:[...bindings,...paste.bindings]};
 }
 
 export function pasteMaterialOptions(project:Project,clip:ForgeClipboard){

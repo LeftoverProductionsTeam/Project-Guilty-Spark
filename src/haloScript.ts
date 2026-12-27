@@ -1151,6 +1151,22 @@ export function attachNativeFirefightRound(project: Project): Project {
   return {...project, quickForge:{...doc,logic}};
 }
 
+/** Only refresh rounds the creator has already prepared from the current rules.
+ * attachNativeFirefightRound also compares the complete old body before replacing it. */
+export function updateSurvivalZones(base:Project,firefight:FirefightConfig):{project:Project;warning?:string}{
+  const project={...base,firefight};
+  const doc=base.quickForge;
+  if(!doc||doc.native||!isSoloSurvivalMode(doc.gameMode)||!base.firefight)return {project};
+  const source=doc.logic?.handwrittenSources?.find(s=>s.filename.toLowerCase()==='gs_firefight.hsc');
+  if(!source)return {project};
+  const issue=firefightSourceIssue(source.content,base.firefight);
+  if(issue)return {project,warning:issue};
+  try{return {project:attachNativeFirefightRound(project)};}
+  catch(reason){
+    return {project,warning:reason instanceof Error?reason.message:String(reason)};
+  }
+}
+
 export function nativeSoloFirefightRules(config: FirefightConfig): FirefightConfig {
   return {...config,playerCount:1,teamLives:1,allowRevives:false,endless:false,
     countdownMs:Math.min(config.countdownMs,600000-config.preparationMs),

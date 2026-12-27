@@ -14,7 +14,7 @@ interface Props {
   source:BspWorkshopSource;
   anchor:BspBrush;
   faceId?:string;
-  recent?:WorkshopSetSelection & {itemIds?:string[]};
+  recent?:WorkshopSetSelection & {itemIds?:string[];zoneIds?:string[]};
   save:(volumes:string[],portals:string[],name:string,items?:string[],wire?:boolean,zones?:string[])=>boolean;
   nodes:ForgeNode[];
   rules?:LogicRule[];
@@ -171,7 +171,15 @@ function SetControls({survival,source,anchor,faceId,selection,apply,disabled,nod
     setIds(selection.volumes===recent?.volumes?recent.itemIds??[]:[]);
     setFightId('');setError('');
   },[selection.volumes,recent]);
-  useEffect(()=>{setZones([]);setWaveIds([]);},[selection.volumes,survival]);
+  useEffect(()=>{
+    setZones(selection.volumes===recent?.volumes?recent.zoneIds??[]:[]);
+    setWaveIds([]);
+  },[selection.volumes,recent]);
+  useEffect(()=>{
+    const available=new Set(survival?.spawnZones.map(z=>z.id));
+    setZones(previous=>previous.filter(id=>available.has(id)));
+    setWaveIds([]);
+  },[survival,selection.volumes,recent]);
   const [join,setJoin]=useState(false);
   const [height,setHeight]=useState('2');
   const [values,setValues]=useState(defaults);
@@ -206,7 +214,7 @@ function SetControls({survival,source,anchor,faceId,selection,apply,disabled,nod
     try{
       setError('');
       if(await apply(result,included,fight?'Copy volume set and campaign fight':copy?'Copy volume set':join?'Join volume set at walls':'Transform volume set',copy,fight?.id,wire,teams,zones.length?{ids:zones,waves:waveIds}:undefined)){
-        resetZones([]);
+        setWaveIds([]);
         setFightId('');
         setValues(defaults);setEnd('');
       }
@@ -262,7 +270,7 @@ function SetControls({survival,source,anchor,faceId,selection,apply,disabled,nod
           <input type="checkbox" checked={waveIds.includes(w.id)} onChange={()=>setWaveIds(toggle(waveIds,w.id))}/>
           Send wave {i+1} · {w.name} to the copy
         </label>)}
-        <small>Only groups using selected zones move to the copy. Other groups keep their original zones. Prepare the native round again after editing.</small>
+        <small>Only groups using selected zones move to the copy. Other groups keep their original zones. Previously prepared rounds update with the room when their scripts are unchanged.</small>
       </>}
     </details>}
     {!!nodes.length&&<SetContents key={JSON.stringify(selection.volumes)} nodes={nodes} source={source} selection={selection} ids={ids} setIds={next=>{setError('');setIds(next);}}/>}

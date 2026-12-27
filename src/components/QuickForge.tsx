@@ -11,7 +11,7 @@ import type {NativeVolumeView} from '../nativeTriggerVolume';
 import NativeAiStartOverlay from './NativeAiStartOverlay';
 import {NATIVE_AI_START_VIEW} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
-import {addCampaignArrival,attachNativeCampaignMission,nativeMissionBinding,reorderCampaignMission} from '../haloScript';
+import {updateSurvivalZones,addCampaignArrival,attachNativeCampaignMission,nativeMissionBinding,reorderCampaignMission} from '../haloScript';
 import {beginProjectMutation} from '../projectMutation';
 import {PREFERRED_RUNTIME, runtimeNames, type OpenCeFlavor} from '../runtimeWorkbench';
 import HeaderRuntime from './HeaderRuntime';
@@ -560,7 +560,7 @@ function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery,zones
       <legend>Enemy zones · {zones.length}</legend>
       {changedPlan?<small role="alert">The wave plan changed. Cancel and drop the room again to assign enemy groups.</small>:canPlaceZones&&plan?<><label><input type="checkbox" checked={keepZones} onChange={e=>setKeepZones(e.target.checked)}/> Include enemy zones</label>
         {keepZones&&<>
-          <small>Choose which groups spawn here. Unused new zones stay disabled. Prepare the native round again after placement.</small>
+          <small>Choose which groups spawn here. Unused new zones stay disabled. Unchanged prepared round scripts update automatically.</small>
           {plan.waves.map((wave,w)=><details key={wave.id}>
             <summary>Wave {w+1} · {wave.name}</summary>
             {wave.groups.map((group,g)=>{
@@ -999,12 +999,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }
   const [tunnel,setTunnel]=useMapState(project.id,'bsp.tunnelOptions',()=>({...tunnelDefaults}));
   const [prefabs,setPrefabs]=useState(readVolumePrefabs);
-  const [lastSet,setLastSet]=useState<WorkshopSetSelection & {itemIds?:string[]}>();
-  function rememberPlacedSet(next:QuickForgeDocument,anchorId:string,itemIds:string[]=[]){
+  const [lastSet,setLastSet]=useState<WorkshopSetSelection & {itemIds?:string[];zoneIds?:string[]}>();
+  function rememberPlacedSet(next:QuickForgeDocument,anchorId:string,itemIds:string[]=[],zoneIds:string[]=[]){
     if(!next.workshop||!doc.workshop)return;
     const volumes=next.workshop.brushes.slice(doc.workshop.brushes.length).map(b=>b.id).filter(id=>id!==anchorId);
     const portals=next.workshop.portals.slice(doc.workshop.portals.length).map(p=>p.id);
-    setLastSet(volumes.length||portals.length||itemIds.length?{anchorId,volumes,portals,itemIds}:undefined);
+    setLastSet(volumes.length||portals.length||itemIds.length||zoneIds.length?{anchorId,volumes,portals,itemIds,zoneIds}:undefined);
   }
   const [prefabHeading,setPrefabHeading]=useMapState(project.id,'bsp.prefabHeading',0);
   const [materialPlan,setMaterialPlan]=useState<{projectId:string;prefabId:string;materials:Map<string,string>}>();
@@ -1672,6 +1672,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       }else notify(String(error),'error');
     }finally{if(valid())setAssetBusy(false);}
   }
+  function commitZoneEdit(base:Project,config:FirefightConfig,description:string){
+    const change=updateSurvivalZones(base,config);
+    if(edit(change.project,description)===false)return false;
+    if(change.warning)notify('Zones updated. Round script unchanged. '+change.warning,'info');
+    return true;
+  }
   function remove() {
     if(pickup){
       if(savePickups(pickups.filter(p=>p.id!==pickup.id),'Remove power-up'))selectPickup('');
@@ -1682,17 +1688,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         notify('Reassign the groups using this zone in Firefight rules before deleting it.','error');
         return;
       }
-      edit(
-        {
-          ...project,
-          firefight: {
-            ...project.firefight,
-            spawnZones: project.firefight.spawnZones.filter((zone) => zone.id !== selectedZone),
-          },
-        },
-        'Delete AI spawn zone',
-      );
-      setSelectedZone(null);
+      if(commitZoneEdit(project,{
+        ...project.firefight,
+        spawnZones:project.firefight.spawnZones.filter(zone=>zone.id!==selectedZone),
+      },'Delete AI spawn zone'))setSelectedZone(null);
     } else if (mutableNodes.length) {
       try{
         if(commit(removeForgeNodes(doc,selected),`Delete ${mutableNodes.length} QuickForge object(s)`))setSelected([]);
@@ -2002,20 +2001,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         setTab('firefight');
         return;
       }
+      if(project.firefight.spawnZones.length>=64){notify('Remove a zone first. A survival plan supports 64 zones.','error');return;}
       id = crypto.randomUUID();
-      edit(
-        {
-          ...project,
-          firefight: {
-            ...project.firefight,
-            spawnZones: [
-              ...project.firefight.spawnZones,
-              { id, position: [point[0], point[1], point[2] + 0.1], radius: 2, enabled: true },
-            ],
-          },
-        },
-        'Place AI spawn zone',
-      );
+      if(!commitZoneEdit(project,{
+        ...project.firefight,
+        spawnZones:[...project.firefight.spawnZones,{id,position:[point[0],point[1],point[2]+0.1],radius:2,enabled:true}],
+      },'Place AI spawn zone'))return;
       setSelectedZone(id);
       setSelected([]);
       setTab('firefight');
@@ -2340,7 +2331,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       const placed=await prepareSavedVolume(latestProject.current,source,point,material,plan,items??undefined);
       if(!assetAlive.current||latestProject.current.quickForge!==doc)throw Error('The map changed while loading the set. Drop it again.');
       await validateWorkshopEdit(placed.document,items?'Place saved set with items':'Place saved volume',placed.bindings,placed.survival);
-      rememberPlacedSet(placed.document,placed.brushId,placed.itemIds);
+      rememberPlacedSet(placed.document,placed.brushId,placed.itemIds,placed.zoneIds);
       return placed.brushId;
     }catch(error){
       failure=new Error('The saved volume could not be placed.');
@@ -2372,7 +2363,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const blockers=result.issues.filter(blocksWorkshopEdit);
     if(blockers.length)throw Error(blockers.map(issue=>issue.message).join('\n'));
     const target=bindings.reduce(attachAssetImport,latestProject.current);
-    if(studioRole==='viewer'||edit({...target,quickForge:candidate,...(survival?{firefight:survival}:{})},description)===false)
+    const next={...target,quickForge:candidate};
+    if(studioRole==='viewer'||(survival?!commitZoneEdit(next,survival,description):edit(next,description)===false))
       throw Error('The current window can no longer edit the map.');
   }
   async function applyWorkshopSource(candidate: QuickForgeDocument, description: string, survival?:FirefightConfig) {
@@ -3483,18 +3475,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   }}
                   onZoneMove={(id, position) => {
                     if (project.firefight)
-                      edit(
-                        {
-                          ...project,
-                          firefight: {
-                            ...project.firefight,
-                            spawnZones: project.firefight.spawnZones.map((zone) =>
-                              zone.id === id ? { ...zone, position } : zone,
-                            ),
-                          },
-                        },
-                        'Move AI spawn zone',
-                      );
+                      commitZoneEdit(project,{
+                        ...project.firefight,
+                        spawnZones:project.firefight.spawnZones.map(zone=>zone.id===id?{...zone,position}:zone),
+                      },'Move AI spawn zone');
                   }}
                   onError={(message) => notify(message, 'error')}
                 />
