@@ -1223,6 +1223,13 @@ test('focused frontend headroom is restricted to explicit single-worker source c
 test('shared intensive limits gate admission, hard pressure and sustained load',()=>{
   const base={cpu:64,gpu:34,ram:8192,commit:8192,vram:4096,disk:12288};
   assert.equal(intensivePressure(base,true),0);
+  for(const key of ['ram','commit']){
+    const single=(amount,admission)=>intensivePressure({...base,[key]:amount},admission,0,false,0,undefined,'frontend-single');
+    assert.equal(single(3072,true),0);
+    assert.throws(()=>single(3071,true));
+    assert.equal(single(2560,false),0);
+    assert.throws(()=>single(2559,false));
+  }
   const small={...base,commit:4096,ram:4096};
   assert.equal(intensivePressure(small,true,0,false,0,undefined,true),0);
   for(const key of ['ram','commit']){

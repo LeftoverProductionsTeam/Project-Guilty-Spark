@@ -1537,6 +1537,9 @@ const focusedJobs=new Map([
   // Single-worker, CPU-only Vitest and tsc run sequentially. Their measured
   // peaks were 325 and 1124 MiB. Keep 2560 MiB free under the 4 GiB target.
   [true,{limit:1536,flag:'--run-focused',floor:2560}],
+  // Placement + clipboard tests peaked at 426 MiB. Cap a single file
+  // independently of tsc and keep the same focused reserve.
+  ['frontend-single',{limit:512,flag:'--run-source-test',floor:2560}],
   // 4483e744 release + NSIS peaked at 3701 MiB job commit, startup at 2253.
   ['latest-single',{limit:4096,flag:'--run-latest-single'}],
   // The isolated offline check peaked at 2088 MiB. Immediately before
@@ -2116,11 +2119,12 @@ async function removeDevelopmentReceipt(base, run, record) {
 }
 export async function runDevelopmentCommand(command, args, context, options = {}) {
   if(!context.focused)return runGuardedCommand(command,args,context,options);
-  const allowed=context.focused==='core-types'
+  const single=context.focused==='frontend-single';
+  const allowed=single?command===process.execPath&&args.length===4&&isFocusedFrontendCheck(args):context.focused==='core-types'
     ? command===path.join(projectRoot,'.toolchain','cargo','bin','cargo.exe') &&
       isCoreTypeCheck(args)
     : command===process.execPath && (context.focused!==true || isFocusedFrontendCheck(args));
-  const strict=context.focused==='core-types'||context.focused===true;
+  const strict=single||context.focused==='core-types'||context.focused===true;
   if(!context.commandGuard||context.checkRunning||!allowed||(strict&&Object.keys(options).length))
     throw Error('Focused checks require one approved, guarded command');
   context.checkRunning=true;
