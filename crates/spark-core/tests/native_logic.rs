@@ -1018,9 +1018,10 @@ fn timed_campaign_waits_for_checkpoint_and_retries_before_success() {
     assert!(!source.contains("(sleep_until false"));
     let mut seen = source.as_str();
     for part in ["(game_save_no_timeout)", "(sleep 1)", "(sleep_until (not (game_saving)) 1)",
-        "(sleep_until (begin", "(ai_place guard)", "(sleep_until (> (ai_living_count guard) 0) 1)",
+        "(sleep_until (begin", "(ai_place guard)", "(sleep_until (> (ai_living_count guard) 0) 1 180)",
+        "(if (if (> (ai_living_count guard) 0) (begin",
         "(sleep_until (= (ai_living_count guard) 0) 1 180)",
-        "(if (= (ai_living_count guard) 0) true",
+        "(= (ai_living_count guard) 0)) false) true",
         "(begin (game_lost) (sleep 120) (ai_erase guard) (sleep 1) false))) 1)", "(game_won)"] {
         seen = seen.split_once(part).unwrap().1;
     }
@@ -1033,6 +1034,14 @@ fn timed_campaign_waits_for_checkpoint_and_retries_before_success() {
     assert!(output.contains("(ai_place guard)\n    (ai_place reserve)"));
     assert!(output.contains("(and (= (ai_living_count guard) 0) (= (ai_living_count reserve) 0)) 1 180"));
     assert!(output.contains("(ai_erase guard) (ai_erase reserve)"));
+    let counts=|normal:u16,insane:u16| Some(serde_json::from_value(serde_json::json!({"normal":normal,"insane":insane})).unwrap());
+    doc.campaign_encounters[0].difficulty=counts(1,0);
+    doc.campaign_encounters[1].difficulty=counts(0,1);
+    assert!(l::generate(&doc).is_ok());
+    doc.campaign_encounters[1].difficulty=counts(1,0);
+    assert!(l::generate(&doc).is_err());
+    doc.campaign_encounters[0].difficulty=None;
+    doc.campaign_encounters[1].difficulty=None;
     doc.logic.as_mut().unwrap().rules[0].actions.push(l::Action::AiPlace{encounter_name:"reserve".into()});
     assert!(l::generate(&doc).is_err());
     for actions in [vec![timed(0)], vec![timed(1093)], vec![timed(1),timed(2)],

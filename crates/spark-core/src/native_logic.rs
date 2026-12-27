@@ -521,11 +521,14 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
                         return invalid("A timed encounter needs a campaign sequence with Once enabled and a limit of 1–1092 seconds.");
                     }
                     let mut selected=std::collections::BTreeSet::new();
+                    let (mut normal,mut insane)=(false,false);
                     for name in std::iter::once(encounter_name).chain(additional_groups) {
-                        if !selected.insert(name) || !crate::creative::script_ident(name) ||
-                            !doc.campaign_encounters.iter().any(|group| group.name == *name && !group.start_active) {
+                        let Some(group)=doc.campaign_encounters.iter().find(|group| group.name == *name && !group.start_active)
+                            .filter(|_| selected.insert(name) && crate::creative::script_ident(name)) else {
                             return invalid("Choose distinct groups and turn off Create actors when the map starts before using a timed encounter.");
-                        }
+                        };
+                        normal |= group.difficulty.as_ref().map_or(group.count, |d| d.normal)>0;
+                        insane |= group.difficulty.as_ref().map_or(group.count, |d| d.insane)>0;
                         if rule.enabled {
                             let owners = logic.rules.iter().filter(|r| r.enabled).flat_map(|r| &r.actions)
                                 .filter(|a| match a {
@@ -540,6 +543,9 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
                         }
                     }
                     if rule.enabled {
+                        if !normal || !insane {
+                            return invalid("Timed fights need at least one enemy on both Normal and Insane. Raise the squad counts or turn off Retry on timeout.");
+                        }
                         if logic.rules.iter().any(|other| other.enabled && other.id != rule.id &&
                             other.actions.iter().any(|a| matches!(a, Action::Checkpoint | Action::SaveAndWait | Action::TimedEncounter{..}))) {
                             return invalid("Keep checkpoint steps in the timed encounter sequence so another sequence cannot replace its retry point.");
@@ -849,9 +855,13 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                     let predicate=|op:&str,terms:Vec<String>| if terms.len()==1 {terms[0].clone()} else {format!("({op} {})", terms.join(" "))};
                     let started=predicate("or",alive);
                     let cleared=predicate("and",clear);
-                    lines.push(format!("    (sleep_until {started} 1)"));
-                    lines.push(format!("    (sleep_until {cleared} 1 {})", u32::from(*seconds)*30));
-                    lines.push(format!("    (if {cleared} true"));
+                    // A blocked spawn must neither hang this script nor count as a victory.
+                    // Allow one configured interval to spawn, then the full fight interval.
+                    let ticks=u32::from(*seconds)*30;
+                    lines.push(format!("    (sleep_until {started} 1 {ticks})"));
+                    lines.push(format!("    (if (if {started} (begin"));
+                    lines.push(format!("      (sleep_until {cleared} 1 {ticks})"));
+                    lines.push(format!("      {cleared}) false) true"));
                     lines.push(format!("      (begin (game_lost) (sleep 120) {} (sleep 1) false))) 1)",erase.join(" ")));
                 }
                 continue;

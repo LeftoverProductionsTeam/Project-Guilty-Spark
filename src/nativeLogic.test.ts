@@ -14,6 +14,7 @@ import {
   connectVehicleCrew,
   referencesLogicTarget, reservedSequenceTargets, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue, campaignSequenceIssue, eligibleCrew,
   type LogicRule, type LogicAction, removeSequenceStep, checkpointAfterFight, addCampaignFight, readCampaignFight, moveCombatStage,
+  type CampaignFight, changeFightCount, fightPopulation,
   copyDeviceBehavior,
   extractionLayout,
 } from './nativeLogic';
@@ -521,6 +522,42 @@ it('reopens and revises combat stages without replacing unrelated or custom step
     const draft=readCampaignFight(prior)!;
     assert.deepEqual(addCampaignFight(saved,draft,prior).logic,saved.logic);
   }
+});
+
+it('keeps mixed fight populations with their squads and protects timed retries across difficulty edits',()=>{
+  const doc:QuickForgeDocument={...base,gameMode:'campaign',campaignEncounters:['alpha','bravo','third'].map(name=>({
+    name,position:[0,0,0],actorPath:'characters/grunt/grunt',startActive:true,count:3}))};
+  const [a,b]=doc.campaignEncounters!;
+  const plan:CampaignFight={first:a.name,additionalFirst:[b.name],objective:'Hold',second:'third',
+    nextObjective:'Leave',triggerId:'',finish:true,retrySeconds:[30]};
+  plan.populations=changeFightCount(plan,a,'normal',0);
+  plan.populations=changeFightCount(plan,b,'insane',0);
+  const mixed=moveCombatStage(plan,0,1);
+  const next=addCampaignFight(doc,mixed);
+  assert.deepEqual(next.campaignEncounters![0].difficulty,{normal:0,insane:3});
+  assert.deepEqual(next.campaignEncounters![1].difficulty,{normal:3,insane:0});
+  assert.equal(doc.campaignEncounters![0].difficulty,undefined);
+  const restored:QuickForgeDocument=JSON.parse(JSON.stringify(next));
+  const rule=restored.logic!.rules[0];
+  const draft=readCampaignFight(rule)!;
+  const totals=fightPopulation(restored.campaignEncounters!,['alpha','bravo'],draft);
+  assert.deepEqual([totals.normal,totals.insane],[3,3]);
+  draft.populations=changeFightCount(draft,restored.campaignEncounters![0],'insane',0);
+  assert.throws(()=>addCampaignFight(restored,draft,rule),/Fight 2.*Insane/);
+  const empty=structuredClone(restored);
+  empty.campaignEncounters![0].difficulty!.insane=0;
+  assert.match(campaignSequenceIssue([rule],empty.campaignEncounters!),/Insane/);
+  assert.throws(()=>addCampaignFight(empty,draft,rule),/changed/);
+  const over={...plan,populations:changeFightCount(plan,a,'normal',4)};
+  assert.throws(()=>addCampaignFight(doc,over),/starts/);
+  const removed=addCampaignFight(doc,{...plan,additionalFirst:[],retrySeconds:[]});
+  assert.equal(removed.campaignEncounters![1].difficulty,undefined);
+  let h=historyReducer(initialHistory,{type:'load',project:project(doc)});
+  h=historyReducer(h,{type:'edit',project:project(next),description:'Set fight counts'});
+  h=historyReducer(h,{type:'undo'});
+  assert.deepEqual(h.current!.quickForge!.campaignEncounters,doc.campaignEncounters);
+  h=historyReducer(h,{type:'redo'});
+  assert.deepEqual(h.current!.quickForge!.campaignEncounters,next.campaignEncounters);
 });
 
 it('shares one deadline across a mixed fight and reserves every participant',()=>{

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ForgeNode, QuickForgeDocument } from '../forge';
 import {
   type VariableComparison, addLogicTrigger,
-  addLogicSequence, duplicateLogicSequence, addCampaignFight, readCampaignFight, moveCombatStage, campaignFightIssue, combatStages, combatSteps, sequenceStepLimit, type CampaignFight,
+  addLogicSequence, duplicateLogicSequence, addCampaignFight, readCampaignFight, fightPopulation, changeFightCount, moveCombatStage, campaignFightIssue, combatStages, combatSteps, sequenceStepLimit, type CampaignFight,
   bindLogicDevice,
   addHandwrittenSource,
   centerDoorTrigger,
@@ -766,6 +766,7 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
       </select></label>
       {stages.map((stage,index)=>{
         const label=['First','Second'][index]??'Stage '+(index+1);
+        const population=fightPopulation(groups,stage.groups,plan);
         const canMove=stages.every(s=>s.groups[0]);
         const spawners=new Set(groups.filter(g=>stage.groups.includes(g.name)&&g.spawner).map(g=>g.spawner!.group));
         const companions=groups.filter(g=>g.spawner&&spawners.has(g.spawner.group)&&!used.has(g.name));
@@ -790,6 +791,20 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
             </select></label>
             {i>0&&<button type="button" onClick={()=>change(stage.groups.filter((_,j)=>i!==j))}>Remove group</button>}
           </div>)}
+          {!!population.rows.length&&<details>
+            <summary>Enemy counts · Normal {population.normal} · Insane {population.insane}</summary>
+            <small>Counts apply to these squads throughout the map. Each start can supply one enemy.</small>
+            {population.rows.map(({group,counts,changed})=><div key={group.name}>
+              <strong>{group.name} · {group.count??1} starts{changed?' · Edited':''}</strong>
+              <div className="studio-fields">
+                {(['normal','insane'] as const).map(field=><label key={field}>{field==='normal'?'Normal':'Insane'}
+                  <NumberField label={group.name+' '+field+' count'} value={counts[field]} min={0} max={group.count??1} step={1}
+                    onCommit={n=>update({populations:changeFightCount(plan,group,field,n)})}/>
+                </label>)}
+              </div>
+            </div>)}
+          </details>}
+          {population.rows.length>0&&population.missing&&seconds==null&&<small role="status">No enemies on {population.missing}. This fight may advance immediately.</small>}
           <label>{label} objective<input value={stage.objective} maxLength={254} placeholder={index?'Defeat the reinforcements':'Clear the landing zone'} onChange={e=>change(stage.groups,e.target.value)}/></label>
           <div className="button-row">
             <label><input type="checkbox" checked={seconds!=null} onChange={e=>setLimit(e.target.checked?60:undefined)}/>Retry on timeout</label>
@@ -821,7 +836,8 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
         version={doc.runtimeId==='mccSteam'?13:609} optional label="Next campaign map"
         value={plan.nextLevel??''} choose={name=>update({nextLevel:name||undefined})}/>}
       {!!removedNames.length&&<small>Removed groups stay inactive until assigned elsewhere or enabled at map start in AI encounters. {removedNames.join(', ')}</small>}
-      <small>{steps}/{sequenceStepLimit} steps. Groups in each fight appear together. Defeat all of them to advance. {plan.second?'Halo waits for a safe checkpoint between fights. ':''}{plan.retrySeconds?.some(Boolean)?'Timed fights save before spawning. All selected groups share one deadline.':'You can edit each step afterward.'}</small>
+      <small>{steps}/{sequenceStepLimit} steps. Groups in each fight appear together. Defeat all of them to advance. {plan.second?'Halo waits for a safe checkpoint between fights. ':''}{plan.retrySeconds?.some(Boolean)?'Timed fights save before spawning. If no enemies appear within the chosen time, Halo retries. The fight timer starts when enemies appear.':'You can edit each step afterward.'}</small>
+      {!!plan.populations?.length&&<button type="button" onClick={()=>update({populations:[]})}>Reset population edits</button>}
       {(failure||issue)&&<small role="status">{failure||issue}</small>}
       <button type="button" disabled={!!issue} onClick={()=>{
         try{commit(plan,original);setOpen(false);setOriginal(undefined);setPlan(empty);setFailure('');}

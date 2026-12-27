@@ -697,6 +697,10 @@ Earlier 7dc25793 passed the Scene preset and Undo check, individual material and
 
 **Source build only.** In **Inspector → Properties → Logic / Events → Build a combat objective**, choose a saved fight under **Combat sequence**. Choose **Include squad mates** to add the other available enemy types from a mixed spawner. Move a fight earlier or later to move the groups, objective and deadline together. Choose a destination area and optionally a next campaign map, then **Apply combat changes**. One Undo restores the previous sequence and its group settings.
 
+Open **Enemy counts** in each fight to set the Normal and Insane counts for each squad. A count cannot exceed that squad’s starts. The totals follow the fight when you reorder it. A timed fight needs at least one enemy across the selected squads in each column. For ordinary fights, an empty column can let the objective advance immediately. **Reset population edits** discards only the pending count edits. Applying changes updates the squads and the sequence in one Undo step.
+
+The generated retry script now gives the squad one configured interval to appear, then starts the full fight timer. No living enemy during the first interval takes the retry branch. Native gameplay verification is pending.
+
 Removed groups stay inactive until you give them a new role. Switching sequences discards unapplied changes. If a fight has custom actions, branches or conditions, use the individual steps instead. The builder only opens active, one-time sequences it can reproduce exactly.
 
 ## Draw patrols and firing positions

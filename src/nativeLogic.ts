@@ -81,6 +81,7 @@ export function addLogicSequence(doc: QuickForgeDocument, event: LogicEvent, act
 export const sequenceStepLimit=16;
 export interface CombatStage {groups:string[];objective:string}
 export interface CampaignFight {
+  populations?:{before:FightGroup;counts:FightCounts}[];
   nextLevel?:string;
   retrySeconds?:(number|undefined)[];
   additionalFirst?:string[];
@@ -94,6 +95,49 @@ export interface CampaignFight {
   finish:boolean;
   destinationId?:string;
   destinationObjective?:string;
+}
+
+type FightGroup=NonNullable<QuickForgeDocument['campaignEncounters']>[number];
+type FightCounts={normal:number;insane:number};
+export function fightCounts(group:FightGroup):FightCounts{
+  return group.difficulty??{normal:group.count??1,insane:group.count??1};
+}
+
+/** A population edit belongs to its squad, even after reordering stages. */
+export function changeFightCount(plan:CampaignFight,group:FightGroup,field:keyof FightCounts,value:number){
+  const other=(plan.populations??[]).filter(edit=>edit.before.name!==group.name);
+  const prior=plan.populations?.find(edit=>edit.before.name===group.name);
+  const before=prior?.before??structuredClone(group);
+  const counts={...(prior?.counts??fightCounts(group)),[field]:Math.round(value)};
+  if(!sameJson(fightCounts(before),counts))other.push({before,counts});
+  return other;
+}
+
+export function fightPopulation(groups:FightGroup[],names:string[],plan?:CampaignFight){
+  const rows=names.flatMap(name=>{
+    const group=groups.find(g=>g.name===name);
+    if(!group)return [];
+    const edit=plan?.populations?.find(x=>x.before.name===name);
+    return [{group,counts:edit?.counts??fightCounts(group),changed:!!edit}];
+  });
+  const normal=rows.reduce((sum,row)=>sum+row.counts.normal,0);
+  const insane=rows.reduce((sum,row)=>sum+row.counts.insane,0);
+  const missing=[!normal?'Normal':'',!insane?'Insane':''].filter(Boolean).join(' and ');
+  return {rows,normal,insane,missing};
+}
+
+function applyFightPopulation(doc:QuickForgeDocument,plan:CampaignFight){
+  if(!plan.populations?.length)return doc;
+  const used=new Set(combatStages(plan).flatMap(s=>s.groups));
+  const campaignEncounters=doc.campaignEncounters?.map(group=>{
+    const edit=plan.populations!.find(x=>x.before.name===group.name);
+    if(!edit||!used.has(group.name))return group;
+    if(!sameJson(edit.before,group))throw Error(group.name+' changed. Reset the population edits and check the squad again.');
+    if([edit.counts.normal,edit.counts.insane].some(n=>!Number.isInteger(n)||n<0||n>(group.count??1)))
+      throw Error(group.name+' needs counts between zero and its number of starts.');
+    return {...group,difficulty:{...edit.counts}};
+  });
+  return {...doc,campaignEncounters};
 }
 
 export function combatStages(plan:CampaignFight):CombatStage[]{
@@ -175,7 +219,7 @@ function fightContext(doc:QuickForgeDocument,original?:LogicRule){
 }
 
 export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight,original?:LogicRule) {
-  try{doc=fightContext(doc,original);}catch(error){return String(error);}
+  try{doc=applyFightPopulation(fightContext(doc,original),plan);}catch(error){return String(error);}
   if(doc.gameMode!=='campaign'||doc.native)return 'Open an editable campaign first.';
   if(doc.logic?.manualSource!=null)return 'Return to generated logic to add a fight.';
   const rules=doc.logic?.rules??[];
@@ -195,7 +239,7 @@ export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight,ori
     return 'Keep all checkpoints in this timed sequence. Disable the other checkpoint sequence first.';
   if(cost>sequenceStepLimit)return 'This fight needs '+cost+' steps. Remove a group or stage to fit '+sequenceStepLimit+'.';
   const selected=new Set<string>();
-  for(const {groups,objective:text} of stages){
+  for(const [stage,{groups,objective:text}] of stages.entries()){
     if(!groups.length)return 'Choose an enemy group for every stage.';
     for(const name of groups){
       if(selected.has(name))return 'Choose a different group. '+name+' already appears in this fight.';
@@ -209,6 +253,8 @@ export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight,ori
       const issue=sequenceTextIssue('objective',text);
       if(issue)return name+' · '+issue;
     }
+    const {missing}=fightPopulation(doc.campaignEncounters??[],groups);
+    if(plan.retrySeconds?.[stage]!=null&&missing)return 'Fight '+(stage+1)+' needs at least one enemy on '+missing+' for the timer to start.';
   }
   if((plan.second||!plan.finish)&&rules.some(r=>r.enabled&&r.actions.some(a=>a.kind==='timedEncounter')))
     return 'Keep checkpoints in the timed sequence. Add the fight there or disable that sequence first.';
@@ -249,6 +295,7 @@ function fightSteps(plan:CampaignFight){
 export function addCampaignFight(doc:QuickForgeDocument,plan:CampaignFight,original?:LogicRule):QuickForgeDocument {
   const issue=campaignFightIssue(doc,plan,original);
   if(issue)throw Error(issue);
+  doc=applyFightPopulation(doc,plan);
   const {event,actions,selected}=fightSteps(plan);
   const logic=logicDocument(doc);
   if(original){
@@ -836,6 +883,8 @@ export function campaignSequenceIssue(rules:readonly LogicRule[],groups:NonNulla
           return 'Remove the spawn step in “'+rule.name+'” before enabling this group at map start.';
       }
       if(action.kind==='timedEncounter'&&rule.enabled){
+        const {missing}=fightPopulation(groups,names);
+        if(missing)return '“'+rule.name+'” needs at least one enemy on '+missing+' for its timer. Raise a squad count or turn off Retry on timeout.';
         const {spawns,otherSave}=reservedSequenceTargets(rules,rule,index);
         for(const name of names)if(spawns.has(name))return 'Choose a different squad. Another step already spawns '+name+'.';
         if(otherSave)return 'Keep checkpoints in the timed sequence so that retries use the correct save.';
