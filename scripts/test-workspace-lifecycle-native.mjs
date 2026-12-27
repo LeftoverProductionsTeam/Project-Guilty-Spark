@@ -44,12 +44,13 @@ if (source==='--installed') {
   const drive=cave||terrain||branch||preflightOnly||destination==='ce-workshop-drive';
   const arena=drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
   const materials=destination==='ce-materials';
-  const paintJoin=destination==='ce-joined-paint';
+  const compileJoin=destination==='ce-joined-build';
+  const paintJoin=compileJoin||destination==='ce-joined-paint';
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=materials||arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -138,9 +139,15 @@ if (source==='--installed') {
         SPARK_DIRECT_PLAY_TAGS:tags,SPARK_DIRECT_PLAY_HEK:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_QA_WORLD_TRACING:destination.slice(3)});
       await traceAdmission();
     }
+    if(compileJoin){
+      const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
+      await fs.access(path.join(kit,'tool.exe'));
+      Object.assign(env,{SPARK_QA_MEGAWORLD_COMPILE:'1',SPARK_QA_MEGAWORLD_TARGET:'chupathingyCe',
+        SPARK_LOGIC_KIT:kit,SPARK_LOGIC_TAGS:path.join(directory,'assembly-base-tags')});
+    }
     await context.beginRendering('editor');
     try {
-      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(ce?[map,path.resolve('tools/invader')]:[])],context,{env});
+      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(ce||compileJoin?[map,path.resolve('tools/invader')]:[])],context,{env});
     } finally {
       if((pickupSha&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
@@ -148,7 +155,9 @@ if (source==='--installed') {
     if(paintJoin){
       if(!result.complete || result.appSha256!==sha || !result.crossingPaint?.undoRedo || !result.crossingPaint.reopened ||
           result.crossingPaint.before===result.crossingPaint.after || result.ceLocal)throw Error('Missing installed terrain change evidence');
-      console.log(JSON.stringify({suite:destination,crossingPaint:result.crossingPaint}));
+      if(compileJoin&&(!result.crossingBuild?.sha256||result.crossingBuild.materials?.length!==2||!result.crossingBuild.walkSamples))
+        throw Error('Missing native terrain material or clearance readback');
+      console.log(JSON.stringify({suite:destination,crossingPaint:result.crossingPaint,crossingBuild:result.crossingBuild}));
       return;
     }
     if(joinedMaterials){
@@ -324,7 +333,7 @@ await fs.copyFile(path.resolve(source),app,fs.constants.COPYFILE_EXCL);
 await finishStorage.createScratch('library');
 await finishStorage.createScratch('webview');
 if(nativeOnly&&!readOnly)await finishStorage.createScratch('independent-native-tags');
-if(logicOnly)await finishStorage.createScratch('independent-native-tags');
+if(logicOnly||process.env.SPARK_LIFECYCLE_JOINED_PAINT==='1'&&process.env.SPARK_QA_MEGAWORLD_COMPILE==='1')await finishStorage.createScratch('independent-native-tags');
 if(logicOnly&&crossRuntime){await finishStorage.createScratch('donor-inputs');await finishStorage.createScratch('native-output');}
 if(geometryOnly)await finishStorage.createScratch('independent-model-tags');
 if(process.env.SPARK_QA_MEGAWORLD_COMPILE==='1')await finishStorage.createScratch('assembly-donor-tags');
@@ -2459,8 +2468,12 @@ try{
   if(launchOnly){expect(path.resolve(boot.dataDirectory)).toBe(path.join(root,'library'));await expect(main.locator('#root')).not.toBeEmpty();step('Actual embedded app starts with its isolated library and no mocked IPC',{url:main.url()});}
   if(process.env.SPARK_LIFECYCLE_JOINED_MATERIALS==='1'){
     const baseFile=process.env.SPARK_QA_MEGAWORLD_BASE,donorFile=process.env.SPARK_QA_MEGAWORLD_DONOR;
-    if(!launchOnly||logicOnly||!baseFile||!donorFile||process.env.SPARK_QA_MEGAWORLD_COMPILE==='1'||process.env.SPARK_QA_MEGAWORLD_TARGET)
-      throw Error('Joined materials requires isolated source-only preview with two CE maps');
+    const compile=process.env.SPARK_QA_MEGAWORLD_COMPILE==='1';
+    const target=process.env.SPARK_QA_MEGAWORLD_TARGET;
+    if(!launchOnly||logicOnly||!baseFile||!donorFile||(compile?
+        process.env.SPARK_LIFECYCLE_JOINED_PAINT!=='1'||target!=='chupathingyCe'||!invaderDirectory||nativeMap!==baseFile||
+        process.env.SPARK_LOGIC_TAGS!==path.join(root,'assembly-base-tags')||!process.env.SPARK_LOGIC_KIT:!!target))
+      throw Error('Use an isolated joined preview or the installed CE terrain build profile');
     report.scope='native-ce-joined-materials';
     const {nativeMegaWorldCreation,nativeConnectionControl,verifyJoinedMaterialOwners}=await import('./native-logic-roundtrip.mjs');
     const call=(command,args)=>invoke(main,command,args);
@@ -2470,7 +2483,7 @@ try{
     await main.reload();
     // Keep this profile separate from the full cross-runtime build suite.
     const receipt=report.joinedMaterialCreation={};
-    main=await nativeMegaWorldCreation({page:main,call,receipt,expect,baseFile,donorFile,root});
+    main=await nativeMegaWorldCreation({page:main,call,receipt,expect,baseFile,donorFile,root,run:runOwned,invader:invaderDirectory});
     const {project:world}=await call('open_project',{id:receipt.projectId});
     expect(world.bspAssembly).toEqual(receipt.plan);
     await (await nativeConnectionControl(main,'button','Preview joined seam & clearance')).click();
@@ -2493,6 +2506,11 @@ try{
       expect(reopened.terrainSeam.donorShaderPath).toBe(paint.after);
       report.crossingPaint={...paint,reopened:true};
       step('Changed the imported ground projection, applied, saved, undid, redid and reopened',report.crossingPaint);
+      if(compile){
+        const {verifyPaintedCrossing}=await import('./native-logic-roundtrip.mjs');
+        report.crossingBuild=await verifyPaintedCrossing({page:main,call,world,root,receipt,paint,run:runOwned,invader:invaderDirectory,expect});
+        step('Compiled the CE crossing and checked both native terrain textures, collision surfaces and route clearance',report.crossingBuild);
+      }
     }else{
       report.joinedMaterials=await verifyJoinedMaterialOwners({page:main,world,call,expect});
       await expect(construction).toBeHidden();

@@ -883,12 +883,16 @@ impl Lease {
         let rows = self.store.entries()?;
         let row = rows.iter().find(|row| row.id == self.id)
             .ok_or_else(|| fail("The staging reservation disappeared"))?;
+        self.check_staging_owner(row, &owner)?;
+        Ok(fs::canonicalize(&self.path)?)
+    }
+    fn check_staging_owner(&self, row: &Entry, owner: &Owner) -> Result<()> {
         if row.category != Category::Staging || row.state != "active" || row.protected
             || row.path != self.path || owner.id != self.id
             || owner.path != self.path || owner.store != self.store.root {
             return invalid("The active staging ownership record changed");
         }
-        Ok(fs::canonicalize(&self.path)?)
+        Ok(())
     }
     pub fn mark_owned(&self) -> Result<()> {
         write(
@@ -926,25 +930,54 @@ impl Lease {
     pub fn adopt(&mut self, target: &Path) -> Result<()> {
         reject_links(target)?;
         let target = crate::native_staging::canonical_destination(target)?;
-        if target.parent() != self.path.parent() || target.exists() {
+        if target.parent() != self.path.parent() {
             return invalid("Generated adoption requires a new sibling directory");
         }
-        let _guard = lock(&self.store.root.join("catalog.lock"))?;
-        let mut rows = self.store.entries()?;
-        let row = rows
-            .iter_mut()
-            .find(|e| e.id == self.id)
-            .ok_or_else(|| fail("Storage reservation disappeared"))?;
-        fs::rename(&self.path, &target)?;
         let old = marker(&self.path);
-        self.path = target.clone();
-        row.path = target;
-        self.mark_owned()?;
-        write(&self.store.root.join("entries.json"), &rows)?;
-        if old.exists() {
-            fs::remove_file(old)?;
+        let new_marker = marker(&target);
+        let identity = file_identity(&self.path)
+            .ok_or_else(|| fail("Cannot identify the prepared tag folder. Check access to the project folder."))?;
+        // Windows may temporarily deny a directory rename while a reader has
+        // a child open. Only wait for that move, never rerun the extractor or
+        // repeat a successful move. Release the catalog between attempts.
+        let mut waits = [20, 40, 80, 160, 320, 400].into_iter();
+        loop {
+            let guard = lock(&self.store.root.join("catalog.lock"))?;
+            reject_links(&self.path)?;
+            reject_links(&old)?;
+            reject_links(&target)?;
+            reject_links(&new_marker)?;
+            if target.try_exists()? || new_marker.try_exists()? {
+                return invalid("Generated adoption requires an unused folder and ownership record");
+            }
+            let mut rows = self.store.entries()?;
+            let row = rows.iter_mut().find(|e| e.id == self.id)
+                .ok_or_else(|| fail("Storage reservation disappeared"))?;
+            let owner: Owner = read_json(&old)?;
+            self.check_staging_owner(row, &owner)?;
+            if file_identity(&self.path) != Some(identity) {
+                return invalid("The prepared tag folder changed. No files were moved.");
+            }
+            if let Err(error) = fs::rename(&self.path, &target) {
+                if cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32)) {
+                    if let Some(ms) = waits.next() {
+                        drop(guard);
+                        std::thread::sleep(std::time::Duration::from_millis(ms));
+                        continue;
+                    }
+                }
+                return invalid(format!("Could not move the prepared tags into place. Check for open files or write restrictions in {} ({error})", self.path.display()));
+            }
+            self.path = target.clone();
+            row.path = target;
+            self.mark_owned().map_err(|error| fail(format!("Could not record ownership of the prepared tags: {error}")))?;
+            write(&self.store.root.join("entries.json"), &rows)
+                .map_err(|error| fail(format!("Could not register the prepared tags in Storage & Cache: {error}")))?;
+            if old.try_exists()? {
+                fs::remove_file(old).map_err(|error| fail(format!("Could not retire the previous tag ownership record: {error}")))?;
+            }
+            return Ok(());
         }
-        Ok(())
     }
 }
 impl Drop for Lease {
@@ -2513,6 +2546,61 @@ mod catalog_contention_tests {
         lease.finish_disposable().unwrap();release.join().unwrap();
         assert!(!output.exists());assert!(store.overview().unwrap().entries.is_empty());
     }
+    #[cfg(windows)]
+    #[test]
+    fn staging_adoption_survives_a_brief_windows_read_lock() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::open(&temp.path().join("ledger")).unwrap();
+        let pending = temp.path().join("pending");
+        let target = temp.path().join("verified");
+        let mut lease = store.reserve(&pending, None, 65536, Category::Staging, "tag handoff").unwrap();
+        fs::create_dir(&pending).unwrap();
+        lease.mark_owned().unwrap();
+        fs::write(pending.join("tag"), b"verified").unwrap();
+        let id = file_identity(&pending);
+        // FILE_SHARE_READ | FILE_SHARE_WRITE, without FILE_SHARE_DELETE.
+        let reader = fs::OpenOptions::new().read(true).custom_flags(0x02000000)
+            .share_mode(3).open(&pending).unwrap();
+        let busy = fs::rename(&pending, &target).unwrap_err();
+        assert!(matches!(busy.raw_os_error(), Some(5 | 32)));
+        std::thread::scope(|scope| {
+            let release = scope.spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                drop(reader);
+            });
+            lease.adopt(&target).unwrap();
+            release.join().unwrap();
+        });
+        assert_eq!(file_identity(&target), id);
+        assert_eq!(lease.owned_staging_root().unwrap(), fs::canonicalize(&target).unwrap());
+        assert_eq!(fs::read(target.join("tag")).unwrap(), b"verified");
+        assert!(!marker(&pending).exists());
+        lease.finish(true, None).unwrap();
+    }
+
+    #[test]
+    fn staging_adoption_refuses_existing_targets_and_marker_conflicts() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::open(&temp.path().join("ledger")).unwrap();
+        let pending = temp.path().join("pending");
+        let mut lease = store.reserve(&pending, None, 65536, Category::Staging, "tag handoff").unwrap();
+        fs::create_dir(&pending).unwrap();
+        lease.mark_owned().unwrap();
+        let target = temp.path().join("occupied");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("user"), b"keep").unwrap();
+        assert!(lease.adopt(&target).is_err());
+        assert_eq!(fs::read(target.join("user")).unwrap(), b"keep");
+        let claimed = temp.path().join("claimed");
+        fs::write(marker(&claimed), b"keep").unwrap();
+        assert!(lease.adopt(&claimed).is_err());
+        assert_eq!(fs::read(marker(&claimed)).unwrap(), b"keep");
+        assert!(!claimed.exists());
+        assert_eq!(lease.owned_staging_root().unwrap(), fs::canonicalize(&pending).unwrap());
+        lease.finish_disposable().unwrap();
+    }
+
     #[test]
     fn active_staging_root_requires_unchanged_marker_and_category() {
         let temp=tempfile::tempdir().unwrap();let store=Store::open(&temp.path().join("ledger")).unwrap();

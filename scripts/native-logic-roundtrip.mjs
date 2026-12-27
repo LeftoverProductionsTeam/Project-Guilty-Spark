@@ -888,6 +888,83 @@ export async function verifyJoinedMaterialOwners({page,world,call,expect,paint=f
  }
 }
 
+// Verify the native result, including the generated road faces. Finding the
+// stock texture elsewhere on the same map is insufficient.
+export async function verifyPaintedCrossing({page,call,world,root,receipt,paint,run,invader,expect}){
+ const project=async()=>(await call('open_project',{id:world.id})).project;
+ const plan=(await project()).bspAssembly;
+ expect(plan.terrainSeam.donorShaderPath).toBe(paint.after);
+ expect(plan.terrainSeam.baseShaderPath).toBe(receipt.plan.terrainSeam.baseShaderPath);
+ expect(receipt.reviewedCeRecovery.sourceTagsUnchanged).toBe(true);
+ const old=new Set((await project()).builds.map(b=>b.id));
+ await chooseTool(page,'Build & playtest');
+ const build=page.getByRole('button',{name:'Build for Chupathingy',exact:true});
+ try{await expect(build).toBeEnabled({timeout:30000});}
+ catch(e){console.log('CE terrain setup', (await page.locator('body').innerText()).slice(0,1400));throw e;}
+ await build.click();
+ let result;
+ await expect.poll(async()=>{
+  result=(await project()).builds.findLast(b=>!old.has(b.id));
+  if(['cancelled','failed'].includes(result?.status))throw Error(result.message);
+  const log=(await call('bootstrap')).logs.findLast(row=>row.projectId===world.id);
+  if(log?.phase==='failed')throw Error(log.message);
+  return result?.status;
+ },{timeout:480000,intervals:[2500,5000]}).toBe('validated');
+ const {inspection}=await call('open_built_map',{projectId:world.id,buildId:result.id});
+ expect(inspection.header.version).toBe(609);
+ expect(inspection.mesh.parts).toHaveLength(1);
+ const cache=result.output,sha256=crypto.createHash('sha256').update(await fs.readFile(cache)).digest('hex');
+ expect(sha256).toBe(result.sha256);
+ expect(inspection.sha256).toBe(sha256);
+ const proof=JSON.parse(await fs.readFile(path.join(path.dirname(cache),'..','megaworld-receipt.json'),'utf8'));
+ expect(proof.originalHashesVerified).toBe(true);
+ expect(proof.routes.cacheSha256).toBe(sha256);
+ expect(proof.routes.walkSamples).toHaveLength(1);
+ const walkSamples=proof.routes.walkSamples[0];
+ expect(walkSamples).toBeGreaterThan(0);
+ expect(proof.routes.collisionTriangles).toBeGreaterThan(0);
+ const tags=path.join(root,'independent-native-tags');
+ const tool=async(name,args)=>{
+  const {stdout,stderr}=await run(path.join(invader,'invader-'+name+'.exe'),args,{windowsHide:true,timeout:90000,maxBuffer:8*1024**2});
+  expect(stdout+'\n'+stderr).not.toMatch(/Failed to extract|ERROR:/i);
+  return stdout.trim();
+ };
+ const read=(dir,tag,field)=>tool('edit',['-t',dir,'-G',field,tag]);
+ const normalize=s=>s.trim().replaceAll('\\','/').toLowerCase();
+ expect(await tool('info',['-T','crc32_mismatched',cache])).toBe('0');
+ const bsp=inspection.tags.find(t=>t.class==='sbsp').path+'.scenario_structure_bsp';
+ await tool('extract',['-s',bsp,'-t',tags,cache]);
+ const slots=(await read(tags,bsp,'collision_materials[*].shader')).split(/\r?\n/).map(normalize);
+ const surfaces=(await read(tags,bsp,'collision_bsp[0].surfaces[*].material')).split(/\r?\n/).map(Number);
+ const materials=[];
+ for(const [side,source] of [plan.terrainSeam.baseShaderPath,plan.terrainSeam.donorShaderPath].entries()){
+  const namespace='gsbsp_'+result.id.slice(0,8)+'_'+side;
+  const alias=namespace+'/materials/',name='gster'+side+world.source.sha256.slice(0,8)+'x';
+  const visible=inspection.tags.find(t=>t.class==='senv'&&normalize(t.path)===alias+name);
+  expect(visible,'Missing crossing shader '+alias+name).toBeTruthy();
+  const faces=inspection.renderMesh.materialRanges.filter(r=>r.shaderTagId===visible.id)
+    .reduce((count,r)=>count+r.indexCount/3,0);
+  expect(faces).toBeGreaterThan(0);
+  const slot=slots.indexOf(alias+'p'+name+'.shader_environment');
+  expect(slot,'Missing crossing collision '+name).toBeGreaterThanOrEqual(0);
+  const collision=surfaces.filter(i=>i===slot).length;
+  expect(collision).toBeGreaterThan(0);
+  const input=side===0?receipt.reviewedCeRecovery.tagsDirectory:path.join(root,'assembly-donor-tags');
+  const bitmap=normalize(await read(input,source+'.shader_environment','base_map'));
+  expect(bitmap).toMatch(/\.bitmap$/);
+  // Base tags may keep their original paths. Donor tags must be isolated.
+  const expected=side===0?[bitmap,namespace+'/'+bitmap]:[namespace+'/'+bitmap];
+  for(const shader of [visible.path+'.shader_environment',slots[slot]]){
+   await tool('extract',['-s',shader,'-t',tags,cache]);
+   expect(expected).toContain(normalize(await read(tags,shader,'base_map')));
+  }
+  materials.push({source,bitmap,faces,collision});
+ }
+ expect((await project()).bspAssembly).toEqual(plan);
+ return {sha256,materials,walkSamples,collisionTriangles:proof.routes.collisionTriangles,
+   visibility:proof.visibility,buildMs:proof.durationMs,gameplayVerified:false};
+}
+
 export async function nativeConnectionControl(page,role,name){
  const panel=page.getByRole('region',{name:'Construction panel',exact:true});
  const node=panel.getByRole(role,{name,exact:true,includeHidden:true});await revealPagedControl(node);return node;
