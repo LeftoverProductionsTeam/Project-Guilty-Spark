@@ -1858,10 +1858,14 @@ export default function App() {
       update(desktop?.crossingStart?'Checking the saved crossing…':'Saving and compiling this map…');
       await save(true,projectId);
       const project=checkCurrent();
-      const workingSource=await call<{expectedBuildId:string;expectedSourceDirectory:string}|{reuseBuildId:string}|null>('runtime_rebuild_check_vr',{projectId,...expected});
+      const workingSource=await call<{expectedBuildId:string;expectedSourceDirectory:string}|{reuseBuildId:string}|{verifiedCopyId:string}|null>('runtime_rebuild_check_vr',{projectId,...expected});
       checkCurrent();
       let jobId:string;
-      if(workingSource&&'reuseBuildId' in workingSource){
+      if(workingSource&&'verifiedCopyId' in workingSource){
+        if(!desktop||desktop.crossingStart||project.quickForge)throw Error('Unexpected CE copy. Choose Play again.');
+        jobId=workingSource.verifiedCopyId;
+        update('Checking the saved CE map copy before play…');
+      }else if(workingSource&&'reuseBuildId' in workingSource){
         if(!desktop?.crossingStart)throw Error('Unexpected crossing build. Choose Play again.');
         jobId=workingSource.reuseBuildId;
         update('Reusing the verified build for this crossing…');

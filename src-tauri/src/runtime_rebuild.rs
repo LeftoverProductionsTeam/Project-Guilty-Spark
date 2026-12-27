@@ -723,10 +723,39 @@ fn workshop_variant(project:&Project) -> Reply<Option<&'static str>> {
     }
 }
 
+fn ce_playtest_target(target:&str)->bool {
+    matches!(target,"gbx-custom"|"ce-existing"|"ce-spatial")
+}
+
+// Only reuse a current, self-contained copy. Editable tag trees, linked
+// worlds and Forge source have their own verification and rebuild paths.
+fn current_ce_copy(state:&AppState, project:&Project)->Reply<Option<String>> {
+    if project.quick_forge.is_some() || project.bsp_assembly.is_some() { return Ok(None); }
+    let Some(source)=project.source.as_ref().filter(|s|s.cache_version==609) else {return Ok(None)};
+    let Some(latest)=project.builds.last().filter(|b|b.status=="validated"
+        && matches!(b.target.as_str(),"ce-existing"|"ce-spatial")) else {return Ok(None)};
+    let fingerprint=project.fingerprint().map_err(error)?;
+    if latest.project_fingerprint!=fingerprint {return Ok(None)}
+    let original=inspect(state,project)?;
+    if original.header.extended || original.header.compressed || original.header.scenario_type!=1
+        || original.resources.iter().any(|r|r.required)
+        || original.tags.iter().any(|t|t.external) {return Ok(None)}
+    core::reject_links(&source.preserved_path).map_err(error)?;
+    if maps::hash_file(&source.preserved_path).map_err(error)?!=source.sha256 {
+        return Err("The preserved CE map changed. Reopen the original map before testing.".into());
+    }
+    let receipt=verify_build_for_revision(state,project,&latest.id,&fingerprint)?;
+    if receipt.target!=latest.target || receipt.sha256!=latest.sha256
+        || (receipt.target=="ce-existing" && receipt.sha256.as_ref()!=Some(&source.sha256)) {
+        return Err("The saved CE copy does not match its build record. Validate the map again.".into());
+    }
+    Ok(Some(receipt.id))
+}
+
 fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>, scenario_type:u16, desktop:bool, vehicles:Option<&mut Vec<VehicleType>>) -> Reply<(BuildRecord,bool,Vec<String>,Vec<String>)> {
     let build = if let Some(id) = build_id { verified_build(state, project, id)? } else { current_build(state, project)? };
     let mcc = desktop && project.quick_forge.is_some() && build.target == "mcc-cea";
-    if !mcc && !matches!(build.target.as_str(),"gbx-custom"|"ce-existing"|"ce-spatial") { return Err(if scenario_type==0{"Build the saved project as standard Custom Edition solo content for Forerunner first"}else{"Build the saved project as standard Custom Edition content for Chupathingy first"}.into()); }
+    if !mcc && !ce_playtest_target(&build.target) { return Err(if scenario_type==0{"Build the saved project as standard Custom Edition solo content for Forerunner first"}else{"Build the saved project as standard Custom Edition content for Chupathingy first"}.into()); }
     let output = build.output.as_ref().ok_or("Validated native output is missing")?;
     let inspection = maps::inspect_map(output, None).map_err(error)?;
     let header = &inspection.header;
@@ -867,6 +896,7 @@ fn require_forerunner_vr(reg:&runtime::RuntimeRegistration,sha:&str,controls:&Vr
 pub(crate) enum VrWorkingSource {
     WorkingTags { expected_build_id: String, expected_source_directory: PathBuf },
     CompiledCrossing { reuse_build_id: String },
+    CompiledCopy { verified_copy_id: String },
 }
 
 #[tauri::command]
@@ -948,6 +978,10 @@ pub(crate) async fn runtime_rebuild_check_vr(
                 expected_build_id: parent.id,
                 expected_source_directory: tags,
             }));
+        } else if local && crossing_start.is_none() {
+            if let Some(id)=current_ce_copy(&state,&project)? {
+                return Ok(Some(VrWorkingSource::CompiledCopy { verified_copy_id:id }));
+            }
         }
         Ok(None)
     }).await.map_err(error)?
@@ -1224,7 +1258,7 @@ fn forerunner_commands(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&
     if runtime::forerunner_registration_machine(reg,&original.executable_sha256).map_err(error)?==Some(0x014c){command.env("HALO_RENDERER","gl");}
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let guest = if pair {
-        if stage.local_variant.is_none() || stage.build.target != "gbx-custom" || stage.forerunner_vr || stage.tracing.is_some() || stage.forerunner_extraction {
+        if stage.local_variant.is_none() || !ce_playtest_target(&stage.build.target) || stage.forerunner_vr || stage.tracing.is_some() || stage.forerunner_extraction {
             return Err("Two-player tests require a desktop Custom Edition build.".into());
         }
         let mut second = registered_runtime_command_at(state,&isolated,&plan,Some(&stage.root.join("guest/profile")))?;
@@ -1815,7 +1849,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         };
         let mcc_desktop = desktop_build_id.is_some() && build.target == "mcc-cea";
         let stock=stock_match_mode(stock_mode.as_deref(),game_type_id.is_some(),crossing_start.is_some())?;
-        if stock.is_some() && (runtime_id!=runtime::RuntimeId::OpenCe || build.target!="gbx-custom" || local_variant.is_none()) {
+        if stock.is_some() && (runtime_id!=runtime::RuntimeId::OpenCe || !ce_playtest_target(&build.target) || local_variant.is_none()) {
             return Err("Choose a Forerunner desktop Custom Edition multiplayer build for built-in rules.".into());
         }
         let local_variant=stock.or(local_variant);
@@ -1850,7 +1884,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             && build.target=="gbx-custom" && local_variant.is_none() && !compiled_extraction && !mission_extraction
             && game_type_id.is_none() && editable_campaign(&project);
         let ce_test = ce_campaign && (local_pair || combat_test == Some(true));
-        let ce_multiplayer = local_variant.is_some() && build.target == "gbx-custom"
+        let ce_multiplayer = local_variant.is_some() && ce_playtest_target(&build.target)
             && !compiled_extraction && !mission_extraction && combat_test != Some(true);
         if local_pair && ((!ce_campaign && !ce_multiplayer) || world_tracing.is_some()) {
             return Err("Use an editable CE campaign or CE multiplayer map with the default renderer.".into());
@@ -2033,6 +2067,41 @@ mod campaign_fixture;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stock_match_reuses_only_the_current_intact_ce_copy() {
+        // Parser and receipt fixture only. No simulated runtime acceptance.
+        let (_temp,state,mut project,mut build)=super::super::readiness_tests::fixture();
+        let source=state.root.join("fixture.map");
+        let bytes=super::super::readiness_fixture::fixture(609);
+        fs::write(&source,&bytes).unwrap();
+        let output=build.output.clone().unwrap();
+        fs::write(&output,&bytes).unwrap();
+        let info=maps::inspect_map(&source,None).unwrap();
+        project.source=Some(project::Source{
+            original_path:source.clone(),preserved_path:source.clone(),sha256:info.sha256.clone(),
+            cache_version:609,engine:"Halo Custom Edition".into(),scenario_path:info.scenario_path,
+            archive:None,resource_directory:None,resource_sha256:Default::default(),audio_resources:None,
+        });
+        build.sha256=Some(info.sha256);
+        build.target="ce-existing".into();
+        build.project_fingerprint=project.fingerprint().unwrap();
+        let receipt=state.root.join("jobs").join(&build.id).join("receipt.json");
+        fs::write(&receipt,serde_json::to_vec(&build).unwrap()).unwrap();
+        project.builds=vec![build.clone()];
+        assert_eq!(current_ce_copy(&state,&project).unwrap(),Some(build.id.clone()));
+        project.builds[0].project_fingerprint.clear();
+        assert!(current_ce_copy(&state,&project).unwrap().is_none());
+        project.builds[0]=build.clone();
+        fs::write(&output,b"changed output").unwrap();
+        assert!(current_ce_copy(&state,&project).is_err());
+        fs::write(&output,&bytes).unwrap();
+        fs::write(&source,b"changed source").unwrap();
+        assert!(current_ce_copy(&state,&project).is_err());
+        assert_eq!(fs::read(&output).unwrap(),bytes);
+        assert!(ce_playtest_target("ce-spatial"));
+        assert!(!ce_playtest_target("mcc-existing"));
+    }
+
     #[test]
     fn stock_match_selectors_are_exclusive_and_bounded() {
         let mut receipt=private_pair::PairReceipt::default();
