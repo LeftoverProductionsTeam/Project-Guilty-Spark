@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Joined terrain.** Spark 7e226c36 and Forerunner 33771f4389, joined Timberland and Sidewinder. CE compile, both terrain shaders and collision readback, D3D11 frame and 36-sample infantry round trip passed. Warthog slot 7 reached the far landing but exceeded the 2-unit lane on return (2.079 at tick 450). Full driving acceptance open.
+
 **Installed authoring checks.** 7e226c36 installed Survival Supply Gate passed visual wave-clear barricade and supply setup, Undo, Save, restart, H1A compilation, independent readback and hash-matched zombieSurvival export with network.firefight_encounter false. No restored actors or live wave progression inferred. 7e226c36 joined Timberland and Sidewinder editor check passed road clearance, ground projection editing, Undo/Redo, Save, reopen and spawn lift. Fourteen targeted Rust tests passed including stock Timberland byte preservation and driver continuity.
 
 **Installed Windows checkpoint.** Windows 7e226c36 passed Workshop set transfer with a fitted portal, rotated placement in another project, direct wall join, Undo/Redo and saved coordinates. Moved player starts read back. AI spawner drag, group settings, patrols and firing positions passed separately. Moving an edited squad with the set and playing that exact compiled route remain open.

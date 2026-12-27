@@ -1106,7 +1106,9 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
     HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_EXIT_AFTER:ceBranch?'125':'77',HALO_MOUSE_SENSITIVITY:'1',
     HALO_NETWORK_TEST_ITEMS:'1',HALO_NETWORK_TEST_ACTORS:'0.5',HALO_VIRTUAL_GAMEPADS:'1',HALO_TEST_INPUT:'follow:'+file});
-  if(proof.crossingPath)Object.assign(env,{HALO_SCREENSHOT_DIR:path.join(dir,'logs'),HALO_SCREENSHOT_EVERY:'90',HALO_SCREENSHOT_LIMIT:'1'});
+  // The first periodic request can occur at frame zero. Reserve the
+  // second for the required frame 90, as in the CE capture check above.
+  if(proof.crossingPath)Object.assign(env,{HALO_SCREENSHOT_DIR:path.join(dir,'logs'),HALO_SCREENSHOT_EVERY:'90',HALO_SCREENSHOT_LIMIT:'2'});
   const sample=await windowsResources([data],finishStorage.commandGuard);
   intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
   if(Math.min(sample.ram,sample.commit)<5120+2550)throw Error('Insufficient headroom for the private gameplay session');
@@ -1124,7 +1126,14 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
     const trip=await driveWorkshopRoute({crossingPath:proof.crossingPath,crossingVehicle:proof.crossingVehicle,cave:!!ceCave,terrain:!!ceTerrain,branch:!!ceBranch,append:line=>fs.appendFile(file,line),log:()=>output,alive});
     if(proof.crossingPath){
       expect(trip.returned).toBe(true);
-      expect(output).toContain('Custom Edition map '+proof.map+'@ce:');
+      // CE writes the tag/model receipt to its private debug log, while
+      // player samples and the renderer identity arrive on the console.
+      const debug=(await Promise.all(['debug.old.txt','debug.txt'].map(name=>
+        fs.readFile(path.join(dir,'logs',name),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;})))).join('\n');
+      const marker=(debug+'\n'+output).split(/\r?\n/).find(line=>
+        line.includes('Custom Edition map '+proof.map+'@ce:') && /: [1-9]\d* tags, [1-9]\d* model parts/.test(line));
+      expect(marker).toBeTruthy();
+      console.log('Joined terrain return',JSON.stringify({marker,trip}));
       expect(output).toContain('renderer=bgfx-d3d11');
       const frame=path.join(dir,'logs','frame00090.bmp'),bmp=await fs.readFile(frame);
       expect(bmp.toString('ascii',0,2)).toBe('BM');

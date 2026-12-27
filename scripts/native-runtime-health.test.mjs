@@ -300,8 +300,7 @@ test('CE crossing driver needs two complete passes by one living Warthog driver'
     lines.push('item '+t+' 42 '+x+' 0 0.10 -1 0 vehicles/warthog/mp_warthog','items '+t+' 1');
     return lines.map(l=>'network test: '+l+'\n').join('');
   };
-  const run=async log=>{
-    const input=[];
+  const run=async (log,input=[])=>{
     let reads=0;
     try {
       return await driveWorkshopRoute({crossingPath:[[0,0,.5],[24,0,0]],crossingVehicle:true,
@@ -312,7 +311,10 @@ test('CE crossing driver needs two complete passes by one living Warthog driver'
   };
   const out=frame(30,.07,false)+frame(60,0)+frame(90,6)+frame(120,12)+frame(150,18)+frame(180,24);
   const back=frame(210,24)+frame(240,18)+frame(270,12)+frame(300,6)+frame(330,0);
-  const checked=await run(out+back);
+  const commands=[];
+  const checked=await run(out+back,commands);
+  assert.ok(commands.includes('wait\n'),'coast before reaching the landing');
+  assert.ok(commands.some((line,i)=>line==='wait\n'&&commands[i+1]==='wait\n'&&commands[i+2]==='hold:S hold:S\n'));
   assert.equal(checked.returned,true);
   assert.equal(checked.seat,0);
   assert.equal(checked.vehicle,'9a12002a');

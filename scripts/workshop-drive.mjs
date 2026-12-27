@@ -105,8 +105,13 @@ function crossingDriver(send, points) {
         return {returned:true,body,vehicle,seat:0,tag,length,samples:path.length,start,
           first:path[0],middleOut,turn,middleBack,last:current};
       }
-      // Release early at speed to limit overshoot on the stock landings.
-      if (turn ? delta < -2 && along < -delta : delta > 2 && length-along < delta) return send('wait');
+      // Allow one observation interval plus half an interval of coast.
+      // Approach the landing in short pulses instead of accelerating again
+      // across the end of the road after a coast sample.
+      const remaining = turn ? along : length-along;
+      const advance = turn ? -delta : delta;
+      if (advance > 2 && remaining <= advance * 1.5) return send('wait');
+      if (remaining <= 3) return send(turn ? 'hold:S' : 'hold:W', 'wait');
     }
     const key = turn ? 'hold:S' : 'hold:W';
     await send(key,key);

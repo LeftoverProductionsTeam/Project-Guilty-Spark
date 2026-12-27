@@ -99,7 +99,13 @@ The existing Forerunner handoff for `cde21677d3442fad9a182d923f91b14ac34c833e` r
 
 After Streaming Mode, include the co-op validation and scanner tests, type check, project Undo/Redo, Save and reopen, profile scan and file export in the next Windows group. Use a changed, isolated schedule to confirm actual host readback and guest transitions. Avoid replaying the unchanged b30 → a30 receipt. General live server administration and rollback remain open.
 
-**Joined CE road rehearsal · Living-11 · source only**
+**Joined CE road rehearsal · Living-11 · installed evidence**
+
+Spark 7e226c36 and Forerunner 33771f4389, joined Timberland and Sidewinder. CE compile, both terrain shaders and collision readback, D3D11 frame and 36-sample infantry round trip passed. Warthog slot 7 reached the far landing but exceeded the 2-unit lane on return (2.079 at tick 450). Full driving acceptance open. The two landing starts used the same compiled parent. The automated walk used one living player, passed the join in both directions and returned by tick 1080. Frame 90 passed the image diversity check. Automated speed adjustment passed the focused driver regression only. This is a private CE rehearsal, not retail MCC or LAN acceptance.
+
+- Parent `57dbceb2b4eff2c325fcd1eb699047c5d323d9d8070896edab7fd94413992bcc` and walking copy `64291c0377548f083685eeefd4553fc626682ff606a5809aee641fbb0935b8b9`
+- Frame `0099f3a8e0f50faa04e865324d59711fd85d27a739af21c07d4e75aaf014d2eb` and driving copy `f26d1cfb81a0c1bdfd488bce0fa70efa72157ab69f1f7d7e5756ebdd21b1d887`
+- Runtime `d0526c67afa76c464591e131c3e91958a8b80958a34d07a524df127fd5020761`. Session 651.714 s, minimum available RAM/commit 10,456/15,981 MiB, disposable peak 2,913,557,203 bytes cleaned.
 
 `1ef28702` adds private walking starts. The Warthog option moves one eligible, existing Slayer vehicle in the test copy, checks a grounded parking area and leaves the compiled file intact. The driver check relates each seat report to the vehicle slot, tag, position and complete item count in the same game tick. It requires one living driver, observations inside both legs, the far landing and a return. Samples cannot establish continuous wheel contact or appearance. This is original Spark work using the existing Workshop and CE reader, with the [Forerunner event format](https://github.com/LeftoverProductionsTeam/Project-Forerunner/blob/cde21677d3442fad9a182d923f91b14ac34c833e/port/linux/game/network_test.c) as the interface reference. See [existing credits](../CONTRIBUTORS.md). No upstream code or new dependencies imported.
 
