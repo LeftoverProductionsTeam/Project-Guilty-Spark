@@ -166,6 +166,51 @@ describe('native round attachment to existing source document',()=>{
       assert.throws(()=>setWaveSupply(saved,'p0','missing'),/unique wave/);
     }
   });
+  it('schedules survival doors, transfers one gate independently and preserves authored controls',async()=>{
+    const input=project(),doc=input.quickForge!;
+    input.id='gates';input.firefight!.rounds=3;
+    doc.geometry=[];doc.objectives=[];doc.spawns=[];
+    doc.materials=[{id:'floor',name:'Floor',shaderPath:'metal',color:[1,1,1]}];
+    doc.workshop={schemaVersion:1,brushes:[boxBrush('hall','space',[-4,-4,0],[4,4,4],'floor')],portals:[]};
+    doc.placements=Array.from({length:17},(_,i)=>({
+      id:'d'+i,name:'Gate '+i,tagId:null,tagClass:'mach' as const,
+      tagPath:'devices/door',sourceProjectId:null,sourceSha256:null,
+      position:[i,0,0] as [number,number,number],rotation:[0,0,0] as [number,number,number],
+      team:0,respawnSeconds:0,locked:false,visible:true
+    }));
+    const scheduled=setWaveSupply(input,doc.placements.map(p=>p.id),'second',3,true);
+    const level=scheduled.quickForge!;
+    assert.deepEqual(level.logic!.rules.map(r=>r.actions.length),[16,1]);
+    assert.equal(level.logic!.devices.length,17);
+    assert.equal(doc.logic!.devices.length,0);
+    assert.ok(level.logic!.devices.every(d=>d.powered&&d.initialPosition===0));
+    const remaining=removeLogicReferences(level,new Set(['d0','d16']))!;
+    assert.deepEqual(remaining.rules.map(r=>r.actions.length),[15]);
+    const restored=JSON.parse(JSON.stringify(scheduled)) as Project;
+    const gate=setWaveSupply(restored,'d1','first',1,true);
+    assert.equal(waveSupplyOwners(gate.quickForge!,true).get('d1')?.wave,1);
+    assert.equal(waveSupplyOwners(gate.quickForge!,true).get('d2')?.round,3);
+    const room=saveVolumePrefab(level,'hall');
+    room.items=saveVolumeItems(scheduled,['d0'],true);
+    const target=project();
+    target.id='target';
+    target.quickForge={...doc,gameMode:'zombie',workshop:{schemaVersion:1,brushes:[],portals:[]},
+      placements:[{...doc.placements[0],id:'local',tagPath:'devices/local_door'}]};
+    const assets=new Map(pastePlacementOptions(target,room.items).map(row=>[row.key,row.alternatives[0][0]] as const));
+    const drop=await prepareSavedVolume(target,room,[10,4,2],'floor',{tunnel:tunnelDefaults,prefabs:[room]},
+      {assets,wire:true,waves:new Map([['3:2',{round:1,wave:1}]])});
+    const owner=waveSupplyOwners(drop.document,true).get(drop.itemIds[0]);
+    assert.ok(owner&&!owner.custom&&owner.wave===1&&owner.round===1);
+    assert.deepEqual(drop.document.logic!.rules[0].actions,[{kind:'devicePosition',targetId:drop.itemIds[0],value:1}]);
+    const removed=setWaveSupply({...target,quickForge:drop.document},drop.itemIds[0],'',1,true);
+    assert.equal(removed.quickForge!.logic!.rules.length,0);
+    assert.equal(removed.quickForge!.logic!.devices.length,1);
+    doc.logic!.devices.push({placementId:'d0',powered:true,initialPosition:0,positionControlId:'button'});
+    assert.throws(()=>setWaveSupply(input,['d1','d0'],'first',1,true),/Logic/);
+    assert.equal(doc.logic!.rules.length,0);
+    level.logic!.rules[0].actions.unshift({kind:'delay',seconds:2});
+    assert.throws(()=>setWaveSupply(scheduled,'d0','first',1,true),/Logic/);
+  });
   it('inserts and replaces saved waves without moving existing groups or losing clear actions',()=>{
     const source=nativeRoundFixture();
     source.spawnZones.push({...source.spawnZones[0],id:'west',position:[-7,3,1]});

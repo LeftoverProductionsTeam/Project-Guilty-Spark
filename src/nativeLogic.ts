@@ -672,7 +672,7 @@ export function addLogicTrigger(
 }
 /** Reusable parameterized behavior template; its bindings are instance IDs,
  * never extra fields in a device tag or native binary patches. */
-// Supply releases share the regular visual event document. Only manage simple
+// Pickup and door releases share the visual event document. Only manage simple
 // timeline-owned sequences here. Keep custom branches and delays in Logic / Events.
 const waveSupplyName='Wave supplies';
 function simpleWaveSupplies(rule:LogicRule){
@@ -680,53 +680,74 @@ function simpleWaveSupplies(rule:LogicRule){
     rule.event.kind==='waveCleared'&&rule.actions.every(a=>a.kind==='releaseSupplies');
 }
 
-export function waveSupplyOwners(doc:QuickForgeDocument){
+const waveDoorName='Wave doors';
+function simpleWaveDoors(rule:LogicRule){
+  return typeof rule.id==='string'&&rule.id.startsWith('wave-door-')&&rule.name===waveDoorName&&rule.enabled&&rule.once&&!rule.condition&&!rule.branch&&
+    rule.event.kind==='waveCleared'&&rule.actions.every(a=>a.kind==='devicePosition'&&a.value===1);
+}
+
+export function waveSupplyOwners(doc:QuickForgeDocument,doors=false){
   const owners=new Map<string,{wave:number;round:number;custom?:string}>();
   for(const rule of doc.logic?.rules??[]){
-    const editable=simpleWaveSupplies(rule);
-    for(const a of rule.actions)if(a.kind==='releaseSupplies'){
+    const editable=doors?simpleWaveDoors(rule):simpleWaveSupplies(rule);
+    for(const a of rule.actions)if('targetId' in a&&(doors?(a.kind==='devicePosition'||a.kind==='devicePower'):a.kind==='releaseSupplies')){
       owners.set(a.targetId,{wave:rule.event.kind==='waveCleared'?rule.event.wave:0,round:rule.event.kind==='waveCleared'?rule.event.round??1:1,
         custom:editable&&!owners.has(a.targetId)?undefined:rule.name||'Existing sequence'});
     }
   }
+  if(doors)for(const device of doc.logic?.devices??[]){
+    const reason=device.positionControlId?'Linked switch':device.nativeName?.startsWith('extraction_')?'Extraction':
+      !device.powered?'Power off':device.initialPosition!==0?'Starts open':'';
+    if(reason&&!owners.has(device.placementId))owners.set(device.placementId,{wave:0,round:1,custom:reason});
+  }
   return owners;
 }
 
-export function setWaveSupply(project:import('./types').Project,pickupIds:string|readonly string[],waveId:string,round=1){
+export function setWaveSupply(project:import('./types').Project,targetIds:string|readonly string[],waveId:string,round=1,doors=false){
   const doc=project.quickForge,waves=project.firefight?.waves;
   if(!doc||doc.native||!waves||!['firefight','zombie'].includes(doc.gameMode)||
     !['haloCustomEdition','chupathingyCe','mccSteam'].includes(doc.runtimeId))
     throw Error('Choose an editable Firefight or Zombie Survival solo map.');
-  if(doc.logic?.manualSource!=null)throw Error('Return to visual events before assigning supplies.');
-  const eligible=new Set(doc.placements.filter(p=>!p.locked&&(p.tagClass==='weap'||p.tagClass==='eqip')).map(p=>p.id));
+  if(doc.logic?.manualSource!=null)throw Error('Return to visual events before assigning a wave.');
+  const eligible=new Set(doc.placements.filter(p=>!p.locked&&(doors?p.tagClass==='mach':p.tagClass==='weap'||p.tagClass==='eqip')).map(p=>p.id));
   const wave=waveId?waves.findIndex(w=>w.id===waveId)+1:0;
   if(waveId&&(!wave||wave>32||waves.filter(w=>w.id===waveId).length!==1))
     throw Error('Choose a unique wave from the first 32.');
   if(wave&&(!Number.isInteger(round)||round<1||round>Math.min(32,project.firefight!.rounds)))
     throw Error('Choose a round in the current native plan.');
-  const owners=waveSupplyOwners(doc),changed=new Set<string>();
-  for(const id of typeof pickupIds==='string'?[pickupIds]:pickupIds){
-    if(!eligible.has(id))throw Error('Choose an unlocked weapon or equipment placement.');
+  const owners=waveSupplyOwners(doc,doors),changed=new Set<string>();
+  const managed=doors?simpleWaveDoors:simpleWaveSupplies;
+  for(const id of typeof targetIds==='string'?[targetIds]:targetIds){
+    if(!eligible.has(id))throw Error(doors?'Choose an unlocked door or machine.':'Choose an unlocked weapon or equipment placement.');
     const previous=owners.get(id);
-    if(previous?.custom)throw Error('Edit “'+previous.custom+'” in Logic / Events to change this pickup.');
+    if(previous?.custom)throw Error('Review “'+previous.custom+'” in Logic / Events before changing this '+(doors?'machine.':'pickup.'));
+    if(doors&&wave){
+      const device=doc.logic?.devices.find(d=>d.placementId===id);
+      if(device&&(device.positionControlId||device.nativeName?.startsWith('extraction_')||!device.powered||device.initialPosition!==0))
+        throw Error('Choose a powered, closed machine without a switch or Extraction connection.');
+    }
     if((previous?.wave??0)!==wave||(wave&&previous?.round!==round))changed.add(id);
   }
   if(!changed.size)return project;
   const logic=logicDocument(doc);
-  for(const rule of logic.rules)if(simpleWaveSupplies(rule))
-    rule.actions=rule.actions.filter(a=>a.kind!=='releaseSupplies'||!changed.has(a.targetId));
-  logic.rules=logic.rules.filter(r=>!simpleWaveSupplies(r)||r.actions.length);
-  if(wave)for(const pickupId of changed){
-    let group=logic.rules.find(r=>simpleWaveSupplies(r)&&r.event.kind==='waveCleared'&&r.event.wave===wave&&(r.event.round??1)===round&&r.actions.length<sequenceStepLimit);
+  for(const rule of logic.rules)if(managed(rule))
+    rule.actions=rule.actions.filter(a=>!('targetId' in a)||!changed.has(a.targetId));
+  logic.rules=logic.rules.filter(r=>!managed(r)||r.actions.length);
+  if(wave)for(const targetId of changed){
+    if(doors){
+      bindLogicDevice(logic,targetId);
+      if(logic.devices.length>64)throw Error('Free a device slot before assigning more doors.');
+    }
+    let group=logic.rules.find(r=>managed(r)&&r.event.kind==='waveCleared'&&r.event.wave===wave&&(r.event.round??1)===round&&r.actions.length<sequenceStepLimit);
     if(!group){
-      if(logic.rules.length>=32)throw Error('Free a sequence in Logic / Events or choose a wave with room for more supplies.');
-      group={id:'wave-supply-'+crypto.randomUUID(),name:waveSupplyName,enabled:true,once:true,event:{kind:'waveCleared',wave,...(round===1?{}:{round})},actions:[]};
+      if(logic.rules.length>=32)throw Error('Free a sequence in Logic / Events or choose a wave with room for more actions.');
+      group={id:(doors?'wave-door-':'wave-supply-')+crypto.randomUUID(),name:doors?waveDoorName:waveSupplyName,enabled:true,once:true,event:{kind:'waveCleared',wave,...(round===1?{}:{round})},actions:[]};
       logic.rules.push(group);
     }
-    group.actions.push({kind:'releaseSupplies',targetId:pickupId});
+    group.actions.push(doors?{kind:'devicePosition',targetId,value:1}:{kind:'releaseSupplies',targetId});
   }
   const next={...doc,logic};
-  if(wave&&logicNameCount(next)>512)throw Error('Free a named object slot before assigning supplies.');
+  if(wave&&logicNameCount(next)>512)throw Error('Free a named object slot before assigning more wave actions.');
   delete next.logicPreview;
   return {...project,quickForge:next};
 }
@@ -1037,12 +1058,13 @@ export function removeLogicReferences(
       return detached;
     }),
     rules: doc.logic.rules.map(rule=>{
+      if(simpleWaveDoors(rule))return {...rule,actions:rule.actions.filter(a=>a.kind!=='devicePosition'||!removed.has(a.targetId))};
       if(!rule.actions.some(a=>a.kind==='releaseSupplies'&&removed.has(a.targetId))||(!readCampaignFight(rule)&&!simpleWaveSupplies(rule)))return rule;
       // Retain the fight or other supplies when one pickup is deleted.
       return {...rule,actions:rule.actions.filter(a=>a.kind!=='releaseSupplies'||!removed.has(a.targetId))};
     }).filter(
       (r) =>
-        (r.actions.length>0||!simpleWaveSupplies(r))&&
+        (r.actions.length>0||(!simpleWaveSupplies(r)&&!simpleWaveDoors(r)))&&
         !('triggerId' in r.event && removed.has(r.event.triggerId)) &&
         !('targetId' in r.event && removed.has(r.event.targetId)) &&
         !r.actions.some(a=>a.kind==='waitForArea'&&removed.has(a.triggerId)) &&
@@ -1143,9 +1165,10 @@ export function collectDeviceLinks(doc:Pick<QuickForgeDocument,'logic'|'native'>
   }
   const triggers=new Set(nodes.filter(n=>n.type==='trigger').map(n=>n.value.id));
   const kept=new Set<LogicRule>();
-  // The timeline packs independent pickups together to save script slots.
+  // The timeline packs independent doors or pickups together to save script slots.
   // Split those batches by selection, never split an authored sequence.
-  const rules=logic.rules.map(rule=>simpleWaveSupplies(rule)
+  const rules=logic.rules.map(rule=>simpleWaveDoors(rule)
+    ?{...rule,actions:rule.actions.filter(a=>a.kind==='devicePosition'&&bound.has(a.targetId))}:simpleWaveSupplies(rule)
     ?{...rule,actions:rule.actions.filter(a=>a.kind==='releaseSupplies'&&pickups.has(a.targetId))}:rule);
   for(const group of circuitGroups(rules)){
     if(!group.some(rule=>[...selected].some(id=>referencesLogicTarget(rule,id))))continue;
@@ -1264,7 +1287,7 @@ export function attachDeviceLinks(doc:QuickForgeDocument,links:DeviceLinks,nodes
   for(const r of links.rules){
     const e=r.event,b=r.branch;
     if(e.kind!=='timer'&&e.kind!=='enter'&&e.kind!=='exit'&&e.kind!=='variable'&&e.kind!=='vehicleOccupied'&&e.kind!=='vehicleEmpty'&&e.kind!=='waveCleared')throw Error('Unsupported copied event.');
-    logic.rules.push({id:(simpleWaveSupplies(r)?'wave-supply-':'')+crypto.randomUUID(),name:r.name,enabled:r.enabled,once:r.once,
+    logic.rules.push({id:(simpleWaveSupplies(r)?'wave-supply-':simpleWaveDoors(r)?'wave-door-':'')+crypto.randomUUID(),name:r.name,enabled:r.enabled,once:r.once,
       event:e.kind==='waveCleared'?{kind:e.kind,wave:e.wave,...(e.round?{round:e.round}:{})}:
         e.kind==='vehicleOccupied'||e.kind==='vehicleEmpty'?{kind:e.kind,targetId:local(e.targetId)}:e.kind==='timer'?{kind:e.kind,seconds:e.seconds}:e.kind==='variable'?
         {kind:e.kind,name:counter(e.name),atLeast:e.atLeast,comparison:e.comparison}:{kind:e.kind,triggerId:local(e.triggerId)},

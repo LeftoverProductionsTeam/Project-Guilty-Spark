@@ -24,15 +24,16 @@ import { Notice, NumberField, PageTitle, Pill } from './ui';
 
 import {setWaveSupply,waveSupplyOwners} from '../nativeLogic';
 
-function WaveSupplies({project,busy,edit}:{project:Project;busy:boolean;edit:(next:Project,label:string)=>void}){
+function WaveReleases({project,busy,edit,doors=false}:{doors?:boolean;project:Project;busy:boolean;edit:(next:Project,label:string)=>void}){
   const [open,setOpen]=useState(false);
   const [search,setSearch]=useState('');
   const [assigned,setAssigned]=useState(false);
   const [page,setPage]=useState(0);
   const [problem,setProblem]=useState('');
   const doc=project.quickForge!,waves=project.firefight!.waves.slice(0,32);
-  const owners=useMemo(()=>waveSupplyOwners(doc),[doc.logic]);
-  const pickups=useMemo(()=>doc.placements.filter(p=>p.tagClass==='weap'||p.tagClass==='eqip'),[doc.placements]);
+  const owners=useMemo(()=>open?waveSupplyOwners(doc,doors):new Map<string,{wave:number;round:number;custom?:string}>(),[doc.logic,doors,open]);
+  const noun=doors?'machine':'pickup',start=doors?'No wave action':'Available from the start';
+  const pickups=useMemo(()=>doc.placements.filter(p=>doors?p.tagClass==='mach':p.tagClass==='weap'||p.tagClass==='eqip'),[doc.placements,doors]);
   const query=search.trim().toLowerCase();
   const matches=open?pickups.filter(p=>(!assigned||owners.has(p.id))&&(!query||(p.name+' '+p.tagPath).toLowerCase().includes(query))):[];
   const batch=matches.filter(p=>!p.locked&&!owners.get(p.id)?.custom).map(p=>p.id);
@@ -45,52 +46,52 @@ function WaveSupplies({project,busy,edit}:{project:Project;busy:boolean;edit:(ne
   </option>);
   function assign(ids:string|string[],waveId:string,round:number){
     try{
-      const next=setWaveSupply(project,ids,waveId,round);
-      if(next!==project)edit(next,'Change wave supplies');
+      const next=setWaveSupply(project,ids,waveId,round,doors);
+      if(next!==project)edit(next,doors?'Change wave doors':'Change wave supplies');
       setProblem('');
     }catch(error){setProblem(error instanceof Error?error.message:String(error));}
   }
   const last=Math.max(0,Math.ceil(matches.length/8)-1),current=Math.min(last,page);
   return <details className="forge-details" onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary>Map pickups · {pickups.length} weapons and equipment</summary>
+    <summary>{doors?'Doors and machines · '+pickups.length:'Map pickups · '+pickups.length+' weapons and equipment'}</summary>
     {open&&<>
-      <p className="subtle">Hide a pickup until a wave clears in the selected round. It appears once where you placed it. Prepare the native solo round and build to play.</p>
-      {doc.logic?.manualSource!=null&&<Notice>Return to visual events in Logic / Events to edit supplies.</Notice>}
-      {!pickups.length?<p>Place a weapon or equipment from the Asset Library in the Level Editor first.</p>:<>
+      <p className="subtle">{doors?'Open a powered door or move a machine to its end position when a wave clears. Removing the action keeps its starting settings.':'Hide a pickup until a wave clears in the selected round. It appears once where you placed it.'} Prepare the native solo round and build to play.</p>
+      {doc.logic?.manualSource!=null&&<Notice>Return to visual events in Logic / Events to edit wave actions.</Notice>}
+      {!pickups.length?<p>Place {doors?'a door or machine':'a weapon or equipment'} from the Asset Library in the Level Editor first.</p>:<>
         <div className="button-row">
-          <input type="search" aria-label="Find map pickups" placeholder="Find a pickup…" value={search}
+          <input type="search" aria-label={doors?"Find doors and machines":"Find map pickups"} placeholder={"Find a "+noun+"…"} value={search}
             onChange={e=>{setSearch(e.target.value);setPage(0);}}/>
           <label><input type="checkbox" checked={assigned} onChange={e=>{setAssigned(e.target.checked);setPage(0);}}/>Assigned only</label>
         </div>
         {batch.length>1&&<label>All {batch.length} editable matches across pages
-          {rounds>1&&<select aria-label="Round for matching pickups" value={batchRound} onChange={e=>setChosenRound(Number(e.target.value))}>{roundChoices}</select>}
+          {rounds>1&&<select aria-label={"Round for matching "+noun+"s"} disabled={busy||doc.logic?.manualSource!=null} value={batchRound} onChange={e=>setChosenRound(Number(e.target.value))}>{roundChoices}</select>}
           <select disabled={busy||doc.logic?.manualSource!=null} value="choose" onChange={e=>assign(batch,e.target.value,batchRound)}>
-            <option disabled value="choose">Change all matching pickups…</option>
-            <option value="">Available from the start</option>
+            <option disabled value="choose">Change all matching {noun}s…</option>
+            <option value="">{start}</option>
             {waves.map((wave,i)=><option key={wave.id} value={wave.id}>After wave {i+1} · {wave.name}</option>)}
           </select>
         </label>}
-        {!matches.length&&<small>No matching pickups. Try another name or clear the filter.</small>}
+        {!matches.length&&<small>No matching {noun}s. Try another name or clear the filter.</small>}
         {matches.slice(current*8,current*8+8).map(p=>{
           const owner=owners.get(p.id);
           const unavailable=owner&&!waves[owner.wave-1];
           return <label key={p.id} title={p.tagPath}>{p.name} · {p.position.map(v=>Number(v.toFixed(1))).join(', ')}
-            {owner?.custom?<small>Managed by “{owner.custom}” in Logic / Events</small>:
+            {owner?.custom?<small>Review “{owner.custom}” in Logic / Events</small>:
               <>
-              {owner&&!unavailable&&(rounds>1||owner.round>rounds)&&<select aria-label={'Release round for '+p.name} value={owner.round}
+              {owner&&!unavailable&&(rounds>1||owner.round>rounds)&&<select aria-label={(doors?'Opening round for ':'Release round for ')+p.name} value={owner.round}
                 disabled={busy||p.locked||doc.logic?.manualSource!=null}
                 onChange={e=>assign(p.id,waves[owner.wave-1].id,Number(e.target.value))}>
                 {owner.round>rounds&&<option value={owner.round} disabled>Choose a new round</option>}
                 {roundChoices}
               </select>}
-              <select aria-label={'Release wave for '+p.name} disabled={busy||p.locked||doc.logic?.manualSource!=null}
+              <select aria-label={(doors?'Opening wave for ':'Release wave for ')+p.name} disabled={busy||p.locked||doc.logic?.manualSource!=null}
                 value={unavailable?'missing':owner?waves[owner.wave-1].id:''}
                 onChange={e=>assign(p.id,e.target.value,owner?.round??1)}>
-                <option value="">Available from the start</option>
+                <option value="">{start}</option>
                 {unavailable&&<option disabled value="missing">Choose another wave</option>}
                 {waves.map((wave,i)=><option key={wave.id} value={wave.id}>After wave {i+1} · {wave.name}</option>)}
               </select></>}
-            {p.locked&&<small>Unlock this pickup in the Level Editor.</small>}
+            {p.locked&&<small>Unlock this {noun} in the Level Editor.</small>}
           </label>;
         })}
         {last>0&&<div className="button-row">
@@ -623,7 +624,8 @@ export default function Firefight({
               Add wave
             </button>
           </div>
-          {editableNativeRound&&<WaveSupplies key={project.id} project={project} busy={busy} edit={edit}/>}
+          {editableNativeRound&&<><WaveReleases key={project.id} project={project} busy={busy} edit={edit}/>
+            <WaveReleases key={project.id+'-doors'} doors project={project} busy={busy} edit={edit}/></>}
           <EncounterLibrary key={project.id+sourceId} config={config} available={sourceMatches&&catalog?catalog.enemies:config.enemies} busy={busy} change={(next,label)=>change(next,label,true)}/>
           <div className="wave-plan-counts">
             <label>Waves per round
