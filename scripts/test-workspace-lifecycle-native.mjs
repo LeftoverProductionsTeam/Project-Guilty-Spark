@@ -2761,6 +2761,10 @@ try{
     }
     const map=path.resolve(nativeMap),hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
     const originalSha=await hash(map);
+    if(ceMaterials){
+      const {settings}=await invoke(main,'bootstrap');
+      await invoke(main,'save_settings',{settings:{...settings,autoBuild:false,resourceDirectory:path.dirname(map)}});
+    }
     const [opened]=await invoke(main,'import_paths',{paths:[map]});
     expect(opened.inspection.header.version).toBe(609);
     const tag=opened.inspection.tags.find(row=>row.class==='wphi'&&row.path.replaceAll('\\','/')==='weapons/pistol/pistol');
@@ -3178,19 +3182,34 @@ try{
         const {shaderId:lens,inspect,swatch,changes}=await verifyMaterialLens({page:main,opened,step});
         const batch=await verifyMaterialBatch({page:main,opened,step,shaderId:lens,inspect});
         const shaderId=batch.shaderId;
+        // Don't accept a different shader or an unobserved preview on a future fixture.
+        expect(shaderId).toBe(lens);
+        expect(Math.max(...batch.cleared.map((v,i)=>Math.abs(v-batch.before[i])))).toBeLessThan(12);
+        console.log('CE surface and preview',JSON.stringify({lens,swatch,changes,...batch}));
         const tags=new Map(opened.inspection.tags.map(tag=>[tag.id,tag]));
         const shader=tags.get(shaderId);
         const original=shader.fields.find(f=>f.key==='shader-base-bitmap').value;
         const surfaces=new Set(opened.inspection.renderMesh.materialRanges.map(r=>r.shaderTagId));
         const candidates=new Set([...surfaces].filter(id=>tags.get(id)?.class==='senv')
           .map(id=>tags.get(id).fields.find(field=>field.key==='shader-base-bitmap')?.value));
+        // A CE bitmap stored in a shared resource map is eligible only when the
+        // installed reader can resolve it against this exact project's pin.
         let replacement;
-        for(const id of candidates){
-          if(id===original||tags.get(id)?.class!=='bitm'||tags.get(id).external)continue;
-          const ok=await invoke(main,'preview_owned_cache_bitmap',{projectId:project.id,bitmapTagId:id,imageIndex:0}).catch(()=>null);
-          if(ok){replacement=tags.get(id);break;}
+        const rejected=[];
+        const {source}=(await read()).project;
+        for(const id of [...candidates].sort((a,b)=>Number(!!tags.get(a)?.external)-Number(!!tags.get(b)?.external))){
+          if(id===original||tags.get(id)?.class!=='bitm')continue;
+          const ok=await invoke(main,'preview_owned_cache_bitmap',{projectId:project.id,bitmapTagId:id,imageIndex:0,mipLevel:0})
+            .catch(error=>{rejected.push(String(error).slice(0,128));return null;});
+          if(ok){
+            expect(ok.sourceSha256).toBe(originalSha);
+            if(ok.resourceSha256)expect(ok.resourceSha256).toBe(source.resourceSha256['bitmaps.map']);
+            replacement=tags.get(id);
+            break;
+          }
         }
-        if(!replacement)throw Error('No verified alternate terrain bitmap for '+shader.path);
+        if(!replacement)throw Error('No verified alternate terrain bitmap for '+shader.path+' ('+candidates.size+' candidates): '+[...new Set(rejected)].slice(0,3).join(' / '));
+        console.log('CE verified replacement',shader.path,replacement.path);
         const slot=inspector.locator('.viewport-tags[data-tag-id="'+shaderId+'"]').getByRole('combobox',{name:'Bitmap',exact:true});
         const preview=()=>main.getByTestId('viewport').evaluate((v,id)=>JSON.parse(v.dataset.viewportBitmapSwaps??'{}')[id],shaderId);
         await expect(slot).toHaveValue(String(original));

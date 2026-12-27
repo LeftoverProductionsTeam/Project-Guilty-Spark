@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows x64 0ade950c9d2f30291b5e555e14c474902805c2cf installed by Latest/Build Latest.bat --no-pause. EXE SHA-256 b8a2708c04498908b3517778b330b8ababc141895918eb4f3cabe8a110284983. Private NSIS SHA-256 891423c218d3b2565ccfa0a8d128458c2320597bb489006a8a13d6f53a296703. Packaged smoke passed. Installer removed after validation. No clean-machine installation claim. 52 verified, 418 incomplete, 5 blocked, 0 deferred pending installed material acceptance.
-Next action: Installed 0ade950c. Complete installed CE shader selection, six viewport modes, local previews, saved native swap and Forerunner load under one ce-materials guard after Forerunner. Earlier multiplayer, cave and tag receipts stand.
+Latest verified revision: Windows x64 0ade950c9d2f30291b5e555e14c474902805c2cf installed by Latest/Build Latest.bat --no-pause. EXE SHA-256 b8a2708c04498908b3517778b330b8ababc141895918eb4f3cabe8a110284983. Private NSIS SHA-256 891423c218d3b2565ccfa0a8d128458c2320597bb489006a8a13d6f53a296703. Packaged smoke passed. Installer removed after validation. No clean-machine installation claim. Installed Spark 0ade950c and Forerunner 01828e1851. Seven installed checks passed. Six display modes, shader 3789357161, two DDS assignments, duplicate refusal, clear, native bitmap swap, Undo, Redo, Save, reopen and Play. Compiled CE609 0fb790322d57e7755f8f734327e2fed5cfcab03a4206a9b2b1b2d2b454decab3 matched the loaded map, with full health at tick 30. No engine image comparison or joined donor proof. 55 verified, 415 incomplete, 5 blocked, 0 deferred. Build and QA disposable outputs removed.
+Next action: Keep verified CE materials, terrain, two-player and cave coverage. Carry the shared source and tag checks into remaining native authoring paths. Game-like visual parity and colliding donor shader IDs have no installed acceptance.
 
 ## Acceptance
 

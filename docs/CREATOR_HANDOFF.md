@@ -1,5 +1,16 @@
 # Spark creator handoff
 
+## Find and change a terrain texture
+
+1. Open a supported map in **Level editor**. In the viewport toolbar, change **Textured** to **Material Lens**. Click a floor or wall. **Inspector → Shared tag** opens its shader. Check the full path. Two unrelated materials can share a color.
+2. Choose **Back to Textured**. To try your own images, open **Inspector → Scene → Material previews → Match multiple textures by filename**. Select files named after the base bitmap, for example `stone_base.dds` for a bitmap ending in `stone_base`. For ambiguous names, choose a material from the list and attach its image directly.
+3. Select a matched material and choose **Review in Shared tag**. **Clear preview** removes just that temporary image. If you want a lasting change, open **Textures & materials → Bitmap** and select a compatible bitmap in the map. This changes every surface using that shader.
+4. Use **Ctrl+Z** and **Ctrl+Y** to compare the edit. **Ctrl+S** saves it. Reopen the map and choose **Play** with your Custom Edition build target and Forerunner connected.
+
+Local previews last for this session. Saving a project does not put a preview file into a compiled map. Replacing the native image itself goes through **Replace artwork in native build** and its separate review.
+
+[Installed Windows evidence](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements) covers a temporary two-image preview and a saved swap between two existing Blood Gulch bitmaps.
+
 ## Fit and test an arched side road
 
 1. Follow **Add a road and a side passage** below through the wall selection in step 4. In **Join source faces**, select **Arched tunnel** and set **Passage height** to 4.

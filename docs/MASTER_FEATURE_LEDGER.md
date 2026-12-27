@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**0ade950c** · 55 verified, 415 incomplete, 5 blocked, 0 explicitly deferred. **Living-05**, **Living-18** and **Living-19** passed [the installed CE material workflow](CREATOR_HANDOFF.md#find-and-change-a-terrain-texture). The [seven checks](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements) cover real viewport pixels, shader identity, local previews and a persistent native bitmap reference through Save, reopen and Play. **NEW-006** remains open for game-like fidelity.
+
 **7dd6b5f5** · 52 verified, 418 incomplete, 5 blocked, 0 explicitly deferred. **Living-06** passed [classic map selection, class search and navigation to the referenced model](CREATOR_HANDOFF.md#follow-a-weapon-to-its-model). The same [installed session](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements) verified the new entrance steps command through Undo, Redo, Save, reopen, native compilation and two-way gameplay. **Living-20** retains its single verified status.
 
 **7dd6b5f5** · 51 verified, 419 incomplete, 5 blocked, 0 explicitly deferred. **Living-07** matches the installed [typed scenery](CREATOR_HANDOFF.md#edit-a-scenery-tag-and-use-it-in-another-ce-map) and [weapon](CREATOR_HANDOFF.md#change-object-and-weapon-settings-in-a-custom-edition-copy) results previously credited to C32-tag-roundtrip. This is a ledger correction based on the original Windows runs. Timing, aim behavior and unsupported field layouts are separate.
