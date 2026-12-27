@@ -505,16 +505,19 @@ export function assemblyRoutes(plan:BspAssembly){
     ...(plan.highGround?[{id:'highGround',label:'High-ground route',...plan.highGround}]:[]),...(plan.sections??[]).map(section=>({...section,label:section.name}))];
 }
 
-export interface CrossingStart { route: string; fromDonor: boolean }
+export interface CrossingStart { route: string; fromDonor: boolean; drive?: boolean }
 
 /** A saved route identity, independent of the current route picker and of
  * other connections added or removed since the last playtest. */
 export function crossingStartChoices(plan?: BspAssembly | null) {
   if (!plan || plan.separateNativeBsps) return [];
-  return assemblyRouteHandles(plan).flatMap(({ key: route, label }) => {
+  return assemblyRouteHandles(plan).flatMap(({ key: route, label, points, size }) => {
     const name = route === 'primary' && plan.terrainSeam ? 'Terrain crossing' : label;
     return [false, true].map(fromDonor => ({
       start: { route, fromDonor },
+      canDrive: size.width >= 6 && size.height >= 4 &&
+        (fromDonor ? Math.hypot(points.at(-1)![0]-points.at(-2)![0], points.at(-1)![1]-points.at(-2)![1])
+          : Math.hypot(points[0][0]-points[1][0], points[0][1]-points[1][1])) >= 6,
       label: name + (fromDonor ? ' · from ' + plan.donorTitle : ' · toward ' + plan.donorTitle),
     }));
   });

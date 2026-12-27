@@ -2414,12 +2414,16 @@ If the preview warns that a landing covers a start, expand **Construction** and 
 
 For Custom Edition, choose the connected world’s editable tags and compatible tools in **Project setup → Map tools & tags → Engine build targets**. For supported stock maps, review the suggested corrections and use the separate corrected copy. Choose **Build & playtest** and build for the selected target. Check the compiled map before sharing.
 
-### Walk a connection from either end
+### Walk or drive a connection from either end
 
-1. Open **Construction → BSP Connections** and choose **Preview joined seam & clearance**. Apply your connection. If the landing covers a player start, choose **Lift spawn onto landing** and preview again. The horizontal position stays put. **Undo** reverses the lift, including when several starts move together. For an imported start, adjust the landing instead.
-2. In a merged Custom Edition multiplayer world, open **Level editor** or **Build & playtest**. Connect Forerunner and choose **Map default** if you have custom rules selected. Turn off pickup and vehicle checks. Next to **Play**, open **Map spawns** and pick a direction. **Toward** starts you on the original side. **From** starts you on the imported side.
-3. Choose **Play crossing**. Spark saves the map and uses its matching verified build, compiling when needed. If you edited loose source files outside Spark, build them first. Only the temporary solo copy has its spawns moved. Follow the middle of the crossing on foot, pause at the far end for a second, then return. The **Crossing** readout follows the player positions that Forerunner reports. A respawn or leaving the route resets the check.
-4. Choose **Stop playtest** to discard the temporary copy. Use **Map spawns → Play** to test the real spawn layout before sharing. Separate regional BSPs use their regular starts.
+These controls are in source and await Windows verification. Installed 10e54457 still starts the match at regular map spawns.
+
+1. Go to **Construction → BSP Connections**. Choose **Preview joined seam & clearance**. If the landing covers a player start, choose **Lift spawn onto landing** and preview again. **Undo** reverses the lift. For an imported start, adjust the landing instead. Choose **Apply connection**.
+2. In a merged Custom Edition multiplayer world, open **Level editor** or **Build & playtest**. Connect Forerunner, select **Map default** and turn off pickup and vehicle counting. Next to **Play**, open **Map spawns**. **Toward** starts on the original side. **From** starts on the imported side.
+3. To drive, select **Bring a Warthog**. Use a lane at least 6 units wide and 4 high with 6 straight units at the chosen end. Spark needs a clear, level parking area and an existing standard Warthog enabled by default in Slayer. If there is no room, try the other end or walk.
+4. Choose **Play crossing**. Spark saves, reuses a matching verified build or compiles a new one. Build any external loose file edits first. Only the temporary solo copy moves the starts and optional vehicle.
+5. Follow the middle of the route. If driving, take the driver’s seat, pause briefly, then use the same Warthog for the whole trip. Pause at the far end and return. **Crossing** shows progress from the game. Leaving the route, changing seats or respawning restarts the check.
+6. Choose **Stop playtest** to discard the copy. Use **Map spawns → Play** to test the saved starts before sharing. Separate regional BSPs use their regular starts.
 
 For a shared Custom Edition texture, **Inspector → Scene → Material previews** can now show the original image from the matching `bitmaps.map`. Connect the file when prompted. If you changed the native Bitmap, choose **Review Bitmap change** to inspect or reset that edit separately.
 

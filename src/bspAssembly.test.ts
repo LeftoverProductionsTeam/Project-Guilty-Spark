@@ -27,6 +27,12 @@ const plan: BspAssembly = {
   tunnelShaderPath: 'fixture/stone',
 };
 describe('Crossing playtest starts', () => {
+  it('offers parking only at an end with enough straight road and room for the driver', () => {
+    const road = { ...plan, tunnelWidth:6, tunnelHeight:4, tunnelPoints:[[0,0,0],[3,0,0],[3,6,0]] as BspAssembly['tunnelPoints'] };
+    expect(crossingStartChoices(road).map(c=>c.canDrive)).toEqual([false,true]);
+    expect(crossingStartChoices({...road,tunnelWidth:5.9}).some(c=>c.canDrive)).toBe(false);
+    expect(crossingStartChoices({...road,tunnelHeight:3.9}).some(c=>c.canDrive)).toBe(false);
+  });
   it('offers both directions of each merged route and keeps stable keys across edits', () => {
     const three = makeThreeRouteSeam(plan);
     const section = { id: 'primary', name: 'Garden', ...three.infantryTunnel!, edges: [] } as unknown as NonNullable<BspAssembly['sections']>[number];

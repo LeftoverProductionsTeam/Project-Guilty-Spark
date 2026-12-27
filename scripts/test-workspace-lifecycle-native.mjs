@@ -44,7 +44,8 @@ if (source==='--installed') {
   const drive=cave||terrain||branch||preflightOnly||destination==='ce-workshop-drive';
   const arena=drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
   const materials=destination==='ce-materials';
-  const walkJoin=destination==='ce-joined-walk';
+  const driveJoin=destination==='ce-joined-drive';
+  const walkJoin=driveJoin||destination==='ce-joined-walk';
   const playJoin=walkJoin||destination==='ce-joined-play';
   const compileJoin=playJoin||destination==='ce-joined-build';
   const paintJoin=compileJoin||destination==='ce-joined-paint';
@@ -52,7 +53,7 @@ if (source==='--installed') {
   const local=materials||arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -145,7 +146,7 @@ if (source==='--installed') {
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
       Object.assign(env,{SPARK_QA_MEGAWORLD_COMPILE:'1',SPARK_QA_MEGAWORLD_TARGET:'chupathingyCe',
-        SPARK_LOGIC_KIT:kit,SPARK_LOGIC_TAGS:path.join(directory,'assembly-base-tags'),SPARK_QA_JOINED_PLAY:playJoin?'1':'0',SPARK_QA_JOINED_WALK:walkJoin?'1':'0',
+        SPARK_LOGIC_KIT:kit,SPARK_LOGIC_TAGS:path.join(directory,'assembly-base-tags'),SPARK_QA_JOINED_PLAY:playJoin?'1':'0',SPARK_QA_JOINED_WALK:walkJoin?'1':'0',SPARK_QA_JOINED_DRIVE:driveJoin?'1':'0',
         ...(playJoin?{SPARK_LIFECYCLE_FORERUNNER:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{})});
     }
     await context.beginRendering('editor');
@@ -164,7 +165,14 @@ if (source==='--installed') {
         throw Error('Missing rendered CE crossing evidence');
       if(walkJoin&&(!result.crossingPlay.trip?.returned||result.crossingPlay.cache===result.crossingPlay.copy))
         throw Error('Missing independent traversal or private map identity');
-      console.log(JSON.stringify({suite:destination,crossingPaint:result.crossingPaint,crossingBuild:result.crossingBuild,crossingPlay:result.crossingPlay}));
+      if(driveJoin){
+        const drive=result.crossingDrive;
+        if(!drive?.trip?.returned||drive.trip.seat!==0||!drive.trip.vehicle||!drive.trip.tag||!drive.frameSha||
+          drive.cache!==result.crossingBuild.sha256||drive.unchangedBuildId!==result.crossingPlay.unchangedBuildId||
+          drive.copy===drive.cache||drive.copy===result.crossingPlay.copy||drive.runtimeSha!==runtimeSha)
+          throw Error('Missing seated driving evidence or private copy identity');
+      }
+      console.log(JSON.stringify({suite:destination,crossingPaint:result.crossingPaint,crossingBuild:result.crossingBuild,crossingPlay:result.crossingPlay,crossingDrive:result.crossingDrive}));
       return;
     }
     if(joinedMaterials){
@@ -607,11 +615,11 @@ async function privateCeFiles(build,proof,banks,hash,map='bloodgulch'){
   const data=await finishStorage.createScratch('private-match-data');
   const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
   const files=[];
-  async function copy(input,output,sha){
+  async function copy(input,output,sha,tracked=files){
     expect(sha).toMatch(/^[a-f0-9]{64}$/i);
     await fs.copyFile(input,output,fs.constants.COPYFILE_EXCL);
     expect(await hash(output)).toBe(sha);
-    files.push([output,sha]);
+    tracked.push([output,sha]);
   }
   expect(map).toMatch(/^[a-zA-Z0-9_-]+$/);
   expect(path.basename(build.output)).toBe(map+'.map');
@@ -901,7 +909,7 @@ function checkWorkshopRoute({positions,indices}) {
 
 // Walk the copy Spark actually staged. Leave the product's input path alone.
 // Stop that session before handing the same hash to the hidden Workshop driver.
-async function playFromLanding(build,world,verified){
+async function playFromLanding(build,world,verified,shared,drive=false){
   const hash=async file=>{
     const stream=await fs.open(file,'r');
     try{
@@ -923,13 +931,18 @@ async function playFromLanding(build,world,verified){
   await expect(start).toBeEnabled({timeout:30000});
   await expect(start).toHaveValue('-1');
   await start.selectOption('0');
+  const bring=bar.getByRole('checkbox',{name:'Bring a Warthog',exact:true});
+  if(drive){
+    await expect(bring).not.toBeChecked();
+    await bring.check();
+    await expect(bring).toBeChecked();
+  }
   const play=bar.getByRole('button',{name:'Play crossing',exact:true});
   await expect(play).toBeEnabled();
   const sample=await windowsResources([root],finishStorage.commandGuard);
   intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
   if(Math.min(sample.ram,sample.commit)<5120+2550)throw Error('Insufficient headroom for one rendered client');
   await finishStorage.beginRendering?.('large');
-  const copy=path.join(await finishStorage.createScratch('crossing-check'),path.basename(build.output));
   let running;
   const started=performance.now();
   try{
@@ -939,8 +952,9 @@ async function playFromLanding(build,world,verified){
       if(await error.count())throw Error('Play crossing blocked: '+await error.innerText());
       const s=await status();
       if(s?.error||s?.phase==='failed')throw Error(s.error||s.detail);
-      if(!s?.gameSha256)return false;
-      if(!s.crossing?.progress.started){
+      if(!s?.gameSha256||s.id===shared.session)return false;
+      const wait=s.crossing?.progress;
+      if(!(drive?wait?.lastPosition:wait?.started)){
         if(performance.now()-started>40000)throw Error('No living start on the landing '+JSON.stringify(s.crossing)+' '+s.consoleTail.slice(-1450));
         return false;
       }
@@ -948,23 +962,54 @@ async function playFromLanding(build,world,verified){
       return true;
     },{timeout:75000,intervals:[750,1200]}).toBe(true);
     expect(running).toMatchObject({projectId:world.id,phase:'running',compiledBuildId:build.id,compiledSha256:build.sha256,
-      localPair:false,localMatch:true,crossing:{mapSha256:running.gameSha256,choice:{route:'primary',fromDonor:false}}});
+      localPair:false,localMatch:true,crossing:{mapSha256:running.gameSha256,choice:{route:'primary',fromDonor:false,drive}}});
     expect(running.gameSha256).not.toBe(build.sha256);
     expect(running.engineSha256['engine/forerunner.exe']).toBe(runtimeSha);
     expect(running.stagedMap).toBe('timberland');
     expect((await current()).builds).toEqual(before.builds);
     const [from,to]=running.crossing.path;
+    const player=running.crossing.player;
     for(let axis=0;axis<3;axis++){
       expect(to[axis]).toBeCloseTo(verified.routePoints[1][axis],3);
-      expect(Math.abs(from[axis]-verified.routePoints[0][axis])).toBeLessThan(.6);
+      expect(Math.abs(from[axis]-verified.routePoints[0][axis])).toBeLessThan(drive?2.1:.6);
+      expect(Math.abs(running.crossing.progress.lastPosition[axis]-player[axis])).toBeLessThan(.3);
+    }
+    if(drive){
+      expect(running.crossing.warthog).toBeGreaterThanOrEqual(0);
+      expect(Math.hypot(from[0]-player[0],from[1]-player[1])).toBeCloseTo(Math.hypot(2.26,.07),3);
+    }else{
+      expect(running.crossing.warthog).toBeNull();
+      expect(player).toEqual(from);
     }
     const base=path.join(root,'library','runtime-playtests');
     const dirs=(await fs.readdir(base,{withFileTypes:true})).filter(d=>d.isDirectory()&&!d.isSymbolicLink()&&/^[0-9a-f-]{36}$/.test(d.name));
     expect(dirs).toHaveLength(1);
     const staged=path.join(base,dirs[0].name,'data','maps_ce',path.basename(build.output));
     expect(await fs.realpath(staged)).toBe(await fs.realpath(base)+path.sep+path.relative(base,staged));
-    await fs.copyFile(staged,copy,fs.constants.COPYFILE_EXCL);
-    expect(await hash(copy)).toBe(running.gameSha256);
+    expect(await hash(staged)).toBe(running.gameSha256);
+    const proof={map:running.stagedMap,cache:running.gameSha256};
+    if(!shared.fixture){
+      shared.fixture=await privateCeFiles({output:staged},proof,running.ceResourceSha256,hash,proof.map);
+      shared.banks=running.ceResourceSha256;
+    }else{
+      // The first client has exited. Reuse its checked UI and CE banks,
+      // retiring just the previous map in the current run's own scratch.
+      expect(drive).toBe(true);
+      expect(running.ceResourceSha256).toEqual(shared.banks);
+      const {data,files,copy}=shared.fixture;
+      const [old,sha]=files.at(-1);
+      expect(data).toBe(path.join(root,'private-match-data'));
+      expect(old).toBe(path.join(data,'maps_ce',proof.map+'.map'));
+      expect(await fs.realpath(old)).toBe(path.join(await fs.realpath(root),'private-match-data','maps_ce',proof.map+'.map'));
+      const info=await fs.lstat(old);
+      expect(info.isFile()&&info.nlink===1).toBe(true);
+      expect(await hash(old)).toBe(sha);
+      for(const [file,identity] of files.slice(0,-1))expect(await hash(file)).toBe(identity);
+      await fs.unlink(old);
+      files.pop();
+      await copy(staged,old,proof.cache);
+    }
+    shared.session=running.id;
     console.log('Landing loaded',JSON.stringify({build:build.id,ms:Math.round(performance.now()-started),crossing:running.crossing}));
     await bar.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
     await expect.poll(status,{timeout:20000}).toMatchObject({id:running.id,phase:'stopped',processId:null});
@@ -974,11 +1019,11 @@ async function playFromLanding(build,world,verified){
       await invoke(main,'runtime_rebuild_stop',{sessionId:still.id});
   }
   expect(await hash(build.output)).toBe(build.sha256);
-  const proof={map:running.stagedMap,cache:running.gameSha256,runtimeSha,crossingPath:running.crossing.path};
-  const trip=await verifyWorkshopDrive({output:copy},proof,running.ceResourceSha256,hash);
+  const proof={map:running.stagedMap,cache:running.gameSha256,runtimeSha,crossingPath:running.crossing.path,crossingVehicle:drive};
+  const trip=await verifyWorkshopDrive(null,proof,running.ceResourceSha256,hash,shared.fixture);
   expect(await hash(build.output)).toBe(build.sha256);
   return {runtimeSha,cache:build.sha256,copy:running.gameSha256,unchangedBuildId:build.id,
-    starts:running.crossing.starts,frameSha:trip.frameSha,trip};
+    starts:running.crossing.starts,vehicleSlot:running.crossing.warthog,frameSha:trip.frameSha,trip};
 }
 
 async function playPaintedCrossing(build,verified){
@@ -1041,14 +1086,15 @@ async function playPaintedCrossing(build,verified){
   return {runtimeSha,cache:verified.sha256,marker,tick:positions.at(-1)[0],frameSha:await hash(frame),colors:colors.size,traversalVerified:false};
 }
 
-async function verifyWorkshopDrive(build,proof,banks,hash){
+async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
   const {driveWorkshopRoute}=await import('./workshop-drive.mjs');
-  const {data,engine,files,copy}=await privateCeFiles(build,proof,banks,hash,proof.map);
-  const dir=await finishStorage.createScratch('private-match-host');
+  const {data,engine,files:inputs,copy}=fixture??await privateCeFiles(build,proof,banks,hash,proof.map);
+  const files=inputs.slice();
+  const dir=await finishStorage.createScratch(proof.crossingVehicle?'private-drive-host':'private-match-host');
   for(const name of ['saves','logs','cache'])await fs.mkdir(path.join(dir,name));
   for(const name of ['forerunner.exe','SDL3.dll','openxr_loader.dll']){
     const src=path.join(engine,name);
-    await copy(src,path.join(dir,name),name==='forerunner.exe'?proof.runtimeSha:await hash(src));
+    await copy(src,path.join(dir,name),name==='forerunner.exe'?proof.runtimeSha:await hash(src),files);
   }
   const file=path.join(dir,'control.txt');
   if(Buffer.byteLength('follow:'+file)>=256)throw Error('The private driver input path exceeds the supported length.');
@@ -1075,7 +1121,7 @@ async function verifyWorkshopDrive(build,proof,banks,hash){
   for(const pipe of [game.stdout,game.stderr])pipe.on('data',chunk=>{output+=chunk;});
   try{
     await finishStorage.trackProcess(game);
-    const trip=await driveWorkshopRoute({crossingPath:proof.crossingPath,cave:!!ceCave,terrain:!!ceTerrain,branch:!!ceBranch,append:line=>fs.appendFile(file,line),log:()=>output,alive});
+    const trip=await driveWorkshopRoute({crossingPath:proof.crossingPath,crossingVehicle:proof.crossingVehicle,cave:!!ceCave,terrain:!!ceTerrain,branch:!!ceBranch,append:line=>fs.appendFile(file,line),log:()=>output,alive});
     if(proof.crossingPath){
       expect(trip.returned).toBe(true);
       expect(output).toContain('Custom Edition map '+proof.map+'@ce:');
@@ -2679,8 +2725,14 @@ try{
           const current=(await call('open_project',{id:world.id})).project;
           const build=current.builds.findLast(b=>b.status==='validated'&&b.sha256===report.crossingBuild.sha256);
           if(process.env.SPARK_QA_JOINED_WALK==='1'){
-            report.crossingPlay=await playFromLanding(build,current,report.crossingBuild);
+            const shared={};
+            report.crossingPlay=await playFromLanding(build,current,report.crossingBuild,shared);
             step('Started the selected landing without rebuilding and walked its private map copy out and back',report.crossingPlay);
+            if(process.env.SPARK_QA_JOINED_DRIVE==='1'){
+              console.log('Walking evidence',JSON.stringify(report.crossingPlay));
+              report.crossingDrive=await playFromLanding(build,current,report.crossingBuild,shared,true);
+              step('Reused the same build, boarded the private Warthog and drove out and back',report.crossingDrive);
+            }
           }else{
             report.crossingPlay=await playPaintedCrossing(build,report.crossingBuild);
             step('Forerunner rendered the rebuilt CE map and advanced with a living player',report.crossingPlay);

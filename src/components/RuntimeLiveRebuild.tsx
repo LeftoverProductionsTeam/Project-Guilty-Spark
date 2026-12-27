@@ -18,8 +18,8 @@ function PreviewSelector({disabled,preview}:{disabled:boolean;preview:ReturnType
   </select>;
 }
 interface Session {
-  crossing?:{choice:CrossingStart;label:string;mapSha256:string;starts:number;
-    progress:{started:boolean;reachedOtherSide:boolean;returned:boolean}}|null;
+  crossing?:{choice:CrossingStart;label:string;mapSha256:string;starts:number;warthog?:number|null;
+    progress:{started:boolean;parked:boolean;reachedOtherSide:boolean;returned:boolean}}|null;
   gameTypeId?:string|null;gameTypeName?:string|null;
   tracingStatus?:string|null;localMatch?:boolean;localPair?:boolean;
   checkpointReload?:{atTick:number;rewoundTicks:number;count:number}|null;
@@ -91,8 +91,12 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
     landing?.projectId===project?.id&&landing?.sessionId===sessionId?landing?.start:undefined;
   const landingIndex=crossings.findIndex(({start})=>start.route===candidate?.route&&start.fromDonor===candidate.fromDonor);
   const regularMatch=!gameTypeId&&!localPair&&!checkPickups&&!toolbar?.allowCombat;
-  const crossingStart=regularMatch?crossings[landingIndex]?.start:undefined;
-  const crossingIssue=running&&test&&!crossingStart?'The crossing changed. Stop the playtest and choose a start again.':'';
+  const landingOption=regularMatch?crossings[landingIndex]:undefined;
+  const crossingStart=landingOption&&(!candidate?.drive||landingOption.canDrive)?candidate:undefined;
+  const drivingHint='A Warthog needs a road 6 units wide, 4 high and straight for the first 6 units.';
+  const crossingIssue=running&&test&&!crossingStart?'The crossing changed. Stop the playtest and choose a start again.':
+    !running&&landingOption&&candidate?.drive&&!landingOption.canDrive
+      ? drivingHint+' Choose the other end or clear Bring a Warthog to walk.':'';
   const pairIssue=localPair&&(!canChoose||!gameTypeId||toolbar?.allowCombat)
     ? 'Stop the pair or choose a saved CE multiplayer game type.'
     :localPair&&preview!=='default'?'Choose Default renderer for two players on this PC.':'';
@@ -137,16 +141,23 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       {profile&&!running&&<PreviewSelector disabled={busy} preview={preview}/>}
       {profile&&!running&&crossings.length>0&&regularMatch&&<select aria-label="Playtest start" disabled={busy}
         style={{width:'auto',maxWidth:'min(100%, 15rem)'}} value={landingIndex}
-        title="Choose either end of a crossing for a solo walk. Spark changes only the private copy and reuses the last verified build when the map is unchanged."
+        title="Choose either end of a crossing for a solo test. Spark changes only the private copy and reuses the last verified build when the map is unchanged."
         onChange={event=>{
           const start=crossings[Number(event.target.value)]?.start;
           setLanding(start?{projectId:project.id,sessionId,start}:null);setError('');
         }}>
         <option value={-1}>Map spawns</option>
-        <optgroup label="Walk a crossing · temporary start">
+        <optgroup label="Test a crossing · temporary start">
           {crossings.map(({start,label},index)=><option key={start.route+':'+start.fromDonor} value={index}>{label}</option>)}
         </optgroup>
       </select>}
+      {profile&&!running&&landingOption&&candidate&&
+        <label style={{display:'inline-flex',alignItems:'center',gap:4,fontSize:11}}
+          title={landingOption.canDrive?'Move an existing Slayer Warthog next to you in the test copy only. Get into the driver’s seat to check the road.':drivingHint}>
+          <input type="checkbox" checked={!!candidate.drive} disabled={busy||(!landingOption.canDrive&&!candidate.drive)}
+            onChange={event=>{setLanding({projectId:project.id,sessionId,start:{...candidate,drive:event.target.checked}});setError('');}}/>
+          Bring a Warthog{!landingOption.canDrive&&!candidate.drive?' · needs more room':''}
+        </label>}
       {profile&&canChoose&&!(running&&test)&&(!running||matching&&session?.localMatch)&&(games.length>0||!!gameTypeId)&&
         <select aria-label="Private match game type" disabled={busy} value={gameTypeId}
           style={{width:'auto',maxWidth:'100%'}}
@@ -172,7 +183,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       </label>}
       <button type="button" className="primary"
         disabled={busy||(running?!matching:checking||!!profile&&!!(toolbar.blocked||gameIssue))}
-        title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||gameIssue||(crossingStart?'Walk this connection in a temporary copy. Save and use the verified build, or compile if the project changed.':selected?`Play ${selected.name} in a private match`:'Save, build and start this map in Forerunner')}
+        title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||gameIssue||(crossingStart?'Test this connection in a temporary copy. Save and use the verified build, or compile if the project changed.':selected?`Play ${selected.name} in a private match`:'Save, build and start this map in Forerunner')}
         onClick={()=>{if(connect)toolbar.connect();else void perform(running?'stop':'compile');}}>
         {running?<Square size={14}/>:<Play size={14}/>}
         {running?'Stop playtest':connect?'Connect Forerunner':busy?'Preparing…':crossingStart?'Play crossing':'Play'}
@@ -187,13 +198,14 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         title={toolbar.blocked||'Private campaign test. Forerunner aims and fires at enemies using your starting weapon. Move to reach the next fight. Use Play for manual control.'}
         onClick={()=>void perform('compile',true)}>Test AI combat</button>}
       {test&&!busy&&(running||!crossingStart)&&<details className="forge-combat-report">
-        <summary>{running?'Crossing':'Last crossing'} · {test.progress.returned?'Walked both ways':test.progress.reachedOtherSide?
-          'Walk back':test.progress.started?'Walk to the far end':'Waiting for start'}</summary>
+        <summary>{running?'Crossing':'Last crossing'} · {test.choice.drive
+          ? test.progress.returned?'Drove both ways':test.progress.reachedOtherSide?'Drive back':(test.progress.parked||test.progress.started)?'Drive to the far end':'Take the driver’s seat'
+          : test.progress.returned?'Walked both ways':test.progress.reachedOtherSide?'Walk back':test.progress.started?'Walk to the far end':'Waiting for start'}</summary>
         <small>{test.label} · {test.choice.fromDonor?'From the imported map':'Toward the imported map'}.
-          Follow the middle on foot, then return. Stay near each end for a second.
+          {' '}{test.choice.drive?'Drive the same Warthog along the middle and back. Stay in the driver’s seat.':'Follow the middle on foot, then return.'} Stay near each end for a second.
           {running?' Leaving the route or respawning restarts the check.':''}</small>
         <div>Build {session!.compiledSha256.slice(0,8)} · Temporary copy {test.mapSha256.slice(0,8)}</div>
-        <small>The {test.starts} normal spawns stay in your build. Only this private copy starts at the crossing.</small>
+        <small>Only the private copy moves {test.starts} player starts{test.warthog!=null?' and Warthog '+(test.warthog+1):''}.</small>
       </details>}
       {!!pickups?.length&&!busy&&<details className="forge-combat-report">
         <summary>{running?'Pickups':'Last pickup check'} · {pickups.filter(item=>item.firstTick!=null).length}/{pickups.length} types seen</summary>

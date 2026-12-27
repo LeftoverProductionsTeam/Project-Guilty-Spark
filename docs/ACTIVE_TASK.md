@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: Windows x64 Latest 10e54457c20debd7afb712f21affa59a30ab3bc8. Installed Timberland-Sidewinder seam paint, native build d0d13f10 and rendered Forerunner spawn on c01c27ac passed. Full receipts in COMPATIBILITY_MATRIX.md. Source 700e4297 adds one-click lifting of covered destination spawns. Current work adds merged CE crossing starts in disposable private copies. Native core 5/5 including Timberland byte preservation and directional landing checks, UI 50/50 and types passed. Desktop 5/5 covering both directions, hairpins, interruptions, staging and session isolation passed. Installed rehearsal, installer and actual return walk pending. No preserved input changes. Ledger 58 verified, 412 incomplete, 5 blocked, 0 deferred.
-Next action: One guarded Windows group and installed ce-joined-walk. Verify the covered-start action, saved-build reuse, separate hashes and an on-foot return. No publication.
+Latest verified revision: Windows Latest 10e54457c20debd7afb712f21affa59a30ab3bc8. CE609 painted join d0d13f10 rendered a spawn only. Source 700e4297 lift and 1ef28702 private walk add an optional Warthog in this group. Core and desktop walking checks each passed 5/5. Vehicle core type check and 51 UI tests passed before final UI adjustment. Synthetic traces passed. See COMPATIBILITY_MATRIX.md for measurements. Ledger 58 verified, 412 incomplete, 5 blocked, 0 deferred.
+Next action: Streaming Mode stays active until Pat explicitly ends it. Below-normal priority, max two active helpers and one compiler worker per project. Continue source and lightweight checks. Defer GPU, gameplay, benchmarks and packaging. Later group vehicle core and desktop tests, final UI, guarded Windows installer and Latest, then installed ce-joined-drive. No push.
 
 ## Acceptance
 

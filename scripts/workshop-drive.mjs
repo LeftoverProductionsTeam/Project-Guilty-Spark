@@ -22,7 +22,8 @@ function crossingController(send, points) {
       if(Math.abs(along)>.25)throw fail('did not start at the chosen end');
     }else{
       const dt=tick-previous.tick;
-      if(dt<=0||dt>45||Math.abs(along-previous.along)>dt*.1+.25||Math.abs(z-previous.position[2])>.75)
+      if(dt<=0||dt>45||Math.floor(tick/30)!==Math.floor(previous.tick/30)+1||
+          Math.abs(along-previous.along)>dt*.1+.25||Math.abs(z-previous.position[2])>.75)
         throw fail('discontinuous movement');
     }
     if(Math.abs(along-length/2)<1.8){
@@ -42,6 +43,75 @@ function crossingController(send, points) {
     const key=returning?'hold:S':'hold:W';
     await send(key,key);
   };
+}
+
+// Forerunner port/linux/game/network_test.c reports the parent vehicle's
+// position while riding. Measure that position in the authored road frame.
+function crossingDriver(send, points) {
+  if (!Array.isArray(points) || points.length !== 2 ||
+      !points.every(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)))
+    throw Error('Choose two XYZ endpoints for the Warthog crossing.');
+  const [a, b] = points;
+  const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+  if (!(length > 6 && length <= 58)) throw Error('Choose a straight drive within the private crossing budget.');
+  const project = ([x, y]) => ({
+    along: ((x-a[0])*dx + (y-a[1])*dy) / length,
+    left: ((y-a[1])*dx - (x-a[0])*dy) / length,
+  });
+  const path = [];
+  let start, previousTick, middleOut, middleBack, turn;
+  const fail = reason => new Error('Warthog crossing ' + reason + ' ' +
+    JSON.stringify({points, start, turn, recent:path.slice(-4)}));
+  function observe(tick, position) {
+    const pose = project(position);
+    if (!Number.isSafeInteger(tick) || !position.every(Number.isFinite))
+      throw fail('invalid driving sample at tick ' + tick);
+    if (previousTick != null && (tick <= previousTick || tick-previousTick > 45 ||
+        Math.floor(tick/30) !== Math.floor(previousTick/30)+1)) throw fail('missing sample at tick ' + tick);
+    previousTick = tick;
+    if (!start) {
+      start = {tick, position, ...pose};
+      if (Math.abs(pose.along-.07) > .35 || Math.abs(pose.left-2.26) > .35 || Math.abs(position[2]-a[2]) > 1.5)
+        throw fail('unexpected driver approach');
+    }
+    return pose;
+  }
+  async function drive({tick, position, along, left, health, shield, body, vehicle, tag}) {
+    const last = path.at(-1), current = {tick, position, along, left, health, shield};
+    path.push(current);
+    const height = a[2] + (b[2]-a[2])*Math.max(0, Math.min(1, along/length));
+    if (Math.abs(left) >= 2 || Math.abs(position[2]-height) > 1.5 || along < -7 || along > length+8)
+      throw fail('left the road');
+    if (!last) {
+      if (Math.hypot(along,left) > 1) throw fail('unexpected parked position');
+    } else {
+      const delta = along-last.along;
+      if (Math.hypot(delta,left-last.left) > Math.min(10,(tick-last.tick)/3+.25) ||
+          Math.abs(position[2]-last.position[2]) > 1.5) throw fail('discontinuous motion');
+      // Retain actual observations, never an interpolated midpoint.
+      const distance = sample => Math.abs(sample.along-length/2);
+      if (distance(current) <= Math.min(5,length/4)) {
+        if (!turn && delta > 0 && (!middleOut || distance(current)<distance(middleOut))) middleOut=current;
+        if (turn && delta < 0 && (!middleBack || distance(current)<distance(middleBack))) middleBack=current;
+      }
+      if (!turn && along >= length-1) {
+        if (!middleOut) throw fail('missed outbound midpoint');
+        turn=current;
+        return send('wait');
+      }
+      if (turn && along > turn.along) turn=current;
+      if (turn && along <= 1) {
+        if (!middleBack || middleBack.tick <= turn.tick || !tag) throw fail('missing return midpoint or Warthog tag');
+        return {returned:true,body,vehicle,seat:0,tag,length,samples:path.length,start,
+          first:path[0],middleOut,turn,middleBack,last:current};
+      }
+      // Release early at speed to limit overshoot on the stock landings.
+      if (turn ? delta < -2 && along < -delta : delta > 2 && length-along < delta) return send('wait');
+    }
+    const key = turn ? 'hold:S' : 'hold:W';
+    await send(key,key);
+  }
+  return {observe, drive};
 }
 
 // The CE hill has a flat approach at X=-5, a crest at X=0 and a flat
@@ -233,17 +303,18 @@ function branchController(send) {
 
 // Forerunner follow: each newline replaces the active sequence. One token
 // lasts one second. Use short renewable holds so stalled telemetry cuts power.
-export async function driveWorkshopRoute({ append, log, alive, branch = false, terrain = false, cave = false, crossingPath }) {
+export async function driveWorkshopRoute({ append, log, alive, branch = false, terrain = false, cave = false, crossingPath, crossingVehicle = false }) {
   if ([terrain, branch, cave, crossingPath].filter(Boolean).length > 1) throw Error('Choose one Workshop route.');
   const deadline = performance.now() + (terrain ? 48000 : branch ? 120000 : 72000);
-  const send = (...keys) => append(keys.join(' ') + '\n');
+  const send = async (...keys) => { await append(keys.join(' ') + '\n'); };
   const advance = branch && branchController(send);
-  const walk = crossingPath ? crossingController(send, crossingPath) : (terrain || cave) && terrainController(send, cave);
+  const road = crossingVehicle && crossingDriver(send, crossingPath);
+  const walk = crossingPath ? !road && crossingController(send, crossingPath) : (terrain || cave) && terrainController(send, cave);
   const crossings = [];
   let drive, parkTick, exitTick;
   const items = new Map();
   let offset = 0, phase = 'approach', samples = 0, body, vehicle, tag;
-  let unit, seat, boarding, first, last, turn, startTick, coastTick;
+  let unit, seat, boarding, first, last, turn, startTick, coastTick, driving;
   const failure = reason => new Error('Workshop drive ' + reason + ' ' +
     JSON.stringify({ phase, body, vehicle, tag, first, turn, last, boarding, drive }));
   try {
@@ -257,12 +328,45 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false, t
         if (!row) continue;
         const fields = row.split(' ');
         const tick = Number(fields[1]);
+        if (crossingPath && body && (fields[0]==='game' || fields[0]==='cheat:'))
+          throw failure('round restarted or position overridden');
+        // Native order is player, seat, tick, items, count. Never borrow a
+        // vehicle tag from an earlier snapshot of a recycled object slot.
+        if (driving && ['tick','item','items','wreck'].includes(fields[0])) {
+          if (tick!==driving.tick||fields[0]==='tick') throw failure('incomplete vehicle snapshot');
+          if (fields[0]==='wreck'&&fields[2]==='unit'&&fields[3]===vehicle) throw failure('destroyed vehicle');
+          if (fields[0]==='item') {
+            const slot=Number(fields[2]);
+            if(!Number.isSafeInteger(slot)||driving.slots.has(slot))throw failure('duplicate or invalid item');
+            driving.slots.add(slot);
+            if(slot===(parseInt(vehicle,16)&0xffff)) {
+              const path=fields.slice(8).join(' ').replaceAll('\\','/').toLowerCase();
+              if (!/^vehicles\/warthog\/(?:mp_)?warthog$/.test(path) || (tag&&tag!==path) ||
+                  !driving.position.every((p,i)=>Math.abs(p-Number(fields[3+i]))<=.006))
+                throw failure('vehicle tag or position mismatch');
+              driving.tag=path;
+            }
+          } else if (fields[0]==='items') {
+            if (!driving.tag||driving.slots.size!==Number(fields[2]))throw failure('missing occupied Warthog');
+            tag=driving.tag;
+            const trip=await road.drive(driving);
+            driving=undefined;
+            if (trip) return trip;
+          }
+          continue;
+        }
         if (fields[0] === 'item') {
           const path = fields[8]?.replaceAll('\\', '/').toLowerCase();
           if (/^vehicles\/warthog\/(?:mp_)?warthog$/.test(path)) items.set(Number(fields[2]), path);
         }
         if (fields[2] === '0') {
           if (cave && fields[0] === 'seated') throw failure('seated during cave walk');
+          if (crossingPath && (fields[0]==='body'||fields[0]==='seated')) {
+            const lastSeen=fields[0]==='body'?unit:seat;
+            if (lastSeen?.tick===tick || !/^[\da-f]{8}$/i.test(fields[3]) || fields[3].toLowerCase()==='ffffffff' ||
+                (fields[0]==='seated' && fields[4]!=='seat'))
+              throw failure('invalid or duplicate player or seat identity');
+          }
           if (fields[0] === 'body') unit = { tick, id: fields[3] };
           if (fields[0] === 'seated') seat = { tick, id: fields[3], index: Number(fields[5]) };
           if (fields[0] === 'boarding') boarding = row.slice(0, 185);
@@ -278,6 +382,12 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false, t
         const position = player.slice(1, 4).map(Number);
         const [x, y, z] = position;
         const riding = !!player[6];
+        if (crossingPath && (!row.startsWith('tick '+tick+' player 0: (') ||
+            !/ k\d+ d0 f/.test(row) || row.includes(' player ',row.indexOf(' player ')+1) ||
+            !row.includes(' | playing to ') || !row.includes(' | local 0 camera (') ||
+            !row.includes(') respawn 0 | ') || !row.includes(' | host_tick ')))
+          throw failure('invalid solo player or respawn at tick '+tick);
+        const pose = road && road.observe(tick,position);
         if (walk) {
           phase = crossingPath ? 'crossing' : cave ? 'cave' : 'terrain';
           body ??= unit.id;
@@ -298,7 +408,7 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false, t
         if (unit.id !== body) throw failure('changed player body');
         if (phase === 'boarding' && !riding) {
           if (tick - startTick > 210) throw failure('could not board at ' + position);
-          if (tick - startTick === 120 && (branch ? x < 27 : y > 1)) await send('hold:D', 'hold:E');
+          if (tick - startTick === 120 && (road ? pose.left > 1 : branch ? x < 27 : y > 1)) await send('hold:D', 'hold:E');
           continue;
         }
         if (advance) {
@@ -321,7 +431,15 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false, t
           if (!riding || seat?.tick !== tick || seat.index !== 0) throw failure('lost driver seat');
           vehicle ??= seat.id;
           if (seat.id !== vehicle) throw failure('changed vehicle');
-          tag ??= items.get(parseInt(vehicle, 16) & 0xffff);
+          if (!road) tag ??= items.get(parseInt(vehicle, 16) & 0xffff);
+        }
+        if (road) {
+          phase = 'crossing';
+          last = {tick,position,...pose};
+          if (body.slice(-4).toLowerCase()===vehicle.slice(-4).toLowerCase())
+            throw failure('invalid player or vehicle identity');
+          driving = {...last,body,vehicle,slots:new Set(),health:Number(player[4]),shield:Number(player[5])};
+          continue;
         }
         if (phase === 'park') {
           if (tick - parkTick >= 60) {

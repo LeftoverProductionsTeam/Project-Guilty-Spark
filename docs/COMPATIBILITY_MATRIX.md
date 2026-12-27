@@ -6,6 +6,25 @@
 
 ## Reusable upstream evidence and build measurements
 
+**Joined CE road rehearsal · Living-11 · source only**
+
+`1ef28702` adds private walking starts. The Warthog option moves one eligible, existing Slayer vehicle in the test copy, checks a grounded parking area and leaves the compiled file intact. The driver check relates each seat report to the vehicle slot, tag, position and complete item count in the same game tick. It requires one living driver, observations inside both legs, the far landing and a return. Samples cannot establish continuous wheel contact or appearance. This is original Spark work using the existing Workshop and CE reader, with the [Forerunner event format](https://github.com/LeftoverProductionsTeam/Project-Forerunner/blob/cde21677d3442fad9a182d923f91b14ac34c833e/port/linux/game/network_test.c) as the interface reference. See [existing credits](../CONTRIBUTORS.md). No upstream code or new dependencies imported.
+
+| Pre-stream work | Guarded elapsed | Job peak commit | Peak temporary logical bytes | Evidence |
+| --- | ---: | ---: | ---: | --- |
+| Walking and sealed sources | 81.065 s | 3,736 MiB | 655,104,212 | 5 core checks including original Timberland, compiler 79.110 s, linker 1.155 s |
+| Desktop walking and private ownership | 170.728 s | 2,894 MiB | 1,974,184,724 | 5 desktop checks, compiler 164.494 s, linker 1.126 s |
+| Windows Latest with private installer verification | 658.965 s | unavailable | 1,657,810,154 | Guard stopped at 2,046 MiB free RAM and 1,940 MiB commit headroom. No package or promotion |
+| Vehicle core type check, first run | 100.666 s | unavailable | 179,737,664 | Allocation failed under the former 2,048 MiB cap |
+| Vehicle core type check, adjusted job | 103.210 s | 2,088 MiB | 195,808,954 | Compiler 100.750 s, private 2,045 MiB, resident 1,977 MiB. Type check only |
+| Focused UI and types | 7.047 s | 330 / 1,133 MiB | 781,714 | 51 tests across two files and type check before the final narrow-road message |
+
+The guard disposed of all listed temporary outputs. Monitored source scope measured 336,981,903 bytes at the interrupted release and 337,016,506 at the last UI check. This scope excludes games, Git, tools and dependencies. No new release or persistent compiler cache was created. Keep the last installed directory and cache measurements below as the last release baseline.
+
+`445d8e2a` admits only named single-worker frontend checks and sequential type checking under a 1,536 MiB cap with 2,560 MiB reserved. The offline core check requires 4,136 MiB of both RAM and commit headroom. The job cap may rise to 2,862 MiB when the 2,048 MiB reserve remains available. Full single-worker builds still require at least 6,144 MiB. The shared lease and renderer protections remain in force. Three focused guard checks and two synthetic crossing tests passed during Streaming Mode.
+
+**Queued together after Streaming Mode** · Check the new vehicle placement and byte preservation with `SPARK_QA_CE_REHEARSAL_CACHE` pointing at stock Timberland, the desktop `rebuild::crossing::tests` and final UI changes. Verify the Windows installer and Latest with the guarded updater. Run `node scripts/test-workspace-lifecycle-native.mjs --installed ce-joined-drive` once. It covers lifting starts, Undo/Redo, material editing, Save, reopen, native compilation, private starts, distinct map hashes and sequential walk and drive replays using the same compiled parent. Keep native visual inspection, the two in-editor starts and the hidden replay evidence distinct. No vehicle runtime result yet.
+
 **Windows tag recovery and terrain editing** · [Latest `10e54457`](../crates/spark-core/src/storage.rs) groups the Material Lens handle change with native tag handoff protection. The earlier `685e2a10` terrain build stopped at Windows error 5 during tag handoff after 52.377 s and 219,821,547 temporary bytes. That message did not identify the failed file operation. Spark now reports the exact handoff stage. On Windows, only a blocked folder rename waits for a reader, for up to 1.02 s of scheduled waits. It releases the catalog while waiting and rechecks the active reservation, directory identity, ownership and destination before each attempt. Extraction never restarts. The change is original Spark work. The existing [Invader and Three.js credits](../CONTRIBUTORS.md#integrated-upstream-work) apply.
 
 Two focused offline core groups passed 18 tests. These covered real Windows directory contention, refusal of occupied destinations, source recovery, cross-project staging, native UV ownership and collision. The optional local weapon test was filtered out by its ignore flag. The first filter did not exercise the catalog group. The second explicitly selected it. Times were 108.663 s and 99.051 s, peak commit 3,600 and 3,619 MiB, temporary peaks 567,987,255 and 567,987,257 logical bytes. Both workspaces were disposed.

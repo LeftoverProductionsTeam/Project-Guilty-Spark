@@ -261,3 +261,71 @@ test('execution analysis binds ANSI native logs and refuses changed bytes or red
     fs.rmSync(target, { recursive: true, force: true });
   }
 });
+
+// Exercise the proof reader only. These transcripts are never gameplay evidence.
+test('CE walking requires an uninterrupted solo round on both legs of the seam', async () => {
+  const {driveWorkshopRoute}=await import('./workshop-drive.mjs');
+  const frame=(t,x)=>'network test: body '+t+' 0 e123000b e4560022 characters/cyborg\n'+
+    'network test: tick '+t+' player 0: ('+x+' 0 0.1) h1.00/0.75 g2/0 w a0/0 f0 l0/0 k0 d0 f0'+
+    ' | items 1 | playing to 25 | local 0 camera (0 0 1) respawn 0 | host_tick 0\n';
+  const out=[0,2,4,6,8].map((x,i)=>frame(30*(i+1),x)).join('');
+  const back=[6,4,2,0].map((x,i)=>frame(30*(i+6),x)).join('');
+  const run=async log=>{
+    let reads=0;
+    const input=[];
+    try {
+      return await driveWorkshopRoute({crossingPath:[[0,0,0],[8,0,0]],
+        append:line=>input.push(line),log:()=>{reads++;return log;},alive:()=>reads<2});
+    } finally { assert.equal(input.at(-1),'wait\n'); }
+  };
+  const valid=await run(out+back);
+  assert.equal(valid.middleOut.tick,90);
+  assert.equal(valid.middleBack.tick,210);
+  assert.equal(valid.returned,true);
+  for (const bad of [
+    back.replace('d0 f0','d1 f0'),back.replace('respawn 0','respawn 7'),
+    back.replace('playing to','game over'),back.replace('e123000b','ffffffff'),
+    back.replaceAll('180','179'),back.replace(' | items',' player 1: dead | items'),
+    'network test: game 2, slayer\n'+back,'network test: cheat: teleport\n'+back,
+  ])await assert.rejects(run(out+bad),/Workshop drive|Crossing discontinuous/);
+});
+
+test('CE crossing driver needs two complete passes by one living Warthog driver', async () => {
+  const {driveWorkshopRoute}=await import('./workshop-drive.mjs');
+  const frame=(t,x,drive=true)=>{
+    const y=drive?'0.00':'2.26', lines=['body '+t+' 0 e123000b e4560022 characters/cyborg'];
+    if(drive)lines.push('seated '+t+' 0 9a12002a seat 0');
+    lines.push('tick '+t+' player 0: ('+x+' '+y+' 0.1) h1.00/0.75'+(drive?' riding':'')+
+      ' g2/0 w a0/0 f0 l0/0 k0 d0 f0 | items 1 | playing to 25 | local 0 camera (0 0 1) respawn 0 | host_tick 0');
+    lines.push('item '+t+' 42 '+x+' 0 0.10 -1 0 vehicles/warthog/mp_warthog','items '+t+' 1');
+    return lines.map(l=>'network test: '+l+'\n').join('');
+  };
+  const run=async log=>{
+    const input=[];
+    let reads=0;
+    try {
+      return await driveWorkshopRoute({crossingPath:[[0,0,.5],[24,0,0]],crossingVehicle:true,
+        append:line=>input.push(line),log:()=>{reads++;return log;},alive:()=>reads<2});
+    }finally{
+      assert.equal(input.at(-1),'wait\n');
+    }
+  };
+  const out=frame(30,.07,false)+frame(60,0)+frame(90,6)+frame(120,12)+frame(150,18)+frame(180,24);
+  const back=frame(210,24)+frame(240,18)+frame(270,12)+frame(300,6)+frame(330,0);
+  const checked=await run(out+back);
+  assert.equal(checked.returned,true);
+  assert.equal(checked.seat,0);
+  assert.equal(checked.vehicle,'9a12002a');
+  assert.equal(checked.middleOut.tick,120);
+  assert.equal(checked.middleBack.tick,270);
+  for(const bad of [
+    back.replace('items 240 1','items 240 2'),back.replace('item 240 42','item 240 41'),
+    back.replace('seat 0','seat 1'), back.replace('9a12002a','9b13002a'), back.replace('e123000b','e456000b'),
+    back.replace('item 270 42 12','item 270 42 17'), back.replace('mp_warthog','ghost'), back.replace('d0 f0','d1 f0'),
+    back.replace(frame(240,18),''),back.replace('9a12002a','ffffffff'),
+    back.replace('seat 0','seat 0\nnetwork test: seated 210 0 9a12002a seat 0'),
+    back.replace('respawn 0','respawn 1'),back.replace('playing to','game over'),
+    'network test: cheat: fly\n'+back,
+  ])await assert.rejects(run(out+bad),/Workshop drive|Warthog crossing/);
+  await assert.rejects(run((out+back).replaceAll('e123000b','e123002a')),/invalid player or vehicle identity/);
+});

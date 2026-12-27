@@ -344,6 +344,8 @@ impl Session {
 pub(crate) struct CrossingStart {
     route: String,
     from_donor: bool,
+    #[serde(default)]
+    drive: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -351,6 +353,8 @@ pub(crate) struct CrossingStart {
 struct CrossingTest {
     choice: CrossingStart,
     label: String,
+    warthog: Option<usize>,
+    player: [f32; 3],
     path: Vec<[f32; 3]>,
     starts: usize,
     map_sha256: String,
@@ -395,8 +399,8 @@ fn stage_crossing(
     let size = fs::metadata(source).map_err(error)?.len();
     *total = total.checked_add(size).ok_or("Playtest copy size overflow")?;
     if *total > COPY_LIMIT { return Err("Private playtest inputs exceed the staging limit.".into()); }
-    let rehearsal::Rehearsal { bytes, path, yaw, starts } =
-        rehearsal::prepare(source, expected, plan, index, choice.from_donor).map_err(error)?;
+    let rehearsal::Rehearsal { bytes, path, yaw, starts, player, warthog } =
+        rehearsal::prepare(source, expected, plan, index, choice.from_donor, choice.drive).map_err(error)?;
     if bytes.len() as u64 != size { return Err("The map changed while preparing the crossing.".into()); }
     let map_sha256 = core::hex_bytes(sha2::Sha256::digest(&bytes));
     fs::create_dir_all(target.parent().ok_or("Missing playtest parent")?).map_err(error)?;
@@ -405,13 +409,13 @@ fn stage_crossing(
     out.sync_all().map_err(error)?;
     drop(out);
     drop(bytes);
-    rehearsal::verify(target, &map_sha256, path[0], yaw, starts).map_err(error)?;
+    rehearsal::verify(target, &map_sha256, player, yaw, starts, warthog.map(|slot| (slot, path[0]))).map_err(error)?;
     if maps::hash_file(source).map_err(error)? != expected {
         return Err("The saved build changed while preparing the crossing.".into());
     }
     Ok(CrossingTest {
         choice: choice.clone(), label: plan.route_label(index).to_owned(),
-        path, starts, map_sha256, progress: crossing::Progress::default(),
+        path, player, warthog, starts, map_sha256, progress: crossing::Progress::default(),
     })
 }
 
@@ -1004,9 +1008,12 @@ fn forerunner_commands(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&
             .env("HALO_CONSOLE_LOG","all").env("HALO_MAX_FPS","60")
             .env("HALO_DISPLAY_MODE","windowed").env("HALO_WINDOW_SIZE","1280x720");
     }
-    if stage.crossing.is_some() {
+    if let Some(crossing) = &stage.crossing {
         if pair || stage.rules.is_some() || stage.local_variant != Some("slayer") {
             return Err("A crossing rehearsal requires one local player and the map default.".into());
+        }
+        if crossing.choice.drive {
+            command.env("HALO_NETWORK_TEST_ITEMS", "1").env("HALO_NETWORK_TEST_ACTORS", "0.5");
         }
         command.env("HALO_NETWORK_TEST_LOCAL_PLAYERS", "1")
             .env("HALO_NET_MAP_SHARE", "false").env("HALO_NET_MAP_SEED", "false")
@@ -1114,12 +1121,20 @@ fn play_command(state:&AppState, reg: &runtime::RuntimeRegistration, stage: &Sta
     #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
     Ok(command)
 }
-fn capture(mut pipe: impl Read + Send + 'static, tail: Arc<Mutex<Vec<u8>>>) -> std::thread::JoinHandle<()> {
+fn capture(mut pipe: impl Read + Send + 'static, tail: Arc<Mutex<Vec<u8>>>, drive: bool) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let mut bytes = [0;4096];
         while let Ok(n) = pipe.read(&mut bytes) {
             if n==0 { break; }
-            if let Ok(mut out) = tail.lock() { out.extend_from_slice(&bytes[..n]); let extra=out.len().saturating_sub(32768); out.drain(..extra); }
+            if let Ok(mut out) = tail.lock() {
+                out.extend_from_slice(&bytes[..n]);
+                // Drive observations need complete item tables from consecutive
+                // seconds. Trim them in blocks instead of shifting on each row.
+                if drive && out.len() <= 1024 * 1024 { continue; }
+                let keep = if drive { 768 * 1024 } else { 32768 };
+                let extra = out.len().saturating_sub(keep);
+                out.drain(..extra);
+            }
         }
     })
 }
@@ -1163,13 +1178,16 @@ fn finish_session(session:&Session,result:Reply<()>){
         view.detail=result.err().unwrap_or_else(||"Private playtest stopped; diagnostic tail, source and build history remain. Owned scratch cleanup was requested.".into());
     }
 }
-fn launch_client(mut command: Command) -> Reply<PlayClient> {
+fn launch_client(command: Command) -> Reply<PlayClient> {
+    launch_with_telemetry(command, false)
+}
+fn launch_with_telemetry(mut command: Command, drive: bool) -> Reply<PlayClient> {
     // Reuse the existing kill-on-owner-exit native process lifetime guard.
     let mut process=ce_host_native::OwnedProcess::spawn(&mut command)?;
     let tail=Arc::new(Mutex::new(Vec::new()));
     let mut captures=Vec::new();
-    if let Some(pipe)=process.child.stdout.take(){captures.push(capture(pipe,tail.clone()));}
-    if let Some(pipe)=process.child.stderr.take(){captures.push(capture(pipe,tail.clone()));}
+    if let Some(pipe)=process.child.stdout.take(){captures.push(capture(pipe,tail.clone(),drive));}
+    if let Some(pipe)=process.child.stderr.take(){captures.push(capture(pipe,tail.clone(),drive));}
     Ok(PlayClient{process,tail,captures})
 }
 fn prepare_clients(state:&AppState, reg:&runtime::RuntimeRegistration, stage:&Stage, pair:bool) -> Reply<(Command,Option<Command>)> {
@@ -1180,7 +1198,7 @@ fn prepare_clients(state:&AppState, reg:&runtime::RuntimeRegistration, stage:&St
     Ok((play_command(state,reg,stage)?,None))
 }
 fn launch_command((command,second): (Command,Option<Command>), stage: Stage) -> Reply<Running> {
-    let host=launch_client(command)?;
+    let host=launch_with_telemetry(command,stage.crossing.as_ref().is_some_and(|c| c.choice.drive))?;
     let guest=second.map(launch_client).transpose()?;
     Ok(Running{guest,host,stage,started:Instant::now()})
 }
@@ -1272,7 +1290,13 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
         if let Some(exit)=run.host.process.child.try_wait().map_err(error)? { if reg.runtime_id==runtime::RuntimeId::OpenCe&&exit.success()&&(run.guest.is_none()||lock(&session.view)?.game_build_id.is_some()){return Ok(());} return Err(format!("Private playtest exited ({exit}); source and previous-good native builds remain available")); }
         if checked.elapsed()>Duration::from_secs(2) {
             run.stage.budget.check().map_err(error)?;checked=Instant::now();
-            let output=diagnostic_tail(&run.stage.root,reg.runtime_id,&lock(&run.host.tail)?);
+            let (output, drive_trace) = {
+                let tail=lock(&run.host.tail)?;
+                let trace=run.stage.crossing.as_ref().filter(|c| c.choice.drive)
+                    .map(|_|bounded_log_text(&tail,1024*1024));
+                // The user-facing diagnostics stay bounded to the normal tail.
+                (diagnostic_tail(&run.stage.root,reg.runtime_id,&tail),trace)
+            };
             let guest_output=if let Some(guest)=&run.guest {
                 let log=diagnostic_tail(&run.stage.root.join("guest"),reg.runtime_id,&lock(&guest.tail)?);
                 if let Some(fault)=fatal_native_line(&log){return Err(format!("Player two reported: {fault}"));}
@@ -1302,7 +1326,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 };
                 let loaded = |log:&str| log.lines().any(|line|line.split_once(&prefix).is_some_and(|(_,rest)|
                     rest.split_once(" tags, ").is_some_and(|(count,parts)|count.parse::<u32>().is_ok_and(|n|n>0) && if mcc { parts.ends_with(" bytes of runtime tags)") } else { parts.contains(" model parts (") })));
-                local_map_loaded |= loaded(&output);
+                local_map_loaded |= loaded(&output) || drive_trace.as_deref().is_some_and(loaded);
                 let joined = if let Some(guest)=guest_output.as_deref() {
                     guest_map_loaded |= loaded(guest);
                     let rules=run.stage.rules.as_ref().ok_or("Missing host match rules.")?;
@@ -1311,7 +1335,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 } else { true };
                 let playing = match &run.stage.rules {
                     Some(rules) => receipt.observe(rules, &output),
-                    None => output.lines().any(|line|line.contains("network test: tick ") && line.contains(" player 0: (")),
+                    None => drive_trace.as_deref().unwrap_or(&output).lines().any(|line|line.contains("network test: tick ") && line.contains(" player 0: (")),
                 };
                 if local_map_loaded && playing && joined {
                     let path=run.stage.root.join(if mcc { "data/mcc_maps" } else { "data/maps_ce" }).join(format!("{}.map",run.stage.map));
@@ -1341,7 +1365,11 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
 
             if view.game_sha256.is_some() && fault.is_none() {
                 if let Some(test) = view.crossing.as_mut() {
-                    crossing::observe(&mut test.progress, &test.path, &output);
+                    if test.choice.drive {
+                        crossing::observe_drive(&mut test.progress, &test.path, drive_trace.as_deref().unwrap_or(&output));
+                    } else {
+                        crossing::observe(&mut test.progress, &test.path, &output);
+                    }
                 }
             }
             if run.stage.combat_test && view.game_sha256.is_some() && fault.is_none(){
@@ -1808,7 +1836,7 @@ mod tests {
     }
     #[test]fn console_reader_retains_final_fatal_bytes_and_keeps_its_original_bound(){
         let tail=Arc::new(Mutex::new(Vec::new()));let mut bytes=vec![b'x';65536];bytes.extend_from_slice(b"\nEXCEPTION halt final native diagnostic\n");
-        let reader=capture(std::io::Cursor::new(bytes),tail.clone());reader.join().unwrap();let output=lock(&tail).unwrap();
+        let reader=capture(std::io::Cursor::new(bytes),tail.clone(),false);reader.join().unwrap();let output=lock(&tail).unwrap();
         assert_eq!(output.len(),32768);assert!(String::from_utf8_lossy(&output).ends_with("EXCEPTION halt final native diagnostic\n"));
     }
     #[test]

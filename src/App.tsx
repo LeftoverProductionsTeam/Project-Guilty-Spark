@@ -1833,7 +1833,7 @@ export default function App() {
           const multiplayer=localCeMultiplayer(target,map.quickForge,map.source?.cacheVersion,scenario);
           const crossing=desktop.crossingStart;
           if(crossing&&(!multiplayer||map.quickForge||desktop.checkPickups||desktop.gameTypeId||desktop.localPair||desktop.combatTest||
-              !crossingStartChoices(map.bspAssembly).some(({start})=>start.route===crossing.route&&start.fromDonor===crossing.fromDonor)))
+              !crossingStartChoices(map.bspAssembly).some(({start,canDrive})=>start.route===crossing.route&&start.fromDonor===crossing.fromDonor&&(!crossing.drive||canDrive))))
             throw Error('Choose a crossing in the saved CE world or return to regular spawns.');
           if(desktop.checkPickups&&(desktop.localPair||desktop.combatTest||!multiplayer||!(hasImportedPickup(map)||hasVehicleRules(map))))
             throw Error('To check spawns, use a solo CE match with an imported pickup or a change to vehicle game modes.');
