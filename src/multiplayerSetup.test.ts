@@ -85,6 +85,10 @@ describe('Private CE match selection', () => {
   };
   it('needs the inspected multiplayer scenario for an imported CE map', () => {
     expect(localCeMultiplayer(ce, null, 609, 1)).toBe(true);
+    expect(localCeMultiplayer(undefined,null,609,1)).toBe(true);
+    expect(localCeMultiplayer(undefined,null,609,0)).toBe(false);
+    expect(localCeMultiplayer(undefined,null,13,1)).toBe(false);
+    expect(localCeMultiplayer({...ce,runtimeId:'mccSteam',builder:'invader-mcc'},null,609,1)).toBe(false);
     expect(localCeMultiplayer(ce, null, 609, 0)).toBe(false);
     expect(localCeMultiplayer(ce, null, 609)).toBe(false);
     expect(localCeMultiplayer(ce, null, 13, 1)).toBe(false);

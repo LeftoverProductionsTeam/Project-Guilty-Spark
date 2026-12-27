@@ -75,6 +75,7 @@ export function localCeMultiplayer(
   forge:Pick<QuickForgeDocument,'runtimeId'|'gameMode'>|null|undefined,
   sourceVersion?:number, sourceScenario?:number|null,
 ):boolean {
+  if(!forge&&!target)return sourceVersion===609&&sourceScenario===1;
   if(!localCeTarget(target,forge?.runtimeId))return false;
   return forge?['slayer','teamSlayer','ctf','king','oddball','race'].includes(forge.gameMode):
     sourceVersion===609&&sourceScenario===1;

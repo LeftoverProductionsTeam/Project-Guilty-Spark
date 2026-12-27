@@ -292,7 +292,7 @@ if (source==='--installed') {
     if(ctf&&!flagPair&&result.ceLocal?.capture?.finish?.score!==1)throw Error('Missing native CTF capture');
     if(flagPair&&(result.ceLocal?.arena?.clients?.length!==2||result.ceLocal?.capture?.peers?.length!==2))throw Error('No two-player CE flag evidence');
     if(ctf&&(result.ceLocal?.arena?.ctf!==8||result.ceLocal.arena.flags.length!==2||!result.ceLocal.arena.collisionTriangles))throw Error('Missing compiled flag formation or native CTF spawn');
-    if(groups&&(result.ceLocal?.kingWalk?.links?.length!==2||!result.ceLocal?.kingWalk?.score||!result.ceLocal?.groups?.rows||!result.ceLocal?.mode?.endsWith('king')))throw Error('Missing compiled objectives or King playtest');
+    if(groups&&(result.ceLocal?.ceCopies?.length!==2||result.ceLocal?.kingWalk?.links?.length!==2||!result.ceLocal?.kingWalk?.score||!result.ceLocal?.groups?.rows||!result.ceLocal?.mode?.endsWith('king')))throw Error('Missing compiled objectives or King playtest');
     if(arena&&!drive&&!ctf&&!groups&&(result.ceLocal?.arena?.starts!==32||!result.ceLocal?.arena?.collisionTriangles||!result.ceLocal?.arena?.weapon))
       throw Error('Missing arena BSP, player starts or weapon readback');
     if(surface&&result.ceLocal?.padFrames?.length!==2)throw Error('Missing native red and blue pad comparisons');
@@ -1510,6 +1510,55 @@ async function playPaintedCrossing(build,verified){
   expect(colors.size).toBeGreaterThan(32);
   for(const [file,sha]of files)expect(await hash(file)).toBe(sha);
   return {runtimeSha,cache:verified.sha256,marker,tick:positions.at(-1)[0],frameSha:await hash(frame),colors:colors.size,traversalVerified:false};
+}
+
+// Reopen the exact generated arena as an imported map. The first launch
+// should validate a copy. Changing only private rules must reuse its ID.
+async function verifyImportedCeModes(main, importedId, mapSha, runtimeSha, hash){
+  const status=()=>invoke(main,'runtime_rebuild_status');
+  const history=async()=>(await invoke(main,'project_build_history',{id:importedId})).builds;
+  await chooseTool(main,'Map library');
+  await main.locator('.map-card[data-project-id="'+importedId+'"]').click();
+  await chooseTool(main,'Level editor');
+  const bar=main.locator('.viewport-toolbar:visible');
+  const selector=bar.getByLabel('Private match game type',{exact:true});
+  await expect(selector).toBeEnabled({timeout:30000});
+  expect(await history()).toHaveLength(0);
+  const sessions=[];
+  try{
+    for(const [label,mode] of [['Race','race'],['Oddball','oddball']]){
+      await selector.selectOption({label});
+      const action=bar.getByRole('button',{name:sessions.length?'Play changes':'Play',exact:true});
+      await expect(action).toBeEnabled({timeout:15000});
+      await action.click();
+      let playing;
+      await expect.poll(async()=>{
+        const alert=bar.locator('.forge-play-status[role="alert"]');
+        if(await alert.count())throw Error(await alert.innerText());
+        const current=await status();
+        if(current?.projectId!==importedId||current.id===sessions.at(-1)?.id)return false;
+        if(current.phase==='failed')throw Error(current.error||current.detail);
+        if(current.phase!=='running'||!current.gameSha256)return false;
+        playing=current;
+        return true;
+      },{timeout:120000,intervals:[750,1200]}).toBe(true);
+      expect(playing).toMatchObject({localMatch:true,stockMode:mode,localPair:false,gameSha256:mapSha,compiledSha256:mapSha});
+      expect(playing.engineSha256['engine/forerunner.exe']).toBe(runtimeSha);
+      const builds=await history();
+      expect(builds).toHaveLength(1);
+      expect(builds[0]).toMatchObject({target:'ce-existing',id:playing.gameBuildId,sha256:mapSha,status:'validated'});
+      expect(await hash(builds[0].output)).toBe(mapSha);
+      if(sessions.length)expect(playing.gameBuildId).toBe(sessions[0].buildId);
+      sessions.push({id:playing.id,mode,buildId:playing.gameBuildId,sha256:mapSha});
+    }
+    await bar.getByRole('button',{name:'Stop playtest',exact:true}).click();
+    await expect.poll(status,{timeout:20000}).toMatchObject({id:sessions[1].id,phase:'stopped',processId:null});
+    return sessions;
+  }finally{
+    const current=await status();
+    if(current?.projectId===importedId&&!['stopped','failed'].includes(current.phase))
+      await invoke(main,'runtime_rebuild_stop',{sessionId:current.id});
+  }
 }
 
 async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
@@ -4307,7 +4356,9 @@ try{
             step('Reopened the compiled arched road with native visibility and collision',evidence.workshop);
           }
         }else if(ceGroups){
-          const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+          const {inspection,project:compiled}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+          expect(compiled.id).not.toBe(project.id);
+          evidence.importedArenaId=compiled.id;
           const {verifyCeObjectiveGroups}=await import('../tests/ui/helpers/ceObjectiveNative.ts');
           evidence.groups=verifyCeObjectiveGroups(await fs.readFile(build.output),inspection,project.quickForge,build.sha256);
           step('Verified separate native hill and teleporter groups in the loaded King map',evidence.groups);
@@ -4526,6 +4577,8 @@ try{
           expect((await read()).project.quickForge.gameMode).toBe('slayer');
           evidence.kingWalk=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
           step('Verified time on hill and both teleporter channels on the same life',evidence.kingWalk);
+          evidence.ceCopies=await verifyImportedCeModes(main,evidence.importedArenaId,build.sha256,runtimeSha,hash);
+          step('Imported Race and Oddball shared one verified CE copy across Play changes',evidence.ceCopies);
         }else if(ceCtf&&!ceFlagPair){
           evidence.capture=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
           step('Carried the opposing flag home and scored on the compiled map',evidence.capture);

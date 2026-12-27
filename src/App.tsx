@@ -1861,6 +1861,10 @@ export default function App() {
       const project=checkCurrent();
       const workingSource=await call<{expectedBuildId:string;expectedSourceDirectory:string}|{reuseBuildId:string}|{verifiedCopyId:string}|{copyRevision:string}|null>('runtime_rebuild_check_vr',{projectId,...expected});
       checkCurrent();
+      if(desktop&&!project.quickForge&&!project.activeBuildTarget&&project.source?.cacheVersion===609&&
+        (!workingSource||!('copyRevision' in workingSource||'verifiedCopyId' in workingSource))){
+        throw Error('This map needs a native build. Choose Custom Edition under Build for in Build & playtest, then check the map and source files.');
+      }
       let jobId:string;
       if(workingSource&&'copyRevision' in workingSource){
         if(!desktop||desktop.crossingStart||project.quickForge)throw Error('Unexpected CE source. Choose Play again.');

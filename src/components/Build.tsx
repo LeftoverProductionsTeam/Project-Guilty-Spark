@@ -129,6 +129,7 @@ export default function Build({
   }
   const ceTarget=target?.builder==='invader-ce'&&['haloCustomEdition','chupathingyCe'].includes(target.runtimeId);
   const sourceScenario=data.entries.find(entry=>entry.id===project.id)?.scenarioType;
+  const ceCopyPlay=!project.activeBuildTarget&&project.source?.cacheVersion===609&&sourceScenario===1;
   const xboxSource=project.source?.cacheVersion===5;
   const unsupportedTarget=target?.builder==='unsupported';
   type Audit = [PromiseSettledResult<CompatibilityReport>,PromiseSettledResult<Readiness>,PromiseSettledResult<TemplateReport|null>];
@@ -374,14 +375,15 @@ export default function Build({
           {native&&view==='build'&&onSetupFlavor&&project.source?.cacheVersion===609&&!project.shapeDraft?.vehicleMount&&
             (sourceScenario===0||sourceScenario===1)&&<section className="surface" aria-label="Forerunner private playtest">
             <h3>Forerunner · {sourceScenario===1?'Local multiplayer':'Solo'}</h3>
-            {!ceTarget&&<p>Choose Custom Edition under Build for to enable Play.</p>}
+            {ceCopyPlay?<p>Play checks the saved CE copy. To compile changes, choose Custom Edition under Build for.</p>:
+              !ceTarget&&<p>Choose Custom Edition under Build for to enable Play.</p>}
             <div className="analysis-actions">
               <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
                 sourceScenario,
                 connect:()=>onSetupFlavor('forerunner'),
-                blocked:!ceTarget?'Choose Custom Edition under Build for to enable Play.':
+                blocked:!ceTarget&&!ceCopyPlay?'Choose Custom Edition under Build for to enable Play.':
                   activeJob||validatingCache||preparing?'Wait for the current job to finish.':
-                  checking||!report?.ready?'Save and refresh checks, then resolve build blockers before playing.':''
+                  checking||(!ceCopyPlay&&!report?.ready)?'Save and refresh checks, then resolve build blockers before playing.':''
               }}/>
             </div>
           </section>}

@@ -2175,6 +2175,7 @@ export default function World({
   const vrMayEdit=()=>activity.active&&immersiveWritable&&!xrReview&&!forgeLivePreview&&!ortho;
   const previewTarget=project.buildTargets?.find(target=>target.id===project.activeBuildTarget);
   const cePreviewTarget=previewTarget?.builder==='invader-ce'&&['haloCustomEdition','chupathingyCe'].includes(previewTarget.runtimeId);
+  const ceCopyPlay=!project.activeBuildTarget&&inspection?.header.version===609&&inspection.header.scenarioType===1;
   const ceSourceBuild=!cinematic&&ceSource;
   const sceneryAsset=ceSourceBuild&&!nativeSourceScope&&chosen?.assetId&&chosen.kind==='Workshop mesh'&&!originals.has(chosen.id)
     ?project.assets.find(asset=>asset.id===chosen.assetId&&asset.kind==='obj'):undefined;
@@ -3016,11 +3017,11 @@ export default function World({
             <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
               sourceScenario:inspection.header.scenarioType,
               connect:onSetupForerunner,
-              blocked:!cePreviewTarget?'Choose Custom Edition under Build for in Build & playtest.':
+              blocked:!cePreviewTarget&&!ceCopyPlay?'Choose Custom Edition under Build for in Build & playtest.':
                 !immersiveWritable?'Start the playtest in the window editing this map.':
                 activeJob||library?.busy||xrActive||xrOpening||xrTesting?'Finish the active operation before starting a desktop playtest.':''
             }}/>
-            {!cePreviewTarget&&onImmersiveBuild&&<button type="button" className="small-button"
+            {!cePreviewTarget&&!ceCopyPlay&&onImmersiveBuild&&<button type="button" className="small-button"
               title="Choose Custom Edition under Build for to enable Play"
               onClick={()=>{writeMapSession(project.id,'build.view','build');onImmersiveBuild();}}>Set up CE build</button>}
           </>}
