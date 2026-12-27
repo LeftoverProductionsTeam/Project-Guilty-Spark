@@ -515,3 +515,19 @@ function placeForgeModel(project:Project,asset:ForgeModel|import('./forge').KitM
   const placement=placeAsset(asset,point);
   return {project:{...project,quickForge:{...doc,placements:[...doc.placements,placement]}},selectedId:placement.id};
 }
+
+export function vehiclePlacementRule(project: Pick<Project,'source'|'bspAssembly'>,
+  inspection: MapInspection | null | undefined, vehicleOriginal: SceneObject | undefined,
+  chosen: SceneObject | undefined, sourceBuild: boolean) {
+    if(!vehicleOriginal||vehicleOriginal.kind!=='Vehicle'||!chosen||chosen.id!==vehicleOriginal.id||chosen.kind!=='Vehicle'||project.bspAssembly||
+      inspection?.header.scenarioType!==1||project.source?.sha256!==inspection.sha256)return;
+    const {header}=inspection;
+    if(!sourceBuild&&(![609,13].includes(header.version)||project.source?.cacheVersion!==header.version||
+      header.extended||header.compressed||header.legacyTagSizeRepair))return;
+    if(vehicleOriginal.sourceOffset==null||vehicleOriginal.sourceOffset!==chosen.sourceOffset||
+      vehicleOriginal.tagId!==chosen.tagId||chosen.assetId||chosen.sourceModel)return;
+    const tag=inspection.tags.find(row=>row.class==='scnr'&&!row.external&&
+      row.path.toLowerCase().replaceAll('\\','/')===inspection.scenarioPath.toLowerCase().replaceAll('\\','/'));
+    const field=tag?.fields.find(row=>row.key==='vehicle-spawn-flags-'+vehicleOriginal.id.slice('Vehicle-'.length));
+    return tag&&field?{tag,field}:undefined;
+}

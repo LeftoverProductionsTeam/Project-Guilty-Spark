@@ -152,7 +152,7 @@ import { addHmvPlacement, isHmvPlacement, removeHmvPlacement, inspectForgeSideca
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {ViewportLibraryControls} from './ViewportAssetLibrary';
-import {createViewportCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
+import {vehiclePlacementRule,createViewportCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
 import type {ViewportAsset} from '../viewportAssets';
 import {useOwnedForgeModels,useLibraryModelDrop,forgeModelKey} from '../useOwnedForgeModels';
 import type {LibraryModelDrop,OwnedModelView} from '../useOwnedForgeModels';
@@ -2204,13 +2204,12 @@ export default function World({
   }
   const ceImportSelected=!!chosen&&!!ceImport(chosen);
   const ceOriginal=ceSourceBuild&&!nativeSourceScope&&chosen?originals.get(chosen.id):undefined;
-  const vehicleRule=useMemo(()=>{
-    if(!ceOriginal||ceOriginal.kind!=='Vehicle'||project.bspAssembly||inspection?.header.scenarioType!==1)return;
-    const tag=inspection.tags.find(row=>row.class==='scnr'&&!row.external&&
-      row.path.toLowerCase().replaceAll('\\','/')===inspection.scenarioPath.toLowerCase().replaceAll('\\','/'));
-    const field=tag?.fields.find(row=>row.key==='vehicle-spawn-flags-'+ceOriginal.id.slice('Vehicle-'.length));
-    return tag&&field?{tag,field}:undefined;
-  },[ceOriginal,inspection,project.bspAssembly]);
+  // A mode toggle edits the original scenario row, independently of the
+  // source-kit transform controls. Never attach it to a replacement vehicle.
+  const vehicleOriginal=!cinematic&&!nativeSourceScope&&!project.quickForge&&chosen?.kind==='Vehicle'
+    ? originals.get(chosen.id) : undefined;
+  const vehicleRule=useMemo(()=>vehiclePlacementRule(project,inspection,vehicleOriginal,chosen,!!ceOriginal),
+    [vehicleOriginal,chosen,ceOriginal,inspection,project.source,project.bspAssembly]);
   const ceGroup=!!ceSourceBuild&&!nativeSourceScope&&groupSelection.length>1&&groupSelection.some(id=>originals.has(id));
   const ceTags=useMemo(()=>ceSourceBuild?new Map(inspection?.tags.map(tag=>[tag.id,tag])):undefined,[ceSourceBuild,inspection]);
   function supportsCePose(original:SceneObject) {
@@ -4492,7 +4491,10 @@ export default function World({
               </div>
                 :chosen.sourceOffset !== null && (
                 <Notice>
-                  {ceCopyPlay && bspCount===1 && (chosen.kind==='Player spawn'||chosen.kind==='Netgame item')
+                  {vehicleRule && inspection?.header.version===609
+                    ? 'Save a map copy to apply vehicle game modes. Moving this vehicle requires a scenario rebuild.'
+                    : vehicleRule ? 'Save a map copy to apply vehicle game modes, position and rotation. Scale and new instances are editor-only.'
+                    : ceCopyPlay && bspCount===1 && (chosen.kind==='Player spawn'||chosen.kind==='Netgame item')
                     ? 'Move or turn this marker, then choose Play to check a private copy. New markers and size changes need a rebuild.'
                     : 'Native rebuild: position and rotation. Scale and new instances are editor-only.'}
                 </Notice>

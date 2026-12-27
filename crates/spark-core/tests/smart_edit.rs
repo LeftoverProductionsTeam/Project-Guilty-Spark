@@ -274,3 +274,63 @@ fn ce609_single_bsp_starts_and_pickups_roundtrip_only_position_and_yaw() {
     assert!(!unsupported.direct_blockers.is_empty() && unsupported.cells.is_empty());
     assert_eq!(std::fs::read(input).unwrap(), bytes);
 }
+
+#[test]
+fn ce609_and_mcc13_vehicle_modes_modify_only_the_bound_scenario_word() {
+    const KEY: &str = "vehicle-spawn-flags-0";
+    const FLAGS: usize = 0x3300 + 90;
+    for version in [609, 13] {
+        let root = tempfile::tempdir().unwrap();
+        let input = root.path().join("vehicle.map");
+        let mut bytes = common::fixture(version);
+        // A vehicle palette and two placements. Pointing the first field at
+        // the second identical word must fail even though the old value fits.
+        common::fourcc(&mut bytes, 0x828 + 3 * 32, "vehi");
+        common::text(&mut bytes, 0xa80, "vehicles\\warthog\\warthog\0");
+        common::put_u32(&mut bytes, 0x1240, 2);
+        common::put_u32(&mut bytes, 0x1244, common::pointer(version, 0x3300));
+        common::put_u32(&mut bytes, 0x124c, 1);
+        common::put_u32(&mut bytes, 0x1250, common::pointer(version, 0x3400));
+        common::fourcc(&mut bytes, 0x3400, "vehi");
+        common::put_u32(&mut bytes, 0x340c, 0xe0000003);
+        for row in [0x3300, 0x3300 + 120] {
+            common::put_u16(&mut bytes, row + 2, u16::MAX);
+            common::put_u16(&mut bytes, row + 90, 0x8141);
+        }
+        std::fs::write(&input, &bytes).unwrap();
+        let library = Library::open(&root.path().join("library")).unwrap();
+        let (mut project, mut inspection) = library.import_map(&input, None).unwrap();
+        project.tag_edits.push(TagEdit {
+            tag_id: 0xe0000000,
+            field_key: KEY.into(),
+            value: 0x8743u16.into(),
+        });
+        let plan = smart_edit::analyze(&project, &inspection).unwrap();
+        assert!(plan.direct_blockers.is_empty(), "{:?}", plan.direct_blockers);
+        assert_eq!(plan.cells.len(), 1);
+        assert_eq!(plan.cells[0].offset, FLAGS);
+        let output = smart_edit::apply(&bytes, &plan.cells).unwrap();
+        let mut expected = bytes.clone();
+        common::put_u16(&mut expected, FLAGS, 0x8743);
+        assert_eq!(output, expected);
+        let copy = root.path().join("edited.map");
+        std::fs::write(&copy, &output).unwrap();
+        let reopened = maps::inspect_map(&copy, None).unwrap();
+        let scenario = reopened.tags.iter().find(|tag| tag.class == "scnr").unwrap();
+        let flags = scenario.fields.iter().find(|field| field.key == KEY).unwrap();
+        assert_eq!(flags.value.as_u64(), Some(0x8743));
+        assert_eq!(reopened.objects, inspection.objects);
+        assert_eq!(std::fs::read(input).unwrap(), bytes);
+
+        let rejected = |project: &spark_core::project::Project, inspection: &maps::MapInspection| match smart_edit::analyze(project, inspection) {
+            Ok(plan) => !plan.direct_blockers.is_empty() && plan.cells.is_empty(),
+            Err(_) => true,
+        };
+        project.tag_edits[0].value = 0x0743u16.into();
+        assert!(rejected(&project, &inspection), "reserved flag bit cleared");
+        project.tag_edits[0].value = 0x8743u16.into();
+        let scenario = inspection.tags.iter_mut().find(|tag| tag.class == "scnr").unwrap();
+        scenario.fields.iter_mut().find(|field| field.key == KEY).unwrap().offset += 120;
+        assert!(rejected(&project, &inspection), "wrong vehicle row accepted");
+    }
+}

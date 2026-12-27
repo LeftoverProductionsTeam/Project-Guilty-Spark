@@ -271,13 +271,28 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
         if edit.value.as_f64() == field.value.as_f64() {
             continue;
         }
-        if map.header.version == 13 && !tag.external && matches!(tag.class.as_str(), "bipd" | "vehi")
+        let unit_team = map.header.version == 13 && !tag.external && matches!(tag.class.as_str(), "bipd" | "vehi")
             && field.key == "unit-default-team" && field.kind == "u16"
-            && tag.data_offset.and_then(|base| base.checked_add(0x180)) == Some(field.offset) {
-            let before = field.value.as_u64().filter(|team| *team <= 9)
-                .ok_or_else(|| crate::SparkError::Invalid("Unknown native unit team".into()))? as u16;
-            let after = edit.value.as_u64().filter(|team| *team <= 9)
-                .ok_or_else(|| crate::SparkError::Invalid("Choose a native unit team".into()))? as u16;
+            && tag.data_offset.and_then(|base| base.checked_add(0x180)) == Some(field.offset);
+        // validate_edits already requires every reserved bit to match the original.
+        // Independently tie the field to the vehicle's native scenario row.
+        let vehicle_modes = matches!(map.header.version, 609 | 13)
+            && map.header.scenario_type == 1 && tag.class == "scnr" && !tag.external
+            && tag.path == map.scenario_path && field.kind == "u16"
+            && field.key.strip_prefix(crate::maps::VEHICLE_SPAWN_FLAGS_KEY_PREFIX).is_some_and(|index| {
+                let id = format!("Vehicle-{index}");
+                map.objects.iter().any(|row| row.kind == "Vehicle" && row.id == id
+                    && row.source_offset.and_then(|at| at.checked_sub(8))
+                        .and_then(|base| base.checked_add(crate::maps::VEHICLE_SPAWN_FLAGS_OFFSET)) == Some(field.offset)
+                    && map.tags.iter().any(|t| Some(t.id) == row.tag_id && !t.external && t.class == "vehi"))
+            });
+        if unit_team || vehicle_modes {
+            let before = field.value.as_u64().and_then(|v| u16::try_from(v).ok())
+                .filter(|v| !unit_team || *v <= 9)
+                .ok_or_else(|| crate::SparkError::Invalid("Invalid original team or vehicle rules".into()))?;
+            let after = edit.value.as_u64().and_then(|v| u16::try_from(v).ok())
+                .filter(|v| !unit_team || *v <= 9)
+                .ok_or_else(|| crate::SparkError::Invalid("Choose a native unit team or vehicle rules".into()))?;
             a.intents.push(Intent::SetTagNumber {
                 tag_id: tag.id, tag_path: tag.path.clone(), class: tag.class.clone(),
                 field_key: field.key.clone(), before: f64::from(before), after: f64::from(after),

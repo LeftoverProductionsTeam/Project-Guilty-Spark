@@ -4,7 +4,7 @@
 mod scenario_logic_readback;
 mod rehearsal;
 pub(crate) use rehearsal::{ce_rehearsal_bytes, ce_rehearsal_drive_bytes, verify_rehearsal_vehicle};
-pub(crate) use scenario_logic_readback::{scenario_pickup_flags, scenario_vehicle_bsp_mask, scenario_vehicle_bsp_masks, NAMED_OBJECT_BLOCKS, VEHICLE_SPAWN_FLAGS_KEY_PREFIX, VEHICLE_SPAWN_FLAGS_MASK};
+pub(crate) use scenario_logic_readback::{scenario_pickup_flags, scenario_vehicle_bsp_mask, scenario_vehicle_bsp_masks, NAMED_OBJECT_BLOCKS, VEHICLE_SPAWN_FLAGS_KEY_PREFIX, VEHICLE_SPAWN_FLAGS_MASK, VEHICLE_SPAWN_FLAGS_OFFSET};
 pub use scenario_logic_readback::scenario_gameplay_merge_budget;
 pub(crate) use scenario_logic_readback::{pickup_equipment, PickupEquipment, mcc13_sky_reference_count, native_item_collections, netgame_equipment_limit, netgame_equipment_read_limit, scenario_netgame_flags, scenario_netgame_pickups,
     NativeItemCollection, NativeNetgameFlag, NativeNetgamePickup, CLASSIC_NETGAME_FLAG_LIMIT, MCC13_REGIONAL_FLAG_LIMIT, NETGAME_EQUIPMENT_LIMIT};
@@ -1414,7 +1414,6 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
         Default::default()
     };
     if header.scenario_type == 1 && matches!(header.version, 6 | 7 | 13 | 609) {
-        use scenario_logic_readback::{VEHICLE_SPAWN_FLAGS_KEY_PREFIX, VEHICLE_SPAWN_FLAGS_OFFSET};
         // These offsets come from the validated native placement rows above.
         let vehicles: std::collections::HashMap<_, _> = tags.iter()
             .filter(|tag| tag.class == "vehi" && !tag.external)

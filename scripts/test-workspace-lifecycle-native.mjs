@@ -2110,6 +2110,54 @@ async function checkVehicleRules(main,bar,session,build,expected,status){
   return {compiled,observed};
 }
 
+// Reuse the first compiled arena for the kit-free edit. Compare the same
+// placement against its already measured live roster, without another rebuild.
+async function verifyCopiedVehicle(main,id,build,first,baseline,runtimeSha,status,hash){
+  const {editVehicleModes}=await import('../tests/ui/helpers/cePlacements.ts');
+  const opened=await invoke(main,'open_project',{id});
+  expect(opened.inspection.sha256).toBe(build.sha256);
+  expect(opened.project.activeBuildTarget??null).toBeNull();
+  await main.reload();
+  await chooseTool(main,'Map library');
+  await main.locator('.map-card[data-project-id="'+id+'"]').click();
+  const rule=await editVehicleModes(main,opened,false,first.id);
+  expect(rule.originalMask).toBe(first.mask);
+  expect(rule.nativePath).toBe(first.nativePath);
+  const saved=await invoke(main,'open_project',{id});
+  expect(saved.project.tagEdits).toContainEqual({tagId:rule.tagId,fieldKey:rule.fieldKey,value:rule.mask});
+  const bar=main.locator('.viewport-toolbar:visible');
+  await bar.getByRole('checkbox',{name:'Check vehicles',exact:true}).check({timeout:15000});
+  try{
+    await bar.getByRole('button',{name:'Play',exact:true}).click();
+    let session;
+    await expect.poll(async()=>{
+      const alert=bar.locator('.forge-play-status[role="alert"]');
+      if(await alert.count())throw Error(await alert.innerText());
+      const current=await status();
+      if(current?.projectId!==id)return false;
+      if(current.phase==='failed')throw Error(current.error||current.detail);
+      if(current.phase!=='running'||!current.gameSha256)return false;
+      session=current;
+      return true;
+    },{timeout:120000,intervals:[750,1200]}).toBe(true);
+    expect(session.engineSha256['engine/forerunner.exe']).toBe(runtimeSha);
+    const copy=(await invoke(main,'project_build_history',{id})).builds.find(row=>row.id===session.gameBuildId);
+    expect(copy).toMatchObject({status:'validated',target:'ce-direct',sha256:session.gameSha256});
+    expect(await hash(copy.output)).toBe(copy.sha256);
+    expect(copy.sha256).not.toBe(build.sha256);
+    const result=await checkVehicleRules(main,bar,session,copy,rule,status);
+    expect(result.observed.count-baseline.observed.count).toBe((rule.mask&1)-(first.mask&1));
+    expect(await hash(build.output)).toBe(build.sha256);
+    await bar.getByRole('button',{name:'Stop playtest',exact:true}).click();
+    await expect.poll(status,{timeout:20000}).toMatchObject({id:session.id,phase:'stopped',processId:null});
+    return {...result,sha256:copy.sha256,source:build.sha256};
+  }finally{
+    const current=await status();
+    if(current?.projectId===id&&!['stopped','failed'].includes(current.phase))
+      await invoke(main,'runtime_rebuild_stop',{sessionId:current.id});
+  }
+}
+
 async function checkNativeStart(session,actual,originals,status){
   const edited=actual.filter(row=>row.id.startsWith('spawn-'));
   const initial=originals.filter(row=>row.kind==='Player spawn');
@@ -4548,6 +4596,10 @@ try{
           const {editVehicleModes}=await import('../tests/ui/helpers/cePlacements.ts');
           evidence.vehicle=await checkVehicleRules(main,bar,running,build,initialVehicle,status);
           console.log('First live vehicle count',JSON.stringify(evidence));
+          const imported=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+          expect(imported.inspection.sha256).toBe(build.sha256);
+          expect(imported.project.id).not.toBe(project.id);
+          evidence.importedVehicleId=imported.project.id;
           const next=await editVehicleModes(main,opened,true);
           await checkSavedVehicle(next);
           const revision=await playCeRevision(main,bar,project.id,running,evidence,status,hash);
@@ -4614,7 +4666,10 @@ try{
         await expect.poll(status,{timeout:20000}).toMatchObject({id:running.id,phase:'stopped',processId:null});
         evidence.stopped=true;
         console.log('Local match verified',JSON.stringify(evidence));
-        if(ceDrive){
+        if(ceVehicles){
+          evidence.directVehicle=await verifyCopiedVehicle(main,evidence.importedVehicleId,build,initialVehicle,evidence.vehicle,runtimeSha,status,hash);
+          step('Reopened a built map without a kit and verified the edited vehicle count in Slayer',evidence.directVehicle);
+        }else if(ceDrive){
           evidence.drive=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
           step(ceCave?'Walked through both cave mouths and back':ceTerrain?'Walked over the terrain ridge and back':ceBranch?'Drove the arch and walked through the turn in both directions':
             'Boarded the driver seat and crossed both doorways out and back, then walked the route',evidence.drive);

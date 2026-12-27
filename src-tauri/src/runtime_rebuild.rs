@@ -234,6 +234,27 @@ struct VehicleType {
 
 // Match edited scenario rows to the *compiled* vehicle palette. Tag IDs may
 // change during compilation. The runtime item trace reports paths, not classes.
+fn direct_vehicle_check(project: &Project) -> bool {
+    project.quick_forge.is_none() && project.bsp_assembly.is_none()
+        && project.source.as_ref().is_some_and(|s| s.cache_version == 609)
+        && project.native_asset_imports.is_empty()
+        && project.tag_edits.iter().any(|edit| edit.field_key.starts_with("vehicle-spawn-flags-"))
+}
+
+fn verify_direct_vehicle_modes(project: &Project, inspection: &MapInspection) -> Reply<()> {
+    if !direct_vehicle_check(project) { return Ok(()); }
+    let scenario = inspection.tags.iter().find(|t| t.class == "scnr" && !t.external
+        && t.path == inspection.scenario_path).ok_or("The edited copy has no multiplayer scenario.")?;
+    for edit in project.tag_edits.iter().filter(|e| e.field_key.starts_with("vehicle-spawn-flags-")) {
+        if scenario.id != edit.tag_id || !scenario.fields.iter().any(|f| f.key == edit.field_key
+            && f.kind == "u16" && f.value == edit.value)
+        {
+            return Err("The copied vehicle rules differ from the saved map. Save a new map copy before playing.".into());
+        }
+    }
+    Ok(())
+}
+
 fn edited_vehicle_types(project: &Project, inspection: &MapInspection) -> Reply<Vec<VehicleType>> {
     if project.quick_forge.is_some() || !project.source.as_ref().is_some_and(|s| s.cache_version == 609) {
         return Ok(Vec::new());
@@ -780,6 +801,9 @@ fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>
         return Err("This playtest needs a self-contained build. Rebuild with native embedded resources; no unrelated bitmap/sound bank is substituted".into());
     }
     if build.sha256.as_deref() != Some(inspection.sha256.as_str()) { return Err("Native output changed during inspection; the running game was left alone".into()); }
+    if build.target == "ce-direct" {
+        verify_direct_vehicle_modes(project, &inspection)?;
+    }
     if let Some(vehicles) = vehicles {
         *vehicles = edited_vehicle_types(project, &inspection)?;
     }
@@ -987,7 +1011,8 @@ pub(crate) async fn runtime_rebuild_check_vr(
                 expected_build_id: parent.id,
                 expected_source_directory: tags,
             }));
-        } else if local && crossing_start.is_none() && check_pickups!=Some(true) {
+        } else if local && crossing_start.is_none() && (check_pickups!=Some(true)
+            || (direct_vehicle_check(&project) && project.active_build_target.is_none())) {
             if let Some(id)=current_ce_copy(&state,&project)? {
                 return Ok(Some(VrWorkingSource::CompiledCopy { verified_copy_id:id }));
             }
@@ -1895,7 +1920,10 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             }
         }
         let mut pickup_types = if check_pickups {
-            if local_pair || desktop_build_id.is_none() || local_variant.is_none() || build.target != "gbx-custom" {
+            let checked_copy = build.target == "ce-direct" && direct_vehicle_check(&project)
+                && !vehicle_types.is_empty();
+            if local_pair || desktop_build_id.is_none() || local_variant.is_none()
+                || (build.target != "gbx-custom" && !checked_copy) {
                 return Err("Check pickups and vehicles in a local CE multiplayer match with one player.".into());
             }
             let types = imported_pickup_types(&project);
@@ -2114,6 +2142,27 @@ mod tests {
         project.ce_world_translation=Some([1.,0.,0.]);
         assert!(!core::build::ce_direct_play_candidate(&project,&info));
         project.ce_world_translation=None;
+        project.tag_edits.clear();
+        let start=project.scene.iter_mut().find(|row|row.kind=="Player spawn").unwrap();
+        start.position[0]+=0.25;
+        assert!(!eligible(&project,&info));
+        assert!(core::build::ce_direct_play_candidate(&project,&info));
+        project.scene=info.objects.clone();
+
+        let key="vehicle-spawn-flags-0";
+        assert!(!direct_vehicle_check(&project));
+        let scenario_id=info.tags[0].id;
+        project.tag_edits.push(project::TagEdit{tag_id:scenario_id,field_key:key.into(),value:257.into()});
+        assert!(direct_vehicle_check(&project));
+        assert!(verify_direct_vehicle_modes(&project,&info).is_err());
+        info.tags[0].fields.push(maps::TagField {
+            key:key.into(),label:"Vehicle".into(),kind:"u16".into(),offset:0,
+            value:257.into(),min:0.,max:65535.,unit:String::new(),target_class:None,
+        });
+        assert!(verify_direct_vehicle_modes(&project,&info).is_ok());
+        project.tag_edits[0].value=256.into();
+        assert!(verify_direct_vehicle_modes(&project,&info).is_err());
+        info.tags[0].fields.pop();
         project.tag_edits.clear();
         info.tags[0].external=true;
         assert!(!eligible(&project,&info));

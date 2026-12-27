@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { hasImportedPickup, hasVehicleRules } from './components/WorkspaceActivity';
-import { kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, createModelDetailHints, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
-import type { Project } from './types';
+import { vehiclePlacementRule, kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, createModelDetailHints, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
+import type { Project, SceneObject, MapInspection } from './types';
 
 it('offers live vehicle counts only for original CE vehicle mode edits',()=>{
   const source={cacheVersion:609};
@@ -246,4 +246,26 @@ it('keeps pickup rules on replacement, without attaching them to scenery or chan
   const third = placeLibraryModel(second.project, asset, [9,8,7], first.selectedId);
   expect(third.project.scene[0].sourceModel?.pickup).toBeUndefined();
   expect(first.project.scene[0].sourceModel).toMatchObject({tagId:7,pickup:rule});
+});
+
+it.each([609,13])('binds the selected vehicle to its original multiplayer rules without a kit (%i)',version=>{
+  const row={id:'Vehicle-3',kind:'Vehicle',sourceOffset:8200,tagId:9} as SceneObject;
+  const field={key:'vehicle-spawn-flags-3',value:257,kind:'u16'};
+  const inspection={sha256:'original',header:{version,scenarioType:1},scenarioPath:'levels/arena',
+    tags:[{class:'scnr',path:'levels/arena',external:false,fields:[field]}]} as MapInspection;
+  const project={source:{sha256:'original',cacheVersion:version}} as Project;
+  const find=(selected:SceneObject=row)=>vehiclePlacementRule(project,inspection,row,selected,false);
+  expect(find()?.field).toBe(field);
+  expect(find({...row,id:'Vehicle-1'})).toBeUndefined();
+  expect(find({...row,sourceOffset:8320})).toBeUndefined();
+  expect(find({...row,tagId:10})).toBeUndefined();
+  expect(find({...row,assetId:'replacement'})).toBeUndefined();
+  inspection.header.compressed=true;
+  expect(find()).toBeUndefined();
+  inspection.header.compressed=false;
+  inspection.header.scenarioType=0;
+  expect(find()).toBeUndefined();
+  inspection.header.scenarioType=1;
+  inspection.sha256='other';
+  expect(find()).toBeUndefined();
 });

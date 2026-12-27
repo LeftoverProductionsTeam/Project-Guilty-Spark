@@ -220,7 +220,7 @@ function vehicleRow(cache: Awaited<ReturnType<typeof readCeScenario>>, id: strin
 }
 
 /** Use the original import on both calls. The first saved change must still be visible on revision. */
-export async function editVehicleModes(main: Page, opened: any, revision = false) {
+export async function editVehicleModes(main: Page, opened: any, revision = false, placementId?: string) {
   const inspection: import('../../../src/types').MapInspection = opened.inspection;
   const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
   const scenario = inspection.tags.find(tag => tag.class === 'scnr' && !tag.external &&
@@ -233,7 +233,8 @@ export async function editVehicleModes(main: Page, opened: any, revision = false
     object.sourceOffset != null && object.rotationOffset != null && object.tagId != null &&
     !object.sourceModel && rules.has(ruleKey(object.id))).map(object => vehicleRow(source, object.id))
     .filter(row => (row.team === 0 || row.team === 1) && !(row.placementFlags & 1));
-  const vehicle = vehicles.find(row => row.nativePath === 'vehicles/warthog/warthog' && (row.mask & 1)) ??
+  const vehicle = placementId ? vehicles.find(row => row.id === placementId) :
+    vehicles.find(row => row.nativePath === 'vehicles/warthog/warthog' && (row.mask & 1)) ??
     vehicles.find(row => row.nativePath === 'vehicles/warthog/warthog') ?? vehicles.find(row => row.mask & 1) ?? vehicles[0];
   if (!vehicle) throw Error('No original team vehicle with a usable CE spawn rule.');
   const { id, nativePath, team, mask: originalMask } = vehicle;
