@@ -83,6 +83,43 @@ export async function prepareCeTerrain(main: Page, reference: OpenProject): Prom
     await number('Position Y', y);
     await number('Position Z', z);
   }
+  // Exercise the explicit, undoable conversion before using this same empty
+  // room for the ridge. Do not silently reconstruct the recipe from JSON.
+  const baseline=(await save()).quickForge!;
+  expect(baseline.geometry.map(b=>b.kind)).toEqual(['room']);
+  if(!await inspector.isVisible())await openDrawer(main,'Inspector');
+  await inspector.getByRole('button',{name:'Palette',exact:true}).click();
+  const cave='Hollow cave tunnel shell';
+  await inspector.locator('.forge-brush-palette').getByRole('button',{name:cave,exact:true}).click();
+  await expect(selected).toHaveValue(cave);
+  const hollow=(await save()).quickForge!;
+  expect(hollow.geometry.filter(b=>b.kind==='caveTunnel')).toHaveLength(1);
+  await inspector.locator('.forge-sculpt-panel').getByRole('button',{name:'Review cave conversion in BSP Workshop',exact:true}).click();
+  const review=main.locator('.bsp-intro');
+  await expect(review).toBeVisible();
+  expect((await read()).project.quickForge).toEqual(hollow);
+  await review.getByRole('button',{name:'Use current QuickForge geometry',exact:true}).click();
+  const solids=main.getByRole('region',{name:'Native BSP Workshop',exact:true}).locator('.bsp-source-list');
+  await expect(solids).toContainText('rim 12');
+  const converted=(await save()).quickForge!;
+  expect(converted.workshop!.brushes).toHaveLength(13);
+  expect(converted.workshop!.brushes[0].id).toBe(hollow.geometry[0].id);
+  expect(converted.workshop!.brushes.slice(1).every(b=>b.role==='solid')).toBe(true);
+  expect(converted.spawns).toEqual(hollow.spawns);
+  expect(converted.materials).toEqual(hollow.materials);
+  await main.keyboard.press('Control+z');
+  await expect(review).toBeVisible();
+  expect((await save()).quickForge).toEqual(hollow);
+  await main.keyboard.press('Control+y');
+  await expect(solids).toContainText('rim 12');
+  expect((await save()).quickForge).toEqual(converted);
+  await main.keyboard.press('Control+z');
+  await review.getByRole('button',{name:'Back to QuickForge',exact:true}).click();
+  await expect(review).toHaveCount(0);
+  await main.keyboard.press('Control+z');
+  await expect(tree.getByRole('button',{name:cave,exact:true})).toHaveCount(0);
+  expect((await save()).quickForge).toEqual(baseline);
+  console.log('Cave review, 12 rim sectors, native validation, Undo/Redo and full source restoration passed');
   await select('Arena shell');
   const world = inspector.locator('summary').filter({ hasText: 'Materials & world settings' });
   if (!await world.evaluate(el => (el.parentElement as HTMLDetailsElement).open)) await world.click();

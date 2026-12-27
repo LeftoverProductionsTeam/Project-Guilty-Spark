@@ -1336,7 +1336,14 @@ async function playCeRevision(main,bar,projectId,first,proof,status,hash){
 
 function hasSeatReceipts(log){
   const peers=log.split('\n--- Private second player ---\n');
-  return peers.length===2&&peers.every(text=>text.includes('network test: enemy vehicle entry at tick 30: '));
+  if(peers.length!==2)return false;
+  for(const [index,text] of peers.entries()){
+    if(text.includes('network test: enemy vehicle entry at tick 30: '))continue;
+    const later=[...text.matchAll(/network test: tick (\d+) /g)].some(m=>Number(m[1])>30);
+    if(later)throw Error((index?'Guest':'Host')+' advanced past tick 30 without reporting enemy vehicle entry. Rule execution unverified.');
+    return false;
+  }
+  return true;
 }
 
 async function revisePair(main,bar,projectId,first,proof,status,read,hash){
