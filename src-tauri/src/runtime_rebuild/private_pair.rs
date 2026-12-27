@@ -22,6 +22,17 @@ pub(super) fn configure(
     Ok(())
 }
 
+pub(super) fn configure_default(host: &mut Command, guest: &mut Command, map: &str, mode: &str) -> Reply<()> {
+    if !core::ce_host::map_selector(map)
+        || !matches!(mode, "ctf" | "slayer" | "team_slayer" | "king" | "oddball" | "race")
+    {
+        return Err("Choose a supported Custom Edition multiplayer map and game mode.".into());
+    }
+    host.env("HALO_NETWORK_TEST", format!("host:{map}@ce:{mode}"));
+    configure_windows(host, guest);
+    Ok(())
+}
+
 pub(super) fn configure_campaign(host: &mut Command, guest: &mut Command, map: &str) -> Reply<()> {
     if !core::ce_host::map_selector(map) {
         return Err("Choose a valid Custom Edition campaign map.".into());
@@ -72,6 +83,7 @@ fn configure_windows(host: &mut Command, guest: &mut Command) {
 
 #[derive(Default)]
 pub(super) struct PairReceipt {
+    selected_mode: Option<String>,
     score: u16,
     host: Peer,
     guest: Peer,
@@ -141,9 +153,27 @@ impl PairReceipt {
         self.observe_limit(host, guest, 0)
     }
 
+    // Stock goals depend on the installed game. Require the requested host
+    // selection, then check both players against the same live score limit.
+    pub(super) fn map_default(&mut self, host: &str, guest: &str, mode: &str) -> bool {
+        for line in host.lines() {
+            if let Some((_, selected)) = line.split_once("network test: game 1, ") {
+                self.selected_mode = Some(selected.trim_end().to_owned());
+            }
+        }
+        if self.selected_mode.as_deref() != Some(mode) { return false; }
+        let Some(limit) = host.lines().rev().find_map(|line| {
+            let (_, tick) = line.split_once("network test: tick ")?;
+            tick.split_once(" | playing to ")?.1.split_once(" |")?.0.parse::<u16>().ok()
+        }) else { return false };
+        self.observe_limit(host, guest, limit)
+    }
+
     fn observe_limit(&mut self, host: &str, guest: &str, score: u16) -> bool {
         if self.score != score {
-            *self = Self { score, ..Self::default() };
+            self.score = score;
+            self.host = Peer::default();
+            self.guest = Peer::default();
         }
         let goal = format!(" | playing to {score} |");
         let host = self.host.observe(host, &goal);
@@ -209,6 +239,30 @@ mod tests {
 
     fn tick(n: u32, slot: u8) -> String {
         format!("network test: tick {n} player 0: (1 2 3) h1.00/0.00 s0 player 1: (4 5 6) h0.40/1.00 s0 | items 2 | playing to 50 | sent 2 | local {slot} camera (0 1 2) respawn 0")
+    }
+
+    #[test]
+    fn map_default_binds_host_selection_and_matching_live_goals() {
+        let mut host = Command::new("forerunner.exe");
+        let mut guest = Command::new("forerunner.exe");
+        for mode in ["file:test", "coop", "ctf,slayer", ""] {
+            assert!(configure_default(&mut host, &mut guest, "arena", mode).is_err());
+        }
+        assert!(configure_default(&mut host, &mut guest, "arena:race", "ctf").is_err());
+        assert_eq!(host.get_envs().count() + guest.get_envs().count(), 0);
+        for mode in ["ctf", "team_slayer", "king", "race", "oddball", "slayer"] {
+            configure_default(&mut host, &mut guest, "arena", mode).unwrap();
+            assert_eq!(value(&host, "HALO_NETWORK_TEST"), Some(format!("host:arena@ce:{mode}").as_str()));
+            assert_eq!(value(&guest, "HALO_NETWORK_TEST"), Some("join"));
+        }
+        let rows = |slot| format!("{}\n{}", tick(30, slot), tick(60, slot)).replace("playing to 50", "playing to 3");
+        let mut proof = PairReceipt::default();
+        assert!(!proof.map_default(&rows(0), &rows(1), "ctf"));
+        assert!(!proof.map_default("network test: game 1, ctf", "", "ctf"));
+        assert!(!proof.map_default(&rows(0), &tick(60, 1), "ctf"));
+        assert!(!proof.map_default(&rows(0), &rows(0), "ctf"));
+        assert!(proof.map_default(&rows(0), &format!("{}\n{}",tick(90,1),tick(120,1)).replace("playing to 50","playing to 3"), "ctf"));
+        assert!(!proof.map_default(&rows(0), &rows(1), "race"));
     }
 
     #[test]

@@ -22,11 +22,19 @@ function describeBody(sample?:BodySample|null){
   if(!sample)return 'Waiting';
   return (sample.dead?'Down':Math.round(sample.health*100)+'% health')+' at '+(sample.tick/30).toFixed(1)+' s';
 }
-interface Session {
+interface PairChoice { localPair?:boolean;campaignPair?:boolean }
+// Map defaults and campaign co-op both omit a rules file. A running pair keeps
+// its original kind until stopped, even when editing a different map mode.
+export function localPairMode(running:boolean,source:PairChoice|null|undefined,campaign:boolean,canPairMatch:boolean){
+  if(!source?.localPair)return 'solo';
+  if(source.campaignPair)return running||campaign?'campaign':'solo';
+  return running||canPairMatch?'match':'solo';
+}
+interface Session extends PairChoice {
   crossing?:{choice:CrossingStart;label:string;mapSha256:string;starts:number;warthog?:number|null;
     progress:{started:boolean;parked:boolean;reachedOtherSide:boolean;returned:boolean}}|null;
   gameTypeId?:string|null;gameTypeName?:string|null;
-  tracingStatus?:string|null;localMatch?:boolean;localPair?:boolean;
+  tracingStatus?:string|null;localMatch?:boolean;
   checkpointReload?:{atTick:number;rewoundTicks:number;count:number}|null;
   combatGroups?:{name:string;lastActiveTick:number|null;firstActiveTick:number|null;firstActorDeathTick:number|null;hostSample?:BodySample|null;guestSample?:BodySample|null}[];
   vehicleTypes?:{nativePath:string;firstTick:number|null;count:number|null}[];
@@ -39,7 +47,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   const compile=useContext(DesktopPlaytest),pending=useRef<AbortController|null>(null);
   const [progress,setProgress]=useState('');
   const preview=useSyncExternalStore(subscribeForerunnerPreview,getForerunnerPreview);
-  const [choice,setChoice]=useState<{projectId:string;sessionId?:string;id:string;localPair?:boolean}|null>(null);
+  const [choice,setChoice]=useState<PairChoice&{projectId:string;sessionId?:string;id:string}|null>(null);
   const [landing,setLanding]=useState<{projectId:string;sessionId?:string;start:CrossingStart}|null>(null);
   const [pickupProject,setPickupProject]=useState<string|null>(null);
   const {active}=useWorkspaceActivity(),[session,setSession]=useState<Session|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -82,12 +90,9 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   const server=project?.studio?.server;
   const games=server?.gameTypes??[];
   const selected=games.find(game=>game.id===gameTypeId);
-  // Play changes keeps the running host and guest together, even after a workspace switch.
-  // Campaign choices have no rules file. Keep them separate from multiplayer
-  // selections even if the user changes the map mode while preparing a test.
-  const localPair=running?!!(matching&&session?.localPair):
-    !!(activeChoice?.localPair&&(campaign?activeChoice.id==='':gameTypeId));
-  const campaignPair=localPair&&(running?!session?.gameTypeId:campaign);
+  const canPairMatch=canChoose&&!toolbar?.allowCombat;
+  const pairMode=localPairMode(running,running?(matching?session:null):activeChoice,campaign,canPairMatch);
+  const localPair=pairMode!=='solo',campaignPair=pairMode==='campaign';
   const hasPickups=useMemo(()=>canChoose&&!!project&&hasImportedPickup(project),[canChoose,project]);
   const hasVehicles=canChoose&&!!project&&hasVehicleRules(project);
   const canCheck=(hasPickups||hasVehicles)&&!localPair&&!toolbar?.allowCombat;
@@ -109,8 +114,8 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
     !running&&landingOption&&candidate?.drive&&!landingOption.canDrive
       ? drivingHint+' Choose the other end or clear Bring a Warthog to walk.':'';
   const pairIssue=campaignPair&&!campaign?'Stop co-op before changing the campaign or build target.':
-    localPair&&!campaignPair&&(!canChoose||!gameTypeId||toolbar?.allowCombat)
-    ? 'Stop the pair or choose a saved CE multiplayer game type.'
+    localPair&&!campaignPair&&!canPairMatch
+    ? 'Stop the two-player match before changing the map mode or build target.'
     :localPair&&preview!=='default'?'Choose Default renderer for two players on this PC.':'';
   const gameIssue=crossingIssue||pairIssue||localGameTypeIssue(server,gameTypeId);
   if(vehicleTest&&!canStart&&!(running&&session?.vehicleTest))return null;
@@ -177,16 +182,16 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         <select aria-label="Private match game type" disabled={busy} value={gameTypeId}
           style={{width:'auto',maxWidth:'100%'}}
           title={gameIssue||'Choose rules from the Custom Game Type Workshop for the next private match.'}
-          onChange={event=>{setChoice({projectId:project.id,sessionId,id:event.target.value});setLanding(null);setError('');}}>
-          <option value="" disabled={running&&localPair}>Map default</option>
+          onChange={event=>{setChoice({projectId:project.id,sessionId,id:event.target.value,localPair});setLanding(null);setError('');}}>
+          <option value="">Map default</option>
           {!!gameTypeId&&!selected&&<option value={gameTypeId} disabled>Missing game type</option>}
           {games.map(game=><option key={game.id} value={game.id}>{game.name} · {game.baseVariant} · {game.scoreLimit}</option>)}
         </select>}
-      {profile&&(campaign||canChoose&&selected&&!toolbar.allowCombat)&&(!running||localPair&&campaignPair===campaign)&&
+      {profile&&(campaign||canPairMatch)&&(!running||localPair&&campaignPair===campaign)&&
         <label style={{display:'inline-flex',alignItems:'center',gap:4,fontSize:11}}
           title={running?'Stop the match to change the player count.':'Private host and guest in two 640 × 480 windows at 30 FPS each. Requires the default renderer.'}>
           <input type="checkbox" checked={localPair} disabled={busy||running}
-            onChange={event=>{setChoice({projectId:project.id,sessionId,id:gameTypeId,localPair:event.target.checked});setError('');}}/>
+            onChange={event=>{setChoice({projectId:project.id,sessionId,id:gameTypeId,localPair:event.target.checked,campaignPair:campaign});setLanding(null);setError('');}}/>
           {campaign?'Two-player co-op on this PC':'Two players on this PC'}
         </label>}
       {profile&&canCheck&&!running&&<label style={{display:'inline-flex',alignItems:'center',gap:4,fontSize:11}}
@@ -198,7 +203,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       </label>}
       <button type="button" className="primary"
         disabled={busy||(running?!matching:checking||!!profile&&!!(toolbar.blocked||gameIssue))}
-        title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||gameIssue||(crossingStart?'Test this connection in a temporary copy. Save and use the verified build, or compile if the project changed.':campaignPair?'Start the campaign in two private Forerunner windows on this computer.':selected?`Play ${selected.name} in a private match`:'Save, build and start this map in Forerunner')}
+        title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||gameIssue||(crossingStart?'Test this connection in a temporary copy. Save and use the verified build, or compile if the project changed.':campaignPair?'Start the campaign in two private Forerunner windows on this computer.':selected?`Play ${selected.name} in a private match`:localPair?'Play this map’s default mode in two private Forerunner windows.':'Save, build and start this map in Forerunner')}
         onClick={()=>{if(connect)toolbar.connect();else void perform(running?'stop':'compile');}}>
         {running?<Square size={14}/>:<Play size={14}/>}
         {running?'Stop playtest':connect?'Connect Forerunner':busy?'Preparing…':crossingStart?'Play crossing':'Play'}

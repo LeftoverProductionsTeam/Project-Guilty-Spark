@@ -378,6 +378,7 @@ pub(crate) struct View {
     vehicle_test: bool,
     local_match: bool,
     local_pair: bool,
+    campaign_pair: bool,
     guest_process_id: Option<u32>,
     game_type_id: Option<String>,
     game_type_name: Option<String>,
@@ -891,8 +892,8 @@ pub(crate) async fn runtime_rebuild_check_vr(
         check_document_owner(&state, &project_id, &owner)?;
         let project = lock(&state.library)?.get(&project_id).map_err(error)?;
         let local = desktop == Some(true) && workshop_variant(&project)?.is_some();
-        if local_pair == Some(true) && game_type_id.is_none() && !editable_campaign(&project) {
-            return Err("Choose an editable CE campaign or a saved CE multiplayer game type.".into());
+        if local_pair == Some(true) && !local && !editable_campaign(&project) {
+            return Err("Choose an editable CE campaign or a CE multiplayer map.".into());
         }
         if game_type_id.is_some() {
             if !local { return Err("Choose a Custom Edition multiplayer map for these rules.".into()); }
@@ -1209,7 +1210,8 @@ fn forerunner_commands(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&
         match (&stage.rules, stage.local_variant) {
             (None, Some("coop")) => private_pair::configure_campaign(&mut command,&mut second,&stage.map)?,
             (Some(rules), Some(mode)) if mode != "coop" => private_pair::configure(&mut command,&mut second,&stage.map,rules)?,
-            _ => return Err("Choose a campaign or a saved multiplayer game type.".into()),
+            (None, Some(mode)) => private_pair::configure_default(&mut command,&mut second,&stage.map,mode)?,
+            _ => return Err("Choose a CE campaign or multiplayer map.".into()),
         }
         if stage.combat_test {
             if stage.check_pickups {second.env("HALO_NETWORK_TEST_ITEMS","3");}
@@ -1555,7 +1557,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                     let both=match &run.stage.rules {
                         Some(rules) => pair_receipt.observe(&output,guest,rules),
                         None if run.stage.local_variant==Some("coop") => pair_receipt.campaign(&output,guest),
-                        None => return Err("Missing host match rules.".into()),
+                        None => pair_receipt.map_default(&output, guest, run.stage.local_variant.ok_or("Missing map game mode.")?),
                     };
                     guest_map_loaded && both
                 } else { true };
@@ -1579,6 +1581,8 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                         if view.local_pair {
                             format!("Two players · {} · {} · score goal {}.",run.stage.map,rules.name,rules.score)
                         } else { format!("Playing {} · {} · score goal {}.",run.stage.map,rules.name,rules.score) }
+                    } else if view.local_pair && !view.campaign_pair {
+                        format!("Two players · {} · {} · build {:.8} verified.",run.stage.map,run.stage.local_variant.unwrap_or_default().replace('_'," "),view.compiled_sha256)
                     } else if view.local_pair {
                         format!("Two-player co-op · {} · build {:.8} verified.",run.stage.map,view.compiled_sha256)
                     } else if let Some(test) = &view.crossing {
@@ -1815,8 +1819,10 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             && build.target=="gbx-custom" && local_variant.is_none() && !compiled_extraction && !mission_extraction
             && game_type_id.is_none() && editable_campaign(&project);
         let ce_test = ce_campaign && (local_pair || combat_test == Some(true));
-        if local_pair && ((!ce_campaign && (rules.is_none() || combat_test == Some(true))) || world_tracing.is_some()) {
-            return Err("Use an editable CE campaign or a saved multiplayer game type with the default renderer.".into());
+        let ce_multiplayer = local_variant.is_some() && build.target == "gbx-custom"
+            && !compiled_extraction && !mission_extraction && combat_test != Some(true);
+        if local_pair && ((!ce_campaign && !ce_multiplayer) || world_tracing.is_some()) {
+            return Err("Use an editable CE campaign or CE multiplayer map with the default renderer.".into());
         }
         let combat_test = combat_test.unwrap_or(false);
         let combat_groups = if combat_test {
@@ -1862,7 +1868,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         if workbench.rebuilds.values().any(|s|!previous.as_ref().is_some_and(|old|Arc::ptr_eq(old,s)) && s.view.lock().is_ok_and(|v|!matches!(v.phase.as_str(),"stopped"|"failed"))) { return Err("Stop the existing Live Rebuild playtest before starting another; other windows keep their own work".into()); }
         if combat_test {pickup_types=fight_supplies(&project);}
         let report_items=check_pickups || !pickup_types.is_empty();
-        let view=View{crossing:None,pickup_types,vehicle_types,local_pair,guest_process_id:None,game_type_id:game_type_id.clone(),game_type_name:rules.as_ref().map(|r|r.name.clone()),game_type_sha256:rules.as_ref().map(PrivateRules::hash),tracing_status:world_tracing.map(|_|"Tracing requested · waiting for a rendered frame".into()),local_match:desktop_build_id.is_some() && local_variant.is_some(),checkpoint_reload:None,combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
+        let view=View{crossing:None,pickup_types,vehicle_types,local_pair,campaign_pair:local_pair && ce_campaign,guest_process_id:None,game_type_id:game_type_id.clone(),game_type_name:rules.as_ref().map(|r|r.name.clone()),game_type_sha256:rules.as_ref().map(PrivateRules::hash),tracing_status:world_tracing.map(|_|"Tracing requested · waiting for a rendered frame".into()),local_match:desktop_build_id.is_some() && local_variant.is_some(),checkpoint_reload:None,combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         if previous.is_none(){workbench.rebuilds.insert(owner.clone(),session.clone());}
         drop(workbench);
@@ -2119,7 +2125,7 @@ mod tests {
         }
     }
     fn session(id: &str, project: &str) -> Arc<Session> {
-        Arc::new(Session { view:Mutex::new(View{crossing:None,pickup_types:vec![],vehicle_types:vec![],local_pair:false,guest_process_id:None,game_type_id:None,game_type_name:None,game_type_sha256:None,tracing_status:None,local_match:false,checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
+        Arc::new(Session { view:Mutex::new(View{crossing:None,pickup_types:vec![],vehicle_types:vec![],local_pair:false,campaign_pair:false,guest_process_id:None,game_type_id:None,game_type_name:None,game_type_sha256:None,tracing_status:None,local_match:false,checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
     }
     #[test]
     fn pickup_report_requires_an_actual_item_with_the_exact_imported_path() {
