@@ -1449,11 +1449,18 @@ try {
           }
           let observedDown,restored;
           if(retry){
+            let logged=-1;
             await expect.poll(async()=>{
               const live=await call('runtime_rebuild_status');
               if(live?.id!==session.id||live.gameSha256!==sha256)throw Error('Campaign changed during retry');
               const {checkpointReload:reload,combatGroups:groups}=live;
-              if(!reload?.rewoundTicks||!entries.every(e=>groups.some(g=>g.name===e.name&&g.firstActiveTick!=null&&g.firstActiveTick<reload.atTick&&g.lastActiveTick>reload.atTick)))return false;
+              if(logged!==(reload?.count??0)){
+                logged=reload?.count??0;
+                console.log('CE retry',sha256,live.engineSha256,JSON.stringify({reload,groups}));
+              }
+              if(!reload?.rewoundTicks||!entries.every(e=>groups.some(g=>g.name===e.name&&
+                  g.firstActiveTick!=null&&g.firstActiveTick<reload.atTick&&g.lastActiveTick>reload.atTick&&
+                  g.hostSample?.tick>reload.atTick&&g.guestSample?.tick>reload.atTick)))return false;
               restored={reload,groups};
               return true;
             },{timeout:35000,intervals:[600,900]}).toBe(true);
