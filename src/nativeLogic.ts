@@ -928,6 +928,115 @@ export function removeLogicReferences(
     ),
   };
 }
+export type DeviceLinks=Pick<NativeLogicDocument,'devices'|'rules'>&{omitted:number};
+
+/** Only self-contained visual device sequences belong to a copied set.
+ * Never carry source scripts, native names or links back into the old map. */
+export function collectDeviceLinks(doc:Pick<QuickForgeDocument,'logic'|'native'>,nodes:ForgeNode[]):DeviceLinks|undefined{
+  const logic=doc.logic;
+  if(!logic)return;
+  const selected=new Set(nodes.filter(n=>n.type==='trigger'||(n.type==='placement'&&
+    (n.value.tagClass==='mach'||n.value.tagClass==='ctrl'))).map(n=>n.value.id));
+  if(!selected.size)return;
+  const links:DeviceLinks={devices:[],rules:[],omitted:0};
+  const bound=new Set(logic.devices.filter(d=>selected.has(d.placementId)&&
+    !d.nativeName?.startsWith('extraction_')).map(d=>d.placementId));
+  for(const d of logic.devices){
+    const control=d.positionControlId;
+    if(!bound.has(d.placementId)){
+      if(selected.has(d.placementId)||(control&&selected.has(control)))links.omitted++;
+      continue;
+    }
+    if(control&&!bound.has(control))links.omitted++;
+    links.devices.push({placementId:d.placementId,initialPosition:d.initialPosition,powered:d.powered,
+      ...(control&&bound.has(control)?{positionControlId:control}:{})});
+  }
+  for(const rule of logic.rules){
+    if(![...selected].some(id=>referencesLogicTarget(rule,id)))continue;
+    if(rule.branch||!(rule.event.kind==='timer'||('triggerId' in rule.event&&selected.has(rule.event.triggerId)))||
+      (rule.condition&&!bound.has(rule.condition.targetId))||
+      !rule.actions.every(a=>a.kind==='delay'||((a.kind==='devicePower'||a.kind==='devicePosition')&&bound.has(a.targetId)))){
+      links.omitted++;
+      continue;
+    }
+    links.rules.push(structuredClone(rule));
+  }
+  if(!links.devices.length&&!links.rules.length&&!links.omitted)return;
+  if(doc.native||logic.manualSource!=null)return {devices:[],rules:[],omitted:links.omitted+links.devices.length+links.rules.length};
+  return links;
+}
+
+export function validateDeviceLinks(links:DeviceLinks,nodes:ForgeNode[]){
+  const unit=(n:number)=>Number.isFinite(n)&&n>=0&&n<=1;
+  const seconds=(n:number)=>Number.isFinite(n)&&n>=0&&n<=3600;
+  const triggers=new Set<string>(),devices=new Map<string,string>(),bound=new Set<string>();
+  for(const n of nodes){
+    if(n.type==='trigger')triggers.add(n.value.id);
+    if(n.type==='placement'&&['mach','ctrl'].includes(n.value.tagClass))devices.set(n.value.id,n.value.tagClass);
+  }
+  if(!Array.isArray(links.devices)||links.devices.length>64||!Array.isArray(links.rules)||links.rules.length>32||
+    !Number.isSafeInteger(links.omitted)||links.omitted<0)throw Error('Invalid copied device setup.');
+  for(const d of links.devices){
+    if(!devices.has(d.placementId)||bound.has(d.placementId)||d.nativeName!=null||
+      typeof d.powered!=='boolean'||!unit(d.initialPosition))throw Error('Invalid copied device settings.');
+    bound.add(d.placementId);
+  }
+  for(const d of links.devices)if(d.positionControlId!=null&&
+    (devices.get(d.placementId)!=='mach'||devices.get(d.positionControlId)!=='ctrl'||!bound.has(d.positionControlId)))
+    throw Error('Include the switch with its machine.');
+  for(const r of links.rules){
+    const e=r.event;
+    if(r.branch!=null||typeof r.name!=='string'||sequenceTextIssue('sequence',r.name)||typeof r.enabled!=='boolean'||typeof r.once!=='boolean'||
+      !(e.kind==='timer'?seconds(e.seconds):(e.kind==='enter'||e.kind==='exit')&&triggers.has(e.triggerId))||
+      (r.condition!=null&&(!bound.has(r.condition.targetId)||!unit(r.condition.atLeast)))||
+      !Array.isArray(r.actions)||!r.actions.length||r.actions.length>16||
+      !r.actions.every(a=>a.kind==='delay'?seconds(a.seconds):
+        (a.kind==='devicePosition'||a.kind==='devicePower')&&bound.has(a.targetId)&&unit(a.value)))
+      throw Error('A copied connection is incomplete or unsupported.');
+  }
+}
+
+export function pasteWiringIssue(doc:QuickForgeDocument,links?:DeviceLinks){
+  if(!links||(!links.rules.length&&!links.devices.length))return '';
+  if(doc.native||doc.logic?.manualSource!=null)return 'Use an editable level with visual events or paste without connections.';
+  if((doc.logic?.devices.length??0)+links.devices.length>64||(doc.logic?.rules.length??0)+links.rules.length>32)
+    return 'The level supports 64 devices and 32 sequences. Free space or paste without connections.';
+  const names=doc.placements.filter(p=>p.nativeName).length+(doc.logic?.devices.length??0)+
+    (doc.logic?.rules.reduce((sum,r)=>sum+(r.enabled?r.actions.filter(a=>a.kind==='releaseSupplies').length:0),0)??0);
+  if(names+links.devices.length>512)return 'This would exceed 512 named objects. Paste without connections or remove unused names.';
+  return '';
+}
+
+export function attachDeviceLinks(doc:QuickForgeDocument,links:DeviceLinks,nodes:ForgeNode[],ids:string[]){
+  const issue=pasteWiringIssue(doc,links);
+  if(issue)throw Error(issue);
+  validateDeviceLinks(links,nodes);
+  const remap=new Map(nodes.map((n,i)=>[n.value.id,ids[i]]));
+  const local=(id:string)=>{
+    const value=remap.get(id);
+    if(!value)throw Error('A connected object was not pasted. Copy the full selection again.');
+    return value;
+  };
+  const logic=logicDocument(doc);
+  for(const d of links.devices)logic.devices.push({placementId:local(d.placementId),powered:d.powered,initialPosition:d.initialPosition,
+    ...(d.positionControlId?{positionControlId:local(d.positionControlId)}:{})});
+  for(const r of links.rules){
+    const e=r.event;
+    if(e.kind!=='timer'&&e.kind!=='enter'&&e.kind!=='exit')throw Error('Unsupported copied event.');
+    logic.rules.push({id:crypto.randomUUID(),name:r.name,enabled:r.enabled,once:r.once,
+      event:e.kind==='timer'?{kind:e.kind,seconds:e.seconds}:{kind:e.kind,triggerId:local(e.triggerId)},
+      ...(r.condition?{condition:{targetId:local(r.condition.targetId),atLeast:r.condition.atLeast}}:{}),
+      actions:r.actions.map(a=>{
+        if(a.kind==='delay')return {kind:a.kind,seconds:a.seconds};
+        if(a.kind==='devicePower'||a.kind==='devicePosition')return {kind:a.kind,targetId:local(a.targetId),value:a.value};
+        throw Error('Unsupported copied action.');
+      })});
+  }
+  const next={...doc,logic};
+  delete next.logicPreview;
+  return next;
+}
+
 export function referencesLogicTarget(rule:LogicRule,id:string):boolean {
   return rule.condition?.targetId===id ||
     ('triggerId' in rule.event && rule.event.triggerId===id) ||

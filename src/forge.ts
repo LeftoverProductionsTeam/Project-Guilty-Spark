@@ -4,7 +4,7 @@ import { duplicateWorkshopVolume, nextWorkshopName, pointInsideWorkshop, worldVe
 import type { BuildRecord, OpenProject, RuntimeId, Vec3 } from './types';
 import type { EditorEnvironment } from './environment';
 import type { HmvPlacementProperties } from './forgeHmv';
-import { copyWorkshopFight, removeLogicReferences } from './nativeLogic';
+import { collectDeviceLinks, attachDeviceLinks, copyWorkshopFight, removeLogicReferences } from './nativeLogic';
 import type { LogicTrigger, NativeLogicDocument, NativeLogicSource } from './nativeLogic';
 
 export type BrushKind = 'room' | 'box' | 'wall' | 'floor' | 'ramp' | 'stairs' | 'platform' | 'terrain' | 'caveTunnel';
@@ -384,7 +384,7 @@ export function remainingSquadPoints(nodes:readonly ForgeNode[],ids:ReadonlySet<
 /** Reuse the move preview but keep the source and its script bindings intact.
  * Campaign points are scoped by squad name. Never append them to the original. */
 export function copyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof transformWorkshopSet>,
-  ids:readonly string[],fightId?:string):QuickForgeDocument {
+  ids:readonly string[],fightId?:string,wire=false):QuickForgeDocument {
   const moved=applyWorkshopSet(doc,plan,ids);
   let source=plan.basis;
   const volumes=plan.source.brushes.filter((b,i)=>b!==source.brushes[i]);
@@ -410,7 +410,10 @@ export function copyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof tr
   if((doc.logic?.triggers.length??0)+ordinary.filter(n=>n.type==='trigger').length>64)
     throw Error('This copy would exceed 64 trigger areas. Select fewer areas or remove unused ones.');
   const appended=ordinary.length?appendForgeNodes({...doc,workshop:source},ordinary):undefined;
-  const result=appended?.document??{...doc,workshop:source};
+  const links=wire&&appended?collectDeviceLinks(doc,ordinary):undefined;
+  const result=appended&&links&&(links.devices.length||links.rules.length)
+    ?attachDeviceLinks(appended.document,links,ordinary,appended.ids)
+    :appended?.document??{...doc,workshop:source};
   if(fightId&&!squads.size)throw Error('Include the squads used by this fight.');
   if(!squads.size)return result;
   const missing=remainingSquadPoints(nodes,chosen)[0];

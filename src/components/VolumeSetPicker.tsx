@@ -1,4 +1,4 @@
-import {workshopFightItems,type LogicRule} from '../nativeLogic';
+import {collectDeviceLinks,type NativeLogicDocument,workshopFightItems,type LogicRule} from '../nativeLogic';
 import {memo,useEffect,useMemo,useRef,useState} from 'react';
 import {remainingSquadPoints,nodeCategory,workshopRoomContents,type ForgeNode} from '../forge';
 import {
@@ -15,7 +15,8 @@ interface Props {
   save:(volumes:string[],portals:string[],name:string)=>boolean;
   nodes:ForgeNode[];
   rules?:LogicRule[];
-  apply:(plan:ReturnType<typeof transformWorkshopSet>,ids:string[],label:string,copy:boolean,fight?:string)=>Promise<boolean>;
+  logic?:NativeLogicDocument;
+  apply:(plan:ReturnType<typeof transformWorkshopSet>,ids:string[],label:string,copy:boolean,fight?:string,wire?:boolean)=>Promise<boolean>;
   disabled:boolean;
 }
 
@@ -119,11 +120,12 @@ function SetContents({nodes,source,selection,ids,setIds}:Pick<Props,'nodes'|'sou
   </details>;
 }
 
-function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules}:Pick<Props,'rules'|'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
+function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,logic}:Pick<Props,'logic'|'rules'|'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
   selection:WorkshopSetSelection;
 }) {
   const [ids,setIds]=useState<string[]>([]);
   const [error,setError]=useState('');
+  const [wire,setWire]=useState(false);
   const [fightId,setFightId]=useState('');
   const fights=useMemo(()=>rules?.flatMap(rule=>{
     const option=workshopFightItems(rule,nodes);
@@ -131,7 +133,12 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules}
   })??[],[rules,nodes]);
   const fight=fights.find(f=>f.id===fightId);
   const included=useMemo(()=>fight?[...new Set([...ids,...fight.ids])]:ids,[ids,fight]);
-  useEffect(()=>{setIds([]);setFightId('');setError('');},[selection.volumes]);
+  const links=useMemo(()=>{
+    if(!logic||!included.length)return;
+    const chosen=new Set(included);
+    return collectDeviceLinks({logic},nodes.filter(n=>chosen.has(n.value.id)));
+  },[logic,included,nodes]);
+  useEffect(()=>{setWire(false);setIds([]);setFightId('');setError('');},[selection.volumes]);
   const [join,setJoin]=useState(false);
   const [height,setHeight]=useState('2');
   const [values,setValues]=useState(defaults);
@@ -164,7 +171,7 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules}
     if(!result||disabled)return;
     try{
       setError('');
-      if(await apply(result,included,fight?'Copy volume set and campaign fight':copy?'Copy volume set':join?'Join volume set at walls':'Transform volume set',copy,fight?.id)){
+      if(await apply(result,included,fight?'Copy volume set and campaign fight':copy?'Copy volume set':join?'Join volume set at walls':'Transform volume set',copy,fight?.id,wire)){
         setFightId('');
         setValues(defaults);setEnd('');
       }
@@ -220,6 +227,10 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules}
         <small>{included.length?included.length+' gameplay items selected.':'Starts, objects and AI stay in place.'} Check the route in game.</small>
       </div>
     </div>}
+    {links&&!!(links.devices.length||links.rules.length)&&<>
+      <label><input type="checkbox" checked={wire} onChange={e=>setWire(e.target.checked)}/>Copy device settings and connections ({links.devices.length} devices · {links.rules.length} sequences)</label>
+      {wire&&!!links.omitted&&<small>Only complete device links copy. Include every connected switch, machine and trigger area.</small>}
+    </>}
     <div className="button-row">
       <button type="button" className="primary" disabled={!result||!!fight} onClick={()=>void onApply()}>{join?'Join set':'Apply to set'}</button>
       <button type="button" disabled={!result} onClick={()=>void onApply(true)}>{fight?'Copy set and fight':'Copy set here'}</button>
@@ -229,7 +240,7 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules}
   </fieldset>;
 }
 
-export default function VolumeSetPicker({source,anchor,save,rules,recent,apply,disabled,faceId,nodes}:Props) {
+export default function VolumeSetPicker({source,anchor,save,rules,logic,recent,apply,disabled,faceId,nodes}:Props) {
   const initial=recent?.anchorId===anchor.id?recent:undefined;
   const [volumes,setVolumes]=useState<string[]>(initial?.volumes??[]);
   const [portals,setPortals]=useState<string[]>(()=>initial?.portals??source.portals.filter(p=>p.fit?.brushId===anchor.id).map(p=>p.id));
@@ -262,7 +273,7 @@ export default function VolumeSetPicker({source,anchor,save,rules,recent,apply,d
       </div>
       {source.portals.some(p=>p.fit&&include(p.fit.brushId))&&<small>Fitted portals move with their room. Check them to save them with the set.</small>}
       {disabled&&<small>Finish the current operation or leave shared editing to move this set.</small>}
-      <SetControls rules={rules} source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId}/>
+      <SetControls logic={logic} rules={rules} source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId}/>
       <div className="button-row">
         <input aria-label="Set name" placeholder="Set name" maxLength={48} value={name} onChange={e=>setName(e.target.value)}/>
         <button type="button" disabled={!volumes.length&&!portals.length} onClick={()=>{

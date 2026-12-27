@@ -1,5 +1,5 @@
 import { describe, it, expect, assert } from 'vitest';
-import {addCampaignFight,readCampaignFight,combatStages,workshopFightItems} from './nativeLogic';
+import {connectDoor,setDevicePositionControl,addCampaignFight,readCampaignFight,combatStages,workshopFightItems} from './nativeLogic';
 import {plotCampaignPoint,campaignPatrolPoints,type NativeEncounterAppend} from './nativeOperations';
 import {
   placeWorkshopPrimitive,placeLibrarySection,saveVolumePrefab,tunnelDefaults,sectionNames,
@@ -858,6 +858,27 @@ describe('Workshop sets with gameplay items',()=>{
     const selection=workshopRoomContents(source,pick,nodes);
     return {guard,doc,source,nodes,pick,plan,selection};
   }
+  it('copies machine wiring onto a rotated Workshop set only when requested',()=>{
+    const {doc,source,pick}=fixture();
+    const vehicle=doc.placements[0];
+    doc.placements.push({...vehicle,id:'door',tagClass:'mach',tagPath:'devices/door'},
+      {...vehicle,id:'button',tagClass:'ctrl',tagPath:'devices/button',position:[1,0,.1]});
+    const setup=connectDoor(setDevicePositionControl(doc,'door','button'),'switch','door','exit',0);
+    const plan=transformWorkshopSet(source,pick,{kind:'move',offset:[25,1,0],degrees:90,percent:100});
+    const ids=['switch','door','button'];
+    const plain=copyWorkshopSet(setup,plan,ids);
+    assert.equal(plain.logic!.rules.length,1);
+    const next=copyWorkshopSet(setup,plan,ids,undefined,true);
+    const logic=next.logic!,rule=logic.rules[1];
+    const [door,button]=next.placements.slice(-2);
+    assert.equal(logic.devices.length,4);
+    assert.equal(logic.devices.find(d=>d.placementId===door.id)!.positionControlId,button.id);
+    assert.deepEqual(rule.event,{kind:'exit',triggerId:logic.triggers[1].id});
+    assert.deepEqual(rule.actions,[{kind:'devicePosition',targetId:door.id,value:0}]);
+    assert.deepEqual(logic.rules[0],setup.logic!.rules[0]);
+    assert.equal(setup.logic!.devices.length,2);
+  });
+
   it('moves intermediate mission areas with a Workshop fight',()=>{
     const {doc,source,pick}=fixture();
     const gate=doc.logic!.triggers[0];

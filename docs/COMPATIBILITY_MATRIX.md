@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+**Connected device copies · Spark original.** Shared typed device bindings and sequence remapping between QuickForge paste and Workshop set copies. Existing native position groups and HaloScript generation remain unchanged. A simulated cross-map import checked switch, entry, condition, delay, power and Undo/Redo. Rotated room exit links and opt-out passed in memory. Queue installed Save/reopen, native compile and independent source/copy traversal after streaming.
+
 **QuickForge grouped asset paste · Spark original.** Reuses the material picker, native placement import and edit history. Two matching placements requested one simulated import. A conflicting destination requested zero before substitution. Checked stale tags, transforms, team and Undo/Redo in memory. Queue mixed assets and painted terrain for desktop paste, Save, reopen, compilation and peer inspection after streaming.
 
 **Campaign rewards · Spark original.** Reused the Survival release action, native placement flags, script generator and compiled pickup checks. Visual fight serialization, timed order, joins, owner conflicts, pickup deletion, Workshop remapping and destination selection passed isolated in-memory checks with simulated asset resolution. The cross-project importer shares the placement identity resolver with Forge paste. A simulated two-reward transfer requested one actor, one rifle shared by the AI and reward, and one equipment tag. Substituting a local pickup skipped equipment extraction. Conflict checks ran before extraction. No external code added. Run campaign_pickup_waits_for_its_once_only_event with the grouped native suite, then check both pickup classes before and after a fight and after checkpoint reload.

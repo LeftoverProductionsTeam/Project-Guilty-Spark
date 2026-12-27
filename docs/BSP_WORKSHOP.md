@@ -6,6 +6,14 @@ In the World Outliner, select unlocked objects and choose **Copy**. Switch maps 
 
 **Ctrl+V** keeps the originals when possible and opens the picker if tag sources conflict. **Ctrl+Shift+V** opens it directly. Replacements affect only the pasted group. Undo removes the group in one edit. This workflow is pending desktop verification.
 
+## Copy a door and its controls
+
+Select the door, its switch, the trigger areas and any other devices used by the same event. In the World Outliner choose **Copy**. Open the destination and choose **Paste…**. Leave **Keep device settings and connections** checked. Review any omitted links before pasting. To copy only the objects, clear the checkbox.
+
+In BSP Workshop, include those same items in the room selection, enable **Copy device settings and connections** and choose **Copy set here**. The copies get independent bindings. The original door stays connected to its original controls.
+
+Entry, exit and timer events can carry delays, device position checks, power changes and position changes. Select every device and area used in a sequence. Custom scripts, native names, branches and mission actions stay in the source. These copy workflows still need verification in the installed editor and game.
+
 ## Copy painted QuickForge terrain between maps
 
 Select the terrain in QuickForge and press **Ctrl+C**. Switch to the destination QuickForge map and press **Ctrl+V**. Spark copies the heights, base surface and painted cells. Unpainted cells keep inheriting the base. If the original shader cannot be identified, choose a surface from this map before placing. Use **Ctrl+Shift+V** to choose replacements yourself, including when you want several painted surfaces to use the same material. Undo removes the paste as one edit.

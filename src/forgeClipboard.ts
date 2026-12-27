@@ -1,5 +1,5 @@
 import {checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
-import {campaignPickups,fightAreas,combatStages,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
+import {type DeviceLinks,collectDeviceLinks,validateDeviceLinks,pasteWiringIssue,attachDeviceLinks,campaignPickups,fightAreas,combatStages,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
 import {copyCampaignFormation,campaignEncounterStarts,campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
 import { pointInsideForgeRoom, appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
 import type { ForgePlacement, ForgeNode, ForgeMaterial, ForgeAsset } from './forge';
@@ -7,6 +7,7 @@ import type { Project, NativeAssetImport, RuntimeId, Vec3 } from './types';
 import { prepareAssetImport, attachAssetImport } from './nativeAssetImport';
 
 export interface ForgeClipboard {
+  wiring?:DeviceLinks;
   version: 1;
   sourceProjectId: string;
   runtimeId: RuntimeId;
@@ -71,6 +72,7 @@ function validate(value: unknown): asserts value is ForgeClipboard {
     )
       throw Error('The copied asset class or native tag path is unsupported.');
   }
+  if(clip.wiring!=null)validateDeviceLinks(clip.wiring,clip.nodes);
   for (const m of clip.materials)
     if (
       !text(m.id, 128) ||
@@ -94,6 +96,7 @@ export function copyForgeSelection(project: Project, ids: string[]): number {
   const materials = project.quickForge.materials.filter((m) => materialIds.has(m.id));
   if(materials.length!==materialIds.size)throw Error('Repair missing terrain or surface materials before copying.');
   const value: ForgeClipboard = {
+    wiring:collectDeviceLinks(project.quickForge,nodes),
     version: 1,
     sourceProjectId: project.id,
     runtimeId: project.quickForge.runtimeId,
@@ -461,6 +464,10 @@ export function pastePlacementOptions(project:Project,clip:ForgeClipboard,includ
 
 function checkPastePlacements(project:Project,paste:PreparedForgePaste){
   const doc=project.quickForge!;
+  const issue=pasteWiringIssue(doc,paste.wiring);
+  if(issue)throw Error(issue);
+  if((doc.logic?.triggers.length??0)+paste.nodes.filter(n=>n.type==='trigger').length>64)
+    throw Error('This paste would exceed 64 trigger areas. Select fewer areas.');
   if(doc.placements.length+paste.nodes.filter(n=>n.type==='placement').length>1024)
     throw Error('This paste would exceed 1024 placements. Copy fewer objects.');
   if(paste.localAssets.size){
@@ -473,6 +480,7 @@ function checkPastePlacements(project:Project,paste:PreparedForgePaste){
 }
 
 export interface PreparedForgePaste {
+  wiring?:DeviceLinks;
   localAssets:Set<string>;
   targetId: string;
   targetRuntime: RuntimeId;
@@ -489,10 +497,12 @@ export async function prepareForgePaste(
   prepare = prepareAssetImport,
   choices:ReadonlyMap<string,string>=new Map(),
   assets:ReadonlyMap<string,string>=new Map(),
+  includeWiring=true,
 ): Promise<PreparedForgePaste> {
   validate(clip);
   if (!project.quickForge) throw Error('Open an editable QuickForge map before pasting.');
   const result: PreparedForgePaste = {
+    wiring:includeWiring&&clip.wiring&&(clip.wiring.devices.length||clip.wiring.rules.length)?structuredClone(clip.wiring):undefined,
     localAssets:new Set(),
     targetId: project.id,
     targetRuntime: project.quickForge.runtimeId,
@@ -623,5 +633,6 @@ export function applyForgePaste(
   }
   const doc = { ...project.quickForge!, materials: [...project.quickForge!.materials, ...paste.materials] };
   const copied = appendForgeNodes(doc, paste.nodes, [1, 1, 0]);
-  return { project: { ...project, quickForge: copied.document }, ids: copied.ids };
+  const quickForge=paste.wiring?attachDeviceLinks(copied.document,paste.wiring,paste.nodes,copied.ids):copied.document;
+  return { project: { ...project, quickForge }, ids: copied.ids };
 }
