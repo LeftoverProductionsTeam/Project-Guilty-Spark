@@ -197,6 +197,29 @@ try {
     }}});
     return {registration,identity};
   };
+  async function authorRetry(firstName,count){
+    const inspector=page.locator('.forge-inspector:visible');
+    await inspector.getByRole('button',{name:'Properties',exact:true}).click();
+    const logic=inspector.locator('.forge-logic-events');
+    if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+    const setup=logic.locator('details').filter({has:page.getByText('Build a combat objective',{exact:true})}).last();
+    await setup.getByText('Build a combat objective',{exact:true}).click();
+    await setup.getByRole('combobox',{name:'First group',exact:true}).selectOption(firstName);
+    await setup.getByLabel('First objective').fill('Stop both patrols.');
+    for(let i=1;i<count;i++)await setup.getByRole('button',{name:'Add group to this fight'}).click();
+    await setup.getByLabel('Retry on timeout').check();
+    const seconds=setup.getByLabel('First fight seconds');
+    await seconds.fill('2');
+    await seconds.press('Tab');
+    await setup.getByRole('button',{name:'Add combat sequence'}).click();
+    const limit=logic.getByLabel('Encounter time limit');
+    await expect(limit).toHaveValue('2');
+    await page.evaluate(()=>document.activeElement?.blur());
+    await page.keyboard.press('Control+z');
+    await expect(limit).toHaveCount(0);
+    await page.keyboard.press('Control+y');
+    await expect(limit).toHaveValue('2');
+  }
   if(process.env.SPARK_LINKED_CHAPTERS){
     const engine=await assertQaOutputPath(path.resolve(process.env.SPARK_LINKED_CHAPTERS),{reservationBytes:0});
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
@@ -270,27 +293,7 @@ try {
             await health.fill('5000');
             await health.press('Tab');
           }
-          const inspector=page.locator('.forge-inspector:visible');
-          await inspector.getByRole('button',{name:'Properties',exact:true}).click();
-          const logic=inspector.locator('.forge-logic-events');
-          if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
-          const setup=logic.locator('details').filter({has:page.getByText('Build a combat objective',{exact:true})}).last();
-          await setup.getByText('Build a combat objective',{exact:true}).click();
-          await setup.getByRole('combobox',{name:'First group',exact:true}).selectOption('gs_patrol_1');
-          await setup.getByLabel('First objective').fill('Stop both patrols.');
-          await setup.getByRole('button',{name:'Add group to this fight'}).click();
-          await setup.getByLabel('Retry on timeout').check();
-          const seconds=setup.getByLabel('First fight seconds');
-          await seconds.fill('2');
-          await seconds.press('Tab');
-          await setup.getByRole('button',{name:'Add combat sequence'}).click();
-          const limit=logic.getByLabel('Encounter time limit');
-          await expect(limit).toHaveValue('2');
-          await page.evaluate(()=>document.activeElement?.blur());
-          await page.keyboard.press('Control+z');
-          await expect(limit).toHaveCount(0);
-          await page.keyboard.press('Control+y');
-          await expect(limit).toHaveValue('2');
+          await authorRetry('gs_patrol_1',2);
         }else if(stagedCombat){
           for(let i=0;i<3;i++){
             await panel.getByRole('button',{name:'Add enemy type to squad'}).click();
@@ -1267,6 +1270,27 @@ try {
       receipt.checks.push('Mixed spawner and connected rooms copied together, independent group, patrol and firing positions, Undo, Redo, Save and reopen');
     }
     if(copyCE){
+      const retry=process.env.SPARK_SQUAD_RETRY==='1';
+      if(retry){
+        const squads=await read();
+        const selector=page.locator('.forge-ai-encounters').getByLabel('Campaign encounter',{exact:true});
+        for(const squad of squads){
+          await selector.selectOption(squad.name);
+          if(squad.spawner?.respawnSeconds)await panel.getByLabel('Respawn',{exact:true}).uncheck();
+          if(squad.spawner?.minimum)await panel.getByLabel('Random amount').uncheck();
+        }
+        await authorRetry(squads[0].name,squads.length);
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=> (await read()).every(e=>!e.startActive),{timeout:12000}).toBe(true);
+        const id=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
+        await chooseTool(page,'Map library');
+        await page.locator('.map-card[data-project-id="'+id+'"]').click();
+        await chooseTool(page,'Level editor');
+        const doc=(await call('open_project',{id})).project.quickForge;
+        const timed=doc.logic.rules[0].actions[1];
+        expect(timed).toMatchObject({kind:'timedEncounter',seconds:2});
+        expect([timed.encounterName,...timed.additionalGroups].sort()).toEqual(squads.map(e=>e.name).sort());
+      }
       const crossing=process.env.SPARK_SQUAD_CROSSING==='1';
       if(crossing){
         const ai=page.locator('.forge-ai-encounters');
@@ -1362,7 +1386,7 @@ try {
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';
-        const play=actions.getByRole('button',{name:combat?'Test AI combat':'Play',exact:true});
+        const play=actions.getByRole('button',{name:combat||retry?'Test AI combat':'Play',exact:true});
         await expect(play).toBeEnabled({timeout:12000});
         const revision=process.env.SPARK_SQUAD_REVISION==='1';
         const edited=entries.find(e=>e.spawner.health===135 && e.name.endsWith('_copy1'));
@@ -1374,7 +1398,7 @@ try {
           await page.keyboard.press('Control+s');
           await expect.poll(async()=>(await read()).find(e=>e.name===edited.name)?.spawner.health,{timeout:12000}).toBe(175);
         }
-        if(crossing||combat)await actions.getByRole('checkbox',{name:'Two-player co-op on this PC'}).check({timeout:8000});
+        if(crossing||combat||retry)await actions.getByRole('checkbox',{name:'Two-player co-op on this PC'}).check({timeout:8000});
         const before=(await call('project_build_history',{id:projectId})).builds.map(b=>b.id);
         try{
           await play.click({timeout:10000});
@@ -1414,7 +1438,7 @@ try {
           }
           expect(session.compiledBuildId).toBe(session.gameBuildId);
           expect(session.compiledSha256).toBe(session.gameSha256);
-          if(crossing||combat){
+          if(crossing||combat||retry){
             expect(session.localPair).toBe(true);
             expect(session.localMatch).toBe(true);
             expect(session.gameTypeId).toBeFalsy();
@@ -1423,7 +1447,21 @@ try {
             expect(session.guestProcessId).not.toBe(session.processId);
             expect(session.detail).toContain('Two-player co-op');
           }
-          let observedDown;
+          let observedDown,restored;
+          if(retry){
+            await expect.poll(async()=>{
+              const live=await call('runtime_rebuild_status');
+              if(live?.id!==session.id||live.gameSha256!==sha256)throw Error('Campaign changed during retry');
+              const {checkpointReload:reload,combatGroups:groups}=live;
+              if(!reload?.rewoundTicks||!entries.every(e=>groups.some(g=>g.name===e.name&&g.firstActiveTick!=null&&g.firstActiveTick<reload.atTick&&g.lastActiveTick>reload.atTick)))return false;
+              restored={reload,groups};
+              return true;
+            },{timeout:35000,intervals:[600,900]}).toBe(true);
+            const report=actions.locator('.forge-combat-report');
+            await expect(report.locator('summary')).toContainText('Checkpoint restored');
+            await report.locator('summary').click();
+            await expect(report.getByText(/Active after restore/)).toHaveCount(entries.length);
+          }
           if(combat){
             await expect.poll(async()=>{
               const live=await call('runtime_rebuild_status');
@@ -1437,7 +1475,7 @@ try {
             await expect(group).toContainText('Host · Down');
             await expect(group).toContainText('Guest · Down');
           }
-          receipt.squadPlay={observedDown,sha256:session.gameSha256,build:session.gameBuildId,session:session.id,engine:session.engineSha256,twoPlayers:session.localPair,
+          receipt.squadPlay={observedDown,restored,sha256:session.gameSha256,build:session.gameBuildId,session:session.id,engine:session.engineSha256,twoPlayers:session.localPair,
             ...(revision?{changed:edited.name,health:175}:{})};
           await actions.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
           await expect.poll(async()=>(await call('runtime_rebuild_status'))?.phase,{timeout:20000}).toBe('stopped');
