@@ -618,9 +618,10 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
                     || script_name.to_ascii_lowercase().starts_with("gs_") =>
                     return invalid("Start script requires a valid, non-reserved dormant script name"),
                 Action::ReleaseSupplies {target_id} if rule.enabled => {
-                    if !matches!(rule.event,Event::WaveCleared{..}) || !doc.placements.iter().any(|p|
+                    if !(matches!(rule.event,Event::WaveCleared{..}) || (campaign_sequence && rule.once))
+                        || !doc.placements.iter().any(|p|
                         p.id==*target_id && matches!(p.tag_class.as_str(),"weap"|"eqip")) {
-                        return invalid("Release supplies needs an existing placed weapon or equipment and a survival wave-clear event");
+                        return invalid("Release supplies requires a placed weapon or equipment and a campaign event with Once enabled or a survival wave clear");
                     }
                     if logic.manual_source.is_some() || !supply_owners.insert(target_id) {
                         return invalid("Use generated logic and one release action per supply placement");

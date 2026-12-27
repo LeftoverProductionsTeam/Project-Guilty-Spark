@@ -243,7 +243,7 @@ export async function prepareSquadTransfer(target:Project,origin:SquadSource,nam
  * belong to separate spawners. Only the selected fight enters the new map. */
 export function placeTransferredFight(target:Project,origin:SquadSource,
   prepared:Awaited<ReturnType<typeof prepareSquadTransfer>>,position:Vec3,degrees:number,
-  destinations:ReadonlyMap<string,string>){
+  destinations:ReadonlyMap<string,string>,pickups:ReadonlyMap<string,string>=new Map()){
   const doc=target.quickForge, {members,bindings,fight}=prepared;
   if(!doc||doc.native||doc.gameMode!=='campaign'||!fight)throw Error('Select an editable campaign fight.');
   const entries=doc.campaignEncounters??[];
@@ -273,7 +273,7 @@ export function placeTransferredFight(target:Project,origin:SquadSource,
     logic.triggers.push(copy);
     areas.set(id,copy.id);
   }
-  const next=insertCampaignFightCopy({...doc,logic,campaignEncounters:[...entries,...copies]},fight,areas,names);
+  const next=insertCampaignFightCopy({...doc,logic,campaignEncounters:[...entries,...copies]},fight,areas,names,pickups);
   return {project:{...bindings.reduce(attachAssetImport,target),quickForge:next},first:copies[members.findIndex(e=>e.name===fight.first)]};
 }
 

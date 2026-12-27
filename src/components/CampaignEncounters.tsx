@@ -1,7 +1,7 @@
 import {call} from '../api';
 import {placeTransferredFight,planSquadTransfer,prepareSquadTransfer} from '../forgeClipboard';
 import type {MapDocument} from '../mapDocuments';
-import {fightAreas,combatStages,readCampaignFight,campaignSequenceIssue} from '../nativeLogic';
+import {campaignPickups,fightAreas,combatStages,readCampaignFight,campaignSequenceIssue} from '../nativeLogic';
 import {readKits} from '../kitAssets';
 import {sameKitFolder} from '../viewportAssets';
 import {reviewSquadPatrol,type BspWorkshopSource,type PatrolConflict} from '../bspWorkshop';
@@ -259,6 +259,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   const [origin,setOrigin]=useState<Pick<Project,'id'|'title'|'quickForge'|'nativeAssetImports'>>();
   const [originName,setOriginName]=useState('');
   const [fightId,setFightId]=useState('');
+  const [pickupLinks,setPickupLinks]=useState(new Map<string,string>());
   const [areaLinks,setAreaLinks]=useState(new Map<string,string>());
   const fights=useMemo(()=>origin?.quickForge?.logic?.manualSource==null?
     origin?.quickForge?.logic?.rules.filter(rule=>readCampaignFight(rule))??[]:[],[origin]);
@@ -278,7 +279,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   useEffect(()=>{setOrigin(undefined);setOriginName('');setUseKit(false);},[project.id]);
   async function loadSquads(id:string){
     if(importing||placing)return;
-    setOrigin(undefined);setOriginName('');setFightId('');setAreaLinks(new Map());setError('');setUseKit(false);
+    setOrigin(undefined);setOriginName('');setFightId('');setPickupLinks(new Map());setAreaLinks(new Map());setError('');setUseKit(false);
     if(!id)return;
     const life=scope.current;
     setImporting(true);
@@ -299,8 +300,11 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
     catch(e){return {issue:String(e)};}
   },[origin,originName,allTypes,fightId]);
   const selectedFight=overview?.plan?.fight;
+  const rewards=selectedFight?.rewards?.flat()??[];
+  const pickups=rewards.length&&doc?campaignPickups(doc):[];
+  const needsPickup=rewards.some(id=>!pickups.some(p=>p.id===pickupLinks.get(id)));
   async function transferSquad(){
-    if(!origin||!onPlaceStart||importing||placing)return;
+    if(!origin||!onPlaceStart||importing||placing||needsPickup)return;
     const input=latest.current,life=scope.current,angle=copyTurn.trim()?Number(copyTurn):NaN;
     if(!Number.isFinite(angle)||Math.abs(angle)>360){setError('Choose a turn between −360° and 360°.');return;}
     const release=beginProjectMutation(input.id);
@@ -317,7 +321,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
           if(!unchanged())throw Error('The map changed. Press Esc and choose Place squad again.');
           const target=latest.current,source=target.quickForge!,existing=source.campaignEncounters??[];
           if(prepared.fight){
-            const imported=placeTransferredFight(target,origin,prepared,position,angle,areaLinks);
+            const imported=placeTransferredFight(target,origin,prepared,position,angle,areaLinks,pickupLinks);
             checkedEncounters(imported.project.quickForge.campaignEncounters??[]);
             if(edit(imported.project,'Import campaign fight')===false)throw Error('Check editing access and try again.');
             setError('');openGroup(imported.first);return true;
@@ -462,13 +466,19 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
             {sourceChoices.map(([id,title])=><option key={id} value={id}>{title}</option>)}
           </select></label>
           {origin&&<>
-            {!!fights.length&&<label>What to bring<select value={fightId} onChange={e=>{setFightId(e.target.value);setUseKit(false);setAreaLinks(new Map());setError('');}}>
+            {!!fights.length&&<label>What to bring<select value={fightId} onChange={e=>{setFightId(e.target.value);setPickupLinks(new Map());setUseKit(false);setAreaLinks(new Map());setError('');}}>
               <option value="">Squad only</option>
               {fights.map(rule=><option key={rule.id} value={rule.id}>Fight · {rule.name}</option>)}
             </select></label>}
             {selectedFight&&<>
               <small>{combatStages(selectedFight).map(s=>s.objective).join(' → ')} · Ends at a checkpoint.</small>
               {!selectedFight.triggerId&&<small>Starts automatically one second into the mission.</small>}
+              {rewards.map(id=><label key={id}>Replace reward · {origin.quickForge?.placements.find(p=>p.id===id)?.name??'Missing pickup'}
+                <select value={pickupLinks.get(id)??''} onChange={e=>setPickupLinks(new Map(pickupLinks).set(id,e.target.value))}>
+                  <option value="">{pickups.length<rewards.length?'Place more weapons or equipment first':'Choose a pickup here'}</option>
+                  {pickups.map(p=><option key={p.id} value={p.id} disabled={rewards.some(r=>r!==id&&pickupLinks.get(r)===p.id)}>{p.name} · {p.position.map(n=>Number(n.toFixed(1))).join(', ')}</option>)}
+                </select>
+              </label>)}
               {fightAreas(selectedFight).map(id=><label key={id}>
                 {id===selectedFight.triggerId?'Start area':id===selectedFight.destinationId?'Destination':'Travel area'} · {origin.quickForge?.logic?.triggers.find(t=>t.id===id)?.name}
                 <select value={areaLinks.get(id)??''} onChange={e=>setAreaLinks(new Map(areaLinks).set(id,e.target.value))}>
@@ -488,7 +498,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
               {!fightId&&overview.plan.members.some(m=>!m.startActive)&&<small>Some groups need a new spawn event or Create actors when the map starts.</small>}
               {!!overview.plan.loose.length&&<label><input type="checkbox" checked={useKit} onChange={e=>setUseKit(e.target.checked)}/>My destination kit contains these tags
                 <small style={{overflowWrap:'anywhere'}}>{overview.plan.loose.join(' · ')}</small></label>}
-              <button type="button" disabled={!!overview.plan.loose.length&&!useKit} onClick={()=>void transferSquad()}>{fightId?'Place fight':'Place squad'}</button>
+              <button type="button" disabled={needsPickup||!!overview.plan.loose.length&&!useKit} onClick={()=>void transferSquad()}>{fightId?'Place fight':'Place squad'}</button>
             </>}
           </>}
         </fieldset>}

@@ -85,6 +85,7 @@ export function fightAreas(plan:CampaignFight){
 }
 export interface CampaignFight {
   /** Route between successive fights. Reordering squads leaves the route in place. */
+  rewards?:string[][];
   travel?:({id:string;objective:string}|undefined)[];
   populations?:{before:FightGroup;counts:FightCounts}[];
   nextLevel?:string;
@@ -151,20 +152,20 @@ export function combatStages(plan:CampaignFight):CombatStage[]{
 }
 
 export function moveCombatStage(plan:CampaignFight,index:number,delta:-1|1):CampaignFight{
-  const stages=combatStages(plan).map((stage,i)=>({...stage,deadline:plan.retrySeconds?.[i]}));
+  const stages=combatStages(plan).map((stage,i)=>({...stage,deadline:plan.retrySeconds?.[i],rewards:plan.rewards?.[i]??[]}));
   const to=index+delta;
   if(!stages[index]||!stages[to]||stages.some(s=>!s.groups[0]))throw Error('Choose each group before moving a fight.');
   [stages[index],stages[to]]=[stages[to],stages[index]];
   const [first,second,...rest]=stages;
   return {...plan,first:first.groups[0],additionalFirst:first.groups.slice(1),objective:first.objective,
     second:second.groups[0],additionalSecond:second.groups.slice(1),nextObjective:second.objective,
-    reinforcements:rest.map(({groups,objective})=>({groups,objective})),retrySeconds:stages.map(s=>s.deadline)};
+    reinforcements:rest.map(({groups,objective})=>({groups,objective})),rewards:stages.map(s=>s.rewards),retrySeconds:stages.map(s=>s.deadline)};
 }
 
 export function combatSteps(plan:CampaignFight) {
   // Each timed step owns its checkpoint. Ordinary fights need a separate
   // checkpoint before reinforcements and explicit spawn / wait pairs.
-  return 1+2*(plan.travel?.filter(Boolean).length??0)+(plan.destinationId?2:0)+combatStages(plan).reduce((n,stage,i)=>n+(plan.retrySeconds?.[i]!=null?2:1+(i?1:0)+2*stage.groups.length),0);
+  return 1+(plan.rewards?.flat().length??0)+2*(plan.travel?.filter(Boolean).length??0)+(plan.destinationId?2:0)+combatStages(plan).reduce((n,stage,i)=>n+(plan.retrySeconds?.[i]!=null?2:1+(i?1:0)+2*stage.groups.length),0);
 }
 
 function actionGroups(action:LogicAction){
@@ -179,6 +180,7 @@ export function readCampaignFight(rule:LogicRule):CampaignFight|undefined{
   const actions=rule.actions,last=actions.at(-1);
   if(last?.kind!=='finishMission'&&last?.kind!=='saveAndWait')return;
   const stages:CombatStage[]=[],retrySeconds:CampaignFight['retrySeconds']=[];
+  const rewards:string[][]=[];
   const travel:NonNullable<CampaignFight['travel']>=[];
   let destinationId:string|undefined,destinationObjective:string|undefined;
   let i=0;
@@ -208,13 +210,21 @@ export function readCampaignFight(rule:LogicRule):CampaignFight|undefined{
       i+=groups.length; // Exact wait order is checked against regenerated actions below.
       stages.push({objective:objective.text,groups});
     }
+    const pickups:string[]=[];
+    while(i<actions.length-1){
+      const reward=actions[i];
+      if(reward.kind!=='releaseSupplies')break;
+      pickups.push(reward.targetId);
+      i++;
+    }
+    rewards.push(pickups);
   }
   const [first,second,...reinforcements]=stages;
   if(!first)return;
   const plan:CampaignFight={
     first:first.groups[0],additionalFirst:first.groups.slice(1),objective:first.objective,
     second:second?.groups[0]??'',additionalSecond:second?.groups.slice(1),nextObjective:second?.objective??'',
-    triggerId:event.kind==='enter'?event.triggerId:'',retrySeconds,reinforcements,destinationId,destinationObjective,...travel.length?{travel}:{},
+    triggerId:event.kind==='enter'?event.triggerId:'',retrySeconds,reinforcements,destinationId,destinationObjective,...travel.length?{travel}:{},...rewards.some(row=>row.length)?{rewards}:{},
     finish:last.kind==='finishMission',nextLevel:last.kind==='finishMission'?last.nextLevel:undefined
   };
   const rebuilt=fightSteps(plan);
@@ -228,6 +238,13 @@ function fightContext(doc:QuickForgeDocument,original?:LogicRule){
   if(!logic||matches?.length!==1||!sameJson(matches[0],original)||!readCampaignFight(original))
     throw Error('This sequence changed. Reopen it before applying edits.');
   return {...doc,logic:{...logic,rules:logic.rules.filter(r=>r.id!==original.id)}};
+}
+
+export function campaignPickups(doc:QuickForgeDocument,editingId?:string){
+  const claimed=new Set<string>();
+  for(const rule of doc.logic?.rules??[])if(rule.enabled&&rule.id!==editingId)
+    for(const action of rule.actions)if(action.kind==='releaseSupplies')claimed.add(action.targetId);
+  return doc.placements.filter(p=>(p.tagClass==='weap'||p.tagClass==='eqip')&&!claimed.has(p.id));
 }
 
 export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight,original?:LogicRule) {
@@ -251,6 +268,11 @@ export function campaignFightIssue(doc:QuickForgeDocument,plan:CampaignFight,ori
     if(!doc.logic?.triggers.some(t=>t.id===stop.id))return 'Choose an existing area before fight '+(i+2)+'.';
     const issue=sequenceTextIssue('objective',stop.objective);
     if(issue)return 'Travel before fight '+(i+2)+' · '+issue;
+  }
+  const available=new Set(campaignPickups(doc).map(p=>p.id));
+  for(const [index,ids] of (plan.rewards??[]).entries()){
+    if(index>=stages.length&&ids.length)return 'Remove the extra reward or add another fight.';
+    for(const id of ids)if(!available.delete(id))return 'Fight '+(index+1)+' needs a placed weapon or equipment that no other reward uses.';
   }
   const cost=combatSteps(plan);
   if(plan.retrySeconds?.some(value=>value!=null&&(!Number.isInteger(value)||value<1||value>1092)))return 'Set each deadline between 1 and 1092 seconds.';
@@ -286,6 +308,9 @@ function fightSteps(plan:CampaignFight){
     actions:[{kind:'objective',text:plan.objective.trim()}]
   };
   const selected=new Set<string>();
+  const release=(index:number)=>{
+    for(const targetId of plan.rewards?.[index]??[])rule.actions.push({kind:'releaseSupplies',targetId});
+  };
   for(const [index,stage] of combatStages(plan).entries()){
     const seconds=plan.retrySeconds?.[index];
     if(index){
@@ -298,6 +323,7 @@ function fightSteps(plan:CampaignFight){
       const [encounterName,...additionalGroups]=stage.groups;
       for(const name of stage.groups)selected.add(name);
       rule.actions.push({kind:'timedEncounter',encounterName,seconds,...additionalGroups.length?{additionalGroups}:{}});
+      release(index);
       continue;
     }
     for(const encounterName of stage.groups){
@@ -305,6 +331,7 @@ function fightSteps(plan:CampaignFight){
       rule.actions.push({kind:'aiPlace',encounterName});
     }
     for(const encounterName of stage.groups)rule.actions.push({kind:'waitForEncounterClear',encounterName});
+    release(index);
   }
   if(plan.destinationId)rule.actions.push(
     {kind:'objective',text:plan.destinationObjective!.trim()},
@@ -350,6 +377,7 @@ export function joinCampaignFights(doc:QuickForgeDocument,original:LogicRule,dra
   const plan:CampaignFight={
     ...draft,second:second.groups[0],additionalSecond:second.groups.slice(1),nextObjective:second.objective,
     reinforcements,travel:[...travel,...(tail.travel??[])],
+    rewards:[...left.map((_,i)=>draft.rewards?.[i]??[]),...(tail.rewards??[])],
     retrySeconds:[...left.map((_,i)=>draft.retrySeconds?.[i]),...(tail.retrySeconds??[])],
     destinationId:tail.destinationId,destinationObjective:tail.destinationObjective,
     finish:tail.finish,nextLevel:tail.nextLevel
@@ -366,21 +394,22 @@ export function workshopFightItems(rule:LogicRule,nodes:readonly ForgeNode[]){
   if(!fight?.triggerId)return;
   const groups=new Set(combatStages(fight).flatMap(stage=>stage.groups));
   const areas=new Set(fightAreas(fight));
+  const rewards=new Set(fight.rewards?.flat());
   const ids=nodes.filter(node=>node.type==='trigger'?
-    areas.has(node.value.id):
+    areas.has(node.value.id):node.type==='placement'?rewards.has(node.value.id):
     (node.type==='campaignStart'||node.type==='campaignPatrol'||node.type==='campaignFiring')&&groups.has(node.value.encounterName))
     .map(node=>node.value.id);
   return {id:rule.id,name:rule.name,ids,groups:[...groups]};
 }
 
-export function copyWorkshopFight(doc:QuickForgeDocument,ruleId:string,areas:Map<string,string>,names:Map<string,string>){
+export function copyWorkshopFight(doc:QuickForgeDocument,ruleId:string,areas:Map<string,string>,names:Map<string,string>,pickups=new Map<string,string>()){
   const rule=doc.logic?.rules.find(r=>r.id===ruleId);
   const fight=rule&&readCampaignFight(rule);
   if(!fight?.triggerId)throw Error('Choose an enabled campaign fight that starts in an area.');
-  return insertCampaignFightCopy(doc,fight,areas,names);
+  return insertCampaignFightCopy(doc,fight,areas,names,pickups);
 }
 
-export function insertCampaignFightCopy(doc:QuickForgeDocument,fight:CampaignFight,areas:Map<string,string>,names:Map<string,string>){
+export function insertCampaignFightCopy(doc:QuickForgeDocument,fight:CampaignFight,areas:Map<string,string>,names:Map<string,string>,pickups:ReadonlyMap<string,string>=new Map()){
   function mapped(map:Map<string,string>,key:string){
     const copy=map.get(key);
     if(!copy)throw Error('Include all start and destination areas and squads for this fight.');
@@ -389,6 +418,11 @@ export function insertCampaignFightCopy(doc:QuickForgeDocument,fight:CampaignFig
   const stages=combatStages(fight).map(stage=>({...stage,groups:stage.groups.map(name=>mapped(names,name))}));
   const [first,second,...reinforcements]=stages;
   const next=addCampaignFight(doc,{...fight,triggerId:fight.triggerId?mapped(areas,fight.triggerId):'',
+    rewards:fight.rewards?.map(row=>row.map(id=>{
+      const target=pickups.get(id);
+      if(!target)throw Error('Include or choose a pickup for every fight reward.');
+      return target;
+    })),
     travel:fight.travel?.map(stop=>stop?{...stop,id:mapped(areas,stop.id)}:undefined),
     destinationId:fight.destinationId?mapped(areas,fight.destinationId):undefined,
     first:first.groups[0],additionalFirst:first.groups.slice(1),
@@ -879,7 +913,11 @@ export function removeLogicReferences(
       delete detached.positionControlId;
       return detached;
     }),
-    rules: doc.logic.rules.filter(
+    rules: doc.logic.rules.map(rule=>{
+      if(!rule.actions.some(a=>a.kind==='releaseSupplies'&&removed.has(a.targetId))||!readCampaignFight(rule))return rule;
+      // Deleting an optional pickup must not delete the fight that awards it.
+      return {...rule,actions:rule.actions.filter(a=>a.kind!=='releaseSupplies'||!removed.has(a.targetId))};
+    }).filter(
       (r) =>
         !('triggerId' in r.event && removed.has(r.event.triggerId)) &&
         !('targetId' in r.event && removed.has(r.event.targetId)) &&

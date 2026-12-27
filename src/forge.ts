@@ -443,15 +443,16 @@ export function copyWorkshopSet(doc:QuickForgeDocument,plan:ReturnType<typeof tr
   });
   const combined={...result,campaignEncounters:[...entries,...copies]};
   if(!fightId)return combined;
-  const areas=new Map<string,string>();
+  const areas=new Map<string,string>(),pickups=new Map<string,string>();
   ordinary.forEach((node,i)=>{
+    if(node.type==='placement'&&appended)pickups.set(node.value.id,appended.ids[i]);
     if(node.type==='trigger'&&appended){
       if(!pointInsideForgeRoom(combined,node.value.position))
         throw Error(node.value.name+' would be centered outside playable space. Include its room or change the offset.');
       areas.set(node.value.id,appended.ids[i]);
     }
   });
-  return copyWorkshopFight(combined,fightId,areas,names);
+  return copyWorkshopFight(combined,fightId,areas,names,pickups);
 }
 
 export function removeForgeNodes(doc: QuickForgeDocument, ids: string[]): QuickForgeDocument {

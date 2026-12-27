@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ForgeNode, QuickForgeDocument } from '../forge';
 import {
   type VariableComparison, addLogicTrigger,
-  addLogicSequence, duplicateLogicSequence, joinCampaignFights, addCampaignFight, readCampaignFight, fightPopulation, changeFightCount, moveCombatStage, campaignFightIssue, combatStages, combatSteps, sequenceStepLimit, type CampaignFight,
+  addLogicSequence, duplicateLogicSequence, campaignPickups, joinCampaignFights, addCampaignFight, readCampaignFight, fightPopulation, changeFightCount, moveCombatStage, campaignFightIssue, combatStages, combatSteps, sequenceStepLimit, type CampaignFight,
   bindLogicDevice,
   addHandwrittenSource,
   centerDoorTrigger,
@@ -809,6 +809,8 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
     }catch(error){return {issue:error instanceof Error?error.message:String(error),total:steps};}
   },[open,original,following,steps,doc,plan,arrival]);
   const editable=useMemo(()=>open?(doc.logic?.rules??[]).filter(rule=>readCampaignFight(rule)):[],[open,doc.logic?.rules]);
+  const pickups=useMemo(()=>open?campaignPickups(doc,original?.id):[],[open,doc,original?.id]);
+  const reserved=new Set(plan.rewards?.flat());
   const priorGroups=useMemo(()=>original?combatStages(readCampaignFight(original)!).flatMap(s=>s.groups):[],[original]);
   const removedNames=priorGroups.filter(n=>!used.has(n));
   const options=open&&groups.map(g=><option key={g.name} value={g.name}>{g.name} · {g.actorPath.split(/[\\/]/).at(-1)}</option>);
@@ -853,6 +855,9 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
         };
         const removed=plan.retrySeconds?.slice(0,index);
         const travel=plan.travel?.slice(0,index-1);
+        const rewards=plan.rewards?.slice(0,index);
+        const prizes=plan.rewards?.[index]??[];
+        const setRewards=(ids:string[])=>update({rewards:stages.map((_,i)=>i===index?ids:plan.rewards?.[i]??[])});
         const stop=plan.travel?.[index-1];
         const changeStop=(id:string,objective=stop?.objective??'')=>{
           const route=[...(plan.travel??[])];
@@ -895,6 +900,18 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
           </details>}
           {population.rows.length>0&&population.missing&&seconds==null&&<small role="status">No enemies on {population.missing}. This fight may advance immediately.</small>}
           <label>{label} objective<input value={stage.objective} maxLength={254} placeholder={index?'Defeat the reinforcements':'Clear the landing zone'} onChange={e=>change(stage.groups,e.target.value)}/></label>
+          <details>
+            <summary>Supplies after fight {index+1} · {prizes.length}</summary>
+            <small>Place weapons or equipment in the level. Selected items stay hidden until this fight is clear.</small>
+            {prizes.map(id=><div className="button-row" key={id}>
+              {pickups.find(p=>p.id===id)?.name??'Unavailable pickup'}
+              <button type="button" onClick={()=>setRewards(prizes.filter(p=>p!==id))}>Remove reward</button>
+            </div>)}
+            <label>Add pickup<select value="" disabled={steps>=sequenceStepLimit} onChange={e=>{if(e.target.value)setRewards([...prizes,e.target.value]);}}>
+              <option value="">{steps>=sequenceStepLimit?'No steps left':pickups.some(p=>!reserved.has(p.id))?'Choose a placed pickup':'Place an unused pickup first'}</option>
+              {pickups.map(p=>!reserved.has(p.id)&&<option key={p.id} value={p.id}>{p.name} · {p.position.map(n=>Number(n.toFixed(1))).join(', ')}</option>)}
+            </select></label>
+          </details>
           <div className="button-row">
             <label><input type="checkbox" checked={seconds!=null} onChange={e=>setLimit(e.target.checked?60:undefined)}/>Retry on timeout</label>
             {seconds!=null&&<label>Seconds<NumberField label={label+' fight seconds'} value={seconds} min={1} max={1092} step={1} onCommit={n=>setLimit(Math.round(n))}/></label>}
@@ -902,7 +919,7 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
             {index>0&&<button type="button" disabled={!canMove} onClick={()=>update(moveCombatStage(plan,index,-1))}>Move fight earlier</button>}
             {index+1<stages.length&&<button type="button" disabled={!canMove} onClick={()=>update(moveCombatStage(plan,index,1))}>Move fight later</button>}
             {unused&&(seconds!=null||steps+2<=sequenceStepLimit)&&<button type="button" onClick={()=>change([...stage.groups,unused.name])}>Add group to this fight</button>}
-            {index>0&&index===stages.length-1&&<button type="button" onClick={()=>index===1?update({travel,retrySeconds:removed,second:'',additionalSecond:[],nextObjective:''}):update({travel,retrySeconds:removed,reinforcements:extra.slice(0,-1)})}>Remove last fight</button>}
+            {index>0&&index===stages.length-1&&<button type="button" onClick={()=>index===1?update({rewards,travel,retrySeconds:removed,second:'',additionalSecond:[],nextObjective:''}):update({rewards,travel,retrySeconds:removed,reinforcements:extra.slice(0,-1)})}>Remove last fight</button>}
           </div>
         </div>;
       })}
@@ -1019,7 +1036,7 @@ function RuleSequences({projectId,waves,allowCrew,hillIds,setStartLock,signals,r
     {rules.map(rule=>{
       const split=rule.branch?.otherwiseFrom;
       const updateAction=(index:number, action:LogicAction)=>changeRule(rule.id,current=>({
-        ...current,once:current.once||action.kind==='timedEncounter'||action.kind==='finishMission',
+        ...current,once:current.once||action.kind==='releaseSupplies'||action.kind==='timedEncounter'||action.kind==='finishMission',
         actions:current.actions.map((step,i)=>i===index?action:step),
       }));
       const moveAction=(index:number, direction:number)=>changeRule(rule.id,current=>{
@@ -1133,7 +1150,7 @@ function RuleSequences({projectId,waves,allowCrew,hillIds,setStartLock,signals,r
               const chosen=(step.kind==='timedEncounter'?timedGroups:spawnGroups)[0];
               return chosen?{...item,action:{...step,encounterName:chosen.name}}:item;
             });
-            if(rule.event.kind==='waveCleared'&&availablePickups[0])
+            if((campaign||rule.event.kind==='waveCleared')&&availablePickups[0])
               availableActions.push({label:'Release weapon or supplies',action:{kind:'releaseSupplies',targetId:availablePickups[0].id}});
             const crewGroups=allowCrew?groups.filter(group=>eligibleCrew(group)&&!crews.has(group.name)):[];
             const craft=firstVehicle&&!firstVehicle.locked?firstVehicle:vehicles.find(v=>!v.locked);
@@ -1153,7 +1170,7 @@ function RuleSequences({projectId,waves,allowCrew,hillIds,setStartLock,signals,r
                       ? {...selected,name:action.name} : selected);
                 }}>
                   {!availableActions.some(item=>actionKey(item.action)===key) &&
-                    <option value={key}>{action.kind==='aiVehicleLoad'?'Seat AI crew':action.kind==='releaseSupplies'?'Release supplies · needs a wave clear':'Existing step'}</option>}
+                    <option value={key}>{action.kind==='aiVehicleLoad'?'Seat AI crew':action.kind==='releaseSupplies'?'Release supplies · check mode and pickup':'Existing step'}</option>}
                   {availableActions.map(item=><option key={actionKey(item.action)} value={actionKey(item.action)}
                     disabled={(item.action.kind==='waitForVariable'&&!variables.length)||(item.action.kind==='timedEncounter'&&(!timedGroups.length||otherSave))||
                       (item.action.kind==='aiPlace'&&!spawnGroups.length)||
@@ -1250,7 +1267,7 @@ function RuleSequences({projectId,waves,allowCrew,hillIds,setStartLock,signals,r
                 <button title="Select door in viewport" onClick={()=>onSelect(action.targetId)}>Select</button>
               </div>}
               {action.kind==='releaseSupplies' && <div className="forge-sequence-target">
-                <label title="This placed weapon or equipment appears at its viewport position after the wave.">Pickup<select
+                <label title="This placed weapon or equipment appears at its placed position when this step runs.">Pickup<select
                   aria-label="Supply pickup" value={action.targetId} onChange={e=>updateAction(index,{...action,targetId:e.target.value})}>
                   {!pickups.some(p=>p.id===action.targetId)&&<option value={action.targetId}>Missing placement</option>}
                   {availablePickups.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
@@ -1291,7 +1308,7 @@ function RuleSequences({projectId,waves,allowCrew,hillIds,setStartLock,signals,r
             ...r,actions:[...r.actions,{kind:'delay',seconds:1}],
           }))}>{split===undefined?'Add step':'Add otherwise step'}</button>
           <label><input type="checkbox" checked={rule.enabled} onChange={e=>changeRule(rule.id,r=>({...r,enabled:e.target.checked}))}/>Enabled</label>
-          <label><input type="checkbox" checked={rule.once} disabled={rule.event.kind==='waveCleared'||rule.actions.some(step=>step.kind==='timedEncounter'||step.kind==='finishMission')} onChange={e=>changeRule(rule.id,r=>({...r,once:e.target.checked}))}/>Once</label>
+          <label><input type="checkbox" checked={rule.once} disabled={rule.event.kind==='waveCleared'||rule.actions.some(step=>step.kind==='timedEncounter'||step.kind==='finishMission'||step.kind==='releaseSupplies')} onChange={e=>changeRule(rule.id,r=>({...r,once:e.target.checked}))}/>Once</label>
         </div>
         {(selectedDoor || rule.condition) && <label title="Evaluate this door's position when the event starts">
           <input type="checkbox" checked={!!rule.condition} disabled={!selectedDoor && !rule.condition}

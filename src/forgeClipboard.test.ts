@@ -353,6 +353,14 @@ it('moves a staged fight to another campaign with new and existing areas as one 
   assert.deepEqual(historyReducer(undone,{type:'redo'}).current!.quickForge!.logic,logic);
   assert.throws(()=>place(new Map([[end.id,'gone']])),/existing destination/);
   assert.equal(JSON.stringify([mission,dest]),snapshot);
+  const local=structuredClone(dest);
+  local.quickForge!.placements.push({id:'local',tagClass:'weap',name:'Local weapon',tagPath:'weapons/rifle',
+    tagId:3,sourceProjectId:null,sourceSha256:null,position:[0,0,0],rotation:[0,0,0],team:0,respawnSeconds:0,visible:true,locked:false});
+  const withPrize={...prepared,fight:{...prepared.fight!,rewards:[['source']]}};
+  assert.throws(()=>placeTransferredFight(local,mission,withPrize,[5,2,0],90,new Map()),/pickup/);
+  const bound=placeTransferredFight(local,mission,withPrize,[5,2,0],90,new Map(),new Map([['source','local']]));
+  const rebound=readCampaignFight(bound.project.quickForge.logic!.rules[0])!;
+  assert.deepEqual(rebound.rewards,[['local'],[]]);
 });
 
 it('transfers a mixed campaign squad with shared actor and weapon ownership in one edit',async()=>{

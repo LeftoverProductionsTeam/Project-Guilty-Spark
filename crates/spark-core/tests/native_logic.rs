@@ -798,6 +798,30 @@ fn survival_wave_releases_one_dormant_pickup_and_rejects_duplicate_ownership() {
     assert!(l::validate(&doc).unwrap_err().to_string().contains("Once enabled"));
 }
 
+#[test]
+fn campaign_pickup_waits_for_its_once_only_event() {
+    let mut doc = level();
+    doc.game_mode = "campaign".into();
+    let mut pickup = doc.placements[0].clone();
+    pickup.id = "ammo".into();
+    pickup.name = "Shotgun reward".into();
+    pickup.tag_class = "weap".into();
+    pickup.tag_path = "weapons/shotgun/shotgun".into();
+    doc.placements.push(pickup);
+    doc.logic.as_mut().unwrap().rules[0].actions.push(l::Action::ReleaseSupplies {target_id:"ammo".into()});
+    let source = l::generate(&doc).unwrap().unwrap().content;
+    let name = l::native_name("supply", "ammo");
+    assert!(source.find("(sleep_until").unwrap() < source.find(&format!("(object_create {name})")).unwrap());
+    let writes = l::scenario_commands(&doc, "levels/test/reward").unwrap();
+    let row = writes.iter().find(|row| row.args.contains(&name)).unwrap();
+    assert!(row.args.windows(2).any(|args| args == ["weapons[0].not_placed.automatically", "1"]));
+    doc.logic.as_mut().unwrap().rules[0].once = false;
+    assert!(l::validate(&doc).unwrap_err().to_string().contains("Once enabled"));
+    doc.logic.as_mut().unwrap().rules[0].once = true;
+    doc.game_mode = "slayer".into();
+    assert!(l::validate(&doc).is_err());
+}
+
 fn conquest_level() -> q::QuickForgeDocument {
     let mut d = level();
     d.game_mode = "king".into();

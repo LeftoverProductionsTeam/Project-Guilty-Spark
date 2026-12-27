@@ -13,7 +13,7 @@ import {
   connectDoor,
   connectVehicleCrew, crewSeatReview, passengerSeatIssue, removeLogicReferences,
   referencesLogicTarget, reservedSequenceTargets, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue, campaignSequenceIssue, eligibleCrew,
-  type LogicRule, type LogicAction, removeSequenceStep, checkpointAfterFight, joinCampaignFights, addCampaignFight, readCampaignFight, moveCombatStage,
+  type LogicRule, type LogicAction, removeSequenceStep, checkpointAfterFight, campaignPickups, joinCampaignFights, addCampaignFight, readCampaignFight, moveCombatStage,
   type CampaignFight, changeFightCount, fightPopulation,
   copyDeviceBehavior,
   extractionLayout,
@@ -584,6 +584,35 @@ it('reopens and revises combat stages without replacing unrelated or custom step
     const draft=readCampaignFight(prior)!;
     assert.deepEqual(addCampaignFight(saved,draft,prior).logic,saved.logic);
   }
+});
+
+it('keeps supply releases tied to their fight across joins, retries and pickup deletion',()=>{
+  const doc:QuickForgeDocument={...base,gameMode:'campaign',campaignEncounters:['pier','ridge'].map(name=>({
+    name,position:[0,0,0],actorPath:'characters/grunt/grunt',startActive:true})),
+    placements:[{...base.placements[0],tagClass:'weap',id:'gun'},{...base.placements[0],tagClass:'eqip',id:'kit'}]};
+  const first:CampaignFight={first:'pier',second:'',triggerId:'',objective:'Clear',nextObjective:'',finish:false,rewards:[['gun']]};
+  const mission=addCampaignFight(doc,first);
+  assert.deepEqual(campaignPickups(mission).map(p=>p.id),['kit']);
+  const tail={...first,first:'ridge',objective:'Hold',finish:true,rewards:[['kit']]};
+  assert.throws(()=>addCampaignFight(mission,{...tail,rewards:[['gun']]}),/placed weapon/);
+  const saved=addCampaignFight(mission,tail);
+  const [start,end]=saved.logic!.rules;
+  const merged=joinCampaignFights(saved,start,first,end,'');
+  const rule=merged.logic!.rules[0];
+  const recovered=readCampaignFight(JSON.parse(JSON.stringify(rule)))!;
+  assert.deepEqual(recovered.rewards,[['gun'],['kit']]);
+  assert.deepEqual(rule.actions.map(a=>a.kind),['objective','aiPlace','waitForEncounterClear','releaseSupplies',
+    'saveAndWait','objective','aiPlace','waitForEncounterClear','releaseSupplies','finishMission']);
+  const swap=moveCombatStage(recovered,1,-1);
+  const revised=addCampaignFight(merged,{...swap,retrySeconds:[20]},rule);
+  const updated=revised.logic!.rules[0];
+  assert.deepEqual(updated.actions[2],{kind:'releaseSupplies',targetId:'kit'});
+  assert.equal(updated.actions[1].kind,'timedEncounter');
+  assert.deepEqual(readCampaignFight(updated)!.rewards,[['kit'],['gun']]);
+  assert.throws(()=>addCampaignFight(doc,{...first,rewards:[['kit','kit']]}),/placed weapon/);
+  const kept=removeLogicReferences(merged,new Set(['gun']))!;
+  assert.deepEqual(readCampaignFight(kept.rules[0])!.rewards,[[],['kit']]);
+  assert.deepEqual(readCampaignFight(rule)!.rewards,[['gun'],['kit']]);
 });
 
 it('joins two visual fights into one guarded route with a single mission outcome',()=>{
