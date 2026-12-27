@@ -89,7 +89,11 @@ pub enum Event {
     Enter { trigger_id: String },
     Exit { trigger_id: String },
     Timer { seconds: f32 },
-    WaveCleared { wave: u8 },
+    WaveCleared {
+        wave: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        round: Option<u8>,
+    },
     Conquest { signal: String, percent: u8 },
     VehicleOccupied { target_id: String },
     VehicleEmpty { target_id: String },
@@ -515,10 +519,10 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
             Event::VehicleOccupied { target_id } | Event::VehicleEmpty { target_id }
                 if !campaign_sequence || !doc.placements.iter().any(|p| p.id == *target_id && p.tag_class == "vehi" && p.native_name.is_some()) =>
                     return invalid("Vehicle occupancy events require a named vehicle in editable Campaign source"),
-            Event::WaveCleared { wave } if doc.native.is_some()
+            Event::WaveCleared { wave, round } if doc.native.is_some()
                 || !matches!(doc.game_mode.as_str(), "firefight" | "zombie")
-                || !rule.once || !(1..=32).contains(wave) =>
-                return invalid("A wave-clear connection needs editable Firefight or Zombie Survival source, a wave from 1 to 32, and Once enabled"),
+                || !rule.once || !(1..=32).contains(wave) || !(1..=32).contains(&round.unwrap_or(1)) =>
+                return invalid("A wave-clear connection needs editable Firefight or Zombie Survival source, a wave and round from 1 to 32, and Once enabled"),
             Event::Timer{seconds:s} if !seconds(*s)||(!rule.once&&*s<1./30.)=>return invalid("A repeating timer must yield for at least one native tick; maximum delay is one hour"),
             _=>(),
         }
@@ -830,9 +834,18 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 lines.push(format!("  (sleep_until {} 1)", variable_condition(name, *at_least, *comparison))),
             Event::Conquest { signal, percent } => lines.push(format!("  (sleep_until {} 1)", conquest_condition(signal, *percent))),
             Event::Timer { seconds } => lines.extend(sleep_lines(*seconds)),
-            Event::WaveCleared { wave } => lines.push(format!(
-                "  (sleep_until (and (= gs_ff_round 1) (= gs_ff_wave {wave}) (= gs_ff_state 3)) 1)"
-            )),
+            Event::WaveCleared { wave, round } => {
+                let round = round.unwrap_or(1);
+                // The controller advances the round before replacing the old wave
+                // and clear state. Let that transition finish, even for one-wave rounds.
+                if round > 1 {
+                    lines.push(format!("  (sleep_until (= gs_ff_round {round}) 1)"));
+                    lines.push("  (sleep 1)".into());
+                }
+                lines.push(format!(
+                    "  (sleep_until (and (= gs_ff_round {round}) (= gs_ff_wave {wave}) (= gs_ff_state 3)) 1)"
+                ));
+            }
             Event::VehicleOccupied { target_id } =>
                 lines.push(format!("  (sleep_until {} 1)", vehicle_occupied(doc, target_id))),
             Event::VehicleEmpty { target_id } => {

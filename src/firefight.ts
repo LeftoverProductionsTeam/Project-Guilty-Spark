@@ -90,6 +90,10 @@ export function wavePopulation(config:FirefightConfig,wave:WaveDefinition,round:
 export function editWaveTimeline(project:import('./types').Project, next:FirefightConfig) {
   const before=project.firefight?.waves, doc=project.quickForge, logic=doc?.logic;
   const updated={...project,firefight:next};
+  if(project.firefight&&next.rounds<project.firefight.rounds){
+    for(const rule of logic?.rules??[])if(rule.enabled&&rule.event.kind==='waveCleared'&&(rule.event.round??1)>next.rounds)
+      throw Error('Move “'+rule.name+'” from round '+rule.event.round+' to an earlier round before reducing the count.');
+  }
   if(!before || !doc || !logic || !logic.rules.some(rule=>rule.event.kind==='waveCleared') ||
     (before.length===next.waves.length && before.every((wave,i)=>wave.id===next.waves[i].id)))return updated;
   const positions=new Map(next.waves.map((wave,i)=>[wave.id,i+1]));

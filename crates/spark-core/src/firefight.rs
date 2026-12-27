@@ -1571,7 +1571,11 @@ pub fn native_round_plan(project: &crate::project::Project) -> Result<Option<Nat
     if &bound != config { return invalid("Firefight rules changed after preparing the native controller. Prepare native solo round again before building; the previous-good map remains unchanged"); }
     validate_native_round_rules(config)?;
     for rule in doc.logic.iter().flat_map(|logic| &logic.rules).filter(|rule| rule.enabled) {
-        if let crate::native_logic::Event::WaveCleared { wave } = rule.event {
+        if let crate::native_logic::Event::WaveCleared { wave, round } = rule.event {
+            let round = round.unwrap_or(1);
+            if round == 0 || u16::from(round) > config.rounds {
+                return invalid(format!("Logic sequence '{}' needs round {round}. Choose a round from 1 to {} or increase the round count.", rule.name, config.rounds));
+            }
             if usize::from(wave) > config.waves.len() {
                 return invalid(format!("Logic sequence '{}' refers to wave {wave}, but this round has only {} waves", rule.name, config.waves.len()));
             }

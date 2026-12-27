@@ -19,7 +19,7 @@ export type LogicEvent =
   | { kind:'variable'; name:string; atLeast:number; comparison?:VariableComparison }
   | { kind: 'enter' | 'exit'; triggerId: string }
   | { kind: 'timer'; seconds: number }
-  | { kind: 'waveCleared'; wave: number }
+  | { kind: 'waveCleared'; wave: number; round?:number }
   | { kind: 'conquest'; signal: string; percent: number }
   | { kind: 'vehicleOccupied' | 'vehicleEmpty'; targetId: string };
 export type LogicAction =
@@ -681,18 +681,18 @@ function simpleWaveSupplies(rule:LogicRule){
 }
 
 export function waveSupplyOwners(doc:QuickForgeDocument){
-  const owners=new Map<string,{wave:number;custom?:string}>();
+  const owners=new Map<string,{wave:number;round:number;custom?:string}>();
   for(const rule of doc.logic?.rules??[]){
     const editable=simpleWaveSupplies(rule);
     for(const a of rule.actions)if(a.kind==='releaseSupplies'){
-      owners.set(a.targetId,{wave:rule.event.kind==='waveCleared'?rule.event.wave:0,
+      owners.set(a.targetId,{wave:rule.event.kind==='waveCleared'?rule.event.wave:0,round:rule.event.kind==='waveCleared'?rule.event.round??1:1,
         custom:editable&&!owners.has(a.targetId)?undefined:rule.name||'Existing sequence'});
     }
   }
   return owners;
 }
 
-export function setWaveSupply(project:import('./types').Project,pickupIds:string|readonly string[],waveId:string){
+export function setWaveSupply(project:import('./types').Project,pickupIds:string|readonly string[],waveId:string,round=1){
   const doc=project.quickForge,waves=project.firefight?.waves;
   if(!doc||doc.native||!waves||!['firefight','zombie'].includes(doc.gameMode)||
     !['haloCustomEdition','chupathingyCe','mccSteam'].includes(doc.runtimeId))
@@ -702,12 +702,14 @@ export function setWaveSupply(project:import('./types').Project,pickupIds:string
   const wave=waveId?waves.findIndex(w=>w.id===waveId)+1:0;
   if(waveId&&(!wave||wave>32||waves.filter(w=>w.id===waveId).length!==1))
     throw Error('Choose a unique wave from the first 32.');
+  if(wave&&(!Number.isInteger(round)||round<1||round>Math.min(32,project.firefight!.rounds)))
+    throw Error('Choose a round in the current native plan.');
   const owners=waveSupplyOwners(doc),changed=new Set<string>();
   for(const id of typeof pickupIds==='string'?[pickupIds]:pickupIds){
     if(!eligible.has(id))throw Error('Choose an unlocked weapon or equipment placement.');
     const previous=owners.get(id);
     if(previous?.custom)throw Error('Edit “'+previous.custom+'” in Logic / Events to change this pickup.');
-    if((previous?.wave??0)!==wave)changed.add(id);
+    if((previous?.wave??0)!==wave||(wave&&previous?.round!==round))changed.add(id);
   }
   if(!changed.size)return project;
   const logic=logicDocument(doc);
@@ -715,10 +717,10 @@ export function setWaveSupply(project:import('./types').Project,pickupIds:string
     rule.actions=rule.actions.filter(a=>a.kind!=='releaseSupplies'||!changed.has(a.targetId));
   logic.rules=logic.rules.filter(r=>!simpleWaveSupplies(r)||r.actions.length);
   if(wave)for(const pickupId of changed){
-    let group=logic.rules.find(r=>simpleWaveSupplies(r)&&r.event.kind==='waveCleared'&&r.event.wave===wave&&r.actions.length<sequenceStepLimit);
+    let group=logic.rules.find(r=>simpleWaveSupplies(r)&&r.event.kind==='waveCleared'&&r.event.wave===wave&&(r.event.round??1)===round&&r.actions.length<sequenceStepLimit);
     if(!group){
       if(logic.rules.length>=32)throw Error('Free a sequence in Logic / Events or choose a wave with room for more supplies.');
-      group={id:'wave-supply-'+crypto.randomUUID(),name:waveSupplyName,enabled:true,once:true,event:{kind:'waveCleared',wave},actions:[]};
+      group={id:'wave-supply-'+crypto.randomUUID(),name:waveSupplyName,enabled:true,once:true,event:{kind:'waveCleared',wave,...(round===1?{}:{round})},actions:[]};
       logic.rules.push(group);
     }
     group.actions.push({kind:'releaseSupplies',targetId:pickupId});

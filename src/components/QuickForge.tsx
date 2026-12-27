@@ -4225,7 +4225,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       edit={(next,label)=>savePickups(next.powerups??[],label)} onBuild={configureBuildTools}/>}
                   </>}
                   {tab === 'properties' && !pickup && chosen.length <= 1 && (
-                    <ForgeProperties projectId={project.id} waves={project.firefight?.waves}
+                    <ForgeProperties projectId={project.id} waves={project.firefight?.waves} rounds={project.firefight?.rounds}
                       caveControls={caveControls}
                       readOnly={studioRole === 'viewer'}
                       missionGatedExtraction={project.studio?.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}
@@ -5002,7 +5002,7 @@ function ForgeSourceText({value,onCommit,placeholder,materialName=false}:{
 }
 
 function ForgeProperties({
-  projectId,waves,
+  projectId,waves,rounds,
   caveControls,
   document: doc,
   weaponPaths,
@@ -5021,6 +5021,7 @@ function ForgeProperties({
   document: QuickForgeDocument;
   caveControls: import('react').ReactNode;
   readOnly: boolean;
+  rounds?: number;
   waves?: readonly import('../firefight').WaveDefinition[];
   weaponPaths?: string[];
   onBakeNative:(quality:"draft"|"final")=>Promise<void>;
@@ -5088,7 +5089,7 @@ function ForgeProperties({
         <strong>{chosen.length ? `${chosen.length} selected` : 'Map properties'}</strong>
         <Pill>{node ? nodeCategory(node) : doc.gameMode}</Pill>
       </div>
-      <LogicEvents projectId={projectId} waves={waves} missionGatedExtraction={missionGatedExtraction} document={doc} node={node} source={logicSource} commit={commit} onSelect={onSelectLogic} />
+      <LogicEvents projectId={projectId} waves={waves} rounds={rounds} missionGatedExtraction={missionGatedExtraction} document={doc} node={node} source={logicSource} commit={commit} onSelect={onSelectLogic} />
       {node ? (
         <fieldset disabled={node.value.locked}>
           <label className="forge-field">

@@ -36,9 +36,16 @@ function WaveSupplies({project,busy,edit}:{project:Project;busy:boolean;edit:(ne
   const query=search.trim().toLowerCase();
   const matches=open?pickups.filter(p=>(!assigned||owners.has(p.id))&&(!query||(p.name+' '+p.tagPath).toLowerCase().includes(query))):[];
   const batch=matches.filter(p=>!p.locked&&!owners.get(p.id)?.custom).map(p=>p.id);
-  function assign(ids:string|string[],waveId:string){
+  const [chosenRound,setChosenRound]=useState(1);
+  const rounds=Math.min(32,project.firefight!.rounds);
+  const batchRound=Math.min(chosenRound,rounds);
+  const sets=project.firefight!.setCount??1,perSet=project.firefight!.rounds/sets;
+  const roundChoices=Array.from({length:rounds},(_,i)=><option key={i} value={i+1}>
+    {sets>1?'Set '+(Math.floor(i/perSet)+1)+' · Round '+(i%perSet+1):'Round '+(i+1)}
+  </option>);
+  function assign(ids:string|string[],waveId:string,round:number){
     try{
-      const next=setWaveSupply(project,ids,waveId);
+      const next=setWaveSupply(project,ids,waveId,round);
       if(next!==project)edit(next,'Change wave supplies');
       setProblem('');
     }catch(error){setProblem(error instanceof Error?error.message:String(error));}
@@ -47,7 +54,7 @@ function WaveSupplies({project,busy,edit}:{project:Project;busy:boolean;edit:(ne
   return <details className="forge-details" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>Map pickups · {pickups.length} weapons and equipment</summary>
     {open&&<>
-      <p className="subtle">Hide a pickup until a wave clears in round 1. It appears once where you placed it. Prepare the native solo round and build to play.</p>
+      <p className="subtle">Hide a pickup until a wave clears in the selected round. It appears once where you placed it. Prepare the native solo round and build to play.</p>
       {doc.logic?.manualSource!=null&&<Notice>Return to visual events in Logic / Events to edit supplies.</Notice>}
       {!pickups.length?<p>Place a weapon or equipment from the Asset Library in the Level Editor first.</p>:<>
         <div className="button-row">
@@ -56,7 +63,8 @@ function WaveSupplies({project,busy,edit}:{project:Project;busy:boolean;edit:(ne
           <label><input type="checkbox" checked={assigned} onChange={e=>{setAssigned(e.target.checked);setPage(0);}}/>Assigned only</label>
         </div>
         {batch.length>1&&<label>All {batch.length} editable matches across pages
-          <select disabled={busy||doc.logic?.manualSource!=null} value="choose" onChange={e=>assign(batch,e.target.value)}>
+          {rounds>1&&<select aria-label="Round for matching pickups" value={batchRound} onChange={e=>setChosenRound(Number(e.target.value))}>{roundChoices}</select>}
+          <select disabled={busy||doc.logic?.manualSource!=null} value="choose" onChange={e=>assign(batch,e.target.value,batchRound)}>
             <option disabled value="choose">Change all matching pickups…</option>
             <option value="">Available from the start</option>
             {waves.map((wave,i)=><option key={wave.id} value={wave.id}>After wave {i+1} · {wave.name}</option>)}
@@ -68,13 +76,20 @@ function WaveSupplies({project,busy,edit}:{project:Project;busy:boolean;edit:(ne
           const unavailable=owner&&!waves[owner.wave-1];
           return <label key={p.id} title={p.tagPath}>{p.name} · {p.position.map(v=>Number(v.toFixed(1))).join(', ')}
             {owner?.custom?<small>Managed by “{owner.custom}” in Logic / Events</small>:
-              <select disabled={busy||p.locked||doc.logic?.manualSource!=null}
+              <>
+              {owner&&!unavailable&&(rounds>1||owner.round>rounds)&&<select aria-label={'Release round for '+p.name} value={owner.round}
+                disabled={busy||p.locked||doc.logic?.manualSource!=null}
+                onChange={e=>assign(p.id,waves[owner.wave-1].id,Number(e.target.value))}>
+                {owner.round>rounds&&<option value={owner.round} disabled>Choose a new round</option>}
+                {roundChoices}
+              </select>}
+              <select aria-label={'Release wave for '+p.name} disabled={busy||p.locked||doc.logic?.manualSource!=null}
                 value={unavailable?'missing':owner?waves[owner.wave-1].id:''}
-                onChange={e=>assign(p.id,e.target.value)}>
+                onChange={e=>assign(p.id,e.target.value,owner?.round??1)}>
                 <option value="">Available from the start</option>
                 {unavailable&&<option disabled value="missing">Choose another wave</option>}
                 {waves.map((wave,i)=><option key={wave.id} value={wave.id}>After wave {i+1} · {wave.name}</option>)}
-              </select>}
+              </select></>}
             {p.locked&&<small>Unlock this pickup in the Level Editor.</small>}
           </label>;
         })}

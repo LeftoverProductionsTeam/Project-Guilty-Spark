@@ -777,7 +777,8 @@ fn survival_wave_releases_one_dormant_pickup_and_rejects_duplicate_ownership() {
     pickup.tag_path = "weapons/shotgun/shotgun".into();
     doc.placements.push(pickup);
     let rule = &mut doc.logic.as_mut().unwrap().rules[0];
-    rule.event = l::Event::WaveCleared { wave: 2 };
+    rule.event = serde_json::from_str(r#"{"kind":"waveCleared","wave":2}"#).unwrap();
+    assert_eq!(serde_json::to_value(&rule.event).unwrap(),serde_json::json!({"kind":"waveCleared","wave":2}));
     rule.actions.push(l::Action::ReleaseSupplies { target_id: "ammo".into() });
 
     let source = l::generate(&doc).unwrap().unwrap().content;
@@ -789,7 +790,16 @@ fn survival_wave_releases_one_dormant_pickup_and_rejects_duplicate_ownership() {
     assert!(pickup_write.args.windows(2).any(|args| args == ["weapons[0].name", "1"]));
     assert!(pickup_write.args.windows(2).any(|args| args == ["weapons[0].not_placed.automatically", "1"]));
 
+    doc.logic.as_mut().unwrap().rules[0].event = l::Event::WaveCleared { wave: 2, round: Some(3) };
+    let later = l::generate(&doc).unwrap().unwrap().content;
+    assert!(later.contains("(sleep_until (= gs_ff_round 3) 1)"));
+    assert!(later.contains("(sleep_until (and (= gs_ff_round 3) (= gs_ff_wave 2) (= gs_ff_state 3)) 1)"));
+    for round in [0, 33] {
+        doc.logic.as_mut().unwrap().rules[0].event = l::Event::WaveCleared { wave: 2, round: Some(round) };
+        assert!(l::validate(&doc).is_err());
+    }
     let rule = &mut doc.logic.as_mut().unwrap().rules[0];
+    rule.event = l::Event::WaveCleared { wave: 2, round: None };
     rule.actions.push(l::Action::ReleaseSupplies { target_id: "ammo".into() });
     assert!(l::validate(&doc).unwrap_err().to_string().contains("one release action"));
     let rule = &mut doc.logic.as_mut().unwrap().rules[0];

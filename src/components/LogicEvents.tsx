@@ -82,7 +82,7 @@ function CrewSeats({projectId,vehicle,group,rules,editing,value,change,label,are
 /** Instance-bound authoring inside the existing Inspector/history/compiler. */
 export default function LogicEvents({
   projectId,document: doc,
-  waves,
+  waves,rounds,
   node,
   source,
   missionGatedExtraction=false,
@@ -92,6 +92,7 @@ export default function LogicEvents({
 }: {
   projectId?:string;
   document: QuickForgeDocument;
+  rounds?: number;
   waves?: readonly import('../firefight').WaveDefinition[];
   node: ForgeNode | null;
   source?: NativeLogicSource;
@@ -512,7 +513,7 @@ export default function LogicEvents({
             commit(next,following?'Join combat sequences':original?'Revise combat objective':'Add combat objective');
             setError('');
           }}/>}
-          <RuleSequences projectId={projectId} mapName={doc.name} mapVersion={doc.runtimeId==='mccSteam'?13:609} waves={waves} hillIds={hillAreas(doc.objectives).map(h=>h.usageId)}
+          <RuleSequences rounds={rounds} projectId={projectId} mapName={doc.name} mapVersion={doc.runtimeId==='mccSteam'?13:609} waves={waves} hillIds={hillAreas(doc.objectives).map(h=>h.usageId)}
             setStartLock={(hill,initiallyLocked)=>{
               const current=latestDocument.current;
               const next=logicDocument(current);
@@ -780,6 +781,7 @@ type SequenceProps = {
   mapName:string; mapVersion:13|609;
   renameWriter:(id:string,index:number,name:string)=>void;
   allowCrew:boolean;
+  rounds?: number;
   waves?: readonly import('../firefight').WaveDefinition[];
   hillIds:number[];
   setStartLock:(hill:number,locked:boolean)=>void;
@@ -991,7 +993,7 @@ function CampaignFightSetup({doc,commit}:{doc:QuickForgeDocument;commit:(plan:Ca
   </details>;
 }
 
-function RuleSequences({projectId,waves,allowCrew,hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
+function RuleSequences({projectId,waves,rounds,allowCrew,hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
   campaign,mapName,mapVersion,survival,onSelect,renameWriter,changeRule,addSequence,duplicateRule,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
   const variables=sequenceVariables(logic?.rules??[]);
@@ -1109,20 +1111,30 @@ function RuleSequences({projectId,waves,allowCrew,hillIds,setStartLock,signals,r
                     onCommit={percent=>changeRule(rule.id,r=>r.event.kind==='conquest'?{...r,event:{...r.event,percent:Math.round(percent)}}:r)}/>
                 </label>}
             </>
-            : rule.event.kind==='waveCleared' ? <label>
-              First round · wave cleared
+            : rule.event.kind==='waveCleared' ? <>
+              <label>Round
+                <select aria-label="Cleared round number" value={rule.event.round??1}
+                  onChange={e=>{
+                    const round=Number(e.target.value);
+                    changeRule(rule.id,r=>r.event.kind==='waveCleared'?{...r,event:{kind:'waveCleared',wave:r.event.wave,...(round>1?{round}:{})}}:r);
+                  }}>
+                  {(rule.event.round??1)>Math.min(32,rounds??32)&&<option disabled value={rule.event.round}>Round {rule.event.round} missing</option>}
+                  {Array.from({length:Math.min(32,rounds??32)},(_,i)=><option key={i} value={i+1}>Round {i+1}</option>)}
+                </select>
+              </label>
+              <label>Wave cleared
               {waves?.length ? <select aria-label="Cleared wave number" value={rule.event.wave}
-                onChange={e=>changeRule(rule.id,r=>({...r,event:{kind:'waveCleared',wave:Number(e.target.value)}}))}>
+                onChange={e=>changeRule(rule.id,r=>r.event.kind==='waveCleared'?{...r,event:{...r.event,wave:Number(e.target.value)}}:r)}>
                 {(rule.event.wave<1||rule.event.wave>Math.min(32,waves.length))&&<option disabled value={rule.event.wave}>Wave {rule.event.wave} missing – choose another</option>}
                 {waves.slice(0,32).map((wave,i)=><option key={wave.id} value={i+1}>{i+1} · {wave.name}{wave.boss?' (boss)':''}</option>)}
               </select> : <>
                 <NumberField label="Cleared wave number" value={rule.event.wave} min={1} max={32}
-                  onCommit={wave=>changeRule(rule.id,r=>({...r,event:{kind:'waveCleared',wave:Math.round(wave)}}))}/>
+                  onCommit={wave=>changeRule(rule.id,r=>r.event.kind==='waveCleared'?{...r,event:{...r.event,wave:Math.round(wave)}}:r)}/>
                 <small>Set up waves in Firefight rules before building this round.</small>
               </>}
               {waves&&waves.length>32&&<small>Native solo rounds support the first 32 waves. Shorten the round before compiling.</small>}
               {waves?.length&&rule.event.wave>waves.length?<small role="alert">This round has {waves.length} waves. Select an existing wave before building.</small>:null}
-            </label>
+            </label></>
             : <label>{'triggerId' in rule.event ? 'Volume' : 'Vehicle'}
               <select aria-label={'triggerId' in rule.event ? 'Connection trigger' : 'Connection vehicle'}
                 value={'triggerId' in rule.event ? rule.event.triggerId : rule.event.targetId}
