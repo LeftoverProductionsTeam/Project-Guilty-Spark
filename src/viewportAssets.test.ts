@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { hasImportedPickup, hasPickupRules, hasVehicleRules } from './components/WorkspaceActivity';
-import { nativePickupRule, editNativePickup, vehiclePlacementRule, kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, createModelDetailHints, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
+import { nativePickupGroup, editPickupGroup, nativePickupRule, editNativePickup, vehiclePlacementRule, kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, createModelDetailHints, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project, SceneObject, MapInspection } from './types';
 
 it('offers pickup setting checks only for native CE pickup edits',()=>{
@@ -285,15 +285,25 @@ it.each([609,13])('binds the selected vehicle to its original multiplayer rules 
   expect(find()).toBeUndefined();
 });
 
-it.each([609,13])('edits native pickup settings as one change and preserves other fields (%i)',version=>{
-  const marker={kind:'Netgame item',id:'netgame-equipment-2',tagId:7,sourceOffset:8256} as SceneObject;
-  const fields=['flags','seconds','mode-0','mode-1','mode-2','mode-3'].map((suffix,i)=>({
-    key:'pickup-2-'+suffix,kind:i===1?'i16':'u16',value:[0x8100,-1,13,0,0,0][i],min:i===1?-32768:0,max:65535,
-  }));
-  const inspection={header:{version,scenarioType:1},sha256:'map',scenarioPath:'arena',
+function pickupFixture(version:number){
+  const markers=[1,2,3].map(index=>({
+    kind:'Netgame item',id:'netgame-equipment-'+index,tagId:7,sourceOffset:8256+(index-2)*144,
+  } as SceneObject));
+  const fields=[1,2,3].flatMap(index=>{
+    const values=index===2?[0x8100,-1,13,0,0,0]:[0x201,30,2,5,0,0];
+    return ['flags','seconds','mode-0','mode-1','mode-2','mode-3'].map((suffix,i)=>({
+      key:'pickup-'+index+'-'+suffix,kind:i===1?'i16':'u16',value:values[i],min:i===1?-32768:0,max:65535,
+    }));
+  });
+  const inspection={header:{version,scenarioType:1},sha256:'map',scenarioPath:'arena',objects:markers,
     tags:[{class:'scnr',id:3,path:'arena',external:false,fields}]} as MapInspection;
-  const original={source:{sha256:'map',cacheVersion:version},
+  const original={source:{sha256:'map',cacheVersion:version},scene:markers,
     tagEdits:[{tagId:3,fieldKey:'pickup-1-seconds',value:40}]} as Project;
+  return {inspection,original,markers,originals:new Map(markers.map(row=>[row.id,row] as const))};
+}
+
+it.each([609,13])('edits native pickup settings as one change and preserves other fields (%i)',version=>{
+  const {inspection,original,markers:[,marker]}=pickupFixture(version);
   const read=(project:Project)=>nativePickupRule(project,inspection,marker,marker)!;
   expect(read(original)).toMatchObject({pickupModes:null,respawnSeconds:-1,changed:false});
   const floating=editNativePickup(original,read(original),{levitate:true});
@@ -312,4 +322,40 @@ it.each([609,13])('edits native pickup settings as one change and preserves othe
   expect(nativePickupRule(original,inspection,marker,{...marker,sourceOffset:99})).toBeUndefined();
   inspection.header.scenarioType=0;
   expect(read(original)).toBeUndefined();
+});
+
+it.each([609,13])('batch pickup changes preserve mixed fields and unselected placements (%i)',version=>{
+  const {original,inspection,markers:[other,a,b],originals}=pickupFixture(version);
+  const group=(project:Project)=>nativePickupGroup(project,inspection,originals,[a,b])!;
+  expect(group(original)).toMatchObject({count:2,respawnSeconds:null,levitate:null,pickupModes:null,changed:false});
+  const delayed=editPickupGroup(original,group(original),{respawnSeconds:47});
+  expect(group(delayed)).toMatchObject({respawnSeconds:47,levitate:null,pickupModes:null,changed:true});
+  expect(delayed.tagEdits).toHaveLength(3);
+  expect(delayed.tagEdits).toEqual(expect.arrayContaining([...original.tagEdits,
+    {tagId:3,fieldKey:'pickup-2-seconds',value:47},{tagId:3,fieldKey:'pickup-3-seconds',value:47}]));
+  const read=(row:SceneObject)=>nativePickupRule(delayed,inspection,row,row);
+  expect(read(a)).toMatchObject({levitate:false,pickupModes:null});
+  expect(read(b)).toMatchObject({levitate:true,pickupModes:['slayer','race']});
+  expect(read(other)?.respawnSeconds).toBe(40);
+  const revised=editPickupGroup(delayed,group(delayed),{levitate:true,pickupModes:['ctf','king']});
+  expect(group(revised)).toMatchObject({levitate:true,pickupModes:['ctf','king'],respawnSeconds:47});
+  expect(revised.tagEdits.filter(e=>e.fieldKey.endsWith('-flags'))).toEqual([
+    {tagId:3,fieldKey:'pickup-2-flags',value:0x8101}]);
+  expect(editPickupGroup(revised,group(revised),'reset')).toEqual(original);
+  expect(original.tagEdits).toEqual([{tagId:3,fieldKey:'pickup-1-seconds',value:40}]);
+});
+
+it('rejects incomplete pickup selections and invalid batch edits without partial changes',()=>{
+  const {original,inspection,markers:[,a,b],originals}=pickupFixture(609);
+  const group=(...selection:SceneObject[])=>nativePickupGroup(original,inspection,originals,selection);
+  for(const rows of [[],[a],[a,a],[a,b,{...b}],[a,{...b,kind:'Vehicle'}],[a,{...b,sourceOffset:0}]]){
+    expect(group(...rows)).toBeUndefined();
+  }
+  const valid=group(a,b)!;
+  expect(valid).toBeDefined();
+  for(const change of [{respawnSeconds:3601},{respawnSeconds:0.5},{pickupModes:[]},
+    {pickupModes:['king','king']},{respawnSeconds:25,pickupModes:['ctf','allGames']}]){
+    expect(()=>editPickupGroup(original,valid,change)).toThrow();
+  }
+  expect(original.tagEdits).toEqual([{tagId:3,fieldKey:'pickup-1-seconds',value:40}]);
 });

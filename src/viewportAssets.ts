@@ -537,8 +537,25 @@ export function vehiclePlacementRule(project: Pick<Project,'source'|'bspAssembly
 // filters stay untouched unless the creator explicitly replaces that list.
 const pickupCodes = new Map<number,string>([[1,'ctf'],[2,'slayer'],[3,'oddball'],[4,'king'],[5,'race'],[12,'allGames']] as const);
 const pickupNames = new Map<string,number>(Array.from(pickupCodes,([code,name])=>[name,code] as const));
+function pickupIndex(project:Project,inspection:MapInspection,only?:string){
+  const tag=inspection.tags.find(t=>t.class==='scnr'&&!t.external&&t.path===inspection.scenarioPath);
+  if(!tag)return;
+  const fields=new Map<string,Map<string,TagField>>();
+  const prefix=only===undefined?'pickup-':'pickup-'+only+'-';
+  for(const field of tag.fields){
+    if(!field.key.startsWith(prefix))continue;
+    const id=/^pickup-(\d+)-(.+)$/.exec(field.key);
+    if(!id)continue;
+    let row=fields.get(id[1]);
+    if(!row){ row=new Map(); fields.set(id[1],row); }
+    row.set(id[2],field);
+  }
+  const edits=new Map(project.tagEdits.filter(e=>e.tagId===tag.id&&e.fieldKey.startsWith(prefix)).map(e=>[e.fieldKey,e.value]));
+  return {tag,fields,edits};
+}
+
 export function nativePickupRule(project:Project,inspection:MapInspection|null|undefined,
-  original:SceneObject|undefined,chosen:SceneObject|undefined){
+  original:SceneObject|undefined,chosen:SceneObject|undefined,index?:ReturnType<typeof pickupIndex>){
   if(!original || original.kind!=='Netgame item'||!chosen||chosen.id!==original.id||
     chosen.kind!==original.kind||chosen.sourceModel||chosen.assetId||original.tagId==null||
     chosen.tagId!==original.tagId||original.sourceOffset==null||chosen.sourceOffset!==original.sourceOffset||
@@ -548,14 +565,14 @@ export function nativePickupRule(project:Project,inspection:MapInspection|null|u
   const match=/^netgame-equipment-(0|[1-9]\d*)$/.exec(original.id);
   if(!match||![609,13].includes(header.version)||project.source?.cacheVersion!==header.version||
     header.extended||header.compressed||header.legacyTagSizeRepair)return;
-  const tag=inspection.tags.find(t=>t.class==='scnr'&&!t.external&&t.path===inspection.scenarioPath);
-  if(!tag)return;
-  const prefix='pickup-'+match[1]+'-';
-  const fields=new Map(tag.fields.filter(f=>f.key.startsWith(prefix)).map(f=>[f.key.slice(prefix.length),f]));
+  const lookup=index??pickupIndex(project,inspection,match[1]);
+  const fields=lookup?.fields.get(match[1]);
+  if(!lookup||!fields)return;
+  const {tag,edits}=lookup;
   const flags=fields.get('flags'),seconds=fields.get('seconds');
   const slots=[0,1,2,3].map(i=>fields.get('mode-'+i)).filter((f):f is TagField=>f?.kind==='u16');
   if(flags?.kind!=='u16'||seconds?.kind!=='i16'||slots.length!==4)return;
-  const read=(f:TagField)=>fieldValue(project,tag,f);
+  const read=(f:TagField)=>edits.get(f.key)??f.value;
   const values=slots.map(read);
   const ids=values.filter(code=>code!==0);
   const standard=ids.length>0&&new Set(ids).size===ids.length&&
@@ -563,6 +580,50 @@ export function nativePickupRule(project:Project,inspection:MapInspection|null|u
   return {tag,flags,seconds,slots,respawnSeconds:read(seconds),levitate:!!(read(flags)&1),
     pickupModes:standard?ids.map(id=>pickupCodes.get(id)!):null,
     changed:[flags,seconds,...slots].some(f=>read(f)!==f.value)};
+}
+
+export function nativePickupGroup(project:Project,inspection:MapInspection|null|undefined,
+  originals:ReadonlyMap<string,SceneObject>,selected:SceneObject[]){
+  if(!inspection||selected.length<2||selected.some(o=>o.kind!=='Netgame item')||
+      new Set(selected.map(o=>o.id)).size!==selected.length)return;
+  const index=pickupIndex(project,inspection);
+  if(!index)return;
+  const rules:NonNullable<ReturnType<typeof nativePickupRule>>[]=[];
+  for(const object of selected){
+    const rule=nativePickupRule(project,inspection,originals.get(object.id),object,index);
+    if(!rule)return;
+    rules.push(rule);
+  }
+  const first=rules[0];
+  const modes=first.pickupModes;
+  return {rules,count:rules.length,changed:rules.some(r=>r.changed),
+    respawnSeconds:rules.every(r=>r.respawnSeconds===first.respawnSeconds)?first.respawnSeconds:null,
+    levitate:rules.every(r=>r.levitate===first.levitate)?first.levitate:null,
+    pickupModes:modes&&rules.every(r=>r.pickupModes?.length===modes.length&&
+      r.pickupModes.every(mode=>modes.includes(mode)))?modes:null};
+}
+
+export function editPickupGroup(project:Project,group:NonNullable<ReturnType<typeof nativePickupGroup>>,
+  change:Parameters<typeof editNativePickup>[2]){
+  // Partition once. Each single-row edit sees only its own six settings, so
+  // changing one property preserves mixed values and unrelated tag edits.
+  const rows=new Map<string,Project['tagEdits']>();
+  for(const rule of group.rules){
+    const row:Project['tagEdits']=[];
+    for(const field of [rule.flags,rule.seconds,...rule.slots])rows.set(field.key,row);
+  }
+  const tagId=group.rules[0].tag.id;
+  const tagEdits=project.tagEdits.filter(edit=>{
+    const row=edit.tagId===tagId?rows.get(edit.fieldKey):undefined;
+    if(!row)return true;
+    row.push(edit);
+    return false;
+  });
+  for(const rule of group.rules){
+    const row={...project,tagEdits:rows.get(rule.flags.key)!};
+    tagEdits.push(...editNativePickup(row,rule,change).tagEdits);
+  }
+  return {...project,tagEdits};
 }
 
 export function editNativePickup(project:Project,rule:NonNullable<ReturnType<typeof nativePickupRule>>,

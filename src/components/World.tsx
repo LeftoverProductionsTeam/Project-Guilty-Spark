@@ -152,7 +152,7 @@ import { addHmvPlacement, isHmvPlacement, removeHmvPlacement, inspectForgeSideca
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {ViewportLibraryControls} from './ViewportAssetLibrary';
-import {nativePickupRule,editNativePickup,vehiclePlacementRule,createViewportCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
+import {nativePickupGroup,editPickupGroup,nativePickupRule,editNativePickup,vehiclePlacementRule,createViewportCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
 import type {ViewportAsset} from '../viewportAssets';
 import {useOwnedForgeModels,useLibraryModelDrop,forgeModelKey} from '../useOwnedForgeModels';
 import type {LibraryModelDrop,OwnedModelView} from '../useOwnedForgeModels';
@@ -875,6 +875,41 @@ function Scene({
     </>
   );
 }
+function SelectedPickupFields({group,apply}:{
+  group:NonNullable<ReturnType<typeof nativePickupGroup>>;
+  apply:(change:Parameters<typeof editPickupGroup>[2])=>void;
+}) {
+  const [delay,setDelay]=useState(30);
+  const [modes,setModes]=useState<string[]>(['allGames']);
+  const mixedDelay=group.respawnSeconds===null||group.respawnSeconds<0||group.respawnSeconds>3600;
+  const mixedModes=group.pickupModes===null;
+  return <fieldset className="forge-pickup-modes" style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
+    <legend>Selected pickups</legend>
+    <p className="subtle">Changes affect all {group.count} selected item spawns.</p>
+    {mixedDelay&&<small>Current delays vary or use a custom value. Apply to replace them.</small>}
+    <label>Respawn (seconds) · 0 uses the default
+      <NumberField label="Selected pickup respawn (seconds)" min={0} max={3600} step={1}
+        value={mixedDelay?delay:group.respawnSeconds!}
+        validate={value=>Number.isInteger(value)?'':'Enter whole seconds.'}
+        onCommit={respawnSeconds=>mixedDelay?setDelay(respawnSeconds):apply({respawnSeconds})}/>
+    </label>
+    {mixedDelay&&<button type="button" onClick={event=>{
+      const invalid=event.currentTarget.closest('fieldset')?.querySelector<HTMLInputElement>('input[type="number"][aria-invalid="true"]');
+      if(invalid)invalid.focus();
+      else apply({respawnSeconds:delay});
+    }}>Apply delay</button>}
+    <label><input type="checkbox" aria-label="Float above ground" checked={group.levitate===true}
+      ref={node=>{if(node)node.indeterminate=group.levitate===null;}}
+      onChange={event=>apply({levitate:event.target.checked})}/> Float above ground{group.levitate===null?' · Mixed':''}</label>
+    <span className="section-label">Pickup game modes</span>
+    {mixedModes&&<small>Current modes vary or use a custom filter. Apply to replace them.</small>}
+    <PickupModeChoices gameModes={group.pickupModes??modes}
+      onChange={pickupModes=>mixedModes?setModes(pickupModes):apply({pickupModes})}/>
+    {mixedModes&&<button type="button" onClick={()=>apply({pickupModes:modes})}>Apply game modes</button>}
+    <button type="button" disabled={!group.changed} onClick={()=>apply('reset')}>Reset selected pickups</button>
+  </fieldset>;
+}
+
 function TranslationFields({ action, value, onApply }: {
   action: string;
   value?: Vec3 | null;
@@ -2253,8 +2288,41 @@ export default function World({
   const yawOnly=cePickup||!!chosen&&yawOnlyKinds.includes(chosen.kind);
   const originalPickup=!cinematic&&!nativeSourceScope&&chosen?.kind==='Netgame item'
     ? originals.get(chosen.id) : undefined;
-  const pickupRule=useMemo(()=>nativePickupRule(project,inspection,originalPickup,chosen),
-    [project,inspection,originalPickup,chosen]);
+  const pickupRule=useMemo(()=>groupSelection.length>1?undefined:nativePickupRule(project,inspection,originalPickup,chosen),
+    [groupSelection.length,project,inspection,originalPickup,chosen]);
+  const pickupGroup=useMemo(()=>{
+    if(groupSelection.length<2||!originalPickup||cinematic||nativeSourceScope||cePoseLocked||
+      !immersiveWritable||!chosen||!groupSelection.includes(chosen.id))return;
+    const ids=new Set(groupSelection);
+    const rows=project.scene.filter(row=>ids.has(row.id));
+    if(rows.length!==groupSelection.length)return;
+    return nativePickupGroup(project,inspection,originals,rows);
+  },[groupSelection,originalPickup,cinematic,nativeSourceScope,cePoseLocked,immersiveWritable,chosen,project,inspection,originals]);
+  function changeSelectedPickups(change:Parameters<typeof editPickupGroup>[2]){
+    if(!pickupGroup||selectionChanged()||!immersiveWritable)return;
+    try{
+      const next=editPickupGroup(project,pickupGroup,change);
+      if(next!==project)edit(next,change==='reset'?'Reset selected pickups':'Edit selected pickups');
+    }catch(error){notify(String(error));}
+  }
+  const canSelectPickups=!cinematic&&!nativeSourceScope&&immersiveWritable&&!project.bspAssembly&&
+    !project.quickForge&&inspection?.header.scenarioType===1&&[609,13].includes(inspection.header.version)&&
+    !inspection.header.compressed&&!inspection.header.extended&&!inspection.header.legacyTagSizeRepair&&
+    project.source?.sha256===inspection.sha256;
+  const pickupIds=useMemo(()=>{
+    if(!canSelectPickups||!inspection)return;
+    const tag=inspection.tags.find(t=>t.class==='scnr'&&!t.external&&t.path===inspection.scenarioPath);
+    if(!tag)return;
+    const ids=new Map<string,string>();
+    for(const field of tag.fields){
+      const row=/^pickup-(\d+)-flags$/.exec(field.key);
+      if(!row)continue;
+      const id='netgame-equipment-'+row[1];
+      const collection=lookupTag(inspection.tags,originals.get(id)?.tagId);
+      if(collection?.class==='itmc'&&!collection.external)ids.set(id,collection.path.replaceAll('\\','/'));
+    }
+    return ids;
+  },[canSelectPickups,inspection,originals]);
   const importedSettings=cePickup?(chosen?.sourceModel?.pickup??{
     respawnSeconds:30,levitate:false,pickupModes:['allGames'],
   }):null;
@@ -2319,7 +2387,10 @@ export default function World({
     const next = additive ? (current.includes(ids[0]) ? current.filter(id => id !== ids[0]) : [...current, ...ids]) : ids;
     setSelected(next.includes(ids[0]) ? ids[0] : next.at(-1) ?? null, undefined, false);
     setGroupSelection(next.length > 1 ? next : []);
-    if (next.some(id => !viewportProject.scene.some(object => object.id === id))) setBsp(-1);
+    if(next.length>1){
+      const visibleIds=new Set(viewportProject.scene.map(object=>object.id));
+      if(next.some(id=>!visibleIds.has(id)))setBsp(-1);
+    }else if(next.length&&!viewportProject.scene.some(object=>object.id===next[0]))setBsp(-1);
   };
   const focusOutliner=useOutlinerFocus(project.id,'world',activity.active&&!cinematic&&!xrActive,(kind,id)=>{
     if(cameraLocked||externalCameraAuthority||cinematic||xrActive)return;
@@ -2349,9 +2420,9 @@ export default function World({
       value.id===object.id ? {...value,visible:!value.visible} : value)}, `Toggle visibility: ${object.name}`);
   };
   // Keep cached rows bound to current history, camera and selection actions.
-  const outlinerActions=useRef({select:selectOutlinerObjects,focus:focusOutliner,toggle:toggleOutlinerObject});
+  const outlinerActions=useRef({select:selectOutlinerObjects,focus:focusOutliner,toggle:toggleOutlinerObject,show:inspector.show});
   useLayoutEffect(()=>{
-    outlinerActions.current={select:selectOutlinerObjects,focus:focusOutliner,toggle:toggleOutlinerObject};
+    outlinerActions.current={select:selectOutlinerObjects,focus:focusOutliner,toggle:toggleOutlinerObject,show:inspector.show};
   });
   const showPlacements=keepOutliner||!library;
   const placementLabel=useMemo(()=>modelLabels(project.assets),[project.assets]);
@@ -2362,7 +2433,8 @@ export default function World({
       for (const object of project.scene) {
         const category = ({'Player spawn':'Player spawns', Scenery:'Scenery', Vehicle:'Vehicles', Weapon:'Weapons',
           Equipment:'Equipment', Biped:'Bipeds', 'Netgame item':'Item spawns'} as Record<string,string>)[object.kind] ?? object.kind;
-        if (!matches(category, object.kind, placementLabel(object), authoredName(object))) continue;
+        if (!matches(category, object.kind, placementLabel(object), authoredName(object),
+          object.kind==='Netgame item'?pickupIds?.get(object.id):undefined)) continue;
         const group = placementGroups.get(category);
         if (group) group.push(object);
         else placementGroups.set(category, [object]);
@@ -2372,6 +2444,12 @@ export default function World({
     return [...placementGroups].map(([category, objects]) =>
       <OutlinerGroup projectId={project.id} searching={!!query.trim()} key={category} label={category} count={objects.length}
         select={() => outlinerActions.current.select(objects.map(object => object.id))}>
+        {category==='Item spawns'&&pickupIds&&objects.length>1&&
+          objects.every(row=>pickupIds.has(row.id)&&originals.has(row.id)&&!row.sourceModel&&!row.assetId)&&
+          <button type="button" className="small-button" onClick={()=>{
+            outlinerActions.current.select(objects.map(object=>object.id));
+            outlinerActions.current.show('details');
+          }}>{query.trim()?'Edit matching item spawns':'Edit all item spawns'}</button>}
         {objects.map(object => {
           const active = object.id === selected || selectedIds.has(object.id);
           return <div className={`object-row ${active ? 'selected' : ''}`} key={object.id}
@@ -2381,6 +2459,8 @@ export default function World({
               onClick={event => {
                 const ids = event.shiftKey ? outlinerRange(objects.map(row => row.id), chosen?.id, object.id) : [object.id];
                 outlinerActions.current.select(ids, !event.shiftKey && (event.ctrlKey || event.metaKey));
+                if(query.trim()&&pickupIds?.has(object.id)&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey)
+                  outlinerActions.current.show('details');
               }}
               onDoubleClick={() => outlinerActions.current.focus('object',object.id)}>
               <Box size={13} style={{color:colors[object.kind]}} />
@@ -2395,7 +2475,7 @@ export default function World({
           </div>;
         })}
       </OutlinerGroup>);
-  },[showPlacements,placementLabel,project.scene,project.id,query,authoredNames,originals,selected,groupSelection,chosen?.id,ceSourceBuild]);
+  },[showPlacements,placementLabel,project.scene,project.id,query,authoredNames,originals,selected,groupSelection,chosen?.id,ceSourceBuild,pickupIds]);
   const selectNativeMarker = (id: string) => setSelected(id, undefined, false);
 
   const campaignForgeMap = inspection?.header.version === 5 && inspection.header.scenarioType === 0 &&
@@ -4330,7 +4410,7 @@ export default function World({
               : selectedAuthoredName ?? chosen?.name ?? selectedMarker?.label ?? (selectedLevel === -1 ? 'Whole map' : terrain ? 'Terrain surface' : 'No selection')}</strong>
             {chosen && groupSelection.length<=1 && <small>Placed instance · {chosen.kind}</small>}
             {selectedMarker && <small>Compiled scenario · {selectedMarker.category}</small>}
-            {chosen && groupSelection.length>1 && <small>Select one object to edit its properties.</small>}
+            {chosen && groupSelection.length>1 && !pickupGroup && <small>Select one object to edit its properties.</small>}
           </div>
           {terrain && <section className="inspector-body" aria-label="Terrain surface">
             <div className="terrain-material-rows">
@@ -4354,6 +4434,7 @@ export default function World({
             <TranslationFields action="Set map offset" value={project.ceWorldTranslation ?? null} onApply={stageWholeMap} />
           </div>}
           {chosen && groupSelection.length > 1 && immersiveWritable && !nativeSourceScope && <div className="inspector-body">
+            {pickupGroup&&<SelectedPickupFields key={JSON.stringify(groupSelection)} group={pickupGroup} apply={changeSelectedPickups}/>}
             {cePoseLocked?<Notice>Select only placements with supported CE transforms to move them together.</Notice>
               :<TranslationFields action="Move selected objects" onApply={moveSelectedObjects} />}
           </div>}

@@ -679,6 +679,7 @@ fn campaign_rendered(log: &str, name: &str) -> bool {
 }
 
 struct PlayClient {
+    spawn_rows: Option<Arc<Mutex<String>>>,
     campaign: Option<Arc<CampaignWatch>>,
     process: ce_host_native::OwnedProcess,
     tail: Arc<Mutex<Vec<u8>>>,
@@ -1481,12 +1482,36 @@ fn play_command(state:&AppState, reg: &runtime::RuntimeRegistration, stage: &Sta
     #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
     Ok(command)
 }
-fn capture(mut pipe: impl Read + Send + 'static, tail: Arc<Mutex<Vec<u8>>>, drive: bool, campaign: Option<Arc<CampaignWatch>>) -> std::thread::JoinHandle<()> {
+fn capture(mut pipe: impl Read + Send + 'static, tail: Arc<Mutex<Vec<u8>>>, drive: bool, campaign: Option<Arc<CampaignWatch>>, spawn_rows: Option<Arc<Mutex<String>>>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let mut bytes = [0;4096];
         let mut recent = Vec::new();
+        let mut partial = Vec::new();
+        let mut oversized = false;
         while let Ok(n) = pipe.read(&mut bytes) {
             if n==0 { break; }
+            // The host prints the spawn table once. A busy map can roll
+            // those rows out of the console before map identity is confirmed.
+            // Each pipe owns its partial line. Never join two different pipes.
+            if let Some(rows) = &spawn_rows {
+                for part in bytes[..n].split_inclusive(|b| *b == b'\n') {
+                    oversized |= partial.len() + part.len() > 1024;
+                    if !oversized { partial.extend_from_slice(part); }
+                    if part.last() == Some(&b'\n') {
+                        if !oversized {
+                            if let Ok(line) = std::str::from_utf8(&partial) {
+                                if line.contains("network test: spawn ") {
+                                    if let Ok(mut pending) = rows.lock() {
+                                        if pending.len() + line.len() <= 256 * 1024 { pending.push_str(line); }
+                                    }
+                                }
+                            }
+                        }
+                        partial.clear();
+                        oversized = false;
+                    }
+                }
+            }
             if let Some(watch) = campaign.as_ref().filter(|w| w.loaded.get().is_none()) {
                 recent.extend_from_slice(&bytes[..n]);
                 watch.observe(&String::from_utf8_lossy(&recent));
@@ -1546,16 +1571,17 @@ fn finish_session(session:&Session,result:Reply<()>){
     }
 }
 fn launch_client(command: Command) -> Reply<PlayClient> {
-    launch_with_telemetry(command, false, None)
+    launch_with_telemetry(command, false, None, false)
 }
-fn launch_with_telemetry(mut command: Command, drive: bool, campaign: Option<Arc<CampaignWatch>>) -> Reply<PlayClient> {
+fn launch_with_telemetry(mut command: Command, drive: bool, campaign: Option<Arc<CampaignWatch>>, collect_spawns:bool) -> Reply<PlayClient> {
     // Reuse the existing kill-on-owner-exit native process lifetime guard.
     let mut process=ce_host_native::OwnedProcess::spawn(&mut command)?;
     let tail=Arc::new(Mutex::new(Vec::new()));
     let mut captures=Vec::new();
-    if let Some(pipe)=process.child.stdout.take(){captures.push(capture(pipe,tail.clone(),drive,campaign.clone()));}
-    if let Some(pipe)=process.child.stderr.take(){captures.push(capture(pipe,tail.clone(),drive,campaign.clone()));}
-    Ok(PlayClient{process,tail,captures,campaign})
+    let spawn_rows=collect_spawns.then(||Arc::new(Mutex::new(String::new())));
+    if let Some(pipe)=process.child.stdout.take(){captures.push(capture(pipe,tail.clone(),drive,campaign.clone(),spawn_rows.clone()));}
+    if let Some(pipe)=process.child.stderr.take(){captures.push(capture(pipe,tail.clone(),drive,campaign.clone(),spawn_rows.clone()));}
+    Ok(PlayClient{process,tail,captures,campaign,spawn_rows})
 }
 fn prepare_clients(state:&AppState, reg:&runtime::RuntimeRegistration, stage:&Stage, pair:bool) -> Reply<(Command,Option<Command>)> {
     if pair {
@@ -1566,8 +1592,8 @@ fn prepare_clients(state:&AppState, reg:&runtime::RuntimeRegistration, stage:&St
 }
 fn launch_command((command,second): (Command,Option<Command>), stage: Stage) -> Reply<Running> {
     let campaign = stage.linked_campaign.then(|| Arc::new(CampaignWatch { start: stage.map.clone(), departed: AtomicBool::new(false), loaded:Default::default() }));
-    let host=launch_with_telemetry(command,stage.crossing.as_ref().is_some_and(|c| c.choice.drive),campaign.clone())?;
-    let guest=second.map(|command| launch_with_telemetry(command,false,campaign)).transpose()?;
+    let host=launch_with_telemetry(command,stage.crossing.as_ref().is_some_and(|c| c.choice.drive),campaign.clone(),stage.check_pickups)?;
+    let guest=second.map(|command| launch_with_telemetry(command,false,campaign,false)).transpose()?;
     Ok(Running{guest,host,stage,started:Instant::now()})
 }
 fn owned_session(workbench: &WorkbenchState, owner: &str, id: &str) -> Reply<Arc<Session>> {
@@ -1799,7 +1825,10 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 observe_reload(&mut observed_reload,&output);
             }
             if run.stage.check_pickups && fault.is_none() && view.game_sha256.is_some() {
-                observe_pickup_rules(&mut view.pickup_rules, &output);
+                if let Some(rows) = &run.host.spawn_rows {
+                    let pending = std::mem::take(&mut *lock(rows)?);
+                    if !pending.is_empty() { observe_pickup_rules(&mut view.pickup_rules, &pending); }
+                }
                 observe_pickups(&mut view.pickup_types, &output);
                 if let Some(log)=guest_output.as_deref().filter(|_|guest_map_loaded){
                     observe_player_pickups(&mut view.pickup_types,log,true);
@@ -2361,7 +2390,7 @@ mod tests {
         assert!(!watch.departed.load(Ordering::Relaxed));
         let bytes = format!("{}the scripts end first@ce, with second@ce next\n{}", " ".repeat(4088), " ".repeat(40000));
         let tail = Arc::new(Mutex::new(Vec::new()));
-        capture(std::io::Cursor::new(bytes.into_bytes()),tail.clone(),false,Some(watch.clone())).join().unwrap();
+        capture(std::io::Cursor::new(bytes.into_bytes()),tail.clone(),false,Some(watch.clone()),None).join().unwrap();
         assert!(watch.departed.load(Ordering::Relaxed));
         assert_eq!(tail.lock().unwrap().len(),32768);
         watch.departed.store(false, Ordering::Relaxed);
@@ -2440,6 +2469,18 @@ mod tests {
     fn session(id: &str, project: &str) -> Arc<Session> {
         Arc::new(Session { view:Mutex::new(View{crossing:None,pickup_types:vec![],pickup_rules:vec![],vehicle_types:vec![],local_pair:false,campaign_pair:false,guest_process_id:None,game_type_id:None,stock_mode:None,game_type_name:None,game_type_sha256:None,tracing_status:None,local_match:false,checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
     }
+    #[test]
+    fn stock_match_pickup_capture_survives_a_split_line_and_console_rollover() {
+        let tail = Arc::new(Mutex::new(Vec::new()));
+        let rows = Arc::new(Mutex::new(String::new()));
+        let row = "network test: spawn 7 0 12,0,0,0 13 1.00 2.00 3.00 1 items/active camo\r\n";
+        let text = format!("{}\n{row}{}\n{}network test: spawn 8\n{}", "x".repeat(4089),
+            "y".repeat(65536), "z".repeat(1024), "network test: spawn 9");
+        capture(std::io::Cursor::new(text.into_bytes()),tail.clone(),false,None,Some(rows.clone())).join().unwrap();
+        assert_eq!(lock(&rows).unwrap().as_str(),row);
+        assert!(!String::from_utf8_lossy(&lock(&tail).unwrap()).contains("spawn 7"));
+    }
+
     #[test]
     fn stock_match_pickup_receipt_matches_every_native_setting() {
         let mut rows = [PickupRule{index:4, name:"Rocket".into(), flags:0x8001,
@@ -2524,7 +2565,7 @@ mod tests {
     }
     #[test]fn console_reader_retains_final_fatal_bytes_and_keeps_its_original_bound(){
         let tail=Arc::new(Mutex::new(Vec::new()));let mut bytes=vec![b'x';65536];bytes.extend_from_slice(b"\nEXCEPTION halt final native diagnostic\n");
-        let reader=capture(std::io::Cursor::new(bytes),tail.clone(),false,None);reader.join().unwrap();let output=lock(&tail).unwrap();
+        let reader=capture(std::io::Cursor::new(bytes),tail.clone(),false,None,None);reader.join().unwrap();let output=lock(&tail).unwrap();
         assert_eq!(output.len(),32768);assert!(String::from_utf8_lossy(&output).ends_with("EXCEPTION halt final native diagnostic\n"));
     }
     #[test]

@@ -1514,6 +1514,101 @@ async function playPaintedCrossing(build,verified){
 
 // Reopen the exact generated arena as an imported map. The first launch
 // should validate a copy. Changing only private rules must reuse its ID.
+// Compare effect expiry and reacquisition on the same stationary living
+// player. A spawn table alone cannot demonstrate that an item respawned.
+function pickupTiming(samples,log,seconds){
+  const repeat=seconds*30, duration=4*30, through=repeat+duration+120;
+  for(const row of log.matchAll(/network test: tick (\d+) player 0: \(([^)]+)\) h([\d.]+)\/[\d.]+( camo)? g\d+\/\d+[^\r\n|]*? d(\d+)\b/g)){
+    const tick=Number(row[1]);
+    if(!tick||tick>through)continue;
+    const sample={position:row[2],alive:Number(row[3])>0&&row[5]==='0',active:!!row[4]};
+    if(samples.has(tick))expect(sample).toEqual(samples.get(tick));
+    samples.set(tick,sample);
+  }
+  if(!samples.has(through))return;
+  const active=[];
+  for(let tick=30;tick<=through;tick+=30){
+    const sample=samples.get(tick);
+    expect(sample?.alive,'living player at '+tick).toBe(true);
+    expect(sample.position).toBe(samples.get(30).position);
+    if(sample.active)active.push(tick);
+    if(tick!==duration&&tick!==repeat&&tick!==repeat+duration)
+      expect(sample.active,'camouflage at '+tick).toBe(tick<duration||(tick>repeat&&tick<repeat+duration));
+  }
+  return {duration:4,respawn:seconds,active,through};
+}
+
+async function checkPickupBatch(main,id,build,runtimeSha,status,hash){
+  const {project,inspection}=await invoke(main,'open_project',{id});
+  expect(inspection.sha256).toBe(build.sha256);
+  expect(project.tagEdits).toHaveLength(0);
+  const collections=new Set(inspection.tags.filter(t=>t.class==='itmc'&&
+    t.path.replaceAll('\\','/').toLowerCase().startsWith('spark/powerups/')).map(t=>t.id));
+  const markers=inspection.objects.filter(o=>o.kind==='Netgame item'&&collections.has(o.tagId));
+  expect(markers).toHaveLength(32);
+  const indices=markers.map(o=>Number(o.id.split('-').at(-1))).sort((a,b)=>a-b);
+  const keys=indices.map(i=>'pickup-'+i+'-seconds');
+  const scenario=inspection.tags.find(t=>t.class==='scnr'&&t.path===inspection.scenarioPath);
+  const expected=keys.map(fieldKey=>({tagId:scenario.id,fieldKey,value:13}));
+  await main.reload();
+  await chooseTool(main,'Map library');
+  await main.locator('.map-card[data-project-id="'+id+'"]').click();
+  await chooseTool(main,'Level editor');
+  await openDrawer(main,'Objects');
+  const list=main.getByRole('region',{name:'Objects panel',exact:true});
+  await list.getByLabel('Search scene objects',{exact:true}).fill('spark/powerups/');
+  await list.getByRole('button',{name:'Edit matching item spawns',exact:true}).click();
+  const group=main.getByRole('group',{name:'Selected pickups',exact:true});
+  const delay=group.getByRole('spinbutton',{name:'Selected pickup respawn (seconds)',exact:true});
+  await revealPagedControl(delay);
+  await expect(delay).toHaveValue('9');
+  await delay.fill('13');await delay.press('Enter');
+  const edits=async()=>(await state(main,id)).project.tagEdits;
+  await expect.poll(edits).toHaveLength(32);
+  await main.keyboard.press('Control+z');
+  await expect.poll(edits).toHaveLength(0);
+  await main.keyboard.press('Control+y');
+  await expect.poll(edits).toEqual(expect.arrayContaining(expected));
+  await main.keyboard.press('Control+s');
+  await expect.poll(async()=>(await state(main,id)).history.head.dirty).toBe(false);
+  const saved=await invoke(main,'open_project',{id});
+  expect(saved.project.tagEdits).toHaveLength(32);
+  expect(saved.project.tagEdits).toEqual(expect.arrayContaining(expected));
+  expect(saved.inspection.tags.find(t=>t.id===scenario.id).fields.filter(f=>keys.includes(f.key)&&f.value===9)).toHaveLength(32);
+  const bar=main.locator('.viewport-toolbar:visible');
+  await bar.getByRole('checkbox',{name:'Check pickups',exact:true}).check({timeout:15000});
+  const samples=new Map();
+  let running,timing;
+  try{
+    await bar.getByRole('button',{name:'Play',exact:true}).click();
+    await expect.poll(async()=>{
+      const alert=bar.locator('.forge-play-status[role="alert"]');
+      if(await alert.count())throw Error(await alert.innerText());
+      const session=await status();
+      if(session?.projectId!==id)return false;
+      if(session.phase==='failed')throw Error(session.error||session.detail);
+      timing=pickupTiming(samples,session.consoleTail??'',13);
+      if(!timing||!session.gameSha256||session.phase!=='running')return false;
+      running=session;
+      return true;
+    },{timeout:120000,intervals:[350,500]}).toBe(true);
+    expect(running.engineSha256['engine/forerunner.exe']).toBe(runtimeSha);
+    expect(running.pickupRules.filter(row=>row.confirmed&&row.seconds===13).map(row=>row.index)).toEqual(indices);
+    const copy=(await invoke(main,'project_build_history',{id})).builds.find(row=>row.id===running.gameBuildId);
+    expect(copy).toMatchObject({target:'ce-direct',status:'validated',sha256:running.gameSha256});
+    expect(copy.sha256).not.toBe(build.sha256);
+    expect(await hash(copy.output)).toBe(copy.sha256);
+    expect(await hash(build.output)).toBe(build.sha256);
+    await bar.getByRole('button',{name:'Stop playtest',exact:true}).click();
+    await expect.poll(status,{timeout:20000}).toMatchObject({id:running.id,phase:'stopped',processId:null});
+    return {indices,source:build.sha256,copy:copy.sha256,timing};
+  }finally{
+    const current=await status();
+    if(current?.projectId===id&&!['stopped','failed'].includes(current.phase))
+      await invoke(main,'runtime_rebuild_stop',{sessionId:current.id});
+  }
+}
+
 async function verifyImportedCeModes(main, importedId, mapSha, runtimeSha, hash){
   const status=()=>invoke(main,'runtime_rebuild_status');
   const history=async()=>(await invoke(main,'project_build_history',{id:importedId})).builds;
@@ -4349,32 +4444,15 @@ try{
           }
           if(cePowerups){
             evidence.camouflage??=log.match(/network test: tick [1-9]\d* player 0: \([^)]+\) h[1-9]\d*\.\d+\/\d+\.\d+ camo g\d+\/\d+/)?.[0];
-            // Keep overlapping tails idempotent. Bound expiry and reacquisition
-            // by consecutive whole-second samples of one stationary living player.
-            for(const row of log.matchAll(/network test: tick (\d+) player 0: \(([^)]+)\) h([\d.]+)\/[\d.]+( camo)? g\d+\/\d+[^\r\n|]*? d(\d+)\b/g)){
-              const tick=Number(row[1]);
-              if(!tick||tick>510)continue;
-              const sample={position:row[2],alive:Number(row[3])>0&&row[5]==='0',active:!!row[4]};
-              if(pickupSamples.has(tick))expect(sample).toEqual(pickupSamples.get(tick));
-              pickupSamples.set(tick,sample);
-            }
+            const timing=pickupTiming(pickupSamples,log,9);
             if(!session.gameSha256)return false;
-            const samples=[...pickupSamples].sort((a,b)=>a[0]-b[0]);
             firstLive??=performance.now();
-            if(!pickupSamples.has(510)){
-              if(performance.now()-firstLive>40000)throw Error('Missing pickup samples: '+JSON.stringify(samples)+' '+log.slice(-680));
+            if(!timing){
+              if(performance.now()-firstLive>40000)throw Error('Missing pickup samples: '+JSON.stringify([...pickupSamples])+' '+log.slice(-680));
               return false;
             }
-            const active=samples.filter(([,s])=>s.active).map(([t])=>t);
-            console.log('Camouflage active ticks',active);
-            for(let t=30;t<=510;t+=30){
-              const sample=pickupSamples.get(t);
-              expect(sample?.alive,'living player at '+t).toBe(true);
-              expect(sample.position).toBe(pickupSamples.get(30).position);
-              if(t!==120&&t!==270&&t!==390)expect(sample.active,'camouflage at '+t).toBe(t<120||(t>270&&t<390));
-            }
             expect(evidence.camouflage).toBeTruthy();
-            evidence.pickupTiming={duration:4,respawn:9,active,through:510};
+            evidence.pickupTiming=timing;
           }
           if(!evidence.mode||!evidence.spawn||!session.gameSha256||ceCustom&&(!evidence.selector||!evidence.score))return false;
           if(cePair&&!ceReduced&&!hasSeatReceipts(log))return false;
@@ -4549,7 +4627,8 @@ try{
           }
           step('Verified flag positions, team starts and a live CTF spawn',evidence.arena);
         }else if(ceArena){
-          const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+          const {inspection,project:compiledArena}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+          if(cePowerups)evidence.importedPowerupId=compiledArena.id;
           expect(inspection.header).toMatchObject({version:609,scenarioType:1});
           expect(inspection.sha256).toBe(build.sha256);
           const starts=inspection.objects.filter(row=>row.kind==='Player spawn');
@@ -4679,6 +4758,9 @@ try{
         if(ceVehicles){
           evidence.directVehicle=await verifyCopiedVehicle(main,evidence.importedVehicleId,build,initialVehicle,evidence.vehicle,runtimeSha,status,hash);
           step('Reopened a built map without a kit and verified the edited vehicle count in Slayer',evidence.directVehicle);
+        }else if(cePowerups){
+          evidence.batchPickup=await checkPickupBatch(main,evidence.importedPowerupId,build,runtimeSha,status,hash);
+          step('Revised only the 32 power-up timers and confirmed delayed camouflage reacquisition',evidence.batchPickup);
         }else if(ceDrive){
           evidence.drive=await verifyWorkshopDrive(build,evidence,running.ceResourceSha256,hash);
           step(ceCave?'Walked through both cave mouths and back':ceTerrain?'Walked over the terrain ridge and back':ceBranch?'Drove the arch and walked through the turn in both directions':
