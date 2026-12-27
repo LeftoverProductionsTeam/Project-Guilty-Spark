@@ -152,7 +152,7 @@ import { addHmvPlacement, isHmvPlacement, removeHmvPlacement, inspectForgeSideca
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {ViewportLibraryControls} from './ViewportAssetLibrary';
-import {vehiclePlacementRule,createViewportCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
+import {nativePickupRule,editNativePickup,vehiclePlacementRule,createViewportCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
 import type {ViewportAsset} from '../viewportAssets';
 import {useOwnedForgeModels,useLibraryModelDrop,forgeModelKey} from '../useOwnedForgeModels';
 import type {LibraryModelDrop,OwnedModelView} from '../useOwnedForgeModels';
@@ -2169,7 +2169,7 @@ export default function World({
       {key:'hmv-delay',label:'Respawn delay',value:placement.respawnSeconds,unit:'s'},
     ]:[]),
     ...(vrTag?.fields
-    .filter(field=>field.kind!=='reference'&&!field.key.startsWith('vehicle-spawn-flags-')&&field.max>field.min)
+    .filter(field=>field.kind!=='reference'&&!field.key.startsWith('vehicle-spawn-flags-')&&!/^pickup-\d+-/.test(field.key)&&field.max>field.min)
     .map(field=>({key:field.key,label:field.label,value:fieldValue(project,vrTag,field),unit:field.unit}))??[])],[project,vrTag,placement]);
   const xrReview=!!(nativeSourceScope||nativeAiStart?.active||nativeVolume?.active||nativeCommand?.active||nativeCamera?.active||pickTarget);
   const vrMayEdit=()=>activity.active&&immersiveWritable&&!xrReview&&!forgeLivePreview&&!ortho;
@@ -2251,12 +2251,24 @@ export default function World({
   const cePickup=ceImportSelected&&inspection?.header.scenarioType===1&&
     ['weap','eqip','itmc'].includes(chosen?.sourceModel?.class??'');
   const yawOnly=cePickup||!!chosen&&yawOnlyKinds.includes(chosen.kind);
-  const pickupSettings=cePickup?(chosen?.sourceModel?.pickup??{
+  const originalPickup=!cinematic&&!nativeSourceScope&&chosen?.kind==='Netgame item'
+    ? originals.get(chosen.id) : undefined;
+  const pickupRule=useMemo(()=>nativePickupRule(project,inspection,originalPickup,chosen),
+    [project,inspection,originalPickup,chosen]);
+  const importedSettings=cePickup?(chosen?.sourceModel?.pickup??{
     respawnSeconds:30,levitate:false,pickupModes:['allGames'],
   }):null;
-  function editPickup(fields:Partial<NonNullable<typeof pickupSettings>>) {
-    if(!pickupSettings||!chosen?.sourceModel||!immersiveWritable||nativeSourceScope)return;
-    const sourceModel={...chosen.sourceModel,pickup:{...pickupSettings,...fields}};
+  const pickupSettings=pickupRule??importedSettings;
+  function editPickup(fields:'reset'|{respawnSeconds?:number;levitate?:boolean;pickupModes?:string[]}) {
+    if(pickupRule){
+      if(!immersiveWritable||selectionChanged()||cePoseLocked||groupSelection.length>1)return;
+      try{edit(editNativePickup(project,pickupRule,fields),fields==='reset'?'Reset pickup':'Edit pickup settings');}
+      catch(error){notify(String(error));}
+      return;
+    }
+    if(fields==='reset')return;
+    if(!importedSettings||!chosen?.sourceModel||!immersiveWritable||nativeSourceScope)return;
+    const sourceModel={...chosen.sourceModel,pickup:{...importedSettings,...fields}};
     edit({...project,scene:project.scene.map(object=>object.id===chosen.id?{...object,sourceModel}:object)},
       'Edit imported pickup '+chosen.name);
   }
@@ -4448,20 +4460,28 @@ export default function World({
                     Restore CE visibility and scale{cePickup?' and clear tilt':''}
                   </button>}
               </>}
-              {pickupSettings&&<fieldset className="forge-pickup-modes" disabled={!immersiveWritable||!!nativeSourceScope}
+              {pickupSettings&&<fieldset key={chosen.id} className="forge-pickup-modes" disabled={!immersiveWritable||!!nativeSourceScope||!!pickupRule&&cePoseLocked}
                 style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
-                <legend>Imported pickup</legend>
-                <label>Respawn (seconds)
-                  <NumberField label="Pickup respawn (seconds)" min={1} max={3600} step={1}
+                <legend>{pickupRule?'Map pickup':'Imported pickup'}</legend>
+                {pickupRule&&(pickupRule.respawnSeconds<0||pickupRule.respawnSeconds>3600)
+                  ? <><span>Original respawn timing preserved.</span>
+                    <button type="button" onClick={()=>editPickup({respawnSeconds:0})}>Use default timing</button></>
+                  : <label>Respawn (seconds){pickupRule?' · 0 uses the default':''}
+                  <NumberField label="Pickup respawn (seconds)" min={pickupRule?0:1} max={3600} step={1}
                     value={pickupSettings.respawnSeconds}
                     validate={value=>Number.isInteger(value)?'':'Enter whole seconds.'}
                     onCommit={respawnSeconds=>editPickup({respawnSeconds})}/>
-                </label>
+                </label>}
                 <label><input type="checkbox" checked={pickupSettings.levitate}
                   onChange={event=>editPickup({levitate:event.target.checked})}/> Float above ground</label>
                 <span className="section-label">Pickup game modes</span>
-                <PickupModeChoices gameModes={pickupSettings.pickupModes??['allGames']}
-                  onChange={pickupModes=>editPickup({pickupModes})}/>
+                {pickupRule&&pickupRule.pickupModes===null
+                  ? <><span>This map uses a custom mode filter. Keep it or replace it to choose modes.</span>
+                    <button type="button" onClick={()=>editPickup({pickupModes:['allGames']})}>Replace filter with all games</button></>
+                  : <PickupModeChoices gameModes={pickupSettings.pickupModes??['allGames']}
+                    onChange={pickupModes=>editPickup({pickupModes})}/>}
+                {pickupRule&&<button type="button" disabled={!pickupRule.changed}
+                  onClick={()=>editPickup('reset')}>Reset pickup</button>}
               </fieldset>}
               {sceneryAsset&&!chosen.visible&&<button type="button" disabled={!immersiveWritable}
                 onClick={()=>toggleOutlinerObject(chosen)}>Show scenery for CE build</button>}

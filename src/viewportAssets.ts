@@ -1,5 +1,6 @@
+import {fieldValue,setTagValue} from './editor';
 import type { MapDocument } from './mapDocuments';
-import type { Asset, OpenProject, Project, SceneObject, Vec3, MapInspection } from './types';
+import type { TagField, Asset, OpenProject, Project, SceneObject, Vec3, MapInspection } from './types';
 import { catalogAssets, placeAsset, pointInsideForgeRoom } from './forge';
 import type { ForgeAsset, ForgeModel, ForgePlacement } from './forge';
 import { isHmvPlacementGroup } from './forgeHmv';
@@ -530,4 +531,63 @@ export function vehiclePlacementRule(project: Pick<Project,'source'|'bspAssembly
       row.path.toLowerCase().replaceAll('\\','/')===inspection.scenarioPath.toLowerCase().replaceAll('\\','/'));
     const field=tag?.fields.find(row=>row.key==='vehicle-spawn-flags-'+vehicleOriginal.id.slice('Vehicle-'.length));
     return tag&&field?{tag,field}:undefined;
+}
+
+// Native scenario equipment has four mode slots. Unknown or noncanonical
+// filters stay untouched unless the creator explicitly replaces that list.
+const pickupCodes = new Map<number,string>([[1,'ctf'],[2,'slayer'],[3,'oddball'],[4,'king'],[5,'race'],[12,'allGames']] as const);
+const pickupNames = new Map<string,number>(Array.from(pickupCodes,([code,name])=>[name,code] as const));
+export function nativePickupRule(project:Project,inspection:MapInspection|null|undefined,
+  original:SceneObject|undefined,chosen:SceneObject|undefined){
+  if(!original || original.kind!=='Netgame item'||!chosen||chosen.id!==original.id||
+    chosen.kind!==original.kind||chosen.sourceModel||chosen.assetId||original.tagId==null||
+    chosen.tagId!==original.tagId||original.sourceOffset==null||chosen.sourceOffset!==original.sourceOffset||
+    project.bspAssembly||project.quickForge||inspection?.header.scenarioType!==1||
+    project.source?.sha256!==inspection.sha256)return;
+  const {header}=inspection;
+  const match=/^netgame-equipment-(0|[1-9]\d*)$/.exec(original.id);
+  if(!match||![609,13].includes(header.version)||project.source?.cacheVersion!==header.version||
+    header.extended||header.compressed||header.legacyTagSizeRepair)return;
+  const tag=inspection.tags.find(t=>t.class==='scnr'&&!t.external&&t.path===inspection.scenarioPath);
+  if(!tag)return;
+  const prefix='pickup-'+match[1]+'-';
+  const fields=new Map(tag.fields.filter(f=>f.key.startsWith(prefix)).map(f=>[f.key.slice(prefix.length),f]));
+  const flags=fields.get('flags'),seconds=fields.get('seconds');
+  const slots=[0,1,2,3].map(i=>fields.get('mode-'+i)).filter((f):f is TagField=>f?.kind==='u16');
+  if(flags?.kind!=='u16'||seconds?.kind!=='i16'||slots.length!==4)return;
+  const read=(f:TagField)=>fieldValue(project,tag,f);
+  const values=slots.map(read);
+  const ids=values.filter(code=>code!==0);
+  const standard=ids.length>0&&new Set(ids).size===ids.length&&
+    (!ids.includes(12)||ids.length===1)&&ids.every((id,i)=>id===values[i]&&pickupCodes.has(id));
+  return {tag,flags,seconds,slots,respawnSeconds:read(seconds),levitate:!!(read(flags)&1),
+    pickupModes:standard?ids.map(id=>pickupCodes.get(id)!):null,
+    changed:[flags,seconds,...slots].some(f=>read(f)!==f.value)};
+}
+
+export function editNativePickup(project:Project,rule:NonNullable<ReturnType<typeof nativePickupRule>>,
+  change:'reset'|{respawnSeconds?:number;levitate?:boolean;pickupModes?:string[]}){
+  const {tag,flags,seconds,slots}=rule;
+  if(change==='reset'){
+    const keys=new Set([flags,seconds,...slots].map(field=>field.key));
+    return {...project,tagEdits:project.tagEdits.filter(e=>e.tagId!==tag.id||!keys.has(e.fieldKey))};
+  }
+  let next=project;
+  if(change.respawnSeconds!==undefined){
+    const delay=change.respawnSeconds;
+    if(!Number.isInteger(delay)||delay<0||delay>3600)throw Error('Enter whole seconds from 0 to 3600.');
+    next=setTagValue(next,tag,seconds,delay);
+  }
+  if(change.levitate!==undefined){
+    const word=fieldValue(next,tag,flags);
+    next=setTagValue(next,tag,flags,change.levitate?word|1:word&~1);
+  }
+  if(change.pickupModes){
+    const modes=change.pickupModes;
+    if(!modes.length||modes.length>4||new Set(modes).size!==modes.length||
+      modes.some(m=>!pickupNames.has(m))||(modes.includes('allGames')&&modes.length!==1))
+      throw Error('Choose all games or up to four different modes.');
+    slots.forEach((slot,i)=>{next=setTagValue(next,tag,slot,pickupNames.get(modes[i])??0);});
+  }
+  return next;
 }

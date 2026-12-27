@@ -3,7 +3,7 @@ import {Copy,Play,RefreshCw,Square} from 'lucide-react';
 import {call,native} from '../api';
 import {getForerunnerPreview,setForerunnerPreview,subscribeForerunnerPreview} from '../forerunnerPreview';
 import type {Project,RuntimeId,RuntimeRegistration} from '../types';
-import {DesktopPlaytest,hasImportedPickup,hasVehicleRules,useWorkspaceActivity} from './WorkspaceActivity';
+import {DesktopPlaytest,hasImportedPickup,hasPickupRules,hasVehicleRules,useWorkspaceActivity} from './WorkspaceActivity';
 import {classicModeChecklist} from '../haloGametypeScenario';
 import {privateMatchModes,localCeCampaign,localCeMultiplayer,localGameTypeIssue} from '../multiplayerSetup';
 import {Notice} from './ui';
@@ -39,6 +39,7 @@ interface Session extends PairChoice {
   checkpointReload?:{atTick:number;rewoundTicks:number;count:number}|null;
   combatGroups?:{name:string;lastActiveTick:number|null;firstActiveTick:number|null;firstActorDeathTick:number|null;hostSample?:BodySample|null;guestSample?:BodySample|null}[];
   vehicleTypes?:{nativePath:string;firstTick:number|null;count:number|null}[];
+  pickupRules?:{index:number;name:string;seconds:number;confirmed:boolean}[];
   pickupTypes?:{name:string;nativePath:string;supplyPosition?:number[];guestFirstTick?:number|null;firstTick:number|null}[];
   id:string;runtimeId?:RuntimeId;stagedMap?:string;startupMap?:string|null;vehicleTest?:boolean;engineSha256?:Record<string,string>;projectId:string;phase:string;sourceFingerprint:string;
   compiledBuildId:string;compiledSha256:string;gameBuildId:string|null;gameSha256:string|null;
@@ -96,10 +97,12 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   const canPairMatch=canChoose&&!toolbar?.allowCombat;
   const pairMode=localPairMode(running,running?(matching?session:null):activeChoice,campaign,canPairMatch);
   const localPair=pairMode!=='solo',campaignPair=pairMode==='campaign';
-  const hasPickups=useMemo(()=>canChoose&&!!project&&hasImportedPickup(project),[canChoose,project]);
+  const importedPickups=useMemo(()=>canChoose&&!!project&&hasImportedPickup(project),[canChoose,project]);
+  const editedPickups=canChoose&&!!project&&hasPickupRules(project);
+  const hasPickups=importedPickups||editedPickups;
   const hasVehicles=canChoose&&!!project&&hasVehicleRules(project);
   const canCheck=(hasPickups||hasVehicles)&&!localPair&&!toolbar?.allowCombat;
-  const checkPickups=canCheck&&(running?!!(matching&&(session?.pickupTypes?.length||session?.vehicleTypes?.length)):pickupProject===project?.id);
+  const checkPickups=canCheck&&(running?!!(matching&&(session?.pickupTypes?.length||session?.pickupRules?.length||session?.vehicleTypes?.length)):pickupProject===project?.id);
   useEffect(()=>{
     if(!canCheck||running||pickupProject!==project?.id)setPickupProject(null);
   },[canCheck,running,pickupProject,project?.id]);
@@ -162,6 +165,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
     const groups=matching&&session?.gameSha256&&session.gameSha256===session.compiledSha256?session.combatGroups:undefined;
     const verified=matching&&session?.gameSha256&&session.gameSha256===session.compiledSha256?session:null;
     const pickups=verified?.pickupTypes;
+    const pickupRules=verified?.pickupRules;
     const supplies=!!pickups?.[0]?.supplyPosition;
     const pairedSupplies=supplies&&verified?.localPair;
     const sighting=(tick?:number|null)=>tick==null?'Not seen':(tick/30).toFixed(1)+' s';
@@ -215,8 +219,10 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
           {campaign?'Two-player co-op on this PC':'Two players on this PC'}
         </label>}
       {profile&&canCheck&&!running&&<label style={{display:'inline-flex',alignItems:'center',gap:4,fontSize:11}}
-        title={hasVehicles?'Count each edited vehicle type across the map in a solo match. Imported pickups are also checked.':
-          'Report which imported weapon and equipment types Forerunner sees during this solo match.'}>
+        title={'In a solo match, '+[
+          hasVehicles&&'count edited vehicle types',importedPickups&&'look for imported items',
+          editedPickups&&'compare pickup settings with Forerunner',
+        ].filter(Boolean).join(' and ')+'.'}>
         <input type="checkbox" checked={checkPickups} disabled={busy}
           onChange={event=>{setLanding(null);setPickupProject(event.target.checked?project.id:null);}}/>
         {hasVehicles?(hasPickups?'Check spawns':'Check vehicles'):'Check pickups'}
@@ -251,6 +257,13 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         <summary>{supplies?'Fight supplies':running?'Pickups':'Last pickup check'} · {pickups.filter(item=>item.firstTick!=null&&(!pairedSupplies||item.guestFirstTick!=null)).length}/{pickups.length} {pairedSupplies?'seen by both':supplies?'locations seen':'types seen'}</summary>
         <small>{supplies?'First sighting across all attempts. A matching loose item within 0.25 world units counts. Separate identical drops to tell them apart. A sighting does not confirm collection.':'First sighting of each imported weapon or equipment type in Forerunner. Individual placements and collection are unverified.'}</small>
         {pickups.map((item,index)=><div key={index} title={item.nativePath}>{item.name}{item.supplyPosition&&' ('+item.supplyPosition.map(n=>Number(n.toFixed(2))).join(', ')+')'} · {pairedSupplies?<small>Host · {sighting(item.firstTick)}<br/>Guest · {sighting(item.guestFirstTick)}</small>:sighting(item.firstTick)}</div>)}
+      </details>}
+      {!!pickupRules?.length&&!busy&&<details className="forge-combat-report">
+        <summary>{running?'Pickup settings':'Last pickup settings check'} · {pickupRules.filter(row=>row.confirmed).length}/{pickupRules.length} matched</summary>
+        <small>Checks the item collection, position, floating, respawn delay and game modes reported by Forerunner. Picking up the item and seeing it respawn still need a playtest.</small>
+        {pickupRules.map(row=><div key={row.index}>
+          {row.name||'Pickup '+(row.index+1)} · {row.seconds===0?'Default delay':row.seconds<0?'Original delay':row.seconds+' s'} · {row.confirmed?'Matched':'Unconfirmed'}
+        </div>)}
       </details>}
       {!!vehicles?.length&&!busy&&<details className="forge-combat-report">
         <summary>{running?'Vehicles':'Last vehicle check'} · {vehicleCount??(running?'Waiting for game':'No reading')}</summary>

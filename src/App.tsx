@@ -104,7 +104,7 @@ import {createLatestRefresh} from './latestRefresh';
 import {WindowHistories,queuedWindowRefresh} from './windowHistory';
 import MapTabs from './components/MapTabs';
 import RuntimeDock from './components/RuntimeDock';
-import {DesktopPlaytest,hasImportedPickup,hasVehicleRules,type DesktopProfile} from './components/WorkspaceActivity';
+import {DesktopPlaytest,hasImportedPickup,hasPickupRules,hasVehicleRules,type DesktopProfile} from './components/WorkspaceActivity';
 import {EditorAudioProvider,EditorSoundControls} from './components/EditorAudio';
 import ExternalMapSync from './components/ExternalMapSync';
 import {applyComparedField} from './compare';
@@ -1839,8 +1839,8 @@ export default function App() {
           if(crossing&&(!multiplayer||map.quickForge||desktop.checkPickups||desktop.gameTypeId||desktop.localPair||desktop.combatTest||
               !crossingStartChoices(map.bspAssembly).some(({start,canDrive})=>start.route===crossing.route&&start.fromDonor===crossing.fromDonor&&(!crossing.drive||canDrive))))
             throw Error('Choose a crossing in the saved CE world or return to regular spawns.');
-          if(desktop.checkPickups&&(desktop.localPair||desktop.combatTest||!multiplayer||!(hasImportedPickup(map)||hasVehicleRules(map))))
-            throw Error('To check spawns, use a solo CE match with an imported pickup or a change to vehicle game modes.');
+          if(desktop.checkPickups&&(desktop.localPair||desktop.combatTest||!multiplayer||!(hasImportedPickup(map)||hasPickupRules(map)||hasVehicleRules(map))))
+            throw Error('To check spawns, use a solo CE match with imported pickups, edited pickup settings or vehicle mode changes.');
           if(desktop.localPair&&(preview!=='default'||map.quickForge?.gameMode!==pairMode||
               !(multiplayer&&!desktop.combatTest||!desktop.gameTypeId&&localCeCampaign(target,map.quickForge))))
             throw Error('Choose Play again with a CE campaign or multiplayer map and the default renderer. AI combat testing requires a campaign.');

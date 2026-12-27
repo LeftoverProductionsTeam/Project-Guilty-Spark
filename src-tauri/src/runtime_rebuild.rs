@@ -241,6 +241,86 @@ fn direct_vehicle_check(project: &Project) -> bool {
         && project.tag_edits.iter().any(|edit| edit.field_key.starts_with("vehicle-spawn-flags-"))
 }
 
+fn direct_spawn_check(project: &Project) -> bool {
+    direct_vehicle_check(project) || (project.quick_forge.is_none() && project.bsp_assembly.is_none()
+        && project.source.as_ref().is_some_and(|s| s.cache_version == 609)
+        && project.native_asset_imports.is_empty()
+        && project.tag_edits.iter().any(|e| e.field_key.starts_with("pickup-")))
+}
+
+#[derive(Clone, Serialize)]
+struct PickupRule {
+    index: usize,
+    name: String,
+    seconds: i16,
+    confirmed: bool,
+    #[serde(skip)]
+    collection: String,
+    #[serde(skip)]
+    position: [f32; 3],
+    #[serde(skip)]
+    flags: u16,
+    #[serde(skip)]
+    modes: [u16; 4],
+}
+
+fn edited_pickup_rules(project: &Project, map: &MapInspection) -> Reply<Vec<PickupRule>> {
+    let edits: Vec<_> = project.tag_edits.iter().filter(|e| e.field_key.starts_with("pickup-")).collect();
+    if edits.is_empty() { return Ok(Vec::new()); }
+    let scenario = map.tags.iter().find(|tag| tag.class == "scnr" && !tag.external && tag.path == map.scenario_path)
+        .ok_or("The built map is missing its pickup scenario.")?;
+    let fields: std::collections::HashMap<_,_> = scenario.fields.iter()
+        .map(|field| (field.key.as_str(), &field.value)).collect();
+    let mut indices = std::collections::BTreeSet::new();
+    for edit in edits {
+        if fields.get(edit.field_key.as_str()).copied() != Some(&edit.value) {
+            return Err("The built pickup settings differ from the saved map. Build again before testing.".into());
+        }
+        let index = edit.field_key[7..].split_once('-').and_then(|(idx,_)|idx.parse::<usize>().ok())
+            .ok_or("Invalid pickup row. Reopen the map.")?;
+        indices.insert(index);
+    }
+    indices.into_iter().map(|index| {
+        let id = format!("netgame-equipment-{index}");
+        let item = map.objects.iter().find(|o| o.id == id && o.kind == "Netgame item")
+            .ok_or("A saved pickup is missing from the built map.")?;
+        let collection = map.tags.iter().find(|t| Some(t.id) == item.tag_id && !t.external && t.class == "itmc")
+            .ok_or("The built pickup has no item collection.")?;
+        let read = |key: &str| fields.get(format!("pickup-{index}-{key}").as_str())
+            .and_then(|value|value.as_i64()).ok_or("Missing compiled pickup setting.");
+        let word = |key: &str| u16::try_from(read(key)?).map_err(|_|"Invalid pickup rules.");
+        Ok(PickupRule {
+            index, name:item.name.clone(), position:item.position, confirmed:false,
+            collection:collection.path.replace('\\',"/").to_ascii_lowercase(),
+            flags:word("flags")?, seconds:i16::try_from(read("seconds")?).map_err(error)?,
+            modes:[word("mode-0")?,word("mode-1")?,word("mode-2")?,word("mode-3")?],
+        })
+    }).collect()
+}
+
+// Forerunner's CE host logs one spawn row at match start. These are
+// configuration receipts, separate from subsequent loose-item sightings.
+fn observe_pickup_rules(rules: &mut [PickupRule], output: &str) {
+    if rules.iter().all(|r| r.confirmed) { return; }
+    for line in output.lines() {
+        let Some((_, payload)) = line.split_once("network test: spawn ") else {continue};
+        let mut tokens = payload.splitn(9, ' ');
+        let Some(index) = tokens.next().and_then(|v|v.parse::<usize>().ok()) else {continue};
+        let Ok(i) = rules.binary_search_by_key(&index, |r|r.index) else {continue};
+        let rule = &mut rules[i];
+        if rule.confirmed {continue}
+        let Some(flags) = tokens.next().and_then(|v|u32::from_str_radix(v,16).ok()) else {continue};
+        if flags as u16 != rule.flags {continue}
+        let Some(slots) = tokens.next() else {continue};
+        if !slots.split(',').map(|v|v.parse::<u16>().ok()).eq(rule.modes.map(Some)) {continue}
+        if tokens.next().and_then(|v|v.parse::<i16>().ok()) != Some(rule.seconds) {continue}
+        if !rule.position.iter().all(|n| tokens.next().and_then(|v|v.parse::<f32>().ok())
+            .is_some_and(|value| (value - *n).abs() <= 0.0051)) {continue}
+        if tokens.next().and_then(|v|v.parse::<u16>().ok()).is_none() {continue}
+        rule.confirmed = tokens.next().is_some_and(|name| name.trim().replace('\\',"/").eq_ignore_ascii_case(&rule.collection));
+    }
+}
+
 fn verify_direct_vehicle_modes(project: &Project, inspection: &MapInspection) -> Reply<()> {
     if !direct_vehicle_check(project) { return Ok(()); }
     let scenario = inspection.tags.iter().find(|t| t.class == "scnr" && !t.external
@@ -391,6 +471,7 @@ pub(crate) struct View {
     tracing_status:Option<String>,
     checkpoint_reload:Option<CheckpointReload>,
     pickup_types: Vec<PickupType>,
+    pickup_rules: Vec<PickupRule>,
     vehicle_types: Vec<VehicleType>,
     id: String,
     runtime_id: runtime::RuntimeId,
@@ -773,7 +854,7 @@ fn current_ce_copy(state:&AppState, project:&Project)->Reply<Option<String>> {
     Ok(Some(receipt.id))
 }
 
-fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>, scenario_type:u16, desktop:bool, vehicles:Option<&mut Vec<VehicleType>>) -> Reply<(BuildRecord,bool,Vec<String>,Vec<String>)> {
+fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>, scenario_type:u16, desktop:bool, checks:Option<(&mut Vec<VehicleType>, &mut Vec<PickupRule>)>) -> Reply<(BuildRecord,bool,Vec<String>,Vec<String>)> {
     let build = if let Some(id) = build_id { verified_build(state, project, id)? } else { current_build(state, project)? };
     if build.target=="ce-direct" {
         if !desktop || scenario_type!=1 || !core::build::ce_direct_play_candidate(project,inspect(state,project)?.as_ref()) {
@@ -804,7 +885,8 @@ fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>
     if build.target == "ce-direct" {
         verify_direct_vehicle_modes(project, &inspection)?;
     }
-    if let Some(vehicles) = vehicles {
+    if let Some((vehicles, rules)) = checks {
+        *rules = edited_pickup_rules(project, &inspection)?;
         *vehicles = edited_vehicle_types(project, &inspection)?;
     }
     let requirements=core::creative::compiled_extraction_requirements(output,&inspection).map_err(error)?;
@@ -1012,7 +1094,7 @@ pub(crate) async fn runtime_rebuild_check_vr(
                 expected_source_directory: tags,
             }));
         } else if local && crossing_start.is_none() && (check_pickups!=Some(true)
-            || (direct_vehicle_check(&project) && project.active_build_target.is_none())) {
+            || (direct_spawn_check(&project) && project.active_build_target.is_none())) {
             if let Some(id)=current_ce_copy(&state,&project)? {
                 return Ok(Some(VrWorkingSource::CompiledCopy { verified_copy_id:id }));
             }
@@ -1717,6 +1799,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 observe_reload(&mut observed_reload,&output);
             }
             if run.stage.check_pickups && fault.is_none() && view.game_sha256.is_some() {
+                observe_pickup_rules(&mut view.pickup_rules, &output);
                 observe_pickups(&mut view.pickup_types, &output);
                 if let Some(log)=guest_output.as_deref().filter(|_|guest_map_loaded){
                     observe_player_pickups(&mut view.pickup_types,log,true);
@@ -1880,6 +1963,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         }
         let check_pickups = check_pickups.unwrap_or(false);
         let mut vehicle_types = Vec::new();
+        let mut pickup_rules = Vec::new();
         let (build, compiled_extraction, required_native_features, encounter_names) = if let Some(id) = vehicle_build_id {
             let sha = expected_executable_sha256.as_deref().ok_or("Inspect Forerunner before starting the vehicle playtest")?;
             if runtime_id != runtime::RuntimeId::OpenCe || mission_extraction
@@ -1892,7 +1976,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             }
             (checked_vehicle_build(&state, &project, &id)?, false, vec![],vec![])
         } else if runtime_id == runtime::RuntimeId::OpenCe {
-            checked_build_for(&state, &project, vr_build_id.as_deref().or(desktop_build_id.as_deref()), u16::from(local_variant.is_some()), desktop_build_id.is_some(), check_pickups.then_some(&mut vehicle_types))?
+            checked_build_for(&state, &project, vr_build_id.as_deref().or(desktop_build_id.as_deref()), u16::from(local_variant.is_some()), desktop_build_id.is_some(), check_pickups.then_some((&mut vehicle_types, &mut pickup_rules)))?
         } else {
             (checked_build(&state, &project, None)?, false, vec![],vec![])
         };
@@ -1920,15 +2004,15 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             }
         }
         let mut pickup_types = if check_pickups {
-            let checked_copy = build.target == "ce-direct" && direct_vehicle_check(&project)
-                && !vehicle_types.is_empty();
+            let checked_copy = build.target == "ce-direct" && direct_spawn_check(&project)
+                && (!vehicle_types.is_empty() || !pickup_rules.is_empty());
             if local_pair || desktop_build_id.is_none() || local_variant.is_none()
                 || (build.target != "gbx-custom" && !checked_copy) {
                 return Err("Check pickups and vehicles in a local CE multiplayer match with one player.".into());
             }
             let types = imported_pickup_types(&project);
-            if types.is_empty() && vehicle_types.is_empty() {
-                return Err("Import a weapon or equipment, or change a vehicle's game modes before checking spawns.".into());
+            if types.is_empty() && vehicle_types.is_empty() && pickup_rules.is_empty() {
+                return Err("Edit a pickup, import an item or change a vehicle’s game modes before checking spawns.".into());
             }
             types
         } else { Vec::new() };
@@ -1985,7 +2069,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         if workbench.rebuilds.values().any(|s|!previous.as_ref().is_some_and(|old|Arc::ptr_eq(old,s)) && s.view.lock().is_ok_and(|v|!matches!(v.phase.as_str(),"stopped"|"failed"))) { return Err("Stop the existing Live Rebuild playtest before starting another; other windows keep their own work".into()); }
         if combat_test {pickup_types=fight_supplies(&project);}
         let report_items=check_pickups || !pickup_types.is_empty();
-        let view=View{crossing:None,pickup_types,vehicle_types,local_pair,campaign_pair:local_pair && ce_campaign,guest_process_id:None,game_type_id:game_type_id.clone(),stock_mode,game_type_name:rules.as_ref().map(|r|r.name.clone()),game_type_sha256:rules.as_ref().map(PrivateRules::hash),tracing_status:world_tracing.map(|_|"Tracing requested · waiting for a rendered frame".into()),local_match:desktop_build_id.is_some() && local_variant.is_some(),checkpoint_reload:None,combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
+        let view=View{crossing:None,pickup_types,pickup_rules,vehicle_types,local_pair,campaign_pair:local_pair && ce_campaign,guest_process_id:None,game_type_id:game_type_id.clone(),stock_mode,game_type_name:rules.as_ref().map(|r|r.name.clone()),game_type_sha256:rules.as_ref().map(PrivateRules::hash),tracing_status:world_tracing.map(|_|"Tracing requested · waiting for a rendered frame".into()),local_match:desktop_build_id.is_some() && local_variant.is_some(),checkpoint_reload:None,combat_groups,id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         if previous.is_none(){workbench.rebuilds.insert(owner.clone(),session.clone());}
         drop(workbench);
@@ -2354,8 +2438,22 @@ mod tests {
         }
     }
     fn session(id: &str, project: &str) -> Arc<Session> {
-        Arc::new(Session { view:Mutex::new(View{crossing:None,pickup_types:vec![],vehicle_types:vec![],local_pair:false,campaign_pair:false,guest_process_id:None,game_type_id:None,stock_mode:None,game_type_name:None,game_type_sha256:None,tracing_status:None,local_match:false,checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
+        Arc::new(Session { view:Mutex::new(View{crossing:None,pickup_types:vec![],pickup_rules:vec![],vehicle_types:vec![],local_pair:false,campaign_pair:false,guest_process_id:None,game_type_id:None,stock_mode:None,game_type_name:None,game_type_sha256:None,tracing_status:None,local_match:false,checkpoint_reload:None,combat_groups:vec![],id:id.into(),runtime_id:runtime::RuntimeId::ChupathingyCe,staged_map:String::new(),startup_map:None,vehicle_test:false,required_native_features:vec![],engine_sha256:Default::default(),project_id:project.into(),phase:"running".into(),source_fingerprint:"synthetic".into(),compiled_build_id:"old-good-build".into(),compiled_sha256:"old-good-sha".into(),game_build_id:Some("old-good-build".into()),game_sha256:Some("old-good-sha".into()),process_id:None,pending_job_id:None,detail:String::new(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()}),pending:Mutex::new(None),stopping:AtomicBool::new(false) })
     }
+    #[test]
+    fn stock_match_pickup_receipt_matches_every_native_setting() {
+        let mut rows = [PickupRule{index:4, name:"Rocket".into(), flags:0x8001,
+            position:[1.,2.,3.], modes:[2,4,0,0], seconds:17, collection:"items/rocket launcher".into(),confirmed:false}];
+        let receipt = "network test: spawn 4 8001 2,4,0,0 17 1.00 2.00 3.00 1 ITEMS\\Rocket Launcher";
+        for (key, wrong) in [("spawn 4","spawn 3"),("8001","8000"),("2,4","4,2"),("17","18"),
+            ("1.00","1.01"),("2.00","NaN"),("Launcher","Launcher copy")] {
+            observe_pickup_rules(&mut rows,&receipt.replace(key,wrong));
+            assert!(!rows[0].confirmed);
+        }
+        observe_pickup_rules(&mut rows,receipt);
+        assert!(rows[0].confirmed);
+    }
+
     #[test]
     fn pickup_report_requires_an_actual_item_with_the_exact_imported_path() {
         let mut entries = [PickupType { name: "rifle".into(), native_path: "import/a rifle".into(), supply_position: None, guest_first_tick: None, first_tick: None }];

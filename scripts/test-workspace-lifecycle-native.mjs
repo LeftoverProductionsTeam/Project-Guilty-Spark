@@ -2121,12 +2121,15 @@ async function verifyCopiedVehicle(main,id,build,first,baseline,runtimeSha,statu
   await chooseTool(main,'Map library');
   await main.locator('.map-card[data-project-id="'+id+'"]').click();
   const rule=await editVehicleModes(main,opened,false,first.id);
+  const {editMapPickup,verifyCopiedPickup}=await import('../tests/ui/helpers/cePlacements.ts');
+  const pickup=await editMapPickup(main,opened);
   expect(rule.originalMask).toBe(first.mask);
   expect(rule.nativePath).toBe(first.nativePath);
   const saved=await invoke(main,'open_project',{id});
   expect(saved.project.tagEdits).toContainEqual({tagId:rule.tagId,fieldKey:rule.fieldKey,value:rule.mask});
+  expect(saved.project.tagEdits).toContainEqual({tagId:rule.tagId,fieldKey:'pickup-'+pickup.index+'-seconds',value:pickup.after});
   const bar=main.locator('.viewport-toolbar:visible');
-  await bar.getByRole('checkbox',{name:'Check vehicles',exact:true}).check({timeout:15000});
+  await bar.getByRole('checkbox',{name:'Check spawns',exact:true}).check({timeout:15000});
   try{
     await bar.getByRole('button',{name:'Play',exact:true}).click();
     let session;
@@ -2146,11 +2149,18 @@ async function verifyCopiedVehicle(main,id,build,first,baseline,runtimeSha,statu
     expect(await hash(copy.output)).toBe(copy.sha256);
     expect(copy.sha256).not.toBe(build.sha256);
     const result=await checkVehicleRules(main,bar,session,copy,rule,status);
+    await expect.poll(async()=>{
+      const current=await status();
+      return current?.id===session.id&&current.gameSha256===copy.sha256
+        ? current.pickupRules?.find(row=>row.index===pickup.index) : undefined;
+    },{timeout:15000}).toMatchObject({seconds:pickup.after,confirmed:true});
+    await expect(bar.locator('.forge-combat-report summary').filter({hasText:'Pickup settings'}))
+      .toContainText('1/1 matched');
     expect(result.observed.count-baseline.observed.count).toBe((rule.mask&1)-(first.mask&1));
     expect(await hash(build.output)).toBe(build.sha256);
     await bar.getByRole('button',{name:'Stop playtest',exact:true}).click();
     await expect.poll(status,{timeout:20000}).toMatchObject({id:session.id,phase:'stopped',processId:null});
-    return {...result,sha256:copy.sha256,source:build.sha256};
+    return {...result,sha256:copy.sha256,source:build.sha256,pickup:await verifyCopiedPickup(copy.output,pickup)};
   }finally{
     const current=await status();
     if(current?.projectId===id&&!['stopped','failed'].includes(current.phase))

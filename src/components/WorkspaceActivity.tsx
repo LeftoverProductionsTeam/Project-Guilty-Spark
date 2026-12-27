@@ -7,6 +7,11 @@ export function hasVehicleRules(project:import('../types').Project) {
     /^vehicle-spawn-flags-(0|[1-9]\d*)$/.test(edit.fieldKey));
 }
 
+export function hasPickupRules(project:import('../types').Project) {
+  return !project.quickForge&&project.source?.cacheVersion===609&&project.tagEdits.some(edit=>
+    /^pickup-(0|[1-9]\d*)-(flags|seconds|mode-[0-3])$/.test(edit.fieldKey));
+}
+
 export function hasImportedPickup(project:import('../types').Project) {
   const imports=project.nativeAssetImports;
   if(!imports?.length)return false;

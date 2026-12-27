@@ -271,6 +271,29 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
         if edit.value.as_f64() == field.value.as_f64() {
             continue;
         }
+        // validate_pickup_edits has already rebound every changed field to
+        // its original item collection row and checked the final mode set.
+        if tag.class == "scnr" && field.key.starts_with("pickup-") {
+            let word = |value: &serde_json::Value| -> Result<i64> {
+                value.as_i64().filter(|n| match field.kind.as_str() {
+                    "i16" => i16::try_from(*n).is_ok(),
+                    "u16" => u16::try_from(*n).is_ok(),
+                    _ => false,
+                }).ok_or_else(|| crate::SparkError::Invalid("Invalid native pickup setting".into()))
+            };
+            let before = word(&field.value)?;
+            let after = word(&edit.value)?;
+            a.intents.push(Intent::SetTagNumber {
+                tag_id: tag.id, tag_path: tag.path.clone(), class: tag.class.clone(),
+                field_key: field.key.clone(), before: before as f64, after: after as f64,
+            });
+            a.cells.push(Cell {
+                offset: field.offset,
+                before: (before as u16).to_le_bytes().to_vec(),
+                after: (after as u16).to_le_bytes().to_vec(),
+            });
+            continue;
+        }
         let unit_team = map.header.version == 13 && !tag.external && matches!(tag.class.as_str(), "bipd" | "vehi")
             && field.key == "unit-default-team" && field.kind == "u16"
             && tag.data_offset.and_then(|base| base.checked_add(0x180)) == Some(field.offset);

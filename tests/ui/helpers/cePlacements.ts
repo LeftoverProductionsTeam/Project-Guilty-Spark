@@ -203,6 +203,58 @@ export async function verifyCompiledPlacements(path: string, expected: Awaited<R
   });
 }
 
+// Reuse the edited vehicle map so pickup editing adds no extra game launch.
+export async function editMapPickup(main: Page, opened: any) {
+  const source = await readCeScenario(opened.project.source.preservedPath);
+  const block = blocks['netgame-equipment'];
+  const pickup = opened.inspection.objects.find((o: Transform) => /^netgame-equipment-\d+$/.test(o.id));
+  if (!pickup) throw Error('A multiplayer pickup is required in the vehicle fixture.');
+  const index = Number(pickup.id.split('-').pop());
+  const at = source.row(block.field, block.stride, block.limit, index);
+  const wanted = Buffer.from(source.tags.subarray(at, at + block.stride));
+  const before = wanted.readInt16LE(14);
+  const after = before === 47 ? 48 : 47;
+  const shortcut = main.getByRole('button', { name: 'World Outliner', exact: true });
+  if (await shortcut.getAttribute('aria-expanded') === 'false') await shortcut.click();
+  const list = main.getByRole('complementary', { name: 'World Outliner', exact: true });
+  await list.getByLabel('Search scene objects').fill(pickup.name);
+  await list.locator('.object-row[data-object-id="' + pickup.id + '"] button.object-name').click();
+  await list.getByRole('button', { name: 'Selected properties', exact: true }).click();
+  const panel = main.getByRole('group', { name: 'Map pickup', exact: true });
+  const seconds = panel.getByRole('spinbutton', { name: 'Pickup respawn (seconds)', exact: true });
+  if (before < 0 || before > 3600)
+    await panel.getByRole('button', { name: 'Use default timing' }).click();
+  await changeNumber(main, seconds, before < 0 || before > 3600 ? 0 : before, after);
+  wanted.writeInt16LE(after, 14);
+  const floating = panel.getByRole('checkbox', { name: 'Float above ground' });
+  await floating.click();
+  wanted[0] ^= 1;
+  await expect(floating).toBeChecked({ checked: !!(wanted[0] & 1) });
+  const replace = panel.getByRole('button', { name: 'Replace filter with all games' });
+  if (await replace.count()) await replace.click();
+  const choices = panel.getByRole('checkbox');
+  await expect(choices).toHaveCount(6);
+  for (let i = 1; i < 6; i++) if (!await choices.nth(i).isChecked()) await choices.nth(i).check();
+  const race = panel.getByRole('checkbox', { name: 'Race', exact: true });
+  await race.uncheck();
+  await main.keyboard.press('Control+z');
+  await expect(race).toBeChecked();
+  await main.keyboard.press('Control+y');
+  await expect(race).not.toBeChecked();
+  [2, 1, 3, 4].forEach((mode, i) => wanted.writeUInt16LE(mode, 4 + 2 * i));
+  await main.keyboard.press('Control+s');
+  await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
+  return { index, after, wanted };
+}
+
+export async function verifyCopiedPickup(path: string, edit: Awaited<ReturnType<typeof editMapPickup>>) {
+  const { tags, row } = await readCeScenario(path);
+  const { field, stride, limit } = blocks['netgame-equipment'];
+  const at = row(field, stride, limit, edit.index);
+  expect(tags.subarray(at, at + stride)).toEqual(edit.wanted);
+  return { index: edit.index, seconds: edit.after, floating: !!(tags[at] & 1), excluded: 'Race' };
+}
+
 function vehicleRow(cache: Awaited<ReturnType<typeof readCeScenario>>, id: string) {
   const match = /^Vehicle-(0|[1-9]\d*)$/.exec(id);
   if (!match) throw Error('Unexpected CE vehicle placement ' + id);

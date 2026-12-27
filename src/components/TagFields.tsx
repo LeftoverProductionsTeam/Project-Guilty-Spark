@@ -100,7 +100,7 @@ export default function TagFields({
   const carrierLinks = carrierVehicle ? tag.references.filter(ref =>
     ref.label === 'Collision model' || ref.label === 'Physics') : [];
   const carrierCollision = carrierLinks.some(ref => ref.label === 'Collision model' && ref.class === 'coll');
-  const fields = tag.fields.filter(field => (modelOnly ? field === modelField : field !== modelField) && !isVehicleRule(field) && (!hideMaterialBitmap || !materialBitmapRole(field.key)));
+  const fields = tag.fields.filter(field => (modelOnly ? field === modelField : field !== modelField) && !isVehicleRule(field) && !/^pickup-\d+-/.test(field.key) && (!hideMaterialBitmap || !materialBitmapRole(field.key)));
   const radiusField = fields.find(f => f.key === 'bounding-radius');
   const radius = radiusField && fieldValue(project, tag, radiusField);
   if (compact) fields.sort((a,b) => Number(b.kind === 'reference') - Number(a.kind === 'reference'));
@@ -118,6 +118,8 @@ export default function TagFields({
         {!carrierCollision && <span className="subtle" title="A compatible native collision model is needed for a physical carrier.">Missing carrier collision</span>}
       </div>}
       {!compact && tag.class === 'phys' && <p className="subtle">These coefficients apply to every object that uses this physics tag.</p>}
+      {!modelOnly&&tag.class==='scnr'&&tag.fields.some(field=>/^pickup-\d+-/.test(field.key))&&
+        <p className="subtle">Select an item spawn in the Level editor to change its respawn time and game modes.</p>}
       {!!vehicleRules.length && <VehicleRules project={project} tag={tag} rules={vehicleRules} compact={compact} change={change} />}
       {fields.map((field) => {
         const value = fieldValue(project, tag, field),

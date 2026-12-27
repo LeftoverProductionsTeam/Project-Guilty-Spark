@@ -211,18 +211,112 @@ fn direct_copy_retains_original_resource_pins_without_rebinding_its_native_ident
     assert_eq!(serde_json::to_value(&copy).unwrap(),expected);assert_eq!(std::fs::read(&file).unwrap(),bytes);
 }
 
+fn pickup_fixture(version: u32) -> Vec<u8> {
+    let mut bytes = common::fixture(version);
+    // Two placements share a collection, but their scenario rules are independent.
+    common::fourcc(&mut bytes, 0x828 + 3 * 32, "itmc");
+    common::put_u32(&mut bytes, 0x1384, 2);
+    common::put_u32(&mut bytes, 0x1388, common::pointer(version, 0x3300));
+    for row in [0x3300, 0x3300 + 144] {
+        common::put_u32(&mut bytes, row, 0xabcd_8140);
+        common::put_u16(&mut bytes, row + 4, 12);
+        common::put_u16(&mut bytes, row + 12, 1);
+        common::put_f32(&mut bytes, row + 64, 2.0);
+        common::fourcc(&mut bytes, row + 80, "itmc");
+        common::put_u32(&mut bytes, row + 92, 0xe0000003);
+    }
+    bytes
+}
+
+#[test]
+fn ce609_and_mcc13_pickup_rules_roundtrip_as_one_placement_edit() {
+    const ROW: usize = 0x3300;
+    let changes = [
+        ("flags", 0, 0x8141u16),
+        ("mode-0", 4, 1),
+        ("mode-1", 6, 2),
+        ("mode-2", 8, 3),
+        ("mode-3", 10, 5),
+        ("seconds", 14, 3600),
+    ];
+    let edit = |suffix: &str, value: i32| TagEdit {
+        tag_id: 0xe0000000,
+        field_key: format!("pickup-0-{suffix}"),
+        value: value.into(),
+    };
+    for version in [609, 13] {
+        let root = tempfile::tempdir().unwrap();
+        let input = root.path().join("pickups.map");
+        let bytes = pickup_fixture(version);
+        std::fs::write(&input, &bytes).unwrap();
+        let library = Library::open(&root.path().join("library")).unwrap();
+        let (mut project, mut inspection) = library.import_map(&input, None).unwrap();
+        let pickup = project.scene.iter().find(|o| o.id == "netgame-equipment-0").unwrap();
+        assert_eq!(pickup.source_offset, Some(ROW + 64));
+
+        // Start with All games. Validate the resulting four slots together,
+        // even if the edit clearing All games is encountered last.
+        project.tag_edits = changes.iter().rev().map(|&(key, _, value)| edit(key, value.into())).collect();
+        let plan = smart_edit::analyze(&project, &inspection).unwrap();
+        assert!(plan.direct_blockers.is_empty(), "{:?}", plan.direct_blockers);
+        assert_eq!(plan.cells.len(), changes.len());
+        let mut expected = bytes.clone();
+        for (cell, (_, offset, value)) in plan.cells.iter().zip(changes) {
+            assert_eq!(cell.offset, ROW + offset);
+            assert_eq!(cell.after.len(), 2);
+            common::put_u16(&mut expected, ROW + offset, value);
+        }
+        let output = smart_edit::apply(&bytes, &plan.cells).unwrap();
+        assert_eq!(output, expected, "team, upper flags, other placements and opaque data must survive");
+        let copy = root.path().join("edited.map");
+        std::fs::write(&copy, output).unwrap();
+        let (mut restored, reopened) = library.import_map(&copy, None).unwrap();
+        assert_eq!(reopened.objects, inspection.objects);
+        let scenario = reopened.tags.iter().find(|tag| tag.class == "scnr").unwrap();
+        for (suffix, offset, value) in changes {
+            let key = format!("pickup-0-{suffix}");
+            let field = scenario.fields.iter().find(|field| field.key == key).unwrap();
+            assert_eq!(field.offset, ROW + offset);
+            assert_eq!(field.value.as_u64(), Some(value.into()));
+        }
+        assert_eq!(std::fs::read(&input).unwrap(), bytes);
+
+        // Selecting All games again must clear every secondary mode. A zero
+        // delay restores the original native default, including after reopening.
+        restored.tag_edits = vec![
+            edit("mode-0", 12), edit("mode-1", 0), edit("mode-2", 0), edit("mode-3", 0),
+            edit("seconds", 0), edit("flags", 0x8140),
+        ];
+        let undo = smart_edit::analyze(&restored, &reopened).unwrap();
+        assert!(undo.direct_blockers.is_empty(), "{:?}", undo.direct_blockers);
+        assert_eq!(smart_edit::apply(&expected, &undo.cells).unwrap(), bytes);
+
+        let refused = |edits, map: &maps::MapInspection| {
+            let mut invalid = project.clone();
+            invalid.tag_edits = edits;
+            if let Ok(plan) = smart_edit::analyze(&invalid, map) {
+                assert!(!plan.direct_blockers.is_empty(), "accepted {:?}", invalid.tag_edits);
+            }
+        };
+        refused(vec![edit("flags", 0x8142)], &inspection);
+        refused(vec![edit("seconds", -1)], &inspection);
+        refused(vec![edit("seconds", 3601)], &inspection);
+        refused(vec![edit("mode-1", 1)], &inspection); // All games plus CTF
+        refused(vec![edit("mode-0", 0)], &inspection);
+        refused(vec![edit("mode-0", 1), edit("mode-2", 4)], &inspection);
+        refused(vec![edit("mode-0", 2), edit("mode-1", 2)], &inspection);
+        refused(vec![edit("mode-0", 7)], &inspection);
+        let scenario = inspection.tags.iter_mut().find(|tag| tag.class == "scnr").unwrap();
+        scenario.fields.iter_mut().find(|f| f.key == "pickup-0-seconds").unwrap().offset += 144;
+        refused(vec![edit("seconds", 45)], &inspection);
+    }
+}
+
 #[test]
 fn ce609_single_bsp_starts_and_pickups_roundtrip_only_position_and_yaw() {
     let root = tempfile::tempdir().unwrap();
     let input = root.path().join("ce-markers.map");
-    let mut bytes = common::fixture(609);
-    // Add a scenario pickup referencing a local item collection beside spawn 0.
-    common::fourcc(&mut bytes, 0x828 + 3 * 32, "itmc");
-    common::put_u32(&mut bytes, 0x1384, 1);
-    common::put_u32(&mut bytes, 0x1388, common::pointer(609, 0x3300));
-    common::fourcc(&mut bytes, 0x3300 + 80, "itmc");
-    common::put_u32(&mut bytes, 0x3300 + 92, 0xe0000003);
-    common::put_f32(&mut bytes, 0x3340, 2.0);
+    let bytes = pickup_fixture(609);
     std::fs::write(&input, &bytes).unwrap();
     let library = Library::open(&root.path().join("library")).unwrap();
     let (original, mut inspection) = library.import_map(&input, None).unwrap();

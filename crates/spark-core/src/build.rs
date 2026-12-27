@@ -1301,7 +1301,8 @@ fn ce_project_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> 
             continue;
         }
         // Handled by ce_transforms, with the pose and palette checks for that row.
-        if tag.class == "scnr" && field.key.starts_with(maps::VEHICLE_SPAWN_FLAGS_KEY_PREFIX) {
+        if tag.class == "scnr" && (field.key.starts_with(maps::VEHICLE_SPAWN_FLAGS_KEY_PREFIX)
+            || field.key.starts_with("pickup-")) {
             continue;
         }
         let hud_key = if inspection.header.version == 609 { ce_hud_scalar_key(&tag.class, &field.key) } else { None };

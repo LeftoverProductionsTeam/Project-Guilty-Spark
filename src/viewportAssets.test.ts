@@ -1,7 +1,22 @@
 import { expect, it } from 'vitest';
-import { hasImportedPickup, hasVehicleRules } from './components/WorkspaceActivity';
-import { vehiclePlacementRule, kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, createModelDetailHints, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
+import { hasImportedPickup, hasPickupRules, hasVehicleRules } from './components/WorkspaceActivity';
+import { nativePickupRule, editNativePickup, vehiclePlacementRule, kitActorKey, kitActorPath, matchingAssetSource, sameKitFolder, kitObjectKey, placeKitObject, createViewportCatalog, createModelDetailHints, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project, SceneObject, MapInspection } from './types';
+
+it('offers pickup setting checks only for native CE pickup edits',()=>{
+  const map={source:{cacheVersion:609},tagEdits:[]} as unknown as Project;
+  const edited=(fieldKey:string)=>({...map,tagEdits:[{tagId:1,fieldKey,value:0}]});
+  for(const key of ['pickup-0-flags','pickup-2-seconds','pickup-11-mode-0','pickup-11-mode-3']){
+    const project=edited(key);
+    expect(hasPickupRules(project)).toBe(true);
+    expect(hasImportedPickup(project)).toBe(false);
+    expect(hasPickupRules({...project,source:{...project.source!,cacheVersion:13}})).toBe(false);
+  }
+  expect(hasPickupRules(map)).toBe(false);
+  for(const key of ['pickup-00-seconds','pickup-1-mode-4','pickup-2-mode','pickup-0-flags-old','vehicle-spawn-flags-1']){
+    expect(hasPickupRules(edited(key))).toBe(false);
+  }
+});
 
 it('offers live vehicle counts only for original CE vehicle mode edits',()=>{
   const source={cacheVersion:609};
@@ -268,4 +283,33 @@ it.each([609,13])('binds the selected vehicle to its original multiplayer rules 
   inspection.header.scenarioType=1;
   inspection.sha256='other';
   expect(find()).toBeUndefined();
+});
+
+it.each([609,13])('edits native pickup settings as one change and preserves other fields (%i)',version=>{
+  const marker={kind:'Netgame item',id:'netgame-equipment-2',tagId:7,sourceOffset:8256} as SceneObject;
+  const fields=['flags','seconds','mode-0','mode-1','mode-2','mode-3'].map((suffix,i)=>({
+    key:'pickup-2-'+suffix,kind:i===1?'i16':'u16',value:[0x8100,-1,13,0,0,0][i],min:i===1?-32768:0,max:65535,
+  }));
+  const inspection={header:{version,scenarioType:1},sha256:'map',scenarioPath:'arena',
+    tags:[{class:'scnr',id:3,path:'arena',external:false,fields}]} as MapInspection;
+  const original={source:{sha256:'map',cacheVersion:version},
+    tagEdits:[{tagId:3,fieldKey:'pickup-1-seconds',value:40}]} as Project;
+  const read=(project:Project)=>nativePickupRule(project,inspection,marker,marker)!;
+  expect(read(original)).toMatchObject({pickupModes:null,respawnSeconds:-1,changed:false});
+  const floating=editNativePickup(original,read(original),{levitate:true});
+  expect(floating.tagEdits.slice(1)).toEqual([{tagId:3,fieldKey:'pickup-2-flags',value:0x8101}]);
+  expect(read(floating)).toMatchObject({pickupModes:null,respawnSeconds:-1,levitate:true});
+  const modes=['slayer','ctf','king','race'];
+  const edited=editNativePickup(floating,read(floating),{respawnSeconds:0,pickupModes:modes});
+  expect(read(edited)).toMatchObject({pickupModes:modes,respawnSeconds:0,changed:true});
+  expect(edited.tagEdits.slice(-4).map(e=>e.value)).toEqual([2,1,4,5]);
+  const all=editNativePickup(edited,read(edited),{pickupModes:['allGames']});
+  expect(read(all).pickupModes).toEqual(['allGames']);
+  expect(all.tagEdits.filter(e=>e.fieldKey.includes('-mode-')).map(e=>e.value)).toEqual([12]);
+  expect(editNativePickup(all,read(all),'reset')).toEqual(original);
+  expect(()=>editNativePickup(all,read(all),{pickupModes:['allGames','ctf']})).toThrow();
+  expect(()=>editNativePickup(all,read(all),{respawnSeconds:3601})).toThrow();
+  expect(nativePickupRule(original,inspection,marker,{...marker,sourceOffset:99})).toBeUndefined();
+  inspection.header.scenarioType=0;
+  expect(read(original)).toBeUndefined();
 });
