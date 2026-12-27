@@ -304,8 +304,15 @@ export function copyCampaignSpawner(entries:NativeEncounterAppend[],selected:str
   inside:(point:[number,number,number])=>boolean,sourceEntries=entries){
   const base=sourceEntries.find(e=>e.name===selected);
   if(!base)throw Error('Select the squad to copy again.');
-  if(!Number.isFinite(degrees)||Math.abs(degrees)>360)throw Error('Choose a turn between −360° and 360°.');
   const members=sourceEntries.filter(e=>e===base||(allTypes&&base.spawner&&e.spawner?.group===base.spawner.group));
+  return copyCampaignFormation(entries,members,selected,target,degrees,inside).copies;
+}
+
+export function copyCampaignFormation(entries:NativeEncounterAppend[],members:NativeEncounterAppend[],selected:string,
+  target:[number,number,number],degrees:number,inside:(point:[number,number,number])=>boolean){
+  const base=members.find(e=>e.name===selected);
+  if(!base)throw Error('Select the squad to copy again.');
+  if(!Number.isFinite(degrees)||Math.abs(degrees)>360)throw Error('Choose a turn between −360° and 360°.');
   const occupied=entries.flatMap(campaignEncounterStarts);
   if(entries.length+members.length>16||occupied.length+members.flatMap(campaignEncounterStarts).length>128)
     throw Error('This copy would exceed 16 encounters or 128 starts. Copy fewer enemy types or remove unused squads.');
@@ -315,8 +322,8 @@ export function copyCampaignSpawner(entries:NativeEncounterAppend[],selected:str
   function move(p:[number,number,number]):[number,number,number]{
     return [target[0]+(p[0]-x)*c-(p[1]-y)*s,target[1]+(p[0]-x)*s+(p[1]-y)*c,target[2]+(p[2]-z)].map(Math.fround) as [number,number,number];
   }
-  const group=crypto.randomUUID(),taken=new Set(entries.map(e=>e.name.toLowerCase()));
-  return members.map(original=>{
+  const groups=new Map<string,string>(),taken=new Set(entries.map(e=>e.name.toLowerCase()));
+  const copies=members.map(original=>{
     const copy=structuredClone(original);
     copy.name=nextCampaignCopyName(original.name,taken);
     function place(p:[number,number,number],kind:string,index:number){
@@ -338,13 +345,18 @@ export function copyCampaignSpawner(entries:NativeEncounterAppend[],selected:str
       throw Error(original.name+' · The squad origin would be outside the map. Choose another spot.');
     copy.starts=starts;
     delete copy.grid;
-    if(copy.spawner)copy.spawner.group=group;
+    if(copy.spawner){
+      const key=copy.spawner.group;
+      if(!groups.has(key))groups.set(key,crypto.randomUUID());
+      copy.spawner.group=groups.get(key)!;
+    }
     if(copy.patrol)copy.patrol.points=copy.patrol.points.map((p,i)=>({...p,
       position:place(p.position,'Waypoint',i),facingRadians:turn(p.facingRadians)}));
     if(copy.combat)copy.combat.points=copy.combat.points.map((p,i)=>({...p,position:place(p.position,'Firing point',i)}));
     campaignEncounterStarts(copy);
     return copy;
   });
+  return {copies,move,turn};
 }
 
 export function campaignAiStateReady(state:CampaignAiState,count:number){return !state.startsWith('moving_')||count>=(['moving_loop','moving_loop_back_and_forth','moving_loop_randomly'].includes(state)?2:1);}

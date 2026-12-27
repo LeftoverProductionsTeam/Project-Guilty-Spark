@@ -328,6 +328,10 @@ export function copyWorkshopFight(doc:QuickForgeDocument,ruleId:string,areas:Map
   const rule=doc.logic?.rules.find(r=>r.id===ruleId);
   const fight=rule&&readCampaignFight(rule);
   if(!fight?.triggerId)throw Error('Choose an enabled campaign fight that starts in an area.');
+  return insertCampaignFightCopy(doc,fight,areas,names);
+}
+
+export function insertCampaignFightCopy(doc:QuickForgeDocument,fight:CampaignFight,areas:Map<string,string>,names:Map<string,string>){
   function mapped(map:Map<string,string>,key:string){
     const copy=map.get(key);
     if(!copy)throw Error('Include all start and destination areas and squads for this fight.');
@@ -335,7 +339,7 @@ export function copyWorkshopFight(doc:QuickForgeDocument,ruleId:string,areas:Map
   }
   const stages=combatStages(fight).map(stage=>({...stage,groups:stage.groups.map(name=>mapped(names,name))}));
   const [first,second,...reinforcements]=stages;
-  const next=addCampaignFight(doc,{...fight,triggerId:mapped(areas,fight.triggerId),
+  const next=addCampaignFight(doc,{...fight,triggerId:fight.triggerId?mapped(areas,fight.triggerId):'',
     destinationId:fight.destinationId?mapped(areas,fight.destinationId):undefined,
     first:first.groups[0],additionalFirst:first.groups.slice(1),
     second:second?.groups[0]??'',additionalSecond:second?.groups.slice(1),reinforcements,

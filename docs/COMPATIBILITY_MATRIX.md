@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+**Campaign transfers · Spark original.** The campaign picker shares the Workshop fight reader and copy logic with the squad importer. A two-stage fixture passed with three groups, two simulated tag imports, a rotated start, an existing destination and one undoable edit. Custom script rejection preceded extraction. Desktop Save, reopen, build and progression remain queued for grouped verification after streaming. No new upstream code or dependencies.
+
 Cross-project campaign squad placement reuses Spark's project loader, recursive asset import and formation transforms. No new external code. A rotated two-type transfer passed in memory with simulated actor and weapon admission, patrol and firing positions, one edit, Undo/Redo, serialization, occupied starts and missing source checks. The native import usage check now includes squad-only weapons. Queue native_asset_imports::tests::campaign_weapon_used_only_by_a_squad_requires_import_verification, desktop project selection, actual extraction, placement, Save/reopen, compilation and in-game weapon and patrol verification after streaming.
 
 QuickForge terrain copy uses Spark's existing clipboard, material resolver and edit history. Grid checks follow quickforge.rs. In-memory tests with simulated storage and shader admission preserved heights, base inheritance and per-cell paint across conflicting map IDs, user replacement, Undo/Redo and serialization. Repeat paste allocated zero extra materials. Changed destinations, conflicting shader paths and incomplete grids were rejected. Queue installed Ctrl+V and Ctrl+Shift+V, actual extraction, project reopen, native build and surface rendering after streaming. No new upstream sources.

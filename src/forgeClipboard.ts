@@ -1,8 +1,9 @@
 import {checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
-import {campaignEncounterStarts,campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
-import { appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
+import {combatStages,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
+import {copyCampaignFormation,campaignEncounterStarts,campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
+import { pointInsideForgeRoom, appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
 import type { ForgeNode, ForgeMaterial, ForgeAsset } from './forge';
-import type { Project, NativeAssetImport, RuntimeId } from './types';
+import type { Project, NativeAssetImport, RuntimeId, Vec3 } from './types';
 import { prepareAssetImport, attachAssetImport } from './nativeAssetImport';
 
 export interface ForgeClipboard {
@@ -179,12 +180,17 @@ const sameSource=(a:NativeAssetImport,b:NativeAssetImport)=>a.tagClass===b.tagCl
 /** Resolve dependencies before entering floor placement. Keep the target
  * unchanged until the whole formation fits and its single edit is accepted. */
 type SquadSource=Pick<Project,'id'|'title'|'quickForge'|'nativeAssetImports'>;
-export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolean){
+export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolean,fightId?:string){
   const doc=origin.quickForge;
   if(!doc||doc.native||doc.gameMode!=='campaign')throw Error('Choose a QuickForge campaign with editable squads.');
-  const entries=doc.campaignEncounters??[],base=entries.find(row=>row.name===name);
+  const rule=doc.logic?.rules.find(r=>r.id===fightId);
+  const fight=rule&&doc.logic?.manualSource==null?readCampaignFight(rule):undefined;
+  if(fightId&&!fight)throw Error('Choose a fight created in the campaign editor.');
+  const entries=doc.campaignEncounters??[],base=entries.find(row=>row.name===(fight?.first??name));
   if(!base)throw Error('Choose a squad from the source campaign.');
-  const members=entries.filter(row=>row===base||(allTypes&&base.spawner&&row.spawner?.group===base.spawner.group));
+  const groups=fight?new Set(combatStages(fight).flatMap(s=>s.groups)):undefined;
+  const members=entries.filter(row=>groups?groups.has(row.name):row===base||(allTypes&&base.spawner&&row.spawner?.group===base.spawner.group));
+  if(groups&&members.length!==groups.size)throw Error('Repair the missing groups in the source fight first.');
   const starts=members.flatMap(campaignEncounterStarts);
   const dependencies=new Map<string,NativeAssetImport>(),loose=new Set<string>();
   function inspect(path:string,kind:'actv'|'weap'){
@@ -200,15 +206,16 @@ export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolea
     inspect(row.actorPath,'actv');
     if(row.spawner?.weapon)inspect(row.spawner.weapon,'weap');
   }
-  return {members,starts:starts.length,dependencies,loose:[...loose]};
+  return {members,starts:starts.length,dependencies,loose:[...loose],fight};
 }
 
 export async function prepareSquadTransfer(target:Project,origin:SquadSource,name:string,allTypes:boolean,
-  useKit:boolean,prepare=prepareAssetImport){
+  useKit:boolean,prepare=prepareAssetImport,fightId?:string){
   const doc=target.quickForge;
   if(!doc||doc.native||doc.gameMode!=='campaign'||!['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId))
     throw Error('Open an editable Halo 1 campaign before bringing in a squad.');
-  const plan=planSquadTransfer(origin,name,allTypes);
+  const plan=planSquadTransfer(origin,name,allTypes,fightId);
+  if(plan.fight&&doc.logic?.manualSource!=null)throw Error('This campaign uses a custom script. Switch to visual rules or bring the squad alone.');
   if(plan.loose.length&&!useKit)throw Error('Confirm that the destination editing kit contains the listed tags.');
   const current=doc.campaignEncounters??[];
   if(current.length+plan.members.length>16||current.flatMap(campaignEncounterStarts).length+plan.starts>128)
@@ -229,7 +236,46 @@ export async function prepareSquadTransfer(target:Project,origin:SquadSource,nam
     row.actorPath=paths.get('actv:'+workshopShaderKey(row.actorPath))??row.actorPath;
     if(row.spawner?.weapon)row.spawner.weapon=paths.get('weap:'+workshopShaderKey(row.spawner.weapon))??row.spawner.weapon;
   }
-  return {bindings,members};
+  return {bindings,members,fight:plan.fight};
+}
+
+/** Keep all stages in a single rigid transform, even when their squads
+ * belong to separate spawners. Only the selected fight enters the new map. */
+export function placeTransferredFight(target:Project,origin:SquadSource,
+  prepared:Awaited<ReturnType<typeof prepareSquadTransfer>>,position:Vec3,degrees:number,
+  destinations:ReadonlyMap<string,string>){
+  const doc=target.quickForge, {members,bindings,fight}=prepared;
+  if(!doc||doc.native||doc.gameMode!=='campaign'||!fight)throw Error('Select an editable campaign fight.');
+  const entries=doc.campaignEncounters??[];
+  const {copies,move,turn}=copyCampaignFormation(entries,members,fight.first,position,degrees,p=>pointInsideForgeRoom(doc,p));
+  const names=new Map(members.map((member,i)=>[member.name,copies[i].name]));
+  const logic=logicDocument(doc),areas=new Map<string,string>();
+  for(const id of [fight.triggerId,fight.destinationId]){
+    if(!id||areas.has(id))continue;
+    const existing=destinations.get(id);
+    if(existing){
+      if(!doc.logic?.triggers.some(t=>t.id===existing))throw Error('Choose an existing destination area again.');
+      areas.set(id,existing);
+      continue;
+    }
+    const source=origin.quickForge?.logic?.triggers.find(t=>t.id===id);
+    if(!source)throw Error('The source area is missing. Choose an area in this map.');
+    if(logic.triggers.length>=64)throw Error('This map has 64 areas. Choose an existing area instead.');
+    const center=move(source.position);
+    if(center.some(v=>!Number.isFinite(v)||Math.abs(v)>1500)||!pointInsideForgeRoom(doc,center))
+      throw Error(source.name+' would land outside playable space. Choose another position or use an existing area.');
+    const copy=structuredClone(source);
+    delete copy.nativeName;
+    copy.id=crypto.randomUUID();
+    copy.position=center;
+    copy.rotation[2]=turn(copy.rotation[2]);
+    copy.visible=true;
+    copy.locked=false;
+    logic.triggers.push(copy);
+    areas.set(id,copy.id);
+  }
+  const next=insertCampaignFightCopy({...doc,logic,campaignEncounters:[...entries,...copies]},fight,areas,names);
+  return {project:{...bindings.reduce(attachAssetImport,target),quickForge:next},first:copies[members.findIndex(e=>e.name===fight.first)]};
 }
 
 // The saved paths belong to the original project. Only destination receipts can authorize staging.

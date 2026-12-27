@@ -1,7 +1,7 @@
 import {call} from '../api';
-import {planSquadTransfer,prepareSquadTransfer} from '../forgeClipboard';
+import {placeTransferredFight,planSquadTransfer,prepareSquadTransfer} from '../forgeClipboard';
 import type {MapDocument} from '../mapDocuments';
-import {campaignSequenceIssue} from '../nativeLogic';
+import {combatStages,readCampaignFight,campaignSequenceIssue} from '../nativeLogic';
 import {readKits} from '../kitAssets';
 import {sameKitFolder} from '../viewportAssets';
 import {reviewSquadPatrol,type BspWorkshopSource,type PatrolConflict} from '../bspWorkshop';
@@ -258,6 +258,10 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   const [copyTurn,setCopyTurn]=useState('0');
   const [origin,setOrigin]=useState<Pick<Project,'id'|'title'|'quickForge'|'nativeAssetImports'>>();
   const [originName,setOriginName]=useState('');
+  const [fightId,setFightId]=useState('');
+  const [areaLinks,setAreaLinks]=useState(new Map<string,string>());
+  const fights=useMemo(()=>origin?.quickForge?.logic?.manualSource==null?
+    origin?.quickForge?.logic?.rules.filter(rule=>readCampaignFight(rule))??[]:[],[origin]);
   const [allTypes,setAllTypes]=useState(true);
   const [useKit,setUseKit]=useState(false);
   const [sourceFilter,setSourceFilter]=useState('');
@@ -274,7 +278,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   useEffect(()=>{setOrigin(undefined);setOriginName('');setUseKit(false);},[project.id]);
   async function loadSquads(id:string){
     if(importing||placing)return;
-    setOrigin(undefined);setOriginName('');setError('');setUseKit(false);
+    setOrigin(undefined);setOriginName('');setFightId('');setAreaLinks(new Map());setError('');setUseKit(false);
     if(!id)return;
     const life=scope.current;
     setImporting(true);
@@ -291,9 +295,10 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   }
   const overview=useMemo(()=>{
     if(!origin||!originName)return;
-    try{return {plan:planSquadTransfer(origin,originName,allTypes)};}
+    try{return {plan:planSquadTransfer(origin,originName,allTypes,fightId||undefined)};}
     catch(e){return {issue:String(e)};}
-  },[origin,originName,allTypes]);
+  },[origin,originName,allTypes,fightId]);
+  const selectedFight=overview?.plan?.fight;
   async function transferSquad(){
     if(!origin||!onPlaceStart||importing||placing)return;
     const input=latest.current,life=scope.current,angle=copyTurn.trim()?Number(copyTurn):NaN;
@@ -301,7 +306,8 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
     const release=beginProjectMutation(input.id);
     setImporting(true);setError('');
     try{
-      const {bindings,members}=await prepareSquadTransfer(input,origin,originName,allTypes,useKit);
+      const prepared=await prepareSquadTransfer(input,origin,originName,allTypes,useKit,undefined,fightId||undefined);
+      const {bindings,members}=prepared;
       if(!life.active||scope.current!==life)return;
       const unchanged=()=>latest.current.quickForge===input.quickForge&&latest.current.nativeAssetImports===input.nativeAssetImports;
       if(!unchanged())throw Error('The destination changed. Choose Place squad again.');
@@ -310,6 +316,12 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
         try{
           if(!unchanged())throw Error('The map changed. Press Esc and choose Place squad again.');
           const target=latest.current,source=target.quickForge!,existing=source.campaignEncounters??[];
+          if(prepared.fight){
+            const imported=placeTransferredFight(target,origin,prepared,position,angle,areaLinks);
+            checkedEncounters(imported.project.quickForge.campaignEncounters??[]);
+            if(edit(imported.project,'Import campaign fight')===false)throw Error('Check editing access and try again.');
+            setError('');openGroup(imported.first);return true;
+          }
           const copies=copyCampaignSpawner(existing,originName,position,angle,allTypes,p=>pointInsideForgeRoom(source,p),members);
           if(!commit([...existing,...copies],'Import squad from campaign',bindings.reduce(attachAssetImport,target)))return false;
           openGroup(copies[members.findIndex(m=>m.name===originName)]);
@@ -440,7 +452,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
         Choose a reviewed actor import below, or enter its exact editing-kit actor-variant path without an extension.
         These source groups do not enable a wave director or multiplayer replication.</p>}
       {onPlaceStart&&<details onToggle={e=>setChoosing(e.currentTarget.open)}>
-        <summary>Bring a squad from another campaign</summary>
+        <summary>Bring a squad or fight from another campaign</summary>
         {importing&&<small role="status">Preparing source…</small>}
         {choosing&&<fieldset disabled={placing||importing} className="studio-fields">
           <label>Find a project<input type="search" value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}/></label>
@@ -450,18 +462,33 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
             {sourceChoices.map(([id,title])=><option key={id} value={id}>{title}</option>)}
           </select></label>
           {origin&&<>
-            <label>Squad type<select value={originName} onChange={e=>{setOriginName(e.target.value);setUseKit(false);}}>
+            {!!fights.length&&<label>What to bring<select value={fightId} onChange={e=>{setFightId(e.target.value);setUseKit(false);setAreaLinks(new Map());setError('');}}>
+              <option value="">Squad only</option>
+              {fights.map(rule=><option key={rule.id} value={rule.id}>Fight · {rule.name}</option>)}
+            </select></label>}
+            {selectedFight&&<>
+              <small>{combatStages(selectedFight).map(s=>s.objective).join(' → ')} · Ends at a checkpoint.</small>
+              {!selectedFight.triggerId&&<small>Starts automatically one second into the mission.</small>}
+              {[...new Set([selectedFight.triggerId,selectedFight.destinationId])].map(id=>id&&<label key={id}>
+                {id===selectedFight.triggerId?'Start area':'Destination'} · {origin.quickForge?.logic?.triggers.find(t=>t.id===id)?.name}
+                <select value={areaLinks.get(id)??''} onChange={e=>setAreaLinks(new Map(areaLinks).set(id,e.target.value))}>
+                  <option value="">Copy with formation</option>
+                  {doc.logic?.triggers.map(t=><option key={t.id} value={t.id}>Use {t.name}</option>)}
+                </select>
+              </label>)}
+            </>}
+            {!fightId&&<><label>Squad type<select value={originName} onChange={e=>{setOriginName(e.target.value);setUseKit(false);}}>
               {origin.quickForge?.campaignEncounters?.map(s=><option key={s.name} value={s.name}>{s.name} · {nameOf(s.actorPath)}</option>)}
             </select></label>
-            <label><input type="checkbox" checked={allTypes} onChange={e=>{setAllTypes(e.target.checked);setUseKit(false);}}/>Include other types in this squad</label>
+            <label><input type="checkbox" checked={allTypes} onChange={e=>{setAllTypes(e.target.checked);setUseKit(false);}}/>Include other types in this squad</label></>}
             <label>Turn (degrees)<input type="number" min={-360} max={360} value={copyTurn} onChange={e=>setCopyTurn(e.target.value)}/></label>
             {overview?.issue&&<Notice>{overview.issue}</Notice>}
             {overview?.plan&&<>
-              <small>{overview.plan.starts} starts · {overview.plan.dependencies.size} imported tags. Click the floor for the first start. Patrols and firing points follow. Mission events stay in the original.</small>
-              {overview.plan.members.some(m=>!m.startActive)&&<small>Some groups need a new spawn event or Create actors when the map starts.</small>}
+              <small>{overview.plan.starts} starts · {overview.plan.dependencies.size} imported tags. Click the floor for the first start. Patrols and firing points follow. {fightId?'Other mission events stay in the original.':'Mission events stay in the original.'}</small>
+              {!fightId&&overview.plan.members.some(m=>!m.startActive)&&<small>Some groups need a new spawn event or Create actors when the map starts.</small>}
               {!!overview.plan.loose.length&&<label><input type="checkbox" checked={useKit} onChange={e=>setUseKit(e.target.checked)}/>My destination kit contains these tags
                 <small style={{overflowWrap:'anywhere'}}>{overview.plan.loose.join(' · ')}</small></label>}
-              <button type="button" disabled={!!overview.plan.loose.length&&!useKit} onClick={()=>void transferSquad()}>Place squad</button>
+              <button type="button" disabled={!!overview.plan.loose.length&&!useKit} onClick={()=>void transferSquad()}>{fightId?'Place fight':'Place squad'}</button>
             </>}
           </>}
         </fieldset>}
