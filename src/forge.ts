@@ -315,7 +315,7 @@ export function transformForgeNode(
 }
 /** Pick by source room, only when requested. A marker in two rooms is
  * ambiguous if only one moves. Leave those for explicit selection. */
-export function workshopRoomContents(source:BspWorkshopSource,selection:WorkshopSetSelection,nodes:readonly ForgeNode[]){
+export function workshopRoomContents(source:BspWorkshopSource,selection:WorkshopSetSelection,nodes:readonly (ForgeNode|{type:"zone";value:import("./firefight").SpawnZone})[]){
   const ids=new Set([selection.anchorId,...selection.volumes]);
   const rooms=source.brushes.filter(b=>b.role==='space').map(b=>{
     const corners=b.vertices.map(p=>worldVertex(b,p));
@@ -325,7 +325,7 @@ export function workshopRoomContents(source:BspWorkshopSource,selection:Workshop
   });
   const included:string[]=[],shared:string[]=[];
   for(const node of nodes){
-    if(node.type==='brush'||node.value.locked||!node.value.visible)continue;
+    if(node.type==='brush'||(node.type!=='zone'&&(node.value.locked||!node.value.visible)))continue;
     const p=node.value.position;
     let moving=false,fixed=false;
     for(const {moves,room,min,max} of rooms){

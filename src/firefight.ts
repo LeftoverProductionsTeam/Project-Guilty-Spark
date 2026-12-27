@@ -16,6 +16,53 @@ export interface SpawnZone {
   enabled: boolean;
   facingDegrees?: number;
 }
+export interface WorkshopZones {ids:string[];waves:string[]}
+
+/** Match native_group_grid's automatic placement before adding any enabled zones. */
+export function nativeZoneAssignments(config:FirefightConfig){
+  const active=config.spawnZones.filter(z=>z.enabled);
+  return config.waves.map((wave,w)=>wave.groups.map((group,g)=>
+    group.spawnZoneId??active[(w+g)%active.length]?.id));
+}
+
+export function transformWorkshopZones(config:FirefightConfig,selection:WorkshopZones,
+  plan:{point:(p:Vec3)=>Vec3;scale:number;turn:number},copy:boolean):FirefightConfig{
+  const ids=new Set(selection.ids),waves=new Set(copy?selection.waves:[]);
+  if(!ids.size)return config;
+  if(copy&&config.spawnZones.length+ids.size>64)throw Error('Copy fewer zones. A survival plan supports 64.');
+  const selected=config.spawnZones.filter(z=>ids.has(z.id));
+  if(selected.length!==ids.size||ids.size!==selection.ids.length)throw Error('The zones changed. Select them again.');
+  const assignments=nativeZoneAssignments(config);
+  const routed=new Set<string>();
+  for(const id of waves){
+    const w=config.waves.findIndex(wave=>wave.id===id);
+    const matches=assignments[w]?.filter(zone=>zone&&ids.has(zone));
+    if(!matches?.length)throw Error('A wave no longer uses the selected zones. Review its groups.');
+    for(const zone of matches)if(zone)routed.add(zone);
+  }
+  const changed=new Map<string,SpawnZone>();
+  for(const zone of selected){
+    const position=plan.point(zone.position),radius=zone.radius*plan.scale;
+    if(position.some(n=>!Number.isFinite(n)||Math.abs(n)>1500)||!Number.isFinite(radius)||radius<0||radius>10000)
+      throw Error('Move the enemy zones closer or reduce the room size.');
+    const angle=zone.facingDegrees==null?undefined:zone.facingDegrees+plan.turn;
+    const facingDegrees=angle==null?undefined:((angle+540)%360+360)%360-180;
+    changed.set(zone.id,{...zone,position,radius,facingDegrees,
+      ...(copy?{id:crypto.randomUUID(),enabled:routed.has(zone.id)&&zone.enabled}:{})});
+  }
+  const spawnZones=copy?[...config.spawnZones,...changed.values()]:config.spawnZones.map(z=>changed.get(z.id)??z);
+  if(!routed.size)return {...config,spawnZones};
+  const after=nativeZoneAssignments({...config,spawnZones});
+  return {...config,spawnZones,waves:config.waves.map((wave,w)=>({...wave,groups:wave.groups.map((group,g)=>{
+    const before=assignments[w][g];
+    if(!before)return group;
+    const destination=waves.has(wave.id)?changed.get(before):undefined;
+    if(destination&&!destination.enabled)throw Error('Enable the selected spawn zone before routing a wave to it.');
+    // Keep automatic groups automatic unless the new zone count changes their native location.
+    return destination||before!==after[w][g]?{...group,spawnZoneId:destination?.id??before}:group;
+  })}))};
+}
+
 export interface WaveDefinition {
   id: string;
   name: string;

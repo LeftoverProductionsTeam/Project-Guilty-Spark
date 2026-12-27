@@ -7,7 +7,10 @@ import {
 } from '../bspWorkshop';
 import type {Vec3} from '../types';
 
+import {nativeZoneAssignments,type FirefightConfig,type WorkshopZones} from '../firefight';
+
 interface Props {
+  survival?:FirefightConfig;
   source:BspWorkshopSource;
   anchor:BspBrush;
   faceId?:string;
@@ -16,7 +19,7 @@ interface Props {
   nodes:ForgeNode[];
   rules?:LogicRule[];
   logic?:NativeLogicDocument;
-  apply:(plan:ReturnType<typeof transformWorkshopSet>,ids:string[],label:string,copy:boolean,fight?:string,wire?:boolean,teams?:TeamCopy)=>Promise<boolean>;
+  apply:(plan:ReturnType<typeof transformWorkshopSet>,ids:string[],label:string,copy:boolean,fight?:string,wire?:boolean,teams?:TeamCopy,zones?:WorkshopZones)=>Promise<boolean>;
   disabled:boolean;
 }
 
@@ -134,7 +137,7 @@ export function CopyTeams({plan,options,change}:{
   </div>;
 }
 
-function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,logic,saveItems,recent}:Pick<Props,'recent'|'logic'|'rules'|'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
+function SetControls({survival,source,anchor,faceId,selection,apply,disabled,nodes,rules,logic,saveItems,recent}:Pick<Props,'survival'|'recent'|'logic'|'rules'|'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
   selection:WorkshopSetSelection;
   saveItems:(name:string,ids:string[],wire:boolean)=>void;
 }) {
@@ -143,6 +146,10 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,
   const [error,setError]=useState('');
   const [wire,setWire]=useState(false);
   const [fightId,setFightId]=useState('');
+  const [zones,setZones]=useState<string[]>([]);
+  const [waveIds,setWaveIds]=useState<string[]>([]);
+  const zoneGroups=useMemo(()=>survival?nativeZoneAssignments(survival):[],[survival]);
+  const resetZones=(next:string[])=>{setZones(next);setWaveIds([]);setError('');};
   const fights=useMemo(()=>rules?.flatMap(rule=>{
     const option=workshopFightItems(rule,nodes);
     return option?[option]:[];
@@ -164,6 +171,7 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,
     setIds(selection.volumes===recent?.volumes?recent.itemIds??[]:[]);
     setFightId('');setError('');
   },[selection.volumes,recent]);
+  useEffect(()=>{setZones([]);setWaveIds([]);},[selection.volumes,survival]);
   const [join,setJoin]=useState(false);
   const [height,setHeight]=useState('2');
   const [values,setValues]=useState(defaults);
@@ -188,15 +196,17 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,
   },[source,selection,join,chosen,target,targetWall,height,values]);
   const result=plan?.result;
   const points=useMemo(()=>{
-    if(!result||!included.length)return [];
+    if(!result)return [];
     const selected=new Set(included);
-    return nodes.filter(n=>selected.has(n.value.id)).map(n=>result.point(n.value.position));
-  },[included,result,nodes]);
+    return [...nodes.filter(n=>selected.has(n.value.id)).map(n=>result.point(n.value.position)),
+      ...(survival?.spawnZones??[]).filter(z=>zones.includes(z.id)).map(z=>result.point(z.position))];
+  },[included,result,nodes,zones,survival]);
   const onApply=async(copy=false)=>{
     if(!result||disabled)return;
     try{
       setError('');
-      if(await apply(result,included,fight?'Copy volume set and campaign fight':copy?'Copy volume set':join?'Join volume set at walls':'Transform volume set',copy,fight?.id,wire,teams)){
+      if(await apply(result,included,fight?'Copy volume set and campaign fight':copy?'Copy volume set':join?'Join volume set at walls':'Transform volume set',copy,fight?.id,wire,teams,zones.length?{ids:zones,waves:waveIds}:undefined)){
+        resetZones([]);
         setFightId('');
         setValues(defaults);setEnd('');
       }
@@ -232,6 +242,29 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,
       </div>
       <small>Distances use world units. Turn and size use the base of {anchor.name} as the center.</small>
     </>}
+    {!!survival?.spawnZones.length&&<details className="volume-contents">
+      <summary>Enemy spawn zones · {zones.length} selected</summary>
+      <div className="button-row">
+        <button type="button" onClick={()=>{
+          const inside=workshopRoomContents(source,selection,survival.spawnZones.map(value=>({type:'zone' as const,value})));
+          resetZones(inside.included);
+          if(inside.shared.length)setError('Some zones also touch a stationary room. Select those individually.');
+        }}>Select zones inside rooms</button>
+        <button type="button" onClick={()=>resetZones([])}>Clear zones</button>
+      </div>
+      {survival.spawnZones.map((z,i)=><label key={z.id}>
+        <input type="checkbox" checked={zones.includes(z.id)} onChange={()=>resetZones(toggle(zones,z.id))}/>
+        Zone {i+1} · {z.position.map(v=>Number(v.toFixed(1))).join(', ')}{!z.enabled?' · disabled':''}
+      </label>)}
+      {!!zones.length&&<>
+        <small>Move and Join carry selected zones. Saved prefabs omit them. Copies start disabled unless you send a wave to them.</small>
+        {survival.waves.map((w,i)=>zoneGroups[i]?.some(id=>id&&zones.includes(id))&&<label key={w.id}>
+          <input type="checkbox" checked={waveIds.includes(w.id)} onChange={()=>setWaveIds(toggle(waveIds,w.id))}/>
+          Send wave {i+1} · {w.name} to the copy
+        </label>)}
+        <small>Only groups using selected zones move to the copy. Other groups keep their original zones. Prepare the native round again after editing.</small>
+      </>}
+    </details>}
     {!!nodes.length&&<SetContents key={JSON.stringify(selection.volumes)} nodes={nodes} source={source} selection={selection} ids={ids} setIds={next=>{setError('');setIds(next);}}/>}
     {!!fights.length&&<label>Campaign fight to copy
       <select value={fight?.id??''} onChange={e=>{setFightId(e.target.value);setError('');}}>
@@ -249,7 +282,7 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,
         {result.openingWidth!==undefined&&<small role="status">{result.openingWidth>=.001?
           'Centered opening up to '+Math.floor(result.openingWidth*1000+1e-7)/1000+' units wide. Check obstacles after building.':
           'No level opening at this height. Choose a taller wall or check a lower height.'}</small>}
-        <small>{included.length?included.length+' gameplay items selected.':'Starts, objects and AI stay in place.'} Check the route in game.</small>
+        <small>{included.length?included.length+' gameplay items selected.':'No other gameplay items selected.'} Check the route in game.</small>
       </div>
     </div>}
     <CopyTeams options={teams} plan={teamPlan} change={setTeams}/>
@@ -272,7 +305,7 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,
   </fieldset>;
 }
 
-export default function VolumeSetPicker({source,anchor,save,rules,logic,recent,apply,disabled,faceId,nodes}:Props) {
+export default function VolumeSetPicker({survival,source,anchor,save,rules,logic,recent,apply,disabled,faceId,nodes}:Props) {
   const [restore,setRestore]=useState(0);
   const initial=recent?.anchorId===anchor.id?recent:undefined;
   const [volumes,setVolumes]=useState<string[]>(initial?.volumes??[]);
@@ -305,7 +338,7 @@ export default function VolumeSetPicker({source,anchor,save,rules,logic,recent,a
       </div>
       {source.portals.some(p=>p.fit&&include(p.fit.brushId))&&<small>Fitted portals move with their room. Check them to save them with the set.</small>}
       {disabled&&<small>Finish the current operation or leave shared editing to move this set.</small>}
-      <SetControls key={restore} recent={initial} logic={logic} rules={rules} source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId} saveItems={(name,ids,wire)=>{
+      <SetControls survival={survival} key={restore} recent={initial} logic={logic} rules={rules} source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId} saveItems={(name,ids,wire)=>{
         if(save(volumes,portals,name,ids,wire)){
           setVolumes([]);setPortals([]);
           if(panel.current)panel.current.open=false;

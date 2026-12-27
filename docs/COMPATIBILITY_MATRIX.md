@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Workshop enemy zones use Spark’s own `transformWorkshopSet` and the enabled-zone order of `crates/spark-core/src/firefight.rs` (`native_group_grid`). No third-party code added. Source checks only, native placement pending the grouped session.
+
 - P03-007 / P03-008 saved survival rooms reuse Spark’s clipboard, Workshop transforms, device events and WaveCleared contract. Original Spark code. No external dependencies or attribution changes. In-memory local tag substitutions and event remapping checked. No release build.
 
 - P03-007 / P03-008 round-aware wave events extend Spark’s own WaveCleared schema and use the existing gs_ff_round, gs_ff_wave and gs_ff_state controller values. No external code, dependencies or notice changes. Frontend plan and controller attachment checks passed. Rust parsed only. Later-round timing requires native verification.

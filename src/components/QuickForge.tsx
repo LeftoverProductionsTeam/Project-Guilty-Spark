@@ -28,7 +28,7 @@ import {PlacementImportError,missingVolumeMaterials,type ForgeClipboard,pastePla
 import MapExport from './MapExport';
 import BuildTargets from './BuildTargets';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
-import { defaultNativePlayerProfile } from '../firefight';
+import { defaultNativePlayerProfile, isSoloSurvivalMode, transformWorkshopZones, type FirefightConfig } from '../firefight';
 import TerrainMaterialDetails from './TerrainMaterialDetails';
 import { resolveWorkshopShader } from '../useWorkshopTextures';
 import { defaultAssetShelfHeight, LevelPanelShortcuts, LevelToolbarSlot, WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useMapFirst, useWorkspacePanelOpen } from './WorkspacePanels';
@@ -1646,6 +1646,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       return;
     }
     if (selectedZone && project.firefight) {
+      if(project.firefight.waves.some(w=>w.groups.some(g=>g.spawnZoneId===selectedZone))){
+        notify('Reassign the groups using this zone in Firefight rules before deleting it.','error');
+        return;
+      }
       edit(
         {
           ...project,
@@ -2323,26 +2327,26 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       }else notify(String(error),'error');
     }finally{release(failure);surfaceEditing.current=false;setSurfaceBusy(false);}
   }
-  async function validateWorkshopEdit(candidate:QuickForgeDocument,description:string,bindings:import('../types').NativeAssetImport[]=[]){
+  async function validateWorkshopEdit(candidate:QuickForgeDocument,description:string,bindings:import('../types').NativeAssetImport[]=[],survival?:FirefightConfig){
     const result=await call<GeometryReport>('quickforge_validate',{document:candidate});
     if(!assetAlive.current||latestProject.current.quickForge!==doc)
       throw Error('The map changed during validation. Select the geometry again.');
-    if(candidate.logic?.rules.some(r=>r.event.kind==='waveCleared')&&project.firefight!==latestProject.current.firefight)
+    if((survival||candidate.logic?.rules.some(r=>r.event.kind==='waveCleared'))&&project.firefight!==latestProject.current.firefight)
       throw Error('The wave plan changed during placement. Review the destination waves and try again.');
     const blockers=result.issues.filter(blocksWorkshopEdit);
     if(blockers.length)throw Error(blockers.map(issue=>issue.message).join('\n'));
     const target=bindings.reduce(attachAssetImport,latestProject.current);
-    if(studioRole==='viewer'||edit({...target,quickForge:candidate},description)===false)
+    if(studioRole==='viewer'||edit({...target,quickForge:candidate,...(survival?{firefight:survival}:{})},description)===false)
       throw Error('The current window can no longer edit the map.');
   }
-  async function applyWorkshopSource(candidate: QuickForgeDocument, description: string) {
+  async function applyWorkshopSource(candidate: QuickForgeDocument, description: string, survival?:FirefightConfig) {
     if (!doc.workshop || surfaceEditing.current || bspBusy || studioRole === 'viewer') return false;
     surfaceEditing.current = true;
     setSurfaceBusy(true);
     const release = beginProjectMutation(project.id);
     let failure: Error | undefined;
     try {
-      await validateWorkshopEdit(candidate,description);
+      await validateWorkshopEdit(candidate,description,[],survival);
       return true;
     } catch (error) {
       failure = new Error('The BSP edit could not be saved.');
@@ -2554,11 +2558,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             </div>
             {doc.workshop&&!doc.native&&<details className="construction-options" onToggle={event=>{if(event.currentTarget.open)setPrefabs(readVolumePrefabs());}}>
               <summary>Tunnel settings &amp; saved volumes · {prefabs.length}{selectedVolume&&studioRole!=='viewer'?' · Move, copy or join':''}</summary>
-              {selectedVolume&&studioRole!=='viewer'&&<VolumeSetPicker logic={doc.native?undefined:doc.logic} rules={doc.gameMode==='campaign'&&doc.logic?.manualSource==null?doc.logic?.rules:undefined} key={project.id+':'+selectedVolume.id}
+              {selectedVolume&&studioRole!=='viewer'&&<VolumeSetPicker survival={!doc.native&&isSoloSurvivalMode(doc.gameMode)?project.firefight??undefined:undefined}
+                logic={doc.native?undefined:doc.logic} rules={doc.gameMode==='campaign'&&doc.logic?.manualSource==null?doc.logic?.rules:undefined} key={project.id+':'+selectedVolume.id}
                 anchor={selectedVolume} source={doc.workshop} nodes={nodes} save={saveSelectedVolume} recent={lastSet}
                 faceId={(bspMode?workshopSelection:surfaceSelection)?.faceId}
                 disabled={studioRole!==null||caveBusy||!activity.active}
-                apply={(plan,ids,label,copy,fight,wire,teams)=>applyWorkshopSource(copy?copyWorkshopSet(doc,plan,ids,fight,wire,teams):applyWorkshopSet(doc,plan,ids),label)}/>}
+                apply={(plan,ids,label,copy,fight,wire,teams,zones)=>applyWorkshopSource(copy?copyWorkshopSet(doc,plan,ids,fight,wire,teams):applyWorkshopSet(doc,plan,ids),label,
+                  zones&&project.firefight?transformWorkshopZones(project.firefight,zones,plan,copy):undefined)}/>}
               <div className="construction-dimensions">
                 <TunnelPlan options={tunnel}/>
                 {([['width','Width',1,100],['height','Height',1,100],['length','Length',1,500],['heading','Entrance °',-360,360],['bend','Bend °',-180,180]] as const).map(([field,name,min,max])=>
