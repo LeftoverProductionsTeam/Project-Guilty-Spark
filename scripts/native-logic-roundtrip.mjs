@@ -888,6 +888,63 @@ export async function verifyJoinedMaterialOwners({page,world,call,expect,paint=f
  }
 }
 
+// Follow the landing warning into the Inspector. The two source projects
+// stay untouched. Never raise a start from another region or a higher floor.
+async function correctLandingSpawns({page,call,world,plan,expect}){
+ const edited=[];
+ const panel=page.getByRole('region',{name:'Construction panel',exact:true});
+ const preview=async()=>{
+  await openDrawer(page,'Construction');
+  const assembly=panel.locator('.bsp-assembly');
+  if(await assembly.getAttribute('open')===null)await assembly.locator(':scope > summary').click();
+  const action=await nativeConnectionControl(page,'button','Preview joined seam & clearance');
+  await action.click();
+  await expect(action).toBeEnabled({timeout:60000});
+  await expect(assembly).toContainText('Road preview checked from side to side',{timeout:45000});
+  return assembly;
+ };
+ const {terrainStartIssues:issues=[]}=await call('preview_bsp_assembly',{projectId:world.id,includeGeometry:true,draft:plan});
+ console.log('Landing review',issues);
+ expect(issues.length).toBeGreaterThan(0);
+ const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
+ for(const issue of issues){
+  const id='spawn-'+issue.index;
+  const source=world.scene.find(p=>p.id===id);
+  expect(issue.imported).toBe(false);
+  expect(source.kind).toBe('Player spawn');
+  expect(edited.some(s=>s.id===id)).toBe(false);
+  issue.position.forEach((x,i)=>expect(source.position[i]).toBeCloseTo(x,4));
+  const assembly=await preview();
+  const row=assembly.getByRole('listitem').filter({hasText:'Destination spawn '+(issue.index+1)+' '});
+  const choose=row.getByRole('button',{name:'Select spawn',exact:true});
+  await revealPagedControl(choose);await choose.click();
+  await openDrawer(page,'Inspector');
+  const details=inspector.getByRole('tab',{name:'Details',exact:true});
+  if(await details.isVisible())await details.click();
+  const field=inspector.getByRole('spinbutton',{name:'Position Z',exact:true});
+  await revealPagedControl(field);
+  expect(Number(await field.inputValue())).toBeCloseTo(source.position[2],2);
+  const height=(Math.ceil(issue.floorHeight*100)+2)/100;
+  expect(height).toBeGreaterThan(source.position[2]);
+  expect(height-source.position[2]).toBeLessThan(.7);
+  await field.fill(String(height));await field.press('Tab');
+  const saved=async()=>(await call('open_project',{id:world.id})).project;
+  const dirty=async()=>(await call('read_workspace_history',{projectId:world.id})).history.head.dirty;
+  await expect.poll(dirty).toBe(true);
+  await page.keyboard.press('Control+s');await expect.poll(dirty).toBe(false);
+  const project=await saved(),expected=[source.position[0],source.position[1],height];
+  expect(project.bspAssembly).toEqual(plan);
+  const start=project.scene.find(p=>p.id===id);
+  expected.forEach((v,i)=>expect(start.position[i]).toBeCloseTo(v,4));
+  edited.push({id,index:issue.index,expected,before:source.position[2],floor:issue.floorHeight});
+ }
+ const checked=await preview();
+ await expect(checked.getByText(/The landing covers/)).toHaveCount(0);
+ await expect(checked.getByRole('button',{name:'Select spawn',exact:true})).toHaveCount(0);
+ console.log('Landing starts saved and checked',edited);
+ return edited;
+}
+
 // Verify the native result, including the generated road faces. Finding the
 // stock texture elsewhere on the same map is insufficient.
 export async function verifyPaintedCrossing({page,call,world,root,receipt,paint,run,invader,expect}){
@@ -896,6 +953,8 @@ export async function verifyPaintedCrossing({page,call,world,root,receipt,paint,
  expect(plan.terrainSeam.donorShaderPath).toBe(paint.after);
  expect(plan.terrainSeam.baseShaderPath).toBe(receipt.plan.terrainSeam.baseShaderPath);
  expect(receipt.reviewedCeRecovery.sourceTagsUnchanged).toBe(true);
+ console.log('Saved material',paint.after);
+ const starts=await correctLandingSpawns({page,call,world,plan,expect});
  const old=new Set((await project()).builds.map(b=>b.id));
  await chooseTool(page,'Build & playtest');
  const build=page.getByRole('button',{name:'Build for Chupathingy',exact:true});
@@ -934,6 +993,22 @@ export async function verifyPaintedCrossing({page,call,world,root,receipt,paint,
  expect(await tool('info',['-T','crc32_mismatched',cache])).toBe('0');
  const bsp=inspection.tags.find(t=>t.class==='sbsp').path+'.scenario_structure_bsp';
  await tool('extract',['-s',bsp,'-t',tags,cache]);
+ const scenario=inspection.tags.find(t=>t.class==='scnr').path+'.scenario';
+ await tool('extract',['-s',scenario,'-t',tags,cache]);
+ for(const start of starts){
+  const actual=inspection.objects.find(o=>o.id===start.id);
+  expect(actual?.kind).toBe('Player spawn');
+  const values=(await read(tags,scenario,'player_starting_locations['+start.index+'].position')).split(',').map(Number);
+  expect(values).toHaveLength(3);
+  start.expected.forEach((v,i)=>{
+   expect(actual.position[i]).toBeCloseTo(v,3);
+   expect(values[i]).toBeCloseTo(v,3);
+  });
+ }
+ const assembly=JSON.parse(await fs.readFile(path.join(path.dirname(cache),'..','bsp-assembly.json'),'utf8'));
+ expect(assembly.baseSourceSha256).toBe(world.source.sha256);
+ expect(assembly.donorSourceSha256).toBe(plan.donorSource.sha256);
+ console.log('Compiled crossing',JSON.stringify({sha256,starts,walkSamples,collisionTriangles:proof.routes.collisionTriangles,buildMs:proof.durationMs}));
  const slots=(await read(tags,bsp,'collision_materials[*].shader')).split(/\r?\n/).map(normalize);
  const surfaces=(await read(tags,bsp,'collision_bsp[0].surfaces[*].material')).split(/\r?\n/).map(Number);
  const materials=[];
@@ -945,8 +1020,20 @@ export async function verifyPaintedCrossing({page,call,world,root,receipt,paint,
   const faces=inspection.renderMesh.materialRanges.filter(r=>r.shaderTagId===visible.id)
     .reduce((count,r)=>count+r.indexCount/3,0);
   expect(faces).toBeGreaterThan(0);
-  const slot=slots.indexOf(alias+'p'+name+'.shader_environment');
-  expect(slot,'Missing crossing collision '+name).toBeGreaterThanOrEqual(0);
+  // condition_collision_layer reuses the first slot with an identical
+  // region, path, class and flags. Its name may come from the original map.
+  const generated=assembly.materials.find(m=>m.name===name&&!m.collisionOnly&&m.source===side);
+  expect(generated?.shaderClass).toBe('senv');
+  expect(normalize(generated.shaderPath)).toBe(normalize(source));
+  const equivalent=m=>m.source===side&&m.shaderClass===generated.shaderClass&&
+    m.shaderPath===generated.shaderPath&&m.flags===generated.flags;
+  const canonical=assembly.materials.find(equivalent);
+  const collisionName=(canonical.collisionOnly?'':'p')+canonical.name;
+  const physical=assembly.materials.find(m=>m.collisionOnly&&m.name===collisionName&&equivalent(m));
+  expect(physical,'Missing canonical collision material '+collisionName).toBeTruthy();
+  const slot=slots.indexOf(alias+physical.name+'.shader_environment');
+  if(slot<0)console.log('Expected collision',alias+physical.name,'available',slots.filter(s=>s.startsWith(alias)).slice(0,6));
+  expect(slot,'Missing native collision material '+collisionName).toBeGreaterThanOrEqual(0);
   const collision=surfaces.filter(i=>i===slot).length;
   expect(collision).toBeGreaterThan(0);
   const input=side===0?receipt.reviewedCeRecovery.tagsDirectory:path.join(root,'assembly-donor-tags');
@@ -958,10 +1045,11 @@ export async function verifyPaintedCrossing({page,call,world,root,receipt,paint,
    await tool('extract',['-s',shader,'-t',tags,cache]);
    expect(expected).toContain(normalize(await read(tags,shader,'base_map')));
   }
-  materials.push({source,bitmap,faces,collision});
+  materials.push({source,bitmap,faces,collision,renderTag:visible.path,collisionTag:slots[slot]});
+  console.log('Verified crossing side',materials.at(-1));
  }
  expect((await project()).bspAssembly).toEqual(plan);
- return {sha256,materials,walkSamples,collisionTriangles:proof.routes.collisionTriangles,
+ return {sha256,materials,starts,walkSamples,collisionTriangles:proof.routes.collisionTriangles,
    visibility:proof.visibility,buildMs:proof.durationMs,gameplayVerified:false};
 }
 

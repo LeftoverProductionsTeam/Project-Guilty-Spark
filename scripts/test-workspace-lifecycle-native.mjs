@@ -44,13 +44,14 @@ if (source==='--installed') {
   const drive=cave||terrain||branch||preflightOnly||destination==='ce-workshop-drive';
   const arena=drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
   const materials=destination==='ce-materials';
-  const compileJoin=destination==='ce-joined-build';
+  const playJoin=destination==='ce-joined-play';
+  const compileJoin=playJoin||destination==='ce-joined-build';
   const paintJoin=compileJoin||destination==='ce-joined-paint';
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=materials||arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -84,7 +85,7 @@ if (source==='--installed') {
         if(await digest(output)!==expected)throw Error('Private runtime staging mismatch for '+file);
       }
     }
-    const runtimeSha=ce?await digest(path.join(runtime,'forerunner.exe')):undefined;
+    const runtimeSha=ce||playJoin?await digest(path.join(runtime,'forerunner.exe')):undefined;
     if(custom&&!reduced&&!privateVariant&&runtimeSha!=='6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d')
       throw Error('Review the Forerunner CE vehicle rule contract before changing the e7b4d4a913 fixture.');
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
@@ -143,7 +144,8 @@ if (source==='--installed') {
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
       Object.assign(env,{SPARK_QA_MEGAWORLD_COMPILE:'1',SPARK_QA_MEGAWORLD_TARGET:'chupathingyCe',
-        SPARK_LOGIC_KIT:kit,SPARK_LOGIC_TAGS:path.join(directory,'assembly-base-tags')});
+        SPARK_LOGIC_KIT:kit,SPARK_LOGIC_TAGS:path.join(directory,'assembly-base-tags'),SPARK_QA_JOINED_PLAY:playJoin?'1':'0',
+        ...(playJoin?{SPARK_LIFECYCLE_FORERUNNER:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{})});
     }
     await context.beginRendering('editor');
     try {
@@ -157,7 +159,9 @@ if (source==='--installed') {
           result.crossingPaint.before===result.crossingPaint.after || result.ceLocal)throw Error('Missing installed terrain change evidence');
       if(compileJoin&&(!result.crossingBuild?.sha256||result.crossingBuild.materials?.length!==2||!result.crossingBuild.walkSamples))
         throw Error('Missing native terrain material or clearance readback');
-      console.log(JSON.stringify({suite:destination,crossingPaint:result.crossingPaint,crossingBuild:result.crossingBuild}));
+      if(playJoin&&(result.crossingPlay?.runtimeSha!==runtimeSha||result.crossingPlay.cache!==result.crossingBuild.sha256||!result.crossingPlay.frameSha))
+        throw Error('Missing rendered CE crossing evidence');
+      console.log(JSON.stringify({suite:destination,crossingPaint:result.crossingPaint,crossingBuild:result.crossingBuild,crossingPlay:result.crossingPlay}));
       return;
     }
     if(joinedMaterials){
@@ -890,6 +894,66 @@ function checkWorkshopRoute({positions,indices}) {
     expect(heights.every(z=>Math.abs(z)<.005||z>=2.995),label).toBe(true);
   }
   return probes.length;
+}
+
+async function playPaintedCrossing(build,verified){
+  // Only the newly validated map is available in the private CE directory.
+  // Use the same renderer setup and original resource banks as Workshop.
+  const hash=async input=>{
+    const file=await fs.open(input,'r');
+    try{
+      const digest=crypto.createHash('sha256');
+      for await(const block of file.createReadStream({autoClose:false}))digest.update(block);
+      return digest.digest('hex');
+    }finally{await file.close();}
+  };
+  const runtimeSha=process.env.SPARK_QA_EXPECTED_RUNTIME;
+  expect(build.status).toBe('validated');
+  expect(build.sha256).toBe(verified.sha256);
+  expect(await hash(build.output)).toBe(build.sha256);
+  const banks={};
+  for(const name of ['bitmaps.map','sounds.map','loc.map'])banks[name]=await hash(path.join(path.dirname(nativeMap),name));
+  const map=path.basename(nativeMap,'.map');
+  expect(map).toBe('timberland');
+  const {data,engine,files,copy}=await privateCeFiles(build,{map,cache:verified.sha256},banks,hash,map);
+  const dir=await finishStorage.createScratch('private-match-host');
+  for(const name of ['saves','logs','cache'])await fs.mkdir(path.join(dir,name));
+  for(const name of ['forerunner.exe','SDL3.dll','openxr_loader.dll']){
+    const src=path.join(engine,name);
+    await copy(src,path.join(dir,name),name==='forerunner.exe'?runtimeSha:await hash(src));
+  }
+  const logs=path.join(dir,'logs');
+  const env=privateCaptureEnv(dir,'d3d11',map+'@ce:slayer','',logs,true);
+  delete env.HALO_PATHTRACE_SCENE;
+  delete env.HALO_PATHTRACE_TEXTURES;
+  Object.assign(env,{HALO_DATA_ROOT:data,HALO_NET_ADDRESS:'127.0.0.231',HALO_NET_BROADCAST:'127.0.0.231',
+    HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
+    HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
+    HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'menu:wait',
+    HALO_EXIT_AFTER:'18',HALO_SCREENSHOT_LIMIT:'2'});
+  await finishStorage.beginRendering?.('large');
+  const sample=await windowsResources([data],finishStorage.commandGuard);
+  intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
+  if(Math.min(sample.ram,sample.commit)<5120+2550)throw Error('Insufficient headroom for one rendered client');
+  const run=await runOwned(path.join(dir,'forerunner.exe'),[],{cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:42000,maxBuffer:16000000});
+  const debug=await fs.readFile(path.join(logs,'debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
+  const log=run.stdout+'\n'+run.stderr+'\n'+debug;
+  const marker=log.match(/Custom Edition map timberland@ce: [1-9]\d* tags, [1-9]\d* model parts/i)?.[0];
+  const positions=[...log.matchAll(/network test: tick (\d+) player 0: \((-?[\d.]+) (-?[\d.]+) (-?[\d.]+)\) h([\d.]+)\//g)]
+    .map(row=>row.slice(1).map(Number)).filter(row=>row.every(Number.isFinite)&&row[0]>=90&&row[4]>0);
+  expect(marker).toBeTruthy();
+  expect(log).toContain('renderer=bgfx-d3d11');
+  expect(new Set(positions.map(row=>row[0])).size).toBeGreaterThan(1);
+  const frame=path.join(logs,'frame00180.bmp'),bmp=await fs.readFile(frame);
+  expect(bmp.toString('ascii',0,2)).toBe('BM');
+  expect([bmp.readInt32LE(18),Math.abs(bmp.readInt32LE(22)),bmp.readUInt16LE(28)]).toEqual([640,480,32]);
+  const offset=bmp.readUInt32LE(10);
+  expect(bmp.length).toBe(offset+640*480*4);
+  const colors=new Set();
+  for(let y=120;y<360;y+=4)for(let x=100;x<540;x+=4)colors.add(bmp.readUInt32LE(offset+(640*y+x)*4)&0xffffff);
+  expect(colors.size).toBeGreaterThan(32);
+  for(const [file,sha]of files)expect(await hash(file)).toBe(sha);
+  return {runtimeSha,cache:verified.sha256,marker,tick:positions.at(-1)[0],frameSha:await hash(frame),colors:colors.size,traversalVerified:false};
 }
 
 async function verifyWorkshopDrive(build,proof,banks,hash){
@@ -2510,6 +2574,12 @@ try{
         const {verifyPaintedCrossing}=await import('./native-logic-roundtrip.mjs');
         report.crossingBuild=await verifyPaintedCrossing({page:main,call,world,root,receipt,paint,run:runOwned,invader:invaderDirectory,expect});
         step('Compiled the CE crossing and checked both native terrain textures, collision surfaces and route clearance',report.crossingBuild);
+        if(process.env.SPARK_QA_JOINED_PLAY==='1'){
+          const current=(await call('open_project',{id:world.id})).project;
+          const build=current.builds.findLast(b=>b.status==='validated'&&b.sha256===report.crossingBuild.sha256);
+          report.crossingPlay=await playPaintedCrossing(build,report.crossingBuild);
+          step('Forerunner rendered the rebuilt CE map and advanced with a living player',report.crossingPlay);
+        }
       }
     }else{
       report.joinedMaterials=await verifyJoinedMaterialOwners({page:main,world,call,expect});

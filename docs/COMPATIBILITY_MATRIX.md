@@ -6,6 +6,46 @@
 
 ## Reusable upstream evidence and build measurements
 
+**Windows tag recovery and terrain editing** · [Latest `10e54457`](../crates/spark-core/src/storage.rs) groups the Material Lens handle change with native tag handoff protection. The earlier `685e2a10` terrain build stopped at Windows error 5 during tag handoff after 52.377 s and 219,821,547 temporary bytes. That message did not identify the failed file operation. Spark now reports the exact handoff stage. On Windows, only a blocked folder rename waits for a reader, for up to 1.02 s of scheduled waits. It releases the catalog while waiting and rechecks the active reservation, directory identity, ownership and destination before each attempt. Extraction never restarts. The change is original Spark work. The existing [Invader and Three.js credits](../CONTRIBUTORS.md#integrated-upstream-work) apply.
+
+Two focused offline core groups passed 18 tests. These covered real Windows directory contention, refusal of occupied destinations, source recovery, cross-project staging, native UV ownership and collision. The optional local weapon test was filtered out by its ignore flag. The first filter did not exercise the catalog group. The second explicitly selected it. Times were 108.663 s and 99.051 s, peak commit 3,600 and 3,619 MiB, temporary peaks 567,987,255 and 567,987,257 logical bytes. Both workspaces were disposed.
+
+**Release measurements** · One Windows package after two preflight stops, one from a timed-out resource probe and one from an occupied slot. Both stopped before compilation. `Latest/Build Latest.bat` passed packaged startup and promotion from clean source `10e54457c20debd7afb712f21affa59a30ab3bc8`. Executable SHA-256 `209ff3dbe349106a6d7fbac621e3868850b78ba7551f862996771c28b2dac213`. The temporary NSIS package measured 17,157,766 bytes, SHA-256 `869cc041f0d1a16551c77f53cec06e7bc5e64fc3c995dec3f5e8bcdc71f21dd5`. A clean-machine installation remains unverified.
+
+Vite 5.45 s, Cargo 609 s, packaging group 650.272 s including compilation, packaged startup 10.580 s, total guarded 663.514 s. Peak job commit 3,783 MiB. Sampled compiler and linker working sets reached 3,256 and 1,400 MiB. Minimum available physical memory 10,370 MiB and commit headroom 9,586 MiB. Temporary peak 2,211,972,340 logical bytes across 124 readings, source peak 336,939,465 under the guard's exclusions. Workspace disposed. No previous-release folder or retained compiler output was found. The six dependency and toolchain directories measured 1,838,399,762 logical bytes, unchanged since cache cleanup.
+
+| Directory at promotion | Files | Logical bytes |
+|---|---:|---:|
+| Latest | 4 | 72,887,935 |
+| src | 617 | 7,372,811 |
+| src-tauri | 126 | 3,589,825 |
+| scripts | 343 | 5,123,687 |
+| crates | 261 | 6,700,518 |
+| tests | 57 | 1,667,321 |
+| docs/licenses | 407 | 1,482,478 |
+| .toolchain/cargo/registry/cache | 512 | 100,228,892 |
+| .toolchain/cargo/registry/src | 14,673 | 330,449,107 |
+| .toolchain/cargo/registry/index | 464 | 37,063,748 |
+| .toolchain/pnpm-store | 19,135 | 407,926,962 |
+| node_modules | 12,166 | 305,313,487 |
+| .toolchain/rustup | 168 | 657,417,566 |
+
+Links excluded and hard-linked files counted per name. Latest shrank by 27,137 bytes. No persistent test or compiler cache was created. This is a per-group measurement. The long-term build frequency target remains unverified.
+
+**Connected region editing in Latest** · The installed `ce-joined-play` run uses only disposable copies. The renderer exposed the imported region's `levels\b30\shaders\metal flat generic` as an alternative to Sidewinder ground. The earlier ice-only persistence check remains separate. The new editor got past the tag handoff and saved the changed projection through Undo, Redo and reopening. Native compilation correctly refused a buried destination start. That attempt took 260.109 s, peaked at 405,720,155 temporary logical bytes and 4,834 MiB job commit, and cleaned up.
+
+**Spawn repair and native result** · The installed test followed the preview warning to **Select spawn**, changed **Position Z** for Timberland spawn 30 (native index 29) from −21.366737 to −21.22 above the new floor at −21.248073, saved and rechecked clearance. The CE609 cache compiled. The compiler's collision checks passed. Independent Invader readback matched the edited start, and CRC mismatch was zero. The follow-up material check required a unique collision name and stopped before gameplay. The collision simplifier can share an equivalent existing material. This run used 676.485 s, 5,086 MiB peak job commit and 693,468,693 temporary logical bytes. Minimum RAM and commit headroom were 9,141 and 8,023 MiB. Sampled desktop VRAM drop was 425 MiB. All job outputs were disposed.
+
+**Source change after packaging** · The Construction warning now offers to lift only editable destination starts. An imported, stale, missing, out-of-range or unsupported start prevents a partial move. The change preserves horizontal coordinates and produces one project edit. The 30 focused construction tests and type check passed in 5.530 s, 1,135 MiB peak job commit and 206,790 temporary logical bytes. The button awaits packaged acceptance. The manual Inspector correction above was performed in Latest.
+
+**Installed CE609 crossing** · `node scripts/test-workspace-lifecycle-native.mjs --installed ce-joined-play` passed 5/5 on `10e54457`. Original Timberland `69d539409004bde866e3fb510d43fa9e155fb8dd0525fe6e2ffe1efe3664e0ea` and Sidewinder `ac8580a914f96249fa10fd95ee10065a4513fd6147f1d1e2d768adae59407b4a` matched before and after. The test chose visible triangle 4,891, shader 3784769571. It verified the exact saved change, Undo and Redo followed by Save, a library reopen, the manual spawn correction, and the corrected start in the compiled scenario. The single BSP had 3 clusters, 6 portals, 16,340 collision triangles and 147 route samples. Native compilation took 386.585 s. The CE cache SHA-256 was `d0d13f10143023d337b530d05114bae411aecb50cfe40649fde8ccd2843a150c`.
+
+[The readback](../scripts/native-logic-roundtrip.mjs) now uses the same first equivalent collision material as `condition_collision_layer`. It checks the source, shader path, class and flags against the assembly manifest. Invader checks both native shader bitmaps against each selected input. Timberland ground covered 133 generated render faces and shared a collision material used by 2,592 surfaces. Metal flat generic covered 233 generated render faces and shared a collision material used by 2,076 surfaces. Collision counts include other uses across the BSP. They do not isolate the crossing or prove traversal.
+
+A private D3D11 Forerunner client, executable SHA-256 `c01c27ac6779739fed63891bfdde0bdf72b70abaed40f3dcfcba48d0a408d933`, loaded only the exact rebuilt CE level with 2,482 tags and 449 model parts. It rendered a 640 × 480 frame (frame 180 SHA-256 `149696bb3f8d342cb42841ba2fd0d7c7f1171940e78b7fd1a385158a191054e4`, 3,565 sampled center colors) and reported a living player at tick 300. This establishes rendered loading and simulation. The camera was not positioned to verify the crossing's visual appearance. Infantry and vehicle traversal remain open.
+
+The successful session took 688.313 s including 18.828 s of gameplay sampling. Peak job commit 6,183 MiB. Minimum free physical memory 9,759 MiB, available commit 9,542 MiB, sampled desktop VRAM delta 465 MiB, temporary peak 1,785,895,958 logical bytes. The workspace and owned processes were released. The test did not install any map, change bank files, publish a match or retain a second runtime.
+
 **Joined material selection** · Windows Latest `685e2a104a447aabcc70fa21e97bee89ccb3ffe7` passed the existing Build Latest updater and the packaged startup check. The release executable SHA-256 is `1964108fd490269355009668480e7bdeec3ca913ae5367ba3658316e957f7769`. The private NSIS installer SHA-256 is `4f856173b9a80efab5035cc48a4ad28d280cdfb6fdedd97e5939093d69787300`. The installer was removed with the temporary workspace. Clean-machine installation remains separate.
 
 The group combined the Scene bitmap reader, joined surface inspection, source navigation and terrain material staging. The implementation uses Spark's existing native terrain UV projection, ownership checks and tag editor. No new third-party code or dependency was added. The installed check uses [Three.js](../CONTRIBUTORS.md#integrated-upstream-work) to project real faces. In source checks, 16 bitmap and rendering tests and 43 assembly tests passed, as did type checking. The new Scene controls still need an installed shared-bitmap check.

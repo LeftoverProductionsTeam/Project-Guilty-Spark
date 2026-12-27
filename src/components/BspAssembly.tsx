@@ -8,7 +8,7 @@ import type { LibraryEntry, MapInspection, OpenProject, Project, RuntimeRegistra
 import { reviewedMcc13Target, runtimeProfileLabel } from '../runtimeWorkbench';
 import BitmapPreview from './BitmapPreview';
 import type { AssemblyRouteKey } from '../bspAssembly';
-import { addRetainedConnectorBend, retainedConnectorAnchor, canAutoRecutAssemblyRoute, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
+import { liftCoveredStarts, addRetainedConnectorBend, retainedConnectorAnchor, canAutoRecutAssemblyRoute, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
 import type { BspAssembly as Plan, BspOption, AssemblyReport, SeamEdge, NativeBspSwitchPreview } from '../bspAssembly';
 import { NumberField } from './ui';
 import {mergeZoneOnlyUpdate} from '../visibilityZones';
@@ -337,6 +337,8 @@ export default function BspAssembly({
   const [, setReviewPoint] = useMapState<BspReviewPoint|null>(project.id, BSP_REVIEW_POINT, () => null);
   const editingRetained = !!draft?.rebuildNativeConnector;
   const applied = draftSignature === assemblySignature(project.bspAssembly ?? null);
+  const lifted = applied && report?.terrainStartIssues?.length
+    ? liftCoveredStarts(project, report.terrainStartIssues) : null;
   useEffect(() => { setReport(null); }, [draftSignature]);
   const currentStructureCheck = structureCheck?.key === structureKey && applied ? structureCheck : null;
   const structureActions = currentStructureCheck?.messages.length
@@ -1460,7 +1462,19 @@ export default function BspAssembly({
                   </details>
                   {report.otherNativeBspIssue && <p role="alert">{report.otherNativeBspIssue}</p>}
                   {!!report.terrainStartIssues?.length && <div role="alert">
-                    <p>The landing covers {report.terrainStartIssues.length === 1 ? "one spawn" : report.terrainStartIssues.length + " spawns"}. Adjust the landing or a destination spawn before building.</p>
+                    <p>The landing covers {report.terrainStartIssues.length === 1 ? "one spawn" : report.terrainStartIssues.length + " spawns"}.
+                      {report.terrainStartIssues.some(issue => issue.imported)
+                        ? " Move the landing clear of the imported starts and preview again."
+                        : " Raise the covered starts or move the landing before building."}</p>
+                    {lifted && <button type="button" disabled={busy}
+                      title="Keep each starting point in the same spot and raise it just above the new ground. Preview the crossing again to check clearance."
+                      onClick={() => {
+                        if (busy || projectNow.current !== project || latest.current.signature !== draftSignature) return;
+                        onEdit(lifted, 'Lift player starts onto the landing');
+                        setReport(null);
+                        setCheckedDraft(null);
+                        setError('');
+                      }}>{report.terrainStartIssues.length === 1 ? "Lift spawn onto landing" : "Lift spawns onto landing"}</button>}
                     <ul>{report.terrainStartIssues.map(issue => <li key={String(issue.imported) + issue.index}>
                       {issue.imported ? "Imported" : "Destination"} spawn {issue.index + 1} · {issue.position.map(value => value.toFixed(2)).join(", ")} · floor Z {issue.floorHeight.toFixed(2)}
                       {!issue.imported && project.scene.some(object => object.id === "spawn-" + issue.index) && <button onClick={() => { selectObject("spawn-" + issue.index); revealPanel("inspector"); }}>Select spawn</button>}

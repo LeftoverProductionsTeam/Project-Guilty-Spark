@@ -89,6 +89,32 @@ interface TerrainStartIssue {
   floorHeight: number;
 }
 
+// Only the destination's original starts have editable transforms. Imported
+// starts are still owned by the other map and must move with its landing.
+export function liftCoveredStarts(project: Project, issues: TerrainStartIssue[]) {
+  if (!project.bspAssembly?.terrainSeam || !issues.length) return null;
+  const heights = new Map<string, number>();
+  for (const issue of issues) {
+    if (issue.imported || !Number.isSafeInteger(issue.index) || issue.index < 0) return null;
+    const id = 'spawn-' + issue.index;
+    const start = project.scene.find(p => p.id === id);
+    if (!start || start.kind !== 'Player spawn' || start.tagId != null ||
+        start.sourceOffset == null || start.rotationOffset == null || heights.has(id) ||
+        !start.position.every((v, i) => Math.abs(v - issue.position[i]) < 0.0001)) return null;
+    // Use the same standing range as RouteChecker::terrain_above_start.
+    const rise = issue.floorHeight - start.position[2];
+    if (!(rise >= 0.05 && rise <= 0.7)) return null;
+    const z = (Math.ceil(issue.floorHeight * 100) + 2) / 100;
+    if (Math.abs(z) > 2048) return null;
+    heights.set(id, z);
+  }
+  const scene = project.scene.map(p => {
+    const z = heights.get(p.id);
+    return z == null ? p : { ...p, position: [p.position[0], p.position[1], z] as Vec3 };
+  });
+  return { ...project, scene };
+}
+
 interface TerrainSceneryIssue {
   id: string;
   name: string;

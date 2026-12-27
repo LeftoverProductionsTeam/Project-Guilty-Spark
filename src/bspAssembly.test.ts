@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
+import { liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -294,4 +294,28 @@ it('fits ramped cliff paths to either bank with the source material and leaves a
  }
  expect(source.highGround).toBeUndefined();
  expect(()=>addCliffPath({...source,tunnelPoints:[[0,0,0],[20,0,7]]},'left')).toThrow(/too steep/);
+});
+
+describe('Repair a start buried by the landing', () => {
+  const issue = { index: 29, imported: false, position: [37.485168457, 37.39598465, -21.36673737] as [number,number,number], floorHeight: -21.24807259 };
+  const spawn = {id:'spawn-29', kind:'Player spawn', tagId:null, sourceOffset:100, rotationOffset:112,
+    position:[37.48517,37.395985,-21.366737], rotation:[1,0,0], visible:true};
+  const source = {bspAssembly:{...plan,terrainSeam:{}},scene:[{...spawn,id:'spawn-28'},spawn]} as unknown as import('./types').Project;
+  it('raises the matched native start in a single project edit and keeps the old scene for Undo', () => {
+    const moved=liftCoveredStarts(source,[issue])!;
+    expect(moved.scene[1]).toEqual({...spawn,position:[37.48517,37.395985,-21.22]});
+    expect(moved.scene[0]).toBe(source.scene[0]);
+    expect(moved.bspAssembly).toBe(source.bspAssembly);
+    expect(source.scene[1].position[2]).toBe(-21.366737);
+    expect(liftCoveredStarts(moved,[issue])).toBeNull();
+  });
+  it('refuses imported, stale, duplicate and unsupported starts without a partial edit', () => {
+    for(const change of [{imported:true},{index:30},{floorHeight:NaN},{floorHeight:-19},{floorHeight:-22}]){
+      expect(liftCoveredStarts(source,[{...issue,...change}])).toBeNull();
+    }
+    expect(liftCoveredStarts(source,[issue,issue])).toBeNull();
+    expect(liftCoveredStarts(source,[issue,{...issue,index:28,imported:true}])).toBeNull();
+    expect(liftCoveredStarts({...source,bspAssembly:plan},[issue])).toBeNull();
+    expect(liftCoveredStarts({...source,scene:[{...source.scene[1],sourceOffset:null}]},[issue])).toBeNull();
+  });
 });
