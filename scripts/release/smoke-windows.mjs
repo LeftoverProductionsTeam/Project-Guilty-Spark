@@ -1180,10 +1180,12 @@ try {
       const options=page.locator('.construction-options');
       const picker=options.locator('.volume-set-picker');
       const contents=picker.locator('.volume-contents');
-      for(const section of [options,picker,contents]){
+      for(const section of [options,picker]){
         if(!await section.evaluate(el=>el.open))await section.locator(':scope > summary').click();
       }
       await picker.getByRole('button',{name:'Select all',exact:true}).click();
+      await expect(picker.locator(':scope > summary')).toContainText('4 selected');
+      if(!await contents.evaluate(el=>el.open))await contents.locator(':scope > summary').click();
       await contents.getByRole('button',{name:/^Include spawner/}).click();
       await expect(contents.locator(':scope > summary')).toContainText('10 selected');
       await picker.getByLabel('Move X',{exact:true}).fill('50');
