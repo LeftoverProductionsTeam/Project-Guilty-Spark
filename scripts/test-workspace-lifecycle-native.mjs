@@ -150,7 +150,7 @@ if (source==='--installed') {
         if(retry&&(!play||combat||crossing||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Choose only squad Play and Retry for the timed objective.');
         const swap=process.env.SPARK_SQUAD_LOCAL_WEAPON==='1';
         const walk=process.env.SPARK_SQUAD_WALK;
-        if(walk&&!['1','joined'].includes(walk))throw Error('Choose 1 or joined for the entrance check.');
+        if(walk&&!['1','joined','guest','row'].includes(walk))throw Error('Choose 1, joined, guest or row for the entrance check.');
         if(walk&&(play||combat||crossing||retry||swap||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Use walk-in alone for the private campaign entrance test.');
         const partial=!!walk||swap||process.env.SPARK_SQUAD_PARTIAL==='1';
         const arrival=partial||process.env.SPARK_SQUAD_ARRIVAL==='1';
@@ -684,8 +684,9 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   if(build.walkArea)Object.assign(env,{HALO_TEST_INPUT:'menu:'+[
     ...Array(8).fill('wait'),...Array(7).fill('hold:W'),'wait'].join(','),HALO_NETWORK_TEST_ACTORS:'0.1',HALO_EXIT_AFTER:'22'});
   const combat=process.env.SPARK_SQUAD_COMBAT==='1';
-  const paired=combat||process.env.SPARK_SQUAD_COOP==='1';
-  if(paired&&!combat&&!build.crossing)throw Error('Co-op requires the joined-room patrol fixture.');
+  const guestWalk=!!build.walkArea&&['guest','row'].includes(process.env.SPARK_SQUAD_WALK);
+  const paired=guestWalk||combat||process.env.SPARK_SQUAD_COOP==='1';
+  if(paired&&!guestWalk&&!combat&&!build.crossing)throw Error('Co-op requires the joined-room patrol fixture.');
   const peers=[{cwd:dir,env}];
   if(paired){
     const guest=path.join(context.directory,'squad-guest');
@@ -698,11 +699,15 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     env.HALO_NETWORK_TEST='host:'+map+'@ce:coop';
     env.HALO_NETWORK_TEST_START='9';
     env.HALO_NET_BROADCAST='127.0.0.232';
-    env.HALO_EXIT_AFTER=combat?'46':'72';
+    env.HALO_EXIT_AFTER=guestWalk?'36':combat?'46':'72';
+    if(guestWalk)Object.assign(env,{HALO_TEST_INPUT:'menu:wait',HALO_NET_COOP_PUBLIC:'false'});
     // A menu input script returns before Forerunner applies its ordinary trigger input.
     if(combat)Object.assign(env,{HALO_TEST_INPUT:'',HALO_NETWORK_TEST_AIM_AI:'1',HALO_NETWORK_TEST_ACTORS:'0.1',
       HALO_NETWORK_TEST_SHOOT:'0',HALO_NETWORK_TEST_KILL:'0',HALO_NET_COOP_PUBLIC:'false'});
-    peers.push({cwd:guest,env:{...env,HALO_NET_ADDRESS:'127.0.0.232',HALO_NET_BROADCAST:'127.0.0.231',
+    peers.push({cwd:guest,env:{...env,
+      ...(guestWalk?{HALO_TEST_INPUT:'menu:'+[
+        ...Array(16).fill('wait'),...Array(7).fill('hold:W'),'wait'].join(',')}:{}),
+      HALO_NET_ADDRESS:'127.0.0.232',HALO_NET_BROADCAST:'127.0.0.231',
       HALO_NETWORK_TEST:'join',HALO_SAVE_ROOT:path.join(guest,'saves'),HALO_SCREENSHOT_DIR:path.join(guest,'logs'),
       HALO_LOG_ROOT:path.join(guest,'logs'),HALO_CONFIG_FILE:path.join(guest,'config.toml'),HALO_CACHE_ROOT:path.join(guest,'cache')}});
   }
@@ -728,6 +733,13 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   for(const result of runs)if(result.status==='rejected')throw result.reason;
   const reports=runs.map(({value},i)=>checkCampaignTrace(value,map,build,runtime,paired?(i?'client':'host'):null));
   if(paired)assertion(reports[0].local).not.toBe(reports[1].local);
+  if(guestWalk){
+    const [host,client]=reports;
+    assertion(host.first.definition).toBe(client.first.definition);
+    assertion(Math.abs(host.first.tick-client.first.tick)).toBeLessThanOrEqual(30);
+    assertion(Math.abs(host.entered.tick-client.entered.tick)).toBeLessThanOrEqual(30);
+    console.log('Guest entrance observed on both peers',JSON.stringify(reports));
+  }
   if(combat){
     // Run Forerunner's existing checker in place. No runtime or tool files are installed by Spark.
     // Leftover Production's, LeftoverProductionsTeam/Project-Forerunner, 1f539c49e06ed94f883aec6d9af54614cdb02c04.
@@ -799,19 +811,32 @@ function checkCampaignTrace(log,map,build,runtime,role){
   assertion(ticks.some(t=>t>=90)).toBe(true);
   if(build.walkArea){
     const {position,dimensions}=build.walkArea;
-    const track=[...log.matchAll(/network test: tick (\d+) player 0: \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\//g)]
-      .map(m=>({tick:+m[1],pos:m.slice(2,5).map(Number),health:+m[5]}))
+    const samples=log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&(!role||l.includes(' player 0: (')&&l.includes(' player 1: (')));
+    const local=role?Number(samples.at(-1)?.match(/\| local ([01]) camera/)?.[1]):0;
+    assertion([0,1]).toContain(local);
+    const walker=role==='host'?1-local:local;
+    const rows=samples.flatMap(line=>{
+      const tick=Number(line.match(/network test: tick (\d+)/)?.[1]);
+      return [...line.matchAll(/ player ([01]): \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\//g)]
+        .map(m=>({tick,slot:+m[1],pos:m.slice(2,5).map(Number),health:+m[5]}));
+    });
+    const track=rows.filter(p=>p.slot===walker)
       .filter(p=>p.tick>0).sort((a,b)=>a.tick-b.tick)
       .filter((p,i,list)=>!i||p.tick!==list[i-1].tick);
     const inside=p=>p.pos.every((x,i)=>Math.abs(x-position[i])<=dimensions[i]/2);
     const entered=track.find(inside);
     const first=actors.sort((a,b)=>a.tick-b.tick)[0];
-    console.log('Campaign entrance',JSON.stringify({position,dimensions,track:track.slice(0,20),first}));
+    console.log('Campaign entrance',JSON.stringify({role,local,walker,position,dimensions,track:track.slice(0,20),first}));
     assertion(entered,'Expected a sampled player inside the entrance').toBeDefined();
     const outside=track.filter(p=>p.tick<entered.tick);
     assertion(outside.length).toBeGreaterThan(1);
     assertion(outside.every(p=>!inside(p)&&p.health>0)&&entered.health>0).toBe(true);
-    if(process.env.SPARK_SQUAD_WALK==='joined'){
+    if(role){
+      const host=rows.filter(p=>p.slot!==walker&&p.tick>0&&p.tick<=entered.tick);
+      assertion(host.length).toBeGreaterThan(1);
+      assertion(host.every(p=>p.pos[0]<8&&!inside(p))).toBe(true);
+    }
+    if(role||process.env.SPARK_SQUAD_WALK==='joined'){
       assertion(position[0]-dimensions[0]/2).toBeGreaterThan(8);
       assertion(track[0].pos[0]).toBeLessThan(4);
       assertion(entered.pos[0]).toBeGreaterThan(8);
@@ -823,7 +848,7 @@ function checkCampaignTrace(log,map,build,runtime,role){
     assertion(first?.tick).toBeGreaterThan(outside.at(-1).tick);
     assertion(first.tick).toBeLessThanOrEqual(entered.tick+30);
     assertion(build.starts[0].some(p=>Math.hypot(...p.map((x,i)=>x-first.pos[i]))<2)).toBe(true);
-    return {entered,first};
+    return {local,entered,first};
   }
   assertion(near,'Expected living actors at both authored spawn groups on the same early tick').toBeDefined();
   let local;

@@ -1064,8 +1064,10 @@ try {
     const arrival=transfer&&process.env.SPARK_SQUAD_ARRIVAL==='1';
     const partial=arrival&&process.env.SPARK_SQUAD_PARTIAL==='1';
     const swap=partial&&process.env.SPARK_SQUAD_LOCAL_WEAPON==='1';
-    const walk=partial&&['1','joined'].includes(process.env.SPARK_SQUAD_WALK);
-    const beyond=walk&&process.env.SPARK_SQUAD_WALK==='joined';
+    const rowWalk=partial&&process.env.SPARK_SQUAD_WALK==='row';
+    const guestWalk=rowWalk||partial&&process.env.SPARK_SQUAD_WALK==='guest';
+    const beyond=guestWalk||partial&&process.env.SPARK_SQUAD_WALK==='joined';
+    const walk=beyond||partial&&process.env.SPARK_SQUAD_WALK==='1';
     let walkArea;
     let playTitle=campaignTitle;
     const reward=copyCE&&process.env.SPARK_SQUAD_REWARD==='1';
@@ -1411,10 +1413,12 @@ try {
               const field=sources.getByLabel(label,{exact:true});
               await field.fill(value,{timeout:8000});await field.press('Tab');
             }
-            if(beyond){
+            if(beyond&&!rowWalk){
               const players=sources.getByRole('group',{name:/^Player (?:start )?\d+$/});
               await expect(players).toHaveCount(4);
-              for(const [i,[x,y]] of [[1,-1],[1,1],[3,-1],[3,1]].entries()){
+              // Give each player a clear path past a stationary teammate.
+              const starts=guestWalk?[[1,-3],[1,3],[1,-1],[1,1]]:[[1,-1],[1,1],[3,-1],[3,1]];
+              for(const [i,[x,y]] of starts.entries()){
                 const facing=sources.getByLabel('Player start '+(i+1)+' facing',{exact:true});
                 for(const [input,n] of [[facing,0],[players.nth(i).getByLabel('X',{exact:true}),x],[players.nth(i).getByLabel('Y',{exact:true}),y]]){
                   await input.fill(String(n),{timeout:8000});
@@ -1430,6 +1434,29 @@ try {
             await properties.getByLabel('Use campaign starting loadout',{exact:true}).check({timeout:8000});
             await page.keyboard.press('Control+s');
             await expect.poll(async()=> (await current()).gameMode,{timeout:12000}).toBe('campaign');
+            if(rowWalk){
+              const before=(await current()).spawns;
+              expect(before).toHaveLength(4);
+              await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click({timeout:8000});
+              await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room 1$/}).click({timeout:8000});
+              if(!await sources.evaluate(el=>el.open))await sources.locator(':scope > summary').click({timeout:8000});
+              const row=sources.getByRole('group',{name:/^Co-op starts/});
+              await row.getByRole('combobox',{name:'Starts'}).selectOption('4',{timeout:8000});
+              await row.getByRole('button',{name:'Line up co-op starts'}).click({timeout:8000});
+              const aligned=before.map((start,i)=>({...start,position:[0,2*i-3,.1],facing:0}));
+              const savedStarts=async()=> (await current()).spawns;
+              await expect(sources.getByRole('group',{name:'Player start 1',exact:true}).getByLabel('X',{exact:true})).toHaveValue('0',{timeout:12000});
+              await page.keyboard.press('Control+s');
+              await expect.poll(savedStarts,{timeout:12000}).toEqual(aligned);
+              await page.evaluate(()=>document.activeElement?.blur());
+              for(const [key,expected] of [['Control+z',before],['Control+y',aligned]]){
+                await page.keyboard.press(key);
+                await page.keyboard.press('Control+s');
+                await expect.poll(savedStarts,{timeout:12000}).toEqual(expected);
+              }
+              await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
+              await properties.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+            }
             if(partial){
               await addCampaignArea(properties,walk);
               await page.keyboard.press('Control+s');
@@ -1490,6 +1517,7 @@ try {
                 walkArea=copy.logic.triggers.find(t=>t.id===entrance.id);
                 expect(walkArea).toMatchObject({position:[beyond?13:0,0,1],rotation:[0,0,0]});
                 expect(walkArea.dimensions.slice(0,2)).toEqual(beyond?[6,8]:[4,4]);
+                if(rowWalk)expect(copy.spawns.map(s=>s.position)).toEqual([[0,-3,.1],[0,-1,.1],[0,1,.1],[0,3,.1]]);
                 console.log('Walk-in starts',JSON.stringify(copy.spawns.map(s=>s.position)));
               }
               expect(steps[0].text).toBe('Clear the entrance for supplies.');

@@ -27,7 +27,7 @@ import {
 import { beginProjectMutation, projectMutationPending } from './projectMutation';
 import { cross, sub, dot } from './bspWorkshop';
 import type { BspBrush } from './bspWorkshop';
-import {workshopSpawnerGroups,remainingSquadPoints,copyWorkshopSet,applyWorkshopSet,forgeNodes,workshopRoomContents,removeForgeNodes,duplicateForgeNodes,forgePlayerStart,mapForgeNodes,transformForgeNode,type QuickForgeDocument} from './forge';
+import {workshopSpawnerGroups,remainingSquadPoints,copyWorkshopSet,applyWorkshopSet,forgeNodes,workshopRoomContents,removeForgeNodes,duplicateForgeNodes,forgePlayerStart,lineUpCampaignStarts,mapForgeNodes,transformForgeNode,type QuickForgeDocument} from './forge';
 import {campaignEncounterStarts,customizeCampaignCombat} from './nativeOperations';
 function volume(b: BspBrush) {
   return b.faces.reduce(
@@ -54,6 +54,42 @@ function manifold(b: BspBrush) {
     }
   return [...edges.values()].every((v) => v.length === 2 && v[0] !== v[1]);
 }
+describe('Campaign start rows',()=>{
+  function fixture(){
+    const source={schemaVersion:1 as const,brushes:[],portals:[]};
+    const room=drawWorkshopShape(source,'room',[-8,-6,0],[8,6,5],'m','first');
+    const other=drawWorkshopShape(source,'room',[12,-6,0],[28,6,5],'m','second');
+    const doc={gameMode:'campaign',workshop:{...source,brushes:[room,other]},placements:[],
+      spawns:[forgePlayerStart('campaign',0,[1,-1,0]),forgePlayerStart('campaign',1,[3,-1,0]),forgePlayerStart('campaign',2,[18,1,0])]} as unknown as QuickForgeDocument;
+    return {room,doc};
+  }
+  it('moves only this room, keeps identities and adds the missing positions without mutating history',()=>{
+    const {room,doc}=fixture();
+    const before=JSON.stringify(doc);
+    const row=lineUpCampaignStarts(doc,room,4,0,2);
+    expect(row.map(s=>s.position)).toEqual([[0,-3,.1],[0,-1,.1],[18,1,.1],[0,1,.1],[0,3,.1]]);
+    expect(row.slice(0,3).map(s=>s.id)).toEqual(doc.spawns.map(s=>s.id));
+    expect(row[2]).toBe(doc.spawns[2]);
+    expect(new Set(row.map(s=>s.id)).size).toBe(5);
+    expect(JSON.stringify(doc)).toBe(before);
+    const turned=lineUpCampaignStarts({...doc,spawns:[]},room,2,90,3);
+    expect(turned.map(s=>s.position[0])).toEqual([1.5,-1.5]);
+    expect(turned.every(s=>s.facing===Math.PI/2)).toBe(true);
+  });
+  it('refuses losing starts or walking through a blocked exit lane',()=>{
+    const {room,doc}=fixture();
+    const row=lineUpCampaignStarts(doc,room,4,0,2);
+    expect(()=>lineUpCampaignStarts({...doc,spawns:row},room,2,0,2)).toThrow(/at least 4/);
+    expect(()=>lineUpCampaignStarts(doc,room,4,0,5)).toThrow(/more room/);
+    doc.spawns[0].locked=true;
+    expect(()=>lineUpCampaignStarts(doc,room,2,0,2)).toThrow(/unlock/);
+    doc.spawns[0].locked=false;
+    doc.placements.push({position:[1,1,0]} as QuickForgeDocument['placements'][number]);
+    expect(()=>lineUpCampaignStarts(doc,room,2,0,2)).toThrow(/walk forward/);
+    expect(doc.spawns[0].position).toEqual([1,-1,.1]);
+  });
+});
+
 describe('editable Workshop source', () => {
   it('draws the same named room, corridor and ramp sources available in the demo', () => {
     const source = {schemaVersion: 1 as const, brushes: [], portals: []};

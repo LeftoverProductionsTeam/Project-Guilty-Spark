@@ -55,7 +55,7 @@ import {
   dot,
 } from '../bspWorkshop';
 import type { BspBrush, BspTool, BspView, WorkshopSelection, WorkshopPrimitive } from '../bspWorkshop';
-import { assignForgeSky, setForgeQuality, blocksWorkshopEdit, roomPlayerStarts, workshopStartCount } from '../forge';
+import { assignForgeSky, setForgeQuality, blocksWorkshopEdit, lineUpCampaignStarts, roomPlayerStarts, workshopStartCount } from '../forge';
 import type { ForgeMesh, GeometryReport, QuickForgeDocument } from '../forge';
 import type { Vec3, OpenProject } from '../types';
 import '../bspWorkshop.css';
@@ -746,6 +746,9 @@ export default function BspWorkshop(props: Props) {
   const [clearWidth,setClearWidth]=useState(4);
   const [seamTargetId, setSeamTargetId] = useState(''), [seamFaceId, setSeamFaceId] = useState('');
   const [seedStarts,setSeedStarts]=useState(true);
+  const [rowCount,setRowCount]=useState(2);
+  const [rowFacing,setRowFacing]=useState(0);
+  const [rowSpacing,setRowSpacing]=useState(2);
   const [materialId, setMaterialId] = useState(doc.materials.find((m) => !m.name.startsWith('+'))?.id ?? '');
   const nameInput = useRef<HTMLInputElement>(null);
   const lease = useRef<(() => void) | null>(null),
@@ -1918,6 +1921,23 @@ export default function BspWorkshop(props: Props) {
                     }}
                   />
                 </label>
+                {!doc.native&&doc.gameMode==='campaign'&&(
+                  brush?.role==='space'?<fieldset>
+                    <legend>Co-op starts · {brush.name}</legend>
+                    <label>Starts<select disabled={disabled} value={rowCount} onChange={e=>setRowCount(Number(e.target.value))}>
+                      {[2,3,4].map(n=><option key={n} value={n}>{n}</option>)}
+                    </select></label>
+                    <label>Facing (degrees)<NumberField label="Row facing" value={rowFacing} min={-360} max={360} step={5} disabled={disabled} onCommit={setRowFacing}/></label>
+                    <label>Spacing<NumberField label="Start spacing" value={rowSpacing} min={1} step={0.5} disabled={disabled} onCommit={setRowSpacing}/></label>
+                    <small>Center this room’s starts side by side and add any missing ones. Face the exit so teammates can walk past each other.</small>
+                    <button disabled={disabled} onClick={()=>{
+                      try{
+                        const spawns=lineUpCampaignStarts(doc,brush,rowCount,rowFacing,rowSpacing);
+                        void apply({...doc,spawns},'Line up co-op starts');
+                      }catch(problem){setError(String(problem));}
+                    }}>Line up co-op starts</button>
+                  </fieldset>:<small>Select a room to line up co-op starts.</small>
+                )}
                 {!doc.native&&!doc.spawns.length&&(brush?.role==='space'?
                   <button disabled={disabled} title="Place starts inside this room. Check their positions before building." onClick={()=>{
                     try {

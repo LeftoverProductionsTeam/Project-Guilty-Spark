@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**P04-003, C34-connected-world and C34-ai-recovery** · CE e16f321b on installed Spark 8e4ec365. Two private Forerunner clients, guest alone walked across the direct room join and triggered imported stage 2. Both sampled the guest outside at 210 and inside at 240, first live enemy e27b0008 at 225. Host remained in room one. Manually spaced starts. New Workshop row action passed source checks only. No general reconnect, vehicle or between-stage acceptance.
+
 **P04-003 and C34-connected-world** · Installed 8e4ec365, native CE solo walk-in. Entrance in first room 586e27bc outside/first live enemy/inside ticks 90/102/120. In fedc631d the player crossed the direct Workshop room join at full health (X 6.974 → 9.224 at ticks 120 → 150), then entered the second room trigger at X 10–16. First living actor at the authored start on tick 162, player inside at X 11.474 on tick 180. No exact entry tick, between-stage arrival, separate BSP switch, vehicle or paired traversal inferred.
 
 **P04-003 and C34-ai-recovery** · Installed 8e4ec365 → CE 6a7349db. Imported stages 2–3 with a local pistol instead of source ammo. Undo retained the pistol, Redo restored its link. Save, reopen, unchanged source and compiled Play identity passed. First group active 6, first death 39, next active 75. Both games saw the unheld pistol at its authored position at tick 90 and the second actor dead at 93. Collection and walking in remain open.

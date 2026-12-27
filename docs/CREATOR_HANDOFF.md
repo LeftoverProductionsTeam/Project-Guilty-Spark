@@ -2,6 +2,10 @@
 
 **Bring a fight into a second campaign**
 
+**Give teammates separate paths.** In **BSP Workshop → Halo material paths & player starts**, face the starts toward the opening and place them side by side. For an opening toward positive X, use the same X, different Y values and 0° facing. In the tested room, X 1 and Y −3, −1, 1, 3 left the guest a clear path even while the host stood still.
+
+**In development** · In Campaign, select a room, open **Halo material paths & player starts → Co-op starts**, choose the total number of starts in the room, facing and spacing, then **Line up co-op starts**. This centers the row, adds missing starts and checks the first unit ahead. Inspect the rest of the route in Play. This control is pending installed verification.
+
 **Start a fight when the player enters the next room.** In **BSP Workshop → Halo material paths & player starts**, face your starts toward the opening. In **Objects & gameplay → Properties**, add a trigger volume beyond the join. Keep every starting point outside it. Save, then choose that area under **Start fight** when bringing in the encounter. If you want the enemies ahead of the player, place the formation beyond the trigger. Moving the trigger alone leaves the enemies where you placed them.
 
 **Use a weapon already in your map.** Set **Properties → QuickForge game mode → Campaign** and place your starting area before dragging a weapon from the Asset Library. When bringing in the fight, choose **Reward → Use** and match the weapon’s name and coordinates. Place the fight and save. Undoing the import leaves your weapon where you placed it.

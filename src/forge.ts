@@ -697,6 +697,50 @@ export function workshopStartCount(mode:ForgeMode) {
   return ['campaign','firefight','zombie'].includes(mode)?1:4;
 }
 
+function clearStart(doc:QuickForgeDocument,source:BspWorkshopSource,[x,y,z]:Vec3){
+  if(doc.placements.some(other=>Math.hypot(other.position[0]-x,other.position[1]-y)<1))return false;
+  if(pointInsideWorkshop(source,[x,y,z-0.15]))return false;
+  return [-0.25,0.25].every(dx=>[-0.25,0.25].every(dy=>[0,0.35,0.7].every(dz=>
+    pointInsideWorkshop(source,[x+dx,y+dy,z+dz]))));
+}
+
+/** Lay out one campaign room without renumbering starts used by other rooms. */
+export function lineUpCampaignStarts(doc:QuickForgeDocument,room:BspBrush,count:number,degrees:number,spacing:number):ForgeSpawn[]{
+  const source=doc.workshop;
+  if(doc.native||doc.gameMode!=='campaign'||!source||room.role!=='space'||!source.brushes.includes(room))
+    throw Error('Select a room in an editable campaign.');
+  if(!Number.isInteger(count)||count<2||count>4||!Number.isFinite(degrees)||Math.abs(degrees)>360||!Number.isFinite(spacing)||spacing<1)
+    throw Error('Choose 2–4 starts, a facing from −360° to 360° and spacing of at least 1 unit.');
+  const floor=room.faces.find(face=>worldFaceNormal(room,face)[2]<-0.99999);
+  if(!floor)throw Error('Choose a room with a flat floor.');
+  const selected={...source,brushes:[room]};
+  const members=doc.spawns.filter(s=>pointInsideWorkshop(selected,s.position));
+  if(members.some(s=>s.locked||!s.visible))throw Error('Show and unlock all starts in this room first.');
+  const {shared}=workshopRoomContents(source,{anchorId:room.id,volumes:[],portals:[]},
+    members.map(value=>({type:'spawn' as const,value})));
+  if(shared.length)throw Error('Move starts out of overlapping rooms before lining them up.');
+  if(members.length>count)throw Error('Choose at least '+members.length+' starts or move the extra starts out of this room.');
+  const center=workshopPivot(room,floor.vertices);
+  const angle=degrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+  const result=doc.spawns.slice();
+  for(let i=0;i<count;i++){
+    const offset=(i-(count-1)/2)*spacing;
+    const point:Vec3=[center[0]-s*offset,center[1]+c*offset,center[2]];
+    const old=members[i];
+    const start=old?{...old,position:[point[0],point[1],point[2]+0.1] as Vec3,facing:angle}
+      :forgePlayerStart(doc.gameMode,result.length,point,angle);
+    for(const step of [0,0.5,1]){
+      const p:Vec3=[point[0]+c*step,point[1]+s*step,start.position[2]];
+      if(!pointInsideWorkshop(selected,p)||!clearStart(doc,source,p)||
+        doc.spawns.some(other=>!members.includes(other)&&Math.hypot(...other.position.map((n,j)=>n-p[j]))<1))
+        throw Error('Start '+(i+1)+' needs more room to walk forward. Turn the row, reduce spacing or move obstacles.');
+    }
+    if(old)result[result.indexOf(old)]=start;
+    else result.push(start);
+  }
+  return result;
+}
+
 /** Seed only an empty room. Existing starts and gameplay objects stay untouched. */
 export function roomPlayerStarts(doc:QuickForgeDocument,room:BspBrush):ForgeSpawn[] {
   const source=doc.workshop;
@@ -712,12 +756,9 @@ export function roomPlayerStarts(doc:QuickForgeDocument,room:BspBrush):ForgeSpaw
   for(const point of points){
     const start=forgePlayerStart(doc.gameMode,starts.length,point,
       count===1?0:Math.atan2(center[1]-point[1],center[0]-point[0]));
-    const [x,y,z]=start.position;
+    const [x,y]=start.position;
     if(starts.some(other=>Math.hypot(other.position[0]-x,other.position[1]-y)<1))continue;
-    if(doc.placements.some(other=>Math.hypot(other.position[0]-x,other.position[1]-y)<1))continue;
-    if(pointInsideWorkshop(source,[x,y,z-0.15]))continue;
-    if(![-0.25,0.25].every(dx=>[-0.25,0.25].every(dy=>[0,0.35,0.7].every(dz=>
-      pointInsideWorkshop(source,[x+dx,y+dy,z+dz])))))continue;
+    if(!clearStart(doc,source,start.position))continue;
     starts.push(start);
     if(starts.length===count)return starts;
   }
