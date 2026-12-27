@@ -3,7 +3,7 @@ import {plotCampaignPoint,campaignPatrolPoints,type NativeEncounterAppend} from 
 import {
   placeWorkshopPrimitive,placeLibrarySection,saveVolumePrefab,tunnelDefaults,sectionNames,
   transformWorkshopSet,workshopWalls,worldFaceNormal,
-  pointInsideWorkshop, reviewWorkshopPatrol, reviewWorkshopPassage,
+  pointInsideWorkshop, reviewWorkshopPatrol, reviewWorkshopPassage, patrolWorkshopPassage,
   boxBrush,
   clipBrush, workshopCutLine, cutWorkshopVolume,
   extrudeFace,
@@ -360,6 +360,49 @@ describe('editable Workshop source', () => {
       b.position=[-22,-8,0];
       doc.workshop!.brushes.push(...Array(60).fill(b));
       assert.throws(()=>make(12),/three free/);
+    });
+    it('creates and extends campaign patrols through fitted passages without replacing other orders',()=>{
+      for(const reverse of [true,false]){
+        const {a,b,doc}=rooms();
+        b.position=[-22,-8,4];
+        const squad:NativeEncounterAppend={name:'sentries',actorPath:'characters/grunt/grunt minor plasma pistol',position:[0,0,0],startActive:true};
+        const other={...squad,name:'guards'};
+        doc.gameMode='campaign';
+        doc.campaignEncounters=[squad,other];
+        const turn=connectWorkshopBend(doc,a,'face-3',b,'face-3','u','Return',.125,{width:6,height:4,returnDepth:12,ramp:true,shape:'arch'});
+        const assign=(source:QuickForgeDocument)=>patrolWorkshopPassage(source,turn.brushes,squad.name,reverse,1,1);
+        const edited=assign(turn.document);
+        assert.equal(edited.workshop,turn.document.workshop);
+        assert.equal(edited.campaignEncounters![1],other);
+        assert.equal(squad.patrol,undefined);
+        const restored=JSON.parse(JSON.stringify(edited)) as QuickForgeDocument;
+        const leader=restored.campaignEncounters![0];
+        const points=campaignPatrolPoints(leader);
+        assert.equal(points.length,6);
+        assert.ok(Math.hypot(...sub(points[0].position,reverse?[12,20,4]:[8,0,0]))<1e-6);
+        assert.deepEqual(leader.behavior,{initialState:'moving_loop_back_and_forth',returnState:'moving_loop_back_and_forth'});
+        points[0].locked=true;
+        const extended=patrolWorkshopPassage(restored,turn.brushes,squad.name,!reverse,1,1);
+        const route=campaignPatrolPoints(extended.campaignEncounters![0]);
+        assert.equal(route.length,11);
+        assert.deepEqual(route.slice(0,6),points);
+        assert.deepEqual(route[10].position,points[0].position);
+        leader.behavior!.returnState='guarding';
+        assert.throws(()=>assign(restored),/back and forth/);
+        turn.document.workshop!.brushes.push(boxBrush('block','solid',[22,10,-1],[26,11,6],'stone'));
+        assert.throws(()=>assign(turn.document),/Passage patrol/);
+      }
+      for(const offset of [0,12]){
+        const {doc,a,b}=rooms();
+        Object.assign(b,boxBrush('b','space',[24,offset-6,4],[40,offset+6,10],'stone'));
+        doc.gameMode='campaign';
+        doc.campaignEncounters=[{name:'guards',actorPath:'characters/grunt/grunt minor plasma pistol',position:[0,0,0],startActive:true}];
+        const hall=joinWorkshopFaces(a,'face-3',b,'face-5','hall','Hall',.125,{width:4,height:4,diagonal:!!offset,ramp:true});
+        const source=connectWorkshopRooms(doc,hall,true);
+        const result=patrolWorkshopPassage(source,[hall],'guards',false,1,1);
+        const route=campaignPatrolPoints(result.campaignEncounters![0]);
+        assert.deepEqual(route.map(p=>p.position),[[8,0,0],[24,offset,4]]);
+      }
     });
     it('shares the miter exactly and fits one portal outside each room in either direction',()=>{
       const {doc,a,b}=rooms();

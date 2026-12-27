@@ -14,6 +14,12 @@
 
 Use **Join source faces** for a new passage between stationary rooms. Use **BSP Connections** for imported levels. Direct joins work on editable Workshop volumes.
 
+## Patrol a new passage
+
+In a Workshop campaign, add a squad in the encounter editor. When joining rooms, use a fitted corridor, bend or return. Set the check width and height for the patrol, then pick **Squad patrol**. The first door is the selected wall unless you choose **Start at the other door**. Create the passage and patrol together. Both initial and return behavior become back-and-forth movement. Existing back-and-forth routes extend from their last point. Choose **Passage only** to leave orders unchanged.
+
+The waypoints are editable copies. Review them in the encounter editor after changing geometry. The checks cover the passage and any link from a previous waypoint. Check the path from spawn, collision and actual AI movement in play.
+
 ## Connect rooms around a corner
 
 For a U-shaped route, select two upright walls facing the same way. Set **Return depth** to the distance the route extends beyond the farther wall. Leave more than half the passage width for each corner. Choose **Slope to the other floor** for rooms at different heights. The middle stays level. Review the route and choose **Create return passage**. A flat return uses three editable volumes and a sloped one uses five. Check actual clearance in playtest.

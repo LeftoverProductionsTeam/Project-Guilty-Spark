@@ -1,4 +1,5 @@
 /** Versioned editable source; derived boolean meshes are never saved as brushes. */
+import {campaignPatrolPoints,plotCampaignPoint} from './nativeOperations';
 import { createBrush, forgePlayerStart, workshopStartCount } from './forge';
 import { auditCaveExtensions } from './caveSeamRepair';
 import type { QuickForgeDocument, ForgeBrush, BrushKind } from './forge';
@@ -1342,6 +1343,39 @@ export function reviewWorkshopPassage(source:BspWorkshopSource,segments:BspBrush
   // edges, expanding the wall span to preserve width across the travel axis.
   const edge=segments.length===1?sub(last.vertices[1],last.vertices[0]):undefined;
   return {route,conflicts:probeWorkshopRoute({...source,brushes:[...source.brushes,...segments]},route,false,width,height,.05,edge)};
+}
+
+/** Use the same floor line as the passage preview. Commit the join and
+ * squad edit together, without replacing an existing route or tactics. */
+export function patrolWorkshopPassage(joined:QuickForgeDocument, segments:BspBrush[],
+  name:string, reverse:boolean, width:number, height:number):QuickForgeDocument {
+  const source=joined.workshop, entries=joined.campaignEncounters;
+  const squad=entries?.find(e=>e.name===name);
+  if(!source||joined.gameMode!=='campaign'||joined.native||!entries||!squad)
+    throw Error('Choose a squad in this Workshop campaign.');
+  const previous=campaignPatrolPoints(squad);
+  const state='moving_loop_back_and_forth';
+  if(previous.length&&(squad.behavior?.initialState!==state||squad.behavior.returnState!==state))
+    throw Error('Choose a squad without a route or one that patrols back and forth.');
+  const rooms={...source,brushes:source.brushes.filter(b=>!segments.some(s=>s.id===b.id))};
+  const {route,conflicts}=reviewWorkshopPassage(rooms,segments,width,height);
+  if(conflicts.length)throw Error('Passage patrol: '+conflicts[0].reason+'. Adjust the passage or create it without a patrol.');
+  if(reverse)route.reverse();
+  const last=previous.at(-1);
+  const shared=last&&Math.hypot(...sub(last.position,route[0]))<1e-5;
+  if(shared)route.shift();
+  if(previous.length+route.length>32)throw Error('This route would exceed 32 points. Shorten it or choose another squad.');
+  let edited=squad;
+  for(const p of route)edited=plotCampaignPoint(edited,'patrol',p);
+  // Only the approach is new outside the checked passage. A diagonal
+  // ramp's floor rises along the wall normal, not the travel direction.
+  if(last&&!shared){
+    const first=campaignPatrolPoints(edited)[previous.length];
+    const [hit]=reviewWorkshopPatrol(source,[last.position,first.position],false,width,height,.05);
+    if(hit)throw Error('Patrol: '+hit.reason+'. Check the approach or reverse the route.');
+  }
+  return {...joined,campaignEncounters:entries.map(e=>e===squad?
+    {...edited,behavior:{initialState:state,returnState:state}}:e)};
 }
 
 export type PatrolConflict={from:number;to:number;part:string;reason:string;distance:number};

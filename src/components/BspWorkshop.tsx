@@ -45,7 +45,7 @@ import {
   drawWorkshopShape,
   renameWorkshopBrush,
   moveWorkshopVertices,
-  joinWorkshopFaces, reviewWorkshopPassage, passageClearance, type PassageShape,
+  joinWorkshopFaces, reviewWorkshopPassage, patrolWorkshopPassage, passageClearance, type PassageShape,
   connectWorkshopBend, connectWorkshopRooms, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
   workshopPortalSection,
   addWorkshopPortal,
@@ -715,6 +715,8 @@ export default function BspWorkshop(props: Props) {
   };
   const [passageShape,setPassageShape]=useState<PassageShape>('rectangle');
   const [diagonalJoin,setDiagonalJoin]=useState(false);
+  const [routeSquad,setRouteSquad]=useState('');
+  const [reverseRoute,setReverseRoute]=useState(false);
   const [returnDepth,setReturnDepth]=useState(12);
   const [rampJoin,setRampJoin]=useState(false);
   const [pairedPortals,setPairedPortals] = useState(true);
@@ -968,6 +970,13 @@ export default function BspWorkshop(props: Props) {
   const returning=!!(fromNormal&&toNormal&&Math.abs(fromNormal[2])<=1e-6&&Math.hypot(...sub(fromNormal,toNormal))<=1e-6);
   const bend=returning||!!(fromNormal && toNormal && Math.abs(fromNormal[2])<=1e-6 &&
     Math.abs(toNormal[2])<=1e-6 && Math.abs(dot(fromNormal,toNormal))<0.99999);
+  const campaignSquads=doc.gameMode==='campaign'&&!doc.native&&['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId)
+    ?doc.campaignEncounters??[]:[];
+  useEffect(()=>{setRouteSquad('');setReverseRoute(false);},[projectId,brush?.id,face?.id,seamTargetId,seamFaceId]);
+  const patrolName=(bend||fitOpening)&&campaignSquads.some(e=>e.name===routeSquad)?routeSquad:'';
+  function withPatrol(joined:QuickForgeDocument,segments:BspBrush[]){
+    return patrolName?patrolWorkshopPassage(joined,segments,patrolName,reverseRoute,clearWidth,headroom):joined;
+  }
   const clearance=passageClearance(passageShape,opening,headroom,clearWidth);
   const widenTo=clearance?.widenTo;
   const {joinInfo,widenIssue}=useMemo(()=>{
@@ -1606,6 +1615,16 @@ export default function BspWorkshop(props: Props) {
                               widenIssue?'Cannot widen. '+widenIssue:'Needs a passage width of '+widenTo+'.')}</small>
                           <button type="button" disabled={!widenTo||!joinInfo||!!joinInfo.issue||!!widenIssue}
                             onClick={()=>{if(widenTo)setOpening({...opening,width:widenTo});}}>Widen to fit</button>
+                          {!!campaignSquads.length&&<>
+                            <label>Squad patrol<select value={patrolName} onChange={e=>setRouteSquad(e.target.value)}>
+                              <option value="">Passage only</option>
+                              {campaignSquads.map(e=><option key={e.name} value={e.name}>{e.name}{e.patrol?' · extend route':''}</option>)}
+                            </select></label>
+                            {patrolName&&<>
+                              <label><input type="checkbox" checked={reverseRoute} onChange={e=>setReverseRoute(e.target.checked)}/>Start at the other door</label>
+                              <small>Sets initial and return behavior to patrol back and forth. Only back-and-forth routes can be extended. Check the squad’s approach in play.</small>
+                            </>}
+                          </>}
                           {returning&&<label>Return depth beyond the farther wall<input type="number" min="0.1" max="512" step="any" value={returnDepth||''} onChange={e=>setReturnDepth(Number(e.target.value))}/></label>}
                           <label><input type="checkbox" checked={rampJoin} onChange={e=>setRampJoin(e.target.checked)}/>Slope to the other floor</label>
                           <button type="button" onClick={checkPassage} disabled={!joinInfo?.segments||!clearance}>Check path before joining</button>
@@ -1623,15 +1642,15 @@ export default function BspWorkshop(props: Props) {
                             if(bend) {
                               const turn=connectWorkshopBend(doc,brush,face.id,seamTarget!,seamEnd!.id,
                                 crypto.randomUUID(),nextWorkshopName(w.brushes,'Bend'),undefined,{...opening,shape:passageShape,ramp:rampJoin,returnDepth:returning?returnDepth:undefined},pairedPortals);
-                              if(await apply(turn.document,pairedPortals?'Join rooms with bend and two portals':'Join rooms with bend'))
+                              if(await apply(withPatrol(turn.document,turn.brushes),patrolName?'Create bend and squad patrol':pairedPortals?'Join rooms with bend and two portals':'Join rooms with bend'))
                                 setSelection({brushId:turn.brushes[0].id});
                               return;
                             }
                             const next = joinWorkshopFaces(brush, face.id, seamTarget!, seamEnd!.id,
                               crypto.randomUUID(), nextWorkshopName(w.brushes, 'Corridor'), undefined, fitOpening ? {...opening,shape:passageShape,ramp:rampJoin,diagonal:diagonalJoin} : undefined);
-                            if(await apply(connectWorkshopRooms(doc,next,pairedPortals), pairedPortals ? 'Join rooms with corridor and two portals' : 'Join BSP source faces with corridor'))setSelection({brushId: next.id});
+                            if(await apply(withPatrol(connectWorkshopRooms(doc,next,pairedPortals),[next]), patrolName?'Create corridor and squad patrol':pairedPortals ? 'Join rooms with corridor and two portals' : 'Join BSP source faces with corridor'))setSelection({brushId: next.id});
                           } catch (error) {setError(String(error));}
-                        }}>{returning?'Create return passage':bend?'Create connecting bend':'Create connecting corridor'}</button>
+                        }}>{returning?'Create return passage':bend?'Create connecting bend':'Create connecting corridor'}{patrolName?' + patrol':''}</button>
                       </details>}
                     </>
                   )}
