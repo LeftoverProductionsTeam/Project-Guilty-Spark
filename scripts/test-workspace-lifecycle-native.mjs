@@ -43,10 +43,11 @@ if (source==='--installed') {
   const cave=destination==='ce-cave';
   const drive=cave||terrain||branch||preflightOnly||destination==='ce-workshop-drive';
   const arena=drive||brushRoundtrip||sourceRoundtrip||destination==='ce-arena';
-  const local=arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
+  const materials=destination==='ce-materials';
+  const local=materials||arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!ce&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-local, ce-materials, ce-arena, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -86,7 +87,7 @@ if (source==='--installed') {
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
     const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather||local?{
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
-      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_TAG_ROUNDTRIP:tagRoundtrip?'1':weaponRoundtrip?'weapon':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
+      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_CE_MATERIALS:materials?'1':'0',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_TAG_ROUNDTRIP:tagRoundtrip?'1':weaponRoundtrip?'weapon':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
         {SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
     }:traced?{}:placements?{SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
@@ -204,6 +205,8 @@ if (source==='--installed') {
       !(result.ceLocal?.scenery?.reduction?.originalTriangles>4096)||!(result.ceLocal.scenery.renderTriangles<=4096)))
       throw Error('Missing high-poly platform or paired revision evidence');
     if(pair&&!reduced&&(!result.ceLocal?.guestPid||result.ceLocal?.revision?.score!==60||result.ceLocal.revision.peers?.length!==2||result.ceLocal.peers?.some(p=>p.ids?.length!==2)))throw Error('Missing paired loadouts');
+    if(materials&&(!result.ceLocal?.materials?.compiledBitmap||!Number.isSafeInteger(result.ceLocal.materials.lens)||Object.keys(result.ceLocal.materials.files).length<2))
+      throw Error('Missing native shader, lens or image evidence');
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
         placements?result.placements?.length!==3:traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==2))
@@ -222,6 +225,7 @@ const counterHudOnly=process.env.SPARK_LIFECYCLE_HUD_COUNTER==='1';
 const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
 const weatherTest=process.env.SPARK_LIFECYCLE_WEATHER==='1';
 const ceLocal=process.env.SPARK_LIFECYCLE_CE_LOCAL==='1';
+const ceMaterials=ceLocal&&process.env.SPARK_CE_MATERIALS==='1';
 const ceArena=ceLocal&&process.env.SPARK_LIFECYCLE_CE_ARENA;
 const cePreflight=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='preflight';
 const ceBranch=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='branch';
@@ -2823,11 +2827,11 @@ try{
     project.activeBuildTarget=null;
     project.buildTargets=[{id:target,name:ceLocal?'CE local match':lightingSource?'CE lighting source':'CE HUD source',runtimeId:ceLocal?'haloCustomEdition':'chupathingyCe',builder:'invader-ce',hekDirectory:ceArena||ceScenery||null,hekFlavor:(ceArena||ceScenery)?'h1aEk':null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
     if(ceLocal){
-      if(cePickup||ceMoves||ceVehicles||ceScenery||ceArena){
+      if(ceMaterials||cePickup||ceMoves||ceVehicles||ceScenery||ceArena){
         const {settings}=await invoke(main,'bootstrap');
         await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
       }
-      report.scope=ceWeaponRoundtrip?'native-ce-weapon-roundtrip':ceTagRoundtrip?'native-ce-tag-roundtrip':ceTransfer?'native-ce-transfer':ceLodView?'native-ce-lod-view':ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=ceMaterials?'native-ce-materials':ceWeaponRoundtrip?'native-ce-weapon-roundtrip':ceTagRoundtrip?'native-ce-tag-roundtrip':ceTransfer?'native-ce-transfer':ceLodView?'native-ce-lod-view':ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -3166,6 +3170,47 @@ try{
         expectedGame={gameTypeId,gameTypeName:'Private50',gameTypeSha256:crypto.createHash('sha256').update(rules.text).digest('hex')};
         expect(await status()).toBeNull();
       }else if(!ceArena&&!ceScenery&&!ceVehicles&&!ceMoves&&!cePickup)await chooseTool(main,'Level editor');
+      let materials;
+      if(ceMaterials){
+        const {verifyMaterialLens,verifyMaterialBatch}=await import('./native-geometry-roundtrip.mjs');
+        const inspector=main.getByRole('region',{name:'Inspector panel',exact:true});
+        if(!await inspector.isVisible())await openDrawer(main,'Inspector');
+        const lens=await verifyMaterialLens({page:main,opened,step});
+        const batch=await verifyMaterialBatch({page:main,opened,step,shaderId:lens});
+        const shaderId=batch.shaderId;
+        const tags=new Map(opened.inspection.tags.map(tag=>[tag.id,tag]));
+        const shader=tags.get(shaderId);
+        const original=shader.fields.find(f=>f.key==='shader-base-bitmap').value;
+        const surfaces=new Set(opened.inspection.renderMesh.materialRanges.map(r=>r.shaderTagId));
+        const candidates=new Set([...surfaces].filter(id=>tags.get(id)?.class==='senv')
+          .map(id=>tags.get(id).fields.find(field=>field.key==='shader-base-bitmap')?.value));
+        let replacement;
+        for(const id of candidates){
+          if(id===original||tags.get(id)?.class!=='bitm'||tags.get(id).external)continue;
+          const ok=await invoke(main,'preview_owned_cache_bitmap',{projectId:project.id,bitmapTagId:id,imageIndex:0}).catch(()=>null);
+          if(ok){replacement=tags.get(id);break;}
+        }
+        if(!replacement)throw Error('No verified alternate terrain bitmap for '+shader.path);
+        const slot=inspector.locator('.viewport-tags[data-tag-id="'+shaderId+'"]').getByRole('combobox',{name:'Bitmap',exact:true});
+        const preview=()=>main.getByTestId('viewport').evaluate((v,id)=>JSON.parse(v.dataset.viewportBitmapSwaps??'{}')[id],shaderId);
+        await expect(slot).toHaveValue(String(original));
+        await slot.selectOption(String(replacement.id));
+        await expect.poll(preview,{timeout:30000}).toBe(replacement.id);
+        await slot.blur();
+        await main.keyboard.press('Control+z');
+        await expect(slot).toHaveValue(String(original));
+        await expect.poll(preview).toBeUndefined();
+        await main.keyboard.press('Control+y');
+        await expect(slot).toHaveValue(String(replacement.id));
+        await expect.poll(preview,{timeout:30000}).toBe(replacement.id);
+        await main.keyboard.press('Control+s');
+        const edited=async()=> (await read()).project.tagEdits.filter(edit=>edit.tagId===shaderId&&edit.fieldKey==='shader-base-bitmap');
+        await expect.poll(edited).toEqual([{tagId:shaderId,fieldKey:'shader-base-bitmap',value:replacement.id}]);
+        await main.reload();await openProject();await chooseTool(main,'Level editor');
+        await expect.poll(preview,{timeout:60000}).toBe(replacement.id);
+        materials={lens,...batch,path:shader.path,old:tags.get(original).path,replacement:replacement.path};
+        step('Changed a shared terrain image, undid and redid it, saved and reopened the viewport',materials);
+      }
       const bar=main.locator(ceArena?'.forge-build-actions:visible':'.viewport-toolbar:visible');
       const play=bar.getByRole('button',{name:'Play',exact:true});
       await expect(play).toBeEnabled({timeout:30000});
@@ -3250,7 +3295,18 @@ try{
         const runtimeSha=running.engineSha256['engine/forerunner.exe'];
         expect(runtimeSha).toBe(process.env.SPARK_QA_EXPECTED_RUNTIME);
         Object.assign(evidence,{runtimeSha,map:running.stagedMap,buildId:build.id,cache:build.sha256,gameSha256:running.gameSha256});
-        if(ceTransfer){
+        if(ceMaterials){
+          const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+          expect(inspection.header.version).toBe(609);
+          const norm=p=>p.toLowerCase().replaceAll('\\','/');
+          const shaders=inspection.tags.filter(t=>t.class==='senv'&&norm(t.path)===norm(materials.path));
+          expect(shaders).toHaveLength(1);
+          const id=shaders[0].fields.find(f=>f.key==='shader-base-bitmap')?.value;
+          const bitmap=inspection.tags.find(t=>t.class==='bitm'&&t.id===id);
+          expect(bitmap&&norm(bitmap.path)).toBe(norm(materials.replacement));
+          evidence.materials={...materials,compiledBitmap:bitmap.path};
+          step('Read the requested terrain image from the CE609 map loaded by Forerunner',evidence.materials);
+        }else if(ceTransfer){
           evidence.donorSha=transferFixture.donor.inspection.sha256;
           evidence.scenery=await checkScenery(build,initialScenery);
           step('The transferred CE scenery retained both levels, its shader and playable collision',evidence.scenery);

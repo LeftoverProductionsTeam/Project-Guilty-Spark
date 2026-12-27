@@ -198,7 +198,7 @@ export default function ViewportTags({
     </section>;
   }
   return (
-    <div className="viewport-tags" data-history-project={project.id}>
+    <div className="viewport-tags" data-history-project={project.id} data-tag-id={tag.id}>
       <div className="viewport-tag-heading">
         {(trail.length > 0 || selected !== requestedTagId && requestedTagId !== null) && (
           <button type="button" onClick={backToTag} title="Back to previous tag" aria-label="Back to previous tag">←</button>
@@ -235,7 +235,7 @@ export default function ViewportTags({
             firstPersonWeaponId={clips?.weapon.id}/></Suspense>
         </div>}
       </div>}
-      {materials.length || bitmapFields.length ? <details key={tag.id} className="viewport-tag-section"><summary>Textures &amp; materials{firstPerson?' · First person':fpRef?' · World':''}</summary>{materialControls}</details> : materialControls}
+      {materials.length || bitmapFields.length ? <details key={tag.id} className="viewport-tag-section" open={shader?.id===tag.id}><summary>Textures &amp; materials{firstPerson?' · First person':fpRef?' · World':''}</summary>{materialControls}</details> : materialControls}
       {shader && shader.id !== tag.id && !bitmapFields.length && <button type="button" onClick={() => openTag(shader.id)}>Open material tag</button>}
       {instance && selected===requestedTagId && <button className="viewport-placement-action" title={instance.name} disabled={instance.busy} onClick={instance.onEdit}>{instance.busy?'Opening placement…':'Edit this native placement'}</button>}
       {shader && materialStatus?.[shader.id] && <div role="status" className="viewport-material-status">{materialStatus[shader.id]}</div>}

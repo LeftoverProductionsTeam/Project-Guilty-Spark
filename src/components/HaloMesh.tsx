@@ -56,12 +56,12 @@ export default function HaloMesh({
   flatShading = false,
   color = '#526e79',
   materialLens = false,
-  shaderTextures = EMPTY_SHADER_TEXTURES,
-  lightmapTextures = EMPTY_LIGHTMAP_TEXTURES,
+  shaderTextures: suppliedShaderTextures = EMPTY_SHADER_TEXTURES,
+  lightmapTextures: suppliedLightmapTextures = EMPTY_LIGHTMAP_TEXTURES,
   onShaderClick,
   onSurfaceClick,
-  shaderMetadata = EMPTY_SHADER_METADATA,
-  extraTextures = EMPTY_EXTRA_TEXTURES,
+  shaderMetadata: suppliedShaderMetadata = EMPTY_SHADER_METADATA,
+  extraTextures: suppliedExtraTextures = EMPTY_EXTRA_TEXTURES,
   sky = false,
   sourceObject = false,
   localLighting,
@@ -87,6 +87,11 @@ export default function HaloMesh({
   batchBsp?: boolean;
   pickable?: boolean;
 }) {
+  // The lens uses only shader IDs. Texture batches must not replace its palette or rebuild its groups.
+  const shaderTextures = materialLens ? EMPTY_SHADER_TEXTURES : suppliedShaderTextures;
+  const shaderMetadata = materialLens ? EMPTY_SHADER_METADATA : suppliedShaderMetadata;
+  const lightmapTextures = materialLens ? EMPTY_LIGHTMAP_TEXTURES : suppliedLightmapTextures;
+  const extraTextures = materialLens ? EMPTY_EXTRA_TEXTURES : suppliedExtraTextures;
   const invalidate=useThree(state=>state.invalidate);
   const matte=useMemo(()=>greenScreen?createChromaMaterial():null,[greenScreen]);
   useEffect(()=>()=>matte?.dispose(),[matte]);
@@ -125,32 +130,39 @@ export default function HaloMesh({
     return signature;
   },[legend,shaderTextures,extraTextures]);
   const committed = useRef<{sourceObject:boolean;values:THREE.Material[]; native:Map<string,HaloPassBinding>} | null>(null);
-  const legendByTag = useMemo(()=>new Map(legend.map(entry=>[entry.tagId,entry])),[legend]);
   const materials = useMemo(() => {
     if(!legend.length)return null;
-    const values:THREE.Material[]=[new THREE.MeshStandardMaterial({color:'#526e79',side:THREE.DoubleSide,roughness:0.85})];
     const slots=new Map<string,number[]>();
     const native=new Map<string,HaloPassBinding>();
+    if (materialLens) {
+      const swatch = (color: string) => new THREE.MeshBasicMaterial({
+        color, side: THREE.DoubleSide, toneMapped: false, fog: false,
+      });
+      const values = [swatch('#526e79')];
+      for (const {tagId, color} of legend) slots.set(tagId + '|', [values.push(swatch(color)) - 1]);
+      return {values, slots, native, sourceObject};
+    }
+    const values:THREE.Material[]=[new THREE.MeshStandardMaterial({color:'#526e79',side:THREE.DoubleSide,roughness:0.85})];
     let untexturedSlot: number[] | undefined;
     for(const key of materialKeys){
       const [tagText,lightPageKey]=key.split('|'),tag=Number(tagText);
-      const entry=legendByTag.get(tag),lightMap=lightPageKey?(lightmapTextures[lightPageKey]??null):null;
+      const lightMap=lightPageKey?(lightmapTextures[lightPageKey]??null):null;
       let passes:THREE.Material[];
       const metadata=shaderMetadata[tag],meterInputs=nativeMeterInputs(metadata,data.stationaryFunctionValues),meterUnavailable=metadata?.kind==='meter'&&!meterInputs;
       // Retain the source range for selection, wireframe and material inspection.
       // An inactive additive shield must not write the gray fallback or depth.
-      if(!materialLens&&!wireframe&&inactivePlasma(metadata,data.stationaryFunctionValues)){
+      if(!wireframe&&inactivePlasma(metadata,data.stationaryFunctionValues)){
         slots.set(key,[]);
         continue;
       }
-      if(!meterUnavailable&&(shaderTextures[tag]||glassWithoutDiffuse(metadata))&&!materialLens&&!wireframe){
+      if(!meterUnavailable&&(shaderTextures[tag]||glassWithoutDiffuse(metadata))&&!wireframe){
         const extra=extraForShader(extraTextures,tag);
         const source=shaderMetadata[tag],change=source?.changeColorSource?data.changeColors?.[source.changeColorSource-1]:undefined;
         const resolved=resolveHaloPasses(committed.current?.sourceObject===sourceObject?committed.current.native.get(key):undefined,shaderTextures[tag]??null,lightMap,
           source?.kind==='meter'?{...source,meterInputs:meterInputs!}:change?{...source,changeColor:change}:source,extra,sky);
         native.set(key,resolved);
         passes=resolved.passes;
-      }else if (!shaderTextures[tag] && !lightMap && !materialLens) {
+      }else if (!shaderTextures[tag] && !lightMap) {
         if (!untexturedSlot) {
           const material = new THREE.MeshStandardMaterial({
             color: '#8c9292', side: THREE.DoubleSide, roughness: 0.85,
@@ -161,7 +173,7 @@ export default function HaloMesh({
         slots.set(key, untexturedSlot);
         continue;
       }else passes=[new THREE.MeshStandardMaterial({
-        color:shaderTextures[tag]||lightMap?'#ffffff':materialLens?(entry?.color??'#8c9292'):'#8c9292',
+        color:'#ffffff',
         map:meterUnavailable?null:shaderTextures[tag]??null,lightMap,lightMapIntensity:1,
         alphaTest:shaderTextures[tag]?.userData.alphaTest?0.5:0,side:THREE.DoubleSide,roughness:0.85,
       })];
@@ -169,7 +181,7 @@ export default function HaloMesh({
       slots.set(key,passes.map((_,i)=>values.length+i));values.push(...passes);
     }
     return{values,slots,native,sourceObject};
-  },[legend,legendByTag,materialKeys,bindings,lightmapTextures,materialLens,shaderMetadata,data.changeColors,data.stationaryFunctionValues,sky,sourceObject,wireframe]);
+  },[legend,materialKeys,bindings,lightmapTextures,materialLens,shaderMetadata,data.changeColors,data.stationaryFunctionValues,sky,sourceObject,wireframe]);
   useEffect(()=>{
     for(const material of materials?.values??[])material.userData.haloObjectLighting=localLighting??null;
     invalidate();

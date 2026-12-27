@@ -201,7 +201,6 @@ function planWorldMaterialPreviews(inspection:MapInspection,models:readonly Mesh
   return {...plan,detailTasks:[...groupBitmapSlots(detailTasks),...decalTextureRequests(inspection,extras)]};
 }
 const EMPTY_SHADER_TEXTURES: Record<number, THREE.Texture> = {};
-const EMPTY_LIGHTMAP_TEXTURES: Record<string, THREE.Texture> = {};
 // User-configurable estimate for this viewport's owned texture payloads.
 function previewTextureBytes(texture:THREE.Texture){const image=texture.image as {width?:number;height?:number}|undefined;
   const raw=texture.userData.rgbaBytes??((image?.width??0)*(image?.height??0)*4);return Math.ceil(raw*(texture.generateMipmaps?4/3:1));}
@@ -427,7 +426,7 @@ function Scene({
   mapTranslation,
   onAddSelection,
   onTransform,
-  onOpenTag,
+  onOpenTag, bspLens,
   shaderTextures,
   onPickSurface,
   lightmapTextures,
@@ -459,7 +458,8 @@ function Scene({
   onAddSelection?: (id: string) => void;
   onTransform: (o: SceneObject,duplicate?:boolean,sourceScope?:string) => boolean | void;
   mapTranslation?: Vec3;
-  onOpenTag?: (tagId: number) => void;
+  onOpenTag?: (tagId: number, sourceProjectId: string) => void;
+  bspLens: boolean;
   onPickSurface?: (pick:NativeSurfacePick,additive:boolean)=>void;
   shaderTextures: Record<number, THREE.Texture>;
   lightmapTextures: Record<string, THREE.Texture>;
@@ -614,6 +614,23 @@ function Scene({
   const selectionActions = useRef({setSelected,onAddSelection});
   useLayoutEffect(()=>{selectionActions.current={setSelected,onAddSelection};},[setSelected,onAddSelection]);
   const pickShader = !cinematic && !onAddSelection;
+  // Shader datum IDs are local to a cache. Joined geometry keeps the source
+  // identity of each material, but has no baked lightmap of its own.
+  const baseMaterials = {shaderTextures, lightmapTextures, shaderMetadata, extraTextures};
+  function bspAppearance(sourceId: string, materials: Partial<typeof baseMaterials> | undefined, joined = false) {
+    return {
+      wireframe: viewMode === 'wireframe',
+      flatShading: viewMode === 'solid',
+      materialLens: bspLens,
+      onShaderClick: bspLens && !cinematic && onOpenTag ? (id: number) => onOpenTag(id, sourceId) : undefined,
+      ...(viewMode === 'render' && materials ? {
+        shaderTextures: materials.shaderTextures,
+        shaderMetadata: materials.shaderMetadata,
+        extraTextures: materials.extraTextures,
+        lightmapTextures: joined ? undefined : materials.lightmapTextures,
+      } : {}),
+    };
+  }
   const placements = useMemo(() => all
     .filter((o) => o.id !== selected&&!(playerView&&o.id===cameraStartId&&o.kind==='Player spawn'))
     .map((o) => (
@@ -652,7 +669,7 @@ function Scene({
       <ViewportTelemetry/>
       <NativeObjectShadows terrain={previewMesh} enabled={viewMode==='render'&&!greenScreen&&!joinedPreview&&!assembly}/>
       <SpatialAudioListener mapId={project.id}/>
-      {!cinematic&&<SceneEffects settings={project.renderFeatures} materialRevision={inspection && viewMode==='render' ? materialRevision : undefined}/>}
+      {!cinematic&&<SceneEffects settings={bspLens?undefined:project.renderFeatures} materialRevision={inspection && viewMode==='render' ? materialRevision : undefined}/>}
       {ortho ? (
         <OrthographicCamera
           makeDefault
@@ -692,14 +709,8 @@ function Scene({
           data={previewMesh}
           batchBsp
           greenScreen={greenScreen}
-          shaderMetadata={shaderMetadata} extraTextures={extraTextures}
-          wireframe={viewMode === 'wireframe'}
-          flatShading={viewMode === 'solid'}
+          {...bspAppearance(project.id, baseMaterials)}
           color={viewMode === 'collision' ? '#526e79' : '#8c9292'}
-          materialLens={viewMode === 'materials' && hasRenderGeometry(inspection)}
-          shaderTextures={viewMode === 'render' || viewMode === 'materials' ? shaderTextures : EMPTY_SHADER_TEXTURES}
-          lightmapTextures={viewMode === 'render' || viewMode === 'materials' ? lightmapTextures : EMPTY_LIGHTMAP_TEXTURES}
-          onShaderClick={onOpenTag}
           onSurfaceClick={!cinematic&&inspection&&previewMesh&&onPickSurface&&pickTarget!=='donor'?(triangle,point,additive)=>{const pick=nativeEdgePick(previewMesh,inspection.sha256,triangle,point);if(pick)onPickSurface(pick,additive);}:undefined}
         />
         </group>
@@ -713,7 +724,13 @@ function Scene({
         const anchor=routePoints?.[0];
         const position=anchor&&draggedDonor?plan.translation.map((axis,i)=>axis+draggedDonor[i]-anchor[i]) as Vec3:plan.translation;
         return <group name="gs-assembly-donor" userData={{assetSurface:true}} position={position} rotation={[0,0,plan.yawDegrees*Math.PI/180]}>
-          {(!joinedPreview||joinedPreview.retainsDonor)&&terrain&&<group userData={{viewportDrawCategory:"terrain"}}><Mesh greenScreen={greenScreen} data={terrain} wireframe={viewMode==='wireframe'} flatShading={viewMode==='solid'} materialLens={viewMode==='materials'} shaderTextures={viewMode==='render'||viewMode==='materials'?view?.shaderTextures:EMPTY_SHADER_TEXTURES} lightmapTextures={viewMode==='render'||viewMode==='materials'?view?.lightmapTextures:EMPTY_LIGHTMAP_TEXTURES} shaderMetadata={view?.shaderMetadata} extraTextures={view?.extraTextures} onSurfaceClick={!cinematic&&onPickSurface&&pickTarget==='donor'?(triangle,point)=>{const pick=nativeEdgePick(terrain,source.inspection!.sha256,triangle,donorPoint(point,plan,true));if(pick)onPickSurface(pick,false);}:!cinematic&&!pickTarget&&onSelectDonor?(_triangle,point)=>onSelectDonor(point):undefined}/></group>}
+          {(!joinedPreview||joinedPreview.retainsDonor)&&terrain&&<group userData={{viewportDrawCategory:"terrain"}}>
+            <Mesh greenScreen={greenScreen} data={terrain} {...bspAppearance(source.project.id, view)}
+              onSurfaceClick={!cinematic&&onPickSurface&&pickTarget==='donor'?(triangle,point)=>{
+                const pick=nativeEdgePick(terrain,source.inspection!.sha256,triangle,donorPoint(point,plan,true));
+                if(pick)onPickSurface(pick,false);
+              }:!cinematic&&!pickTarget&&onSelectDonor?(_triangle,point)=>onSelectDonor(point):undefined}/>
+          </group>}
           {(!joinedPreview||joinedPreview.retainsDonor)&&!greenScreen&&viewMode==='render'&&source.inspection?.decals?.length&&<MapDecals mesh={assembly.terrain} decals={source.inspection.decals} textures={view?.extraTextures??{}} lightmaps={view?.lightmapTextures??{}}/>}
           {assembly.placements.map(object=>{const model=object.tagId===null?undefined:ownedModels[forgeModelKey({...identity,tagId:object.tagId})];return <group key={object.id} userData={{viewportDrawCategory:object.kind==="Scenery"?"scenery":"objects"}}
             onClick={onSelectDonor&&!pickTarget&&!fly&&!cinematic&&!cameraLocked ? event=>{
@@ -723,7 +740,16 @@ function Scene({
             }:undefined} position={object.position} rotation={[object.rotation[2],object.rotation[1],object.rotation[0],'ZYX']} scale={object.scale}><ObjectVisual greenScreen={greenScreen} object={object} asset={model?.mesh??(object.tagId===null?undefined:source.inspection?.modelMeshes?.[object.tagId])} selected={false} size={markerSize} wireframe={viewMode==='wireframe'} shaderTextures={viewMode==='render'?model?.shaderTextures:EMPTY_SHADER_TEXTURES} shaderMetadata={model?.shaderMetadata} extraTextures={model?.extraTextures}/></group>;})}
         </group>;
       })()}
-      {joinedPreview&&assembly&&joinedPreview.surfaces.map(surface=>{const donor=surface.source===1,view=ownedModels[forgeModelKey({sourceProjectId:assembly.open.project.id,sourceSha256:assembly.open.inspection!.sha256,tagId:assembly.surfaces[0].tagId})];return <group key={surface.source} name="gs-joined-source" userData={{assetSurface:true,viewportDrawCategory:"terrain"}}><Mesh data={surface.mesh} greenScreen={greenScreen} wireframe={viewMode==='wireframe'} flatShading={viewMode==='solid'} materialLens={viewMode==='materials'} shaderTextures={viewMode==='render'||viewMode==='materials'?(donor?view?.shaderTextures:shaderTextures):EMPTY_SHADER_TEXTURES} shaderMetadata={donor?view?.shaderMetadata:shaderMetadata} extraTextures={donor?view?.extraTextures:extraTextures} onSurfaceClick={donor&&!cinematic&&!pickTarget&&onSelectDonor?(_triangle,point)=>onSelectDonor(point):undefined}/></group>;})}
+      {joinedPreview&&assembly&&joinedPreview.surfaces.map(surface=>{
+        const donor=surface.source===1, source=assembly.open;
+        const materials=donor ? ownedModels[forgeModelKey({sourceProjectId:source.project.id,
+          sourceSha256:source.inspection!.sha256,tagId:assembly.surfaces[0].tagId})] : baseMaterials;
+        return <group key={surface.source} name="gs-joined-source" userData={{assetSurface:true,viewportDrawCategory:"terrain"}}>
+          <Mesh data={surface.mesh} greenScreen={greenScreen}
+            {...bspAppearance(donor ? source.project.id : project.id, materials, true)}
+            onSurfaceClick={donor&&!cinematic&&!pickTarget&&onSelectDonor?(_triangle,point)=>onSelectDonor(point):undefined}/>
+        </group>;
+      })}
       {!draggedDonor && !fly && !cinematic && !pickTarget && tunnelDimensions?.map(({route, ...props}) =>
         <TunnelDimensions key={route} {...props}/>)}
       {routePoints && onRoutePoint && onSelectRoutePoint && !cinematic && !pickTarget &&
@@ -1559,10 +1585,15 @@ export default function World({
   const [shaderTextures, setShaderTextures] = useState<Record<number, THREE.Texture>>({});
   const [inspectorImages,setInspectorImages]=useState<Record<number,{file:File;texture:THREE.Texture}>>({});
   const inspectorImagesRef=useRef(inspectorImages);
-  inspectorImagesRef.current=inspectorImages;
+  // A late decode must never replace a newer drop, a cleared preview, or another map.
+  const localImageRequests=useRef(new Map<number,symbol>());
   useEffect(()=>{
     setInspectorImages({});
-    return ()=>Object.values(inspectorImagesRef.current).forEach(image=>image.texture.dispose());
+    return ()=>{
+      localImageRequests.current.clear();
+      Object.values(inspectorImagesRef.current).forEach(image=>image.texture.dispose());
+      inspectorImagesRef.current={};
+    };
   },[project.id,inspection?.sha256]);
   const [loadingOwnedBitmap, setLoadingOwnedBitmap] = useState<Record<number, boolean>>({});
   const [resourceAudit, setResourceAudit] = useState<ResourceMapAudit | null>(null);
@@ -1694,11 +1725,12 @@ export default function World({
       if (currentInspectionRef.current !== sourceSha256 || currentProjectRef.current !== expectedProjectId) {
         texture.dispose(); notify('Source project or cache changed during bitmap extraction; preview discarded.'); return;
       }
+      clearLocalImage(shaderTagId);
       setShaderTextures(old => { old[shaderTagId]?.dispose(); return {...old,[shaderTagId]:texture}; });
       const origin = response.sourceKind === 'verified-resource' ? 'Verified bitmaps.map' : 'Preserved cache';
       setTextureNames(old => ({...old,[shaderTagId]:`${origin} #${bitmapTagId} · ${image.format}`}));
       setViewMode('render');
-      notify(`Read-only ${image.width}×${image.height} ${image.format} top mipmap from ${origin}. Shader blending and baked lighting remain approximate; engine output is unverified.`);
+      notify(replacements[shaderTagId]?'Original image loaded. Reset the Bitmap change in Shared tag to see it.':'Showing the original image from '+origin+'.');
     } catch (error) {
       notify(`Automatic bitmap preview unavailable: ${String(error)}. You can still select an extracted local DDS/PNG image.`);
     } finally {
@@ -1914,34 +1946,70 @@ export default function World({
     finally { setAuditingResources(false); }
   }
 
-  async function attachShaderTexture(tagId: number, file: File, stillCurrent?:()=>boolean) {
-    const sourceHash = inspection?.sha256;
-    const projectIdAtStart = project.id;
+  function clearLocalImage(id:number) {
+    localImageRequests.current.delete(id);
+    const previous=inspectorImagesRef.current[id];
+    if(!previous)return;
+    const next={...inspectorImagesRef.current};
+    delete next[id];
+    inspectorImagesRef.current=next;
+    setInspectorImages(next);
+    previous.texture.dispose();
+  }
+
+  // Scene and Shared tag use the same temporary layer. Keep the map's own pixels
+  // underneath, so clearing a preview immediately reveals the current native edit.
+  async function previewLocalImages(assignments: {shaderTagId:number;fileIndex:number}[], files:File[], valid?:()=>boolean) {
+    const requests=localImageRequests.current, token=Symbol(), source=inspection?.sha256;
+    const current=()=>source && currentInspectionRef.current===source && currentProjectRef.current===project.id && (!valid||valid());
+    for(const {shaderTagId} of assignments)requests.set(shaderTagId,token);
+    const loaded:typeof inspectorImages={}, decoded=new Map<number,THREE.Texture>();
+    let failure='', failed=0;
     try {
-      const texture = await loadUserShaderTexture(file);
-      withinTextureBudget(texture,stillCurrent?inspectorImagesRef.current[tagId]?.texture:texturesRef.current[tagId]);
-      if(stillCurrent&&!stillCurrent()){texture.dispose();return;}
-      if (!sourceHash || sourceHash !== currentInspectionRef.current || projectIdAtStart !== currentProjectRef.current) {
-        texture.dispose(); notify('Source project or map changed during texture decoding; assignment discarded.'); return;
+      for(const {shaderTagId:id,fileIndex} of assignments) {
+        if(!current())break;
+        if(requests.get(id)!==token)continue;
+        const file=files[fileIndex];
+        try {
+          const texture=decoded.get(fileIndex)?.clone() ?? await loadUserShaderTexture(file);
+          if(!current()||requests.get(id)!==token){texture.dispose();continue;}
+          const metadata=lookupTag(inspection?.tags,id)?.shaderPreview;
+          texture.userData.alphaTest=!!metadata?.alphaTest;
+          texture.repeat.set(...(metadata?.uvScale??[1,1] as const));
+          withinTextureBudget(texture,inspectorImagesRef.current[id]?.texture);
+          loaded[id]={file,texture};
+          if(!decoded.has(fileIndex))decoded.set(fileIndex,texture);
+        } catch(error) {
+          if(valid)throw error;
+          failure=error instanceof Error?error.message:String(error);
+          failed++;
+        }
       }
-      if(stillCurrent){
-        const shader=lookupTag(inspection?.tags,tagId)?.shaderPreview;
-        if(shader)texture.userData.alphaTest=shader.alphaTest;
-        setInspectorImages(old=>{
-          old[tagId]?.texture.dispose();
-          return {...old,[tagId]:{file,texture}};
-        });
+      const next={...inspectorImagesRef.current};
+      const applied:number[]=[];
+      for(const [key,image] of Object.entries(loaded)){
+        const id=Number(key);
+        if(!current()||requests.get(id)!==token){image.texture.dispose();continue;}
+        next[id]?.texture.dispose();
+        next[id]=image;
+        applied.push(id);
+      }
+      if(applied.length){
+        inspectorImagesRef.current=next;
+        setInspectorImages(next);
         setViewMode('render');
-        return;
       }
-      setShaderTextures(old => { old[tagId]?.dispose(); return {...old, [tagId]:texture}; });
-      setTextureNames(old => ({...old, [tagId]:file.name}));
-      setViewMode('render');
-      notify(`Local texture attached to shader #${tagId}. Full Halo shader effects remain approximate.`);
-    } catch (e) {
-      if(stillCurrent)throw e;
-      notify(`Cannot load local texture: ${String(e)}`);
+      return {applied,failed,failure};
+    } finally {
+      for(const {shaderTagId:id} of assignments)if(requests.get(id)===token)requests.delete(id);
     }
+  }
+
+  async function attachShaderTexture(id:number,file:File,valid?:()=>boolean) {
+    const {applied,failure}=await previewLocalImages([{shaderTagId:id,fileIndex:0}],[file],valid);
+    if(valid)return;
+    if(failure)notify('Cannot preview image. '+failure);
+    else if(applied.length)notify('Previewing '+file.name+'. Clear preview to restore the map image.');
   }
 
   function inspectorBitmapPreview(shader:Tag) {
@@ -1949,11 +2017,7 @@ export default function World({
     return {
       file:inspectorImages[shader.id]?.file,
       load:(file:File,valid:()=>boolean)=>attachShaderTexture(shader.id,file,valid),
-      clear:()=>setInspectorImages(old=>{
-        if(!old[shader.id])return old;
-        old[shader.id].texture.dispose();
-        const next={...old};delete next[shader.id];return next;
-      }),
+      clear:()=>clearLocalImage(shader.id),
     };
   }
 
@@ -2045,41 +2109,22 @@ export default function World({
   /** The user selects source image files; never enumerate Halo directories or guess a mapping. */
   async function attachLocalTextureBatch(files: File[]) {
     if (!inspection || !files.length) return;
-    const sourceHash = inspection.sha256;
-    const projectIdAtStart = project.id;
     try {
-      const completeMesh = resolveBspMesh(inspection, 'render', -1);
-      const ids = shaderLegend(completeMesh).map(x => x.tagId);
-      const matches = matchLocalShaderTextures(inspection, ids, files);
-      if (!matches.assignments.length) {
-        notify(`No safe exact shader/bitmap matches in ${files.length} images. Select individual textures in Shader Inspector.`);
+      const ids = shaderLegend(resolveBspMesh(inspection, 'render', -1)).map(x => x.tagId);
+      const {assignments} = matchLocalShaderTextures(inspection, ids, files);
+      if (!assignments.length) {
+        notify('No unique names matched. Select a material below and choose its image directly.');
         return;
       }
-      const loaded: Record<number, THREE.Texture> = {};
-      const names: Record<number, string> = {};
-      let failures = 0;
-      for (const match of matches.assignments) {
-        try {
-          const texture=await loadUserShaderTexture(files[match.fileIndex]);
-          withinTextureBudget(texture,texturesRef.current[match.shaderTagId],Object.values(loaded));
-          loaded[match.shaderTagId]=texture;
-          names[match.shaderTagId] = files[match.fileIndex].name;
-        } catch { failures++; }
-      }
-      if (sourceHash !== currentInspectionRef.current || projectIdAtStart !== currentProjectRef.current) {
-        Object.values(loaded).forEach(texture => texture.dispose());
-        notify('Source map changed while loading images; texture batch discarded.');
-        return;
-      }
-      setShaderTextures(previous => {
-        for (const id of Object.keys(loaded)) previous[Number(id)]?.dispose();
-        return {...previous,...loaded};
-      });
-      setTextureNames(previous => ({...previous,...names}));
-      setViewMode('render');
-      notify(`${Object.keys(loaded).length} local images assigned to exact shader paths; ${matches.skipped.length} unmatched and ${failures} unreadable. No textures saved in project.`);
-    } catch (error) { notify(`Batch texture assignment rejected: ${String(error)}`); }
+      const {applied,failed,failure}=await previewLocalImages(assignments,files);
+      if (inspection.sha256!==currentInspectionRef.current || project.id!==currentProjectRef.current)return;
+      const unused=files.length-new Set(assignments.map(match=>match.fileIndex)).size;
+      if(applied.length)setMaterialId(applied.find(id=>materials.some(entry=>entry.tagId===id))??applied[0]);
+      notify([applied.length+' material previews',unused?unused+' unmatched files':'',
+        failed?failed+' could not load. '+failure:'','Original images unchanged.'].filter(Boolean).join(' · '));
+    } catch (error) { notify('Cannot match textures. '+String(error)); }
   }
+
   const currentInspectionRef = useRef(inspection?.sha256);
   currentInspectionRef.current = inspection?.sha256;
   const currentProjectRef = useRef(project.id);
@@ -2609,6 +2654,16 @@ export default function World({
     !hasBspEdits && !project.bspAssembly && !placementDraft && !forgeLivePreview;
   const savedMapOffset = useMemo<Vec3>(() => project.ceWorldTranslation ?? [0, 0, 0], [project.ceWorldTranslation]);
   const mapPreviewOffset = movingWholeMap ? (mapDrag?.project === project ? mapDrag.offset : savedMapOffset) : undefined;
+  // Explicit placement and edge tools still need triangle hits while the lens is selected.
+  const bspLens = viewMode === 'materials' && renderAvailable && !pickTarget && !placingLoot && !encounterPick && !movingWholeMap;
+  const inspectBspShader = bspLens && !cinematic && selectedId === undefined;
+  const lensHint = !bspLens ? 'Material Lens paused while picking geometry'
+    : inspectBspShader ? 'Material Lens · Click a colored surface to inspect its shader'
+    : 'Material Lens · Colors identify shaders';
+  const debugHint = viewMode === 'render' ? null : {
+    smooth: 'Smooth geometry', solid: 'Flat geometry', wireframe: 'Wireframe',
+    collision: 'Collision view', materials: lensHint,
+  }[viewMode];
   const mapOrigin = useMemo(() => movingWholeMap ? selectedLevelBounds.getCenter(new THREE.Vector3()) : null,
     [movingWholeMap, selectedLevelBounds]);
   const mapPivot = useMemo(() => mapOrigin?.clone().add(new THREE.Vector3(...savedMapOffset)).toArray(),
@@ -3086,10 +3141,12 @@ export default function World({
             <option value="solid">Flat</option>
             <option value="wireframe">Wireframe</option>
             <option value="collision">Collision</option>
-            <option value="materials" disabled={!renderAvailable}>
+            <option value="materials" disabled={!renderAvailable} title="Color surfaces by shader. Choose Textured to see map textures again.">
               Material Lens
             </option>
           </select>
+          {viewMode==='materials' && renderAvailable && !cinematic &&
+            <button type="button" className="small-button" onClick={()=>setViewMode('render')}>Back to Textured</button>}
           <HelpTip help="Select a placed object to see the translation gizmo. Red X, green Y, blue Z arrows move it on one world axis. W moves, E rotates, R scales. Hold RMB to look around, RMB+WASD to fly; changes are staged in the project, not written into original Halo caches." />
           <IconButton
             label={assembly&&!chosen?"Frame both regions (F)":"Frame scene (F)"}
@@ -3119,7 +3176,7 @@ export default function World({
           data-map-translation={mapPreviewOffset ? JSON.stringify(mapPreviewOffset) : undefined}
           data-viewport-local-textures={JSON.stringify(Object.fromEntries(Object.entries(inspectorImages).map(([id,image])=>[id,image.file.name])))}
           data-replacement-textures={replacementCount||undefined}
-          data-viewport-bitmap-swaps={viewMode==='render'||viewMode==='materials'?JSON.stringify(activeBitmapSwaps):undefined}
+          data-viewport-bitmap-swaps={viewMode==='render'?JSON.stringify(activeBitmapSwaps):undefined}
           data-bsp-donor-target={activity.active && !cinematic && immersiveWritable ? project.id : undefined}
         >
           {donorHandlePoint&&!placingLoot&&<span className="viewport-placement-prompt bsp-move-prompt" role="status">Drag the square or an axis to move the BSP.</span>}
@@ -3180,7 +3237,7 @@ export default function World({
                     mode:objectMode,yawOnly,
                     snap,
                     grid,
-                    viewMode,
+                    viewMode, bspLens,
                     previewMesh,
                     floorBsp:bsp,
                     ortho,
@@ -3214,7 +3271,7 @@ export default function World({
                   onFloorSnapAction={bindFloorSnapAction}
                   floorSnapEnabled={canSnapSelected}
                   onTransform={update}
-                  onOpenTag={placingLoot||movingWholeMap?undefined:cinematic?onOpenTag:openObjectTag}
+                  onOpenTag={inspectBspShader ? openObjectTag : undefined}
                   onPickSurface={movingWholeMap ? undefined : (pick,additive)=>{
                     if(encounterPick){placeEncounterPoint(pick.point);return;}
                     if(placingLoot)return;
@@ -3366,16 +3423,14 @@ export default function World({
             )}
           <div className="viewport-label">
             <span className="live-dot" />
-            {previewMesh?.positions.length
-              ? viewMode === 'collision' || !renderAvailable
+            {previewMesh?.positions.length || assemblyDonor.preview?.surfaces.length
+              ? !renderAvailable
                 ? 'Collision view'
-                : viewMode === 'materials'
-                  ? 'Material colors'
-                  : Object.keys(lightmapTextures).length
+                : debugHint ?? (Object.keys(lightmapTextures).length
                     ? 'Map lighting preview'
                     : Object.keys(shaderTextures).length
                       ? 'Texture preview · lighting incomplete'
-                      : 'Geometry preview · see Scene for textures'
+                      : 'Geometry preview · see Scene for textures')
               : project.assets.length
                 ? 'Imported workshop geometry'
                 : 'Empty project scene'}
@@ -4121,7 +4176,7 @@ export default function World({
               </label>
               <div className="material-lens-list">
                 <select aria-label="Preview material" value={selectedMaterial?.tagId??''} onChange={event=>setMaterialId(Number(event.target.value))}>
-                  {materials.map(entry=><option key={entry.tagId} value={entry.tagId}>{lookupTag(inspection?.tags,entry.tagId)?.path??entry.tagId}</option>)}
+                  {materials.map(entry=><option key={entry.tagId} value={entry.tagId}>{lookupTag(inspection?.tags,entry.tagId)?.path??entry.tagId}{inspectorImages[entry.tagId]?' · '+inspectorImages[entry.tagId].file.name:''}</option>)}
                 </select>
                 {materials.filter(entry=>entry===selectedMaterial).map((entry) => {
                   const tag = lookupTag(inspection?.tags,entry.tagId);
@@ -4175,7 +4230,7 @@ export default function World({
                         </small>
                       )}
                       <label className="shader-file-pick">
-                        {textureNames[entry.tagId]
+                        {inspectorImages[entry.tagId] ? 'Preview: '+inspectorImages[entry.tagId].file.name : textureNames[entry.tagId]
                           ? `Texture: ${textureNames[entry.tagId]}`
                           : 'Choose local DDS/image'}
                         <input
@@ -4189,7 +4244,10 @@ export default function World({
                           }}
                         />
                       </label>
-                      {shaderTextures[entry.tagId] && (
+                      {inspectorImages[entry.tagId] ? <>
+                        <button type="button" onClick={()=>clearLocalImage(entry.tagId)}>Clear preview</button>
+                        {tag && !cinematic && materialBitmapFields(tag).some(field=>field.key==='shader-base-bitmap') && <button type="button" onClick={()=>openObjectTag(entry.tagId)}>Review in Shared tag</button>}
+                      </> : shaderTextures[entry.tagId] && (
                         <button
                           type="button"
                           aria-label={`Remove shader texture ${entry.tagId}`}

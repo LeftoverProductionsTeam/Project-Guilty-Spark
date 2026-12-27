@@ -5,6 +5,204 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {chooseTool} from '../tests/ui/helpers/navigation.ts';
 const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+
+/** Requires the installed Level editor on CE Blood Gulch, default perspective
+ * camera and Textured display. Leaves the same map in Textured with Shared tag
+ * open on the returned shader ID. No map edits, camera moves or native invokes. */
+export async function verifyMaterialLens({page,opened,step}){
+  const {expect}=await import('@playwright/test');
+  const {shaderDebugColor}=await import('../src/renderView.ts');
+  const viewport=page.getByTestId('viewport'),canvas=viewport.locator('canvas');
+  const mode=page.getByRole('combobox',{name:'Viewport display mode',exact:true});
+  const world=page.locator('.world-layout:visible').filter({has:viewport});
+  const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
+  const details=inspector.getByRole('region',{name:'Terrain surface',exact:true});
+  const material=details.getByRole('region',{name:'Shared material',exact:true});
+  const deselect=page.getByRole('group',{name:'BSP surface actions',exact:true})
+    .getByRole('button',{name:'Deselect surface',exact:true});
+  const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>
+    requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))));
+  await expect(mode).toHaveValue('render');
+  await expect(canvas).toHaveAttribute('data-gs-camera-pose',/target/);
+  await expect(world).toHaveAttribute('data-source-shaders',/^[1-9]\d*$/,{timeout:60000});
+  await expect(world).toHaveAttribute('data-loading-map','false',{timeout:60000});
+  const loaded=new Set((await world.getAttribute('data-source-shader-ids')).split(',').map(Number));
+  const pose=async()=>JSON.parse(await canvas.getAttribute('data-gs-camera-pose'));
+  const camera=await pose();
+  expect(camera.type).toBe('PerspectiveCamera');
+  // Store rays in viewport-height units from center. The Inspector and toolbar
+  // can both resize the canvas between the Details click and the shader click.
+  let ray;
+  async function point(){
+    const box=await canvas.boundingBox();
+    return {x:box.width/2+ray.x*box.height,y:ray.y*box.height};
+  }
+  const distance=(a,b)=>Math.max(...a.map((v,i)=>Math.abs(v-b[i])));
+  async function sample(){
+    await settle();
+    const png=(await canvas.screenshot({scale:'css'})).toString('base64');
+    const current=await pose();
+    for(const key of ['position','quaternion'])expect(distance(current[key],camera[key])).toBeLessThan(.0001);
+    expect(current.fov).toBe(camera.fov);
+    expect(current.zoom).toBe(camera.zoom);
+    return page.evaluate(async({png,ray})=>{
+      const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],{type:'image/png'}));
+      const {width:w,height:h}=bitmap,ctx=new OffscreenCanvas(w,h).getContext('2d');
+      ctx.drawImage(bitmap,0,0);
+      bitmap.close();
+      const data=ctx.getImageData(0,0,w,h).data;
+      const rgb=(x,y)=>{
+        const i=4*(Math.floor(y)*w+Math.floor(x));
+        return [data[i],data[i+1],data[i+2]];
+      };
+      const patch=[],grid=[];
+      const x=w/2+ray.x*h,y=ray.y*h;
+      if(x<5||x>w-5||y<5||y>h-5)throw Error('Surface left the viewport');
+      for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++)patch.push(rgb(x+i,y+j));
+      for(let j=0;j<21;j++)for(let i=0;i<31;i++)grid.push(rgb(w*(.14+.024*i),h*(.2+.031*j)));
+      return {patch,grid};
+    },{png,ray});
+  }
+
+  // Independent ground truth from the normal BSP triangle picker. Clear the
+  // selection and gizmo before sampling, and avoid partial hits on edges.
+  let shaderId,expected,before,lens;
+  for(const [x,y] of [[.46,.72],[.36,.64],[.61,.68],[.54,.76],[.44,.57],[.63,.54],[.28,.75],[.72,.76]]){
+    const box=await canvas.boundingBox();
+    ray={x:(x-.5)*box.width/box.height,y};
+    await canvas.click({position:await point()});
+    await settle();
+    if(!await deselect.isVisible())continue;
+    const id=await material.isVisible()?await material.getAttribute('data-shader-tag'):null;
+    await deselect.click();
+    await expect(deselect).toBeHidden();
+    if(id===null||!loaded.has(Number(id)))continue;
+    const shader=opened.inspection.tags.find(tag=>tag.id===Number(id)&&tag.class==='senv');
+    if(!shader)continue;
+    const color=shaderDebugColor(shader.id).slice(1).match(/../g).map(hex=>parseInt(hex,16));
+    const textured=await sample();
+    if(textured.patch.filter(rgb=>distance(rgb,color)>20).length<65)continue;
+    await mode.selectOption('materials');
+    const colors=await sample();
+    if(colors.patch.filter(rgb=>distance(rgb,color)<=5).length>=73 && distance(colors.patch[40],color)<=5){
+      shaderId=shader.id;expected=color;before=textured;lens=colors;
+      break;
+    }
+    await mode.selectOption('render');
+    await settle();
+  }
+  expect(shaderId,'No loaded terrain shader matched its Material Lens palette on a 9×9 interior patch').toBeDefined();
+  await canvas.click({position:await point()});
+  await expect(inspector.getByRole('tab',{name:'Shared tag',exact:true})).toHaveAttribute('aria-selected','true');
+  const tag=inspector.locator('.viewport-tags[data-tag-id]');
+  await expect(tag).toHaveAttribute('data-history-project',opened.project.id);
+  await expect(tag).toHaveAttribute('data-tag-id',String(shaderId));
+  await page.getByRole('button',{name:'Back to Textured',exact:true}).click();
+  await expect(mode).toHaveValue('render');
+  const restored=await sample();
+  expect(restored.patch.filter(rgb=>distance(rgb,expected)>20).length).toBeGreaterThanOrEqual(65);
+  const mean=patch=>[0,1,2].map(i=>Math.round(patch.reduce((n,p)=>n+p[i],0)/patch.length));
+  expect(distance(mean(before.patch),mean(restored.patch))).toBeLessThan(32);
+  step('Matched terrain Details, Material Lens pixels and Shared tag, then restored Textured',
+    {shaderId,projectId:opened.project.id,expected,before:mean(before.patch),lens:mean(lens.patch),after:mean(restored.patch)});
+
+  const frames={render:restored.grid},changes={};
+  for(const name of ['smooth','solid','wireframe','collision']){
+    await mode.selectOption(name);
+    await expect(mode).toHaveValue(name);
+    const {grid}=await sample();
+    expect(new Set(grid.map(rgb=>rgb.join(','))).size,name+' viewport appears empty').toBeGreaterThan(8);
+    changes[name]={};
+    for(const [other,prior] of Object.entries(frames)){
+      const count=grid.filter((rgb,i)=>distance(rgb,prior[i])>4).length;
+      expect(count,name+' appears identical to '+other).toBeGreaterThan(5);
+      changes[name][other]=count;
+    }
+    frames[name]=grid;
+  }
+  await mode.selectOption('render');
+  await expect(mode).toHaveValue('render');
+  expect(distance(mean((await sample()).patch),mean(before.patch))).toBeLessThan(32);
+  step('Compared Smooth, Flat, Wireframe and Collision viewport pixels and returned to Textured',{changes});
+  return shaderId;
+}
+
+/** Follows verifyMaterialLens on the same unedited map. Clears all temporary
+ * images via Shared tag and leaves its tested base Bitmap available for editing. */
+export async function verifyMaterialBatch({page,opened,step,shaderId}){
+  const {expect}=await import('@playwright/test');
+  const {resolveBspMesh,shaderLegend}=await import('../src/renderView.ts');
+  const {matchLocalShaderTextures}=await import('../src/shaderTextureMatching.ts');
+  const {inspection,project}=opened;
+  const ids=shaderLegend(resolveBspMesh(inspection,'render',-1)).map(entry=>entry.tagId);
+  const tags=new Map(inspection.tags.map(t=>[t.id,t]));
+  const viewport=page.getByTestId('viewport');
+  const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
+  async function showPreviews(){
+    await inspector.getByRole('tab',{name:'Scene',exact:true}).click();
+    const summary=inspector.locator('summary').filter({hasText:/^Material previews/});
+    await expect(summary).toBeVisible();
+    if(!await summary.evaluate(el=>el.parentElement.open))await summary.click();
+    await expect(picker).toBeVisible();
+  }
+  const picker=inspector.getByRole('combobox',{name:'Preview material',exact:true});
+  const previews=async()=>JSON.parse(await viewport.getAttribute('data-viewport-local-textures'));
+  expect(await previews()).toEqual({});
+  await showPreviews();
+  const visibleIds=await picker.locator('option').evaluateAll(options=>options.map(o=>Number(o.value)));
+  const pair=[];
+  // A unique bitmap may legitimately serve several shaders. Choose two with
+  // one owner each so clearing either must preserve the other preview.
+  for(const id of new Set([shaderId,...visibleIds])){
+    const shader=tags.get(id);
+    if(!visibleIds.includes(id)||shader?.class!=='senv')continue;
+    const bitmap=tags.get(shader.fields.find(f=>f.key==='shader-base-bitmap')?.value);
+    if(bitmap?.class!=='bitm')continue;
+    const name=bitmap.path.replaceAll('\\','/').split('/').at(-1)+'.dds';
+    const {assignments}=matchLocalShaderTextures(inspection,ids,[{name,size:130}]);
+    if(assignments.length!==1||assignments[0].shaderTagId!==id||assignments[0].method!=='bitmap-dependency')continue;
+    pair.push({id,name});
+    if(pair.length===2)break;
+  }
+  expect(pair,'Need two independent CE environment shader bitmap names').toHaveLength(2);
+  // Original one-pixel ARGB4444 fixtures, using the installed artwork check's DDS layout.
+  function image(name,pixel){
+    const buffer=Buffer.alloc(130);
+    buffer.write('DDS ');
+    for(const [offset,value] of [[4,124],[12,1],[16,1],[20,2],[76,32],[80,0x41],[88,16],
+      [92,0x0f00],[96,0x00f0],[100,0x000f],[104,0xf000]])buffer.writeUInt32LE(value,offset);
+    buffer.writeUInt16LE(pixel,128);
+    return {name,mimeType:'image/vnd-ms.dds',buffer};
+  }
+  const inputs=[image(pair[0].name,0xff00),image('spark_unrelated_qa_image.dds',0xf0f0),image(pair[1].name,0xf00f)];
+  const {assignments}=matchLocalShaderTextures(inspection,ids,inputs.map(f=>({name:f.name,size:f.buffer.length})));
+  const files=Object.fromEntries(pair.map(({id,name})=>[id,name]));
+  expect(Object.fromEntries(assignments.map(a=>[a.shaderTagId,inputs[a.fileIndex].name]))).toEqual(files);
+  await inspector.getByLabel('Choose local textures to auto match shader paths',{exact:true}).setInputFiles(inputs);
+  await expect.poll(previews,{timeout:15000}).toEqual(files);
+  const remaining={...files};
+  for(const {id,name} of [pair[1],pair[0]]){
+    if(id===pair[0].id)await showPreviews();
+    await picker.selectOption(String(id));
+    await inspector.getByRole('button',{name:'Review in Shared tag',exact:true}).click();
+    await expect(inspector.getByRole('tab',{name:'Shared tag',exact:true})).toHaveAttribute('aria-selected','true');
+    const tag=inspector.locator('.viewport-tags[data-tag-id]');
+    await expect(tag).toHaveAttribute('data-history-project',project.id);
+    await expect(tag).toHaveAttribute('data-tag-id',String(id));
+    const slot=tag.getByRole('region',{name:'Bitmap',exact:true});
+    const drop=slot.locator('.material-image-drop').filter({has:page.getByLabel('Preview a local bitmap',{exact:true})});
+    await expect(drop).toBeVisible();
+    await expect(drop).toContainText(name);
+    await drop.getByRole('button',{name:'Clear preview',exact:true}).click();
+    delete remaining[id];
+    await expect.poll(previews).toEqual(remaining);
+    await expect(drop).toHaveText(/Choose or drop image/);
+    await expect(slot.getByRole('combobox',{name:'Bitmap',exact:true})).toBeVisible();
+  }
+  step('Matched two local DDS previews, excluded an unrelated file and cleared each through Shared tag',{files});
+  return {shaderId:pair[0].id,files};
+}
+
 export async function nativeGeometryRoundTrip({main,root,invoke,expect,report,step,invaderDirectory,run}){
   // The owning lifecycle runner registers every DCC/extraction child with the
   // same live budget and interruption lease as the actual application.

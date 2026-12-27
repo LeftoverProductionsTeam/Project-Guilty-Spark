@@ -28,6 +28,14 @@ const stem = (s: string) => safeName(s).replace(extensions, '');
 const basename = (s: string) => s.split('/').at(-1) ?? '';
 const isSourceFile = (s: LocalTextureCandidate) => extensions.test(s.name) &&
   Number.isSafeInteger(s.size) && s.size > 0 && s.size <= 96*1024*1024;
+const shaderClasses = new Set(['senv', 'soso', 'swat', 'sgla', 'schi', 'scex', 'sotr', 'smet', 'spla', 'shdr']);
+const primaryLabel = /^(?:base map|base texture|diffuse map|diffuse texture|primary map|albedo map|bitmap)$/i;
+const validPath = (path: string) => path.split('/').every(part => part && part !== '.' && part !== '..');
+
+// Keep collisions explicit. A later entry must never win by insertion order.
+function indexUnique<T>(index: Map<string, T | null>, key: string, value: T) {
+  index.set(key, index.has(key) ? null : value);
+}
 
 /** A file is uniquely identified only by its exact normalized path or unique basename. */
 export function matchLocalShaderTextures(
@@ -37,67 +45,77 @@ export function matchLocalShaderTextures(
 ): ShaderTextureMatches {
   if (files.length > maxFiles || files.reduce((n, f) => n + f.size, 0) > maxBatchBytes)
     throw new Error('Choose no more than 256 local images totaling 256 MiB.');
-  const byBase = new Map<string, number[]>();
-  const byPath = new Map<string, number[]>();
+  const byBase = new Map<string, number | null>();
+  const byPath = new Map<string, number | null>();
   files.forEach((f, index) => {
     if (!isSourceFile(f)) return;
     const base = stem(f.name);
-    byBase.set(base, [...(byBase.get(base) ?? []), index]);
-    const relative = stem(f.webkitRelativePath ?? '');
-    if (relative) byPath.set(relative, [...(byPath.get(relative) ?? []), index]);
+    const relative = safeName(f.webkitRelativePath ?? '');
+    if (!validPath(base) || (relative && (!validPath(relative) || basename(relative) !== safeName(f.name)))) return;
+    indexUnique(byBase, base, index);
+    // The selected directory can add arbitrary leading folders. Index only
+    // complete folder suffixes; a bare filename cannot disambiguate a tag.
+    for (let suffix = stem(relative); suffix.includes('/'); suffix = suffix.slice(suffix.indexOf('/') + 1))
+      indexUnique(byPath, suffix, index);
   });
-  const tagMap = new Map<number, Tag>(inspection.tags.map(t => [t.id, t]));
+  const requested = new Set(shaderTagIds);
+  const tags = new Map<number, Tag | null>();
+  const paths = new Map<string, Tag | null>(), names = new Map<string, Tag | null>();
+  for (const tag of inspection.tags) {
+    tags.set(tag.id, tags.has(tag.id) ? null : tag);
+    if (tag.class !== 'bitm' && !shaderClasses.has(tag.class)) continue;
+    const path = stem(tag.path);
+    indexUnique(paths, tag.class + ':' + path, tag);
+    if (tag.class === 'bitm' || requested.has(tag.id))
+      indexUnique(names, tag.class + ':' + basename(path), tag);
+  }
+  const identified = (t: Tag) => validPath(stem(t.path)) && paths.get(t.class + ':' + stem(t.path)) === t;
+  const exactOwners = new Map<number, Tag | null>(), fallbackOwners = new Map<number, Tag | null>();
+  function resolve(shaderTagId: number) {
+    const shader = tags.get(shaderTagId);
+    if (!shader || !shaderClasses.has(shader.class) || !identified(shader))
+      return 'Missing or ambiguous shader datum, class or path';
+    const status = shader.primaryBitmapStatus;
+    if (status != null && status !== 'resolved')
+      return `Native shader bitmap attribution is ${status}; choose a source image manually`;
+    // Count declarations before resolving them. A broken second primary
+    // reference cannot turn the first one into a verified unique match.
+    const refs = shader.references ?? [];
+    const primary = refs.filter(r => primaryLabel.test(r.label.trim()));
+    let owner = shader;
+    if (primary.length) {
+      const bitmap = tags.get(primary[0].targetId);
+      if (primary.length !== 1 || primary[0].class !== 'bitm' || bitmap?.class !== 'bitm' || !identified(bitmap))
+        return 'Missing, invalid or ambiguous primary bitmap dependency';
+      owner = bitmap;
+    } else if (status === 'resolved' || refs.some(r => r.class === 'bitm' || tags.get(r.targetId)?.class === 'bitm')) {
+      return 'No verified base map for the declared bitmap dependencies; select manually';
+    }
+    const path = stem(owner.path), name = basename(path);
+    const exact = byPath.has(path);
+    if (!exact && names.get(owner.class + ':' + name) !== owner)
+      return 'Shared basename across different Halo tag paths; exact relative path required';
+    const fileIndex = exact ? byPath.get(path) : byBase.get(name);
+    if (fileIndex == null) return fileIndex === null ? 'Ambiguous local texture filenames' : 'No exact local image match';
+    const owners = exact ? exactOwners : fallbackOwners;
+    if (owners.get(fileIndex) !== owner) owners.set(fileIndex, owners.has(fileIndex) ? null : owner);
+    const match: ShaderTextureMatch = { shaderTagId, fileIndex, expectedPath: owner.path,
+      method: owner === shader ? 'shader-basename' : 'bitmap-dependency' };
+    return { owner, match };
+  }
+  const results = Array.from(requested, shaderTagId => ({ shaderTagId, result: resolve(shaderTagId) }));
   const assignments: ShaderTextureMatch[] = [], skipped: ShaderTextureMatches['skipped'] = [];
-  // The same basename can occur in unrelated Halo tag directories. A user
-  // selected file named 'dirt.dds' must not silently bind to both.
-  const shaderPathIds = new Set(shaderTagIds);
-  const basenameOwners = (candidate: Tag) => inspection.tags.filter(t =>
-    t.class === candidate.class &&
-    (candidate.class === 'bitm' || shaderPathIds.has(t.id)) &&
-    basename(stem(t.path)) === basename(stem(candidate.path))
-  ).length;
-  for (const tagId of new Set(shaderTagIds)) {
-    const tag = tagMap.get(tagId);
-    if (!tag) { skipped.push({shaderTagId:tagId,reason:'Shader datum is not in the inspected tag index'}); continue; }
-    // The native cache reader explicitly reports whether the *primary* map
-    // reference was resolved. Never fall back to shader filenames when the
-    // real dependency is empty, invalid, external, or undecodable.
-    const status=tag.primaryBitmapStatus;
-    if(status && status!=='resolved') {
-      skipped.push({shaderTagId:tagId,reason:`Native shader bitmap attribution is ${status}; choose a source image manually`});
+  for (const { shaderTagId, result } of results) {
+    if (typeof result === 'string') {
+      skipped.push({ shaderTagId, reason: result });
       continue;
     }
-    const refs = (tag.references??[]).filter(r => r.class === 'bitm' && tagMap.get(r.targetId)?.class === 'bitm');
-    // A detail/normal/bump bitmap is not automatically a diffuse/base map.
-    // Only a known primary-map reference may drive automatic preview mapping.
-    const preferred = refs.filter(r => /^(?:base map|base texture|diffuse map|diffuse texture|primary map|albedo map|bitmap)$/i.test(r.label.trim()));
-    if (status==='resolved' && preferred.length!==1) {
-      skipped.push({shaderTagId:tagId,reason:'Native base/diffuse dependency was declared but is missing or ambiguous; select manually'});continue;
-    }
-    if (refs.length && !preferred.length) {
-      skipped.push({shaderTagId:tagId,reason:'Bitmap references exist but none is a verified base map; select manually'});continue;
-    }
-    const chosenRefs = preferred;
-    if (chosenRefs.length > 1) {
-      skipped.push({shaderTagId:tagId,reason:'Multiple candidate bitmap dependencies; choose manually'}); continue;
-    }
-    const dependency = chosenRefs.length === 1 ? tagMap.get(chosenRefs[0].targetId) : null;
-    const path = stem(dependency?.path ?? tag.path);
-    const method = dependency ? 'bitmap-dependency' : 'shader-basename';
-    const candidates = [...byPath].filter(([relative]) => relative === path || relative.endsWith('/'+path))
-      .flatMap(([,indices]) => indices);
-    // A full path match may distinguish two tags named 'dirt'. A basename
-    // fallback is safe only when that basename is unique in its tag class.
-    if (!candidates.length && basenameOwners(dependency ?? tag) > 1) {
-      skipped.push({shaderTagId:tagId,reason:'Shared basename across different Halo tag paths; exact relative path required'});
-      continue;
-    }
-    const unique = new Set(candidates.length ? candidates : (byBase.get(basename(path)) ?? []));
-    if (unique.size !== 1) {
-      skipped.push({shaderTagId:tagId,reason:unique.size ? 'Ambiguous local texture filenames' : 'No exact local image match'});
-      continue;
-    }
-    assignments.push({shaderTagId:tagId,fileIndex:[...unique][0],method,expectedPath:dependency?.path ?? tag.path});
+    // A verified shared bitmap may supply multiple shaders. Never let an
+    // unrelated basename claim the same file as an exact folder match.
+    const { match, owner } = result;
+    const owners = exactOwners.has(match.fileIndex) ? exactOwners : fallbackOwners;
+    if (owners.get(match.fileIndex) === owner) assignments.push(match);
+    else skipped.push({ shaderTagId, reason: 'Local image matches unrelated tags; choose manually' });
   }
   return {assignments,skipped};
 }
