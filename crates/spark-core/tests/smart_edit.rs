@@ -262,6 +262,20 @@ fn ce609_and_mcc13_player_start_rules_preserve_bsp_and_other_starts() {
         let revised = reopened.objects.iter().find(|o| o.id == "spawn-0").unwrap();
         assert_eq!(revised.position, start.position);
         assert_eq!(revised.rotation, start.rotation);
+        assert!(smart_edit::analyze(&project, &reopened).unwrap().cells.is_empty());
+        // Interleave an ordinary tag change with indexed scenario cells.
+        // The writer must bind by tag and field even in reverse edit order.
+        let mut mixed = project.clone();
+        mixed.tag_edits.insert(2, TagEdit {
+            tag_id: 0xe0000001, field_key: "bounding-radius".into(), value: 0.75.into(),
+        });
+        let combined = smart_edit::analyze(&mixed, &inspection).unwrap();
+        assert!(combined.direct_blockers.is_empty(), "{:?}", combined.direct_blockers);
+        let patched = smart_edit::apply(&bytes, &combined.cells).unwrap();
+        assert_eq!(&patched[START..START + 104], &expected[START..START + 104]);
+        std::fs::write(&copy, patched).unwrap();
+        let combined_map = maps::inspect_map(&copy, None).unwrap();
+        assert!(smart_edit::analyze(&mixed, &combined_map).unwrap().cells.is_empty());
         assert_eq!(std::fs::read(&input).unwrap(), bytes);
 
         let refused = |edits, map: &maps::MapInspection| {

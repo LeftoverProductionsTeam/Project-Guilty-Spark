@@ -1370,10 +1370,12 @@ fn decode_project(bytes: &[u8]) -> Result<Project> {
 
 // Validate the final four-slot selection together. A map may contain legacy
 // mode codes that must stay untouched when only its team, timer or float bit changes.
-fn validate_placement_edits(project: &Project, map: &MapInspection) -> Result<()> {
+type CheckedField<'a> = (&'a crate::maps::Tag, &'a crate::maps::TagField);
+fn validate_placement_edits<'a>(project: &Project, map: &'a MapInspection)
+    -> Result<std::collections::HashMap<&'a str, CheckedField<'a>>> {
     let placement = |key: &str| key.starts_with("pickup-") || key.starts_with("start-");
     let mut edits = project.tag_edits.iter().filter(|e| placement(&e.field_key)).peekable();
-    if edits.peek().is_none() { return Ok(()); }
+    if edits.peek().is_none() { return Ok(Default::default()); }
     if !matches!(map.header.version, 609 | 13) || map.header.scenario_type != 1
         || map.header.compressed || map.header.extended || map.header.legacy_tag_size_repair {
         return invalid("Open a standard Custom Edition or MCC multiplayer map to edit pickups or player starts.");
@@ -1382,8 +1384,14 @@ fn validate_placement_edits(project: &Project, map: &MapInspection) -> Result<()
         .ok_or_else(|| crate::SparkError::Invalid("The original multiplayer scenario is missing.".into()))?;
     let fields: std::collections::HashMap<_, _> = scenario.fields.iter()
         .filter(|f| placement(&f.key)).map(|f| (f.key.as_str(), f)).collect();
+    let placements: std::collections::HashMap<_, _> = map.objects.iter()
+        .filter(|o| matches!(o.kind.as_str(), "Netgame item" | "Player spawn"))
+        .map(|o| (o.id.as_str(), o)).collect();
+    let collections: std::collections::HashSet<_> = map.tags.iter()
+        .filter(|t| t.class == "itmc" && !t.external).map(|t| t.id).collect();
     let mut changed = std::collections::HashMap::new();
     let mut modes = std::collections::BTreeSet::new();
+    let mut checked = std::collections::HashMap::new();
     for edit in edits {
         let key = edit.field_key.as_str();
         let Some((prefix, rest)) = key.split_once('-') else { return invalid("Invalid placement"); };
@@ -1397,10 +1405,10 @@ fn validate_placement_edits(project: &Project, map: &MapInspection) -> Result<()
         let Some((_, relative)) = cells.iter().find(|(name, _)| *name == suffix)
             else { return invalid("Unknown placement setting"); };
         let field = fields.get(key).ok_or_else(|| crate::SparkError::Invalid("Reopen the original multiplayer map.".into()))?;
-        let Some(row) = map.objects.iter().find(|o| o.id == id && o.kind == kind)
+        let Some(row) = placements.get(id.as_str()).filter(|o| o.kind == kind)
             else { return invalid("The placement is missing. Reopen the original map."); };
         let valid_reference = if pickup {
-            map.tags.iter().any(|t| Some(t.id) == row.tag_id && t.class == "itmc" && !t.external)
+            row.tag_id.is_some_and(|id| collections.contains(&id))
         } else {
             row.tag_id.is_none()
         };
@@ -1411,6 +1419,7 @@ fn validate_placement_edits(project: &Project, map: &MapInspection) -> Result<()
         {
             return invalid("This placement no longer matches the original scenario. Reopen the map.");
         }
+        checked.insert(field.key.as_str(), (scenario, *field));
         match suffix {
             "team" => if !matches!(edit.value.as_u64(), Some(0 | 1)) {
                 return invalid("Choose Red or Blue for this player start.");
@@ -1443,11 +1452,17 @@ fn validate_placement_edits(project: &Project, map: &MapInspection) -> Result<()
             return invalid("Choose at least one game mode. All games must be selected alone.");
         }
     }
-    Ok(())
+    Ok(checked)
 }
 
 /// A renderer supplies semantic edits, never arbitrary offsets. Re-resolve every field from the cache.
 pub fn validate_edits(project: &Project, inspection: &MapInspection) -> Result<()> {
+    checked_edit_fields(project, inspection).map(|_| ())
+}
+
+// Keep the exact validated field in edit order for both native writers.
+pub(crate) fn checked_edit_fields<'a>(project: &Project, inspection: &'a MapInspection)
+    -> Result<Vec<CheckedField<'a>>> {
     if let Some(mount) = project.shape_draft.as_ref().and_then(|draft| draft.vehicle_mount.as_ref()) {
         if mount.source_sha256 != inspection.sha256 || !inspection.tags.iter().any(|tag| {
             tag.id == mount.vehicle_tag_id && tag.class == mount.tag_class.as_deref().unwrap_or("vehi") && !tag.external
@@ -1457,13 +1472,14 @@ pub fn validate_edits(project: &Project, inspection: &MapInspection) -> Result<(
         }
     }
     crate::tag_renames::validate_source(project, inspection)?;
-    validate_placement_edits(project, inspection)?;
+    let placements = validate_placement_edits(project, inspection)?;
+    let mut checked = Vec::with_capacity(project.tag_edits.len());
     for edit in &project.tag_edits {
-        let field = inspection
-            .tags
-            .iter()
-            .find(|t| t.id == edit.tag_id)
-            .and_then(|t| t.fields.iter().find(|f| f.key == edit.field_key))
+        let (tag, field) = placements.get(edit.field_key.as_str()).copied().or_else(|| {
+            let tag = inspection.tags.iter().find(|t| t.id == edit.tag_id)?;
+            let field = tag.fields.iter().find(|f| f.key == edit.field_key)?;
+            Some((tag, field))
+        })
             .ok_or_else(|| {
                 crate::SparkError::Invalid(format!(
                     "Unrecognized editable field {}",
@@ -1509,9 +1525,10 @@ pub fn validate_edits(project: &Project, inspection: &MapInspection) -> Result<(
                 ));
             }
         }
+        checked.push((tag, field));
     }
     crate::maps::validate_ui_layout(project,inspection)?;
-    Ok(())
+    Ok(checked)
 }
 pub fn patched_cache(project: &Project, inspection: &MapInspection) -> Result<Vec<u8>> {
     project.require_compilable_bsp()?;
@@ -1519,7 +1536,7 @@ pub fn patched_cache(project: &Project, inspection: &MapInspection) -> Result<Ve
         if project.scene.iter().filter(|o|o.source_model.is_some()).all(|o|crate::native_asset_imports::allowed_addition(project,o,inspection)){let mut native=project.clone();native.scene.retain(|o|o.source_model.is_none());return patched_cache(&native,inspection); }
         return invalid("Source-linked preview models require editable scenario placement tags before a game build. Use QuickForge source placements or remove the preview placement.");
     }
-    validate_edits(project, inspection)?;
+    let checked = checked_edit_fields(project, inspection)?;
     let source = project.source.as_ref().ok_or_else(|| {
         crate::SparkError::Invalid("A Halo map is required to build a cache".into())
     })?;
@@ -1533,16 +1550,7 @@ pub fn patched_cache(project: &Project, inspection: &MapInspection) -> Result<Ve
             "Editing Xbox compressed caches requires an external extraction adapter first",
         );
     }
-    for edit in &project.tag_edits {
-        let f = inspection
-            .tags
-            .iter()
-            .find(|t| t.id == edit.tag_id)
-            .unwrap()
-            .fields
-            .iter()
-            .find(|f| f.key == edit.field_key)
-            .unwrap();
+    for (edit, (_, f)) in project.tag_edits.iter().zip(checked) {
         // A UI/JSON round trip can normalize signed zero or numeric spelling.
         // Leave the original native cell intact when its semantic value agrees.
         if edit.value.as_f64()==f.value.as_f64() {continue;}

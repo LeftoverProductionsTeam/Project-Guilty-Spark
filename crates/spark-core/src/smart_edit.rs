@@ -202,7 +202,7 @@ const REGIONAL_SCENERY_REBUILD: &str =
 
 pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
     project.validate()?;
-    crate::project::validate_edits(project, map)?;
+    let checked = crate::project::checked_edit_fields(project, map)?;
     let mut a = Analysis::default();
     if map.header.file_size > MAX_DIRECT_BYTES {
         a.direct_blockers.push("Direct map copies are limited to 256 MiB; larger caches require a verified source workflow.".into());
@@ -257,17 +257,7 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
             ));
         }
     }
-    for edit in &project.tag_edits {
-        let tag = map
-            .tags
-            .iter()
-            .find(|t| t.id == edit.tag_id)
-            .ok_or_else(|| crate::SparkError::Invalid("Tag identity changed".into()))?;
-        let field = tag
-            .fields
-            .iter()
-            .find(|f| f.key == edit.field_key)
-            .ok_or_else(|| crate::SparkError::Invalid("Field identity changed".into()))?;
+    for (edit, (tag, field)) in project.tag_edits.iter().zip(checked) {
         if edit.value.as_f64() == field.value.as_f64() {
             continue;
         }
