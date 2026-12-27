@@ -4140,6 +4140,10 @@ try{
             if(cePair||ceFlagPair)console.error('Last peer logs',session.consoleTail?.split('\n--- Private second player ---\n').map(s=>s.split(/\r?\n/).filter(l=>/error|game types:|network test:|Custom Edition map/.test(l)).slice(-3)));
             throw Error(session.error||session.detail);
           }
+          if(ceGroups){
+            expect(session.stockMode).toBe('king');
+            expect(session.gameTypeId??null).toBeNull();
+          }
           const log=cePair?observe(session):session.consoleTail??'';
           if((cePair||ceFlagPair)&&session.phase==='loading'&&!evidence.loading){
             evidence.loading=true;

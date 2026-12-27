@@ -1827,10 +1827,11 @@ export default function App() {
           throw Error('Return to the editing window for this map before starting the playtest.');
         if(desktop?.gameTypeId&&(!originalGame||originalGame!==JSON.stringify(selectedGame())))
           throw Error('The selected game type changed. Check its rules and choose Play again.');
-        if(desktop?.localPair||desktop?.checkPickups||desktop?.crossingStart){
+        if(desktop?.stockMode||desktop?.localPair||desktop?.checkPickups||desktop?.crossingStart){
           const map=historyRef.current.current;
           const target=map.buildTargets?.find(item=>item.id===map.activeBuildTarget);
-          const scenario=documentsRef.current.documents.find(doc=>doc.id===projectId)?.inspection?.header.scenarioType;
+          const scenario=documentsRef.current.documents.find(doc=>doc.id===projectId)?.inspection?.header.scenarioType
+            ?? data.entries.find(entry=>entry.id===projectId)?.scenarioType;
           const multiplayer=localCeMultiplayer(target,map.quickForge,map.source?.cacheVersion,scenario);
           if(desktop.stockMode&&(!multiplayer||desktop.gameTypeId||desktop.crossingStart||desktop.combatTest))
             throw Error('Choose a built-in mode on a CE multiplayer map and press Play again.');
