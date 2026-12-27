@@ -151,6 +151,25 @@ export function combatStages(plan:CampaignFight):CombatStage[]{
     ...(plan.second?[{groups:[plan.second,...(plan.additionalSecond??[])],objective:plan.nextObjective},...(plan.reinforcements??[])]:[])];
 }
 
+/** Reuse consecutive stages. The incoming travel gate becomes the new start.
+ * Only the final stage owns the original destination. */
+export function campaignStageRange(plan:CampaignFight,from:number,through:number):CampaignFight{
+  const stages=combatStages(plan);
+  if(!Number.isInteger(from)||!Number.isInteger(through)||from<0||through<from||through>=stages.length)
+    throw Error('Choose a valid first and last stage in this fight.');
+  const [first,second,...rest]=stages.slice(from,through+1);
+  const ends=through===stages.length-1;
+  return {
+    triggerId:from===0?plan.triggerId:plan.travel?.[from-1]?.id??'',
+    first:first.groups[0],additionalFirst:first.groups.slice(1),objective:first.objective,
+    second:second?.groups[0]??'',additionalSecond:second?.groups.slice(1),nextObjective:second?.objective??'',
+    reinforcements:rest,travel:plan.travel?.slice(from,through),
+    rewards:plan.rewards?.slice(from,through+1),retrySeconds:plan.retrySeconds?.slice(from,through+1),
+    destinationId:ends?plan.destinationId:undefined,destinationObjective:ends?plan.destinationObjective:undefined,
+    finish:false
+  };
+}
+
 export function moveCombatStage(plan:CampaignFight,index:number,delta:-1|1):CampaignFight{
   const stages=combatStages(plan).map((stage,i)=>({...stage,deadline:plan.retrySeconds?.[i],rewards:plan.rewards?.[i]??[]}));
   const to=index+delta;
@@ -409,7 +428,7 @@ export function copyWorkshopFight(doc:QuickForgeDocument,ruleId:string,areas:Map
   return insertCampaignFightCopy(doc,fight,areas,names,pickups);
 }
 
-export function insertCampaignFightCopy(doc:QuickForgeDocument,fight:CampaignFight,areas:Map<string,string>,names:Map<string,string>,pickups:ReadonlyMap<string,string>=new Map()){
+export function insertCampaignFightCopy(doc:QuickForgeDocument,fight:CampaignFight,areas:Map<string,string>,names:Map<string,string>,pickups:ReadonlyMap<string,string>=new Map(),startOverride?:string){
   function mapped(map:Map<string,string>,key:string){
     const copy=map.get(key);
     if(!copy)throw Error('Include all start and destination areas and squads for this fight.');
@@ -417,7 +436,7 @@ export function insertCampaignFightCopy(doc:QuickForgeDocument,fight:CampaignFig
   }
   const stages=combatStages(fight).map(stage=>({...stage,groups:stage.groups.map(name=>mapped(names,name))}));
   const [first,second,...reinforcements]=stages;
-  const next=addCampaignFight(doc,{...fight,triggerId:fight.triggerId?mapped(areas,fight.triggerId):'',
+  const next=addCampaignFight(doc,{...fight,triggerId:startOverride??(fight.triggerId?mapped(areas,fight.triggerId):''),
     rewards:fight.rewards?.map(row=>row.map(id=>{
       const target=pickups.get(id);
       if(!target)throw Error('Include or choose a pickup for every fight reward.');

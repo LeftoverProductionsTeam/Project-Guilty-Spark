@@ -264,6 +264,17 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   const [areaLinks,setAreaLinks]=useState(new Map<string,string>());
   const fights=useMemo(()=>origin?.quickForge?.logic?.manualSource==null?
     origin?.quickForge?.logic?.rules.filter(rule=>readCampaignFight(rule))??[]:[],[origin]);
+  const [stages,setStages]=useState<{from:number;through:number}>();
+  const [startOverride,setStartOverride]=useState<string>();
+  const sourceStages=useMemo(()=>{
+    const rule=fights.find(r=>r.id===fightId);
+    const fight=rule&&readCampaignFight(rule);
+    return fight?combatStages(fight):[];
+  },[fights,fightId]);
+  function selectStages(range?:typeof stages){
+    setStages(range);setStartOverride(undefined);setAreaLinks(new Map());setPickupLinks(new Map());
+    setTagLinks(new Map());setUseKit(false);setError('');
+  }
   const [allTypes,setAllTypes]=useState(true);
   const [useKit,setUseKit]=useState(false);
   const [sourceFilter,setSourceFilter]=useState('');
@@ -280,7 +291,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   useEffect(()=>{setOrigin(undefined);setOriginName('');setUseKit(false);},[project.id]);
   async function loadSquads(id:string){
     if(importing||placing)return;
-    setOrigin(undefined);setOriginName('');setFightId('');setTagLinks(new Map());setPickupLinks(new Map());setAreaLinks(new Map());setError('');setUseKit(false);
+    setOrigin(undefined);setOriginName('');setFightId('');selectStages();
     if(!id)return;
     const life=scope.current;
     setImporting(true);
@@ -297,9 +308,9 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   }
   const overview=useMemo(()=>{
     if(!origin||!originName)return;
-    try{return {plan:planSquadTransfer(origin,originName,allTypes,fightId||undefined,pickupLinks,{links:tagLinks,kit,nativeAssetImports:project.nativeAssetImports})};}
+    try{return {plan:planSquadTransfer(origin,originName,allTypes,fightId||undefined,pickupLinks,{links:tagLinks,kit,stages,nativeAssetImports:project.nativeAssetImports})};}
     catch(e){return {issue:String(e)};}
-  },[origin,originName,allTypes,fightId,pickupLinks,tagLinks,kit,project.nativeAssetImports]);
+  },[origin,originName,allTypes,fightId,pickupLinks,tagLinks,kit,stages,project.nativeAssetImports]);
   const transferPlan=overview?.plan;
   const selectedFight=transferPlan?.fight;
   const rewards=selectedFight?.rewards?.flat()??[];
@@ -313,7 +324,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
     const release=beginProjectMutation(input.id);
     setImporting(true);setError('');
     try{
-      const prepared=await prepareSquadTransfer(input,origin,originName,allTypes,useKit,undefined,fightId||undefined,pickupLinks,{links:tagLinks,kit});
+      const prepared=await prepareSquadTransfer(input,origin,originName,allTypes,useKit,undefined,fightId||undefined,pickupLinks,{links:tagLinks,kit,stages});
       const {bindings,members}=prepared;
       if(!life.active||scope.current!==life)return;
       const unchanged=()=>latest.current.quickForge===input.quickForge&&latest.current.nativeAssetImports===input.nativeAssetImports;
@@ -324,7 +335,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
           if(!unchanged())throw Error('The map changed. Press Esc and choose Place squad again.');
           const target=latest.current,source=target.quickForge!,existing=source.campaignEncounters??[];
           if(prepared.fight){
-            const imported=placeTransferredFight(target,origin,prepared,position,angle,areaLinks,pickupLinks);
+            const imported=placeTransferredFight(target,origin,prepared,position,angle,areaLinks,pickupLinks,startOverride);
             checkedEncounters(imported.project.quickForge.campaignEncounters??[]);
             if(edit(imported.project,'Import campaign fight')===false)throw Error('Check editing access and try again.');
             setError('');openGroup(imported.first);return true;
@@ -469,13 +480,27 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
             {sourceChoices.map(([id,title])=><option key={id} value={id}>{title}</option>)}
           </select></label>
           {origin&&<>
-            {!!fights.length&&<label>What to bring<select value={fightId} onChange={e=>{setFightId(e.target.value);setTagLinks(new Map());setPickupLinks(new Map());setUseKit(false);setAreaLinks(new Map());setError('');}}>
+            {!!fights.length&&<label>What to bring<select value={fightId} onChange={e=>{setFightId(e.target.value);selectStages();}}>
               <option value="">Squad only</option>
               {fights.map(rule=><option key={rule.id} value={rule.id}>Fight · {rule.name}</option>)}
             </select></label>}
+            {sourceStages.length>1&&<div className="studio-fields">
+              <label>First stage<select value={stages?.from??0} onChange={e=>{
+                const from=Number(e.target.value);selectStages({from,through:Math.max(from,stages?.through??sourceStages.length-1)});
+              }}>
+                {sourceStages.map((s,i)=><option key={i} value={i}>{i+1} · {s.objective}</option>)}
+              </select></label>
+              <label>Last stage<select value={stages?.through??sourceStages.length-1} onChange={e=>selectStages({from:stages?.from??0,through:Number(e.target.value)})}>
+                {sourceStages.map((s,i)=><option key={i} value={i} disabled={i<(stages?.from??0)}>{i+1} · {s.objective}</option>)}
+              </select></label>
+            </div>}
             {selectedFight&&<>
               <small>{combatStages(selectedFight).map(s=>s.objective).join(' → ')} · Ends at a checkpoint.</small>
-              {!selectedFight.triggerId&&<small>Starts automatically one second into the mission.</small>}
+              <label>Start fight<select value={startOverride===undefined?'copy':startOverride} onChange={e=>setStartOverride(e.target.value==='copy'?undefined:e.target.value)}>
+                {selectedFight.triggerId&&<option value="copy">Copy entrance · {origin.quickForge?.logic?.triggers.find(t=>t.id===selectedFight.triggerId)?.name??'Missing area'}</option>}
+                <option value={selectedFight.triggerId?'':'copy'}>One second into the mission</option>
+                {doc.logic?.triggers.map(t=><option key={t.id} value={t.id}>Enter {t.name}</option>)}
+              </select></label>
               {rewards.map(id=><label key={id}>Reward · {origin.quickForge?.placements.find(p=>p.id===id)?.name??'Missing pickup'}
                 <select value={pickupLinks.get(id)??''} onChange={e=>{setPickupLinks(new Map(pickupLinks).set(id,e.target.value));setUseKit(false);setError('');}}>
                   <option value="">{options?.get(id)?.issue?options.get(id)?.issue:options?.get(id)?.kitPath?'Copy with formation · use kit tag':'Copy with formation · import asset'}</option>
@@ -483,8 +508,8 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
                 </select>
               </label>)}
               {needsPickup&&<small role="status">Choose an unused weapon or equipment for each unavailable reward. Place one in this map first if needed.</small>}
-              {fightAreas(selectedFight).map(id=><label key={id}>
-                {id===selectedFight.triggerId?'Start area':id===selectedFight.destinationId?'Destination':'Travel area'} · {origin.quickForge?.logic?.triggers.find(t=>t.id===id)?.name}
+              {fightAreas({...selectedFight,triggerId:''}).map(id=><label key={id}>
+                {id===selectedFight.destinationId?'Destination':'Travel area'} · {origin.quickForge?.logic?.triggers.find(t=>t.id===id)?.name}
                 <select value={areaLinks.get(id)??''} onChange={e=>setAreaLinks(new Map(areaLinks).set(id,e.target.value))}>
                   <option value="">Copy with formation</option>
                   {doc.logic?.triggers.map(t=><option key={t.id} value={t.id}>Use {t.name}</option>)}

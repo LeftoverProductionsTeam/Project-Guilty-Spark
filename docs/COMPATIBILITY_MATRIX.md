@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+- P04-003 selective campaign stage transfer extends Spark’s existing visual sequence reader, formation placement and fight writer. Original work with no external adaptations or dependency changes. In-memory placement passed with simulated imports. Native compiler and runtime checks queued for the grouped session.
+
 - P04-003 formation roster substitutions reuse Spark’s destination tag catalog, imported bindings and campaign transfer. Original Spark work. No upstream code, dependencies or notice changes. Two focused in-memory checks passed with simulated imports. No release or cache build during streaming.
 
 - CTF base placement and copy-time team reassignment use existing CE team fields on flags, starts, pickups and vehicles. Placement reuses Spark’s existing CE player starts, objectives, source containment and game checklist for desktop and VR. Original Spark work. No third-party changes or release build in Streaming Mode.

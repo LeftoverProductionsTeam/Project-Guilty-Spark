@@ -1,5 +1,5 @@
 import {SavedSurfaceError,type VolumePrefab,type ConstructionOptions,placeLibrarySection,baseOfBrush,workshopPlacement,checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
-import {type DeviceLinks,collectDeviceLinks,validateDeviceLinks,pasteWiringIssue,attachDeviceLinks,campaignPickups,fightAreas,combatStages,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
+import {type DeviceLinks,collectDeviceLinks,validateDeviceLinks,pasteWiringIssue,attachDeviceLinks,campaignPickups,fightAreas,combatStages,campaignStageRange,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
 import {copyCampaignFormation,campaignEncounterStarts,campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
 import { type TeamCopy, planTeamCopy, pointInsideForgeRoom, appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
 import type { ForgePlacement, ForgeNode, ForgeMaterial, ForgeAsset } from './forge';
@@ -247,6 +247,7 @@ function rewardOption(origin:SquadSource,id:string){
 }
 
 type SquadReplacements={
+  stages?:{from:number;through:number};
   links:ReadonlyMap<string,string>;
   kit?:{actors:readonly string[];weapons:readonly string[]};
 };
@@ -256,7 +257,8 @@ export function planSquadTransfer(origin:SquadSource,name:string,allTypes:boolea
   const doc=origin.quickForge;
   if(!doc||doc.native||doc.gameMode!=='campaign')throw Error('Choose a QuickForge campaign with editable squads.');
   const rule=doc.logic?.rules.find(r=>r.id===fightId);
-  const fight=rule&&doc.logic?.manualSource==null?readCampaignFight(rule):undefined;
+  const original=rule&&doc.logic?.manualSource==null?readCampaignFight(rule):undefined;
+  const fight=original&&review?.stages?campaignStageRange(original,review.stages.from,review.stages.through):original;
   if(fightId&&!fight)throw Error('Choose a fight created in the campaign editor.');
   const entries=doc.campaignEncounters??[],base=entries.find(row=>row.name===(fight?.first??name));
   if(!base)throw Error('Choose a squad from the source campaign.');
@@ -376,14 +378,15 @@ export async function prepareSquadTransfer(target:Project,origin:SquadSource,nam
  * belong to separate spawners. Only the selected fight enters the new map. */
 export function placeTransferredFight(target:Project,origin:SquadSource,
   prepared:Awaited<ReturnType<typeof prepareSquadTransfer>>,position:Vec3,degrees:number,
-  destinations:ReadonlyMap<string,string>,pickups:ReadonlyMap<string,string>=new Map()){
+  destinations:ReadonlyMap<string,string>,pickups:ReadonlyMap<string,string>=new Map(),startOverride?:string){
   const doc=target.quickForge, {members,bindings,fight}=prepared;
   if(!doc||doc.native||doc.gameMode!=='campaign'||!fight)throw Error('Select an editable campaign fight.');
   const entries=doc.campaignEncounters??[];
   const {copies,move,turn}=copyCampaignFormation(entries,members,fight.first,position,degrees,p=>pointInsideForgeRoom(doc,p));
   const names=new Map(members.map((member,i)=>[member.name,copies[i].name]));
   const logic=logicDocument(doc),areas=new Map<string,string>();
-  for(const id of fightAreas(fight)){
+  if(startOverride&&!logic.triggers.some(t=>t.id===startOverride))throw Error('Choose an existing starting area again.');
+  for(const id of fightAreas(startOverride===undefined?fight:{...fight,triggerId:''})){
     const existing=destinations.get(id);
     if(existing){
       if(!doc.logic?.triggers.some(t=>t.id===existing))throw Error('Choose an existing destination area again.');
@@ -424,7 +427,7 @@ export function placeTransferredFight(target:Project,origin:SquadSource,
     placed=added.document;
     prepared.pending.forEach((item,i)=>rewardIds.set(item.id,added.ids[i]));
   }
-  const next=insertCampaignFightCopy({...placed,logic,campaignEncounters:[...entries,...copies]},fight,areas,names,rewardIds);
+  const next=insertCampaignFightCopy({...placed,logic,campaignEncounters:[...entries,...copies]},fight,areas,names,rewardIds,startOverride);
   return {project:{...bindings.reduce(attachAssetImport,target),quickForge:next},first:copies[members.findIndex(e=>e.name===fight.first)]};
 }
 

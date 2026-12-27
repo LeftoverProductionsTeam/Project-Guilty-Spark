@@ -609,6 +609,49 @@ it('copies fight rewards with shared dependency recovery or individual substitut
     return {...(asset.class==='actv'?actor:asset.class==='weap'?gun:kit),id:'new'+asset.class,nativePath:'gs_assets_dest/'+asset.class};
   };
   calls.length=0;
+  const longer={...prizeMission,quickForge:addCampaignFight(prizeDoc,{
+    ...readCampaignFight(ruleBefore)!,destinationId:undefined,destinationObjective:undefined,additionalFirst:[],second:'scout',nextObjective:'Sweep',
+    reinforcements:[{groups:['backup'],objective:'Hold'}],
+    travel:[readCampaignFight(ruleBefore)!.travel![0],{id:ruleBefore.event.kind==='enter'?ruleBefore.event.triggerId:'',objective:'Regroup'}],
+    rewards:[['rifle'],[],['med']],retrySeconds:[undefined,45,undefined]
+  },ruleBefore)};
+  const middle=await prepareSquadTransfer(dest,longer,'guards',false,false,extract,id,new Map(),
+    {links:new Map(),stages:{from:1,through:2}});
+  const route=placeTransferredFight(dest,longer,middle,[0,0,0],0,new Map()).project.quickForge!;
+  const parsedRoute=readCampaignFight(route.logic!.rules[0])!;
+  assert.deepEqual(combatStages(parsedRoute).map(s=>s.objective),['Sweep','Hold']);
+  assert.equal(parsedRoute.retrySeconds![0],45);
+  assert.equal(parsedRoute.travel![0]!.objective,'Regroup');
+  assert.ok(route.logic!.triggers.some(t=>t.id===parsedRoute.travel![0]!.id));
+  assert.equal(parsedRoute.rewards![1].length,1);
+  calls.length=0;
+  const lastOnly=await prepareSquadTransfer(dest,prizeMission,'guards',false,false,extract,id,new Map(),
+    {links:new Map(),stages:{from:1,through:1}});
+  assert.deepEqual(calls,['actv','eqip']);
+  assert.deepEqual(lastOnly.members.map(m=>m.name),['backup']);
+  assert.equal(lastOnly.fight!.triggerId,readCampaignFight(ruleBefore)!.travel![0]!.id);
+  assert.equal(lastOnly.fight!.objective,'Hold');
+  const startHere=dest.quickForge!.logic!.triggers[0].id;
+  const drop=(start?:string)=>placeTransferredFight(dest,prizeMission,lastOnly,[0,0,0],0,new Map(),new Map(),start).project.quickForge!;
+  assert.equal(drop().logic!.triggers.length,3);
+  assert.equal(drop('').logic!.triggers.length,2);
+  assert.throws(()=>drop('gone'),/starting area/);
+  const part=JSON.parse(JSON.stringify(drop(startHere))) as typeof prizeDoc;
+  const stage=readCampaignFight(part.logic!.rules[0])!;
+  assert.equal(stage.triggerId,startHere);
+  assert.equal(stage.destinationObjective,'Return');
+  assert.equal(stage.finish,false);
+  assert.deepEqual(combatStages(stage),[{objective:'Hold',groups:['backup_copy1']}]);
+  assert.equal(part.placements.find(p=>p.id===stage.rewards![0][0])?.tagPath,kit.tagPath);
+  calls.length=0;
+  const firstOnly=await prepareSquadTransfer(dest,prizeMission,'guards',false,false,extract,id,new Map(),
+    {links:new Map(),stages:{from:0,through:0}});
+  assert.deepEqual(calls,['actv','weap']);
+  assert.equal(firstOnly.fight!.destinationId,undefined);
+  assert.deepEqual(firstOnly.fight!.travel,[]);
+  assert.equal(firstOnly.members.length,2);
+  assert.throws(()=>planSquadTransfer(prizeMission,'guards',false,id,new Map(),{links:new Map(),stages:{from:1,through:0}}),/valid first/);
+  calls.length=0;
   const changed=await prepareSquadTransfer(dest,prizeMission,'guards',false,false,extract,id,new Map(),{
     kit:{actors:['characters/elite'],weapons:['weapons/pistol']},
     links:new Map([['actv:'+actor.nativePath,'characters/elite'],['weap:'+gun.nativePath,'weapons/pistol']])
