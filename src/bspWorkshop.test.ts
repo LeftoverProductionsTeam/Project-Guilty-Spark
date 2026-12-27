@@ -3,7 +3,7 @@ import {plotCampaignPoint,campaignPatrolPoints,type NativeEncounterAppend} from 
 import {
   placeWorkshopPrimitive,placeLibrarySection,saveVolumePrefab,tunnelDefaults,sectionNames,
   transformWorkshopSet,workshopWalls,worldFaceNormal,
-  pointInsideWorkshop, reviewWorkshopPatrol, reviewWorkshopPassage, patrolWorkshopPassage,
+  pointInsideWorkshop, reviewSquadPatrol, reviewWorkshopPatrol, reviewWorkshopPassage, patrolWorkshopPassage,
   boxBrush,
   clipBrush, workshopCutLine, cutWorkshopVolume,
   extrudeFace,
@@ -774,6 +774,34 @@ function worldFaceNormalForTest(brush:BspBrush,vertices:number[]) {
   const [a,b,c]=vertices.slice(0,3).map(index=>worldVertex(brush,brush.vertices[index]));
   return cross(sub(b,a),sub(c,a));
 }
+
+it('checks all squad approaches and repairs a shared route without reordering locked or changed waypoints',()=>{
+  const room=boxBrush('r','space',[-8,-6,0],[8,6,4],'m');
+  const wall=boxBrush('w','solid',[-.01,-2,0],[.01,2,3],'m');
+  wall.name='Fence';
+  const src={schemaVersion:1 as const,brushes:[room,wall],portals:[]};
+  const squad:NativeEncounterAppend={name:'guards',actorPath:'guard',position:[-4,0,.1],startActive:true,count:2,
+    starts:[{id:'east',position:[4,0,.1],facingRadians:0},{id:'west',position:[-4,0,.1],facingRadians:0}]};
+  const single=plotCampaignPoint(squad,'patrol',[4,0,.1],'a','east');
+  const check=(s:NativeEncounterAppend)=>reviewSquadPatrol(src,s,.5,1,.25);
+  const hits=check(single);
+  assert.deepEqual(hits.map(h=>[h.startIndex,h.to,h.reason]),[[1,0,'Blocked by Fence']]);
+  const grid={...single,starts:undefined};
+  assert.deepEqual(check(grid).map(h=>h.startIndex),[0,1]);
+  const fixed=plotCampaignPoint(single,'patrol',[0,4,.1],'a','north',{beforeFirst:'east'});
+  assert.deepEqual(check(JSON.parse(JSON.stringify(fixed))),[]);
+  assert.deepEqual(campaignPatrolPoints(fixed).map(p=>p.id),['north','east']);
+  assert.deepEqual(campaignPatrolPoints(single).map(p=>p.id),['east']);
+  assert.throws(()=>plotCampaignPoint(fixed,'patrol',[1,3,.1],'a','stale',{beforeFirst:'east'}),/changed/);
+  const locked={...single,patrol:{points:campaignPatrolPoints(single).map(p=>({...p,locked:true}))}};
+  assert.throws(()=>plotCampaignPoint(locked,'patrol',[0,4,.1],'a','north',{beforeFirst:'east'}),/Unlock/);
+  const loop:NativeEncounterAppend={...plotCampaignPoint(single,'patrol',[0,4,.1],'a','north'),behavior:{initialState:'moving_loop',returnState:'alert'}};
+  assert.throws(()=>plotCampaignPoint(loop,'patrol',[0,4,.1],'a','again',{beforeFirst:'east'}),/different spot/);
+  const back=plotCampaignPoint(loop,'patrol',[-4,0,.1],'a','west');
+  assert.deepEqual(check(back).map(h=>[h.startIndex,h.from,h.to]),[[1,1,0],[undefined,2,0]]);
+  const inside=plotCampaignPoint({...squad,count:1,starts:undefined,position:[0,0,.1]},'patrol',[0,0,.1],'a','inside');
+  assert.equal(check(inside)[0].reason,'Blocked by Fence');
+});
 
 it('checks patrol clearance through cuts, across gaps and back to the first point after insertion',()=>{
   const room=boxBrush('r','space',[-8,-5,0],[8,5,4],'m');

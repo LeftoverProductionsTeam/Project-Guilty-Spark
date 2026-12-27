@@ -18,7 +18,7 @@ Use **Join source faces** for a new passage between stationary rooms. Use **BSP 
 
 In a Workshop campaign, add a squad in the encounter editor. When joining rooms, use a fitted corridor, bend or return. Set the check width and height for the patrol, then pick **Squad patrol**. The first door is the selected wall unless you choose **Start at the other door**. Create the passage and patrol together. Both initial and return behavior become back-and-forth movement. Existing back-and-forth routes extend from their last point. Choose **Passage only** to leave orders unchanged.
 
-The waypoints are editable copies. Review them in the encounter editor after changing geometry. The checks cover the passage and any link from a previous waypoint. Check the path from spawn, collision and actual AI movement in play.
+The waypoints are editable copies. Review them in the encounter editor after changing geometry. The checks cover the passage and any link from a previous waypoint. In the encounter editor, open **Check route through rooms** and choose **Check route**. Spark checks each starting location to point 0, even on a single-point route. Select a blocked start to inspect it or choose **Add approach on map** and click floor positions in travel order. Press Esc and recheck. These new points apply to the whole squad. Check collision, random movement and actual AI navigation in play.
 
 ## Connect rooms around a corner
 

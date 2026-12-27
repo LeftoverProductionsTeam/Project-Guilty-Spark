@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+Campaign route checks reuse Spark's Workshop geometry and native squad grid expansion. Direct approaches share the route's prepared geometry. In-memory checks covered individual and grid starts, a shared detour after serialization, a stationary spawn inside a wall, loop closure and stale or locked waypoint rejection. No external code added. Queue desktop selection and placement, Undo/Redo, Save/reopen and native squad navigation with the passage patrol session after streaming.
+
 Campaign passage patrols use Spark's existing plotCampaignPoint and native moving_loop_back_and_forth (state 5). No upstream adaptation. In-memory checks passed for fitted straight and diagonal ramps, both directions of an arched return, serialized routes, locked waypoint preservation, extension, blocked corridors and incompatible orders. Diagonal checks use the actual floor edges. Queue desktop selection, Undo/Redo, Save/reopen, native compilation and squad traversal after streaming.
 
 Workshop returns reuse Spark's own passage profiles, portal fitting and clearance checks. No new upstream code. Twelve in-memory cases covered three profiles, both directions and flat or rising floors. Shared seams, manifold volume, portal refits, serialized patrol paths and an obstructed middle passed. Queue installed editing, save/reopen, native compilation, lighting and infantry/vehicle traversal with the next grouped Workshop session after streaming.

@@ -1,5 +1,5 @@
 /** Versioned editable source; derived boolean meshes are never saved as brushes. */
-import {campaignPatrolPoints,plotCampaignPoint} from './nativeOperations';
+import {campaignEncounterStarts,campaignPatrolPoints,plotCampaignPoint,type NativeEncounterAppend} from './nativeOperations';
 import { createBrush, forgePlayerStart, workshopStartCount } from './forge';
 import { auditCaveExtensions } from './caveSeamRepair';
 import type { QuickForgeDocument, ForgeBrush, BrushKind } from './forge';
@@ -1378,7 +1378,18 @@ export function patrolWorkshopPassage(joined:QuickForgeDocument, segments:BspBru
     {...edited,behavior:{initialState:state,returnState:state}}:e)};
 }
 
-export type PatrolConflict={from:number;to:number;part:string;reason:string;distance:number};
+/** Test all direct approaches with the same hulls as the waypoint legs.
+ * These are clearance diagnostics, not a prediction of AI pathfinding. */
+export function reviewSquadPatrol(source:BspWorkshopSource,squad:NativeEncounterAppend,
+  width:number,height:number,drop:number){
+  const starts=campaignEncounterStarts(squad).map(p=>p.position);
+  const points=campaignPatrolPoints(squad).map(p=>p.position);
+  if(!points.length)throw Error('Add a patrol point first.');
+  const loop=points.length>1&&(squad.behavior?.initialState==='moving_loop'||squad.behavior?.returnState==='moving_loop');
+  return probeWorkshopRoute(source,points,loop,width,height,drop,undefined,starts);
+}
+
+export type PatrolConflict={startIndex?:number;from:number;to:number;part:string;reason:string;distance:number};
 
 /** Clip each probe against the authored half-spaces once per brush. Walk
  * the ordered boundaries with the same space / solid / cut precedence as
@@ -1389,8 +1400,8 @@ export function reviewWorkshopPatrol(source:BspWorkshopSource,points:readonly Ve
 }
 
 function probeWorkshopRoute(source:BspWorkshopSource,points:readonly Vec3[],loop:boolean,
-  width:number,height:number,drop:number,edge?:Vec3):PatrolConflict[]{
-  if(points.length<2||points.length>32||points.some(p=>p.length!==3||!p.every(Number.isFinite))||
+  width:number,height:number,drop:number,edge?:Vec3,starts:Vec3[]=[]):PatrolConflict[]{
+  if(points.length<(starts.length?1:2)||points.length>32||points.some(p=>p.length!==3||!p.every(Number.isFinite))||
       ![width,height,drop].every(n=>Number.isFinite(n)&&n>0&&n<=1500))
     throw Error('Use 2–32 points and positive check dimensions up to 1500 world units.');
   const hulls=source.brushes.map(b=>({b,planes:b.faces.map(f=>({
@@ -1430,15 +1441,19 @@ function probeWorkshopRoute(source:BspWorkshopSource,points:readonly Vec3[],loop
     }
   }
   const results:PatrolConflict[]=[];
-  for(let i=0;i<points.length-(loop?0:1);i++){
-    const j=(i+1)%points.length,a=points[i],b=points[j],delta=sub(b,a);
+  for(let leg=0;leg<starts.length+points.length-(loop?0:1);leg++){
+    const approach=leg<starts.length;
+    const i=approach?leg:leg-starts.length,j=approach?0:(i+1)%points.length;
+    const a=approach?starts[i]:points[i],b=points[j],delta=sub(b,a);
+    const indices=approach?{startIndex:i,from:i,to:j}:{from:i,to:j};
     const length=Math.hypot(...delta),flat=Math.hypot(delta[0],delta[1]);
-    if(flat<1e-6){
-      results.push({from:i,to:j,part:'Center',reason:length<1e-6?'Repeated waypoint':'Vertical leg',distance:0});
+    const stationary=approach&&length<1e-6;
+    if(flat<1e-6&&!stationary){
+      results.push({...indices,part:'Center',reason:length<1e-6?'Repeated waypoint':'Vertical leg',distance:0});
       continue;
     }
     let first:PatrolConflict|undefined;
-    const left:Vec3=[-delta[1]/flat,delta[0]/flat,0];
+    const left:Vec3=stationary?[0,1,0]:[-delta[1]/flat,delta[0]/flat,0];
     const span=edge?dot(left,edge):1;
     if(Math.abs(span)<1e-8)throw Error('Choose a passage with an open floor edge.');
     const across=edge??left;
@@ -1447,7 +1462,7 @@ function probeWorkshopRoute(source:BspWorkshopSource,points:readonly Vec3[],loop
         const offset:Vec3=[across[0]/span*width*side/2,across[1]/span*width*side/2,z];
         const hit=probe(add(a,offset),add(b,offset),z<0);
         if(hit&&(!first||hit.t*length<first.distance))first={
-          from:i,to:j,part:(side===0?'Center':side>0?'Left':'Right')+(z<0?' floor':' at +'+z),
+          ...indices,part:(side===0?'Center':side>0?'Left':'Right')+(z<0?' floor':' at +'+z),
           reason:hit.reason,distance:hit.t*length};
       }
     }

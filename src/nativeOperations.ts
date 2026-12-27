@@ -355,18 +355,20 @@ export const campaignFiringId=(encounter:string,id:string)=>'campaignFiring:'+en
 /** Append to the authored squad. Keep existing tactics and point identities,
  * including the native start-derived firing positions on the first edit. */
 export function plotCampaignPoint(entry:NativeEncounterAppend,kind:'patrol'|'firing',position:[number,number,number],
-  group='a',id:string=crypto.randomUUID(),after?:string):NativeEncounterAppend {
+  group='a',id:string=crypto.randomUUID(),after?:string|{beforeFirst:string}):NativeEncounterAppend {
   const at=position.map(Math.fround) as [number,number,number];
   if(at.length!==3||at.some(n=>!Number.isFinite(n)||Math.abs(n)>2048))throw Error('Choose a point inside the map.');
   const same=(p:NativeEncounterStart|NativeFiringPoint)=>p.position.every((v,i)=>Math.fround(v)===at[i]);
   if(kind==='patrol'){
     const points=campaignPatrolPoints(entry);
     if(points.length>=32)throw Error('This squad has 32 patrol points. Remove one before adding another.');
-    const index=after===undefined?points.length:points.findIndex(p=>p.id===after)+1;
-    if(after!==undefined&&!index)throw Error('This waypoint changed. Check the route again.');
+    const prepend=typeof after==='object';
+    const index=prepend?0:after===undefined?points.length:points.findIndex(p=>p.id===after)+1;
+    if(prepend?points[0]?.id!==after.beforeFirst:after!==undefined&&!index)throw Error('This waypoint changed. Check the route again.');
     if(points.slice(index).some(p=>p.locked))throw Error('Unlock the later points before changing their order.');
     const last=points[index-1];
-    if((last&&same(last))||(points[index]&&same(points[index]))||
+    if((prepend&&(entry.behavior?.initialState==='moving_loop'||entry.behavior?.returnState==='moving_loop')&&same(points[points.length-1]))||
+       (last&&same(last))||(points[index]&&same(points[index]))||
        (after!==undefined&&index===points.length&&points.length>1&&same(points[0])))throw Error('Choose a different spot for the next waypoint.');
     const start=last??campaignEncounterStarts(entry)[0];
     const dx=at[0]-start.position[0],dy=at[1]-start.position[1];
