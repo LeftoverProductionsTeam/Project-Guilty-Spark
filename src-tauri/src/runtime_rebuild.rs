@@ -897,6 +897,7 @@ pub(crate) enum VrWorkingSource {
     WorkingTags { expected_build_id: String, expected_source_directory: PathBuf },
     CompiledCrossing { reuse_build_id: String },
     CompiledCopy { verified_copy_id: String },
+    UnchangedCe { copy_revision: String },
 }
 
 #[tauri::command]
@@ -981,6 +982,14 @@ pub(crate) async fn runtime_rebuild_check_vr(
         } else if local && crossing_start.is_none() {
             if let Some(id)=current_ce_copy(&state,&project)? {
                 return Ok(Some(VrWorkingSource::CompiledCopy { verified_copy_id:id }));
+            }
+            if project.quick_forge.is_none() && project.source.as_ref().is_some_and(|s|s.cache_version==609) {
+                let revision=project.fingerprint().map_err(error)?;
+                // Never substitute the original for a native build of the same revision.
+                if !project.builds.iter().any(|b|b.status=="validated" && b.project_fingerprint==revision)
+                    && core::build::can_play_unchanged_ce(&project,inspect(&state,&project)?.as_ref()) {
+                    return Ok(Some(VrWorkingSource::UnchangedCe {copy_revision:revision}));
+                }
             }
         }
         Ok(None)
@@ -2067,6 +2076,36 @@ mod campaign_fixture;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stock_match_auto_copy_never_substitutes_for_edited_source() {
+        // Exercise routing only. No cache is validated or launched here.
+        let (temp,_state,mut project,_build)=super::super::readiness_tests::fixture();
+        let path=temp.path().join("routing.map");
+        fs::write(&path,super::super::readiness_fixture::fixture(609)).unwrap();
+        let mut info=maps::inspect_map(&path,None).unwrap();
+        project.source=Some(project::Source{
+            original_path:path.clone(),preserved_path:path,sha256:info.sha256.clone(),
+            cache_version:609,engine:"Halo Custom Edition".into(),scenario_path:info.scenario_path.clone(),
+            archive:None,resource_directory:None,resource_sha256:Default::default(),audio_resources:None,
+        });
+        project.scene=info.objects.clone();
+        let eligible=core::build::can_play_unchanged_ce;
+        assert!(!eligible(&project,&info));
+        info.header.build="synthetic routing test".into();
+        assert!(eligible(&project,&info));
+        info.tags[0].external=true;
+        assert!(!eligible(&project,&info));
+        info.tags[0].external=false;
+        info.header.scenario_type=0;
+        assert!(!eligible(&project,&info));
+        info.header.scenario_type=1;
+        project.ce_world_translation=Some([1.,0.,0.]);
+        assert!(!eligible(&project,&info));
+        project.ce_world_translation=None;
+        project.source.as_mut().unwrap().sha256.clear();
+        assert!(!eligible(&project,&info));
+    }
+
     #[test]
     fn stock_match_reuses_only_the_current_intact_ce_copy() {
         // Parser and receipt fixture only. No simulated runtime acceptance.

@@ -2478,14 +2478,29 @@ fn start_build(app: tauri::AppHandle, id: String) -> Reply<String> {
     begin_build(app, id)
 }
 #[tauri::command]
-async fn validate_existing(app: tauri::AppHandle, id: String, spatial_edit: Option<bool>) -> Reply<String> {
+async fn validate_existing(app: tauri::AppHandle, window:tauri::WebviewWindow, id: String, spatial_edit: Option<bool>, play_revision:Option<String>) -> Reply<String> {
+    let owner=window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
+        let _source_guard=if play_revision.is_some() {
+            check_document_owner(&state,&id,&owner)?;
+            Some(native_operations_native::source_guard()?)
+        } else {None};
         let p = {
             let library = lock(&state.library)?;
             if spatial_edit == Some(true) { library.saved_project(&id) } else { library.get(&id) }.map_err(error)?
         };
         let i = inspect(&state, &p)?;
+        if let Some(revision)=play_revision.as_deref() {
+            if spatial_edit==Some(true) || p.fingerprint().map_err(error)?!=revision ||
+                !core::build::can_play_unchanged_ce(&p,&i) || baboon_native::has_accepted_source(&state,&id)? ||
+                p.builds.iter().any(|b|b.status=="validated" && b.project_fingerprint==revision) {
+                return Err("The saved map or its build changed. Choose Play again.".into());
+            }
+            core::reject_links(&p.source.as_ref().ok_or("Open a CE map first.")?.preserved_path).map_err(error)?;
+            asset_import_native::guard_import_sources(&state,&p)?;
+            snapshot_project_state(&state,&p,"before-build")?;
+        }
         let tools = if i.header.version == 609 {
             Toolchain::default()
         } else {
@@ -2516,7 +2531,7 @@ async fn validate_existing(app: tauri::AppHandle, id: String, spatial_edit: Opti
                 lib.record_build(&id,&r).map_err(error)?;
                 drop(lib);
                 let _ = app.emit("spark:library-changed", ());
-                Ok(r.message)
+                Ok(if play_revision.is_some() {r.id} else {r.message})
             }
             Err(e) => {
                 let message = e.to_string();

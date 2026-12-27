@@ -1856,13 +1856,17 @@ export default function App() {
         ...Object.fromEntries(VR_PLAYTEST_CONTROLS.map(control=>[control.argument,readMapSession<boolean>(projectId,control.key,false)===true]))};
       await call('runtime_rebuild_check_vr',expected);
       checkCurrent();
-      update(desktop?.crossingStart?'Checking the saved crossing…':'Saving and compiling this map…');
+      update(desktop?.crossingStart?'Checking the saved crossing…':'Saving and checking this map…');
       await save(true,projectId);
       const project=checkCurrent();
-      const workingSource=await call<{expectedBuildId:string;expectedSourceDirectory:string}|{reuseBuildId:string}|{verifiedCopyId:string}|null>('runtime_rebuild_check_vr',{projectId,...expected});
+      const workingSource=await call<{expectedBuildId:string;expectedSourceDirectory:string}|{reuseBuildId:string}|{verifiedCopyId:string}|{copyRevision:string}|null>('runtime_rebuild_check_vr',{projectId,...expected});
       checkCurrent();
       let jobId:string;
-      if(workingSource&&'verifiedCopyId' in workingSource){
+      if(workingSource&&'copyRevision' in workingSource){
+        if(!desktop||desktop.crossingStart||project.quickForge)throw Error('Unexpected CE source. Choose Play again.');
+        update('Verifying a private copy of the original CE map…');
+        jobId=await call<string>('validate_existing',{id:projectId,playRevision:workingSource.copyRevision});
+      }else if(workingSource&&'verifiedCopyId' in workingSource){
         if(!desktop||desktop.crossingStart||project.quickForge)throw Error('Unexpected CE copy. Choose Play again.');
         jobId=workingSource.verifiedCopyId;
         update('Checking the saved CE map copy before play…');

@@ -981,17 +981,27 @@ pub fn validate_spatial_cache(
     validate_cache_copy(project, inspection, tools, jobs_root, job_id, cancel, on_event, true)
 }
 
-fn validate_cache_copy(
-    project: &Project,
-    inspection: &MapInspection,
-    tools: &Toolchain,
-    jobs_root: &Path,
-    job_id: &str,
-    cancel: Arc<AtomicBool>,
-    on_event: impl Fn(JobEvent) + Send + Sync,
-    spatial: bool,
-) -> Result<BuildRecord> {
-    uuid::Uuid::parse_str(job_id).map_err(|_| SparkError::Invalid("Invalid job UUID".into()))?;
+/// Private Play can use the original CE bytes only if no authored map
+/// input requires a compiler. Keep this stricter than manual copy export.
+pub fn can_play_unchanged_ce(project:&Project, inspection:&MapInspection)->bool {
+    let Some(source)=project.source.as_ref() else {return false};
+    inspection.header.version==609 && inspection.header.scenario_type==1 && !inspection.header.legacy_tag_size_repair
+        && !inspection.resources.iter().any(|r|r.required)
+        && !inspection.tags.iter().any(|t|t.external)
+        && crate::source_identity::validate(source,inspection).is_ok()
+        && project.bsp_surface_draft.as_ref().is_none_or(|draft|draft.is_empty())
+        && project.shape_draft.is_none() && project.gameplay_controls.is_none()
+        && project.megaworld_layout.is_none() && project.inherited_bsp_connections.is_empty()
+        && project.extraction_supply.is_empty() && project.extraction_passenger_fares.is_empty()
+        && project.forge_sidecar.is_none() && project.scenario_script_draft.is_none()
+        && project.studio.as_ref().is_none_or(|studio|studio.missions.is_empty() && studio.shots.is_empty()
+            && studio.cinematic_trigger_volume.is_none() && studio.dialogue_cues.is_empty()
+            && studio.effect_cues.is_empty() && studio.actor_pose_cues.is_empty()
+            && studio.actor_animation_cues.is_empty())
+        && cache_copy_inputs(project,inspection,false).is_ok()
+}
+
+fn cache_copy_inputs(project:&Project,inspection:&MapInspection,spatial:bool)->Result<()> {
     if !matches!(inspection.header.version, 13 | 609)
         || inspection.header.extended
         || inspection.header.compressed
@@ -1020,6 +1030,21 @@ fn validate_cache_copy(
             "Project changes require extraction and rebuilding. Existing-cache validation only accepts an unchanged source map."
         });
     }
+    Ok(())
+}
+
+fn validate_cache_copy(
+    project: &Project,
+    inspection: &MapInspection,
+    tools: &Toolchain,
+    jobs_root: &Path,
+    job_id: &str,
+    cancel: Arc<AtomicBool>,
+    on_event: impl Fn(JobEvent) + Send + Sync,
+    spatial: bool,
+) -> Result<BuildRecord> {
+    uuid::Uuid::parse_str(job_id).map_err(|_| SparkError::Invalid("Invalid job UUID".into()))?;
+    cache_copy_inputs(project,inspection,spatial)?;
     let source = project
         .source
         .as_ref()
