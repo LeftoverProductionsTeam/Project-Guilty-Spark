@@ -8,6 +8,8 @@
 
 **C32-gametypes · source only** · [Multiplayer markers](BSP_WORKSHOP.md#copy-multiplayer-objectives) passed in-memory duplicate and cross-map clipboard checks with separate teleporter links, hills, ordered Race and Oddball markers, channel exhaustion, locked edits and history reversal. After streaming verify the installed Inspector, saved room, reopen, native markers and gameplay. No acceptance change.
 
+**C63-native-door-logic · campaign garage doors in source.** A single edit binds repeated boarding and empty events to open and close a door. In-memory checks with simulated imports covered existing names, two independent saved-set transfers, serialized targets, Undo/Redo and rejection of invalid vehicle targets, open doors and noncampaign destinations. Installed editing, native compilation and occupant transitions still pending.
+
 **C63-native-door-logic · reusable conditional devices in source.** Workshop sets and clipboard transfers collect connected counter rules together. Two pastes retained independent counters, branches and local campaign area waits after JSON round trip with simulated imports. Invalid splits, detached rules and noncampaign waits rejected. Incomplete pending installed placement, native build and in-game branch verification.
 
 **P04-003 · reusable campaign stages in source.** The destination can take a consecutive section of a fight, keep its entrance, use a local area or start automatically. In-memory placement with simulated imports passed for individual stages and stages two through three of a 16-step sequence, including a 45-second deadline, route, reward and omitted dependencies. Still incomplete. Group installed editing, history, native script compilation, checkpoint and timed retry checks after streaming.

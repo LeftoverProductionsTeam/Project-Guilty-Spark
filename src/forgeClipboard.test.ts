@@ -5,7 +5,7 @@ import {auditClassicNetgame,classicModeChecklist,linkedMarkers,makeFourPointHill
 import { planTeamCopy, copyWorkshopSet, placeCtfBase, removeForgeNodes, duplicateForgeNodes, createBrush, appendForgeNodes, forgeNodes } from './forge';
 import {attachAssetImport} from './nativeAssetImport';
 import {copyCampaignSpawner,customizeCampaignCombat,type NativeEncounterAppend} from './nativeOperations';
-import {connectDoor,setDevicePositionControl,addLogicTrigger,addCampaignFight,readCampaignFight,combatStages,combatSteps,moveCombatStage} from './nativeLogic';
+import {connectGarageDoor,connectDoor,setDevicePositionControl,addLogicTrigger,addCampaignFight,readCampaignFight,combatStages,combatSteps,moveCombatStage} from './nativeLogic';
 import { PlacementImportError, placeTransferredFight,planSquadTransfer,prepareSquadTransfer,pastePlacementOptions,pasteMaterialOptions, saveVolumeItems, prepareSavedVolume, prepareVolumeMaterials, applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
 import { historyReducer, initialHistory } from './editor';
 import type { Project, NativeAssetImport } from './types';
@@ -137,6 +137,53 @@ it('copies imported bindings with the original document path and keeps native na
   wrong.nativeImports[0].tagPath = 'another/native/tag';
   await expect(prepareForgePaste(target, wrong, prepare)).rejects.toThrow(/differs/);
 });
+it('connects and transfers independent campaign garage doors',async()=>{
+  const source=project(),doc=source.quickForge!;
+  const vehicle=doc.placements[0];
+  Object.assign(vehicle,{id:'car',tagClass:'vehi',name:'Hog',tagPath:'vehicles/hog'});
+  doc.placements.push({...vehicle,id:'gate',tagClass:'mach',name:'Door',tagId:8,tagPath:'devices/door'});
+  assert.throws(()=>connectGarageDoor(doc,'car','gate'),/campaign/);
+  doc.gameMode='campaign';
+  source.quickForge=connectGarageDoor(doc,'car','gate');
+  assert.equal(vehicle.nativeName,undefined);
+  assert.equal(source.quickForge.placements[0].nativeName,'garage_vehicle_1');
+  const open={...doc,logic:{schemaVersion:1 as const,triggers:[],rules:[],devices:[{placementId:'gate',powered:true,initialPosition:1}]}};
+  assert.throws(()=>connectGarageDoor(open,'car','gate'),/closed/);
+  const named=structuredClone(doc);
+  named.placements[0].nativeName='scout_vehicle';
+  assert.equal(connectGarageDoor(named,'car','gate').placements[0].nativeName,'scout_vehicle');
+  assert.throws(()=>connectGarageDoor(source.quickForge!,'car','gate'),/controller/);
+  const missing=saveVolumeItems(source,['gate'],true);
+  assert.equal(missing.wiring!.omitted,2);
+  assert.equal(missing.wiring!.rules.length,0);
+  const clip=saveVolumeItems(source,['gate','car'],true);
+  const extract=async(_p:Project,asset:{tagId:number;class:string;path:string})=>
+    ({...binding,id:'local'+asset.tagId,tagId:asset.tagId,tagClass:asset.class,tagPath:asset.path,nativePath:'gs_assets_dest/'+asset.path});
+  const target={...project(),id:'dest'};
+  assert.match(String(await prepareForgePaste(target,clip,extract).catch(String)),/require a campaign/);
+  target.quickForge!.gameMode='campaign';
+  const invalid=structuredClone(clip);
+  invalid.wiring!.rules[0].event={kind:'vehicleOccupied',targetId:'gate'};
+  assert.match(String(await prepareForgePaste(target,invalid,extract).catch(String)),/incomplete or unsupported/);
+  const ready=await prepareForgePaste(target,clip,extract);
+  const first=applyForgePaste(target,ready).project;
+  const second=applyForgePaste(first,ready,[5,0,0]).project;
+  const reopened=JSON.parse(JSON.stringify(second)) as Project;
+  const cars=reopened.quickForge!.placements.filter(p=>p.tagClass==='vehi');
+  const doors=reopened.quickForge!.placements.filter(p=>p.tagClass==='mach');
+  assert.deepEqual(cars.map(p=>p.nativeName),['garage_vehicle_1','garage_vehicle_2']);
+  for(const i of [0,1]){
+    const pair=reopened.quickForge!.logic!.rules.slice(i*2,i*2+2);
+    assert.deepEqual(pair.map(r=>r.event),['vehicleOccupied','vehicleEmpty'].map(kind=>({kind,targetId:cars[i].id})));
+    assert.deepEqual(pair.map(r=>r.actions),[1,0].map(value=>[{kind:'devicePosition',targetId:doors[i].id,value}]));
+    assert.ok(pair.every(r=>r.enabled&&!r.once));
+  }
+  const history=historyReducer(historyReducer(initialHistory,{type:'load',project:first}),{type:'edit',project:second,description:'Copy garage'});
+  const undone=historyReducer(history,{type:'undo'});
+  assert.deepEqual(undone.current,first);
+  assert.deepEqual(historyReducer(undone,{type:'redo'}).current!.quickForge,second.quickForge);
+});
+
 it('remaps connected doors, switch conditions and triggers as one paste and refuses external links',async()=>{
   const from=project(),door=from.quickForge!.placements[0];
   Object.assign(door,{id:'door',name:'Door',tagClass:'mach',tagPath:'devices/door'});

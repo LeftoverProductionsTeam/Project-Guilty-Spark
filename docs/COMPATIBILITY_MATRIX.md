@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+- C63-native-door-logic campaign garage authoring uses Spark’s existing native_logic.rs VehicleOccupied, VehicleEmpty and DevicePosition. Original Spark UI and transfer code, no new upstream sources or license changes. In-memory checks only. No release build.
+
 - C63-native-door-logic extends Spark’s own visual counter, branch and device transfer using the existing native_logic.rs contract. Original Spark work without external adaptations or added dependencies. Source checks with simulated imports only. No release build.
 
 - P04-003 selective campaign stage transfer extends Spark’s existing visual sequence reader, formation placement and fight writer. Original work with no external adaptations or dependency changes. In-memory placement passed with simulated imports. Native compiler and runtime checks queued for the grouped session.

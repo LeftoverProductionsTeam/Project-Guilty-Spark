@@ -48,6 +48,8 @@ Set the rotation and drag the saved set into a Workshop map. Review the destinat
 
 ## Copy a door and its controls
 
+For a campaign garage, select the vehicle and use **Logic / Events → Garage door → Connect garage door**. Include the vehicle and its door together in the saved set. Each connected copy gets its own vehicle name. Transport roles and crew assignments remain in the source.
+
 Select the door, its switch, the trigger areas and any other devices used by the same event. In the World Outliner choose **Copy**. Open the destination and choose **Paste…**. Leave **Keep connections and independent counters** checked. Review any omitted links before pasting. To copy only the objects, clear the checkbox.
 
 In BSP Workshop, include those same items in the room selection, enable **Copy connections and independent counters** and choose **Copy set here**. The copies get independent bindings. The original door stays connected to its original controls.

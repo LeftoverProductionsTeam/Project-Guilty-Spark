@@ -14,7 +14,7 @@ import {
   copyDeviceBehavior,
   isLogicTarget, eligibleCrew, crewSeatReview, passengerSeatIssue, referencesLogicTarget, reservedSequenceTargets, removeSequenceStep, checkpointAfterFight, campaignSequenceIssue, sequenceTextIssue, sequenceVariables, renameSequenceWriter, variableSequenceIssue,
   logicDocument,
-  setNativeLogicName,
+  setNativeLogicName, connectGarageDoor,
   setDevicePositionControl,
   setNativeTransportSignals,
   transportSignalNames,
@@ -167,6 +167,9 @@ export default function LogicEvents({
       : doors.some((d) => d.id === targetId)
         ? targetId
         : (doors[0]?.id ?? '');
+  const garageLinked=campaign&&vehicleSelected&&target&&['vehicleOccupied','vehicleEmpty'].every(kind=>
+    logic?.rules.some(r=>r.event.kind===kind&&'targetId' in r.event&&r.event.targetId===node.value.id&&
+      r.actions.some(a=>a.kind==='devicePosition'&&a.targetId===target)));
   const [allSequences,setAllSequences]=useState(false);
   const allRules=logic?.rules??[];
   const filterId=node && isLogicTarget(node)?node.value.id:null;
@@ -258,6 +261,23 @@ export default function LogicEvents({
               A native binding does not enable a game mode. Extraction also needs both controls, both volumes and a compatible runtime.</small>
           </label>}
           {vehicleSelected&&<>
+            {campaign&&<div className="studio-fields">
+              <label>Garage door
+                <select value={target} disabled={!doors.length} onChange={e=>setTargetId(e.target.value)}>
+                  {!doors.length&&<option value="">Place a door first</option>}
+                  {doors.map(d=><option key={d.id} value={d.id}>{d.name} · {d.position.map(n=>Number(n.toFixed(1))).join(', ')}</option>)}
+                </select>
+              </label>
+              {garageLinked?<small role="status">Connected. Edit the boarding and exit events below.</small>:<>
+              <button type="button" disabled={!target||node.value.locked} onClick={()=>{
+                try{
+                  commit(connectGarageDoor(latestDocument.current,node.value.id,target),'Connect vehicle to garage door');
+                  setError('');
+                }catch(error){setError(String(error));}
+              }}>Connect garage door</button>
+              <small>Opens when someone boards and closes when the last occupant leaves.</small>
+              </>}
+            </div>}
             {vehicleNamingUnavailable?<p className="forge-hint">Vehicle script names require editable solo source. Use the matching native source editor for recovered maps; multiplayer collections do not expose these bindings.</p>:<div className="button-row" aria-label="Forerunner transport vehicle roles">
               {['extraction_pelican','extraction_spirit'].map(name=><button key={name} disabled={node?.value.locked||hasTransportSignals||nativeBindingName===name} title={hasTransportSignals?'Disable transport groups before changing the craft role.':undefined} onClick={()=>applyNativeBinding(name)}>{name==='extraction_pelican'?'Bind UNSC Pelican':'Bind Covenant Spirit'}</button>)}
             </div>}
@@ -282,7 +302,7 @@ export default function LogicEvents({
               <p className="forge-hint">Save the vehicle and read seats from the build kit. Matching uses exact case. The build checks capacity again. Boarding waits for living actors and a working vehicle.</p>
               </>}
             </details>
-            <p className="forge-hint">A native vehicle name is not a flight controller. In Forerunner Extraction, declaring either transport requires physical boarding: provide the correct craft, usable seats, pilot, approach/landing/return scripts and crew callbacks. Spark does not grant loot, teleport passengers or verify flight here. Duplicate copies start unnamed.</p>
+            <p className="forge-hint">A native vehicle name is not a flight controller. In Forerunner Extraction, declaring either transport requires physical boarding: provide the correct craft, usable seats, pilot, approach/landing/return scripts and crew callbacks. Spark does not grant loot, teleport passengers or verify flight here. Copied vehicle events get fresh names. Transport roles stay with the original.</p>
           </>}
           {(node?.type==='trigger'||controlSelected)&&<div className="button-row" aria-label="Forerunner native Extraction marker roles">
             {(node?.type==='trigger'?

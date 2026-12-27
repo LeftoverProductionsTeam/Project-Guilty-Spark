@@ -672,6 +672,51 @@ export function addLogicTrigger(
 }
 /** Reusable parameterized behavior template; its bindings are instance IDs,
  * never extra fields in a device tag or native binary patches. */
+function logicNameCount(doc:QuickForgeDocument){
+  return doc.placements.filter(p=>p.nativeName).length+(doc.logic?.devices.length??0)+
+    (doc.logic?.rules.reduce((sum,r)=>sum+(r.enabled?r.actions.filter(a=>a.kind==='releaseSupplies').length:0),0)??0);
+}
+
+function nameEventVehicle(doc:QuickForgeDocument,id:string){
+  const vehicle=doc.placements.find(p=>p.id===id&&p.tagClass==='vehi');
+  if(!vehicle||vehicle.locked)throw Error('Select an unlocked vehicle in this campaign.');
+  if(vehicle.nativeName)return doc;
+  const used=new Set([...doc.placements.map(p=>p.nativeName),...(doc.logic?.devices??[]).map(d=>d.nativeName),
+    ...(doc.logic?.triggers??[]).map(t=>t.nativeName)]);
+  let index=1;
+  while(used.has('garage_vehicle_'+index))index++;
+  return setNativeLogicName(doc,{type:'placement',value:vehicle},'garage_vehicle_'+index);
+}
+
+export function connectGarageDoor(doc:QuickForgeDocument,vehicleId:string,doorId:string){
+  if(doc.native||doc.gameMode!=='campaign'||doc.logic?.manualSource!=null)
+    throw Error('Choose an editable campaign with visual events.');
+  const door=doc.placements.find(p=>p.id===doorId&&p.tagClass==='mach');
+  if(!door||door.locked)throw Error('Place or unlock a door before connecting it.');
+  const target=nameEventVehicle(doc,vehicleId);
+  const logic=logicDocument(target);
+  if(logic.rules.length>30)throw Error('Free two sequences for opening and closing the door.');
+  const binding=logic.devices.find(d=>d.placementId===doorId);
+  if(binding?.positionControlId||binding?.nativeName?.startsWith('extraction_')||
+    logic.rules.some(r=>r.actions.some(a=>a.kind==='devicePosition'&&a.targetId===doorId)))
+    throw Error('This door already has a controller. Choose another door or remove the existing connection.');
+  if(binding&&!binding.powered)throw Error('Turn on the door’s power before connecting it.');
+  if(binding&&binding.initialPosition!==0)throw Error('Set the door’s starting position to closed before connecting it.');
+  if(!binding&&logic.devices.length>=64)throw Error('Free a device slot for the door.');
+  bindLogicDevice(logic,doorId);
+  if(logicNameCount({...target,logic})>512)
+    throw Error('Free a named object slot before connecting the door.');
+  for(const kind of ['vehicleOccupied','vehicleEmpty'] as const){
+    const enter=kind==='vehicleOccupied';
+    logic.rules.push({id:crypto.randomUUID(),enabled:true,once:false,
+      name:enter?'Board vehicle → open door':'Last occupant leaves → close door',
+      event:{kind,targetId:vehicleId},actions:[{kind:'devicePosition',targetId:doorId,value:enter?1:0}]});
+  }
+  const next={...target,logic};
+  delete next.logicPreview;
+  return next;
+}
+
 export function connectDoor(
   doc: QuickForgeDocument,
   triggerId: string,
@@ -978,7 +1023,7 @@ function circuitGroups(rules:LogicRule[]){
   return groups;
 }
 
-function localDeviceRule(r:LogicRule,triggers:Set<string>,bound:Set<string>){
+function localDeviceRule(r:LogicRule,triggers:Set<string>,bound:Set<string>,vehicles:Set<string>){
   const unit=(n:number)=>Number.isFinite(n)&&n>=0&&n<=1;
   const seconds=(n:number)=>Number.isFinite(n)&&n>=0&&n<=3600;
   const short=(n:number)=>Number.isInteger(n)&&n>=-32768&&n<=32767;
@@ -989,7 +1034,7 @@ function localDeviceRule(r:LogicRule,triggers:Set<string>,bound:Set<string>){
     Array.isArray(r.actions)&&r.actions.length>0&&r.actions.length<=16&&
     (!b||validName(b.name)&&comparison(b.comparison)&&short(b.value)&&
       (b.otherwiseFrom===undefined||Number.isInteger(b.otherwiseFrom)&&b.otherwiseFrom>0&&b.otherwiseFrom<r.actions.length))&&
-    (e.kind==='timer'?seconds(e.seconds):e.kind==='variable'?validName(e.name)&&short(e.atLeast)&&(e.comparison===undefined||comparison(e.comparison)):
+    (e.kind==='timer'?seconds(e.seconds)&&(r.once||e.seconds>=1/30):e.kind==='vehicleOccupied'||e.kind==='vehicleEmpty'?vehicles.has(e.targetId):e.kind==='variable'?validName(e.name)&&short(e.atLeast)&&(e.comparison===undefined||comparison(e.comparison)):
       (e.kind==='enter'||e.kind==='exit')&&triggers.has(e.triggerId))&&
     (r.condition==null||bound.has(r.condition.targetId)&&unit(r.condition.atLeast))&&
     r.actions.every(a=>{
@@ -1010,8 +1055,9 @@ function localDeviceRule(r:LogicRule,triggers:Set<string>,bound:Set<string>){
 export function collectDeviceLinks(doc:Pick<QuickForgeDocument,'logic'|'native'>,nodes:ForgeNode[]):DeviceLinks|undefined{
   const logic=doc.logic;
   if(!logic)return;
+  const vehicles=new Set(nodes.filter(n=>n.type==='placement'&&n.value.tagClass==='vehi').map(n=>n.value.id));
   const selected=new Set(nodes.filter(n=>n.type==='trigger'||(n.type==='placement'&&
-    (n.value.tagClass==='mach'||n.value.tagClass==='ctrl'))).map(n=>n.value.id));
+    (n.value.tagClass==='mach'||n.value.tagClass==='ctrl'||n.value.tagClass==='vehi'))).map(n=>n.value.id));
   if(!selected.size)return;
   const links:DeviceLinks={devices:[],rules:[],omitted:0};
   const bound=new Set(logic.devices.filter(d=>selected.has(d.placementId)&&
@@ -1030,7 +1076,7 @@ export function collectDeviceLinks(doc:Pick<QuickForgeDocument,'logic'|'native'>
   const kept=new Set<LogicRule>();
   for(const group of circuitGroups(logic.rules)){
     if(!group.some(rule=>[...selected].some(id=>referencesLogicTarget(rule,id))))continue;
-    if(!group.every(rule=>localDeviceRule(rule,triggers,bound))||variableSequenceIssue(group)){
+    if(!group.every(rule=>localDeviceRule(rule,triggers,bound,vehicles))||variableSequenceIssue(group)){
       links.omitted+=group.length;
       continue;
     }
@@ -1044,9 +1090,10 @@ export function collectDeviceLinks(doc:Pick<QuickForgeDocument,'logic'|'native'>
 
 export function validateDeviceLinks(links:DeviceLinks,nodes:ForgeNode[]){
   const unit=(n:number)=>Number.isFinite(n)&&n>=0&&n<=1;
-  const triggers=new Set<string>(),devices=new Map<string,string>(),bound=new Set<string>();
+  const triggers=new Set<string>(),devices=new Map<string,string>(),bound=new Set<string>(),vehicles=new Set<string>();
   for(const n of nodes){
     if(n.type==='trigger')triggers.add(n.value.id);
+    if(n.type==='placement'&&n.value.tagClass==='vehi')vehicles.add(n.value.id);
     if(n.type==='placement'&&['mach','ctrl'].includes(n.value.tagClass))devices.set(n.value.id,n.value.tagClass);
   }
   if(!Array.isArray(links.devices)||links.devices.length>64||!Array.isArray(links.rules)||links.rules.length>32||
@@ -1059,8 +1106,8 @@ export function validateDeviceLinks(links:DeviceLinks,nodes:ForgeNode[]){
   for(const d of links.devices)if(d.positionControlId!=null&&
     (devices.get(d.placementId)!=='mach'||devices.get(d.positionControlId)!=='ctrl'||!bound.has(d.positionControlId)))
     throw Error('Include the switch with its machine.');
-  if(!links.rules.every(r=>localDeviceRule(r,triggers,bound))||variableSequenceIssue(links.rules)||
-    circuitGroups(links.rules).some(group=>!group.some(r=>[...bound,...triggers].some(id=>referencesLogicTarget(r,id)))))
+  if(!links.rules.every(r=>localDeviceRule(r,triggers,bound,vehicles))||variableSequenceIssue(links.rules)||
+    circuitGroups(links.rules).some(group=>!group.some(r=>[...bound,...triggers,...vehicles].some(id=>referencesLogicTarget(r,id)))))
     throw Error('A copied connection is incomplete or unsupported.');
 }
 
@@ -1071,9 +1118,9 @@ export function pasteWiringIssue(doc:QuickForgeDocument,links?:DeviceLinks){
     return 'Waiting for an area requires a campaign. Paste without connections or choose a campaign.';
   if((doc.logic?.devices.length??0)+links.devices.length>64||(doc.logic?.rules.length??0)+links.rules.length>32)
     return 'The level supports 64 devices and 32 sequences. Free space or paste without connections.';
-  const names=doc.placements.filter(p=>p.nativeName).length+(doc.logic?.devices.length??0)+
-    (doc.logic?.rules.reduce((sum,r)=>sum+(r.enabled?r.actions.filter(a=>a.kind==='releaseSupplies').length:0),0)??0);
-  if(names+links.devices.length>512)return 'This would exceed 512 named objects. Paste without connections or remove unused names.';
+  const vehicles=new Set(links.rules.flatMap(r=>'targetId' in r.event?[r.event.targetId]:[]));
+  if(vehicles.size&&doc.gameMode!=='campaign')return 'Vehicle connections require a campaign. Paste without connections or choose a campaign.';
+  if(logicNameCount(doc)+links.devices.length+vehicles.size>512)return 'This would exceed 512 named objects. Paste without connections or remove unused names.';
   return '';
 }
 
@@ -1087,7 +1134,10 @@ export function attachDeviceLinks(doc:QuickForgeDocument,links:DeviceLinks,nodes
     if(!value)throw Error('A connected object was not pasted. Copy the full selection again.');
     return value;
   };
-  const logic=logicDocument(doc);
+  let target=doc;
+  const eventVehicles=new Set(links.rules.flatMap(({event})=>event.kind==='vehicleOccupied'||event.kind==='vehicleEmpty'?[event.targetId]:[]));
+  for(const id of eventVehicles)target=nameEventVehicle(target,local(id));
+  const logic=logicDocument(target);
   for(const d of links.devices)logic.devices.push({placementId:local(d.placementId),powered:d.powered,initialPosition:d.initialPosition,
     ...(d.positionControlId?{positionControlId:local(d.positionControlId)}:{})});
   const reserved=new Set([...logic.rules,...links.rules].flatMap(r=>[...circuitNames(r)]));
@@ -1107,9 +1157,9 @@ export function attachDeviceLinks(doc:QuickForgeDocument,links:DeviceLinks,nodes
   };
   for(const r of links.rules){
     const e=r.event,b=r.branch;
-    if(e.kind!=='timer'&&e.kind!=='enter'&&e.kind!=='exit'&&e.kind!=='variable')throw Error('Unsupported copied event.');
+    if(e.kind!=='timer'&&e.kind!=='enter'&&e.kind!=='exit'&&e.kind!=='variable'&&e.kind!=='vehicleOccupied'&&e.kind!=='vehicleEmpty')throw Error('Unsupported copied event.');
     logic.rules.push({id:crypto.randomUUID(),name:r.name,enabled:r.enabled,once:r.once,
-      event:e.kind==='timer'?{kind:e.kind,seconds:e.seconds}:e.kind==='variable'?
+      event:e.kind==='vehicleOccupied'||e.kind==='vehicleEmpty'?{kind:e.kind,targetId:local(e.targetId)}:e.kind==='timer'?{kind:e.kind,seconds:e.seconds}:e.kind==='variable'?
         {kind:e.kind,name:counter(e.name),atLeast:e.atLeast,comparison:e.comparison}:{kind:e.kind,triggerId:local(e.triggerId)},
       ...(b?{branch:{name:counter(b.name),comparison:b.comparison,value:b.value,otherwiseFrom:b.otherwiseFrom}}:{}),
       ...(r.condition?{condition:{targetId:local(r.condition.targetId),atLeast:r.condition.atLeast}}:{}),
@@ -1122,7 +1172,7 @@ export function attachDeviceLinks(doc:QuickForgeDocument,links:DeviceLinks,nodes
         throw Error('Unsupported copied action.');
       })});
   }
-  const next={...doc,logic};
+  const next={...target,logic};
   delete next.logicPreview;
   return next;
 }
