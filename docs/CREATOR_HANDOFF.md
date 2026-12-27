@@ -1,5 +1,9 @@
 # Spark creator handoff
 
+**Play into the next CE mission**
+
+Use Properties → Add sequence. Choose Timer, enter the delay and set the last step to Finish mission. Choose Browse Forerunner campaigns → Installed campaigns. Save, build and click Play. The status clears the first map’s confirmation when Halo changes missions. “Read the tags” means that the second map opened. Check that you can see and play it before sharing.
+
 **Link a CE mission in private Play (source build)**
 
 In the final sequence, choose Finish mission → Next campaign map → Browse Forerunner campaigns. Pick an installed CE mission. Save and rebuild. Play copies direct links from the installed CE folder. Choosing a Spark project by name does not install its build. If you revise the destination, install the revised copy before testing. Check the second mission in Forerunner when the starting map’s confirmation clears.
