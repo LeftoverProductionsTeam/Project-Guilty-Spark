@@ -24,7 +24,7 @@ import {openMapPreviewSource} from '../mapPreviewSource';
 import { publishTextureResources, useTextureResourceScope } from '../textureResourceScope';
 import { prepareCampaignActor, prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard, useAssetPlacementFailures } from '../nativeAssetImport';
 import { draggedAsset } from '../assetDragRegistry';
-import {type ForgeClipboard,pastePlacementOptions,pasteMaterialOptions,copyForgeSelection,readForgeSelection,prepareVolumeMaterials,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
+import {type ForgeClipboard,pastePlacementOptions,pasteMaterialOptions,copyForgeSelection,readForgeSelection,saveVolumeItems,validateVolumeItems,prepareSavedVolume,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
 import MapExport from './MapExport';
 import BuildTargets from './BuildTargets';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
@@ -448,7 +448,8 @@ export function NewMapWizard({
     </div>
   );
 }
-function PasteMaterials({project,clip,onPaste,onCancel}:{
+function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly}:{
+  shapesOnly?:()=>void;
   project:Project;clip:ForgeClipboard;onPaste:(choices:Map<string,string>,assets:Map<string,string>,wire:boolean)=>void;onCancel:()=>void;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
@@ -468,12 +469,13 @@ function PasteMaterials({project,clip,onPaste,onCancel}:{
   const [wire,setWire]=useState(true);
   const links=clip.wiring;
   const wiringIssue=wire?pasteWiringIssue(project.quickForge!,links):'';
-  const title=links?'Paste objects and connections':assets.length?rows.length?'Paste assets and materials':'Paste assets':'Paste with materials';
+  const title=shapesOnly?'Place saved set':links?'Paste objects and connections':assets.length?rows.length?'Paste assets and materials':'Paste assets':'Paste with materials';
   const needs=rows.filter(({material,required})=>required&&!choices.has(material.id));
   const total=project.quickForge!.materials.length+rows.filter(({material,same})=>!same&&!choices.has(material.id)).length;
   return <dialog ref={dialog} role="dialog" aria-label={title} className="forge-paste-materials"
     onCancel={onCancel} onKeyDown={event=>event.stopPropagation()}>
     <h3>{title}</h3>
+    {shapesOnly&&<small>{clip.nodes.length} gameplay item{clip.nodes.length===1?'':'s'} will move and rotate with the set.</small>}
     {links&&<>
       {!!(links.devices.length||links.rules.length)&&<label><input type="checkbox" checked={wire} onChange={e=>setWire(e.target.checked)}/>
         Keep device settings and connections ({links.devices.length} devices · {links.rules.length} sequences)
@@ -520,7 +522,8 @@ function PasteMaterials({project,clip,onPaste,onCancel}:{
     <p role="status">{unresolved.length?unresolved.length+' asset choices remaining.':!rows.length?clip.nodes.length+' objects ready to paste.':needs.length?available.length?'Choose replacements for materials without a verified source.':'Add a surface material to this map first.':
       total>64?'Reuse '+(total-64)+' more materials to fit this map.':total+' of 64 material slots after paste.'}</p>
     <div className="button-row">
-      <button type="button" className="primary" disabled={!!wiringIssue||!!unresolved.length||!!needs.length||total>64} onClick={()=>onPaste(choices,replacements,wire)}>Paste</button>
+      <button type="button" className="primary" disabled={!!wiringIssue||!!unresolved.length||!!needs.length||total>64} onClick={()=>onPaste(choices,replacements,wire)}>{shapesOnly?'Place with items':'Paste'}</button>
+      {shapesOnly&&<button type="button" onClick={shapesOnly}>Place shapes only</button>}
       <button type="button" onClick={onCancel}>Cancel</button>
     </div>
   </dialog>;
@@ -872,12 +875,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }
   const [tunnel,setTunnel]=useMapState(project.id,'bsp.tunnelOptions',()=>({...tunnelDefaults}));
   const [prefabs,setPrefabs]=useState(readVolumePrefabs);
-  const [lastSet,setLastSet]=useState<WorkshopSetSelection>();
-  function rememberPlacedSet(next:QuickForgeDocument,anchorId:string){
+  const [lastSet,setLastSet]=useState<WorkshopSetSelection & {itemIds?:string[]}>();
+  function rememberPlacedSet(next:QuickForgeDocument,anchorId:string,itemIds:string[]=[]){
     if(!next.workshop||!doc.workshop)return;
     const volumes=next.workshop.brushes.slice(doc.workshop.brushes.length).map(b=>b.id).filter(id=>id!==anchorId);
     const portals=next.workshop.portals.slice(doc.workshop.portals.length).map(p=>p.id);
-    setLastSet(volumes.length||portals.length?{anchorId,volumes,portals}:undefined);
+    setLastSet(volumes.length||portals.length||itemIds.length?{anchorId,volumes,portals,itemIds}:undefined);
   }
   const [prefabHeading,setPrefabHeading]=useMapState(project.id,'bsp.prefabHeading',0);
   const [materialPlan,setMaterialPlan]=useState<{projectId:string;prefabId:string;materials:Map<string,string>}>();
@@ -889,14 +892,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     catch{notify('Could not save volumes on this device. Free local storage and try again.','error');return false;}
   };
   const selectedVolume=doc.workshop?.brushes.find(b=>b.id===(bspMode?workshopSelection:surfaceSelection)?.brushId);
-  function saveSelectedVolume(volumes:string[]=[],portals?:string[],name=""){
+  function saveSelectedVolume(volumes:string[]=[],portals?:string[],name="",items:string[]=[],wire=false){
     if(!selectedVolume)return false;
     try{
       const included=portals??doc.workshop?.portals.filter(p=>p.fit?.brushId===selectedVolume.id).map(p=>p.id)??[];
       const prefab=saveVolumePrefab(doc,selectedVolume.id,volumes,included,project.nativeAssetImports);
+      if(items.length)prefab.items=saveVolumeItems(project,items,wire);
       const saved=readVolumePrefabs();
       const labels=saved.map(p=>({...p.brush,name:p.label??p.brush.name}));
-      if(volumes.length||portals?.length){
+      if(volumes.length||portals?.length||items.length||name){
         const label=name||selectedVolume.name.slice(0,24)+' set';
         prefab.label=labels.some(b=>b.name.toLowerCase()===label.toLowerCase())?nextWorkshopName(labels,label):label;
       }else prefab.brush.name=nextWorkshopName(labels,selectedVolume.name.slice(0,26)+' copy');
@@ -1497,7 +1501,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
     return false;
   }
-  const [pasteRequest,setPasteRequest]=useState<{clip:ForgeClipboard;destination:QuickForgeDocument}>();
+  const [pasteRequest,setPasteRequest]=useState<{clip:ForgeClipboard;destination:QuickForgeDocument;saved?:{key:string;point:Vec3;material:string}}>();
   useEffect(()=>setPasteRequest(undefined),[doc,project.id,activity.active,studioRole,bspMode]);
   function copySelection(){
     try{
@@ -2145,21 +2149,34 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const source = doc.workshop!;
     return {...doc, workshop:updateWorkshopVolume(source,brush)};
   }
-  async function placeSavedVolume(key:string,point:Vec3,material:string){
+  function finishSavedDrop(assets?:Map<string,string>,wire=false){
+    const request=pasteRequest?.saved;
+    setPasteRequest(undefined);
+    if(!request||!activity.active||latestProject.current.quickForge!==doc)return;
+    void placeSavedVolume(request.key,request.point,request.material,assets?{assets,wire}:null).then(brushId=>{
+      if(!brushId||!assetAlive.current)return;
+      if(bspMode)setWorkshopSelection({brushId});else setSurfaceSelection({brushId});
+    });
+  }
+  async function placeSavedVolume(key:string,point:Vec3,material:string,items?:{assets:Map<string,string>;wire:boolean}|null){
     if(!doc.workshop||doc.native||studioRole==='viewer'||surfaceEditing.current||bspBusy||assetBusy)return;
     const source=construction.prefabs.find(p=>'prefab:'+p.id===key);
     if(!source){notify('This saved volume is no longer available.','error');return;}
+    if(source.items&&items===undefined){
+      try{validateVolumeItems(source.items);}
+      catch(error){notify(String(error),'error');return;}
+      setPasteRequest({clip:source.items,destination:doc,saved:{key,point,material}});
+      return;
+    }
     surfaceEditing.current=true;
     setSurfaceBusy(true);
     const release=beginProjectMutation(project.id);
     let failure:Error|undefined;
     try{
-      const {prefab,bindings}=await prepareVolumeMaterials(latestProject.current,source,undefined,
-        replacements?.prefabId===source.id?replacements.materials:undefined);
-      if(!assetAlive.current||latestProject.current.quickForge!==doc)throw Error('The map changed while loading shaders. Drop the set again.');
-      const placed=placeLibrarySection(doc,key,point,material,{...construction,prefabs:[prefab]});
-      await validateWorkshopEdit(placed.document,'Place saved volume',bindings);
-      rememberPlacedSet(placed.document,placed.brushId);
+      const placed=await prepareSavedVolume(latestProject.current,source,point,material,construction,items??undefined);
+      if(!assetAlive.current||latestProject.current.quickForge!==doc)throw Error('The map changed while loading the set. Drop it again.');
+      await validateWorkshopEdit(placed.document,items?'Place saved set with items':'Place saved volume',placed.bindings);
+      rememberPlacedSet(placed.document,placed.brushId,placed.itemIds);
       return placed.brushId;
     }catch(error){
       failure=new Error('The saved volume could not be placed.');
@@ -2322,7 +2339,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   return (
     <div className={`forge-workspace ${bspMode ? 'bsp-active' : ''}`}>
       {pasteRequest?.destination===doc&&activity.active&&<PasteMaterials project={project} clip={pasteRequest.clip}
-        onCancel={()=>setPasteRequest(undefined)} onPaste={(choices,assets,wire)=>void commitPaste(pasteRequest.clip,choices,assets,wire)}/>}
+        shapesOnly={pasteRequest.saved?()=>finishSavedDrop():undefined}
+        onCancel={()=>setPasteRequest(undefined)} onPaste={(choices,assets,wire)=>pasteRequest.saved?finishSavedDrop(assets,wire):void commitPaste(pasteRequest.clip,choices,assets,wire)}/>}
       <div className="bsp-editor-switch" role="group" aria-label="Geometry authoring mode">
         <LevelToolbarSlot />
         <button
@@ -2411,8 +2429,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 </button>
                 {!!prefabs.length&&<label>Rotate saved shapes °<NumberField label="Saved shape rotation" value={prefabHeading}
                   min={-360} max={360} step={15} onCommit={setPrefabHeading}/></label>}
-                {prefabs.map(({brush,id,label,companions})=><span className="volume-prefab" key={id}>
-                  {sectionButton('prefab:'+id,label?label+' · '+(1+(companions?.length??0)):brush.name,'Drag to reuse the shape and its materials. Building needs the referenced Halo shaders.')}
+                {prefabs.map(({brush,id,label,companions,items})=><span className="volume-prefab" key={id}>
+                  {sectionButton('prefab:'+id,(label?label+' · '+(1+(companions?.length??0)):brush.name)+(items?.nodes?.length?' · '+items.nodes.length+' items':''),'Drag to reuse the shape and its materials. Building needs the referenced Halo shaders.')}
                   <button type="button" disabled={surfaceBusy} aria-pressed={editingPrefab?.id===id}
                     aria-label={'Materials for '+(label??brush.name)}
                     onClick={()=>setMaterialPlan(editingPrefab?.id===id?undefined:{projectId:project.id,prefabId:id,materials:new Map()})}>

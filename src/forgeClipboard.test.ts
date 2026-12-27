@@ -4,7 +4,7 @@ import { createBrush, appendForgeNodes, forgeNodes } from './forge';
 import {attachAssetImport} from './nativeAssetImport';
 import {copyCampaignSpawner,customizeCampaignCombat,type NativeEncounterAppend} from './nativeOperations';
 import {connectDoor,setDevicePositionControl,addLogicTrigger,addCampaignFight,readCampaignFight,combatStages,combatSteps,moveCombatStage} from './nativeLogic';
-import { placeTransferredFight,planSquadTransfer,prepareSquadTransfer,pastePlacementOptions,pasteMaterialOptions, prepareVolumeMaterials, applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
+import { placeTransferredFight,planSquadTransfer,prepareSquadTransfer,pastePlacementOptions,pasteMaterialOptions, saveVolumeItems, prepareSavedVolume, prepareVolumeMaterials, applyForgePaste, copyForgeSelection, prepareForgePaste, readForgeSelection } from './forgeClipboard';
 import { historyReducer, initialHistory } from './editor';
 import type { Project, NativeAssetImport } from './types';
 const project = (): Project => ({
@@ -659,6 +659,76 @@ it('keeps terrain paint through cross-map admission, material replacement, histo
   assert.match(issue,/missing its source material/);
   tile.terrainMaterials.pop();
   assert.throws(()=>copyForgeSelection(source,[tile.id]),/terrain grid/);
+});
+
+it('saves and places a populated Workshop room without overwriting the clipboard',async()=>{
+  const from=project(),door=from.quickForge!.placements[0];
+  Object.assign(door,{id:'door',name:'Door',tagClass:'mach',tagPath:'devices/door'});
+  from.quickForge!.placements.push({...door,id:'button',name:'Button',tagClass:'ctrl',tagPath:'devices/switch',tagId:8});
+  const gate=addLogicTrigger(from.quickForge!,[1,2,1]);
+  const linked=setDevicePositionControl(gate.document,'door','button');
+  from.quickForge=connectDoor(linked,gate.id,'door');
+  const logic=from.quickForge.logic!;
+  logic.triggers[0].nativeName='source_area';
+  const machine=logic.devices.find(d=>d.placementId==='door')!;
+  machine.nativeName='source_door';
+  machine.initialPosition=.25;
+  const rule=logic.rules[0];
+  rule.condition={targetId:'button',atLeast:.5};
+  rule.actions.unshift({kind:'delay',seconds:2});
+  rule.actions.push({kind:'devicePower',targetId:'button',value:0});
+  const target={...project(),id:'destination'};
+
+  const hall=boxBrush('hall','space',[-4,-4,0],[4,4,4],'floor');
+  const src=from.quickForge!;
+  src.workshop={schemaVersion:1,brushes:[hall],portals:[]};
+  src.materials=[{id:'floor',name:'Floor',shaderPath:'metal',color:[1,1,1]}];
+  src.placements[1].position=[2,1,0];
+  src.spawns=[{id:'start',name:'Start',position:[-1,0,.1],facing:0,team:0,gameModes:['slayer'],visible:true,locked:false}];
+  src.objectives=[{id:'race',name:'Marker',position:[1,0,0],facing:0,team:0,sequence:1,kind:'raceCheckpoint',visible:true,locked:false}];
+  const dest=target.quickForge!;
+  dest.workshop={schemaVersion:1,brushes:[],portals:[]};
+  dest.materials=structuredClone(src.materials);
+  copyForgeSelection(target,['boulder']);
+  const clip=readForgeSelection();
+  const snapshot=JSON.stringify([from,target]);
+  const saved=saveVolumePrefab(src,'hall');
+  saved.items=saveVolumeItems(from,['door','button',gate.id,'start','race'],true);
+  assert.deepEqual(readForgeSelection(),clip);
+  const prefab=JSON.parse(JSON.stringify(saved)) as typeof saved;
+  const options={tunnel:tunnelDefaults,prefabs:[prefab],prefabHeading:90};
+  const items={assets:new Map<string,string>(),wire:true};
+  let calls=0;
+  const extract=async(_p:Project,asset:{tagId:number;class:string;path:string})=>{
+    calls++;
+    return {...binding,id:'import-'+asset.tagId,tagId:asset.tagId,tagClass:asset.class,tagPath:asset.path,nativePath:'gs_assets_dest/'+asset.path};
+  };
+  const drop=await prepareSavedVolume(target,prefab,[10,4,2],'floor',options,items,extract);
+  assert.equal(calls,2);
+  const doc=drop.document;
+  const placed=doc.placements[1];
+  assert.deepEqual(new Set(drop.itemIds),new Set([placed.id,doc.placements[2].id,doc.spawns[0].id,doc.objectives[0].id,doc.logic!.triggers[0].id]));
+  assert.deepEqual(placed.position,[8,5,2]);
+  assert.deepEqual(doc.placements[2].position,[9,6,2]);
+  assert.deepEqual(doc.spawns[0].position,[10,3,2.1]);
+  assert.deepEqual(doc.objectives[0].position,[10,5,2]);
+  assert.ok(Math.abs(doc.spawns[0].facing-Math.PI/2)<1e-6);
+  assert.deepEqual(doc.logic!.triggers[0].position,[8,5,3]);
+  assert.deepEqual(doc.logic!.rules[0].event,{kind:'enter',triggerId:doc.logic!.triggers[0].id});
+  assert.deepEqual(doc.logic!.rules[0].actions[1],{kind:'devicePosition',targetId:placed.id,value:1});
+  assert.equal(doc.logic!.devices.find(d=>d.placementId===placed.id)!.positionControlId,doc.placements[2].id);
+  const result={...drop.bindings.reduce(attachAssetImport,target),quickForge:doc};
+  const history=historyReducer(historyReducer(initialHistory,{type:'load',project:target}),{type:'edit',project:result,description:'Place saved set'});
+  const undone=historyReducer(history,{type:'undo'});
+  assert.deepEqual(undone.current,target);
+  assert.deepEqual(historyReducer(undone,{type:'redo'}).current,history.current);
+  const empty=await prepareSavedVolume(target,prefab,[10,4,2],'floor',options,undefined,extract);
+  assert.equal(calls,2);
+  assert.deepEqual(empty.itemIds,[]);
+  assert.equal(empty.document.workshop!.brushes.length,1);
+  assert.equal(empty.document.placements.length,1);
+  assert.equal(JSON.stringify([from,target]),snapshot);
+  assert.deepEqual(prefab,saved);
 });
 
 it('substitutes exact destination materials before staging and protects original and portal surfaces',async()=>{

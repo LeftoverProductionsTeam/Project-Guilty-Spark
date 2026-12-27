@@ -6,6 +6,8 @@
 
 ## Reusable upstream evidence and build measurements
 
+- Furnished room reuse is original Spark work using existing Workshop transforms, asset paste and device links. No upstream code or dependency change. See BSPW-source for the in-memory result. Streaming Mode deferred the release and its storage and timing measurements.
+
 **Connected device copies · Spark original.** Shared typed device bindings and sequence remapping between QuickForge paste and Workshop set copies. Existing native position groups and HaloScript generation remain unchanged. A simulated cross-map import checked switch, entry, condition, delay, power and Undo/Redo. Rotated room exit links and opt-out passed in memory. Queue installed Save/reopen, native compile and independent source/copy traversal after streaming.
 
 **QuickForge grouped asset paste · Spark original.** Reuses the material picker, native placement import and edit history. Two matching placements requested one simulated import. A conflicting destination requested zero before substitution. Checked stale tags, transforms, team and Undo/Redo in memory. Queue mixed assets and painted terrain for desktop paste, Save, reopen, compilation and peer inspection after streaming.

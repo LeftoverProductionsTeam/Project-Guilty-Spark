@@ -6,6 +6,14 @@ In the World Outliner, select unlocked objects and choose **Copy**. Switch maps 
 
 **Ctrl+V** keeps the originals when possible and opens the picker if tag sources conflict. **Ctrl+Shift+V** opens it directly. Replacements affect only the pasted group. Undo removes the group in one edit. This workflow is pending desktop verification.
 
+## Save a furnished room
+
+In an editable Workshop map, select the room and open **Tunnel settings & saved volumes → Move, copy, join or save a set**. Choose adjoining shapes and portals. Under **Gameplay items**, choose **Select inside rooms** or pick individual objects, starts, objectives and trigger areas. Check the selection before saving. To keep a door working, include its switch and trigger areas and enable **Copy device settings and connections**. Only self-contained connections travel.
+
+Name the set and choose **Save set with … items**. The set stays on this device. Keep the source assets accessible. For campaign AI use **Copy set and fight** in the original map or **Bring a squad or fight** in AI encounters. Leave shared SparkLink assets out of the saved set.
+
+Set the rotation and drag the saved set into a Workshop map. Review the destination assets and connections, then choose **Place with items** or **Place shapes only**. Use **Select last drop** on the new anchor to pick up its contents again. Undo reverses the placement as one edit. Save the destination project separately.
+
 ## Copy a door and its controls
 
 Select the door, its switch, the trigger areas and any other devices used by the same event. In the World Outliner choose **Copy**. Open the destination and choose **Paste…**. Leave **Keep device settings and connections** checked. Review any omitted links before pasting. To copy only the objects, clear the checkbox.

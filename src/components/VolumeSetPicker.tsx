@@ -11,8 +11,8 @@ interface Props {
   source:BspWorkshopSource;
   anchor:BspBrush;
   faceId?:string;
-  recent?:WorkshopSetSelection;
-  save:(volumes:string[],portals:string[],name:string)=>boolean;
+  recent?:WorkshopSetSelection & {itemIds?:string[]};
+  save:(volumes:string[],portals:string[],name:string,items?:string[],wire?:boolean)=>boolean;
   nodes:ForgeNode[];
   rules?:LogicRule[];
   logic?:NativeLogicDocument;
@@ -120,9 +120,11 @@ function SetContents({nodes,source,selection,ids,setIds}:Pick<Props,'nodes'|'sou
   </details>;
 }
 
-function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,logic}:Pick<Props,'logic'|'rules'|'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
+function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,logic,saveItems,recent}:Pick<Props,'recent'|'logic'|'rules'|'source'|'anchor'|'faceId'|'apply'|'disabled'|'nodes'>&{
   selection:WorkshopSetSelection;
+  saveItems:(name:string,ids:string[],wire:boolean)=>void;
 }) {
+  const [name,setName]=useState('');
   const [ids,setIds]=useState<string[]>([]);
   const [error,setError]=useState('');
   const [wire,setWire]=useState(false);
@@ -138,7 +140,11 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,
     const chosen=new Set(included);
     return collectDeviceLinks({logic},nodes.filter(n=>chosen.has(n.value.id)));
   },[logic,included,nodes]);
-  useEffect(()=>{setWire(false);setIds([]);setFightId('');setError('');},[selection.volumes]);
+  useEffect(()=>{
+    setWire(false);
+    setIds(selection.volumes===recent?.volumes?recent.itemIds??[]:[]);
+    setFightId('');setError('');
+  },[selection.volumes,recent]);
   const [join,setJoin]=useState(false);
   const [height,setHeight]=useState('2');
   const [values,setValues]=useState(defaults);
@@ -237,14 +243,20 @@ function SetControls({source,anchor,faceId,selection,apply,disabled,nodes,rules,
       {!join&&<button type="button" onClick={()=>setValues(defaults)}>Reset values</button>}
     </div>
     <small>Copy keeps the originals and adds the previewed set. Include whole squads. Other rules and named vehicle links stay with the originals.</small>
+    <div className="button-row">
+      <input aria-label="Set name" placeholder="Set name" maxLength={48} value={name} onChange={e=>setName(e.target.value)}/>
+      <button type="button" onClick={()=>saveItems(name.trim(),[],false)}>Save shapes only</button>
+      {!!included.length&&<button type="button" disabled={!!fight} onClick={()=>saveItems(name.trim(),included,wire)}>Save set with {included.length} item{included.length===1?'':'s'}</button>}
+    </div>
+    {fight&&<small>Use Copy set and fight for encounters. Saved shapes exclude campaign squads.</small>}
   </fieldset>;
 }
 
 export default function VolumeSetPicker({source,anchor,save,rules,logic,recent,apply,disabled,faceId,nodes}:Props) {
+  const [restore,setRestore]=useState(0);
   const initial=recent?.anchorId===anchor.id?recent:undefined;
   const [volumes,setVolumes]=useState<string[]>(initial?.volumes??[]);
   const [portals,setPortals]=useState<string[]>(()=>initial?.portals??source.portals.filter(p=>p.fit?.brushId===anchor.id).map(p=>p.id));
-  const [name,setName]=useState('');
   const [open,setOpen]=useState(false);
   const panel=useRef<HTMLDetailsElement>(null);
   const rest=source.brushes.filter(b=>b.id!==anchor.id);
@@ -262,7 +274,7 @@ export default function VolumeSetPicker({source,anchor,save,rules,logic,recent,a
       <div className="button-row">
         <button type="button" onClick={()=>{setVolumes(rest.map(b=>b.id));setPortals(source.portals.map(p=>p.id));}}>Select all</button>
         <button type="button" onClick={()=>{setVolumes([]);setPortals([]);}}>Clear</button>
-        {initial&&<button type="button" onClick={()=>{setVolumes(initial.volumes);setPortals(initial.portals);}}>Select last drop</button>}
+        {initial&&<button type="button" onClick={()=>{setVolumes(initial.volumes);setPortals(initial.portals);setRestore(n=>n+1);}}>Select last drop</button>}
       </div>
       <div className="volume-set-items">
         <label><input type="checkbox" checked disabled/>{anchor.name} · anchor</label>
@@ -273,16 +285,12 @@ export default function VolumeSetPicker({source,anchor,save,rules,logic,recent,a
       </div>
       {source.portals.some(p=>p.fit&&include(p.fit.brushId))&&<small>Fitted portals move with their room. Check them to save them with the set.</small>}
       {disabled&&<small>Finish the current operation or leave shared editing to move this set.</small>}
-      <SetControls logic={logic} rules={rules} source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId}/>
-      <div className="button-row">
-        <input aria-label="Set name" placeholder="Set name" maxLength={48} value={name} onChange={e=>setName(e.target.value)}/>
-        <button type="button" disabled={!volumes.length&&!portals.length} onClick={()=>{
-          if(save(volumes,portals,name.trim())){
-            setVolumes([]);setPortals([]);setName('');
-            if(panel.current)panel.current.open=false;
-          }
-        }}>Save set · {volumes.length+1} volume{volumes.length?'s':''} · {portals.length} portal{portals.length===1?'':'s'}</button>
-      </div>
+      <SetControls key={restore} recent={initial} logic={logic} rules={rules} source={source} anchor={anchor} selection={selection} nodes={nodes} apply={apply} disabled={disabled} faceId={faceId} saveItems={(name,ids,wire)=>{
+        if(save(volumes,portals,name,ids,wire)){
+          setVolumes([]);setPortals([]);
+          if(panel.current)panel.current.open=false;
+        }
+      }}/>
     </>}
   </details>;
 }

@@ -943,6 +943,7 @@ export const sectionNames = {
 export const tunnelDefaults={width:4,height:3.5,length:8,bend:60,heading:0};
 export type TunnelOptions=typeof tunnelDefaults;
 export type VolumePrefab={
+  items?:import('./forgeClipboard').ForgeClipboard;
   id:string;
   brush:BspBrush;
   materials:QuickForgeDocument['materials'];
@@ -1064,13 +1065,13 @@ export type WorkshopSetEdit =
   | {kind:'join'; wallId:string; targetId:string; targetWallId:string; headroom?:number};
 export type WorkshopSetSelection = {anchorId:string; volumes:string[]; portals:string[]};
 
-function baseOfBrush(brush:BspBrush):Vec3 {
+export function baseOfBrush(brush:BspBrush):Vec3 {
   const pivot=workshopPivot(brush);
   pivot[2]=Math.min(...brush.vertices.map(v=>worldVertex(brush,v)[2]));
   return pivot;
 }
 
-function workshopPlacement(origin:Vec3, destination:Vec3, angle:number, scale:number) {
+export function workshopPlacement(origin:Vec3, destination:Vec3, angle:number, scale:number) {
   const point=(p:Vec3):Vec3=>{
     const relative=sub(p,origin);
     if(scale!==1)for(let k=0;k<3;k++)relative[k]*=scale;

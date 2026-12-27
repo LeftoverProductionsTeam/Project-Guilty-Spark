@@ -725,6 +725,8 @@ Choose **Place squad** and click the floor for the selected type’s first start
 
 For a staged encounter, choose **What to bring → Fight**. Only fights the visual editor can recreate appear here. For each start or destination area, choose **Copy with formation** or select an area in this map. Set the turn, choose **Place fight** and click the floor for the first group. Copied areas turn with the groups. Existing areas stay put. Timed fights start one second into the mission. The copy ends at a checkpoint, so it cannot end your new mission by accident. Undo removes the whole placement.
 
+**Furnished rooms · source only.** [Save a room with its gameplay items](BSP_WORKSHOP.md#save-a-furnished-room) and reuse it with independent door controls or as empty geometry. Installed verification pending.
+
 **Connected rooms · source only.** Select the door, switch and trigger areas together. [Keep connections in QuickForge paste or include them in a BSP Workshop set](BSP_WORKSHOP.md#copy-a-door-and-its-controls).
 
 **Cross-map objects · source only.** Use **World Outliner → Copy** and **Paste…** in the destination. [Choose replacement assets and materials together](BSP_WORKSHOP.md#copy-objects-between-quickforge-maps).

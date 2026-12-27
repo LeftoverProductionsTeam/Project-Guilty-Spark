@@ -1,4 +1,4 @@
-import {checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
+import {type VolumePrefab,type ConstructionOptions,placeLibrarySection,baseOfBrush,workshopPlacement,checkVolumeReplacements,workshopShaderKey} from './bspWorkshop';
 import {type DeviceLinks,collectDeviceLinks,validateDeviceLinks,pasteWiringIssue,attachDeviceLinks,campaignPickups,fightAreas,combatStages,readCampaignFight,insertCampaignFightCopy,logicDocument} from './nativeLogic';
 import {copyCampaignFormation,campaignEncounterStarts,campaignPatrolPoints,campaignCombatPoints,campaignTacticalModes} from './nativeOperations';
 import { pointInsideForgeRoom, appendForgeNodes, brushNames, forgeNodes, nodeRotation, transformForgeNode } from './forge';
@@ -84,10 +84,10 @@ function validate(value: unknown): asserts value is ForgeClipboard {
     )
       throw Error('The copied material is invalid.');
 }
-export function copyForgeSelection(project: Project, ids: string[]): number {
-  if (!project.quickForge) return 0;
+function forgeSelection(project: Project, ids: string[]): {value:ForgeClipboard;serialized:string}|undefined {
+  if (!project.quickForge) return;
   const nodes = forgeNodes(project.quickForge).filter((n) => ids.includes(n.value.id) && !n.value.locked);
-  if (!nodes.length) return 0;
+  if (!nodes.length) return;
   const materialIds=new Set<string>();
   for(const node of nodes)if(node.type==='brush'){
     materialIds.add(node.value.materialId);
@@ -126,13 +126,53 @@ export function copyForgeSelection(project: Project, ids: string[]): number {
   const serialized = JSON.stringify(value);
   if (serialized.length > limit)
     throw Error('Copy fewer objects; this selection exceeds the clipboard budget.');
+  return {value,serialized};
+}
+/** Use the ordinary paste contract without replacing the user's clipboard. */
+export function saveVolumeItems(project:Project,ids:string[],wire:boolean):ForgeClipboard{
+  const clip=forgeSelection(project,ids)?.value;
+  if(!clip||clip.nodes.length!==ids.length||clip.nodes.some(n=>!n.value.visible))
+    throw Error('Show and unlock all selected items before saving this set.');
+  if(clip.nodes.some(n=>n.type.startsWith('campaign')))
+    throw Error('Save the room without AI points. Use Bring a squad or fight in AI encounters to keep the full squad.');
+  if(clip.nodes.some(n=>n.type==='placement'&&n.value.publishedAssetId))
+    throw Error('Leave shared assets out of the saved set. Add them through SparkLink in the destination.');
+  if(!wire)delete clip.wiring;
+  validateVolumeItems(clip);
+  return clip;
+}
+
+export function validateVolumeItems(clip:ForgeClipboard){
+  validate(clip);
+  if(clip.materials.length||clip.nodes.some(n=>!['spawn','objective','placement','trigger'].includes(n.type)))
+    throw Error('Save this set again with only placements, player starts, objectives and trigger areas.');
+}
+
+/** Use exactly the geometry anchor and heading, without normal paste's nudge. */
+export function positionVolumeItems(prefab:VolumePrefab,point:Vec3,heading:number){
+  if(!prefab.items)throw Error('Choose a set with gameplay items.');
+  validateVolumeItems(prefab.items);
+  const clip=structuredClone(prefab.items);
+  const angle=heading*Math.PI/180;
+  const transform=workshopPlacement(baseOfBrush(prefab.brush),point,angle,1);
+  clip.nodes=clip.nodes.map(node=>{
+    const [x,y,z]=nodeRotation(node),yaw=z+angle;
+    return transformForgeNode(node,transform.point(node.value.position),[x,y,angle===0?z:Math.atan2(Math.sin(yaw),Math.cos(yaw))]);
+  });
+  return clip;
+}
+
+export function copyForgeSelection(project: Project, ids: string[]): number {
+  const selected=forgeSelection(project,ids);
+  if(!selected)return 0;
+  const {value,serialized}=selected;
   fallback = value;
   try {
     localStorage.setItem(key, serialized);
   } catch {
     /* This window still has its independent copy. */
   }
-  return nodes.length;
+  return value.nodes.length;
 }
 export function readForgeSelection(): ForgeClipboard | null {
   try {
@@ -396,6 +436,22 @@ export async function prepareVolumeMaterials(project:Project, prefab:import('./b
   return {prefab:{...prefab,materials},bindings};
 }
 
+/** Stage one complete library drop before the editor's geometry check and history edit. */
+export async function prepareSavedVolume(project:Project,source:VolumePrefab,point:Vec3,material:string,
+  options:ConstructionOptions,items?:{assets:ReadonlyMap<string,string>;wire:boolean},prepare=prepareAssetImport){
+  const doc=project.quickForge;
+  if(!doc?.workshop||doc.native)throw Error('Open an editable Workshop level first.');
+  const clip=items?positionVolumeItems(source,point,options.prefabHeading??0):undefined;
+  const {prefab,bindings}=await prepareVolumeMaterials(project,source,prepare,
+    options.replacements?.prefabId===source.id?options.replacements.materials:undefined);
+  const placed=placeLibrarySection(doc,'prefab:'+source.id,point,material,{...options,prefabs:[prefab]});
+  if(!clip||!items)return {...placed,bindings,itemIds:[] as string[]};
+  const target={...bindings.reduce(attachAssetImport,project),quickForge:placed.document};
+  const paste=await prepareForgePaste(target,clip,prepare,undefined,items.assets,items.wire);
+  const result=applyForgePaste(target,paste,[0,0,0]);
+  return {...placed,itemIds:result.ids,document:result.project.quickForge!,bindings:[...bindings,...paste.bindings]};
+}
+
 export function pasteMaterialOptions(project:Project,clip:ForgeClipboard){
   const destination=project.quickForge?.materials??[];
   return clip.materials.map(material=>{
@@ -604,6 +660,7 @@ export async function prepareForgePaste(
 export function applyForgePaste(
   current: Project,
   paste: PreparedForgePaste,
+  offset:Vec3=[1,1,0],
 ): { project: Project; ids: string[] } {
   if (
     current.id !== paste.targetId ||
@@ -632,7 +689,7 @@ export function applyForgePaste(
     project=attachAssetImport(project,binding);
   }
   const doc = { ...project.quickForge!, materials: [...project.quickForge!.materials, ...paste.materials] };
-  const copied = appendForgeNodes(doc, paste.nodes, [1, 1, 0]);
+  const copied = appendForgeNodes(doc, paste.nodes, offset);
   const quickForge=paste.wiring?attachDeviceLinks(copied.document,paste.wiring,paste.nodes,copied.ids):copied.document;
   return { project: { ...project, quickForge }, ids: copied.ids };
 }
