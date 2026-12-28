@@ -1027,6 +1027,25 @@ SHA-256 for the disposed multiplayer run
 | Host log | a89d8f55e84a0b04acb13dfc4b25a81e6382452227be99dc915b3b275b066319 |
 | Guest log | 3dadfe3de72e0e0363e95faf8447f20378000a541cca58600305e255a7aa1a19 |
 
+### Open an exit when a Survival wave times out
+
+1. Place a door across a clear walking lane and a weapon away from the start. Make sure the player can reach the door. For this check the player started at (−1, 3, 0.1) facing east toward an A10 small door at (0, 3, 0) with zero rotation.
+2. Choose **Creator Studio → Game modes → Logic / Events → Add sequence**. Set **When** to **Survival match ends**, **Match result** to **Defeat or timeout** and the first step to **Open door**. Choose the exit, then **Save mode**. A pickup reward is unavailable for this result.
+3. In **Firefight rules**, choose **Use solo native rules**. Set **Wave time limit (ms)** to 3000 for this quick test. In **Map pickups**, release the shotgun after wave 1. Leave the door off the wave-clear schedule.
+4. Choose **Prepare native solo round**, save, reopen and build the map. Walk forward without killing the first enemy. Expect the door to hold you until the timeout. The shotgun should remain hidden.
+
+Installed Spark f8367908 and solo Forerunner D3D11 verified a three-second Zombie Survival timeout on a70c6e23. One Grunt remained alive. The player stopped at X −0.225 at ticks 90, 120 and 150, crossed the door at (0, 3, 0) by tick 180 and reached X 7.298 at 360. The wave-clear shotgun stayed hidden. No player death, original Zombie behavior or return crossing inferred.
+
+The installed **survival-timeout** run used a disposable two-wave stock Grunt fixture. The editor suppressed defeat pickups, retained the door event after restart and restored preparation and the shotgun assignment through Undo and Redo. H1A compiled both 90-tick wave limits. Invader read back the nonautomatic door and initially hidden shotgun. The stale rules check prevented a second build and preserved the good map. Forerunner admitted the exported pair and disabled its built-in director. The actor first appeared at tick 66. Player health stayed at 1.00 and Y changed from 3.000 to 2.989 at the crossing. The first sample past the door was X 0.548. These are periodic position samples, not a measurement of the exact opening frame.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Compiled map | a70c6e23493c47aa7cf1298c59f2632d0ada95b279187b5c03ef9327de44f08e |
+| Mode receipt | 8d72b03586a07db0aa274f6369a38aace4eea5f1f6b9a99053b94ba46b4db789 |
+| Private Forerunner copy | f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f |
+
+The run took 140.653 seconds. The editor job peaked at 3,506 MiB committed. The desktop VRAM delta peaked at 563 MiB. Temporary output peaked at 1,469,567,991 logical bytes and was disposed. The earlier immediate Save attempt left an unsaved Workshop edit. This run waited for the new edit before saving and does not establish an immediate Save fix.
+
 ### Schedule a reward for a later set and another for victory
 
 In a Zombie Survival project, use two different placed weapons. To follow this example choose a shotgun and an assault rifle. The example uses a single wave so you can see the difference between clearing a wave and winning the match.

@@ -30,7 +30,9 @@ if(enhancedResupplyReview&&!originalPistolReview)throw Error('Enhanced resupply 
 const originalShotgun='mgm/fonzie/sparky/tags/weapons/shotgun';
 const wavePickup=process.env.SPARK_NATIVE_WAVE_PICKUP==='1';
 const sets=process.env.SPARK_NATIVE_SURVIVAL_SETS==='1';
-if(sets&&(!wavePickup||!zombieModeReview))throw Error('The set transition needs the Survival pickup fixture');
+const timeoutReview=process.env.SPARK_NATIVE_SURVIVAL_TIMEOUT==='1';
+const resultReview=sets||timeoutReview;
+if(resultReview&&(!wavePickup||!zombieModeReview||(sets&&timeoutReview)))throw Error('Choose a single result for the Survival pickup fixture');
 if(wavePickup&&(!creatorModeReview||enhancedZombieReview))throw Error('Use a stock actor fixture for the wave pickup check');
 const supplyReview=zombieModeReview||enhancedResupplyReview||wavePickup;
 const enhancedTitle=enhancedResupplyReview?'Zombie Apocalypse Enhanced Kit':originalPistolReview?'Zombie Apocalypse Enhanced Original Pistol':'Zombie Apocalypse Enhanced';
@@ -628,10 +630,20 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
    await expect.poll(async()=>(await state(created.project.id)).history?.head?.current).toBeTruthy();
    const beforeWorkshop=(await state(created.project.id)).history.head.current;
-   await page.getByRole('button',{name:moveRoom?'Start with one room':'Two rooms + corridor + ramp',exact:true}).click();await save(created.project.id,beforeWorkshop);
+   await page.getByRole('button',{name:moveRoom?'Start with one room':'Two rooms + corridor + ramp',exact:true}).click();
+   // The dedicated save reproduction still sends Ctrl+S immediately. For a
+   // gameplay fixture wait for the async Workshop edit to reach the editor.
+   if(!saveOnly){
+    await expect.poll(async()=>{
+     const head=(await state(created.project.id)).history?.head;
+     return head?.dirty&&head.current!==beforeWorkshop;
+    }).toBe(true);
+    await expect(page.getByRole('status').filter({hasText:'Unsaved changes'}).first()).toBeVisible();
+   }
+   await save(created.project.id,beforeWorkshop);
    const p=(await state(created.project.id)).project;
    expect(p.quickForge.workshop.brushes).toHaveLength(moveRoom?1:4);
-   report.immediateWorkshopSave={realUi:true,brushes:p.quickForge.workshop.brushes.length,dirty:(await state(created.project.id)).history.head.dirty};
+   report.immediateWorkshopSave={realUi:true,immediate:saveOnly,brushes:p.quickForge.workshop.brushes.length,dirty:(await state(created.project.id)).history.head.dirty};
    if(saveOnly){
     report.sourcePreparation={scope:'No SDK/tag staging or native compilation required for this Save reproduction'};
     if(snapshotRestore){
@@ -807,7 +819,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     const [door]=fixture.placements;
     const {tagId,sourceProjectId,sourceSha256,...placement}=door;
     p.quickForge.placements=[
-      ...(zombieModeReview?[{...placement,name:'Supply barricade',position:[-3,-4,0.1],rotation:[0,0,0]}]:[]),
+      ...(zombieModeReview?[{...placement,name:'Supply barricade',position:timeoutReview?[0,3,0]:[-3,-4,0.1],rotation:[0,0,0]}]:[]),
       {...placement,id:crypto.randomUUID(),name:'Supply shotgun',tagClass:'weap',tagPath:'weapons/shotgun/shotgun',position:enhancedResupplyReview?[-2.9,-3,0.2]:[-3.9,-4,0.2],rotation:[0,0,0]},
       ...(sets?[{...placement,id:crypto.randomUUID(),name:'Victory rifle',tagClass:'weap',tagPath:'weapons/assault rifle/assault rifle',position:[-4,2,0.2],rotation:[0,0,0]}]:[]),
       ...(enhancedResupplyReview?[
@@ -823,6 +835,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     p.buildTargets=[{id:p.activeBuildTarget,name:zombieModeReview?'Survival Supply H1A':'Relay Sweep H1A',runtimeId:'mccSteam',builder:'h1a-tool',hekDirectory:kit,hekFlavor:'h1aEk',tagsDirectory:tags,invaderDirectory:invader,ceCompatibleTagset:false,openSauce:false}];
    }
    if(wavePickup&&zombieModeReview)p.quickForge.spawns[0].position=[-1,3,0.1];
+   if(timeoutReview)p.quickForge.spawns[0].facing=0;
    if(countReview){
     // Keep the ramp out of the line of sight for the native combat check.
     p.quickForge.spawns[0].position=[-1,3,0.1];
@@ -911,20 +924,26 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await multiplier.fill('150');await multiplier.press('Tab');
     await expect.poll(async()=>(await state(id)).project.firefight.waves[1].scoreMultiplierMilli).toBe(1500);
     p.firefight.title=originalZombie?enhancedTitle:'Relay Sweep';p.firefight.waves[0].name='First contact';p.firefight.waves[1].scoreMultiplierMilli=1500;
-    if(sets||(supplyReview&&!(wavePickup&&zombieModeReview))){
+    if(resultReview||(supplyReview&&!(wavePickup&&zombieModeReview))){
      await panel.getByRole('tab',{name:'Logic / Events',exact:true}).click();
      await panel.getByRole('button',{name:'Add sequence',exact:true}).click();
      const sequence=panel.getByRole('region',{name:'Logic connection New sequence',exact:true});
-     await sequence.getByLabel('Logic event',{exact:true}).selectOption(sets?'survivalEnded':'waveCleared');
+     await sequence.getByLabel('Logic event',{exact:true}).selectOption(resultReview?'survivalEnded':'waveCleared');
      if(sets)await expect(sequence.getByLabel('Survival match result',{exact:true})).toHaveValue('victory');
-     if(zombieModeReview&&!sets){
+     if(timeoutReview){
+      await sequence.getByLabel('Survival match result',{exact:true}).selectOption('failure');
+      const step=sequence.getByLabel('Sequence step 1',{exact:true});
+      await expect(step.locator('option[value="releaseSupplies"]')).toHaveCount(0);
+      await step.selectOption('devicePosition:1');
+     }
+     if(zombieModeReview&&!resultReview){
       await sequence.getByLabel('Sequence step 1',{exact:true}).selectOption('devicePosition:1');
       await sequence.getByRole('button',{name:'Add step',exact:true}).click();
      }
-     const supplies=p.quickForge.placements.filter(placement=>sets?placement.name==='Victory rifle':placement.tagClass==='weap');
+     const supplies=timeoutReview?[]:p.quickForge.placements.filter(placement=>sets?placement.name==='Victory rifle':placement.tagClass==='weap');
      for(const [index,supply] of supplies.entries()){
       if(index)await sequence.getByRole('button',{name:'Add step',exact:true}).click();
-      await sequence.getByLabel('Sequence step '+(index+(zombieModeReview&&!sets?2:1)),{exact:true}).selectOption('releaseSupplies');
+      await sequence.getByLabel('Sequence step '+(index+(zombieModeReview&&!resultReview?2:1)),{exact:true}).selectOption('releaseSupplies');
       await sequence.getByLabel('Supply pickup',{exact:true}).nth(index).selectOption(supply.id);
      }
      await panel.getByRole('tab',{name:'Rules',exact:true}).click();
@@ -1089,6 +1108,11 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     report.zoneRouting={ids,zones:config.spawnZones,undoRedo:true};
    }
    const timeline=wavePickup&&zombieModeReview;
+   if(timeoutReview){
+    const limit=page.getByRole('spinbutton',{name:'Wave time limit (ms)',exact:true});
+    await revealPagedControl(limit);await limit.fill('3000');await limit.press('Tab');
+    await expect(limit).toHaveValue('3000');
+   }
    if(sets){
     for(const [name,value] of [['Waves per round','1'],['Rounds','2'],['Sets','2'],['Intermission (ms)','900']]){
      const field=page.getByRole('spinbutton',{name,exact:true});
@@ -1101,6 +1125,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    async function timelineFields(reopen){
     const wave=p.firefight.waves[0].id;
     for(const [section,label] of [[/^Doors and machines · /,'Opening wave for Supply barricade'],[/^Map pickups · /,'Release wave for Supply shotgun']]){
+     if(timeoutReview&&label.startsWith('Opening wave'))continue;
      const heading=page.locator('summary').filter({hasText:section});
      await revealPagedControl(heading);
      if(!await heading.evaluate(el=>el.parentElement.open))await heading.click();
@@ -1133,6 +1158,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    const source=async()=>(await state(id)).project?.quickForge.logic?.handwrittenSources?.find(source=>source.filename==='gs_firefight.hsc')?.content;
    await expect.poll(source).toContain('(script startup gs_ff_bootstrap');
    const expected=await source();
+   if(timeoutReview)expect(expected.match(/sleep_until .*unit_get_health gs_ff_player\) 0\)\) 1 90\)/g)).toHaveLength(2);
    if(nativeRoundHud){
     expect(expected).toContain('(hud_set_help_text gs_ff_timed_out)');
     expect(expected).toContain('(hud_set_help_text gs_ff_victory)');
@@ -1175,13 +1201,17 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     }
     if(sets){
      expect((await state(id)).project.firefight).toMatchObject({rounds:4,setCount:2,intermissionMs:900});
-     expect(connection.event).toEqual({kind:'survivalEnded',victory:true});
-     expect(connection.actions).toEqual([{kind:'releaseSupplies',targetId:p.quickForge.placements[2].id}]);
     }
-    const links=sets?rules.slice(1):timeline?rules:[connection];
+    if(timeoutReview)expect((await state(id)).project.firefight.stuckTimeoutMs).toBe(3000);
+    if(resultReview){
+     expect(connection.event).toEqual({kind:'survivalEnded',victory:sets});
+     expect(connection.actions).toEqual(timeoutReview?[{kind:'devicePosition',targetId:p.quickForge.placements[0].id,value:1}]:
+       [{kind:'releaseSupplies',targetId:p.quickForge.placements[2].id}]);
+    }
+    const links=resultReview?rules.slice(1):timeline?rules:[connection];
     for(const rule of links)expect(rule.event).toEqual({kind:'waveCleared',wave:1,...(sets?{round:3}:{})});
     expect(links.flatMap(r=>r.actions)).toEqual([
-     ...(zombieModeReview?[{kind:'devicePosition',targetId:p.quickForge.placements[0].id,value:1}]:[]),
+     ...(zombieModeReview&&!timeoutReview?[{kind:'devicePosition',targetId:p.quickForge.placements[0].id,value:1}]:[]),
      ...p.quickForge.placements.filter(placement=>placement.tagClass==='weap'&&(!sets||placement.name!=='Victory rifle')).map(placement=>({kind:'releaseSupplies',targetId:placement.id})),
     ]);
     report.survivalConnection={saveReopen:true,connection,...(timeline?{timeline:true,undoRedo:true,links}:{})};
@@ -1294,6 +1324,11 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     expect(names).toHaveLength(placed.length+(zombieModeReview?1:0));
     expect(Number(await field('weapons','-C'))).toBe(placed.length);
     if(zombieModeReview)expect(await field('machines[0].machine_flags.does_not_operate_automatically')).toBe('1');
+    if(timeoutReview){
+     const doorPosition=(await field('machines[0].position')).split(',').map(Number);
+     expect(doorPosition).toEqual([0,3,0]);
+     report.survivalConnection.doorPosition=doorPosition;
+    }
     const pickups=[];
     for(const [index,expectedPickup] of placed.entries()){
      const row='weapons['+index+']';

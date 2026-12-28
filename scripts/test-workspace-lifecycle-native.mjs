@@ -61,12 +61,12 @@ if (source==='--installed') {
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
-  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets'].includes(destination);
+  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout'].includes(destination);
   const room=destination==='firefight-room';
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -713,7 +713,7 @@ async function companionExecutable(engine){
 }
 // Only use complete item snapshots. Partial traces cannot prove absence.
 // Runtime tags omit extensions and item coordinates are printed to 0.01 units.
-function verifyWavePickup(log,pickup,matched,victory=false){
+function nativeItemFrames(log){
   const frames=[];
   let items=[];
   for(const line of log.split(/\r?\n/)){
@@ -731,6 +731,12 @@ function verifyWavePickup(log,pickup,matched,victory=false){
     frames.push({tick,items});
     items=[];
   }
+  if(items.length)throw Error('Truncated item snapshot');
+  return frames;
+}
+
+function verifyWavePickup(log,pickup,matched,victory=false){
+  const frames=nativeItemFrames(log);
   const tag=pickup.tag.toLowerCase().replace(/\.weapon$/,'');
   assertion(tag).toBe(victory?'weapons/assault rifle/assault rifle':'weapons/shotgun/shotgun');
   const [lead,...reinforcements]=matched;
@@ -771,8 +777,8 @@ async function stageInstalledRuntime(engine,dir,hash){
 // One guarded installed run. Only the verified map and mode leave the editor
 // fixture, and only for a private game under the same disposable workspace.
 async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
-  const sets=suite==='survival-sets';
-  const move=suite==='firefight-room-play',survival=sets||suite==='survival-supplies';
+  const sets=suite==='survival-sets',timeout=suite==='survival-timeout';
+  const move=suite==='firefight-room-play',survival=sets||timeout||suite==='survival-supplies';
   const expectedMode=survival?'zombieSurvival':'firefight';
   const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
   const output=path.join(context.directory,'ff'),dir=path.join(context.directory,'round');
@@ -790,6 +796,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   if(move)Object.assign(env,{SPARK_NATIVE_WAVE_ZONES:'1',SPARK_NATIVE_MOVE_ROUND:'1'});
   else Object.assign(env,{SPARK_NATIVE_WAVE_PICKUP:'1',SPARK_NATIVE_ZOMBIE_AUTHORING:survival?'1':'0'});
   if(sets)env.SPARK_NATIVE_SURVIVAL_SETS='1';
+  if(timeout)env.SPARK_NATIVE_SURVIVAL_TIMEOUT='1';
   let report;
   try{
     await run(process.execPath,['scripts/test-firefight-native.mjs',app,output,kit,path.join(kit,'HCEEK.7z'),path.resolve('tools/invader')],context,{env});
@@ -826,7 +833,11 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     assertion(report.survivalConnection.pickups).toHaveLength(sets?2:1);
     [pickup,reward]=report.survivalConnection.pickups;
     assertion(pickup).toMatchObject({startsHidden:true,tag:'weapons/shotgun/shotgun.weapon'});
-    if(sets){
+    if(timeout){
+      assertion(report.survivalConnection.doorPosition).toEqual([0,3,0]);
+      assertion(report.survivalConnection.connection.event).toEqual({kind:'survivalEnded',victory:false});
+      assertion(report.survivalConnection.links.map(r=>r.event)).toEqual([{kind:'waveCleared',wave:1}]);
+    }else if(sets){
       assertion(reward).toMatchObject({startsHidden:true,tag:'weapons/assault rifle/assault rifle.weapon'});
       assertion(report.survivalConnection.connection.event).toEqual({kind:'survivalEnded',victory:true});
       assertion(report.survivalConnection.links.map(r=>r.event)).toEqual(Array(2).fill({kind:'waveCleared',round:3,wave:1}));
@@ -849,6 +860,12 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     HALO_NETWORK_TEST_LOCAL_PLAYERS:'1',HALO_EXIT_AFTER:'24',HALO_SCREENSHOT_LIMIT:'2'});
   if(!move)game.HALO_NETWORK_TEST_ITEMS='1';
   if(sets)game.HALO_EXIT_AFTER='31';
+  if(timeout){
+    // Forerunner ignores keys held over the menu-to-game transition until
+    // released. Re-press forward every other second through the crossing.
+    Object.assign(game,{HALO_NETWORK_TEST_AIM_AI:'0',HALO_EXIT_AFTER:'19',HALO_VIRTUAL_GAMEPADS:'1',
+      HALO_TEST_INPUT:'menu:'+Array(10).fill('wait,hold:W').join(',')});
+  }
   async function launch(file,args){
     const target=path.join(logs,file),stream=await fs.open(target,'wx');
     const diagnostics=await fs.open(target+'.stderr','wx');
@@ -876,6 +893,33 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   assertion(log.includes('renderer=bgfx-d3d11')).toBe(true);
   assertion(log.toLowerCase().includes(name.toLowerCase())).toBe(true);
   assertion(/authored script (gs_firefight|gs_ff_reset|gs_ff_bootstrap) found; built-in director disabled/.test(log)).toBe(true);
+  if(timeout){
+    assertion(first).toHaveLength(1);
+    const [actor]=first;
+    const frames=nativeItemFrames(log).sort((a,b)=>a.tick-b.tick);
+    const items=frames.flatMap(f=>f.items);
+    const clearDrops=items.filter(i=>i.tag==='weapons/shotgun/shotgun');
+    const samples=[...log.matchAll(/network test: tick (\d+) player 0: \(([-.\d]+) ([-.\d]+) ([-.\d]+)\) h([.\d]+)\//g)]
+      .map(m=>({tick:+m[1],x:+m[2],y:+m[3],z:+m[4],health:+m[5]})).sort((a,b)=>a.tick-b.tick);
+    const players=[...new Map(samples.map(p=>[p.tick,p])).values()];
+    console.log('Timeout samples',JSON.stringify({actor,players:players.slice(0,16),clearDrops:clearDrops.length,frames:frames.length}));
+    assertion(clearDrops).toHaveLength(0);
+    assertion(items.length).toBeGreaterThan(0);
+    const end=actor.tick+90;
+    const waiting=players.filter(p=>p.tick>=actor.tick&&p.tick<end-3&&p.x>-0.8);
+    const crossed=players.find(p=>p.x>0.4);
+    assertion(waiting.length).toBeGreaterThanOrEqual(2);
+    assertion(waiting.every(p=>p.x<0&&Math.abs(p.x-waiting[0].x)<0.05)).toBe(true);
+    assertion(crossed).toBeTruthy();
+    assertion(crossed.tick).toBeGreaterThanOrEqual(end-3);
+    assertion(crossed.tick).toBeLessThanOrEqual(end+90);
+    assertion(players.filter(p=>p.tick<=crossed.tick).every(p=>p.health>0&&Math.abs(p.y-3)<0.15&&Math.abs(p.z)<0.3)).toBe(true);
+    assertion(frames.at(-1).tick).toBeGreaterThanOrEqual(crossed.tick);
+    assertion(rows.some(r=>r.id===actor.id&&r.alive&&r.tick>=end-3)).toBe(true);
+    assertion(actor.death??Infinity).toBeGreaterThan(end-3);
+    console.log('Native timeout verified',JSON.stringify({...proof,actor,waiting,crossed}));
+    return;
+  }
   if(sets){
     assertion(first).toHaveLength(4);
     const [x,y,z]=nativePositions[0];
