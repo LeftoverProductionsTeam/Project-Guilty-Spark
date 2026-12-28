@@ -2856,8 +2856,10 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
       await main.locator('.map-card[data-project-id="'+projectId+'"]').click({timeout:15000});
       await chooseTool(main,'Machinima');
       const {reviewRecordedFrame}=await import('../tests/ui/helpers/ceRecordedView.mjs');
+      const placed=imported.project.scene.filter(o=>o.tagId===(i?proof.revision:proof).scenery.tagId);
+      expect(placed).toHaveLength(1);
       result.review=await reviewRecordedFrame({page:main,roots:[data,dir],sha:build.sha256,bmp:file,projectId,
-        pad:{expectedHash,reviewed,colour:i?'blue':'red'}});
+        pad:{expectedHash,reviewed,objectId:placed[0].id,colour:i?'blue':'red'}});
       await main.keyboard.press('Control+s');
       await expect.poll(async()=>(await state(main,projectId)).history?.head.dirty).toBe(false);
       await chooseTool(main,'Map library');

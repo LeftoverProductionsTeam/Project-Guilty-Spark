@@ -7,8 +7,8 @@ import {bitmapImageKey,decodeOwnedBitmapBatch} from './ownedBitmapBatch';
 import type {OwnedBitmapBatchResponse,VerifiedBatchImage} from './ownedBitmapBatch';
 import type {OwnedBitmapTarget} from './ownedBitmapPreview';
 import type {IncidentRadiositySample,SourceObjectLighting} from './haloLightmap';
-import {nativeDiffuseImageIndex,nativeDiffuseLightMip,sampleNativeLightPixel,sourceObjectLighting} from './haloLightmap';
-export interface ObjectLightProbe {id:string;sample:IncidentRadiositySample;bitmapTagId:number;brighten:boolean}
+import {nativeDiffuseImageIndex,nativeDiffuseLightMip,sampleNativeLightPixel,sourceObjectLighting,averageSceneryLight} from './haloLightmap';
+export interface ObjectLightProbe {id:string;sample:IncidentRadiositySample;bitmapTagId:number;brighten:boolean;scenery?:boolean}
 export function useNativeObjectLighting(projectId:string,sourceSha256:string|undefined,resourceSha256:string|null,cacheVersion:number|undefined,probes:readonly ObjectLightProbe[]){
   const [state,setState]=useState<{scope:string;probes:readonly ObjectLightProbe[];lights:ReadonlyMap<string,SourceObjectLighting>;reason:string|null;milliseconds:number}|null>(null);
   const resources=useTextureResourceScope(projectId);
@@ -33,33 +33,52 @@ export function useNativeObjectLighting(projectId:string,sourceSha256:string|und
         }
       }
     };
-    void(async()=>{
-      try{
-        await read(probes.flatMap(p=>[{bitmapTagId:p.bitmapTagId,imageIndex:0},{bitmapTagId:p.sample.lightmapBitmapTagId,imageIndex:Number(p.sample.lightmapKey.split(':page')[1])}]));
+    const lights=new Map<string,SourceObjectLighting>();
+    let resolved=0;
+    // Share decoded images but do not lose existing unit lighting if additional
+    // scenery inputs exceed the image budget or a scenery page fails to load.
+    const sampleGroup=async(batch:readonly ObjectLightProbe[])=>{
+        if(!batch.length||!live)return;
+        await read(batch.flatMap(p=>[{bitmapTagId:p.bitmapTagId,imageIndex:0},{bitmapTagId:p.sample.lightmapBitmapTagId,imageIndex:Number(p.sample.lightmapKey.split(':page')[1])}]));
         if(!live)return;
-        const selected=new Map<string,number>();
-        for(const probe of probes){const first=images.get(bitmapImageKey(probe.bitmapTagId,0)),count=first?.imageCount;
+        const selected=new Map<ObjectLightProbe,number>();
+        for(const probe of batch){const first=images.get(bitmapImageKey(probe.bitmapTagId,0)),count=first?.imageCount;
           const index=nativeDiffuseImageIndex(probe.sample.shaderPermutation,count);
-          if(first?.image&&index!==null)selected.set(probe.id,index);
+          if(first?.image&&index!==null)selected.set(probe,index);
         }
-        await read(probes.filter(p=>selected.has(p.id)).map(p=>({bitmapTagId:p.bitmapTagId,imageIndex:selected.get(p.id)!})));
+        await read(batch.filter(p=>selected.has(p)).map(p=>({bitmapTagId:p.bitmapTagId,imageIndex:selected.get(p)!})));
         if(!live)return;
-        const levels=new Map<string,number>();
-        for(const probe of probes){const index=selected.get(probe.id);if(index===undefined)continue;
+        const levels=new Map<ObjectLightProbe,number>();
+        for(const probe of batch){const index=selected.get(probe);if(index===undefined)continue;
           const image=images.get(bitmapImageKey(probe.bitmapTagId,index));
-          const level=nativeDiffuseLightMip(image?.nativeMipmaps,image?.mipLevels);if(level!==null)levels.set(probe.id,level);
+          const level=nativeDiffuseLightMip(image?.nativeMipmaps,image?.mipLevels);if(level!==null)levels.set(probe,level);
         }
-        await read(probes.filter(p=>levels.has(p.id)).map(p=>({bitmapTagId:p.bitmapTagId,imageIndex:selected.get(p.id)!,mipLevel:levels.get(p.id)!})));
+        await read(batch.filter(p=>levels.has(p)).map(p=>({bitmapTagId:p.bitmapTagId,imageIndex:selected.get(p)!,mipLevel:levels.get(p)!})));
         if(!live)return;
-        const lights=new Map<string,SourceObjectLighting>();
-        for(const probe of probes){const index=selected.get(probe.id),level=levels.get(probe.id);if(index===undefined||level===undefined)continue;
+        const groups=new Map<string,SourceObjectLighting[]>();
+        for(const probe of batch){const index=selected.get(probe),level=levels.get(probe);if(index===undefined||level===undefined)continue;
           const diffuse=images.get(bitmapImageKey(probe.bitmapTagId,index,level)),light=images.get(bitmapImageKey(probe.sample.lightmapBitmapTagId,Number(probe.sample.lightmapKey.split(':page')[1])));
           if(!diffuse?.image||!light?.image)continue;
           const d=sampleNativeLightPixel(diffuse.image,probe.sample.surfaceUv),l=sampleNativeLightPixel(light.image,probe.sample.lightmapUv);
-          const value=d&&l?sourceObjectLighting(probe.sample,d,l,probe.brighten):null;if(value)lights.set(probe.id,value);
+          const value=d&&l?sourceObjectLighting(probe.sample,d,l,probe.brighten):null;
+          if(!value)continue;
+          resolved++;
+          if(probe.scenery){
+            const group=groups.get(probe.id);
+            if(group)group.push(value);else groups.set(probe.id,[value]);
+          }else lights.set(probe.id,value);
         }
-        if(live)setState({scope,probes,lights,reason:lights.size<probes.length?'Some original lightmap or diffuse samples are unavailable.':null,milliseconds:performance.now()-started});
-      }catch(error){if(live)setState({scope,probes,lights:new Map(),reason:String(error).slice(0,240),milliseconds:performance.now()-started});}
+        for(const [id,group] of groups){
+          const light=averageSceneryLight(group);
+          if(light)lights.set(id,{...light,scenerySamples:group.length});
+        }
+    };
+    void(async()=>{
+      try{
+        await sampleGroup(probes.filter(p=>!p.scenery));
+        await sampleGroup(probes.filter(p=>p.scenery));
+        if(live)setState({scope,probes,lights,reason:resolved<probes.length?'Some original lightmap or diffuse samples are unavailable.':null,milliseconds:performance.now()-started});
+      }catch(error){if(live)setState({scope,probes,lights,reason:String(error).slice(0,240),milliseconds:performance.now()-started});}
     })();
     return()=>{live=false;};
   },[scope,projectId,sourceSha256,resourceSha256,cacheVersion,probes]);

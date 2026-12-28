@@ -307,6 +307,9 @@ export async function renderObjectLightingChecks(){
   const object=await read(true,true),unavailable=await read(true,false),baked=await read(false,true,true),bakedObject=await read(true,true,true),override=await read(false,false,true,true),green=await read(true,true,false,false,true);
   const localLighting:import('../../../src/haloLightmap').SourceObjectLighting={point:[0,0,0],ambient:[.11,.19,.27],primary:[.2,.4,.6],primaryDirection:[0,0,1],bounce:[.0363,.0726,.1089],bounceDirection:[0,0,-1],reflection:[.52,1,1],reflectionBrightness:.7945};
   const localBaseline=await read(true,true);
+  const {averageSceneryLight}=await import('../../../src/haloLightmap');
+  const bounds=averageSceneryLight([localLighting,...Array.from({length:4},()=>({...localLighting,primary:[0,0,0] as [number,number,number]}))]);
+  const scenery=await read(true,true,false,false,false,bounds!);
   const localZero=await read(true,true,false,false,false,{...localLighting,primaryDirection:[0,0,0]});
   const local=await read(true,true,false,false,false,localLighting),localNoSky=await read(true,false,false,false,false,localLighting),localOverride=await read(true,true,false,true,false,localLighting),localBaked=await read(true,true,true,false,false,localLighting),localNonObject=await read(false,true,false,false,false,localLighting),localGreen=await read(true,true,false,false,true,localLighting),beforeRemove=await read(true,true,false,false,false,localLighting),removed=await read(true,true);
   // Native diffuse illumination saturates before texture multiplication;
@@ -315,7 +318,7 @@ export async function renderObjectLightingChecks(){
   const localBright=await read(true,true,false,false,false,brightLighting);
   value.ambientIntensity=2;const artistHdr=await read(true,true,false,true,false,brightLighting);value.ambientIntensity=.25;
   const glError=state!.gl.getContext().getError();
-  root.unmount();await new Promise(r=>setTimeout(r,600));for(const t of[base,light,cube])t.dispose();target.dispose();return{object,unavailable,baked,bakedObject,override,green,localBaseline,localZero,local,localNoSky,localOverride,localBaked,localNonObject,localGreen,beforeRemove,removed,localBright,artistHdr,glError,errors};
+  root.unmount();await new Promise(r=>setTimeout(r,600));for(const t of[base,light,cube])t.dispose();target.dispose();return{object,unavailable,baked,bakedObject,override,green,localBaseline,scenery,localZero,local,localNoSky,localOverride,localBaked,localNonObject,localGreen,beforeRemove,removed,localBright,artistHdr,glError,errors};
 }
 
 /** Distinct authored levels must survive GPU upload; averaging level zero

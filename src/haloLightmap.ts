@@ -278,9 +278,41 @@ export function objectLightingPoint(mesh:MeshData|undefined,object:{position:Vec
 }
 export interface SourceObjectLighting {
   point:Vec3;ambient:Vec3;primary:Vec3;primaryDirection:Vec3;
+  scenerySamples?:number;
   bounce:Vec3;bounceDirection:Vec3;reflection:Vec3;reflectionBrightness:number;
   /** Source-derived dynamic shadow; unavailable in older cached metadata. */
   shadow?:{direction:Vec3;tint:Vec3};
+}
+/** Static CE scenery uses the horizontal diagonals of its native bounding sphere.
+ * Reference: Jonas Volman, object_lights.c, pinned in CONTRIBUTORS.md. */
+export function sceneryLightPoints(center:Vec3,radius:number):Vec3[] {
+  if(!center.every(Number.isFinite)||!Number.isFinite(radius)||radius<0)return [];
+  if(radius===0)return [center];
+  const d=radius*Math.SQRT1_2;
+  const [x,y,z]=center;
+  return [center,[x-d,y-d,z],[x+d,y-d,z],[x-d,y+d,z],[x+d,y+d,z]];
+}
+
+/** Combine only successful reads. Lighting is calculated per surface before
+ * averaging, so different pages, mip levels and shader permutations stay local. */
+export function averageSceneryLight(samples:readonly SourceObjectLighting[]):SourceObjectLighting|null {
+  if(!samples.length)return null;
+  if(samples.length===1)return samples[0];
+  const average=(get:(s:SourceObjectLighting)=>Vec3,unit=false):Vec3=>{
+    let x=0,y=0,z=0;
+    for(const s of samples){const v=get(s);x+=v[0];y+=v[1];z+=v[2];}
+    const divisor=unit?(Math.hypot(x,y,z)||1):samples.length;
+    return [x/divisor,y/divisor,z/divisor];
+  };
+  return {
+    point:average(s=>s.point),ambient:average(s=>s.ambient),primary:average(s=>s.primary),
+    primaryDirection:average(s=>s.primaryDirection,true),bounce:average(s=>s.bounce),
+    bounceDirection:average(s=>s.bounceDirection,true),reflection:average(s=>s.reflection),
+    reflectionBrightness:samples.reduce((sum,s)=>sum+s.reflectionBrightness,0)/samples.length,
+    shadow:samples.every(s=>s.shadow)?{
+      tint:average(s=>s.shadow!.tint),direction:average(s=>s.shadow!.direction,true)
+    }:undefined,
+  };
 }
 /** Native integer texture sampling uses nearest-even at texel centres and
  * repeats at image boundaries. It does not sample generated GPU mipmaps. */

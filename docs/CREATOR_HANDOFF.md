@@ -332,6 +332,8 @@ On Windows 6a872fc1 with Forerunner 32a6214e, the installed check imported a clo
 | 4 | spawn-45 | 6.507 | 4.000 | 1.00 |
 | 5 | spawn-36 | 6.516 | 5.000 | 1.00 |
 
+To check the lighting on a compiled platform, select it in the Level Editor and choose **Inspect selected object lighting**. For supported scenery, Spark reads the ground under the center and four points around the model. It averages the available samples. A single point means only one surface supplied light. A sky or lighting override takes precedence in the viewport.
+
 Each native model and collision mesh had 12 triangles. These samples verify player contact on this static scenery. They do not establish vehicle traversal, visual parity or network synchronization.
 
 - Platform OBJ `9495727dc8c9e993f53b7d9b51d9b8dc2f61840072b847726491d31721ead6a2`

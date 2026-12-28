@@ -98,6 +98,17 @@ export async function reviewRecordedFrame({page,roots,sha,bmp,projectId,restart,
   expect(new Vector3(0,0,-1).applyQuaternion(q).distanceTo(new Vector3(...shot.forward))).toBeLessThan(.001);
   expect(new Vector3(0,1,0).applyQuaternion(q).distanceTo(new Vector3(...shot.up))).toBeLessThan(.001);
   expect(current.director.fov).toBeCloseTo(shot.fov,2);
+  let lighting;
+  if(pad){
+    await expect.poll(()=>canvas.evaluate(el=>JSON.parse(el.dataset.gsObjectLighting??'null')?.pending),
+      {timeout:60000}).toBe(false);
+    lighting=await canvas.evaluate((el,id)=>{
+      const state=JSON.parse(el.dataset.gsObjectLighting);
+      return {source:state.sourceSha256,reason:state.reason,probes:state.sceneryProbes,
+        light:state.lights.find(value=>value.id===id)};
+    },pad.objectId);
+    console.log('Scenery lighting',lighting);
+  }
   const editor=await canvas.screenshot({scale:'css'});
   const comparison=await compareView(page,bmp,editor);
   console.log('Paired material sample',comparison);
@@ -110,7 +121,9 @@ export async function reviewRecordedFrame({page,roots,sha,bmp,projectId,restart,
       expect(side[pad.colour]).toBeGreaterThan(side.samples*.10);
       expect(side[pad.colour]).toBeGreaterThan(other*3);
     }
-    return {sha,shot,comparison,resources};
+    expect(lighting.source).toBe(sha);
+    expect(lighting.light?.scenerySamples).toBeGreaterThan(0);
+    return {sha,shot,comparison,resources,lighting};
   }
   const save=async()=>{
     await page.keyboard.press('Control+s');

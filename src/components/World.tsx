@@ -130,7 +130,7 @@ import { encodeHaloSourceTiff } from '../haloTiff';
 import { matchLocalShaderTextures } from '../shaderTextureMatching';
 import { buildMaterialAudit } from '../materialAudit';
 import { auditHaloBspRender } from '../bspRenderAudit';
-import { inspectLightmapPages, matchLocalLightmapPages, lightmapPageKey,objectLightingPoint,sampleIncidentRadiosity } from '../haloLightmap';
+import { inspectLightmapPages, matchLocalLightmapPages, lightmapPageKey,objectLightingPoint,sampleIncidentRadiosity,sceneryLightPoints } from '../haloLightmap';
 import type {SourceObjectLighting} from '../haloLightmap';
 import {useNativeObjectLighting} from '../useNativeObjectLighting';
 import {useIncidentSurfaceIndex} from '../useIncidentSurfaceIndex';
@@ -534,16 +534,16 @@ function Scene({
   const spartan=sourceSpartan(inspection),spawnModel=spartan?inspection?.modelMeshes?.[spartan.id]:undefined;
   const lightPoints=useMemo(()=>{
     if(!inspection||![5,6,7,13,609].includes(inspection.header.version))return [];
-    const points:{id:string;point:Vec3;brighten:boolean}[]=[];
+    const points:{id:string;point:Vec3;brighten:boolean;radius?:number}[]=[];
     for(const object of project.scene){
       if(!object.visible)continue;
       const linked=sourcePlacement(object);if(linked&&linked.sourceSha256!==inspection.sha256)continue;
       const asset=linked?ownedModels[forgeModelKey(linked)]?.mesh:object.kind==='Player spawn'?spawnModel:resolveObjectMesh(inspection,object.tagId,object.assetId,assetMeshes);
-      // Units/items use centre sampling. Static scenery has a separate native
-      // bounds-averaging path and retains the existing source-sky preview.
-      if(!['vehi','bipd','weap','eqip'].includes(asset?.objectLighting?.tagClass??''))continue;
+      const info=asset?.objectLighting;
+      if(!info||!['vehi','bipd','weap','eqip','scen'].includes(info.tagClass))continue;
       const point=objectLightingPoint(asset,object);if(!point)continue;
-      points.push({id:object.id,point,brighten:!!asset?.objectLighting?.brighten});
+      points.push({id:object.id,point,brighten:!!info.brighten,
+        radius:info.tagClass==='scen'?info.radius*Math.max(...object.scale):undefined});
     }
     return points;
   },[inspection,project.scene,ownedModels,spawnModel,assetMeshes]);
@@ -557,11 +557,17 @@ function Scene({
   const lightProbes=useMemo(()=>{
     const probes:ObjectLightProbe[]=[];
     if(!lightMesh||lightIndexPending)return probes;
-    for(const {id,point,brighten} of lightPoints){
-      const sample=sampleIncidentRadiosity(lightMesh,point);
-      if(!sample||shaderMetadata[sample.shaderTagId]?.kind!=='environment')continue;
-      const bitmapTagId=lightBitmaps.get(sample.shaderTagId);
-      if(bitmapTagId!==undefined)probes.push({id,sample,bitmapTagId,brighten});
+    // Preserve the original unit/item budget. Admit a scenery group only as a whole.
+    for(const scenery of [false,true])for(const {id,point,brighten,radius} of lightPoints){
+      if((radius!==undefined)!==scenery)continue;
+      const locations=radius===undefined?[point]:sceneryLightPoints(point,radius);
+      if(scenery&&probes.length+locations.length>1024)break;
+      for(const location of locations){
+        const sample=sampleIncidentRadiosity(lightMesh,location);
+        if(!sample||shaderMetadata[sample.shaderTagId]?.kind!=='environment')continue;
+        const bitmapTagId=lightBitmaps.get(sample.shaderTagId);
+        if(bitmapTagId!==undefined)probes.push({id,sample,bitmapTagId,brighten,scenery});
+      }
     }
     return probes;
   },[lightMesh,lightIndexPending,lightPoints,lightBitmaps,shaderMetadata]);
@@ -575,7 +581,7 @@ function Scene({
     const sample=probe?.sample ?? (point&&lightMesh&&!lightIndexPending
       ? sampleIncidentRadiosity(lightMesh,point.point) : null);
     const lighting=nativeLights?.get(selected);
-    if(!point)report.message='Baked object lighting is available for supported vehicles, bipeds, weapons and equipment with loaded models.';
+    if(!point)report.message='Baked object lighting is available for supported scenery, vehicles, bipeds, weapons and equipment with loaded models.';
     else if(lightIndexPending||(probe&&localLightState.pending))report.message='Reading baked lighting…';
     else if(!sample)report.message='No baked sample found beneath this placement. Check its position and the BSP’s baked lighting.';
     else {
@@ -584,7 +590,12 @@ function Scene({
       report.shader=lookupTag(inspection?.tags,sample.shaderTagId)?.path;
       if(lighting){
         report.primary=lighting.primary;
-        report.message='Baked lighting sampled from the map.';
+        if(lighting.scenerySamples){
+          report.message=lighting.scenerySamples===1?'Baked light from one point on the ground.':
+            `Baked light averaged across ${lighting.scenerySamples} points on the ground.`;
+          // Different corners may fall on different pages.
+          if(lighting.scenerySamples>1)delete report.bspIndex;
+        }else report.message='Baked lighting sampled from the map.';
       }else if(!probe){
         report.message='The sampled surface has no resolved environment bitmap. Check its shader and bitmap reference.';
       }else{
@@ -598,7 +609,7 @@ function Scene({
     lightmapTextures, extraTextures, ownedModels, assetMeshes, nativeLights, sourceAppearance?.skyMesh]);
   useEffect(()=>{gl.domElement.dataset.gsOriginalMips=JSON.stringify(Object.entries(shaderTextures).map(([shader,texture])=>({shader:Number(shader),levels:texture.userData.originalMipLevels??0,generated:texture.generateMipmaps})));},[gl,shaderTextures]);
   useEffect(()=>{gl.domElement.dataset.gsOriginalCubeMips=JSON.stringify(Object.entries(extraTextures).filter(([,texture])=>texture instanceof THREE.CubeTexture).map(([key,texture])=>({key,bitmapTagId:texture.userData.sourceTagId,levels:texture.userData.originalMipLevels??0,generated:texture.generateMipmaps,rgbaBytes:texture.userData.rgbaBytes})));},[gl,extraTextures]);
-  useEffect(()=>{gl.domElement.dataset.gsObjectLighting=JSON.stringify({probed:lightProbes.length,applied:nativeLights?.size??0,sourceSha256:inspection?.sha256??null,method:'native-default-pose-centre',runtimeCornerSampling:false,pending:lightIndexPending||localLightState.pending,reason:localLightState.reason,milliseconds:localLightState.milliseconds,lights:[...(nativeLights??[])].map(([id,value])=>({id,...value}))});},[gl,lightProbes,nativeLights,inspection?.sha256,lightIndexPending,localLightState.pending,localLightState.reason,localLightState.milliseconds]);
+  useEffect(()=>{gl.domElement.dataset.gsObjectLighting=JSON.stringify({probed:lightProbes.length,applied:nativeLights?.size??0,sourceSha256:inspection?.sha256??null,method:'native-centre-and-scenery-bounds',sceneryProbes:lightProbes.filter(p=>p.scenery).length,pending:lightIndexPending||localLightState.pending,reason:localLightState.reason,milliseconds:localLightState.milliseconds,lights:[...(nativeLights??[])].map(([id,value])=>({id,...value}))});},[gl,lightProbes,nativeLights,inspection?.sha256,lightIndexPending,localLightState.pending,localLightState.reason,localLightState.milliseconds]);
   const dropBody=(object:SceneObject):DropBody=>{
     const linked=sourcePlacement(object),view=linked?ownedModels[forgeModelKey(linked)]:undefined;
     const preview=object.assetId?assetMeshes[object.assetId]:view?.mesh??(object.tagId!==null?inspection?.modelMeshes?.[object.tagId]:undefined);
