@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 86 of 475 verified (18.11%), 384 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 87 of 475 verified (18.32%), 383 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C33-machinima · [Record and keep an actor turn](CREATOR_HANDOFF.md#record-and-keep-an-actor-turn).** C33 independently moved the source Spartan and camera. Installed f8367908 captured a camera key, switched to Free camera and recorded eight timed poses in the Blood Gulch editor. Turning with Q changed yaw from 1.328281 to 2.370121 radians. Undo removed the take, Redo restored it and the saved poses matched after a process restart. The original map hash stayed unchanged. Full-resolution OBS and in-game control remain separate.
 
 **C33-collision · [Room and tunnel compiler checks](fixtures/continuation33-verification.json) and [playable arch](BSP_WORKSHOP.md#arched-branch-acceptance).** H1A Tool generated collision and visibility for the room (db4b3289). The separate contained-tunnel compiler probe returned 108 surfaces, 46 nodes and 20 leaves. Installed c8b3add2 later built an arched branch (CE609 ad881d2c) with 128 collision triangles, 68 floor and headroom checks and four portals. A Forerunner Warthog passed both openings and a pedestrian crossed them in both directions. General cave cutting, return driving, retail MCC and multiplayer remain separate.
 

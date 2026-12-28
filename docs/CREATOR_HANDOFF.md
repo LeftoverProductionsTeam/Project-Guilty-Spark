@@ -1911,6 +1911,12 @@ Installed Spark SHA-256 8a7711c0fa6d28f79f4103a6b8edd27f6e804701ca7f20ad812ba4c2
 
 **Verification** — Windows Latest SHA-256 `8fbaf12994fb9b94bd4f90485e770de75c39edf1c2d7f5f1d345a99aaca8677b`. Simulated controller rays checked precise placement, turning, Save and history. Browser checks covered HREC camera keys, dialogue, WebM capture and Live Link with a simulated host. The installed actor performance test stopped under sustained GPU contention before confirming the saved poses. Physical tracking, comfort and reach on Vive, Index and Quest PCVR need headset tests. Confirm the same object position on host and guest before accepting a LAN edit.
 
+### Record and keep an actor turn
+
+Open Blood Gulch in **Machinima**. In **Camera keys**, choose **Capture camera key**. Switch to **Free camera** and expand **Actor blocking** in Camera keys. Choose **Record actor performance**, hold **Q** or **E** to turn, then choose **Stop performance → Keep performance**. Ctrl+Z removes the whole performance. Ctrl+Y restores it. Save before closing.
+
+**Installed check** · Windows Latest f8367908, executable SHA-256 a7928f7b429e7b9602d8c328b2d1251a76d65882bf414f5d9449e08a5527fb36. C33 independently moved the source Spartan and camera. Installed f8367908 captured a camera key, switched to Free camera and recorded eight timed poses in the Blood Gulch editor. Turning with Q changed yaw from 1.328281 to 2.370121 radians. Undo removed the take, Redo restored it and the saved poses matched after a process restart. The original map hash stayed unchanged. The actor track accepts up to 256 poses. This run tested a short turn. It did not measure the limit, export a movie or control a live player. The earlier interrupted check on 8fbaf129 remains historical. CE source SHA-256 81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c. Guarded time 28.260 s, peak job commit 3,197 MiB, desktop VRAM delta 369 MiB, peak temporary output 119,183,331 bytes, disposed.
+
 ## Campaign, aircraft and survival controls · Windows 24576ab0
 
 - In a new campaign, open **Creator Studio → Game modes → Logic / Events → Add sequence**. Choose the event. For **Change alliance**, choose two different teams and **Form alliance** or **End alliance**. End removes that alliance. To reinforce an encounter, use an inactive encounter and add **Spawn encounter**. Add **Request checkpoint** after the fight. Halo decides when saving is safe. These sequence actions are for new campaign projects.

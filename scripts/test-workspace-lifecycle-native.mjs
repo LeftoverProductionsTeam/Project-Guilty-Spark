@@ -8316,15 +8316,17 @@ try{
     await main.locator('.map-card[data-project-id="'+id+'"]').click();
     await chooseTool(main,'Machinima');
     await openDrawer(main,'Camera keys');
+    const keys=main.getByRole('region',{name:'Camera keys panel',exact:true});
     const press=async name=>{
-      const item=main.getByRole('button',{name,exact:typeof name==='string',includeHidden:true});
+      const item=name==='Free camera'?main.getByRole('button',{name,exact:true}):
+        keys.getByRole('button',{name,exact:typeof name==='string',includeHidden:true});
       await revealPagedControl(item);await expect(item).toBeEnabled({timeout:30000});
       await item.click({timeout:5000});
     };
     await press('Capture camera key');
     await press('Free camera');
     await openDrawer(main,'Camera keys');
-    const actor=main.locator('.director-actor-controls').filter({has:main.locator('summary',{hasText:/^Actor blocking$/})});
+    const actor=keys.locator('.director-actor-controls').filter({has:main.locator('summary',{hasText:/^Actor blocking$/})});
     await revealPagedControl(actor.locator('summary'));
     if(!await actor.evaluate(e=>e.open))await actor.locator('summary').click();
     await press('Record actor performance');
