@@ -40,6 +40,20 @@ This comparison covers publicly documented tools and the local Windows evidence 
 
 For fair comparisons use the same input revision, edit and game target. Check preserved originals, changed fields, undo and redo, reopened data, matching compiled output and the observed change in the actual game. Compare elapsed time or interaction count only when both tools complete the same job.
 
+### Edit two objects in one MCC copy
+
+Installed Spark f8367908 edited scenery and a crate in one copy each of MCC Halo 2 Zanzibar, Halo 3 Salvation and ODST SC100. Two Undo and two Redo steps, Save a copy, automatic reopen and a fresh read of 438 / 187 / 466 placements passed. Original hashes and decoded palettes stayed unchanged. Runtime behavior of the three edited copies remains unverified.
+
+The installed check `mcc-paired-edits` changed the first scenery object and moved the first crate a quarter unit along negative Y. Halo 2 used an existing scenery palette slot. Halo 3 and ODST moved scenery half a unit along positive X. After undoing both edits the Save button was disabled. Redo restored one pending object and then two. The check compared every decoded placement, including the name derived from Halo 2’s selected scenery slot.
+
+| Map | Scenery change | Crate Y | Original SHA-256 | Reopened copy SHA-256 |
+| --- | --- | --- | --- | --- |
+| Halo 2 · Zanzibar | flag_base · 0 → 1 · `scenarios\objects\human\military\resupply_capsule\resupply_capsule` | -2.497386 → -2.7473859786987305 | `563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7` | `f28690583176c0999b233260c3bd36e0c359dc73649cc9bb28219f57fab3b67c` |
+| Halo 3 · Salvation | respawn_point · -9.47223 → -8.972229957580566 | 19.523399 → 19.273399353027344 | `b986213a4c89df56b6f4b8db0e3936be0d656a16c61823aa52618a025c360224` | `e72d28985f997b771306a8c839d6898a900a4061632ef7dc039d205b6a3593d0` |
+| ODST · SC100 | odst_pod · -13.565559 → -13.065559387207031 | -7.042849 → -7.292849063873291 | `284caa64ac538634fa298b9abb89abeb8f7d0f582b0150a2c9548954e2abd263` | `d9fb5c0dad2d27f6d898939ff43ed5790efaece5dd3504856dab99eb233c67cb` |
+
+The guarded batch took 15.875 s with peak job commit of 2,798 MiB, a 188 MiB drop in available desktop VRAM and 491,598,178 bytes peak logical QA output. Temporary files were disposed. On Halo 3 the save reply showed 19.2734. Reopening through Browse tags displayed 19.273399. Both round to the same stored 32-bit value.
+
 ### Halo 2 campaign loadouts
 
 Installed f8367908 changed one Halo 2 MCC Old Mombasa AI start from inherited loadout to Elite, plasma pistol and plasma rifle. Three Undo and Redo steps, separate copy, automatic reopen, all 1,570 decoded placements and palettes, and source integrity passed. Gameplay and source compilation remain unverified.

@@ -28,7 +28,7 @@ if (source==='--installed') {
   const weaponRoundtrip=destination==='ce-weapon-roundtrip';
   const pickup=tagRoundtrip||weaponRoundtrip||destination==='ce-pickup';
   const h2=destination==='mcc-h2-crate'||destination==='mcc-h2-loadout';
-  const placements=h2||destination==='mcc-crates'||destination==='mcc-placements';
+  const placements=h2||destination==='mcc-paired-edits'||destination==='mcc-crates'||destination==='mcc-placements';
   const mccSpawns=destination==='mcc-spawn-copy';
   const moves=destination==='ce-placements';
   const copyPair=destination==='ce-copy-pair';
@@ -65,7 +65,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-placements, mcc-crates, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -4206,15 +4206,96 @@ try{
     report.scope=scenario;
     report.placements=[];
     await chooseTool(main,'Map library');
-    const levels=h2?[['halo2',loadout?'03a_oldmombasa':'zanzibar']]:crates?[['halo3','salvation'],['halo3odst','sc100']]:
+    async function checkPair(dialog,map,game,file,original){
+      const h2=game==='halo2',timeout=90000;
+      const button=name=>dialog.getByRole('button',{name,exact:true});
+      const kind=dialog.getByLabel('Placement type',{exact:true});
+      const field=name=>dialog.getByRole('spinbutton',{name,exact:true});
+      const asset=dialog.getByLabel('Asset from this map',{exact:true});
+      const select=async type=>{
+        await kind.selectOption(type,{timeout});
+        const first=dialog.locator('.edition-list button').first();
+        await expect(first).toHaveAttribute('aria-pressed','true');
+        return first.innerText();
+      };
+      if(!h2)await button('Edit placements').click({timeout});
+      const scenery=await select('Scenery');
+      const first=h2?asset:field('X'),old=await first.inputValue();
+      const replacement=h2?await asset.evaluate(s=>Array.from(s.options).find(o=>!o.selected&&Number(o.value)>=0)?.value)
+        :Math.fround(Number(old)+0.5);
+      expect(replacement).toBeDefined();
+      const display=value=>String(Number(value.toFixed(6)));
+      const commit=async(input,value)=>{await input.fill(String(value));await input.press('Enter');await expect(input).toHaveValue(display(value));};
+      if(h2)await first.selectOption(replacement);
+      else await commit(first,replacement);
+      const next=h2?replacement:display(replacement);
+      await expect(first).toHaveValue(next);
+      const crate=await select(h2?'Crate':'Crates');
+      const y=field('Y'),previousY=await y.inputValue(),newY=Math.fround(Number(previousY)-0.25);
+      await commit(y,newY);
+      const save=button('Save a copy · 2');
+      await expect(save).toBeEnabled();
+      await button('Undo').click();
+      await expect(y).toHaveValue(previousY);
+      await expect(button('Save a copy · 1')).toBeEnabled();
+      await button('Undo').click();
+      await expect(first).toHaveValue(old);
+      await expect(button('Save a copy')).toBeDisabled();
+      await button('Redo').click();
+      await expect(first).toHaveValue(next);
+      await button('Redo').click();
+      await expect(y).toHaveValue(display(newY));
+      await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
+      await save.click();
+      const status=dialog.getByRole('status').filter({hasText:/^Saved and reopened /});
+      await expect(status.or(dialog.getByRole('alert'))).toBeVisible({timeout});
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      const savedPath=(await status.innerText()).slice('Saved and reopened '.length);
+      expect(savedPath).toMatch(/[\\/]exports[\\/]\w+-[0-9a-f-]{36}\.map$/i);
+      expect(savedPath).not.toBe(map);
+      await expect(dialog.locator('p[title]')).toHaveAttribute('title',savedPath);
+      await expect(button('Save a copy')).toBeDisabled();
+      // Save replies use the shortest round-tripping f32 text. Reopen through
+      // the catalog for the same six-decimal display as the initial import.
+      if(!h2){
+        await button('Browse tags').click();
+        await button('Edit placements').click({timeout});
+        await expect(dialog.locator('p[title]')).toHaveAttribute('title',savedPath);
+      }
+      await select('Scenery');await expect(first).toHaveValue(next);
+      await select(h2?'Crate':'Crates');await expect(y).toHaveValue(display(newY));
+      const inspect=async path=>(await invoke(main,'edition_map_open',{source:{path,member:null},editPlacements:!h2})).map;
+      const before=await inspect(map),after=await inspect(savedPath);
+      const sha=await digest(savedPath);
+      expect(sha).not.toBe(original);
+      expect(await digest(map)).toBe(original);
+      expect(before.sha).toBe(original);expect(after.sha).toBe(sha);
+      expect(after.game).toBe(before.game);expect(after.scenario).toBe(before.scenario);
+      const a=before.objects.find(o=>o.kind==='Scenery'),b=before.objects.find(o=>o.kind===(h2?'Crate':'Crates'));
+      const slot=h2?6:0;
+      expect(a.pose[slot]).not.toBe(Number(replacement));expect(b.pose[1]).not.toBe(newY);
+      a.pose[slot]=Number(replacement);b.pose[1]=newY;
+      const assetName=h2?before.palettes.Scenery.find(([id])=>id===Number(replacement))[1]:undefined;
+      if(h2)a.label=a.label.split(' · ')[0]+' · '+assetName.split(/[\\/]/).pop();
+      expect(after.objects).toHaveLength(before.objects.length);
+      for(const [i,obj] of after.objects.entries())expect(obj).toEqual(before.objects[i]);
+      expect(after.palettes).toEqual(before.palettes);
+      const evidence={game,file,scenery,old,replacement,assetName,crate,previousY,newY,original,sha,objects:after.objects.length};
+      console.log('Paired changes',JSON.stringify(evidence));
+      step('Reopened two edits after Undo and Redo',evidence);
+      report.placements.push(evidence);
+    }
+    const pair=scenario==='mcc-paired-edits';
+    const levels=pair?[['halo2','zanzibar'],['halo3','salvation'],['halo3odst','sc100']]:h2?[['halo2',loadout?'03a_oldmombasa':'zanzibar']]:crates?[['halo3','salvation'],['halo3odst','sc100']]:
       [['halo3','salvation'],['halo3odst','c100'],['haloreach','20_sword_slayer']];
     for(const [game,file] of levels){
-      const map=path.join(process.env.SPARK_LIFECYCLE_MCC_PLACEMENTS,game,h2?'h2_maps_win64_dx11':'maps',file+'.map');
+      const map=path.join(process.env.SPARK_LIFECYCLE_MCC_PLACEMENTS,game,game==='halo2'?'h2_maps_win64_dx11':'maps',file+'.map');
       const original=await digest(map);
       await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
       const dialog=main.getByRole('dialog',{name:'Other game maps'});
       try {
         await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'},{timeout:20000});
+        if(pair){await checkPair(dialog,map,game,file,original);continue;}
         const {savedPath,...evidence}=await (loadout?checkH2Loadout:crates?checkMccCrate:checkGen3Placement)(main,file,game);
         if(crates&&!h2)evidence.poseOffset=await changedPose(map,savedPath,evidence.values);
         const sha=await digest(savedPath);

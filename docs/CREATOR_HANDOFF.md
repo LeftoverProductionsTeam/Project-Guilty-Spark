@@ -887,6 +887,16 @@ Use **Undo** or **Redo** before **Save a copy**. Choose a new filename or the Sp
 
 Windows build 90791ff2 verified a player start change and scenery swap through save and reopen on Halo 2 Xbox Lockout directly from ISO, MCC Lockout and Stubbs PC Plaza. New tag creation, geometry changes, Xbox runtime compatibility and gameplay with modified maps remain unverified. The original Xbox Halo 2 disc reader opened 27 scenarios on build 02.09.27.09809. Use **Back to disc maps** before saving to choose another scenario. Spark omits shared resources and the main menu from the picker. Lockout passed a placement copy and readback check. This does not establish console playback.
 
+### Change two objects in a single MCC copy
+
+Choose **Map library → Other Halo games & Stubbs → Installed MCC maps**. In Halo 3 and ODST choose **Edit placements**. In Halo 2 the placements are already available.
+
+1. Set **Placement type** to **Scenery**. On Halo 2 Zanzibar choose a replacement under **Asset from this map**. On Halo 3 Salvation or ODST SC100 change **X** and press Enter.
+2. Switch to **Crate** or **Crates**, change **Y** and press Enter. **Save a copy · 2** counts changed objects.
+3. Undo twice to return to the original, then Redo twice. Choose **Spark exports folder → Save a copy**. Check the reopened copy in both categories.
+
+This [installed check](COMPATIBILITY_MATRIX.md#edit-two-objects-in-one-mcc-copy) covered existing placements and local references. The edited copies have not been verified in play.
+
 ### Check a Halo 2 copy
 
 For an installed Forerunner profile, use **Games & tools → Read Forerunner capabilities → Review and save this Forerunner build**. The profile must advertise Halo 2 inspection. Older saved reviews may need refreshing.
