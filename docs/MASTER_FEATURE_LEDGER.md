@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 85 of 475 verified (17.89%), 385 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 86 of 475 verified (18.11%), 384 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C33-collision · [Room and tunnel compiler checks](fixtures/continuation33-verification.json) and [playable arch](BSP_WORKSHOP.md#arched-branch-acceptance).** H1A Tool generated collision and visibility for the room (db4b3289). The separate contained-tunnel compiler probe returned 108 surfaces, 46 nodes and 20 leaves. Installed c8b3add2 later built an arched branch (CE609 ad881d2c) with 128 collision triangles, 68 floor and headroom checks and four portals. A Forerunner Warthog passed both openings and a pedestrian crossed them in both directions. General cave cutting, return driving, retail MCC and multiplayer remain separate.
 
 **C33-axis · [Move a rotated vehicle](CREATOR_HANDOFF.md#move-a-rotated-vehicle).** Installed f8367908. Dragged a CE Blood Gulch mp_warthog into a new indoor map, set Z rotation to 45 degrees, confirmed local rotation and world translation, deselected and clicked the rendered vehicle. Separate X, Y and Z drags changed only their respective saved coordinates. Undo, Redo and a full restart retained the expected pose and source identity.
 
