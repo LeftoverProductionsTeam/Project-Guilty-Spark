@@ -827,6 +827,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    const seed=path.join(output,'authored-round.gsproject');await fs.writeFile(seed,JSON.stringify(p),{flag:'wx'});
    await page.getByRole('button',{name:'Close map '+created.project.title,exact:true}).click();
    const presetReview=countReview&&process.env.SPARK_NATIVE_WAVE_PRESET==='1';
+   const zoneReview=process.env.SPARK_NATIVE_WAVE_ZONES==='1';
+   if(zoneReview&&(!countReview||presetReview||nativeRoundFacing===null))throw Error('Use the Relay Sweep creator and facing checks without a preset for manual wave routing.');
    if(presetReview){
     const donor=structuredClone(p);donor.id=crypto.randomUUID();donor.title=donor.quickForge.name='Preset source';donor.quickForge.gameMode='firefight';
     donor.firefight.spawnZones[0]={id:'west',position:[-3,-1,0.1],radius:1,enabled:true};
@@ -1035,6 +1037,33 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     }
     await expect.poll(async()=>(await state(id)).project.firefight.nativeHudMessages).toBe(true);
    }
+   if(zoneReview){
+    const add=page.locator('.firefight-zones').getByRole('button',{name:'Zone',exact:true});
+    await revealPagedControl(add);await add.click();
+    for(const [key,value] of [['X',3],['Y',-3],['Z',0.1],['radius',1.5],['facing (degrees)',90]]){
+     const field=page.getByRole('spinbutton',{name:'AI zone 2 '+key,exact:true});
+     await revealPagedControl(field);await field.fill(String(value));await field.press('Tab');
+     await expect(field).toHaveValue(String(value));
+    }
+    const choice=i=>page.getByLabel('Wave '+i+' enemy 1 spawn zone',{exact:true});
+    const second=await choice(1).locator('option',{hasText:/^Zone 2$/}).getAttribute('value');
+    expect(second).toBeTruthy();expect(second).not.toBe('enemy-zone');
+    const ids=[second,'enemy-zone'];
+    for(const [i,value] of ids.entries()){
+     await revealPagedControl(choice(i+1));await choice(i+1).selectOption(value);
+     p.firefight.waves[i].groups[0].spawnZoneId=value;
+    }
+    await page.keyboard.press('Control+z');await expect(choice(2)).toHaveValue('');
+    await page.keyboard.press('Control+y');await expect(choice(2)).toHaveValue('enemy-zone');
+    await expect(choice(1)).toHaveValue(second);
+    await expect.poll(async()=>(await state(id)).project.firefight.waves.map(w=>w.groups[0].spawnZoneId)).toEqual(ids);
+    await save(id);
+    const config=(await state(id)).project.firefight;
+    expect(config.waves.map(w=>w.groups[0].spawnZoneId)).toEqual(ids);
+    expect(config.spawnZones).toHaveLength(2);
+    expect(config.spawnZones[1]).toMatchObject({id:second,position:[3,-3,0.1],radius:1.5,enabled:true,facingDegrees:90});
+    report.zoneRouting={ids,zones:config.spawnZones,undoRedo:true};
+   }
    await revealPagedControl(prepare());await prepare().click();await expect(page.getByRole('status').filter({hasText:'Native solo source attached'})).toBeVisible();
    const source=async()=>(await state(id)).project?.quickForge.logic?.handwrittenSources?.find(source=>source.filename==='gs_firefight.hsc')?.content;
    await expect.poll(source).toContain('(script startup gs_ff_bootstrap');
@@ -1063,7 +1092,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await page.screenshot({path:path.join(output,'firefight-prepared.png')});
    await close();await start();
    await chooseTool(page,'Map library');await open(title);
-   await expect.poll(source).toBe(expected);const rules=(await state(id)).project.firefight;expect(rules.playerCount).toBe(1);expect(rules.teamLives).toBe(1);expect(rules.waves).toEqual(originalZombie?savedRules.waves:p.firefight.waves);const initialZones=originalZombie?savedRules.spawnZones:p.firefight.spawnZones;expect(rules.spawnZones).toEqual(nativeRoundFacing===null?initialZones:[{...initialZones[0],facingDegrees:nativeRoundFacing}]);
+   await expect.poll(source).toBe(expected);const rules=(await state(id)).project.firefight;expect(rules.playerCount).toBe(1);expect(rules.teamLives).toBe(1);expect(rules.waves).toEqual(originalZombie?savedRules.waves:p.firefight.waves);const initialZones=originalZombie?savedRules.spawnZones:p.firefight.spawnZones;expect(rules.spawnZones).toEqual(zoneReview?report.zoneRouting.zones:nativeRoundFacing===null?initialZones:[{...initialZones[0],facingDegrees:nativeRoundFacing}]);
    if(nativeRoundHud)expect(rules.nativeHudMessages).toBe(true);
    if(supplyReview){
     const [connection]=(await state(id)).project.quickForge.logic.rules;
@@ -1192,10 +1221,10 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     nativeCounts.push(i+1);
     for(let j=0;j<=i;j++){
       const position=(await field(prefix+'.squads[0].starting_locations['+j+'].position')).split(',').map(Number);
-      const expected=i===0?[4,3,0.1]:[3.625+j*0.75,2.625,0.1];
+      const expected=i===0?(zoneReview?[3,-3,0.1]:[4,3,0.1]):[3.625+j*0.75,2.625,0.1];
       expect(position).toHaveLength(3);position.forEach((value,k)=>expect(value).toBeCloseTo(expected[k],5));nativePositions.push(position);
       const facing=Number(await field(prefix+'.squads[0].starting_locations['+j+'].facing'));
-      const angleError=((facing-(nativeRoundFacing??0)+540)%360)-180;
+      const angleError=((facing-(zoneReview&&i===0?90:nativeRoundFacing??0)+540)%360)-180;
       expect(angleError).toBeCloseTo(0,3);nativeFacings.push(facing);
     }
    }

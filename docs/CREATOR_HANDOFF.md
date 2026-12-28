@@ -939,6 +939,29 @@ SHA-256 identities for the disposed proof run
 
 Separate native evidence covers [partial spawn refusal](C51_RUNTIME_AND_FLAGSHIPS.md) and [Restart Level with fresh gear on the earlier Enhanced Firefight fixture](ZOMBIE_AUDIO_AND_SPAWN_EVIDENCE.md). That fixture is separate from the owner’s restored Zombie Apocalypse.
 
+### Route Firefight waves to different areas
+
+In **Creator Studio → Game modes**, choose **Firefight**. In **Firefight rules → AI spawn zones**, choose **+ Zone**. Set each zone’s position, radius and facing. In each wave, select a specific **Spawn zone** for the enemy group. Use **Use solo native rules** before preparing a solo build. Choose **Prepare native solo round**, Save and reopen, then **Level editor → Build map**. After changing rules, prepare again. If the previous build is still playable, keep it until the new one passes.
+
+**Installed Windows check on f8367908.** A disposable Relay Sweep project supplied the starting room, enemy tag and H1A build target. The editor assigned the waves in reverse zone order, changed their counts, set the first faction to Covenant and the second wave to 150% score with a loadout reset. Undo, Redo and restart preserved the routing. Invader independently read these starts from the compiled MCC map.
+
+| Wave | Authored zone and radius | Compiled starts (X, Y, Z) | Facing |
+| --- | --- | --- | --- |
+| 1 | Zone 2 · 1.5 | (3, −3, 0.1) | 90° |
+| 2 | Zone 1 · 2 | (3.625, 2.625, 0.1) and (4.375, 2.625, 0.1) | −135° |
+
+The map and its exported mode matched. The script controlled the round with `network.firefight_encounter` off. The HUD tag was extracted. Changing wave two to three enemies blocked a stale build before the compiler started and preserved the working map. This checks authored starts and facing. The separate two-player victory evidence above belongs to a different map revision.
+
+| Output | SHA-256 |
+| --- | --- |
+| MCC13 map | `c3294d20f77ca6c707e42289fb56afeff5cb6f32072b1dc7ff0c78fff0aa5eed` |
+| Mode | `5b07738819adfa8b52dc9924589e72ed8c35ab17082498b3512bb20f8b7f4582` |
+| Extracted scenario | `257ec909819c38bc5573ce453ee33a90dab8e0d39856d93125461bab5a01af6e` |
+| Extracted HUD | `92d1bfb5a6744af142eb528f12d09af8073cfb3f136dd2faf37b99b35ceee382` |
+| Prepared script | `cf42a138b2a370edc53c42f72af5aeddabb552b455be975f2adcde49aa75dff7` |
+
+The installed check used `scripts/test-firefight-native.mjs` with `SPARK_NATIVE_MODE_CREATOR`, `SPARK_NATIVE_FIREFIGHT_FACING` and `SPARK_NATIVE_WAVE_ZONES` enabled. The first attempt read history too early. The passing run waited for both assignments and saved them before preparation. The guard measured 122.006 seconds overall, 2,867 MiB peak job commit, 533 MiB peak desktop VRAM drop and 539,443,793 logical bytes of temporary output at peak. All 2,676 SDK inputs (146,023,117 bytes) and their source archive were rechecked. Disposable output was removed.
+
 ## Reuse Firefight waves across maps
 
 1. Open **Firefight rules → Wave timeline → Saved waves · reuse across maps**. Select one wave or **All waves**, enter a preset name and choose **Save as new preset**. Presets stay on this device.
