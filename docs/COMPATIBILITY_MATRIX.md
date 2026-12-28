@@ -1185,6 +1185,14 @@ The editor imported each matching HREC operator camera using Machinima. Both rec
 
 The color change passed. Brightness did not match. The static scenery preview used sky lighting even where the runtime sampled local light. Luma correlation was 0.175 and 0.361. Do not infer lighting equivalence or a universal brightness adjustment. Wall time 335.19 s, job peak 5,388 MiB commit, minimum available RAM 10,560 MiB, minimum commit headroom 14,278 MiB, desktop VRAM delta 574 MiB. QA peaked at 2,616,273,447 logical bytes and was disposed.
 
+#### Static scenery lighting in source 1c0ca0c3
+
+The CE platform comparison exposed the sky-only fallback for scenery. The editor now probes the ground under the center and four horizontal corners of the native bounding sphere. Only valid samples contribute. The reader keeps the correct bitmap permutation and mip for each point. Color and direction are combined separately and artist overrides remain available. Unit and item samples run first and reuse the same image cache. Reference behavior and contributor pins are in CONTRIBUTORS.md.
+
+Five focused tests and type checking passed (4.84 s, peak 1,238 MiB job commit). The rendered browser case in `halo-materials.spec.ts` returned RGBA 32, 60, 75, 255 for the five-point fixture with one draw, two triangles and unchanged geometry (11.03 s, peak 2,239 MiB job commit). The first browser request yielded the slot to Forerunner before launch. No assertion was retried.
+
+**Installed acceptance pending.** Build Latest stopped during Rust compilation at 629.78 s with 6,261 MiB available RAM and 4,846 MiB commit headroom. Scratch peaked at 1,625,816,342 logical bytes and was disposed. No compiler target or installer retained. Latest still matched 84d702c3 by manifest and executable hash. For the next grouped release use `node scripts/test-workspace-lifecycle-native.mjs --installed ce-surface-view`. It now also checks for an applied sample on the specific edited scenery in each version. Compare the camera and channel errors with the baseline above before judging parity. No package or gameplay result is claimed for this lighting change.
+
 ### Installed Windows 8a9d1c48
 
 Build Latest.bat installed 8a9d1c488bf84bb18062c907923065eb4997dbc4. The installed executable independently matched SHA-256 `8a2134625bb2e35837b73092f597898d0d5a5587c226f334125c39f77a8cc090`. The private NSIS package used that same executable and source, 17,253,246 bytes, SHA-256 `b2ec2be400f11ad0c35c245dfc4111d78de990df45bc5a8f2b9511d8b395167c`. The installer was packaged and checked, then disposed. This does not establish an interactive install or uninstall. Clean embedded startup passed at 1,235 ms to workspace ready, separate from first map render.
