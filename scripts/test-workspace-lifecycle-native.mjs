@@ -72,12 +72,12 @@ if (source==='--installed') {
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
-  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout'].includes(destination);
+  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout','survival-working-start'].includes(destination);
   const room=destination==='firefight-room';
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-tag-rename, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-tag-rename, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -844,7 +844,8 @@ async function stageInstalledRuntime(engine,dir,hash){
 // fixture, and only for a private game under the same disposable workspace.
 async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   const sets=suite==='survival-sets',timeout=suite==='survival-timeout';
-  const move=suite==='firefight-room-play',survival=sets||timeout||suite==='survival-supplies';
+  const workingStart=suite==='survival-working-start';
+  const move=suite==='firefight-room-play',survival=sets||timeout||workingStart||suite==='survival-supplies';
   const expectedMode=survival?'zombieSurvival':'firefight';
   const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
   const output=path.join(context.directory,'ff'),dir=path.join(context.directory,'round');
@@ -861,6 +862,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     SPARK_PRIVATE_MODE_HANDOFF:files});
   if(move)Object.assign(env,{SPARK_NATIVE_WAVE_ZONES:'1',SPARK_NATIVE_MOVE_ROUND:'1'});
   else Object.assign(env,{SPARK_NATIVE_WAVE_PICKUP:'1',SPARK_NATIVE_ZOMBIE_AUTHORING:survival?'1':'0'});
+  if(workingStart)env.SPARK_NATIVE_WORKING_START='1';
   if(sets)env.SPARK_NATIVE_SURVIVAL_SETS='1';
   if(timeout)env.SPARK_NATIVE_SURVIVAL_TIMEOUT='1';
   let report;
@@ -879,6 +881,11 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   assertion(await hash(app)).toBe(sha);
   const {nativeCounts,cacheSha256,nativePositions,nativeFacings}=report.independentReadback;
   const {mode,receiptSha256}=report.modeExport;
+  if(workingStart){
+    assertion(report.workingStart).toMatchObject({initial:[-1,3,0.1],revised:[-2.5,3,0.1],compiledStart:[-2.5,3,0.1],
+      parent:report.nativeBuild.build.sha256,copy:cacheSha256});
+    assertion(cacheSha256).not.toBe(report.workingStart.parent);
+  }
   assertion(mode).toMatchObject({cacheSha256,mode:expectedMode,cacheVersion:13,scenarioType:0});
   assertion(nativeCounts).toEqual(sets?[1]:[1,2]);
   const names=await fs.readdir(files);
@@ -959,6 +966,16 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   assertion(log.includes('renderer=bgfx-d3d11')).toBe(true);
   assertion(log.toLowerCase().includes(name.toLowerCase())).toBe(true);
   assertion(/authored script (gs_firefight|gs_ff_reset|gs_ff_bootstrap) found; built-in director disabled/.test(log)).toBe(true);
+  if(workingStart){
+    const start=[...log.matchAll(/network test: tick (\d+) player 0: \(([-.\d]+) ([-.\d]+) ([-.\d]+)\) h([.\d]+)\//g)]
+      .map(m=>({tick:+m[1],x:+m[2],y:+m[3],z:+m[4],health:+m[5]})).filter(p=>p.health>0).sort((a,b)=>a.tick-b.tick)[0];
+    console.log('Runtime start',JSON.stringify({start,...report.workingStart}));
+    assertion(start).toBeDefined();
+    assertion(start.tick).toBeLessThanOrEqual(60);
+    const [x,y,z]=report.workingStart.compiledStart;
+    assertion(Math.hypot(start.x-x,start.y-y)).toBeLessThan(0.15);
+    assertion(Math.abs(start.z-z)).toBeLessThan(0.3);
+  }
   if(timeout){
     assertion(first).toHaveLength(1);
     const [actor]=first;

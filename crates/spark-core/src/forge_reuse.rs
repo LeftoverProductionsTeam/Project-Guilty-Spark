@@ -8,6 +8,7 @@ use crate::{
     reject_links, safe_relative, tool_transaction, Result,
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs,
@@ -27,7 +28,7 @@ struct Contract {
     authored_data: BTreeMap<String, String>,
     project_sha256: String,
 }
-fn load<T: serde::de::DeserializeOwned>(p: &Path) -> Result<T> {
+fn read_metadata(p: &Path) -> Result<Vec<u8>> {
     reject_links(p)?;
     let f = fs::File::open(p)?;
     if f.metadata()?.len() > 4 * 1024 * 1024 {
@@ -35,7 +36,13 @@ fn load<T: serde::de::DeserializeOwned>(p: &Path) -> Result<T> {
     }
     let mut bytes = vec![];
     f.take(4 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
-    Ok(serde_json::from_slice(&bytes)?)
+    if bytes.len() > 4 * 1024 * 1024 {
+        return crate::invalid("Build reuse metadata changed or exceeds its bound");
+    }
+    Ok(bytes)
+}
+fn load<T: serde::de::DeserializeOwned>(p: &Path) -> Result<T> {
+    Ok(serde_json::from_slice(&read_metadata(p)?)?)
 }
 pub(crate) fn record(
     job: &Path,
@@ -44,26 +51,84 @@ pub(crate) fn record(
     inputs: &BTreeMap<String, String>,
     imported_hashes: &BTreeMap<String, String>,
     tools: &ForgeToolchain,
-) -> Result<()> {
+) -> Result<String> {
     let compiled_tags = tool_transaction::inventory(tags)?;
     let workspace = job.join("workspace");
     let authored_data = tool_transaction::inventory(&workspace.join("data"))?;
     let project_sha256 = maps::hash_file(&workspace.join("project.gsproject"))?;
-    project::atomic_write(
-        &job.join("reuse-contract.json"),
-        &serde_json::to_vec(&Contract {
-            schema_version: 3,
-            source_root: source.to_owned(),
-            kit_flavor: tools.hek_flavor.clone(),
-            input_hashes: inputs.clone(),
-            imported_hashes: imported_hashes.clone(),
-            compiled_tags,
-            authored_data,
-            project_sha256,
-        })?,
-        false,
-    )?;
-    Ok(())
+    let bytes = serde_json::to_vec(&Contract {
+        schema_version: 3,
+        source_root: source.to_owned(),
+        kit_flavor: tools.hek_flavor.clone(),
+        input_hashes: inputs.clone(),
+        imported_hashes: imported_hashes.clone(),
+        compiled_tags,
+        authored_data,
+        project_sha256,
+    })?;
+    project::atomic_write(&job.join("reuse-contract.json"), &bytes, false)?;
+    Ok(crate::hex_bytes(Sha256::digest(&bytes)))
+}
+
+/// Compare edits against the inventory recorded at compile time. Unlike build
+/// reuse, this path expects the current tags to differ. Never use it to admit
+/// a cached build or to treat the current working tree as a trusted input.
+fn recorded_tags(job: &Path, expected: &str) -> Result<BTreeMap<String, String>> {
+    let bytes = read_metadata(&job.join("reuse-contract.json"))?;
+    if crate::hex_bytes(Sha256::digest(&bytes)) != expected {
+        return crate::invalid("The compiled tag inventory changed. Restore the original build before reviewing edits.");
+    }
+    let contract: Contract = serde_json::from_slice(&bytes)?;
+    if contract.schema_version != 3 || contract.compiled_tags.is_empty() {
+        return crate::invalid("The compiled tag inventory is missing or unsupported.");
+    }
+    crate::working_tag_changes::validate_baseline(&contract.compiled_tags)?;
+    Ok(contract.compiled_tags)
+}
+
+/// Only the matching job's own editable tags may use this baseline. Managed
+/// revisions, external handoff copies and older jobs retain their own checks.
+pub fn workshop_edit_baseline(
+    job: &Path,
+    tags: &Path,
+    project_id: &str,
+    build: &crate::project::BuildRecord,
+) -> Result<Option<BTreeMap<String, String>>> {
+    let file = job.join("quickforge-receipt.json");
+    if !file.is_file() || build.target != "mcc-cea" {
+        return Ok(None);
+    }
+    reject_links(job)?;
+    reject_links(tags)?;
+    let workspace = job.join("workspace");
+    let direct = workspace.join("tags");
+    reject_links(&direct)?;
+    if fs::canonicalize(tags)? != fs::canonicalize(&direct)? {
+        return Ok(None);
+    }
+    let receipt: QuickForgeBuildReceipt = load(&file)?;
+    let Some(pin) = receipt.reuse_contract_sha256 else {
+        return Ok(None);
+    };
+    let output = build.output.as_ref().ok_or_else(|| crate::SparkError::Invalid("Missing compiled map".into()))?;
+    reject_links(output)?;
+    let source = receipt.sources.ok_or_else(|| crate::SparkError::Invalid("Missing Workshop source".into()))?;
+    reject_links(&source.directory)?;
+    if receipt.schema_version != 1
+        || receipt.status != "validated"
+        || build.status != "validated"
+        || receipt.job_id != build.id
+        || job.file_name().and_then(|n| n.to_str()) != Some(&build.id)
+        || receipt.project_id != project_id
+        || receipt.project_fingerprint != build.project_fingerprint
+        || !receipt.build.as_ref().is_some_and(|r| crate::working_tags::same_record(r, build))
+        || fs::canonicalize(&source.directory)? != fs::canonicalize(&workspace)?
+        || output.parent().map(fs::canonicalize).transpose()? != Some(fs::canonicalize(job.join("output"))?)
+        || Some(maps::hash_file(output)?) != build.sha256
+    {
+        return crate::invalid("The Workshop receipt and original map no longer match this build.");
+    }
+    recorded_tags(job, &pin).map(Some)
 }
 /// The build caller must first verify the map/build identity and owned source
 /// context. Reuse the existing full compiled-source contract to admit only its
@@ -280,6 +345,52 @@ pub(crate) fn find(
 mod admission_tests {
     use super::*;
     #[test]
+    fn working_inventory_is_bound_to_the_exact_job_and_map() {
+        let root = tempfile::tempdir().unwrap();
+        let job = root.path().join("job");
+        let workspace = job.join("workspace");
+        let doc = crate::quickforge::create_arena("Tag check", "smallIndoorArena").unwrap();
+        fs::create_dir(&job).unwrap();
+        let source = crate::quickforge::export_sources(&doc, &workspace).unwrap();
+        let tags = workspace.join("tags");
+        fs::create_dir_all(&tags).unwrap();
+        fs::write(workspace.join("project.gsproject"), b"saved project").unwrap();
+        fs::write(tags.join("level.scenario"), b"compiled").unwrap();
+        let files = tool_transaction::inventory(&tags).unwrap();
+        let pin = record(&job, &tags, &tags, &files, &BTreeMap::new(), &ForgeToolchain::default()).unwrap();
+        let output = job.join("output/level.map");
+        fs::create_dir(job.join("output")).unwrap();
+        fs::write(&output, b"original").unwrap();
+        let build = crate::project::BuildRecord {
+            id: "job".into(), timestamp: String::new(), status: "validated".into(),
+            target: "mcc-cea".into(), sha256: Some(maps::hash_file(&output).unwrap()),
+            output: Some(output.clone()), message: String::new(), project_fingerprint: "saved".into(),
+        };
+        let mut receipt = QuickForgeBuildReceipt {
+            schema_version: 1, job_id: build.id.clone(), project_id: "project".into(),
+            project_fingerprint: build.project_fingerprint.clone(), status: build.status.clone(),
+            retained_build_id: None, structure_wrl: None, source_document_sha256: None,
+            current: None, duration_ms: 0, blockers: vec![], warnings: vec![],
+            sources: Some(source), build: Some(build.clone()), tool_identities: BTreeMap::new(),
+            reuse_contract_sha256: None,
+        };
+        let save = |r: &QuickForgeBuildReceipt| {
+            fs::write(job.join("quickforge-receipt.json"), serde_json::to_vec(r).unwrap()).unwrap();
+        };
+        save(&receipt);
+        let baseline = || workshop_edit_baseline(&job, &tags, "project", &build);
+        assert!(baseline().unwrap().is_none());
+        receipt.reuse_contract_sha256 = Some(pin);
+        save(&receipt);
+        fs::write(tags.join("level.scenario"), b"edited").unwrap();
+        assert_eq!(baseline().unwrap().unwrap(), files);
+        assert!(workshop_edit_baseline(&job, &tags, "other", &build).is_err());
+        assert!(workshop_edit_baseline(&job, root.path(), "project", &build).unwrap().is_none());
+        fs::write(&output, b"changed").unwrap();
+        assert!(baseline().is_err());
+    }
+
+    #[test]
     fn input_admission_excludes_generated_geometry_and_rejects_unreviewed_external_saves() {
         let root=tempfile::tempdir().unwrap();let job=root.path().join("job");let workspace=job.join("workspace");let tags=workspace.join("tags");
         fs::create_dir_all(&tags).unwrap();fs::create_dir(workspace.join("data")).unwrap();
@@ -287,13 +398,21 @@ mod admission_tests {
         fs::write(tags.join("generated.scenario_structure_bsp"),b"compiled geometry").unwrap();
         fs::write(workspace.join("data/level.jms"),b"source geometry").unwrap();fs::write(workspace.join("project.gsproject"),b"saved project").unwrap();
         let files=tool_transaction::inventory(&tags).unwrap();let inputs=BTreeMap::from([("input.weapon".into(),files["input.weapon"].clone())]);let imports=BTreeMap::from([("import.scenery".into(),files["import.scenery"].clone())]);
-        record(&job,&tags,&tags,&inputs,&imports,&ForgeToolchain::default()).unwrap();
+        let pin=record(&job,&tags,&tags,&inputs,&imports,&ForgeToolchain::default()).unwrap();
         let compiled=compiled_inventory(&job,&tags).unwrap();assert!(compiled.contains_key("generated.scenario_structure_bsp"));
         let selected=admission_inputs(&job,&tags).unwrap();assert_eq!(selected.len(),2);assert!(!selected.contains_key("generated.scenario_structure_bsp"));
         fs::write(tags.join("generated.scenario_structure_bsp"),b"unreviewed collision edit").unwrap();assert!(admission_inputs(&job,&tags).is_err());assert!(compiled_inventory(&job,&tags).is_err());
+        assert_eq!(recorded_tags(&job,&pin).unwrap(),compiled);
+        assert_ne!(tool_transaction::inventory(&tags).unwrap(),compiled);
+        assert!(recorded_tags(&job,&"0".repeat(64)).is_err());
         fs::write(tags.join("generated.scenario_structure_bsp"),b"compiled geometry").unwrap();assert_eq!(admission_inputs(&job,&tags).unwrap(),selected);
         fs::write(workspace.join("data/level.jms"),b"unreviewed source edit").unwrap();assert!(admission_inputs(&job,&tags).is_err());
         fs::write(workspace.join("data/level.jms"),b"source geometry").unwrap();
         fs::write(workspace.join("project.gsproject"),b"different saved source").unwrap();assert!(admission_inputs(&job,&tags).is_err());
+        let contract=job.join("reuse-contract.json");
+        let mut bytes=fs::read(&contract).unwrap();
+        bytes.push(b' ');
+        fs::write(&contract,bytes).unwrap();
+        assert!(recorded_tags(&job,&pin).is_err());
     }
 }

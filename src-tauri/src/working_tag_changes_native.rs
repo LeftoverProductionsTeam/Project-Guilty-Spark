@@ -52,6 +52,13 @@ fn report(id: &str, watch: &Watch) -> WatchReport {
         writer_evidence: native_save_evidence::collect(&watch.monitor, watch.tool_associations.clone()),
     }
 }
+pub(super) fn source_baseline(job: &Path, tags: &Path, project_id: &str, build: &BuildRecord) -> Reply<Option<Hashes>> {
+    if let Some(recorded) = baseline(job)? {
+        return Ok(Some(recorded));
+    }
+    core::forge_build::workshop_edit_baseline(job, tags, project_id, build).map_err(error)
+}
+
 pub(super) fn baseline(job: &Path) -> Reply<Option<Hashes>> {
     let file = job.join("working-tags-receipt.json");
     core::reject_links(job).map_err(error)?;
@@ -226,7 +233,7 @@ pub(super) async fn working_tag_watch_start(
         // Subscribe first: writes during the baseline read cause a stable-save retry.
         let (native, dirty, resync, dirty_paths) = observe(&tags)?;
         let monitor =
-            TagChangeMonitor::new(&tags, baseline(&state.root.join("jobs").join(&build.id))?)
+            TagChangeMonitor::new(&tags, source_baseline(&state.root.join("jobs").join(&build.id), &tags, &project_id, &build)?)
                 .map_err(error)?;
         check_document_owner(&state, &project_id, &owner)?;
         if app.get_webview_window(&owner).is_none()

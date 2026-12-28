@@ -414,7 +414,7 @@ pub(crate) fn native_arguments(scenario: &str) -> Result<Vec<String>> {
     ])
 }
 
-fn same_record(a: &BuildRecord, b: &BuildRecord) -> bool {
+pub(crate) fn same_record(a: &BuildRecord, b: &BuildRecord) -> bool {
     a.id == b.id
         && a.status == b.status
         && a.target == b.target

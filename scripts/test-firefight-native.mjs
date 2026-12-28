@@ -1453,13 +1453,64 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await page.screenshot({path:path.join(output,'firefight-build-controls.png')});
    let compiled;await expect.poll(async()=>{compiled=await call('quickforge_build_report',{projectId:id});if(compiled)report.nativeBuild=compiled;if(compiled&&['failed','blocked'].includes(compiled.status))throw Error('Native round rejected: '+JSON.stringify(compiled.blockers));return compiled?.status;},{timeout:300000,intervals:[1000,2000]}).toBe('validated');
    report.nativeBuild=compiled;
-   const map=compiled.build.output;expect(await hash(map)).toBe(compiled.build.sha256);
+   const parent=compiled.build;
+   let revision=parent;
+   if(process.env.SPARK_NATIVE_WORKING_START==='1'){
+    if(!creatorModeReview||!wavePickup||!zombieModeReview||sets||timeoutReview||originalZombie)
+      throw Error('Use the private two-wave Survival supply case for the working player start.');
+    // Only edit the freshly compiled job's private replica, never the SDK or a saved project.
+    const jobs=await fs.realpath(path.join(library,'jobs'));
+    const tagRoot=await fs.realpath(path.join(compiled.sources.directory,'tags'));
+    const relative=nativeTagPath(compiled.sources.scenarioPath+'.scenario');
+    const scenarioFile=await fs.realpath(path.join(tagRoot,relative));
+    const owned=path.join(jobs,parent.id)+path.sep;
+    if(!tagRoot.startsWith(owned)||scenarioFile!==path.join(tagRoot,relative)||(await fs.stat(scenarioFile)).nlink!==1)
+      throw Error('The scenario must be a private file under the accepted round job.');
+    await assertQaOutputPath(scenarioFile,{reservationBytes:0});
+    const before=await hash(scenarioFile),editor=path.join(invader,'invader-edit.exe');
+    const key='player_starting_locations[0].position';
+    const readStart=async()=>(await run(editor,['-t',tagRoot,'-G',key,relative])).stdout.trim().split(',').map(Number);
+    const initial=await readStart();
+    expect(initial).toEqual([-1,3,0.1]);
+    const revised=[-2.5,3,0.1];
+    await page.locator('.runtime-dock').getByRole('button',{name:'Runtime and tool details',exact:true}).click();
+    const changes=page.getByRole('region',{name:'Saved tool tag changes',exact:true});
+    await expect(changes).toContainText(/Watching [\d,]+ tag files/,{timeout:45000});
+    await run(editor,['-t',tagRoot,'-S',key,revised.join(','),relative]);
+    const saved=await hash(scenarioFile);
+    expect(saved).not.toBe(before);expect(await readStart()).toEqual(revised);
+    await expect(changes).toContainText('1 changed tag file',{timeout:30000});
+    const review=changes.locator('details').filter({hasText:'Review 1 changed file'});
+    if(!await review.evaluate(el=>el.open))await review.locator('summary').click();
+    await expect(review).toContainText(relative);
+    const rebuild=page.getByRole('button',{name:'Build working tag edits',exact:true});
+    console.log('Working scenario edit detected',JSON.stringify({initial,revised,relative,before,saved}));
+    const started=performance.now();
+    await rebuild.click({timeout:30000});
+    await expect.poll(async()=>{
+      const row=(await call('project_build_history',{id})).builds.at(-1);
+      if(!row||row.id===parent.id)return 'waiting';
+      if(['blocked','failed','cancelled'].includes(row.status))throw Error(row.message);
+      revision=row;return row.status;
+    },{timeout:210000,intervals:[1200,2000]}).toBe('validated');
+    const durationMs=Math.round(performance.now()-started);
+    const receipt=JSON.parse(await fs.readFile(path.join(jobs,revision.id,'working-tags-receipt.json'),'utf8'));
+    expect(receipt).toMatchObject({status:'validated',projectId:id,parentBuildId:parent.id,parentOutputSha256:parent.sha256,
+      scenarioType:0,build:{id:revision.id,sha256:revision.sha256}});
+    expect(revision.sha256).not.toBe(parent.sha256);
+    expect(await hash(parent.output)).toBe(parent.sha256);
+    expect(await hash(scenarioFile)).toBe(saved);
+    expect((await call('open_project',{id})).project.quickForge.spawns[0].position).toEqual(initial);
+    report.workingStart={initial,revised,before,saved,editor:await hash(editor),durationMs,parent:parent.sha256,copy:revision.sha256};
+    console.log('Rebuilt saved start',JSON.stringify(report.workingStart));
+   }
+   const map=revision.output;expect(await hash(map)).toBe(revision.sha256);
    let modeFiles;
    if(creatorModeReview){
-    const exported=await call('storage_export_map',{projectId:id,buildId:compiled.build.id,runtimeId:'mccSteam'});
-    expect(exported.gameplayMode).toBe(zombieModeReview?'zombieSurvival':'firefight');expect(await hash(exported.output)).toBe(compiled.build.sha256);
+    const exported=await call('storage_export_map',{projectId:id,buildId:revision.id,runtimeId:'mccSteam'});
+    expect(exported.gameplayMode).toBe(zombieModeReview?'zombieSurvival':'firefight');expect(await hash(exported.output)).toBe(revision.sha256);
     const mode=JSON.parse(await fs.readFile(exported.modeMetadata,'utf8'));
-    expect(mode.cacheSha256).toBe(compiled.build.sha256);
+    expect(mode.cacheSha256).toBe(revision.sha256);
     expect(mode.runtimeSettings['network.firefight_encounter']).toBe(false);
     report.modeExport={mapSha256:mode.cacheSha256,receiptSha256:await hash(exported.modeMetadata),mode};
     modeFiles=exported;
@@ -1472,6 +1523,11 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    const query=await run(path.join(invader,'invader-edit.exe'),['-t',readback,'-G','encounters[*].name','-G','encounters[*].squads[*].normal_diff_count','-G','encounters[*].squads[*].starting_locations[*].position','-G','scripts[*].name',scenario+'.scenario']);
    const text=query.stdout.trim();expect(text).toContain('gs_w01_g01');if(sets)expect(text).not.toContain('gs_w02_g01');else expect(text).toContain('gs_w02_g01');expect(text).toContain('gs_ff_bootstrap');expect(text).toContain('gs_firefight');
    const field=async(key,flag='-G')=>(await run(path.join(invader,'invader-edit.exe'),['-t',readback,flag,key,scenario+'.scenario'])).stdout.trim();
+   if(report.workingStart){
+    const compiledStart=(await field('player_starting_locations[0].position')).split(',').map(Number);
+    expect(compiledStart).toEqual(report.workingStart.revised);
+    report.workingStart.compiledStart=compiledStart;
+   }
    if(nativeRoundHud){
     expect(text).toContain('gs_ff_show_score');
     const reference=(await field('hud_messages')).replaceAll('\\','/');
@@ -1589,7 +1645,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await revealPagedControl(editedField);await editedField.fill(countReview?'3':'Changed after prepare');await editedField.press('Tab');await save(id);
    await chooseTool(page,'Level editor');await button.click();
    let refused;await expect.poll(async()=>{refused=await call('quickforge_build_report',{projectId:id});return refused?.status;},{timeout:60000}).toBe('blocked');
-   expect(refused.blockers.join(' ')).toContain('rules changed after');expect(refused.toolIdentities).toEqual({});expect(await hash(map)).toBe(compiled.build.sha256);
+   expect(refused.blockers.join(' ')).toContain('rules changed after');expect(refused.toolIdentities).toEqual({});expect(await hash(map)).toBe(revision.sha256);
+   if(report.workingStart)expect(await hash(parent.output)).toBe(parent.sha256);
    report.staleConfig={blocked:true,noCompilerStarted:true,previousGoodMapUnchanged:true,blockers:refused.blockers};
    await chooseTool(page,'Firefight rules');await page.keyboard.press('Control+z');await save(id);
    expect((await state(id)).project.firefight.title).toBe(p.firefight.title);

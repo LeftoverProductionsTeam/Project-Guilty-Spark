@@ -358,7 +358,7 @@ pub(super) fn compilation_source(
     let parent = fs::canonicalize(&parent).map_err(error)?;
     core::reject_links(tags).map_err(error)?;
     let source = fs::canonicalize(tags).map_err(error)?;
-    let recorded = working_tag_changes_native::baseline(&parent)?;
+    let recorded = working_tag_changes_native::source_baseline(&parent, &source, &project.id, build)?;
     let (baseline, starting) = if let Some(recorded) = recorded {
         (recorded, None)
     } else if let Some((verified, preserved)) = quickforge_compilation_baseline(state, project, build, &parent, &source)? {

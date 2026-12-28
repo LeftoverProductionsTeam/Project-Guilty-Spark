@@ -1318,7 +1318,7 @@ fn quickforge_build(app:tauri::AppHandle,project_id:String)->Reply<String> {
                 Err(message)=>{
                     // Dependency planning can fail before there is a staging directory.
                     // Record the attempt in the library only, without claiming an output.
-                    let failure=forge_build::QuickForgeBuildReceipt{
+                    let failure=forge_build::QuickForgeBuildReceipt{reuse_contract_sha256:None,
                         schema_version:1,job_id:job_id.clone(),project_id:project.id.clone(),
                         project_fingerprint:project.fingerprint().map_err(|e|format!("{message} ({e})"))?,
                         status:if cancel.load(std::sync::atomic::Ordering::Relaxed){"cancelled"}else{"failed"}.into(),
@@ -4990,7 +4990,7 @@ mod readiness_tests {
         fs::write(native.output.unwrap(),b"tampered").unwrap();assert!(current_native_build(&state,&p).is_err());
     }
     fn record_quickforge_receipt(state:&AppState,p:&Project,record:&BuildRecord)->forge_build::QuickForgeBuildReceipt {
-        let receipt=forge_build::QuickForgeBuildReceipt{retained_build_id:None,structure_wrl:None,schema_version:1,job_id:record.id.clone(),project_id:p.id.clone(),project_fingerprint:p.fingerprint().unwrap(),source_document_sha256:None,current:None,status:"validated".into(),duration_ms:0,sources:None,blockers:vec![],warnings:vec![],build:Some(record.clone()),tool_identities:Default::default()};
+        let receipt=forge_build::QuickForgeBuildReceipt{reuse_contract_sha256:None,retained_build_id:None,structure_wrl:None,schema_version:1,job_id:record.id.clone(),project_id:p.id.clone(),project_fingerprint:p.fingerprint().unwrap(),source_document_sha256:None,current:None,status:"validated".into(),duration_ms:0,sources:None,blockers:vec![],warnings:vec![],build:Some(record.clone()),tool_identities:Default::default()};
         lock(&state.library).unwrap().set_setting(&format!("quickforge.receipt.{}",p.id),&receipt).unwrap();receipt
     }
     #[test]
