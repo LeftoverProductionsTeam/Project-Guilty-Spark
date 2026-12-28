@@ -1911,6 +1911,14 @@ Installed Spark SHA-256 8a7711c0fa6d28f79f4103a6b8edd27f6e804701ca7f20ad812ba4c2
 
 **Verification** — Windows Latest SHA-256 `8fbaf12994fb9b94bd4f90485e770de75c39edf1c2d7f5f1d345a99aaca8677b`. Simulated controller rays checked precise placement, turning, Save and history. Browser checks covered HREC camera keys, dialogue, WebM capture and Live Link with a simulated host. The installed actor performance test stopped under sustained GPU contention before confirming the saved poses. Physical tracking, comfort and reach on Vive, Index and Quest PCVR need headset tests. Confirm the same object position on host and guest before accepting a LAN edit.
 
+### Frame and preview a shot
+
+In **Machinima → Camera keys**, choose **Capture camera key**. Open **Lens & composition** and use **Selected camera key** to name the view and set its duration, field of view, roll and transition. Move the camera or change the next key's position. Use **Rule of thirds**, **90% safe frame** and **Center cross** to check framing. Drag the timeline to see the transition. Save the project to keep the keys.
+
+For a still, choose **Lens & composition → Capture PNG frame**. Use **Record silent WebM** for a silent viewport recording. These capture the editor view. For a separate window, expand **Camera keys → Named camera takes**, select the range and choose **Queue range in Recording Director**.
+
+Installed f8367908 toggled thirds, safe frame and center cross off and on, saved and read back two 3-second keys with 70° and 40° fields of view and −4° and 8° roll. The rendered timeline at 666.67 ms measured 66.214° on the smooth curve. The final view matched the second key. The C33 Windows workspace receipt separately verifies depth of field, PNG and silent WebM output. The first camera-range run verified these steps through the last timeline frame. Its later Director comparison stopped on different coordinate precisions. The export receipt is [Windows 30e4904b](fixtures/workspaces-extension-verification.json). No new PNG or WebM export is claimed on f8367908.
+
 ### Record and keep an actor turn
 
 Open Blood Gulch in **Machinima**. In **Camera keys**, choose **Capture camera key**. Switch to **Free camera** and expand **Actor blocking** in Camera keys. Choose **Record actor performance**, hold **Q** or **E** to turn, then choose **Stop performance → Keep performance**. Ctrl+Z removes the whole performance. Ctrl+Y restores it. Save before closing.

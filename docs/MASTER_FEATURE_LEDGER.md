@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 88 of 475 verified (18.53%), 382 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 89 of 475 verified (18.74%), 381 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C33W-director · [Frame and preview a shot](CREATOR_HANDOFF.md#frame-and-preview-a-shot).** Installed f8367908 toggled thirds, safe frame and center cross off and on, saved and read back two 3-second keys with 70° and 40° fields of view and −4° and 8° roll. The rendered timeline at 666.67 ms measured 66.214° on the smooth curve. The final view matched the second key. The C33 Windows workspace receipt separately verifies depth of field, PNG and silent WebM output. These are editor captures, with no claim about game capture.
 
 **C35-director-window · [One camera across two windows](fixtures/continuation35-native-ui-verification.json).** Native Windows build 299adb98 detached and docked the Director and reopened the same camera session with its 65° field of view. A saved change refreshed the second window. Stale and wrong-window edits were rejected. Background rendering continued and the source and authored scene stayed unchanged. This does not cover unplugging a display or an independent game spectator.
 
