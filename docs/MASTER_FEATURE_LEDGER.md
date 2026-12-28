@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 137 of 475 verified (28.84%), 333 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 141 of 475 verified (29.68%), 329 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C43-window-history, C43-original-atlas, C43-inventory-performance and C44-renderer-loading**. [Original BSP Atlas](fixtures/c43-original-bsp-atlas.json) has 187 verified region IDs across campaign and multiplayer caches. [Windows evidence](fixtures/c43-engineering.json) records three popouts, handoff, saved and recovered history and inspection eviction. [C44](fixtures/c44-engineering.json) repeats the seven native window cases. [Atlas measurements](fixtures/c43-performance.json) improved the initial median while repeat verification slowed slightly. [Renderer measurements](fixtures/c44-performance.json) preserve all six signatures in both pairs. These historical checks do not establish current first-render time or physical monitor transfer.
 
 **C37-reimport, C38-catalog, C38-watching, C38-repair and C63-native-door-logic**. [Windows native operations](fixtures/c40-native-operations.json) and [C38](fixtures/c38-native-operations.json) confirm five source-aware profiles, watcher reconnection, one controlled lens-flare repair and protection against overwriting native edits. Both reads of the working-tag build give `48ac6309`. [Two-way door](CONTINUATION_63_NATIVE_LOGIC.md) matches the human H1A Standalone report to independent readback of `4fc40e65`. UI compilation `8358ef30` and external revision `3504cd8f` remain distinct. This closes the original Standalone gate independently of the later Survival timeout test. Retail and multiplayer door gameplay remain open.
 
