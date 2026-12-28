@@ -55,6 +55,23 @@ Both [installed checks](../scripts/test-workspace-lifecycle-native.mjs) used the
 
 ## Reusable upstream evidence and build measurements
 
+### Paired CE start repair
+
+Installed Windows f8367908, `node scripts/test-workspace-lifecycle-native.mjs --installed ce-copy-pair`. The isolated test extracted CE tags with Invader, reviewed stock corrections, compiled a self-contained Blood Gulch and opened that build as another project with no selected build kit. Disabling Capture the Flag across all 72 starts blocked Play. Undo enabled it and Redo restored the block. With one start enabled, two-player Play stayed blocked. The test used **Edit player start** for Red and selected the first original Blue start in the Outliner. It shifted each X by 0.125, saved, reopened and selected **Capture the Flag → Two players on this PC → Play**.
+
+| File | SHA-256 |
+|---|---|
+| Indexed CE source | `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c` |
+| Self-contained build | `b4eebe29a4bc75f52d561651ee6a2794485a13b97c2c7217df69c82c1988a624` |
+| Direct copy and loaded map | `f4266709614021a3536074b8a1f6e8ab4597062a0c780b8209b35c27926bdfe3` |
+| Forerunner | `f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f` |
+
+Only spawn-0 and spawn-6 allowed CTF. The other 70 rows retained the four non-CTF filters. The host and guest each reported two living players at tick 30, Red at (98.618, −157.639) and Blue at (44.039, −80.679), with a three-capture limit and distinct local players. The original, preserved parent and parent build hashes remained unchanged. Both processes stopped and the temporary workspace was disposed. Four cases passed in 156.551 seconds, with 6,781 MiB peak job commit, a 436 MiB drop in desktop VRAM availability and a peak of 2,432,202,719 temporary logical bytes.
+
+The indexed input required a native build. In a separate unsuccessful layout, assigning the next Red-base row to Blue left the second player dead on both peers at tick 1,860. This does not establish a universal minimum distance. The installed pass used opposite bases. Scoring, a second PC and the subsequent change to automatic start selection are outside this receipt.
+
+The source correction prefers the opposite team’s existing row when exactly one CTF start is eligible. It does not move anything or override a creator’s team assignment. The viewport and Play checks passed 26 tests and type checking. Installed confirmation of this automatic selection remains pending.
+
 ### Blood Gulch spawn settings in two Halo 1 formats
 
 Installed f8367908 on Blood Gulch. CE609 source rebuild kept shotgun pickup 0 at the same pose with 47 seconds, floating and mode words [2,1,3,4]. Forerunner loaded that exact build in Slayer and confirmed 1/1 settings. MCC Halo 1 version 13 saved a separate copy with Warthog 9 on team 1 changing from 0x0F0F to 0x0F0E and the entire edited pickup 0 row matching. Both passed Undo/Redo, Save, reopen and original hash checks. MCC gameplay, a timed return and Race filtering in play were outside these checks.

@@ -360,6 +360,23 @@ it('rejects incomplete pickup selections and invalid batch edits without partial
   expect(original.tagEdits).toEqual([{tagId:3,fieldKey:'pickup-1-seconds',value:40}]);
 });
 
+it('offers a start at the missing CTF team before another same-team row',()=>{
+  const fields=[[0,12],[0,13],[1,14]].flatMap(([team,mode],n)=>
+    ['team','mode-0','mode-1','mode-2','mode-3'].map((key,i)=>({
+      key:'start-'+n+'-'+key,kind:'u16',value:[team,mode,0,0,0][i],min:0,max:65535,
+    })));
+  const info={header:{version:609,scenarioType:1},sha256:'map',scenarioPath:'arena',
+    tags:[{class:'scnr',id:3,path:'arena',external:false,fields}]} as MapInspection;
+  const read=(edits:Project['tagEdits'])=>nativeStartAvailability(edits,info)!;
+  const team=(index:number,value:number)=>({tagId:3,fieldKey:'start-'+index+'-team',value});
+  expect(read([]).get('ctf')).toEqual({count:1,firstExcluded:'spawn-2'});
+  expect(read([team(0,1)]).get('ctf')).toEqual({count:1,firstExcluded:'spawn-1'});
+  expect(read([team(2,0)]).get('ctf')).toEqual({count:1,firstExcluded:'spawn-1'});
+  expect(read([{tagId:3,fieldKey:'start-0-mode-0',value:13}]).get('ctf'))
+    .toEqual({count:0,firstExcluded:'spawn-0'});
+  expect(read([]).get('slayer')).toEqual({count:3});
+});
+
 it.each([609,13])('edits original player starts as one change without replacing custom rules (%i)',version=>{
   const rows=[0,1].map(n=>({kind:'Player spawn',id:'spawn-'+n,tagId:null,sourceOffset:4096+52*n} as SceneObject));
   const originals=new Map(rows.map(row=>[row.id,row]));

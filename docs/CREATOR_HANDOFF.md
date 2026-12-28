@@ -1,6 +1,8 @@
 # Spark creator handoff
 
-**Multiplayer starts in existing maps** · In Level editor → Objects → Player spawns, select a start or filter the list and choose Edit matching player spawns. Use Inspector → Spawn team and Player start game modes. Review any warnings about losing team starts. Reset player start restores its original rules. For a direct CE copy, choose a Private match game type before Play. If prompted, Edit player start selects an excluded start. Installed gameplay validation is pending.
+**Multiplayer starts in existing maps** · In **Level editor → Objects → Player spawns**, choose **Edit all player spawns** or filter the list and choose **Edit matching player spawns**. In **Inspector**, choose **Spawn team** and **Player start game modes**. For a mixed selection, **Apply game modes** replaces the filters for every selected start. **Reset selected player starts** restores their original rules.
+
+For a two-player flag test, choose **Private match game type → Capture the Flag** and **Two players on this PC**. If Play is unavailable, choose **Edit player start**. Enable Capture the Flag at a Red start, then select a Blue start at the opposite base and enable it there too. Leave room around each spawn. Choosing adjacent starts and changing one team left the second player unable to spawn in our Blood Gulch test. Save, reopen and press **Play**. Stock maps that depend on shared resources need a Custom Edition source build first. Open that build as a separate map for direct edits. [Windows test and exact map hashes](COMPATIBILITY_MATRIX.md#paired-ce-start-repair).
 
 **Two-player Capture the Flag.** Both players should see the same result when a flag is brought home. The private test confirmed both clients reporting Blue’s capture through the same-PC connection. The one-capture limit was specific to the test. Standard Play used three captures.
 

@@ -618,6 +618,10 @@ export function nativeStartAvailability(tagEdits:Project['tagEdits'],inspection:
   if(!index?.fields.size)return;
   const result=new Map<string,{count:number;firstExcluded?:string}>();
   for(const [code,name] of modeCodes)if(code<=5)result.set(name,{count:0});
+  // Placement order can put a whole base first. When only one flag start
+  // works, point the existing repair button at the other team's first row.
+  const excludedByTeam: (string|undefined)[]=[];
+  let flagTeam:number|undefined;
   for(const [id,row] of index.fields){
     let mask=0;
     for(let slot=0;slot<4;slot++){
@@ -627,10 +631,21 @@ export function nativeStartAvailability(tagEdits:Project['tagEdits'],inspection:
       if(code!==0&&!startModeMask(code))return;
       mask|=startModeMask(code);
     }
+    const field=row.get('team');
+    const team=field&&(index.edits.get(field.key)??field.value);
+    if(team===0||team===1){
+      if(mask&1)flagTeam=team;
+      else excludedByTeam[team]??='spawn-'+id;
+    }
     for(const [name,entry] of result){
       if(mask&startModeMask(modeNames.get(name)!))entry.count++;
       else entry.firstExcluded??='spawn-'+id;
     }
+  }
+  const flags=result.get('ctf');
+  if(flags?.count===1&&flagTeam!==undefined){
+    const opposite=excludedByTeam[1-flagTeam];
+    if(opposite)flags.firstExcluded=opposite;
   }
   return result;
 }
