@@ -1024,6 +1024,25 @@ Run `node scripts/test-workspace-lifecycle-native.mjs --installed survival-room`
 | Mode receipt | `c064df36624becd87aff795894bb8bad68d1d1bdcaec77a79c26da96c49ccfb5` |
 | Forerunner | `1c0b1a90d51e560ad4616c4faf168af7b79fcce88ca83c7432f930bfad2de43b` |
 
+### Recover a saved room when its material is missing
+
+In **Replace missing materials**, choose **Retry original** if the source map is available again. Otherwise, select a material from the current map for each missing surface and choose **Place with replacements**. Your drop position, wave assignments and replacement weapon stay together. Choose **Cancel** to leave the map and Undo history unchanged. You can drag the saved set again later.
+
+**Installed check** · Spark 886073d1 included the B40 floor shader `levels/b40/shaders/b40_metal plate floor ext` and its dependencies (five files). The same test shelf was opened in a second, isolated project library with no B40 source project. Canceling after selecting a replacement left the entire destination and history cursor unchanged. A second drop, failed retry, replacement with the tutorial metal floor, move, Undo, Redo, Save and restart preserved the remapped shotgun and wave 2 spawn zone. No source import was attached to the destination. The source room, import receipt and original B40 hash matched on return.
+
+H1A compiled the map. Invader found only `levels/test/tutorial/shaders/example_tutorial_metal_floor.shader_environment` in the compiled BSP material table. In private Forerunner D3D11, the first enemy died at tick 78. A single shotgun appeared at tick 90. Wave 2 spawned at the two compiled positions at tick 168 and both enemies died by tick 198. This verifies the material reference and automated solo gameplay. Visual accuracy of the replacement and successful reconnection to a restored source were outside this run.
+
+Run `node scripts/test-workspace-lifecycle-native.mjs --installed survival-materials`. SHA-256 identities for the disposed session
+
+| Item | SHA-256 |
+| --- | --- |
+| Original B40 | `bf4dd5148f967253c229fbbf1613c6a3dbb7a41fbc9867d8f698084008cd7c44` |
+| Imported shader receipt | `f57cdb70ba70eb83b5f21d85009013c76ac639081c48b34acadacd31d7f03557` |
+| Compiled BSP extracted by Invader | `eb6b678c953632ae2ea18bcb8ff393c6ab00c05a4e496ff188af9084b33061f3` |
+| MCC13 map | `5ffd31ca06d7d60a4569b8d37a203cc3067b6837d8a3c8cfd89e551c0da39f48` |
+| Mode receipt | `fe3221ae899c197e96bc0acbae12f61efd5a9757c0fb3268b7909523f68cb949` |
+| Forerunner | `1c0b1a90d51e560ad4616c4faf168af7b79fcce88ca83c7432f930bfad2de43b` |
+
 ### Move a prepared Firefight room with its enemies
 
 After [assigning the waves](#route-firefight-waves-to-different-areas), choose **Level editor → BSP Workshop** and select the room in **World Outliner**. Open **Tunnel settings & saved volumes → Move, copy, join or save a set → Enemy spawn zones**. Choose **Select zones inside rooms** and check the list. Set **Move X** and **Turn °**, then choose **Apply to set**. Undo and Redo affect the room and its zones together. Save, reopen and choose **Build map** with the matching H1A kit and editable tags.
