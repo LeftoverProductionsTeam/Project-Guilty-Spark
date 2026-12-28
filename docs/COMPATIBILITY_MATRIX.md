@@ -30,6 +30,7 @@ This comparison covers publicly documented tools and the local Windows evidence 
 | Game | Verified route | Where evidence ends |
 |---|---|---|
 | H1 Custom Edition | [Private match](CREATOR_HANDOFF.md#customize-a-private-match) and the objective run below | King gameplay and a changed Team Slayer map. Race and Oddball loaded, scoring not measured. |
+| H1 MCC format in Forerunner | [Move a Firefight room and both waves](CREATOR_HANDOFF.md#move-a-prepared-firefight-room-with-its-enemies) | H1A build, Invader readback and solo D3D11 combat matched all three moved starts on f18f80aa. Retail MCC and co-op on this revision remain untested. |
 | H1 MCC | [Save a separate map](#blood-gulch-spawn-settings-in-two-halo-1-formats) | Vehicle and pickup settings verified in a reopened copy. No MCC match. |
 | H2 MCC | [Change an AI start’s character and weapons](#halo-2-campaign-loadouts) | One campaign start verified in a reopened copy. Game behavior unverified. |
 | H2, H3 and ODST MCC | [Move and rotate a crate](#moving-and-rotating-crates-across-mcc-games) | Six fields checked in saved copies of Zanzibar, Salvation and SC100. No runtime acceptance. |

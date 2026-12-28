@@ -939,6 +939,30 @@ SHA-256 identities for the disposed proof run
 
 Separate native evidence covers [partial spawn refusal](C51_RUNTIME_AND_FLAGSHIPS.md) and [Restart Level with fresh gear on the earlier Enhanced Firefight fixture](ZOMBIE_AUDIO_AND_SPAWN_EVIDENCE.md). That fixture is separate from the owner’s restored Zombie Apocalypse.
 
+### Move a prepared Firefight room with its enemies
+
+After [assigning the waves](#route-firefight-waves-to-different-areas), choose **Level editor → BSP Workshop** and select the room in **World Outliner**. Open **Tunnel settings & saved volumes → Move, copy, join or save a set → Enemy spawn zones**. Choose **Select zones inside rooms** and check the list. Set **Move X** and **Turn °**, then choose **Apply to set**. Undo and Redo affect the room and its zones together. Save, reopen and choose **Build map** with the matching H1A kit and editable tags.
+
+Installed Spark f8367908 moved a prepared Relay Sweep room +1 X and turned it 90° with both spawn zones. Undo, Redo, Save, two restarts, H1A compilation and export passed. Invader read all three starts and facings. In one private D3D11 Forerunner session on f18f80aa, the first enemy appeared at tick 66 and died at 69. Both reinforcements appeared at 159 and died at 204 and 222. All three first observed XY positions matched the compiled starts.
+
+The disposable fixture supplied the room, actor assets, player starts and a local H1A build target. The editor assigned wave one to Zone 2 and wave two to Zone 1, then moved the set. Forerunner loaded 1,451 tags and selected `gs_firefight` with its built-in director disabled. This was an automated solo combat check with aim assist. Score, victory UI, multiplayer and the original Zombie map were outside this run.
+
+| Wave | Compiled position | Compiled facing | First live position | Actor |
+| --- | --- | --- | --- | --- |
+| 1 | (4, 3, 0.1) | −180° | (4, 3, 0.080810) | e2740002 |
+| 2 | (1.625, 2.625, 0.1) | −45° | (1.625, 2.625, 0.092188) | e27c0007 |
+| 2 | (2.375, 2.625, 0.1) | −45° | (2.375, 2.625, 0.092188) | e2790003 |
+
+| Checked file or content | SHA-256 |
+| --- | --- |
+| Spark | `a7928f7b429e7b9602d8c328b2d1251a76d65882bf414f5d9449e08a5527fb36` |
+| Prepared source | `7f9833d508b7c4840f8792f468e02ebd11527de430d7ccb6070cb28a1113094a` |
+| relay_sweep.map | `f18f80aa8de7efca3098913ba76a335b70f44098d46aaaddf7a46c8d218e0ba3` |
+| Mode receipt | `0accb0cc47e5f4c2dab33f476c3e18f22f31bff8cfe49b01cde9f86ef65c51eb` |
+| Forerunner | `f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f` |
+
+`node scripts/test-workspace-lifecycle-native.mjs --installed firefight-room-play` used the existing installed editor and a private runtime copy. The check binds local tools before editing and reads admission separately from diagnostic output. Changing the prepared group size blocked a stale build before compilation and preserved the previous good map. The final guarded run took 138.172 s with 3,012 MiB peak editor job commit, 587 MiB desktop VRAM delta and 1,469,367,024 bytes peak temporary allocation. The temporary workspace was disposed.
+
 ### Route Firefight waves to different areas
 
 In **Creator Studio → Game modes**, choose **Firefight**. In **Firefight rules → AI spawn zones**, choose **+ Zone**. Set each zone’s position, radius and facing. In each wave, select a specific **Spawn zone** for the enemy group. Use **Use solo native rules** before preparing a solo build. Choose **Prepare native solo round**, Save and reopen, then **Level editor → Build map**. After changing rules, prepare again. If the previous build is still playable, keep it until the new one passes.

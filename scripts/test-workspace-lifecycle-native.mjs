@@ -60,11 +60,12 @@ if (source==='--installed') {
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
+  const roundPlay=destination==='firefight-room-play';
   const room=destination==='firefight-room';
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-placements, mcc-crates, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-placements, mcc-crates, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -80,6 +81,10 @@ if (source==='--installed') {
     const sidewinder=path.join(path.dirname(map),'sidewinder.map');
     const pickupSha=pickup||transfer||joinedMaterials?await digest(sidewinder):null;
     const installed=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
+    if(roundPlay){
+      console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha}));
+      return verifyMovedFirefight(context,runDevelopmentCommand,app,sha,installed,digest);
+    }
     const privateVariant=custom&&!pair&&process.env.SPARK_QA_LEGACY_PRIVATE50==='1';
     const runtime=privateVariant?path.join(context.directory,'custom-runtime'):installed;
     if(privateVariant){
@@ -695,6 +700,110 @@ async function companionExecutable(engine){
   try{await fs.access(file);return file;}
   catch(error){if(error.code!=='ENOENT')throw error;return path.join(engine,'halo.exe');}
 }
+// One guarded installed run. Only the verified map and mode leave the editor
+// fixture, and only for a private game under the same disposable workspace.
+async function verifyMovedFirefight(context,run,app,sha,engine,hash){
+  const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
+  const output=path.join(context.directory,'ff'),dir=path.join(context.directory,'round');
+  const files=path.join(dir,'mcc_maps'),logs=path.join(dir,'logs');
+  await fs.mkdir(dir);
+  for(const folder of ['maps','mcc_maps','logs','cache','saves'])await fs.mkdir(path.join(dir,folder));
+  const exe=path.join(dir,'forerunner.exe');
+  for(const name of ['forerunner.exe','SDL3.dll','openxr_loader.dll','maps/ui.map']){
+    const input=path.join(engine,name),target=path.join(dir,name);
+    const expected=await hash(input);
+    await fs.copyFile(input,target,fs.constants.COPYFILE_EXCL);
+    assertion(await hash(target)).toBe(expected);
+  }
+  const runtime=await hash(exe);
+  await context.beginRendering('editor');
+  const env={...context.env};
+  if(Object.keys(env).some(key=>key.startsWith('SPARK_NATIVE_')&&env[key]))throw Error('Use an isolated round without other native fixture settings');
+  Object.assign(env,{SPARK_NATIVE_MODE_CREATOR:'1',SPARK_NATIVE_FIREFIGHT_FACING:'1',
+    SPARK_NATIVE_WAVE_ZONES:'1',SPARK_NATIVE_MOVE_ROUND:'1',SPARK_PRIVATE_MODE_HANDOFF:files});
+  let report;
+  try{
+    await run(process.execPath,['scripts/test-firefight-native.mjs',app,output,kit,path.join(kit,'HCEEK.7z'),path.resolve('tools/invader')],context,{env});
+  }finally{
+    const text=await fs.readFile(path.join(output,'acceptance.json'),'utf8').catch(()=>null);
+    if(text){
+      report=JSON.parse(text);
+      if(!report.complete)console.log('Round build stopped',report.error?.slice(0,650),report.stack?.slice(-500),report.nativeBuild?.blockers);
+    }
+  }
+  assertion(report).toMatchObject({complete:true,appSha256:sha,savedRestart:true,zoneRouting:{roomMove:true,undoRedo:true},
+    nativeBuild:{status:'validated'},sourcePreparation:{originalInputsUnchanged:true},staleConfig:{blocked:true,noCompilerStarted:true,previousGoodMapUnchanged:true}});
+  assertion(await hash(app)).toBe(sha);
+  const {nativeCounts,cacheSha256,nativePositions,nativeFacings}=report.independentReadback;
+  const {mode,receiptSha256}=report.modeExport;
+  assertion(mode).toMatchObject({cacheSha256,mode:'firefight',cacheVersion:13,scenarioType:0});
+  assertion(nativeCounts).toEqual([1,2]);
+  const names=await fs.readdir(files);
+  assertion(names).toHaveLength(2);
+  assertion(names).toContain(mode.fileName);
+  const metadata=names.find(name=>name.endsWith('.json'));
+  assertion(metadata).toBeTruthy();
+  const map=path.join(files,mode.fileName);
+  const intact=async()=>{
+    assertion(await hash(map)).toBe(cacheSha256);
+    assertion(await hash(path.join(files,metadata))).toBe(receiptSha256);
+    assertion(await hash(exe)).toBe(runtime);
+  };
+  await intact();
+  const proof={runtime,cacheSha256,receiptSha256,source:report.roomSourceSha256,nativePositions,nativeFacings};
+  console.log('Moved room export',JSON.stringify(proof));
+  await context.beginRendering('large');
+  const sample=await windowsResources([dir],context.commandGuard);
+  intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
+  if(Math.min(sample.ram,sample.commit)<5120+2550)throw Error('Insufficient room for the campaign client');
+  const name=path.basename(mode.fileName,'.map');
+  const game=privateCaptureEnv(dir,'d3d11','mcc_maps\\'+name+':coop','',logs,true);
+  for(const key of Object.keys(game))if(key.startsWith('HALO_PATHTRACE_'))delete game[key];
+  Object.assign(game,{HALO_NET_ADDRESS:'127.0.0.231',HALO_NET_BROADCAST:'127.0.0.231',
+    HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
+    HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_NET_COOP_PUBLIC:'false',
+    HALO_NET_LIST_GAMES:'false',HALO_NETWORK_TEST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
+    HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'',HALO_NETWORK_TEST_AIM_AI:'1',
+    HALO_NETWORK_TEST_ACTORS:'0.1',HALO_NETWORK_TEST_SHOOT:'0',HALO_NETWORK_TEST_KILL:'0',
+    HALO_NETWORK_TEST_LOCAL_PLAYERS:'1',HALO_EXIT_AFTER:'24',HALO_SCREENSHOT_LIMIT:'2'});
+  async function launch(file,args){
+    const target=path.join(logs,file),stream=await fs.open(target,'wx');
+    const diagnostics=await fs.open(target+'.stderr','wx');
+    try{await run(exe,args,{...context,deadlineSeconds:48},{cwd:dir,env:game,stdio:['ignore',stream.fd,diagnostics.fd]});}
+    finally{
+      await Promise.all([stream.close(),diagnostics.close()]);
+      const tail=await fs.readFile(target+'.stderr','utf8');
+      console.log(file,tail.split(/\r?\n/).filter(line=>/relay_sweep|firefight|error|failed|network test: tick|renderer=/.test(line)).slice(-8).map(l=>l.slice(0,180)));
+    }
+    return fs.readFile(target,'utf8');
+  }
+  const check=JSON.parse(await launch('check.log',['--spark-check-map',path.relative(dir,map)]));
+  console.log('Forerunner map admission',check);
+  assertion(check).toMatchObject({mode:'firefight',cacheVersion:13,scenarioType:0});
+  const trace=await launch('session.log',[]);
+  await intact();
+  const log=trace+'\n'+await fs.readFile(path.join(logs,'session.log.stderr'),'utf8')+'\n'+
+    await fs.readFile(path.join(logs,'debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
+  const rows=[...log.matchAll(/network test: actor (\d+) (?:host|local) (\w+) (\w+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([01]) /g)]
+    .map(m=>({tick:+m[1],id:m[2],pos:m.slice(4,7).map(Number),alive:+m[7]>0&&m[9]==='0'})).sort((a,b)=>a.tick-b.tick);
+  const seen=new Map();
+  for(const row of rows)if(row.alive&&!seen.has(row.id))seen.set(row.id,row);
+  const first=[...seen.values()].map(row=>({...row,death:rows.find(r=>r.id===row.id&&r.tick>row.tick&&!r.alive)?.tick}));
+  console.log('Live starts',JSON.stringify(first.slice(0,6)),log.split(/\r?\n/).filter(l=>/director disabled|relay_sweep|renderer=/.test(l)).slice(0,6));
+  assertion(log.includes('renderer=bgfx-d3d11')).toBe(true);
+  assertion(log.toLowerCase().includes(name.toLowerCase())).toBe(true);
+  assertion(/authored script (gs_firefight|gs_ff_reset|gs_ff_bootstrap) found; built-in director disabled/.test(log)).toBe(true);
+  assertion(first).toHaveLength(3);
+  // Ground contact changes Z immediately. Match each start once in XY
+  // within half the formation spacing at the first living sample.
+  const matched=nativePositions.map(p=>first.find(r=>Math.hypot(p[0]-r.pos[0],p[1]-r.pos[1])<0.375&&Math.abs(p[2]-r.pos[2])<0.5));
+  assertion(matched.every(Boolean)).toBe(true);
+  assertion(new Set(matched.map(r=>r.id)).size).toBe(3);
+  assertion(matched.every(r=>r.death>r.tick)).toBe(true);
+  assertion(matched.slice(1).every(r=>r.tick>matched[0].death)).toBe(true);
+  console.log('Moved Firefight room verified',JSON.stringify({...proof,matched}));
+}
+
 async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   const output=await assertQaOutputPath(path.resolve(build.output),{reservationBytes:0});
   const map=path.basename(output,'.map');

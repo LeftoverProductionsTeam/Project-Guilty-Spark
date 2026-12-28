@@ -31,6 +31,8 @@ const originalShotgun='mgm/fonzie/sparky/tags/weapons/shotgun';
 const supplyReview=zombieModeReview||enhancedResupplyReview;
 const enhancedTitle=enhancedResupplyReview?'Zombie Apocalypse Enhanced Kit':originalPistolReview?'Zombie Apocalypse Enhanced Original Pistol':'Zombie Apocalypse Enhanced';
 const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==='1';
+const moveRoom=process.env.SPARK_NATIVE_MOVE_ROUND==='1';
+if(moveRoom&&(!creatorModeReview||zombieModeReview||enhancedZombieReview||process.env.SPARK_NATIVE_WAVE_ZONES!=='1'))throw Error('Room movement requires a two-zone Firefight creator round');
 const nativeRoundFacing=process.env.SPARK_NATIVE_FIREFIGHT_FACING==='1'?-135:null;
 const ceMissionReview=process.env.SPARK_NATIVE_CE_MISSION_REVIEW==='1';
 const ceMissionRecoveryBuild=process.env.SPARK_NATIVE_CE_MISSION_RECOVERY_BUILD==='1';
@@ -622,9 +624,9 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
    await expect.poll(async()=>(await state(created.project.id)).history?.head?.current).toBeTruthy();
    const beforeWorkshop=(await state(created.project.id)).history.head.current;
-   await page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();await save(created.project.id,beforeWorkshop);
+   await page.getByRole('button',{name:moveRoom?'Start with one room':'Two rooms + corridor + ramp',exact:true}).click();await save(created.project.id,beforeWorkshop);
    const p=(await state(created.project.id)).project;
-   expect(p.quickForge.workshop.brushes).toHaveLength(4);
+   expect(p.quickForge.workshop.brushes).toHaveLength(moveRoom?1:4);
    report.immediateWorkshopSave={realUi:true,brushes:p.quickForge.workshop.brushes.length,dirty:(await state(created.project.id)).history.head.dirty};
    if(saveOnly){
     report.sourcePreparation={scope:'No SDK/tag staging or native compilation required for this Save reproduction'};
@@ -849,6 +851,14 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await close();await start();await chooseTool(page,'Map library');
    }
    const [imported]=await call('import_paths',{paths:[seed]});const id=imported.project.id,title=imported.project.title;
+   if(moveRoom){
+    // Imported portable projects may omit machine-specific kit bindings.
+    // Bind the isolated local target once, before editing or saving the round.
+    if(imported.project.activeBuildTarget!==p.activeBuildTarget){
+     await call('save_project',{project:{...imported.project,activeBuildTarget:p.activeBuildTarget,buildTargets:p.buildTargets}});
+    }
+    expect((await call('open_project',{id})).project.activeBuildTarget).toBe(p.activeBuildTarget);
+   }
    if(presetReview)expect(report.presetSourceId).not.toBe(id);
    let originalZombie;
    if(enhancedZombieReview){
@@ -1038,6 +1048,13 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await expect.poll(async()=>(await state(id)).project.firefight.nativeHudMessages).toBe(true);
    }
    if(zoneReview){
+    if(moveRoom){
+     for(const [axis,value] of [['X',3],['Y',-1]]){
+      const field=page.getByRole('spinbutton',{name:'AI zone 1 '+axis,exact:true});
+      await revealPagedControl(field);await field.fill(String(value));await field.press('Tab');
+      await expect(field).toHaveValue(String(value));
+     }
+    }
     const add=page.locator('.firefight-zones').getByRole('button',{name:'Zone',exact:true});
     await revealPagedControl(add);await add.click();
     for(const [key,value] of [['X',3],['Y',-3],['Z',0.1],['radius',1.5],['facing (degrees)',90]]){
@@ -1102,6 +1119,58 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      ...p.quickForge.placements.filter(placement=>placement.tagClass==='weap').map(placement=>({kind:'releaseSupplies',targetId:placement.id})),
     ]);
     report.survivalConnection={saveReopen:true,connection};
+   }
+   if(moveRoom){
+    const prepared=await source();
+    const oldRoom=(await state(id)).project.quickForge.workshop.brushes[0];
+    await chooseTool(page,'Level editor');
+    const workshop=page.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'BSP Workshop',exact:true});
+    if(await workshop.getAttribute('aria-pressed')!=='true')await workshop.click();
+    const construction=page.locator('details.construction-options:visible');
+    const set=construction.locator('.volume-set-picker');
+    if(!await set.count()){
+     const toggle=page.getByRole('button',{name:'World Outliner',exact:true});
+     if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+     const tree=page.getByRole('complementary',{name:'World Outliner',exact:true});
+     await tree.getByLabel('Search scene objects').fill(oldRoom.name);
+     await tree.getByRole('button',{name:oldRoom.name,exact:true}).click();
+     if(await toggle.getAttribute('aria-expanded')==='true')await toggle.click();
+    }
+    const zones=set.locator('details.volume-contents').filter({hasText:'Enemy spawn zones'});
+    for(const section of [construction,set,zones]){
+     const summary=section.locator(':scope > summary');
+     await revealPagedControl(summary);
+     if(!await section.evaluate(el=>el.open))await summary.click();
+    }
+    await zones.getByRole('button',{name:'Select zones inside rooms',exact:true}).click();
+    for(const i of [1,2])await expect(zones.getByRole('checkbox',{name:new RegExp('^Zone '+i+' ')})).toBeChecked();
+    for(const [key,value] of [['Move X',1],['Turn °',90]])await set.getByLabel(key,{exact:true}).fill(String(value));
+    await set.getByRole('button',{name:'Apply to set',exact:true}).click();
+    const snapshot=async()=>{
+     const q=(await state(id)).project;
+     return {room:q.quickForge.workshop.brushes[0],zones:q.firefight.spawnZones,
+      assignments:q.firefight.waves.map(w=>w.groups[0].spawnZoneId)};
+    };
+    const before={room:oldRoom,zones:report.zoneRouting.zones,assignments:report.zoneRouting.ids};
+    await expect.poll(async()=>(await snapshot()).zones.map(z=>z.facingDegrees),{timeout:15000}).toEqual([-45,-180]);
+    const moved=await snapshot();
+    expect(moved.room).not.toEqual(oldRoom);
+    expect(moved.assignments).toEqual(before.assignments);
+    expect(moved.zones.map(z=>z.position)).toEqual([[2,3,0.1],[4,3,0.1]]);
+    const changed=await source();
+    expect(changed).toContain('(script startup gs_ff_bootstrap');
+    expect(changed).not.toBe(prepared);
+    await page.keyboard.press('Control+z');await expect.poll(snapshot).toEqual(before);expect(await source()).toBe(prepared);
+    await page.keyboard.press('Control+y');await expect.poll(snapshot).toEqual(moved);expect(await source()).toBe(changed);
+    await save(id);
+    report.zoneRouting={...report.zoneRouting,zones:moved.zones,roomMove:true};
+    await close();await start();await chooseTool(page,'Map library');await open(title);
+    await expect.poll(snapshot).toEqual(moved);await expect.poll(source).toBe(changed);
+    const reopened=(await state(id)).project;
+    expect(reopened.activeBuildTarget).toBe(p.activeBuildTarget);
+    expect(reopened.buildTargets.find(t=>t.id===reopened.activeBuildTarget)).toMatchObject({hekFlavor:'h1aEk',hekDirectory:kit,tagsDirectory:tags});
+    report.roomSourceSha256=crypto.createHash('sha256').update(changed).digest('hex');
+    console.log('Workshop room and both assigned zones restored',report.roomSourceSha256);
    }
    report.savedRestart=true;report.savedProjectReopenedThroughLibrary=true;
    if(creatorModeReview){
@@ -1221,10 +1290,12 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     nativeCounts.push(i+1);
     for(let j=0;j<=i;j++){
       const position=(await field(prefix+'.squads[0].starting_locations['+j+'].position')).split(',').map(Number);
-      const expected=i===0?(zoneReview?[3,-3,0.1]:[4,3,0.1]):[3.625+j*0.75,2.625,0.1];
+      const expected=moveRoom?(i===0?[4,3,0.1]:[1.625+j*0.75,2.625,0.1]):
+        i===0?(zoneReview?[3,-3,0.1]:[4,3,0.1]):[3.625+j*0.75,2.625,0.1];
       expect(position).toHaveLength(3);position.forEach((value,k)=>expect(value).toBeCloseTo(expected[k],5));nativePositions.push(position);
       const facing=Number(await field(prefix+'.squads[0].starting_locations['+j+'].facing'));
-      const angleError=((facing-(zoneReview&&i===0?90:nativeRoundFacing??0)+540)%360)-180;
+      const expectedFacing=moveRoom?(i===0?-180:-45):zoneReview&&i===0?90:nativeRoundFacing??0;
+      const angleError=((facing-expectedFacing+540)%360)-180;
       expect(angleError).toBeCloseTo(0,3);nativeFacings.push(facing);
     }
    }
