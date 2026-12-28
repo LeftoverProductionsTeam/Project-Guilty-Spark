@@ -3,7 +3,7 @@ import type { OpenProject } from '../../../src/types';
 import { configureArenaTarget } from './ceArena.ts';
 import { chooseTool, createMultiplayerMap, openDrawer } from './navigation.ts';
 
-export async function prepareWorkshopDrive(main: Page, reference: OpenProject, usePendingKit = false, grouped = false): Promise<OpenProject> {
+export async function prepareWorkshopDrive(main: Page, reference: OpenProject, usePendingKit = false, grouped = false, retryGroup = false): Promise<OpenProject> {
   const title = 'Workshop Warthog route';
   const shader = 'levels/test/bloodgulch/shaders/cap_metal';
   const sky = 'levels/test/bloodgulch/bloodgulch';
@@ -145,12 +145,28 @@ export async function prepareWorkshopDrive(main: Page, reference: OpenProject, u
     await shelf.getByLabel('Asset library map', { exact: true }).selectOption(sourceProjectId, { timeout: 10000 });
     await shelf.getByLabel('Asset library type', { exact: true }).selectOption('vehi');
     await shelf.getByLabel('Search loaded assets').fill('mp_warthog');
-    await shelf.getByRole('button', { name: /^Replace 2 selected objects with mp[ _]warthog$/i }).click({ timeout: 10000 });
-    const current = () => main.evaluate(async projectId => {
+    const snapshot = () => main.evaluate(async projectId => {
       const h = (await (window as any).__TAURI_INTERNALS__.invoke('read_workspace_history', { projectId })).history;
       const p = h.snapshots.find((s: { key: string }) => s.key === h.head.current).project;
-      return { items: p.quickForge.placements, bindings: p.nativeAssetImports ?? [] };
+      return { head: h.head, data: { items: p.quickForge.placements, bindings: p.nativeAssetImports ?? [] } };
     }, id);
+    const current = async () => (await snapshot()).data;
+    const summary = panel.locator('.forge-build-summary');
+    if (retryGroup && await summary.getAttribute('aria-expanded') === 'false') await summary.click();
+    const before = retryGroup ? await snapshot() : undefined;
+    await shelf.getByRole('button', { name: /^Replace 2 selected objects with mp[ _]warthog$/i }).click({ timeout: 10000 });
+    if (before) {
+      await panel.getByRole('button', { name: /^Cancel (build|import)$/i }).click({ timeout: 15000 });
+      const retry = shelf.getByRole('button', { name: /^Retry placing mp[ _]warthog$/i });
+      const failure = shelf.locator('.asset-placement-unavailable').filter({ hasText: /mp[ _]warthog/i });
+      await expect(failure).toContainText(/cancel/i, { timeout: 30000 });
+      expect(await snapshot()).toEqual(before);
+      await expect(main.locator('.runtime-dock-save')).toHaveText('Saved');
+      console.log('Cancelled grouped import without changing history, vehicles or bindings', await failure.innerText());
+      await retry.click();
+      await expect(retry).toHaveCount(0, { timeout: 90000 });
+      if (await summary.getAttribute('aria-expanded') === 'true') await summary.click();
+    }
     try {
       await expect.poll(async () => {
         const result = await current();

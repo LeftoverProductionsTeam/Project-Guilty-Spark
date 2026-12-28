@@ -49,6 +49,8 @@ Open **AI encounters**, select the copied squad, enable **Custom health** and ch
 
 In **Objects & gameplay**, select a placed model. In the Inspector choose **Select matching objects** to select the same tag from the same source, or select individual objects of one type. Review the selection, including any hidden copies. In the **Asset Library**, use the double-arrow **Replace** button on a compatible model. Its tooltip shows the number of selected objects. To use an indexed map, click its result first to load the model cards.
 
+To stop a replacement during extraction, expand the map’s build details and choose **Cancel build**. In the Asset Library, choose **Retry** beside the model to try the group again, or **Dismiss** to keep the original objects.
+
 One Undo restores the previous models. Placement IDs, positions, facing, teams, custom labels, pickup modes and vehicle spawn settings stay with the placements. Linked objects require a replacement of the same type. Check the new model’s size, vehicle seats and device motion before playing. If any object is locked or changed during import, unlock or reselect it and retry. Shared assets still use SparkLink.
 
 For the stock Custom Edition Warthog or Scorpion, set up the build folder **before** importing. If Invader rejects the stock tags, open **Build & playtest → Stock CE source recovery → Review known CE corrections**. Review the gameplay changes, create the separate corrected copy and select it for your CE build. New imports reuse only matching corrections from that folder. Keep the corrected folder available for repairs. A previously saved import keeps its original files.

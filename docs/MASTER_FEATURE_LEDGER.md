@@ -1,6 +1,6 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 148 of 475 verified (31.16%), 322 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 149 of 475 verified (31.37%), 321 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
 **[C36-ai-sync](CREATOR_HANDOFF.md#join-survival-between-waves)**. Spark bf24fa46 and Forerunner c7af86f6 passed a same-PC late join on MCC13 112e6940 / 5a66c74c. One shotgun matched on all 14 shared ticks from 1770 to 2160. Both clients identified both wave-five Grunts and recorded their deaths at 1839 and 1848. Combat joins, legacy infection and the earlier damage discrepancy remain open.
 
@@ -300,6 +300,10 @@ Installed Spark f8367908, Survival Supply Gate 3d4367f3. Wave timeline assigned 
 **P04-003 · reusable campaign stages.** Installed d1b3b3af retained changed directions, second objective, 45-second deadline and a linked reward on 065d44c7. In the separate two-second timeout case 79721c52, the host restored the checkpoint twice. Both peers observed the guest return after the first restore. Fresh-process persistence and the full First Contact mission remain open.
 
 **P04-003 · [campaign roster substitutions](COMPATIBILITY_MATRIX.md#replace-a-shared-enemy-weapon-in-a-copied-fight).** Installed Spark 43940cc4 copied stages 2–3 of a three-stage CE fight, changed both groups to Grunt Majors with forerunner/be_native/technology_grunt, retained the separate ammo reward and linked the destination area. Undo, Redo, Save, reopen and a timer revision to 0.75 s passed. Source campaign unchanged. CE cc7cd098 contained both new actor weapon references. Forerunner 00f628d7 host and guest each showed a living enemy holding the selected weapon in its current slot at ticks 30 and 390. First enemy death at 72. Guest inside at 360, host outside, reinforcement visible on both at 387. Both reached 630. Same-PC co-op only. Missing-source recovery, wrong classes and stale replacement choices have separate source tests.
+
+**C33R-asset-transfer · [Linked vehicles](COMPATIBILITY_MATRIX.md#cancel-and-retry-a-grouped-vehicle-import) and [paired models](CREATOR_HANDOFF.md#move-a-paired-model-between-maps)** · Installed ebed13e2 retained the Blood Gulch project, SHA-256 and tag for two replacements through one shared import, Undo/Redo, Save and reopen. CE609 6c778c8e matched the loaded map. The driver and infantry crossed both doorways in each direction. Installed c10c46f1 transferred the paired OBJ platform from Sidewinder to Blood Gulch with matching content hashes, both detail levels, the 225-pixel switch, destination shader and collision. CE609 a23f0946 supported the player at Z = 4 through tick 180. Verified for compatible source-linked assets between open Halo 1 projects.
+
+**C41-native-assets-peers · [Cancel and retry](COMPATIBILITY_MATRIX.md#cancel-and-retry-a-grouped-vehicle-import)** · Installed ebed13e2 cancelled a two-vehicle replacement before input preparation without changing history, bindings or the saved placements. Retry imported the Warthog once. Undo, Redo, Save, reopen, native CE build 6c778c8e and local Slayer traversal passed. Independent recipient installation and collaborative rollback remain open.
 
 **C41-native-assets-peers · [Linked switches](COMPATIBILITY_MATRIX.md#linked-switch-replacement-in-play)** · Installed ebed13e2 replaced three linked Workshop panels with one eight-file import. Undo, Redo, Save, reopen and CE compilation passed. Solo Use opened only the original panel and door in the sampled state, then both returned to rest. Captured readback passed the corrected timing check. Cross-project switch paste and peer acceptance remain open.
 

@@ -65,6 +65,7 @@ if (source==='--installed') {
   const cave=destination==='ce-cave';
   const drive=cave||terrain||branch||preflightOnly||destination==='ce-workshop-drive';
   const groupedVehicles=process.env.SPARK_QA_VEHICLE_GROUP==='1';
+  if(process.env.SPARK_QA_GROUP_RETRY==='1'&&!groupedVehicles)throw Error('Grouped retry requires SPARK_QA_VEHICLE_GROUP=1.');
   if(groupedVehicles&&destination!=='ce-workshop-drive')throw Error('Use ce-workshop-drive for grouped vehicle replacement.');
   const arenaPowerups=destination==='ce-arena-powerups';
   const flagPair=destination==='ce-ctf-pair';
@@ -161,7 +162,10 @@ if (source==='--installed') {
     if(scenery||arena){
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
-      if(groupedVehicles)env.SPARK_QA_VEHICLE_GROUP='1';
+      if(groupedVehicles){
+        env.SPARK_QA_VEHICLE_GROUP='1';
+        if(process.env.SPARK_QA_GROUP_RETRY==='1')env.SPARK_QA_GROUP_RETRY='1';
+      }
       if(drive)env.SPARK_CE_WORKSHOP_DRIVE=cave?'cave':terrain?'terrain':preflightOnly?'preflight':branch?'branch':'1';
       if(groups)env.SPARK_CE_ARENA_GROUPS='1';
       if(ctf)env.SPARK_CE_ARENA_CTF=flagPair?'pair':'1';
@@ -6273,7 +6277,7 @@ try{
         step('Blended the turned terrain, sculpted and painted both slopes, undid, redid and reopened both refined grids');
       }else if(ceDrive){
         const {prepareWorkshopDrive,extendWorkshopDrive}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
-        const straight=await prepareWorkshopDrive(main,await read(),!!cePreflight,!!ceVehicleGroup);
+        const straight=await prepareWorkshopDrive(main,await read(),!!cePreflight,!!ceVehicleGroup,process.env.SPARK_QA_GROUP_RETRY==='1');
         step(ceVehicleGroup?'Reopened both replaced vehicles with their individual mode settings':
           'Reopened two rooms, two doorway portals, four starts and the MP Warthog');
         if(cePreflight){
