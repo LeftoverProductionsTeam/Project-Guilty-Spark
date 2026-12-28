@@ -4,6 +4,15 @@ Continues local master `682dcfd` without replacing C48–C57, the original maps,
 
 **Universal conversion and a complete new cross-runtime gameplay acceptance are not finished.** C58 produces a fresh CE → MCC cache and tests its actual content, fixes two native scene-launch blockers, and runs the CE combined world on real OpenCE and Chupathingy peers. Retail MCC loading is blocked by missing official package metadata; no Standalone player result was returned. Both community trials contain sampled state disagreements. None of those gates was changed to a pass.
 
+## Play the converted build from Spark
+
+Installed Windows Spark `8cb7240749890d4d74b35d2a6962ca9563be46bc` passed `node scripts/test-workspace-lifecycle-native.mjs --installed ce-mcc-play`. [Creator steps](CREATOR_HANDOFF.md) cover the stock CE Blood Gulch example. The desktop launch uses the existing Forerunner MCC path. No third-party implementation or dependency changed.
+
+* The installed Tag editor repeated the field launcher edit, Save, Undo, Redo and reopen. Before conversion, Play MCC build was disabled and the original CE Play action was absent. After the H1A build, the editor reopened the MCC 13 copy, resolved the item collection to the renamed weapon and found no old weapon path. The renderer selector remained available. The CE private rules selector was absent.
+* Play MCC build ran a single private Slayer session. The runtime reported loading the MCC map and a player tick. Spark checked the staged bytes and reported “Playing bloodgulch · build 66098915 verified.” The build and game IDs matched `d3d9838f-67ce-47cf-9fb8-e5bf66a6295d`. Stop playtest returned stopped with no process ID. Build history and output hash stayed unchanged.
+* Installed Spark SHA-256 `b10cf04a5e21e86e01cbfc6e2260249c02b4264261064ff3ba75173ee7086534`. Source, converted cache and runtime hashes matched the separate run below. Both compiled and running maps matched `660989151d6e251b1c3ed84a7f259dc605ea3af8e138baaf75267f5ca9ae569c`. The prior item and frame observations apply to these same bytes. This session verified the direct launch and stop. Retail MCC packaging, a second player and other conversions remain separate.
+* Build Latest completed in 431.230 s, including 410 s for Rust release compilation. The build job peaked at 3,791 MiB commit. Temporary output peaked at 2,106,604,537 logical bytes. Latest grew from 73,255,570 to 73,256,592 bytes across four files. No Previous folder existed. The QA job took 202.345 s with 4,062 MiB peak job commit, 331 MiB peak desktop VRAM delta and 1,456,920,888 peak logical temporary bytes. Both workspaces were disposed with no retained compiler output. The monitored source scope ended at 338,872,782 logical bytes, excluding Git, games and dependencies.
+
 ## Blood Gulch launcher in Forerunner
 
 Installed Spark 8183be77 and a private Forerunner session passed `node scripts/test-workspace-lifecycle-native.mjs --installed ce-mcc-weapon`. This is a new conversion of the same CE 609 source used below. The C58 resource counts for the older map are not measurements of this revision.

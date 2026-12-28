@@ -10,7 +10,7 @@ After building an MCC Halo 1 Workshop map, edit the working copy and close the e
 
 With the MCC Halo 1 tools and matching source tags connected, open CE Blood Gulch. In **Tag editor**, find the rocket launcher weapon. Expand **Rename tag**, enter `spark/custom_names/field launcher`, choose **Apply** and save. In **Build & playtest**, choose MCC Halo 1. For the stock map, enable **Use MCC multiplayer UI dependencies** and save. This replaces the CE multiplayer UI collection, so review custom menu dependencies first. Choose **Convert map to MCC** and inspect the new map.
 
-The CE **Play** button targets Custom Edition. The [tested MCC copy](CONTINUATION_58_COMPATIBILITY.md#blood-gulch-launcher-in-forerunner) ran in a separate Forerunner session. Retail MCC requires its own package.
+In **Build & playtest**, look under **Forerunner · Local multiplayer**. With **Use MCC multiplayer UI dependencies** selected, **Play MCC build** stays disabled until the saved conversion passes its checks. Compare the eight characters beside **MCC build** with the start of the converted file’s SHA-256. Choose a renderer and click **Play MCC build** for a private Slayer match. **Stop playtest** closes the test session. After changing the project, save and convert again. For CE match rules, select Custom Edition as the build target. Retail MCC requires its own package.
 
 ## Make more room for the map
 

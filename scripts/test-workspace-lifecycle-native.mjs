@@ -4738,6 +4738,11 @@ try{
       await main.getByLabel('Use MCC multiplayer UI dependencies',{exact:true}).check();
       await main.keyboard.press('Control+s');
       await expect.poll(async()=>(await invoke(main,'open_project',{id})).project.conversionProfile).toBe('mcc-multiplayer-ui');
+      if(runtime){
+        const bar=main.getByRole('region',{name:'Forerunner private playtest'});
+        await expect(bar.getByRole('button',{name:'Play MCC build',exact:true})).toBeDisabled({timeout:20000});
+        await expect(bar.getByRole('button',{name:'Play',exact:true})).toHaveCount(0);
+      }
     }
     const action=main.getByRole('button',{name:/^(Convert map to MCC|Save & convert to MCC)$/i});
     try{await expect(action).toBeEnabled({timeout:25000});}
@@ -4780,7 +4785,8 @@ try{
         try{
           await expect(play).toBeEnabled({timeout:25000});
           await expect(bar).toContainText(build.sha256.slice(0,8));
-          await expect(bar.getByRole('combobox')).toHaveCount(0);
+          await expect(bar.getByRole('combobox',{name:'Private match game type'})).toHaveCount(0);
+          await expect(bar.getByRole('combobox',{name:'Forerunner preview renderer'})).toBeEnabled();
           await play.click();
           let running;
           await expect.poll(async()=>{
