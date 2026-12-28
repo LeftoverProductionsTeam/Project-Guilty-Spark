@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 76 of 475 verified (16.00%), 394 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 79 of 475 verified (16.63%), 391 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**Classic CE 1.10 · Windows private servers only.** Three existing server requirements passed. [TBR-ce-engine](fixtures/test-build-readiness.json) recorded stock and Workshop map status on the loopback dedicated engine. [TBR-ce-private-host](fixtures/ce-private-host-native.json) verified five game types, window ownership, reload, stale input refusal and process cleanup. [TBR-ce-project-host](fixtures/ce-project-host-native.json) matched the managed build to the hosted cache independently of its stock filename. The [later native run](fixtures/ce-startup-native.json) confirmed all three on the same server build with the original files preserved. **Zero players joined.** Visual first run, matching client join and gameplay remain open. Forerunner and Chupathingy sessions are separate evidence.
 
 **C32-gametypes · [Paired CE start repair](COMPATIBILITY_MATRIX.md#paired-ce-start-repair).** Installed f8367908, ce-copy-pair. Recovered CE source and rebuilt indexed Blood Gulch. Bulk CTF exclusion, Undo/Redo, two repaired and moved starts, Save and reopen produced a validated direct copy f4266709. Host and guest agreed at tick 30 on the two living players at the edited Red and Blue bases. No score or remote LAN claim. Race and Oddball scoring remain open.
 
