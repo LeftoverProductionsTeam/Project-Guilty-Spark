@@ -7,6 +7,96 @@ import {auditPagedSurface} from '../tests/ui/helpers/compactSurfaces.ts';
 // Called by the existing owned native-window harness. Window sizes are native
 // Tauri requests, never browser device-metric emulation. Physical hardware and
 // human mouse/monitor acceptance remain separate from WebView screenshots.
+// Exercise the installed shell using only its real controls in a disposable profile.
+// Sample WebView pixels in memory. Do not read other windows or the desktop.
+export async function nativeWindowGlass({page,restart}) {
+ const studio=async()=>{
+   await chooseTool(page,'Settings & tools');
+   await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
+   await page.getByRole('tablist',{name:'Interface categories'}).getByRole('tab',{name:'Window',exact:true}).click();
+   const transparency=page.getByLabel('Whole window transparency',{exact:true});
+   const color=page.getByLabel('Whole window tint',{exact:true});
+   const strength=page.getByLabel('Window tint strength',{exact:true});
+   for(const field of [transparency,color,strength])await expect(field).toBeVisible();
+   return {transparency,color,strength};
+ };
+ const measure=async(locator)=>{
+   await expect(locator).toBeVisible();
+   expect(await locator.evaluate(e=>!!e.closest('.gs-window-content'))).toBe(true);
+   const rect=await locator.boundingBox();
+   const screenshot=await page.screenshot({scale:'css',animations:'disabled'});
+   const rgba=await page.evaluate(async({rect,bytes})=>{
+     const img=new Image();
+     img.src='data:image/png;base64,'+bytes;
+     await img.decode();
+     const w=Math.min(80,Math.floor(rect.width/2)),h=Math.min(48,Math.floor(rect.height/2));
+     const x=Math.round(rect.x+(rect.width-w)/2),y=Math.round(rect.y+(rect.height-h)/2);
+     const c=document.createElement('canvas');c.width=w;c.height=h;
+     const ctx=c.getContext('2d');
+     ctx.drawImage(img,x,y,w,h,0,0,w,h);
+     const data=ctx.getImageData(0,0,w,h).data,channels=[[],[],[],[]];
+     data.forEach((v,i)=>channels[i%4].push(v));
+     return channels.map(values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]);
+   },{rect,bytes:screenshot.toString('base64')});
+   return rgba;
+ };
+ const checkLayers=async(opacity,strength)=>{
+   const pane=page.locator('.gs-window-content'),glass=page.locator('.gs-window-tint');
+   await expect(pane).toHaveCSS('opacity',String(opacity));
+   await expect(glass).toHaveCSS('opacity',String(strength));
+   await expect(glass).toHaveCSS('pointer-events','none');
+   expect(await glass.boundingBox()).toEqual(await page.locator('.application').boundingBox());
+   await expect(page.locator('html')).toHaveAttribute('data-gs-native-frame','true');
+ };
+ const title=()=>page.locator('.gs-window-controls').first();
+ const initial=await studio();
+ await expect(initial.transparency).toHaveValue('0');
+ await expect(initial.strength).toHaveValue('0');
+ await checkLayers(1,0);
+ const evidence={opaque:await measure(title())};
+ await initial.transparency.fill('40');
+ await initial.color.fill('#ff2000');
+ await initial.strength.fill('25');
+ await checkLayers(.6,.25);
+ await expect(page.locator('.gs-window-tint')).toHaveCSS('background-color','rgb(255, 32, 0)');
+ evidence.chrome=await measure(title());
+ await chooseTool(page,'Map library');
+ await page.getByRole('button',{name:'Create a map',exact:true}).click();
+ const wizard=page.locator('.new-map-modal');
+ evidence.dialog=await measure(wizard);
+ await wizard.getByLabel('New map name').fill('Window glass check');
+ await wizard.getByLabel('New map template').selectOption('smallIndoorArena');
+ await wizard.getByRole('button',{name:'Create editable map'}).click();
+ await wizard.waitFor({state:'hidden'});
+ await chooseTool(page,'Level editor');
+ await checkLayers(.6,.25);
+ evidence.viewport=await measure(page.locator('.forge-viewport canvas:visible').first());
+ page=await restart();
+ const restored=await studio();
+ await expect(restored.transparency).toHaveValue('40');
+ await expect(restored.color).toHaveValue('#ff2000');
+ await expect(restored.strength).toHaveValue('25');
+ await checkLayers(.6,.25);
+ evidence.restarted=await measure(title());
+ await page.getByRole('button',{name:'Reset window glass',exact:true}).click();
+ await checkLayers(1,0);
+ await restored.transparency.fill('65');
+ await restored.strength.fill('35');
+ await checkLayers(.35,.35);
+ await page.keyboard.press('Control+Alt+o');
+ await checkLayers(1,0);
+ evidence.reset=await measure(title());
+ console.log('WINDOW_GLASS',JSON.stringify(evidence));
+ for(const rgba of [evidence.opaque,evidence.reset])expect(rgba[3]).toBeGreaterThan(247);
+ for(const rgba of [evidence.chrome,evidence.dialog,evidence.viewport,evidence.restarted]){
+   // Alpha after a 25% tint over the 60% content is 70% at opaque pixels.
+   expect(rgba[3]).toBeGreaterThanOrEqual(175);
+   expect(rgba[3]).toBeLessThanOrEqual(181);
+   expect(rgba[0]).toBeGreaterThan(rgba[2]+25);
+ }
+ return {...evidence,restored:true,shortcut:true};
+}
+
 // Focused recording-drawer verification against an already-open owned project.
 // The caller owns app startup/shutdown and may reuse a completed native fixture.
 export async function nativeRecordingLayout({page,root,invoke,report}) {

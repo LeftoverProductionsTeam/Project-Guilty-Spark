@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 81 of 475 verified (17.05%), 389 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 83 of 475 verified (17.47%), 387 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C33-glass and C33R-glass-window · [Whole-window transparency and tint](CREATOR_HANDOFF.md#whole-window-transparency-and-tint).** Installed f8367908 in a fresh Windows profile. Set window transparency to 40%, tint to #ff2000 and strength to 25%. Median rendered alpha changed from 255 to 179 across title controls, map creation dialog and Level editor viewport. Both values and tint color persisted after a clean process restart. Reset window glass and Ctrl+Alt+O restored full visibility. The two original requirements overlap. The selectable corner model intentionally remains visible. This does not certify every theme or monitor.
 
 **C33-undo and C33R-undo · [Configurable numeric and scene history](CREATOR_HANDOFF.md#change-the-undo-limit-and-recover-a-room-edit).** Installed f8367908, isolated Windows profile. Ctrl+S on the Workshop example saved four volumes and their materials. Restart, Undo and Save removed the Workshop from the descriptor. Redo and Save restored it. Room B Y was edited 101 times. All 100 retained coordinates matched in order. Preferences displayed 100, trimming to 3 kept the latest three. The fourth Ctrl+Z stopped at the boundary. Both Ctrl+Shift+Z and Ctrl+Y redid numeric edits. After restart the limit, all three keys, clean head, Y 2 and descriptor hash 7ffe1453 matched. The two original rows overlap. This editor check does not certify crash recovery, every shortcut context, display configuration or the intermittent immediate Save issue. Keep those separate gates open.
 

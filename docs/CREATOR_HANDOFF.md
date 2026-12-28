@@ -1033,6 +1033,14 @@ SHA-256 for the disposed multiplayer run
 | Host log | a89d8f55e84a0b04acb13dfc4b25a81e6382452227be99dc915b3b275b066319 |
 | Guest log | 3dadfe3de72e0e0363e95faf8447f20378000a541cca58600305e255a7aa1a19 |
 
+### Whole-window transparency and tint
+
+Open **Settings & tools → Interface Studio → Window**. Use **Window transparency** to see through the editor. Select **Window tint** to choose a color, then raise **Tint strength** to see it. The corner model stays visible. Use **Reset window glass** or press **Ctrl+Alt+O** to restore an opaque window with no tint. These preferences stay on this device. The separate **Menus & panels** settings only control panel appearance.
+
+**Installed check** · Installed f8367908 in a fresh Windows profile. Set window transparency to 40%, tint to #ff2000 and strength to 25%. Median rendered alpha changed from 255 to 179 across title controls, map creation dialog and Level editor viewport. Both values and tint color persisted after a clean process restart. Reset window glass and Ctrl+Alt+O restored full visibility.
+
+The guarded window-glass case used GuiltySpark.exe a7928f7b429e7b9602d8c328b2d1251a76d65882bf414f5d9449e08a5527fb36. Median RGBA values from the native WebView were 33/42/49/255 before and after reset, 113/38/31/179 over the window controls before and after restart, 105/31/23/179 on the dialog and 135/61/48/179 on the viewport. The test used the real map creation controls through the tint layer. It did not capture other windows or measure physical display calibration. Wall time 16.496 s, peak job commit 2,743 MiB, desktop VRAM delta 220 MiB and peak temporary output 106,458,109 bytes, disposed.
+
 ### Change the Undo limit and recover a room edit
 
 1. Open **Settings & tools → Games & tools → Preferences**. In **Advanced folders, backups & preferences** find **Undo history limit**. The default is 100 actions per open project. Enter a whole number from 1 to 1000 and press Tab. Lowering the limit discards the oldest Undo entries and the most distant Redo entries in open maps. Raising it again cannot recover them.
