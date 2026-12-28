@@ -2750,6 +2750,7 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
   const staged=path.join(data,'maps_ce/bloodgulch.map');
   const results=[],frames=[];
   const pair=!detail&&process.env.SPARK_LIFECYCLE_CE_SURFACE_VIEW==='1';
+  const reviewed=new Set();
   for(const [i,build] of [first,detail?first:second].entries()){
     if(i&&!detail){
       expect(await hash(staged)).toBe(proof.cache);
@@ -2823,8 +2824,31 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
       await invoke(main,'save_settings',{settings:{...settings,onboardingCompleted:true,resourceDirectory:path.dirname(staged)}});
       const [imported]=await invoke(main,'import_paths',{paths:[staged]});
       expect(imported.inspection.sha256).toBe(build.sha256);
-      for(const key of ['bitmaps.map','sounds.map','loc.map'])
-        expect(imported.project.source.resourceSha256[key]).toBe(banks[key]);
+      // Collision readback already opened this build. A self-contained CE cache
+      // needs no resource binding. Verify that at both tag and image level.
+      const source=imported.project.source;
+      expect(source.sha256).toBe(build.sha256);
+      expect(imported.inspection.header.version).toBe(609);
+      for(const key of ['bitmaps.map','sounds.map','loc.map']){
+        expect(await hash(path.join(path.dirname(staged),key))).toBe(banks[key]);
+        if(key in source.resourceSha256)expect(source.resourceSha256[key]).toBe(banks[key]);
+      }
+      expect(imported.inspection.tags.some(t=>t.external)).toBe(false);
+      const bytes=await fs.readFile(staged);
+      const start=bytes.readUInt32LE(16),end=start+bytes.readUInt32LE(20);
+      let embedded=0;
+      for(const tag of imported.inspection.tags.filter(t=>t.class==='bitm')){
+        const count=bytes.readUInt32LE(tag.dataOffset+96);
+        if(!count)continue;
+        const table=start+bytes.readUInt32LE(tag.dataOffset+100)-0x40440000;
+        if(table<start||table+count*48>end||end>bytes.length)throw Error('Invalid CE bitmap image table');
+        for(let image=table;image<table+count*48;image+=48){
+          if(bytes.readUInt16LE(image+14)&0x100)throw Error('Expected embedded pixel data for '+tag.path);
+          embedded++;
+        }
+      }
+      console.log('Verified embedded CE images',embedded);
+      expect(embedded).toBeGreaterThan(0);
       const projectId=imported.project.id;
       const expectedHash=await invoke(main,'hrec_map_identity',{projectId,expectedSha:build.sha256});
       await main.reload();
@@ -2832,8 +2856,8 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
       await main.locator('.map-card[data-project-id="'+projectId+'"]').click({timeout:15000});
       await chooseTool(main,'Machinima');
       const {reviewRecordedFrame}=await import('../tests/ui/helpers/ceRecordedView.mjs');
-      result.review=await reviewRecordedFrame({page:main,roots:[dir],sha:build.sha256,bmp:file,projectId,
-        pad:{expectedHash,colour:i?'blue':'red'}});
+      result.review=await reviewRecordedFrame({page:main,roots:[data,dir],sha:build.sha256,bmp:file,projectId,
+        pad:{expectedHash,reviewed,colour:i?'blue':'red'}});
       await main.keyboard.press('Control+s');
       await expect.poll(async()=>(await state(main,projectId)).history?.head.dirty).toBe(false);
       await chooseTool(main,'Map library');

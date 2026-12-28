@@ -2,7 +2,7 @@
 
 **Current acceptance · 155 of 475 verified (32.63%), 315 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
-**NEW-006** remains open. [Installed 8a9d1c48](COMPATIBILITY_MATRIX.md#ce-camera-and-material-comparison) matched the real CE609 camera and preserved 30 imported keys through restart and history. Spark rendered this spawn brighter across 3,387 samples. The camera workflow already belongs to verified C33W-director. No duplicate credit.
+**NEW-006** remains open. [Installed 84d702c3](COMPATIBILITY_MATRIX.md#edited-ce-platform-at-a-matched-camera) passed two compiled platform revisions, collision and same-camera artwork changes. The red and blue surfaces were both too bright in Spark. [Installed 8a9d1c48](COMPATIBILITY_MATRIX.md#ce-camera-and-material-comparison) matched the real CE609 camera and preserved 30 imported keys through restart and history. Spark rendered this spawn brighter across 3,387 samples. The camera workflow already belongs to verified C33W-director. No duplicate credit.
 
 **[Living-13 · Versioned offline copy](COMPATIBILITY_MATRIX.md#offline-invader-copy)** verified for the supported Invader tools. Installed Windows a3a4f1b0 verified all 27 files, selection, relaunch, version checks from both folders and return to the original installation. General tool management stays open under NEW-013. [Grouped checks](COMPATIBILITY_MATRIX.md#installed-windows-a3a4f1b0) also passed the viewport meter and automatic model framing.
 

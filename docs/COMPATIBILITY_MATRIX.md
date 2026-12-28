@@ -1166,6 +1166,25 @@ The test called native export, registration and import directly. Installed contr
 
 Earlier runs stopped at the 4 GiB storage guard or checked the creator session after changing profiles. The passing run checks shutdown before changing libraries and retires each owned game session after both processes exit. No budget changes. Wall 467.748 s, job peak commit 7,057 MiB, minimum available RAM 10,616 MiB, minimum free commit 12,999 MiB, desktop VRAM delta 478 MiB. Peak temporary logical size 3,377,223,409 bytes. QA disposed and shared lease released. No app build or installer produced.
 
+### Installed Windows 84d702c3
+
+Build Latest.bat installed `84d702c3a69fc5da17047c3ae517e488fcb56e04`. Verified executable SHA-256 `ec16c99643cdc93e934628c0c92e8d4080d55eb56c24028bde79105ed3ed8c50`. Private NSIS 17,321,823 bytes, SHA-256 `94c2d15c7fe1683e4c64d6b2cc0d0572e7750f8aa516a030cb5582cd756c307e`. The package used the tested executable and clean revision. Interactive installation was not exercised. The embedded workspace opened in 1,040 ms, separate from map loading. Latest measured 73,410,697 bytes (+34,313). The update took 451.86 s, including 399 s for the release build. Peak job commit was 3,977 MiB, sampled compilation 3,938 MiB private, link 991 MiB private. Temporary storage peaked at 2,218,715,146 logical bytes and was disposed. The monitored source set measured 339,382,844 bytes. No retained compiler target.
+
+The environment shader reads native texture sizing, compiled U/V bump repeats and the correct alpha channel for the secondary layer. Seven Rust tests covered shader parsing, including the loose kit and its unchanged original bytes. Nine material tests and the type check passed. Four rendered Windows browser cases in `tests/ui/halo-materials.spec.ts` checked independent repeat axes, normal versus terrain blending, shared object/BSP rendering, original mips and sky lighting. These tests exercise a known rectangular tile and distinct mask channels. They do not establish full lighting parity.
+
+#### Edited CE platform at a matched camera
+
+Installed Spark 84d702c3 and Forerunner 780a339e (`932b9bca4e7c08f2ab92e115b7a1274be9d11b1854897e4d63cefd60dd980cfb`) passed all four ce-surface-view cases for artwork identity and collision. The test imported landing_pad.obj into CE609 Blood Gulch, assigned a native shader and red flag artwork, saved, reopened, compiled, played and repeated with blue. Both game files matched their builds. All 12 render and 12 collision triangles survived. Both players stood at z=4 in separate solo sessions. Each cache contained 675 embedded bitmap images. An earlier check on 6f0f54a1 incorrectly required the library to attach external banks to the self-contained build. The corrected check reads tag and image flags, checks any bindings and independently verifies all three staged banks.
+
+The editor imported each matching HREC operator camera using Machinima. Both recordings held the same eye (98.6586, −149.6533, 4.6200) and 48.1103° vertical field of view with no measured drift. D3D11 frame 300 and editor pixels at matching rays gave these results. Each view had 124 source shaders, 15 lightmaps and zero pending materials.
+
+| CE build SHA-256 | Frame SHA-256 | Game pixels in color / 24,000 | Matching area, game and editor / 1,400 | Mean RGB across 3,387 rays, game → editor |
+| --- | --- | --- | --- | --- |
+| `37b34948dfd35add9cffa7d78fdf8ac381a45d1e20f0c9a2afb5854206a52dee` | `2c9a4459531c2701df391278699076ce49f27f0a565dc815c9b608d874a2269e` | 23438 red | 1374 and 1400 | 193.506, 64.459, 38.251 → 254.997, 98.13, 49.677 |
+| `0408d9f7b45dbf99b247e1194aca817c7967ff95d600698a42e243e842447cc8` | `2354b20e9643f6f53e764a4279994bf96b615c6f515e38e3fb7d285791d84664` | 23973 blue | 1400 and 1400 | 79.451, 85.046, 191.856 → 123.759, 129.578, 254.175 |
+
+The color change passed. Brightness did not match. The static scenery preview used sky lighting even where the runtime sampled local light. Luma correlation was 0.175 and 0.361. Do not infer lighting equivalence or a universal brightness adjustment. Wall time 335.19 s, job peak 5,388 MiB commit, minimum available RAM 10,560 MiB, minimum commit headroom 14,278 MiB, desktop VRAM delta 574 MiB. QA peaked at 2,616,273,447 logical bytes and was disposed.
+
 ### Installed Windows 8a9d1c48
 
 Build Latest.bat installed 8a9d1c488bf84bb18062c907923065eb4997dbc4. The installed executable independently matched SHA-256 `8a2134625bb2e35837b73092f597898d0d5a5587c226f334125c39f77a8cc090`. The private NSIS package used that same executable and source, 17,253,246 bytes, SHA-256 `b2ec2be400f11ad0c35c245dfc4111d78de990df45bc5a8f2b9511d8b395167c`. The installer was packaged and checked, then disposed. This does not establish an interactive install or uninstall. Clean embedded startup passed at 1,235 ms to workspace ready, separate from first map render.

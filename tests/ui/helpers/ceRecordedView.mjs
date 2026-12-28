@@ -60,18 +60,22 @@ export async function reviewRecordedFrame({page,roots,sha,bmp,projectId,restart,
   const files=[];
   for(const dir of roots){
     for(const name of await fs.readdir(dir,{recursive:true}))
-      if(name.toLowerCase().endsWith('.hrec'))files.push(path.join(dir,name));
+      if(name.toLowerCase().endsWith('.hrec')&&!pad?.reviewed.has(path.join(dir,name)))files.push(path.join(dir,name));
   }
   console.log('Private recordings',files.map(file=>path.basename(file)));
   expect(files).toHaveLength(1);
   const shot=stationaryView(await fs.readFile(files[0]),sha,pad);
+  pad?.reviewed.add(files[0]);
   const stage=page.getByTestId('director-stage'),view=stage.locator('.world-layout:visible');
   const canvas=view.locator('.viewport canvas:visible').first();
   await expect(canvas).toBeVisible({timeout:30000});
   await openDrawer(page,'Camera keys');
   const box=page.locator('.director-shots:visible');
-  await box.getByText('Take files',{exact:true}).click({timeout:6000});
-  await box.getByText('Forerunner camera takes',{exact:true}).click({timeout:6000});
+  for(const title of ['Take files','Forerunner camera takes']){
+    const summary=box.getByText(title,{exact:true});
+    await expect(summary).toBeVisible({timeout:6000});
+    if(!await summary.evaluate(s=>s.parentElement.open))await summary.click({timeout:6000});
+  }
   await box.locator('input[type=file][accept^=".hrec"]').setInputFiles(files[0]);
   await expect(box.getByLabel('Recorded view')).toBeVisible({timeout:8000});
   const select=box.getByLabel('Recorded view');
