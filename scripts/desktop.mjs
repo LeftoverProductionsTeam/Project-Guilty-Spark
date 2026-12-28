@@ -63,6 +63,25 @@ async function validateAndPromote(context, releaseDir, verification) {
   await runDevelopmentCommand(process.execPath, [
     'scripts/release/smoke-windows.mjs', executable, exported.sourceCommit, smoke,
   ], context);
+  if (context.env.SPARK_QA_CAMERA_RANGE === '1') {
+    const map = path.resolve(root, 'Runtimes/Halo Custom Edition/maps/bloodgulch.map');
+    const directory = path.join(context.directory, 'playtest-camera-range');
+    const hash = async () => (await import('node:crypto')).createHash('sha256').update(await fs.readFile(map)).digest('hex');
+    const original = await hash();
+    await context.beginRendering('editor');
+    try {
+      await runDevelopmentCommand(process.execPath, [
+        'scripts/test-workspace-lifecycle-native.mjs', executable, directory, map,
+      ], { ...context, env: { ...context.env, SPARK_LIFECYCLE_LAUNCH_ONLY: '1', SPARK_LIFECYCLE_ACTOR_PERFORMANCE: 'range' } });
+    } finally {
+      if (await hash() !== original) throw Error('Original CE camera fixture changed');
+    }
+    const result = JSON.parse(await fs.readFile(path.join(directory, 'acceptance.json'), 'utf8'));
+    if (!result.complete || result.appSha256 !== exported.files[0].sha256 ||
+        result.cameraRange?.sourceSha !== original || !result.cameraRange?.docked || result.cameraRange.keys !== 2)
+      throw Error('Missing candidate camera range evidence');
+    console.log(JSON.stringify({ candidate: exported.sourceCommit, app: result.appSha256, cameraRange: result.cameraRange }));
+  }
   if (verification && verification !== '--verify-only') await context.beginRendering?.();
   if (verification === '--verify-monitor') await runDevelopmentCommand(process.execPath, [
     'scripts/test-native-monitor-portrait.mjs', executable, path.join(context.directory, 'playtest-monitor'),

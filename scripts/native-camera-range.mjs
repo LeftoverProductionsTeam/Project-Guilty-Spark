@@ -79,18 +79,34 @@ export async function verifyCameraRange({main,id,keys,press,openDrawer,invoke,st
     ({name,durationMs,cameraPosition:cameraPosition.map(Math.fround),lookAt:lookAt.map(Math.fround),fov,roll,easing});
   expect(saved.composition.shots.map(key)).toEqual(studio.shots.map(key));
   await expect(canvas).toBeVisible({timeout:30000});
-  const choose=panel.getByLabel('Camera',{exact:true});
+  // The label wraps the select, so its full text also contains option names.
+  const select=name=>panel.locator('label').filter({hasText:new RegExp('^\\s*'+name)}).locator('select');
+  const choose=select('Camera');
   console.log('CAMERA_QUEUED',saved.composition.shots.map(s=>s.name));
   await choose.selectOption({label:'Turn'});
   await expect.poll(async()=>(await sample(canvas)).fov).toBeCloseTo(40,3);
   await view(canvas,studio.shots[1].lookAt,8);
-  const movement=panel.getByLabel('Movement',{exact:true});
-  const targets=panel.getByLabel('Target',{exact:true});
+  // Read the queued native composition as well as the rendered view.
+  const transition=win.getByLabel('Camera transition',{exact:true});
+  for(const easing of ['linear','smooth']){
+    await transition.selectOption(easing);
+    await expect.poll(async()=>(await session()).composition.shots[1].easing).toBe(easing);
+    await expect(transition).toHaveValue(easing);
+  }
+  const scrub=win.getByLabel('Director timeline',{exact:true});
+  await scrub.press('End');
+  await expect.poll(async()=>(await session()).composition.playheadMs).toBe(6000);
+  await scrub.press('Home');
+  await expect.poll(async()=>(await session()).composition.playheadMs).toBe(0);
+  const movement=select('Movement');
+  const targets=select('Target');
   const object=project.scene.find(o=>Math.hypot(o.position[0]-x,o.position[1]-studio.shots[1].cameraPosition[1])>3);
   expect(object).toBeDefined();
   const target=object.id;
   await targets.selectOption(target);
-  await expect.poll(async()=>(await session()).composition.target).toBe(target);
+  await expect.poll(async()=>(await session()).composition.target,{timeout:12000}).toBe(target);
+  await expect(targets).toHaveValue(target);
+  console.log('CAMERA_CONTROLS',target,'linear → smooth, 6000 → 0 ms');
   for(const mode of ['lookAt','follow','orbit']){
     await movement.selectOption(mode);
     await expect.poll(async()=>(await sample(canvas)).mode).toBe(mode);

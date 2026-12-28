@@ -861,9 +861,11 @@ export default function DirectorWindow({
             Target
             <select
               value={composition.target ?? ''}
-              onChange={(e) =>
-                void update((old) => ({ ...old, target: e.target.value || null, startedAtMs: Date.now() }))
-              }
+              onChange={(e) => {
+                // The session queues edits. Read controlled inputs before React restores their value.
+                const target = e.currentTarget.value || null;
+                void update((old) => ({ ...old, target, startedAtMs: Date.now() }));
+              }}
             >
               <option value="">Choose object…</option>
               {cameraObjects.map((object) => (
@@ -924,9 +926,10 @@ export default function DirectorWindow({
             min="0"
             max={duration || 1}
             value={composition.playheadMs}
-            onChange={(e) =>
-              void update((old) => ({ ...old, playing: false, playheadMs: Number(e.target.value) }))
-            }
+            onChange={(e) => {
+              const playheadMs = Number(e.currentTarget.value);
+              void update((old) => ({ ...old, playing: false, playheadMs }));
+            }}
           />
           <span>{bridge.current.pose?.position.map((v) => v.toFixed(2)).join(', ')}</span>
         </section>
@@ -979,14 +982,13 @@ export default function DirectorWindow({
                   <select
                     aria-label="Camera transition"
                     value={shot.easing}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const easing = e.currentTarget.value as typeof shot.easing;
                       void update((old) => ({
                         ...old,
-                        shots: old.shots.map((key) =>
-                          key.id === shot.id ? { ...key, easing: e.target.value as typeof key.easing } : key,
-                        ),
-                      }))
-                    }
+                        shots: old.shots.map((key) => key.id === shot.id ? { ...key, easing } : key),
+                      }));
+                    }}
                   >
                     <option value="smooth">Smooth</option>
                     <option value="linear">Linear</option>
