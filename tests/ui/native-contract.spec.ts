@@ -5114,6 +5114,30 @@ test('a late map load cannot overwrite navigation away and back to its starting 
   await expect(page.getByRole('tab',{name:'Synthetic candidate',exact:true})).toBeVisible();
   await expect(page.locator('.busy-indicator')).toBeHidden();await expect(page.locator('.library-page')).toBeVisible();
 });
+test('offline Invader copy stays a draft until applied and can return to the installed folder',async({page})=>{
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const api=(window as any).__TAURI_INTERNALS__, invoke=api.invoke;
+    api.invoke=(command:string,args:any)=>command==='cache_invader_installation' && args.sourceDirectory==='C:/synthetic/invader'
+      ? Promise.resolve('C:/synthetic/cache/version') : invoke(command,args);
+  });
+  await chooseTool(page,'Settings & tools');
+  await page.getByRole('tab',{name:'Games & tools',exact:true}).click();
+  await page.getByRole('tab',{name:'Preferences',exact:true}).click();
+  const folder=()=>pagedControl(page,'textbox','Invader utilities');
+  await (await folder()).fill('C:/synthetic/invader');
+  await (await pagedControl(page,'button','Make offline copy')).click();
+  await expect(page.getByRole('status').filter({hasText:'Copy verified.'})).toBeVisible();
+  const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('spark-test-settings')??'{}').invaderDirectory);
+  expect(await saved()).toBeFalsy();
+  await (await pagedControl(page,'button','Use original folder')).click();
+  await expect(await folder()).toHaveValue('C:/synthetic/invader');
+  await (await pagedControl(page,'button','Make offline copy')).click();
+  await expect(await folder()).toHaveValue('C:/synthetic/cache/version');
+  await (await pagedControl(page,'button','Apply preferences')).first().click();
+  await expect.poll(saved).toBe('C:/synthetic/cache/version');
+});
+
 test('settings Browse survives a bootstrap refresh without erasing other drafts', async ({ page }) => {
   await mockDesktop(page);
   await chooseTool(page,"Settings & tools");

@@ -2268,10 +2268,13 @@ async fn stage_tag_exchange_into_project(app: tauri::AppHandle, project_id: Stri
     }).await.map_err(error)?
 }
 #[tauri::command]
-fn cache_invader_installation(state: State<AppState>, source_directory: String) -> Reply<String> {
-    // Explicit user-triggered local copy. No downloads or executables are run.
-    let target = crate::tool_cache::cache_invader(Path::new(&source_directory), &state.root)?;
-    Ok(target.to_string_lossy().into_owned())
+async fn cache_invader_installation(app: tauri::AppHandle, source_directory: String) -> Reply<String> {
+    // Keep hashing and copying off the UI thread. No tools are launched.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let target = crate::tool_cache::cache_invader(Path::new(&source_directory), &state.root)?;
+        Ok(target.to_string_lossy().into_owned())
+    }).await.map_err(error)?
 }
 #[tauri::command]
 fn refresh_installation(app: tauri::AppHandle, state: State<AppState>) -> Reply<Bootstrap> {
@@ -3221,6 +3224,19 @@ fn probe_pipe<R: Read + Send + 'static>(mut stream: R) -> std::thread::JoinHandl
         String::from_utf8_lossy(&stored).to_string()
     })
 }
+#[cfg(all(windows, test))]
+pub(crate) fn verify_cached_invader_info(target: &Path) {
+    let settings = Settings { invader_directory: Some(target.to_owned()), ..Settings::default() };
+    let choice = allowed_toolchain("haloCustomEdition", Some("legacyHek")).into_iter()
+        .find(|tool| tool.filename.eq_ignore_ascii_case("invader-info.exe")).unwrap();
+    let file = known_tool_file(&settings, choice).unwrap().unwrap();
+    assert_eq!(maps::hash_file(&file).unwrap(), "e53229f0d65c0ec0df5ce70f77ab690776fc9e2eb720ba0c221dd4470f8deef4");
+    let (status, output) = bounded_invader_info(&file).unwrap();
+    assert_eq!(status, Some(0), "{output}");
+    assert!(output.to_ascii_lowercase().contains("invader"));
+    println!("Cached Invader version probe: {output}");
+}
+
 fn bounded_invader_info(file: &Path) -> Reply<(Option<i32>, String)> {
     // -i is Invader's documented read-only information/version operation.
     // There are no arbitrary user arguments, flags, paths or shell invocations.

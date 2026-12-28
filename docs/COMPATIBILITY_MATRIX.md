@@ -1166,6 +1166,14 @@ The test called native export, registration and import directly. Installed contr
 
 Earlier runs stopped at the 4 GiB storage guard or checked the creator session after changing profiles. The passing run checks shutdown before changing libraries and retires each owned game session after both processes exit. No budget changes. Wall 467.748 s, job peak commit 7,057 MiB, minimum available RAM 10,616 MiB, minimum free commit 12,999 MiB, desktop VRAM delta 478 MiB. Peak temporary logical size 3,377,223,409 bytes. QA disposed and shared lease released. No app build or installer produced.
 
+### Offline Invader copy
+
+NEW-013 and Living-13 remain incomplete. Windows source test copied the installed Invader utilities and verified the 24 license and notice files, reused the same content ID, rejected changed tool and notice bytes, and ran the pinned cached Info version probe. Separate browser settings test verified draft selection, return to original and Apply.
+
+- `node scripts/cargo.mjs test -p guilty-spark --bin GuiltySpark --locked --offline -- --include-ignored --nocapture --test-threads=1 tool_cache::tests` passed three tests. The real personal copy included 42,882,529 bytes before its manifest, comprising Info, Extract, Build, LICENSE.md, GPLv3.txt and all 22 component notices. The negative cases used test files. The approved CE tool path resolved cached invader-info.exe SHA-256 `e53229f0d65c0ec0df5ce70f77ab690776fc9e2eb720ba0c221dd4470f8deef4`. Its read-only version check returned Invader 0.55.0.r4134.33518109 with exit 0. [Credits](COMMUNITY_RESEARCH_AND_CREDITS.md).
+- The browser check used simulated file selection and storage. It reached Settings & tools → Games & tools → Preferences → Invader utilities → Make offline copy and tested Use original folder before applying. Type checking passed. Installed save, restart, tool selection and return to the original installation are still pending.
+- Guarded native test build and run took 111.602 s with peak job commit 3,364 MiB and peak temporary output 1,949,418,726 logical bytes. A prior failed compile took 118.983 s with peak temporary output 1,869,740,359 bytes. Both workspaces were disposed.
+
 ### Drop a map and view its materials
 
 NEW-001 passed with `node scripts/test-workspace-lifecycle-native.mjs --installed ce-drop`. Installed Spark ebed13e2, real Windows drop into an empty library. Textured editor opened automatically with 124 source shader bindings, 15 lightmap pages and 183 sky triangles. Ambient and sun matched. Terrain, scenery and sky submitted 79, 18 and 5 draws. Textured to Smooth and back restored 3,000 changed pixel samples at the same camera.

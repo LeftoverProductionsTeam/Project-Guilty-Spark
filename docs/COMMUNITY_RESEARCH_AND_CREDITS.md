@@ -4,6 +4,8 @@ C37 credits [Zoephie/Baboon](https://github.com/Zoephie/Baboon), [camden-smallwo
 
 > Thank you to the people who reversed tag structures, preserved map files, wrote a forum guide, patched a forgotten tool, built a multiplayer arena, tested against obscure editions, organized archives, or answered a beginner's question. Guilty Spark grows from those shared discoveries.
 
+**Invader offline copy.** [Invader](https://github.com/SnowyMouse/invader) credits Snowy Mouse as lead developer and owner, Aerocatia (Vaporeon) for development and testing, and ST34MF0X for icon design. The tested version corresponds to [Aerocatia’s 0.55.0 version commit](https://github.com/SnowyMouse/invader/commit/33518109f2d7d1694a41b4ea7e957d244eb1866f). Spark’s local copy and verification code is original. The personal copy keeps Invader’s LICENSE.md, GPLv3.txt and the component notices from licenses/. Spark does not bundle these programs in its installer.
+
 ## Attribution principles
 
 - This is **not** an exhaustive registry of every contributor. Some historical forums and source links have disappeared, and handles can be ambiguous; do not invent individuals or assign ownership from filenames alone.

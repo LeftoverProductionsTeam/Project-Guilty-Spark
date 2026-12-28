@@ -633,6 +633,9 @@ export function Preferences({
   type FolderCheck={path:string;message:string;hasGlobals?:boolean};
   const [pathChecks,setPathChecks]=useState<Record<string,FolderCheck>>({});
   const [applying,setApplying]=useState(false);
+  const [copying,setCopying]=useState(false);
+  const [cachedCopy,setCachedCopy]=useState<{source:string;path:string}|null>(null);
+  const showingCopy=cachedCopy && draft.invaderDirectory===cachedCopy.path;
   const [applyError,setApplyError]=useState('');
   const tagInput=useRef<HTMLInputElement>(null);
   const currentDraft=useRef(draft);
@@ -651,7 +654,7 @@ export function Preferences({
     return result;
   }
   async function applyPreferences(allowPartial=false){
-    if(applying)return;
+    if(applying||copying)return;
     setApplying(true);setApplyError('');
     try{
       const tags=draft.hekTagsDirectory;
@@ -710,7 +713,7 @@ export function Preferences({
         title={embedded ? 'Folders & preferences' : 'A workbench that knows its limits.'}
         description="Connect installed tools and runtimes. All paths and integrations stay local."
         actions={
-          <button className="primary" disabled={applying} onClick={() => void applyPreferences()}>
+          <button className="primary" disabled={applying||copying} onClick={() => void applyPreferences()}>
             Apply preferences
           </button>
         }
@@ -729,6 +732,7 @@ export function Preferences({
               <div>
                 <input
                   aria-label={title}
+                  disabled={key==='invaderDirectory'&&copying}
                   ref={key==='hekTagsDirectory'?tagInput:undefined}
                   value={(draft[key] as string | null) ?? ''}
                   placeholder={
@@ -741,6 +745,7 @@ export function Preferences({
                   onChange={(e) => {setApplyError('');setDraft({ ...draft, [key]: e.target.value || null });setPathChecks(old=>{const next={...old};delete next[key];return next;});}}
                 />
                 <button
+                  disabled={key==='invaderDirectory'&&copying}
                   onClick={() =>
                     void onAction(async () => {
                       const chosen = await call<string | null>('choose_setting_path', { key });
@@ -756,7 +761,7 @@ export function Preferences({
               <small role="status">{pathChecks[key]?.path===draft[key]&&pathChecks[key]?pathChecks[key].message:'Not checked in this session. Folder selection alone does not prove compatibility.'}</small>
               {key==='hekTagsDirectory'&&partialTags&&<>
                 <small>A partial tag folder can supply assets for editing. Native builds require a complete base tagset.</small>
-                <button className="small-button" disabled={applying} onClick={()=>void applyPreferences(true)}>Apply preferences with partial tags</button>
+                <button className="small-button" disabled={applying||copying} onClick={()=>void applyPreferences(true)}>Apply preferences with partial tags</button>
               </>}
             </div>
           ))}
@@ -770,26 +775,28 @@ export function Preferences({
             </select>
           </div>
           <div className="setting-row">
-            <label>Optional Invader offline tool cache</label>
-            <p>
-              Make a verified local copy of the three Invader CLI executables and adjacent DLLs
-              from a directory you installed yourself. Nothing is downloaded, executed or
-              redistributed. Confirm that your copy's license permits personal caching.
-              Review the generated path and click Apply preferences to use it.
-            </p>
-            <button
+            <strong>Offline Invader copy</strong>
+            <p>Choose your Invader utilities folder above. Spark copies and verifies Info, Extract, Build, nearby DLLs and included license notices. Only copy tools licensed for your personal use.</p>
+            {showingCopy && cachedCopy ? <>
+              <p role="status">{data.settings.invaderDirectory===cachedCopy.path?'Using the verified copy.':'Copy verified. Choose Apply preferences to use it.'}</p>
+              <button className="small-button" disabled={applying} onClick={()=>setDraft(current=>({...current,invaderDirectory:cachedCopy.source}))}>Use original folder</button>
+            </> : <button
               className="small-button"
-              disabled={!draft.invaderDirectory}
+              disabled={!native||!draft.invaderDirectory?.trim()||copying||applying}
               onClick={() => void onAction(async () => {
-                const sourceDirectory = draft.invaderDirectory;
-                if (!sourceDirectory) return;
-                const chosen = await call<string>('cache_invader_installation', { sourceDirectory });
-                setDraft((current) => ({ ...current, invaderDirectory: chosen }));
+                const source = draft.invaderDirectory;
+                if (!source || copying) return;
+                setCopying(true);
+                try {
+                  const path = await call<string>('cache_invader_installation', { sourceDirectory:source });
+                  setCachedCopy({source,path});
+                  setDraft(current=>current.invaderDirectory===source?{...current,invaderDirectory:path}:current);
+                } finally { setCopying(false); }
               })}
             >
               <Copy size={14} />
-              Cache Invader locally (optional)
-            </button>
+              {copying?'Verifying copy…':'Make offline copy'}
+            </button>}
           </div>
           <label className="toggle-setting">
             <input type="checkbox" checked={draft.watchSharedMccInbox??true} onChange={e=>setDraft({...draft,watchSharedMccInbox:e.target.checked})}/>
