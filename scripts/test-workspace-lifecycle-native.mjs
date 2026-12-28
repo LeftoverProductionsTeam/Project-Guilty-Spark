@@ -2731,6 +2731,78 @@ async function privateCeFiles(build,proof,banks,hash,map='bloodgulch',fixture={}
 // Use a shared color patch in both stock bitmaps. Pick the same normalized
 // coordinates once, before import, independently of the final game frames.
 // This keeps the footprint inside the flag cloth at every valid player start.
+// Observe the installed exporter's actual Blob and filename. Cancel only
+// the browser save step so the proof never writes to the user's Downloads.
+// No app state, file contents or command responses are supplied by this probe.
+async function readWorkshopPayload(page,button,filename){
+  await expect(button).toBeEnabled({timeout:20000});
+  const probe=await page.evaluateHandle(()=>{
+    const original=URL.createObjectURL;
+    const blobs=new Map();
+    let output;
+    URL.createObjectURL=function(file){
+      const url=original.call(URL,file);
+      if(file instanceof Blob)blobs.set(url,file);
+      return url;
+    };
+    const capture=event=>{
+      const a=event.target;
+      if(!(a instanceof HTMLAnchorElement)||!a.download||!a.href.startsWith('blob:'))return;
+      event.preventDefault();
+      output={filename:a.download,blob:blobs.get(a.href)};
+    };
+    document.addEventListener('click',capture,true);
+    return {
+      read:async()=>({filename:output?.filename,text:await output?.blob?.text()}),
+      stop:()=>{
+        document.removeEventListener('click',capture,true);
+        URL.createObjectURL=original;
+        blobs.clear();
+      },
+    };
+  });
+  try{
+    await button.click({timeout:15000});
+    const result=await probe.evaluate(handle=>handle.read());
+    expect(result.filename).toBe(filename);
+    expect(result.text?.length).toBeGreaterThan(100);
+    return result.text;
+  }finally{
+    await probe.evaluate(handle=>handle.stop());
+    await probe.dispose();
+  }
+}
+
+async function exportGroupedPad(page,{library,asset,mesh,output}){
+  await chooseTool(page,'Map library');
+  await page.locator('.map-card[data-project-id="'+library.id+'"]').click({timeout:15000});
+  await chooseTool(page,'Asset workshop');
+  const workshop=page.locator('.workshop-page:visible');
+  await workshop.locator('button.asset-item').filter({has:page.getByText(asset.name,{exact:true})}).click({timeout:15000});
+  const file='gs_asset_'+asset.id.slice(0,8);
+  const download=(name,extension)=>readWorkshopPayload(page,workshop.getByRole('button',{name,exact:true}),file+extension);
+  const obj=await download('Export selected mesh OBJ','.obj');
+  const {verifyOwnObjSerialization}=await import('../src/haloObjRoundTrip.ts');
+  const result=verifyOwnObjSerialization(mesh,obj);
+  expect(result.triangles).toBe(20);
+  expect(result.textureCoordinates).toBe(result.vertices);
+  expect(result.normals).toBe(result.vertices);
+  expect([...obj.matchAll(/^usemtl (.+)$/gm)].map(m=>m[1])).toEqual(asset.materials);
+  const jms=await download('Export selected mesh JMS source','.jms');
+  const lines=jms.trimEnd().split(/\r?\n/);
+  expect(lines[0]).toBe('8200');
+  expect(lines[8]).toBe('2');
+  expect(lines[9]).toBe(asset.materials[0]);
+  expect(lines[11]).toBe(asset.materials[0]+'_1');
+  expect(lines.at(-61)).toBe('20');
+  for(let t=0;t<20;t++)expect(lines.at(-59+t*3)).toBe(t<10?'0':'1');
+  const names=workshop.locator('details').filter({hasText:'Changed material names'});
+  await names.locator('summary').click({timeout:5000});
+  await expect(names).toContainText(asset.materials[1]+' → '+lines[11]);
+  await fs.writeFile(output,obj,{flag:'wx'});
+  step('Asset Workshop exported separate OBJ and JMS surfaces',{...result,materials:asset.materials,jms:[lines[9],lines[11]]});
+}
+
 // Read the rendered OrbitControls target and camera before and after real
 // WebView input. A zoom, object drag or rotation cannot satisfy this check.
 async function middleButtonPan(page,canvas){
@@ -6657,7 +6729,20 @@ try{
     const tag=opened.inspection.tags.find(row=>row.class==='wphi'&&row.path.replaceAll('\\','/')==='weapons/pistol/pistol');
     expect(tag).toBeTruthy();
     let project=opened.project;
-    let signFixture,transferFixture,tagDonor,tagRoundtrip;
+    let signFixture,transferFixture,tagDonor,tagRoundtrip,splitFixture;
+    if(ceSplitPad){
+      const dir=await finishStorage.createScratch('surface-fixture');
+      const {groupedPadObj}=await import('../tests/ui/helpers/ceScenery.ts');
+      const raw=await fs.readFile('crates/spark-core/tests/fixtures/landing_pad.obj','utf8');
+      const chooseUv=await padArtworkUv(opened);
+      const {project:library}=await invoke(main,'create_project',{title:'Split surface source'});
+      const input=path.join(dir,'source.obj');
+      await fs.writeFile(input,groupedPadObj(raw).replace(/^vt ([01]) ([01])/gm,chooseUv),{flag:'wx'});
+      const {asset,mesh}=await invoke(main,'import_asset',{id:library.id,path:input,libraryOnly:true});
+      expect(asset.materials).toHaveLength(2);
+      expect(asset.materials[1]).toBe(asset.materials[0].replaceAll('_',' '));
+      splitFixture={library,asset,mesh,output:path.join(dir,'landing_pad.obj')};
+    }
     if(ceTagRoundtrip||ceWeaponRoundtrip){
       [tagDonor]=await invoke(main,'import_paths',{paths:[path.join(path.dirname(map),'sidewinder.map')]});
       if(ceTagRoundtrip)for(const row of project.scene.filter(o=>o.kind==='Player spawn'))Object.assign(row,{position:[66,-120,7],rotation:[0,0,0]});
@@ -6753,6 +6838,7 @@ try{
     };
     if(!ceLocal)report.hudSource={stage:'initial CE source build',originalSha,tagPath:tag.path,originalTagSha};
     await main.reload();
+    if(ceSplitPad)await exportGroupedPad(main,splitFixture);
     if(ceTagRoundtrip||ceWeaponRoundtrip){
       const {exportEditedScenery,exportEditedShotgun}=await import('../tests/ui/helpers/typedScenery.ts');
       await chooseTool(main,'Map library');
@@ -6958,33 +7044,13 @@ try{
           expect(await hash(bin)).toBe(before);
         }
       }
-      if(ceSurface){
+      if(ceSplitPad)artPad=splitFixture.output;
+      else if(ceSurface){
         const dir=await finishStorage.createScratch('surface-fixture');
         const raw=await fs.readFile('crates/spark-core/tests/fixtures/landing_pad.obj','utf8');
         const chooseUv=await padArtworkUv(opened);
         artPad=path.join(dir,'landing_pad.obj');
-        let source=raw;
-        if(ceSplitPad){
-          const {groupedPadObj}=await import('../tests/ui/helpers/ceScenery.ts');
-          source=groupedPadObj(raw);
-        }
-        let obj=source.replace(/^vt ([01]) ([01])/gm,chooseUv);
-        if(ceSplitPad){
-          // Run the Asset Workshop serializer on a native import. The installed
-          // editor then drops its output into the map, never the input OBJ.
-          const {exportMeshObj}=await import('../src/haloObj.ts');
-          const {project:library}=await invoke(main,'create_project',{title:'Split surface source'});
-          const input=path.join(dir,'source.obj');
-          await fs.writeFile(input,obj,{flag:'wx'});
-          const {asset,mesh}=await invoke(main,'import_asset',{id:library.id,path:input,libraryOnly:true});
-          expect(asset.materials).toHaveLength(2);
-          expect(asset.materials[1]).toBe(asset.materials[0].replaceAll('_',' '));
-          const exported=exportMeshObj(mesh,asset.name);
-          expect(exported).toMatchObject({groups:2,triangles:20,includesNormals:true,includesUvs:true});
-          expect([...exported.text.matchAll(/^usemtl (.+)$/gm)].map(m=>m[1])).toEqual(asset.materials);
-          obj=exported.text;
-        }
-        await fs.writeFile(artPad,obj,{flag:'wx'});
+        await fs.writeFile(artPad,raw.replace(/^vt ([01]) ([01])/gm,chooseUv),{flag:'wx'});
       }
       const checkScenery=async(build,state)=>{
         const {verifyCompiledScenery}=await import('../tests/ui/helpers/ceScenery.ts');
