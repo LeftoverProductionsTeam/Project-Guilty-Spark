@@ -12,6 +12,7 @@ import {chromium,expect as assertion} from '@playwright/test';
 import {chooseTool,openDrawer,openStudioMenu,revealPagedControl,createMultiplayerMap} from '../tests/ui/helpers/navigation.ts';
 const [source,destination,nativeMap,invaderDirectory]=process.argv.slice(2);
 function campaignCase(name){
+  if(name==='mcc-h2-play')return {folder:'halo2',mode:'halo2_mcc',game:'halo2',file:'03a_oldmombasa'};
   if(name==='mcc-h3-play')return {folder:'halo3',mode:'halo3_mcc',game:'halo3',file:'010_jungle'};
   if(name==='mcc-odst-play')return {folder:'odst',mode:'halo3odst',game:'halo3odst',file:'sc100'};
 }
@@ -31,7 +32,7 @@ if (source==='--installed') {
   const tagRoundtrip=destination==='ce-tag-roundtrip';
   const weaponRoundtrip=destination==='ce-weapon-roundtrip';
   const pickup=tagRoundtrip||weaponRoundtrip||destination==='ce-pickup';
-  const h2Revision=destination==='mcc-h2-revision';
+  const h2Revision=destination==='mcc-h2-revision'||destination==='mcc-h2-play';
   const h2=h2Revision||destination==='mcc-h2-crate'||destination==='mcc-h2-loadout';
   const campaign=campaignCase(destination);
   const placements=h2||campaign!==undefined||destination==='mcc-paired-edits'||destination==='mcc-crates'||destination==='mcc-placements';
@@ -71,7 +72,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -962,8 +963,8 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
 // The ODST companion takes a file set, not a CE --spark-map receipt.
 // Exercise the saved copy in a disposable installation, never in the user's MCC folders.
 async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,run,installed,mccRoot,edit){
-  const h3=title==='halo3',set='maps_'+mode;
-  const ark=path.join(installed,'Ark'),maps=path.join(mccRoot,title,'maps');
+  const h2=title==='halo2',h3=title==='halo3',set='maps_'+mode;
+  const ark=path.join(installed,'Ark'),maps=path.join(mccRoot,title,h2?'h2_maps_win64_dx11':'maps');
   const dir=path.join(context.directory,folder),level=path.join(dir,set);
   const logs=path.join(dir,'logs'),exe=path.join(dir,'forerunner-odst.exe');
   const {createReadStream}=await import('node:fs');
@@ -974,29 +975,44 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   }
   const source=path.join(maps,mission+'.map'),copy=path.join(level,mission+'.map');
   assertion(edit.sha).not.toBe(edit.original);
-  assertion(edit).toMatchObject(h3?{file:'010_jungle',game:'halo3',objects:883,
+  assertion(edit).toMatchObject(h2?{file:mission,game:title,objects:1570,
+    original:'395ad7bccefdb3d50950dc911e8adeee770a75e6ad109c3979d6a641fd648475',
+    sha:'104587d6b8025d4ee194ab9181de16df85ae44a1a969847cef3a6cba2ecdede8',
+    changed:{revision:'278e65da802f3a51f9bc2d2d19a8f44100b69e7ea802e72851e520e700a84ee6',old:0,value:0.75}}:h3?{file:'010_jungle',game:'halo3',objects:883,
     sha:'bf076b068c499b44dcd787e9af0a003a49168d8ef2825a50c37d5a0bef4e3a55',
     original:'4498e75a9e75fa71c7f5d07925402344c3611d4a01fe98d3309924c74afe1c6d'}:{file:'sc100',game:'halo3odst',objects:466,
     original:'284caa64ac538634fa298b9abb89abeb8f7d0f582b0150a2c9548954e2abd263',
     sha:'d9fb5c0dad2d27f6d898939ff43ed5790efaece5dd3504856dab99eb233c67cb'});
   assertion(await hash(source)).toBe(edit.original);
+  const revision=h2?edit.changed.revision:edit.sha;
   // Pins from the companion contract, port/linux/src/ark_component.h, patch level 12.
   const files=[
     [path.join(ark,'forerunner-odst.exe'),exe,'c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766'],
     [path.join(ark,'SDL3.dll'),path.join(dir,'SDL3.dll'),'1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0'],
     [path.join(ark,'odst','THIRD-PARTY-NOTICES.txt'),path.join(dir,'THIRD-PARTY-NOTICES.txt'),'4109fb9bafd7da663f78df5757c89b8c40506063b2898e1b2be1ad88aedd92ba'],
   ];
-  for(const name of ['shared.map','campaign.map']){
+  const dependencies=h2?['shared.map','single_player_shared.map','mainmenu.map','textures.dat']:['shared.map','campaign.map'];
+  for(const name of dependencies){
     const file=path.join(maps,name);
     files.push([file,path.join(level,name),await hash(file)]);
   }
-  assertion(await hash(copy)).toBe(edit.sha);
-  for(const folder of [logs,path.join(dir,'cache'),path.join(dir,'saves'),path.join(level,'info'),
+  assertion(await hash(copy)).toBe(revision);
+  for(const folder of [logs,path.join(dir,'cache'),path.join(dir,'saves'),...(h2?[]:[path.join(level,'info')]),
     path.join(dir,'assets_halo'),path.join(dir,'assets_halo','maps')])await fs.mkdir(folder);
   // Ark uses its own installed menu backdrop before starting a mission.
   files.push([path.join(ark,'assets_halo','maps','bloodgulch.map'),path.join(dir,'assets_halo','maps','bloodgulch.map'),
     '50fe52406f075d975e24100a65b26ff696458023dd3509878953052ab0ef858f']);
-  for(const name of ['halo3.campaign',mission+'.mapinfo']){
+  if(h2){
+    // Ark cannot construct the MCC campaign menu without its matching font table.
+    const fonts=path.join(maps,'..','h2_fonts'),staged=path.join(dir,'h2_fonts');
+    await fs.mkdir(staged);
+    const names=(await fs.readFile(path.join(fonts,'font_table.txt'),'utf8')).trim().split(/\r?\n/);
+    for(const name of new Set(['font_table.txt',...names])){
+      if(!/^(?:font_table\.txt|[a-zA-Z0-9_]+-\d+)$/.test(name))throw Error('Unexpected Halo 2 font name');
+      const input=path.join(fonts,name);
+      files.push([input,path.join(staged,name),await hash(input)]);
+    }
+  }else for(const name of ['halo3.campaign',mission+'.mapinfo']){
     const input=path.join(maps,'info',name);
     files.push([input,path.join(level,'info',name),await hash(input)]);
   }
@@ -1010,14 +1026,22 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   await context.beginRendering('large');
   const sample=await windowsResources([dir],context.commandGuard);
   intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
-  // The installed Tayari Plaza session used 2857.1 MiB peak job commit.
-  if(Math.min(sample.ram,sample.commit)<5120+2858)throw Error('Insufficient room for the private campaign client');
+  // Peak job commit for each installed title, including scene entry.
+  // Forerunner TEST_EVIDENCE.md measured 5047 MiB on Outskirts, 4480.2 on Sierra 117.
+  const clientMiB=h2?5047:h3?4481:2858;
+  if(Math.min(sample.ram,sample.commit)<5120+clientMiB)throw Error('Insufficient room for the private campaign client');
   const game=privateCaptureEnv(dir,'bgfx','','',logs,true);
   for(const key of Object.keys(game))if(/^HALO_(NETWORK_TEST|TEST_INPUT|PATHTRACE|SCREENSHOT)/.test(key))delete game[key];
   if(h3)game.HALO_H3_MENUS='mcc';
   delete game.HALO_FILES_SET;
-  Object.assign(game,{HALO_H3_START_MISSION:mission,HALO_UPDATE_AUTO:'false',HALO_NET_LIST_GAMES:'false',HALO_PACK_MENUS:mode,HALO_CONFIG_PATH:game.HALO_CONFIG_FILE,
-    HALO_DISPLAY_MODE:'windowed',HALO_CONSOLE_LOG:'all',HALO_EXIT_AFTER:'80',HALO_NET_ONLINE:'false',
+  if(h2){
+    // Pinned Ark h2_menu.c accepts native screen IDs, including the full scenario name.
+    delete game.HALO_H3_START_MISSION;
+    Object.assign(game,{HALO_H2_FONTS:path.join(dir,'h2_fonts'),HALO_TEST_FRONT_END:'1',HALO_H2_MENU:'1',HALO_H2_START_SCREEN:'0',HALO_H2_CAMPAIGN:'1',HALO_H2_BETA_MENU:'0',HALO_H2_ALL_LEVELS:'1',
+      HALO_H2_MENU_PATH:'campaign,restart_solo_campaign,scenarios\\solo\\03a_oldmombasa\\03a_oldmombasa,!'});
+  }else game.HALO_H3_START_MISSION=mission;
+  Object.assign(game,{HALO_UPDATE_AUTO:'false',HALO_NET_LIST_GAMES:'false',HALO_PACK_MENUS:mode,HALO_CONFIG_PATH:game.HALO_CONFIG_FILE,
+    HALO_DISPLAY_MODE:'windowed',HALO_CONSOLE_LOG:'all',HALO_EXIT_AFTER:h2?'68':'80',HALO_NET_ONLINE:'false',
     HALO_SCREENSHOT_DIR:logs,HALO_SCREENSHOT_EVERY:'300',HALO_SCREENSHOT_LIMIT:'7',HALO_SCREENSHOT_WINDOW:'1',
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false'});
   console.log(title+' private captures',logs);
@@ -1035,9 +1059,13 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     const selected=[...new Set(lines.filter(l=>/maps_halo3|010_jungle is a|bgfx: 010_jungle.*frames|a direct level|read by ODST|BSP 1 \(|player 0|level ready|128\.47|tick 9\b|checkpoint|starting mission|player.*spawn|sc100.*ready|spawn.*player|odst_pod|truck_cab_large|bgfx: sc100.*frames/i.test(l)))];
     console.log(title+' launch trace',JSON.stringify([...selected.slice(0,23),...selected.slice(-5),...lines.slice(-6)].map(l=>l.slice(0,260))));
     console.log(title+' mission events',JSON.stringify(lines.filter(l=>/check.?point|tick\s*[=: ]\s*\d+|training0|ready in|h3 (?:hs|script|save):|player.*(body|alive)/i.test(l)&&!l.includes("is corrected:")).slice(-18).map(l=>l.slice(0,210))));
+    if(h2){
+      const events=[...new Set(lines.filter(l=>/maps_halo2|h2 menu path:|h2 menu: .*(?:opened|not made|font_table|no h2_fonts|profile taken|available|campaign options|could not|attract)|h2 level: 03a_oldmombasa|h2 menu: starting|03a_oldmombasa.*frames|checkpoint.*tick|h2 (?:ai|campaign):.*tick|player start |player.*(?:spawn|leaf)|h2.*difficulty/i.test(l)))];
+      console.log('Outskirts events',JSON.stringify([...events.slice(0,30),...events.slice(-15)].map(l=>l.slice(0,280))));
+    }
     if(h3)console.log('Sierra 117 events',JSON.stringify([...new Set(lines.filter(l=>/h3 campaign: tick|player start 0|structure BSP .*player|h3 campaign: .* places |checkpoint|010_jungle.*frames|files \(mcc\)/i.test(l)))].slice(0,20).map(l=>l.slice(0,280))));
     assertion(await hash(source)).toBe(edit.original);
-    assertion(await hash(copy)).toBe(edit.sha);
+    assertion(await hash(copy)).toBe(revision);
     for(const [file,target,sha] of files){
       assertion(await hash(file)).toBe(sha);
       assertion(await hash(target)).toBe(sha);
@@ -1045,10 +1073,14 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   }
   // Ark reports the selected real file set separately from its virtual D: path.
   // Reject another root or mission even when it would render a similar scene.
-  const roots=[...log.matchAll(h3?/halo3: the player's Halo 3 files \(mcc, asked for\) are in ([^;\r\n]+)/gi:/halo3odst: the player's Halo 3: ODST files \(mcc\) are in ([^;\r\n]+)/gi)];
+  const roots=[...log.matchAll(h2?/halo2: the player's Halo 2 files \(mcc, asked for\) are in ([^;\r\n]+)/gi:h3?/halo3: the player's Halo 3 files \(mcc, asked for\) are in ([^;\r\n]+)/gi:/halo3odst: the player's Halo 3: ODST files \(mcc\) are in ([^;\r\n]+)/gi)];
   assertion([...new Set(roots.map(m=>m[1].trim()))]).toEqual([set]);
-  assertion((await fs.readdir(level)).sort()).toEqual([mission+'.map','campaign.map','info','shared.map'].sort());
-  if(h3){
+  assertion((await fs.readdir(level)).sort()).toEqual([mission+'.map',...dependencies,...(h2?[]:['info'])].sort());
+  if(h2){
+    assertion(/h2 level: 03a_oldmombasa: a direct level .* from d:[\\/]maps_halo2[\\/]03a_oldmombasa\.map/i.test(log),'Outskirts virtual level path').toBe(true);
+    assertion(/h2 menu: starting scenarios\\solo\\03a_oldmombasa\\03a_oldmombasa at difficulty 1\b/i.test(log)).toBe(true);
+    assertion(log.includes("h2 save: checkpoint at tick 3 written to the profile's savegame_h2.bin")).toBe(true);
+  }else if(h3){
     assertion(/h3 level: 010_jungle: a direct level .* from d:[\\/]maps_halo3[\\/]010_jungle\.map/i.test(log),'Sierra 117 virtual level path').toBe(true);
     assertion(log.includes('player start 0 at -9.14 175.69 4.76 facing -129.8')).toBe(true);
     assertion(/structure BSP 1 \(levels\\solo\\010_jungle\\010_bsp_010; .*player's start -9\.1 175\.7 4\.8 is in it/.test(log)).toBe(true);
@@ -1084,7 +1116,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     captures.push({file,sha:crypto.createHash('sha256').update(bitmap).digest('hex')});
   }
   const checkpointRequest=h3?undefined:log.split(/\r?\n/).find(line=>/checkpoint.*tick 9\b|tick 9\b.*checkpoint/i.test(line));
-  console.log(title+' private campaign render',JSON.stringify({sha:edit.sha,frames,component:files[0][2],captures,...(h3?{savedTicks:[55,173,340]}:{checkpointRequest:checkpointRequest??null})}));
+  console.log(title+' private campaign render',JSON.stringify({sha:revision,frames,component:files[0][2],captures,...(h2?{}:h3?{savedTicks:[55,173,340]}:{checkpointRequest:checkpointRequest??null})}));
   assertion(new Set(captures.map(c=>c.sha)).size).toBeGreaterThan(1);
   // Rendering and even a checkpoint request cannot prove that a save completed.
   // Review actual captures for the HUD before recording player acceptance.
@@ -4459,7 +4491,7 @@ try{
       return hash.digest('hex');
     };
     const scenario=process.env.SPARK_LIFECYCLE_PLACEMENT_CASE||process.env.SPARK_LIFECYCLE_CRATES||'mcc-placements';
-    const revise=scenario==='mcc-h2-revision';
+    const revise=scenario==='mcc-h2-revision'||scenario==='mcc-h2-play';
     const loadout=revise||scenario==='mcc-h2-loadout';
     if(revise){
       const root=path.resolve(process.env.SPARK_QA_H2_REVIEW);
@@ -4497,6 +4529,15 @@ try{
     report.scope=scenario;
     report.placements=[];
     await chooseTool(main,'Map library');
+    async function stageCampaign(savedPath,game,file){
+      if(!campaign)return;
+      // Private runtime input, never retained as editor diagnostic evidence.
+      const folder=path.join(path.dirname(root),campaign.folder,'maps_'+campaign.mode);
+      if(!process.env.SPARK_BUILD_WORKSPACE||folder!==process.env.SPARK_QA_CAMPAIGN_SET||game!==campaign.game||file!==campaign.file)
+        throw Error('Use the guarded installed campaign suite for the private handoff');
+      const dest=await assertQaOutputPath(path.join(folder,campaign.file+'.map'),{reservationBytes:(await fs.stat(savedPath)).size});
+      await fs.copyFile(savedPath,dest,fs.constants.COPYFILE_EXCL);
+    }
     async function reviseWeapon(dialog,inspect,savedPath,after,evidence){
       // Resolve the actual primary weapon chosen in the first revision.
       const normalize=s=>s.replaceAll('\\','/').toLowerCase();
@@ -4550,6 +4591,7 @@ try{
       expect(receipt).toContain('Inspection only');
       expect(receipt).toMatch(/and [1-9]\d* BSP\(s\)/);
       expect(await digest(second)).toBe(revision);expect(await digest(savedPath)).toBe(after.sha);
+      await stageCampaign(second,evidence.game,evidence.file);
       return {...changed,receipt};
     }
     async function checkPair(dialog,map,game,file,original){
@@ -4627,19 +4669,12 @@ try{
       for(const [i,obj] of after.objects.entries())expect(obj).toEqual(before.objects[i]);
       expect(after.palettes).toEqual(before.palettes);
       const evidence={game,file,scenery,old,replacement,assetName,crate,previousY,newY,original,sha,objects:after.objects.length};
-      if(campaign){
-        // Private runtime input, never retained as editor diagnostic evidence.
-        const folder=path.join(path.dirname(root),campaign.folder,'maps_'+campaign.mode);
-        if(!process.env.SPARK_BUILD_WORKSPACE||folder!==process.env.SPARK_QA_CAMPAIGN_SET||game!==campaign.game||file!==campaign.file)
-          throw Error('Use the guarded installed campaign suite for the private handoff');
-        const dest=await assertQaOutputPath(path.join(folder,campaign.file+'.map'),{reservationBytes:(await fs.stat(savedPath)).size});
-        await fs.copyFile(savedPath,dest,fs.constants.COPYFILE_EXCL);
-      }
+      await stageCampaign(savedPath,game,file);
       console.log('Paired changes',JSON.stringify(evidence));
       step('Reopened two edits after Undo and Redo',evidence);
       report.placements.push(evidence);
     }
-    const campaign=campaignCase(scenario),pair=campaign!==undefined||scenario==='mcc-paired-edits';
+    const campaign=campaignCase(scenario),pair=(campaign!==undefined&&!revise)||scenario==='mcc-paired-edits';
     const levels=campaign?[[campaign.game,campaign.file]]:pair?[['halo2','zanzibar'],['halo3','salvation'],['halo3odst','sc100']]:h2?[['halo2',loadout?'03a_oldmombasa':'zanzibar']]:crates?[['halo3','salvation'],['halo3odst','sc100']]:
       [['halo3','salvation'],['halo3odst','c100'],['haloreach','20_sword_slayer']];
     for(const [game,file] of levels){
