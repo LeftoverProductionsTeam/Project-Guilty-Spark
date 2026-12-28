@@ -1859,14 +1859,23 @@ export default function App() {
       update(desktop?.crossingStart?'Checking the saved crossing…':'Saving and checking this map…');
       await save(true,projectId);
       const project=checkCurrent();
-      const workingSource=await call<{expectedBuildId:string;expectedSourceDirectory:string}|{reuseBuildId:string}|{verifiedCopyId:string}|{copyRevision:string}|{editPlanId:string}|null>('runtime_rebuild_check_vr',{projectId,...expected,checkPickups:desktop?.checkPickups});
+      // A converted cache is already built. Never substitute a CE edit plan or original copy.
+      const converted=desktop?.convertedBuildId;
+      const workingSource=converted?null:await call<{expectedBuildId:string;expectedSourceDirectory:string}|{reuseBuildId:string}|{verifiedCopyId:string}|{copyRevision:string}|{editPlanId:string}|null>('runtime_rebuild_check_vr',{projectId,...expected,checkPickups:desktop?.checkPickups});
       checkCurrent();
-      if(desktop&&!project.quickForge&&!project.activeBuildTarget&&project.source?.cacheVersion===609&&
+      if(desktop&&!converted&&!project.quickForge&&!project.activeBuildTarget&&project.source?.cacheVersion===609&&
         (!workingSource||!('copyRevision' in workingSource||'verifiedCopyId' in workingSource||'editPlanId' in workingSource))){
         throw Error('This map needs a native build. Choose Custom Edition under Build for in Build & playtest, then check the map and source files.');
       }
       let jobId:string;
-      if(workingSource&&'editPlanId' in workingSource){
+      if(converted){
+        if(project.conversionProfile!=='mcc-multiplayer-ui'||project.source?.cacheVersion!==609||project.quickForge||project.bspAssembly||
+          desktop?.localPair||desktop?.stockMode||desktop?.gameTypeId||desktop?.checkPickups||desktop?.crossingStart||desktop?.combatTest){
+          throw Error('Refresh the MCC build checks and choose Play MCC build again.');
+        }
+        update('Checking the converted MCC map…');
+        jobId=converted;
+      }else if(workingSource&&'editPlanId' in workingSource){
         if(!desktop||desktop.crossingStart||project.quickForge)throw Error('Unexpected edited map. Choose Play again.');
         update('Applying supported edits to a private map copy…');
         const edit=await call<import('./smartEdit').EditExecution>('smart_edit_execute',{planId:workingSource.editPlanId});

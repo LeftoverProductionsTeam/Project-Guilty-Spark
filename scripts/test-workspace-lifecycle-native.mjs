@@ -41,7 +41,8 @@ if (source==='--installed') {
   const axes=destination==='forge-axis';
   const layout=destination==='forge-layout';
   const glass=destination==='window-glass';
-  const convert=destination==='ce-mcc-weapon';
+  const playConverted=destination==='ce-mcc-play';
+  const convert=playConverted||destination==='ce-mcc-weapon';
   const rename=convert||destination==='mcc-tag-rename';
   const findings=destination==='mcc-tool-findings';
   const mccSpawns=findings||rename||destination==='mcc-spawn-copy';
@@ -80,7 +81,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -127,7 +128,7 @@ if (source==='--installed') {
         if(await digest(output)!==expected)throw Error('Private runtime staging mismatch for '+file);
       }
     }
-    const runtimeSha=ce||playJoin||h2Revision?await digest(path.join(runtime,'forerunner.exe')):undefined;
+    const runtimeSha=ce||playJoin||h2Revision||playConverted?await digest(path.join(runtime,'forerunner.exe')):undefined;
     if(custom&&!reduced&&!privateVariant&&runtimeSha!=='6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d')
       throw Error('Review the Forerunner CE vehicle rule contract before changing the e7b4d4a913 fixture.');
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
@@ -270,7 +271,7 @@ if (source==='--installed') {
         ...(playJoin?{SPARK_LIFECYCLE_FORERUNNER:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{})});
     }
     if(rename){
-      const output=convert?path.join(context.directory,'converted','mcc_maps'):null;
+      const output=convert&&!playConverted?path.join(context.directory,'converted','mcc_maps'):null;
       if(output)await fs.mkdir(output,{recursive:true});
       const resources=convert?await Promise.all(['bitmaps.map','loc.map','sounds.map'].map(async name=>{
         const file=path.join(path.dirname(map),name);return [file,await digest(file)];
@@ -281,12 +282,16 @@ if (source==='--installed') {
       try{
         await nativeStandaloneBaseline({context,kit,archive:path.join(kit,'HCEEK.7z'),invader,report:baseline,
           prepareOnly:true,onPrepared:async({tags})=>{
-            await context.beginRendering('editor');
+            await context.beginRendering(playConverted?'large':'editor');
+            if(playConverted){
+              const sample=await windowsResources([context.directory],context.commandGuard);
+              intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
+            }
             await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory],context,
-              {env:{...env,SPARK_MCC_RENAME_TAGS:tags,SPARK_MCC_RENAME_KIT:kit,SPARK_CE_MCC_OUTPUT:output??''}});
+              {env:{...env,SPARK_CE_MCC_PLAY:playConverted?installed:'',SPARK_QA_EXPECTED_RUNTIME:runtimeSha,SPARK_MCC_RENAME_TAGS:tags,SPARK_MCC_RENAME_KIT:kit,SPARK_CE_MCC_OUTPUT:output??''}});
           }});
       }finally{
-        for(const [file,expected] of [[map,original],...resources])if(await digest(file)!==expected)
+        for(const [file,expected] of [[map,original],...resources,...(playConverted?[[path.join(installed,'forerunner.exe'),runtimeSha]]:[])])if(await digest(file)!==expected)
           throw Error('Original map or resource changed: '+path.basename(file));
       }
       const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
@@ -294,7 +299,8 @@ if (source==='--installed') {
       assertion(baseline.originalInputsUnchanged).toBe(true);
       console.log(JSON.stringify({suite:destination,rename:result.rename,files:baseline.source.files,
         archive:baseline.source.archiveSha256,manifest:baseline.source.manifestSha256}));
-      if(convert)await verifyConvertedWeapon(context,runDevelopmentCommand,installed,digest,result.rename);
+      if(playConverted)assertion(result.rename.play).toMatchObject({runtime:runtimeSha,game:result.rename.copy,stopped:true});
+      else if(convert)await verifyConvertedWeapon(context,runDevelopmentCommand,installed,digest,result.rename);
       return;
     }
     await context.beginRendering('editor');
@@ -4682,11 +4688,14 @@ try{
   }
 
   else if(process.env.SPARK_MCC_RENAME_TAGS){
-    const convert=!!process.env.SPARK_CE_MCC_OUTPUT;
-    report.scope=convert?'ce-mcc-weapon':'mcc-tag-rename';
+    const runtime=process.env.SPARK_CE_MCC_PLAY;
+    const convert=!!runtime||!!process.env.SPARK_CE_MCC_OUTPUT;
+    report.scope=runtime?'ce-mcc-play':convert?'ce-mcc-weapon':'mcc-tag-rename';
     const tags=await assertQaOutputPath(process.env.SPARK_MCC_RENAME_TAGS,{reservationBytes:0});
     const file=process.env.SPARK_MCC_SPAWN_COPY;
     const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    if(runtime)await reviewRuntime({id:'converted-review',runtimeId:'openCe',root:runtime,
+      executable:path.join(runtime,'forerunner.exe'),dataRoot:runtime,version:null,networkVersion:null});
     const original=await digest(file),normalized=t=>t.path.replaceAll('\\','/').toLowerCase();
     await invoke(main,'save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,
       ...(convert?{resourceDirectory:path.dirname(file),preferredHalo:'mccSteam'}:{}),
@@ -4762,9 +4771,47 @@ try{
       expect(manifest).toMatchObject({sourceSha256:original,sourcePreserved:true,profile:'mcc-multiplayer-ui'});
       const ui=manifest.changes.find(c=>c.field==='MCC multiplayer UI dependency root');
       expect(ui?.afterSha256).toMatch(/^[0-9a-f]{64}$/);
-      const map=await assertQaOutputPath(path.join(process.env.SPARK_CE_MCC_OUTPUT,'bloodgulch.map'),{reservationBytes:0});
-      await fs.copyFile(build.output,map,fs.constants.COPYFILE_EXCL);
-      expect(await digest(map)).toBe(build.sha256);
+      if(runtime){
+        const bar=main.getByRole('region',{name:'Forerunner private playtest'});
+        const play=bar.getByRole('button',{name:'Play MCC build',exact:true});
+        const status=()=>invoke(main,'runtime_rebuild_status');
+        const history=async()=>(await invoke(main,'project_build_history',{id})).builds.map(b=>b.id);
+        const before=await history();
+        try{
+          await expect(play).toBeEnabled({timeout:25000});
+          await expect(bar).toContainText(build.sha256.slice(0,8));
+          await expect(bar.getByRole('combobox')).toHaveCount(0);
+          await play.click();
+          let running;
+          await expect.poll(async()=>{
+            const alert=bar.locator('.forge-play-status[role="alert"]');
+            if(await alert.count())throw Error(await alert.innerText());
+            running=await status();
+            if(running?.error||running?.phase==='failed')throw Error(running.error||running.detail);
+            return running?.phase==='running'&&!!running.gameSha256;
+          },{timeout:75000,intervals:[750,1200]}).toBe(true);
+          expect(running).toMatchObject({projectId:id,compiledBuildId:build.id,compiledSha256:build.sha256,
+            gameBuildId:build.id,gameSha256:build.sha256,localMatch:true,localPair:false,stagedMap:'bloodgulch'});
+          const engine=running.engineSha256['engine/forerunner.exe'];
+          expect(engine).toBe(process.env.SPARK_QA_EXPECTED_RUNTIME);
+          await bar.getByRole('button',{name:'Stop playtest',exact:true}).click({timeout:10000});
+          await expect.poll(status,{timeout:20000}).toMatchObject({id:running.id,phase:'stopped',processId:null});
+          expect(await history()).toEqual(before);
+          expect(await digest(build.output)).toBe(build.sha256);
+          report.rename.play={runtime:engine,game:running.gameSha256,buildId:build.id,detail:running.detail,stopped:true};
+        }catch(error){
+          console.log('Converted playtest',await bar.innerText({timeout:1500}).catch(()=>''),(await status().catch(()=>null))?.detail);
+          throw error;
+        }finally{
+          const still=await status().catch(()=>null);
+          if(still?.projectId===id&&!['failed','stopped'].includes(still.phase))
+            await invoke(main,'runtime_rebuild_stop',{sessionId:still.id});
+        }
+      }else{
+        const map=await assertQaOutputPath(path.join(process.env.SPARK_CE_MCC_OUTPUT,'bloodgulch.map'),{reservationBytes:0});
+        await fs.copyFile(build.output,map,fs.constants.COPYFILE_EXCL);
+        expect(await digest(map)).toBe(build.sha256);
+      }
       report.rename.conversion={ui,compiler:manifest.compilerSha256};
     }
   }

@@ -863,7 +863,20 @@ fn checked_build_for(state: &AppState, project: &Project, build_id: Option<&str>
         }
         smart_edit_native::verify_ce_play_copy(state,project,&build)?;
     }
-    let mcc = desktop && project.quick_forge.is_some() && build.target == "mcc-cea";
+    let mcc = desktop && build.target == "mcc-cea";
+    if mcc && project.quick_forge.is_none() {
+        // Only the current converted multiplayer cache may bypass CE copy planning.
+        // verified_build above authenticates the job, saved fingerprint and output.
+        if scenario_type != 1 || checks.is_some() || project.bsp_assembly.is_some()
+            || project.shape_draft.as_ref().is_some_and(|d| d.vehicle_mount.is_some())
+            || project.conversion_profile.as_deref() != Some("mcc-multiplayer-ui")
+            || !project.source.as_ref().is_some_and(|s| s.cache_version == 609)
+            || !project.builds.iter().rev().find(|b| b.status == "validated" && b.project_fingerprint == build.project_fingerprint)
+                .is_some_and(|b| Some(b.id.as_str()) == build_id && b.target == build.target && b.sha256 == build.sha256)
+        {
+            return Err("Save and convert the current multiplayer map to MCC before playing.".into());
+        }
+    }
     if !mcc && !ce_playtest_target(&build.target) { return Err(if scenario_type==0{"Build the saved project as standard Custom Edition solo content for Forerunner first"}else{"Build the saved project as standard Custom Edition content for Chupathingy first"}.into()); }
     let output = build.output.as_ref().ok_or("Validated native output is missing")?;
     let inspection = maps::inspect_map(output, None).map_err(error)?;

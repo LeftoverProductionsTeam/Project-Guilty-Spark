@@ -184,6 +184,9 @@ export default function Build({
   const validated = dirty || checking
     ? undefined
     : ceTarget ? project.builds.find(b=>b.status==='validated'&&['gbx-custom','ce-existing','ce-spatial'].includes(b.target)&&b.id===readiness?.currentValidatedBuildId) : project.builds.find((b) => b.id === readiness?.currentValidatedBuildId);
+  const convertedPlay = !ceTarget && !unsupportedTarget && !project.quickForge && !project.bspAssembly &&
+    project.source?.cacheVersion===609 && sourceScenario===1 && project.conversionProfile==='mcc-multiplayer-ui';
+  const converted = convertedPlay && validated?.status==='validated' && validated.target==='mcc-cea' && validated.sha256 ? validated : undefined;
   const spatial = dirty || checking ? undefined : project.builds.find(build => build.target === 'ce-spatial' && build.id === readiness?.currentSpatialBuildId);
   const openable = spatial ?? validated;
   const shareable = shareBuild && !dirty && !checking
@@ -375,15 +378,17 @@ export default function Build({
           {native&&view==='build'&&onSetupFlavor&&project.source?.cacheVersion===609&&!project.shapeDraft?.vehicleMount&&
             (sourceScenario===0||sourceScenario===1)&&<section className="surface" aria-label="Forerunner private playtest">
             <h3>Forerunner · {sourceScenario===1?'Local multiplayer':'Solo'}</h3>
-            {ceCopyPlay?<p>Play checks the saved CE copy. To compile changes, choose Custom Edition under Build for.</p>:
+            {convertedPlay?<p>{converted?'MCC build · '+converted.sha256?.slice(0,8)+' · Slayer':
+              checking?'Checking the converted map…':'Save and convert the map to MCC before playing.'}</p>:ceCopyPlay?<p>Play checks the saved CE copy. To compile changes, choose Custom Edition under Build for.</p>:
               !ceTarget&&<p>Choose Custom Edition under Build for to enable Play.</p>}
             <div className="analysis-actions">
               <RuntimeLiveRebuild project={project} runtimeId="openCe" toolbar={{
-                sourceScenario,
+                sourceScenario, convertedPlay, convertedBuildId:converted?.id,
                 connect:()=>onSetupFlavor('forerunner'),
-                blocked:!ceTarget&&!ceCopyPlay?'Choose Custom Edition under Build for to enable Play.':
+                blocked:convertedPlay&&!converted?'Save and convert the map to MCC before playing.':
+                  !converted&&!ceTarget&&!ceCopyPlay?'Choose Custom Edition under Build for to enable Play.':
                   activeJob||validatingCache||preparing?'Wait for the current job to finish.':
-                  checking||(!ceCopyPlay&&!report?.ready)?'Save and refresh checks, then resolve build blockers before playing.':''
+                  checking||(!converted&&!ceCopyPlay&&!report?.ready)?'Save and refresh checks, then resolve build blockers before playing.':''
               }}/>
             </div>
           </section>}
