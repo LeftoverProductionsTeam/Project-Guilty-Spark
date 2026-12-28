@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 144 of 475 verified (30.32%), 326 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 146 of 475 verified (30.74%), 324 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**[C37-licensing and C40-tool-findings · Verified](CONTINUATION_40_ENGINEERING.md#installed-tool-findings-and-external-editor)**. Latest 8183be77 matched the separate Baboon 0.3.2 executable and 83 Halo 1 definitions. Four installed tool findings distinguish verified saves, normalization, preservation warnings and unconfirmed reports. Redistribution and gameplay are outside these two requirements.
 
 **[C34-working-tags and C35-external-tags](C35_TOOL_EDIT_FOLLOW_THROUGH.md#workshop-saves-in-a-playable-survival-map)**. 8183be77 survival-working-start passed on Windows. Invader changed one derived scenario. Installed review and working build preserved the parent a1367b69 and Workshop spawn, produced 1adf1cf0, and exported a matching mode. Forerunner f7dfe566 D3D11 spawned the player at revised X −2.5 on tick 30, then ran two waves and the supply release. See docs/C35_TOOL_EDIT_FOLLOW_THROUGH.md. The two broader requirements remain incomplete.
 

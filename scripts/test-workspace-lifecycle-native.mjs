@@ -41,7 +41,8 @@ if (source==='--installed') {
   const axes=destination==='forge-axis';
   const glass=destination==='window-glass';
   const rename=destination==='mcc-tag-rename';
-  const mccSpawns=rename||destination==='mcc-spawn-copy';
+  const findings=destination==='mcc-tool-findings';
+  const mccSpawns=findings||rename||destination==='mcc-spawn-copy';
   const moves=destination==='ce-placements';
   const copyPair=destination==='ce-copy-pair';
   const sourcePickup=destination==='ce-source-pickup';
@@ -77,7 +78,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-tag-rename, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -135,7 +136,7 @@ if (source==='--installed') {
     }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_LIFECYCLE_JOINED_PAINT:paintJoin?'1':'0',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
-    }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
+    }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
         ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
@@ -296,6 +297,13 @@ if (source==='--installed') {
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
     if(h2Revision&&(!result.placements?.[0]?.changed?.receipt||await digest(path.join(runtime,'forerunner.exe'))!==runtimeSha))
       throw Error('Incomplete Halo 2 revision check');
+    if(findings){
+      const proof=result.toolFindings;
+      if(!result.complete||result.appSha256!==sha||proof?.map!==original||proof.checked!==4||proof.shown<proof.checked)
+        throw Error('Missing installed external tool findings or map identity');
+      console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,proof}));
+      return;
+    }
     if(mccSpawns){
       if(!result.complete||result.appSha256!==sha||result.spawnCopy?.original!==original||
         result.spawnCopy?.copy===original||result.spawnCopy?.vehicle?.mask!==(result.spawnCopy?.originalMask^1)||
@@ -4680,6 +4688,60 @@ try{
     }
     expect(await digest(opened.project.source.preservedPath)).toBe(original);
     report.rename={original,from,to,owners:owners.map(normalized),proof,copy:build.sha256,verified:true};
+  }
+  else if(process.env.SPARK_QA_TOOL_FINDINGS==='1'&&process.env.SPARK_MCC_SPAWN_COPY){
+    report.scope='mcc-tool-findings';
+    const profile=JSON.parse(await fs.readFile('docs/fixtures/c37-baboon-profile.json','utf8'));
+    const folder=path.resolve(process.env.SPARK_QA_BABOON||'tools/baboon-v0.3.2/baboon-windows-x86_64');
+    const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    const exe=path.join(folder,'Baboon.exe'),schemaDir=path.join(folder,'definitions','haloce_mcc');
+    const definitions=async()=>{
+      const names=(await fs.readdir(schemaDir)).filter(n=>n.endsWith('.json')).sort();
+      const sum=crypto.createHash('sha256');
+      for(const name of names)sum.update('definitions/haloce_mcc/'+name+'\0'+await digest(path.join(schemaDir,name))+'\n');
+      return {fileCount:names.length,sha256:sum.digest('hex')};
+    };
+    expect(await digest(exe)).toBe(profile.exeSha256);
+    const set=await definitions();
+    expect(set).toEqual(profile.definitionSets.haloce_mcc);
+    // Register only in the isolated library. No third-party process is launched.
+    const installed=await invoke(main,'baboon_register',{directory:folder});
+    expect(installed).toMatchObject({version:profile.version,executableSha256:profile.exeSha256,definitionsSha256:set.sha256});
+    await invoke(main,'save_settings',{settings:{...boot.settings,onboardingCompleted:true,preferredHalo:'mccSteam',autoBuild:false}});
+    const [opened]=await invoke(main,'import_paths',{paths:[process.env.SPARK_MCC_SPAWN_COPY]});
+    expect(opened.inspection.header.version).toBe(13);
+    await main.reload();
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+    await main.locator('.runtime-dock').getByRole('button',{name:'Runtime and tool details',exact:true}).click();
+    const tools=main.locator('.baboon-tools:visible');
+    const expand=async locator=>{
+      await expect(locator).toBeVisible();
+      if(!await locator.evaluate(e=>e.open))await locator.locator(':scope > summary').click();
+    };
+    await expand(tools);
+    await expect(tools.locator(':scope > summary')).toContainText('Verified '+profile.version);
+    const detail=tools.locator('details').filter({has:main.locator('summary',{hasText:'Compatibility and recovery details'})});
+    await expand(detail);
+    await expect(detail.getByText(profile.exeSha256,{exact:true})).toBeVisible();
+    await expect(detail.getByText(set.sha256,{exact:true})).toBeVisible();
+    const findings=detail.locator('.tool-findings');
+    await expand(findings);
+    await expect(findings).toContainText('Unidentified writes remain unknown');
+    const rows=findings.locator('section');
+    const cases=[['Baboon · '+profile.version,'0.1 to 0.5'],['Invader · 0.55.0.r4134.33518109','201 binary bytes'],
+      ['Edition-specific preservation warning','does not identify a defective Sapien version'],['Eschaton · Not supplied','unverified cause']];
+    for(const [name,proof] of cases){
+      const row=rows.filter({has:main.locator('strong',{hasText:name})});
+      await expect(row).toHaveCount(1);
+      await row.scrollIntoViewIfNeeded();
+      await expect(row).toBeInViewport();
+      await expect(row).toContainText(proof);
+      await expect(row.locator('small')).toBeVisible();
+    }
+    expect(await definitions()).toEqual(set);
+    expect(await digest(exe)).toBe(profile.exeSha256);
+    report.toolFindings={map:opened.inspection.sha256,editor:profile.exeSha256,set,checked:cases.length,shown:await rows.count()};
   }
   else if(process.env.SPARK_MCC_SPAWN_COPY){
     report.scope='mcc-spawn-copy';
