@@ -36,7 +36,8 @@ if (source==='--installed') {
   const h2=h2Revision||destination==='mcc-h2-crate'||destination==='mcc-h2-loadout';
   const campaign=campaignCase(destination);
   const placements=h2||campaign!==undefined||destination==='mcc-paired-edits'||destination==='mcc-crates'||destination==='mcc-placements';
-  const performanceTake=destination==='actor-performance';
+  const cameraRange=destination==='camera-range';
+  const performanceTake=destination==='actor-performance'||cameraRange;
   const axes=destination==='forge-axis';
   const glass=destination==='window-glass';
   const mccSpawns=destination==='mcc-spawn-copy';
@@ -75,7 +76,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, actor-performance, forge-axis, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -135,7 +136,7 @@ if (source==='--installed') {
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
-        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:'1'}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -378,13 +379,14 @@ if (source==='--installed') {
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
         zones?result.zoneReload?.original!==original||result.zoneReload?.assignments?.length!==(room?1:2)||(room&&!result.zoneReload?.source):
+        cameraRange?result.cameraRange?.sourceSha!==original||!result.cameraRange?.docked||result.cameraRange?.keys!==2:
         performanceTake?result.actorPerformance?.sourceSha!==original||!(result.actorPerformance?.poses>1)||!result.actorPerformance?.restarted:
         axes?result.forgeAxes?.sourceSha!==original||!result.forgeAxes?.restarted||!result.forgeAxes?.undoRedo:
         glass?!result.windowGlass?.restored||!result.windowGlass.shortcut:
         placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
     if(campaign)await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
-    console.log(JSON.stringify({suite:destination,actorPerformance:result.actorPerformance,forgeAxes:result.forgeAxes,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
+    console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,forgeAxes:result.forgeAxes,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
   process.exit(0);
 }
@@ -3403,6 +3405,11 @@ async function verifyCreatorMatch(build,exported){
   return evidence;
 }
 async function close(page,choice){
+  if(new URL(page.url()).searchParams.has('director')){
+    await page.getByRole('button',{name:'Close Recording Director',exact:true}).click({timeout:5000});
+    await expect.poll(()=>page.isClosed()).toBe(true);
+    return;
+  }
   await page.getByRole('button',{name:'Close window',exact:true}).click();
   const review=page.getByRole('dialog',{name:'Save changes before closing?',exact:true});
   await expect.poll(async()=>page.isClosed()||await review.isVisible().catch(()=>false)).toBe(true);
@@ -8305,7 +8312,7 @@ try{
       }
     }
   }
-  if(process.env.SPARK_LIFECYCLE_ACTOR_PERFORMANCE==='1'){
+  if(['1','range'].includes(process.env.SPARK_LIFECYCLE_ACTOR_PERFORMANCE)){
     if(!launchOnly||!nativeMap)throw Error('Use a separate library and an owned map with a player biped');
     const source=path.resolve(nativeMap);
     const hash=async()=>crypto.createHash('sha256').update(await fs.readFile(source)).digest('hex');
@@ -8324,30 +8331,37 @@ try{
       await item.click({timeout:5000});
     };
     await press('Capture camera key');
-    await press('Free camera');
-    await openDrawer(main,'Camera keys');
-    const actor=keys.locator('.director-actor-controls').filter({has:main.locator('summary',{hasText:/^Actor blocking$/})});
-    await revealPagedControl(actor.locator('summary'));
-    if(!await actor.evaluate(e=>e.open))await actor.locator('summary').click();
-    await press('Record actor performance');
-    await main.keyboard.down('q');
-    try{await main.waitForTimeout(550);}finally{await main.keyboard.up('q');}
-    if(await actor.getByText('Stop performance',{exact:true}).count())await press('Stop performance');
-    await press(/^Keep performance/);
-    const poses=async()=> (await state(main,id)).project.studio.actorPoseCues??[];
-    await expect.poll(async()=>(await poses()).length).toBeGreaterThan(1);
-    const recorded=await poses();
-    expect(recorded.some(p=>Math.abs(p.yaw-recorded[0].yaw)>.01)).toBe(true);
-    await main.keyboard.press('Control+z');await expect.poll(poses).toEqual([]);
-    await main.keyboard.press('Control+y');await expect.poll(poses).toEqual(recorded);
-    await main.keyboard.press('Control+s');
-    await expect.poll(async()=>(await state(main,id)).history?.head.dirty).toBe(false);
-    await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
-    const reopened=await invoke(main,'open_project',{id});
-    expect(reopened.project.studio.actorPoseCues).toEqual(recorded);
-    expect(await hash()).toBe(original);
-    report.actorPerformance={sourceSha:original,poses:recorded.length,firstYaw:recorded[0].yaw,lastYaw:recorded.at(-1).yaw,restarted:true};
-    step('Machinima actor turn, keep, Undo, Redo, Save and restart with '+recorded.length+' timed poses');
+    if(process.env.SPARK_LIFECYCLE_ACTOR_PERFORMANCE==='range'){
+      const {verifyCameraRange}=await import('./native-camera-range.mjs');
+      report.cameraRange={sourceSha:original,...await verifyCameraRange({main,id,keys,press,openDrawer,invoke,state,pages,expect})};
+      expect(await hash()).toBe(original);
+      step('Edited and scrubbed two camera keys, queued the range, tracked a target and docked the Director');
+    }else{
+      await press('Free camera');
+      await openDrawer(main,'Camera keys');
+      const actor=keys.locator('.director-actor-controls').filter({has:main.locator('summary',{hasText:/^Actor blocking$/})});
+      await revealPagedControl(actor.locator('summary'));
+      if(!await actor.evaluate(e=>e.open))await actor.locator('summary').click();
+      await press('Record actor performance');
+      await main.keyboard.down('q');
+      try{await main.waitForTimeout(550);}finally{await main.keyboard.up('q');}
+      if(await actor.getByText('Stop performance',{exact:true}).count())await press('Stop performance');
+      await press(/^Keep performance/);
+      const poses=async()=> (await state(main,id)).project.studio.actorPoseCues??[];
+      await expect.poll(async()=>(await poses()).length).toBeGreaterThan(1);
+      const recorded=await poses();
+      expect(recorded.some(p=>Math.abs(p.yaw-recorded[0].yaw)>.01)).toBe(true);
+      await main.keyboard.press('Control+z');await expect.poll(poses).toEqual([]);
+      await main.keyboard.press('Control+y');await expect.poll(poses).toEqual(recorded);
+      await main.keyboard.press('Control+s');
+      await expect.poll(async()=>(await state(main,id)).history?.head.dirty).toBe(false);
+      await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
+      const reopened=await invoke(main,'open_project',{id});
+      expect(reopened.project.studio.actorPoseCues).toEqual(recorded);
+      expect(await hash()).toBe(original);
+      report.actorPerformance={sourceSha:original,poses:recorded.length,firstYaw:recorded[0].yaw,lastYaw:recorded.at(-1).yaw,restarted:true};
+      step('Machinima actor turn, keep, Undo, Redo, Save and restart with '+recorded.length+' timed poses');
+    }
   }
   if(process.env.SPARK_CHECK_MONITOR_ROWS==='1'){
     if(!launchOnly)throw Error('Use the isolated desktop library');
