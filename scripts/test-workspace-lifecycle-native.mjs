@@ -60,12 +60,12 @@ if (source==='--installed') {
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
-  const roundPlay=destination==='firefight-room-play';
+  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies'].includes(destination);
   const room=destination==='firefight-room';
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -83,7 +83,7 @@ if (source==='--installed') {
     const installed=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
     if(roundPlay){
       console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha}));
-      return verifyMovedFirefight(context,runDevelopmentCommand,app,sha,installed,digest);
+      return verifyNativeRound(context,runDevelopmentCommand,app,sha,installed,digest,destination);
     }
     const privateVariant=custom&&!pair&&process.env.SPARK_QA_LEGACY_PRIVATE50==='1';
     const runtime=privateVariant?path.join(context.directory,'custom-runtime'):installed;
@@ -700,9 +700,52 @@ async function companionExecutable(engine){
   try{await fs.access(file);return file;}
   catch(error){if(error.code!=='ENOENT')throw error;return path.join(engine,'halo.exe');}
 }
+// Only use complete item snapshots. Partial traces cannot prove absence.
+// Runtime tags omit extensions and item coordinates are printed to 0.01 units.
+function verifyWavePickup(log,pickup,matched){
+  const frames=[];
+  let items=[];
+  for(const line of log.split(/\r?\n/)){
+    const m=line.match(/network test: item (\d+) (\d+) ([-.\d]+) ([-.\d]+) ([-.\d]+) (-?\d+) ([01]) (.+)$/);
+    if(m){
+      items.push({tick:+m[1],id:+m[2],pos:m.slice(3,6).map(Number),holder:+m[6],
+        tag:m[8].trim().toLowerCase().replaceAll('\\','/').replace(/\.weapon$/,'')});
+      continue;
+    }
+    const end=line.match(/network test: items (\d+) (\d+)/);
+    if(!end)continue;
+    const tick=+end[1];
+    if(items.length!==+end[2]||items.some(i=>i.tick!==tick)||new Set(items.map(i=>i.id)).size!==items.length)
+      throw Error('Incomplete item snapshot at tick '+tick);
+    frames.push({tick,items});
+    items=[];
+  }
+  const tag=pickup.tag.toLowerCase().replace(/\.weapon$/,'');
+  assertion(tag).toBe('weapons/shotgun/shotgun');
+  const [lead,...reinforcements]=matched;
+  const before=frames.filter(f=>f.tick>0&&f.tick<lead.death&&f.items.length);
+  const drops=frames.flatMap(f=>f.items.filter(i=>i.tag===tag)).sort((a,b)=>a.tick-b.tick);
+  console.log('Supply trace',JSON.stringify({samples:frames.length,first:before[0]?.tick,lastBefore:before.at(-1)?.tick,
+    release:drops[0],last:drops.at(-1)?.tick,lead,reinforcements}));
+  assertion(before.length).toBeGreaterThan(0);
+  assertion(before.at(-1).tick).toBeGreaterThanOrEqual(lead.tick-30);
+  assertion(drops.length).toBeGreaterThan(0);
+  const first=drops[0];
+  assertion(first.tick).toBeGreaterThanOrEqual(lead.death);
+  assertion(first.tick).toBeLessThanOrEqual(Math.min(...reinforcements.map(r=>r.tick)));
+  assertion(first.holder).toBe(-1);
+  assertion(Math.hypot(first.pos[0]-pickup.position[0],first.pos[1]-pickup.position[1])).toBeLessThan(0.25);
+  assertion(Math.abs(first.pos[2]-pickup.position[2])).toBeLessThan(0.5);
+  assertion(new Set(drops.map(i=>i.id)).size).toBe(1);
+  assertion(drops.at(-1).tick).toBeGreaterThanOrEqual(Math.max(...reinforcements.map(r=>r.death)));
+  return {pickup,first,lastBefore:before.at(-1).tick,last:drops.at(-1).tick};
+}
+
 // One guarded installed run. Only the verified map and mode leave the editor
 // fixture, and only for a private game under the same disposable workspace.
-async function verifyMovedFirefight(context,run,app,sha,engine,hash){
+async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
+  const move=suite==='firefight-room-play',survival=suite==='survival-supplies';
+  const expectedMode=survival?'zombieSurvival':'firefight';
   const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
   const output=path.join(context.directory,'ff'),dir=path.join(context.directory,'round');
   const files=path.join(dir,'mcc_maps'),logs=path.join(dir,'logs');
@@ -720,7 +763,9 @@ async function verifyMovedFirefight(context,run,app,sha,engine,hash){
   const env={...context.env};
   if(Object.keys(env).some(key=>key.startsWith('SPARK_NATIVE_')&&env[key]))throw Error('Use an isolated round without other native fixture settings');
   Object.assign(env,{SPARK_NATIVE_MODE_CREATOR:'1',SPARK_NATIVE_FIREFIGHT_FACING:'1',
-    SPARK_NATIVE_WAVE_ZONES:'1',SPARK_NATIVE_MOVE_ROUND:'1',SPARK_PRIVATE_MODE_HANDOFF:files});
+    SPARK_PRIVATE_MODE_HANDOFF:files});
+  if(move)Object.assign(env,{SPARK_NATIVE_WAVE_ZONES:'1',SPARK_NATIVE_MOVE_ROUND:'1'});
+  else Object.assign(env,{SPARK_NATIVE_WAVE_PICKUP:'1',SPARK_NATIVE_ZOMBIE_AUTHORING:survival?'1':'0'});
   let report;
   try{
     await run(process.execPath,['scripts/test-firefight-native.mjs',app,output,kit,path.join(kit,'HCEEK.7z'),path.resolve('tools/invader')],context,{env});
@@ -731,12 +776,13 @@ async function verifyMovedFirefight(context,run,app,sha,engine,hash){
       if(!report.complete)console.log('Round build stopped',report.error?.slice(0,650),report.stack?.slice(-500),report.nativeBuild?.blockers);
     }
   }
-  assertion(report).toMatchObject({complete:true,appSha256:sha,savedRestart:true,zoneRouting:{roomMove:true,undoRedo:true},
+  assertion(report).toMatchObject({complete:true,appSha256:sha,savedRestart:true,
+    ...(move?{zoneRouting:{roomMove:true,undoRedo:true}}:{survivalConnection:{saveReopen:true,nativeReadback:true}}),
     nativeBuild:{status:'validated'},sourcePreparation:{originalInputsUnchanged:true},staleConfig:{blocked:true,noCompilerStarted:true,previousGoodMapUnchanged:true}});
   assertion(await hash(app)).toBe(sha);
   const {nativeCounts,cacheSha256,nativePositions,nativeFacings}=report.independentReadback;
   const {mode,receiptSha256}=report.modeExport;
-  assertion(mode).toMatchObject({cacheSha256,mode:'firefight',cacheVersion:13,scenarioType:0});
+  assertion(mode).toMatchObject({cacheSha256,mode:expectedMode,cacheVersion:13,scenarioType:0});
   assertion(nativeCounts).toEqual([1,2]);
   const names=await fs.readdir(files);
   assertion(names).toHaveLength(2);
@@ -750,8 +796,15 @@ async function verifyMovedFirefight(context,run,app,sha,engine,hash){
     assertion(await hash(exe)).toBe(runtime);
   };
   await intact();
-  const proof={runtime,cacheSha256,receiptSha256,source:report.roomSourceSha256,nativePositions,nativeFacings};
-  console.log('Moved room export',JSON.stringify(proof));
+  const proof={suite,runtime,cacheSha256,receiptSha256,source:move?report.roomSourceSha256:report.preparation.sourceSha256,nativePositions,nativeFacings};
+  let pickup;
+  if(!move){
+    assertion(report.survivalConnection.pickups).toHaveLength(1);
+    [pickup]=report.survivalConnection.pickups;
+    assertion(pickup).toMatchObject({startsHidden:true,tag:'weapons/shotgun/shotgun.weapon'});
+    assertion(report.survivalConnection.connection.event).toEqual({kind:'waveCleared',wave:1});
+  }
+  console.log('Native round export',JSON.stringify({...proof,pickup}));
   await context.beginRendering('large');
   const sample=await windowsResources([dir],context.commandGuard);
   intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
@@ -766,6 +819,7 @@ async function verifyMovedFirefight(context,run,app,sha,engine,hash){
     HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'',HALO_NETWORK_TEST_AIM_AI:'1',
     HALO_NETWORK_TEST_ACTORS:'0.1',HALO_NETWORK_TEST_SHOOT:'0',HALO_NETWORK_TEST_KILL:'0',
     HALO_NETWORK_TEST_LOCAL_PLAYERS:'1',HALO_EXIT_AFTER:'24',HALO_SCREENSHOT_LIMIT:'2'});
+  if(!move)game.HALO_NETWORK_TEST_ITEMS='1';
   async function launch(file,args){
     const target=path.join(logs,file),stream=await fs.open(target,'wx');
     const diagnostics=await fs.open(target+'.stderr','wx');
@@ -779,7 +833,7 @@ async function verifyMovedFirefight(context,run,app,sha,engine,hash){
   }
   const check=JSON.parse(await launch('check.log',['--spark-check-map',path.relative(dir,map)]));
   console.log('Forerunner map admission',check);
-  assertion(check).toMatchObject({mode:'firefight',cacheVersion:13,scenarioType:0});
+  assertion(check).toMatchObject({mode:expectedMode,cacheVersion:13,scenarioType:0});
   const trace=await launch('session.log',[]);
   await intact();
   const log=trace+'\n'+await fs.readFile(path.join(logs,'session.log.stderr'),'utf8')+'\n'+
@@ -801,7 +855,8 @@ async function verifyMovedFirefight(context,run,app,sha,engine,hash){
   assertion(new Set(matched.map(r=>r.id)).size).toBe(3);
   assertion(matched.every(r=>r.death>r.tick)).toBe(true);
   assertion(matched.slice(1).every(r=>r.tick>matched[0].death)).toBe(true);
-  console.log('Moved Firefight room verified',JSON.stringify({...proof,matched}));
+  const release=move?undefined:verifyWavePickup(log,pickup,matched);
+  console.log('Native round verified',JSON.stringify({...proof,matched,release}));
 }
 
 async function verifyCopiedCampaign(context,run,build,engine,bankMap){

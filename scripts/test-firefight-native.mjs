@@ -28,7 +28,9 @@ const originalPistol='mgm/fonzie/sparky/tags/weapons/pistol';
 const enhancedResupplyReview=process.env.SPARK_NATIVE_ZOMBIE_RESUPPLY_REVIEW==='1';
 if(enhancedResupplyReview&&!originalPistolReview)throw Error('Enhanced resupply needs the reviewed original pistol');
 const originalShotgun='mgm/fonzie/sparky/tags/weapons/shotgun';
-const supplyReview=zombieModeReview||enhancedResupplyReview;
+const wavePickup=process.env.SPARK_NATIVE_WAVE_PICKUP==='1';
+if(wavePickup&&(!creatorModeReview||enhancedZombieReview))throw Error('Use a stock actor fixture for the wave pickup check');
+const supplyReview=zombieModeReview||enhancedResupplyReview||wavePickup;
 const enhancedTitle=enhancedResupplyReview?'Zombie Apocalypse Enhanced Kit':originalPistolReview?'Zombie Apocalypse Enhanced Original Pistol':'Zombie Apocalypse Enhanced';
 const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==='1';
 const moveRoom=process.env.SPARK_NATIVE_MOVE_ROUND==='1';
@@ -817,6 +819,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     p.activeBuildTarget=crypto.randomUUID();
     p.buildTargets=[{id:p.activeBuildTarget,name:zombieModeReview?'Survival Supply H1A':'Relay Sweep H1A',runtimeId:'mccSteam',builder:'h1a-tool',hekDirectory:kit,hekFlavor:'h1aEk',tagsDirectory:tags,invaderDirectory:invader,ceCompatibleTagset:false,openSauce:false}];
    }
+   if(wavePickup&&zombieModeReview)p.quickForge.spawns[0].position=[-1,3,0.1];
    if(countReview){
     // Keep the ramp out of the line of sight for the native combat check.
     p.quickForge.spawns[0].position=[-1,3,0.1];
@@ -851,7 +854,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await close();await start();await chooseTool(page,'Map library');
    }
    const [imported]=await call('import_paths',{paths:[seed]});const id=imported.project.id,title=imported.project.title;
-   if(moveRoom){
+   if(moveRoom||wavePickup){
     // Imported portable projects may omit machine-specific kit bindings.
     // Bind the isolated local target once, before editing or saving the round.
     if(imported.project.activeBuildTarget!==p.activeBuildTarget){
@@ -905,7 +908,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await multiplier.fill('150');await multiplier.press('Tab');
     await expect.poll(async()=>(await state(id)).project.firefight.waves[1].scoreMultiplierMilli).toBe(1500);
     p.firefight.title=originalZombie?enhancedTitle:'Relay Sweep';p.firefight.waves[0].name='First contact';p.firefight.waves[1].scoreMultiplierMilli=1500;
-    if(supplyReview){
+    if(supplyReview&&!(wavePickup&&zombieModeReview)){
      await panel.getByRole('tab',{name:'Logic / Events',exact:true}).click();
      await panel.getByRole('button',{name:'Add sequence',exact:true}).click();
      const sequence=panel.getByRole('region',{name:'Logic connection New sequence',exact:true});
@@ -1081,6 +1084,27 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     expect(config.spawnZones[1]).toMatchObject({id:second,position:[3,-3,0.1],radius:1.5,enabled:true,facingDegrees:90});
     report.zoneRouting={ids,zones:config.spawnZones,undoRedo:true};
    }
+   const timeline=wavePickup&&zombieModeReview;
+   async function timelineFields(reopen){
+    const wave=p.firefight.waves[0].id;
+    for(const [section,label] of [[/^Doors and machines · /,'Opening wave for Supply barricade'],[/^Map pickups · /,'Release wave for Supply shotgun']]){
+     const heading=page.locator('summary').filter({hasText:section});
+     await revealPagedControl(heading);
+     if(!await heading.evaluate(el=>el.parentElement.open))await heading.click();
+     const control=page.getByLabel(label,{exact:true});
+     await revealPagedControl(control);
+     if(!reopen){
+      await expect(control).toHaveValue('');
+      await control.selectOption(wave);
+      await expect(control).toHaveValue(wave);
+      await control.focus();await page.keyboard.press('Control+z');
+      await expect(control).toHaveValue('');
+      await control.focus();await page.keyboard.press('Control+y');
+     }
+     await expect(control).toHaveValue(wave);
+    }
+   }
+   if(timeline)await timelineFields(false);
    await revealPagedControl(prepare());await prepare().click();await expect(page.getByRole('status').filter({hasText:'Native solo source attached'})).toBeVisible();
    const source=async()=>(await state(id)).project?.quickForge.logic?.handwrittenSources?.find(source=>source.filename==='gs_firefight.hsc')?.content;
    await expect.poll(source).toContain('(script startup gs_ff_bootstrap');
@@ -1111,14 +1135,23 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await chooseTool(page,'Map library');await open(title);
    await expect.poll(source).toBe(expected);const rules=(await state(id)).project.firefight;expect(rules.playerCount).toBe(1);expect(rules.teamLives).toBe(1);expect(rules.waves).toEqual(originalZombie?savedRules.waves:p.firefight.waves);const initialZones=originalZombie?savedRules.spawnZones:p.firefight.spawnZones;expect(rules.spawnZones).toEqual(zoneReview?report.zoneRouting.zones:nativeRoundFacing===null?initialZones:[{...initialZones[0],facingDegrees:nativeRoundFacing}]);
    if(nativeRoundHud)expect(rules.nativeHudMessages).toBe(true);
+   if(wavePickup)expect((await state(id)).project.activeBuildTarget).toBe(p.activeBuildTarget);
    if(supplyReview){
-    const [connection]=(await state(id)).project.quickForge.logic.rules;
-    expect(connection.event).toEqual({kind:'waveCleared',wave:1});
-    expect(connection.actions).toEqual([
+    const rules=(await state(id)).project.quickForge.logic.rules;
+    const [connection]=rules;
+    if(timeline){
+     await chooseTool(page,'Firefight rules');
+     await timelineFields(true);
+     expect(rules).toHaveLength(2);
+     expect(rules.every(r=>r.enabled&&r.once&&r.actions.length===1)).toBe(true);
+    }
+    const links=timeline?rules:[connection];
+    for(const rule of links)expect(rule.event).toEqual({kind:'waveCleared',wave:1});
+    expect(links.flatMap(r=>r.actions)).toEqual([
      ...(zombieModeReview?[{kind:'devicePosition',targetId:p.quickForge.placements[0].id,value:1}]:[]),
      ...p.quickForge.placements.filter(placement=>placement.tagClass==='weap').map(placement=>({kind:'releaseSupplies',targetId:placement.id})),
     ]);
-    report.survivalConnection={saveReopen:true,connection};
+    report.survivalConnection={saveReopen:true,connection,...(timeline?{timeline:true,undoRedo:true,links}:{})};
    }
    if(moveRoom){
     const prepared=await source();
@@ -1688,7 +1721,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
  }
  else if(saveOnly)await exercise({root:fixtureRoot,tags:null});
  else await nativeStandaloneBaseline({context:{...context,directory:fixtureRoot},archive,kit,invader,report:report.sourcePreparation,prepareOnly:true,
-  additionalRoots:['characters/grunt/grunt minor plasma pistol.actor_variant','ui/ui_tags_loaded_solo_scenario_type.tag_collection',...(terminalReview?[controlTag+'.device_control']:[]),...(blackEchoReview?[marineTag+'.actor_variant',floodTag+'.actor_variant']:[])],onPrepared:exercise});
+  additionalRoots:['characters/grunt/grunt minor plasma pistol.actor_variant','ui/ui_tags_loaded_solo_scenario_type.tag_collection',...(wavePickup?['weapons/shotgun/shotgun.weapon']:[]),...(terminalReview?[controlTag+'.device_control']:[]),...(blackEchoReview?[marineTag+'.actor_variant',floodTag+'.actor_variant']:[])],onPrepared:exercise});
  report.complete=true;
 });}catch(error){report.error=String(error);report.stack=error.stack;if(call){const boot=await call('bootstrap').catch(()=>null);report.failedSaveDocuments=boot?.entries?.map(entry=>({id:entry.id,title:entry.title}));}
  const failedJob=report.failedNativeJobId??report.nativeTerminalBuild?.jobId??report.nativeBuild?.jobId;

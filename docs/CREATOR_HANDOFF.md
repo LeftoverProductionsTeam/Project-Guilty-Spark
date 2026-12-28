@@ -1019,6 +1019,29 @@ SHA-256 for the disposed multiplayer run
 | Host log | a89d8f55e84a0b04acb13dfc4b25a81e6382452227be99dc915b3b275b066319 |
 | Guest log | 3dadfe3de72e0e0363e95faf8447f20378000a541cca58600305e255a7aa1a19 |
 
+### Release a pickup when a wave clears
+
+Use this when you want supplies to appear on the floor and players to keep their weapons. Leave **Reset starting loadout** off if you also want to preserve each player’s current gear.
+
+1. Place a weapon in your level. In **Creator Studio → Game modes**, select **Firefight** and open **Logic / Events → Add sequence**.
+2. Choose **Survival wave cleared**, select the wave and add **Release weapon or supplies**. Choose the placed weapon under **Pickup**. Save the mode.
+3. In **Firefight rules**, choose **Use solo native rules**. Check the loadout, then **Prepare native solo round**. Save and reopen your map. Choose **Level editor → Build map** with the matching H1A kit and editable tags.
+
+Installed f8367908, Relay Sweep 702cbe5d. A visual wave-clear sequence survived Save, restart, H1A compilation and Firefight export. Invader found a hidden shotgun with 12 loaded and 12 reserve rounds. In solo D3D11 Forerunner it was absent at ticks 30 and 60. The first enemy died at 78. At 90 the shotgun was on the floor. Wave two appeared at 168 and both enemies died by 231. The shotgun was present at 510. The compiled position was (−3.9, −4, 0.2). The first observed floor position was (−4.04, −4.02, 0.01). A player taking the weapon was outside this check.
+
+**Zombie Survival shortcut.** In **Firefight rules → Wave timeline**, expand **Map pickups**. Set the shotgun to **After wave 1**. To open a powered door at the same time, use **Doors and machines** and choose the same wave for that door. Prepare, save and build as above. If a pickup already belongs to a custom sequence, edit it in **Logic / Events**.
+
+Installed Spark f8367908, Survival Supply Gate 3d4367f3. Wave timeline assigned a barricade and shotgun to wave one. Undo/Redo, Save, restart, both reopened selectors, H1A build, hidden weapon and machine readback, and zombieSurvival export passed. In private D3D11 play the first Grunt died at tick 78. The shotgun was absent at 60, present at 90 and still present at 510. Two reinforcements appeared at 168 and died by 198. Stock Grunts only. Door passage, taking the pickup and original Zombie behavior remain unverified on this fixture.
+
+**Verification scope.** Both checks used disposable solo projects with a placed shotgun and stock Grunts. After independent extraction, the check compared the exported map and mode hashes before and after private play. Forerunner `f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f` used the authored controller. The item log samples the world every 30 ticks, so it establishes a window for appearance. It cannot identify the exact spawn tick.
+
+| Installed case | MCC map SHA-256 | Mode SHA-256 | Elapsed | Editor job commit peak | Desktop VRAM delta | Temporary logical peak |
+| --- | --- | --- | --- | --- | --- | --- |
+| firefight-supplies | `702cbe5d7fa20527100cadac7e146dea54ddd97f19072032ef6d51c8d14880b1` | `97d44518f1458bb15a04f3d560fef24e9324f64e49f75b9d858d3ce8a5877a32` | 150.852 s | 3381 MiB | 629 MiB | 1,465,356,851 B |
+| survival-supplies | `3d4367f3285174a246451b763bf07e873ababca534f2d1734a6db60d2c425dd8` | `24a08a184a62085b3cd2660521385ed6f97c1d2f0039584e9b53d295ddeea01b` | 142.969 s | 3315 MiB | 680 MiB | 1,469,707,784 B |
+
+Both guarded runs disposed of their test workspaces.
+
 ## Firefight wave resupply
 
 Windows Latest 5412881e. In an editable solo Firefight project with a matching H1A kit, extracted tags and Invader, open **Creator Studio → Game modes → Map mode → Firefight**. Set the enemies and quantities, then **Save mode → Use solo native rules**. This clears preview supplies, revives and scaling. Review **Player loadout**. Check **Reset starting loadout** on the wave that should receive fresh gear. Wave one uses the reset only when another round begins. This replaces collected weapons and restores the starting profile, including health, shields, ammo and grenades. Leave it off to keep pickups.
@@ -2570,7 +2593,7 @@ Installed f8367908 · firefight-room started a blank CE project with MCC a10 act
 
 **Firefight rules → Wave timeline → Doors and machines** (source change). In an editable Firefight or Zombie Survival level, place a machine, then choose the wave that opens it. Change the round if needed. Filter by name to schedule several gates together. Machines move to their end position once. **No wave action** removes the schedule and keeps the starting settings. Use **Logic / Events** for switched doors or custom sequences. Prepare the native solo round and build to test.
 
-**Firefight rules → Wave timeline → Map pickups** (source change). In an editable Firefight or Zombie Survival map, place individual weapons or equipment from the Level Editor’s Asset Library. Choose when each appears, or search by name and assign all editable matches across pages in one edit. Choose **After wave**, then pick the round for that pickup. For all matching pickups choose the round first, then the wave. Each pickup appears once at its placed position. The timeline shows set and round together. In **Logic / Events → Survival wave cleared** the round number counts from the start of the entire plan. For example, with two rounds per set, round 3 starts set 2. Older events default to round 1. Move linked events before reducing the round count. Choose **Available from the start** to remove a release. Reassign supplies before deleting a linked wave. Use **Logic / Events** for custom sequences. Prepare the native solo round, Save and build. Installed checks are pending.
+**Firefight rules → Wave timeline → Map pickups**. In an editable Firefight or Zombie Survival map, place individual weapons or equipment from the Level Editor’s Asset Library. Choose when each appears, or search by name and assign all editable matches across pages in one edit. Choose **After wave**, then pick the round for that pickup. For all matching pickups choose the round first, then the wave. Each pickup appears once at its placed position. The timeline shows set and round together. In **Logic / Events → Survival wave cleared** the round number counts from the start of the entire plan. For example, with two rounds per set, round 3 starts set 2. Older events default to round 1. Move linked events before reducing the round count. Choose **Available from the start** to remove a release. Reassign supplies before deleting a linked wave. Use **Logic / Events** for custom sequences. Prepare the native solo round, Save and build. [Single wave-one release](#release-a-pickup-when-a-wave-clears) passed with a Zombie Survival shotgun. Batch assignment and later sets still need installed checks.
 
 **Survival rules → Preview rules & supplies** controls spawn attempts, spawn pattern seed, revives, starting equipment and wave supplies for offline previews. **Use solo native rules** clears preview supplies, revives and scaling while keeping wave timings. Undo restores the previous rules. For native starting weapons use **Player loadout**.
 
