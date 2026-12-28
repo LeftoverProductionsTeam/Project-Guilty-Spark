@@ -53,10 +53,13 @@ async function changedSurface(page,frames){
   },frames.map(img=>img.toString('base64')));
 }
 
-export async function verifyDemoScenery({page,map,invoke,state,restart,bindPose=false}){
+export async function verifyDemoScenery({page,map,invoke,state,restart,bindPose=false,appSha}){
   const {expect}=await import('@playwright/test');
   const {openDrawer}=await import('../tests/ui/helpers/navigation.ts');
-  const {BufferGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,DoubleSide,PerspectiveCamera,Raycaster}=await import('three');
+  const {BufferGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,DoubleSide,PerspectiveCamera,Raycaster,Vector3}=await import('three');
+  // Only the recorded ebed13e2 baseline gets manual zoom. Future candidates
+  // must fit the entire model using the normal Outliner action alone.
+  const baseline=appSha==='03d8c51f0a35b5d4fc3198e9a518fcd61a190d53b46155648627cffe7e2dd8a1';
   const sourceSha=await hash(map);
   expect(sourceSha).toBe('b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d');
   const boot=await invoke(page,'bootstrap');
@@ -106,13 +109,13 @@ export async function verifyDemoScenery({page,map,invoke,state,restart,bindPose=
       const item=row(object.id),button=item.locator('.object-name'),eye=item.locator('button.visibility');
       await button.dblclick({timeout:8000});
       await expect(button).toHaveAttribute('aria-pressed','true');
-      await expect.poll(async()=>{const {target}=await pose();return target&&Math.hypot(target[0]-object.position[0],target[1]-object.position[1],target[2]-object.position[2]-.3)<.01;},{timeout:7000}).toBe(true);
+      if(baseline)await expect.poll(async()=>{const {target}=await pose();return target&&Math.hypot(target[0]-object.position[0],target[1]-object.position[1],target[2]-object.position[2]-.3)<.01;},{timeout:7000}).toBe(true);
       await page.getByRole('button',{name:'Deselect object',exact:true}).click({timeout:8000});
       await expect(button).toHaveAttribute('aria-pressed','false');
       // Older editors frame the base of a nine-unit tree as if it were a
       // boulder. Zoom out via the viewport so the crown is in the image.
       let steps=0;
-      if(bindPose&&!vehicle){
+      if(baseline&&bindPose&&!vehicle){
         const distance=async()=>{const p=await pose();return Math.hypot(...p.target.map((v,i)=>p.position[i]-v));};
         await canvas.hover();
         while(await distance()<12&&steps<12){
@@ -123,7 +126,7 @@ export async function verifyDemoScenery({page,map,invoke,state,restart,bindPose=
         }
         console.log('Demo plant view',steps,await distance());
       }
-      const view=await pose(),shown=await frame();
+      const shown=await frame(),view=await pose();
       await eye.click();
       await expect(eye).toHaveAttribute('aria-label',/^Show /);
       const hidden=await frame();
@@ -138,6 +141,17 @@ export async function verifyDemoScenery({page,map,invoke,state,restart,bindPose=
       model.position.fromArray(object.position);model.scale.fromArray(object.scale);
       model.rotation.set(object.rotation[2],object.rotation[1],object.rotation[0],'ZYX');
       model.updateMatrixWorld();
+      let extent=0;
+      const projected=new Vector3();
+      for(const vertex of mesh.indices){
+        projected.fromArray(mesh.positions,3*vertex).applyMatrix4(model.matrixWorld).project(camera);
+        extent=Math.max(extent,Math.abs(projected.x),Math.abs(projected.y));
+        if(!baseline&&Math.abs(projected.z)>=1)throw Error('Clipped depth for '+object.id);
+      }
+      if(!baseline){
+        expect(extent,'Clipped placement '+object.id).toBeLessThan(.98);
+        expect(extent,'Placement too small '+object.id).toBeGreaterThan(.25);
+      }
       let point;
       const surfaces=new Map();
       for(const sample of pixels){
@@ -171,7 +185,7 @@ export async function verifyDemoScenery({page,map,invoke,state,restart,bindPose=
       await expect(eye).toHaveAttribute('aria-label',/^Hide /);
       await page.keyboard.press('Control+y');
       await expect(eye).toHaveAttribute('aria-label',/^Show /);
-      picks.push({...expected,id:object.id,x:point.x,y:point.y,changedSamples:pixels.length,visibleNodes});
+      picks.push({...expected,id:object.id,x:point.x,y:point.y,changedSamples:pixels.length,visibleNodes,extent,manualZoom:steps>0});
       break;
     }
     buffer.dispose();model.material.dispose();

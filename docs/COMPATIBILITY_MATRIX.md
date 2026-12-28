@@ -1176,6 +1176,10 @@ The vehicle tag The Undead Demolisher (3785097256) references the Warthog GBX mo
 
 Guarded desktop run 38.769 s, job peak commit 3,846 MiB, desktop VRAM delta 349 MiB, peak temporary logical size 123,861,330 bytes. Both runs disposed of temporary output. Original cache hash preserved.
 
+**Automatic framing · source only.** Outliner double-click and Frame selection use the indexed model under the placement’s scale and rotation. Perspective framing accounts for the viewport aspect, field of view, zoom and near face. Orthographic framing uses the actual frustum. Unresolved markers keep a fallback. This is original Spark code using the existing Three.js dependency.
+
+The focused texturePipeline and renderView suites passed 25 tests and TypeScript checking. Independent cache data from Scenery-1, Scenery-105, Scenery-106 and Vehicle-0 projected inside the frame in all 24 checks at aspect ratios 840/558, 0.42 and 2.4 in both camera modes. Maximum horizontal or vertical displacement was 0.745–0.870 of a half-frame per view. This is a geometry check, not an installed capture. Run demo-scenery and demo-bind-pose with the next grouped Windows candidate. Only the original ebed13e2 baseline permits the old tree zoom steps. The candidate must automatically fit every indexed vertex and pass the same surface, click and restart checks.
+
 ### Select native rock and tree meshes
 
 NEW-003 and Living-02 passed on installed Windows Spark ebed13e2f8f01d4168c5e7538ab8a0d2c104a3ca (`03d8c51f0a35b5d4fc3198e9a518fcd61a190d53b46155648627cffe7e2dd8a1`). Use `node scripts/test-workspace-lifecycle-native.mjs --installed demo-scenery` with the owned Halo Demo v6 Blood Gulch cache `b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d`. Its source hash matched after exit.

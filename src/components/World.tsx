@@ -90,7 +90,7 @@ import {nativeSurfacePicks,type NativeSurfacePick,type NativeSurfaceSelection} f
 import {configureSourceTexture} from '../sourceTexture';
 import {useReplacementTextures} from '../useReplacementTextures';
 import {readOwnedBitmapMipmaps, readReplacementTexture} from '../ownedBitmapMipmaps';
-import {playerStartCamera} from '../sourceCamera';
+import {frameModelCamera, playerStartCamera} from '../sourceCamera';
 import {sourceSpartan} from '../sourceSpartan';
 import SceneEnvironment from './SceneEnvironment';
 import SceneEffects from './SceneEffects';
@@ -297,7 +297,7 @@ function FrameCamera({
   frame,
   playerView,
   startId,
-  focus,
+  focus, focusMesh,
   director=false,
   sessionId,additionalBounds,focusBounds,bspPoint,
 }: {
@@ -307,6 +307,7 @@ function FrameCamera({
   playerView: boolean;
   startId: string;
   focus?:SceneObject|null;
+  focusMesh:(object:SceneObject)=>MeshData|undefined;
   director?:boolean;
   sessionId?:string;
   additionalBounds?:{min:Vec3;max:Vec3}|null;
@@ -347,7 +348,20 @@ function FrameCamera({
       orbit?.update?.();
       return;
     }
-    if(!focusBounds&&!playerView&&frame>0&&focus){const center=new THREE.Vector3(...focus.position).add(new THREE.Vector3(0,0,.3));const size=Math.max(...focus.scale)*(focus.kind==='Vehicle'?5:1.8);camera.up.set(0,0,1);camera.position.copy(center).add(new THREE.Vector3(size,-size,size*.7));camera.lookAt(center);orbit?.target?.copy(center);orbit?.update?.();return;}
+    if (!focusBounds && !playerView && frame > 0 && focus) {
+      const model = focusMesh(focus);
+      let center = model && frameModelCamera(camera, focus, model);
+      if (!center) {
+        center = new THREE.Vector3(...focus.position).add(new THREE.Vector3(0, 0, .3));
+        const size = Math.max(1, ...focus.scale) * (focus.kind === 'Vehicle' ? 5 : 1.8);
+        camera.up.set(0, 0, 1);
+        camera.position.copy(center).add(new THREE.Vector3(size, -size, size * .7));
+        camera.lookAt(center);
+      }
+      orbit?.target?.copy(center);
+      orbit?.update?.();
+      return;
+    }
     const box = focusBounds?.clone() ?? new THREE.Box3();
     if (!focusBounds && mesh?.positions.length) {
       const p = mesh.positions, point = new THREE.Vector3();
@@ -870,7 +884,12 @@ function Scene({
         objects={project.scene}
         frame={frame}
         playerView={playerView} startId={startId} director={cinematic} sessionId={project.id}
-        focus={chosen} additionalBounds={additionalBounds} focusBounds={focusBounds} bspPoint={moveDonor?routePoints?.[0]:undefined}
+        focus={chosen} focusMesh={object=>{
+          const source=sourcePlacement(object);
+          return source ? ownedModels[forgeModelKey(source)]?.mesh
+            : object.kind==='Player spawn' ? spawnModel
+            : resolveObjectMesh(inspection, object.tagId, object.assetId, assetMeshes);
+        }} additionalBounds={additionalBounds} focusBounds={focusBounds} bspPoint={moveDonor?routePoints?.[0]:undefined}
       />}
     </>
   );
@@ -1585,13 +1604,16 @@ export default function World({
     && reviewPoint?.sourceSha256 === inspection?.sha256 && reviewPoint?.bspIndex === bsp
     && (!reviewPoint.draftSignature || reviewPoint.draftSignature === assemblySignature(routeDraft))
     ? reviewPoint : null;
-  const [outlinerFrame, setOutlinerFrame] = useState<{frame: number; bounds: THREE.Box3} | null>(null);
-  const frameOutliner = (position?: Vec3, dimensions?: Vec3) => {
+  const [outlinerFrame, setOutlinerFrame] = useState<{frame: number; bounds: THREE.Box3 | null} | null>(null);
+  const frameOutliner = (position?: Vec3 | null, dimensions?: Vec3) => {
     if (cameraLocked || externalCameraAuthority || cinematic) return;
     setFly(false);
     setPlayerView(false);
     setNativeCamera(null);
-    if (position) {
+    if (position === null) {
+      // Object focus uses the same model and camera as Frame selection.
+      setOutlinerFrame({frame: frame + 1, bounds: null});
+    } else if (position) {
       setOutlinerFrame({frame: frame + 1, bounds: new THREE.Box3().setFromCenterAndSize(
         new THREE.Vector3(...position), new THREE.Vector3(...(dimensions ?? [3,3,3])),
       )});
@@ -2469,8 +2491,7 @@ export default function World({
       const object=project.scene.find(item=>item.id===id);
       if(!object)return;
       selectOutlinerObjects([id]);
-      const size=Math.max(1,...object.scale)*(object.kind==='Vehicle'?5:1.8);
-      frameOutliner([object.position[0],object.position[1],object.position[2]+.3],[size,size,0]);
+      frameOutliner(null);
     }else if(kind==='marker'){
       const marker=nativeMarkers.find(item=>item.id===id);
       if(marker?.position){setSelected(id,undefined,false);frameOutliner(marker.position,marker.dimensions);}
@@ -3476,7 +3497,7 @@ export default function World({
                       moving:!!routePivot&&movingRoute===key,
                       onMove:placementDraft&&canTranslateAssemblyRoute(placementDraft,key) ? ()=>setMovingRoute(movingRoute===key?null:key) : undefined,
                     })):undefined,
-                    routeKey:project.id+':'+(moveDonorHandle?'donor':routePivot?routeKey+':move':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:(outlinerFrame?.frame === frame ? outlinerFrame.bounds : undefined) ?? diagnosticBounds ?? reviewBounds ?? switchPose?.bounds ?? stagedMapBounds ?? (selectedLevelBounds.isEmpty()?undefined:selectedLevelBounds),pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
+                    routeKey:project.id+':'+(moveDonorHandle?'donor':routePivot?routeKey+':move':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:outlinerFrame?.frame === frame ? outlinerFrame.bounds : diagnosticBounds ?? reviewBounds ?? switchPose?.bounds ?? stagedMapBounds ?? (selectedLevelBounds.isEmpty()?undefined:selectedLevelBounds),pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
                   }}
                   inspection={inspection}
                   onSnapError={notify}

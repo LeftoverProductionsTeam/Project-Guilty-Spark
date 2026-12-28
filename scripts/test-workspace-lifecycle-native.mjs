@@ -10036,7 +10036,7 @@ try{
       const {verifyDemoScenery}=await import('./native-geometry-roundtrip.mjs');
       const bindPose=process.env.SPARK_QA_BIND_POSE==='1';
       report.scope=bindPose?'demo-bind-pose':'demo-scenery';
-      report.demoScenery=await verifyDemoScenery({page:main,map:nativeMap,invoke,state,restart,bindPose});
+      report.demoScenery=await verifyDemoScenery({page:main,map:nativeMap,invoke,state,restart,bindPose,appSha:report.appSha256});
       step('Picked the Demo '+(bindPose?'tree and vehicle':'rock and tree')+' in the rendered scene, undid and redid visibility, saved and reopened');
     }else if(process.env.SPARK_CHECK_FORGE_AXIS==='1'){
       const {verifyForgeAxes}=await import('./native-geometry-roundtrip.mjs');

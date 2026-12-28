@@ -1,7 +1,8 @@
 import {describe,expect,it} from 'vitest';
 import {decodeHaloDds} from './haloDds';
 import {summarizeTextureFailures} from './textureDiagnostics';
-import {playerStartCamera} from './sourceCamera';
+import {frameModelCamera,playerStartCamera} from './sourceCamera';
+import {Euler,OrthographicCamera,PerspectiveCamera,Vector3} from 'three';
 import type {SceneObject} from './types';
 function rgb565(){const b=new ArrayBuffer(136),v=new DataView(b);new Uint8Array(b).set([68,68,83,32]);
   for(const [at,n] of [[4,124],[12,1],[16,3],[20,8],[76,32],[80,0x40],[88,16],[92,0xf800],[96,0x7e0],[100,0x1f]])v.setUint32(at,n,true);
@@ -32,6 +33,38 @@ describe('luminance and alpha source images',()=>{
   it('refuses wrong channel masks and truncated alpha rows',()=>{
     expect(()=>decodeHaloDds(image(2,8,255,255,[0,192]))).toThrow('masks');
     expect(()=>decodeHaloDds(image(0x20001,16,255,0xff00,[32,64,240]))).toThrow('truncated');
+  });
+});
+
+describe('framing native placements',()=>{
+  const tree={positions:[-.3,0,-.53, .3,0,0, 0,0,8.96, 1.8,2.1,6, -1.8,-1.7,6, 999,999,999],
+    indices:[0,1,2,2,3,4]};
+  const object={position:[-143,214,.3],rotation:[.72,-.05,.17],scale:[2,.9,1.5]} as SceneObject;
+  it.each([new PerspectiveCamera(48,1.6,.01,500), new PerspectiveCamera(46,.41,.01,500),
+    new OrthographicCamera(-150,150,340,-340,.01,500)])('keeps the whole rotated, scaled model in view ($type)',camera=>{
+    camera.zoom=1.7;
+    camera.updateProjectionMatrix();
+    const target=frameModelCamera(camera,object,tree);
+    expect(target).not.toBeNull();
+    camera.updateMatrixWorld();
+    const [z,y,x]=object.rotation;
+    const ndc=tree.indices.map(i=>new Vector3().fromArray(tree.positions,3*i)
+      .multiply(new Vector3(...object.scale)).applyEuler(new Euler(x,y,z,'ZYX'))
+      .add(new Vector3(...object.position)).project(camera));
+    for(const point of ndc){
+      expect(Math.max(Math.abs(point.x),Math.abs(point.y))).toBeLessThan(.88);
+      expect(Math.abs(point.z)).toBeLessThan(1);
+    }
+    // An unused point in the vertex buffer must not shrink the object.
+    expect(Math.max(...ndc.map(p=>Math.max(Math.abs(p.x),Math.abs(p.y))))).toBeGreaterThan(.45);
+    expect(Math.abs(target!.clone().project(camera).y)).toBeLessThan(1e-6);
+  });
+  it('leaves the marker fallback intact for missing or invalid geometry',()=>{
+    const camera=new PerspectiveCamera();
+    for(const indices of [[], [0,0,0], [0,1,555]]){
+      expect(frameModelCamera(camera,object,{...tree,indices})).toBeNull();
+      expect(camera.position.toArray()).toEqual([0,0,0]);
+    }
   });
 });
 
