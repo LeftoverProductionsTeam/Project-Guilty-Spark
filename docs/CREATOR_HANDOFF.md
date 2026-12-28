@@ -1845,6 +1845,19 @@ In the separate success run both peers saw two enemies followed by three and ent
 | `103d3a6f21ec7e33aaea86dd590cde2e616f992241ba55c0098a640114614f06` | Compiled, imported and installed campaign |
 | `4568b6d91d1b4eb56653fbc44441be946979fe545e87bbea3ce737e77c4c384b` | Forerunner used for both runs |
 
+### Keep two revisions of a CE multiplayer map
+
+Use two existing Forerunner installations with distinct folder names, separate executables and separate map libraries. Each needs its own CE resources. Registering the same executable twice updates one profile. Sharing a maps folder also puts both revisions in the same place.
+
+1. In **Games & tools**, select **Forerunner → Runtime folders…**. Keep the first installation registered. For the second, choose **Add another OpenCE engine**, then set **Installation directory** and **Installed executable**. Under **Advanced folders and version**, check **Maps and resources folder**. Leave it blank to use that installation’s own folder. Choose **Inspect registration → Save registration**.
+2. In **Games & tools → OpenCE flavors · community engines**, pick the first saved Forerunner by folder name.
+3. Open **Online → Browse games → Shared map**. Choose **Open shared mod** for the first ZIP or **Use open map** if that revision is already open. Set **Play with** to **OpenCE / Forerunner**. Choose **Set up for invitation** to install, or **Set up & open game** and select the map in **Multiplayer**.
+4. Close the game, select the second saved folder in step 2 and repeat step 3 with the newer ZIP. To switch back, select the first folder and open the first revision again. Everyone joining a match needs the same revision.
+
+If Spark says **A different map already has this name**, it preserved the installed copy. Check the active folder and its maps library before trying again. Spark reuses identical files in `maps_ce`. Switching folders leaves both versions in place.
+
+Spark remembers the selected folder. To verify a switch, use **Set up for invitation** again. If the matching map is already there, Spark keeps it in place.
+
 ### Share a playable MCC campaign
 
 1. In **Level editor**, save the project and choose **Build map**. Expand the build details, open **Export map or share…**, select **MCC Halo 1** and choose **Create mod ZIP**. Keep the editable project separately.

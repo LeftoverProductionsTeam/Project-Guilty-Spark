@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 149 of 475 verified (31.37%), 321 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 150 of 475 verified (31.58%), 320 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**[P8-02 · Safe import](COMPATIBILITY_MATRIX.md#deliver-and-restore-a-custom-edition-map)** verified for Windows CE map ZIPs. Installed ebed13e2 imported both CE609 ZIPs into a fresh library. Shared map refused a conflicting copy. Separate profiles kept both revisions. On Forerunner aaedfc25dc both local clients reported both players standing at height 5, then 4. [Mixed import](P0_RELEASE_STABILIZATION.md#genuine-windows-editing-and-source-preservation-acceptance) also passed ten rejected retries. P8-03, P08-003 and C41-native-assets-peers retain their separate update, removal and live collaboration gates.
 
 **[C36-ai-sync](CREATOR_HANDOFF.md#join-survival-between-waves)**. Spark bf24fa46 and Forerunner c7af86f6 passed a same-PC late join on MCC13 112e6940 / 5a66c74c. One shotgun matched on all 14 shared ticks from 1770 to 2160. Both clients identified both wave-five Grunts and recorded their deaths at 1839 and 1848. Combat joins, legacy infection and the earlier damage discrepancy remain open.
 
