@@ -32,7 +32,7 @@ This comparison covers publicly documented tools and the local Windows evidence 
 | H1 Custom Edition | [Private match](CREATOR_HANDOFF.md#customize-a-private-match) and the objective run below | King gameplay and a changed Team Slayer map. Race and Oddball loaded, scoring not measured. |
 | H1 MCC format in Forerunner | [Move a Firefight room and both waves](CREATOR_HANDOFF.md#move-a-prepared-firefight-room-with-its-enemies) | H1A build, Invader readback and solo D3D11 combat matched all three moved starts on f18f80aa. Retail MCC and co-op on this revision remain untested. |
 | H1 MCC | [Save a separate map](#blood-gulch-spawn-settings-in-two-halo-1-formats) | Vehicle and pickup settings verified in a reopened copy. No MCC match. |
-| H2 MCC | [Change an AI start’s character and weapons](#halo-2-campaign-loadouts) | One campaign start verified in a reopened copy. Game behavior unverified. |
+| H2 MCC | [Change an AI start’s character and weapons](#halo-2-campaign-loadouts) | Reopened AI override and [weapon revision](#check-a-revised-halo-2-weapon). Four BSPs inspected offline. Game behavior unverified. |
 | H2, H3 and ODST MCC | [Move and rotate a crate](#moving-and-rotating-crates-across-mcc-games) | Six fields checked in saved copies of Zanzibar, Salvation and SC100. No runtime acceptance. |
 | H2 classic | [Open Lockout, edit and check a separate copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | Map inspection in Forerunner is offline. No gameplay confirmation for that changed copy. |
 | H3 MCC | [Move scenery or crates in salvation](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | Same-area transforms and copy readback. No new BSP, collision or navigation output verified. |
@@ -53,6 +53,22 @@ The installed check `mcc-paired-edits` changed the first scenery object and move
 | ODST · SC100 | odst_pod · -13.565559 → -13.065559387207031 | -7.042849 → -7.292849063873291 | `284caa64ac538634fa298b9abb89abeb8f7d0f582b0150a2c9548954e2abd263` | `d9fb5c0dad2d27f6d898939ff43ed5790efaece5dd3504856dab99eb233c67cb` |
 
 The guarded batch took 15.875 s with peak job commit of 2,798 MiB, a 188 MiB drop in available desktop VRAM and 491,598,178 bytes peak logical QA output. Temporary files were disposed. On Halo 3 the save reply showed 19.2734. Reopening through Browse tags displayed 19.273399. Both round to the same stored 32-bit value.
+
+### Check a revised Halo 2 weapon
+
+Installed f8367908 revised the MCC Halo 2 Old Mombasa AI copy 104587d6. Changing the assigned plasma pistol’s Ready time from 0 to 0.75 survived Undo, Redo, a second Save a copy and reopening. All 1,570 placements and palettes stayed intact. The only changed field across 160 decoded definitions was Ready time. Forerunner inspected all four BSPs on revision 278e65da802f. Gameplay and source compilation remain unverified.
+
+**Installed case** `mcc-h2-revision` used the same starting map and AI edit as [Halo 2 campaign loadouts](#halo-2-campaign-loadouts). Spark kept **Check with Forerunner** disabled while the tag edit was pending, enabled it after Undo, and disabled it again after Redo. The second save automatically reopened the revised copy. Fresh readback matched all 9,167 tag names, the entire decoded placement list and the local palettes. The check compared the decoded definitions including the expected change to `objects\weapons\pistol\plasma_pistol\plasma_pistol`. Every placement using that weapon in the copy shares the edited definition.
+
+The offline result named **03a_oldmombasa**, four BSPs and the second copy’s hash prefix. A reviewed, isolated copy of Forerunner `f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f` ran the check. It verifies the scenario and structure directory. It does not measure ready time in play or validate every tag.
+
+| File | SHA-256 after inspection |
+| --- | --- |
+| Original | `395ad7bccefdb3d50950dc911e8adeee770a75e6ad109c3979d6a641fd648475` |
+| AI override copy | `104587d6b8025d4ee194ab9181de16df85ae44a1a969847cef3a6cba2ecdede8` |
+| Revised weapon copy | `278e65da802f3a51f9bc2d2d19a8f44100b69e7ea802e72851e520e700a84ee6` |
+
+The check took 16.137 s, with peak job commit 3,422 MiB, desktop VRAM delta 204 MiB and 304,224,458 bytes peak logical temporary output. The guard removed the isolated workspace.
 
 ### Halo 2 campaign loadouts
 

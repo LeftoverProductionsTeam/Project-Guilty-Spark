@@ -897,6 +897,14 @@ Choose **Map library → Other Halo games & Stubbs → Installed MCC maps**. In 
 
 This [installed check](COMPATIBILITY_MATRIX.md#edit-two-objects-in-one-mcc-copy) covered existing placements and local references. The edited copies have not been verified in play.
 
+### Revise a Halo 2 campaign weapon
+
+1. In **Map library → Other Halo games & Stubbs → Installed MCC maps**, open **03a_oldmombasa.map**. Choose **AI start** and select the start you want to change. Pick a character and weapons from this map. Save a copy.
+2. In the reopened copy choose **Tags**. Select **weap**, search for the assigned weapon’s path and select it. Change **Ready time** and press Enter. This changes the weapon everywhere it’s used in this revision.
+3. Use **Undo** and **Redo** to check the value. Choose **Save a copy** again to keep the first revision intact. Then choose **Check with Forerunner**. The check becomes available when you save. It checks the file, scenario and BSPs offline.
+
+The [installed Old Mombasa check](COMPATIBILITY_MATRIX.md#check-a-revised-halo-2-weapon) used the plasma pistol. It preserved the original and first copy.
+
 ### Check a Halo 2 copy
 
 For an installed Forerunner profile, use **Games & tools → Read Forerunner capabilities → Review and save this Forerunner build**. The profile must advertise Halo 2 inspection. Older saved reviews may need refreshing.

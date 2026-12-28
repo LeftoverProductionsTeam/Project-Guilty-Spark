@@ -27,7 +27,8 @@ if (source==='--installed') {
   const tagRoundtrip=destination==='ce-tag-roundtrip';
   const weaponRoundtrip=destination==='ce-weapon-roundtrip';
   const pickup=tagRoundtrip||weaponRoundtrip||destination==='ce-pickup';
-  const h2=destination==='mcc-h2-crate'||destination==='mcc-h2-loadout';
+  const h2Revision=destination==='mcc-h2-revision';
+  const h2=h2Revision||destination==='mcc-h2-crate'||destination==='mcc-h2-loadout';
   const placements=h2||destination==='mcc-paired-edits'||destination==='mcc-crates'||destination==='mcc-placements';
   const mccSpawns=destination==='mcc-spawn-copy';
   const moves=destination==='ce-placements';
@@ -65,7 +66,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -86,7 +87,11 @@ if (source==='--installed') {
       return verifyNativeRound(context,runDevelopmentCommand,app,sha,installed,digest,destination);
     }
     const privateVariant=custom&&!pair&&process.env.SPARK_QA_LEGACY_PRIVATE50==='1';
-    const runtime=privateVariant?path.join(context.directory,'custom-runtime'):installed;
+    const runtime=privateVariant||h2Revision?path.join(context.directory,'custom-runtime'):installed;
+    if(h2Revision){
+      await fs.mkdir(runtime);await fs.mkdir(path.join(runtime,'maps'));
+      await stageInstalledRuntime(installed,runtime,digest);
+    }
     if(privateVariant){
       const candidate='D:/Project Forerunner/build/windows64/halo.exe';
       const pin='d7781c2cf61cd1fe09c2bcac97c7019c907ea2eada474082fa471a38ae538198'; // private 156fb65145
@@ -104,7 +109,7 @@ if (source==='--installed') {
         if(await digest(output)!==expected)throw Error('Private runtime staging mismatch for '+file);
       }
     }
-    const runtimeSha=ce||playJoin?await digest(path.join(runtime,'forerunner.exe')):undefined;
+    const runtimeSha=ce||playJoin||h2Revision?await digest(path.join(runtime,'forerunner.exe')):undefined;
     if(custom&&!reduced&&!privateVariant&&runtimeSha!=='6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d')
       throw Error('Review the Forerunner CE vehicle rule contract before changing the e7b4d4a913 fixture.');
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
@@ -115,7 +120,8 @@ if (source==='--installed') {
     }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_LIFECYCLE_JOINED_PAINT:paintJoin?'1':'0',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
-    }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+    }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
+        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -243,6 +249,8 @@ if (source==='--installed') {
       if((pickupSha&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+    if(h2Revision&&(!result.placements?.[0]?.changed?.receipt||await digest(path.join(runtime,'forerunner.exe'))!==runtimeSha))
+      throw Error('Incomplete Halo 2 revision check');
     if(mccSpawns){
       if(!result.complete||result.appSha256!==sha||result.spawnCopy?.original!==original||
         result.spawnCopy?.copy===original||result.spawnCopy?.vehicle?.mask!==(result.spawnCopy?.originalMask^1)||
@@ -690,8 +698,11 @@ async function registerCePlaytest(runtime,executable,id){
   const ce=path.dirname(path.dirname(path.resolve(nativeMap)));
   const registration={id,runtimeId:'openCe',root:runtime,executable:path.join(runtime,executable),dataRoot:runtime,version:null,networkVersion:null};
   await invoke(main,'register_runtime',{registration:{id:'recipient-ce',runtimeId:'haloCustomEdition',root:ce,executable:path.join(ce,'haloce.exe'),dataRoot:ce,version:null,networkVersion:null}});
+  return reviewRuntime(registration);
+}
+async function reviewRuntime(registration){
   await invoke(main,'register_runtime',{registration});
-  const {executableSha256,dependencySha256,capabilities}=await invoke(main,'inspect_companion_runtime',{registrationId:id,expectedExecutableSha256:process.env.SPARK_QA_EXPECTED_RUNTIME});
+  const {executableSha256,dependencySha256,capabilities}=await invoke(main,'inspect_companion_runtime',{registrationId:registration.id,expectedExecutableSha256:process.env.SPARK_QA_EXPECTED_RUNTIME});
   await invoke(main,'register_runtime',{registration:{...registration,reviewedCompanion:{executableSha256,dependencySha256,capabilities}}});
   return registration;
 }
@@ -741,6 +752,15 @@ function verifyWavePickup(log,pickup,matched){
   return {pickup,first,lastBefore:before.at(-1).tick,last:drops.at(-1).tick};
 }
 
+async function stageInstalledRuntime(engine,dir,hash){
+  for(const name of ['forerunner.exe','SDL3.dll','openxr_loader.dll','maps/ui.map']){
+    const input=path.join(engine,name),target=path.join(dir,name);
+    const expected=await hash(input);
+    await fs.copyFile(input,target,fs.constants.COPYFILE_EXCL);
+    assertion(await hash(target)).toBe(expected);
+  }
+}
+
 // One guarded installed run. Only the verified map and mode leave the editor
 // fixture, and only for a private game under the same disposable workspace.
 async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
@@ -752,12 +772,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   await fs.mkdir(dir);
   for(const folder of ['maps','mcc_maps','logs','cache','saves'])await fs.mkdir(path.join(dir,folder));
   const exe=path.join(dir,'forerunner.exe');
-  for(const name of ['forerunner.exe','SDL3.dll','openxr_loader.dll','maps/ui.map']){
-    const input=path.join(engine,name),target=path.join(dir,name);
-    const expected=await hash(input);
-    await fs.copyFile(input,target,fs.constants.COPYFILE_EXCL);
-    assertion(await hash(target)).toBe(expected);
-  }
+  await stageInstalledRuntime(engine,dir,hash);
   const runtime=await hash(exe);
   await context.beginRendering('editor');
   const env={...context.env};
@@ -4228,7 +4243,12 @@ try{
       return hash.digest('hex');
     };
     const scenario=process.env.SPARK_LIFECYCLE_PLACEMENT_CASE||process.env.SPARK_LIFECYCLE_CRATES||'mcc-placements';
-    const loadout=scenario==='mcc-h2-loadout';
+    const revise=scenario==='mcc-h2-revision';
+    const loadout=revise||scenario==='mcc-h2-loadout';
+    if(revise){
+      const root=path.resolve(process.env.SPARK_QA_H2_REVIEW);
+      await reviewRuntime({id:'private-h2-check',runtimeId:'openCe',root,executable:path.join(root,'forerunner.exe'),dataRoot:root,version:null,networkVersion:null});
+    }
     const h2=loadout||scenario==='mcc-h2-crate';
     const crates=scenario==='mcc-h2-crate'||scenario==='mcc-crates';
     // Compare both files in bounded blocks. Only the six adjacent pose floats may differ.
@@ -4261,6 +4281,61 @@ try{
     report.scope=scenario;
     report.placements=[];
     await chooseTool(main,'Map library');
+    async function reviseWeapon(dialog,inspect,savedPath,after,evidence){
+      // Resolve the actual primary weapon chosen in the first revision.
+      const normalize=s=>s.replaceAll('\\','/').toLowerCase();
+      const selected=normalize(evidence.paths[1]);
+      const keys=after.tags.flatMap((name,i)=>normalize(name)==='weap · '+selected?[i]:[]);
+      expect(keys).toHaveLength(1);
+      const index=keys[0],weapon=after.tags[index];
+      const field=after.definitions[index]?.find(f=>f.label==='Ready time');
+      if(!field)throw Error('No editable Ready time for '+weapon);
+      const old=field.value,value=old===0.75?0.875:0.75;
+      const button=name=>dialog.getByRole('button',{name,exact:true});
+      const check=button('Check with Forerunner');
+      const ready=dialog.getByRole('spinbutton',{name:'Ready time',exact:true});
+      await dialog.getByRole('button',{name:/^Tags /}).click();
+      await dialog.getByLabel('Tag type').selectOption('weap');
+      await dialog.getByLabel('Search this map').fill(weapon.slice(7));
+      await dialog.locator('.edition-list').getByTitle(weapon,{exact:true}).click();
+      await expect(ready).toHaveValue(String(Number(old.toPrecision(7))));
+      await ready.fill(String(value));
+      await ready.press('Enter');
+      await expect(check).toBeDisabled();
+      await button('Undo').click();
+      await expect(ready).toHaveValue(String(Number(old.toPrecision(7))));
+      await expect(check).toBeEnabled();
+      await button('Redo').click();
+      await expect(ready).toHaveValue(String(value));
+      await expect(check).toBeDisabled();
+      await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
+      await button('Save a copy · 1').click();
+      const message=dialog.getByRole('status').filter({hasText:/^Saved and reopened /});
+      await expect(message.or(dialog.getByRole('alert'))).toBeVisible({timeout:90000});
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      const second=(await message.innerText()).slice('Saved and reopened '.length);
+      expect(second).not.toBe(savedPath);
+      expect(path.dirname(second)).toBe(path.dirname(savedPath));
+      await expect(dialog.locator('p[title]')).toHaveAttribute('title',second);
+      await expect(ready).toHaveValue(String(value));
+      const copy=await inspect(second),revision=await digest(second);
+      expect(copy.sha).toBe(revision);expect(copy.sha).not.toBe(after.sha);
+      expect(copy.game).toBe(after.game);expect(copy.scenario).toBe(after.scenario);
+      expect(copy.objects).toEqual(after.objects);expect(copy.palettes).toEqual(after.palettes);
+      expect(copy.tags).toEqual(after.tags);
+      field.value=value;
+      expect(copy.definitions).toEqual(after.definitions);
+      const changed={revision,weapon,old,value,definitions:Object.keys(copy.definitions).length,tags:copy.tags.length};
+      console.log('Revised campaign weapon',JSON.stringify(changed));
+      await check.click();
+      const result=dialog.getByRole('status').filter({hasText:'Forerunner checked'});
+      await expect(result.or(dialog.getByRole('alert'))).toContainText(revision.slice(0,12),{timeout:45000});
+      const receipt=await result.innerText();
+      expect(receipt).toContain('Inspection only');
+      expect(receipt).toMatch(/and [1-9]\d* BSP\(s\)/);
+      expect(await digest(second)).toBe(revision);expect(await digest(savedPath)).toBe(after.sha);
+      return {...changed,receipt};
+    }
     async function checkPair(dialog,map,game,file,original){
       const h2=game==='halo2',timeout=90000;
       const button=name=>dialog.getByRole('button',{name,exact:true});
@@ -4376,6 +4451,10 @@ try{
           expect(after.objects).toEqual(before.objects);
           expect(after.palettes).toEqual(before.palettes);
           evidence.objects=after.objects.length;
+          if(revise){
+            evidence.changed=await reviseWeapon(dialog,inspect,savedPath,after,evidence);
+            expect(await digest(map)).toBe(original);
+          }
         }else expect((await fs.stat(savedPath)).size).toBe((await fs.stat(map)).size);
         report.placements.push({...evidence,original,sha});
         step((loadout?'Changed one AI loadout':crates?'Moved and rotated a crate':'Moved scenery')+' and reopened a separate '+game+' copy',report.placements.at(-1));
