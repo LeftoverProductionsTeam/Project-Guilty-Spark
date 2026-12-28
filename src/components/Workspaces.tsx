@@ -90,7 +90,7 @@ export function Assets({
   const modelAssets=project.assets.filter(asset=>asset.kind==='obj');
   const [partOpen,setPartOpen]=useState<boolean|null>(project.shapeDraft?true:null);
   const [chosen, setChosen] = useState<string | null>(modelAssets[0]?.id ?? null);
-  const [exchangeFeedback, setExchangeFeedback] = useState('');
+  const [exchangeFeedback, setExchangeFeedback] = useState<React.ReactNode>(null);
   const [movingAssetId,setMovingAssetId] = useState('');
   const [alignMode,setAlignMode] = useState<MeshSnapMode>('face');
   const [alignFace,setAlignFace] = useState<FaceDirection>('x+');
@@ -121,7 +121,16 @@ export function Assets({
     try {
       const result=exportMeshJms(source,kind);
       downloadLocalText(`${label.replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,48)}.jms`,result.text,'text/plain');
-      setExchangeFeedback(`Saved JMS 8200 source (${result.triangles} triangles, ${result.materials.length} materials). Not a compiled Halo tag or verified map.`);
+      setExchangeFeedback(<>
+        Saved JMS source with {result.triangles} triangles and {result.materials.length} {result.materials.length===1?'material':'materials'}.
+        {result.renamedMaterials.length>0 && <details>
+          <summary>Changed material names ({result.renamedMaterials.length})</summary>
+          Match each shader to its exported name before building.
+          {result.renamedMaterials.map(([original,name])=><div key={original} style={{overflowWrap:'anywhere'}}>
+            <bdi>{original}</bdi> → <code>{name}</code>
+          </div>)}
+        </details>}
+      </>);
     } catch(error) {setExchangeFeedback(`JMS export rejected: ${String(error)}`);}
   }
   return (
@@ -222,7 +231,7 @@ export function Assets({
               onClick={() => { if(asset && mesh) saveJms(mesh,`gs_asset_${asset.id.slice(0,8)}`,'model'); }}>
               Export selected mesh JMS source
             </button>
-            {exchangeFeedback && <p className="subtle" role="status">{exchangeFeedback}</p>}
+            {exchangeFeedback && <div className="subtle" role="status">{exchangeFeedback}</div>}
             <p className="subtle">Use Import model in another project to open the OBJ. The export omits shader tags and Halo collision data.</p>
             <div className="section-label">Mesh-to-mesh snap &amp; seam welding</div>
             <p className="subtle">Select two user-imported source meshes. Face snapping is optional and explicit; welding only accepts matching, opposite-facing <strong>open</strong> edges with compatible UVs/normals.</p>
@@ -269,7 +278,7 @@ export function Assets({
                   try {
                     const obj=exportMeshObj(displayedAssembly.mesh,`gs_joined_${asset?.name??'mesh'}`);
                     downloadLocalText('gs_aligned_meshes.obj',obj.text);
-                    setExchangeFeedback(`Exported aligned OBJ (${obj.triangles} triangles). Source geometry only.`);
+                    setExchangeFeedback(`Exported aligned OBJ with ${obj.groups} surface groups. Target and moving mesh names have separate prefixes.`);
                   } catch(error){setExchangeFeedback(`Assembly OBJ export rejected: ${String(error)}`);}
                 }}>Export aligned OBJ</button>
                 <button className="small-button" onClick={()=>saveJms(displayedAssembly.mesh,'gs_aligned_meshes','model')}>Export aligned JMS source</button>

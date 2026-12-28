@@ -4,13 +4,14 @@
  */
 import type { MeshData } from './types';
 import { assertInterchangePrecision } from './haloInterchangePrecision.ts';
-import { inspectMeshTopology, validateSourceMesh } from './meshAssembly.ts';
+import { inspectMeshTopology, materialSlotNames, sourceMaterialParts, validateSourceMesh } from './meshAssembly.ts';
 
 export interface JmsSourceResult {
   text: string;
   vertices: number;
   triangles: number;
   materials: string[];
+  renamedMaterials: [string,string][];
   topology: ReturnType<typeof inspectMeshTopology>;
   warnings: string[];
 }
@@ -18,21 +19,17 @@ export type JmsSourceKind = 'model' | 'bsp-candidate';
 const fmt=(n:number) => Number(Object.is(n,-0)?0:n).toFixed(6);
 const materialName=(name:string) => (name.replace(/[^A-Za-z0-9_!#+-]/g,'_').slice(0,56)||'default');
 interface Span { indexStart:number;indexCount:number;name:string }
-function sourceSpans(mesh:MeshData):Span[] {
-  const raw=mesh.materialRanges?.length
-    ? mesh.materialRanges.map(p=>({indexStart:p.indexStart,indexCount:p.indexCount,name:`shader_${p.shaderTagId.toString(16)}`}))
-    : mesh.parts?.length ? mesh.parts : [{indexStart:0,indexCount:mesh.indices.length,name:'default'}];
-  const sorted=[...raw].sort((a,b)=>a.indexStart-b.indexStart);
+function sourceSpans(mesh:MeshData) {
+  const {parts:sorted}=sourceMaterialParts(mesh,p=>'shader_'+p.shaderTagId.toString(16));
+  if(!sorted.length)sorted.push({indexStart:0,indexCount:mesh.indices.length,name:'default'});
+  const {slots,gap}=materialSlotNames(sorted.map(p=>p.name),materialName);
   const spans:Span[]=[];let cursor=0;
   for(const part of sorted){
-    if(!Number.isSafeInteger(part.indexStart)||!Number.isSafeInteger(part.indexCount)||part.indexStart<cursor||
-       part.indexStart%3 || part.indexCount%3 || part.indexCount<=0 || part.indexStart+part.indexCount>mesh.indices.length)
-      throw new Error('JMS requires non-overlapping material ranges aligned to triangles');
-    if(part.indexStart>cursor) spans.push({indexStart:cursor,indexCount:part.indexStart-cursor,name:'unassigned'});
-    spans.push({...part,name:materialName(part.name)});cursor=part.indexStart+part.indexCount;
+    if(part.indexStart>cursor) spans.push({indexStart:cursor,indexCount:part.indexStart-cursor,name:gap});
+    spans.push({...part,name:slots.get(part.name)!});cursor=part.indexStart+part.indexCount;
   }
-  if(cursor<mesh.indices.length) spans.push({indexStart:cursor,indexCount:mesh.indices.length-cursor,name:'unassigned'});
-  return spans;
+  if(cursor<mesh.indices.length) spans.push({indexStart:cursor,indexCount:mesh.indices.length-cursor,name:gap});
+  return {spans,renamedMaterials:[...slots].filter(([source,name])=>source!==name)};
 }
 function meshNormals(mesh:MeshData):number[] {
   if(mesh.normals?.length===mesh.positions.length && mesh.normals.every(Number.isFinite)) {
@@ -67,7 +64,7 @@ export function exportMeshJms(mesh:MeshData,kind:JmsSourceKind='model'):JmsSourc
   if(kind==='bsp-candidate' && topology.boundaryEdges)
     throw new Error('BSP JMS candidate has open boundary edges; seal or weld source mesh before export');
   if(kind!=='model'&&kind!=='bsp-candidate')throw new Error('Unsupported JMS source kind');
-  const spans=sourceSpans(mesh);
+  const {spans,renamedMaterials}=sourceSpans(mesh);
   const names:string[]=[],materialForTriangle:number[]=[];
   for(const s of spans){
     let idx=names.indexOf(s.name);
@@ -96,5 +93,5 @@ export function exportMeshJms(mesh:MeshData,kind:JmsSourceKind='model'):JmsSourc
   ];
   if(!uvs) warnings.push('Missing texture coordinates were emitted as (0, 0).');
   if(!mesh.normals?.length) warnings.push('Normals were recomputed from triangle winding.');
-  return {text,vertices:mesh.positions.length/3,triangles:mesh.indices.length/3,materials:names,topology,warnings};
+  return {text,vertices:mesh.positions.length/3,triangles:mesh.indices.length/3,materials:names,renamedMaterials,topology,warnings};
 }

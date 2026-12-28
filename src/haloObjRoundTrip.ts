@@ -4,6 +4,7 @@
  * This is NOT an imported BSP,
  * a complete generic OBJ parser, material/UV fidelity proof, or Halo collision test.
  */
+import { sourceMaterialParts } from './meshAssembly.ts';
 import type { MeshData } from './types';
 export interface ObjSerializationReceipt {
   vertices:number;
@@ -24,28 +25,9 @@ const parseCoordinates=(raw:string,expected:number):number[]=>{
 // Only group identifiers are slugs. The importer uses the entire usemtl
 // value as its shader binding key, including embedded spaces and Unicode.
 export function objSurfaceGroups(mesh:MeshData) {
-  const authored=mesh.source==='obj' && !!mesh.parts?.length;
-  const ranges=mesh.materialRanges ?? [];
-  const useParts=authored || !ranges.length;
-  const byStart=(a:{indexStart:number},b:{indexStart:number})=>a.indexStart-b.indexStart;
-  function checkRanges<T extends {indexStart:number;indexCount:number}>(items:T[]){
-    const sorted=items.slice().sort(byStart);
-    let end=0;
-    for(const {indexStart:start,indexCount:count} of sorted){
-      if(!Number.isSafeInteger(start)||!Number.isSafeInteger(count)||count<=0||
-         start%3||count%3||start<end||start+count>mesh.indices.length)
-        throw new Error('Invalid/overlapping surface group range in inspected source');
-      end=start+count;
-    }
-    return sorted;
-  }
-  // Attached preview ranges still need validation, even when the source
-  // material slots take precedence over the current Halo shader choices.
-  const shaders=checkRanges(ranges);
-  const spans=useParts
-    ? checkRanges(mesh.parts??[]).map(({indexStart,indexCount,name})=>({indexStart,indexCount,key:name}))
-    : shaders.map(s=>({indexStart:s.indexStart,indexCount:s.indexCount,key:`shader_${s.shaderTagId.toString(16)}_bsp${s.bspIndex}_lm${s.lightmapIndex}`}));
-  const sourceNames=new Set(spans.map(s=>s.key));
+  const {authored,useParts,parts:spans}=sourceMaterialParts(mesh,
+    s=>'shader_'+s.shaderTagId.toString(16)+'_bsp'+s.bspIndex+'_lm'+s.lightmapIndex);
+  const sourceNames=new Set(spans.map(s=>s.name));
   const encoder=new TextEncoder();
   if(authored)for(const key of sourceNames){
     if(!key || key.trim()!==key || /[#\p{Cc}\p{Cs}]/u.test(key) || encoder.encode(key).length>128)
@@ -74,7 +56,7 @@ export function objSurfaceGroups(mesh:MeshData) {
   for(const s of spans){
     add(cursor,s.indexStart,gap);
     cursor=s.indexStart+s.indexCount;
-    add(s.indexStart,cursor,s.key);
+    add(s.indexStart,cursor,s.name);
   }
   add(cursor,mesh.indices.length,gap);
   if(authored && (labels.size>256 || groups.length>8192))

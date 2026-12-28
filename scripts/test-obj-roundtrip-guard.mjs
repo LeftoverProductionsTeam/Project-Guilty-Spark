@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { assembleSourceMeshes } from '../src/meshAssembly.ts';
+import { exportMeshJms } from '../src/haloJms.ts';
 import { exportMeshObj } from '../src/haloObj.ts';
 import { verifyOwnObjSerialization } from '../src/haloObjRoundTrip.ts';
 const mesh={label:'owned',source:'obj',positions:[0,0,0, 1,0,0, 0,1,0, 2,0,0, 2,1,0, 1,1,0],
@@ -44,9 +46,25 @@ for(const names of [['ice rim','ice_rim'],['梁','鋼'],['A'.repeat(127)+'1','A'
 const named=paired('ice rim','ice_rim');
 const repeated={...named,indices:[...named.indices,0,1,2],parts:[...named.parts,{...named.parts[0],indexStart:6}]};
 assert.deepEqual(materials(exportMeshObj(repeated).text),['ice rim','ice_rim','ice rim']);
+const aligned=assembleSourceMeshes(named,named,{mode:'face',face:'x+'}).mesh;
+assert.deepEqual(materials(exportMeshObj(aligned).text),['target_ice rim','target_ice_rim','moving_ice rim','moving_ice_rim']);
+assert.equal(exportMeshJms(aligned).materials.length,4);
+// Use a non-overlapping mesh for native-source serialization.
+const jms=exportMeshJms(named);
+assert.deepEqual(jms.materials,['ice_rim_1','ice_rim']);
+assert.deepEqual(jms.renamedMaterials,[['ice rim','ice_rim_1']]);
+assert.deepEqual(jms.text.trimEnd().split('\n').slice(-6),['0','0','0\t1\t2','0','1','3\t4\t5']);
+assert.deepEqual(exportMeshJms(paired('Edge','edge')).materials,['Edge','edge_1']);
+assert.deepEqual(exportMeshJms(paired('ice rim!','ice_rim!')).materials,['ice_rim_1!','ice_rim!']);
+const clipped=exportMeshJms(paired('a'.repeat(57),'a'.repeat(56)));
+assert.equal(new Set(clipped.materials).size,2);
+assert(clipped.materials.every(n=>n.length<=56));
 const gap={...seam,parts:[{...mesh.parts[1],name:'unassigned_surface'}]};
 assert.deepEqual(materials(exportMeshObj(gap).text),['unassigned_surface_1','unassigned_surface']);
 for(const bad of ['', ' leading','trailing ', 'red#cut','a\nf 1 2 3','\0','\ud800','é'.repeat(65)])
   assert.throws(()=>exportMeshObj(paired('valid',bad)),/Rename the OBJ material/);
-assert.throws(()=>exportMeshObj({...named,materialRanges:[{...seam.materialRanges[0],indexCount:9}]}),/surface group range/);
+const invalidRanges={...named,materialRanges:[{...seam.materialRanges[0],indexCount:9}]};
+assert.throws(()=>exportMeshObj(invalidRanges),/surface group range/);
+assert.throws(()=>exportMeshJms(invalidRanges),/surface group range/);
+assert.throws(()=>assembleSourceMeshes(named,invalidRanges,{mode:'face',face:'x+'}),/surface group range/);
 console.log('PASS: Spark OBJ serializer independently verifies source vertices/UVs/normals/material sections and exact triangle references; damaged interchange refuses');

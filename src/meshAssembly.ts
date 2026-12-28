@@ -151,22 +151,74 @@ export function inspectMeshTopology(mesh: MeshData): MeshTopology {
   };
 }
 interface Part { name:string; indexStart:number; indexCount:number }
-function safePartName(value:string):string { return value.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,56)||'material'; }
+/** An OBJ may have partial preview bindings. Keep the original named slots
+ * for interchange, and still refuse corrupt attached ranges. */
+export function sourceMaterialParts(mesh:MeshData,label:(s:NonNullable<MeshData['materialRanges']>[number])=>string) {
+  function checked<T extends {indexStart:number;indexCount:number}>(items:T[]){
+    const sorted=items.slice().sort((a,b)=>a.indexStart-b.indexStart);
+    let end=0;
+    for(const {indexStart:start,indexCount:count} of sorted){
+      if(!Number.isSafeInteger(start)||!Number.isSafeInteger(count)||count<=0||
+         start%3||count%3||start<end||start+count>mesh.indices.length)
+        throw new Error('Invalid/overlapping surface group range in inspected source');
+      end=start+count;
+    }
+    return sorted;
+  }
+  const authored=(mesh.source==='obj'||mesh.source==='user-assembled-source') && !!mesh.parts?.length;
+  const shaders=checked(mesh.materialRanges??[]);
+  const useParts=authored || !shaders.length;
+  const parts:Part[]=useParts?checked(mesh.parts??[])
+    :shaders.map(s=>({indexStart:s.indexStart,indexCount:s.indexCount,name:label(s)}));
+  return {authored,useParts,parts};
+}
+export function materialSlotNames(keys:string[],clean:(key:string)=>string,caseSensitive=false) {
+  // Keep valid names first so an earlier "ice rim" cannot steal the native
+  // "ice_rim" binding. Halo paths compare without regard to case.
+  const compare=(label:string)=>caseSensitive?label:label.toLowerCase();
+  const source=new Set(keys),names=new Map<string,string>(),used=new Set<string>();
+  for(const key of source){
+    if(clean(key)===key&&!used.has(compare(key))){
+      names.set(key,key);
+      used.add(compare(key));
+    }
+  }
+  let serial=1;
+  for(const key of source){
+    if(names.has(key))continue;
+    const base=clean(key);
+    let alias=base;
+    while(used.has(compare(alias))){
+      const suffix='_'+serial++;
+      // Keep trailing JMS surface flags at the end of the alias.
+      const flags=caseSensitive?'':base.match(/[!#+-]+$/)?.[0]??'';
+      if(flags.length+suffix.length>=56)throw new Error('Shorten the material name to keep its surface flags distinct.');
+      const end=Math.min(56-suffix.length,base.length)-flags.length;
+      alias=base.slice(0,end)+suffix+flags;
+    }
+    names.set(key,alias);
+    used.add(compare(alias));
+  }
+  let gap='unassigned';
+  for(let n=1;used.has(gap);n++)gap='unassigned_'+n;
+  return {slots:names,gap};
+}
 function groups(mesh:MeshData,prefix:string,offset:number):Part[] {
-  const original=mesh.materialRanges?.length
-    ? mesh.materialRanges.map(p=>({indexStart:p.indexStart,indexCount:p.indexCount,name:`shader_${p.shaderTagId.toString(16)}_lm${p.lightmapIndex}`}))
-    : mesh.parts?.length ? mesh.parts : [{name:'surface',indexStart:0,indexCount:mesh.indices.length}];
-  const sorted=[...original].sort((a,b)=>a.indexStart-b.indexStart);
+  const {parts:sorted,authored}=sourceMaterialParts(mesh,p=>'shader_'+p.shaderTagId.toString(16)+'_lm'+p.lightmapIndex);
+  if(!sorted.length)sorted.push({name:'surface',indexStart:0,indexCount:mesh.indices.length});
+  const encoder=new TextEncoder();
+  const {slots,gap}=materialSlotNames(sorted.map(p=>p.name),key=>{
+    // Preserve the exact OBJ name after the source prefix if it fits.
+    if(authored && key && encoder.encode(prefix+'_'+key).length<=128)return key;
+    return key.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,56)||'material';
+  },true);
   const output:Part[]=[]; let cursor=0;
   for (const part of sorted) {
-    if (!Number.isSafeInteger(part.indexStart)||!Number.isSafeInteger(part.indexCount)||part.indexStart<cursor||
-        part.indexStart%3 || part.indexCount%3 || part.indexCount<=0 || part.indexStart+part.indexCount>mesh.indices.length)
-      throw new Error('Overlapping or invalid material group');
-    if (part.indexStart>cursor) output.push({name:`${prefix}_unassigned`,indexStart:offset+cursor,indexCount:part.indexStart-cursor});
-    output.push({name:`${prefix}_${safePartName(part.name)}`,indexStart:offset+part.indexStart,indexCount:part.indexCount});
+    if (part.indexStart>cursor) output.push({name:`${prefix}_${gap}`,indexStart:offset+cursor,indexCount:part.indexStart-cursor});
+    output.push({name:`${prefix}_${slots.get(part.name)!}`,indexStart:offset+part.indexStart,indexCount:part.indexCount});
     cursor=part.indexStart+part.indexCount;
   }
-  if (cursor<mesh.indices.length) output.push({name:`${prefix}_unassigned`,indexStart:offset+cursor,indexCount:mesh.indices.length-cursor});
+  if (cursor<mesh.indices.length) output.push({name:`${prefix}_${gap}`,indexStart:offset+cursor,indexCount:mesh.indices.length-cursor});
   return output;
 }
 function attributesCompatible(fixed:MeshData,a:number,moving:MeshData,b:number,tol:number):boolean {
