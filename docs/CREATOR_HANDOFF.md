@@ -1909,7 +1909,7 @@ Installed Spark SHA-256 8a7711c0fa6d28f79f4103a6b8edd27f6e804701ca7f20ad812ba4c2
 - **Machinima → Camera keys → Capture camera key** gives the actor time on the timeline. Choose **Free camera**, then **Camera keys → Actor blocking → Record actor performance**. Move with the arrow keys and turn with Q/E. Stop, then keep or discard. Recording samples grounded positions and facing roughly ten times a second. The next existing pose, take end or 256 total poses stops recording. Keeping a performance adds one history entry. Save to persist it. This records editor blocking, not skeletal motion or a network replay.
 - For HREC footage, choose **Open HREC recording**, select a recorded view, trim the ticks and use **Append camera take**. This imports editable camera keys. It does not recreate the original game simulation. Timed sounds catch up with late frames and follow timeline speed, including pitch. Use 1× for original pitch.
 
-**Verification** — Windows Latest SHA-256 `8fbaf12994fb9b94bd4f90485e770de75c39edf1c2d7f5f1d345a99aaca8677b`. Simulated controller rays checked precise placement, turning, Save and history. Browser checks covered HREC camera keys, dialogue, WebM capture and Live Link with a simulated host. The installed actor performance test stopped under sustained GPU contention before confirming the saved poses. Physical tracking, comfort and reach on Vive, Index and Quest PCVR need headset tests. Confirm the same object position on host and guest before accepting a LAN edit.
+**Verification** — Windows Latest SHA-256 `8fbaf12994fb9b94bd4f90485e770de75c39edf1c2d7f5f1d345a99aaca8677b`. Simulated controller rays checked precise placement, turning, Save and history. Browser checks covered HREC camera keys, dialogue, WebM capture and Live Link with a simulated host. The later installed f8367908 check retained eight actor poses after Undo, Redo, Save and restart. Physical tracking, comfort and reach on Vive, Index and Quest PCVR need headset tests. Confirm the same object position on host and guest before accepting a LAN edit.
 
 ### Frame and preview a shot
 
@@ -1918,6 +1918,10 @@ In **Machinima → Camera keys**, choose **Capture camera key**. Open **Lens & c
 For a still, choose **Lens & composition → Capture PNG frame**. Use **Record silent WebM** for a silent viewport recording. These capture the editor view. For a separate window, expand **Camera keys → Named camera takes**, select the range and choose **Queue range in Recording Director**.
 
 Installed f8367908 toggled thirds, safe frame and center cross off and on, saved and read back two 3-second keys with 70° and 40° fields of view and −4° and 8° roll. The rendered timeline at 666.67 ms measured 66.214° on the smooth curve. The final view matched the second key. The C33 Windows workspace receipt separately verifies depth of field, PNG and silent WebM output. The first camera-range run verified these steps through the last timeline frame. Its later Director comparison stopped on different coordinate precisions. The export receipt is [Windows 30e4904b](fixtures/workspaces-extension-verification.json). No new PNG or WebM export is claimed on f8367908.
+
+In **Recording Director**, choose a saved **Camera**. Choose **Target** before **Movement**. **Look at object** keeps the camera in place. **Follow object** holds the camera’s offset from the target. **Orbit object** circles it. Select a saved camera again to return to a fixed shot. Use **Dock back** to return to the editor. These controls affect the editor view.
+
+The Windows candidate `9c8a1980` fixed lost target, timeline and transition selections. Both shots transferred at saved precision. The check used a stationary boulder in Blood Gulch. Following a moving player and controlling a running game camera remain unverified. Installed `f8367908` predates this fix.
 
 ### Record and keep an actor turn
 
