@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: bf24fa46 installed, same-path room recovery through solo gameplay passed. 886073d1 installed, with native solo Survival gate timeout return and death unlock verified. 8cb72407 installed and verified through direct CE to MCC Slayer play and stop. QA disposed. Installed 8183be77 passed the external Survival edit through gameplay. Earlier f8367908 passed CE objective groups, vehicles, source pickup rebuild and MCC13 direct vehicle/pickup copy readback. CE arena powerups passed 32 edited timers and both live windows. C32 remains incomplete. Classic CE 1.10 engine and two hosting rows verified from existing Windows receipts. Zero players joined. Keep matching client and startup open. 148 verified, 322 incomplete, 5 blocked, 0 deferred.
-Next action: Completion-first mode. Both original and unavailable B40 material room transfers passed. Keep stock solo Survival distinct from full Zombie and peer acceptance. Retain the existing kit and cache boundaries for later games.
+Next action: Completion-first mode. Both original and unavailable B40 material room transfers passed. Two local peers passed both waves and a reward in the B40 material room. Keep legacy Zombie and late joins separate. Retain the existing kit and cache boundaries for later games.
 
 ## Acceptance
 
@@ -37,6 +37,8 @@ Build Latest.bat passed on bf24fa46, SHA-256 0b1e743c98cc389d20c0fea678f4fd44d44
 Installed bf24fa46 transferred a saved room with the original B40 shader and four dependencies. Independent destination import, Undo/Redo and reopen passed. H1A and Invader confirmed two different floors in the compiled BSP. Solo Forerunner ran both waves and the reward on 19ccecf4 / 0979b26f. 193.595 s, 5690 MiB peak editor job commit, 498 MiB desktop VRAM delta, 1,478,804,508 peak logical temporary bytes. Source monitoring scope 338,951,184 bytes. Disposed. No rebuild.
 
 Preview 35 on installed bf24fa46 passed private campaign checks for revised MCC Outskirts 278e65da, Sierra 117 23b1eab6 and ODST SC100 191c0de8. See COMPATIBILITY_MATRIX.md#installed-campaign-checks-on-preview-35 for exact hashes, scope, resource peaks and cleanup. Retain the earlier prop observations separately. No additional release build.
+
+Installed bf24fa46 transferred a B40-shaded room to Survival. H1A and Invader verified both shaders and both starts. On MCC13 b896e446 / 86ea3a0d, two private Forerunner c7af86f6 processes agreed on three Grunt identities, wave starts at ticks 66 and 159, deaths at 69, 165 and 174, and the single reward at 90. Both players lived through tick 870. Same PC, one-life script, stock enemies. The first lobby runs had no Carousel in QA (211.030 and 200.807 s, peak logical bytes 2,270,054,459 and 2,270,527,077). The corrected private Direct Link run took 217.407 s, editor job peak commit 4410 MiB, desktop VRAM delta 501 MiB, temporary logical peak 2,336,419,018 bytes and source scope 338,965,372 bytes. All disposed. No build or new compiler cache.
 
 ## Deferred requests
 

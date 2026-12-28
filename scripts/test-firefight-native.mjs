@@ -40,6 +40,7 @@ const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==
 const moveRoom=process.env.SPARK_NATIVE_MOVE_ROUND==='1';
 const transferRoom=process.env.SPARK_NATIVE_ROOM_TRANSFER==='1';
 const carryShader=transferRoom&&process.env.SPARK_NATIVE_ROOM_SURFACE==='carry';
+const roomPair=carryShader&&process.env.SPARK_NATIVE_ROOM_PAIR==='1';
 const surfaceRecovery=transferRoom&&process.env.SPARK_NATIVE_ROOM_SURFACE==='1';
 const sourceShader=surfaceRecovery||carryShader;
 if(transferRoom&&(!zombieModeReview||!wavePickup||resultReview||moveRoom))throw Error('Room transfer needs the two-wave Survival supply fixture');
@@ -1007,14 +1008,16 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    if(wavePickup&&zombieModeReview)p.quickForge.spawns[0].position=[-1,3,0.1];
    if(timeoutReview)p.quickForge.spawns[0].facing=0;
-   if(countReview){
+   if(countReview||roomPair){
     // Keep the ramp out of the line of sight for the native combat check.
     p.quickForge.spawns[0].position=[-1,3,0.1];
     // Separate firing lanes for co-op. A single start stacks the joining player
     // directly behind the host with friendly fire enabled.
     p.quickForge.spawns.push({...p.quickForge.spawns[0],id:crypto.randomUUID(),name:'North start',position:[-1,4.5,0.1]});
-    p.firefight.waves[0].groups[0].count=2;
-    p.firefight.waves[1].groups[0].count=1;
+    if(countReview){
+     p.firefight.waves[0].groups[0].count=2;
+     p.firefight.waves[1].groups[0].count=1;
+    }
    }
    // Loose tags do not prove a matching source across projects. Substitute a
    // destination weapon explicitly, then remove its reference placement.
@@ -1816,6 +1819,15 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    const query=await run(path.join(invader,'invader-edit.exe'),['-t',readback,'-G','encounters[*].name','-G','encounters[*].squads[*].normal_diff_count','-G','encounters[*].squads[*].starting_locations[*].position','-G','scripts[*].name',scenario+'.scenario']);
    const text=query.stdout.trim();expect(text).toContain('gs_w01_g01');if(sets)expect(text).not.toContain('gs_w02_g01');else expect(text).toContain('gs_w02_g01');expect(text).toContain('gs_ff_bootstrap');expect(text).toContain('gs_firefight');
    const field=async(key,flag='-G')=>(await run(path.join(invader,'invader-edit.exe'),['-t',readback,flag,key,scenario+'.scenario'])).stdout.trim();
+   if(roomPair){
+    const starts=(await field('player_starting_locations[*].position')).split(/\r?\n/).map(p=>p.split(',').map(Number));
+    expect(starts).toHaveLength(2);
+    for(const [i,start] of starts.entries()){
+     expect(start).toHaveLength(3);
+     start.forEach((v,j)=>expect(v).toBeCloseTo(p.quickForge.spawns[i].position[j],4));
+    }
+    report.playerStarts=starts;
+   }
    if(sourceShader){
     const bsp=(await field('structure_bsps[0].structure_bsp')).replaceAll('\\','/');
     expect(bsp).toMatch(/^levels\/quickforge\/[a-z0-9_/]+\.scenario_structure_bsp$/i);

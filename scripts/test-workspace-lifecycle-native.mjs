@@ -77,12 +77,12 @@ if (source==='--installed') {
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
-  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout','survival-door','survival-revision','survival-room','survival-materials','survival-shader','survival-working-start'].includes(destination);
+  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout','survival-door','survival-revision','survival-room','survival-materials','survival-shader','survival-shader-coop','survival-working-start'].includes(destination);
   const room=destination==='firefight-room';
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -826,6 +826,60 @@ function nativeItemFrames(log){
   return frames;
 }
 
+function roundActors(log,role){
+  const rows=[...log.matchAll(/network test: actor (\d+) (host|local|client) (\w+) (\w+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([01]) /g)]
+    .filter(m=>role?m[2]===role:m[2]!=='client')
+    .map(m=>({tick:+m[1],id:m[3],definition:m[4],pos:m.slice(5,8).map(Number),alive:+m[8]>0&&m[10]==='0'})).sort((a,b)=>a.tick-b.tick);
+  const seen=new Map();
+  for(const row of rows)if(row.alive&&!seen.has(row.id))seen.set(row.id,row);
+  return [...seen.values()].map(row=>({...row,death:rows.find(r=>r.id===row.id&&r.tick>row.tick&&!r.alive)?.tick}));
+}
+
+function compareRoundPeers(matched,copies,release,peerRelease){
+  // Both actor traces sample every three ticks. Item snapshots are once per
+  // second, and local object indices need not match across peers.
+  for(const [i,actor] of matched.entries()){
+    assertion(Math.abs(copies[i].tick-actor.tick)).toBeLessThanOrEqual(3);
+    assertion(Math.abs(copies[i].death-actor.death)).toBeLessThanOrEqual(3);
+  }
+  assertion(Math.abs(release.first.tick-peerRelease.first.tick)).toBeLessThanOrEqual(30);
+  assertion(Math.hypot(...release.first.pos.map((v,i)=>v-peerRelease.first.pos[i]))).toBeLessThan(0.25);
+}
+
+function verifyRoomPeers(host,guest,matched,hostRelease,name){
+  const clients=roundActors(guest,'client');
+  const playerFrames=log=>log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&l.includes(' player 0: (')&&l.includes(' player 1: ('))
+    .map(line=>({tick:Number(line.match(/network test: tick (\d+)/)?.[1]),local:Number(line.match(/\| local ([01]) camera/)?.[1]),
+      players:[...line.matchAll(/ player ([01]): \(([-\d.]+) ([-\d.]+) ([-\d.]+)\) h([\d.]+)\//g)].map(m=>({id:+m[1],x:+m[2],y:+m[3],hp:+m[5]}))}))
+    .sort((a,b)=>a.tick-b.tick);
+  const [a,b]=[host,guest].map(playerFrames);
+  console.log('Co-op room observations',JSON.stringify({host:[a[0],a.at(-1)],guest:[b[0],b.at(-1)],clients:clients.slice(0,5)}));
+  assertion(guest).toContain('renderer=bgfx-d3d11');
+  assertion(guest.toLowerCase()).toContain(name.toLowerCase());
+  const death=Math.max(...matched.map(m=>m.death));
+  for(const frames of [a,b]){
+    assertion(frames.length).toBeGreaterThan(1);
+    assertion(frames[0].tick).toBeLessThan(matched[0].tick);
+    assertion(frames.at(-1).tick).toBeGreaterThan(death);
+    assertion(new Set(frames.map(f=>f.local)).size).toBe(1);
+    assertion(frames.every(f=>f.players.length===2&&f.players.every(p=>p.hp>0))).toBe(true);
+    for(const y of [3,4.5])assertion(frames[0].players.some(p=>Math.hypot(p.x+1,p.y-y)<0.3)).toBe(true);
+  }
+  assertion([a[0].local,b[0].local].sort()).toEqual([0,1]);
+  assertion(clients).toHaveLength(3);
+  const copies=matched.map(actor=>{
+    const copy=clients.find(c=>c.id===actor.id);
+    assertion(copy?.definition).toBe(actor.definition);
+    assertion(copy.death).toBeGreaterThan(copy.tick);
+    assertion(Math.hypot(...copy.pos.map((v,i)=>v-actor.pos[i]))).toBeLessThan(0.375);
+    return copy;
+  });
+  assertion(copies.slice(1).every(r=>r.tick>copies[0].death)).toBe(true);
+  const release=verifyWavePickup(guest,hostRelease.pickup,copies);
+  compareRoundPeers(matched,copies,hostRelease,release);
+  return {host:a[0].local,guest:b[0].local,through:Math.min(a.at(-1).tick,b.at(-1).tick),copies,release};
+}
+
 function verifyWavePickup(log,pickup,matched,victory=false){
   const frames=nativeItemFrames(log);
   const tag=pickup.tag.toLowerCase().replace(/\.weapon$/,'');
@@ -922,7 +976,8 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   const door=suite==='survival-door';
   const revise=suite==='survival-revision';
   const sets=suite==='survival-sets',timeout=door||revise||suite==='survival-timeout';
-  const recovery=suite==='survival-materials',carry=suite==='survival-shader',transfer=recovery||carry||suite==='survival-room';
+  const paired=suite==='survival-shader-coop';
+  const recovery=suite==='survival-materials',carry=paired||suite==='survival-shader',transfer=recovery||carry||suite==='survival-room';
   const workingStart=suite==='survival-working-start';
   const move=suite==='firefight-room-play',survival=transfer||sets||timeout||workingStart||suite==='survival-supplies';
   const expectedMode=survival?'zombieSurvival':'firefight';
@@ -942,6 +997,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   if(move)Object.assign(env,{SPARK_NATIVE_WAVE_ZONES:'1',SPARK_NATIVE_MOVE_ROUND:'1'});
   else Object.assign(env,{SPARK_NATIVE_WAVE_PICKUP:'1',SPARK_NATIVE_ZOMBIE_AUTHORING:survival?'1':'0'});
   if(transfer)env.SPARK_NATIVE_ROOM_TRANSFER='1';
+  if(paired)env.SPARK_NATIVE_ROOM_PAIR='1';
   if(recovery||carry)env.SPARK_NATIVE_ROOM_SURFACE=carry?'carry':'1';
   if(workingStart)env.SPARK_NATIVE_WORKING_START='1';
   if(sets)env.SPARK_NATIVE_SURVIVAL_SETS='1';
@@ -970,6 +1026,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   }
   assertion(mode).toMatchObject({cacheSha256,mode:expectedMode,cacheVersion:13,scenarioType:0});
   assertion(nativeCounts).toEqual(sets?[1]:[1,2]);
+  if(paired)assertion(report.playerStarts).toEqual([[-1,3,0.1],[-1,4.5,0.1]]);
   if(transfer){
     assertion(report.roomTransfer).toMatchObject({undoRedo:true,reopened:true,sourceUnchanged:true});
     assertion(report.roomTransfer.source).not.toBe(report.roomTransfer.destination);
@@ -1023,8 +1080,9 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   console.log('Native round export',JSON.stringify({...proof,pickup,reward}));
   await context.beginRendering('large');
   const sample=await windowsResources([dir],context.commandGuard);
-  intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
-  if(Math.min(sample.ram,sample.commit)<5120+2550)throw Error('Insufficient room for the campaign client');
+  const clients=paired?2:1;
+  intensivePressure(sample,true,0,true,clients*capturePlan(sample.vram,true).planned);
+  if(Math.min(sample.ram,sample.commit)<5120+clients*2550)throw Error('Insufficient room for the selected campaign clients');
   const name=path.basename(mode.fileName,'.map');
   const game=privateCaptureEnv(dir,'d3d11','mcc_maps\\'+name+':coop','',logs,true);
   for(const key of Object.keys(game))if(key.startsWith('HALO_PATHTRACE_'))delete game[key];
@@ -1043,10 +1101,10 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     Object.assign(game,{HALO_NETWORK_TEST_AIM_AI:'0',HALO_EXIT_AFTER:door?'29':'19',HALO_VIRTUAL_GAMEPADS:'1',
       HALO_TEST_INPUT:'menu:'+(door?[...Array(7).fill('wait,hold:W'),...Array(7).fill('wait,hold:S')]:Array(10).fill('wait,hold:W')).join(',')});
   }
-  async function launch(file,args){
+  async function launch(file,args,env=game,cwd=dir){
     const target=path.join(logs,file),stream=await fs.open(target,'wx');
     const diagnostics=await fs.open(target+'.stderr','wx');
-    try{await run(exe,args,{...context,deadlineSeconds:48},{cwd:dir,env:game,stdio:['ignore',stream.fd,diagnostics.fd]});}
+    try{await run(path.join(cwd,'forerunner.exe'),args,{...context,deadlineSeconds:paired?64:48},{cwd,env,stdio:['ignore',stream.fd,diagnostics.fd]});}
     finally{
       await Promise.all([stream.close(),diagnostics.close()]);
       const tail=await fs.readFile(target+'.stderr','utf8');
@@ -1057,15 +1115,50 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   const check=JSON.parse(await launch('check.log',['--spark-check-map',path.relative(dir,map)]));
   console.log('Forerunner map admission',check);
   assertion(check).toMatchObject({mode:expectedMode,cacheVersion:13,scenarioType:0});
-  const trace=await launch('session.log',[]);
+  async function readSession(trace,file,env){
+    return trace+'\n'+await fs.readFile(path.join(logs,file+'.stderr'),'utf8')+'\n'+
+      await fs.readFile(path.join(env.HALO_LOG_ROOT,'debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
+  }
+  let guestLog,trace;
+  if(paired){
+    const guest=path.join(context.directory,'round-guest');
+    await fs.mkdir(guest);
+    for(const folder of ['logs','cache','saves'])await fs.mkdir(path.join(guest,folder));
+    // System Link briefly selects the stock lobby level before applying
+    // the authored MCC scenario. Keep it private and verify both copies.
+    const stock=path.join(engine,'maps','carousel.map'),lobby=path.join(dir,'maps','carousel.map');
+    const stockHash=await hash(stock);
+    await fs.copyFile(stock,lobby,fs.constants.COPYFILE_EXCL);
+    assertion(await hash(lobby)).toBe(stockHash);
+    for(const file of ['forerunner.exe','SDL3.dll','openxr_loader.dll']){
+      const source=path.join(dir,file),target=path.join(guest,file);
+      await fs.copyFile(source,target,fs.constants.COPYFILE_EXCL);
+      assertion(await hash(target)).toBe(await hash(source));
+    }
+    // Each process owns its profile, logs and cache. Both consume the exact
+    // same checked private file set. Never advertise or fetch a missing map.
+    Object.assign(game,{HALO_NETWORK_TEST:'host:mcc_maps\\'+name+':coop',HALO_NET_BROADCAST:'127.0.0.232',
+      HALO_NET_MAP_DOWNLOADS:'never',HALO_NET_MAP_DOWNLOADS_FROM_HOST:'off',
+      HALO_NET_COOP_ENEMIES_MODE:'none',HALO_NETWORK_TEST_START:'12',HALO_EXIT_AFTER:'46'});
+    const join={...game,HALO_NETWORK_TEST:'direct:127.0.0.231:5150',HALO_NET_ADDRESS:'127.0.0.232',HALO_NET_BROADCAST:'127.0.0.231',
+      HALO_SAVE_ROOT:path.join(guest,'saves'),HALO_CACHE_ROOT:path.join(guest,'cache'),HALO_CONFIG_FILE:path.join(guest,'config.toml'),
+      HALO_SCREENSHOT_DIR:path.join(guest,'logs'),HALO_LOG_ROOT:path.join(guest,'logs')};
+    const peers=await Promise.allSettled([launch('session.log',[]),launch('guest.log',[],join,guest)]);
+    await intact();
+    for(const file of [stock,lobby])assertion(await hash(file)).toBe(stockHash);
+    assertion(await hash(path.join(guest,'forerunner.exe'))).toBe(runtime);
+    for(const peer of peers)if(peer.status==='rejected')throw peer.reason;
+    guestLog=await readSession(peers[1].value,'guest.log',join);
+    trace=peers[0].value;
+  }else trace=await launch('session.log',[]);
   await intact();
-  const log=trace+'\n'+await fs.readFile(path.join(logs,'session.log.stderr'),'utf8')+'\n'+
-    await fs.readFile(path.join(logs,'debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
-  const rows=[...log.matchAll(/network test: actor (\d+) (?:host|local) (\w+) (\w+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([01]) /g)]
-    .map(m=>({tick:+m[1],id:m[2],pos:m.slice(4,7).map(Number),alive:+m[7]>0&&m[9]==='0'})).sort((a,b)=>a.tick-b.tick);
-  const seen=new Map();
-  for(const row of rows)if(row.alive&&!seen.has(row.id))seen.set(row.id,row);
-  const first=[...seen.values()].map(row=>({...row,death:rows.find(r=>r.id===row.id&&r.tick>row.tick&&!r.alive)?.tick}));
+  const log=await readSession(trace,'session.log',game);
+  if(paired)for(const [role,text] of [['host',log],['guest',guestLog]]){
+    const events=[...new Set(text.split(/\r?\n/).filter(l=>!l.includes('network test: tick ')&&/hosting |direct target|lobby|joining|connecting|refused|reject|map missing|network test: (host status|starting|join|error|cannot)|firefight|survival_supply_gate|disconnected|connection lost/i.test(l)))];
+    console.log('Round lobby',role,JSON.stringify(events.slice(-22).map(l=>l.slice(0,200))));
+    if(!text.includes('network test: tick '))console.log('No gameplay samples for',role);
+  }
+  const first=roundActors(log,paired?'host':null);
   console.log('Live starts',JSON.stringify(first.slice(0,6)),log.split(/\r?\n/).filter(l=>/director disabled|relay_sweep|renderer=/.test(l)).slice(0,6));
   assertion(log.includes('renderer=bgfx-d3d11')).toBe(true);
   assertion(log.toLowerCase().includes(name.toLowerCase())).toBe(true);
@@ -1201,7 +1294,8 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   assertion(matched.every(r=>r.death>r.tick)).toBe(true);
   assertion(matched.slice(1).every(r=>r.tick>matched[0].death)).toBe(true);
   const release=move?undefined:verifyWavePickup(log,pickup,matched);
-  console.log('Native round verified',JSON.stringify({...proof,matched,release}));
+  const peers=paired?verifyRoomPeers(log,guestLog,matched,release,name):undefined;
+  console.log('Native round verified',JSON.stringify({...proof,matched,release,peers}));
 }
 
 // The ODST companion takes a file set, not a CE --spark-map receipt.

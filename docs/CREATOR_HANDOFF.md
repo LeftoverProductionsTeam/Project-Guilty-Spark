@@ -1024,6 +1024,35 @@ Run `node scripts/test-workspace-lifecycle-native.mjs --installed survival-room`
 | Mode receipt | `c064df36624becd87aff795894bb8bad68d1d1bdcaec77a79c26da96c49ccfb5` |
 | Forerunner | `1c0b1a90d51e560ad4616c4faf168af7b79fcce88ca83c7432f930bfad2de43b` |
 
+### Play a transferred Survival room in co-op
+
+Give each player a separate **Player start** with a clear line of fire. [Transfer the room and its materials](#bring-a-saved-rooms-original-material-with-it), choose the receiving map’s weapon, and select the transferred zone for wave two. Under **Firefight rules**, release the weapon when wave one clears. Choose **Prepare native solo round**, save and build. Use the exported map and its matching mode file together. In Forerunner, host that campaign-style map in co-op with Runtime Waves off. The native script still tracks one designated player. A second player does not add a life.
+
+**Windows check** · Installed Spark `bf24fa46` used a disposable two-start fixture. The installed editor saved a Firefight room with the B40 floor, an enemy zone and a linked weapon. After restart the test dropped it into Survival, replaced the pistol with the local shotgun, moved the set, used Undo/Redo, saved and reopened. H1A rebuilt the scenario. Invader found the original and imported shaders, two player starts at (−1, 3, 0.1) and (−1, 4.5, 0.1), and all three enemy starts. The source project and B40 were unchanged.
+
+Two private D3D11 processes on one PC ran the same exported pair with automated aim. Both used separate profiles and caches. The host used authored encounter counts without additional per-player enemies. The host reported the native script had disabled the built-in director. Host slot 0 and guest slot 1 saw the following events on the same simulation ticks.
+
+| Event | Tick | Shared observation |
+| --- | ---: | --- |
+| First enemy appeared | 66 | `e2790003` at (4, 3) |
+| First death | 69 | Neither client saw a shotgun at tick 60 |
+| Shotgun appeared | 90 | One unheld pickup at (10.86, −4.02, 0.01) |
+| Reinforcements | 159 | `e283000b` and `e2800003` at (9.625, 2.625) and (10.375, 2.625) |
+| Second wave cleared | 165 and 174 | Both clients recorded the same deaths |
+| Last common sample | 870 | Both players were alive and both clients still reported the shotgun |
+
+The check covers stock Grunts in a newly compiled Survival scenario. It does not prove late joining, separate PCs, infection, restored Zombie Apocalypse rules, team lives or visual fidelity. The launcher used private Direct Link. The editor did not initiate the join.
+
+Run `node scripts/test-workspace-lifecycle-native.mjs --installed survival-shader-coop`. Two attempts stayed in the lobby. The host log identified a missing Carousel map in the disposable runtime. The successful run staged the stock lobby map separately and verified its hash before and after. The peer timing and position comparisons were also replayed against the recorded observations and rejected four altered traces.
+
+| File | SHA-256 |
+| --- | --- |
+| Compiled BSP | `f92c5d3368894c4ba5914f2e3e8c20bee11e7b18c989bc300f87c46f4d4b8ddd` |
+| MCC13 map | `b896e44682a1fbd0542138a7a728d127a3d6e88c3b69129438e6dfdd3992159c` |
+| Mode file | `86ea3a0d9d37ca53fb4fcc76886c61438ee87cf20157416c083fa0d3a364c027` |
+| Generated script | `e9527b552a2ef5cb68fc0d884a2ea0404aad22f35f6460307d11fa2398c05af6` |
+| Forerunner | `c7af86f6e836ff53f95ab66611de7e42b8fafe6d65921d0dae01ad412283dcfb` |
+
 ### Bring a saved room’s original material with it
 
 Keep the source project in your library. In the donor’s **BSP Workshop**, select the source map under **Workshop texture source**, select its floor under **Assign source-map shader** and choose **Include shader & dependencies**. Save the room with its items and enemy zones. Drop the set into the second map. Choose the local weapon and wave assignments, then use **Select last drop** to move them together. Save and reopen before building.
