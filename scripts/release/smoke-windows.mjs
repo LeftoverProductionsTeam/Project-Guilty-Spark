@@ -1617,12 +1617,16 @@ try {
         }
       }
       const crossing=process.env.SPARK_SQUAD_CROSSING==='1';
+      const alliedPatrol=passage&&process.env.SPARK_SQUAD_PATROL==='allied';
+      const marinePatrol=alliedPatrol||passage&&process.env.SPARK_SQUAD_PATROL==='marines';
+      const marineActor='characters/marine_armored/marine_armored assault rifle';
       if(crossing){
         const ai=page.locator('.forge-ai-encounters');
         const selector=ai.getByLabel('Campaign encounter',{exact:true});
         const route=ai.locator('.campaign-patrol');
         const squads=await read();
         const patrolIndex=reversePatrol?3:1;
+        if(marinePatrol)await panel.getByRole('button',{name:/^(Load kit enemies & weapons|Refresh kit)$/}).click({timeout:8000});
         for(const squad of squads){
           await selector.selectOption(squad.name);
           await panel.getByLabel('Squad faction').selectOption('human');
@@ -1633,6 +1637,10 @@ try {
             const active=[squads[patrolIndex],squads[reversePatrol?0:2]].includes(squad);
             await panel.getByLabel('Create actors when the map starts').setChecked(active);
             if(active)await number('Squad amount',1);
+            if(active&&marinePatrol){
+              await panel.getByLabel('Enemy type').selectOption(marineActor,{timeout:15000});
+              await panel.getByLabel('Spawn weapon').selectOption('');
+            }
           }
         }
         await selector.selectOption(squads[patrolIndex].name);
@@ -1714,9 +1722,46 @@ try {
         }
         const reviewed=await read();
         expect(reviewed.every(e=>e.team==='human')).toBe(true);
+        if(marinePatrol){
+          const active=reviewed.filter(e=>e.startActive);
+          expect(active).toHaveLength(2);
+          for(const e of active){
+            expect(e.actorPath).toBe(marineActor);
+            expect(e.spawner.weapon).toBeFalsy();
+          }
+        }
         expect(reviewed[patrolIndex].behavior).toMatchObject({initialState:'moving_loop_back_and_forth',returnState:'moving_loop_back_and_forth'});
       }
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===playTitle).id;
+      if(alliedPatrol){
+        await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
+        const properties=page.locator('.forge-inspector:visible');
+        await properties.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+        const logic=properties.locator('.forge-logic-events');
+        if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+        await logic.getByRole('button',{name:'Add sequence',exact:true}).click({timeout:10000});
+        const rule=logic.locator('.forge-logic-rule').last();
+        await rule.getByLabel('Logic event',{exact:true}).selectOption('timer');
+        const timer=rule.getByLabel('Logic timer seconds',{exact:true});
+        await timer.fill('0.1');await timer.press('Enter');
+        await rule.getByLabel('Sequence step 1',{exact:true}).selectOption('alliance');
+        const relationship=rule.getByLabel('Relationship');
+        await relationship.selectOption('remove');
+        await relationship.selectOption('form');
+        const readRule=async()=>(await call('open_project',{id:projectId})).project.quickForge.logic?.rules.at(-1);
+        for(const [key,allied] of [['',true],['Control+z',false],['Control+y',true]]){
+          if(key)await page.keyboard.press(key);
+          await page.keyboard.press('Control+s');
+          await expect.poll(readRule,{timeout:12000}).toMatchObject({enabled:true,event:{kind:'timer',seconds:0.1},
+            actions:[{kind:'alliance',first:'player',second:'human',allied}]});
+        }
+        const before=await readRule();
+        await page.reload();await chooseTool(page,'Map library');
+        await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+        await chooseTool(page,'Level editor');
+        expect(await readRule()).toEqual(before);
+        console.log('Reopened player and Marine alliance',JSON.stringify(before));
+      }
       const renderHandoff=process.env.SPARK_SQUAD_HANDOFF==='render';
       let crew;
       if(process.env.SPARK_SQUAD_CREW==='1'){
@@ -1913,6 +1958,11 @@ try {
       for(const entry of entries.filter(e=>e.spawner.health)){
         const actor=inspection.tags.find(t=>t.class==='actv'&&t.path==='gs_actor_'+entry.name);
         expect(actor?.fields.find(f=>f.key==='actor-variant-health')?.value).toBe(entry.spawner.health);
+        if(marinePatrol&&entry.startActive){
+          const unit=inspection.tags.find(t=>t.id===actor.references.find(r=>r.label==='Actor unit')?.targetId);
+          expect(unit?.path.replaceAll('\\','/')).toMatch(/^characters\/marine/i);
+          console.log('Native patrol unit',entry.name,unit.path,unit.id.toString(16));
+        }
         if(single){
           const linked=label=>inspection.tags.find(t=>t.id===actor.references.find(r=>r.label===label)?.targetId);
           expect(linked('Actor weapon')?.path.replaceAll('\\','/')).toBe(single.weapon);
@@ -1921,7 +1971,7 @@ try {
       }
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
-      receipt.squadCopy={single,crew,crossing,passage,reversePatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={single,crew,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';
