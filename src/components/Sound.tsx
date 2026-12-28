@@ -5,6 +5,7 @@ import type { Asset, SoundInspection } from '../types';
 import type { CueName, LocalCueReference } from '../interfacePreferences';
 import { Notice } from './ui';
 import SoundAudition from './SoundAudition';
+import {useTextureResourceScope} from '../textureResourceScope';
 import '../soundInspector.css';
 
 export default function Sound({ projectId, tagId, sourceHash = '', onAssign, onResources, active = true,
@@ -20,6 +21,7 @@ export default function Sound({ projectId, tagId, sourceHash = '', onAssign, onR
   const [selected,setSelected]=useState(''),[repeat,setRepeat]=useState(false),[volume,setVolume]=useState(.65);
   const [choice, setChoice] = useState('');
   const [importing, setImporting] = useState(false);
+  const resources=useTextureResourceScope(projectId);
   const request = useRef(0);
   useEffect(() => {
     const token = ++request.current;
@@ -44,7 +46,7 @@ export default function Sound({ projectId, tagId, sourceHash = '', onAssign, onR
     return () => {
       ++request.current;
     };
-  }, [projectId, tagId, sourceHash]);
+  }, [projectId, tagId, sourceHash, resources]);
   const sample=inspection?.permutations.find(p=>`${p.pitchRange}:${p.permutation}`===selected);
   return (
     <section className="analysis-card sound-inspector">
@@ -56,17 +58,17 @@ export default function Sound({ projectId, tagId, sourceHash = '', onAssign, onR
             {p.name||`Range ${p.pitchRange} / ${p.permutation}`}{p.durationSeconds!==null?` · ${p.durationSeconds.toFixed(2)} s`:''}
           </option>)}
         </select>
-        {sample?.available&&<SoundAudition key={`${projectId}:${tagId}:${selected}`} label="Play sample" volume={volume} repeat={repeat} enabled={active}
+        {sample?.available&&<SoundAudition key={`${projectId}:${tagId}:${selected}:${resources}`} label="Play sample" volume={volume} repeat={repeat} enabled={active}
           tracks={async()=>[{projectId,tagId,sourceHash:sourceHash||inspection!.sourceSha256,pitchRange:sample.pitchRange,permutation:sample.permutation}]}/>}
       </div>
       {busy && <p role="status">Reading bounded audio data…</p>}
       {error && <Notice>{error}</Notice>}
       {inspection&&!sample?.available&&<Notice>{sample?.reason??inspection.warnings[0]??'No playable sample. Connect this map’s original sound resources.'}</Notice>}
-          {onAssign && sample?.available && <div className="sound-assign">
+          {onAssign && sample?.available && sample.sha256 && <div className="sound-assign">
             <small>Assign to menu event</small>
             {([['select', 'Navigate'], ['confirm', 'Confirm'], ['warning', 'Warning']] as const).map(([cue, label]) => (
               <button key={cue} type="button" className="small-button" onClick={() => onAssign(cue, {
-                projectId, tagId, pitchRange: sample.pitchRange, permutation: sample.permutation,
+                projectId, tagId, pitchRange: sample.pitchRange, permutation: sample.permutation, sampleSha256:sample.sha256!,
                 sourceHash:sourceHash||inspection!.sourceSha256, label: `${sample.name || `Tag ${tagId}`} (${label})`,
               })}>{label}</button>
             ))}

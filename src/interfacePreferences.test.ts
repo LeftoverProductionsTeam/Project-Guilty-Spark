@@ -41,6 +41,17 @@ describe('local Halo interface profiles', () => {
     expect(loaded.theme).toBe('covenant');
     expect(loaded.uiAudioEnabled).toBe(false);
   });
+  it('preserves only valid source fingerprints and rejects broken pins without dropping back to an unpinned choice',()=>{
+    const sourceHash='a'.repeat(64);
+    const select={projectId:'ui',tagId:1,pitchRange:0,permutation:0,label:'Cursor',sourceHash,sampleSha256:'b'.repeat(64)};
+    const bitmap={projectId:'ui',bitmapTagId:2,sourceSha256:sourceHash,resourceSha256:'c'.repeat(64)};
+    const profile={schemaVersion:1,cues:{select},bitmap};
+    expect(sanitizeInterfacePreferences(profile)).toMatchObject(profile);
+    const invalid=sanitizeInterfacePreferences({...profile,cues:{select:{...select,sampleSha256:'broken'}},
+      bitmap:{...bitmap,resourceSha256:'broken'}});
+    expect(invalid.cues.select).toBeUndefined();
+    expect(invalid.bitmap).toBeNull();
+  });
   it('does not crash on malformed saved data', () => {
     expect(readInterfacePreferences({ getItem: () => '{broken' })).toEqual(DEFAULT_INTERFACE);
   });

@@ -15,6 +15,8 @@ export interface LocalCueReference {
   pitchRange: number;
   permutation: number;
   sourceHash: string;
+  /** Original sample bytes, independent of the playable WAV encoding. */
+  sampleSha256?: string;
   label: string;
 }
 export interface InterfacePreferences {
@@ -90,6 +92,7 @@ export function validCueRef(v: unknown): v is LocalCueReference {
     Number.isSafeInteger(v.pitchRange) && (v.pitchRange as number) >= 0 && (v.pitchRange as number) < 65536 &&
     Number.isSafeInteger(v.permutation) && (v.permutation as number) >= 0 && (v.permutation as number) < 65536 &&
     typeof v.sourceHash === 'string' && v.sourceHash.length <= 128 &&
+    (v.sampleSha256===undefined || (typeof v.sampleSha256==='string' && /^[a-f0-9]{64}$/i.test(v.sampleSha256))) &&
     typeof v.label === 'string' && v.label.length <= 256;
 }
 export function sanitizeInterfacePreferences(v: unknown): InterfacePreferences {
@@ -100,7 +103,8 @@ export function sanitizeInterfacePreferences(v: unknown): InterfacePreferences {
     const ref=rawCues[cue];
     if(!validCueRef(ref))continue;
     const {projectId,tagId,pitchRange,permutation,sourceHash,label}=ref;
-    cues[cue]={projectId,tagId,pitchRange,permutation,sourceHash,label};
+    cues[cue]={projectId,tagId,pitchRange,permutation,sourceHash,label,
+      ...(ref.sampleSha256?{sampleSha256:ref.sampleSha256.toLowerCase()}:{})};
   }
   return {
     schemaVersion: 1,
@@ -136,6 +140,7 @@ export function sanitizeInterfacePreferences(v: unknown): InterfacePreferences {
     bitmapBackground:v.bitmapBackground===true && validLocalInterfaceBitmapRef(v.bitmap),
     bitmap: validLocalInterfaceBitmapRef(v.bitmap) ? {
       projectId:v.bitmap.projectId,bitmapTagId:v.bitmap.bitmapTagId,sourceSha256:v.bitmap.sourceSha256.toLowerCase(),
+      ...(v.bitmap.resourceSha256?{resourceSha256:v.bitmap.resourceSha256.toLowerCase()}:{}),
       ...(v.bitmap.sprite?{sprite:{sequence:v.bitmap.sprite.sequence,frame:v.bitmap.sprite.frame}}:{}),
     } : null,
   };

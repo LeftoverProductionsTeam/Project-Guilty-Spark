@@ -7,6 +7,34 @@ import {expect} from '@playwright/test';
 import {Quaternion,Vector3} from 'three';
 import {chooseTool,openDrawer} from './navigation.ts';
 
+// docs/COMPATIBILITY_MATRIX.md, 84d702c3, D3D11 frame 300. The compiled
+// scenarios have fresh project IDs. Compare the same view and sampled rays,
+// not the old cache bytes, window size or an exact GPU screenshot hash.
+const padBaseline={
+  red:{game:[193.506,64.459,38.251],editor:[254.997,98.13,49.677],absoluteError:[61.491,33.746,14.808]},
+  blue:{game:[79.451,85.046,191.856],editor:[123.759,129.578,254.175],absoluteError:[44.309,44.532,62.319]},
+};
+
+export function comparePadLighting(colour,{shot,comparison}){
+  const before=padBaseline[colour];
+  const {samples,meanGame,meanEditor,absoluteError}=comparison;
+  const rgb=v=>Array.isArray(v)&&v.length===3&&v.every(c=>Number.isFinite(c)&&c>=0&&c<=255);
+  if(!before||samples!==3387||!rgb(meanGame)||!rgb(meanEditor)||!rgb(absoluteError)||
+    !Array.isArray(shot.eye)||shot.eye.length!==3||
+    !(Math.hypot(shot.eye[0]-98.6586,shot.eye[1]+149.6533,shot.eye[2]-4.62)<.002)||
+    !(Math.abs(shot.fov-48.1103)<.002)||!(shot.forward[2]<-.98))
+    throw Error('Cannot compare '+colour+' lighting: expected the stationary CE landing pad camera and 3,387 matching rays.');
+  const luma=([r,g,b])=>.2126*r+.7152*g+.0722*b;
+  const average=([r,g,b])=>(r+g+b)/3;
+  const gameDrift=Math.max(...meanGame.map((value,i)=>Math.abs(value-before.game[i])));
+  // Require a change larger than 8-bit rounding and any observed shift in
+  // the game reference. A darker image alone must not pass the RGB check.
+  const margin=1+gameDrift;
+  const rgbGain=average(before.absoluteError)-average(absoluteError);
+  const brightnessGain=Math.abs(luma(before.editor)-luma(before.game))-Math.abs(luma(meanEditor)-luma(meanGame));
+  return {colour,baseline:'84d702c3',margin,rgbGain,brightnessGain,improved:rgbGain>margin&&brightnessGain>margin};
+}
+
 // Independent readback of the camera and map identity only. The installed
 // application must process the untouched file through its own importer.
 function stationaryView(bytes,sha,pad){

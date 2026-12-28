@@ -130,11 +130,10 @@ import { encodeHaloSourceTiff } from '../haloTiff';
 import { matchLocalShaderTextures } from '../shaderTextureMatching';
 import { buildMaterialAudit } from '../materialAudit';
 import { auditHaloBspRender } from '../bspRenderAudit';
-import { inspectLightmapPages, matchLocalLightmapPages, lightmapPageKey,objectLightingPoint,sampleIncidentRadiosity,sceneryLightPoints } from '../haloLightmap';
+import { inspectLightmapPages, matchLocalLightmapPages, lightmapPageKey,objectLightingPoint,sampleIncidentRadiosity } from '../haloLightmap';
 import type {SourceObjectLighting} from '../haloLightmap';
 import {useNativeObjectLighting} from '../useNativeObjectLighting';
 import {useIncidentSurfaceIndex} from '../useIncidentSurfaceIndex';
-import type {ObjectLightProbe} from '../useNativeObjectLighting';
 import { exportMeshObj } from '../haloObj';
 import { downloadLocalText } from '../exportHelpers';
 import { validateSceneTransform } from '../sourcePreflight';
@@ -441,7 +440,7 @@ function Scene({
   onAddSelection,
   onTransform,
   onOpenTag, bspLens,
-  shaderTextures,
+  shaderTextures, appliedBaseBitmaps,
   onPickSurface,
   lightmapTextures,
   mode,
@@ -476,6 +475,7 @@ function Scene({
   bspLens: boolean;
   onPickSurface?: (pick:NativeSurfacePick,additive:boolean)=>void;
   shaderTextures: Record<number, THREE.Texture>;
+  appliedBaseBitmaps: Readonly<Record<number,number>>;
   lightmapTextures: Record<string, THREE.Texture>;
   onObjectLighting?: (report: ObjectLightingInspection) => void;
   mode: 'translate' | 'rotate' | 'scale';
@@ -562,35 +562,27 @@ function Scene({
     if(!inspection||!hasLightPoints)return new Map<number,number>();
     return new Map(buildMaterialAudit(inspection,inspection.renderMesh).shaders.filter(s=>s.status==='resolved'&&s.bitmapTagId!==null).map(s=>[s.shaderTagId,s.bitmapTagId!]));
   },[inspection,hasLightPoints]);
-  const lightProbes=useMemo(()=>{
-    const probes:ObjectLightProbe[]=[];
-    if(!lightMesh||lightIndexPending)return probes;
-    // Preserve the original unit/item budget. Admit a scenery group only as a whole.
-    for(const scenery of [false,true])for(const {id,point,brighten,radius} of lightPoints){
-      if((radius!==undefined)!==scenery)continue;
-      const locations=radius===undefined?[point]:sceneryLightPoints(point,radius);
-      if(scenery&&probes.length+locations.length>1024)break;
-      for(const location of locations){
-        const sample=sampleIncidentRadiosity(lightMesh,location);
-        if(!sample||shaderMetadata[sample.shaderTagId]?.kind!=='environment')continue;
-        const bitmapTagId=lightBitmaps.get(sample.shaderTagId);
-        if(bitmapTagId!==undefined)probes.push({id,sample,bitmapTagId,brighten,scenery});
-      }
-    }
-    return probes;
-  },[lightMesh,lightIndexPending,lightPoints,lightBitmaps,shaderMetadata]);
-  const localLightState=useNativeObjectLighting(project.id,project.source?.sha256===inspection?.sha256?inspection?.sha256:undefined,bitmapResourceSha256(project.source),inspection?.header.version,lightProbes);
+  const probeAt=useCallback((location:Vec3)=>{
+    const sample=sampleIncidentRadiosity(lightMesh,location);
+    if(!sample||shaderMetadata[sample.shaderTagId]?.kind!=='environment')return null;
+    // Sample the same verified replacement as the floor. Pending or refused
+    // edits leave the displayed native bitmap in place.
+    const bitmapTagId=appliedBaseBitmaps[sample.shaderTagId]??lightBitmaps.get(sample.shaderTagId);
+    return bitmapTagId===undefined?null:{sample,bitmapTagId};
+  },[lightMesh,lightBitmaps,shaderMetadata,appliedBaseBitmaps]);
+  const localLightState=useNativeObjectLighting(project.id,project.source?.sha256===inspection?.sha256?inspection?.sha256:undefined,
+    bitmapResourceSha256(project.source),inspection?.header.version,lightPoints,lightMesh&&!lightIndexPending?probeAt:null);
   const nativeLights=localLightState.lights;
   useEffect(()=>{
     if(!onObjectLighting||!selected)return;
     const report:ObjectLightingInspection={objectId:selected,message:''};
     const point=lightPoints.find(candidate=>candidate.id===selected);
-    const probe=lightProbes.find(candidate=>candidate.id===selected);
-    const sample=probe?.sample ?? (point&&lightMesh&&!lightIndexPending
+    const probe=localLightState.samples?.get(selected);
+    const sample=probe ?? (point&&lightMesh&&!lightIndexPending&&!localLightState.pending
       ? sampleIncidentRadiosity(lightMesh,point.point) : null);
     const lighting=nativeLights?.get(selected);
     if(!point)report.message='Baked object lighting is available for supported scenery, vehicles, bipeds, weapons and equipment with loaded models.';
-    else if(lightIndexPending||(probe&&localLightState.pending))report.message='Reading baked lighting…';
+    else if(lightIndexPending||(!lighting&&localLightState.pending))report.message='Reading baked lighting…';
     else if(!sample)report.message='No baked sample found beneath this placement. Check its position and the BSP’s baked lighting.';
     else {
       report.bspIndex=sample.bspIndex;
@@ -611,13 +603,13 @@ function Scene({
       }
     }
     onObjectLighting(report);
-  },[onObjectLighting,selected,lightPoints,lightProbes,lightMesh,lightIndexPending,
+  },[onObjectLighting,selected,lightPoints,localLightState.samples,lightMesh,lightIndexPending,
     localLightState.pending,nativeLights,inspection]);
   const materialRevision = useMemo(() => ({}), [previewMesh, viewMode, inspection, shaderTextures,
     lightmapTextures, extraTextures, ownedModels, assetMeshes, nativeLights, sourceAppearance?.skyMesh]);
   useEffect(()=>{gl.domElement.dataset.gsOriginalMips=JSON.stringify(Object.entries(shaderTextures).map(([shader,texture])=>({shader:Number(shader),levels:texture.userData.originalMipLevels??0,generated:texture.generateMipmaps})));},[gl,shaderTextures]);
   useEffect(()=>{gl.domElement.dataset.gsOriginalCubeMips=JSON.stringify(Object.entries(extraTextures).filter(([,texture])=>texture instanceof THREE.CubeTexture).map(([key,texture])=>({key,bitmapTagId:texture.userData.sourceTagId,levels:texture.userData.originalMipLevels??0,generated:texture.generateMipmaps,rgbaBytes:texture.userData.rgbaBytes})));},[gl,extraTextures]);
-  useEffect(()=>{gl.domElement.dataset.gsObjectLighting=JSON.stringify({probed:lightProbes.length,applied:nativeLights?.size??0,sourceSha256:inspection?.sha256??null,method:'native-centre-and-scenery-bounds',sceneryProbes:lightProbes.filter(p=>p.scenery).length,pending:lightIndexPending||localLightState.pending,reason:localLightState.reason,milliseconds:localLightState.milliseconds,lights:[...(nativeLights??[])].map(([id,value])=>({id,...value}))});},[gl,lightProbes,nativeLights,inspection?.sha256,lightIndexPending,localLightState.pending,localLightState.reason,localLightState.milliseconds]);
+  useEffect(()=>{gl.domElement.dataset.gsObjectLighting=JSON.stringify({probed:localLightState.probed,applied:nativeLights?.size??0,sourceSha256:inspection?.sha256??null,method:'native-centre-and-scenery-bounds',sceneryProbes:localLightState.sceneryProbes,pending:lightIndexPending||localLightState.pending,reason:localLightState.reason,milliseconds:localLightState.milliseconds,lights:localLightState.pending?[]:[...(nativeLights??[])].map(([id,value])=>({id,...value}))});},[gl,localLightState.probed,localLightState.sceneryProbes,nativeLights,inspection?.sha256,lightIndexPending,localLightState.pending,localLightState.reason,localLightState.milliseconds]);
   const dropBody=(object:SceneObject):DropBody=>{
     const linked=sourcePlacement(object),view=linked?ownedModels[forgeModelKey(linked)]:undefined;
     const preview=object.assetId?assetMeshes[object.assetId]:view?.mesh??(object.tagId!==null?inspection?.modelMeshes?.[object.tagId]:undefined);
@@ -3534,6 +3526,7 @@ export default function World({
                     if (!pickTarget && next.length && selectedId === undefined) inspector.show('details');
                   }}
                   shaderTextures={renderedShaderTextures}
+                  appliedBaseBitmaps={activeBitmapSwaps}
                   lightmapTextures={lightmapTextures}
                 />
                 {drop && !drop.placedId && dropPreview && <LibraryModelPreview position={drop.position} model={dropPreview} wireframe={viewMode==='wireframe'}/>}

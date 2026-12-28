@@ -1,7 +1,8 @@
 import {describe,expect,it} from 'vitest';
 import {sanitizeInterfacePreferences} from './interfacePreferences';
 import type {OwnedBitmapLayout} from './ownedBitmapLayout';
-import {decodeBoundedInterfaceBitmap} from './ownedInterfaceBitmap';
+import {decodeBoundedInterfaceBitmap,matchesOwnedInterfaceBitmap,pinOwnedInterfaceBitmap} from './ownedInterfaceBitmap';
+import type {Project,MapInspection} from './types';
 
 // Original 4x4 DXT1 test block. Only the lower right 2x2 uses blue.
 function fixture(){
@@ -33,6 +34,19 @@ describe('Interface Studio sprite artwork',()=>{
     const frame=decodeBoundedInterfaceBitmap(preview,bitmap!,resourceSha256,layout);
     expect([frame.width,frame.height]).toEqual([2,2]);
     expect([...frame.pixels]).toEqual(Array(4).fill([0,0,255,255]).flat());
+  });
+  it('ties a CE indexed tag to the selected bank even if another bank has identical page dimensions',()=>{
+    const {tag,layout,preview,resourceSha256}=fixture();
+    const project=(bank:string)=>({id:tag.projectId,source:{sha256:tag.sourceSha256,cacheVersion:609,
+      resourceSha256:{'bitmaps.map':bank}}} as Project);
+    const inspection={sha256:tag.sourceSha256,tags:[{id:tag.bitmapTagId,class:'bitm',external:true}]} as MapInspection;
+    const pin=pinOwnedInterfaceBitmap(project(resourceSha256),inspection,tag.bitmapTagId);
+    expect(pin.resourceSha256).toBe(resourceSha256);
+    expect(matchesOwnedInterfaceBitmap(pin,project(resourceSha256),inspection)).toBe(true);
+    const changed='c'.repeat(64);
+    expect(matchesOwnedInterfaceBitmap(pin,project(changed),inspection)).toBe(false);
+    expect(()=>decodeBoundedInterfaceBitmap({...preview,resourceSha256:changed},pin,changed,
+      {...layout,resourceSha256:changed})).toThrow(/choose the image again/);
   });
   it('keeps the original full image path without sequence metadata',()=>{
     const {tag,preview,resourceSha256}=fixture();

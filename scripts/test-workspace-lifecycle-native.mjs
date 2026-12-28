@@ -604,6 +604,11 @@ if (source==='--installed') {
       const frames=result.ceLocal?.padFrames;
       if(frames?.length!==2||frames.some(frame=>!frame.review?.comparison?.samples||frame.review.sha!==frame.cache))
         throw Error('Missing paired camera evidence for a compiled surface');
+      const {comparePadLighting}=await import('../tests/ui/helpers/ceRecordedView.mjs');
+      const gains=frames.map((frame,i)=>comparePadLighting(i?'blue':'red',frame.review));
+      if(!gains.every(gain=>gain.improved))
+        throw Error('CE pad lighting needs lower RGB and brightness errors for both revisions: '+JSON.stringify(gains));
+      result.ceLocal.padLighting=gains;
     }
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
         zones?result.zoneReload?.original!==original||result.zoneReload?.assignments?.length!==(room?1:2)||(room&&!result.zoneReload?.source):

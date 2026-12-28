@@ -12,7 +12,7 @@ import {cycleWorkArea,hasKeyboardDialog,navigateComposite} from './keyboardNavig
 import { retainAssetSource } from './assetSources';
 import {previewBudgets} from './resourceBudgets';
 import {runtimeTextureSource,defaultPreviewMaterials} from './runtimeTexturePreview';
-import {publishTextureResources,textureResourceScope} from './textureResourceScope';
+import {bitmapResourceSha256,publishTextureResources,textureResourceScope} from './textureResourceScope';
 import type { NativeAssetImport } from './types';
 import type { ForgeMaterial } from './forge';
 import { prepareAssetImport, attachAssetImport, prepareSoundImport } from './nativeAssetImport';
@@ -241,8 +241,8 @@ export default function App() {
     if (!audioPlayer.current) audioPlayer.current = new UiCuePlayer();
     void audioPlayer.current.play(cue, interfacePreferencesRef.current);
   }, []);
+  useEffect(()=>{audioPlayer.current?.sync(interfacePreferences);},[interfacePreferences,resourceIdentities]);
   useEffect(() => {
-    audioPlayer.current?.sync(interfacePreferences);
     saveInterfacePreferences(interfacePreferences);
     applyInterfacePreferences(interfacePreferences, document.documentElement);
   }, [interfacePreferences]);
@@ -343,7 +343,10 @@ export default function App() {
     setOwnedHeaderLoading(false);
     if(!bitmapPreference) {setOwnedHeaderStatus('No local Halo bitmap selected.');return;}
     if(!current || !matchesOwnedInterfaceBitmap(bitmapPreference,current,inspection)) {
-      setOwnedHeaderStatus('Open the exact Halo source map to restore this local artwork.');return;
+      const changedBank=current?.id===bitmapPreference.projectId && bitmapPreference.resourceSha256 &&
+        bitmapResourceSha256(current.source)?.toLowerCase()!==bitmapPreference.resourceSha256;
+      setOwnedHeaderStatus(changedBank?'The saved bitmap resource changed. Reconnect the original resources or choose the image again.':
+        'Open the exact Halo source map to restore this local artwork.');return;
     }
     if(!native){setOwnedHeaderStatus('Game-owned artwork requires the desktop app.');return;}
     const selected=bitmapPreference;
@@ -358,8 +361,15 @@ export default function App() {
         const response=await nativePreviewResource<OwnedBitmapPreview>('preview_owned_cache_bitmap',
           {projectId,bitmapTagId,imageIndex,mipLevel:0},selected.sourceSha256,textureResourceScope(current.source));
         if(disposed)return;
-        const image=decodeBoundedInterfaceBitmap(response,selected,
-          current.source?.resourceSha256?.['bitmaps.map'] ?? null,layout);
+        const image=decodeBoundedInterfaceBitmap(response,selected,bitmapResourceSha256(current.source),layout);
+        // Legacy choices and inline tags can still get their pixels from an external bank.
+        // Record its actual verified identity only after the native read and decode succeed.
+        const bank=response.resourceSha256;
+        if(!selected.resourceSha256 && bank){
+          setInterfacePreferences(previous=>previous.bitmap===selected?
+            {...previous,bitmap:{...selected,resourceSha256:bank}}:previous);
+          return;
+        }
         const canvas=document.createElement('canvas');
         canvas.width=image.width;canvas.height=image.height;
         const ctx=canvas.getContext('2d');

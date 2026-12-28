@@ -203,9 +203,9 @@ export async function verifyCeInterface(page,map,invoke,restart){
   expect(pcm.frames).toBe(2560);
   for(const channel of pcm.rms)expect(channel).toBeGreaterThan(0);
   const saved=await settings(page);
-  const expected={projectId,sourceHash:sourceSha,tagId,pitchRange:0,permutation:0};
+  const expected={projectId,sourceHash:sourceSha,sampleSha256:sound.sourceSampleSha256,tagId,pitchRange:0,permutation:0};
   expect(saved).toMatchObject({theme:'forerunner',bitmapBackground:false,
-    bitmap:{projectId,sourceSha256:sourceSha,bitmapTagId,sprite:{sequence:0,frame:7}},
+    bitmap:{projectId,sourceSha256:sourceSha,resourceSha256:hashes['bitmaps.map'],bitmapTagId,sprite:{sequence:0,frame:7}},
     uiVolume:.24,uiAudioEnabled:true,cues:{confirm:expected,select:expected}});
   expect(Object.keys(saved.cues.confirm).sort()).toEqual([...Object.keys(expected),'label'].sort());
   page=await restart();

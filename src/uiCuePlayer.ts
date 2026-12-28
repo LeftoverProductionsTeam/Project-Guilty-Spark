@@ -1,4 +1,5 @@
 import { call, native } from './api';
+import {textureResourceScopeForProject} from './textureResourceScope';
 import type { AudioPreview } from './types';
 import type { CueName, InterfacePreferences, LocalCueReference } from './interfacePreferences';
 
@@ -17,6 +18,11 @@ export class UiCuePlayer {
   // A native sound read may finish after mute, reassignment, or another cue.
   // Only an explicit preview started while muted may play in that state.
   sync(preferences: InterfacePreferences): void {
+    const assigned=new Set(Object.values(preferences.cues).flatMap(ref=>ref?[this.key(ref)]:[]));
+    for(const [key,url] of this.cache)if(!assigned.has(key)){
+      this.cache.delete(key);
+      URL.revokeObjectURL(url);
+    }
     const current=this.current;
     if(!current)return;
     const ref=preferences.cues[current.cue];
@@ -33,7 +39,8 @@ export class UiCuePlayer {
   }
 
   private key(ref: LocalCueReference): string {
-    return `${ref.projectId}:${ref.tagId}:${ref.pitchRange}:${ref.permutation}:${ref.sourceHash}`;
+    return JSON.stringify([ref.projectId,ref.tagId,ref.pitchRange,ref.permutation,ref.sourceHash,
+      ref.sampleSha256,textureResourceScopeForProject(ref.projectId)]);
   }
 
   private async url(ref: LocalCueReference): Promise<string> {
@@ -47,7 +54,9 @@ export class UiCuePlayer {
         projectId: ref.projectId, tagId: ref.tagId,
         pitchRange: ref.pitchRange, permutation: ref.permutation,
       });
-      if (result.sourceSha256 !== ref.sourceHash) throw Error('The sound source changed. Choose the sound again.');
+      if (key!==this.key(ref) || result.sourceSha256!==ref.sourceHash ||
+          (ref.sampleSha256 && result.sourceSampleSha256!==ref.sampleSha256))
+        throw Error('The selected sound changed. Reconnect the original resources or assign the sound again.');
       if (!['audio/ogg', 'audio/wav', 'audio/mpeg'].includes(result.mime) || result.bytes.length > 2_000_000)
         throw new Error('Unsupported or oversized UI sound');
       if (this.disposed) throw new Error('Audio preferences closed');

@@ -182,7 +182,8 @@ export default function HaloMesh({
     }
     return{values,slots,native,sourceObject};
   },[legend,materialKeys,bindings,lightmapTextures,materialLens,shaderMetadata,data.changeColors,data.stationaryFunctionValues,sky,sourceObject,wireframe]);
-  useEffect(()=>{
+  // Bind a changed placement before its first draw with these materials.
+  useLayoutEffect(()=>{
     for(const material of materials?.values??[])material.userData.haloObjectLighting=localLighting??null;
     invalidate();
   },[materials,localLighting,invalidate]);

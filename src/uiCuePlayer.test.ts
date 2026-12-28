@@ -1,6 +1,8 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {DEFAULT_INTERFACE} from './interfacePreferences';
 import {UiCuePlayer} from './uiCuePlayer';
+import {publishTextureResources} from './textureResourceScope';
+import type {Project} from './types';
 
 const {load}=vi.hoisted(()=>({load:vi.fn()}));
 vi.mock('./api',()=>({native:true,call:load}));
@@ -19,6 +21,34 @@ describe('optional menu sound ownership',()=>{
     load.mockResolvedValue(sample);
   });
   afterEach(()=>{player.dispose();vi.unstubAllGlobals();});
+  it('stops stale playback and rejects a replacement sample even from the same map',async()=>{
+    const cue={...ref,projectId:'relinked',sampleSha256:'b'.repeat(64)};
+    const prefs={...enabled,cues:{select:cue}};
+    const link=(hash:string)=>publishTextureResources({id:cue.projectId,
+      source:{sha256:ref.sourceHash,resourceSha256:{'sounds.map':hash.repeat(64)}} as Project['source']});
+    link('1');
+    load.mockResolvedValue({...sample,sourceSampleSha256:cue.sampleSha256});
+    await player.play('select',prefs,true);
+    link('2');
+    player.sync(prefs);
+    expect(playerAudio.pause).toHaveBeenCalledTimes(1);
+    load.mockResolvedValue({...sample,sourceSampleSha256:'c'.repeat(64)});
+    await expect(player.play('select',prefs,true)).rejects.toThrow(/assign the sound again/);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(playerAudio.play).toHaveBeenCalledTimes(1);
+    link('1');
+    load.mockResolvedValue({...sample,sourceSampleSha256:cue.sampleSha256});
+    await player.play('select',prefs,true);
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+  it('discards a pending read when the library is relinked',async()=>{
+    const id='pending-relink',prefs={...enabled,cues:{select:{...ref,projectId:id}}};
+    const loading=player.play('select',prefs,true);
+    publishTextureResources({id,source:{sha256:ref.sourceHash} as Project['source']});
+    player.sync(prefs);
+    await expect(loading).rejects.toThrow(/sound changed/);
+    expect(playerAudio.play).not.toHaveBeenCalled();
+  });
   it('honors mute during a native read and lets an explicit audition play while muted',async()=>{
     const pending=player.play('select',enabled);
     player.sync(muted);
