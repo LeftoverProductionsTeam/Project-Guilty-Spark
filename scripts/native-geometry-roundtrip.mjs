@@ -15,6 +15,11 @@ const demoScenery=[
     geometry:'206d0a2ffb606c283a157dd3e320ddede0f4b4d8ea1024e90c29712a228c48e5'}
 ];
 
+// The vehicle tag in this particular Demo cache points at the native Warthog
+// model. Require visible surfaces on separate parts, not just its hull.
+const demoVehicle={tag:3785097256,name:'The Undead Demolisher',nodes:18,vertices:3690,triangles:2798,
+  geometry:'04e3cf8d1949c03607549b038810e260a3e239acbd2f8d330ff5dc1df8eab140'};
+
 // Only click pixels that change when this particular placement disappears
 // and return to their previous color on Undo. Reject unrelated animation,
 // hidden objects, gizmos and the labels painted over the viewport.
@@ -40,12 +45,15 @@ async function changedSurface(page,frames){
       if(difference(a,c,i)<15&&difference(a,b,i)>60&&difference(b,c,i)>60)
         points.push({x,y,distance:(x-width/2)**2+(y-height/2)**2});
     }
-    // Pass back only the closest samples, never full screenshot buffers.
-    return points.sort((a,b)=>a.distance-b.distance).slice(0,3000);
+    // Keep the closest sample for picking and spread the rest across the
+    // silhouette so outer branches and wheels can contribute evidence.
+    points.sort((a,b)=>a.distance-b.distance);
+    if(points.length<=3000)return points;
+    return Array.from({length:3000},(_,i)=>points[Math.floor(i*points.length/3000)]);
   },frames.map(img=>img.toString('base64')));
 }
 
-export async function verifyDemoScenery({page,map,invoke,state,restart}){
+export async function verifyDemoScenery({page,map,invoke,state,restart,bindPose=false}){
   const {expect}=await import('@playwright/test');
   const {openDrawer}=await import('../tests/ui/helpers/navigation.ts');
   const {BufferGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,DoubleSide,PerspectiveCamera,Raycaster}=await import('three');
@@ -73,13 +81,14 @@ export async function verifyDemoScenery({page,map,invoke,state,restart}){
     return canvas.screenshot({scale:'css',timeout:10000});
   };
   const search=page.getByLabel('Search scene objects',{exact:true});
-  for(const expected of demoScenery){
+  for(const expected of bindPose?[demoScenery[1],demoVehicle]:demoScenery){
+    const vehicle=expected===demoVehicle;
     const {tag,name,nodes,vertices,triangles}=expected;
     const asset=inspection.tags.find(t=>t.id===tag);
-    expect(asset.class).toBe('scen');
+    expect(asset.class).toBe(vehicle?'vehi':'scen');
     expect(asset.path.replaceAll('\\','/').split('/').at(-1)).toBe(name);
     const mesh=inspection.modelMeshes[tag];
-    const placements=project.scene.filter(o=>o.visible&&o.kind==='Scenery'&&o.tagId===tag&&!o.sourceModel&&!o.assetId);
+    const placements=project.scene.filter(o=>o.visible&&o.kind===(vehicle?'Vehicle':'Scenery')&&o.tagId===tag&&!o.sourceModel&&!o.assetId);
     console.log('Demo scenery',name,placements.length,mesh?.source,mesh?.positions.length,mesh?.indices.length,mesh?.rig?.nodes.length);
     expect(placements.length).toBeGreaterThan(0);
     expect(mesh.positions.length).toBe(3*vertices);
@@ -100,6 +109,20 @@ export async function verifyDemoScenery({page,map,invoke,state,restart}){
       await expect.poll(async()=>{const {target}=await pose();return target&&Math.hypot(target[0]-object.position[0],target[1]-object.position[1],target[2]-object.position[2]-.3)<.01;},{timeout:7000}).toBe(true);
       await page.getByRole('button',{name:'Deselect object',exact:true}).click({timeout:8000});
       await expect(button).toHaveAttribute('aria-pressed','false');
+      // Older editors frame the base of a nine-unit tree as if it were a
+      // boulder. Zoom out via the viewport so the crown is in the image.
+      let steps=0;
+      if(bindPose&&!vehicle){
+        const distance=async()=>{const p=await pose();return Math.hypot(...p.target.map((v,i)=>p.position[i]-v));};
+        await canvas.hover();
+        while(await distance()<12&&steps<12){
+          const before=await distance();
+          for(let i=0;i<6;i++)await page.mouse.wheel(0,100);
+          await expect.poll(distance,{timeout:3000}).toBeGreaterThan(before+.01);
+          steps++;
+        }
+        console.log('Demo plant view',steps,await distance());
+      }
       const view=await pose(),shown=await frame();
       await eye.click();
       await expect(eye).toHaveAttribute('aria-label',/^Show /);
@@ -115,12 +138,31 @@ export async function verifyDemoScenery({page,map,invoke,state,restart}){
       model.position.fromArray(object.position);model.scale.fromArray(object.scale);
       model.rotation.set(object.rotation[2],object.rotation[1],object.rotation[0],'ZYX');
       model.updateMatrixWorld();
-      const point=pixels.find(({x,y})=>{
+      let point;
+      const surfaces=new Map();
+      for(const sample of pixels){
+        const {x,y}=sample;
         ray.setFromCamera({x:2*x/rect.width-1,y:1-2*y/rect.height},camera);
-        return ray.intersectObject(model,false).length>0;
-      });
-      console.log('Demo projected surface',object.id,pixels.length,point);
+        const hit=ray.intersectObject(model,false)[0];
+        if(!hit)continue;
+        point??=sample;
+        if(!bindPose)break;
+        // Credit only a frontmost triangle with all three corners
+        // predominantly bound to one node in the static source mesh.
+        const {a,b,c}=hit.face;
+        const bone=mesh.rig.indices[2*a];
+        if(![a,b,c].every(i=>mesh.rig.indices[2*i]===bone&&mesh.rig.weights[2*i]>.5))continue;
+        const key=mesh.rig.nodes[bone].name;
+        surfaces.set(key,(surfaces.get(key)??0)+1);
+      }
+      const visibleNodes=Object.fromEntries([...surfaces].filter(([,n])=>n>=5));
+      console.log('Demo projected surface',object.id,pixels.length,point,visibleNodes);
       if(!point)continue;
+      if(bindPose){
+        const names=Object.keys(visibleNodes);
+        if(names.length<2)continue;
+        if(vehicle&&(!names.includes('frame hull')||!names.some(n=>n.endsWith(' tire'))))continue;
+      }
       await canvas.click({position:{x:point.x,y:point.y},timeout:5000});
       await expect(button).toHaveAttribute('aria-pressed','true',{timeout:5000});
       await eye.click();
@@ -129,7 +171,7 @@ export async function verifyDemoScenery({page,map,invoke,state,restart}){
       await expect(eye).toHaveAttribute('aria-label',/^Hide /);
       await page.keyboard.press('Control+y');
       await expect(eye).toHaveAttribute('aria-label',/^Show /);
-      picks.push({...expected,id:object.id,x:point.x,y:point.y,changedSamples:pixels.length});
+      picks.push({...expected,id:object.id,x:point.x,y:point.y,changedSamples:pixels.length,visibleNodes});
       break;
     }
     buffer.dispose();model.material.dispose();

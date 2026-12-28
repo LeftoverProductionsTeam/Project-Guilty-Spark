@@ -1166,6 +1166,16 @@ The test called native export, registration and import directly. Installed contr
 
 Earlier runs stopped at the 4 GiB storage guard or checked the creator session after changing profiles. The passing run checks shutdown before changing libraries and retires each owned game session after both processes exit. No budget changes. Wall 467.748 s, job peak commit 7,057 MiB, minimum available RAM 10,616 MiB, minimum free commit 12,999 MiB, desktop VRAM delta 478 MiB. Peak temporary logical size 3,377,223,409 bytes. QA disposed and shared lease released. No app build or installer produced.
 
+### Inspect multi-node models at rest
+
+NEW-004 passed with `node scripts/test-workspace-lifecycle-native.mjs --installed demo-bind-pose` on the same [installed editor and source](#select-native-rock-and-tree-meshes). Windows Spark ebed13e2 displayed the four-node tree and 18-node Warthog on Demo Blood Gulch b38f3550. Independent geometry hashes matched. Restored pixels hit the trunk and crown, hull, gun and all four tires. Clicking selected Scenery-106 and Vehicle-0. Undo, Redo, Save and restart retained both visibility changes.
+
+The first attempt showed only the trunk on both tree placements. At the initial camera distance all but one of 3,000 samples per tree hit root triangles. The revised test used the editor wheel to back out to 14.59 units. It kept the multi-part requirement. Scenery-105 had insufficient crown evidence. Scenery-106 passed with 137 root and 30 upper samples. See the tree geometry hash below.
+
+The vehicle tag The Undead Demolisher (3785097256) references the Warthog GBX model (3834053395). Independent raw cache readback yielded 3,690 vertices and 2,798 triangles, SHA-256 `04e3cf8d1949c03607549b038810e260a3e239acbd2f8d330ff5dc1df8eab140` in the same format as the tree. Among 840 changed samples, 550 hit the hull, 35 the gun and 67, 69, 7 and 11 the front left, front right, rear left and rear right tires. Each counted sample returned after Undo and intersected a nearest triangle with all three vertices primarily weighted to the same node. Both restored center clicks (420, 279) selected the expected model. Static geometry only. Neither fixture establishes textured or animated parity.
+
+Guarded desktop run 38.769 s, job peak commit 3,846 MiB, desktop VRAM delta 349 MiB, peak temporary logical size 123,861,330 bytes. Both runs disposed of temporary output. Original cache hash preserved.
+
 ### Select native rock and tree meshes
 
 NEW-003 and Living-02 passed on installed Windows Spark ebed13e2f8f01d4168c5e7538ab8a0d2c104a3ca (`03d8c51f0a35b5d4fc3198e9a518fcd61a190d53b46155648627cffe7e2dd8a1`). Use `node scripts/test-workspace-lifecycle-native.mjs --installed demo-scenery` with the owned Halo Demo v6 Blood Gulch cache `b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d`. Its source hash matched after exit.

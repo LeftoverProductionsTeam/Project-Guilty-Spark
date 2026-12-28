@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 152 of 475 verified (32.00%), 318 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 153 of 475 verified (32.21%), 317 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**[NEW-004 · Static models](COMPATIBILITY_MATRIX.md#inspect-multi-node-models-at-rest)** verified. Windows Spark ebed13e2 displayed the four-node tree and 18-node Warthog on Demo Blood Gulch b38f3550. Independent geometry hashes matched. Restored pixels hit the trunk and crown, hull, gun and all four tires. Clicking selected Scenery-106 and Vehicle-0. Undo, Redo, Save and restart retained both visibility changes. The tree needed manual zoom.
 
 **[NEW-003 and Living-02 · Native scenery](COMPATIBILITY_MATRIX.md#select-native-rock-and-tree-meshes)** verified. Installed Spark ebed13e2 on Demo Blood Gulch b38f3550. Visible geometry matched independently decoded positions and triangle indices. Clicks on restored surfaces selected Scenery-1 (single-node boulder, 56 vertices and 98 triangles) and Scenery-105 (four-node tree, 460 vertices and 426 triangles). Undo, Redo, Save and restart retained both visibility changes. Matched-camera rendering and frame pacing remain open under P4-02.
 
