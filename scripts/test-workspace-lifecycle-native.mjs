@@ -1154,9 +1154,10 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   else Object.assign(env,{SPARK_NATIVE_WAVE_PICKUP:'1',SPARK_NATIVE_ZOMBIE_AUTHORING:survival?'1':'0'});
   if(transfer)env.SPARK_NATIVE_ROOM_TRANSFER='1';
   const groupWeapon=process.env.SPARK_QA_ROOM_WEAPON==='1';
-  if(groupWeapon){
+  const pasteWeapon=process.env.SPARK_QA_ROOM_WEAPON==='paste';
+  if(groupWeapon||pasteWeapon){
     assertion(suite).toBe('survival-shader-coop');
-    env.SPARK_NATIVE_ROOM_WEAPON='1';
+    env.SPARK_NATIVE_ROOM_WEAPON=pasteWeapon?'paste':'1';
   }
   if(paired)env.SPARK_NATIVE_ROOM_PAIR='1';
   if(midPreset)env.SPARK_NATIVE_WAVE_PRESET='middle';
@@ -1232,6 +1233,11 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   if(!move){
     assertion(report.survivalConnection.pickups).toHaveLength(sets||groupWeapon?2:1);
     [pickup,reward]=report.survivalConnection.pickups;
+    if(pasteWeapon){
+      assertion(report.clipboardReward).toEqual({cancelled:true,undoRedo:true,source:'weapons/pistol/pistol',target:'weapons/shotgun/shotgun',position:[2,-3,.2]});
+      report.clipboardReward.position.forEach((value,axis)=>assertion(pickup.position[axis]).toBeCloseTo(value,4));
+      proof.clipboardReward=report.clipboardReward;
+    }
     if(groupWeapon){
       assertion(report.groupWeapon.undoRedo).toBe(true);
       const tag=report.groupWeapon.nativePath.replaceAll('\\','/')+'.weapon';

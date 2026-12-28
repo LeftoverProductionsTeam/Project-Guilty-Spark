@@ -61,7 +61,9 @@ In the World Outliner, select unlocked objects and choose **Copy**. Switch maps 
 
 If an object cannot load, Spark returns to that object in the picker. Choose an alternative or restore its source, then choose **Retry placement**. For a saved room, the drop position, rotation, material replacements and item settings stay in place. Cancel leaves the map unchanged.
 
-**Ctrl+V** keeps the originals when possible and opens the picker if tag sources conflict. **Ctrl+Shift+V** opens it directly. Replacements affect only the pasted group. Undo removes the group in one edit. This workflow is pending desktop verification.
+**Ctrl+V** keeps the originals when possible and opens the picker if tag sources conflict. **Ctrl+Shift+V** opens it directly. Replacements affect only the pasted group. Undo removes the pasted group in one edit.
+
+For a pickup linked to a wave, leave **Keep connections and independent counters** checked. Choose **New wave** to change when it appears. For example, copy a wave-two pistol from Firefight, choose a shotgun already in your Survival map under **Use for this object**, set **New wave** to **Wave 1**, then choose **Paste**. The original pistol stays in its own map. [Installed co-op check](COMPATIBILITY_MATRIX.md#paste-a-linked-pickup-across-maps).
 
 ### Recover missing room materials
 

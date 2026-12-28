@@ -44,6 +44,7 @@ const midPreset=process.env.SPARK_NATIVE_WAVE_PRESET==='middle';
 const lateJoin=midPreset&&process.env.SPARK_NATIVE_LATE_JOIN==='1';
 if(midPreset&&(!wavePickup||!zombieModeReview||resultReview||transferRoom||moveRoom))throw Error('Mid-round preset placement needs the stock Survival supply fixture.');
 const groupWeapon=carryShader&&process.env.SPARK_NATIVE_ROOM_WEAPON==='1';
+const pasteWeapon=carryShader&&process.env.SPARK_NATIVE_ROOM_WEAPON==='paste';
 const roomPair=(carryShader||midPreset)&&process.env.SPARK_NATIVE_ROOM_PAIR==='1';
 const surfaceRecovery=transferRoom&&process.env.SPARK_NATIVE_ROOM_SURFACE==='1';
 const sourceShader=surfaceRecovery||carryShader;
@@ -1122,13 +1123,15 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await expect(zones.getByRole('checkbox',{name:/^Zone 1/})).toBeChecked();
     const items=set.locator('details.volume-contents').filter({hasText:'Gameplay items'});
     await expandSection(items);
-    await items.getByRole('checkbox',{name:/Room reward/}).check();
-    await set.getByRole('checkbox',{name:/Copy connections and independent counters/}).check();
-    await expect(set.getByRole('checkbox',{name:/Copy connections and independent counters.*1 sequences/})).toBeChecked({timeout:5000});
+    if(!pasteWeapon){
+     await items.getByRole('checkbox',{name:/Room reward/}).check();
+     await set.getByRole('checkbox',{name:/Copy connections and independent counters/}).check();
+     await expect(set.getByRole('checkbox',{name:/Copy connections and independent counters.*1 sequences/})).toBeChecked({timeout:5000});
+    }
     await set.getByLabel('Set name',{exact:true}).fill('Supply room');
-    await set.getByRole('button',{name:'Save set with 1 item and 1 zone',exact:true}).click();
+    await set.getByRole('button',{name:pasteWeapon?'Save set with 1 zone':'Save set with 1 item and 1 zone',exact:true}).click();
     await expect(prefabButton(shelf)).toBeVisible();
-    console.log('Saved Firefight room with zone and linked pickup');
+    console.log(pasteWeapon?'Saved Firefight room with zone only':'Saved Firefight room with zone and linked pickup');
     await close();
     if(surfaceRecovery)activeLibrary=path.join(output,'recipient-library');
     await start();await chooseTool(page,'Map library');
@@ -1172,6 +1175,22 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    await page.reload();
    if(presetReview){await chooseTool(page,'Map library');console.log('Round projects',title,await page.locator('.map-card').allTextContents(),(await call('bootstrap')).entries.map(e=>e.title));}
+   async function objectTree(){
+    await chooseTool(page,'Level editor');
+    await page.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
+    const toggle=page.getByRole('button',{name:'World Outliner',exact:true});
+    if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+    return page.getByRole('complementary',{name:'World Outliner',exact:true});
+   }
+   if(pasteWeapon){
+    await chooseTool(page,'Map library');await open('Source Firefight');
+    const tree=await objectTree();
+    await tree.getByLabel('Search scene objects').fill('Room reward');
+    await tree.getByRole('button',{name:'Room reward',exact:true}).click({timeout:6000});
+    await tree.getByRole('button',{name:'Copy',exact:true}).click({timeout:6000});
+    await chooseTool(page,'Map library');
+    console.log('Copied wave 2 pistol from Source Firefight');
+   }
    if(groupWeapon){
     await chooseTool(page,'Map library');await open(report.groupWeapon.sourceTitle);
     await chooseTool(page,'Map library');
@@ -1471,23 +1490,31 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      }finally{await page.mouse.up();}
      const dialog=page.locator('dialog.forge-paste-materials[open]');
      await expect(dialog).toBeVisible({timeout:8000});
+     if(!pasteWeapon)await expect(dialog.getByRole('button',{name:'Place with zones',exact:true})).toBeDisabled();
+     if(!pasteWeapon)await choosePickup(dialog);
+     await dialog.getByRole('checkbox',{name:'Include enemy zones'}).check();
+     const second=dialog.locator('details').filter({hasText:'Wave 2 ·'});
+     await expandSection(second);
+     await second.locator('select').selectOption({index:1});
+     if(!pasteWeapon)await retargetReward(dialog);
      const commit=dialog.getByRole('button',{name:'Place with zones',exact:true});
-     await expect(commit).toBeDisabled();
+     await expect(commit).toBeEnabled({timeout:5000});
+     await commit.click();
+     await page.waitForFunction(()=>!document.querySelector('dialog.forge-paste-materials[open]'),null,{timeout:10000});
+    }
+    async function choosePickup(dialog){
      const local=dialog.getByLabel('Use for this object');
      await expect(local.locator('option')).toHaveCount(2,{timeout:4000});
      await expect(local).toHaveValue('');
      if(surfaceRecovery)await expect(local.locator('option').last()).toContainText('This map · Local shotgun');
      await expect(local.locator('option').last()).toContainText('weapons/shotgun/shotgun');
      await local.selectOption({index:1});
-     await dialog.getByRole('checkbox',{name:'Include enemy zones'}).check();
-     const second=dialog.locator('details').filter({hasText:'Wave 2 ·'});
-     await expandSection(second);
-     await second.locator('select').selectOption({index:1});
-     await expect(dialog.getByRole('checkbox',{name:/Keep connections and independent counters/})).toBeChecked();
+    }
+    async function retargetReward(dialog){
+     const links=dialog.getByRole('checkbox',{name:/Keep connections and independent counters/});
+     if(pasteWeapon)await links.check();
+     await expect(links).toBeChecked();
      await dialog.getByLabel('New wave',{exact:false}).selectOption('1');
-     await expect(commit).toBeEnabled({timeout:5000});
-     await commit.click();
-     await page.waitForFunction(()=>!document.querySelector('dialog.forge-paste-materials[open]'),null,{timeout:10000});
     }
     if(surfaceRecovery){
      // Try a replacement, cancel and check the full project, including the
@@ -1530,13 +1557,19 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     }else await placeRoom();
     await expect.poll(async()=>(await snapshot()).workshop.brushes.length,{timeout:carryShader?90000:15000}).toBe(2);
     const placed=await snapshot();
-    expect(placed.zones).toHaveLength(2);expect(placed.items).toHaveLength(3);
-    expect(placed.items[2].tagPath).toBe('weapons/shotgun/shotgun');
-    const newZone=placed.zones[1].id,newItem=placed.items[2].id;
-    expect(newZone).not.toBe('room-zone');expect(newItem).not.toBe(supply.id);
+    expect(placed.zones).toHaveLength(2);expect(placed.items).toHaveLength(pasteWeapon?2:3);
+    const newZone=placed.zones[1].id;
+    expect(newZone).not.toBe('room-zone');
     expect(placed.waves[1].groups[0].spawnZoneId).toBe(newZone);
-    expect(placed.rules.flatMap(r=>r.actions)).toContainEqual({kind:'releaseSupplies',targetId:newItem});
-    console.log('Placed set',placed.zones,placed.items[2].position);
+    function checkReward({items,rules}){
+     const reward=items[2];
+     expect(reward.tagPath).toBe('weapons/shotgun/shotgun');
+     expect(reward.id).not.toBe(supply.id);
+     expect(rules.flatMap(r=>r.actions)).toContainEqual({kind:'releaseSupplies',targetId:reward.id});
+    }
+    if(pasteWeapon)expect(placed.items).toEqual(before.items);
+    else checkReward(placed);
+    console.log('Placed set',placed.zones,placed.items[2]?.position);
     const set=shelf.locator('.volume-set-picker');
     await expandSection(set);
     await set.getByRole('button',{name:'Select last drop',exact:true}).click({timeout:6000});
@@ -1551,13 +1584,45 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     expect(moved.workshop.brushes[1]).not.toEqual(placed.workshop.brushes[1]);
     expect(moved.items[0]).toEqual(before.items[0]);expect(moved.zones[0]).toEqual(before.zones[0]);
     expect(moved.zones[1]).toMatchObject({id:newZone,enabled:true,facingDegrees:-135});
-    expect(moved.items[2].id).toBe(newItem);
+    if(!pasteWeapon)expect(moved.items[2].id).toBe(placed.items[2].id);
     target.forEach((v,k)=>expect(moved.zones[1].position[k]).toBeCloseTo(v,4));
-    [11,-4,.2].forEach((v,k)=>expect(moved.items[2].position[k]).toBeCloseTo(v,4));
+    if(!pasteWeapon)[11,-4,.2].forEach((v,k)=>expect(moved.items[2].position[k]).toBeCloseTo(v,4));
     for(const [key,expected] of [['z',placed],['z',before],['y',placed],['y',moved]]){
      await page.keyboard.press('Control+'+key);await expect.poll(snapshot).toEqual(expected);
     }
-    if(groupWeapon){
+    if(pasteWeapon){
+     const outliner=await objectTree();
+     const options=outliner.getByTitle('Paste and choose assets and materials',{exact:false});
+     const dialog=page.getByRole('dialog',{name:'Paste objects and connections'});
+     const original=(await state(id)).history.head;
+     for(const confirm of [false,true]){
+      await options.click({timeout:8000});
+      await expect(dialog).toBeVisible({timeout:8000});
+      await expect(dialog).toContainText('weapons/pistol/pistol');
+      await choosePickup(dialog);await retargetReward(dialog);
+      await dialog.getByRole('button',{name:confirm?'Paste':'Cancel',exact:true}).click();
+      await expect(dialog).toBeHidden();
+      if(!confirm){
+       expect((await state(id)).history.head).toEqual(original);
+       expect(await snapshot()).toEqual(moved);
+      }
+     }
+     await expect.poll(async()=>(await snapshot()).items.length).toBe(3);
+     const next=await snapshot();
+     checkReward(next);
+     expect(next.items.slice(0,2)).toEqual(moved.items);
+     expect(next.items[2].id).not.toBe(moved.items[1].id);
+     expect(next.items[2].position).toEqual([2,-3,.2]);
+     expect(next.rules.find(r=>r.actions.some(a=>a.targetId===next.items[2].id))?.event).toEqual({kind:'waveCleared',wave:1});
+     expect(next.zones).toEqual(moved.zones);
+     expect(next.waves).toEqual(moved.waves);
+     await page.evaluate(()=>document.activeElement?.blur());
+     await page.keyboard.press('Control+z');await expect.poll(snapshot).toEqual(moved);
+     await page.keyboard.press('Control+y');await expect.poll(snapshot).toEqual(next);
+     Object.assign(moved,next);
+     report.clipboardReward={cancelled:true,undoRedo:true,source:donorSource.placements[0].tagPath,target:next.items[2].tagPath,position:next.items[2].position};
+     console.log('Pasted linked reward',JSON.stringify(report.clipboardReward));
+    }else if(groupWeapon){
      await page.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
     }
     const toggle=page.getByRole('button',{name:'World Outliner',exact:true});
