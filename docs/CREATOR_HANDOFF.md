@@ -1033,6 +1033,12 @@ SHA-256 for the disposed multiplayer run
 | Host log | a89d8f55e84a0b04acb13dfc4b25a81e6382452227be99dc915b3b275b066319 |
 | Guest log | 3dadfe3de72e0e0363e95faf8447f20378000a541cca58600305e255a7aa1a19 |
 
+### Move a rotated vehicle
+
+Open Blood Gulch, then create a Custom Edition indoor arena. In **Level editor → Asset Library**, choose Blood Gulch and search for **mp_warthog**. Drag the vehicle onto the floor. In **Inspector → Properties**, set **Position Z** to 1 and **Rotation Z** to 45°. Press Tab to apply. With the viewport active, press **F** to frame it. Press **Esc** and click the body to reselect it. Press **W** and drag an arrow to move along a world axis. **E** switches to rotation around the vehicle’s own axes.
+
+**Installed check** · Windows Latest f8367908, executable SHA-256 a7928f7b429e7b9602d8c328b2d1251a76d65882bf414f5d9449e08a5527fb36. Blood Gulch SHA-256 81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c stayed unchanged. The forge-axis check saved (3.5, 2, 1), then read back (4.5, 2, 1), (4.5, 1, 1) and (4.5, 1, 1.5). Undo returned to the second drag and Redo restored the last. After relaunch the vehicle retained its donor, tag, position and 45° yaw. This verifies editing only. The check took 38.640 s with 3,608 MiB peak job commit, 337 MiB desktop VRAM delta and 193,212,744 bytes peak temporary output, disposed.
+
 ### Whole-window transparency and tint
 
 Open **Settings & tools → Interface Studio → Window**. Use **Window transparency** to see through the editor. Select **Window tint** to choose a color, then raise **Tint strength** to see it. The corner model stays visible. Use **Reset window glass** or press **Ctrl+Alt+O** to restore an opaque window with no tint. These preferences stay on this device. The separate **Menus & panels** settings only control panel appearance.

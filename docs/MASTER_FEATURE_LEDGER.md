@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 84 of 475 verified (17.68%), 386 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 85 of 475 verified (17.89%), 385 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C33-axis · [Move a rotated vehicle](CREATOR_HANDOFF.md#move-a-rotated-vehicle).** Installed f8367908. Dragged a CE Blood Gulch mp_warthog into a new indoor map, set Z rotation to 45 degrees, confirmed local rotation and world translation, deselected and clicked the rendered vehicle. Separate X, Y and Z drags changed only their respective saved coordinates. Undo, Redo and a full restart retained the expected pose and source identity.
 
 **C33-recursive · [Tag transfer](CREATOR_HANDOFF.md#tag-transfer-and-compiled-copies--82b7aca5).** C33 recorded 255 assault-rifle files (7,829,983 bytes) extracted and staged, plus rejection of a damaged pistol dependency. Installed Windows 82b7aca5 separately exported the Blood Gulch pistol from the Tag editor and staged 252 verified files (8,110,608 bytes) in Beaver Creek. Inventory hashes matched and both original maps stayed unchanged. [C33 receipt](fixtures/continuation33-verification.json). Interrupted import recovery and binary merging remain outside this result.
 

@@ -4,6 +4,153 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {chooseTool} from '../tests/ui/helpers/navigation.ts';
+
+// Use a real Halo CE model. Gizmo telemetry supplies pointer targets only.
+// Confirm the changes independently through saved project readback.
+export async function verifyForgeAxes({page,map,invoke,invaderDirectory,restart}){
+  const {expect}=await import('@playwright/test');
+  const {openDrawer}=await import('../tests/ui/helpers/navigation.ts');
+  const title='Vehicle axis check',sourceSha=await hash(map);
+  const boot=await invoke(page,'bootstrap');
+  await invoke(page,'save_settings',{settings:{...boot.settings,invaderDirectory,autoBuild:false,onboardingCompleted:true}});
+  const [donor]=await invoke(page,'import_paths',{paths:[map]});
+  expect(donor.inspection.sha256).toBe(sourceSha);
+  await page.reload();
+  await chooseTool(page,'Map library');
+  await page.locator('.map-card[data-project-id="'+donor.project.id+'"]').click();
+  await chooseTool(page,'Map library');
+  await page.getByRole('button',{name:'Create a map',exact:true}).click();
+  const wizard=page.locator('.new-map-modal');
+  await wizard.getByLabel('New map name').fill(title);
+  await wizard.getByLabel('New map runtime').selectOption('haloCustomEdition');
+  await wizard.getByLabel('New map template').selectOption('smallIndoorArena');
+  await wizard.getByRole('button',{name:'Create editable map'}).click();
+  await wizard.waitFor({state:'hidden'});
+  await chooseTool(page,'Level editor');
+  const shelf=page.locator('.viewport-asset-library:visible');
+  if(!await shelf.isVisible())await openDrawer(page,'Asset Library');
+  const canvas=page.locator('.forge-viewport canvas:visible').first();
+  await expect(canvas).toBeVisible();
+  const source=shelf.getByLabel('Asset library map',{exact:true});
+  await source.selectOption(donor.project.id,{timeout:15000});
+  const search=shelf.getByLabel('Search loaded assets');
+  await search.fill('mp_warthog');
+  const card=shelf.locator('.asset-preview-drag[title*="mp_warthog"]').first();
+  await expect(card).toBeVisible({timeout:15000});
+  await expect(card).not.toHaveAttribute('aria-disabled','true');
+  await card.scrollIntoViewIfNeeded();
+  const from=await card.boundingBox(),to=await canvas.boundingBox();
+  await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
+  await page.mouse.down();
+  try{await page.mouse.move(to.x+to.width*.55,to.y+to.height*.58,{steps:18});}
+  finally{await page.mouse.up();}
+  const panel=page.locator('.forge-inspector:visible');
+  const name=panel.getByLabel('Selected object name',{exact:true});
+  const yaw=panel.getByLabel('Rotation Z',{exact:true});
+  try{
+    await expect(name).toHaveValue('mp_warthog',{timeout:45000});
+  }catch(error){
+    console.log('FORGE_DROP',await card.getAttribute('title'),(await page.locator('[role="alert"],[role="dialog"],.forge-inspector,.toast').allInnerTexts()).join(' ').slice(-700));
+    throw error;
+  }
+  const height=panel.getByLabel('Position Z',{exact:true});
+  await height.fill('1');await height.press('Tab');await expect(height).toHaveValue('1');
+  await yaw.fill('45');await yaw.press('Tab');await expect(yaw).toHaveValue('45');
+  await yaw.blur();
+  const telemetry=()=>canvas.evaluate(node=>node.dataset.gsGizmo?JSON.parse(node.dataset.gsGizmo):null);
+  const mode=async(type,space)=>{
+    await expect.poll(async()=>{const g=await telemetry();return g&&[g.mode,g.space,Math.round(180*g.objectRotation[2]/Math.PI)];}).toEqual([type,space,45]);
+  };
+  await page.keyboard.press('e');await mode('rotate','local');
+  await page.keyboard.press('w');await mode('translate','world');
+  const save=async()=>{
+    await page.keyboard.press('Control+s');
+    await expect(page.locator('.runtime-dock-save')).toHaveText('Saved',{timeout:25000});
+    const entry=(await invoke(page,'bootstrap')).entries.find(row=>row.title===title);
+    if(!entry)throw Error('Forge document was not saved');
+    return (await invoke(page,'open_project',{id:entry.id})).project;
+  };
+  const base=await save();
+  const vehicle=base.quickForge.placements.find(item=>item.name==='mp_warthog');
+  expect(vehicle).toMatchObject({sourceProjectId:donor.project.id,sourceSha256:sourceSha,tagClass:'vehi'});
+  expect(vehicle.rotation[2]).toBeCloseTo(Math.PI/4,5);
+  const projectPoint=(r,v)=>[r.x+(v[0]+1)*r.width/2,r.y+(1-v[1])*r.height/2];
+  const frames=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))));
+  await expect(page.locator('.forge-model-evidence')).toHaveAttribute('data-placement-models','1',{timeout:25000});
+  await page.keyboard.press('f');
+  await expect.poll(async()=>Math.hypot(...(await telemetry()).origin)).toBeLessThan(.01);
+  const origin=(await telemetry()).origin;
+  await page.keyboard.press('Escape');
+  await expect.poll(telemetry).toBe(null);
+  await frames();
+  // The model pivot may lie in open air under the chassis. Frame the
+  // selection before clearing it and aim at the body in canvas coordinates.
+  const box=await canvas.boundingBox(),[cx,cy]=projectPoint(box,origin);
+  {
+    const x=cx,y=cy-box.height*.017;
+    expect(await canvas.evaluate((e,[x,y])=>document.elementFromPoint(x,y)===e,[x,y])).toBe(true);
+    await page.mouse.click(x,y);
+    await expect.poll(telemetry).not.toBeNull();
+    const picked=await telemetry();
+    console.log('FORGE_PICK',vehicle.position,picked?.objectPosition);
+    expect(picked.objectPosition).toEqual(vehicle.position);
+  }
+  await mode('translate','world');
+  if(!await panel.isVisible())await openDrawer(page,'Inspector');
+  const properties=panel.getByRole('button',{name:'Properties',exact:true});
+  if(await properties.isVisible())await properties.click();
+  await expect(name).toHaveValue('mp_warthog');await frames();
+  const start=vehicle.position,positions=[];
+  for(const [index,axis] of ['X','Y','Z'].entries()){
+    // Revealing the Inspector can change the camera aspect and picker
+    // projection. Sample again after layout, then aim along the visible shaft.
+    let drag;
+    for(const factor of [1,1.34,.76,1.55,1.1]){
+      const g=await telemetry(),rect=await canvas.boundingBox(),center=projectPoint(rect,g.origin);
+      const tip=projectPoint(rect,g.handles[axis]);
+      const dx=tip[0]-center[0],dy=tip[1]-center[1],length=Math.hypot(dx,dy);
+      expect(length).toBeGreaterThan(3);
+      const x=center[0]+dx*factor,y=center[1]+dy*factor;
+      const hit=await canvas.evaluate((e,[x,y])=>{const el=document.elementFromPoint(x,y);return el===e?'canvas':el?.outerHTML.slice(0,90);},[x,y]);
+      if(hit!=='canvas')throw Error('Handle covered by '+hit);
+      await page.mouse.move(x,y);
+      try{
+        await expect.poll(async()=>(await telemetry())?.axis,{timeout:650,intervals:[75,120,200]}).toBe(axis);
+        drag={g,x,y,dx,dy,length};break;
+      }catch{
+        const t=await telemetry();
+        console.log('FORGE_HANDLE',axis,rect,center,[x,y],t?.origin,t?.handles[axis],t?.axis);
+      }
+    }
+    if(!drag)throw Error('Could not pick the '+axis+' handle');
+    const {g,x,y,dx,dy,length}=drag;
+    await page.mouse.down();
+    try{await page.mouse.move(x+dx*33/length,y+dy*33/length,{steps:12});}
+    finally{await page.mouse.up();}
+    await expect.poll(async()=>Math.abs((await telemetry()).objectPosition[index]-g.objectPosition[index])).toBeGreaterThan(.001);
+    const saved=await save(),next=saved.quickForge.placements.find(v=>v.id===vehicle.id);
+    vehicle.rotation.forEach((v,i)=>expect(next.rotation[i]).toBeCloseTo(v,6));
+    const previous=positions.at(-1)??start;
+    expect(Math.abs(next.position[index]-previous[index])).toBeGreaterThan(.001);
+    for(let i=0;i<3;i++)if(i!==index)expect(next.position[i]).toBe(previous[i]);
+    positions.push(next.position);
+    console.log('FORGE_AXIS',axis,JSON.stringify(next.position));
+  }
+  const read=async()=> (await invoke(page,'open_project',{id:base.id})).project.quickForge.placements.find(v=>v.id===vehicle.id);
+  await page.keyboard.press('Control+z');await save();expect((await read()).position).toEqual(positions[1]);
+  await page.keyboard.press('Control+y');await save();expect((await read()).position).toEqual(positions[2]);
+  page=await restart();
+  await chooseTool(page,'Map library');
+  await page.locator('.map-card[data-project-id="'+base.id+'"]').click();
+  await chooseTool(page,'Level editor');
+  await expect(page.locator('.forge-viewport canvas:visible').first()).toBeVisible();
+  const reopened=await read();
+  vehicle.rotation.forEach((v,i)=>expect(reopened.rotation[i]).toBeCloseTo(v,6));
+  expect(reopened).toEqual({...vehicle,rotation:reopened.rotation,position:positions[2]});
+  expect(await hash(map)).toBe(sourceSha);
+  return {sourceSha,tag:vehicle.tagPath,start,positions,rotation:vehicle.rotation,reselected:true,restarted:true,undoRedo:true};
+}
+
 const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
 
 /** Requires the installed Level editor on CE Blood Gulch, default perspective
