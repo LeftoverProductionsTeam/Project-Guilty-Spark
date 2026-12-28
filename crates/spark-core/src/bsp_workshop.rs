@@ -167,10 +167,25 @@ fn safe_id(id: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
 }
+// Match rotateVertex in bspWorkshop.ts. An exact quarter turn or its saved
+// f32 representation must leave shared wall planes coincident before CSG.
+fn brush_sin_cos(angle: f64) -> (f64, f64) {
+    use std::f64::consts::FRAC_PI_2;
+    let turns = (angle / FRAC_PI_2).round();
+    if turns.abs() <= 4. && angle as f32 == (turns * FRAC_PI_2) as f32 {
+        return match (turns as i32).rem_euclid(4) {
+            0 => (0., 1.),
+            1 => (1., 0.),
+            2 => (0., -1.),
+            _ => (-1., 0.),
+        };
+    }
+    angle.sin_cos()
+}
 fn world(b: &Brush, p: V) -> V {
     let mut p: V = std::array::from_fn(|k| p[k] * b.scale[k]);
     for axis in 0..3 {
-        let (s, c) = b.rotation[axis].sin_cos();
+        let (s, c) = brush_sin_cos(b.rotation[axis]);
         let i = (axis + 1) % 3;
         let j = (axis + 2) % 3;
         let a = p[i];
@@ -973,6 +988,67 @@ pub fn example() -> Result<QuickForgeDocument> {
 mod angled_join {
     use super::*;
     use crate::{quickforge, runtime::RuntimeId};
+
+    #[test]
+    fn saved_cardinal_brush_angles_match_the_editor_without_rounding_slopes() {
+        use std::f64::consts::FRAC_PI_2;
+        for n in -4..=4 {
+            let angle = f64::from(n) * FRAC_PI_2;
+            let expected = (angle.sin().round(), angle.cos().round());
+            assert_eq!(brush_sin_cos(angle), expected);
+            assert_eq!(brush_sin_cos(f64::from(angle as f32)), expected);
+            for nearby in [angle - 0.0001, angle + 0.0001] {
+                assert_eq!(brush_sin_cos(nearby), nearby.sin_cos());
+            }
+        }
+    }
+
+    #[test]
+    fn two_reversed_furnished_rooms_join_the_rotated_campaign_wings() {
+        use std::f64::consts::{FRAC_PI_2, PI};
+        let mut doc = example().unwrap();
+        doc.spawns[2].position = [16., -3., 0.1];
+        doc.spawns[3].position = [16., 3., 0.1];
+        let w = doc.workshop.as_mut().unwrap();
+        let wing = std::mem::take(&mut w.brushes);
+        // The installed workflow drops the first three example volumes as
+        // a 90-degree wing, copies that whole layout, then adds two rooms.
+        for (i, x) in [0., 15.875].into_iter().enumerate() {
+            let mut room = wing[0].clone();
+            room.id = format!("anchor-{i}");
+            room.world_uv = true;
+            room.position[0] = x;
+            w.brushes.push(room);
+            for source in &wing[..3] {
+                let mut brush = source.clone();
+                brush.id = format!("{}-{i}", source.id);
+                brush.world_uv = true;
+                brush.position = [x, 13.875, 0.];
+                brush.rotation[2] = FRAC_PI_2;
+                w.brushes.push(brush);
+            }
+        }
+        for i in 1..=2 {
+            let mut room = w.brushes[0].clone();
+            room.id = format!("signal-{i}");
+            room.position[0] = -15.875 * f64::from(i);
+            room.rotation[2] = PI;
+            w.brushes.push(room);
+        }
+        let report = report(&doc).unwrap();
+        assert!(report.valid, "{:?}", report.issues);
+        assert_eq!(report.closed_components, 1);
+        let joined = mesh(&doc).unwrap();
+        let volumes = component_volumes(&joined);
+        assert_eq!(volumes.len(), 1);
+        // Four 16x12 rooms with 1/8 overlaps. Each wing adds two
+        // 12x16 rooms, a 4x12 exposed corridor and one 1/8 seam.
+        let volume = 63.625 * 12. * 5. + 2. * (12. * 31.875 * 5. + 4. * 12. * 3.);
+        assert!((volumes[0] + volume).abs() < 0.001);
+        for room in ["signal-1", "signal-2"] {
+            assert!(joined.parts.iter().any(|part| part.brush_id == room && part.material_id == "surface"));
+        }
+    }
 
     #[test]
     fn warns_when_halo_centimetres_merge_separate_source_corners() {

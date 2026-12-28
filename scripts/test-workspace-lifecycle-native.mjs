@@ -219,7 +219,8 @@ if (source==='--installed') {
         if(crew&&(play||walk||combat||crossing||reward||retry||handoff||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))
           throw Error('Use SPARK_SQUAD_CREW alone for the private AI seating and selective exit check.');
         const garage=process.env.SPARK_SQUAD_GARAGE==='1';
-        const puzzle=process.env.SPARK_SQUAD_PUZZLE==='1';
+        const furnished=process.env.SPARK_SQUAD_PUZZLE==='room';
+        const puzzle=furnished||process.env.SPARK_SQUAD_PUZZLE==='1';
         if(puzzle&&(garage||crew||single||play||walk||combat||crossing||reward||retry||handoff||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))
           throw Error('Run campaign puzzle copies as a separate solo check.');
         if(garage&&!crew)throw Error('Garage acceptance requires the isolated Pelican crew.');
@@ -273,7 +274,7 @@ if (source==='--installed') {
         await context.beginRendering('editor');
         try{
           await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
-            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_PUZZLE:puzzle?'1':'0',SPARK_SQUAD_GARAGE:garage?'1':'0',SPARK_SQUAD_GARAGE_COPY:garage&&process.env.SPARK_SQUAD_GARAGE_COPY==='1'?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_KIT_WEAPON:kitWeapon?'1':'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',SPARK_SQUAD_PATROL:allied?'allied':marines?'marines':'',SPARK_SQUAD_PASSAGE:reversePatrol?'reverse':passage?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
+            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_PUZZLE:puzzle?'1':'0',SPARK_SQUAD_FURNISHED:furnished?'1':'0',SPARK_SQUAD_GARAGE:garage?'1':'0',SPARK_SQUAD_GARAGE_COPY:garage&&process.env.SPARK_SQUAD_GARAGE_COPY==='1'?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_KIT_WEAPON:kitWeapon?'1':'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',SPARK_SQUAD_PATROL:allied?'allied':marines?'marines':'',SPARK_SQUAD_PASSAGE:reversePatrol?'reverse':passage?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
               SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
           if((walk==='expiry'&&!receipt.squadCopy?.expiry)||(['regroup','row','expiry'].includes(walk)&&!receipt.squadCopy?.regroup)||(walk&&!receipt.squadCopy?.walkArea)||(crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||single!==!!receipt.squadCopy?.single||receipt.squadCopy?.encounters!==(single?1:transfer?2:4)||!receipt.squadCopy.sha256)
@@ -282,6 +283,7 @@ if (source==='--installed') {
           if(marines!==!!receipt.squadCopy.marinePatrol||allied!==!!receipt.squadCopy.alliedPatrol)throw Error('Patrol actor mismatch.');
           if(crew!==!!receipt.squadCopy.crew)throw Error('AI crew fixture does not match the requested test.');
           assertion(receipt.squadCopy.puzzles?.length??0).toBe(puzzle?3:0);
+          assertion(receipt.squadCopy.furnished).toBe(furnished);
           assertion(receipt.squadCopy.kitWeapon).toBe(kitWeapon?'forerunner/be_native/technology_grunt':undefined);
           if(garage||puzzle){
             const machine=path.join(tags,'levels/a10/devices/doors/door small/door small.device_machine');
@@ -1735,7 +1737,7 @@ function garageCues({garage:{name,copy},passenger}){
 
 // Read-only probes via the same private runtime console used by the garage
 // check. The map, not the probes, sets the counters and controls the doors.
-function puzzleCues(puzzles){
+function puzzleCues(puzzles,furnished=false){
   for(const [field,prefix] of [['door','obj'],['area','tv'],['counter','var']]){
     assertion(new Set(puzzles.map(row=>row[field])).size).toBe(3);
     for(const row of puzzles)assertion(row[field]).toMatch(new RegExp('^gs_'+prefix+'_[0-9a-f]{12}$'));
@@ -1754,17 +1756,30 @@ function puzzleCues(puzzles){
   }
   check(8,all((p,i)=>'('+(i===1?'<':'>')+' (device_get_power '+p.door+') '+(i===1?'0.1':'0.9')+')'),'doors');
   check(10,all((p,i)=>'(= '+p.counter+' '+[1,4,7][i]+')'),'stable');
+  if(furnished){
+    check(18,all((p,i)=>'(= '+p.counter+' '+[4,4,7][i]+')'),'entered');
+    check(19,all((p,i)=>'('+(i===2?'>':'<')+' (device_get_power '+p.door+') '+(i===2?'0.9':'0.1')+')'),'visited_doors');
+  }
   return cues;
 }
 
-function checkPuzzles(log,puzzles,output){
-  const cues=puzzleCues(puzzles);
+function checkPuzzles(log,puzzles,output,furnished=false){
+  const cues=puzzleCues(puzzles,furnished);
   const trace=[...new Set(log.match(/network test: cue at tick [^\r\n]+/g))];
   const markers=output.split(/\r?\n/).map(line=>line.trim()).filter(line=>line.startsWith('puzzle_'));
   console.log('Campaign puzzle readback',JSON.stringify({trace,markers,tail:output.slice(-700)}));
   assertion(trace).toHaveLength(cues.length);
   for(const [i,cue] of cues.entries())assertion(trace[i].endsWith(cue.slice(cue.indexOf(' ')))).toBe(true);
-  assertion(markers).toEqual(['puzzle_start','puzzle_powered','puzzle_areas','puzzle_result_0','puzzle_result_1','puzzle_result_2','puzzle_doors','puzzle_stable']);
+  assertion(markers).toEqual(['puzzle_start','puzzle_powered','puzzle_areas','puzzle_result_0','puzzle_result_1','puzzle_result_2','puzzle_doors','puzzle_stable',...(furnished?['puzzle_entered','puzzle_visited_doors']:[])]);
+  if(furnished){
+    const track=[...log.matchAll(/network test: tick (\d+) player 0: \(([-.\d]+) ([-.\d]+) ([-.\d]+)\) h([.\d]+)\//g)]
+      .map(m=>m.slice(1).map(Number)).filter(([tick,x,y,z,h])=>tick<=570&&h>0&&Math.abs(y)<4.5&&Math.abs(z)<.5);
+    const start=track.find(([t,x])=>t>=270&&t<=300&&Math.abs(x)<5.5);
+    const entered=track.find(([t,x])=>t>300&&x< -10.375&&x> -21.375);
+    console.log('Furnished room crossing',JSON.stringify({start,entered,track:track.slice(0,20)}));
+    assertion(start).toBeDefined();
+    assertion(entered).toBeDefined();
+  }
   return {markers};
 }
 
@@ -1863,7 +1878,9 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   const sample=await windowsResources([dir],context.commandGuard);
   intensivePressure(sample,true,0,true,peers.length*capturePlan(sample.vram,true).planned);
   if(Math.min(sample.ram,sample.commit)<5120+peers.length*2550)throw Error('Insufficient headroom for the selected campaign players');
-  const endObserver=build.puzzles?await observeCampaign(env,puzzleCues(build.puzzles),24):
+  if(build.furnished)env.HALO_TEST_INPUT='menu:'+[
+    ...Array(14).fill('wait'),...Array(8).fill('hold:S'),'wait'].join(',');
+  const endObserver=build.puzzles?await observeCampaign(env,puzzleCues(build.puzzles,build.furnished),24):
     build.crew?.garage?await observeCampaign(env,garageCues(build.crew),37):undefined;
   let garageOutput;
   const runs=await Promise.allSettled(peers.map(async({cwd,env})=>{
@@ -2137,7 +2154,7 @@ function checkCampaignTrace(log,map,build,runtime,role,garageOutput){
     }
     throw Error('No live squad weapon match '+JSON.stringify({spawned:[...spawned],controls:controls.size,items:[...items].slice(0,8),slots:log.split(/\r?\n/).filter(l=>l.includes('unit weapons')).slice(0,3)}));
   }
-  if(build.puzzles)return checkPuzzles(log,build.puzzles,garageOutput);
+  if(build.puzzles)return checkPuzzles(log,build.puzzles,garageOutput,build.furnished);
   if(build.crew)return checkCrewTrace(log,build,garageOutput);
   if(build.walkArea){
     const {position,dimensions}=build.walkArea;

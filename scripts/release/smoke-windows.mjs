@@ -1804,6 +1804,120 @@ try {
         console.log('Reopened player and Marine alliance',JSON.stringify(before));
       }
       const renderHandoff=process.env.SPARK_SQUAD_HANDOFF==='render';
+      async function reusePuzzleRoom(saved,area,door,pairs){
+        const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
+        const options=page.locator('.construction-options:visible');
+        const picker=options.locator('.volume-set-picker');
+        const contents=picker.locator('.volume-contents').first();
+        const open=async section=>{
+          await expect(section).toBeAttached({timeout:8000});
+          if(!await section.evaluate(el=>el.open))await section.locator(':scope > summary').click({timeout:8000});
+        };
+        const start=async()=>{
+          await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click({timeout:8000});
+          await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room 1$/}).first().click({timeout:8000});
+          const tools=shelf.getByRole('button',{name:'Placement tools',exact:true});
+          if(await tools.isVisible()&&await tools.getAttribute('aria-expanded')==='false')await tools.click();
+          await open(options);
+        };
+        await start();
+        const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
+        await open(sources);
+        const starts=sources.getByRole('group',{name:/^Co-op starts/});
+        await starts.getByRole('combobox',{name:'Starts'}).selectOption('4',{timeout:8000});
+        await starts.getByRole('button',{name:'Line up co-op starts'}).click({timeout:8000});
+        await expect(sources.getByRole('group',{name:'Player start 1',exact:true}).getByLabel('X',{exact:true})).toHaveValue('0');
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>(await saved()).spawns.map(s=>[s.position[0],s.facing])).toEqual(Array(4).fill([0,0]));
+        await open(picker);
+        await picker.getByRole('button',{name:'Clear',exact:true}).click();
+        await open(contents);
+        await contents.getByRole('button',{name:'Clear items',exact:true}).click();
+        const search=contents.getByLabel('Find gameplay items');
+        for(const item of [area,door]){
+          await search.fill(item.name);
+          await contents.locator('.volume-set-items label').filter({hasText:item.name}).first().locator('input').check({timeout:5000});
+        }
+        await picker.getByLabel(/Copy connections and independent counters.*2 sequences/).check({timeout:5000});
+        await picker.getByLabel('Set name').fill('Signal room');
+        await picker.getByRole('button',{name:'Save set with 2 items',exact:true}).click({timeout:5000});
+        const shape=options.getByRole('button',{name:'Signal room · 1 · 2 items',exact:true});
+        await expect(shape).toBeAttached();
+        const source=await saved();
+        const count=source.workshop.brushes.length;
+        console.log('Saved wired set',area.position,door.position,source.workshop.brushes.map(b=>[b.name,b.position]));
+        await page.reload();await chooseTool(page,'Map library');
+        await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+        await chooseTool(page,'Level editor');
+        await start();
+        const rotation=options.getByLabel('Saved shape rotation',{exact:true});
+        await rotation.fill('180');await rotation.press('Tab');
+        const save=async copies=>{
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>{
+            const d=await saved();
+            return [d.workshop.brushes.length,d.logic.rules.length,d.logic.triggers.length,d.placements.length];
+          },{timeout:12000}).toEqual([count+copies,2+2*copies,1+copies,source.placements.length+copies]);
+          return saved();
+        };
+        for(const i of [1,2]){
+          const top=workshop.getByLabel('top orthographic editing view');
+          await shape.scrollIntoViewIfNeeded({timeout:6000});
+          const pos=await top.evaluate(svg=>{
+            const p=new DOMPoint(0,-10).matrixTransform(svg.getScreenCTM());
+            const r=svg.getBoundingClientRect();return {x:p.x-r.left,y:p.y-r.top};
+          });
+          await shape.dragTo(top,{targetPosition:pos,timeout:10000});
+          const dialog=page.locator('dialog.forge-paste-materials');
+          await expect(dialog).toBeVisible({timeout:6000});
+          await dialog.getByLabel(/Keep connections and independent counters.*2 sequences/).check({timeout:6000});
+          await dialog.getByRole('button',{name:'Place with items',exact:true}).click({timeout:8000});
+          await expect(dialog).toBeHidden();
+          await expect(workshop.locator('footer')).toContainText((count+i)+' editable volumes');
+          if(i===1){
+            await page.keyboard.press('Control+z');
+            const undone=await save(0);
+            expect(undone.workshop).toEqual(source.workshop);
+            expect(undone.placements).toEqual(source.placements);
+            expect(undone.logic).toEqual(source.logic);
+            await page.keyboard.press('Control+y');
+          }
+          const d=await save(i),brush=d.workshop.brushes.at(-1);
+          const trigger=d.logic.triggers.at(-1),machine=d.placements.at(-1);
+          console.log('Dropped wired room',brush.name,brush.position,trigger.position,machine.position);
+          expect(machine.tagPath).toBe(door.tagPath);
+          expect(trigger.position[2]).toBeCloseTo(1,4);
+          for(const axis of [0,1])expect(machine.position[axis]-trigger.position[axis]).toBeCloseTo(-door.position[axis],4);
+          await workshop.locator('.bsp-source-list button').filter({hasText:brush.name}).last().click({timeout:8000});
+          await open(options);await open(picker);
+          await picker.getByRole('button',{name:'Select last drop'}).click({timeout:6000});
+          await expect(contents.locator(':scope > summary')).toContainText('2 selected');
+          const x=-15.875*i;
+          for(const [axis,n] of [['X',x-trigger.position[0]],['Y',-trigger.position[1]]])
+            await picker.getByLabel('Move '+axis,{exact:true}).fill(String(n));
+          const apply=picker.getByRole('button',{name:'Apply to set',exact:true});
+          await expect(apply).toBeEnabled();
+          await apply.press('Enter',{timeout:8000});
+          try{await expect(picker.getByLabel('Move X',{exact:true})).toHaveValue('0',{timeout:2800});}
+          catch(error){
+            console.log('Set outcome',await page.locator('[role=alert],.toast,.gs-toast,.volume-set-result').allTextContents());
+            throw error;
+          }
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>(await saved()).logic.triggers.at(-1).position[0],{timeout:9000}).toBeCloseTo(x,4);
+          const joined=await saved();
+          const next={area:joined.logic.triggers.at(-1),door:joined.placements.at(-1)};
+          expect(next.area.position[1]).toBeCloseTo(0,4);
+          expect(next.door.position[0]).toBeCloseTo(x+2,4);
+          expect(next.door.position[1]).toBeCloseTo(-2,4);
+          expect(joined.workshop.brushes.at(-1).position[0]-brush.position[0]).toBeCloseTo(x-trigger.position[0],4);
+          expect(joined.workshop.portals).toEqual(source.workshop.portals);
+          pairs.push(next);
+          await picker.locator(':scope > summary').click();
+        }
+        await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
+        await page.locator('.forge-inspector:visible').getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+      }
       async function authorPuzzleCopies(inspector,logic,saved,doorId){
         const number=async(input,n)=>{
           await input.fill(String(n),{timeout:8000});await input.press('Tab');
@@ -1841,49 +1955,52 @@ try {
         await page.keyboard.press('Control+s');
         await expect.poll(async()=>(await saved()).logic.rules.at(-1)?.branch?.otherwiseFrom).toBe(3);
         const original=await saved(),area=original.logic.triggers[0],door=original.placements.find(p=>p.id===doorId);
-        const hierarchy=page.locator('.forge-hierarchy:visible');
-        if(!await hierarchy.isVisible())await page.getByRole('button',{name:'World Outliner',exact:true}).first().click({timeout:6000});
-        const pick=async(row,extend=false)=>{
-          const button=hierarchy.locator('.forge-tree-select').and(page.getByTitle(row.name,{exact:true})).last();
-          await button.click({modifiers:extend?['Control']:[],timeout:8000});
-          await expect(button).toHaveAttribute('aria-pressed','true');
-        };
-        await pick(door);
-        await pick(area,true);
-        await hierarchy.getByRole('button',{name:'Copy',exact:true}).click();
-        console.log('Copied area and door',area.name,door.name);
         const pairs=[{area,door}];
-        for(const x of [0,10]){
-          await hierarchy.getByTitle('Paste and choose assets and materials',{exact:false}).click();
-          const dialog=page.getByRole('dialog',{name:'Paste objects and connections'});
-          await expect(dialog).toBeVisible({timeout:8000});
-          console.log('Puzzle options',await dialog.innerText());
-          await dialog.getByLabel(/Keep connections and independent counters/).check();
-          await expect(dialog).toContainText('2 sequences');
-          await dialog.locator('button.primary').click({timeout:8000});
-          await expect(dialog).not.toBeVisible();
-          if(pairs.length===1){
-            await page.keyboard.press('Control+z');await page.keyboard.press('Control+s');
-            await expect.poll(async()=>(await saved()).logic.rules.length).toBe(2);
-            await page.keyboard.press('Control+y');
-          }
-          await page.keyboard.press('Control+s');
-          await expect.poll(async()=>(await saved()).logic.rules.length).toBe(2*(pairs.length+1));
-          const current=await saved();
-          const next={area:current.logic.triggers.at(-1),door:current.placements.at(-1)};
-          expect(next.door.tagClass).toBe('mach');
-          pairs.push(next);
-          for(const [row,position] of [[next.door,[x+1,2,0]],[next.area,[x,0,1]]]){
-            await pick(row);
-            await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
-            for(const [i,axis] of ['X','Y','Z'].entries())await number(inspector.getByLabel('Position '+axis,{exact:true}).first(),position[i]);
+        if(furnished)await reusePuzzleRoom(saved,area,door,pairs);
+        else{
+          const hierarchy=page.locator('.forge-hierarchy:visible');
+          if(!await hierarchy.isVisible())await page.getByRole('button',{name:'World Outliner',exact:true}).first().click({timeout:6000});
+          const pick=async(row,extend=false)=>{
+            const button=hierarchy.locator('.forge-tree-select').and(page.getByTitle(row.name,{exact:true})).last();
+            await button.click({modifiers:extend?['Control']:[],timeout:8000});
+            await expect(button).toHaveAttribute('aria-pressed','true');
+          };
+          await pick(door);
+          await pick(area,true);
+          await hierarchy.getByRole('button',{name:'Copy',exact:true}).click();
+          console.log('Copied area and door',area.name,door.name);
+          for(const x of [0,10]){
+            await hierarchy.getByTitle('Paste and choose assets and materials',{exact:false}).click();
+            const dialog=page.getByRole('dialog',{name:'Paste objects and connections'});
+            await expect(dialog).toBeVisible({timeout:8000});
+            console.log('Puzzle options',await dialog.innerText());
+            await dialog.getByLabel(/Keep connections and independent counters/).check();
+            await expect(dialog).toContainText('2 sequences');
+            await dialog.locator('button.primary').click({timeout:8000});
+            await expect(dialog).not.toBeVisible();
+            if(pairs.length===1){
+              await page.keyboard.press('Control+z');await page.keyboard.press('Control+s');
+              await expect.poll(async()=>(await saved()).logic.rules.length).toBe(2);
+              await page.keyboard.press('Control+y');
+            }
             await page.keyboard.press('Control+s');
-            await expect.poll(async()=>{
-              const doc=await saved();
-              return [...doc.placements,...doc.logic.triggers].find(p=>p.id===row.id)?.position;
-            }).toEqual(position);
+            await expect.poll(async()=>(await saved()).logic.rules.length).toBe(2*(pairs.length+1));
+            const current=await saved();
+            const next={area:current.logic.triggers.at(-1),door:current.placements.at(-1)};
+            expect(next.door.tagClass).toBe('mach');
+            pairs.push(next);
+            for(const [row,position] of [[next.door,[x+1,2,0]],[next.area,[x,0,1]]]){
+              await pick(row);
+              await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+              for(const [i,axis] of ['X','Y','Z'].entries())await number(inspector.getByLabel('Position '+axis,{exact:true}).first(),position[i]);
+              await page.keyboard.press('Control+s');
+              await expect.poll(async()=>{
+                const doc=await saved();
+                return [...doc.placements,...doc.logic.triggers].find(p=>p.id===row.id)?.position;
+              }).toEqual(position);
+            }
+            console.log('Placed independent puzzle area',x);
           }
-          console.log('Placed independent puzzle area',x);
         }
         await showRules();
         await expect(rows).toHaveCount(6);
@@ -1897,6 +2014,7 @@ try {
         const reopened=await saved();
         expect(reopened.logic).toEqual(before.logic);
         expect(reopened.placements).toEqual(before.placements);
+        if(furnished)expect(reopened.workshop).toEqual(before.workshop);
         const names=pairs.map(({area,door},i)=>{
           const [write,test]=reopened.logic.rules.slice(i*2);
           const name=write.actions[0].name;
@@ -1912,9 +2030,11 @@ try {
         });
         for(const field of ['counter','door','area'])expect(new Set(names.map(p=>p[field])).size).toBe(3);
         console.log('Saved and reopened three puzzles',names);
-        return names;
+        // The saved room case starts in the original and walks into the first copy.
+        return furnished?[names[1],names[0],names[2]]:names;
       }
       let crew,puzzles;
+      const furnished=process.env.SPARK_SQUAD_FURNISHED==='1';
       const puzzle=process.env.SPARK_SQUAD_PUZZLE==='1';
       if(puzzle||process.env.SPARK_SQUAD_CREW==='1'){
         const squads=await read();
@@ -1942,11 +2062,11 @@ try {
         await expect.poll(async()=>(await read()).slice(2).map(e=>[e.actorPath,e.starts.length])).toEqual([[marine,1],[marine,1]]);
         const inspector=page.locator('.forge-inspector:visible');
         await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
-        await addCampaignArea(inspector,false,'16');
+        await addCampaignArea(inspector,false,furnished?'0':'16');
         const logic=inspector.locator('.forge-logic-events');
         await page.keyboard.press('Control+s');
         const saved=async()=>(await call('open_project',{id:projectId})).project.quickForge;
-        await expect.poll(async()=>(await saved()).logic?.triggers?.[0]?.position[0],{timeout:12000}).toBe(16);
+        await expect.poll(async()=>(await saved()).logic?.triggers?.[0]?.position[0],{timeout:12000}).toBe(furnished?0:16);
         const drop=(await saved()).logic.triggers[0].id;
         await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
         console.log('Saved Marine crews and vehicle drop-off area');
@@ -2248,7 +2368,7 @@ try {
           expect(inspection.tags.some(t=>t.class===cls&&t.path.replaceAll('\\','/')==='levels/a10/devices/doors/door small/door small')).toBe(true);
         }
       }
-      receipt.squadCopy={single,crew,puzzles,kitWeapon,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={single,crew,puzzles,furnished,kitWeapon,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';

@@ -85,7 +85,7 @@ Select a race checkpoint or Oddball start to change its place in the order. The 
 
 ## Save a furnished room
 
-In an editable Workshop map, select the room and open **Tunnel settings & saved volumes → Move, copy, join or save a set**. Choose adjoining shapes and portals. Under **Gameplay items**, choose **Select inside rooms** or pick individual objects, starts, objectives and trigger areas. Check the selection before saving. To keep a door working, include its switch and trigger areas and enable **Copy connections and independent counters**. Only self-contained connections travel.
+Choose **Level editor → BSP Workshop** and select the room. In the Asset Library, open **Tunnel settings & saved volumes → Move, copy, join or save a set**. If you’re searching the editing kit, click **Placement tools** to reveal these controls without losing your search. Choose adjoining shapes and portals. Under **Gameplay items**, choose **Select inside rooms** or pick individual objects, starts, objectives and trigger areas. Check the selection before saving. To keep a door working, include its switch and trigger areas and enable **Copy connections and independent counters**. Only self-contained connections travel.
 
 Name the set and choose **Save set with … items**. The set stays on this device. Keep the source assets accessible. For campaign AI use **Copy set and fight** in the original map or **Bring a squad or fight** in AI encounters. Leave shared SparkLink assets out of the saved set.
 
@@ -129,7 +129,7 @@ The choices apply to new drops of that shape. Click its **Materials** button aga
 4. To place adjacent rooms without adding a corridor, choose **Join walls** instead. Leave the destination room unchecked. Pick the moving wall, the destination room and the wall it should meet. Spark turns the set, matches the bottom centers and overlaps the rooms by one eighth of a world unit. Use upright walls with level bottom edges.
 5. Set **Height to check** to see the centered opening width through both room shapes. The measurement covers just the join. Solids, scenery and the rest of the route still need clearance checks. If a solid blocks the center, move it or cut an opening. Choose **Join set** to validate the edit. Undo and Redo act on the set together.
 6. Only checked items travel with the rooms. Starts, scenery and AI keep their size. Trigger boxes resize with the room. Firing positions have no facing direction. When moving a squad between rooms, select its patrol and firing points too. Check the positions before building.
-7. **Save set** stores reusable geometry and checked portals in the Asset Library. Gameplay items stay in the project. Use **Save** to keep the whole edit.
+7. Choose **Save shapes only** for the room and checked portals. To reuse objects with the room, choose them under **Gameplay items**, then **Save set with … items**. Use **Save** to keep the whole project.
 
 Use **Join source faces** for a new passage between stationary rooms. Use **BSP Connections** for imported levels. Direct joins work on editable Workshop volumes.
 
