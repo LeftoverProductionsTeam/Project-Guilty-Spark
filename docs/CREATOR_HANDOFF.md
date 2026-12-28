@@ -1327,6 +1327,23 @@ Installed Spark f8367908, Survival Supply Gate 3d4367f3. Wave timeline assigned 
 
 Both guarded runs disposed of their test workspaces.
 
+### Join Survival between waves
+
+Set **Intermission (ms)** in **Firefight rules** before preparing your round. For this check we used **12000** to give a second player time to connect. Save, reopen and build the map. Use the same map and mode file on both PCs or local test profiles. Start a private co-op session and have the other player join after the reward appears. Check for one pickup and the next wave.
+
+**Installed check** · Spark bf24fa46 saved the new timing through both preset edits. H1A built the map and Invader confirmed eight enemy starts. The host cleared wave four at tick 1413. The guest process started after the first shotgun sample at 1440. Both copies showed one unheld shotgun at (−4.04, −4.02, 0.01) across all 14 shared sample times from 1770 to 2160. Both tracked the same two Grunts in wave five, first seen at 1836 on the host and 1833 on the guest. Deaths matched at 1839 and 1848.
+
+Two automated D3D11 clients used separate profiles on one PC. This verifies joining between waves only. Compare pickup positions at the same simulation tick because physics can move the weapon after release. Neither player lost health during the shared samples. This leaves the older damage discrepancy open.
+
+Run `node scripts/test-workspace-lifecycle-native.mjs --installed survival-wave-join` for this case.
+
+| File | SHA-256 |
+| --- | --- |
+| Prepared script | `e4c5c0bab478721d55505f8f9c81c5381cab318afc25f10819eaf710a3e9f9f3` |
+| MCC13 map | `112e694094468e449cd1ccd59874dbca13ace4707e43418f3d0c101d92059130` |
+| Mode file | `5a66c74c38baf9a341942f8771814ec7e743d651710ec927790eacd023efc2b0` |
+| Forerunner | `c7af86f6e836ff53f95ab66611de7e42b8fafe6d65921d0dae01ad412283dcfb` |
+
 ## Firefight wave resupply
 
 Windows Latest 5412881e. In an editable solo Firefight project with a matching H1A kit, extracted tags and Invader, open **Creator Studio → Game modes → Map mode → Firefight**. Set the enemies and quantities, then **Save mode → Use solo native rules**. This clears preview supplies, revives and scaling. Review **Player loadout**. Check **Reset starting loadout** on the wave that should receive fresh gear. Wave one uses the reset only when another round begins. This replaces collected weapons and restores the starting profile, including health, shields, ammo and grenades. Leave it off to keep pickups.

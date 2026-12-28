@@ -77,12 +77,12 @@ if (source==='--installed') {
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
-  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout','survival-door','survival-revision','survival-room','survival-materials','survival-shader','survival-shader-coop','survival-wave-edit','survival-working-start'].includes(destination);
+  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout','survival-door','survival-revision','survival-room','survival-materials','survival-shader','survival-shader-coop','survival-wave-edit','survival-wave-join','survival-working-start'].includes(destination);
   const room=destination==='firefight-room';
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -835,15 +835,17 @@ function roundActors(log,role){
   return [...seen.values()].map(row=>({...row,death:rows.find(r=>r.id===row.id&&r.tick>row.tick&&!r.alive)?.tick}));
 }
 
-function compareRoundPeers(matched,copies,release,peerRelease){
+function compareRoundPeers(matched,copies,release,peerRelease,late=false){
   // Both actor traces sample every three ticks. Item snapshots are once per
   // second, and local object indices need not match across peers.
   for(const [i,actor] of matched.entries()){
     assertion(Math.abs(copies[i].tick-actor.tick)).toBeLessThanOrEqual(3);
     assertion(Math.abs(copies[i].death-actor.death)).toBeLessThanOrEqual(3);
   }
-  assertion(Math.abs(release.first.tick-peerRelease.first.tick)).toBeLessThanOrEqual(30);
-  assertion(Math.hypot(...release.first.pos.map((v,i)=>v-peerRelease.first.pos[i]))).toBeLessThan(0.25);
+  if(!late){
+    assertion(Math.abs(release.first.tick-peerRelease.first.tick)).toBeLessThanOrEqual(30);
+    assertion(Math.hypot(...release.first.pos.map((v,i)=>v-peerRelease.first.pos[i]))).toBeLessThan(0.25);
+  }
 }
 
 // A later wave may reuse the same formation. Bind each spawn only inside
@@ -872,7 +874,46 @@ function checkRoundRelease(log,pickup,waves,clear){
   return verifyWavePickup(log,pickup,[final,...waves.slice(clear).flat()]);
 }
 
-function verifyRoomPeers(host,guest,matched,hostRelease,name,counts,positions,clear){
+function verifyLatePickup(host,guest,hostRelease,remaining){
+  const frames=nativeItemFrames(guest).filter(f=>f.tick>0&&f.items.length).sort((a,b)=>a.tick-b.tick);
+  const drops=frames.map(f=>f.items.filter(i=>i.tag===hostRelease.first.tag));
+  console.log('Late supply observations',JSON.stringify({samples:frames.length,first:frames[0]?.tick,drop:drops.find(d=>d.length),last:drops.at(-1)}));
+  assertion(frames.length).toBeGreaterThan(1);
+  assertion(drops.every(d=>d.length===1&&d[0].holder===-1)).toBe(true);
+  assertion(new Set(drops.flat().map(i=>i.id)).size).toBe(1);
+  const first=drops[0][0],last=frames.at(-1).tick;
+  assertion(first.tick).toBeGreaterThan(hostRelease.first.tick);
+  assertion(first.tick).toBeLessThan(remaining[0].tick);
+  assertion(last).toBeGreaterThanOrEqual(Math.max(...remaining.map(m=>m.death)));
+  // The weapon falls between release and connection. Compare the two views
+  // on the same simulation ticks, including after the final enemy dies.
+  const shared=new Map();
+  for(const f of nativeItemFrames(host)){
+    if(f.tick<first.tick||f.tick>last)continue;
+    const items=f.items.filter(i=>i.tag===first.tag);
+    assertion(items).toHaveLength(1);
+    assertion(items[0]).toMatchObject({holder:-1,id:hostRelease.first.id});
+    shared.set(f.tick,items[0]);
+  }
+  let maxDistance=0;
+  for(const [drop] of drops){
+    const reference=shared.get(drop.tick);
+    assertion(reference).toBeDefined();
+    const distance=Math.hypot(...reference.pos.map((v,i)=>v-drop.pos[i]));
+    maxDistance=Math.max(maxDistance,distance);
+    assertion(distance).toBeLessThan(0.25);
+  }
+  assertion(new Set(frames.map(f=>f.tick)).size).toBe(shared.size);
+  return {pickup:hostRelease.pickup,first,last,hostAtJoin:shared.get(first.tick),ticks:shared.size,maxDistance};
+}
+
+function verifyRoomPeers(host,guest,matched,hostRelease,name,counts,positions,clear,late=false){
+  if(late){
+    const offset=counts.slice(0,clear).reduce((sum,count)=>sum+count,0);
+    matched=matched.slice(offset);
+    counts=counts.slice(clear);
+    positions=positions.slice(offset);
+  }
   const clients=roundActors(guest,'client');
   const playerFrames=log=>log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&l.includes(' player 0: (')&&l.includes(' player 1: ('))
     .map(line=>({tick:Number(line.match(/network test: tick (\d+)/)?.[1]),local:Number(line.match(/\| local ([01]) camera/)?.[1]),
@@ -889,9 +930,21 @@ function verifyRoomPeers(host,guest,matched,hostRelease,name,counts,positions,cl
     assertion(frames.at(-1).tick).toBeGreaterThan(death);
     assertion(new Set(frames.map(f=>f.local)).size).toBe(1);
     assertion(frames.every(f=>f.players.length===2&&f.players.every(p=>p.hp>0))).toBe(true);
-    for(const y of [3,4.5])assertion(frames[0].players.some(p=>Math.hypot(p.x+1,p.y-y)<0.3)).toBe(true);
+    if(late)assertion(frames[0].tick).toBeGreaterThan(hostRelease.first.tick);
+    else for(const y of [3,4.5])assertion(frames[0].players.some(p=>Math.hypot(p.x+1,p.y-y)<0.3)).toBe(true);
   }
   assertion([a[0].local,b[0].local].sort()).toEqual([0,1]);
+  if(late){
+    const byTick=new Map(a.map(f=>[f.tick,f]));
+    const paired=b.filter(f=>byTick.has(f.tick));
+    const health=f=>f.players.map(p=>[p.id,p.hp]).sort((x,y)=>x[0]-y[0]);
+    const samples=paired.map(f=>({tick:f.tick,host:health(byTick.get(f.tick)),guest:health(f)}));
+    console.log('Paired body health',JSON.stringify({samples:samples.length,first:samples[0],last:samples.at(-1),
+      disagreements:samples.filter(s=>JSON.stringify(s.host)!==JSON.stringify(s.guest)).map(s=>s.tick)}));
+    assertion(samples[0].tick).toBeLessThan(matched[0].tick);
+    assertion(samples.at(-1).tick).toBeGreaterThan(death);
+    assertion(samples.at(-1).guest).toEqual(samples.at(-1).host);
+  }
   const guestWaves=matchRoundWaves(clients,counts,positions);
   const copies=matched.map(actor=>{
     const copy=clients.find(c=>c.id===actor.id);
@@ -901,8 +954,8 @@ function verifyRoomPeers(host,guest,matched,hostRelease,name,counts,positions,cl
     return copy;
   });
   assertion(copies).toEqual(guestWaves.flat());
-  const release=checkRoundRelease(guest,hostRelease.pickup,guestWaves,clear);
-  compareRoundPeers(matched,copies,hostRelease,release);
+  const release=late?verifyLatePickup(host,guest,hostRelease,copies):checkRoundRelease(guest,hostRelease.pickup,guestWaves,clear);
+  compareRoundPeers(matched,copies,hostRelease,release,late);
   return {host:a[0].local,guest:b[0].local,through:Math.min(a.at(-1).tick,b.at(-1).tick),copies,release};
 }
 
@@ -1002,7 +1055,8 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   const door=suite==='survival-door';
   const revise=suite==='survival-revision';
   const sets=suite==='survival-sets',timeout=door||revise||suite==='survival-timeout';
-  const midPreset=suite==='survival-wave-edit',paired=midPreset||suite==='survival-shader-coop';
+  const late=suite==='survival-wave-join';
+  const midPreset=late||suite==='survival-wave-edit',paired=midPreset||suite==='survival-shader-coop';
   const recovery=suite==='survival-materials',carry=suite==='survival-shader-coop'||suite==='survival-shader',transfer=recovery||carry||suite==='survival-room';
   const workingStart=suite==='survival-working-start';
   const move=suite==='firefight-room-play',survival=midPreset||transfer||sets||timeout||workingStart||suite==='survival-supplies';
@@ -1025,6 +1079,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   if(transfer)env.SPARK_NATIVE_ROOM_TRANSFER='1';
   if(paired)env.SPARK_NATIVE_ROOM_PAIR='1';
   if(midPreset)env.SPARK_NATIVE_WAVE_PRESET='middle';
+  if(late)env.SPARK_NATIVE_LATE_JOIN='1';
   if(recovery||carry)env.SPARK_NATIVE_ROOM_SURFACE=carry?'carry':'1';
   if(workingStart)env.SPARK_NATIVE_WORKING_START='1';
   if(sets)env.SPARK_NATIVE_SURVIVAL_SETS='1';
@@ -1140,7 +1195,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   async function launch(file,args,env=game,cwd=dir){
     const target=path.join(logs,file),stream=await fs.open(target,'wx');
     const diagnostics=await fs.open(target+'.stderr','wx');
-    try{await run(path.join(cwd,'forerunner.exe'),args,{...context,deadlineSeconds:paired?64:48},{cwd,env,stdio:['ignore',stream.fd,diagnostics.fd]});}
+    try{await run(path.join(cwd,'forerunner.exe'),args,{...context,deadlineSeconds:late?105:paired?64:48},{cwd,env,stdio:['ignore',stream.fd,diagnostics.fd]});}
     finally{
       await Promise.all([stream.close(),diagnostics.close()]);
       const tail=await fs.readFile(target+'.stderr','utf8');
@@ -1175,11 +1230,33 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     // same checked private file set. Never advertise or fetch a missing map.
     Object.assign(game,{HALO_NETWORK_TEST:'host:mcc_maps\\'+name+':coop',HALO_NET_BROADCAST:'127.0.0.232',
       HALO_NET_MAP_DOWNLOADS:'never',HALO_NET_MAP_DOWNLOADS_FROM_HOST:'off',
-      HALO_NET_COOP_ENEMIES_MODE:'none',HALO_NETWORK_TEST_START:'12',HALO_EXIT_AFTER:'46'});
+      HALO_NET_COOP_ENEMIES_MODE:'none',HALO_NETWORK_TEST_START:late?'5':'12',HALO_EXIT_AFTER:late?'90':'46'});
     const join={...game,HALO_NETWORK_TEST:'direct:127.0.0.231:5150',HALO_NET_ADDRESS:'127.0.0.232',HALO_NET_BROADCAST:'127.0.0.231',
       HALO_SAVE_ROOT:path.join(guest,'saves'),HALO_CACHE_ROOT:path.join(guest,'cache'),HALO_CONFIG_FILE:path.join(guest,'config.toml'),
       HALO_SCREENSHOT_DIR:path.join(guest,'logs'),HALO_LOG_ROOT:path.join(guest,'logs')};
-    const peers=await Promise.allSettled([launch('session.log',[]),launch('guest.log',[],join,guest)]);
+    const hostSession=launch('session.log',[]);
+    let ended=false;
+    hostSession.then(()=>{ended=true;},()=>{ended=true;});
+    async function startGuest(){
+      if(late){
+        // Trigger a real mid-session connection from a host observation.
+        // Windows may defer file change notifications until the handle closes.
+        const limit=Date.now()+79000;
+        let cue;
+        while(!ended&&Date.now()<limit){
+          await new Promise(resolve=>setTimeout(resolve,1000));
+          const stream=await fs.readFile(path.join(logs,'session.log.stderr'),'utf8')
+            .catch(e=>{if(e.code==='ENOENT')return '';throw e;});
+          cue=stream.replaceAll('\\','/').match(/network test: item (\d+) \d+ [-.\d]+ [-.\d]+ [-.\d]+ -1 [01] weapons\/shotgun\/shotgun\b/i);
+          if(cue)break;
+        }
+        if(!cue||ended)throw Error('No live shotgun release to start the late guest');
+        console.log('Launching guest after host shotgun sample',cue[1]);
+        join.HALO_EXIT_AFTER='24';
+      }
+      return launch('guest.log',[],join,guest);
+    }
+    const peers=await Promise.allSettled([hostSession,startGuest()]);
     await intact();
     for(const file of [stock,lobby])assertion(await hash(file)).toBe(stockHash);
     assertion(await hash(path.join(guest,'forerunner.exe'))).toBe(runtime);
@@ -1323,7 +1400,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   }
   const waves=matchRoundWaves(first,nativeCounts,nativePositions),matched=waves.flat();
   const release=move?undefined:checkRoundRelease(log,pickup,waves,clear);
-  const peers=paired?verifyRoomPeers(log,guestLog,matched,release,name,nativeCounts,nativePositions,clear):undefined;
+  const peers=paired?verifyRoomPeers(log,guestLog,matched,release,name,nativeCounts,nativePositions,clear,late):undefined;
   console.log('Native round verified',JSON.stringify({...proof,matched,release,peers}));
 }
 

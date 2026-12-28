@@ -2,6 +2,8 @@
 
 **Current acceptance · 148 of 475 verified (31.16%), 322 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
+**[C36-ai-sync](CREATOR_HANDOFF.md#join-survival-between-waves)**. Spark bf24fa46 and Forerunner c7af86f6 passed a same-PC late join on MCC13 112e6940 / 5a66c74c. One shotgun matched on all 14 shared ticks from 1770 to 2160. Both clients identified both wave-five Grunts and recorded their deaths at 1839 and 1848. Combat joins, legacy infection and the earlier damage discrepancy remain open.
+
 **[C36-ai-sync and P03-008](CREATOR_HANDOFF.md#reuse-firefight-waves-across-maps)**. Installed bf24fa46 inserted and replaced a saved preset in prepared Survival. Undo/Redo and reopen kept both links on wave four. H1A and Invader confirmed 1/2/1/2/2. On f9b024a8 / e3501f36 both local Forerunner c7af86f6 clients agreed on all eight stock Grunt identities and deaths, wave four clear at 366, one shotgun at 390 and wave five at 456. Door motion not measured.
 
 **[C36-ai-sync and P03-008](CREATOR_HANDOFF.md#play-a-transferred-survival-room-in-co-op)**. Installed bf24fa46 transferred a B40-shaded room to Survival. H1A and Invader verified both shaders and both starts. On MCC13 b896e446 / 86ea3a0d, two private Forerunner c7af86f6 processes agreed on three Grunt identities, wave starts at ticks 66 and 159, deaths at 69, 165 and 174, and the single reward at 90. Both players lived through tick 870. Same PC, one-life script, stock enemies.

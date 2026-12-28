@@ -41,6 +41,7 @@ const moveRoom=process.env.SPARK_NATIVE_MOVE_ROUND==='1';
 const transferRoom=process.env.SPARK_NATIVE_ROOM_TRANSFER==='1';
 const carryShader=transferRoom&&process.env.SPARK_NATIVE_ROOM_SURFACE==='carry';
 const midPreset=process.env.SPARK_NATIVE_WAVE_PRESET==='middle';
+const lateJoin=midPreset&&process.env.SPARK_NATIVE_LATE_JOIN==='1';
 if(midPreset&&(!wavePickup||!zombieModeReview||resultReview||transferRoom||moveRoom))throw Error('Mid-round preset placement needs the stock Survival supply fixture.');
 const roomPair=(carryShader||midPreset)&&process.env.SPARK_NATIVE_ROOM_PAIR==='1';
 const surfaceRecovery=transferRoom&&process.env.SPARK_NATIVE_ROOM_SURFACE==='1';
@@ -1384,6 +1385,11 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     report.zoneRouting={ids,zones:config.spawnZones,undoRedo:true};
    }
    const timeline=wavePickup&&zombieModeReview;
+   if(lateJoin){
+    const pause=page.getByRole('spinbutton',{name:'Intermission (ms)',exact:true});
+    await revealPagedControl(pause);await pause.fill('12000');await pause.press('Tab');
+    await expect(pause).toHaveValue('12000');
+   }
    if(timeoutReview){
     const limit=page.getByRole('spinbutton',{name:'Wave time limit (ms)',exact:true});
     await revealPagedControl(limit);await limit.fill('3000');await limit.press('Tab');
@@ -1622,6 +1628,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     expected=revised.script;
     p.firefight.waves=revised.waves;
     report.midPreset={stages,undoRedo:true};
+    if(lateJoin)expect(expected.split('(sleep 360)')).toHaveLength(5);
     await save(id);
    }
    const reviseLimit=timeoutReview&&process.env.SPARK_NATIVE_REVISE_LIMIT==='1';
@@ -1714,6 +1721,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     if(sets){
      expect((await state(id)).project.firefight).toMatchObject({rounds:4,setCount:2,intermissionMs:900});
     }
+    if(lateJoin)expect((await state(id)).project.firefight.intermissionMs).toBe(12000);
     if(timeoutReview)expect((await state(id)).project.firefight.stuckTimeoutMs).toBe(reviseLimit?5000:3000);
     if(reviseLimit)expect((await state(id)).project.quickForge.logic.handwrittenSources.filter(s=>s.filename==='gs_firefight.hsc')).toHaveLength(1);
     if(resultReview){
