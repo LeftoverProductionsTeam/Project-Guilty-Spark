@@ -111,6 +111,17 @@ The test staged that exact copy as the only sc100.map in a temporary ODST folder
 
 Both inspected frames showed the street, weapon, compass, reticle and ammunition. A horizontal seam was visible in the sky. The companion reported runtime tag corrections. The captures do not show whether the two moved objects rendered at their new positions. No checkpoint request was confirmed, and no save reload, level transition, network play, recompilation or one-click ODST launch from the editor was tested. The QA harness started the existing offline companion. No upstream implementation was incorporated.
 
+### Revise campaign placements in two saves
+
+Installed Spark 8cb72407 passed `node scripts/test-workspace-lifecycle-native.mjs --installed mcc-campaign-revisions`. The editor first moved scenery, saved a copy, reset Undo history and returned to the saved file through Browse tags and Edit placements. The second edit moved the crate, undid and redid its height and saved a separate revision. Each step changed just the expected three position floats. Both original and intermediate files retained their hashes. The test compared every decoded placement with the intended edits.
+
+| Mission | Placements | First copy SHA-256 | Final copy SHA-256 |
+|---|---:|---|---|
+| 010_jungle | 883 | `a258f8b36e7cce0f8678774eb9f1c4fd84f1ac3e28986ee002bf13960590d0f3` | `23b1eab6665fa0b3bee3f8f3b2158d1aa16bf19f730338956da4b1e6c3e2d99b` |
+| sc100 | 466 | `ccfc36c58566c8cfff08da235fef6879972caa2dfaa4c88a87ff03b0c1f18379` | `191c0de8b6c861b6f863fd7655df2333c3a8e93ff727ab307543402b35728d6a` |
+
+Both final copies match the respective **left** files from [first-person play](#confirm-moved-objects-in-first-person-play). Those earlier frames remain the runtime evidence. The new checks establish that editing in two sessions of the placement panel produced identical final bytes. No game relaunch, native source compilation, new collision test or PDA visibility claim. The group took 33.460 s with peak job commit 2,797 MiB, desktop VRAM delta 168 MiB and peak temporary output 1,467,495,287 logical bytes. Cleanup passed.
+
 ### Confirm moved objects in first-person play
 
 **Sierra 117** showed the Covenant crate on the right in the first copy and on the left in the second. The cinematic PDA passed coordinate readback in both files. Neither view identified the PDA clearly enough to verify its rendering.

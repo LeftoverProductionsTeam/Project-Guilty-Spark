@@ -35,7 +35,8 @@ if (source==='--installed') {
   const h2Revision=destination==='mcc-h2-pickups'||destination==='mcc-h2-revision'||destination==='mcc-h2-play';
   const h2=h2Revision||destination==='mcc-h2-crate'||destination==='mcc-h2-loadout';
   const campaign=campaignCase(destination);
-  const placements=h2||campaign!==undefined||destination==='mcc-paired-edits'||destination==='mcc-crates'||destination==='mcc-placements';
+  const sequential=destination==='mcc-campaign-revisions';
+  const placements=h2||sequential||campaign!==undefined||destination==='mcc-paired-edits'||destination==='mcc-crates'||destination==='mcc-placements';
   const cameraRange=destination==='camera-range';
   const performanceTake=destination==='actor-performance'||cameraRange;
   const axes=destination==='forge-axis';
@@ -81,7 +82,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -437,7 +438,7 @@ if (source==='--installed') {
         axes?result.forgeAxes?.sourceSha!==original||!result.forgeAxes?.restarted||!result.forgeAxes?.undoRedo:
         layout?!result.forgeLayout?.sameRow||!result.forgeLayout.restored:
         glass?!result.windowGlass?.restored||!result.windowGlass.shortcut:
-        placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
+        placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:sequential||destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
     if(campaign)await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
     console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
@@ -1111,8 +1112,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
 // An opening-view check uses the same two real records as the small-offset
 // case. Move them to opposite sides of the documented native start so that
 // window captures can be reviewed for the actual change, not just level load.
-function campaignView(title){
-  const side=process.env.SPARK_QA_PROP_VIEW;
+function campaignView(title,side=process.env.SPARK_QA_PROP_VIEW){
   if(!side)return;
   if(!['left','right'].includes(side)||!['halo3','halo3odst'].includes(title))throw Error('Choose left or right in an H3 or ODST campaign check');
   const odst=title==='halo3odst';
@@ -1154,7 +1154,7 @@ async function checkViewBytes(source,copy,changes){
       }
     }finally{await right.close();}
   }finally{await left.close();}
-  assertion(offsets).toHaveLength(6);
+  assertion(offsets).toHaveLength(3*changes.length);
   for(const change of changes){
     const start=offsets.findIndex(r=>r.after===change.after[0]&&r.before===change.before[0]);
     assertion(start===0||start===3).toBe(true);
@@ -5116,6 +5116,7 @@ try{
       await stageCampaign(second,evidence.game,evidence.file);
       return {...changed,receipt};
     }
+    const sequential=scenario==='mcc-campaign-revisions';
     async function frameProps(dialog,map,game,file,original,view){
       const inspect=async path=>(await invoke(main,'edition_map_open',{source:{path,member:null},editPlacements:true})).map;
       const before=await inspect(map),changes=[];
@@ -5129,6 +5130,18 @@ try{
         await expect(first).toHaveAttribute('aria-pressed','true');
         return first;
       };
+      const save=async count=>{
+        await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
+        await button('Save a copy · '+count).click();
+        const saved=dialog.getByRole('status').filter({hasText:/^Saved and reopened /});
+        await expect(saved.or(dialog.getByRole('alert'))).toBeVisible({timeout:90000});
+        await expect(dialog.getByRole('alert')).toHaveCount(0);
+        const output=(await saved.innerText()).slice('Saved and reopened '.length);
+        await expect(dialog.locator('p[title]')).toHaveAttribute('title',output);
+        await expect(button('Save a copy')).toBeDisabled();
+        return output;
+      };
+      let intermediate;
       await button('Edit placements').click({timeout:30000});
       for(const kind of ['Scenery','Crates']){
         const record=before.objects.find(o=>o.kind===kind);
@@ -5140,25 +5153,37 @@ try{
         }
         record.pose.splice(0,3,...change.after);
         changes.push(change);
+        if(sequential&&kind==='Scenery'){
+          const output=await save(1);
+          const first=await inspect(output);
+          expect(first.objects).toEqual(before.objects);
+          expect(first.sha).toBe(await digest(output));
+          await checkViewBytes(map,output,changes);
+          intermediate={output,sha:first.sha};
+          await expect(button('Undo')).toBeDisabled();
+          await button('Browse tags').click();
+          await button('Edit placements').click({timeout:30000});
+          await expect(dialog.locator('p[title]')).toHaveAttribute('title',output);
+          await select('Scenery');
+          for(const [i,value] of change.after.entries())await expect(field(i)).toHaveValue(display(value));
+        }
       }
       await button('Undo').click();await expect(field(2)).toHaveValue(display(changes[1].before[2]));
       await button('Redo').click();await expect(field(2)).toHaveValue(display(view.Crates[2]));
-      await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
-      await button('Save a copy · 2').click();
-      const saved=dialog.getByRole('status').filter({hasText:/^Saved and reopened /});
-      await expect(saved.or(dialog.getByRole('alert'))).toBeVisible({timeout:90000});
-      await expect(dialog.getByRole('alert')).toHaveCount(0);
-      const savedPath=(await saved.innerText()).slice('Saved and reopened '.length);
+      const savedPath=await save(sequential?1:2);
       expect(savedPath).toMatch(/[\\/]exports[\\/]\w+-[0-9a-f-]{36}\.map$/i);
-      await expect(dialog.locator('p[title]')).toHaveAttribute('title',savedPath);
-      await expect(button('Save a copy')).toBeDisabled();
+      if(intermediate){
+        expect(savedPath).not.toBe(intermediate.output);
+        expect(await digest(intermediate.output)).toBe(intermediate.sha);
+        await checkViewBytes(intermediate.output,savedPath,changes.slice(1));
+      }
       const after=await inspect(savedPath),sha=await digest(savedPath);
       expect(after.sha).toBe(sha);expect(sha).toBe(view.sha);expect(await digest(map)).toBe(original);
       expect(after.scenario).toBe(before.scenario);expect(after.game).toBe(before.game);
       expect(after.objects).toEqual(before.objects);expect(after.palettes).toEqual(before.palettes);
       const offsets=await checkViewBytes(map,savedPath,changes);
       await stageCampaign(savedPath,game,file);
-      const evidence={game,file,view:view.side,changes,offsets,original,sha,objects:after.objects.length};
+      const evidence={game,file,view:view.side,changes,offsets,original,intermediate:intermediate?.sha,sha,objects:after.objects.length};
       report.placements.push(evidence);
       step('Placed opening props through Spark and verified the complete saved map',evidence);
     }
@@ -5245,7 +5270,7 @@ try{
       report.placements.push(evidence);
     }
     const campaign=campaignCase(scenario),pair=(campaign!==undefined&&!revise)||scenario==='mcc-paired-edits';
-    const levels=pickups?[['halo2','lockout']]:campaign?[[campaign.game,campaign.file]]:pair?[['halo2','zanzibar'],['halo3','salvation'],['halo3odst','sc100']]:h2?[['halo2',loadout?'03a_oldmombasa':'zanzibar']]:crates?[['halo3','salvation'],['halo3odst','sc100']]:
+    const levels=sequential?[['halo3','010_jungle'],['halo3odst','sc100']]:pickups?[['halo2','lockout']]:campaign?[[campaign.game,campaign.file]]:pair?[['halo2','zanzibar'],['halo3','salvation'],['halo3odst','sc100']]:h2?[['halo2',loadout?'03a_oldmombasa':'zanzibar']]:crates?[['halo3','salvation'],['halo3odst','sc100']]:
       [['halo3','salvation'],['halo3odst','c100'],['haloreach','20_sword_slayer']];
     for(const [game,file] of levels){
       const map=path.join(process.env.SPARK_LIFECYCLE_MCC_PLACEMENTS,game,game==='halo2'?'h2_maps_win64_dx11':'maps',file+'.map');
@@ -5254,6 +5279,7 @@ try{
       const dialog=main.getByRole('dialog',{name:'Other game maps'});
       try {
         await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'},{timeout:20000});
+        if(sequential){await frameProps(dialog,map,game,file,original,campaignView(game,'left'));continue;}
         if(pickups){await checkPickupReferences(dialog,map,original);continue;}
         if(pair){await checkPair(dialog,map,game,file,original);continue;}
         const {savedPath,...evidence}=await (loadout?checkH2Loadout:crates?checkMccCrate:checkGen3Placement)(main,file,game);

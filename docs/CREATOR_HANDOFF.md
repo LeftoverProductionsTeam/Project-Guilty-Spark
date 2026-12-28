@@ -929,6 +929,12 @@ Choose **Map library → Other Halo games & Stubbs → Installed MCC maps**. In 
 
 This [installed check](COMPATIBILITY_MATRIX.md#edit-two-objects-in-one-mcc-copy) covered existing placements and local references. The edited copies have not been verified in play.
 
+### Keep two versions of a Halo 3 or ODST scene
+
+In **Map library → Other Halo games & Stubbs → Installed MCC maps**, open **Halo 3 → 010_jungle** or **Halo 3: ODST → sc100**. Choose **Edit placements**. Move a scenery object, press Enter and use **Spark exports folder → Save a copy**. The path at the top changes to the copy. Undo starts fresh there.
+
+Return through **Browse tags → Edit placements** to check the saved coordinates. Select **Crates**, move the object and save again. Keep the first file to go back to the scenery-only version. [Two-save results](COMPATIBILITY_MATRIX.md#revise-campaign-placements-in-two-saves) matched the files previously tested in first-person play.
+
 ### Change a Halo 2 weapon pickup
 
 Open **Map library → Other Halo games & Stubbs → Installed MCC maps → Halo 2 → lockout.map**. In **Tags**, set **Tag type** to **Pickup collections** and search for `battle_rifle`. Select the collection under `multiplayer\single_weapons` and choose `energy_blade` in **Pickup 1**. This changes every spawn using that collection. To swap both weapons, also set the `energy_sword` collection to `battle_rifle`.

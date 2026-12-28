@@ -2,7 +2,7 @@
 
 **Current acceptance · 148 of 475 verified (31.16%), 322 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
-**[P08-007](COMPATIBILITY_MATRIX.md#revise-halo-2-pickup-collections)**. Installed 8cb72407 Halo 2 MCC Lockout swapped battle rifle and sword pickups, restored one in another revision and matched d0353e1e to a one-BSP offline Forerunner check. No pickup gameplay claim.
+**[P08-007](COMPATIBILITY_MATRIX.md#revise-halo-2-pickup-collections)**. Installed 8cb72407 Halo 2 MCC Lockout swapped battle rifle and sword pickups, restored one in another revision and matched d0353e1e to a one-BSP offline Forerunner check. No pickup gameplay claim. [Two-save check](COMPATIBILITY_MATRIX.md#revise-campaign-placements-in-two-saves). Installed 8cb72407 produced identical Halo 3 010_jungle 23b1eab6 and ODST SC100 191c0de8 campaign copies via two successive saves, matching the previously played files. No source compilation claim.
 
 **[C58-002 and C50-custom-tag-names](CONTINUATION_58_COMPATIBILITY.md#play-the-converted-build-from-spark)**. Installed 8cb72407 Play MCC build passed CE Blood Gulch → H1A → private Forerunner Slayer → Stop. Game and compiled hashes matched 66098915. No extra job. Retail MCC remains open.
 
