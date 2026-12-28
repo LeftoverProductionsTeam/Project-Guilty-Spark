@@ -28,7 +28,9 @@ if (source==='--installed') {
   const weaponRoundtrip=destination==='ce-weapon-roundtrip';
   const pickup=tagRoundtrip||weaponRoundtrip||destination==='ce-pickup';
   const placements=destination==='mcc-placements';
+  const mccSpawns=destination==='mcc-spawn-copy';
   const moves=destination==='ce-placements';
+  const sourcePickup=destination==='ce-source-pickup';
   const vehicles=destination==='ce-vehicles';
   const surface=destination==='ce-surface';
   const contact=surface||reduced||destination==='ce-contact';
@@ -54,11 +56,11 @@ if (source==='--installed') {
   const compileJoin=playJoin||destination==='ce-joined-build';
   const paintJoin=compileJoin||destination==='ce-joined-paint';
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
-  const local=materials||arena||scenery||vehicles||moves||pickup||custom||destination==='ce-local';
+  const local=materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!squadCopy&&!ce&&!joinedMaterials&&!placements&&destination!=='pickup-layout') throw Error('Choose ce-squad-copy, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-placements or pickup-layout');
+  if(!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose ce-squad-copy, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-placements or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -68,8 +70,9 @@ if (source==='--installed') {
     if(!metadata.sourceCommit||metadata.files.find(item=>item.file==='GuiltySpark.exe')?.sha256!==sha)
       throw Error('Installed Spark does not match its build receipt');
     const directory=path.join(context.directory,'acceptance');
-    const map=path.resolve('Runtimes/Halo Custom Edition/maps',joinedMaterials?'timberland.map':weather?'beavercreek.map':'bloodgulch.map');
-    const original=ce||joinedMaterials?await digest(map):null;
+    const map=mccSpawns?path.resolve(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection','halo1/maps/bloodgulch.map')
+      :path.resolve('Runtimes/Halo Custom Edition/maps',joinedMaterials?'timberland.map':weather?'beavercreek.map':'bloodgulch.map');
+    const original=ce||joinedMaterials||mccSpawns?await digest(map):null;
     const sidewinder=path.join(path.dirname(map),'sidewinder.map');
     const pickupSha=pickup||transfer||joinedMaterials?await digest(sidewinder):null;
     const installed=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
@@ -98,12 +101,12 @@ if (source==='--installed') {
     console.log(JSON.stringify({suite:destination,revision:metadata.sourceCommit,sha,original,runtime:runtimeSha}));
     const env={...context.env,SPARK_LIFECYCLE_LAUNCH_ONLY:'1',...(weather||local?{
       SPARK_LIFECYCLE_LIGHTMAP_TAGS:'extract',SPARK_LIFECYCLE_RECOVER_CE:'1',SPARK_LIFECYCLE_FORERUNNER:runtime,
-      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_CE_MATERIALS:materials?'1':'0',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_TAG_ROUNDTRIP:tagRoundtrip?'1':weaponRoundtrip?'weapon':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
+      ...(local?{SPARK_LIFECYCLE_CE_LOCAL:'1',SPARK_CE_MATERIALS:materials?'1':'0',SPARK_LIFECYCLE_CE_MOVES:moves?'1':'0',SPARK_CE_SOURCE_PICKUP:sourcePickup?'1':'0',SPARK_LIFECYCLE_CE_VEHICLES:vehicles?'1':'0',SPARK_CE_TAG_ROUNDTRIP:tagRoundtrip?'1':weaponRoundtrip?'weapon':'0',SPARK_CE_PICKUP_SHA:pickup?pickupSha:'',SPARK_CE_TRANSFER_SHA:transfer?pickupSha:'',SPARK_LIFECYCLE_CE_CUSTOM:custom?'1':'0',SPARK_LIFECYCLE_CE_PAIR:pair?'1':'0',SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:
         {SPARK_LIFECYCLE_WEATHER:'1',SPARK_LIFECYCLE_RENDERERS:'d3d11'})
     }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_LIFECYCLE_JOINED_PAINT:paintJoin?'1':'0',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
-    }:traced?{}:placements?{SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+    }:traced?{}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map}:placements?{SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -231,6 +234,13 @@ if (source==='--installed') {
       if((pickupSha&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
     const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+    if(mccSpawns){
+      if(!result.complete||result.appSha256!==sha||result.spawnCopy?.original!==original||
+        result.spawnCopy?.copy===original||result.spawnCopy?.vehicle?.mask!==(result.spawnCopy?.originalMask^1)||
+        result.spawnCopy?.pickup?.excluded!=='Race')throw Error('Missing installed MCC13 spawn copy evidence');
+      console.log(JSON.stringify({suite:destination,spawnCopy:result.spawnCopy}));
+      return;
+    }
     if(paintJoin){
       if(!result.complete || result.appSha256!==sha || !result.crossingPaint?.undoRedo || !result.crossingPaint.reopened ||
           result.crossingPaint.before===result.crossingPaint.after || result.ceLocal)throw Error('Missing installed terrain change evidence');
@@ -305,6 +315,8 @@ if (source==='--installed') {
         result.ceLocal.donorSha!==pickupSha))throw Error('Missing transferred detail pair or native contact');
     if(scenery&&!transfer&&!lodView&&(!result.ceLocal?.scenery?.collisionTriangles||!result.ceLocal?.revision?.scenery?.collisionTriangles))
       throw Error('Missing compiled scenery evidence');
+    if(sourcePickup&&(!result.ceLocal?.sourcePickup?.confirmed||!result.ceLocal.sourcePickup.collection))
+      throw Error('Missing CE source pickup readback and live confirmation');
     if(vehicles&&(result.ceLocal?.vehicle?.observed?.count==null||result.ceLocal?.revision?.vehicle?.observed?.count==null))
       throw Error('Missing live vehicle evidence');
     if(moves&&(!result.ceLocal?.placements?.spawn?.tick||!result.ceLocal?.revision?.placements?.spawn?.tick))
@@ -365,6 +377,7 @@ const ceTransfer=!!ceScenery&&!!process.env.SPARK_CE_TRANSFER_SHA;
 const ceLodView=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_LOD_VIEW==='1';
 const ceContact=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_CONTACT==='1';
 const ceSurface=ceContact&&process.env.SPARK_LIFECYCLE_CE_SURFACE==='1';
+const ceSourcePickup=ceLocal&&process.env.SPARK_CE_SOURCE_PICKUP==='1';
 const ceVehicles=ceLocal&&process.env.SPARK_LIFECYCLE_CE_VEHICLES==='1';
 const ceMoves=ceLocal&&process.env.SPARK_LIFECYCLE_CE_MOVES==='1';
 const cePickup=ceLocal&&!!process.env.SPARK_CE_PICKUP_SHA;
@@ -423,7 +436,7 @@ if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw 
 // Restoring and re-applying retain two more source revisions (2.03 GiB measured total on Prisoner).
 // Five edited tags plus private CE renderer files reached 2.42 GiB on Beaver Creek.
 // The pair shares data but retains two native caches during revision staging.
-const reservationBytes=(cePair||cePickup||ceMoves||ceVehicles||ceScenery||ceArena)?4*1024**3:ceLocal||weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
+const reservationBytes=(cePair||cePickup||ceMoves||ceVehicles||ceSourcePickup||ceScenery||ceArena)?4*1024**3:ceLocal||weatherTest||(lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1')?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
 const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':weatherTest?'native-weather':particleTest?'native-particles':impactTest?'native-projectile-impacts':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
@@ -3795,6 +3808,57 @@ try{
     step('The verified ZIP imports in a fresh Spark library and its exact CE cache runs in an offline Forerunner match',report.threeMap);
   }
 
+  else if(process.env.SPARK_MCC_SPAWN_COPY){
+    report.scope='mcc-spawn-copy';
+    const {editVehicleModes,editMapPickup,verifyCompiledVehicleModes,verifyCopiedPickup}=await import('../tests/ui/helpers/cePlacements.ts');
+    const file=process.env.SPARK_MCC_SPAWN_COPY;
+    const digest=async path=>crypto.createHash('sha256').update(await fs.readFile(path)).digest('hex');
+    const original=await digest(file);
+    const [opened]=await invoke(main,'import_paths',{paths:[file]});
+    expect(opened.inspection.header.version).toBe(13);
+    expect(opened.inspection.sha256).toBe(original);
+    const id=opened.project.id;
+    const reopen=async()=>{
+      await main.reload();
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+id+'"]').click();
+    };
+    await reopen();
+    const vehicle=await editVehicleModes(main,opened);
+    const pickup=await editMapPickup(main,opened);
+    const saved=(await invoke(main,'open_project',{id})).project.tagEdits;
+    expect(saved).toContainEqual({tagId:vehicle.tagId,fieldKey:vehicle.fieldKey,value:vehicle.mask});
+    expect(saved).toContainEqual({tagId:vehicle.tagId,fieldKey:'pickup-'+pickup.index+'-seconds',value:pickup.after});
+    await reopen();
+    expect((await invoke(main,'open_project',{id})).project.tagEdits).toEqual(saved);
+    step('Reopened MCC Blood Gulch with vehicle and pickup settings');
+    await chooseTool(main,'Build & playtest');
+    const panel=main.locator('.smart-edit[data-smart-edit-project="'+id+'"]:visible').first();
+    await expect(panel).toBeVisible();
+    if(await panel.evaluate(node=>node instanceof HTMLDetailsElement&&!node.open))await panel.locator('summary').first().click();
+    await panel.getByLabel('Smart edit runtime',{exact:true}).selectOption('mccSteam');
+    await panel.getByRole('button',{name:'Review save plan',exact:true}).click();
+    await expect(panel.locator('.smart-edit-plan>strong')).toHaveText('Direct map copy');
+    await panel.getByRole('button',{name:'Save validated map copy',exact:true}).click();
+    await expect(panel.locator('.smart-edit-result>strong')).toHaveText('Validated copy ready',{timeout:90000});
+    const build=(await invoke(main,'open_project',{id})).project.builds.at(-1);
+    expect(build).toMatchObject({target:'mcc-direct',status:'validated'});
+    const proof=JSON.parse(await fs.readFile(path.join(root,'library/jobs',build.id,'smart-edit-receipt.json'),'utf8'));
+    expect(proof).toMatchObject({compilerRan:false,allOtherBytesPreserved:true});
+    const copy=await digest(build.output);
+    expect(copy).toBe(build.sha256);
+    expect(copy).not.toBe(original);
+    const result=await invoke(main,'open_built_map',{projectId:id,buildId:build.id});
+    expect(result.project.id).not.toBe(id);
+    expect(result.inspection.header.version).toBe(13);
+    expect(result.inspection.sha256).toBe(copy);
+    expect(await digest(opened.project.source.preservedPath)).toBe(original);
+    expect(await digest(file)).toBe(original);
+    report.spawnCopy={original,copy,originalMask:vehicle.originalMask,
+      vehicle:await verifyCompiledVehicleModes(build.output,vehicle),
+      pickup:await verifyCopiedPickup(build.output,pickup)};
+    step('Read back separate MCC13 vehicle flags and pickup row without a compiler',report.spawnCopy);
+  }
   else if(process.env.SPARK_LIFECYCLE_MCC_PLACEMENTS){
     const {checkGen3Placement}=await import('../tests/ui/helpers/gen3Placement.ts');
     const {createReadStream}=await import('node:fs');
@@ -3943,11 +4007,11 @@ try{
     project.activeBuildTarget=null;
     project.buildTargets=[{id:target,name:ceLocal?'CE local match':lightingSource?'CE lighting source':'CE HUD source',runtimeId:ceLocal?'haloCustomEdition':'chupathingyCe',builder:'invader-ce',hekDirectory:ceArena||ceScenery||null,hekFlavor:(ceArena||ceScenery)?'h1aEk':null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
     if(ceLocal){
-      if(ceMaterials||cePickup||ceMoves||ceVehicles||ceScenery||ceArena){
+      if(ceMaterials||cePickup||ceMoves||ceVehicles||ceSourcePickup||ceScenery||ceArena){
         const {settings}=await invoke(main,'bootstrap');
         await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
       }
-      report.scope=ceMaterials?'native-ce-materials':ceWeaponRoundtrip?'native-ce-weapon-roundtrip':ceTagRoundtrip?'native-ce-tag-roundtrip':ceTransfer?'native-ce-transfer':ceLodView?'native-ce-lod-view':ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
+      report.scope=ceMaterials?'native-ce-materials':ceWeaponRoundtrip?'native-ce-weapon-roundtrip':ceTagRoundtrip?'native-ce-tag-roundtrip':ceTransfer?'native-ce-transfer':ceLodView?'native-ce-lod-view':ceReduced?'native-ce-reduced':ceSurface?'native-ce-surface':ceContact?'native-ce-contact':ceArena?'native-ce-arena':ceScenery?'native-ce-scenery':ceSourcePickup?'native-ce-source-pickup':ceVehicles?'native-ce-vehicles':ceMoves?'native-ce-placements':cePickup?'native-ce-pickup':cePair?'native-ce-pair':ceCustom?'native-ce-custom':'native-ce-local';
       expect(opened.inspection.header.scenarioType).toBe(1);
       expect(opened.inspection.sha256).toBe(originalSha);
       await registerCePlaytest(path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),'forerunner.exe','ce-local');
@@ -4270,6 +4334,17 @@ try{
         }
         expect(restored.ceSceneryMaterials?.[initialScenery.assetId]?.[initialScenery.material]).toBe(initialScenery.shader);
         expect(restored.scene.find(row=>row.id===initialScenery.objectId)?.position).toEqual(initialScenery.position);
+      }else if(ceSourcePickup){
+        const {editMapPickup}=await import('../tests/ui/helpers/cePlacements.ts');
+        await chooseTool(main,'Level editor');
+        initialPickup=await editMapPickup(main,opened);
+        const saved=(await read()).project.tagEdits;
+        expect(saved).toContainEqual(expect.objectContaining({fieldKey:'pickup-'+initialPickup.index+'-seconds',value:initialPickup.after}));
+        await main.reload();
+        await openProject();
+        await chooseTool(main,'Level editor');
+        expect((await read()).project.tagEdits).toEqual(saved);
+        step('Reopened saved original CE pickup settings before the source build');
       }else if(ceVehicles){
         const {editVehicleModes}=await import('../tests/ui/helpers/cePlacements.ts');
         initialVehicle=await editVehicleModes(main,opened);
@@ -4345,7 +4420,7 @@ try{
         hostRules={stem:rules.stem,text:preview};
         expectedGame={gameTypeId,gameTypeName:'Private50',gameTypeSha256:crypto.createHash('sha256').update(rules.text).digest('hex')};
         expect(await status()).toBeNull();
-      }else if(!ceArena&&!ceScenery&&!ceVehicles&&!ceMoves&&!cePickup)await chooseTool(main,'Level editor');
+      }else if(!ceArena&&!ceScenery&&!ceVehicles&&!ceMoves&&!cePickup&&!ceSourcePickup)await chooseTool(main,'Level editor');
       let materials;
       if(ceMaterials){
         const {verifyMaterialLens,verifyMaterialBatch}=await import('./native-geometry-roundtrip.mjs');
@@ -4426,7 +4501,7 @@ try{
       }
       const observe=observedPair();
       if(ceVehicles)await bar.getByRole('checkbox',{name:'Check vehicles',exact:true}).check({timeout:15000});
-      if(cePickup&&!ceTagRoundtrip)await bar.getByRole('checkbox',{name:'Check pickups',exact:true}).check({timeout:15000});
+      if(ceSourcePickup||(cePickup&&!ceTagRoundtrip))await bar.getByRole('checkbox',{name:'Check pickups',exact:true}).check({timeout:15000});
       const evidence=report.ceLocal={originalSha,stopped:false};
       try{
         await play.click({timeout:10000});
@@ -4715,6 +4790,19 @@ try{
             step('Forerunner player rested one unit higher after raising only the imported pad',{rise});
           }
           step('Saved, built and loaded two revisions with native OBJ scenery',evidence.revision);
+        }else if(ceSourcePickup){
+          const {verifyRebuiltPickup}=await import('../tests/ui/helpers/cePlacements.ts');
+          const checked=await verifyRebuiltPickup(build.output,opened.project.source.preservedPath,initialPickup);
+          await expect.poll(async()=>{
+            const current=await status();
+            return current?.phase==='running'&&current.id===running.id&&current.gameSha256===build.sha256
+              ?current.pickupRules?.find(row=>row.index===checked.index):undefined;
+          },{timeout:15000}).toMatchObject({seconds:checked.seconds,confirmed:true});
+          await expect(bar.locator('.forge-combat-report summary').filter({hasText:'Pickup settings'}))
+            .toContainText('1/1 matched');
+          expect(await hash(opened.project.source.preservedPath)).toBe(originalSha);
+          evidence.sourcePickup={...checked,confirmed:true};
+          step('Verified CE source pickup identity, pose, game filters and live delay',evidence.sourcePickup);
         }else if(ceVehicles){
           const {editVehicleModes}=await import('../tests/ui/helpers/cePlacements.ts');
           evidence.vehicle=await checkVehicleRules(main,bar,running,build,initialVehicle,status);

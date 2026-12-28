@@ -29,6 +29,7 @@ This comparison covers publicly documented tools and the local Windows evidence 
 | Game | Verified route | Where evidence ends |
 |---|---|---|
 | H1 Custom Edition | [Private match](CREATOR_HANDOFF.md#customize-a-private-match) and the objective run below | King gameplay and a changed Team Slayer map. Race and Oddball loaded, scoring not measured. |
+| H1 MCC | [Save a separate map](#blood-gulch-spawn-settings-in-two-halo-1-formats) | Vehicle and pickup settings verified in a reopened copy. No MCC match. |
 | H2 classic | [Open Lockout, edit and check a separate copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | Map inspection in Forerunner is offline. No gameplay confirmation for that changed copy. |
 | H3 MCC | [Move scenery or crates in salvation](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | Same-area transforms and copy readback. No new BSP, collision or navigation output verified. |
 | ODST MCC | [Move scenery or crates in c100](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | Separate ODST layout and copy readback. Starting an unedited Firefight arena does not validate the copy. |
@@ -36,6 +37,19 @@ This comparison covers publicly documented tools and the local Windows evidence 
 For fair comparisons use the same input revision, edit and game target. Check preserved originals, changed fields, undo and redo, reopened data, matching compiled output and the observed change in the actual game. Compare elapsed time or interaction count only when both tools complete the same job.
 
 ## Reusable upstream evidence and build measurements
+
+### Blood Gulch spawn settings in two Halo 1 formats
+
+Installed f8367908 on Blood Gulch. CE609 source rebuild kept shotgun pickup 0 at the same pose with 47 seconds, floating and mode words [2,1,3,4]. Forerunner loaded that exact build in Slayer and confirmed 1/1 settings. MCC Halo 1 version 13 saved a separate copy with Warthog 9 on team 1 changing from 0x0F0F to 0x0F0E and the entire edited pickup 0 row matching. Both passed Undo/Redo, Save, reopen and original hash checks. MCC gameplay, a timed return and Race filtering in play were outside these checks.
+
+| Installed check | Input SHA-256 | Output SHA-256 | QA seconds | Peak job commit MiB | Peak temporary bytes |
+|---|---|---|---:|---:|---:|
+| ce-source-pickup, four cases | 81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c | b186a42b0defb63ba7080e38b2a47eafe07dd221fe5c44d70c1c829e125e38d1 | 157.052 | 5116 | 1566705410 |
+| mcc-spawn-copy, three cases | 1b712ba7e0f634716f55cd7c840737ab2aa9dd9ae17c1bb161a158e7c4e6b102 | 78f323619639d7b5024210c83db619d54a81d8a0cf130fdcaf55b5ba493156ca | 44.782 | 4207 | 143140889 |
+
+Spark SHA-256 a7928f7b429e7b9602d8c328b2d1251a76d65882bf414f5d9449e08a5527fb36. Forerunner SHA-256 f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f reported a living player at tick 30. The CE check compared collection path, pose and settings after compilation, allowing tag IDs to change. The MCC copy reopened as a new project. The save receipt confirmed no compiler ran and all other bytes were preserved. Desktop free VRAM dropped by up to 439 and 372 MiB respectively. The type check passed in 3.076 seconds at 1244 MiB peak job commit. All three jobs disposed of temporary output.
+
+### CE vehicle revisions
 
 Installed Windows f8367908 · ce-vehicles passed four cases on Blood Gulch with Forerunner SHA-256 f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f. Vehicle 9 stayed on team 1. At tick 90 the first compiled Slayer map (0x0F0E) had one multiplayer Warthog and the revision (0x0B0F) had two. Opening the first build without an active kit target and editing a separate copy (0x0F0F) yielded two. Pickup 0 matched its entire expected row with a 47-second delay, floating enabled and Race excluded. The live settings report matched 1/1. This verifies loaded settings, not a timed 47-second return or a Race session.
 

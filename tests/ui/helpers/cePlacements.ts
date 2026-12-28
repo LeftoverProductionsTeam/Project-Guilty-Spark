@@ -101,7 +101,7 @@ export async function editOriginalPlacements(main: Page, originals: any[], revis
   return expected;
 }
 
-// CE609 scenario reflexives and row strides from spark-core/maps.rs. Resolve the
+// H1 CE609 and MCC13 scenario reflexives and row strides from spark-core/maps.rs. Resolve the
 // compiled tag table independently, without reusing any source cache offsets.
 const blocks = {
   Scenery: { field: 0x210, stride: 72, xyz: 8, limit: 4096 },
@@ -125,9 +125,10 @@ async function readCeScenario(path: string) {
       return bytes;
     }
     const header = await read(0, 2048);
+    const version = header.readUInt32LE(4);
     if (header.readUInt32LE(0) !== 0x68656164 || header.readUInt32LE(0x7fc) !== 0x666f6f74 ||
-        header.readUInt32LE(4) !== 609 || header.readUInt16LE(0x60) !== 1) {
-      throw Error('Expected a Halo Custom Edition multiplayer cache.');
+        (version !== 609 && version !== 13) || header.readUInt32LE(892) === 0x666f6f74 || header.readUInt16LE(0x60) !== 1) {
+      throw Error('Expected a Halo 1 CE609 or MCC13 multiplayer cache.');
     }
     const start = header.readUInt32LE(0x10), size = header.readUInt32LE(0x14);
     if (start < 2048 || size < 40 || size > 128 * 1024 ** 2 || start + size > stat.size) {
@@ -135,8 +136,10 @@ async function readCeScenario(path: string) {
     }
     const tags = await read(start, size);
     const u32 = (at: number) => tags.readUInt32LE(at);
+    const base = version === 13 ? u32(0) - 40 : 0x40440000;
+    if (base < 0) throw Error('Invalid H1 index base');
     function pointer(at: number, length: number) {
-      const offset = u32(at) - 0x40440000;
+      const offset = u32(at) - base;
       if (offset < 40 || offset + length > size) throw Error('CE pointer escapes tag data.');
       return offset;
     }
@@ -162,7 +165,7 @@ async function readCeScenario(path: string) {
       if (n > limit || index >= n || !Number.isSafeInteger(index)) throw Error('Invalid CE placement or palette row.');
       return pointer(scenario + field + 4, n * stride) + index * stride;
     }
-    return { start, tags, row, tag, u32, pointer };
+    return { start, tags, row, tag, u32, pointer, version };
   } finally {
     await file.close();
   }
@@ -171,7 +174,8 @@ async function readCeScenario(path: string) {
 export async function verifyCompiledPlacements(path: string, expected: Awaited<ReturnType<typeof editOriginalPlacements>>) {
   const kinds = new Set(expected.map(row => row.id.replace(/-\d+$/, '')));
   expect(kinds).toEqual(new Set(Object.keys(blocks)));
-  const { start, tags, row, tag, u32 } = await readCeScenario(path);
+  const { start, tags, row, tag, u32, version } = await readCeScenario(path);
+  expect(version).toBe(609);
   const seen = new Set<string>();
   return expected.map(({ id, position: target, rotation: angles }) => {
     const match = /^(Scenery|Vehicle|spawn|netgame-equipment)-(0|[1-9]\d*)$/.exec(id);
@@ -203,7 +207,7 @@ export async function verifyCompiledPlacements(path: string, expected: Awaited<R
   });
 }
 
-// Reuse the edited vehicle map so pickup editing adds no extra game launch.
+// The same inspector operation applies to compiled H1 maps and editable CE source.
 export async function editMapPickup(main: Page, opened: any) {
   const source = await readCeScenario(opened.project.source.preservedPath);
   const block = blocks['netgame-equipment'];
@@ -245,6 +249,34 @@ export async function editMapPickup(main: Page, opened: any) {
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
   return { index, after, wanted };
+}
+
+// Rebuilding from loose tags can renumber the collection, so compare its path,
+// gameplay fields and pose independently of the cache's generated addresses.
+export async function verifyRebuiltPickup(path: string, sourcePath: string, edit: Awaited<ReturnType<typeof editMapPickup>>) {
+  async function read(file: string) {
+    const { tags, row, tag, u32, pointer, version } = await readCeScenario(file);
+    expect(version).toBe(609);
+    const { field, stride, limit } = blocks['netgame-equipment'];
+    const at = row(field, stride, limit, edit.index);
+    expect(u32(at + 80)).toBe(Buffer.from('itmc').readUInt32BE(0));
+    const entry = tag(u32(at + 92), 'itmc');
+    const start = pointer(entry + 16, 1);
+    const end = tags.indexOf(0, start);
+    if (end <= start || end - start > 1024) throw Error('Invalid CE pickup path');
+    return {
+      collection: tags.toString('utf8', start, end).replaceAll('\\', '/').toLowerCase(),
+      pose: [64, 68, 72, 76].map(offset => tags.readFloatLE(at + offset)),
+      settings: tags.subarray(at, at + 16),
+    };
+  }
+  const original = await read(sourcePath);
+  const compiled = await read(path);
+  expect(compiled.collection).toBe(original.collection);
+  compiled.pose.forEach((value, i) => expect(value).toBeCloseTo(original.pose[i], 5));
+  expect(compiled.settings).toEqual(edit.wanted.subarray(0, 16));
+  return { index: edit.index, collection: compiled.collection, seconds: compiled.settings.readInt16LE(14),
+    floating: !!(compiled.settings[0] & 1), modes: [4, 6, 8, 10].map(at => compiled.settings.readUInt16LE(at)) };
 }
 
 export async function verifyCopiedPickup(path: string, edit: Awaited<ReturnType<typeof editMapPickup>>) {
