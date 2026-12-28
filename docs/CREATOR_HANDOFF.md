@@ -963,7 +963,7 @@ This [installed check](COMPATIBILITY_MATRIX.md#edit-two-objects-in-one-mcc-copy)
 
 In **Map library → Other Halo games & Stubbs → Installed MCC maps**, open **Halo 3 → 010_jungle** or **Halo 3: ODST → sc100**. Choose **Edit placements**. Move a scenery object, press Enter and use **Spark exports folder → Save a copy**. The path at the top changes to the copy. Undo starts fresh there.
 
-Return through **Browse tags → Edit placements** to check the saved coordinates. Select **Crates**, move the object and save again. Keep the first file to go back to the scenery-only version. [Two-save results](COMPATIBILITY_MATRIX.md#revise-campaign-placements-in-two-saves) matched the files previously tested in first-person play.
+Return through **Browse tags → Edit placements** to check the saved coordinates. Select **Crates**, move the object and save again. Keep the first file to go back to the scenery-only version. [Two-save results](COMPATIBILITY_MATRIX.md#revise-campaign-placements-in-two-saves) matched the files previously tested in first-person play. In [Tayari Plaza](COMPATIBILITY_MATRIX.md#odst-placement-revision-in-play), the pod and truck cab appeared together in the second copy during offline play. Check height from the side before saving. A top view can hide a floating object.
 
 ### Change a Halo 2 weapon pickup
 

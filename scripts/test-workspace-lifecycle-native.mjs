@@ -1500,7 +1500,9 @@ function campaignView(title,side=process.env.SPARK_QA_PROP_VIEW){
   const angle=degrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
   const pose=(ahead,lateral,height)=>[x+ahead*c-lateral*s,y+ahead*s+lateral*c,z+height].map(Math.fround);
   if(odst){
-    if(side!=='left')throw Error('Choose left for the ODST pod and truck check');
+    if(side==='right')return {side,Scenery:pose(2.7,-1.1,.12),Crates:pose(4.6,1.9,.16),
+      intermediate:'9e7e4cf1f3ca20cb4c2025fe71b2bfaed8304bc249df642c17da6264c99f1e5a',
+      sha:'c6f8e53d40a9d7e342b397b73caee9fb8d43d462b74a1f28368fd89f47b7350c'};
     return {side,Scenery:pose(2.7,1.1,.12),Crates:pose(4.6,-1.9,.16),
       sha:'191c0de8b6c861b6f863fd7655df2333c3a8e93ff727ab307543402b35728d6a'};
   }
@@ -1558,6 +1560,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   const view=campaignView(title);
   if(view){
     assertion(edit.view).toBe(view.side);
+    if(view.intermediate)assertion(edit.intermediate).toBe(view.intermediate);
     assertion(edit.changes.map(change=>change.after)).toEqual([view.Scenery,view.Crates]);
     assertion(await checkViewBytes(source,copy,edit.changes)).toEqual(edit.offsets);
   }
@@ -1584,6 +1587,9 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
       notices:'10b018d00651113f1c8e8b3b15112498c46536c4e387984d55f2a257940a1d71'},
     {level:35,exe:'7b816a852387063c365c389d0445d20d1ec97dae7d41eb71d7c6e858d69f40d0',
       notices:'ff8530f0c0c202fa21a92d387820efd210913bf4a8d9ceaa69a4586c4820fdc9'},
+    // Forerunner 0e7dc613ebd3722f07f3a2a0e186f0f82a91306a, same Ark base.
+    {level:55,exe:'217b3c74fb0e09bf40f8f58ccf59894deeaae16dd5d62e27b696a6b5be13380e',
+      notices:'b0efa00689e5616b793f97d63f05a461022d74afde925f953c76776169f1d902'},
   ];
   if(!(await fs.lstat(companion)).isFile())throw Error('Expected the installed campaign companion file');
   const installedHash=await hash(companion);
@@ -1633,6 +1639,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   // Forerunner TEST_EVIDENCE.md measured 5047 MiB on Outskirts, 4480.2 on Sierra 117.
   const clientMiB=h2?5047:h3?4481:2858;
   if(Math.min(sample.ram,sample.commit)<5120+clientMiB)throw Error('Insufficient room for the private campaign client');
+  if(view)console.log('Temporary campaign captures',logs);
   const game=privateCaptureEnv(dir,'bgfx','','',logs,true);
   for(const key of Object.keys(game))if(/^HALO_(NETWORK_TEST|TEST_INPUT|PATHTRACE|SCREENSHOT)/.test(key))delete game[key];
   if(h3)game.HALO_H3_MENUS='mcc';
@@ -5730,7 +5737,7 @@ try{
         }
         record.pose.splice(0,3,...change.after);
         changes.push(change);
-        if(sequential&&kind==='Scenery'){
+        if((sequential||view.intermediate)&&kind==='Scenery'){
           const output=await save(1);
           const first=await inspect(output);
           expect(first.objects).toEqual(before.objects);
@@ -5747,7 +5754,7 @@ try{
       }
       await button('Undo').click();await expect(field(2)).toHaveValue(display(changes[1].before[2]));
       await button('Redo').click();await expect(field(2)).toHaveValue(display(view.Crates[2]));
-      const savedPath=await save(sequential?1:2);
+      const savedPath=await save(intermediate?1:2);
       expect(savedPath).toMatch(/[\\/]exports[\\/]\w+-[0-9a-f-]{36}\.map$/i);
       if(intermediate){
         expect(savedPath).not.toBe(intermediate.output);

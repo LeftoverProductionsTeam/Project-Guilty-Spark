@@ -62,7 +62,7 @@ This comparison covers publicly documented tools and the local Windows evidence 
 | H2, H3 and ODST MCC | [Move and rotate a crate](#moving-and-rotating-crates-across-mcc-games) | Six fields checked in saved copies of Zanzibar, Salvation and SC100. No runtime acceptance. |
 | H2 classic | [Open Lockout, edit and check a separate copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | Map inspection in Forerunner is offline. No gameplay confirmation for that changed copy. |
 | H3 MCC | [Move scenery or crates in salvation](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | [Sierra 117 solo play](#play-the-edited-halo-3-sierra-117-copy) passed in the private companion. [The crate moved between two views](#confirm-moved-objects-in-first-person-play). PDA visibility, new BSP, collision and navigation output remain unverified. |
-| ODST MCC | [Move scenery or crates in c100](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | [SC100 solo play](#play-the-edited-odst-tayari-plaza-copy) passed in the private companion. [Pod and truck relocation rendered](#confirm-moved-objects-in-first-person-play). Firefight and checkpoint recovery remain separate. |
+| ODST MCC | [Move scenery or crates in c100](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | [SC100 solo play](#play-the-edited-odst-tayari-plaza-copy) passed in the private companion. [Both revisions rendered](#odst-placement-revision-in-play). Firefight and checkpoint recovery remain separate. |
 
 For fair comparisons use the same input revision, edit and game target. Check preserved originals, changed fields, undo and redo, reopened data, matching compiled output and the observed change in the actual game. Compare elapsed time or interaction count only when both tools complete the same job.
 
@@ -1070,6 +1070,16 @@ Research records interoperability facts with attribution; no upstream engine imp
 ## Consolidated evidence
 
 The [master consolidation report](MASTER_CONSOLIDATION.md) combines the existing C35, C36 and C37 format-specific evidence without widening runtime support. Native compilation, visual previews, game loading and peer replication remain separate acceptance levels.
+
+### ODST placement revision in play
+
+Installed ae01d4e3 saved the SC100 pod, reopened that copy and moved the truck cab. After Undo/Redo and a second export, all 466 placements and the palettes matched. Preview 55 rendered both changes together in first person. This checks two saves followed by play on an isolated copy. No new assets or kit rebuild.
+
+- In **Tayari Plaza**, the first scenery pod moved to (126.775581, −37.177460, 7.680000). The first large truck cab moved to (123.566528, −38.697975, 7.720000) in the second copy. Only the two XYZ triples at 188751904 and 189097788 changed from the original. The original and first revision kept their hashes.
+- Original SHA-256 `284caa64ac538634fa298b9abb89abeb8f7d0f582b0150a2c9548954e2abd263`. Pod only `9e7e4cf1f3ca20cb4c2025fe71b2bfaed8304bc249df642c17da6264c99f1e5a`. Final `c6f8e53d40a9d7e342b397b73caee9fb8d43d462b74a1f28368fd89f47b7350c` matched a separate single-save control.
+- Game file set maps_halo3odst, SC100 BSP 1. Scene 100 at tick 1, four Phantom squads at tick 3, 1067 rendered frames. Reviewed window frame 900 SHA-256 `2c48b70b1cc94136cf8b1ed7fef2eeaefe2c0980280576d2525eb88369735f3f`. The truck is at the far left and the pod to its right, both left of the reticle. Both float above the road. The test name `right` describes relative placement. It does not predict screen halves. The single-save control had no visual review.
+- Run `mcc-odst-play` with `SPARK_QA_PROP_VIEW=right` under the installed lifecycle check. Windows companion SHA-256 `217b3c74fb0e09bf40f8f58ccf59894deeaae16dd5d62e27b696a6b5be13380e` and notices `b0efa00689e5616b793f97d63f05a461022d74afde925f953c76776169f1d902` matched Forerunner commit `0e7dc613ebd3722f07f3a2a0e186f0f82a91306a`, patch level 55 on ChupathingyCE base `f901146bd0d360575d3b602ae7c751ab5a0723ca`. No adapted source. The companion used a separate private launch. Ground contact, collision, checkpoint reload and multiplayer remain open.
+- Control 75.982 s, sampled temporary peak 1,503,302,714 logical bytes. Two saves and play 80.069 s, peak 1,503,287,467 logical bytes, minimum free RAM 12,903 MiB, minimum commit headroom 15,710 MiB, desktop VRAM delta 820 MiB. Both disposed. No release or cache changes.
 
 ### Grouped weapon replacement
 
