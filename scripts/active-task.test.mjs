@@ -74,7 +74,8 @@ test('atomic updates preserve Git-backed continuity without rewriting legacy rec
 test('repository recovery rules preserve safety without requiring obsolete cache roots or human deadlock', () => {
   const current = fs.readFileSync(new URL('../AGENTS.md', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   assert.match(current, /canonical development directory is `D:\\Project Guilty Spark`/);
-  assert.match(current, /Work on local `master`/);
+  assert.match(current, /Keep all development on its existing primary branch, `master`/);
+  assert.match(current, /Commit incremental work locally/);
   assert.match(current, /Never push or publish without authorization/);
   assert.match(current, /No security bypasses, unauthorized proprietary downloads or arbitrary remote tool execution/);
   assert.match(current, /changed, unique, ambiguous, active and accepted-release files remain protected/);
