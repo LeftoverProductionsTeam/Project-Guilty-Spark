@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 87 of 475 verified (18.32%), 383 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 88 of 475 verified (18.53%), 382 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C35-director-window · [One camera across two windows](fixtures/continuation35-native-ui-verification.json).** Native Windows build 299adb98 detached and docked the Director and reopened the same camera session with its 65° field of view. A saved change refreshed the second window. Stale and wrong-window edits were rejected. Background rendering continued and the source and authored scene stayed unchanged. This does not cover unplugging a display or an independent game spectator.
 
 **C33-machinima · [Record and keep an actor turn](CREATOR_HANDOFF.md#record-and-keep-an-actor-turn).** C33 independently moved the source Spartan and camera. Installed f8367908 captured a camera key, switched to Free camera and recorded eight timed poses in the Blood Gulch editor. Turning with Q changed yaw from 1.328281 to 2.370121 radians. Undo removed the take, Redo restored it and the saved poses matched after a process restart. The original map hash stayed unchanged. Full-resolution OBS and in-game control remain separate.
 
