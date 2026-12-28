@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 89 of 475 verified (18.74%), 381 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 90 of 475 verified (18.95%), 380 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C33W-asset-transfer · [Source-linked placement](CREATOR_HANDOFF.md#move-a-rotated-vehicle) and [verified OBJ pairs](CREATOR_HANDOFF.md#move-a-paired-model-between-maps).** Installed f8367908 retained a placed Blood Gulch Warthog’s source project, tag, SHA-256 and pose through a full restart. The C33 workspace test also transferred a real pistol and reversed and restored the edit. Separately, installed c10c46f1 transferred two linked OBJ files from Sidewinder to Blood Gulch with new destination IDs, matching file hashes and one placement. After Undo, Save, Redo and reopen, native CE609 a23f0946 preserved 4,352 and 12 render triangles, the 225-pixel switch, the destination armor shader and 12 collision triangles. A local Slayer player stood on the platform at Z = 4 from tick 90 through 180. The gameplay result applies to the OBJ platform only.
 
 **C33W-director · [Frame and preview a shot](CREATOR_HANDOFF.md#frame-and-preview-a-shot).** Installed f8367908 toggled thirds, safe frame and center cross off and on, saved and read back two 3-second keys with 70° and 40° fields of view and −4° and 8° roll. The rendered timeline at 666.67 ms measured 66.214° on the smooth curve. The final view matched the second key. The C33 Windows workspace receipt separately verifies depth of field, PNG and silent WebM output. These are editor captures, with no claim about game capture.
 
