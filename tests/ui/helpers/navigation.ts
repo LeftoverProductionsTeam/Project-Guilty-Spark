@@ -136,6 +136,6 @@ export function installControllerFixture(){
     };
   });
   const xr=Object.assign(new EventTarget(),{isSessionSupported:async()=>true,
-    requestSession:async()=>Object.assign(new EventTarget(),{async end(){this.dispatchEvent(new Event('end'));}})});
+    requestSession:async()=>Object.assign(new EventTarget(),{async end(this:EventTarget){this.dispatchEvent(new Event('end'));}})});
   Object.defineProperty(navigator,'xr',{value:xr,configurable:true});
 }

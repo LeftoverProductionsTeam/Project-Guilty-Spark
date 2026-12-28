@@ -2,6 +2,8 @@
 
 **Current acceptance · 74 of 475 verified (15.58%), 396 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
+**C34-all-runtimes · [MCC placement evidence](COMPATIBILITY_MATRIX.md#moving-and-rotating-crates-across-mcc-games).** Installed f8367908 tested six position and rotation fields on existing MCC crates in H2 Zanzibar, H3 Salvation and ODST SC100. Undo/Redo, separate copy, reopen and original integrity passed. H2 matched the expected 438 placements and palettes. H3 and ODST changed only the six expected floats per file. Runtime and source compilation remain unverified for these edits. The broader row remains incomplete.
+
 **C37-baboon** · The [human handoff and edited save](fixtures/c37-native-acceptance.json) used Baboon 0.3.2 with MCC H1 source. The unchanged save matched exactly. The pistol radius changed from 0.1 to 0.5 and the compiled result retained 0.5. Other kits and gameplay remain separate.
 
 **C41-smart-router, C41-direct-cache and C41-source-equivalence** · The [Windows receipt](fixtures/c41-final-consolidation.json) and [native checks](../scripts/test-smart-edit-native.mjs) verify route selection, stale and unsafe edit refusal, a direct copy changing only four scalar and four checksum bytes, and the same pistol radius on three paths from one parent. The [installed vehicle and pickup run](COMPATIBILITY_MATRIX.md#blood-gulch-spawn-settings-in-two-halo-1-formats) confirmed a second direct copy. These records do not verify cross-window races, live moves or MCC gameplay.

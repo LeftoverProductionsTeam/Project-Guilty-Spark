@@ -27,7 +27,9 @@ if (source==='--installed') {
   const tagRoundtrip=destination==='ce-tag-roundtrip';
   const weaponRoundtrip=destination==='ce-weapon-roundtrip';
   const pickup=tagRoundtrip||weaponRoundtrip||destination==='ce-pickup';
-  const placements=destination==='mcc-placements';
+  const h2Crate=destination==='mcc-h2-crate';
+  const crates=h2Crate||destination==='mcc-crates';
+  const placements=crates||destination==='mcc-placements';
   const mccSpawns=destination==='mcc-spawn-copy';
   const moves=destination==='ce-placements';
   const sourcePickup=destination==='ce-source-pickup';
@@ -60,7 +62,7 @@ if (source==='--installed') {
   const squadCopy=destination==='ce-squad-copy';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose ce-squad-copy, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-placements or pickup-layout');
+  if(!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose ce-squad-copy, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-placements, mcc-crates, mcc-h2-crate or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -106,7 +108,7 @@ if (source==='--installed') {
     }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_LIFECYCLE_JOINED_PAINT:paintJoin?'1':'0',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
-    }:traced?{}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map}:placements?{SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+    }:traced?{}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map}:placements?{SPARK_LIFECYCLE_CRATES:crates?destination:'',SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -345,7 +347,7 @@ if (source==='--installed') {
       throw Error('Missing native shader, lens or image evidence');
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
-        placements?result.placements?.length!==3:traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
+        placements?result.scope!==destination||result.placements?.length!==(h2Crate?1:crates?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
     console.log(JSON.stringify({suite:destination,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
@@ -3860,30 +3862,77 @@ try{
     step('Read back separate MCC13 vehicle flags and pickup row without a compiler',report.spawnCopy);
   }
   else if(process.env.SPARK_LIFECYCLE_MCC_PLACEMENTS){
-    const {checkGen3Placement}=await import('../tests/ui/helpers/gen3Placement.ts');
+    const {checkGen3Placement,checkMccCrate}=await import('../tests/ui/helpers/gen3Placement.ts');
     const {createReadStream}=await import('node:fs');
     const digest=async file=>{
       const hash=crypto.createHash('sha256');
       for await(const bytes of createReadStream(file))hash.update(bytes);
       return hash.digest('hex');
     };
-    report.scope='mcc-placements';
+    const h2Crate=process.env.SPARK_LIFECYCLE_CRATES==='mcc-h2-crate';
+    const crates=h2Crate||process.env.SPARK_LIFECYCLE_CRATES==='mcc-crates';
+    // Compare both files in bounded blocks. Only the six adjacent pose floats may differ.
+    async function changedPose(input,output,values){
+      const original=await fs.open(input,'r');
+      try{
+        const copy=await fs.open(output,'r');
+        try{
+          const a=Buffer.alloc(256*1024), b=Buffer.alloc(a.length);
+          const size=(await original.stat()).size;
+          expect((await copy.stat()).size).toBe(size);
+          const offsets=[];
+          for(let start=0;start<size;start+=a.length){
+            const n=Math.min(a.length,size-start);
+            const [left,right]=await Promise.all([original.read(a,0,n,start),copy.read(b,0,n,start)]);
+            if(left.bytesRead!==n||right.bytesRead!==n||n%4)throw Error('Incomplete placement block');
+            if(a.subarray(0,n).equals(b.subarray(0,n)))continue;
+            for(let at=0;at<n;at+=4){
+              if(a.readUInt32LE(at)===b.readUInt32LE(at))continue;
+              if(offsets.length>=6)throw Error('Unexpected change outside the pose');
+              expect(b.readFloatLE(at)).toBe(values[offsets.length]);
+              offsets.push(start+at);
+            }
+          }
+          expect(offsets).toEqual(Array.from({length:6},(_,i)=>offsets[0]+i*4));
+          return offsets[0];
+        }finally{await copy.close();}
+      }finally{await original.close();}
+    }
+    report.scope=h2Crate?'mcc-h2-crate':crates?'mcc-crates':'mcc-placements';
     report.placements=[];
     await chooseTool(main,'Map library');
-    for(const [game,file] of [['halo3','salvation'],['halo3odst','c100'],['haloreach','20_sword_slayer']]){
-      const map=path.join(process.env.SPARK_LIFECYCLE_MCC_PLACEMENTS,game,'maps',file+'.map');
+    const levels=h2Crate?[['halo2','zanzibar']]:crates?[['halo3','salvation'],['halo3odst','sc100']]:
+      [['halo3','salvation'],['halo3odst','c100'],['haloreach','20_sword_slayer']];
+    for(const [game,file] of levels){
+      const map=path.join(process.env.SPARK_LIFECYCLE_MCC_PLACEMENTS,game,h2Crate?'h2_maps_win64_dx11':'maps',file+'.map');
       const original=await digest(map);
       await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
       const dialog=main.getByRole('dialog',{name:'Other game maps'});
       try {
         await dialog.getByLabel('Installed MCC maps').selectOption({label:file+'.map'},{timeout:20000});
-        const {savedPath,...evidence}=await checkGen3Placement(main,file,game);
+        const {savedPath,...evidence}=await (crates?checkMccCrate:checkGen3Placement)(main,file,game);
+        if(crates&&!h2Crate)evidence.poseOffset=await changedPose(map,savedPath,evidence.values);
         const sha=await digest(savedPath);
         expect(sha).not.toBe(original);
         expect(await digest(map)).toBe(original);
-        expect((await fs.stat(savedPath)).size).toBe((await fs.stat(map)).size);
+        if(h2Crate){
+          // MCC Halo 2 repacks compressed chunks. Compare decoded placements, including palette slots.
+          const inspect=async path=>(await invoke(main,'edition_map_open',{source:{path,member:null}})).map;
+          const before=await inspect(map);
+          const after=await inspect(savedPath);
+          expect(before.sha).toBe(original);
+          expect(after.sha).toBe(sha);
+          expect(after.game).toBe(before.game);
+          expect(after.scenario).toBe(before.scenario);
+          const target=before.objects.find(o=>o.kind==='Crate');
+          expect(target.pose.slice(0,6)).not.toEqual(evidence.values);
+          target.pose.splice(0,6,...evidence.values);
+          expect(after.objects).toEqual(before.objects);
+          expect(after.palettes).toEqual(before.palettes);
+          evidence.objects=after.objects.length;
+        }else expect((await fs.stat(savedPath)).size).toBe((await fs.stat(map)).size);
         report.placements.push({...evidence,original,sha});
-        step('Moved scenery and reopened a separate '+game+' copy',report.placements.at(-1));
+        step((crates?'Moved and rotated a crate':'Moved scenery')+' and reopened a separate '+game+' copy',report.placements.at(-1));
       } finally {
         // Clear only the disposable placement dialog, including after a failed edit.
         const discard=prompt=>prompt.message()==='Close without saving these map changes?'?prompt.accept():prompt.dismiss();

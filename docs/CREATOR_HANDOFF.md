@@ -440,6 +440,8 @@ Halo 3, ODST and Reach show a read-only tag list for recognized MCC builds. Type
 
 ## Move scenery and crates in MCC maps
 
+For a [verified crate edit](COMPATIBILITY_MATRIX.md#moving-and-rotating-crates-across-mcc-games), choose **Zanzibar** in Halo 2, **Salvation** in Halo 3 or **SC100** in ODST. Halo 2 opens directly in **Placements**. Choose **Crate** for the dumpster. In Halo 3 and ODST use **Edit placements → Crates**. The list uses the game’s object category, so it includes the light on Salvation and the truck cab on SC100. Choose **Scenery** on C100, which has no local crates.
+
 In **Map library → Other Halo games & Stubbs → Installed MCC maps**, choose a level under Halo 3, Halo 3: ODST or Halo: Reach. Select **Edit placements**, choose **Scenery** or **Crates**, then select a placement in the list or on the overhead map.
 
 Use **Move on map** to set the horizontal position or enter **X**, **Y** and **Z**. Change **Yaw**, **Pitch** or **Roll** in degrees. Press Enter or leave the field to apply the edit. Use **Undo** and **Redo** to compare. Pick **Save destination → Spark exports folder → Save a copy** to reopen a separate map. **Browse tags** shows the saved copy's tag directory.
