@@ -146,7 +146,8 @@ if (source==='--installed') {
   const sourcePickup=destination==='ce-source-pickup';
   const vehicles=destination==='ce-vehicles';
   const surfaceView=destination==='ce-surface-view';
-  const surface=surfaceView||destination==='ce-surface';
+  const splitPad=destination==='ce-surface-groups';
+  const surface=surfaceView||splitPad||destination==='ce-surface';
   const contact=surface||reduced||destination==='ce-contact';
   const transfer=destination==='ce-transfer';
   const lodView=destination==='ce-lod-view';
@@ -180,7 +181,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!toolCopy&&!mapDrop&&!ceView&&!ceInterface&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-surface-view, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-pickup-play, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, invader-copy, ce-drop, ce-view, ce-interface, demo-scenery, demo-bind-pose, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!toolCopy&&!mapDrop&&!ceView&&!ceInterface&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-surface-view, ce-surface-groups, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-pickup-play, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, invader-copy, ce-drop, ce-view, ce-interface, demo-scenery, demo-bind-pose, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -270,7 +271,8 @@ if (source==='--installed') {
       else env.SPARK_LIFECYCLE_CE_SCENERY=kit;
       env.SPARK_LIFECYCLE_CE_CONTACT=contact?'1':'0';
       env.SPARK_LIFECYCLE_CE_SURFACE=surface?'1':'0';
-      env.SPARK_LIFECYCLE_CE_SURFACE_VIEW=surfaceView?'1':'0';
+      env.SPARK_LIFECYCLE_CE_SURFACE_VIEW=surfaceView||splitPad?'1':'0';
+      env.SPARK_LIFECYCLE_CE_SURFACE_GROUPS=splitPad?'1':'0';
       env.SPARK_LIFECYCLE_CE_REDUCED=reduced?'1':'0';
       if(delivery)env.SPARK_QA_PAD_DELIVERY='1';
       env.SPARK_LIFECYCLE_CE_WORKSHOP_ONLY=workshopOnly?'1':'0';
@@ -600,6 +602,13 @@ if (source==='--installed') {
     if(materials&&(!result.ceLocal?.materials?.compiledBitmap||!Number.isSafeInteger(result.ceLocal.materials.lens)||Object.keys(result.ceLocal.materials.files).length<2))
       throw Error('Missing native shader, lens or image evidence');
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
+    if(splitPad){
+      const first=result.ceLocal.scenery,second=result.ceLocal.revision.scenery;
+      if(!first.secondSurface?.seamU||!second.secondSurface?.seamU||first.artwork!==second.secondSurface.artwork||
+        second.artwork!==first.secondSurface.artwork||first.artwork===second.artwork||
+        result.ceLocal.padFrames.some(f=>f.review?.sha!==f.cache||f.review?.comparison?.halves?.length!==2))
+        throw Error('Missing compiled seam or swapped material views for both revisions');
+    }
     if(surfaceView) {
       const frames=result.ceLocal?.padFrames;
       if(frames?.length!==2||frames.some(frame=>!frame.review?.comparison?.samples||frame.review.sha!==frame.cache))
@@ -656,6 +665,7 @@ const ceTransfer=!!ceScenery&&!!process.env.SPARK_CE_TRANSFER_SHA;
 const ceLodView=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_LOD_VIEW==='1';
 const ceContact=!!ceScenery&&process.env.SPARK_LIFECYCLE_CE_CONTACT==='1';
 const ceSurface=ceContact&&process.env.SPARK_LIFECYCLE_CE_SURFACE==='1';
+const ceSplitPad=ceSurface&&process.env.SPARK_LIFECYCLE_CE_SURFACE_GROUPS==='1';
 const ceCopyPair=ceLocal&&process.env.SPARK_CE_COPY_PAIR==='1';
 const ceSourcePickup=ceLocal&&process.env.SPARK_CE_SOURCE_PICKUP==='1';
 const ceVehicles=ceLocal&&process.env.SPARK_LIFECYCLE_CE_VEHICLES==='1';
@@ -2866,7 +2876,8 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
       const placed=imported.project.scene.filter(o=>o.tagId===(i?proof.revision:proof).scenery.tagId);
       expect(placed).toHaveLength(1);
       result.review=await reviewRecordedFrame({page:main,roots:[data,dir],sha:build.sha256,bmp:file,projectId,
-        pad:{expectedHash,reviewed,objectId:placed[0].id,colour:i?'blue':'red'}});
+        pad:{expectedHash,reviewed,objectId:placed[0].id,colour:i?'blue':'red',
+          seamX:ceSplitPad?(await import('../tests/ui/helpers/ceScenery.ts')).padSeamX:undefined}});
       await main.keyboard.press('Control+s');
       await expect.poll(async()=>(await state(main,projectId)).history?.head.dirty).toBe(false);
       await chooseTool(main,'Map library');
@@ -2878,6 +2889,14 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
     const comparison=compareLodFrames(...frames);
     console.log('Rendered detail comparison',JSON.stringify(comparison));
     return {comparison,frames:results};
+  }
+  if(ceSplitPad){
+    // Per-half game and editor samples replace the single-colour test.
+    expect(results[0].cache).not.toBe(results[1].cache);
+    const [a,b]=results.map(r=>r.review.shot);
+    for(const key of ['eye','forward','up'])for(let j=0;j<3;j++)expect(a[key][j]).toBeCloseTo(b[key][j],3);
+    expect(a.fov).toBeCloseTo(b.fov,3);
+    return results;
   }
   for(const [i,{red,blue,total}] of results.entries()){
     const [wanted,other]=i?[blue,red]:[red,blue];
@@ -6911,7 +6930,28 @@ try{
         const raw=await fs.readFile('crates/spark-core/tests/fixtures/landing_pad.obj','utf8');
         const chooseUv=await padArtworkUv(opened);
         artPad=path.join(dir,'landing_pad.obj');
-        await fs.writeFile(artPad,raw.replace(/^vt ([01]) ([01])/gm,chooseUv),{flag:'wx'});
+        let source=raw;
+        if(ceSplitPad){
+          const {groupedPadObj}=await import('../tests/ui/helpers/ceScenery.ts');
+          source=groupedPadObj(raw);
+        }
+        let obj=source.replace(/^vt ([01]) ([01])/gm,chooseUv);
+        if(ceSplitPad){
+          // Run the Asset Workshop serializer on a native import. The installed
+          // editor then drops its output into the map, never the input OBJ.
+          const {exportMeshObj}=await import('../src/haloObj.ts');
+          const {project:library}=await invoke(main,'create_project',{title:'Split surface source'});
+          const input=path.join(dir,'source.obj');
+          await fs.writeFile(input,obj,{flag:'wx'});
+          const {asset,mesh}=await invoke(main,'import_asset',{id:library.id,path:input,libraryOnly:true});
+          expect(asset.materials).toHaveLength(2);
+          expect(asset.materials[1]).toBe(asset.materials[0].replaceAll('_',' '));
+          const exported=exportMeshObj(mesh,asset.name);
+          expect(exported).toMatchObject({groups:2,triangles:20,includesNormals:true,includesUvs:true});
+          expect([...exported.text.matchAll(/^usemtl (.+)$/gm)].map(m=>m[1])).toEqual(asset.materials);
+          obj=exported.text;
+        }
+        await fs.writeFile(artPad,obj,{flag:'wx'});
       }
       const checkScenery=async(build,state)=>{
         const {verifyCompiledScenery}=await import('../tests/ui/helpers/ceScenery.ts');
@@ -6927,7 +6967,12 @@ try{
           expect(native).toMatchObject({tag:row.tag,sourceSha256:model.assetSha256,renderTriangles:model.triangles});
           expect(native.collisionTriangles).toBeGreaterThan(0);
           expect(native.fidelity.windingPreserved).toBe(true);
-          expect(native.fidelity.shaderPaths).toEqual([model.shader]);
+          expect(native.fidelity.shaderPaths).toEqual(model.secondSurface?[model.shader,model.secondSurface.shader].sort():[model.shader]);
+          if(model.secondSurface){
+            expect(native.fidelity.maxUvError).toBeLessThanOrEqual(.00005);
+            expect(native.fidelity.minimumNormalDot).toBeGreaterThan(.999);
+            expect(native.collisionTriangles).toBe(model.triangles);
+          }
           return {row,native};
         };
         const extraModels=companions.map(item=>verify(item).native);
@@ -6987,7 +7032,7 @@ try{
         expect(restored.tagEdits).toContainEqual({tagId,fieldKey,value});
       }else if(ceScenery){
         const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
-        initialScenery=await editCeScenery(main,opened,false,ceContact,artPad,highPolyPath,undefined,ceLod);
+        initialScenery=await editCeScenery(main,opened,false,ceContact,artPad,highPolyPath,undefined,ceLod,ceSplitPad);
         console.log('Saved custom scenery',JSON.stringify(initialScenery));
         await main.reload();
         await openProject();
@@ -7003,10 +7048,13 @@ try{
             await expect.poll(async()=>Number((await authoredLight())?.scenerySamples??0),{timeout:60000}).toBeGreaterThan(0);
             console.log('Authored platform light',await authoredLight());
           }
-          const {tagId,fieldKey,value}=initialScenery.artwork;
-          expect(restored.tagEdits).toContainEqual({tagId,fieldKey,value});
-          await expect.poll(async()=>JSON.parse(await main.getByTestId('viewport').getAttribute('data-viewport-bitmap-swaps')||'{}')[tagId],
-            {timeout:30000}).toBe(value);
+          for(const surface of ceSplitPad?[initialScenery,initialScenery.secondSurface]:[initialScenery]){
+            const {tagId,fieldKey,value}=surface.artwork;
+            expect(restored.ceSceneryMaterials?.[initialScenery.assetId]?.[surface.material]).toBe(surface.shader);
+            expect(restored.tagEdits).toContainEqual({tagId,fieldKey,value});
+            await expect.poll(async()=>JSON.parse(await main.getByTestId('viewport').getAttribute('data-viewport-bitmap-swaps')||'{}')[tagId],
+              {timeout:30000}).toBe(value);
+          }
         }
         for(const item of companions){
           expect(restored.ceSceneryMaterials?.[item.assetId]?.[item.material]).toBe(item.shader);
@@ -7449,7 +7497,7 @@ try{
           evidence.scenery=await checkScenery(build,initialScenery);
           console.log('First custom scenery build',JSON.stringify(evidence));
           if(ceDelivery)deliveries.push(await sharePadRevision(project.id,build,4,hash));
-          const next=await editCeScenery(main,opened,true,ceContact,artPad,highPolyPath,undefined,ceLod);
+          const next=await editCeScenery(main,opened,true,ceContact,artPad,highPolyPath,undefined,ceLod,ceSplitPad);
           const revision=await playCeRevision(main,bar,project.id,running,evidence,status,hash);
           running=revision.second;
           evidence.revision.scenery=await checkScenery(revision.build,next);
@@ -7458,6 +7506,10 @@ try{
           if(ceSurface){
             expect(next.position).toEqual(initialScenery.position);
             expect(next.artwork.value).not.toBe(initialScenery.artwork.value);
+            if(ceSplitPad){
+              expect(next.artwork.value).toBe(initialScenery.secondSurface.artwork.value);
+              expect(next.secondSurface.artwork.value).toBe(initialScenery.artwork.value);
+            }
             revisedSurface=revision.build;
           }else if(ceContact){
             const rise=evidence.revision.scenery.standing.second.z-evidence.scenery.standing.second.z;

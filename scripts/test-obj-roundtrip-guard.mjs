@@ -20,4 +20,33 @@ const bare={...mesh,uvs:[],normals:[]};
 const bareExport=exportMeshObj(bare);
 assert.equal(verifyOwnObjSerialization(bare,bareExport.text).triangles,2);
 assert.throws(()=>verifyOwnObjSerialization(bare,bareExport.text+'f 1 2 3\n'),/more faces/);
+
+// Same geometric edge with independent UVs and hard normals. An editor
+// shader preview may cover both surfaces; it never replaces the OBJ keys.
+const seam={...mesh,
+  positions:[0,0,0,1,0,0,0,1,0,0,0,0,0,0,1,1,0,0],
+  uvs:[0,0,1,0,0,1,0,1,1,1,1,0],
+  normals:[0,0,1,0,0,1,0,0,1,0,1,0,0,1,0,0,1,0],
+  materialRanges:[{indexStart:0,indexCount:6,shaderTagId:12,bspIndex:1,lightmapIndex:0}]};
+const paired=(a,b)=>({...seam,parts:mesh.parts.map((part,i)=>({...part,name:i?b:a}))});
+const materials=text=>text.split('\n').filter(l=>l.startsWith('usemtl ')).map(l=>l.slice(7));
+for(const names of [['ice rim','ice_rim'],['梁','鋼'],['A'.repeat(127)+'1','A'.repeat(127)+'2'],['part_wall','part wall']]){
+  const source=paired(...names);
+  const {text}=exportMeshObj(source);
+  assert.deepEqual(materials(text),names);
+  assert.equal(new Set(text.match(/^g .+$/gm)).size,2);
+  assert.equal(verifyOwnObjSerialization(source,text).triangles,2);
+  assert.throws(()=>verifyOwnObjSerialization(source,text.replace('usemtl '+names[1],'usemtl '+names[0])),/material/);
+  assert.throws(()=>verifyOwnObjSerialization(source,text.replace(/^usemtl .+\n/m,'')),/material/);
+  assert.throws(()=>verifyOwnObjSerialization(source,text.replace(/^g .+\n/m,'')),/material|group/);
+  assert.throws(()=>verifyOwnObjSerialization(source,text.replace('4/4/4','4/1/1')),/indices/);
+}
+const named=paired('ice rim','ice_rim');
+const repeated={...named,indices:[...named.indices,0,1,2],parts:[...named.parts,{...named.parts[0],indexStart:6}]};
+assert.deepEqual(materials(exportMeshObj(repeated).text),['ice rim','ice_rim','ice rim']);
+const gap={...seam,parts:[{...mesh.parts[1],name:'unassigned_surface'}]};
+assert.deepEqual(materials(exportMeshObj(gap).text),['unassigned_surface_1','unassigned_surface']);
+for(const bad of ['', ' leading','trailing ', 'red#cut','a\nf 1 2 3','\0','\ud800','é'.repeat(65)])
+  assert.throws(()=>exportMeshObj(paired('valid',bad)),/Rename the OBJ material/);
+assert.throws(()=>exportMeshObj({...named,materialRanges:[{...seam.materialRanges[0],indexCount:9}]}),/surface group range/);
 console.log('PASS: Spark OBJ serializer independently verifies source vertices/UVs/normals/material sections and exact triangle references; damaged interchange refuses');

@@ -138,16 +138,27 @@ export async function reviewRecordedFrame({page,roots,sha,bmp,projectId,restart,
     console.log('Scenery lighting',lighting);
   }
   const editor=await canvas.screenshot({scale:'css'});
-  const comparison=await compareView(page,bmp,editor);
+  const comparison=await compareView(page,bmp,editor,pad?.seamX===undefined?null:padProjection(shot,pad.seamX));
   console.log('Paired material sample',comparison);
   const resources=await view.evaluate(el=>Object.fromEntries(['sourceShaders','compatibleShaders','sourceLightmaps',
     'sourceDetails','sourceCubes','reflectionIssues','pendingMaterials'].map(k=>[k,el.dataset[k]])));
   if(pad){
     expect(shot.forward[2]).toBeLessThan(-.98);
-    for(const side of comparison.pad){
-      const other=pad.colour==='blue'?side.red:side.blue;
+    const opposite=pad.colour==='blue'?'red':'blue';
+    if(pad.seamX!==undefined){
+      expect(comparison.halves).toHaveLength(2);
+      for(const [index,views] of comparison.halves.entries()){
+        const expected=index?opposite:pad.colour;
+        expect(views).toHaveLength(2);
+        for(const side of views){
+          expect(side.samples).toBeGreaterThan(100);
+          expect(side[expected]).toBeGreaterThan(side.samples*.5);
+          expect(side[expected]).toBeGreaterThan(side[index?pad.colour:opposite]*3);
+        }
+      }
+    }else for(const side of comparison.pad){
       expect(side[pad.colour]).toBeGreaterThan(side.samples*.10);
-      expect(side[pad.colour]).toBeGreaterThan(other*3);
+      expect(side[pad.colour]).toBeGreaterThan(side[opposite]*3);
     }
     expect(lighting.source).toBe(sha);
     expect(lighting.light?.scenerySamples).toBeGreaterThan(0);
@@ -183,16 +194,28 @@ export async function reviewRecordedFrame({page,roots,sha,bmp,projectId,restart,
   return {sha,shot,comparison,resources,savedKeys:saved.keys.length};
 }
 
+// For a ray R from E, its position on the pad is E + R * (4-E.z)/R.z.
+// R.z is negative. The coefficients below give the sign of world X
+// relative to the split, independent of the player's compass direction.
+export function padProjection({eye,forward,up,fov},seamX){
+  if(!(forward[2]<-.98 && eye[2]>4 && fov>0 && fov<90 && Number.isFinite(seamX)))
+    throw Error('Expected a downward recorded view above the pad.');
+  const right=new Vector3(...forward).cross(new Vector3(...up)).normalize().toArray();
+  const coefficient=v=>(eye[2]-4)*v[0]+(seamX-eye[0])*v[2];
+  const scale=Math.tan(fov*Math.PI/360)/240;
+  return {centre:coefficient(forward),dx:scale*coefficient(right),dy:-scale*coefficient(up)};
+}
+
 // Match perspective rays by vertical FOV and aspect. Omit the lower weapon,
 // HUD, crosshair and screen borders. Report the error without a parity claim.
-async function compareView(page,frame,editor){
+async function compareView(page,frame,editor,projection){
   const game=await fs.readFile(frame);
   expect(game.toString('ascii',0,2)).toBe('BM');
   const width=game.readInt32LE(18),height=game.readInt32LE(22);
   expect([width,Math.abs(height),game.readUInt16LE(28)]).toEqual([640,480,32]);
   const offset=game.readUInt32LE(10);
   expect(game.length).toBe(offset+640*480*4);
-  return page.evaluate(async([game,editor])=>{
+  return page.evaluate(async([game,editor,projection])=>{
     const images=[];
     for(const [i,data] of [game,editor].entries()){
       const image=await createImageBitmap(new Blob([Uint8Array.from(atob(data),ch=>ch.charCodeAt(0))],{type:i?'image/png':'image/bmp'}));
@@ -203,9 +226,14 @@ async function compareView(page,frame,editor){
       images.push(ctx.getImageData(0,0,canvas.width,canvas.height));
     }
     const totals=[0,0,0,0,0,0],errors=[0,0,0],a=[],b=[];
-    const pad=images.map(()=>({samples:0,red:0,blue:0}));
+    const counters=()=>images.map(()=>({samples:0,red:0,blue:0}));
+    const pad=counters(),halves=projection?[counters(),counters()]:undefined;
     for(let y=112;y<339;y+=4)for(let x=99;x<525;x+=4){
-      if(x>260&&y>189 || x>405&&y>154)continue;
+      // Keep the original matched-camera mask for the brightness comparison.
+      // A split pad needs rays on both sides even when its seam is diagonal.
+      if(projection){
+        if(x>350&&y>204||x>435&&y>165||Math.abs(x-320)<38&&Math.abs(y-240)<44)continue;
+      }else if(x>260&&y>189 || x>405&&y>154)continue;
       const colors=images.map(({data,width,height})=>{
         const u=Math.floor(width*.5+(x+.5-320)*height/480),v=Math.floor((y+.5)*height/480);
         if(u<1||u>=width-1||v<1||v>=height-1)return;
@@ -215,10 +243,16 @@ async function compareView(page,frame,editor){
         return rgb;
       });
       if(colors.some(rgb=>!rgb))continue;
-      if(x>=120&&x<260&&y>=160&&y<320)colors.forEach(([red,green,blue],i)=>{
-        pad[i].samples++;
-        if(red>Math.max(green,blue)+24)pad[i].red++;
-        if(blue>Math.max(green,red)+24)pad[i].blue++;
+      let region=x>=120&&x<260&&y>=160&&y<320?pad:null;
+      if(projection){
+        const d=projection.centre+(x+.5-320)*projection.dx+(y+.5-240)*projection.dy;
+        // Skip a narrow strip along the join so filtering cannot mix sides.
+        region=Math.abs(d)>.015?halves[d<0?0:1]:null;
+      }
+      if(region)colors.forEach(([red,green,blue],i)=>{
+        region[i].samples++;
+        if(red>Math.max(green,blue)+24)region[i].red++;
+        if(blue>Math.max(green,red)+24)region[i].blue++;
       });
       colors.flat().forEach((x,i)=>totals[i]+=x);
       for(let i=0;i<3;i++)errors[i]+=Math.abs(colors[0][i]-colors[1][i]);
@@ -229,7 +263,7 @@ async function compareView(page,frame,editor){
     const correlation=avg(a.map((v,i)=>(v-x)*(b[i]-y)))/(sa*sb);
     const rounded=v=>Math.round(v*1000)/1000;
     if(n<500||!Number.isFinite(correlation))throw Error('Insufficient common visible surface');
-    return {pad,sizes:images.map(i=>[i.width,i.height]),samples:n,meanGame:totals.slice(0,3).map(v=>rounded(v/n)),
+    return {pad,halves,sizes:images.map(i=>[i.width,i.height]),samples:n,meanGame:totals.slice(0,3).map(v=>rounded(v/n)),
       meanEditor:totals.slice(3).map(v=>rounded(v/n)),absoluteError:errors.map(v=>rounded(v/n)),lumaCorrelation:rounded(correlation)};
-  },[game,editor].map(buffer=>buffer.toString('base64')));
+  },[game.toString('base64'),editor.toString('base64'),projection]);
 }

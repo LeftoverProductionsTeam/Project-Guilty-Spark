@@ -210,12 +210,12 @@ export function Assets({
               setAssemblyError('');
               return revised;
             }}/>}
-            <button type="button" className="small-button" disabled={!mesh || !asset} title="Save the selected imported mesh as source OBJ for use in another compatible project. Shader bitmaps and collision are not copied." onClick={() => {
+            <button type="button" className="small-button" disabled={!mesh || !asset} title="Save geometry with its UVs, normals and material names when present. Assign Halo shaders after import." onClick={() => {
               try {
                 if (!asset || !mesh) throw new Error('Select an imported source asset');
                 const result=exportMeshObj(mesh,asset.name);
                 downloadLocalText(`gs_asset_${asset.id.slice(0,8)}.obj`,result.text);
-                setExchangeFeedback(`Exported ${result.triangles} indexed triangles as source OBJ. No Halo tag binaries were included.`);
+                setExchangeFeedback(`Exported ${result.triangles} triangles in ${result.groups} surface ${result.groups===1?'group':'groups'}. Material names are included. Assign shaders after import.`);
               } catch (error) { setExchangeFeedback(`OBJ export rejected: ${String(error)}`); }
             }}>Export selected mesh OBJ</button>
             <button type="button" className="small-button" disabled={!mesh || !asset} title="Save JMS 8200 source geometry. Run the actual target Halo compiler to produce tags and verified collision."

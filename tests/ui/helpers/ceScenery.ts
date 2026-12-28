@@ -3,7 +3,7 @@ import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import type { MapInspection, OpenProject } from '../../../src/types';
+import type { MapInspection, MeshData, OpenProject } from '../../../src/types';
 import { chooseTool, revealPagedControl } from './navigation.ts';
 
 const wedge = { name: 'static_wedge.obj', triangles: 8, scale: [1, 1, 1] };
@@ -12,12 +12,40 @@ const glbPad = { ...pad, name: 'landing_pad.glb' };
 const padMaterial = 'example_tutorial_metal_floor';
 type ExtraModel = { file: string; x: number; slot: string; importedNatively?: boolean };
 const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
+// A normalized filename would conflate these two authored material slots.
+const secondPad = {material:padMaterial.replaceAll('_',' '), shader:'scenery/rocks/boulder/shaders/boulder'};
+const seamX = 16.33;
+export const padSeamX = 66 + pad.scale[0] * seamX;
 const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
 const display = (value: number) => Number(value.toPrecision(7)).toString();
 const targetTriangles = 1024;
 const switchPixels = 192;
 const subdivisions = 32;
 const originalTriangles = 4 * subdivisions ** 2 + 8 * subdivisions;
+
+/** Split the existing pad shell at the camera. Share the cut positions,
+ * restart the UVs on each half, and retain distinct normals at hard edges.
+ * The two cut faces are omitted so there is only one closed collision hull. */
+export function groupedPadObj(raw: string) {
+  const lines = raw.trim().split(/\r?\n/);
+  const vertices = lines.filter(line => line.startsWith('v '));
+  const uv = lines.filter(line => line.startsWith('vt '));
+  const faces = lines.filter(line => line.startsWith('f '));
+  if (vertices.length !== 8 || uv.length !== 4 || faces.length !== 12)
+    throw Error('Expected the original twelve-triangle landing pad.');
+  const cut = [-.25,0].flatMap(z => [-29,29].map(y => 'v ' + seamX + ' ' + y + ' ' + z));
+  const normals = ['0 0 -1','0 0 1','0 -1 0','1 0 0','0 1 0','-1 0 0'];
+  const result = [...vertices, ...cut, ...uv, ...normals.map(n => 'vn ' + n)];
+  for (const [side, indices] of [[1,9,10,4,5,11,12,8],[9,2,3,10,11,6,7,12]].entries()) {
+    result.push('usemtl ' + (side ? secondPad.material : padMaterial));
+    for (const [i,face] of faces.entries()) {
+      const plane = Math.floor(i / 2);
+      if (plane === (side ? 5 : 3)) continue;
+      result.push(face.replace(/(\d+)\/(\d+)/g, (_,v,t) => [indices[Number(v)-1],t,plane+1].join('/')));
+    }
+  }
+  return result.join('\n') + '\n';
+}
 
 /** Closed box with shared edge positions and separate UV and normal indices at hard edges. */
 export function highPolyPad(): string {
@@ -118,7 +146,7 @@ async function fileHash(path: string) {
   return createHash('sha256').update(await readFile(path)).digest('hex');
 }
 
-async function savedScenery(main: Page, opened: OpenProject, sourceSha256: string, platform: boolean, revision: boolean, reduced = false, glbPath?: string, extra?: ExtraModel, lod = false) {
+async function savedScenery(main: Page, opened: OpenProject, sourceSha256: string, platform: boolean, revision: boolean, reduced = false, glbPath?: string, extra?: ExtraModel, lod = false, grouped = false) {
   const projectId = opened.project.id;
   const material = extra?.slot ?? padMaterial;
   const fixture = extra ? {...pad,name:normalize(extra.file).split('/').at(-1)!,scale:[1,1,1]} : glbPath ? glbPad : platform ? pad : wedge;
@@ -138,8 +166,8 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
     const firstLine = (await readFile(original.path, 'utf8')).split('\n', 1)[0];
     expect(firstLine).toBe('# Spark static ' + fixture.name.split('.').at(-1) + ' source SHA-256 ' + sourceSha256);
   }
-  expect(original).toMatchObject({ kind:'obj', name:fixture.name, triangles:reduced ? originalTriangles : fixture.triangles,
-    hasUvs:true, materials:[material] });
+  expect(original).toMatchObject({ kind:'obj', name:fixture.name, triangles:grouped ? 20 : reduced ? originalTriangles : fixture.triangles,
+    hasUvs:true, materials:grouped ? [material, secondPad.material] : [material] });
   let asset = original;
   if (reduced) {
     const copies = project.assets.filter(a => a.name === 'landing_pad reduced.obj');
@@ -162,7 +190,8 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
     expect(project.ceSceneryMaterials?.[original.id]).toEqual({ [material]: shader });
     expect(project.scene.some(o => o.assetId === original.id)).toBe(false);
   }
-  expect(project.ceSceneryMaterials?.[asset.id]).toEqual({ [material]: shader });
+  expect(project.ceSceneryMaterials?.[asset.id]).toEqual({ [material]: shader,
+    ...(grouped ? {[secondPad.material]:secondPad.shader} : {}) });
   const pair = lod ? {nearAssetId:original.id, nearSha256:originalSha256, farSha256:asset.sha256, switchPixels} : undefined;
   if (pair) expect(project.ceSceneryLods).toEqual({[asset.id]:pair});
   const placements = project.scene.filter(o => o.assetId === asset.id);
@@ -192,11 +221,11 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
 }
 
 /** Rebind through the shared shader, then prove the saved bitmap and resident viewport image agree. */
-async function editPadBitmap(main: Page, opened: OpenProject, revision: boolean, shaderId: number) {
+async function editPadBitmap(main: Page, opened: OpenProject, revision: boolean, shaderId: number, slot = padMaterial) {
   const path = revision ? 'weapons/flag/bitmaps/flags_blue' : 'weapons/flag/bitmaps/flag_red';
   const bitmap = opened.inspection!.tags.filter(tag => tag.class==='bitm' && normalize(tag.path)===path);
   expect(bitmap).toHaveLength(1);
-  const edit = main.getByRole('button',{name:'Edit shared shader for '+padMaterial, exact:true});
+  const edit = main.getByRole('button',{name:'Edit shared shader for '+slot, exact:true});
   await revealPagedControl(edit);
   await edit.click();
   const properties = main.getByRole('tab',{name:'Properties',exact:true});
@@ -322,7 +351,9 @@ export async function editLodBoards(main: Page, opened: OpenProject, nearAssetId
 }
 
 /** The caller owns the reviewed CE target, reopening the project and the two Play sessions. */
-export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false, artPad?: string, highPolyPath?: string, extra?: ExtraModel, lod = false) {
+export async function editCeScenery(main: Page, opened: OpenProject, revision = false, platform = false, artPad?: string, highPolyPath?: string, extra?: ExtraModel, lod = false, grouped = false) {
+  if (grouped && (!platform || !artPad || highPolyPath || extra || lod))
+    throw Error('The grouped pad requires a dedicated two-material landing_pad.obj.');
   if (highPolyPath && (!platform || artPad)) throw Error('The reduced pad requires platform mode without bitmap swaps.');
   const glbPath = highPolyPath && normalize(highPolyPath).split('/').at(-1) === glbPad.name ? highPolyPath : undefined;
   if (lod && (!glbPath || extra)) throw Error('The near model check requires the reduced GLB pad.');
@@ -335,7 +366,9 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   if (shaders?.length !== 1 || normalize(shaders[0].path) !== shader || shaders[0].class !== 'soso') {
     throw Error('Expected the unique Blood Gulch boulder_doublewide model shader.');
   }
-  const before = revision ? await savedScenery(main, opened, sourceSha256, platform, false, !!highPolyPath, glbPath, undefined, lod) : null;
+  const other = grouped ? opened.inspection!.tags.filter(tag => !tag.external && tag.class==='soso' && normalize(tag.path)===secondPad.shader) : [];
+  if (grouped) expect(other).toHaveLength(1);
+  const before = revision ? await savedScenery(main, opened, sourceSha256, platform, false, !!highPolyPath, glbPath, undefined, lod, grouped) : null;
   if (!revision) {
     await chooseTool(main, 'Level editor');
     const library = main.locator('.viewport-asset-library:visible');
@@ -505,11 +538,28 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
     await main.keyboard.press('Control+y');
     await expect(input).toHaveValue(display(next));
   }
+  if (grouped) {
+    const right = group.getByRole('combobox',{name:'Halo shader for '+secondPad.material,exact:true});
+    await revealPagedControl(right);
+    if (!before) {
+      await expect(right).toHaveValue('');
+      await right.selectOption(secondPad.shader);
+      await right.blur();
+      await expect(right).toHaveValue(secondPad.shader);
+      await main.keyboard.press('Control+z');
+      await expect(right).toHaveValue('');
+      await expect(choice).toHaveValue(shader);
+      await main.keyboard.press('Control+y');
+    }
+    await expect(right).toHaveValue(secondPad.shader);
+    await revealPagedControl(choice);
+  }
   await expect(choice).toHaveValue(shader);
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
   const artwork = artPad ? await editPadBitmap(main, opened, revision, shaders[0].id) : null;
-  const saved = await savedScenery(main, opened, sourceSha256, platform, !artPad && revision, !!highPolyPath, glbPath, extra, lod);
+  const secondSurface = grouped ? {...secondPad, artwork:await editPadBitmap(main, opened, !revision, other[0].id, secondPad.material)} : undefined;
+  const saved = await savedScenery(main, opened, sourceSha256, platform, !artPad && revision, !!highPolyPath, glbPath, extra, lod, grouped);
   expect(saved).toMatchObject({ objectId, assetId });
   if (lod && before) expect(saved.lod).toEqual(before.lod);
   if (highPolyPath && before) expect(saved.assetSha256).toBe(before.assetSha256);
@@ -517,7 +567,36 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
     expect(saved.position[0] - before.position[0]).toBeCloseTo(0.25, 3);
     expect(saved.position.slice(1)).toEqual(before.position.slice(1));
   }
-  return {...saved,artwork};
+  return {...saved,artwork,secondSurface};
+}
+
+/** Read the two sides by their compiled shader IDs, independent of part order.
+ * Verify both UV values at each shared top corner and both hard-edge normals. */
+function verifyPadGroups(mesh: MeshData, left: number, right: number) {
+  const {positions,indices,uvs,normals} = mesh;
+  if (!uvs || !normals) throw Error('Missing compiled pad UVs or normals.');
+  expect(indices).toHaveLength(60);
+  const cut = seamX * pad.scale[0];
+  const groups = [left,right].map((id,side) => {
+    const corners = (mesh.materialRanges ?? []).filter(r => r.shaderTagId === id)
+      .flatMap(r => indices.slice(r.indexStart, r.indexStart+r.indexCount));
+    expect(corners).toHaveLength(30);
+    for (const i of corners) {
+      const distance = (positions[3*i]-cut)*(side ? 1 : -1);
+      expect(distance).toBeGreaterThanOrEqual(-.001);
+    }
+    return [-58,58].map(y => {
+      const atCut = corners.filter(i => Math.abs(positions[3*i]-cut)<.001 &&
+        Math.abs(positions[3*i+1]-y)<.001 && Math.abs(positions[3*i+2])<.001);
+      const top = atCut.find(i => normals[3*i+2]>.999);
+      if (top===undefined || !atCut.some(i => normals[3*i+1]*Math.sign(y)>.999))
+        throw Error('The compiled platform lost a hard normal at y=' + y);
+      return uvs[top*2];
+    });
+  });
+  // padArtworkUv maps the whole face onto half a tile in a 16x16 grid.
+  for (const i of [0,1]) expect(groups[0][i]-groups[1][i]).toBeCloseTo(1/32, 4);
+  return groups;
 }
 
 export function verifyCompiledScenery(inspection: MapInspection, expected: Awaited<ReturnType<typeof editCeScenery>>, tagPath?: string) {
@@ -547,7 +626,17 @@ export function verifyCompiledScenery(inspection: MapInspection, expected: Await
   }
   // Preview decoding is capped. The harness checks the native model and collision receipt separately.
   const mesh = inspection.modelMeshes?.[scenery.id];
-  if (mesh) {
+  let secondSurface;
+  if (expected.secondSurface) {
+    const other = expected.secondSurface;
+    const target = inspection.tags.find(t => t.class==='soso' && !t.external && normalize(t.path)===other.shader);
+    if (!target || !mesh) throw Error('Missing compiled two-material platform model or second shader.');
+    const field = target.fields.find(f => f.key===other.artwork.fieldKey);
+    const bitmap = inspection.tags.find(t => t.id===field?.value && t.class==='bitm');
+    expect(normalize(bitmap?.path??'')).toBe(other.artwork.path);
+    const seamU = verifyPadGroups(mesh, surface.id, target.id);
+    secondSurface = { material:other.material, shader:other.shader, artwork:other.artwork.path, seamU };
+  } else if (mesh) {
     // The compiled cache decoder selects super-high detail. The placement
     // and its collision remain bound to the reduced asset.
     const triangles = expected.lod ? expected.reduction!.originalTriangles : expected.triangles;
@@ -557,6 +646,6 @@ export function verifyCompiledScenery(inspection: MapInspection, expected: Await
   }
   return { tag, tagId: scenery.id, row: row.id, position: row.position, shader: expected.shader, artwork:expected.artwork?.path,
     platform: expected.platform, triangles: expected.triangles, reduction: expected.reduction,
-    ...(expected.lod ? {lod:expected.lod} : {}),
+    ...(expected.lod ? {lod:expected.lod} : {}), ...(secondSurface ? {secondSurface} : {}),
     previewTriangles: mesh ? mesh.indices.length / 3 : null };
 }

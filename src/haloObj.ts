@@ -4,7 +4,7 @@
  */
 import type { MeshData } from './types';
 import { assertInterchangePrecision } from './haloInterchangePrecision.ts';
-import { verifyOwnObjSerialization } from './haloObjRoundTrip.ts';
+import { objSurfaceGroups, verifyOwnObjSerialization } from './haloObjRoundTrip.ts';
 export interface MeshObjExport { text:string; vertices:number; triangles:number; groups:number; includesUvs:boolean; includesNormals:boolean; }
 const name=(input:string) => input.replace(/[^A-Za-z0-9_-]+/g,'_').slice(0,60)||'mesh';
 function finite(v:number):string {
@@ -32,30 +32,15 @@ export function exportMeshObj(mesh:MeshData,requestedName='halo_inspected_mesh')
   assertInterchangePrecision(mesh,'obj');
   const lines=[
     '# Project Guilty Spark - read-only local geometry export',
-    '# Not a verified Halo compiler input; shaders are IDs, not extracted materials.',
+    '# Material names only. Halo shader IDs are diagnostic. No textures are included.',
     `o ${name(requestedName)}`,
   ];
   for (let i=0;i<mesh.positions.length;i+=3) lines.push(`v ${finite(mesh.positions[i])} ${finite(mesh.positions[i+1])} ${finite(mesh.positions[i+2])}`);
   if (hasUvs) for (let i=0;i<mesh.uvs!.length;i+=2) lines.push(`vt ${finite(mesh.uvs![i])} ${finite(mesh.uvs![i+1])}`);
   if (hasNormals) for (let i=0;i<mesh.normals!.length;i+=3) lines.push(`vn ${finite(mesh.normals![i])} ${finite(mesh.normals![i+1])} ${finite(mesh.normals![i+2])}`);
-  // Material ranges are validated, not guessed or interpolated across missing data.
-  const spans = (mesh.materialRanges?.length
-    ? mesh.materialRanges.map(span=>({start:span.indexStart,count:span.indexCount,label:`shader_${span.shaderTagId.toString(16)}_bsp${span.bspIndex}_lm${span.lightmapIndex}`}))
-    : (mesh.parts ?? []).map(part=>({start:part.indexStart,count:part.indexCount,label:`part_${part.name}`})))
-    .sort((a,b)=>a.start-b.start);
-  let end=0;
-  for (const span of spans) {
-    if (!Number.isSafeInteger(span.start)||!Number.isSafeInteger(span.count)||span.count<=0||
-        span.start%3!==0||span.count%3!==0||span.start<end||span.start+span.count>mesh.indices.length||
-        span.label.length>256)
-      throw new Error('Invalid/overlapping surface group range in inspected source');
-    end=span.start+span.count;
-  }
-  let cursor=0, groups=0;
-  const writeFaces=(from:number,to:number,group:string) => {
-    if (from>=to) return;
-    lines.push(`g ${name(group)}`);
-    lines.push(`usemtl ${name(group)}`); // name-only; never claims real game texture payload
+  const groups=objSurfaceGroups(mesh);
+  for (const {start:from,end:to,group,material} of groups) {
+    lines.push(`g ${group}`,`usemtl ${material}`);
     for (let i=from;i<to;i+=3) {
       const face=mesh.indices.slice(i,i+3).map(k=>{
         const n=k+1;
@@ -63,16 +48,9 @@ export function exportMeshObj(mesh:MeshData,requestedName='halo_inspected_mesh')
       });
       lines.push(`f ${face.join(' ')}`);
     }
-    groups++;
-  };
-  for (const span of spans) {
-    writeFaces(cursor,span.start,'unassigned_surface');
-    writeFaces(span.start,span.start+span.count,span.label);
-    cursor=span.start+span.count;
   }
-  writeFaces(cursor,mesh.indices.length,spans.length?'unassigned_surface':'geometry');
   const text=lines.join('\n')+'\n';
   if (text.length>32*1024*1024) throw new Error('OBJ export exceeds 32 MiB limit');
-  verifyOwnObjSerialization(mesh,text); // Fail before returning a damaged interchange artifact.
-  return {text,vertices,triangles,groups,includesUvs:hasUvs,includesNormals:hasNormals};
+  verifyOwnObjSerialization(mesh,text,groups); // Fail before returning a damaged interchange artifact.
+  return {text,vertices,triangles,groups:groups.length,includesUvs:hasUvs,includesNormals:hasNormals};
 }
