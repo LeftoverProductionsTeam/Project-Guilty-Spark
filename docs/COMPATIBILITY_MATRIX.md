@@ -1166,6 +1166,22 @@ The test called native export, registration and import directly. Installed contr
 
 Earlier runs stopped at the 4 GiB storage guard or checked the creator session after changing profiles. The passing run checks shutdown before changing libraries and retires each owned game session after both processes exit. No budget changes. Wall 467.748 s, job peak commit 7,057 MiB, minimum available RAM 10,616 MiB, minimum free commit 12,999 MiB, desktop VRAM delta 478 MiB. Peak temporary logical size 3,377,223,409 bytes. QA disposed and shared lease released. No app build or installer produced.
 
+### Installed Windows 8a9d1c48
+
+Build Latest.bat installed 8a9d1c488bf84bb18062c907923065eb4997dbc4. The installed executable independently matched SHA-256 `8a2134625bb2e35837b73092f597898d0d5a5587c226f334125c39f77a8cc090`. The private NSIS package used that same executable and source, 17,253,246 bytes, SHA-256 `b2ec2be400f11ad0c35c245dfc4111d78de990df45bc5a8f2b9511d8b395167c`. The installer was packaged and checked, then disposed. This does not establish an interactive install or uninstall. Clean embedded startup passed at 1,235 ms to workspace ready, separate from first map render.
+
+The grouped update took 454.15 s, including 402 s for the optimized build. Build peak commit was 3,956 MiB. Temporary output peaked at 2,223,146,919 logical bytes and was disposed. Latest measured 73,376,384 bytes across four files. No retained compilation target. The source monitor reported 339,331,015 bytes excluding games, dependencies, Git and other protected roots.
+
+Machinima now checks the native map-sharing fingerprint on classic recordings. The exact CE609 Blood Gulch file `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c` independently reproduced `6488eb878876d553d95a78e2408a3065aabdb29c6d6101ab8b81965870873519`. Two native tests checked file integrity and piece boundaries. Seven recording tests covered the reader and camera keys including classic families, MCC and unsupported identities. MCC retains SHA-256. The 626-package license check passed with the previously recorded missing package texts for maath and stats-gl.
+
+#### CE camera and material comparison
+
+Installed `node scripts/test-workspace-lifecycle-native.mjs --installed ce-view` used Forerunner 6f0f54a1b71, SHA-256 `c8a3bcc089c3802d58878d621340063b0adecc465387bd3518204a02a2a30bc0`. The first run stopped at the fresh library selector. The corrected driver opens the private library and Machinima before gameplay. It checks the original, staged cache and resource pins, records a local D3D11 Slayer session, then imports its unmodified HREC through the installed take picker. Operator camera ticks 90–318 yielded 229 settled samples and 30 editable keys. Save, full restart, key and take equality, Undo to zero keys, Redo and Save passed. The camera matched position (97.65224, −169.61971, 0.87769), forward (−0.14810, 0.98897, 0), up (0, 0, 1) and vertical field of view 48.11027°. Only CE609 has this installed recording receipt.
+
+The 640×480 game frame `63bc40ff2b65e2aaa6e92e766b31a5c2ac5e6cfc043cf8a45038f0d1e02411d8` and 1120×673 editor canvas shared 3,387 sampled rays after cropping around overlays and weapon. Mean RGB was (89.563, 74.546, 59.499) in game and (102.853, 88.850, 68.240) in Spark. Mean absolute differences were (36.886, 31.740, 28.740) on a 0–255 scale, with 0.633 luma correlation. Spark reported 124 source shaders, 15 lightmap pages, 176 detail maps and 11 reflection cubes, zero borrowed shaders, zero pending materials and no reflection warnings. The brighter preview leaves NEW-006 open. A single unedited spawn does not establish edited surface, weather, water or full-map equivalence.
+
+The accepted session lasted 43.75 s with a 5,495 MiB peak job commit, sampled gameplay private memory of 4,868 MiB and a 444 MiB desktop VRAM increase. Temporary output peaked at 1,161,765,770 logical bytes and was disposed.
+
 ### Installed Windows a3a4f1b0
 
 Build Latest.bat installed a3a4f1b0f85adca16df78014759fb2bfc1ca0342, executable SHA-256 `5f69f61931ed5c9defefe251bc54ff488ba065c85af54cf5b54437907b3905ff`. Native window, bootstrap, version and embedded frontend passed. Workspace ready at 833 ms measures startup only. The installer was not rebuilt.

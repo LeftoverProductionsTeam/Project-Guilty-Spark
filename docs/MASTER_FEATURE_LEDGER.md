@@ -2,6 +2,8 @@
 
 **Current acceptance · 155 of 475 verified (32.63%), 315 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
+**NEW-006** remains open. [Installed 8a9d1c48](COMPATIBILITY_MATRIX.md#ce-camera-and-material-comparison) matched the real CE609 camera and preserved 30 imported keys through restart and history. Spark rendered this spawn brighter across 3,387 samples. The camera workflow already belongs to verified C33W-director. No duplicate credit.
+
 **[Living-13 · Versioned offline copy](COMPATIBILITY_MATRIX.md#offline-invader-copy)** verified for the supported Invader tools. Installed Windows a3a4f1b0 verified all 27 files, selection, relaunch, version checks from both folders and return to the original installation. General tool management stays open under NEW-013. [Grouped checks](COMPATIBILITY_MATRIX.md#installed-windows-a3a4f1b0) also passed the viewport meter and automatic model framing.
 
 **[NEW-001 · Drop a map](COMPATIBILITY_MATRIX.md#drop-a-map-and-view-its-materials)** verified. Installed Spark ebed13e2, real Windows drop into an empty library. Textured editor opened automatically with 124 source shader bindings, 15 lightmap pages and 183 sky triangles. Ambient and sun matched. Terrain, scenery and sky submitted 79, 18 and 5 draws. Textured to Smooth and back restored 3,000 changed pixel samples at the same camera.

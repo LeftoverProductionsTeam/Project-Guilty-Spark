@@ -51,7 +51,7 @@ function stationaryView(bytes,sha){
     forward:first.values.slice(3,6),up:first.values.slice(6,9),fov:first.values[9]*180/Math.PI};
 }
 
-export async function reviewRecordedFrame({page,roots,sha,bmp,projectId}){
+export async function reviewRecordedFrame({page,roots,sha,bmp,projectId,restart,state}){
   const files=[];
   for(const dir of roots){
     for(const name of await fs.readdir(dir,{recursive:true}))
@@ -60,9 +60,6 @@ export async function reviewRecordedFrame({page,roots,sha,bmp,projectId}){
   console.log('Private recordings',files.map(file=>path.basename(file)));
   expect(files).toHaveLength(1);
   const shot=stationaryView(await fs.readFile(files[0]),sha);
-  await chooseTool(page,'Map library');
-  await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
-  await chooseTool(page,'Machinima');
   const stage=page.getByTestId('director-stage'),view=stage.locator('.world-layout:visible');
   const canvas=view.locator('.viewport canvas:visible').first();
   await expect(canvas).toBeVisible({timeout:30000});
@@ -95,7 +92,36 @@ export async function reviewRecordedFrame({page,roots,sha,bmp,projectId}){
   const editor=await canvas.screenshot({scale:'css'});
   const comparison=await compareView(page,bmp,editor);
   console.log('Paired material sample',comparison);
-  return {sha,shot,comparison};
+  const resources=await view.evaluate(el=>Object.fromEntries(['sourceShaders','compatibleShaders','sourceLightmaps',
+    'sourceDetails','sourceCubes','reflectionIssues','pendingMaterials'].map(k=>[k,el.dataset[k]])));
+  const save=async()=>{
+    await page.keyboard.press('Control+s');
+    await expect.poll(async()=>(await state(page,projectId)).history?.head.dirty).toBe(false);
+    const project=(await state(page,projectId)).project;
+    expect(project.source.sha256).toBe(sha);
+    return {keys:project.studio.shots,takes:project.studio.cameraTakes};
+  };
+  const saved=await save();
+  expect(saved.takes).toHaveLength(1);
+  expect(saved.keys[0].id).toBe(saved.takes[0].firstShotId);
+  expect(saved.keys.at(-1).id).toBe(saved.takes[0].lastShotId);
+  console.log('Saved camera keys',saved.keys.length,resources);
+  page=await restart();
+  await chooseTool(page,'Map library');
+  await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+  await chooseTool(page,'Machinima');
+  await openDrawer(page,'Camera keys');
+  const reopened=page.getByRole('list',{name:'Camera keyframes',exact:true}).getByRole('button');
+  await expect(reopened).toHaveCount(saved.keys.length);
+  const project=(await state(page,projectId)).project;
+  expect(project.studio.shots).toEqual(saved.keys);
+  expect(project.studio.cameraTakes).toEqual(saved.takes);
+  await page.keyboard.press('Control+z');
+  await expect(reopened).toHaveCount(0);
+  await page.keyboard.press('Control+y');
+  await expect(reopened).toHaveCount(saved.keys.length);
+  expect(await save()).toEqual(saved);
+  return {sha,shot,comparison,resources,savedKeys:saved.keys.length};
 }
 
 // Match perspective rays by vertical FOV and aspect. Omit the lower weapon,

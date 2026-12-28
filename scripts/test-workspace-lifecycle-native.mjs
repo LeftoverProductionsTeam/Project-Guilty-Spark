@@ -602,7 +602,7 @@ if (source==='--installed') {
         cameraRange?result.cameraRange?.sourceSha!==original||!result.cameraRange?.docked||result.cameraRange?.keys!==2:
         performanceTake?result.actorPerformance?.sourceSha!==original||!(result.actorPerformance?.poses>1)||!result.actorPerformance?.restarted:
         toolCopy?result.scope!==destination||!result.toolCopy?.restarted||!result.toolCopy?.restored||result.toolCopy?.files!==27:
-        ceView?result.scope!==destination||result.ceView?.runtime!==runtimeSha||result.ceView?.sha!==original||!result.ceView?.comparison?.samples:
+        ceView?result.scope!==destination||result.ceView?.runtime!==runtimeSha||result.ceView?.sha!==original||!result.ceView?.savedKeys||!result.ceView?.comparison?.samples:
         mapDrop?result.scope!==destination||result.mapDrop?.sourceSha!==original||!result.mapDrop?.draws?.sky||!result.mapDrop?.lightmaps:
         demo?result.scope!==destination||result.demoScenery?.sourceSha!==original||!result.demoScenery?.restarted||result.demoScenery?.picks?.length!==2:
         axes?result.forgeAxes?.sourceSha!==original||!result.forgeAxes?.restarted||!result.forgeAxes?.undoRedo:
@@ -2634,9 +2634,16 @@ async function captureCeView(page,map,engine,restart){
   const sha=await hash(map);
   expect(sha).toBe('81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c');
   const {settings}=await invoke(page,'bootstrap');
-  await invoke(page,'save_settings',{settings:{...settings,autoBuild:false,resourceDirectory:path.dirname(map)}});
+  await invoke(page,'save_settings',{settings:{...settings,onboardingCompleted:true,autoBuild:false,resourceDirectory:path.dirname(map)}});
   const [opened]=await invoke(page,'import_paths',{paths:[map]});
   expect(opened.inspection.sha256).toBe(sha);
+  await page.reload();
+  await chooseTool(page,'Map library');
+  const card=page.locator('.map-card[data-project-id="'+opened.project.id+'"]');
+  await expect(card).toBeVisible({timeout:12000});
+  await card.click();
+  await chooseTool(page,'Machinima');
+  await expect(page.getByTestId('director-stage')).toBeVisible({timeout:15000});
   const {data,files,copy}=await privateCeFiles({output:map},{map:'bloodgulch',cache:sha},
     opened.project.source.resourceSha256,hash,'bloodgulch',{engine,nativeMap:map});
   const dir=await finishStorage.createScratch('ce-camera');
@@ -2665,8 +2672,7 @@ async function captureCeView(page,map,engine,restart){
   expect(log).toContain('renderer=bgfx-d3d11');
   for(const [file,expected] of files)expect(await hash(file)).toBe(expected);
   const {reviewRecordedFrame}=await import('../tests/ui/helpers/ceRecordedView.mjs');
-  page=await restart();
-  const review=await reviewRecordedFrame({page,roots:[data,dir],sha,bmp,projectId:opened.project.id});
+  const review=await reviewRecordedFrame({page,roots:[data,dir],sha,bmp,projectId:opened.project.id,restart,state});
   return {runtime,frame:await hash(bmp),...review};
 }
 
