@@ -1880,14 +1880,16 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   if(Math.min(sample.ram,sample.commit)<5120+peers.length*2550)throw Error('Insufficient headroom for the selected campaign players');
   if(build.furnished)env.HALO_TEST_INPUT='menu:'+[
     ...Array(14).fill('wait'),...Array(8).fill('hold:S'),'wait'].join(',');
-  const endObserver=build.puzzles?await observeCampaign(env,puzzleCues(build.puzzles,build.furnished),24):
+  // HALO_EXIT_AFTER includes campaign loading. Allow the two post-entry
+  // observations at simulation seconds 18 and 19 to run before shutdown.
+  const endObserver=build.puzzles?await observeCampaign(env,puzzleCues(build.puzzles,build.furnished),build.furnished?34:24):
     build.crew?.garage?await observeCampaign(env,garageCues(build.crew),37):undefined;
   let garageOutput;
   const runs=await Promise.allSettled(peers.map(async({cwd,env})=>{
     const file=path.join(cwd,'logs','session.log');
     const stream=await fs.open(file,'wx');
     try{
-      await run(path.join(cwd,'forerunner.exe'),[],{...context,deadlineSeconds:paired?(build.alliedPatrol?117:87):build.crossing?75:build.crew?.garage?50:42},
+      await run(path.join(cwd,'forerunner.exe'),[],{...context,deadlineSeconds:paired?(build.alliedPatrol?117:87):build.crossing?75:build.crew?.garage||build.furnished?50:42},
         {cwd,env,stdio:['ignore',stream.fd,stream.fd]});
     }finally{
       await stream.close();

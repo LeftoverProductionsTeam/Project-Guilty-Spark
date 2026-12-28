@@ -873,6 +873,18 @@ In a Workshop map with two or more waypoints, open **Check route through rooms**
 
 This example passed solo gameplay in Forerunner. Use **Open door** instead of **Power off** when the puzzle should move the door.
 
+### Save a room with a working puzzle
+
+Use steps 1–3 of [Reuse a campaign puzzle](#reuse-a-campaign-puzzle) in a Workshop room. Put the trigger in the center and keep the door clear of the walking route.
+
+1. Choose **BSP Workshop**, select the room and open **Asset Library → Tunnel settings & saved volumes → Move, copy, join or save a set**. In a kit search, click **Placement tools** first.
+2. Under **Gameplay items**, select the door and the trigger. Check **Copy connections and independent counters**. Look for **2 sequences**. Name the room and click **Save set with 2 items**.
+3. Set **Rotate saved shapes** to 180°. Drag the saved room onto the top view. Leave **Keep connections and independent counters** on and choose **Place with items**.
+4. Select the new room and use **Select last drop**. Check that both items are selected before moving the room. **Move X** and **Move Y** are distances from the drop point. Align the floors and overlap the rooms slightly. Choose **Apply to set**.
+5. Repeat for a second copy. In **Objects & gameplay → Properties → Logic / Events**, set the last copy’s timer action to write 2. Save, reopen and build. Start inside the original trigger, then walk into the first copy. Each visited room should cut power to its own door. The last copy should keep its door powered.
+
+[Installed CE result and coordinates](COMPATIBILITY_MATRIX.md#traverse-a-saved-campaign-room)
+
 **Reuse part of a campaign fight.** Open **AI encounters → Bring a squad or fight from another campaign**, pick a project and fight, then set **First stage** and **Last stage**. Pick the same stage twice for a single wave. Under **Start fight**, copy the incoming area if present, select an area in this map or start one second into the mission. With no incoming area, automatic start is the default. Set the range before choosing replacements. Changing the range resets those choices. Copied stages keep their timers, internal route and rewards. The original destination follows only the last stage of the original fight. The copy ends at a checkpoint.
 
 **Change a copied fight’s roster.** In **AI encounters → Bring a squad or fight from another campaign**, pick a project and formation. Under **Enemies and weapons**, leave **Keep** to bring the original or choose an imported replacement. Use **Load kit enemies & weapons** for more choices from the destination build tags folder. Each change covers that tag across the copied formation. Choose rewards separately, even when a reward and an enemy use the same gun. Place the formation on the floor. The source campaign stays unchanged.
@@ -899,7 +911,7 @@ For a staged encounter, choose **What to bring → Fight**. Only fights the visu
 
 **Furnished rooms · source only.** [Save a room with its gameplay items](BSP_WORKSHOP.md#save-a-furnished-room) and reuse it with independent door controls or as empty geometry. Installed verification pending.
 
-**Connected rooms · source only.** Select the door, switch and trigger areas together. [Keep connections in QuickForge paste or include them in a BSP Workshop set](BSP_WORKSHOP.md#copy-a-door-and-its-controls).
+**Connected rooms.** [Door and trigger sets](#save-a-room-with-a-working-puzzle) passed CE solo play. Mechanical switch copies still need a separate check. Select the door, switch and trigger areas together. [Keep connections in QuickForge paste or include them in a BSP Workshop set](BSP_WORKSHOP.md#copy-a-door-and-its-controls).
 
 **Cross-map objects · source only.** Use **World Outliner → Copy** and **Paste…** in the destination. [Choose replacement assets and materials together](BSP_WORKSHOP.md#copy-objects-between-quickforge-maps).
 

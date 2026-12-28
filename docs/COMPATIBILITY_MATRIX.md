@@ -329,6 +329,37 @@ Installed 95fc8de2 ce-arena-ctf passed with real flag scoring. After editing bot
 
 Installed 95fc8de2 ce-ctf-pair passed. Test Arena Red base drag, flag omission, team swap and auto-facing, Undo/Redo, Save and reopen produced two flags and eight CTF starts among twelve. Two players on this PC with no custom game file compiled and loaded identical CE609 3f686c775481c41d7d120a8d1134136e2b4fef85ee38ddcd89ad9cd937fbdaa2 on Forerunner 34a7c14bd8dc5a62c77f53dbc3e6582f6a9fb60f5475fdacd96e3e9cd42d6b83. At tick 30 both private clients agreed on goal 3 and living Red slot 0 (-5.439, -4.061) and Blue slot 1 (5.332, 5.632) at compiled team starts. Stop and original hash check passed. This paired session covered spawns and rules only. Latest SHA-256 0bc801a118671d262bf8015414352ec745661ed98b195c84506714226c48ec33. Build Latest 343.24 s, compile/link sampled peak private 3958/1097 MiB, job peak commit 3979 MiB, temporary peak 2099633097 bytes. Installed session 165.715 s, 5756 MiB peak commit, 370 MiB desktop VRAM delta, 2327524676 temporary peak bytes. Both workspaces disposed. Latest 73464465 bytes, four files. Previous absent. Cargo registry cache/source/index 100228892/330449107/37063748 bytes. No target or Vite cache retained.
 
+### Native Workshop rotation and save
+
+Windows `ae01d4e3` uses the editor’s exact quarter turns for native brush vertices, including values saved at single precision. Oblique angles use their original trigonometry. The change is local Spark code in `bsp_workshop.rs`. It retains the existing Manifold dependency, face and material mapping, collision tests and rejection of degenerate triangles.
+
+Installed `43940cc4` failed when two 180° furnished rooms joined the campaign shell at X −15.875 and −31.75. The second move produced a triangle with negligible area. The new native fixture combines two 90° wings and both reversed rooms. It checks one closed shell, inward volume and source materials. Seven focused native tests passed. The separate CE bend compilation fixture is opt-in and did not run.
+
+**Reproduction** · `node scripts/cargo.mjs test -p spark-core --lib --locked --offline -- --test-threads=1 bsp_workshop::angled_join`. Guarded 86.243 s, peak job commit 3,732 MiB, temporary logical peak 571,017,526 bytes. Test output disposed.
+
+**Windows** · Ran `Build Latest.bat --no-pause` from Latest with `SPARK_PRIVATE_NSIS_EXPORT=:verify` and `SPARK_QA_WORKSHOP_SAVE=1`. The packaged editor saved a four-brush example immediately, reported no pending changes and retained Undo/Redo through two clean restarts. Startup and release metadata passed. Installed executable SHA-256 `0daef8dd926f6fcfd18c159d9d270dad2207b33ee79832d039e898991784c7b0`. Updater SHA-256 `8d5b8f63751db2c056f5e2064cd49d9ec0a0f5e548224bf85759f86e2e4500d5` matched the source launcher. The disposable NSIS installer was 17,290,784 bytes, SHA-256 `b405149be01c585fbca423bedf8c610f1ef0aee6339429f3f04ccfdabe639a9a`. Clean-machine installation remains separate.
+
+**Resource record** · One grouped release. Compilation 497 s, total 552.252 s. Peak job commit 3,768 MiB. Sampled compiler and linker private peaks 3,717 and 1,062 MiB. Desktop VRAM change 315 MiB. Peak temporary logical output 2,243,580,126 bytes. Latest four files 73,378,449 → 73,378,960 bytes. Previous absent before and after. Retained QA build target and installer total 0 bytes. The run budget was 4 GiB, with a 16 GiB build cache ceiling. The guarded workspace disposed all run output.
+
+### Traverse a saved campaign room
+
+Installed Windows Spark `ae01d4e3` passed the [furnished room workflow](CREATOR_HANDOFF.md#save-a-room-with-a-working-puzzle) through native compilation and private CE solo play. The Asset Library saved Room 1 with an A10 machine door, trigger and two visual sequences. After reloading, the editor placed the saved room twice at 180°. Undo removed the first room and its contents in one edit. Redo restored them. Each drop moved from (0, 10) to its final X (−15.875 or −31.75) at Y 0 with its trigger centered and its door offset by (+2, −2). The two existing portal definitions remained unchanged. The last timer was revised to 2. Save and reopen preserved all ten volumes, placements, three independent triggers, controls and six rules.
+
+**Observed in Forerunner** · D3D11 `spawner_review@ce`, 2,260 tags, 280 model parts. At tick 61 all doors had power. Only the original trigger contained the player at 76. The original counter reached 4, first copy waited at 1, second copy took the alternative branch to 7. At 241 only the original had lost power. At 301 the counters still matched. At 300 the player was at X −6.557. At 330 the player was through the join at −8.557. At 360 the player reached −10.557 inside the first copy. At 450 X was −15.999. All four samples had Z 0 and full health. At 541 the counters were 4, 4 and 7. At 571 only the second copy still had power. The session reached tick 750.
+
+This proves a player crossed a connected seam and triggered the correct copied logic. The door action was **Power off**. No moving-door clearance, mechanical switch use, second seam crossing, vehicle, co-op or missing-asset recovery is inferred.
+
+| Evidence | SHA-256 |
+|---|---|
+| Compiled CE609 map | `006aa3afc6b3b9f6e5dc20f15e484cad4d1fc66320080d3d96b28cf0ab6128a1` |
+| Forerunner | `f8efc287bf4a8c2605271d81bf237d1c756a3150eec5063322ed7b7b254164fa` |
+| Rendered frame | `d0952167e83a5c58ff6372ada5c55dc392e0613ce2a1228f24f6ca73558aa191` |
+| Door source checked before and after compilation | `7ba01243af80e594f284992b39b4125095e39e7f4c702c8c87674b6c19fabdf8` |
+
+Set `SPARK_SQUAD_PUZZLE=room` for `node scripts/test-workspace-lifecycle-native.mjs --installed ce-squad-copy`. The guard recorded 284.090 s, editor job peak commit 3,340 MiB, desktop VRAM change 367 MiB and temporary logical peak 1,929,630,402 bytes. Private workspace disposed. The command uses the existing pinned CE donor and A10 dependencies. It reads live outcomes through the existing console without setting the puzzle state.
+
+Earlier runs on `43940cc4` exposed hidden placement controls in kit search (148.558 s, 353,525,658 bytes), a rejected second move (151.200 s, 341,659,863 bytes) and its degenerate triangle error (144.262 s, 353,793,329 bytes). On `ae01d4e3`, CE `a447078d` with Forerunner `a1fb5624` reached the room at full health but stopped before the final two checks (278.757 s, 1,929,466,676 bytes). The test now accounts for loading before timing out. Both map and runtime hashes changed between these two game runs. All temporary outputs were disposed.
+
 ### Replace a shared enemy weapon in a copied fight
 
 Installed Spark 43940cc4 copied stages 2–3 of a three-stage CE fight, changed both groups to Grunt Majors with forerunner/be_native/technology_grunt, retained the separate ammo reward and linked the destination area. Undo, Redo, Save, reopen and a timer revision to 0.75 s passed. Source campaign unchanged. CE cc7cd098 contained both new actor weapon references. Forerunner 00f628d7 host and guest each showed a living enemy holding the selected weapon in its current slot at ticks 30 and 390. First enemy death at 72. Guest inside at 360, host outside, reinforcement visible on both at 387. Both reached 630. Same-PC co-op only.

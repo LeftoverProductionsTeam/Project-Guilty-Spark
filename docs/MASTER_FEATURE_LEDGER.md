@@ -307,9 +307,11 @@ Installed Spark f8367908, Survival Supply Gate 3d4367f3. Wave timeline assigned 
 
 **BSPW-source · material recovery in source** · [Recover room materials](BSP_WORKSHOP.md#recover-missing-room-materials). A rotated furnished drop rejected a same-path shader without source identity, handled simulated offline recovery, retained the swapped flag and four starts, and reused slot 64 on a full palette. Existing portal protection and shader identity checks passed in memory. After streaming, check installed retry and cancel with real source loss, Save/reopen, compile and render. No acceptance change.
 
-**BSPW-source · source only** · [Furnished Workshop sets](BSP_WORKSHOP.md#save-a-furnished-room) passed a JSON round trip, 90° placement with five gameplay items, switch and trigger remapping, clipboard isolation, geometry-only placement and Undo/Redo in memory with simulated imports. After Streaming Mode check installed selection, asset recovery, Save/reopen, native compilation and traversal with independent controls. No acceptance change.
+**BSPW-source · [Installed furnished room](COMPATIBILITY_MATRIX.md#traverse-a-saved-campaign-room).** Windows ae01d4e3 fixed a degenerate triangle on the second reversed room. Two saved drops with independent door logic, Undo/Redo, Save, reopen, native CE compilation and one player crossing passed. The broader brush authoring gate stays open.
 
-**C63-native-door-logic · source only** · [Copy connected devices](BSP_WORKSHOP.md#copy-a-door-and-its-controls) passed isolated remapping, history and rotated Workshop checks. Verify deployed doors independently after a native build.
+**BSPW-source · additional in-memory checks** · [Furnished Workshop sets](BSP_WORKSHOP.md#save-a-furnished-room) passed a JSON round trip, 90° placement with five gameplay items, switch and trigger remapping, clipboard isolation, geometry-only placement and Undo/Redo in memory with simulated imports. Switch links, missing object recovery and multiplayer traversal require separate acceptance.
+
+**C63-native-door-logic · [Independent counters and door power](COMPATIBILITY_MATRIX.md#traverse-a-saved-campaign-room) passed in solo CE on ae01d4e3.** [Copy connected devices](BSP_WORKSHOP.md#copy-a-door-and-its-controls) passed isolated remapping, history and rotated Workshop checks. Physical switch interaction and door motion remain separate.
 
 **C41-native-assets-peers · source only** · [QuickForge paste](BSP_WORKSHOP.md#copy-objects-between-quickforge-maps) checks conflicting tag sources before import and again before applying. Local substitutions, grouped simulated extraction and history passed in memory. Desktop transfer, compilation and peer visibility remain open.
 
