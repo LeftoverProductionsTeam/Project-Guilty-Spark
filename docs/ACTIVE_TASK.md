@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: bf24fa46 installed, same-path room recovery through solo gameplay passed. 886073d1 installed, with native solo Survival gate timeout return and death unlock verified. 8cb72407 installed and verified through direct CE to MCC Slayer play and stop. QA disposed. Installed 8183be77 passed the external Survival edit through gameplay. Earlier f8367908 passed CE objective groups, vehicles, source pickup rebuild and MCC13 direct vehicle/pickup copy readback. CE arena powerups passed 32 edited timers and both live windows. C32 remains incomplete. Classic CE 1.10 engine and two hosting rows verified from existing Windows receipts. Zero players joined. Keep matching client and startup open. 148 verified, 322 incomplete, 5 blocked, 0 deferred.
-Next action: Completion-first mode. Keep the matching loose-tag and unavailable-source room checks as accepted. Check existing populated room reuse with the original material available, retaining the original shader through compilation. Keep later-game authoring separate.
+Next action: Completion-first mode. Both original and unavailable B40 material room transfers passed. Keep stock solo Survival distinct from full Zombie and peer acceptance. Retain the existing kit and cache boundaries for later games.
 
 ## Acceptance
 
@@ -33,6 +33,8 @@ Prior timer, door, room transfer, unavailable shader and storage receipts retain
 Installed bf24fa46 required the destination shotgun even at an identical loose tag path. Missing shader recovery named the B40 source. Cancel, Retry, replacement, Undo/Redo, Save, restart and native BSP readback passed. Solo Forerunner released one shotgun at tick 90 and both wave 2 enemies spawned at the edited positions at tick 168. MCC13 ed9ae656 / 2f3ffcbf.
 
 Build Latest.bat passed on bf24fa46, SHA-256 0b1e743c98cc389d20c0fea678f4fd44d449d611236a052790950d741cf7a0e0. Latest 4 files 73,283,197 bytes (−3). Previous absent. Release compile 419 s, updater 445.594 s, 3816 MiB peak job commit, 2,107,307,619 peak temporary bytes. No retained build target. Installed survival-materials 198.256 s, 4374 MiB editor job peak commit, 575 MiB desktop VRAM delta, 1,508,125,551 peak temporary bytes. Source monitoring scope 338,947,278 bytes. Both disposed. No separate installer.
+
+Installed bf24fa46 transferred a saved room with the original B40 shader and four dependencies. Independent destination import, Undo/Redo and reopen passed. H1A and Invader confirmed two different floors in the compiled BSP. Solo Forerunner ran both waves and the reward on 19ccecf4 / 0979b26f. 193.595 s, 5690 MiB peak editor job commit, 498 MiB desktop VRAM delta, 1,478,804,508 peak logical temporary bytes. Source monitoring scope 338,951,184 bytes. Disposed. No rebuild.
 
 ## Deferred requests
 

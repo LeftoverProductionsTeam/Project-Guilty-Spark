@@ -1024,6 +1024,24 @@ Run `node scripts/test-workspace-lifecycle-native.mjs --installed survival-room`
 | Mode receipt | `c064df36624becd87aff795894bb8bad68d1d1bdcaec77a79c26da96c49ccfb5` |
 | Forerunner | `1c0b1a90d51e560ad4616c4faf168af7b79fcce88ca83c7432f930bfad2de43b` |
 
+### Bring a saved room’s original material with it
+
+Keep the source project in your library. In the donor’s **BSP Workshop**, select the source map under **Workshop texture source**, select its floor under **Assign source-map shader** and choose **Include shader & dependencies**. Save the room with its items and enemy zones. Drop the set into the second map. Choose the local weapon and wave assignments, then use **Select last drop** to move them together. Save and reopen before building.
+
+**Installed check** · On bf24fa46, the B40 floor and four dependencies travelled with the room. The receiving project got a separate import. Undo removed the new material and import from the project, Redo reinstated them, and both survived restart. H1A compiled the result and Invader found exactly the existing tutorial floor and the imported B40 shader. The source room, its receipt and B40 were unchanged. In solo Forerunner D3D11 the first Grunt died at tick 78, the replacement shotgun appeared at 90 and both reinforcements spawned at their edited positions at 168 and died by 198. This confirms references and solo gameplay. Texture appearance and multiplayer replication remain unverified on this map.
+
+Run `node scripts/test-workspace-lifecycle-native.mjs --installed survival-shader` with B40 in the MCC library. The isolated session produced these SHA-256 values.
+
+| Item | SHA-256 |
+| --- | --- |
+| Original B40 | `bf4dd5148f967253c229fbbf1613c6a3dbb7a41fbc9867d8f698084008cd7c44` |
+| Donor receipt | `e643c21b50738b450992b204cf9d38aa6092fba0db6627519ac26affa1653623` |
+| Destination receipt | `560e0630a1a4ec2e4f6819fdb598e7d792e266b2696192f740dd855c58f6eb11` |
+| Extracted BSP | `252eb5759038cbc52517f7f6f9adb330640de698fe6428136961a1661785c9d6` |
+| MCC13 map | `19ccecf4322c630f8b54911b5014aee6c0e86ff1fe647f0874d4b0922c25fe09` |
+| Mode receipt | `0979b26f6c97ae6928ecb7423a8f1fb1125bdaed9a82cb6db3ee29b464fa1929` |
+| Forerunner | `1c0b1a90d51e560ad4616c4faf168af7b79fcce88ca83c7432f930bfad2de43b` |
+
 ### Recover a saved room when its material is missing
 
 When **Use for this object** says **Needs a local tag**, pick **This map** followed by the item name. Two maps can use the same path for different assets. Spark waits for your choice even if the names match. If a material is missing, the message identifies its original shader path.

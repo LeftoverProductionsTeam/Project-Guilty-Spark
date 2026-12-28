@@ -39,7 +39,9 @@ const enhancedTitle=enhancedResupplyReview?'Zombie Apocalypse Enhanced Kit':orig
 const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==='1';
 const moveRoom=process.env.SPARK_NATIVE_MOVE_ROUND==='1';
 const transferRoom=process.env.SPARK_NATIVE_ROOM_TRANSFER==='1';
+const carryShader=transferRoom&&process.env.SPARK_NATIVE_ROOM_SURFACE==='carry';
 const surfaceRecovery=transferRoom&&process.env.SPARK_NATIVE_ROOM_SURFACE==='1';
+const sourceShader=surfaceRecovery||carryShader;
 if(transferRoom&&(!zombieModeReview||!wavePickup||resultReview||moveRoom))throw Error('Room transfer needs the two-wave Survival supply fixture');
 if(moveRoom&&(!creatorModeReview||zombieModeReview||enhancedZombieReview||process.env.SPARK_NATIVE_WAVE_ZONES!=='1'))throw Error('Room movement requires a two-zone Firefight creator round');
 const nativeRoundFacing=process.env.SPARK_NATIVE_FIREFIGHT_FACING==='1'?-135:null;
@@ -1047,7 +1049,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    const prefabButton=shelf=>shelf.locator('.volume-prefab').getByRole('button',{name:/^Supply room · /});
    let donorId,donorSource;
-   const sourceMap=surfaceRecovery?path.resolve(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection','halo1/maps/b40.map'):null;
+   const sourceMap=sourceShader?path.resolve(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection','halo1/maps/b40.map'):null;
    if(transferRoom){
     const donor=structuredClone(p);
     donor.id=crypto.randomUUID();donor.title=donor.quickForge.name='Source Firefight';
@@ -1059,7 +1061,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     const [from]=await call('import_paths',{paths:[file]});
     donorId=from.project.id;
     let texture,shader;
-    if(surfaceRecovery){
+    if(sourceShader){
      report.recovery={mapSha256:await hash(sourceMap)};
      [texture]=await call('import_paths',{paths:[sourceMap]});
      expect(texture.inspection.header.version).toBe(13);
@@ -1076,7 +1078,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await save(donorId);
     donorSource=(await state(donorId)).project.quickForge;
     const shelf=await roomShelf(donorSource.workshop.brushes[0].name);
-    if(surfaceRecovery){
+    if(sourceShader){
      const materials=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})});
      await expandSection(materials);
      await page.getByLabel('Workshop texture source',{exact:true}).selectOption(texture.project.id,{timeout:12000});
@@ -1096,7 +1098,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      expect(donorSource.materials[0].shaderPath).toBe(binding.nativePath);
      const receipt=path.join(library,'asset-imports',donorId,binding.id,'import.json');
      expect(await hash(receipt)).toBe(binding.receiptSha256);
-     Object.assign(report.recovery,{shader:shader.path,fileCount:binding.fileCount,receipt:binding.receiptSha256});
+     Object.assign(report.recovery,{shader:shader.path,fileCount:binding.fileCount,receipt:binding.receiptSha256,
+      sourceId:binding.sourceProjectId,tag:binding.tagId,donorPath:binding.nativePath});
      console.log('Included saved surface',JSON.stringify(report.recovery));
     }
     const set=shelf.locator('.volume-set-picker');
@@ -1427,6 +1430,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     const snapshot=async()=>{
      const q=(await state(id)).project;
      return {workshop:q.quickForge.workshop,items:q.quickForge.placements,rules:q.quickForge.logic.rules,
+      ...(carryShader?{materials:q.quickForge.materials,imports:q.nativeAssetImports??[]} : {}),
       zones:q.firefight.spawnZones,waves:q.firefight.waves};
     };
     const before=await snapshot();
@@ -1503,7 +1507,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      await expect(recovery).toBeHidden();
      Object.assign(report.recovery,{cancelled:true,retried:true,replacement:material.shaderPath});
     }else await placeRoom();
-    await expect.poll(async()=>(await snapshot()).workshop.brushes.length,{timeout:15000}).toBe(2);
+    await expect.poll(async()=>(await snapshot()).workshop.brushes.length,{timeout:carryShader?90000:15000}).toBe(2);
     const placed=await snapshot();
     expect(placed.zones).toHaveLength(2);expect(placed.items).toHaveLength(3);
     expect(placed.items[2].tagPath).toBe('weapons/shotgun/shotgun');
@@ -1615,11 +1619,28 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      expect(savedRoom.nativeAssetImports??[]).toEqual([]);
      expect([...new Set(restored.workshop.brushes[1].faces.map(face=>face.materialId))]).toEqual([restored.materials[0].id]);
     }
+    if(carryShader){
+     const origin=report.recovery;
+     expect(restored.materials).toEqual(report.roomTransfer.moved.materials);
+     expect(savedRoom.nativeAssetImports).toEqual(report.roomTransfer.moved.imports);
+     const imports=savedRoom.nativeAssetImports.filter(b=>b.tagClass==='senv');
+     expect(imports).toHaveLength(1);
+     const [copy]=imports;
+     expect(copy).toMatchObject({sourceSha256:origin.mapSha256,sourceProjectId:origin.sourceId,tagId:origin.tag,fileCount:origin.fileCount});
+     expect(copy.nativePath).not.toBe(origin.donorPath);
+     expect(await hash(path.join(library,'asset-imports',id,copy.id,'import.json'))).toBe(copy.receiptSha256);
+     const paths=brush=>[...new Set(brush.faces.map(face=>restored.materials.find(m=>m.id===face.materialId)?.shaderPath))];
+     const [base,added]=restored.workshop.brushes;
+     expect(paths(base)).toEqual([p.quickForge.materials[0].shaderPath]);
+     expect(paths(added)).toEqual([copy.nativePath]);
+     Object.assign(origin,{localShader:paths(base)[0],importedShader:copy.nativePath,importedReceipt:copy.receiptSha256});
+     console.log('Restored room shader',JSON.stringify(origin));
+    }
     expect(restored.workshop).toEqual(report.roomTransfer.moved.workshop);
     expect(restored.placements).toEqual(report.roomTransfer.moved.items);
     expect(restored.logic.rules).toEqual(report.roomTransfer.moved.rules);
     report.roomTransfer.reopened=true;
-    if(!surfaceRecovery){
+    if(!sourceShader){
      expect((await call('open_project',{id:donorId})).project.quickForge).toEqual(donorSource);
      report.roomTransfer.sourceUnchanged=true;
     }
@@ -1795,7 +1816,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    const query=await run(path.join(invader,'invader-edit.exe'),['-t',readback,'-G','encounters[*].name','-G','encounters[*].squads[*].normal_diff_count','-G','encounters[*].squads[*].starting_locations[*].position','-G','scripts[*].name',scenario+'.scenario']);
    const text=query.stdout.trim();expect(text).toContain('gs_w01_g01');if(sets)expect(text).not.toContain('gs_w02_g01');else expect(text).toContain('gs_w02_g01');expect(text).toContain('gs_ff_bootstrap');expect(text).toContain('gs_firefight');
    const field=async(key,flag='-G')=>(await run(path.join(invader,'invader-edit.exe'),['-t',readback,flag,key,scenario+'.scenario'])).stdout.trim();
-   if(surfaceRecovery){
+   if(sourceShader){
     const bsp=(await field('structure_bsps[0].structure_bsp')).replaceAll('\\','/');
     expect(bsp).toMatch(/^levels\/quickforge\/[a-z0-9_/]+\.scenario_structure_bsp$/i);
     const out=await run(path.join(invader,'invader-extract.exe'),['-s',bsp,'-t',readback,map]);
@@ -1803,7 +1824,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     const lookup=await run(path.join(invader,'invader-edit.exe'),['-t',readback,'-G','lightmaps[*].materials[*].shader',bsp]);
     const shaders=lookup.stdout.trim().split(/\r?\n/).map(path=>path.replaceAll('\\','/'));
     console.log('Compiled surfaces',bsp,shaders.length,[...new Set(shaders)]);
-    expect([...new Set(shaders)]).toEqual([report.recovery.replacement+'.shader_environment']);
+    const expectedPaths=carryShader?[report.recovery.localShader,report.recovery.importedShader]:[report.recovery.replacement];
+    expect([...new Set(shaders)].sort()).toEqual(expectedPaths.map(p=>p+'.shader_environment').sort());
     Object.assign(report.recovery,{bsp,compiled:shaders.length,bspSha256:await hash(path.join(readback,bsp))});
    }
    if(report.workingStart){
@@ -2249,7 +2271,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     expect(report.nativeGame.exitCode).toBe(0);
    }
    expect(report.errors).toEqual([]);await close();
-   if(surfaceRecovery){
+   if(sourceShader){
     activeLibrary=library;await start();
     const original=(await call('open_project',{id:donorId})).project;
     expect(original.quickForge).toEqual(donorSource);

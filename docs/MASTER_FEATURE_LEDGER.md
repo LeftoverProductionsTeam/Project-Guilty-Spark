@@ -2,6 +2,8 @@
 
 **Current acceptance · 148 of 475 verified (31.16%), 322 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
+**[P03-002 and P03-008](CREATOR_HANDOFF.md#bring-a-saved-rooms-original-material-with-it)**. Installed bf24fa46 transferred a saved room with the original B40 shader and four dependencies. Independent destination import, Undo/Redo and reopen passed. H1A and Invader confirmed two different floors in the compiled BSP. Solo Forerunner ran both waves and the reward on 19ccecf4 / 0979b26f.
+
 **[P03-002 and P03-008](CREATOR_HANDOFF.md#recover-a-saved-room-when-its-material-is-missing)**. Installed bf24fa46 required the destination shotgun even at an identical loose tag path. Missing shader recovery named the B40 source. Cancel, Retry, replacement, Undo/Redo, Save, restart and native BSP readback passed. Solo Forerunner released one shotgun at tick 90 and both wave 2 enemies spawned at the edited positions at tick 168. MCC13 ed9ae656 / 2f3ffcbf.
 
 **[P03-002 and P03-008](CREATOR_HANDOFF.md#recover-a-saved-room-when-its-material-is-missing)**. Installed 886073d1 saved a Firefight room with B40 floor shader dependencies. In a library without the source, Cancel preserved the project and history. Retry and local replacement retained the wave 2 zone and wave 1 reward through Undo/Redo, restart, H1A and Invader BSP readback. Forerunner 1c0b1a90 ran both waves on 5ffd31ca / fe3221ae. Solo stock actors only.
