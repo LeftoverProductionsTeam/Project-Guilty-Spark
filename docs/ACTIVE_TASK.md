@@ -38,6 +38,8 @@ Installed Spark 43940cc4 copied stages 2–3 of a three-stage CE fight, changed 
 
 Campaign transfer run seconds / peak temporary logical bytes. e0f0c20c 133.334 / 2369878032, 4118c8cd 131.960 / 2370186861, 45f60f59 131.967 / 2345775823. See matrix for missed samples and host respawn. cc7cd098 137.604 / 2351508305, peak editor job commit 3313 MiB, VRAM delta 427 MiB. All disposed. No new release, no retained QA target.
 
+Installed 43940cc4 passed overhead placement with scenery edits in MCC Zanzibar, Salvation and SC100. All 1091 placements read back. See COMPATIBILITY_MATRIX.md for separate hashes. No play claim on these copies. QA disposed.
+
 ## Deferred requests
 
 MegaWorld campaign regions remain deferred past 1.0. Standalone campaigns and Black Echo remain active.

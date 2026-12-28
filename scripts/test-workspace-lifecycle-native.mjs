@@ -141,6 +141,7 @@ if (source==='--installed') {
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
+        SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
         ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
@@ -5741,12 +5742,37 @@ try{
       const next=h2?replacement:display(replacement);
       await expect(first).toHaveValue(next);
       const crate=await select(h2?'Crate':'Crates');
-      const y=field('Y'),previousY=await y.inputValue(),newY=Math.fround(Number(previousY)-0.25);
-      await commit(y,newY);
+      const x=field('X'),y=field('Y'),z=field('Z'),previousY=await y.inputValue();
+      const clickMove=scenario==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1';
+      let newY=Math.fround(Number(previousY)-0.25),pointer;
+      if(clickMove){
+        const previousX=await x.inputValue(),height=await z.inputValue();
+        await dialog.getByLabel('Top view zoom',{exact:true}).selectOption('16');
+        const svg=dialog.locator('svg[aria-label="Placement map"]');
+        const move=button('Move on map');
+        await move.click();
+        await button('Cancel move').click();
+        await expect(button('Save a copy · 1')).toBeEnabled();
+        await move.click();
+        await svg.scrollIntoViewIfNeeded();
+        const rect=await svg.boundingBox();
+        const side=Math.min(rect.width,rect.height);
+        expect(side).toBeGreaterThan(40);
+        const dx=Math.round(side*.12),dy=-Math.round(side*.10);
+        await svg.click({position:{x:Math.round(rect.width/2)+dx,y:Math.round(rect.height/2)+dy}});
+        await expect(move).toBeVisible();
+        const newX=await x.inputValue();
+        newY=Number(await y.inputValue());
+        expect(Number(newX)).toBeGreaterThan(Number(previousX));
+        expect(newY).toBeGreaterThan(Number(previousY));
+        await expect(z).toHaveValue(height);
+        pointer={previousX,newX,height,dx,dy,side,zoom:16};
+      }else await commit(y,newY);
       const save=button('Save a copy · 2');
       await expect(save).toBeEnabled();
       await button('Undo').click();
       await expect(y).toHaveValue(previousY);
+      if(pointer)await expect(x).toHaveValue(pointer.previousX);
       await expect(button('Save a copy · 1')).toBeEnabled();
       await button('Undo').click();
       await expect(first).toHaveValue(old);
@@ -5755,6 +5781,7 @@ try{
       await expect(first).toHaveValue(next);
       await button('Redo').click();
       await expect(y).toHaveValue(display(newY));
+      if(pointer)await expect(x).toHaveValue(pointer.newX);
       await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
       await save.click();
       const status=dialog.getByRole('status').filter({hasText:/^Saved and reopened /});
@@ -5774,6 +5801,10 @@ try{
       }
       await select('Scenery');await expect(first).toHaveValue(next);
       await select(h2?'Crate':'Crates');await expect(y).toHaveValue(display(newY));
+      if(pointer){
+        await expect(x).toHaveValue(pointer.newX);
+        await expect(z).toHaveValue(pointer.height);
+      }
       const inspect=async path=>(await invoke(main,'edition_map_open',{source:{path,member:null},editPlacements:!h2})).map;
       const before=await inspect(map),after=await inspect(savedPath);
       const sha=await digest(savedPath);
@@ -5784,13 +5815,30 @@ try{
       const a=before.objects.find(o=>o.kind==='Scenery'),b=before.objects.find(o=>o.kind===(h2?'Crate':'Crates'));
       const slot=h2?6:0;
       expect(a.pose[slot]).not.toBe(Number(replacement));expect(b.pose[1]).not.toBe(newY);
-      a.pose[slot]=Number(replacement);b.pose[1]=newY;
+      a.pose[slot]=Number(replacement);
+      if(pointer){
+        // Predict world displacement from the requested screen offset independently
+        // of the SVG transform. Allow two CSS pixels for border and rounding.
+        const span=axis=>{
+          const positions=before.objects.map(o=>o.pose[axis]);
+          return Math.max(...positions)-Math.min(...positions);
+        };
+        const units=Math.max(span(0),span(1),1)/(.94*pointer.side*pointer.zoom);
+        const saved=after.objects[before.objects.indexOf(b)].pose;
+        expect(display(saved[0])).toBe(pointer.newX);
+        expect(display(saved[1])).toBe(display(newY));
+        for(const [axis,offset] of [pointer.dx,-pointer.dy].entries()){
+          const error=Math.abs(saved[axis]-b.pose[axis]-offset*units);
+          expect(error).toBeLessThan(2*units+1e-5);
+          b.pose[axis]=saved[axis];
+        }
+      }else b.pose[1]=newY;
       const assetName=h2?before.palettes.Scenery.find(([id])=>id===Number(replacement))[1]:undefined;
       if(h2)a.label=a.label.split(' · ')[0]+' · '+assetName.split(/[\\/]/).pop();
       expect(after.objects).toHaveLength(before.objects.length);
       for(const [i,obj] of after.objects.entries())expect(obj).toEqual(before.objects[i]);
       expect(after.palettes).toEqual(before.palettes);
-      const evidence={game,file,scenery,old,replacement,assetName,crate,previousY,newY,original,sha,objects:after.objects.length};
+      const evidence={game,file,scenery,old,replacement,assetName,crate,previousY,newY,pointer,original,sha,objects:after.objects.length};
       await stageCampaign(savedPath,game,file);
       console.log('Paired changes',JSON.stringify(evidence));
       step('Reopened two edits after Undo and Redo',evidence);

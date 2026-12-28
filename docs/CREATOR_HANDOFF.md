@@ -476,7 +476,9 @@ For a [verified crate edit](COMPATIBILITY_MATRIX.md#moving-and-rotating-crates-a
 
 In **Map library → Other Halo games & Stubbs → Installed MCC maps**, choose a level under Halo 3, Halo 3: ODST or Halo: Reach. Select **Edit placements**, choose **Scenery** or **Crates**, then select a placement in the list or on the overhead map.
 
-Use **Move on map** to set the horizontal position or enter **X**, **Y** and **Z**. Change **Yaw**, **Pitch** or **Roll** in degrees. Press Enter or leave the field to apply the edit. Use **Undo** and **Redo** to compare. Pick **Save destination → Spark exports folder → Save a copy** to reopen a separate map. **Browse tags** shows the saved copy's tag directory.
+For a small move, open **Fit map** beside **Top view** and choose **16× selection**. Click **Move on map**, then click where the object should go. Right increases X and up increases Y. Height stays fixed. **Cancel move** exits without changing the object. You can [move a crate and edit scenery in one copy](COMPATIBILITY_MATRIX.md#place-a-crate-by-clicking-the-map) on Zanzibar, Salvation or Tayari Plaza. Use **Undo** once to reverse the last move or twice to undo both edits.
+
+For exact coordinates, enter **X**, **Y** and **Z**. Change **Yaw**, **Pitch** or **Roll** in degrees. Press Enter or leave the field to apply the edit. Use **Undo** and **Redo** to compare. Pick **Save destination → Spark exports folder → Save a copy** to reopen a separate map. **Browse tags** shows the saved copy's tag directory.
 
 **Sierra 117 example** · Under Halo 3, open **010_jungle** and choose **Edit placements**. In **Scenery**, select the first **pda** and increase X by 0.5. In **Crates**, select the first **crate_space_a** and decrease Y by 0.25. Choose **Save a copy** and check both coordinates in the reopened map. A [private Forerunner check](COMPATIBILITY_MATRIX.md#play-the-edited-halo-3-sierra-117-copy) reached the evacuation objective. Spark does not launch this campaign from Save.
 
