@@ -44,6 +44,22 @@ Repeated native compilation changed the binary hashes of three generated tags an
 
 There is no new basis for blaming Baboon or Invader for a corrupt write. Invader correctly refused attempted edits to read-only collision arrays. The missing effect location belonged to the earlier experimental Spark QA wrapper. The inherited carrier incompatibilities, runtime assertions and compiler byte variance have separate evidence and attribution. C37/C38 native save-reconciliation safeguards remain unchanged.
 
+## Compiler evidence reconciliation
+
+The [native receipt](fixtures/c45-native-recovery.json) matches the original commit `7fb89201ae16df0279fb31b5f52aff72bd65c937`. For reproducibility use the recipe at that commit. The current script has changed. The [input manifest](fixtures/c45-carrier-inputs.json) still matches the original bytes, the 3,739-tag source tree digest and the pinned native tools. The existing Invader Edit installation matches the recorded editor. No old game build was recreated.
+
+| C45 identity | SHA-256 |
+|---|---|
+| Source recipe | `f88e728610847c630adefe83396b3d26447fc9259739822fda4a85b9df8949b2` |
+| Input manifest | `f554d0108c6a884b9468f925324b7f6387d611ddc769b00384e976135d0b98b8` |
+| Source tree | `ee9e307640523674d30700e754365c903d1306bbd5116ac84eb0dd023f2764f7` |
+| Classic Tool | `63181136d89194a0910a767e03c0a34a8c334b09f3146901e1be2fa70b574892` |
+| Invader Edit | `02e5f41da7f5dbfade250921869239f8d21c36c336cb0be081a9910dca17aa12` |
+| Prototype | `ee8c160dd32e126c90fb49273daefa1606269796515e92f89bbe8da5c803abce` |
+| Repeat | `bf2d2f6cf6738fec6ab722aafa95ff55a9f44810e1d2d1d1f0a95174a0ac3b81` |
+
+Both outputs are 89,421,930 bytes. The first identity matches the historical prototype actor run. The second matches the recipe output, CE cache readback and Chupathingy session. The strict decoded comparison and changed-value control above satisfy C45-native-equivalence. Actor analysis still rejected sample 549. Neither gameplay nor opaque-byte equality is accepted.
+
 ## Measured diagnostic performance
 
 The detailed read-only census repeatedly searched the same PDB JSON layout for every object. C45 resolves those verified offsets once per census; it reads the same selected objects/fields and retains all tick-crossing refusals. It also reads unit control flags at their proper 16-bit width.
