@@ -39,6 +39,7 @@ if (source==='--installed') {
   const cameraRange=destination==='camera-range';
   const performanceTake=destination==='actor-performance'||cameraRange;
   const axes=destination==='forge-axis';
+  const layout=destination==='forge-layout';
   const glass=destination==='window-glass';
   const rename=destination==='mcc-tag-rename';
   const findings=destination==='mcc-tool-findings';
@@ -78,7 +79,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -138,7 +139,7 @@ if (source==='--installed') {
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
-        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -420,11 +421,12 @@ if (source==='--installed') {
         cameraRange?result.cameraRange?.sourceSha!==original||!result.cameraRange?.docked||result.cameraRange?.keys!==2:
         performanceTake?result.actorPerformance?.sourceSha!==original||!(result.actorPerformance?.poses>1)||!result.actorPerformance?.restarted:
         axes?result.forgeAxes?.sourceSha!==original||!result.forgeAxes?.restarted||!result.forgeAxes?.undoRedo:
+        layout?!result.forgeLayout?.sameRow||!result.forgeLayout.restored:
         glass?!result.windowGlass?.restored||!result.windowGlass.shortcut:
         placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
     if(campaign)await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
-    console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,forgeAxes:result.forgeAxes,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
+    console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
   process.exit(0);
 }
@@ -8748,6 +8750,70 @@ try{
       report.windowGlass=await nativeWindowGlass({page:main,restart});
       step('Installed window transparency and tint survive a restart and both visibility resets work');
     }
+  }
+  if(process.env.SPARK_CHECK_FORGE_LAYOUT==='1'){
+    if(!launchOnly)throw Error('Use the isolated desktop library');
+    await createMultiplayerMap(main,'Drawer layout');
+    await chooseTool(main,'Level editor');
+    const view=main.locator('.forge-viewport:visible').first(),canvas=view.locator('canvas:visible').first();
+    await expect(canvas).toBeVisible();
+    const original=await canvas.elementHandle();
+    const summary=main.locator('.forge-source-summary:visible');
+    await expect(summary).toHaveCount(1);
+    await expect(summary).toContainText(/(brushes|volumes).*references.*starts/);
+    await expect(main.locator('.forge-topbar,.forge-center > .forge-live-panel')).toHaveCount(0);
+    const rotate=main.getByRole('button',{name:'Rotate (E)',exact:true});
+    await rotate.click();
+    const sameRow=await summary.evaluate(el=>{
+      const a=el.getBoundingClientRect(),b=el.parentElement.querySelector('[aria-label="Rotate (E)"]').getBoundingClientRect();
+      return a.right<=b.left&&a.bottom>b.top&&b.bottom>a.top;
+    });
+    expect(sameRow).toBe(true);
+    // The canvas grows through intermediate sizes while the dock slides.
+    const size=async()=>view.evaluate(async el=>{
+      let prior=[],stable=0;
+      for(let frame=0;frame<120;frame++){
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        const now=[el.clientWidth,el.clientHeight];
+        stable=now.every((v,i)=>v===prior[i])?stable+1:0;
+        if(stable>=5)return now;
+        prior=now;
+      }
+      throw Error('Viewport continued resizing');
+    });
+    // One panel occupies the right dock. Compare like-for-like layouts, then restore the Inspector.
+    const initial=await size(),opened={};
+    await main.getByRole('button',{name:'Close Inspector',exact:true}).click();
+    await expect.poll(async()=>(await size())[0]).toBeGreaterThan(initial[0]);
+    const before=await size();
+    for(const [name,panelLabel,command] of [
+      ['SparkLink','SparkLink · Shared source','Export local draft'],
+      ['Game connection','Live Halo adapter · MCC','Connect running MCC']
+    ]){
+      await openDrawer(main,name);
+      const panel=main.getByRole('region',{name:name+' panel',exact:true});
+      const group=panel.locator('summary').filter({hasText:panelLabel});
+      await expect(group).toBeVisible();
+      if(!await group.evaluate(el=>el.parentElement.open))await group.click();
+      const button=panel.getByRole('button',{name:command,exact:true});
+      await button.scrollIntoViewIfNeeded();
+      await expect(button).toBeInViewport();
+      if(name==='Game connection')await expect(button).toBeDisabled();
+      opened[name]=await size();
+      expect(opened[name].every(v=>v>100)).toBe(true);
+      await main.getByRole('button',{name:'Close '+name,exact:true}).click();
+      await expect(panel).toBeHidden();
+      await expect.poll(size,{timeout:6000,message:'Closed '+name+' should release the entire dock'}).toEqual(before);
+      await expect(rotate).toHaveClass(/\bactive\b/);
+      expect(await canvas.evaluate((el,first)=>el===first,original)).toBe(true);
+    }
+    await main.getByRole('button',{name:'Translate (W)',exact:true}).click();
+    await expect(rotate).not.toHaveClass(/\bactive\b/);
+    await openDrawer(main,'Inspector');
+    await expect.poll(size,{timeout:6000,message:'Inspector should restore original map bounds'}).toEqual(initial);
+    expect(await canvas.evaluate((el,first)=>el===first,original)).toBe(true);
+    report.forgeLayout={initial,before,opened,restored:await size(),sameRow,summary:await summary.innerText()};
+    step('Both drawers retained the canvas, viewport bounds and selected transform after closing');
   }
   if(process.env.SPARK_CHECK_PICKUP_SHELF==='1'){
     if(!launchOnly)throw Error('Use the isolated desktop library');

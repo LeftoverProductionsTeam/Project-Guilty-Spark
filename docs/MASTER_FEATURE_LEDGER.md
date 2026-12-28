@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 146 of 475 verified (30.74%), 324 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 147 of 475 verified (30.95%), 323 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**[C37-space · Verified](CONTINUATION_37_ENGINEERING.md#installed-quickforge-layout)**. Installed 8183be77 kept the same canvas and selected transform across both QuickForge drawers. Reopening the Inspector restored the starting dimensions.
 
 **[C37-licensing and C40-tool-findings · Verified](CONTINUATION_40_ENGINEERING.md#installed-tool-findings-and-external-editor)**. Latest 8183be77 matched the separate Baboon 0.3.2 executable and 83 Halo 1 definitions. Four installed tool findings distinguish verified saves, normalization, preservation warnings and unconfirmed reports. Redistribution and gameplay are outside these two requirements.
 

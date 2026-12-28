@@ -6,6 +6,10 @@
 
 After building an MCC Halo 1 Workshop map, edit the working copy and close the external editor after saving. In **Runtime & tools → Details → Saved tool edits**, review the changed files and choose **Build working tag edits**. Use **Open working-tags build** to inspect the separate map. Avoid regenerating from Workshop when you want to keep an external edit. Workshop still shows the original layout. [See the tested player start change](C35_TOOL_EDIT_FOLLOW_THROUGH.md#workshop-saves-in-a-playable-survival-map).
 
+## Make more room for the map
+
+In **Level editor**, close **Inspector** to widen the view. In the drawer menu, choose **SparkLink** for shared editing or **Game connection** for live controls. Closing either leaves the map wide and keeps your selected transform. Choose **Inspector** from the same menu to return to object properties.
+
 ## Save a Workshop edit
 
 In **Level editor → BSP Workshop**, choose **Two rooms + corridor + ramp** in a blank project and press **Ctrl+S**. Wait for **Saved** before closing. Reopen the project, undo the example and save, then redo and save to restore it. If a change fails or is interrupted, correct the reported problem and retry the change before saving. In VR, wait for **Updating terrain…** to clear before sculpting again.

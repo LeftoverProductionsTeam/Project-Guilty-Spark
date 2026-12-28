@@ -24,6 +24,12 @@ No explicit license was found at the reviewed roots of [Baboon](https://github.c
 
 Baboon declares HCEEK/H1EK, H2EK, H3EK, H3ODSTEK, HREK, H4EK and H2AMPEK/H2AEK contexts. Those aliases are not evidence of seven implemented Spark runtime handoffs. Legacy compiled Demo/Mac caches still use supported integrated fields, extraction/conversion or compatible classic tools.
 
+## Installed QuickForge layout
+
+Windows Latest 8183be77 passed `node scripts/test-workspace-lifecycle-native.mjs --installed forge-layout`. The current layout replaces the historical combined drawer described below. A blank MCC multiplayer map showed one source summary beside Rotate and no second QuickForge bar. Opening **SparkLink → Shared source** exposed **Export local draft**. **Game connection → Live Halo adapter · MCC** kept **Connect running MCC** disabled without confirmation. No session or game was started.
+
+The Inspector layout measured 840 × 489. With that dock clear the map measured 1180 × 520. Each drawer reserved space, leaving 820 × 489. Closing each returned 1180 × 520 with the same canvas and Rotate selected. Translate worked afterwards and reopening Inspector restored 840 × 489. The first check assumed closing a drawer also reopened Inspector. The next sampled the width during the slide. The accepted run compared matching layouts after five stable frames. It took 17.029 s and used up to 109,558,261 temporary logical bytes. The guard disposed of the test files.
+
 ## QuickForge workflow
 
 The founder's space-use report is addressed by removing the duplicate QuickForge title/New map row. Source counts sit beside transforms. Shared editing, the legacy live adapter and the live-view action move into the existing **QuickForge session** drawer. Its default unpinned placement overlays the map without resizing it, retains local controls when hidden and uses the existing per-map layout. The Level Editor's target and New QuickForge map actions remain available.
