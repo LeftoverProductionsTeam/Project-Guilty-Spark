@@ -929,6 +929,12 @@ Choose **Map library → Other Halo games & Stubbs → Installed MCC maps**. In 
 
 This [installed check](COMPATIBILITY_MATRIX.md#edit-two-objects-in-one-mcc-copy) covered existing placements and local references. The edited copies have not been verified in play.
 
+### Change a Halo 2 weapon pickup
+
+Open **Map library → Other Halo games & Stubbs → Installed MCC maps → Halo 2 → lockout.map**. In **Tags**, set **Tag type** to **Pickup collections** and search for `battle_rifle`. Select the collection under `multiplayer\single_weapons` and choose `energy_blade` in **Pickup 1**. This changes every spawn using that collection. To swap both weapons, also set the `energy_sword` collection to `battle_rifle`.
+
+Use **Undo** or **Redo** to review the changes, then **Spark exports folder → Save a copy**. Spark opens the new copy, so a further change and save creates another revision. **Check with Forerunner** verifies the saved map’s identity and level structure offline. [See the Lockout results](COMPATIBILITY_MATRIX.md#revise-halo-2-pickup-collections).
+
 ### Revise a Halo 2 campaign weapon
 
 1. In **Map library → Other Halo games & Stubbs → Installed MCC maps**, open **03a_oldmombasa.map**. Choose **AI start** and select the start you want to change. Pick a character and weapons from this map. Save a copy.

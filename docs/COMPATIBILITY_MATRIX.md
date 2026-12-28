@@ -164,6 +164,20 @@ The first private fileset had no fonts. Ark rendered the menu background but cou
 
 The test uses the [ChupathingyCE campaign menu interface](https://github.com/ChupathingyCE/chupathingyce/blob/f901146bd0d360575d3b602ae7c751ab5a0723ca/port/linux/game/halo2/h2_menu.c) from the installed [pinned revision](https://github.com/ChupathingyCE/chupathingyce/pull/4254). The private copy retained Forerunner’s companion notices. No upstream implementation was copied into Spark.
 
+### Revise Halo 2 pickup collections
+
+Installed Spark 8cb72407 passed `node scripts/test-workspace-lifecycle-native.mjs --installed mcc-h2-pickups`. [Creator steps](CREATOR_HANDOFF.md#change-a-halo-2-weapon-pickup) use Halo 2 MCC Lockout. Among nine weapon links, the battle rifle and energy sword collections exchanged weapons. The two dropdowns offered only the map’s weapon entries. Undo twice, Redo twice and Save a copy preserved both changes. Restoring the energy sword collection in a second copy left the battle rifle collection pointing to the sword. Separate inspection compared all 17 exposed definitions, 198 objects, palettes, tag names and external indices with the expected result for each revision.
+
+Forerunner f7dfe566 reported “Forerunner checked lockout and 1 BSP(s) · d0353e1e8ee8 · Inspection only”. Spark disabled the check with pending changes. The original, first copy and revision retained their distinct identities. This verifies offline map inspection only. Multiplayer pickup behavior remains open.
+
+| Lockout | SHA-256 |
+|---|---|
+| Original | `97d034dca2109adde65e56c0ab78ee56f72045b56bf9b3200f304d5e1ff4c61e` |
+| Both collections swapped | `e7e875a1af80173d3c4fb30c8aa53f87d87be3b7dab81ded1c05ceafeeea232b` |
+| Second collection restored | `d0353e1e8ee8e69505ef4a18f268aa3cef94fb348f09681d408adbbc50c4c575` |
+
+The initial test misread the singular BSP count due to an escaped pattern. The corrected check required the exact Lockout result and completed in 11.169 s. Peak job commit was 2,343 MiB, peak logical temporary output was 157,066,182 bytes and peak desktop VRAM delta was 191 MiB. The workspace was removed.
+
 ### Check a revised Halo 2 weapon
 
 Installed f8367908 revised the MCC Halo 2 Old Mombasa AI copy 104587d6. Changing the assigned plasma pistol’s Ready time from 0 to 0.75 survived Undo, Redo, a second Save a copy and reopening. All 1,570 placements and palettes stayed intact. The only changed field across 160 decoded definitions was Ready time. Forerunner inspected all four BSPs on revision 278e65da802f. Gameplay and source compilation remain unverified.
@@ -729,7 +743,7 @@ Each column records the demonstrated scope. A dash means no verified Spark workf
 | Halo CE, Custom Edition | Map and runtime | Cache and tags | Invader, supported sources | Placement, working tags, [particle effects](CREATOR_HANDOFF.md#edit-effect-timing-and-particles) and [projectile impacts](CREATOR_HANDOFF.md#change-projectile-impacts) | Workshop rooms and custom OBJ scenery | H1A structure, model, collision and Invader CE609 | [Arched tunnel](BSP_WORKSHOP.md#join-rooms-with-an-arch) | Selected operations by adapter | [Private server](CHUPATHINGY_DEDICATED_20261108.md), [Two-player Play and revision](CREATOR_HANDOFF.md#customize-a-private-match) |
 | MCC Halo 1 | Map and runtime | Cache and tags | Selected dependencies | Scenario and native source | Workshop, [moved Firefight room](CREATOR_HANDOFF.md#move-a-prepared-firefight-room-with-its-enemies) and campaign | H1A | [Two-wave pickups in Forerunner](CREATOR_HANDOFF.md#release-a-pickup-when-a-wave-clears), [revised campaign](CREATOR_HANDOFF.md#play-changes-during-a-private-match) | Revision restart verified separately | [Two local peers](CREATOR_HANDOFF.md#workshop-lighting-and-revised-exports--windows-latest-4cd45cc9) |
 | Halo 2 Xbox | Map and disc | Spark and Forerunner | Standalone map from ISO | [Lockout copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | — | — | — | — | — |
-| Halo 2 MCC | Local map | Spark and [Forerunner offline BSP check](#check-a-revised-halo-2-weapon) | — | [Lockout](CREATOR_HANDOFF.md#check-a-halo-2-copy), [Zanzibar scenery and crate](#edit-two-objects-in-one-mcc-copy), [Old Mombasa loadout](#halo-2-campaign-loadouts) and [shared weapon](#check-a-revised-halo-2-weapon) | — | — | [Outskirts first-person view](#load-the-edited-halo-2-outskirts-copy) | — | — |
+| Halo 2 MCC | Local map | Spark and [Forerunner offline BSP check](#check-a-revised-halo-2-weapon) | — | [Lockout](CREATOR_HANDOFF.md#check-a-halo-2-copy), [pickup swaps](#revise-halo-2-pickup-collections), [Zanzibar scenery and crate](#edit-two-objects-in-one-mcc-copy), [Old Mombasa loadout](#halo-2-campaign-loadouts) and [shared weapon](#check-a-revised-halo-2-weapon) | — | — | [Outskirts first-person view](#load-the-edited-halo-2-outskirts-copy) | — | — |
 | Stubbs PC | Local map | Spark | — | [Plaza copy](CREATOR_HANDOFF.md#halo-2-and-stubbs) | — | — | — | — | — |
 | Halo 3 MCC | 38 level files | Tag directory¹ | — | [Placement copy](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) · [Salvation scenery and crate](#edit-two-objects-in-one-mcc-copy) · Sierra 117 | — | — | [Sierra 117 private campaign](#play-the-edited-halo-3-sierra-117-copy) | — | — |
 | ODST MCC | 11 level files | Tag directory¹ | — | [Placement copy](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) · c100 and [SC100 paired edits](#edit-two-objects-in-one-mcc-copy) | — | — | [SC100 private campaign](#play-the-edited-odst-tayari-plaza-copy) | — | — |

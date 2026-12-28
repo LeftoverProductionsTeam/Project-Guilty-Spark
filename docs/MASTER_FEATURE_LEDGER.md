@@ -2,6 +2,8 @@
 
 **Current acceptance · 148 of 475 verified (31.16%), 322 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
+**[P08-007](COMPATIBILITY_MATRIX.md#revise-halo-2-pickup-collections)**. Installed 8cb72407 Halo 2 MCC Lockout swapped battle rifle and sword pickups, restored one in another revision and matched d0353e1e to a one-BSP offline Forerunner check. No pickup gameplay claim.
+
 **[C58-002 and C50-custom-tag-names](CONTINUATION_58_COMPATIBILITY.md#play-the-converted-build-from-spark)**. Installed 8cb72407 Play MCC build passed CE Blood Gulch → H1A → private Forerunner Slayer → Stop. Game and compiled hashes matched 66098915. No extra job. Retail MCC remains open.
 
 **[C45-native-equivalence · Verified](CONTINUATION_45_ENGINEERING.md#compiler-evidence-reconciliation)**. Matched the original 7fb89201 recipe, input manifest and 3739-tag tree, including classic Tool and Invader Edit pins. The two 89421930-byte CE609 outputs match the prototype and final native run identities. Strict comparison matched all 12 decoded tags despite 610 differing bytes. The copied collider vitality change from 0.0001 to 0.5 produced the required mismatch. The actor trial still failed. Diagnostic timing remains separate.
