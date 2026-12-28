@@ -1,6 +1,13 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 107 of 475 verified (22.53%), 363 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 111 of 475 verified (23.37%), 359 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C59 · [Workspace and collaboration](CONTINUATION_59_WORKSPACE.md) · [Windows receipt](fixtures/c59-professional-workspace.json).** One computer and one physical display. Remote networking, physical monitor transfer and long sessions remain separate.
+
+- **C59-001** · C59 Windows 6ff7e2b8 verified actual pointer detachment, retained selection, stale observer refusal with a preserved draft and editing another map without replacing the first. Closing returned the writer with canvas and Undo/Redo intact. A 610 × 690 window reopened and an offscreen position recovered to the available display. A nested non-map drawer returned to its own originating window.
+- **C59-002** · C59 Windows 6ff7e2b8 measured zero actual GL clears over 650 ms in each of the parked and minimized cases. The warm canvas resumed. The third open map retired the oldest GL context and a new renderer retained the document, selection and Undo/Redo. This is the two-renderer setting.
+- **C59-003** · C59 Windows 6ff7e2b8 opened the selected map’s SparkLink panel from Online and displayed Host editing session without the private game server action. The native route survey covered 23 workspaces and two geometry views. Fullscreen used the whole viewport and restored the corner control. The separate browser suite passed 154 tests.
+- **C59-004** · C59 Windows 6ff7e2b8 compiled frozen revision 247 to MCC13 f94cbbbb with 58 collision triangles and two portals. Two offline edits survived host death from revision 248 to 250. Three editors rejoined a new session at revision 0 with new invitations, then reached 3. The previous journal was byte-identical. A separate UI rejection retained the pending operation and old authority, then transitioned cleanly from revision 2 to 0 with fresh shared Undo.
 
 **C48 · [Shared Workshop and recovery](CONTINUATION_48_ENGINEERING.md) · [Original Windows receipts](fixtures/c48-shared-bsp-stability.json).** These five checks cover editable source on one computer. No game client or remote VPN connection was involved.
 
