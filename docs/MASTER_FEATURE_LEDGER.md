@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 155 of 475 verified (32.63%), 315 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 156 of 475 verified (32.84%), 314 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C33-textures** verified from retained [pack recovery](fixtures/texture-resource-recovery-native.json), [57 original Demo images and changed-pack rejection](ORIGINAL_BITMAP_RESTORATION.md#installed-demo-verification), [installed CE and MCC timing](CREATOR_HANDOFF.md#L2313) and [both compiled Prisoner pages](CREATOR_HANDOFF.md#L2691). All 393,216 RGB565 comparisons matched across three renderers. Two Demo references remain unresolved. Scene brightness and the 200 ms target remain open.
 
 **P09-003, P09-007, P9-03, P9-06 and P9-07** remain open. [Local CE artwork and sound settings](COMPATIBILITY_MATRIX.md#ce-menu-assets-and-imported-scenery-in-64f4a5e0) passed source checks. All 15 local counter frames matched the source pixels. The [dense scene and resource checks](COMPATIBILITY_MATRIX.md#dense-ce-lighting-and-relinked-resources-in-51b3e4f7) cover 1,300 synthetic placements and rejection of mismatched assets. Installed assignment, playback, mute and restart are pending. NEW-006 adds pre-build lighting for CE scenery and releases the custom preview override when disabled. Its new browser and matched-camera checks are pending.
 
