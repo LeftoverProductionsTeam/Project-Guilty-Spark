@@ -1068,6 +1068,7 @@ try {
     const swap=partial&&process.env.SPARK_SQUAD_LOCAL_WEAPON==='1';
     const expiry=partial&&process.env.SPARK_SQUAD_WALK==='expiry';
     const rowWalk=expiry||partial&&process.env.SPARK_SQUAD_WALK==='row';
+    const kitWeapon=rowWalk&&process.env.SPARK_SQUAD_KIT_WEAPON==='1'?'forerunner/be_native/technology_grunt':undefined;
     const regroup=rowWalk||partial&&process.env.SPARK_SQUAD_WALK==='regroup';
     const guestWalk=regroup||partial&&process.env.SPARK_SQUAD_WALK==='guest';
     const beyond=guestWalk||partial&&process.env.SPARK_SQUAD_WALK==='joined';
@@ -1400,6 +1401,10 @@ try {
           if(squad.spawner?.minimum)await panel.getByLabel('Random amount').uncheck();
           // Keep the timed wave alive under automatic fire through the deadline.
           if(expiry&&squad===squads[2])await number('Spawn health',10000);
+          // Item ownership is sampled every 30 ticks. The original five-health
+          // actors spawned at 33 and died between the 30 and 60 tick samples.
+          if(kitWeapon&&squad===squads[0])await number('Spawn health',60);
+          if(kitWeapon&&squad===squads[2])await number('Spawn health',350);
           if(reward&&squad!==squads[0]&&squad!==squads[2])await panel.getByLabel('Create actors when the map starts').uncheck({timeout:8000});
         }
         const id=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
@@ -1543,8 +1548,16 @@ try {
               const enemy=bring.getByRole('combobox',{name:/^Enemy ·/});
               await enemy.selectOption(squads[1].actorPath,{timeout:8000});
               await expect(enemy).toHaveValue(squads[1].actorPath);
+              if(kitWeapon){
+                const weapon=bring.getByRole('combobox',{name:/^Weapon ·/});
+                await expect(weapon).toHaveCount(1);
+                await weapon.selectOption(kitWeapon,{timeout:8000});
+                await expect(weapon).toHaveValue(kitWeapon);
+                await expect(enemy).toHaveValue(squads[1].actorPath);
+                console.log('Chose destination enemy and weapon',squads[1].actorPath,kitWeapon);
+              }
             }
-            await confirm.check({timeout:8000});
+            if(!kitWeapon||await confirm.count())await confirm.check({timeout:8000});
             await bring.getByRole('button',{name:'Place fight',exact:true}).click({timeout:8000});
             const rect=await canvas.boundingBox();
             await canvas.click({position:{x:rect.width*.5,y:rect.height*.56},timeout:8000});
@@ -1592,6 +1605,11 @@ try {
               expect(a.actorPath).not.toBe(squads[0].actorPath);
             }
             if(expiry)expect(b.spawner.health).toBe(10000);
+            if(kitWeapon){
+              expect([a.spawner.weapon,b.spawner.weapon]).toEqual([kitWeapon,kitWeapon]);
+              expect([a.spawner.health,b.spawner.health]).toEqual([60,350]);
+              expect([0,2].map(i=>doc.campaignEncounters[i].spawner.weapon)).toEqual(Array(2).fill('weapons/plasma pistol/plasma pistol'));
+            }
             expect(steps[3].targetId).toBe(prize.id);
             expect(steps[1].encounterName).toBe(a.name);
             expect(steps[rowWalk?7:arrival?8:6].encounterName).toBe(b.name);
@@ -1606,6 +1624,29 @@ try {
               for(let i=0;i<3;i++)expect(area.position[i]-a.starts[0].position[i]).toBeCloseTo(doc.logic.triggers[0].position[i]-doc.campaignEncounters[0].starts[0].position[i],3);
             }
             if(!swap)for(let i=0;i<3;i++)expect(prize.position[i]-a.starts[0].position[i]).toBeCloseTo(supply.position[i]-doc.campaignEncounters[0].starts[0].position[i],3);
+            if(kitWeapon){
+              // Revise the imported timer rather than relying on the host to
+              // survive a long fight to reach the first inventory sample.
+              await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
+              const inspector=page.locator('.forge-inspector:visible');
+              await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+              const rules=inspector.locator('.forge-logic-events');
+              if(!await rules.evaluate(el=>el.open))await rules.locator(':scope > summary').click();
+              const filter=rules.getByLabel('Show sequences');
+              if(await filter.count())await filter.selectOption('all');
+              const delay=rules.getByLabel('Logic timer seconds',{exact:true});
+              await delay.fill('0.75',{timeout:8000});await delay.press('Tab');
+              await page.keyboard.press('Control+s');
+              await expect.poll(async()=>(await current()).logic.rules[0].event.seconds).toBe(.75);
+              await page.reload();await chooseTool(page,'Map library');
+              await page.locator('.map-card[data-project-id="'+destination+'"]').click();
+              await chooseTool(page,'Level editor');
+              const revised=await current();
+              expect(revised.logic.rules[0].event).toEqual({kind:'timer',seconds:.75});
+              expect(revised.logic.rules[0].actions).toEqual(steps);
+              expect(revised.campaignEncounters).toEqual(copy.campaignEncounters);
+              expect((await call('open_project',{id:originId})).project.quickForge).toEqual(doc);
+            }
             console.log('Transferred independent reward and two stages',prize.position);
             supply=prize;
             playTitle=title;
@@ -2187,6 +2228,13 @@ try {
           expect(unit?.path.replaceAll('\\','/')).toMatch(/^characters\/marine/i);
           console.log('Native patrol unit',entry.name,unit.path,unit.id.toString(16));
         }
+        if(kitWeapon){
+          const link=actor.references.find(r=>r.label==='Actor weapon');
+          const weapon=inspection.tags.find(t=>t.id===link?.targetId);
+          expect(weapon?.class).toBe('weap');
+          expect(weapon.path.replaceAll('\\','/')).toBe(kitWeapon);
+          console.log('Compiled replacement',entry.name,actor.path,weapon.path,weapon.id);
+        }
         if(single){
           const linked=label=>inspection.tags.find(t=>t.id===actor.references.find(r=>r.label===label)?.targetId);
           expect(linked('Actor weapon')?.path.replaceAll('\\','/')).toBe(single.weapon);
@@ -2200,7 +2248,7 @@ try {
           expect(inspection.tags.some(t=>t.class===cls&&t.path.replaceAll('\\','/')==='levels/a10/devices/doors/door small/door small')).toBe(true);
         }
       }
-      receipt.squadCopy={single,crew,puzzles,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={single,crew,puzzles,kitWeapon,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';

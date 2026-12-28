@@ -201,6 +201,8 @@ if (source==='--installed') {
         const walk=process.env.SPARK_SQUAD_WALK;
         if(walk&&!['1','joined','guest','row','regroup','expiry'].includes(walk))throw Error('Choose 1, joined, guest, regroup, expiry or row for the entrance check.');
         if(walk&&(play||combat||crossing||retry||swap||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Use walk-in alone for the private campaign entrance test.');
+        const kitWeapon=process.env.SPARK_SQUAD_KIT_WEAPON==='1';
+        if(kitWeapon&&walk!=='row')throw Error('Check shared fight weapons with the paired row entrance.');
         const partial=!!walk||swap||process.env.SPARK_SQUAD_PARTIAL==='1';
         const arrival=partial||process.env.SPARK_SQUAD_ARRIVAL==='1';
         const transfer=arrival||process.env.SPARK_SQUAD_TRANSFER==='1';
@@ -270,7 +272,7 @@ if (source==='--installed') {
         await context.beginRendering('editor');
         try{
           await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
-            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_PUZZLE:puzzle?'1':'0',SPARK_SQUAD_GARAGE:garage?'1':'0',SPARK_SQUAD_GARAGE_COPY:garage&&process.env.SPARK_SQUAD_GARAGE_COPY==='1'?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',SPARK_SQUAD_PATROL:allied?'allied':marines?'marines':'',SPARK_SQUAD_PASSAGE:reversePatrol?'reverse':passage?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
+            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_PUZZLE:puzzle?'1':'0',SPARK_SQUAD_GARAGE:garage?'1':'0',SPARK_SQUAD_GARAGE_COPY:garage&&process.env.SPARK_SQUAD_GARAGE_COPY==='1'?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_KIT_WEAPON:kitWeapon?'1':'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',SPARK_SQUAD_PATROL:allied?'allied':marines?'marines':'',SPARK_SQUAD_PASSAGE:reversePatrol?'reverse':passage?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
               SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
           if((walk==='expiry'&&!receipt.squadCopy?.expiry)||(['regroup','row','expiry'].includes(walk)&&!receipt.squadCopy?.regroup)||(walk&&!receipt.squadCopy?.walkArea)||(crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||single!==!!receipt.squadCopy?.single||receipt.squadCopy?.encounters!==(single?1:transfer?2:4)||!receipt.squadCopy.sha256)
@@ -279,6 +281,7 @@ if (source==='--installed') {
           if(marines!==!!receipt.squadCopy.marinePatrol||allied!==!!receipt.squadCopy.alliedPatrol)throw Error('Patrol actor mismatch.');
           if(crew!==!!receipt.squadCopy.crew)throw Error('AI crew fixture does not match the requested test.');
           assertion(receipt.squadCopy.puzzles?.length??0).toBe(puzzle?3:0);
+          assertion(receipt.squadCopy.kitWeapon).toBe(kitWeapon?'forerunner/be_native/technology_grunt':undefined);
           if(garage||puzzle){
             const machine=path.join(tags,'levels/a10/devices/doors/door small/door small.device_machine');
             assertion(await digest(machine)).toBe('7ba01243af80e594f284992b39b4125095e39e7f4c702c8c87674b6c19fabdf8');
@@ -1818,7 +1821,7 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     HALO_CUSTOM_EDITION:'true',HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'menu:wait',
     HALO_NETWORK_TEST_ACTORS:'0.2',HALO_EXIT_AFTER:build.crossing?'62':'18',HALO_SCREENSHOT_LIMIT:'2'});
   if(build.crew)console.log('Crew cache',build.sha256);
-  if(build.single||build.crew)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.1',HALO_NETWORK_TEST_ITEMS:'1'});
+  if(build.single||build.crew||build.kitWeapon)Object.assign(env,{HALO_NETWORK_TEST_ACTORS:'0.1',HALO_NETWORK_TEST_ITEMS:'1'});
   if(build.walkArea)Object.assign(env,{HALO_TEST_INPUT:'menu:'+[
     ...Array(8).fill('wait'),...Array(7).fill('hold:W'),'wait'].join(','),HALO_NETWORK_TEST_ACTORS:'0.1',HALO_EXIT_AFTER:'22'});
   const combat=process.env.SPARK_SQUAD_COMBAT==='1';
@@ -2073,6 +2076,32 @@ function checkCrewTrace(log,{crew,names},garageOutput){
   throw Error('No live selective exit: '+JSON.stringify({crew,roles,controls:controls.size,changes:changes.slice(-10),items:items.slice(0,4)}));
 }
 
+// Join the current inventory slot to the same living unit, item and holder
+// in one simulation tick. Peer-local object indices can differ.
+function checkStageWeapons(log,role,actors,groups,path){
+  const held=new Map(),equipped=[],samples=[];
+  for(const m of log.matchAll(/network test: item (\d+) (\d+) [-.\d]+ [-.\d]+ [-.\d]+ (-?\d+) [01] ([^\r\n]+)/g)){
+    if(+m[3]>=0)held.set(m[1]+'/'+m[2]+'/'+m[3],m[4].trim().replaceAll('\\','/').toLowerCase().replace(/\.weapon$/,''));
+  }
+  const alive=new Set(actors.map(a=>a.tick+'/'+a.id));
+  for(const m of log.matchAll(/network test: unit weapons (\d+) (host|client) ([0-9a-f]{8}) ((?:[0-9a-f]{8} ){4})current ([0-3])\b/g)){
+    if(m[2]!==role||!alive.has(m[1]+'/'+m[3]))continue;
+    const slot=groups.findIndex(group=>group.has(m[3]));
+    if(slot===-1||equipped[slot])continue;
+    const weapon=m[4].split(' ')[+m[5]];
+    if(weapon==='ffffffff')continue;
+    const tag=held.get(m[1]+'/'+(parseInt(weapon,16)&65535)+'/'+(parseInt(m[3],16)&65535));
+    const sample={tick:+m[1],id:m[3],weapon,tag};
+    if(samples.length<4||tag)samples.push(sample);
+    if(tag===path)equipped[slot]=sample;
+  }
+  console.log('Transferred fight weapons',JSON.stringify({role,equipped,samples:samples.slice(-5),held:[...held].slice(0,5)}));
+  for(const i of [0,1])assertion(equipped[i]?.tag,role+' stage '+(i+1)+' equipped weapon').toBe(path);
+  assertion(equipped[0].id).not.toBe(equipped[1].id);
+  assertion(equipped[0].tick).toBeLessThan(equipped[1].tick);
+  return equipped;
+}
+
 function checkCampaignTrace(log,map,build,runtime,role,garageOutput){
   const marker=log.split(/\r?\n/).find(l=>l.toLowerCase().includes('custom edition map '+map.toLowerCase()+'@ce:')&&/\d+ tags, \d+ model parts/.test(l));
   const ticks=[...log.matchAll(/network test: tick (\d+) player 0: \([-\d.]+ [-\d.]+ [-\d.]+\) h([\d.]+)\//g)]
@@ -2128,6 +2157,13 @@ function checkCampaignTrace(log,map,build,runtime,role,garageOutput){
     actors.sort((a,b)=>a.tick-b.tick);
     const nearStart=(a,index)=>build.starts[index].some(p=>Math.hypot(...p.map((x,i)=>x-a.pos[i]))<2);
     const first=build.regroup?actors.find(a=>nearStart(a,1)):actors[0];
+    // Keep the equipment evidence independent from the guest crossing check.
+    if(build.kitWeapon){
+      const firstIds=new Set(actors.filter(a=>a.tick>0&&a.tick<=90&&nearStart(a,0)).map(a=>a.id));
+      const nextIds=new Set(actors.filter(a=>nearStart(a,1)&&!firstIds.has(a.id)).map(a=>a.id));
+      console.log('Fight at the entrance',role,log.split(/\r?\n/).filter(line=>/network test: tick (330|360|390) player/.test(line)).slice(0,3));
+      checkStageWeapons(log,role,actors,[firstIds,nextIds],build.kitWeapon);
+    }
     const initial=build.regroup?actors.filter(a=>nearStart(a,0)&&a.tick<entered?.tick):[];
     const ids=new Set(initial.map(a=>a.id));
     const deaths=actorRows.filter(m=>m[9]==='1'&&ids.has(m[2])).map(m=>+m[1]).sort((a,b)=>a-b);
