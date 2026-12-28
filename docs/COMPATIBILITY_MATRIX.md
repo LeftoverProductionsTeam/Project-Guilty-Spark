@@ -110,6 +110,8 @@ Installed Spark f8367908 and the private Forerunner companion verified the edite
 
 The first private fileset had no fonts. Ark rendered the menu background but could not construct its controls. Staging the matching h2_fonts table and eight referenced fonts alongside the shared caches, menu and textures fixed the test. Two loading-screen images failed to decode. Both reviewed frames show the opening cinematic. The session did not test audio, first-person control, the modified AI spawn, measured weapon timing, checkpoint reload, recompilation or a direct launch from Spark.
 
+Pending follow-up for the same revision · Set SPARK_QA_H2_SKIP_OPENING=1 for the installed case to request two opening skips using the [existing Ark test interface](https://github.com/ChupathingyCE/chupathingyce/blob/f901146bd0d360575d3b602ae7c751ab5a0723ca/source/main/main.c). Require a later profile write and review the first-person frames separately. The guard wait expired before launch.
+
 The test uses the [ChupathingyCE campaign menu interface](https://github.com/ChupathingyCE/chupathingyce/blob/f901146bd0d360575d3b602ae7c751ab5a0723ca/port/linux/game/halo2/h2_menu.c) from the installed [pinned revision](https://github.com/ChupathingyCE/chupathingyce/pull/4254). The private copy retained Forerunner’s companion notices. No upstream implementation was copied into Spark.
 
 ### Check a revised Halo 2 weapon

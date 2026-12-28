@@ -1037,7 +1037,9 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   if(h2){
     // Pinned Ark h2_menu.c accepts native screen IDs, including the full scenario name.
     delete game.HALO_H3_START_MISSION;
-    Object.assign(game,{HALO_H2_FONTS:path.join(dir,'h2_fonts'),HALO_TEST_FRONT_END:'1',HALO_H2_MENU:'1',HALO_H2_START_SCREEN:'0',HALO_H2_CAMPAIGN:'1',HALO_H2_BETA_MENU:'0',HALO_H2_ALL_LEVELS:'1',
+    Object.assign(game,{HALO_H2_FONTS:path.join(dir,'h2_fonts'),HALO_TEST_FRONT_END:'1',
+      ...(process.env.SPARK_QA_H2_SKIP_OPENING==='1'?{HALO_TEST_COMMANDS_FRONT_END:'1',HALO_TEST_COMMANDS:'L90:@skip;L195:@skip'}:{}),
+      HALO_H2_MENU:'1',HALO_H2_START_SCREEN:'0',HALO_H2_CAMPAIGN:'1',HALO_H2_BETA_MENU:'0',HALO_H2_ALL_LEVELS:'1',
       HALO_H2_MENU_PATH:'campaign,restart_solo_campaign,scenarios\\solo\\03a_oldmombasa\\03a_oldmombasa,!'});
   }else game.HALO_H3_START_MISSION=mission;
   Object.assign(game,{HALO_UPDATE_AUTO:'false',HALO_NET_LIST_GAMES:'false',HALO_PACK_MENUS:mode,HALO_CONFIG_PATH:game.HALO_CONFIG_FILE,
@@ -1060,6 +1062,8 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     console.log(title+' launch trace',JSON.stringify([...selected.slice(0,23),...selected.slice(-5),...lines.slice(-6)].map(l=>l.slice(0,260))));
     console.log(title+' mission events',JSON.stringify(lines.filter(l=>/check.?point|tick\s*[=: ]\s*\d+|training0|ready in|h3 (?:hs|script|save):|player.*(body|alive)/i.test(l)&&!l.includes("is corrected:")).slice(-18).map(l=>l.slice(0,210))));
     if(h2){
+      const play=[...new Set(lines.filter(l=>/test command at tick|h2 save:|h2 script print:.*(?:skip|end|begin|start|mission|player)|h2.*(?:player|chief).*leaf|h2.*(?:plasma_pistol|plasma pistol).*0\.75/i.test(l)))];
+      console.log('Outskirts player',JSON.stringify(play.slice(-24).map(l=>l.slice(0,210))));
       const events=[...new Set(lines.filter(l=>/maps_halo2|h2 menu path:|h2 menu: .*(?:opened|not made|font_table|no h2_fonts|profile taken|available|campaign options|could not|attract)|h2 level: 03a_oldmombasa|h2 menu: starting|03a_oldmombasa.*frames|checkpoint.*tick|h2 (?:ai|campaign):.*tick|player start |player.*(?:spawn|leaf)|h2.*difficulty/i.test(l)))];
       console.log('Outskirts events',JSON.stringify([...events.slice(0,30),...events.slice(-15)].map(l=>l.slice(0,280))));
     }
@@ -1080,6 +1084,11 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     assertion(/h2 level: 03a_oldmombasa: a direct level .* from d:[\\/]maps_halo2[\\/]03a_oldmombasa\.map/i.test(log),'Outskirts virtual level path').toBe(true);
     assertion(/h2 menu: starting scenarios\\solo\\03a_oldmombasa\\03a_oldmombasa at difficulty 1\b/i.test(log)).toBe(true);
     assertion(log.includes("h2 save: checkpoint at tick 3 written to the profile's savegame_h2.bin")).toBe(true);
+    if(process.env.SPARK_QA_H2_SKIP_OPENING==='1'){
+      assertion(/test command at tick \d+: @skip/.test(log)).toBe(true);
+      // A later profile save is separate from the cinematic's opening checkpoint.
+      assertion(/h2 save: checkpoint at tick [1-9]\d{2,} written to the profile's savegame_h2.bin/.test(log)).toBe(true);
+    }
   }else if(h3){
     assertion(/h3 level: 010_jungle: a direct level .* from d:[\\/]maps_halo3[\\/]010_jungle\.map/i.test(log),'Sierra 117 virtual level path').toBe(true);
     assertion(log.includes('player start 0 at -9.14 175.69 4.76 facing -129.8')).toBe(true);
