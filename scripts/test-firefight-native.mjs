@@ -38,6 +38,8 @@ const supplyReview=zombieModeReview||enhancedResupplyReview||wavePickup;
 const enhancedTitle=enhancedResupplyReview?'Zombie Apocalypse Enhanced Kit':originalPistolReview?'Zombie Apocalypse Enhanced Original Pistol':'Zombie Apocalypse Enhanced';
 const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==='1';
 const moveRoom=process.env.SPARK_NATIVE_MOVE_ROUND==='1';
+const transferRoom=process.env.SPARK_NATIVE_ROOM_TRANSFER==='1';
+if(transferRoom&&(!zombieModeReview||!wavePickup||resultReview||moveRoom))throw Error('Room transfer needs the two-wave Survival supply fixture');
 if(moveRoom&&(!creatorModeReview||zombieModeReview||enhancedZombieReview||process.env.SPARK_NATIVE_WAVE_ZONES!=='1'))throw Error('Room movement requires a two-zone Firefight creator round');
 const nativeRoundFacing=process.env.SPARK_NATIVE_FIREFIGHT_FACING==='1'?-135:null;
 const ceMissionReview=process.env.SPARK_NATIVE_CE_MISSION_REVIEW==='1';
@@ -644,7 +646,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
    await expect.poll(async()=>(await state(created.project.id)).history?.head?.current).toBeTruthy();
    const beforeWorkshop=(await state(created.project.id)).history.head.current;
-   await page.getByRole('button',{name:moveRoom?'Start with one room':'Two rooms + corridor + ramp',exact:true}).click();
+   await page.getByRole('button',{name:moveRoom||transferRoom?'Start with one room':'Two rooms + corridor + ramp',exact:true}).click();
    // The dedicated save reproduction still sends Ctrl+S immediately. For a
    // gameplay fixture wait for the async Workshop edit to reach the editor.
    if(!saveOnly){
@@ -656,7 +658,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    await save(created.project.id,beforeWorkshop);
    const p=(await state(created.project.id)).project;
-   expect(p.quickForge.workshop.brushes).toHaveLength(moveRoom?1:4);
+   expect(p.quickForge.workshop.brushes).toHaveLength(moveRoom||transferRoom?1:4);
    report.immediateWorkshopSave={realUi:true,immediate:saveOnly,brushes:p.quickForge.workshop.brushes.length,dirty:(await state(created.project.id)).history.head.dirty};
    if(saveOnly){
     report.sourcePreparation={scope:'No SDK/tag staging or native compilation required for this Save reproduction'};
@@ -1009,11 +1011,75 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     p.firefight.waves[0].groups[0].count=2;
     p.firefight.waves[1].groups[0].count=1;
    }
+   // Loose tags do not prove a matching source across projects. Substitute a
+   // destination weapon explicitly, then remove its reference placement.
+   const supply=transferRoom?{...p.quickForge.placements[1],id:crypto.randomUUID(),
+    name:'Room reward',tagPath:'weapons/pistol/pistol'}:null;
+   if(transferRoom)p.quickForge.placements[1].name='Local shotgun';
    const seed=path.join(output,'authored-round.gsproject');await fs.writeFile(seed,JSON.stringify(p),{flag:'wx'});
    await page.getByRole('button',{name:'Close map '+created.project.title,exact:true}).click();
    const presetReview=countReview&&process.env.SPARK_NATIVE_WAVE_PRESET==='1';
    const zoneReview=process.env.SPARK_NATIVE_WAVE_ZONES==='1';
    if(zoneReview&&(!countReview||presetReview||nativeRoundFacing===null))throw Error('Use the Relay Sweep creator and facing checks without a preset for manual wave routing.');
+   async function expandSection(section){
+    const summary=section.locator(':scope > summary');
+    await revealPagedControl(summary);
+    if(!await section.evaluate(el=>el.open))await summary.click();
+   }
+   async function roomShelf(room){
+    await chooseTool(page,'Level editor');
+    const mode=page.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'BSP Workshop',exact:true});
+    if(await mode.getAttribute('aria-pressed')!=='true')await mode.click();
+    const shelf=page.locator('details.construction-options:visible');
+    if(room&&!await shelf.locator('.volume-set-picker').count()){
+     const toggle=page.getByRole('button',{name:'World Outliner',exact:true});
+     if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+     const tree=page.getByRole('complementary',{name:'World Outliner',exact:true});
+     await tree.getByLabel('Search scene objects').fill(room);
+     await tree.getByRole('button',{name:room,exact:true}).click();
+     if(await toggle.getAttribute('aria-expanded')==='true')await toggle.click();
+    }
+    await expandSection(shelf);
+    return shelf;
+   }
+   const prefabButton=shelf=>shelf.locator('.volume-prefab').getByRole('button',{name:/^Supply room · /});
+   let donorId,donorSource;
+   if(transferRoom){
+    const donor=structuredClone(p);
+    donor.id=crypto.randomUUID();donor.title=donor.quickForge.name='Source Firefight';
+    donor.quickForge.gameMode='firefight';
+    donor.quickForge.placements=[{...supply,position:[1,-4,0.2]}];
+    donor.firefight.spawnZones=[{id:'room-zone',enabled:true,position:[0,3,0.1],radius:2,facingDegrees:-135}];
+    const file=path.join(output,'source-room.gsproject');
+    await fs.writeFile(file,JSON.stringify(donor),{flag:'wx'});
+    const [from]=await call('import_paths',{paths:[file]});
+    donorId=from.project.id;
+    await page.reload();await chooseTool(page,'Map library');await open(from.project.title);await chooseTool(page,'Firefight rules');
+    const pickups=page.locator('details').filter({has:page.locator('summary').filter({hasText:/^Map pickups · /})}).last();
+    await expandSection(pickups);
+    const release=page.getByLabel('Release wave for Room reward',{exact:true});
+    await revealPagedControl(release);await release.selectOption('second');
+    await expect.poll(async()=>(await state(donorId)).project.quickForge.logic?.rules[0]?.event).toEqual({kind:'waveCleared',wave:2});
+    await save(donorId);
+    donorSource=(await state(donorId)).project.quickForge;
+    const shelf=await roomShelf(donorSource.workshop.brushes[0].name);
+    const set=shelf.locator('.volume-set-picker');
+    await expandSection(set);
+    const zones=set.locator('details.volume-contents').filter({hasText:'Enemy spawn zones'});
+    await expandSection(zones);
+    await zones.getByRole('button',{name:'Select zones inside rooms'}).click();
+    await expect(zones.getByRole('checkbox',{name:/^Zone 1/})).toBeChecked();
+    const items=set.locator('details.volume-contents').filter({hasText:'Gameplay items'});
+    await expandSection(items);
+    await items.getByRole('checkbox',{name:/Room reward/}).check();
+    await set.getByRole('checkbox',{name:/Copy connections and independent counters/}).check();
+    await expect(set.getByRole('checkbox',{name:/Copy connections and independent counters.*1 sequences/})).toBeChecked({timeout:5000});
+    await set.getByLabel('Set name',{exact:true}).fill('Supply room');
+    await set.getByRole('button',{name:'Save set with 1 item and 1 zone',exact:true}).click();
+    await expect(prefabButton(shelf)).toBeVisible();
+    console.log('Saved Firefight room with zone and linked pickup');
+    await close();await start();await chooseTool(page,'Map library');
+   }
    if(presetReview){
     const donor=structuredClone(p);donor.id=crypto.randomUUID();donor.title=donor.quickForge.name='Preset source';donor.quickForge.gameMode='firefight';
     donor.firefight.spawnZones[0]={id:'west',position:[-3,-1,0.1],radius:1,enabled:true};
@@ -1290,10 +1356,11 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     const wave=p.firefight.waves[0].id;
     for(const [section,label] of [[/^Doors and machines · /,'Opening wave for Supply barricade'],[/^Map pickups · /,'Release wave for Supply shotgun']]){
      if(timeoutReview&&label.startsWith('Opening wave'))continue;
+     if(transferRoom&&!reopen&&label.startsWith('Release wave'))continue;
      const heading=page.locator('summary').filter({hasText:section});
      await revealPagedControl(heading);
      if(!await heading.evaluate(el=>el.parentElement.open))await heading.click();
-     const control=page.getByLabel(label,{exact:true});
+     const control=transferRoom&&label.startsWith('Release wave')?page.getByLabel(/^Release wave for Room reward/):page.getByLabel(label,{exact:true});
      await revealPagedControl(control);
      if(!reopen){
       await expect(control).toHaveValue('');
@@ -1318,6 +1385,88 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     }
    }
    if(timeline)await timelineFields(false);
+   if(transferRoom){
+    const snapshot=async()=>{
+     const q=(await state(id)).project;
+     return {workshop:q.quickForge.workshop,items:q.quickForge.placements,rules:q.quickForge.logic.rules,
+      zones:q.firefight.spawnZones,waves:q.firefight.waves};
+    };
+    const before=await snapshot();
+    console.log('Opening recipient Workshop');
+    const shelf=await roomShelf();
+    const scene=page.getByLabel('top orthographic editing view',{exact:true});
+    const button=prefabButton(shelf);
+    await expect(button).toBeVisible({timeout:8000});await expect(scene).toBeVisible({timeout:8000});
+    await button.hover();
+    const from=await button.boundingBox(),to=await scene.boundingBox();
+    await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
+    await page.mouse.down();
+    try{
+     await page.mouse.move(to.x+to.width*.68,to.y+to.height/2,{steps:14});
+     await expect(page.getByText('Drop shape into a BSP view',{exact:true})).toBeVisible();
+    }finally{await page.mouse.up();}
+    const dialog=page.locator('dialog.forge-paste-materials[open]');
+    await expect(dialog).toBeVisible({timeout:8000});
+    const commit=dialog.getByRole('button',{name:'Place with zones',exact:true});
+    await expect(commit).toBeDisabled();
+    const local=dialog.getByLabel('Use for this object');
+    await expect(local.locator('option')).toHaveCount(2,{timeout:4000});
+    await expect(local.locator('option').last()).toContainText('weapons/shotgun/shotgun');
+    await local.selectOption({index:1});
+    await dialog.getByRole('checkbox',{name:'Include enemy zones'}).check();
+    const second=dialog.locator('details').filter({hasText:'Wave 2 ·'});
+    await expandSection(second);
+    await second.locator('select').selectOption({index:1});
+    await expect(dialog.getByRole('checkbox',{name:/Keep connections and independent counters/})).toBeChecked();
+    await dialog.getByLabel('New wave',{exact:false}).selectOption('1');
+    await expect(commit).toBeEnabled({timeout:5000});
+    await commit.click();
+    await page.waitForFunction(()=>!document.querySelector('dialog.forge-paste-materials[open]'),null,{timeout:10000});
+    await expect.poll(async()=>(await snapshot()).workshop.brushes.length,{timeout:15000}).toBe(2);
+    const placed=await snapshot();
+    expect(placed.zones).toHaveLength(2);expect(placed.items).toHaveLength(3);
+    expect(placed.items[2].tagPath).toBe('weapons/shotgun/shotgun');
+    const newZone=placed.zones[1].id,newItem=placed.items[2].id;
+    expect(newZone).not.toBe('room-zone');expect(newItem).not.toBe(supply.id);
+    expect(placed.waves[1].groups[0].spawnZoneId).toBe(newZone);
+    expect(placed.rules.flatMap(r=>r.actions)).toContainEqual({kind:'releaseSupplies',targetId:newItem});
+    console.log('Placed set',placed.zones,placed.items[2].position);
+    const set=shelf.locator('.volume-set-picker');
+    await expandSection(set);
+    await set.getByRole('button',{name:'Select last drop',exact:true}).click({timeout:6000});
+    const target=[10,3,0.1];
+    for(const [axis,key] of ['Move X','Move Y','Lift Z'].entries())
+     await set.getByLabel(key,{exact:true}).fill(String(target[axis]-placed.zones[1].position[axis]));
+    await set.getByRole('button',{name:'Apply to set',exact:true}).click();
+    await expect.poll(async()=>(await snapshot()).zones[1].position[0]).toBeCloseTo(10,4);
+    const moved=await snapshot();
+    console.log('Repositioned room',moved.items.map(i=>[i.name,i.position]),moved.zones.map(z=>z.position));
+    expect(moved.workshop.brushes[0]).toEqual(before.workshop.brushes[0]);
+    expect(moved.workshop.brushes[1]).not.toEqual(placed.workshop.brushes[1]);
+    expect(moved.items[0]).toEqual(before.items[0]);expect(moved.zones[0]).toEqual(before.zones[0]);
+    expect(moved.zones[1]).toMatchObject({id:newZone,enabled:true,facingDegrees:-135});
+    expect(moved.items[2].id).toBe(newItem);
+    target.forEach((v,k)=>expect(moved.zones[1].position[k]).toBeCloseTo(v,4));
+    [11,-4,.2].forEach((v,k)=>expect(moved.items[2].position[k]).toBeCloseTo(v,4));
+    for(const [key,expected] of [['z',placed],['z',before],['y',placed],['y',moved]]){
+     await page.keyboard.press('Control+'+key);await expect.poll(snapshot).toEqual(expected);
+    }
+    const toggle=page.getByRole('button',{name:'World Outliner',exact:true});
+    if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+    const tree=page.getByRole('complementary',{name:'World Outliner',exact:true});
+    await tree.getByLabel('Search scene objects').fill('Local shotgun');
+    await tree.getByRole('button',{name:'Local shotgun',exact:true}).click({timeout:6000});
+    await tree.getByRole('button',{name:'Delete',exact:true}).click({timeout:6000});
+    moved.items.splice(1,1);
+    await expect.poll(snapshot).toEqual(moved);
+    await save(id);
+    p.quickForge.placements=moved.items;
+    p.firefight.waves=moved.waves;
+    report.roomTransfer={moved,undoRedo:true,source:donorId,destination:id};
+    await chooseTool(page,'Firefight rules');
+    await timelineFields(true);
+    console.log('Undo, Redo and transfer choices passed');
+   }
    await revealPagedControl(prepare());await prepare().click();await expect(page.getByRole('status').filter({hasText:'Native solo source attached'})).toBeVisible();
    const source=async()=>(await state(id)).project?.quickForge.logic?.handwrittenSources?.find(source=>source.filename==='gs_firefight.hsc')?.content;
    await expect.poll(source).toContain('(script startup gs_ff_bootstrap');
@@ -1375,8 +1524,16 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await page.screenshot({path:path.join(output,'firefight-prepared.png')});
    await close();await start();
    await chooseTool(page,'Map library');await open(title);
-   await expect.poll(source).toBe(expected);const rules=(await state(id)).project.firefight;expect(rules.playerCount).toBe(1);expect(rules.teamLives).toBe(1);expect(rules.waves).toEqual(originalZombie?savedRules.waves:p.firefight.waves);const initialZones=originalZombie?savedRules.spawnZones:p.firefight.spawnZones;expect(rules.spawnZones).toEqual(zoneReview?report.zoneRouting.zones:nativeRoundFacing===null?initialZones:[{...initialZones[0],facingDegrees:nativeRoundFacing}]);
+   await expect.poll(source).toBe(expected);const rules=(await state(id)).project.firefight;expect(rules.playerCount).toBe(1);expect(rules.teamLives).toBe(1);expect(rules.waves).toEqual(originalZombie?savedRules.waves:p.firefight.waves);const initialZones=originalZombie?savedRules.spawnZones:p.firefight.spawnZones;expect(rules.spawnZones).toEqual(transferRoom?report.roomTransfer.moved.zones:zoneReview?report.zoneRouting.zones:nativeRoundFacing===null?initialZones:[{...initialZones[0],facingDegrees:nativeRoundFacing}]);
    if(nativeRoundHud)expect(rules.nativeHudMessages).toBe(true);
+   if(transferRoom){
+    const restored=(await state(id)).project.quickForge;
+    expect(restored.workshop).toEqual(report.roomTransfer.moved.workshop);
+    expect(restored.placements).toEqual(report.roomTransfer.moved.items);
+    expect(restored.logic.rules).toEqual(report.roomTransfer.moved.rules);
+    expect((await call('open_project',{id:donorId})).project.quickForge).toEqual(donorSource);
+    Object.assign(report.roomTransfer,{reopened:true,sourceUnchanged:true});
+   }
    if(wavePickup)expect((await state(id)).project.activeBuildTarget).toBe(p.activeBuildTarget);
    if(supplyReview){
     const rules=(await state(id)).project.quickForge.logic.rules;
@@ -1644,7 +1801,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     for(let j=0;j<=i;j++){
       const position=(await field(prefix+'.squads[0].starting_locations['+j+'].position')).split(',').map(Number);
       const expected=moveRoom?(i===0?[4,3,0.1]:[1.625+j*0.75,2.625,0.1]):
-        i===0?(zoneReview?[3,-3,0.1]:[4,3,0.1]):[3.625+j*0.75,2.625,0.1];
+        i===0?(zoneReview?[3,-3,0.1]:[4,3,0.1]):[(transferRoom?9.625:3.625)+j*0.75,2.625,0.1];
       expect(position).toHaveLength(3);position.forEach((value,k)=>expect(value).toBeCloseTo(expected[k],5));nativePositions.push(position);
       const facing=Number(await field(prefix+'.squads[0].starting_locations['+j+'].facing'));
       const expectedFacing=moveRoom?(i===0?-180:-45):zoneReview&&i===0?90:nativeRoundFacing??0;
