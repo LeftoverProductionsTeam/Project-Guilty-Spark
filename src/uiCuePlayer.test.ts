@@ -7,6 +7,8 @@ import type {Project} from './types';
 const {load}=vi.hoisted(()=>({load:vi.fn()}));
 vi.mock('./api',()=>({native:true,call:load}));
 const ref={projectId:'local',sourceHash:'a'.repeat(64),tagId:25,pitchRange:0,permutation:0,label:'Cursor'};
+const source:NonNullable<Project['source']>={originalPath:'ui.map',preservedPath:'copy/ui.map',
+  engine:'Custom Edition',scenarioPath:'ui/ui',cacheVersion:609,sha256:ref.sourceHash};
 const enabled={...DEFAULT_INTERFACE,uiAudioEnabled:true,cues:{select:ref}};
 const muted={...enabled,uiAudioEnabled:false};
 const sample={sourceSha256:ref.sourceHash,mime:'audio/wav',bytes:[1,2]};
@@ -25,7 +27,7 @@ describe('optional menu sound ownership',()=>{
     const cue={...ref,projectId:'relinked',sampleSha256:'b'.repeat(64)};
     const prefs={...enabled,cues:{select:cue}};
     const link=(hash:string)=>publishTextureResources({id:cue.projectId,
-      source:{sha256:ref.sourceHash,resourceSha256:{'sounds.map':hash.repeat(64)}} as Project['source']});
+      source:{...source,resourceSha256:{'sounds.map':hash.repeat(64)}}});
     link('1');
     load.mockResolvedValue({...sample,sourceSampleSha256:cue.sampleSha256});
     await player.play('select',prefs,true);
@@ -44,7 +46,7 @@ describe('optional menu sound ownership',()=>{
   it('discards a pending read when the library is relinked',async()=>{
     const id='pending-relink',prefs={...enabled,cues:{select:{...ref,projectId:id}}};
     const loading=player.play('select',prefs,true);
-    publishTextureResources({id,source:{sha256:ref.sourceHash} as Project['source']});
+    publishTextureResources({id,source});
     player.sync(prefs);
     await expect(loading).rejects.toThrow(/sound changed/);
     expect(playerAudio.play).not.toHaveBeenCalled();

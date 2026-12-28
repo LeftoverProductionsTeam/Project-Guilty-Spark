@@ -37,8 +37,9 @@ describe('Interface Studio sprite artwork',()=>{
   });
   it('ties a CE indexed tag to the selected bank even if another bank has identical page dimensions',()=>{
     const {tag,layout,preview,resourceSha256}=fixture();
-    const project=(bank:string)=>({id:tag.projectId,source:{sha256:tag.sourceSha256,cacheVersion:609,
-      resourceSha256:{'bitmaps.map':bank}}} as Project);
+    const project=(bank:string):Pick<Project,'id'|'source'>=>({id:tag.projectId,source:{
+      originalPath:'ui.map',preservedPath:'copy/ui.map',engine:'Custom Edition',scenarioPath:'ui/ui',
+      sha256:tag.sourceSha256,cacheVersion:609,resourceSha256:{'bitmaps.map':bank}}});
     const inspection={sha256:tag.sourceSha256,tags:[{id:tag.bitmapTagId,class:'bitm',external:true}]} as MapInspection;
     const pin=pinOwnedInterfaceBitmap(project(resourceSha256),inspection,tag.bitmapTagId);
     expect(pin.resourceSha256).toBe(resourceSha256);

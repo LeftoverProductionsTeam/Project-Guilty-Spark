@@ -27,7 +27,7 @@ export function validLocalInterfaceBitmapRef(value:unknown):value is LocalInterf
       Number.isInteger(item.sprite.sequence) && item.sprite.sequence>=0 && item.sprite.sequence<256 &&
       Number.isInteger(item.sprite.frame) && item.sprite.frame>=0 && item.sprite.frame<64));
 }
-export function pinOwnedInterfaceBitmap(project:Project,inspection:MapInspection,bitmapTagId:number):LocalInterfaceBitmapRef {
+export function pinOwnedInterfaceBitmap(project:Pick<Project,'id'|'source'>,inspection:MapInspection,bitmapTagId:number):LocalInterfaceBitmapRef {
   const sha256=project.source?.sha256;
   if(!sha(sha256) || !sha(inspection?.sha256) || sha256.toLowerCase()!==inspection.sha256.toLowerCase())
     throw new Error('Select a locally preserved, exact-source Halo map before choosing theme artwork');
@@ -39,7 +39,7 @@ export function pinOwnedInterfaceBitmap(project:Project,inspection:MapInspection
   return {projectId:project.id,sourceSha256:inspection.sha256.toLowerCase(),bitmapTagId,
     ...(resource?{resourceSha256:resource.toLowerCase()}:{})};
 }
-export function matchesOwnedInterfaceBitmap(ref:LocalInterfaceBitmapRef|null|undefined, project:Project|null,
+export function matchesOwnedInterfaceBitmap(ref:LocalInterfaceBitmapRef|null|undefined, project:Pick<Project,'id'|'source'>|null,
     inspection:MapInspection|null):boolean {
   return validLocalInterfaceBitmapRef(ref) && !!project && !!inspection &&
     ref.projectId===project.id && project.source?.sha256?.toLowerCase()===ref.sourceSha256.toLowerCase() &&
