@@ -238,6 +238,8 @@ pub struct ShaderPreview {
     #[serde(default)] pub detail_function:u16,
     #[serde(default)] pub micro_detail_function:u16,
     #[serde(default)] pub detail_scales:[f32;3],
+    #[serde(default)] pub rescale_detail_maps: bool,
+    #[serde(default, skip_serializing_if="Option::is_none")] pub bump_repeat: Option<[f32; 2]>,
     #[serde(default)] pub framebuffer_blend:u16,
     #[serde(default)] pub layers:Vec<ShaderLayer>,
     #[serde(default)] pub stages:Vec<ShaderStage>,
@@ -2019,7 +2021,15 @@ fn shader_bitmap_references(
         alpha_blended:glass||tag.class=="soso"&&flags&8!=0,decal:if glass{flags&2!=0}else{tag.class=="soso"&&flags&8!=0},
         kind:if tag.class=="senv"{"environment"}else if glass{"glass"}else{"model"}.into(),
         shader_type:if tag.class=="senv"{r.u16(at+0x2a)?}else{0},
-        detail_function:if !glass&&tag.references.iter().any(|v|matches!(v.label.as_str(),"Primary detail map"|"Detail map")){r.u16(at+if tag.class=="senv"{0xb0}else{0xd4})?}else{0},
+        // The diffuse flags are distinct from the environment flags at 0x28.
+        // The compiled bump repeat is a pair, even when the authoring scale is scalar.
+        rescale_detail_maps: tag.class == "senv" && r.u16(at + 0x6c)? & 1 != 0,
+        bump_repeat: if tag.class == "senv" && tag.references.iter().any(|v| v.label == "Bump map") {
+            r.f32(at + 0x138).ok().zip(r.f32(at + 0x13c).ok())
+                .filter(|(u,v)| u.is_finite() && v.is_finite() && *u > 0. && *v > 0.)
+                .map(|(u,v)| [u,v])
+        } else { None },
+        detail_function:if !glass&&tag.references.iter().any(|v|matches!(v.label.as_str(),"Primary detail map"|"Secondary detail map"|"Detail map")){r.u16(at+if tag.class=="senv"{0xb0}else{0xd4})?}else{0},
         micro_detail_function:if tag.references.iter().any(|v|v.label=="Micro detail map"){r.u16(at+0xf4)?}else{0},
         detail_scales:if tag.class=="senv"{[
             if tag.references.iter().any(|v|v.label=="Primary detail map"){shader_scale(r,at+0xb4)?}else{1.},
@@ -3825,6 +3835,36 @@ mod shader_dependency_tests {
         assert!(shader_bitmap_references(&Reader(&bytes),&region,&mut shader_fixture("sgla"),&ids,at).is_err());
         let truncated=Space{begin:0,end:at+479,address:0};
         assert!(shader_bitmap_references(&Reader(&original),&truncated,&mut shader_fixture("sgla"),&ids,at).is_err());
+    }
+    #[test]
+    fn environment_repeat_flags_and_bump_axes_follow_the_compiled_shader() {
+        let at = 64;
+        let mut bytes = vec![0u8; 1200];
+        let region = Space {begin: 0, end: bytes.len(), address: 0};
+        let ids = std::collections::HashMap::from([(17, "bitm".to_string())]);
+        for offset in [0x88, 0xcc, 0x128] {
+            install_ref(&mut bytes, at + offset, 17, b"mtib");
+        }
+        bytes[at + 0x6c] = 1;
+        bytes[at + 0xb0] = 2;
+        for (offset, repeat) in [(0x124, 3f32), (0x138, 6.), (0x13c, 1.5)] {
+            bytes[at + offset..at + offset + 4].copy_from_slice(&repeat.to_le_bytes());
+        }
+        let read = |data: &[u8]| {
+            let mut tag = shader_fixture("senv");
+            shader_bitmap_references(&Reader(data), &region, &mut tag, &ids, at).unwrap();
+            tag.shader_preview.unwrap()
+        };
+        let env = read(&bytes);
+        assert!(env.rescale_detail_maps && !env.alpha_test);
+        assert_eq!(env.bump_repeat, Some([6.,1.5]));
+        assert_eq!(env.detail_function, 2);
+        bytes[at + 0x6c] = 2;
+        bytes[at + 0x13c..at + 0x140].fill(0);
+        let fallback = read(&bytes);
+        assert!(!fallback.rescale_detail_maps);
+        assert_eq!(fallback.bump_repeat, None);
+        assert_eq!(fallback.bump_scale, 3.);
     }
     #[test]
     fn shader_bitmap_id_mismatch_is_not_resolved() {

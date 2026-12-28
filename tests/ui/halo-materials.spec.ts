@@ -11,6 +11,8 @@ test('WebGL renders Halo exterior faces and source transparency without black oc
   console.log('HALO_MATERIAL_PIXELS',JSON.stringify({detailOrder:result.detailOrder,noReflectionDetail:result.noReflectionDetail,maskedDetailOrder:result.maskedDetailOrder,glassAlpha:result.glassAlpha,glassTintSamples:result.glassTintSamples,glassNoDiffuse:result.glassNoDiffuse,glassNativeAngular:result.glassNativeAngular,glassNativeBack:result.glassNativeBack,decal:result.decal,cutout:result.cutout}));
   console.log('HALO_MODEL_VERTEX_REFLECTION',JSON.stringify({tint:result.vertexTint,expected:result.vertexTintExpected,direction:result.vertexDirection,back:result.vertexBack,saturated:result.vertexSaturated,saturatedExpected:result.vertexSaturatedExpected,glError:result.reflectionGlError}));
   expect(result.reflectionGlError).toBe(0);
+  expect(result.detailSizing).toEqual([[255,255,0,255],[0,0,255,255]]);
+  expect(result.terrainBlend).toEqual([[0,255,0,255],[255,0,0,255],[255,0,0,255]]);
   expect(result.bumpedMatte[0]).toBeGreaterThan(result.flatMatte[0]+5);
   expect(result.reversedMatte[0]).toBeLessThan(result.flatMatte[0]-5);
   expect(result.rolledMatte).toEqual(result.bumpedMatte);

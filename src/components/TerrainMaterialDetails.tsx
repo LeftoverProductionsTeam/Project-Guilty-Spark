@@ -37,9 +37,9 @@ export default function TerrainMaterialDetails({
       {preview && <>
         <div><span>Shader class</span><strong>{shader?.class}</strong></div>
         <div><span>UV tiling</span><strong>{preview.uvScale.map(value => formatNumber(value)).join(' × ')}</strong></div>
-        {preview.detailScales && <div><span>Detail tiling</span>
+        {preview.detailScales && <div><span>{preview.rescaleDetailMaps?'Detail tiling · match image size':'Detail tiling'}</span>
           <strong title="Primary, secondary and micro detail">{preview.detailScales.map(value => formatNumber(value)).join(' / ')}</strong></div>}
-        {preview.bumpScale != null && <div><span>Bump scale</span><strong>{formatNumber(preview.bumpScale)}</strong></div>}
+        {preview.bumpScale != null && <div><span>Bump scale</span><strong>{preview.bumpRepeat?.map(value=>formatNumber(value)).join(' × ') ?? formatNumber(preview.bumpScale)}</strong></div>}
         <div><span>Alpha test</span><strong>{preview.alphaTest ? 'On' : 'Off'}</strong></div>
         <div><span>Two-sided</span><strong>{preview.twoSided ? 'On' : 'Off'}</strong></div>
       </>}

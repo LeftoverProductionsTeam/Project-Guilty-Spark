@@ -318,7 +318,7 @@ fn material(root: &Path, id: u32, class: &str, path: &str, paths: &mut Vec<Strin
             "shader_environment",
             836,
             &[136, 184, 204, 252, 296, 804],
-            &[40, 42, 176, 244],
+            &[40, 42, 108, 176, 244],
             &[4, 8, 12, 16, 180, 200, 248, 292],
         ),
         _ => return invalid(format!("Unsupported kit shader {path} ({class})")),
@@ -327,6 +327,9 @@ fn material(root: &Path, id: u32, class: &str, path: &str, paths: &mut Vec<Strin
     let mut data = Reader(&file).bytes(64, len)?.to_vec();
     let mut cursor = 64 + len;
     if class == "senv" {
+        // Compiled maps have a bump repeat pair here. These bytes are
+        // reserved in loose tags. Use the authored scalar, as Invader does.
+        data[0x138..0x140].fill(0);
         // Lens flare precedes the base map.
         if Reader(&data).u32(56)? != 0 {
             cursor += dependency(&file, 64 + 48, cursor)?.len() + 1;
@@ -375,4 +378,33 @@ fn material(root: &Path, id: u32, class: &str, path: &str, paths: &mut Vec<Strin
         return invalid(format!("No base texture for {path}"));
     }
     Ok(tag)
+}
+
+#[test]
+fn environment_repeat_flags_in_loose_shader_ignore_compiled_padding() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("sample.shader_environment");
+    let mut tag = vec![0u8; 64 + 836];
+    tag[36..40].copy_from_slice(b"senv");
+    tag[60..64].copy_from_slice(b"blam");
+    tag[64 + 108..64 + 110].copy_from_slice(&1u16.to_be_bytes());
+    tag[64 + 292..64 + 296].copy_from_slice(&2.5f32.to_be_bytes());
+    for offset in [312,316] {
+        tag[64 + offset..64 + offset + 4].copy_from_slice(&99f32.to_le_bytes());
+    }
+    for (offset, name) in [(136, "base"), (184, "detail"), (296, "bump")] {
+        tag[64 + offset..64 + offset + 4].copy_from_slice(b"bitm");
+        tag[64 + offset + 8..64 + offset + 12].copy_from_slice(&(name.len() as u32).to_be_bytes());
+        tag.extend_from_slice(name.as_bytes());
+        tag.push(0);
+    }
+    std::fs::write(&file, &tag).unwrap();
+    let mut paths = Vec::new();
+    let material = material(root.path(), 3, "senv", "sample", &mut paths).unwrap();
+    let preview = material.shader_preview.unwrap();
+    assert_eq!(paths, ["base", "detail", "bump"]);
+    assert!(preview.rescale_detail_maps);
+    assert_eq!(preview.bump_repeat, None);
+    assert_eq!(preview.bump_scale, 2.5);
+    assert_eq!(std::fs::read(file).unwrap(), tag);
 }

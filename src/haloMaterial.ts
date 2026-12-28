@@ -48,16 +48,16 @@ uniform float reflectionLightmapScale;
 uniform vec4 rippleTransform[4];uniform vec2 rippleVelocity[4];
 
 uniform int kind,shaderType,detailFunction,microFunction,layerCount,detailMask;
-uniform bool bumpIsSpecular,detailAfterReflection;uniform float detailVScale;
+uniform bool bumpIsSpecular,detailAfterReflection;
 uniform bool glassTintPass,hasGlassTintMap;uniform vec3 glassTint;uniform sampler2D glassTintMap;uniform float glassTintScale;
 uniform vec2 baseScale,layerScale[4],layerOffset[4];uniform float layerRotation[4];
 uniform vec2 rotationCenter[4];uniform vec4 motionU[4],motionV[4],motionRotation[4];uniform int layerFlags[4];uniform float time;
-uniform vec3 detailScales;uniform int colorFunction[4],alphaFunction[4];
+uniform vec2 primaryRepeat,secondaryRepeat,microRepeat;uniform int colorFunction[4],alphaFunction[4];
 uniform bool fogEnabled;uniform vec3 fogColor;uniform float fogNear,fogFar,fogMaximum;
 uniform int extraSkyCount;uniform vec3 extraSkyColors[7],extraSkyDirections[7];
 uniform bool overrideLighting,localObjectLighting;uniform vec3 lightDirection,ambientFill,sunFill,bounceFill,bounceDirection,localReflectionTint;uniform float localReflectionBrightness;
 uniform sampler2D normalMap,multipurpose;uniform bool hasNormal,hasMultipurpose,multipurposeXbox,linearOutput,enhancedNormal,enhancedSpecular,enhancedSelfIllum;
-uniform float normalScale,normalStrength,specularStrength,selfIllumStrength;
+uniform vec2 normalScale;uniform float normalStrength,specularStrength,selfIllumStrength;
 uniform bool hasNativeSelfIllum;uniform vec3 selfIllumLower,selfIllumUpper;uniform vec2 selfIllumAnimation;
 uniform bool hasChangeColor,firstMapScreenspace,scaleFirstMapWithDistance;uniform vec3 changeColor;
 uniform vec3 meterMinimum,meterMaximum,meterBackground,meterFlash;
@@ -160,8 +160,13 @@ void main(){
     if(alphaTest&&base.a<0.5)discard;
   }else{
     vec3 detail=vec3(0.5);bool hasDetail=hasPrimary;
-    if(hasPrimary)detail=texture2D(primaryDetail,haloUv*detailScales.x*vec2(1.0,kind==1?detailVScale:1.0)).rgb;
-    if(shaderType>0&&hasSecondary){vec3 other=texture2D(secondaryDetail,haloUv*detailScales.y).rgb;detail=mix(other,detail,base.a);hasDetail=true;}
+    if(hasPrimary)detail=texture2D(primaryDetail,haloUv*primaryRepeat).rgb;
+    if(kind==0&&hasSecondary){
+      vec4 other=texture2D(secondaryDetail,haloUv*secondaryRepeat);
+      // Normal environments use the second layer's alpha. Blended terrain uses the base.
+      detail=mix(other.rgb,detail,shaderType==0?other.a:base.a);
+      hasDetail=true;
+    }
     float detailAmount=1.0;
     if(kind==1&&hasMultipurpose&&detailMask>0){vec4 masks=texture2D(multipurpose,haloUv*baseScale);
       float specular=multipurposeXbox?masks.r:masks.b,change=multipurposeXbox?masks.b:masks.a,aux=multipurposeXbox?masks.a:masks.r;
@@ -169,17 +174,17 @@ void main(){
       detailAmount=mod(float(detailMask),2.0)>0.5?1.0-selected:selected;}
     if(hasDetail&&!(kind==1&&detailAfterReflection)){
       base.rgb=mix(base.rgb,detailBlend(base.rgb,detail,detailFunction),detailAmount);
-      if(kind==4)base.a*=texture2D(primaryDetail,haloUv*detailScales.x).a;
+      if(kind==4)base.a*=texture2D(primaryDetail,haloUv*primaryRepeat).a;
     }
-    if(hasMicro)base.rgb=detailBlend(base.rgb,texture2D(microDetail,haloUv*detailScales.z).rgb,microFunction);
+    if(hasMicro)base.rgb=detailBlend(base.rgb,texture2D(microDetail,haloUv*microRepeat).rgb,microFunction);
     if(kind==1&&hasMultipurpose&&hasChangeColor){vec4 masks=texture2D(multipurpose,haloUv*baseScale);float mask=multipurposeXbox?masks.b:masks.a;base.rgb*=mix(vec3(1.0),changeColor,mask);}
     if(alphaTest){float mask=hasMask?texture2D(alphaMask,haloUv).a:base.a;if(mask<0.5)discard;}
     vec3 surface=base.rgb;
     vec3 bakedLight=hasLight?texture2D(lightMap,haloLightUv).rgb:vec3(1.0);
     base.rgb*=bakedLight;
     vec3 n=normalize(haloNormal)*(gl_FrontFacing?1.0:-1.0);
-    vec3 nativeReflectionNormal=hasReflection&&hasNormal&&nativeBumpedReflection?bumpNormal(n,1.0):n;
-    if(kind!=6&&hasNormal&&enhancedNormal){
+    vec3 nativeReflectionNormal=hasReflection&&hasNormal&&nativeBumpedReflection&&!(kind==0&&bumpIsSpecular)?bumpNormal(n,1.0):n;
+    if(kind!=6&&hasNormal&&enhancedNormal&&!(kind==0&&bumpIsSpecular)){
       vec3 perturbed=bumpNormal(n,normalStrength);
       if(!overrideLighting&&!localObjectLighting){
         vec3 light=lightUnit(lightDirection);
@@ -277,6 +282,20 @@ export function createHaloMaterial(
 ): THREE.ShaderMaterial {
   if(!base&&!glassWithoutDiffuse(metadata))throw Error('This native shader requires its actual diffuse image.');
   const m=metadata,layerCount=Math.min(4,m?.layers?.length??1),kind=m?.kind==='water'?6:m?.kind==='meter'?5:m?.kind==='glass'?4:m?.kind==='generic'?3:m?.kind==='chicago'?2:m?.kind==='model'?1:0;
+  // Use each bitmap's top level, independent of the mip sampled at this distance.
+  // Resolve once per binding so a texture swap recalculates both axes.
+  const repeat=(layer:THREE.Texture|undefined,index:number)=>{
+    const scale=m?.detailScales?.[index]??1;
+    const uv=new THREE.Vector2(scale,scale);
+    if(kind===1&&index===0)uv.y*=m?.detailVScale||1;
+    if(kind===0&&m?.rescaleDetailMaps&&base&&layer){
+      const image=base.image as {width:number;height:number}|null;
+      const tile=layer.image as {width:number;height:number}|null;
+      if(image&&tile&&image.width>0&&image.height>0&&tile.width>0&&tile.height>0)
+        uv.set(scale*image.width/tile.width,scale*image.height/tile.height);
+    }
+    return uv;
+  };
   const meter=m?.meter,inputs=m?.meterInputs??nativeMeterInputs(m,undefined);
   if(kind===5&&(!meter||!inputs||inputs.some(v=>!Number.isFinite(v)||v<0||v>1)))throw Error('Native meter inputs are unavailable for this source preview.');
   // Native constants are packed ARGB8 with nearest-even rounding.
@@ -366,10 +385,11 @@ export function createHaloMaterial(
       detailFunction: { value: m?.detailFunction ?? 0 },
       detailMask:{value:m?.detailMask??0},
       detailAfterReflection:{value:!!m?.detailAfterReflection},
-      detailVScale:{value:m?.detailVScale||1},
       bumpIsSpecular:{value:!!m?.bumpIsSpecular},
       microFunction: { value: m?.microDetailFunction ?? 0 },
-      detailScales: { value: new THREE.Vector3(...(m?.detailScales ?? [1, 1, 1])) },
+      primaryRepeat: { value: repeat(extra.primaryDetail,0) },
+      secondaryRepeat: { value: repeat(extra.secondaryDetail,1) },
+      microRepeat: { value: repeat(extra.microDetail,2) },
       baseScale: { value: new THREE.Vector2(...(m?.uvScale ?? [1, 1])) },
       layerCount: { value: layerCount },
       layerScale: {
@@ -415,7 +435,7 @@ export function createHaloMaterial(
     hasNativeSelfIllum:{value:!!m?.selfIllumination&&m.selfIllumination.source===0},selfIllumLower:{value:new THREE.Vector3(...(m?.selfIllumination?.lower??[0,0,0]))},selfIllumUpper:{value:new THREE.Vector3(...(m?.selfIllumination?.upper??[0,0,0]))},selfIllumAnimation:{value:new THREE.Vector2(m?.selfIllumination?.function??1,m?.selfIllumination?.period??1)},
     hasChangeColor:{value:!!m?.changeColor},changeColor:{value:new THREE.Vector3(...(m?.changeColor??[1,1,1]))},firstMapScreenspace:{value:!!m?.firstMapScreenspace},scaleFirstMapWithDistance:{value:!!m?.scaleFirstMapWithDistance},
     hasNormal:{value:!!extra.normalMap},hasMultipurpose:{value:!!extra.multipurpose},multipurposeXbox:{value:!!m?.multipurposeXbox},linearOutput:{value:false},
-    enhancedNormal:{value:false},enhancedSpecular:{value:false},enhancedSelfIllum:{value:false},normalScale:{value:m?.bumpScale||1},normalStrength:{value:1},specularStrength:{value:.35},selfIllumStrength:{value:1}});
+    enhancedNormal:{value:false},enhancedSpecular:{value:false},enhancedSelfIllum:{value:false},normalScale:{value:kind===0&&m?.bumpRepeat?new THREE.Vector2(...m.bumpRepeat):new THREE.Vector2().setScalar(m?.bumpScale||1)},normalStrength:{value:1},specularStrength:{value:.35},selfIllumStrength:{value:1}});
   if(extra.normalMap&&!extra.alphaMask){material.uniforms.alphaMask.value=extra.normalMap;material.uniforms.hasMask.value=true;}
   material.userData.haloSource=true;
   material.userData.haloAnimated=!!(kind===6&&extra.normalMap&&extra.reflectionCube&&m?.ripples?.some(r=>r.velocity.some(v=>v!==0)))||!!m?.layers?.slice(0,4).some(layer=>layer.animations?.some(a=>a.source===0&&a.function>=2&&a.scale!==0)) ||

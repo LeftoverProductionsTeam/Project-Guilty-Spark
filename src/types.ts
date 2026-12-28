@@ -127,6 +127,8 @@ export interface ShaderPreview {
   bumpScale?: number;
   microDetailFunction?: number;
   detailScales?: [number, number, number];
+  rescaleDetailMaps?: boolean;
+  bumpRepeat?: [number, number];
   framebufferBlend?: number;
   layers?: ShaderLayer[];
   stages?: ShaderStage[];

@@ -112,6 +112,8 @@ To skip an opening patrol, set **First stage** to 2 before choosing **Start figh
 
 ## Find and change a terrain texture
 
+In **Shared material**, **Detail tiling** lists the primary, secondary and fine detail scales. **Match image size** means a texture swap can change the number of repeats to preserve detail size. A pair of **Bump scale** values gives the horizontal and vertical repeats.
+
 1. Open a supported map in **Level editor**. In the viewport toolbar, change **Textured** to **Material Lens**. Click a floor or wall. **Inspector → Shared tag** opens its shader. Check the full path. Two unrelated materials can share a color.
 2. Choose **Back to Textured**. To try your own images, open **Inspector → Scene → Material previews → Match multiple textures by filename**. Select files named after the base bitmap, for example `stone_base.dds` for a bitmap ending in `stone_base`. For ambiguous names, choose a material from the list and attach its image directly.
 3. Select a matched material and choose **Review in Shared tag**. **Clear preview** removes just that temporary image. If you want a lasting change, open **Textures & materials → Bitmap** and select a compatible bitmap in the map. This changes every surface using that shader.

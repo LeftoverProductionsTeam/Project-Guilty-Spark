@@ -9,7 +9,7 @@ import {chooseTool,openDrawer} from './navigation.ts';
 
 // Independent readback of the camera and map identity only. The installed
 // application must process the untouched file through its own importer.
-function stationaryView(bytes,sha){
+function stationaryView(bytes,sha,pad){
   expect(bytes.toString('ascii',0,4)).toBe('HREC');
   expect(bytes.readUInt32LE(4)).toBe(2);
   let mapHash,rate;
@@ -37,9 +37,14 @@ function stationaryView(bytes,sha){
     }
   }
   console.log('Recorded operator camera', {mapHash,rate,frames:frames.length,first:frames[0],last:frames.at(-1)});
-  // Independent hashlib readback of the pinned CE609 cache and its 256 KiB pieces.
-  expect(sha).toBe('81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c');
-  expect(mapHash).toBe('6488eb878876d553d95a78e2408a3065aabdb29c6d6101ab8b81965870873519');
+  if(pad){
+    expect(pad.expectedHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(mapHash).toBe(pad.expectedHash);
+  }else{
+    // Independent hashlib readback of the pinned CE609 cache and its 256 KiB pieces.
+    expect(sha).toBe('81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c');
+    expect(mapHash).toBe('6488eb878876d553d95a78e2408a3065aabdb29c6d6101ab8b81965870873519');
+  }
   const settled=frames.filter(f=>f.tick>=3*rate);
   expect(settled.length).toBeGreaterThan(30);
   const first=settled[0],last=settled.at(-1);
@@ -51,7 +56,7 @@ function stationaryView(bytes,sha){
     forward:first.values.slice(3,6),up:first.values.slice(6,9),fov:first.values[9]*180/Math.PI};
 }
 
-export async function reviewRecordedFrame({page,roots,sha,bmp,projectId,restart,state}){
+export async function reviewRecordedFrame({page,roots,sha,bmp,projectId,restart,state,pad}){
   const files=[];
   for(const dir of roots){
     for(const name of await fs.readdir(dir,{recursive:true}))
@@ -59,7 +64,7 @@ export async function reviewRecordedFrame({page,roots,sha,bmp,projectId,restart,
   }
   console.log('Private recordings',files.map(file=>path.basename(file)));
   expect(files).toHaveLength(1);
-  const shot=stationaryView(await fs.readFile(files[0]),sha);
+  const shot=stationaryView(await fs.readFile(files[0]),sha,pad);
   const stage=page.getByTestId('director-stage'),view=stage.locator('.world-layout:visible');
   const canvas=view.locator('.viewport canvas:visible').first();
   await expect(canvas).toBeVisible({timeout:30000});
@@ -94,6 +99,15 @@ export async function reviewRecordedFrame({page,roots,sha,bmp,projectId,restart,
   console.log('Paired material sample',comparison);
   const resources=await view.evaluate(el=>Object.fromEntries(['sourceShaders','compatibleShaders','sourceLightmaps',
     'sourceDetails','sourceCubes','reflectionIssues','pendingMaterials'].map(k=>[k,el.dataset[k]])));
+  if(pad){
+    expect(shot.forward[2]).toBeLessThan(-.98);
+    for(const side of comparison.pad){
+      const other=pad.colour==='blue'?side.red:side.blue;
+      expect(side[pad.colour]).toBeGreaterThan(side.samples*.10);
+      expect(side[pad.colour]).toBeGreaterThan(other*3);
+    }
+    return {sha,shot,comparison,resources};
+  }
   const save=async()=>{
     await page.keyboard.press('Control+s');
     await expect.poll(async()=>(await state(page,projectId)).history?.head.dirty).toBe(false);
@@ -144,6 +158,7 @@ async function compareView(page,frame,editor){
       images.push(ctx.getImageData(0,0,canvas.width,canvas.height));
     }
     const totals=[0,0,0,0,0,0],errors=[0,0,0],a=[],b=[];
+    const pad=images.map(()=>({samples:0,red:0,blue:0}));
     for(let y=112;y<339;y+=4)for(let x=99;x<525;x+=4){
       if(x>260&&y>189 || x>405&&y>154)continue;
       const colors=images.map(({data,width,height})=>{
@@ -155,6 +170,11 @@ async function compareView(page,frame,editor){
         return rgb;
       });
       if(colors.some(rgb=>!rgb))continue;
+      if(x>=120&&x<260&&y>=160&&y<320)colors.forEach(([red,green,blue],i)=>{
+        pad[i].samples++;
+        if(red>Math.max(green,blue)+24)pad[i].red++;
+        if(blue>Math.max(green,red)+24)pad[i].blue++;
+      });
       colors.flat().forEach((x,i)=>totals[i]+=x);
       for(let i=0;i<3;i++)errors[i]+=Math.abs(colors[0][i]-colors[1][i]);
       for(const [i,[r,g,b0]] of colors.entries())(i?b:a).push(.2126*r+.7152*g+.0722*b0);
@@ -164,7 +184,7 @@ async function compareView(page,frame,editor){
     const correlation=avg(a.map((v,i)=>(v-x)*(b[i]-y)))/(sa*sb);
     const rounded=v=>Math.round(v*1000)/1000;
     if(n<500||!Number.isFinite(correlation))throw Error('Insufficient common visible surface');
-    return {sizes:images.map(i=>[i.width,i.height]),samples:n,meanGame:totals.slice(0,3).map(v=>rounded(v/n)),
+    return {pad,sizes:images.map(i=>[i.width,i.height]),samples:n,meanGame:totals.slice(0,3).map(v=>rounded(v/n)),
       meanEditor:totals.slice(3).map(v=>rounded(v/n)),absoluteError:errors.map(v=>rounded(v/n)),lumaCorrelation:rounded(correlation)};
   },[game,editor].map(buffer=>buffer.toString('base64')));
 }

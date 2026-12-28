@@ -27,6 +27,29 @@ const metadata: ShaderPreview = {
   framebufferBlend: 3,
   stages: [stage],
 };
+describe('native material repeats',()=>{
+  it('applies independent U/V ratios and updates only changed bindings',()=>{
+    const base=new THREE.DataTexture(null,256,128),primaryDetail=new THREE.DataTexture(null,32,64);
+    const secondaryDetail=new THREE.DataTexture(null,128,128),microDetail=new THREE.DataTexture(null,128,32);
+    const env:ShaderPreview={...metadata,kind:'environment',rescaleDetailMaps:true,detailScales:[2,4,3],bumpScale:4,bumpRepeat:[2,8]};
+    const extra={primaryDetail,secondaryDetail,microDetail};
+    const binding=resolveHaloPasses(undefined,base,null,env,extra);
+    expect(resolveHaloPasses(binding,base,null,env,{...extra})).toBe(binding);
+    const uniforms=binding.passes[0].uniforms;
+    expect(uniforms.primaryRepeat.value.toArray()).toEqual([16,4]);
+    expect(uniforms.secondaryRepeat.value.toArray()).toEqual([8,4]);
+    expect(uniforms.microRepeat.value.toArray()).toEqual([6,12]);
+    expect(uniforms.normalScale.value.toArray()).toEqual([2,8]);
+    const swap=resolveHaloPasses(binding,base,null,env,{...extra,primaryDetail:microDetail});
+    expect(swap.passes[0].uniforms.primaryRepeat.value.toArray()).toEqual([4,8]);
+    const legacy=createHaloMaterial(base,null,{...env,rescaleDetailMaps:false,bumpRepeat:undefined},extra);
+    expect(legacy.uniforms.primaryRepeat.value.toArray()).toEqual([2,2]);
+    expect(legacy.uniforms.normalScale.value.toArray()).toEqual([4,4]);
+    const model=createHaloMaterial(base,null,{...env,kind:'model',detailVScale:3},extra);
+    expect(model.uniforms.primaryRepeat.value.toArray()).toEqual([2,6]);
+    for(const resource of [...binding.passes,...swap.passes,legacy,model,base,...Object.values(extra)])resource.dispose();
+  });
+});
 describe('source transparent materials', () => {
   it('renders explicitly absent glass diffuse as zero contribution while retaining the authored tint and reflection',()=>{
     const cube=new THREE.CubeTexture(),passes=createHaloMaterialPasses(null,null,{...metadata,kind:'glass',glassDiffuseAbsent:true,glassTint:[.4,.5,.6],reflection:{bitmapTagId:7,perpendicularBrightness:.1,parallelBrightness:.7,perpendicularTint:[1,1,1],parallelTint:[1,1,1],falloff:0,cutoff:0}},{reflectionCube:cube}),[tint,material]=passes;

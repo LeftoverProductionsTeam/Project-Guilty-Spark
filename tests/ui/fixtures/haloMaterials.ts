@@ -52,6 +52,23 @@ export function renderMaterialChecks() {
     framebufferBlend: 3,
     layers: [],
   };
+  // The centre probe lands just past half a repeat on each axis. A 4x2
+  // base over a 2x2 tile doubles U only, moving from yellow to blue.
+  const tiledBase=new THREE.DataTexture(new Uint8Array(4*2*4).fill(255),4,2);
+  const detailTile=new THREE.DataTexture(new Uint8Array([
+    255,0,0,255, 0,255,0,255, 0,0,255,255, 255,255,0,255]),2,2);
+  for(const tex of [tiledBase,detailTile]){
+    tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+    tex.userData.sourceEncoded=true;
+    tex.needsUpdate=true;
+  }
+  const terrain:ShaderPreview={kind:'environment',alphaTest:false,twoSided:false,uvScale:[1,1],detailFunction:1};
+  const detailSizing=[false,true].map(rescaleDetailMaps=>sample(createHaloMaterial(tiledBase,null,
+    {...terrain,rescaleDetailMaps},{primaryDetail:detailTile})));
+  const firstLayer=texture([255,0,0,255]),secondLayer=texture([0,255,0,0]);
+  const terrainBlend=[0,1,2].map(shaderType=>sample(createHaloMaterial(tiledBase,null,
+    {...terrain,shaderType},{primaryDetail:firstLayer,secondaryDetail:secondLayer})));
+  for(const tex of [firstLayer,secondLayer,tiledBase,detailTile])tex.dispose();
   const neutral = sample(createHaloMaterial(black, null, metadata, {}));
   const added = sample(createHaloMaterial(red, null, metadata, {}));
   const alphaAdded = sample(createHaloMaterial(red, null, { ...metadata, framebufferBlend: 7 }, {}));
@@ -206,7 +223,7 @@ export function renderMaterialChecks() {
   for (const t of [black, green, red, half,emissiveMask,noEmissionMask,grey]) t.dispose();
   target.dispose();
   const reflectionGlError=renderer.getContext().getError();renderer.dispose();
-  return { nativeBumpedApproach,degenerateUvReflection,flatMatte,bumpedMatte,rolledMatte,reversedMatte,flatReflectionWithBumpEnabled,nativeBumped,nativeBumpedRolled,nativeNoReflection,meters,meterCases, neutral, added, alphaAdded, combined, model, decal, cutout, back,nativeGlow,advancedGlow,unmasked,blackGlow, detailOrder,noReflectionDetail,maskedDetailOrder,glassAlpha,glassTintSamples,glassNoDiffuse,glassNativeAngular,glassNativeBack,vertexTint,vertexTintExpected,vertexBack,vertexSaturated,vertexSaturatedExpected,vertexDirection,reflectionGlError, errors };
+  return { detailSizing,terrainBlend,nativeBumpedApproach,degenerateUvReflection,flatMatte,bumpedMatte,rolledMatte,reversedMatte,flatReflectionWithBumpEnabled,nativeBumped,nativeBumpedRolled,nativeNoReflection,meters,meterCases, neutral, added, alphaAdded, combined, model, decal, cutout, back,nativeGlow,advancedGlow,unmasked,blackGlow, detailOrder,noReflectionDetail,maskedDetailOrder,glassAlpha,glassTintSamples,glassNoDiffuse,glassNativeAngular,glassNativeBack,vertexTint,vertexTintExpected,vertexBack,vertexSaturated,vertexSaturatedExpected,vertexDirection,reflectionGlError, errors };
 }
 
 /** Real shared React/Three components, not a second shader implementation. */

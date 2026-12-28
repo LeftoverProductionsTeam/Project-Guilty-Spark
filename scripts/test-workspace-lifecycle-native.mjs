@@ -144,7 +144,8 @@ if (source==='--installed') {
   const copyPair=destination==='ce-copy-pair';
   const sourcePickup=destination==='ce-source-pickup';
   const vehicles=destination==='ce-vehicles';
-  const surface=destination==='ce-surface';
+  const surfaceView=destination==='ce-surface-view';
+  const surface=surfaceView||destination==='ce-surface';
   const contact=surface||reduced||destination==='ce-contact';
   const transfer=destination==='ce-transfer';
   const lodView=destination==='ce-lod-view';
@@ -178,7 +179,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!toolCopy&&!mapDrop&&!ceView&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-pickup-play, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, invader-copy, ce-drop, ce-view, demo-scenery, demo-bind-pose, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!toolCopy&&!mapDrop&&!ceView&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-surface-view, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-pickup-play, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, invader-copy, ce-drop, ce-view, demo-scenery, demo-bind-pose, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -268,6 +269,7 @@ if (source==='--installed') {
       else env.SPARK_LIFECYCLE_CE_SCENERY=kit;
       env.SPARK_LIFECYCLE_CE_CONTACT=contact?'1':'0';
       env.SPARK_LIFECYCLE_CE_SURFACE=surface?'1':'0';
+      env.SPARK_LIFECYCLE_CE_SURFACE_VIEW=surfaceView?'1':'0';
       env.SPARK_LIFECYCLE_CE_REDUCED=reduced?'1':'0';
       if(delivery)env.SPARK_QA_PAD_DELIVERY='1';
       env.SPARK_LIFECYCLE_CE_WORKSHOP_ONLY=workshopOnly?'1':'0';
@@ -597,6 +599,11 @@ if (source==='--installed') {
     if(materials&&(!result.ceLocal?.materials?.compiledBitmap||!Number.isSafeInteger(result.ceLocal.materials.lens)||Object.keys(result.ceLocal.materials.files).length<2))
       throw Error('Missing native shader, lens or image evidence');
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
+    if(surfaceView) {
+      const frames=result.ceLocal?.padFrames;
+      if(frames?.length!==2||frames.some(frame=>!frame.review?.comparison?.samples||frame.review.sha!==frame.cache))
+        throw Error('Missing paired camera evidence for a compiled surface');
+    }
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
         zones?result.zoneReload?.original!==original||result.zoneReload?.assignments?.length!==(room?1:2)||(room&&!result.zoneReload?.source):
         cameraRange?result.cameraRange?.sourceSha!==original||!result.cameraRange?.docked||result.cameraRange?.keys!==2:
@@ -2742,6 +2749,7 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
   const {data,engine,files,copy}=await privateCeFiles(first,proof,banks,hash);
   const staged=path.join(data,'maps_ce/bloodgulch.map');
   const results=[],frames=[];
+  const pair=!detail&&process.env.SPARK_LIFECYCLE_CE_SURFACE_VIEW==='1';
   for(const [i,build] of [first,detail?first:second].entries()){
     if(i&&!detail){
       expect(await hash(staged)).toBe(proof.cache);
@@ -2768,6 +2776,7 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
       HALO_MOUSE_VERTICAL_SENSITIVITY:'1',HALO_EXIT_AFTER:'18',
       HALO_SCREENSHOT_EVERY:'150',HALO_SCREENSHOT_LIMIT:'4'});
     if(detail)Object.assign(env,{HALO_TEST_INPUT:'menu:wait',HALO_FULL_MODEL_DETAIL:i?'true':'false',HALO_MODEL_DETAIL:'stock'});
+    if(pair)Object.assign(env,{HALO_NET_RECORD_MY_GAMES:'true',HALO_NET_RECORD_PLAYER_VIEW:'true'});
     const sample=await windowsResources([data],finishStorage.commandGuard);
     intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
     if(Math.min(sample.ram,sample.commit)<5120+2550)throw Error('Insufficient headroom for one rendered client');
@@ -2808,6 +2817,27 @@ async function verifyPadCaptures(first,second,proof,banks,hash,detail=false){
     expect(resting.at(-1)[0]-resting[0][0]).toBeGreaterThanOrEqual(30);
     for(const row of resting)expect(Math.hypot(row[1]-resting[0][1],row[2]-resting[0][2])).toBeLessThan(.025);
     expect(await hash(staged)).toBe(build.sha256);
+    if(pair){
+      // Compare the exact compiled cache, with the same resource banks as the player saw.
+      const {settings}=await invoke(main,'bootstrap');
+      await invoke(main,'save_settings',{settings:{...settings,onboardingCompleted:true,resourceDirectory:path.dirname(staged)}});
+      const [imported]=await invoke(main,'import_paths',{paths:[staged]});
+      expect(imported.inspection.sha256).toBe(build.sha256);
+      for(const key of ['bitmaps.map','sounds.map','loc.map'])
+        expect(imported.project.source.resourceSha256[key]).toBe(banks[key]);
+      const projectId=imported.project.id;
+      const expectedHash=await invoke(main,'hrec_map_identity',{projectId,expectedSha:build.sha256});
+      await main.reload();
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+projectId+'"]').click({timeout:15000});
+      await chooseTool(main,'Machinima');
+      const {reviewRecordedFrame}=await import('../tests/ui/helpers/ceRecordedView.mjs');
+      result.review=await reviewRecordedFrame({page:main,roots:[dir],sha:build.sha256,bmp:file,projectId,
+        pad:{expectedHash,colour:i?'blue':'red'}});
+      await main.keyboard.press('Control+s');
+      await expect.poll(async()=>(await state(main,projectId)).history?.head.dirty).toBe(false);
+      await chooseTool(main,'Map library');
+    }
   }
   for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
   if(detail){
