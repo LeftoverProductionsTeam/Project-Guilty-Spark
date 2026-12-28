@@ -633,6 +633,10 @@ if (source==='--installed') {
         glass?!result.windowGlass?.restored||!result.windowGlass.shortcut:
         placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:sequential||destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
+    if(splitPad&&!result.ceLocal.pan?.panned){
+      console.log('Split surface receipts',JSON.stringify(result.ceLocal));
+      throw Error('Missing native middle-button pan evidence: '+(result.ceLocal.pan?.error??'no movement recorded'));
+    }
     if(campaign)await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
     console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,toolCopy:result.toolCopy,ceInterface:result.ceInterface,ceView:result.ceView,mapDrop:result.mapDrop,demoScenery:result.demoScenery,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
@@ -2727,6 +2731,35 @@ async function privateCeFiles(build,proof,banks,hash,map='bloodgulch',fixture={}
 // Use a shared color patch in both stock bitmaps. Pick the same normalized
 // coordinates once, before import, independently of the final game frames.
 // This keeps the footprint inside the flag cloth at every valid player start.
+// Read the rendered OrbitControls target and camera before and after real
+// WebView input. A zoom, object drag or rotation cannot satisfy this check.
+async function middleButtonPan(page,canvas){
+  const camera=()=>canvas.evaluate(el=>JSON.parse(el.dataset.gsCamera));
+  const start=await canvas.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    for(const u of [.38,.61,.48,.3,.55])for(const v of [.42,.57,.32,.68]){
+      const x=rect.left+rect.width*u,y=rect.top+rect.height*v;
+      if([0,.5,1].every(t=>document.elementFromPoint(x+t*42,y+t*20)===el))return {x,y};
+    }
+  });
+  if(!start)throw Error('No unobstructed viewport for a middle-button drag.');
+  const {x,y}=start;
+  await page.mouse.move(x,y);
+  const before=await camera();
+  expect(before.target).toHaveLength(3);
+  const delta=(a,b)=>a.map((v,i)=>v-b[i]);
+  await page.mouse.down({button:'middle'});
+  try{await page.mouse.move(x+42,y+20,{steps:8});}
+  finally{await page.mouse.up({button:'middle'});}
+  await expect.poll(async()=>Math.hypot(...delta((await camera()).target,before.target)),{timeout:5000}).toBeGreaterThan(.0001);
+  const after=await camera();
+  const moved=delta(after.position,before.position),panned=delta(after.target,before.target);
+  expect(Math.hypot(...delta(moved,panned))).toBeLessThan(.0001);
+  expect(Math.abs(after.quaternion.reduce((sum,q,i)=>sum+q*before.quaternion[i],0))).toBeCloseTo(1,4);
+  await expect(page.locator('.runtime-dock-save')).toHaveText('Saved');
+  return {position:before.position,target:before.target,moved,panned,rotation:after.quaternion};
+}
+
 async function padArtworkUv(opened){
   const tags=['flag_red','flags_blue'].map(name=>{
     const rows=opened.inspection.tags.filter(tag=>tag.class==='bitm'&&
@@ -6887,7 +6920,7 @@ try{
       }
       const previous=(await invoke(main,'project_build_history',{id:project.id})).builds.map(b=>b.id);
       const status=()=>invoke(main,'runtime_rebuild_status');
-      let expectedGame,hostRules,initialPickup,initialMoves,initialVehicle,initialScenery,artPad,revisedSurface;
+      let expectedGame,hostRules,initialPickup,initialMoves,initialVehicle,initialScenery,artPad,revisedSurface,pan;
       let highPolyPath;
       const ceLod=ceReduced&&process.env.SPARK_LIFECYCLE_CE_LOD==='1';
       const companions=[];
@@ -7047,6 +7080,18 @@ try{
             },initialScenery.objectId);
             await expect.poll(async()=>Number((await authoredLight())?.scenerySamples??0),{timeout:60000}).toBeGreaterThan(0);
             console.log('Authored platform light',await authoredLight());
+            if(ceSplitPad){
+              // Keep the two native receipts independent. An input failure
+              // must still fail the suite, after collecting the material views.
+              try{
+                pan=await middleButtonPan(main,canvas);
+                step('Middle drag panned the Windows viewport and kept the project clean',pan);
+              }catch(error){
+                pan={error:String(error).slice(0,500)};
+                console.warn('Native pan failed',pan.error);
+                await expect(main.locator('.runtime-dock-save')).toHaveText('Saved');
+              }
+            }
           }
           for(const surface of ceSplitPad?[initialScenery,initialScenery.secondSurface]:[initialScenery]){
             const {tagId,fieldKey,value}=surface.artwork;
@@ -7230,7 +7275,7 @@ try{
       const observe=observedPair();
       if(ceVehicles)await bar.getByRole('checkbox',{name:'Check vehicles',exact:true}).check({timeout:15000});
       if(ceSourcePickup||(cePickup&&!ceTagRoundtrip))await bar.getByRole('checkbox',{name:'Check pickups',exact:true}).check({timeout:15000});
-      const evidence=report.ceLocal={originalSha,stopped:false};
+      const evidence=report.ceLocal={originalSha,stopped:false,pan};
       try{
         await play.click({timeout:10000});
         let running,firstLive,drivePhase;

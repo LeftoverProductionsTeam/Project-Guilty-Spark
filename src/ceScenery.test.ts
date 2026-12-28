@@ -1,3 +1,4 @@
+import { exportMeshObj } from './haloObj';
 import { expect, it } from 'vitest';
 import { assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
@@ -73,6 +74,26 @@ const mapWithShaders: MapInspection = {...inspection,sha256:'c'.repeat(64),tags:
   {...meta,id:3,index:2,class:'bitm',path:'props/rock',references:[]},
   {...meta,id:4,index:3,class:'bitm',external:true,path:'ground/grass',references:[]},
 ]};
+
+it('keeps OBJ material identities across shader changes, undo and source export',()=>{
+  const [a,b]=['plate trim','plate_trim'];
+  const model={...asset,materials:[a,b]};
+  const raw={...mapped,parts:mapped.parts!.map(p=>({...p,name:p.name==='Trim'?a:b}))};
+  const bind=cePreviewMeshes(ceMapShaders(mapWithShaders.tags));
+  const first=assignCeShader({...project,assets:[model]},model,a,'props/rock');
+  const both=assignCeShader(first,model,b,'ground/grass');
+  const loaded=historyReducer(initialHistory,{type:'load',project:first});
+  const edited=historyReducer(loaded,{type:'edit',project:both,description:'Bind second material'});
+  const undo=historyReducer(edited,{type:'undo'});
+  const redo=historyReducer(undo,{type:'redo'});
+  const original=exportMeshObj(raw).text;
+  for(const [state,ids] of [[edited,[1,2,1]],[undo,[1,1]],[redo,[1,2,1]]] as const){
+    const preview=bind({stone:raw},state.current!.ceSceneryMaterials).stone;
+    expect(preview.materialRanges?.map(r=>r.shaderTagId)).toEqual(ids);
+    expect(exportMeshObj(preview).text.match(/^usemtl .+$/gm)).toEqual(['usemtl '+a,'usemtl '+b,'usemtl '+a]);
+    expect(exportMeshObj(raw).text).toEqual(original);
+  }
+});
 
 it('uses the native scenery frame and scaled near and far vertices before compilation',()=>{
   const bind=cePreviewMeshes(ceMapShaders(mapWithShaders.tags));

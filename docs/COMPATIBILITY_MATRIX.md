@@ -1185,6 +1185,16 @@ The editor imported each matching HREC operator camera using Machinima. Both rec
 
 The color change passed. Brightness did not match. The static scenery preview used sky lighting even where the runtime sampled local light. Luma correlation was 0.175 and 0.361. Do not infer lighting equivalence or a universal brightness adjustment. Wall time 335.19 s, job peak 5,388 MiB commit, minimum available RAM 10,560 MiB, minimum commit headroom 14,278 MiB, desktop VRAM delta 574 MiB. QA peaked at 2,616,273,447 logical bytes and was disposed.
 
+#### Split OBJ materials
+
+Source 50ecbbdd keeps exact OBJ material names when exporting a selected mesh, even with preview shaders. Previously `ice rim` and `ice_rim` both became `part_ice_rim`. The importer would then see one slot. Group identifiers are now distinct and the original material keys survive. The export checks material boundaries alongside each face and its position, UV and normal references. Halo shader IDs on an inspected cache remain diagnostic. No external material library or image is bundled.
+
+The OBJ, round-trip guard and interchange precision scripts passed. The two halves of the new closed fixture each have ten triangles. All 30 edges have two opposing uses and the face normals agree with their winding. The earlier one-colour camera mask missed a side at some angles. With the revised split mask, all 72 simulated headings at 85° down retained at least 135 samples per side. These are fixture checks only.
+
+Guarded CE scenery source checks passed 13/13 in 1.628 s with 317 MiB peak job commit and 446,537 logical / 492,512 allocated temporary bytes. The first attempt paused at 2,986 MiB available commit. After the earlier pause at 3,924 MiB, nine cue and bitmap checks plus frontend type checking passed in 5.691 s. Type checking took 3.374 s, peaking at 1,240 MiB job commit. Temporary peak was 252,191 logical / 287,824 allocated bytes. Both workspaces were disposed. No compiler cache, installer or new release was created.
+
+**Pending installed check** — `node scripts/test-workspace-lifecycle-native.mjs --installed ce-surface-groups`. Use the native import and Asset Workshop serializer, drop its output, assign both shaders, check Undo, Redo, Save and reopen. The test also checks middle-button pan. Compile and play, swap the two bitmaps and repeat. Require the closed collision surface, both compiled shader ranges, a UV discontinuity of 1/32, separate top and side normals, then game and editor pixels on the expected sides of the world-space seam at X 98.66 using the recorded camera. The existing single-colour lighting comparison remains independent. No third-party code added.
+
 #### Dense CE lighting and relinked resources in 51b3e4f7
 
 The Level Editor used to stop including scenery at 1,024 samples. More than 1,024 unit and item samples disabled local lighting entirely. Lighting now runs in cancellable batches, keeping each placement together. Each read still has at most eight requests, with the existing verified source, mip and image validation. The temporary decoded image cache retains at most 256 entries and 64 MiB. Only complete, unchanged placements from the same surface and resource scope are reused. The ground sample follows a successfully applied base bitmap replacement. The renderer binds local light before the next draw.

@@ -170,6 +170,8 @@ The installed Windows check used a 28 × 32 × 8 room, a 4 × 6 × 2 ramp, a 4 �
 
 ## Build an OBJ into an existing CE map
 
+**OBJ export in source 50ecbbdd, pending installation.** In **Asset Workshop**, select the mesh and choose **Export selected mesh OBJ**. Reimport the file to work with the same surface names, UVs and normals. For example, `ice rim` and `ice_rim` stay separate. Assign a shader to each name in the destination map. The OBJ carries geometry and names only.
+
 1. Open a Custom Edition map. In **Build & playtest → Engine build targets** select the matching editable CE tags, H1A Map Builder and Invader. Choose **Use this target**. For supported stock source repairs, use **Stock CE source recovery** to make a separate corrected set.
 2. In **Level editor**, drop a closed OBJ with UVs into the viewport, or choose **Asset Library → Import model**. To return to it later, search **World Outliner** by filename and choose **Selected properties**.
 3. In **Inspector → Details → CE scenery materials**, choose one Halo shader for each material. Every placement of that OBJ uses the same assignments. For a shader outside the open map, choose **Enter a source tag path…** and use its path relative to the editable tags, without the extension. Use a model or environment shader with a unique filename.
