@@ -55,7 +55,7 @@ function WaveReleases({project,busy,edit,doors=false}:{doors?:boolean;project:Pr
   return <details className="forge-details" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>{doors?'Doors and machines · '+pickups.length:'Map pickups · '+pickups.length+' weapons and equipment'}</summary>
     {open&&<>
-      <p className="subtle">{doors?'Open a powered door or move a machine to its end position when a wave clears. Removing the action keeps its starting settings.':'Hide a pickup until a wave clears in the selected round. It appears once where you placed it.'} Prepare the native solo round and build to play.</p>
+      <p className="subtle">{doors?'When the wave clears, a powered door that starts closed stays open if this is its only action and no switch controls it. Other machines move to their end position.':'Hide a pickup until a wave clears in the selected round. It appears once where you placed it.'} Prepare the native solo round and build to play.</p>
       {doc.logic?.manualSource!=null&&<Notice>Return to visual events in Logic / Events to edit wave actions.</Notice>}
       {!pickups.length?<p>Place {doors?'a door or machine':'a weapon or equipment'} from the Asset Library in the Level Editor first.</p>:<>
         <div className="button-row">

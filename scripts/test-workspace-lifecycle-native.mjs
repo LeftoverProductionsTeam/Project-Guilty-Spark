@@ -77,12 +77,12 @@ if (source==='--installed') {
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
-  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout','survival-working-start'].includes(destination);
+  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout','survival-door','survival-working-start'].includes(destination);
   const room=destination==='firefight-room';
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -919,7 +919,8 @@ async function verifyConvertedWeapon(context,run,installed,hash,receipt){
 // One guarded installed run. Only the verified map and mode leave the editor
 // fixture, and only for a private game under the same disposable workspace.
 async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
-  const sets=suite==='survival-sets',timeout=suite==='survival-timeout';
+  const door=suite==='survival-door';
+  const sets=suite==='survival-sets',timeout=door||suite==='survival-timeout';
   const workingStart=suite==='survival-working-start';
   const move=suite==='firefight-room-play',survival=sets||timeout||workingStart||suite==='survival-supplies';
   const expectedMode=survival?'zombieSurvival':'firefight';
@@ -1012,8 +1013,8 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   if(timeout){
     // Forerunner ignores keys held over the menu-to-game transition until
     // released. Re-press forward every other second through the crossing.
-    Object.assign(game,{HALO_NETWORK_TEST_AIM_AI:'0',HALO_EXIT_AFTER:'19',HALO_VIRTUAL_GAMEPADS:'1',
-      HALO_TEST_INPUT:'menu:'+Array(10).fill('wait,hold:W').join(',')});
+    Object.assign(game,{HALO_NETWORK_TEST_AIM_AI:'0',HALO_EXIT_AFTER:door?'29':'19',HALO_VIRTUAL_GAMEPADS:'1',
+      HALO_TEST_INPUT:'menu:'+(door?[...Array(7).fill('wait,hold:W'),...Array(7).fill('wait,hold:S')]:Array(10).fill('wait,hold:W')).join(',')});
   }
   async function launch(file,args){
     const target=path.join(logs,file),stream=await fs.open(target,'wx');
@@ -1065,18 +1066,86 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     assertion(clearDrops).toHaveLength(0);
     assertion(items.length).toBeGreaterThan(0);
     const end=actor.tick+90;
-    const waiting=players.filter(p=>p.tick>=actor.tick&&p.tick<end-3&&p.x>-0.8);
-    const crossed=players.find(p=>p.x>0.4);
-    assertion(waiting.length).toBeGreaterThanOrEqual(2);
-    assertion(waiting.every(p=>p.x<0&&Math.abs(p.x-waiting[0].x)<0.05)).toBe(true);
-    assertion(crossed).toBeTruthy();
-    assertion(crossed.tick).toBeGreaterThanOrEqual(end-3);
-    assertion(crossed.tick).toBeLessThanOrEqual(end+90);
-    assertion(players.filter(p=>p.tick<=crossed.tick).every(p=>p.health>0&&Math.abs(p.y-3)<0.15&&Math.abs(p.z)<0.3)).toBe(true);
-    assertion(frames.at(-1).tick).toBeGreaterThanOrEqual(crossed.tick);
-    assertion(rows.some(r=>r.id===actor.id&&r.alive&&r.tick>=end-3)).toBe(true);
-    assertion(actor.death??Infinity).toBeGreaterThan(end-3);
-    console.log('Native timeout verified',JSON.stringify({...proof,actor,waiting,crossed}));
+    function checkPassage(){
+      const waiting=players.filter(p=>p.tick>=actor.tick&&p.tick<end-3&&p.x>-0.8);
+      const crossed=players.find(p=>p.x>0.4);
+      assertion(waiting.length).toBeGreaterThanOrEqual(2);
+      assertion(waiting.every(p=>p.x<0&&Math.abs(p.x-waiting[0].x)<0.05)).toBe(true);
+      assertion(crossed).toBeTruthy();
+      assertion(crossed.tick).toBeGreaterThanOrEqual(end-3);
+      assertion(crossed.tick).toBeLessThanOrEqual(end+90);
+      assertion(players.filter(p=>p.tick<=crossed.tick).every(p=>p.health>0&&Math.abs(p.y-3)<0.15&&Math.abs(p.z)<0.3)).toBe(true);
+      assertion(frames.at(-1).tick).toBeGreaterThanOrEqual(crossed.tick);
+      assertion(rows.some(r=>r.id===actor.id&&r.alive&&r.tick>=end-3)).toBe(true);
+      assertion(actor.death??Infinity).toBeGreaterThan(end-3);
+      console.log('Native timeout verified',JSON.stringify({...proof,actor,waiting,crossed}));
+      if(!door)return;
+      const far=players.find(p=>p.tick>=crossed.tick&&p.x>1);
+      assertion(far).toBeTruthy();
+      const back=players.find(p=>p.tick>far.tick&&p.x<-.5);
+      assertion(back).toBeTruthy();
+      assertion(players.filter(p=>p.tick>=crossed.tick&&p.tick<=back.tick)
+        .every(p=>p.health>0&&Math.abs(p.y-3)<.2&&Math.abs(p.z)<.3)).toBe(true);
+      console.log('Return crossing',JSON.stringify({far,back}));
+    }
+    if(!door)return checkPassage();
+    // Both sessions use this exact verified export. A missed movement sample
+    // must fail the group without losing the independent death check.
+    let passageFailure;
+    try{checkPassage();}catch(error){passageFailure=error;console.error('Passage failed',error.message);}
+    await intact();
+    {
+      assertion(report.survivalConnection.gateGroup).toBe(0);
+      const name=report.survivalConnection.doorName;
+      assertion(name).toMatch(/^[a-zA-Z][a-zA-Z0-9_]{0,30}$/);
+      // Read the live machine and round state. The only stimulus is a player
+      // death during wave one. Neither cue sets the door or the round result.
+      const logDir=path.join(dir,'defeat');
+      await fs.mkdir(logDir);
+      const listener=net.createServer();
+      await new Promise((resolve,reject)=>listener.once('error',reject).listen(0,'127.0.0.1',resolve));
+      const port=listener.address().port;
+      await new Promise(resolve=>listener.close(resolve));
+      const position='(device_get_position '+name+')';
+      Object.assign(game,{HALO_EXIT_AFTER:'16',HALO_LOG_ROOT:logDir,HALO_TEST_INPUT:'',
+        HALO_TELNET_CONSOLE:'true',HALO_TELNET_CONSOLE_PORT:String(port),
+        HALO_NETWORK_TEST_CUES:[
+          '2.5 (print "spark_observer_ready")',
+          '2.9 (if (and (= gs_ff_state 2) (= gs_ff_wave 1) (< '+position+' 0.05)) (print "spark_gate_closed"))',
+          '3.3 (unit_kill (unit (list_get (players) 0)))',
+          '3.9 (if (and (= gs_ff_failure 3) (= gs_ff_state 5)) (print "spark_player_defeated"))',
+          '4.6 (if (and (= gs_ff_failure 3) (> '+position+' 0.9)) (print "spark_gate_open"))',
+          '5.6 (if (and (= gs_ff_failure 3) (> '+position+' 0.9)) (print "spark_gate_open"))',
+        ].join('|')});
+      // Local, receive-only observer. No console commands or user profile.
+      let socket,retry,transcript='';
+      const deadline=performance.now()+10000;
+      function connect(){
+        socket=net.connect(port,'127.0.0.1');
+        socket.once('error',error=>{
+          if(error.code==='ECONNREFUSED'&&performance.now()<deadline)retry=setTimeout(connect,200);
+        });
+        socket.on('data',data=>{transcript=(transcript+data.toString()).slice(-32768);});
+      }
+      let defeat;
+      retry=setTimeout(connect,250);
+      try{defeat=await launch('defeat.log',[]);}
+      finally{clearTimeout(retry);socket?.destroy();}
+      await intact();
+      defeat+='\n'+await fs.readFile(path.join(logs,'defeat.log.stderr'),'utf8');
+      if(!defeat.includes('network test: cue at tick'))
+        defeat+='\n'+await fs.readFile(path.join(logDir,'debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
+      const markers=transcript.split(/\r?\n/).map(s=>s.trim()).filter(s=>/^spark_(gate_closed|player_defeated|gate_open)$/.test(s));
+      const events=defeat.split(/\r?\n/).filter(s=>s.includes('network test: cue at tick')).slice(0,5);
+      console.log('Defeat evidence',JSON.stringify({name,markers,events,consoleTail:transcript.slice(-700)}));
+      assertion(markers.slice(0,3)).toEqual(['spark_gate_closed','spark_player_defeated','spark_gate_open']);
+      assertion(events.filter(line=>line.includes('unit_kill'))).toHaveLength(1);
+      assertion(defeat).toContain('built-in director disabled');
+      const items=nativeItemFrames(defeat);
+      assertion(items.length).toBeGreaterThan(0);
+      assertion(items.flatMap(f=>f.items).some(item=>item.tag==='weapons/shotgun/shotgun')).toBe(false);
+    }
+    if(passageFailure)throw passageFailure;
     return;
   }
   if(sets){

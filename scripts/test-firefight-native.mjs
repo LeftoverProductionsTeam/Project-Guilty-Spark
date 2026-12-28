@@ -1548,6 +1548,12 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      const doorPosition=(await field('machines[0].position')).split(',').map(Number);
      expect(doorPosition).toEqual([0,3,0]);
      report.survivalConnection.doorPosition=doorPosition;
+     const doorName=names[Number(await field('machines[0].name'))];
+     expect(doorName).toMatch(/^[a-zA-Z][a-zA-Z0-9_]{0,30}$/);
+     report.survivalConnection.doorName=doorName;
+     expect(await field('machines[0].position_group')).toBe('0');
+     expect(await field('device_groups[0].flags.can_change_only_once')).toBe('1');
+     report.survivalConnection.gateGroup=0;
     }
     const pickups=[];
     for(const [index,expectedPickup] of placed.entries()){

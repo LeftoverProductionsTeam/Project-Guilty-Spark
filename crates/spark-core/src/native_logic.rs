@@ -199,15 +199,89 @@ fn device_name(logic: &Document, id: &str) -> String {
     logic.devices.iter().find(|d| d.placement_id == id).and_then(|d| d.native_name.clone())
         .unwrap_or_else(|| native_name("obj", id))
 }
-fn position_group_controls(logic: &Document) -> Vec<&Device> {
-    let linked = logic.devices.iter().filter_map(|device| device.position_control_id.as_deref())
-        .collect::<BTreeSet<_>>();
-    logic.devices.iter().filter(|device| linked.contains(device.placement_id.as_str())).collect()
+struct PositionGroup<'a> {
+    owner: &'a Device,
+    change_once: bool,
 }
 
-fn linked_position_group(binding: &Device, controls: &[&Device], offset: usize) -> i16 {
+// A nonautomatic Halo door still requests a close when its open timer expires.
+// Only latch a one-shot unlock. Never lock out a switch, reset or scripted close.
+fn single_unlock(logic: &Document, device: &Device) -> bool {
+    if device.initial_position != 0. || !device.powered || device.position_control_id.is_some()
+        || logic.manual_source.is_some()
+        || logic.handwritten_sources.len() > 1 {
+        return false;
+    }
+    let mut unlock = false;
+    for rule in logic.rules.iter().filter(|rule| rule.enabled) {
+        for action in &rule.actions {
+            match action {
+                Action::DevicePosition { target_id, value } if target_id == &device.placement_id => {
+                    if unlock || *value != 1. || !rule.once ||
+                        !matches!(rule.event, Event::WaveCleared { .. } | Event::SurvivalEnded { .. }) {
+                        return false;
+                    }
+                    unlock = true;
+                }
+                Action::DevicePower { target_id, .. } if target_id == &device.placement_id => return false,
+                _ => {}
+            }
+        }
+    }
+    unlock
+}
+
+#[cfg(test)]
+#[test]
+fn survival_gate_respects_other_device_actions() {
+    let mut logic: Document = serde_json::from_value(serde_json::json!({
+        "schemaVersion":1,"triggers":[],
+        "devices":[{"placementId":"gate","initialPosition":0.0,"powered":true}],
+        "rules":[{"id":"end","name":"Open gate","enabled":true,"once":true,
+            "event":{"kind":"survivalEnded","victory":false},
+            "actions":[{"kind":"devicePosition","targetId":"gate","value":1.0}]}]
+    })).unwrap();
+    let latches = |doc: &Document| single_unlock(doc, &doc.devices[0]);
+    assert!(latches(&logic));
+    logic.rules[0].event = Event::WaveCleared { wave: 1, round: None };
+    assert!(latches(&logic));
+    logic.rules[0].once = false;
+    assert!(!latches(&logic));
+    logic.rules[0].once = true;
+    let mut close = logic.rules[0].clone();
+    close.actions = vec![Action::DevicePosition { target_id: "gate".into(), value: 0. }];
+    logic.rules.push(close);
+    assert!(!latches(&logic));
+    logic.rules[1].enabled = false;
+    assert!(latches(&logic));
+    logic.devices[0].position_control_id = Some("switch".into());
+    assert!(!latches(&logic));
+    logic.devices[0].position_control_id = None;
+    logic.devices[0].powered = false;
+    assert!(!latches(&logic));
+    logic.devices[0].powered = true;
+    logic.manual_source = Some(String::new());
+    assert!(!latches(&logic));
+}
+
+fn position_groups<'a>(doc: &QuickForgeDocument, logic: &'a Document) -> Vec<PositionGroup<'a>> {
+    let linked = logic.devices.iter().filter_map(|device| device.position_control_id.as_deref())
+        .collect::<BTreeSet<_>>();
+    let mut groups: Vec<_> = logic.devices.iter().filter(|d| linked.contains(d.placement_id.as_str()))
+        .map(|owner| PositionGroup { owner, change_once: false }).collect();
+    // Keep all existing switch and runtime signal indices stable.
+    if doc.native.is_none() && crate::firefight::has_native_round_source(doc) {
+        groups.extend(logic.devices.iter().filter(|device| {
+            single_unlock(logic, device) && doc.placements.iter().any(|p|
+                p.id == device.placement_id && p.tag_class == "mach")
+        }).map(|owner| PositionGroup { owner, change_once: true }));
+    }
+    groups
+}
+
+fn linked_position_group(binding: &Device, groups: &[PositionGroup<'_>], offset: usize) -> i16 {
     let owner = binding.position_control_id.as_deref().unwrap_or(&binding.placement_id);
-    controls.iter().position(|control| control.placement_id == owner).map_or(-1, |index| (offset + index) as i16)
+    groups.iter().position(|g| g.owner.placement_id == owner).map_or(-1, |index| (offset + index) as i16)
 }
 
 fn text(value: &str, max: usize) -> bool {
@@ -1057,15 +1131,15 @@ pub fn verify_marker_readback(doc:&QuickForgeDocument,read:&crate::maps::Scenari
     let Some(logic)=effective_logic(doc) else{return Ok(());};
     if read.names.len()!=logic.devices.len()+doc.placements.iter().filter(|p|p.native_name.is_some()).count()+supply_ids(&logic).count()||read.volumes.len()!=logic.triggers.len(){return invalid("Compiled Logic marker inventory differs from authored source");}
     let signals = signal_groups(doc)?;
-    let controls = position_group_controls(&logic);
-    let groups = signals.iter().cloned()
-        .chain(controls.iter().map(|control| (native_name("dg", &control.placement_id), control.initial_position)));
+    let controls = position_groups(doc, &logic);
+    let groups = signals.iter().map(|(name, value)| (name.clone(), *value, false))
+        .chain(controls.iter().map(|g| (native_name("dg", &g.owner.placement_id), g.owner.initial_position, g.change_once)));
     if (!signals.is_empty() || doc.placements.iter().any(|p| p.transport_signals.is_some()) || !controls.is_empty()) &&
         (read.groups.len() != signals.len() + controls.len() ||
-        read.groups.iter().zip(groups).any(|(actual, (name, value))| actual.name != name ||
-            (actual.initial_value - value).abs() > 0.000001 || !actual.initial_value.is_finite() || actual.flags != 0))
+        read.groups.iter().zip(groups).any(|(actual, (name, value, once))| actual.name != name ||
+            (actual.initial_value - value).abs() > 0.000001 || !actual.initial_value.is_finite() || actual.flags != u32::from(once)))
     {
-        return invalid("Compiled native device groups differ from the reviewed signals or switch wiring");
+        return invalid("Compiled device groups differ from the reviewed signals, switches or Survival gates");
     }
     if !signals.is_empty() && read.devices.iter().any(|device|
         [device.power_group, device.position_group].into_iter().any(|group| match group {
@@ -1087,10 +1161,11 @@ pub fn verify_marker_readback(doc:&QuickForgeDocument,read:&crate::maps::Scenari
                 || compiled.position_group != Some(linked_position_group(binding, &controls, signals.len())))) {
             return invalid(format!("Compiled Logic device {} name/index/tag/position or wiring differs from source",source.name));
         }
-        if binding.position_control_id.is_some() && compiled.manual_activation != Some(true) {
+        if (binding.position_control_id.is_some() || controls.iter().any(|g| g.change_once && g.owner.placement_id == binding.placement_id))
+            && compiled.manual_activation != Some(true) {
             return invalid(format!("Compiled position switch target {} can operate automatically or its machine flag is unreadable", source.name));
         }
-        if controls.iter().any(|control| control.placement_id == binding.placement_id)
+        if controls.iter().any(|g| !g.change_once && g.owner.placement_id == binding.placement_id)
             && compiled.interaction_disabled != Some(false)
         {
             return invalid(format!("Compiled position switch {} blocks player interaction or its placement flag is unreadable", source.name));
@@ -1309,14 +1384,14 @@ pub fn scenario_commands(doc: &QuickForgeDocument, scenario: &str) -> Result<Vec
         expected_outputs: vec![format!("tags/{}", tag.replace('\\', "/"))],
     };
     let signals = signal_groups(doc)?;
-    let controls = position_group_controls(logic);
-    let groups = signals.iter().cloned()
-        .chain(controls.iter().map(|control| (native_name("dg", &control.placement_id), control.initial_position)));
-    for (index, (name, initial_value)) in groups.enumerate() {
+    let controls = position_groups(doc, logic);
+    let groups = signals.iter().map(|(name, value)| (name.clone(), *value, false))
+        .chain(controls.iter().map(|g| (native_name("dg", &g.owner.placement_id), g.owner.initial_position, g.change_once)));
+    for (index, (name, initial_value, once)) in groups.enumerate() {
         let mut args=vec!["-I".into(),"device_groups".into(),"1".into(),"end".into()];
         set(&mut args,format!("device_groups[{index}].name"),name);
         set(&mut args,format!("device_groups[{index}].initial_value"),initial_value.to_string());
-        set(&mut args,format!("device_groups[{index}].flags.can_change_only_once"),"0");
+        set(&mut args,format!("device_groups[{index}].flags.can_change_only_once"),if once {"1"} else {"0"});
         args.push(tag.clone());let mut group=command(args);group.phase="logic-groups".into();commands.push(group);
     }
     for (i, device) in logic.devices.iter().enumerate() {
@@ -1357,7 +1432,7 @@ pub fn scenario_commands(doc: &QuickForgeDocument, scenario: &str) -> Result<Vec
         );
         if placement.tag_class == "mach" {
             set(&mut args, format!("{array}[{device_index}].machine_flags.does_not_operate_automatically"), "1");
-        } else if controls.iter().any(|control| control.placement_id == device.placement_id) {
+        } else if controls.iter().any(|g| !g.change_once && g.owner.placement_id == device.placement_id) {
             set(&mut args, format!("{array}[{device_index}].device_flags.not_usable_from_any_side"), "0");
         }
         args.push(tag.clone());
@@ -1558,7 +1633,7 @@ pub(crate) fn compile(
             verify_drop_seats(doc,target_id,drivers.as_deref(),labels)?;
         }}}
     }
-    let controls = position_group_controls(logic);
+    let controls = position_groups(doc, logic);
     let signal_count = signal_groups(doc)?.len();
     for (i, binding) in logic.devices.iter().enumerate() {
         let placement = doc.placements.iter().find(|p| p.id == binding.placement_id).unwrap();

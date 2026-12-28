@@ -1131,6 +1131,7 @@ function RuleSequences({projectId,waves,rounds,allowCrew,hillIds,setStartLock,si
                 <option value="failure" disabled={rule.actions.some(a=>a.kind==='releaseSupplies')}>Defeat or timeout</option>
               </select>
               <small>Runs once. Prepare the native solo round in Firefight rules before building.
+                {rule.actions.some(a=>a.kind==='devicePosition'&&a.value===1)&&' A closed, powered door stays open if this is its only action and no switch controls it.'}
                 {rule.actions.some(a=>a.kind==='releaseSupplies')?' Remove pickup rewards before choosing defeat.':''}</small>
             </label>
             : rule.event.kind==='waveCleared' ? <>
