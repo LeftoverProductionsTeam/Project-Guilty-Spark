@@ -4,6 +4,26 @@ Subsequent scoped evidence: [C35 r3 classic bitmap repair and Alpine MCC compila
 
 This pass continues `5e70f35` on `codex/continuation-35-living-workbench`. It retains the C35 drawers/Director/catalog and all earlier work. It closes a real desktop rebuild blocker and adds read-only monitoring of derived editable tag folders. The earlier C35 r1 executable, installer and source ZIP remain frozen.
 
+## Workshop saves in a playable Survival map
+
+Installed Windows Spark 8183be77 passed `node scripts/test-workspace-lifecycle-native.mjs --installed survival-working-start`. In f8367908 the watcher reported one changed file but rebuilding treated untouched SDK camera and Grunt files as edits and rejected them. New direct MCC Workshop builds pin their compile inventory. Both the watcher and rebuild compare against that same record. A mismatched job, project, output or inventory cannot authorize skipping checks. Changed tags still need to pass validation. Old builds without a pin do not gain one retroactively. Of the focused Rust tests, 38 passed. The separate campaign HUD test requires its configured string tool and was ignored.
+
+1. Spark saved and reopened the Survival project. Invader edited only the derived `survival_supply_gate.scenario`, moving start 0 from (−1, 3, 0.1) to (−2.5, 3, 0.1). The installed dock showed one changed file. Reviewing it and choosing **Build working tag edits** produced a validated new H1A map in 27.455 s. The parent map and saved tag hashes remained intact. The Workshop project retained its original spawn.
+2. Independent compiled scenario readback returned (−2.5, 3, 0.1). The exported mode identified the revised map. Private Forerunner D3D11 selected the authored script and reported the living player at (−2.5, 3, 0) on tick 30. The first enemy appeared at tick 66 and died at 78. The shotgun was absent through 60 and present at 90. Two enemies appeared at 168 and died at 180 and 198. The player remained at the new XY through 510.
+3. This covers a real Invader write, the installed review and rebuild controls, export and local gameplay. It does not establish a Sapien or Guerilla GUI save, loose script or image reconciliation, UI maps, multiplayer or other engines.
+
+| SHA-256 | Value |
+| --- | --- |
+| Invader editor | `02e5f41da7f5dbfade250921869239f8d21c36c336cb0be081a9910dca17aa12` |
+| Scenario before | `037488472b0f2905060ad9e497a1fab745e42f32cefef55e02bf964c9f0ac037` |
+| Scenario after | `d12e8ddedb4b2d67a9d082e59379531710821ee6c9d4e1d2b366d85017891acb` |
+| Parent cache | `a1367b697391de878e67c7323719f186997d09c5c615f193cb8aa8d08babc4ab` |
+| Rebuilt cache | `1adf1cf07ed7d0b2c73b5c24c9f607508aab44d4897783d67b0408a30a6df795` |
+| Exported mode receipt | `57da5ed0132302618351baafa4d8a37d0d276af2ee5d5852dc5de5db3b8014f9` |
+| Forerunner | `f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f` |
+
+The installed check took 191.846 s. The editor job peaked at 3,080 MiB commit. Desktop VRAM use rose by at most 615 MiB during sampling. QA storage peaked at 1,764,405,630 logical bytes, with 1,780,339,288 allocated bytes reported. The guard disposed of the private files on exit. No runtime installation was changed.
+
 ## User workflow
 
 1. Open a map's validated editable source project. Runtime details show its **Saved tool edits** monitor. Launch the matching editor from the Runtime Dock, or use the displayed derived working tags folder in an external tool.
@@ -13,7 +33,7 @@ This pass continues `5e70f35` on `codex/continuation-35-living-workbench`. It re
 
 An OS filesystem watch signals changes; the UI checks every three seconds. The monitor waits at least 1.5 seconds between matching metadata observations before hashing changed files. A 30-second metadata fallback catches missed notifications; **Scan tool tags now** also rehashes every file after stability, including content saved with restored size/timestamps. Quiet polls reuse the previous report. Deliberately restored metadata between fallback checks needs an explicit scan.
 
-For working-tags builds, the baseline is the hash-pinned final inventory of the compiled parent, so edits made before connecting are detected. Other supported derived source jobs use the current files at watcher connection as their baseline; the UI states that distinction. Monitoring is limited to eight active map windows, 20,000 files/directories, 32 nesting levels, 2 GiB/file and 16 GiB total. Limits or I/O failures are reported without changing source files. Native build validation remains its own gate.
+For working-tags builds, the baseline is the hash-pinned final inventory of the compiled parent, so edits made before connecting are detected. New direct MCC Workshop builds also use a pinned compilation inventory. Other supported derived source jobs without an inventory use the current files at watcher connection as their baseline; the UI states that distinction. Monitoring is limited to eight active map windows, 20,000 files/directories, 32 nesting levels, 2 GiB/file and 16 GiB total. Limits or I/O failures are reported without changing source files. Native build validation remains its own gate.
 
 The existing two-second compiled-map/HMT/Eschaton monitor remains independent. Loose SDK scripts, images, arbitrary user-selected tag trees, automatic typed-tag merging into a compiled cache and general conflict/reconcile editing are still outside this monitor. A stable saved file is not a claim that its tag syntax or gameplay is valid.
 
