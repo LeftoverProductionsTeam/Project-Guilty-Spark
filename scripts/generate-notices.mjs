@@ -82,7 +82,11 @@ if(process.argv.includes('--verify')){
 const metadataFile=process.env.GS_CARGO_METADATA;
 let metadata;
 if(metadataFile)metadata=JSON.parse(await fs.readFile(metadataFile,'utf8'));
-else {const p=spawnSync(process.execPath,['scripts/cargo.mjs','metadata','--locked','--format-version','1'],{encoding:'utf8',maxBuffer:32*1024*1024});if(p.status!==0)throw new Error('Cargo metadata failed');metadata=JSON.parse(p.stdout);}
+else {const p=spawnSync(process.execPath,['scripts/cargo.mjs','metadata','--locked','--format-version','1'],{encoding:'utf8',maxBuffer:32*1024*1024});if(p.status!==0)throw new Error('Cargo metadata failed');// The guarded Cargo wrapper appends a separate workspace cleanup receipt.
+  const rows=p.stdout.trim().split(/\r?\n/).map(line=>JSON.parse(line));
+  const manifests=rows.filter(row=>Array.isArray(row.packages)&&Array.isArray(row.workspace_members));
+  if(manifests.length!==1)throw Error('Expected one Cargo workspace manifest');
+  metadata=manifests[0];}
 const packages=[];const texts=new Map();
 async function notices(folder){
   const result=[];

@@ -575,6 +575,19 @@ fn inspect(state: &AppState, p: &Project) -> Reply<Arc<MapInspection>> {
     lock(&state.inspections)?.insert(p.id.clone(), i.clone());
     Ok(i)
 }
+#[tauri::command]
+async fn hrec_map_identity(app: tauri::AppHandle, project_id: String, expected_sha: String) -> Reply<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let p = lock(&state.library)?.get(&project_id).map_err(error)?;
+        let source = p.source.as_ref().ok_or("Open a preserved Halo map first.")?;
+        if source.sha256 != expected_sha {
+            return Err("The open map changed. Reopen the take on the matching map.".into());
+        }
+        core::hrec::recording_hash(&source.preserved_path, &source.sha256).map_err(error)
+    }).await.map_err(error)?
+}
+
 /// Extract only a selected internal bitmap's top mip from a preserved cache.
 /// The source SHA is checked against the inspection and a fresh read; source
 /// maps and resource maps are never written to or silently read elsewhere.
@@ -4691,6 +4704,7 @@ pub fn run() {
             inspect_owned_cache_bitmap_layout,
             original_bitmap_preview_sources,
             inspect_source_appearance,
+            hrec_map_identity,
             preview_owned_cache_bitmap_batch,
             audit_owned_bitmap_resources,
             cache_invader_installation,

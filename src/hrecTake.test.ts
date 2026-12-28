@@ -1,33 +1,52 @@
 import {expect,it} from 'vitest';
 import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera} from './machinima';
 import {gzipSync} from 'node:zlib';
-import {hrecCameraShots,readHrecTake,trimHrecCameraTrack} from './hrecTake';
+import {hrecCameraShots,matchesRecordedMap,readHrecTake,trimHrecCameraTrack} from './hrecTake';
 
 const u32=(value:number)=>[value&255,value>>>8&255,value>>>16&255,value>>>24];
 const record=(kind:number,bytes:number[])=>[kind,...u32(bytes.length),...bytes];
 
-function recording(){
+function recording(family=1,hash=0xab,duplicate=false){
   const map=[...'timberland'].map(ch=>ch.charCodeAt(0));
   const header=record(1,[...u32(0),60,0,0,map.length,...map,0]);
-  const identity=record(16,[1,0,...Array.from({length:32},()=>0xab)]);
+  const identity=record(16,[family,0,...Array.from({length:32},()=>hash)]);
   const frame=(tick:number,player:number,x:number,flags:number)=>{
     const bytes=new Uint8Array(26),view=new DataView(bytes.buffer);
     bytes[0]=player;bytes[1]=flags;bytes[20]=255;
     view.setFloat32(2,x,true);view.setInt16(14,1600,true);
     return record(4,[...u32(tick),1,...bytes]);
   };
-  const block=[...header,...identity,...frame(0,0,3,0),...frame(15,0,4,8),...frame(75,0,50,0),...frame(90,0,51,0)];
+  const block=[...header,...identity,...(duplicate?identity:[]),...frame(0,0,3,0),...frame(15,0,4,8),...frame(75,0,50,0),...frame(90,0,51,0)];
   return Uint8Array.from([72,82,69,67,...u32(2),82,...u32(block.length),...u32(block.length),...block]).buffer;
 }
 
 it('uses exact map identity, ticks and live camera poses without bridging player gaps',async()=>{
   const source=await readHrecTake(recording());
-  expect(source.mapSha256).toBe('ab'.repeat(32));
+  expect(source.mapFamily).toBe(1);
+  expect(source.mapHash).toBe('ab'.repeat(32));
   expect(source.mapName).toBe('timberland');
   expect(source.tracks.map(({player,start,end})=>[player,start,end])).toEqual([[0,0,15],[0,75,90]]);
   const shots=hrecCameraShots(source,0,'Arrival');
   expect(shots[0]).toMatchObject({name:'Arrival · 1',cameraPosition:[3,0,1.6],lookAt:[4,0,1.6],fov:70,durationMs:250,easing:'cut'});
   expect(shots[1]).toMatchObject({fov:30});
+});
+it('uses map sharing for classic files and SHA-256 for MCC, even when names match',async()=>{
+  const map={version:609,name:'Timberland',sha256:'ab'.repeat(32)};
+  const unexpected=async():Promise<string>=>{throw Error('unexpected map read');};
+  for(const [family,version] of [5,609,7,7,5].entries()){
+    const take=await readHrecTake(recording(family));
+    expect(await matchesRecordedMap(take,{...map,version},async()=>map.sha256)).toBe(true);
+    expect(await matchesRecordedMap(take,{...map,version},async()=>'cd'.repeat(32))).toBe(false);
+    expect(await matchesRecordedMap(take,{...map,version:13},unexpected)).toBe(false);
+  }
+  const mcc=await readHrecTake(recording(5));
+  expect(await matchesRecordedMap(mcc,{...map,version:13},unexpected)).toBe(true);
+  expect(await matchesRecordedMap(mcc,{...map,version:13,sha256:'cd'.repeat(32)},unexpected)).toBe(false);
+  const unnamed=await readHrecTake(recording(1,0));
+  expect(await matchesRecordedMap(unnamed,map,unexpected)).toBe(true);
+  expect(await matchesRecordedMap(unnamed,{...map,name:'other'},unexpected)).toBe(false);
+  await expect(readHrecTake(recording(6))).rejects.toThrow(/family/);
+  await expect(readHrecTake(recording(1,0xab,true))).rejects.toThrow(/repeated map/);
 });
 it('refuses a partial recording block without adopting any camera keys',async()=>{
   await expect(readHrecTake(recording().slice(0,-1))).rejects.toThrow('block size');
@@ -108,7 +127,7 @@ it('reserves a short zoom cut when thinning and can trim into the key budget', (
   const track = {player:0,start:0,end:600,samples:Array.from({length:61},(_,index) => ({
     tick:index*10,eye:[index,0,1] as [number,number,number],yaw:0,pitch:0,zoom:index===19,
   }))};
-  const source={rate:60,mapName:'timberland',mapSha256:'',tracks:[track]};
+  const source={rate:60,mapName:'timberland',mapHash:'',tracks:[track]};
   expect(() => hrecCameraShots(source,0,'Lens',4)).toThrow('cannot preserve all lens cuts');
   const trimmed=trimHrecCameraTrack(source,0,180,200);
   expect(hrecCameraShots(trimmed,0,'Lens',4).map(row => [row.cameraPosition[0],row.fov,row.easing]))

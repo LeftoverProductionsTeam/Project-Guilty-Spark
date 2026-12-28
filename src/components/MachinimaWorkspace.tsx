@@ -56,7 +56,7 @@ import type { MachinimaSettings } from '../machinima';
 import { prepareDirectorAudio } from '../directorAudio';
 import type { DirectorAudio } from '../directorAudio';
 import { captureFrame, recordViewport, VIEWPORT_RECORDING_LIMIT_MS } from '../machinimaCapture';
-import {HREC_INPUT_LIMIT,hrecCameraShots,readHrecTake,trimHrecCameraTrack,type HrecTakeSource} from '../hrecTake';
+import {HREC_INPUT_LIMIT,hrecCameraShots,matchesRecordedMap,readHrecTake,trimHrecCameraTrack,type HrecTakeSource} from '../hrecTake';
 import { downloadLocalText } from '../exportHelpers';
 import { Notice, NumberField } from './ui';
 import MachinimaRig from './MachinimaRig';
@@ -247,6 +247,7 @@ export default function MachinimaWorkspace({
     replayInput=useRef<HTMLInputElement>(null), replayEpoch=useRef(0),
     mounted = useRef(true);
   const [animation,setAnimation]=useState<AnimationPreview|null>(null);
+  const [checkingTake,setCheckingTake]=useState(false);
   const [replay,setReplay]=useState<HrecTakeSource|null>(null),[replayTrack,setReplayTrack]=useState(0),[replayName,setReplayName]=useState('');
   const [replayRange,setReplayRange]=useState<[string,string]>(['','']);
   const [nativeResolution,setNativeResolution]=useState('desktop'),[launching,setLaunching]=useState(false);
@@ -335,7 +336,7 @@ export default function MachinimaWorkspace({
     });
     return () => { current = false; };
   }, [animationKey, cueClipIds, project.id, project.animations, project.source, project.quickForge, inspection]);
-  useEffect(()=>{replayEpoch.current++;setReplay(null);return ()=>{replayEpoch.current++;};},[project.id,inspection?.sha256]);
+  useEffect(()=>{replayEpoch.current++;setReplay(null);setCheckingTake(false);return ()=>{replayEpoch.current++;};},[project.id,inspection?.sha256]);
   const rememberedTime=useRef(time);rememberedTime.current=time;useEffect(()=>()=>writeMapSession(project.id,'director.time',rememberedTime.current),[project.id]);
   useEffect(() => {
     mounted.current = true;
@@ -1110,8 +1111,8 @@ export default function MachinimaWorkspace({
               />
               <details>
                 <summary>Forerunner camera takes</summary>
-                <button disabled={playing||recording||!inspection} onClick={()=>replayInput.current?.click()}>
-                  <Upload size={15}/> Open HREC recording
+                <button disabled={playing||recording||!inspection||checkingTake} onClick={()=>replayInput.current?.click()}>
+                  <Upload size={15}/> {checkingTake?'Checking recording…':'Open HREC recording'}
                 </button>
                 <input ref={replayInput} type="file" accept=".hrec,application/octet-stream" hidden
                   onChange={async event=>{
@@ -1119,19 +1120,24 @@ export default function MachinimaWorkspace({
                     event.currentTarget.value='';
                     if(!file||!inspection)return;
                     const ticket=++replayEpoch.current;
+                    setCheckingTake(true);
                     setReplay(null);
                     try{
                       if(file.size>HREC_INPUT_LIMIT)throw Error('The recording exceeds 64 MiB.');
                       const take=await readHrecTake(await file.arrayBuffer());
                       if(ticket!==replayEpoch.current)return;
-                      const name=inspection.header.name.toLowerCase();
-                      if(take.mapSha256 ? take.mapSha256!==inspection.sha256 : take.mapName!==name)
+                      const matches=await matchesRecordedMap(take,{
+                        name:inspection.header.name,version:inspection.header.version,sha256:inspection.sha256,
+                      },()=>call<string>('hrec_map_identity',{projectId:project.id,expectedSha:inspection.sha256}));
+                      if(ticket!==replayEpoch.current)return;
+                      if(!matches)
                         throw Error('Open the matching preserved map before importing this recording.');
                       setReplayTrack(0);
                       setReplayRange([String(take.tracks[0].start),String(take.tracks[0].end)]);
                       setReplayName(file.name.replace(/\.hrec$/i,'').slice(0,90));
                       setReplay(take);
                     }catch(error){if(ticket===replayEpoch.current)notify(String(error));}
+                    finally{if(ticket===replayEpoch.current)setCheckingTake(false);}
                   }}/>
                 {replay&&<>
                   <label className="field-label">Take name<input value={replayName} maxLength={90}
@@ -1154,7 +1160,7 @@ export default function MachinimaWorkspace({
                       onChange={event=>setReplayRange([replayRange[0],event.target.value])}/></label>
                   </div>
                   <small>Trim long views to keep recorded lens cuts within the camera key limit.</small>
-                  {!replay.mapSha256 && <small>This recording identifies the map by name. Review the keys against the open map.</small>}
+                  {!replay.mapHash && <small>This recording identifies the map by name. Review the keys against the open map.</small>}
                   <button type="button" disabled={playing||recording} onClick={()=>{
                     try{
                       const name = replayName.trim();

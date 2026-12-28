@@ -1,0 +1,144 @@
+// Compare a private, stationary Forerunner CE capture with its imported camera.
+// Never change the viewport camera from the driver. Read its actual pose back.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {unzipSync} from 'node:zlib';
+import {expect} from '@playwright/test';
+import {Quaternion,Vector3} from 'three';
+import {chooseTool,openDrawer} from './navigation.ts';
+
+// Independent readback of the camera and map identity only. The installed
+// application must process the untouched file through its own importer.
+function stationaryView(bytes,sha){
+  expect(bytes.toString('ascii',0,4)).toBe('HREC');
+  expect(bytes.readUInt32LE(4)).toBe(2);
+  let mapHash,rate;
+  const frames=[];
+  for(let at=8;at<bytes.length;){
+    const type=bytes[at],size=bytes.readUInt32LE(at+1),packed=bytes.readUInt32LE(at+5);
+    at+=9;
+    const raw=bytes.subarray(at,at+packed);
+    expect(raw.length).toBe(packed);
+    const block=type===82?raw:unzipSync(raw,{maxOutputLength:16*1024*1024});
+    expect(block.length).toBe(size);
+    at+=packed;
+    for(let i=0;i<size;){
+      const kind=block[i],n=block.readUInt32LE(i+1);
+      const body=block.subarray(i+5,i+5+n);
+      if(body.length!==n)throw Error('Short HREC record');
+      i+=5+n;
+      if(kind===1)rate=body.readUInt16LE(4);
+      if(kind===16){
+        expect(body[0]).toBe(1);
+        expect(mapHash).toBeUndefined();
+        mapHash=body.subarray(-32).toString('hex');
+      }
+      if(kind===20&&n===44)frames.push({tick:body.readUInt32LE(),values:Array.from({length:10},(_,j)=>body.readFloatLE(4+4*j))});
+    }
+  }
+  console.log('Recorded operator camera', {mapHash,rate,frames:frames.length,first:frames[0],last:frames.at(-1)});
+  // Independent hashlib readback of the pinned CE609 cache and its 256 KiB pieces.
+  expect(sha).toBe('81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c');
+  expect(mapHash).toBe('6488eb878876d553d95a78e2408a3065aabdb29c6d6101ab8b81965870873519');
+  const settled=frames.filter(f=>f.tick>=3*rate);
+  expect(settled.length).toBeGreaterThan(30);
+  const first=settled[0],last=settled.at(-1);
+  expect(last.tick-first.tick).toBeGreaterThan(3*rate);
+  const variation=Math.max(...settled.flatMap(f=>f.values.map((v,i)=>Math.abs(v-first.values[i]))));
+  console.log('Stationary camera maximum drift',variation);
+  expect(variation).toBeLessThan(.002);
+  return {tick:first.tick,end:last.tick,frames:settled.length,variation,eye:first.values.slice(0,3),
+    forward:first.values.slice(3,6),up:first.values.slice(6,9),fov:first.values[9]*180/Math.PI};
+}
+
+export async function reviewRecordedFrame({page,roots,sha,bmp,projectId}){
+  const files=[];
+  for(const dir of roots){
+    for(const name of await fs.readdir(dir,{recursive:true}))
+      if(name.toLowerCase().endsWith('.hrec'))files.push(path.join(dir,name));
+  }
+  console.log('Private recordings',files.map(file=>path.basename(file)));
+  expect(files).toHaveLength(1);
+  const shot=stationaryView(await fs.readFile(files[0]),sha);
+  await chooseTool(page,'Map library');
+  await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+  await chooseTool(page,'Machinima');
+  const stage=page.getByTestId('director-stage'),view=stage.locator('.world-layout:visible');
+  const canvas=view.locator('.viewport canvas:visible').first();
+  await expect(canvas).toBeVisible({timeout:30000});
+  await openDrawer(page,'Camera keys');
+  const box=page.locator('.director-shots:visible');
+  await box.getByText('Take files',{exact:true}).click({timeout:6000});
+  await box.getByText('Forerunner camera takes',{exact:true}).click({timeout:6000});
+  await box.locator('input[type=file][accept^=".hrec"]').setInputFiles(files[0]);
+  await expect(box.getByLabel('Recorded view')).toBeVisible({timeout:8000});
+  const select=box.getByLabel('Recorded view');
+  const option=select.locator('option').filter({hasText:'Operator camera'}).first();
+  await select.selectOption(await option.getAttribute('value'));
+  const start=box.getByRole('spinbutton',{name:'Start tick',exact:true});
+  const end=box.getByRole('spinbutton',{name:'End tick',exact:true});
+  await start.fill(String(shot.tick));
+  await end.fill(String(shot.end));
+  await box.getByRole('button',{name:'Append camera take',exact:true}).click();
+  const keys=page.getByRole('list',{name:'Camera keyframes',exact:true});
+  await keys.getByRole('button').first().click({timeout:8000});
+  await expect.poll(()=>canvas.evaluate(el=>JSON.parse(el.dataset.gsDirector??'null')?.preview)).toBe(true);
+  await expect.poll(()=>view.evaluate(el=>+el.dataset.sourceShaders>0 && +el.dataset.sourceLightmaps>0 &&
+    el.dataset.materialLoading==='false'&&el.dataset.pendingMaterials==='0'&&el.dataset.reflectionLoading==='false'),{timeout:60000}).toBe(true);
+  const current=await canvas.evaluate(el=>({director:JSON.parse(el.dataset.gsDirector),camera:JSON.parse(el.dataset.gsCamera)}));
+  console.log('Imported take',current);
+  const q=new Quaternion(...current.camera.quaternion);
+  expect(new Vector3(...current.camera.position).distanceTo(new Vector3(...shot.eye))).toBeLessThan(.001);
+  expect(new Vector3(0,0,-1).applyQuaternion(q).distanceTo(new Vector3(...shot.forward))).toBeLessThan(.001);
+  expect(new Vector3(0,1,0).applyQuaternion(q).distanceTo(new Vector3(...shot.up))).toBeLessThan(.001);
+  expect(current.director.fov).toBeCloseTo(shot.fov,2);
+  const editor=await canvas.screenshot({scale:'css'});
+  const comparison=await compareView(page,bmp,editor);
+  console.log('Paired material sample',comparison);
+  return {sha,shot,comparison};
+}
+
+// Match perspective rays by vertical FOV and aspect. Omit the lower weapon,
+// HUD, crosshair and screen borders. Report the error without a parity claim.
+async function compareView(page,frame,editor){
+  const game=await fs.readFile(frame);
+  expect(game.toString('ascii',0,2)).toBe('BM');
+  const width=game.readInt32LE(18),height=game.readInt32LE(22);
+  expect([width,Math.abs(height),game.readUInt16LE(28)]).toEqual([640,480,32]);
+  const offset=game.readUInt32LE(10);
+  expect(game.length).toBe(offset+640*480*4);
+  return page.evaluate(async([game,editor])=>{
+    const images=[];
+    for(const [i,data] of [game,editor].entries()){
+      const image=await createImageBitmap(new Blob([Uint8Array.from(atob(data),ch=>ch.charCodeAt(0))],{type:i?'image/png':'image/bmp'}));
+      const canvas=document.createElement('canvas');
+      canvas.width=image.width;canvas.height=image.height;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(image,0,0);image.close();
+      images.push(ctx.getImageData(0,0,canvas.width,canvas.height));
+    }
+    const totals=[0,0,0,0,0,0],errors=[0,0,0],a=[],b=[];
+    for(let y=112;y<339;y+=4)for(let x=99;x<525;x+=4){
+      if(x>260&&y>189 || x>405&&y>154)continue;
+      const colors=images.map(({data,width,height})=>{
+        const u=Math.floor(width*.5+(x+.5-320)*height/480),v=Math.floor((y+.5)*height/480);
+        if(u<1||u>=width-1||v<1||v>=height-1)return;
+        const rgb=[0,0,0];
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)
+          for(let c=0;c<3;c++)rgb[c]+=data[4*((v+dy)*width+u+dx)+c]/9;
+        return rgb;
+      });
+      if(colors.some(rgb=>!rgb))continue;
+      colors.flat().forEach((x,i)=>totals[i]+=x);
+      for(let i=0;i<3;i++)errors[i]+=Math.abs(colors[0][i]-colors[1][i]);
+      for(const [i,[r,g,b0]] of colors.entries())(i?b:a).push(.2126*r+.7152*g+.0722*b0);
+    }
+    const n=a.length,avg=x=>x.reduce((s,v)=>s+v,0)/n;
+    const x=avg(a),y=avg(b),sa=Math.sqrt(avg(a.map(v=>(v-x)**2))),sb=Math.sqrt(avg(b.map(v=>(v-y)**2)));
+    const correlation=avg(a.map((v,i)=>(v-x)*(b[i]-y)))/(sa*sb);
+    const rounded=v=>Math.round(v*1000)/1000;
+    if(n<500||!Number.isFinite(correlation))throw Error('Insufficient common visible surface');
+    return {sizes:images.map(i=>[i.width,i.height]),samples:n,meanGame:totals.slice(0,3).map(v=>rounded(v/n)),
+      meanEditor:totals.slice(3).map(v=>rounded(v/n)),absoluteError:errors.map(v=>rounded(v/n)),lumaCorrelation:rounded(correlation)};
+  },[game,editor].map(buffer=>buffer.toString('base64')));
+}

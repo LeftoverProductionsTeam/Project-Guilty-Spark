@@ -12280,11 +12280,12 @@ test('Chupathingy Forge places and reopens a base-map control', async ({page}) =
 
 test('Forerunner HREC camera keys enter the normal Machinima timeline and Undo',async({page})=>{
   await mockDesktop(page);
-  await openFixture(page);
   const identity=await page.evaluate(()=>{
     const row=(window as any).__sparkMock.projects.a.inspection;
+    row.header.version=13; // MCC records carry the preserved file SHA-256.
     return {map:row.header.name.toLowerCase(),sha:row.sha256};
   });
+  await openFixture(page);
   const u32=(v:number)=>{const b=Buffer.alloc(4);b.writeUInt32LE(v);return b;};
   const text=(v:string)=>Buffer.concat([Buffer.from([Buffer.byteLength(v)]),Buffer.from(v)]);
   const record=(kind:number,data:Buffer)=>Buffer.concat([Buffer.from([kind]),u32(data.length),data]);
@@ -12294,7 +12295,7 @@ test('Forerunner HREC camera keys enter the normal Machinima timeline and Undo',
     return record(4,Buffer.concat([u32(tick),Buffer.from([1]),sample]));
   };
   const map=record(1,Buffer.concat([u32(0),Buffer.from([60,0,0]),text(identity.map),Buffer.from([0])]));
-  const exact=record(16,Buffer.concat([Buffer.from([1,0]),Buffer.from(identity.sha,'hex')]));
+  const exact=record(16,Buffer.concat([Buffer.from([5,0]),Buffer.from(identity.sha,'hex')]));
   const payload=Buffer.concat([map,exact,frame(0,0),frame(15,2),frame(30,4,true),frame(45,6)]);
   const hrec=Buffer.concat([Buffer.from('HREC'),u32(2),Buffer.from('R'),u32(payload.length),u32(payload.length),payload]);
   await chooseTool(page,'Machinima');

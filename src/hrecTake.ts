@@ -14,7 +14,18 @@ type OperatorSample = {tick:number; bsp?:number; eye:Vec3; forward:Vec3; up:Vec3
 type Sample = PlayerSample | OperatorSample;
 type Track<T> = {start:number; end:number; samples:T[]};
 export type HrecTrack = ({player:number} & Track<PlayerSample>) | ({player:null} & Track<OperatorSample>);
-export type HrecTakeSource = {rate:number; mapName:string; mapSha256:string; tracks:HrecTrack[]};
+export type HrecTakeSource = {rate:number; mapName:string; mapFamily?:number; mapHash:string; tracks:HrecTrack[]};
+
+// Forerunner record 16. Xbox packs share the Xbox layout, HaloMD uses PC.
+// Only legacy or zero-hash recordings may fall back to a name with a warning.
+export async function matchesRecordedMap(take:HrecTakeSource,
+  map:{version:number;name:string;sha256:string}, shareHash:()=>Promise<string>) {
+  const family=take.mapFamily;
+  if(family!==undefined&&[5,609,7,7,5,13][family]!==map.version)return false;
+  if(!take.mapHash)return take.mapName===map.name.toLowerCase();
+  if(family===undefined)return false;
+  return take.mapHash===(family===5?map.sha256:await shareHash());
+}
 
 function requireRecording(value:unknown, message:string): asserts value {
   if(!value)throw Error('Forerunner recording: '+message);
@@ -46,7 +57,8 @@ export async function readHrecTake(input:ArrayBuffer):Promise<HrecTakeSource> {
   requireRecording(file.getUint32(0)===0x48524543 && [1,2].includes(file.getUint32(4,true)),'choose an HREC version 1 or 2 file.');
   const version = file.getUint32(4,true);
   const decode=new TextDecoder('utf-8',{fatal:true});
-  let rate=0,mapName='',mapSha256='',byteCount=0,sampleCount=0,lastTick=-1;
+  let mapFamily:number|undefined;
+  let rate=0,mapName='',mapHash='',byteCount=0,sampleCount=0,lastTick=-1;
   const snapshots=new Map<number,PlayerSample[][]>();
   const cameraSpans: Track<OperatorSample>[] = [];
   let camera: Track<OperatorSample> | undefined;
@@ -89,10 +101,12 @@ export async function readHrecTake(input:ArrayBuffer):Promise<HrecTakeSource> {
         requireRecording(mapName.length>0&&mapName.length<=64&&mapName!=='.'&&mapName!=='..'
           &&!/[\\/:\x00-\x1f\x7f-\x9f]/.test(mapName)&&at===end,'invalid game map name.');
       }else if(kind===16){
-        requireRecording(length>=34,'invalid map identity.');
-        at++;readText();
+        requireRecording(length>=34&&mapFamily===undefined,'invalid or repeated map identity.');
+        mapFamily=block.getUint8(at++);
+        requireRecording(mapFamily<=5,'unknown map family.');
+        readText();
         requireRecording(at+32===end,'invalid map checksum.');
-        mapSha256=Array.from(data.subarray(at,end),byte=>byte.toString(16).padStart(2,'0')).join('').replace(/^0+$/,'');
+        mapHash=Array.from(data.subarray(at,end),byte=>byte.toString(16).padStart(2,'0')).join('').replace(/^0+$/,'');
       }else if(kind===4){
         requireRecording(rate>0&&length>=5,'frame arrived before its game header.');
         const tick=block.getUint32(at,true),count=block.getUint8(at+4);
@@ -166,7 +180,7 @@ export async function readHrecTake(input:ArrayBuffer):Promise<HrecTakeSource> {
   const tracks: HrecTrack[] = [...cameraSpans.map(span=>({...span,player:null})), ...playerTracks];
   requireRecording(tracks.length>0, 'there are no continuous player or operator views.');
   requireRecording(tracks.length<=256, 'this recording has too many separate camera takes to open at once.');
-  return {rate,mapName,mapSha256,tracks};
+  return {rate,mapName,mapFamily,mapHash,tracks};
 }
 
 function samplePose(sample: Sample):CameraPose {

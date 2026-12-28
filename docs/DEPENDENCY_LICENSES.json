@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "lockDigests": {
-    "Cargo.lock": "cdde8645399b3ba2ff7b471395e2a135b6cec64156a9bf77d23bdb1e465c9f6b",
+    "Cargo.lock": "2419d987e5473c915149c197c5fcb70cbbf88530f813f2f02a0445465f6ab8c4",
     "pnpm-lock.yaml": "9fe31b3969b68204507a392a71fb25df48c0fefc58cd391578c9da14ed4a46ba"
   },
   "upstreamNotices": [
@@ -420,6 +420,16 @@
       "notices": [
         "docs/licenses/6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb.txt",
         "docs/licenses/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt"
+      ]
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "blake2",
+      "version": "0.10.6",
+      "license": "MIT OR Apache-2.0",
+      "notices": [
+        "docs/licenses/9c768944eb4a0422ca2efc25ea9fb2fb9e7fbd3fdb04e86b87366339cb7466db.txt",
+        "docs/licenses/a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5.txt"
       ]
     },
     {
