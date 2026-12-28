@@ -36,6 +36,8 @@ Build Latest.bat passed on bf24fa46, SHA-256 0b1e743c98cc389d20c0fea678f4fd44d44
 
 Installed bf24fa46 transferred a saved room with the original B40 shader and four dependencies. Independent destination import, Undo/Redo and reopen passed. H1A and Invader confirmed two different floors in the compiled BSP. Solo Forerunner ran both waves and the reward on 19ccecf4 / 0979b26f. 193.595 s, 5690 MiB peak editor job commit, 498 MiB desktop VRAM delta, 1,478,804,508 peak logical temporary bytes. Source monitoring scope 338,951,184 bytes. Disposed. No rebuild.
 
+Preview 35 on installed bf24fa46 passed private campaign checks for revised MCC Outskirts 278e65da, Sierra 117 23b1eab6 and ODST SC100 191c0de8. See COMPATIBILITY_MATRIX.md#installed-campaign-checks-on-preview-35 for exact hashes, scope, resource peaks and cleanup. Retain the earlier prop observations separately. No additional release build.
+
 ## Deferred requests
 
 MegaWorld campaign regions remain deferred past 1.0. Standalone campaigns and Black Echo remain active.

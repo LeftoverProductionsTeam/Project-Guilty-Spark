@@ -1289,11 +1289,27 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     sha:view?view.sha:'d9fb5c0dad2d27f6d898939ff43ed5790efaece5dd3504856dab99eb233c67cb'});
   assertion(await hash(source)).toBe(edit.original);
   const revision=h2?edit.changed.revision:edit.sha;
-  // Pins from the companion contract, port/linux/src/ark_component.h, patch level 12.
+  // Forerunner port/linux/src/ark_component.h, ChupathingyCE f901146bd0d360575d3b602ae7c751ab5a0723ca.
+  // Retain the accepted level 12 fixture. Use only matched executable/notice
+  // pairs from Forerunner eb05ef639c3dd730d2798b8d079c29527aa16c04 (29)
+  // and da63c6c612adba8ac7b38bdfb5369ea5303aa051 (35).
+  const companion=path.join(ark,'forerunner-odst.exe');
+  const pins=[
+    {level:12,exe:'c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766',
+      notices:'4109fb9bafd7da663f78df5757c89b8c40506063b2898e1b2be1ad88aedd92ba'},
+    {level:29,exe:'d757d12becf17556ec26e24c2aa4286d6e37a1808e61c095f199ca0e8c9cf2b5',
+      notices:'10b018d00651113f1c8e8b3b15112498c46536c4e387984d55f2a257940a1d71'},
+    {level:35,exe:'7b816a852387063c365c389d0445d20d1ec97dae7d41eb71d7c6e858d69f40d0',
+      notices:'ff8530f0c0c202fa21a92d387820efd210913bf4a8d9ceaa69a4586c4820fdc9'},
+  ];
+  if(!(await fs.lstat(companion)).isFile())throw Error('Expected the installed campaign companion file');
+  const installedHash=await hash(companion);
+  const pin=pins.find(p=>p.exe===installedHash);
+  if(!pin)throw Error('Unverified campaign companion. Check the installed Forerunner release and matching notices.');
   const files=[
-    [path.join(ark,'forerunner-odst.exe'),exe,'c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766'],
+    [companion,exe,pin.exe],
     [path.join(ark,'SDL3.dll'),path.join(dir,'SDL3.dll'),'1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0'],
-    [path.join(ark,'odst','THIRD-PARTY-NOTICES.txt'),path.join(dir,'THIRD-PARTY-NOTICES.txt'),'4109fb9bafd7da663f78df5757c89b8c40506063b2898e1b2be1ad88aedd92ba'],
+    [path.join(ark,'odst','THIRD-PARTY-NOTICES.txt'),path.join(dir,'THIRD-PARTY-NOTICES.txt'),pin.notices],
   ];
   const dependencies=h2?['shared.map','single_player_shared.map','mainmenu.map','textures.dat']:['shared.map','campaign.map'];
   for(const name of dependencies){
@@ -1430,7 +1446,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     captures.push({file,sha:crypto.createHash('sha256').update(bitmap).digest('hex')});
   }
   const checkpointRequest=h3?undefined:log.split(/\r?\n/).find(line=>/checkpoint.*tick 9\b|tick 9\b.*checkpoint/i.test(line));
-  console.log(title+' private campaign render',JSON.stringify({sha:revision,frames,component:files[0][2],captures,...(h2?{}:h3?{savedTicks:[55,173,340]}:{checkpointRequest:checkpointRequest??null})}));
+  console.log(title+' private campaign render',JSON.stringify({sha:revision,frames,component:pin.exe,patchLevel:pin.level,notices:pin.notices,captures,...(h2?{}:h3?{savedTicks:[55,173,340]}:{checkpointRequest:checkpointRequest??null})}));
   assertion(new Set(captures.map(c=>c.sha)).size).toBeGreaterThan(1);
   // Rendering and even a checkpoint request cannot prove that a save completed.
   // Review actual captures for the HUD before recording player acceptance.

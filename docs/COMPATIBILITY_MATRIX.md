@@ -60,6 +60,28 @@ This comparison covers publicly documented tools and the local Windows evidence 
 
 For fair comparisons use the same input revision, edit and game target. Check preserved originals, changed fields, undo and redo, reopened data, matching compiled output and the observed change in the actual game. Compare elapsed time or interaction count only when both tools complete the same job.
 
+### Installed campaign checks on Preview 35
+
+Installed Spark `bf24fa46` saved edited copies in a disposable library. A private Forerunner companion then launched each final copy from an isolated folder. Each run checked the original and copy hashes before and after play, the selected file set, level path and several different 640 × 480 captures. No retail game files were replaced.
+
+| Edited MCC campaign | Final map SHA-256 | Private run on Preview 35 |
+| --- | --- | --- |
+| [Outskirts](#load-the-edited-halo-2-outskirts-copy) · AI loadout and weapon revision | `278e65da802f3a51f9bc2d2d19a8f44100b69e7ea802e72851e520e700a84ee6` | 1,531 frames. Native campaign menu, skip command and profile checkpoints at ticks 3 and 373. |
+| [Sierra 117](#confirm-moved-objects-in-first-person-play) · PDA and crate | `23b1eab6665fa0b3bee3f8f3b2158d1aa16bf19f730338956da4b1e6c3e2d99b` | 1,263 frames. Three squads spawned at tick 11. Saves at ticks 55, 173 and 340. |
+| [Tayari Plaza](#confirm-moved-objects-in-first-person-play) · pod and truck cab | `191c0de8b6c861b6f863fd7655df2333c3a8e93ff727ab307543402b35728d6a` | 1,120 frames. The correct starting area loaded, the mission advanced to scene 100 and four Phantom squads spawned at tick 3. |
+
+The later two edits match the earlier left-view maps byte for byte. The earlier visual observations apply to their recorded build. These automated runs verify campaign loading, rendering and mission events. They do not establish the appearance of individual props on Preview 35, weapon timing, checkpoint restoration, multiplayer, kit compilation or a direct launch button in Spark.
+
+**Reproduction** · Run `node scripts/test-workspace-lifecycle-native.mjs --installed` with one case below at a time. Use `SPARK_QA_H2_SKIP_OPENING=1` only for Outskirts and `SPARK_QA_PROP_VIEW=left` only for Sierra 117 and Tayari Plaza. The last column measures peak logical temporary output. All three workspaces were disposed. No additional release build or persistent compiler cache.
+
+| Case | Seconds | Peak editor job commit MiB | Desktop VRAM change MiB | Bytes |
+| --- | ---: | ---: | ---: | ---: |
+| `mcc-h2-play` | 93.430 | 2,893 | 1,070 | 1,706,297,242 |
+| `mcc-h3-play` | 83.651 | 2,625 | 822 | 2,333,243,481 |
+| `mcc-odst-play` | 76.546 | 2,530 | 822 | 1,503,252,946 |
+
+**Runtime identity** · Forerunner’s `port/linux/src/ark_component.h` at `da63c6c612adba8ac7b38bdfb5369ea5303aa051` pairs executable `7b816a852387063c365c389d0445d20d1ec97dae7d41eb71d7c6e858d69f40d0` with notices `ff8530f0c0c202fa21a92d387820efd210913bf4a8d9ceaa69a4586c4820fdc9`. The private checks retained those notices. The companion derives from [ChupathingyCE](https://github.com/ChupathingyCE/chupathingyce/tree/f901146bd0d360575d3b602ae7c751ab5a0723ca) with Forerunner’s patches. Spark changed only its verification of approved pairs. During the release switch, the earlier check refused the unknown executable before launch. Preview 29’s pair is recorded from Forerunner `eb05ef639c3dd730d2798b8d079c29527aa16c04` without a new gameplay claim.
+
 ### Edit two objects in one MCC copy
 
 Installed Spark f8367908 edited scenery and a crate in one copy each of MCC Halo 2 Zanzibar, Halo 3 Salvation and ODST SC100. Two Undo and two Redo steps, Save a copy, automatic reopen and a fresh read of 438 / 187 / 466 placements passed. Original hashes and decoded palettes stayed unchanged. The [SC100 copy reached solo gameplay](#play-the-edited-odst-tayari-plaza-copy) in a private runtime check. The Zanzibar and Salvation edits still lack play evidence.
