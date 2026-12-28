@@ -1185,6 +1185,24 @@ The editor imported each matching HREC operator camera using Machinima. Both rec
 
 The color change passed. Brightness did not match. The static scenery preview used sky lighting even where the runtime sampled local light. Luma correlation was 0.175 and 0.361. Do not infer lighting equivalence or a universal brightness adjustment. Wall time 335.19 s, job peak 5,388 MiB commit, minimum available RAM 10,560 MiB, minimum commit headroom 14,278 MiB, desktop VRAM delta 574 MiB. QA peaked at 2,616,273,447 logical bytes and was disposed.
 
+#### CE menu assets and imported scenery in 64f4a5e0
+
+**Source result.** The Level Editor calculates the native scenery radius from scaled OBJ vertices, including the near model if assigned. Objects with CE shader bindings can use the existing ground samples before compilation. Disabling an environment preview releases the custom lighting override. The previous installed camera comparison above is the baseline. No new rendered match is claimed.
+
+**Local menu assets.** Interface Studio now reads native sprite indices for header and workspace artwork. The application saves the project, map hash, tag and optional sequence and frame. A missing saved frame requires a new choice. Menu sounds use the same local sound reader as before. Reassigning a sound preserves mute. Switching off event sounds or turning the volume down to zero cancels pending playback and stops the active cue. Explicit preview while muted is allowed at positive volume. Cue settings retain only known reference fields.
+
+A read-only check against the [CE609 fixture](fixtures/runtime-integration-20261107.json) rechecked the UI and bitmap bank hashes. The local bank entries 172 and 173 held the pixels and layout for tag 3798204656. The test read the sequence and all 15 bounds from the bank and wrapped the original BGRA pixels in a DDS header in memory. The application decoder and preference reader returned 3,444 matching pixels, including 620 with nonzero alpha. Frames 0, 1 and 7 had 61, 29 and 38 visible pixels respectively. The final transparent frame measured 34 × 12, correcting an initial 18 × 12 test expectation. This exercises cropping and decoding independently of the desktop resource reader. The CE cursor sample 3802661170 has a pinned encoded hash in the desktop check. No sound or image data was added to the repository.
+
+| Guarded source check | Result | Wall time | Peak job commit | Temporary peak, logical / allocated bytes |
+| --- | --- | --- | --- | --- |
+| Scenery and local artwork | 15 passed with type checking before the later sound changes | 5.585 s | 1,245 MiB | 571,292 / 631,880 |
+| Menu playback ownership | 3 passed | 1.476 s | 262 MiB | 217,032 / 246,752 |
+| Preferences and reference filtering | 11 passed | 1.460 s | 265 MiB | 224,990 / 254,952 |
+
+All three workspaces were disposed. The original sprite test omitted the required profile version and was corrected. The local artwork pin check also passed. The final combined type check was below its 4,096 MiB commit admission floor. The desktop, WebGL and packaging checks need more headroom. No lease held, installed change, new release directory or retained test asset.
+
+**Pending verification.** Run `node scripts/frontend-tests.mjs focused src/uiCuePlayer.test.ts src/interfacePreferences.test.ts src/ownedInterfaceBitmap.test.ts`, then `node scripts/frontend-tests.mjs browser tests/ui/halo-materials.spec.ts --workers=1 --grep "source-sky lighting"`. After one guarded Build Latest with private NSIS verification, run `node scripts/test-workspace-lifecycle-native.mjs --installed ce-interface` for the five palettes, CE art, actual cursor assignment, restart and navigation with mute on and off. Run `node scripts/test-workspace-lifecycle-native.mjs --installed ce-surface-view` for the authored light sample and two matched native views. Keep pixel agreement, playback, artist review and runtime results separate.
+
 #### Static scenery lighting in source 1c0ca0c3
 
 The CE platform comparison exposed the sky-only fallback for scenery. The editor now probes the ground under the center and four horizontal corners of the native bounding sphere. Only valid samples contribute. The reader keeps the correct bitmap permutation and mip for each point. Color and direction are combined separately and artist overrides remain available. Unit and item samples run first and reuse the same image cache. Reference behavior and contributor pins are in CONTRIBUTORS.md.

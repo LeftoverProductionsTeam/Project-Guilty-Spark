@@ -45,6 +45,12 @@ World/QuickForge: left drag orbits, middle drag pans, wheel zooms; hold RMB to l
 
 Imported maps open near a source player start when one exists. Use **View from player start** to choose another, or **Frame scene (F)** for the overview. Source fog can strongly haze the distant overview. **Restore source appearance** clears saved rendering overrides; it does not bake new game lighting.
 
+**Local artwork and menu sounds** (source update, pending the next Windows build)
+
+Open your CE map, then choose **Settings & tools → Interface Studio**. In **Header art**, search for a bitmap. If the image contains several pictures, pick a **Sprite sequence** and **Sprite frame** or keep **Whole image**. Choose **Header only** or **Use as background**. **Restore workspace background** leaves the header in place. Reopen the same map to restore its artwork.
+
+In **Menu sounds**, search for a sound, select a sample and click **Play sample**. Choose **Navigate**, **Confirm** or **Warning** to assign it. Turn on **Enable optional menu sounds** and set **UI sound volume**. You can still preview an assigned sound while menu events are muted. These choices stay on this device and leave the game files unchanged.
+
 Open **Map sounds** in the World inspector, search a tag path, load a permutation, then press **Play sample**. **Locate Halo Sounds folder** connects the original resources directory when sounds.map is needed. Shared samples must match their exact indexed tag/pitch/permutation and recorded hash. Looping an individual preview sample does not reproduce the game's looping-track transitions or spatial mixing. Tag editor exposes supported attenuation/pitch/gain and looping-track fields; compile and test changes in the matching game.
 
 Halo and tool choices are remembered after onboarding. **Features** offers searchable rundowns and links into the tools; the **Learning center** combines guides, glossary and Academy. Open several maps as tabs and move between Level Editor, Tags, Build and Machinima: each map retains its place and configuration. **Pop out** flushes edits and transfers the map with its acknowledged undo/redo history. In **Changes**, **Open another view** follows the same map and **Edit here** moves editing ownership to that window. A rejected draft stays recoverable. **Open compiled map** opens a verified build in a separate preserved tab so its actual output geometry and textures can be reviewed. See [C43 window and native-world acceptance](CONTINUATION_43_ENGINEERING.md).
