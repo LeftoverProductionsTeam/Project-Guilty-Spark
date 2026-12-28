@@ -31,12 +31,21 @@ This comparison covers publicly documented tools and the local Windows evidence 
 |---|---|---|
 | H1 Custom Edition | [Private match](CREATOR_HANDOFF.md#customize-a-private-match) and the objective run below | King gameplay and a changed Team Slayer map. Race and Oddball loaded, scoring not measured. |
 | H1 MCC | [Save a separate map](#blood-gulch-spawn-settings-in-two-halo-1-formats) | Vehicle and pickup settings verified in a reopened copy. No MCC match. |
+| H2 MCC | [Change an AI start’s character and weapons](#halo-2-campaign-loadouts) | One campaign start verified in a reopened copy. Game behavior unverified. |
 | H2, H3 and ODST MCC | [Move and rotate a crate](#moving-and-rotating-crates-across-mcc-games) | Six fields checked in saved copies of Zanzibar, Salvation and SC100. No runtime acceptance. |
 | H2 classic | [Open Lockout, edit and check a separate copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | Map inspection in Forerunner is offline. No gameplay confirmation for that changed copy. |
 | H3 MCC | [Move scenery or crates in salvation](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | Same-area transforms and copy readback. No new BSP, collision or navigation output verified. |
 | ODST MCC | [Move scenery or crates in c100](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | Separate ODST layout and copy readback. Starting an unedited Firefight arena does not validate the copy. |
 
 For fair comparisons use the same input revision, edit and game target. Check preserved originals, changed fields, undo and redo, reopened data, matching compiled output and the observed change in the actual game. Compare elapsed time or interaction count only when both tools complete the same job.
+
+### Halo 2 campaign loadouts
+
+Installed f8367908 changed one Halo 2 MCC Old Mombasa AI start from inherited loadout to Elite, plasma pistol and plasma rifle. Three Undo and Redo steps, separate copy, automatic reopen, all 1,570 decoded placements and palettes, and source integrity passed. Gameplay and source compilation remain unverified.
+
+- Windows installed case **mcc-h2-loadout** changed **03a_oldmombasa → e1_mars_johnson · Start 1**. The three local slots went from −1, −1, −1 to 0, 0, 1. Reopened labels resolved to the same three tag paths. A second native read checked every decoded placement against the source with just those three expected overrides and compared the complete palettes. This checks the decoded scenario, not byte equality of compressed chunks.
+- Original SHA-256 `395ad7bccefdb3d50950dc911e8adeee770a75e6ad109c3979d6a641fd648475` remained unchanged. Export SHA-256 `104587d6b8025d4ee194ab9181de16df85ae44a1a969847cef3a6cba2ecdede8`.
+- The isolated run took 12.422 seconds with 2,746 MiB peak job commit and 163,209,135 bytes of peak logical QA output. The guard disposed of the test workspace. This does not establish that the character can equip each weapon in play.
 
 ### Moving and rotating crates across MCC games
 

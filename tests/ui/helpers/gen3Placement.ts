@@ -115,3 +115,61 @@ export async function checkMccCrate(main: Page, file: string, game: string) {
   for (const [i, field] of fields.entries()) await expect(field).toHaveValue(display[i]);
   return { game, file, label, before, display, values, savedPath };
 }
+
+/** Rotate the first campaign start's three local overrides, then check the reopened selections. */
+export async function checkH2Loadout(main: Page, file: string, game: string) {
+  const dialog = main.getByRole('dialog', { name: 'Other game maps', exact: true });
+  const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+  const source = dialog.locator('p[title]');
+  const timeout = 90000;
+  const fields = ['Character', 'Primary weapon', 'Secondary weapon'].map(name =>
+    dialog.getByRole('combobox', { name, exact: true }));
+  async function firstStart() {
+    const kind = dialog.getByLabel('Placement type', { exact: true });
+    await expect(kind).toBeEnabled({ timeout });
+    await kind.selectOption('AI start');
+    const first = dialog.locator('.edition-list button').first();
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+    await expect(fields[0]).toBeEnabled();
+    return first.innerText();
+  }
+  const label = await firstStart();
+  const original = await source.getAttribute('title');
+  expect(original?.split(/[\\/]/).pop()?.toLowerCase()).toBe(file + '.map');
+  const selections = () => Promise.all(fields.map(async field => Number(await field.inputValue())));
+  const before = await selections();
+  const values: number[] = [];
+  const paths: string[] = [];
+  for (const [i, field] of fields.entries()) {
+    const choices = await field.locator('option').evaluateAll(options =>
+      options.map(o => ({ value: Number((o as HTMLOptionElement).value), path: (o as HTMLOptionElement).title })));
+    const next = choices.find(c => c.path && c.value >= 0 && c.value !== before[i] &&
+      (i !== 2 || c.value !== values[1]));
+    if (!next) throw Error('No alternate campaign palette choice for ' + label + ' field ' + i);
+    await field.selectOption(String(next.value));
+    values.push(next.value);
+    paths.push(next.path);
+  }
+  expect(await selections()).toEqual(values);
+  for (let i = fields.length - 1; i >= 0; i--) {
+    await button('Undo').click();
+    expect(await selections()).toEqual([...values.slice(0, i), ...before.slice(i)]);
+  }
+  await expect(button('Save a copy')).toBeDisabled();
+  for (const _field of fields) await button('Redo').click();
+  expect(await selections()).toEqual(values);
+  await dialog.getByLabel('Save destination', { exact: true }).selectOption('exports');
+  await button('Save a copy · 1').click();
+  const status = dialog.getByRole('status').filter({ hasText: /^Saved and reopened / });
+  await expect(status.or(dialog.getByRole('alert'))).toBeVisible({ timeout });
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  const savedPath = (await status.innerText()).slice('Saved and reopened '.length);
+  expect(savedPath).toMatch(/[\\/]exports[\\/]\w+-[0-9a-f-]{36}\.map$/i);
+  expect(savedPath).not.toBe(original);
+  await expect(button('Save a copy')).toBeDisabled();
+  expect(await firstStart()).toBe(label);
+  await expect(source).toHaveAttribute('title', savedPath);
+  expect(await selections()).toEqual(values);
+  for (const [i, field] of fields.entries()) await expect(field.locator('option:checked')).toHaveAttribute('title', paths[i]);
+  return { game, file, label, before, values, paths, savedPath };
+}
