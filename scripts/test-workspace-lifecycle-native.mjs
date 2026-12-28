@@ -1695,23 +1695,27 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   // Review actual captures for the HUD before recording player acceptance.
 }
 
-async function observeGarage(env,{name}){
+// Uses Addison Bair's timed cue interface in LeftoverProductionsTeam/Project-Forerunner,
+// port/linux/game/network_test.c, 1a20d89b9d57376247d55270134fece87d793a42.
+async function observeGarage(env,{garage:{name},passenger}){
+  assertion(passenger).toMatch(/^[a-z0-9_]{1,31}$/i);
   assertion(name).toMatch(/^gs_obj_[0-9a-f]{12}$/);
   const listener=net.createServer();
   await new Promise((resolve,reject)=>listener.once('error',reject).listen(0,'127.0.0.1',resolve));
   const port=listener.address().port;
   await new Promise(resolve=>listener.close(resolve));
-  // The only external stimulus is the last pilot leaving. Observe the
-  // machine's native travel without setting its position or the rule state.
+  // First cycle is entirely authored. Reboard one Marine for the second.
+  // Never set door travel or the authored rule state.
   const cue=(seconds,label,open)=>seconds+' (if ('+(open?'>':'<')+' (device_get_position '+name+') '+(open?'0.9':'0.05')+') (print "garage_'+label+'"))';
-  Object.assign(env,{HALO_EXIT_AFTER:'26',HALO_TELNET_CONSOLE:'true',HALO_TELNET_CONSOLE_PORT:String(port),
+  Object.assign(env,{HALO_EXIT_AFTER:'37',HALO_TELNET_CONSOLE:'true',HALO_TELNET_CONSOLE_PORT:String(port),
     HALO_NETWORK_TEST_CUES:[
       cue(2.5,'before',false),
-      '5 (if (> (list_count (vehicle_riders (unit crew_transport))) 0) (print "probe_riders"))',
-      '5.5 (if (> (device_get_position '+name+') 0.1) (print "probe_moving"))',
-      cue(6.5,'both',true),cue(10.5,'pilot',true),
-      '12 (vehicle_unload crew_transport "p-driver")',
-      cue(15,'empty',false),cue(17,'rest',false)
+      cue(6.5,'both',true),cue(10.5,'last',true),
+      cue(15,'empty',false),cue(17,'rest',false),
+      '18 (vehicle_load_magic (unit crew_transport) "P-riderLF" (ai_actors '+passenger+'))',
+      cue(21,'again',true),
+      '22 (vehicle_unload crew_transport "p-riderlf")',
+      cue(26,'closed',false)
     ].join('|')});
   let socket,retry,transcript='',closed=false;
   const deadline=performance.now()+12000;
@@ -1801,13 +1805,13 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   const sample=await windowsResources([dir],context.commandGuard);
   intensivePressure(sample,true,0,true,peers.length*capturePlan(sample.vram,true).planned);
   if(Math.min(sample.ram,sample.commit)<5120+peers.length*2550)throw Error('Insufficient headroom for the selected campaign players');
-  const endGarage=build.crew?.garage?await observeGarage(env,build.crew.garage):undefined;
+  const endGarage=build.crew?.garage?await observeGarage(env,build.crew):undefined;
   let garageOutput;
   const runs=await Promise.allSettled(peers.map(async({cwd,env})=>{
     const file=path.join(cwd,'logs','session.log');
     const stream=await fs.open(file,'wx');
     try{
-      await run(path.join(cwd,'forerunner.exe'),[],{...context,deadlineSeconds:paired?(build.alliedPatrol?117:87):build.crossing?75:42},
+      await run(path.join(cwd,'forerunner.exe'),[],{...context,deadlineSeconds:paired?(build.alliedPatrol?117:87):build.crossing?75:build.crew?.garage?50:42},
         {cwd,env,stdio:['ignore',stream.fd,stream.fd]});
     }finally{
       await stream.close();
@@ -1967,27 +1971,31 @@ function checkCrewTrace(log,{crew,names},garageOutput){
       const proof={crew,boarded,seatedTicks,exited:{tick,driver:d,passenger:p},slot,observedVehiclePath:transport[0]?.path??null};
       if(crew.garage){
         // The runtime mirrors its console to debug.txt. Collapse only identical cues.
-        const cues=[...new Map([...log.matchAll(/network test: cue at tick (\d+): ([^\r\n]+)/g)].map(m=>[m[0],{tick:+m[1],command:m[2]}])).values()]
-          .filter(c=>!c.command.includes('print "probe_'));
+        const cues=[...new Map([...log.matchAll(/network test: cue at tick (\d+): ([^\r\n]+)/g)].map(m=>[m[0],{tick:+m[1],command:m[2]}])).values()];
         const markers=garageOutput.split(/\r?\n/).map(s=>s.trim()).filter(s=>/^garage_\w+$/.test(s));
         console.log('Garage observations',JSON.stringify({changes:changes.slice(-6),markers,cues,tail:garageOutput.slice(-480)}));
-        assertion(cues).toHaveLength(6);
-        const [before,both,pilot,unload,empty,rest]=cues;
-        assertion(unload.command).toContain('vehicle_unload crew_transport "p-driver"');
-        const after=Array.from(frames).filter(([t])=>t>unload.tick);
+        assertion(cues).toHaveLength(9);
+        const [before,both,last,empty,rest,load,again,leave,closed]=cues;
+        assertion(load.command).toContain('vehicle_load_magic (unit crew_transport) "P-riderLF" (ai_actors '+passenger+')');
+        assertion(leave.command).toContain('vehicle_unload crew_transport "p-riderlf"');
+        assertion(d.seat).toBeGreaterThan(1);
+        const after=Array.from(frames).filter(([t])=>t>last.tick);
         const left=after.find(([,pair])=>pair[0]?.id===d.id&&pair[1]?.id===p.id&&
           pair.every(person=>person.parent==='ffffffff'&&person.seat===-1));
         console.log('Last exit samples',JSON.stringify({left,last:after.at(-1)}));
-        assertion(left,'The pilot must exit after the final unload').toBeDefined();
+        assertion(left,'The second Marine must leave after the eight-second ride').toBeDefined();
+        assertion(left[0]-boarded.tick).toBeGreaterThanOrEqual(225);
         assertion(before.tick).toBeLessThan(boarded.tick);
         assertion(both.tick).toBeGreaterThan(boarded.tick);
         assertion(both.tick).toBeLessThan(lastTogether);
-        assertion(pilot.tick).toBeGreaterThan(tick);
+        assertion(last.tick).toBeGreaterThan(tick);
         const sample=t=>[...frames].find(([time])=>time>=t&&time<=t+6)?.[1];
-        assertion(sample(pilot.tick)).toEqual([d,p]);
+        assertion(sample(last.tick)).toEqual([d,p]);
         assertion(left[0]).toBeLessThan(empty.tick);
         for(const t of [empty.tick,rest.tick])assertion(sample(t)).toEqual(left[1]);
-        assertion(markers).toEqual(['garage_before','garage_both','garage_pilot','garage_empty','garage_rest']);
+        assertion(sample(again.tick)).toEqual([left[1][0],boarded.passenger]);
+        assertion(sample(closed.tick)).toEqual(left[1]);
+        assertion(markers).toEqual(['garage_before','garage_both','garage_last','garage_empty','garage_rest','garage_again','garage_closed']);
         proof.garage={markers,exit:left[0],ticks:cues.map(c=>c.tick)};
       }
       console.log('Selective AI exit',JSON.stringify(proof));

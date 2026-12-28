@@ -1848,6 +1848,19 @@ try {
         await expect(assign).toBeDisabled();
         await expect(seats).toContainText('Drivers must stay aboard');
         await area.selectOption('');
+        if(garage){
+          // The Pelican pilot must stay aboard. Use two passenger drop-offs
+          // so the final exit is also driven by the creator's own events.
+          const riders=await seats.getByRole('button',{name:/^P-rider\w+ × 1$/}).allTextContents();
+          const label=riders.map(row=>row.split(' × ')[0]).find(label=>label!=='P-riderLF');
+          expect(label,'A second independent Pelican passenger seat').toBeTruthy();
+          await seat(crew.driver,label);
+          crew.driverSeat=null;
+          crew.garage.lastSeat=label;
+          await area.selectOption(drop);
+          const ride=seats.getByLabel('Minimum ride time (seconds)',{exact:true});
+          await ride.fill('8');await ride.press('Enter');
+        }
         await assign.click();
         await seat(crew.passenger,'P-riderLF');
         await seats.getByLabel('Drop-off area').selectOption(drop);
@@ -1861,7 +1874,8 @@ try {
         }
         await page.keyboard.press('Control+s');
         const connections=async()=>(await saved()).logic?.rules?.map(r=>r.actions.at(-1));
-        const expected=[{kind:'aiVehicleLoad',encounterName:crew.driver,seat:'P-driver'},
+        const expected=[{kind:'aiVehicleLoad',encounterName:crew.driver,...(garage?
+          {seat:crew.garage.lastSeat,unloadAt:drop,minimumRideSeconds:8}:{seat:'P-driver'})},
           {kind:'aiVehicleLoad',encounterName:crew.passenger,seat:'P-riderLF',unloadAt:drop,minimumRideSeconds:4}];
         if(garage){
           // Leave enough time to observe the closed door before boarding.
