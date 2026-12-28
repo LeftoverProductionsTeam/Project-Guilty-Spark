@@ -1026,13 +1026,23 @@ Run `node scripts/test-workspace-lifecycle-native.mjs --installed survival-room`
 
 ### Recover a saved room when its material is missing
 
+When **Use for this object** says **Needs a local tag**, pick **This map** followed by the item name. Two maps can use the same path for different assets. Spark waits for your choice even if the names match. If a material is missing, the message identifies its original shader path.
+
 In **Replace missing materials**, choose **Retry original** if the source map is available again. Otherwise, select a material from the current map for each missing surface and choose **Place with replacements**. Your drop position, wave assignments and replacement weapon stay together. Choose **Cancel** to leave the map and Undo history unchanged. You can drag the saved set again later.
+
+**Matching paths on bf24fa46** · The donor and destination both used `weapons/shotgun/shotgun`. The placement button stayed disabled until a local choice was made. The test chose **This map · Local shotgun**, replaced the missing B40 floor and removed the original destination shotgun placement. Both waves and the single reward matched the timing below after a restart and native rebuild. Invader extracted the same BSP bytes as on 886073d1. The B40 source and the runtime also matched. The following SHA-256 values identify the changed files.
+
+| Item | SHA-256 |
+| --- | --- |
+| Shader receipt | `9e4fa12e624ec8802b62bd104234a45f170c16c25dcdd547887d1329c95943c4` |
+| MCC13 map | `ed9ae65649c50c13169e8a63598dbe493e357f5df6f2850e605c490f77a5feaf` |
+| Mode receipt | `2f3ffcbf1a874258b0d67d68d22a17bba80d91c6a11efbf4906780a931c936cf` |
 
 **Installed check** · Spark 886073d1 included the B40 floor shader `levels/b40/shaders/b40_metal plate floor ext` and its dependencies (five files). The same test shelf was opened in a second, isolated project library with no B40 source project. Canceling after selecting a replacement left the entire destination and history cursor unchanged. A second drop, failed retry, replacement with the tutorial metal floor, move, Undo, Redo, Save and restart preserved the remapped shotgun and wave 2 spawn zone. No source import was attached to the destination. The source room, import receipt and original B40 hash matched on return.
 
 H1A compiled the map. Invader found only `levels/test/tutorial/shaders/example_tutorial_metal_floor.shader_environment` in the compiled BSP material table. In private Forerunner D3D11, the first enemy died at tick 78. A single shotgun appeared at tick 90. Wave 2 spawned at the two compiled positions at tick 168 and both enemies died by tick 198. This verifies the material reference and automated solo gameplay. Visual accuracy of the replacement and successful reconnection to a restored source were outside this run.
 
-Run `node scripts/test-workspace-lifecycle-native.mjs --installed survival-materials`. SHA-256 identities for the disposed session
+Run `node scripts/test-workspace-lifecycle-native.mjs --installed survival-materials` for the matching-path case. Earlier 886073d1 session identities
 
 | Item | SHA-256 |
 | --- | --- |
