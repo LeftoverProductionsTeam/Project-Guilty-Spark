@@ -41,6 +41,7 @@ if (source==='--installed') {
   const placements=h2||sequential||campaign!==undefined||destination==='mcc-paired-edits'||destination==='mcc-crates'||destination==='mcc-placements';
   const cameraRange=destination==='camera-range';
   const performanceTake=destination==='actor-performance'||cameraRange;
+  const demo=destination==='demo-scenery';
   const axes=destination==='forge-axis';
   const layout=destination==='forge-layout';
   const glass=destination==='window-glass';
@@ -87,7 +88,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, demo-scenery, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -101,9 +102,9 @@ if (source==='--installed') {
       await fs.mkdir(path.join(context.directory,campaign.folder));
       await fs.mkdir(path.join(context.directory,campaign.folder,'maps_'+campaign.mode));
     }
-    const map=(mccSpawns&&!convert)||zones?path.resolve(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection',zones?'halo1/maps/a10.map':'halo1/maps/bloodgulch.map')
+    const map=demo?path.resolve('Runtimes/Zombie Apocalypse Halo Demo PC/maps/bloodgulch.map'):(mccSpawns&&!convert)||zones?path.resolve(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection',zones?'halo1/maps/a10.map':'halo1/maps/bloodgulch.map')
       :path.resolve('Runtimes/Halo Custom Edition/maps',joinedMaterials?'timberland.map':weather?'beavercreek.map':'bloodgulch.map');
-    const original=performanceTake||axes||ce||joinedMaterials||mccSpawns||zones?await digest(map):null;
+    const original=demo||performanceTake||axes||ce||joinedMaterials||mccSpawns||zones?await digest(map):null;
     const sidewinder=path.join(path.dirname(map),'sidewinder.map');
     const pickupSha=pickup||transfer||joinedMaterials?await digest(sidewinder):null;
     const installed=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
@@ -148,7 +149,7 @@ if (source==='--installed') {
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
-        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1'}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -375,7 +376,7 @@ if (source==='--installed') {
     }
     await context.beginRendering('editor');
     try {
-      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(zones||performanceTake?[map]:axes||ce||compileJoin?[map,path.resolve('tools/invader')]:[])],context,{env});
+      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(demo||zones||performanceTake?[map]:axes||ce||compileJoin?[map,path.resolve('tools/invader')]:[])],context,{env});
     } finally {
       if((pickupSha&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
@@ -510,13 +511,14 @@ if (source==='--installed') {
         zones?result.zoneReload?.original!==original||result.zoneReload?.assignments?.length!==(room?1:2)||(room&&!result.zoneReload?.source):
         cameraRange?result.cameraRange?.sourceSha!==original||!result.cameraRange?.docked||result.cameraRange?.keys!==2:
         performanceTake?result.actorPerformance?.sourceSha!==original||!(result.actorPerformance?.poses>1)||!result.actorPerformance?.restarted:
+        demo?result.demoScenery?.sourceSha!==original||!result.demoScenery?.restarted||result.demoScenery?.picks?.length!==2:
         axes?result.forgeAxes?.sourceSha!==original||!result.forgeAxes?.restarted||!result.forgeAxes?.undoRedo:
         layout?!result.forgeLayout?.sameRow||!result.forgeLayout.restored:
         glass?!result.windowGlass?.restored||!result.windowGlass.shortcut:
         placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:sequential||destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
     if(campaign)await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
-    console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
+    console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,demoScenery:result.demoScenery,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
   process.exit(0);
 }
@@ -9893,7 +9895,7 @@ try{
     }
     step('Installed monitor and action spacing');
   }
-  if(process.env.SPARK_CHECK_WINDOW_GLASS==='1'||process.env.SPARK_CHECK_FORGE_AXIS==='1'){
+  if(process.env.SPARK_CHECK_WINDOW_GLASS==='1'||process.env.SPARK_CHECK_FORGE_AXIS==='1'||process.env.SPARK_CHECK_DEMO_SCENERY==='1'){
     if(!launchOnly)throw Error('Use the isolated desktop library');
     const restart=async()=>{
       const pid=child.pid;
@@ -9903,7 +9905,12 @@ try{
       expect(path.resolve((await invoke(main,'bootstrap')).dataDirectory)).toBe(path.join(root,'library'));
       return main;
     };
-    if(process.env.SPARK_CHECK_FORGE_AXIS==='1'){
+    if(process.env.SPARK_CHECK_DEMO_SCENERY==='1'){
+      const {verifyDemoScenery}=await import('./native-geometry-roundtrip.mjs');
+      report.scope='demo-scenery';
+      report.demoScenery=await verifyDemoScenery({page:main,map:nativeMap,invoke,state,restart});
+      step('Picked the Demo rock and tree in the rendered scene, undid and redid visibility, saved and reopened');
+    }else if(process.env.SPARK_CHECK_FORGE_AXIS==='1'){
       const {verifyForgeAxes}=await import('./native-geometry-roundtrip.mjs');
       report.forgeAxes=await verifyForgeAxes({page:main,map:nativeMap,invoke,invaderDirectory,restart});
       step('Selected a rotated CE vehicle and moved it on world axes through Undo, Redo, Save and restart');

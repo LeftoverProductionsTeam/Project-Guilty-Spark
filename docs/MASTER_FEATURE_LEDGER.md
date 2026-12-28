@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 150 of 475 verified (31.58%), 320 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 152 of 475 verified (32.00%), 318 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**[NEW-003 and Living-02 · Native scenery](COMPATIBILITY_MATRIX.md#select-native-rock-and-tree-meshes)** verified. Installed Spark ebed13e2 on Demo Blood Gulch b38f3550. Visible geometry matched independently decoded positions and triangle indices. Clicks on restored surfaces selected Scenery-1 (single-node boulder, 56 vertices and 98 triangles) and Scenery-105 (four-node tree, 460 vertices and 426 triangles). Undo, Redo, Save and restart retained both visibility changes. Matched-camera rendering and frame pacing remain open under P4-02.
 
 **[P8-02 · Safe import](COMPATIBILITY_MATRIX.md#deliver-and-restore-a-custom-edition-map)** verified for Windows CE map ZIPs. Installed ebed13e2 imported both CE609 ZIPs into a fresh library. Shared map refused a conflicting copy. Separate profiles kept both revisions. On Forerunner aaedfc25dc both local clients reported both players standing at height 5, then 4. [Mixed import](P0_RELEASE_STABILIZATION.md#genuine-windows-editing-and-source-preservation-acceptance) also passed ten rejected retries. P8-03, P08-003 and C41-native-assets-peers retain their separate update, removal and live collaboration gates.
 

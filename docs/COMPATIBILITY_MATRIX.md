@@ -1150,3 +1150,18 @@ Run `node scripts/test-workspace-lifecycle-native.mjs --installed ce-delivery`. 
 The test called native export, registration and import directly. Installed controls handled profile selection and setup. The harness launched the recipient pair. The Windows file picker, transfer to another PC, live propagation, in-place update, uninstall and failure rollback remain separate. [Creator steps](CREATOR_HANDOFF.md#keep-two-revisions-of-a-ce-multiplayer-map).
 
 Earlier runs stopped at the 4 GiB storage guard or checked the creator session after changing profiles. The passing run checks shutdown before changing libraries and retires each owned game session after both processes exit. No budget changes. Wall 467.748 s, job peak commit 7,057 MiB, minimum available RAM 10,616 MiB, minimum free commit 12,999 MiB, desktop VRAM delta 478 MiB. Peak temporary logical size 3,377,223,409 bytes. QA disposed and shared lease released. No app build or installer produced.
+
+### Select native rock and tree meshes
+
+NEW-003 and Living-02 passed on installed Windows Spark ebed13e2f8f01d4168c5e7538ab8a0d2c104a3ca (`03d8c51f0a35b5d4fc3198e9a518fcd61a190d53b46155648627cffe7e2dd8a1`). Use `node scripts/test-workspace-lifecycle-native.mjs --installed demo-scenery` with the owned Halo Demo v6 Blood Gulch cache `b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d`. Its source hash matched after exit.
+
+An independent read used the GBX part offset at +100. For the boulder this is 31,348 bytes. The +96 pointer is 211,045,872 and cannot address that vertex block. The tree parts start at offsets 2,002,668 and 2,030,208. The installed inspection matched both SHA-256 values for little-endian float32 positions followed by uint32 triangle indices.
+
+| Placement | Scenery → GBX tag ID | Nodes | Vertices / triangles | Geometry SHA-256 |
+|---|---|---:|---:|---|
+| Scenery-1 · boulder_doublewide | 3782737924 → 3787915347 | 1 | 56 / 98 | `c774259d690a7837e67abfe6a7d25198775dbd250336b0fd6324225868f11c4c` |
+| Scenery-105 · tree_leafy | 3784376349 → 3817865756 | 4 | 460 / 426 | `206d0a2ffb606c283a157dd3e320ddede0f4b4d8ea1024e90c29712a228c48e5` |
+
+In the Level editor, double-clicking a World Outliner result framed each placement. The test cleared selection, hid that placement, undid the change and compared the three viewport images. Each had at least 3,000 sampled pixels that changed and returned. The restored center pixel (420, 279) intersected the independently checked mesh using the viewport camera. Clicking there selected the expected row in both cases. Hiding both objects through Undo, Redo and Save survived an actual process restart and native project readback. Only the boulder establishes single-node acceptance. The tree adds multi-node geometry coverage. No animation, textured material parity, runtime rendering or matched frame-time claim for this Demo fixture.
+
+The desktop test took 35.000 s. Peak job commit 3,570 MiB, sampled editor working set 3,235 MiB, desktop VRAM delta 289 MiB, temporary peak 119,767,680 bytes. The renderer and geometry Cargo runs passed 3 and 7 tests respectively, including the static vertex bounds and invalid indices check. One optional Black Echo terminal test stayed ignored. Combined invocation for future checks is `node scripts/cargo.mjs test -p spark-core --lib --locked --offline -- --test-threads=1 render::tests:: render::geometry_tests::`. The two guarded runs took 85.617 s and 67.486 s, with peak commit 3,642 and 3,753 MiB and temporary peaks 685,681,711 and 571,556,406 bytes. All three workspaces were disposed. No installed build was replaced.

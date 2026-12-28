@@ -5,6 +5,150 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {chooseTool} from '../tests/ui/helpers/navigation.ts';
 
+// Independent read of the pinned Demo cache. Positions (little-endian f32)
+// followed by de-stripified indices (u32), using each GBX part's +100 offset.
+// These are geometry fingerprints, not hashes of a project or of a screenshot.
+const demoScenery=[
+  {tag:3782737924,name:'boulder_doublewide',nodes:1,vertices:56,triangles:98,
+    geometry:'c774259d690a7837e67abfe6a7d25198775dbd250336b0fd6324225868f11c4c'},
+  {tag:3784376349,name:'tree_leafy',nodes:4,vertices:460,triangles:426,
+    geometry:'206d0a2ffb606c283a157dd3e320ddede0f4b4d8ea1024e90c29712a228c48e5'}
+];
+
+// Only click pixels that change when this particular placement disappears
+// and return to their previous color on Undo. Reject unrelated animation,
+// hidden objects, gizmos and the labels painted over the viewport.
+async function changedSurface(page,frames){
+  return page.evaluate(async encoded=>{
+    const images=[];
+    for(const data of encoded){
+      const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+      const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+      const {width,height}=bitmap;
+      const ctx=new OffscreenCanvas(width,height).getContext('2d');
+      ctx.drawImage(bitmap,0,0);
+      bitmap.close();
+      images.push(ctx.getImageData(0,0,width,height));
+    }
+    const [{width,height}]=images;
+    if(!images.every(i=>i.width===width&&i.height===height))throw Error('Viewport resized while checking scenery');
+    const [a,b,c]=images.map(i=>i.data);
+    const difference=(u,v,i)=>Math.abs(u[i]-v[i])+Math.abs(u[i+1]-v[i+1])+Math.abs(u[i+2]-v[i+2]);
+    const points=[];
+    for(let y=36;y<height-36;y+=3)for(let x=36;x<width-36;x+=3){
+      const i=4*(y*width+x);
+      if(difference(a,c,i)<15&&difference(a,b,i)>60&&difference(b,c,i)>60)
+        points.push({x,y,distance:(x-width/2)**2+(y-height/2)**2});
+    }
+    // Pass back only the closest samples, never full screenshot buffers.
+    return points.sort((a,b)=>a.distance-b.distance).slice(0,3000);
+  },frames.map(img=>img.toString('base64')));
+}
+
+export async function verifyDemoScenery({page,map,invoke,state,restart}){
+  const {expect}=await import('@playwright/test');
+  const {openDrawer}=await import('../tests/ui/helpers/navigation.ts');
+  const {BufferGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,DoubleSide,PerspectiveCamera,Raycaster}=await import('three');
+  const sourceSha=await hash(map);
+  expect(sourceSha).toBe('b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d');
+  const boot=await invoke(page,'bootstrap');
+  await invoke(page,'save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+  const [{project,inspection}]=await invoke(page,'import_paths',{paths:[map]});
+  expect(inspection.sha256).toBe(sourceSha);
+  const open=async()=>{
+    await chooseTool(page,'Map library');
+    await page.locator('.map-card[data-project-id="'+project.id+'"]').click();
+    await chooseTool(page,'Level editor');
+    await openDrawer(page,'Objects');
+    await expect(page.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible({timeout:60000});
+  };
+  const picks=[];
+  await page.reload();
+  await open();
+  const row=id=>page.locator('.object-row[data-object-id="'+id+'"]');
+  const canvas=page.locator('.world-layout:visible .viewport canvas:visible').first();
+  const pose=async()=>JSON.parse(await canvas.getAttribute('data-gs-camera-pose')??'{}');
+  const frame=async()=>{
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))));
+    return canvas.screenshot({scale:'css',timeout:10000});
+  };
+  const search=page.getByLabel('Search scene objects',{exact:true});
+  for(const expected of demoScenery){
+    const {tag,name,nodes,vertices,triangles}=expected;
+    const asset=inspection.tags.find(t=>t.id===tag);
+    expect(asset.class).toBe('scen');
+    expect(asset.path.replaceAll('\\','/').split('/').at(-1)).toBe(name);
+    const mesh=inspection.modelMeshes[tag];
+    const placements=project.scene.filter(o=>o.visible&&o.kind==='Scenery'&&o.tagId===tag&&!o.sourceModel&&!o.assetId);
+    console.log('Demo scenery',name,placements.length,mesh?.source,mesh?.positions.length,mesh?.indices.length,mesh?.rig?.nodes.length);
+    expect(placements.length).toBeGreaterThan(0);
+    expect(mesh.positions.length).toBe(3*vertices);
+    expect(mesh.indices.length).toBe(3*triangles);
+    expect(mesh.rig?.nodes.length).toBe(nodes);
+    const geometry=crypto.createHash('sha256').update(Float32Array.from(mesh.positions)).update(Uint32Array.from(mesh.indices)).digest('hex');
+    expect(geometry).toBe(expected.geometry);
+    const buffer=new BufferGeometry();
+    buffer.setAttribute('position',new Float32BufferAttribute(mesh.positions,3));
+    buffer.setIndex(mesh.indices);
+    const model=new Mesh(buffer,new MeshBasicMaterial({side:DoubleSide}));
+    const ray=new Raycaster();
+    for(const object of placements){
+      await search.fill(object.name);
+      const item=row(object.id),button=item.locator('.object-name'),eye=item.locator('button.visibility');
+      await button.dblclick({timeout:8000});
+      await expect(button).toHaveAttribute('aria-pressed','true');
+      await expect.poll(async()=>{const {target}=await pose();return target&&Math.hypot(target[0]-object.position[0],target[1]-object.position[1],target[2]-object.position[2]-.3)<.01;},{timeout:7000}).toBe(true);
+      await page.getByRole('button',{name:'Deselect object',exact:true}).click({timeout:8000});
+      await expect(button).toHaveAttribute('aria-pressed','false');
+      const view=await pose(),shown=await frame();
+      await eye.click();
+      await expect(eye).toHaveAttribute('aria-label',/^Show /);
+      const hidden=await frame();
+      await page.keyboard.press('Control+z');
+      await expect(eye).toHaveAttribute('aria-label',/^Hide /);
+      const restored=await frame();
+      const pixels=await changedSurface(page,[shown,hidden,restored]);
+      const rect=await canvas.boundingBox();
+      const camera=new PerspectiveCamera(view.fov,rect.width/rect.height,.01,10000);
+      camera.position.fromArray(view.position);camera.quaternion.fromArray(view.quaternion);
+      camera.zoom=view.zoom;camera.updateProjectionMatrix();camera.updateMatrixWorld();
+      model.position.fromArray(object.position);model.scale.fromArray(object.scale);
+      model.rotation.set(object.rotation[2],object.rotation[1],object.rotation[0],'ZYX');
+      model.updateMatrixWorld();
+      const point=pixels.find(({x,y})=>{
+        ray.setFromCamera({x:2*x/rect.width-1,y:1-2*y/rect.height},camera);
+        return ray.intersectObject(model,false).length>0;
+      });
+      console.log('Demo projected surface',object.id,pixels.length,point);
+      if(!point)continue;
+      await canvas.click({position:{x:point.x,y:point.y},timeout:5000});
+      await expect(button).toHaveAttribute('aria-pressed','true',{timeout:5000});
+      await eye.click();
+      await expect(eye).toHaveAttribute('aria-label',/^Show /);
+      await page.keyboard.press('Control+z');
+      await expect(eye).toHaveAttribute('aria-label',/^Hide /);
+      await page.keyboard.press('Control+y');
+      await expect(eye).toHaveAttribute('aria-label',/^Show /);
+      picks.push({...expected,id:object.id,x:point.x,y:point.y,changedSamples:pixels.length});
+      break;
+    }
+    buffer.dispose();model.material.dispose();
+    expect(picks.at(-1)?.tag).toBe(tag);
+  }
+  await page.keyboard.press('Control+s');
+  await expect.poll(async()=>(await state(page,project.id)).history.head.dirty).toBe(false);
+  page=await restart();
+  await open();
+  const reopened=await state(page,project.id);
+  for(const {id,tag} of picks){
+    const object=reopened.project.scene.find(o=>o.id===id);
+    expect(object).toMatchObject({tagId:tag,visible:false});
+    await page.getByLabel('Search scene objects',{exact:true}).fill(object.name);
+    await expect(row(id).locator('button.visibility')).toHaveAttribute('aria-label',/^Show /);
+  }
+  return {sourceSha,picks,restarted:true};
+}
+
 // Use a real Halo CE model. Gizmo telemetry supplies pointer targets only.
 // Confirm the changes independently through saved project readback.
 export async function verifyForgeAxes({page,map,invoke,invaderDirectory,restart}){
