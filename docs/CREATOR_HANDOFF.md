@@ -1154,6 +1154,30 @@ The installed check used `scripts/test-firefight-native.mjs` with `SPARK_NATIVE_
 3. Under **Place in this round**, choose a wave and select **Insert before wave** or **Replace selected wave**. When replacing one wave with several, the last incoming wave inherits its clear actions. Later groups keep their spawn zones. For the full round, **Append waves** keeps the existing sequence. **Replace waves** changes the whole round. Both support Undo and Redo. Adjust any Logic / Events triggers that still refer to waves you want to remove. The destination keeps its own equipment, rules, limits and zone positions.
 4. Save the project. For a supported native solo build, choose **Use solo native rules → Prepare native solo round**, save again, then **Level editor → Build map**. Placing a preset refreshes an unchanged prepared script automatically. If the rules or script were already edited, review the warning before preparing again. Removing a preset leaves previously placed waves intact.
 
+**Insert and replace inside a prepared round** · If your first wave opens a door or releases a pickup, try inserting a two-wave preset before it. Your original wave becomes wave three. Select that wave and choose **Replace selected wave** with the same preset. The door and pickup now follow wave four. The old second wave remains last. You can undo each placement independently.
+
+**Windows check on bf24fa46** · The editor saved **Two patrols** in a Firefight project, restarted and mapped its enemies and spawn zone into another project with a prepared two-wave Survival round. Insertion and replacement each regenerated the script. Undo and Redo restored the waves, linked actions, zones and generated source together. After Save and restart the two actions still targeted wave four. H1A built the map. Invader read back all five encounters, eight enemy starts and two player starts. A later unprepared rules edit was blocked before compilation and left the good map intact.
+
+| Wave | First living sample | Death samples on both clients |
+| --- | ---: | --- |
+| 1 | 66 | 69 |
+| 2 | 159 | 162, 171 |
+| 3 | 261 | 264 |
+| 4 | 354 | 357, 366 |
+| 5 | 456 | 459, 468 |
+
+Both private D3D11 processes on the same PC tracked the same eight stock Grunts. They saw no shotgun at tick 360 and one at tick 390, after the last death in wave four and before wave five. Both players stayed alive through tick 840. This verifies the timed pickup. The door link was checked on reopen, without measuring its motion. This session used automated aim and normal firing with separate player starts. Legacy Zombie enemies and late joining were outside this run.
+
+Run `node scripts/test-workspace-lifecycle-native.mjs --installed survival-wave-edit` using the existing isolated fixture. SHA-256 results follow.
+
+| File | SHA-256 |
+| --- | --- |
+| Inserted script | `8a83486225f981fe8cb52e095d85f38cc4c53ddd017923a8eb8b8134f8180149` |
+| Replaced script | `51089361d572454361df2d057dacc7204b6215e4ff8c2b4dd00dccadcbcd5123` |
+| MCC13 map | `f9b024a87ac1e2fd41b91d2fa035e6e4f6eb655ab8d8fa1d62649348179a4677` |
+| Mode file | `e3501f36773e7b0e73b025b58c01cabc68ab7346fe306a7044ba3898f2582470` |
+| Forerunner | `c7af86f6e836ff53f95ab66611de7e42b8fafe6d65921d0dae01ad412283dcfb` |
+
 **Installed verification** · Spark 82022c05, executable SHA-256 d3de46aa859cb8a57d994a82ea061ce40b46c12e15c5b13c58ecb3e256d36d98. The disposable source project supplied two waves. Windows UI saved “Two patrols”, restarted, opened a separate two-room project, selected zone 1 and replaced the timeline. The actor changed from minor to grunt by matching its tag path and the source west zone was replaced by the destination enemy-zone. Undo, Redo, loadout reset, score HUD, Save, restart, H1A compilation, Invader readback (1 then 2), export and stale rebuild refusal passed. The test supplied map geometry, actor references, zones and build target. The preset includes no tag files.
 
 **Game result** · The test harness launched two isolated D3D11 clients on one PC with automatic aim and normal weapon fire. The host disabled its built-in director for gs_firefight. Both peers saw e2780002 dead at tick 70 and e282000a and e27f0007 alive at 161 and dead by 196. Both frame 630 captures showed “Victory! Team score: 400”. Both players remained alive through tick 810. This covers the authored pair on loopback. Separate computers, larger groups and a user-initiated launch were outside this check.

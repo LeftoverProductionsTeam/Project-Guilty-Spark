@@ -40,7 +40,9 @@ const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==
 const moveRoom=process.env.SPARK_NATIVE_MOVE_ROUND==='1';
 const transferRoom=process.env.SPARK_NATIVE_ROOM_TRANSFER==='1';
 const carryShader=transferRoom&&process.env.SPARK_NATIVE_ROOM_SURFACE==='carry';
-const roomPair=carryShader&&process.env.SPARK_NATIVE_ROOM_PAIR==='1';
+const midPreset=process.env.SPARK_NATIVE_WAVE_PRESET==='middle';
+if(midPreset&&(!wavePickup||!zombieModeReview||resultReview||transferRoom||moveRoom))throw Error('Mid-round preset placement needs the stock Survival supply fixture.');
+const roomPair=(carryShader||midPreset)&&process.env.SPARK_NATIVE_ROOM_PAIR==='1';
 const surfaceRecovery=transferRoom&&process.env.SPARK_NATIVE_ROOM_SURFACE==='1';
 const sourceShader=surfaceRecovery||carryShader;
 if(transferRoom&&(!zombieModeReview||!wavePickup||resultReview||moveRoom))throw Error('Room transfer needs the two-wave Survival supply fixture');
@@ -1124,7 +1126,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     if(surfaceRecovery)activeLibrary=path.join(output,'recipient-library');
     await start();await chooseTool(page,'Map library');
    }
-   if(presetReview){
+   if(presetReview||midPreset){
     const donor=structuredClone(p);donor.id=crypto.randomUUID();donor.title=donor.quickForge.name='Preset source';donor.quickForge.gameMode='firefight';
     donor.firefight.spawnZones[0]={id:'west',position:[-3,-1,0.1],radius:1,enabled:true};
     donor.firefight.enemies[0].id='minor';
@@ -1152,7 +1154,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     }
     expect((await call('open_project',{id})).project.activeBuildTarget).toBe(p.activeBuildTarget);
    }
-   if(presetReview)expect(report.presetSourceId).not.toBe(id);
+   if(presetReview||midPreset)expect(report.presetSourceId).not.toBe(id);
    let originalZombie;
    if(enhancedZombieReview){
     originalZombie=(await call('import_paths',{paths:[path.resolve(zombieActorSource)]}))[0];
@@ -1397,7 +1399,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     p.firefight.waves=p.firefight.waves.slice(0,1);
    }
    async function timelineFields(reopen){
-    const wave=p.firefight.waves[0].id;
+    const wave=p.firefight.waves[midPreset&&reopen?3:0].id;
     for(const [section,label] of [[/^Doors and machines · /,'Opening wave for Supply barricade'],[/^Map pickups · /,'Release wave for Supply shotgun']]){
      if(timeoutReview&&label.startsWith('Opening wave'))continue;
      if(transferRoom&&!reopen&&label.startsWith('Release wave'))continue;
@@ -1571,6 +1573,57 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    await page.keyboard.press('Control+z');await expect.poll(source).toBeUndefined();
    await page.keyboard.press('Control+y');await expect.poll(source).toBe(expected);await save(id);
+   if(midPreset){
+    // Insert a cross-map pair before the linked wave, then replace that
+    // same wave in the middle. The last incoming wave owns both rewards.
+    const summary=page.getByText('Saved waves · reuse across maps',{exact:true});
+    await revealPagedControl(summary);
+    const shelf=summary.locator('..');
+    if(!await shelf.evaluate(el=>el.open))await summary.click();
+    await shelf.getByRole('combobox',{name:'Saved on this device'}).selectOption('Two patrols');
+    await shelf.getByRole('combobox',{name:'Original zone 1'}).selectOption('enemy-zone');
+    const pick=shelf.getByRole('combobox',{name:'Place in this round'});
+    const snapshot=async()=>{
+     const {firefight,quickForge}= (await state(id)).project;
+     const logic=quickForge.logic;
+     const modules=logic.handwrittenSources.filter(s=>s.filename==='gs_firefight.hsc');
+     expect(modules).toHaveLength(1);
+     return {waves:firefight.waves,links:logic.rules,script:modules[0].content,zones:firefight.spawnZones};
+    };
+    const base=await snapshot(),target=base.waves[0].id;
+    expect(base.links.map(l=>l.event)).toEqual(Array(2).fill({kind:'waveCleared',wave:1}));
+    const stages=[];
+    for(const [label,counts,number] of [['Insert before wave',[1,2,1,2],3],['Replace selected wave',[1,2,1,2,2],4]]){
+     const before=await snapshot();
+     await pick.selectOption(target);
+     const apply=shelf.getByRole('button',{name:label,exact:true});
+     await revealPagedControl(apply);await apply.click();
+     await expect.poll(async()=>(await snapshot()).waves.length).toBe(counts.length);
+     const after=await snapshot();
+     expect(after.waves.map(w=>w.groups[0].count)).toEqual(counts);
+     expect(new Set(after.waves.map(w=>w.id)).size).toBe(counts.length);
+     expect(after.waves[number-1].id).toBe(target);
+     expect(after.waves.at(-1)).toEqual(base.waves.at(-1));
+     expect(after.zones).toEqual(base.zones);
+     expect(after.links).toEqual(base.links.map(r=>({...r,event:{...r.event,wave:number}})));
+     expect(after.script).not.toBe(before.script);
+     expect(after.script).toContain('(gs_wave_0'+counts.length+')');
+     const added=number===3?0:2;
+     for(const [i,w] of after.waves.slice(added,added+2).entries()){
+      expect(w.groups[0]).toMatchObject({enemyId:'grunt',count:i+1,spawnZoneId:'enemy-zone'});
+      expect(w.name).toBe(i?'Reinforcements':'First contact');
+     }
+     await apply.focus();await page.keyboard.press('Control+z');await expect.poll(snapshot).toEqual(before);
+     await apply.focus();await page.keyboard.press('Control+y');await expect.poll(snapshot).toEqual(after);
+     stages.push({label,counts,clear:number,script:crypto.createHash('sha256').update(after.script).digest('hex')});
+     console.log('Prepared preset placement',JSON.stringify(stages.at(-1)));
+    }
+    const revised=await snapshot();
+    expected=revised.script;
+    p.firefight.waves=revised.waves;
+    report.midPreset={stages,undoRedo:true};
+    await save(id);
+   }
    const reviseLimit=timeoutReview&&process.env.SPARK_NATIVE_REVISE_LIMIT==='1';
    if(reviseLimit){
     const digest=content=>crypto.createHash('sha256').update(content).digest('hex');
@@ -1669,7 +1722,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
        [{kind:'releaseSupplies',targetId:p.quickForge.placements[2].id}]);
     }
     const links=resultReview?rules.slice(1):timeline?rules:[connection];
-    for(const rule of links)expect(rule.event).toEqual({kind:'waveCleared',wave:1,...(sets?{round:3}:{})});
+    for(const rule of links)expect(rule.event).toEqual({kind:'waveCleared',wave:midPreset?4:1,...(sets?{round:3}:{})});
     expect(links.flatMap(r=>r.actions)).toEqual([
      ...(zombieModeReview&&!timeoutReview?[{kind:'devicePosition',targetId:p.quickForge.placements[0].id,value:1}]:[]),
      ...p.quickForge.placements.filter(placement=>placement.tagClass==='weap'&&(!sets||placement.name!=='Victory rifle')).map(placement=>({kind:'releaseSupplies',targetId:placement.id})),
@@ -1924,19 +1977,20 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     report.originalZombie.pistolReadback=Object.fromEntries(names.map((name,i)=>[name,values[i]]));
    }
    const nativeCounts=[],nativePositions=[],nativeFacings=[];
-   for(let i=0;i<(sets?1:2);i++){
+   const expectedCounts=midPreset?[1,2,1,2,2]:sets?[1]:[1,2];
+   for(const [i,count] of expectedCounts.entries()){
     const prefix='encounters['+i+']';
     expect(Number(await field(prefix+'.flags.not_initially_created'))).toBe(1);
     expect(Number(await field(prefix+'.flags.respawn_enabled'))).toBe(0);
-    expect(Number(await field(prefix+'.squads[0].normal_diff_count'))).toBe(i+1);
-    expect(Number(await field(prefix+'.squads[0].insane_diff_count'))).toBe(i+1);
-    expect(Number(await field(prefix+'.squads[0].starting_locations','-C'))).toBe(i+1);
-    expect(Number(await field(prefix+'.firing_positions','-C'))).toBe(i+1);
-    nativeCounts.push(i+1);
-    for(let j=0;j<=i;j++){
+    expect(Number(await field(prefix+'.squads[0].normal_diff_count'))).toBe(count);
+    expect(Number(await field(prefix+'.squads[0].insane_diff_count'))).toBe(count);
+    expect(Number(await field(prefix+'.squads[0].starting_locations','-C'))).toBe(count);
+    expect(Number(await field(prefix+'.firing_positions','-C'))).toBe(count);
+    nativeCounts.push(count);
+    for(let j=0;j<count;j++){
       const position=(await field(prefix+'.squads[0].starting_locations['+j+'].position')).split(',').map(Number);
       const expected=moveRoom?(i===0?[4,3,0.1]:[1.625+j*0.75,2.625,0.1]):
-        i===0?(zoneReview?[3,-3,0.1]:[4,3,0.1]):[(transferRoom?9.625:3.625)+j*0.75,2.625,0.1];
+        count===1?(zoneReview?[3,-3,0.1]:[4,3,0.1]):[(transferRoom?9.625:3.625)+j*0.75,2.625,0.1];
       expect(position).toHaveLength(3);position.forEach((value,k)=>expect(value).toBeCloseTo(expected[k],5));nativePositions.push(position);
       const facing=Number(await field(prefix+'.squads[0].starting_locations['+j+'].facing'));
       const expectedFacing=moveRoom?(i===0?-180:-45):zoneReview&&i===0?90:nativeRoundFacing??0;
@@ -1950,7 +2004,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     expect(Number(await field('vehicles','-C'))).toBe(0);
     expect(await hash(zombieActorSource)).toBe(report.originalZombie.sourceSha256);
    }
-   const [opened]=await call('import_paths',{paths:[map]});expect(opened.inspection.header.scenarioType).toBe(0);expect(opened.inspection.encounters.map(e=>e.name)).toEqual(sets?['gs_w01_g01']:['gs_w01_g01','gs_w02_g01']);
+   const [opened]=await call('import_paths',{paths:[map]});expect(opened.inspection.header.scenarioType).toBe(0);expect(opened.inspection.encounters.map(e=>e.name)).toEqual(expectedCounts.map((_,i)=>'gs_w0'+(i+1)+'_g01'));
    report.independentReadback={nativeCounts,nativePositions,nativeFacings,scenarioSha256:await hash(path.join(readback,scenario+'.scenario')),text,cacheSha256:await hash(map),encounters:opened.inspection.encounters,scripts:opened.inspection.scripts,originalSdkUnchanged:true};
    if(countReview)console.log('Relay Sweep native readback',report.independentReadback.cacheSha256,nativeCounts);
    if(modeFiles){

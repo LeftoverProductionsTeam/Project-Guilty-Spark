@@ -77,12 +77,12 @@ if (source==='--installed') {
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
-  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout','survival-door','survival-revision','survival-room','survival-materials','survival-shader','survival-shader-coop','survival-working-start'].includes(destination);
+  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout','survival-door','survival-revision','survival-room','survival-materials','survival-shader','survival-shader-coop','survival-wave-edit','survival-working-start'].includes(destination);
   const room=destination==='firefight-room';
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -846,7 +846,33 @@ function compareRoundPeers(matched,copies,release,peerRelease){
   assertion(Math.hypot(...release.first.pos.map((v,i)=>v-peerRelease.first.pos[i]))).toBeLessThan(0.25);
 }
 
-function verifyRoomPeers(host,guest,matched,hostRelease,name){
+// A later wave may reuse the same formation. Bind each spawn only inside
+// its wave, then check the event against the last death in its group.
+function matchRoundWaves(first,counts,positions){
+  const total=counts.reduce((n,c)=>n+c,0);
+  assertion(first).toHaveLength(total);
+  assertion(positions).toHaveLength(total);
+  const waves=[];
+  let offset=0,cleared=0;
+  for(const count of counts){
+    const incoming=first.slice(offset,offset+count);
+    const group=positions.slice(offset,offset+count).map(p=>incoming.find(r=>
+      Math.hypot(p[0]-r.pos[0],p[1]-r.pos[1])<0.375&&Math.abs(p[2]-r.pos[2])<0.5));
+    assertion(group.every(r=>r&&r.tick>cleared&&r.death>r.tick)).toBe(true);
+    cleared=Math.max(...group.map(r=>r.death));
+    offset+=count;
+    waves.push(group);
+  }
+  assertion(new Set(waves.flat().map(r=>r.id)).size).toBe(total);
+  return waves;
+}
+
+function checkRoundRelease(log,pickup,waves,clear){
+  const final=waves[clear-1].reduce((a,b)=>a.death>b.death?a:b);
+  return verifyWavePickup(log,pickup,[final,...waves.slice(clear).flat()]);
+}
+
+function verifyRoomPeers(host,guest,matched,hostRelease,name,counts,positions,clear){
   const clients=roundActors(guest,'client');
   const playerFrames=log=>log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&l.includes(' player 0: (')&&l.includes(' player 1: ('))
     .map(line=>({tick:Number(line.match(/network test: tick (\d+)/)?.[1]),local:Number(line.match(/\| local ([01]) camera/)?.[1]),
@@ -866,7 +892,7 @@ function verifyRoomPeers(host,guest,matched,hostRelease,name){
     for(const y of [3,4.5])assertion(frames[0].players.some(p=>Math.hypot(p.x+1,p.y-y)<0.3)).toBe(true);
   }
   assertion([a[0].local,b[0].local].sort()).toEqual([0,1]);
-  assertion(clients).toHaveLength(3);
+  const guestWaves=matchRoundWaves(clients,counts,positions);
   const copies=matched.map(actor=>{
     const copy=clients.find(c=>c.id===actor.id);
     assertion(copy?.definition).toBe(actor.definition);
@@ -874,8 +900,8 @@ function verifyRoomPeers(host,guest,matched,hostRelease,name){
     assertion(Math.hypot(...copy.pos.map((v,i)=>v-actor.pos[i]))).toBeLessThan(0.375);
     return copy;
   });
-  assertion(copies.slice(1).every(r=>r.tick>copies[0].death)).toBe(true);
-  const release=verifyWavePickup(guest,hostRelease.pickup,copies);
+  assertion(copies).toEqual(guestWaves.flat());
+  const release=checkRoundRelease(guest,hostRelease.pickup,guestWaves,clear);
   compareRoundPeers(matched,copies,hostRelease,release);
   return {host:a[0].local,guest:b[0].local,through:Math.min(a.at(-1).tick,b.at(-1).tick),copies,release};
 }
@@ -976,10 +1002,10 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   const door=suite==='survival-door';
   const revise=suite==='survival-revision';
   const sets=suite==='survival-sets',timeout=door||revise||suite==='survival-timeout';
-  const paired=suite==='survival-shader-coop';
-  const recovery=suite==='survival-materials',carry=paired||suite==='survival-shader',transfer=recovery||carry||suite==='survival-room';
+  const midPreset=suite==='survival-wave-edit',paired=midPreset||suite==='survival-shader-coop';
+  const recovery=suite==='survival-materials',carry=suite==='survival-shader-coop'||suite==='survival-shader',transfer=recovery||carry||suite==='survival-room';
   const workingStart=suite==='survival-working-start';
-  const move=suite==='firefight-room-play',survival=transfer||sets||timeout||workingStart||suite==='survival-supplies';
+  const move=suite==='firefight-room-play',survival=midPreset||transfer||sets||timeout||workingStart||suite==='survival-supplies';
   const expectedMode=survival?'zombieSurvival':'firefight';
   const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
   const output=path.join(context.directory,'ff'),dir=path.join(context.directory,'round');
@@ -998,6 +1024,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   else Object.assign(env,{SPARK_NATIVE_WAVE_PICKUP:'1',SPARK_NATIVE_ZOMBIE_AUTHORING:survival?'1':'0'});
   if(transfer)env.SPARK_NATIVE_ROOM_TRANSFER='1';
   if(paired)env.SPARK_NATIVE_ROOM_PAIR='1';
+  if(midPreset)env.SPARK_NATIVE_WAVE_PRESET='middle';
   if(recovery||carry)env.SPARK_NATIVE_ROOM_SURFACE=carry?'carry':'1';
   if(workingStart)env.SPARK_NATIVE_WORKING_START='1';
   if(sets)env.SPARK_NATIVE_SURVIVAL_SETS='1';
@@ -1025,7 +1052,16 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     assertion(cacheSha256).not.toBe(report.workingStart.parent);
   }
   assertion(mode).toMatchObject({cacheSha256,mode:expectedMode,cacheVersion:13,scenarioType:0});
-  assertion(nativeCounts).toEqual(sets?[1]:[1,2]);
+  assertion(nativeCounts).toEqual(midPreset?[1,2,1,2,2]:sets?[1]:[1,2]);
+  const clear=midPreset?4:1;
+  if(midPreset){
+    assertion(report.midPreset.undoRedo).toBe(true);
+    const [insert,replace]=report.midPreset.stages;
+    assertion(insert).toMatchObject({clear:3,counts:[1,2,1,2]});
+    assertion(replace).toMatchObject({clear,counts:nativeCounts,script:report.preparation.sourceSha256});
+    assertion(insert.script).not.toBe(replace.script);
+    assertion(report.survivalConnection.links.map(r=>r.event)).toEqual(Array(2).fill({kind:'waveCleared',wave:clear}));
+  }
   if(paired)assertion(report.playerStarts).toEqual([[-1,3,0.1],[-1,4.5,0.1]]);
   if(transfer){
     assertion(report.roomTransfer).toMatchObject({undoRedo:true,reopened:true,sourceUnchanged:true});
@@ -1075,7 +1111,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
       assertion(reward).toMatchObject({startsHidden:true,tag:'weapons/assault rifle/assault rifle.weapon'});
       assertion(report.survivalConnection.connection.event).toEqual({kind:'survivalEnded',victory:true});
       assertion(report.survivalConnection.links.map(r=>r.event)).toEqual(Array(2).fill({kind:'waveCleared',round:3,wave:1}));
-    }else assertion(report.survivalConnection.connection.event).toEqual({kind:'waveCleared',wave:1});
+    }else assertion(report.survivalConnection.connection.event).toEqual({kind:'waveCleared',wave:clear});
   }
   console.log('Native round export',JSON.stringify({...proof,pickup,reward}));
   await context.beginRendering('large');
@@ -1285,16 +1321,9 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     console.log('Native set transition verified',JSON.stringify({...proof,first,release,victory}));
     return;
   }
-  assertion(first).toHaveLength(3);
-  // Ground contact changes Z immediately. Match each start once in XY
-  // within half the formation spacing at the first living sample.
-  const matched=nativePositions.map(p=>first.find(r=>Math.hypot(p[0]-r.pos[0],p[1]-r.pos[1])<0.375&&Math.abs(p[2]-r.pos[2])<0.5));
-  assertion(matched.every(Boolean)).toBe(true);
-  assertion(new Set(matched.map(r=>r.id)).size).toBe(3);
-  assertion(matched.every(r=>r.death>r.tick)).toBe(true);
-  assertion(matched.slice(1).every(r=>r.tick>matched[0].death)).toBe(true);
-  const release=move?undefined:verifyWavePickup(log,pickup,matched);
-  const peers=paired?verifyRoomPeers(log,guestLog,matched,release,name):undefined;
+  const waves=matchRoundWaves(first,nativeCounts,nativePositions),matched=waves.flat();
+  const release=move?undefined:checkRoundRelease(log,pickup,waves,clear);
+  const peers=paired?verifyRoomPeers(log,guestLog,matched,release,name,nativeCounts,nativePositions,clear):undefined;
   console.log('Native round verified',JSON.stringify({...proof,matched,release,peers}));
 }
 
