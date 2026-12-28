@@ -22,6 +22,25 @@ Private evidence: `.local/c50-workbench-20261101/compare-native-before-1/accepta
 
 ## Custom tag names
 
+### Installed Blood Gulch rename
+
+Open MCC Halo 1 Blood Gulch with the matching H1A editing kit, editable tags and Invader connected. In **Tag editor**, filter to **Weapon**, search for `weapons/pistol/pistol` and select **pistol**. Expand **Rename tag**, enter `spark/custom_names/field pistol` and select **Apply**. Press **Ctrl+S**. After reopening, **Rename pending** means the project has the new name and still needs a rebuild.
+
+In **Build & playtest**, select **Convert map to MCC**. Open the compiled map and find **field pistol**. The pistol pickup and both player character tags should reference that weapon. Keep the original project for further revisions.
+
+The installed `mcc-tag-rename` test used Windows Spark f836790803b96cef453eb9427cfc39e799449d38 (SHA-256 a7928f7b429e7b9602d8c328b2d1251a76d65882bf414f5d9449e08a5527fb36). The editor saved after Apply, Undo and Redo. It reloaded the project from the library before the native build. The reopened cache had exactly one new weapon path, zero old paths and all three original owners pointed to the new tag ID. The compiler checked five affected files, their exposed fields and all unrelated hashes.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| MCC 13 Blood Gulch and preserved copy | `1b712ba7e0f634716f55cd7c840737ab2aa9dd9ae17c1bb161a158e7c4e6b102` |
+| H1A SDK archive | `6c9c156237c78ab1b983080495fdcff698a3f15fe0baaadb1c663654d27f7bd4` |
+| 2,448-file SDK subset manifest | `76c0e5aae4b95bb5d1649f566de96fbf888bbd6fee40fb37fe07a9ec7a472667` |
+| Rebuilt MCC 13 map | `10e69d62151c608bd6039c669ff11d51b53db648d81c7e4e2a1f4543a8d2091f` |
+
+The SDK subset used 137,497,021 bytes. Source files and archive passed the final hash check. The guarded run took 205.750 s, including 105.788 s for the editor job with compilation. Peak job commit was 4,149 MiB. Minimum free RAM was 11,311 MiB and minimum commit headroom was 17,555 MiB. Desktop VRAM fell by up to 252 MiB. The outer guard sampled 619,837,733 logical bytes at peak. The source monitor stayed at 338,773,726 bytes. The private output was disposed. No in-game weapon use or shared-session rename was tested.
+
+### Earlier native emitter check
+
 In **Tag editor** or the Level Editor's **Object tags** drawer, expand **Rename tag**, type a custom name and apply it. A basename keeps its existing folder; a relative path changes the folder too. The custom name appears in the tag tree, selected-tag heading, dependency choices and viewport tag links. Saved project comparisons include queued renames when saved edits are enabled.
 
 Renames are project edits with normal save, Ctrl+Z and redo. They preserve source tag IDs and the original inspection. Use the native extract/rebuild route to apply a custom path to a new game map. Smart Edit refuses to classify renaming as a supported direct byte write, and existing-cache validation cannot silently omit it.

@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 143 of 475 verified (30.11%), 327 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 144 of 475 verified (30.32%), 326 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**[C50-custom-tag-names · Verified](C50_COMPARE_AND_TAG_NAMES.md#installed-blood-gulch-rename)**. Installed Spark f8367908 renamed the MCC Blood Gulch pistol, saved the changes through Undo and Redo, reopened and rebuilt with H1A. The compiled map 10e69d62 contains one new weapon path. Both character tags and the pistol collection point to its new ID. Source hashes passed. Direct compiled-map restructuring and gameplay remain separate.
 
 **C40-consolidation · Verified.** Checked the [27 recorded references](fixtures/c40-consolidation.json) against the three Git merges. All 20 completed and recovery references were present. Seven dependency proposals were outside the consolidation. Local master retains 96911112 with unchanged application paths from verified f3649cde. [Combined verification](fixtures/c40-verification.json) preserved 2,240 inputs. [Three native editors](fixtures/c40-sparklink-native.json) recovered the same session, author identities and revision after a process crash. This closes the historical consolidation only.
 

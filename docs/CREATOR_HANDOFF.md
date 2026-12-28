@@ -1,5 +1,7 @@
 # Spark creator handoff
 
+**Rename a weapon in MCC Halo 1**. Open **Tag editor → Rename tag**, enter a name or folder/name and choose **Apply**. Save the project, then use **Build & playtest → Convert map to MCC** with the matching editing kit and tags. [See the verified Blood Gulch steps and reference checks](C50_COMPARE_AND_TAG_NAMES.md#installed-blood-gulch-rename).
+
 ## Save a Workshop edit
 
 In **Level editor → BSP Workshop**, choose **Two rooms + corridor + ramp** in a blank project and press **Ctrl+S**. Wait for **Saved** before closing. Reopen the project, undo the example and save, then redo and save to restore it. If a change fails or is interrupted, correct the reported problem and retry the change before saving. In VR, wait for **Updating terrain…** to clear before sculpting again.

@@ -40,7 +40,8 @@ if (source==='--installed') {
   const performanceTake=destination==='actor-performance'||cameraRange;
   const axes=destination==='forge-axis';
   const glass=destination==='window-glass';
-  const mccSpawns=destination==='mcc-spawn-copy';
+  const rename=destination==='mcc-tag-rename';
+  const mccSpawns=rename||destination==='mcc-spawn-copy';
   const moves=destination==='ce-placements';
   const copyPair=destination==='ce-copy-pair';
   const sourcePickup=destination==='ce-source-pickup';
@@ -76,7 +77,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-tag-rename, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -264,6 +265,27 @@ if (source==='--installed') {
       Object.assign(env,{SPARK_QA_MEGAWORLD_COMPILE:'1',SPARK_QA_MEGAWORLD_TARGET:'chupathingyCe',
         SPARK_LOGIC_KIT:kit,SPARK_LOGIC_TAGS:path.join(directory,'assembly-base-tags'),SPARK_QA_JOINED_PLAY:playJoin?'1':'0',SPARK_QA_JOINED_WALK:walkJoin?'1':'0',SPARK_QA_JOINED_DRIVE:driveJoin?'1':'0',
         ...(playJoin?{SPARK_LIFECYCLE_FORERUNNER:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{})});
+    }
+    if(rename){
+      const {nativeStandaloneBaseline}=await import('./native-standalone-baseline.mjs');
+      const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
+      const invader=path.resolve('tools/invader'),baseline={};
+      try{
+        await nativeStandaloneBaseline({context,kit,archive:path.join(kit,'HCEEK.7z'),invader,report:baseline,
+          prepareOnly:true,onPrepared:async({tags})=>{
+            await context.beginRendering('editor');
+            await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory],context,
+              {env:{...env,SPARK_MCC_RENAME_TAGS:tags,SPARK_MCC_RENAME_KIT:kit}});
+          }});
+      }finally{
+        if(await digest(map)!==original)throw Error('Original MCC map changed');
+      }
+      const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
+      assertion(result).toMatchObject({complete:true,appSha256:sha,rename:{original,verified:true}});
+      assertion(baseline.originalInputsUnchanged).toBe(true);
+      console.log(JSON.stringify({suite:destination,rename:result.rename,files:baseline.source.files,
+        archive:baseline.source.archiveSha256,manifest:baseline.source.manifestSha256}));
+      return;
     }
     await context.beginRendering('editor');
     try {
@@ -4573,6 +4595,75 @@ try{
     step('The verified ZIP imports in a fresh Spark library and its exact CE cache runs in an offline Forerunner match',report.threeMap);
   }
 
+  else if(process.env.SPARK_MCC_RENAME_TAGS){
+    report.scope='mcc-tag-rename';
+    const tags=await assertQaOutputPath(process.env.SPARK_MCC_RENAME_TAGS,{reservationBytes:0});
+    const file=process.env.SPARK_MCC_SPAWN_COPY;
+    const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    const original=await digest(file),normalized=t=>t.path.replaceAll('\\','/').toLowerCase();
+    await invoke(main,'save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,
+      hekDirectory:process.env.SPARK_MCC_RENAME_KIT,hekTagsDirectory:tags,hekFlavor:'h1aEk',invaderDirectory:path.resolve('tools/invader')}});
+    const [opened]=await invoke(main,'import_paths',{paths:[file]});
+    expect(opened.inspection.header.version).toBe(13);
+    expect(opened.inspection.sha256).toBe(original);
+    const id=opened.project.id,from='weapons/pistol/pistol',to='spark/custom_names/field pistol';
+    const pistol=opened.inspection.tags.find(t=>t.class==='weap'&&normalized(t)===from);
+    expect(pistol).toBeDefined();
+    const owners=opened.inspection.tags.filter(t=>t.references.some(r=>r.targetId===pistol.id));
+    expect(owners.length).toBeGreaterThan(0);
+    const plan=[{sourceTagId:pistol.id,path:to}];
+    const reopen=async()=>{
+      await main.reload();
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+id+'"]').click();
+      await chooseTool(main,'Tag editor');
+      await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(pistol.path);
+      await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('weap');
+      await main.locator('.tag-row:visible').filter({has:main.locator('strong',{hasText:/^(field )?pistol$/i})}).click();
+    };
+    await reopen();
+    const panel=main.locator('.tag-detail .tag-rename-panel');
+    if(!await panel.evaluate(node=>node.open))await panel.locator('summary').click();
+    await panel.getByRole('textbox',{name:'New tag name or path',exact:true}).fill(to);
+    await panel.getByRole('button',{name:'Apply',exact:true}).click();
+    for(const [key,want] of [['',plan],['Control+z',[]],['Control+y',plan]]){
+      if(key)await main.keyboard.press(key);
+      await expect(panel.locator('summary')).toHaveText(want.length?'Rename pending':'Rename tag');
+      await main.keyboard.press('Control+s');
+      await expect.poll(async()=>(await invoke(main,'open_project',{id})).project.tagRenames??[]).toEqual(want);
+    }
+    await reopen();
+    await expect(panel.locator('summary')).toHaveText('Rename pending');
+    step('Tag editor rename survived Save, Undo, Redo and reopening');
+    await chooseTool(main,'Build & playtest');
+    const action=main.getByRole('button',{name:/^(Convert map to MCC|Save & convert to MCC)$/i});
+    try{await expect(action).toBeEnabled({timeout:25000});}
+    catch(error){console.log((await main.locator('body').innerText()).slice(0,1300));throw error;}
+    await action.click();
+    let build;
+    await expect.poll(async()=>{
+      build=(await invoke(main,'project_build_history',{id})).builds.at(-1);
+      if(build&&['blocked','failed','cancelled'].includes(build.status))throw Error(build.message);
+      return build?.status;
+    },{timeout:240000,intervals:[1000,2000]}).toBe('validated');
+    const proof=JSON.parse(await fs.readFile(path.join(root,'library/jobs',build.id,'tag-renames.json'),'utf8'));
+    expect(proof).toMatchObject({unrelatedHashesVerified:true,exposedFieldsVerified:true});
+    const result=await invoke(main,'open_built_map',{projectId:id,buildId:build.id});
+    expect(result.inspection.sha256).toBe(build.sha256);
+    expect(result.inspection.header.version).toBe(13);
+    expect(await digest(build.output)).toBe(build.sha256);
+    expect(build.sha256).not.toBe(original);
+    const weapons=result.inspection.tags.filter(t=>t.class==='weap');
+    expect(weapons.some(t=>normalized(t)===from)).toBe(false);
+    const changed=weapons.filter(t=>normalized(t)===to);
+    expect(changed).toHaveLength(1);
+    for(const owner of owners){
+      const match=result.inspection.tags.find(t=>t.class===owner.class&&normalized(t)===normalized(owner));
+      expect(match?.references.some(r=>r.targetId===changed[0].id),owner.path).toBe(true);
+    }
+    expect(await digest(opened.project.source.preservedPath)).toBe(original);
+    report.rename={original,from,to,owners:owners.map(normalized),proof,copy:build.sha256,verified:true};
+  }
   else if(process.env.SPARK_MCC_SPAWN_COPY){
     report.scope='mcc-spawn-copy';
     const {editVehicleModes,editMapPickup,verifyCompiledVehicleModes,verifyCopiedPickup}=await import('../tests/ui/helpers/cePlacements.ts');
