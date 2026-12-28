@@ -1763,14 +1763,125 @@ try {
         console.log('Reopened player and Marine alliance',JSON.stringify(before));
       }
       const renderHandoff=process.env.SPARK_SQUAD_HANDOFF==='render';
-      let crew;
-      if(process.env.SPARK_SQUAD_CREW==='1'){
+      async function authorPuzzleCopies(inspector,logic,saved,doorId){
+        const number=async(input,n)=>{
+          await input.fill(String(n),{timeout:8000});await input.press('Tab');
+          await expect(input).toHaveValue(String(n));
+        };
+        const showRules=async()=>{
+          if(!await logic.evaluate(el=>el.open))await logic.locator(':scope > summary').click();
+          const filter=logic.getByLabel('Show sequences');
+          if(await filter.count())await filter.selectOption('all');
+        };
+        await showRules();
+        const add=logic.getByRole('button',{name:'Add sequence',exact:true});
+        const rows=logic.locator('.forge-logic-rule');
+        const step=(row,i)=>row.getByLabel('Sequence step '+i,{exact:true});
+        await add.click({timeout:8000});
+        const writer=rows.first();
+        await writer.getByLabel('Logic event',{exact:true}).selectOption('timer');
+        await number(writer.getByLabel('Logic timer seconds'),3);
+        await step(writer,1).selectOption('setVariable');
+        await add.click();
+        const branch=rows.nth(1);
+        await branch.getByLabel('Logic event',{exact:true}).selectOption('variable');
+        await step(branch,1).selectOption('waitForArea');
+        for(const kind of ['changeVariable','devicePower:0','changeVariable']){
+          const i=await branch.locator('li.forge-sequence-step').count();
+          await branch.getByRole('button',{name:'Add step',exact:true}).click();
+          await step(branch,i+1).selectOption(kind);
+        }
+        const increments=branch.getByLabel('Variable change',{exact:true});
+        await number(increments.first(),3);
+        await number(increments.last(),5);
+        await branch.getByLabel('Check a variable').check();
+        await branch.getByLabel('Variable comparison',{exact:true}).last().selectOption('equal');
+        await branch.getByLabel('If false',{exact:true}).selectOption('3');
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>(await saved()).logic.rules.at(-1)?.branch?.otherwiseFrom).toBe(3);
+        const original=await saved(),area=original.logic.triggers[0],door=original.placements.find(p=>p.id===doorId);
+        const hierarchy=page.locator('.forge-hierarchy:visible');
+        if(!await hierarchy.isVisible())await page.getByRole('button',{name:'World Outliner',exact:true}).first().click({timeout:6000});
+        const pick=async(row,extend=false)=>{
+          const button=hierarchy.locator('.forge-tree-select').and(page.getByTitle(row.name,{exact:true})).last();
+          await button.click({modifiers:extend?['Control']:[],timeout:8000});
+          await expect(button).toHaveAttribute('aria-pressed','true');
+        };
+        await pick(door);
+        await pick(area,true);
+        await hierarchy.getByRole('button',{name:'Copy',exact:true}).click();
+        console.log('Copied area and door',area.name,door.name);
+        const pairs=[{area,door}];
+        for(const x of [0,10]){
+          await hierarchy.getByTitle('Paste and choose assets and materials',{exact:false}).click();
+          const dialog=page.getByRole('dialog',{name:'Paste objects and connections'});
+          await expect(dialog).toBeVisible({timeout:8000});
+          console.log('Puzzle options',await dialog.innerText());
+          await dialog.getByLabel(/Keep connections and independent counters/).check();
+          await expect(dialog).toContainText('2 sequences');
+          await dialog.locator('button.primary').click({timeout:8000});
+          await expect(dialog).not.toBeVisible();
+          if(pairs.length===1){
+            await page.keyboard.press('Control+z');await page.keyboard.press('Control+s');
+            await expect.poll(async()=>(await saved()).logic.rules.length).toBe(2);
+            await page.keyboard.press('Control+y');
+          }
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>(await saved()).logic.rules.length).toBe(2*(pairs.length+1));
+          const current=await saved();
+          const next={area:current.logic.triggers.at(-1),door:current.placements.at(-1)};
+          expect(next.door.tagClass).toBe('mach');
+          pairs.push(next);
+          for(const [row,position] of [[next.door,[x+1,2,0]],[next.area,[x,0,1]]]){
+            await pick(row);
+            await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+            for(const [i,axis] of ['X','Y','Z'].entries())await number(inspector.getByLabel('Position '+axis,{exact:true}).first(),position[i]);
+            await page.keyboard.press('Control+s');
+            await expect.poll(async()=>{
+              const doc=await saved();
+              return [...doc.placements,...doc.logic.triggers].find(p=>p.id===row.id)?.position;
+            }).toEqual(position);
+          }
+          console.log('Placed independent puzzle area',x);
+        }
+        await showRules();
+        await expect(rows).toHaveCount(6);
+        await number(rows.nth(4).getByLabel('Variable value',{exact:true}),2);
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>(await saved()).logic.rules[4].actions[0].number).toBe(2);
+        const before=await saved();
+        await page.reload();await chooseTool(page,'Map library');
+        await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+        await chooseTool(page,'Level editor');
+        const reopened=await saved();
+        expect(reopened.logic).toEqual(before.logic);
+        expect(reopened.placements).toEqual(before.placements);
+        const names=pairs.map(({area,door},i)=>{
+          const [write,test]=reopened.logic.rules.slice(i*2);
+          const name=write.actions[0].name;
+          expect(write.event).toEqual({kind:'timer',seconds:3});
+          expect(write.actions).toEqual([{kind:'setVariable',name,number:i===2?2:1}]);
+          expect(test.event).toMatchObject({kind:'variable',name,atLeast:1});
+          expect(test.branch).toEqual({name,comparison:'equal',value:1,otherwiseFrom:3});
+          expect(test.actions).toEqual([{kind:'waitForArea',triggerId:area.id},{kind:'changeVariable',name,number:3},
+            {kind:'devicePower',targetId:door.id,value:0},{kind:'changeVariable',name,number:5}]);
+          expect(reopened.logic.devices.find(d=>d.placementId===door.id)).toMatchObject({powered:true});
+          expect([write,test].every(r=>r.enabled&&r.once)).toBe(true);
+          return {counter:'gs_var_'+hash(name).slice(0,12),door:'gs_obj_'+hash(door.id).slice(0,12),area:'gs_tv_'+hash(area.id).slice(0,12)};
+        });
+        for(const field of ['counter','door','area'])expect(new Set(names.map(p=>p[field])).size).toBe(3);
+        console.log('Saved and reopened three puzzles',names);
+        return names;
+      }
+      let crew,puzzles;
+      const puzzle=process.env.SPARK_SQUAD_PUZZLE==='1';
+      if(puzzle||process.env.SPARK_SQUAD_CREW==='1'){
         const squads=await read();
         const ai=page.locator('.forge-ai-encounters');
         const selector=ai.getByLabel('Campaign encounter',{exact:true});
         const marine='characters/marine_armored/marine_armored assault rifle';
         const vehiclePath='forerunner/transport/pelican';
-        crew={driver:squads[2].name,passenger:squads[3].name,vehicle:'crew_transport',vehiclePath,driverSeat:0,passengerSeat:1};
+        if(!puzzle)crew={driver:squads[2].name,passenger:squads[3].name,vehicle:'crew_transport',vehiclePath,driverSeat:0,passengerSeat:1};
         await panel.getByRole('button',{name:/^(Load kit enemies & weapons|Refresh kit)$/}).click({timeout:8000});
         for(const [i,squad] of squads.entries()){
           await selector.selectOption(squad.name);
@@ -1802,7 +1913,7 @@ try {
         const filter=shelf.getByRole('button',{name:'Build folder only',exact:true});
         if(await filter.isVisible()&&await filter.getAttribute('aria-pressed')!=='true')await filter.click();
         const garage=process.env.SPARK_SQUAD_GARAGE==='1';
-        if(garage){
+        if(garage||puzzle){
           const machine='levels/a10/devices/doors/door small/door small.device_machine';
           await shelf.getByLabel('Search loaded assets').fill(machine,{timeout:8000});
           await shelf.getByRole('button',{name:/door small\.device_machine.*Drag to place/}).first().dragTo(canvas,{timeout:20000});
@@ -1816,9 +1927,14 @@ try {
           const machineId=async()=>(await saved()).placements.find(p=>p.tagClass==='mach'&&p.tagPath.replaceAll('\\','/')===machine.split('.')[0])?.id;
           await expect.poll(machineId).toBeTruthy();
           const id=await machineId();
-          crew.garage={id,name:'gs_obj_'+hash(id).slice(0,12)};
-          console.log('Placed kit garage door',crew.garage.name);
+          if(puzzle)puzzles=await authorPuzzleCopies(inspector,logic,saved,id);
+          else{
+            crew.garage={id,name:'gs_obj_'+hash(id).slice(0,12)};
+            console.log('Placed kit garage door',crew.garage.name);
+          }
         }
+        if(crew)await seatCrew();
+        async function seatCrew(){
         await fs.access(path.join(nativeSpawner,vehiclePath+'.vehicle'));
         await shelf.getByLabel('Search loaded assets').fill(vehiclePath+'.vehicle',{timeout:8000});
         await shelf.getByRole('button',{name:/pelican\.vehicle.*Drag to place/}).first().dragTo(canvas,{timeout:20000});
@@ -1956,6 +2072,7 @@ try {
           expect((await saved()).placements).toEqual(positioned.placements);
         }
         console.log('Saved and reopened kit crew and passenger destination',JSON.stringify(crew));
+        }
       }
       const handoff=renderHandoff||process.env.SPARK_SQUAD_HANDOFF==='1';
       if(handoff){
@@ -2078,12 +2195,12 @@ try {
       }
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
-      if(crew?.garage){
+      if(puzzles||crew?.garage){
         for(const cls of ['mach','mod2']){
           expect(inspection.tags.some(t=>t.class===cls&&t.path.replaceAll('\\','/')==='levels/a10/devices/doors/door small/door small')).toBe(true);
         }
       }
-      receipt.squadCopy={single,crew,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={single,crew,puzzles,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';

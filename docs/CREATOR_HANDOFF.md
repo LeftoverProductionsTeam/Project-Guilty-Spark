@@ -861,7 +861,15 @@ In a Workshop map with two or more waypoints, open **Check route through rooms**
 
 **Check the connection in Play.** Board the vehicle, leave one rider seated, then empty it. The door should stay open until the last seat clears. For a Pelican that needs to empty itself, assign passengers with separate **Minimum ride time** values in **AI vehicle seating**. Leave the driver seat empty for this test. The installed CE check passed with two passengers and a second boarding. A seated pilot keeps the vehicle occupied. A separate solo test confirmed that boarding the copied Pelican opened only its own door.
 
-**Reuse a puzzle room · source only.** Select all controls, doors and trigger areas sharing a counter. In the Outliner choose **Copy → Paste… → Keep connections and independent counters**. Each paste creates its own counters in Logic / Events. Review omitted links before placement. If any connected rule reaches beyond the selection, include its objects too. Waiting for an area needs a campaign.
+### Reuse a campaign puzzle
+
+1. In a Custom Edition campaign, place a powered door and add a trigger volume. In **Inspector → Properties → Logic / Events**, choose **Add sequence**. Set **When** to **Timer**, enter 3 seconds and set the first step to **Set variable**. Leave **Stage** at 1 and **Once** checked.
+2. Add another sequence. Choose **Variable reaches a value**, **Stage**, **At least** 1. Set its first step to **Wait for a player in area** and choose the trigger. Use **Add step** to add **Change variable** by 3, **Power off** for the door, then **Change variable** by 5.
+3. Turn on **Check a variable**. Choose **Stage**, **Equal to** 1. Under **If false**, choose **Start at step 4**. The first three steps now run only when the check passes.
+4. In the World Outliner, select the door and Ctrl-click its trigger. Choose **Copy → Paste… → Keep connections and independent counters**. Check that both sequences are listed. Include any omitted objects before pasting. Move the new door and trigger in **Properties**. Paste a second time for another independent pair.
+5. Under **Show sequences → Entire level**, change only the second copy’s timer to set its counter to 2. Save, reopen, build and play. With the player inside only the first copy’s area, the original waits at 1. The first copy reaches 4 and cuts its own door’s power. The second copy skips the area wait, reaches 7 and keeps power.
+
+This example passed solo gameplay in Forerunner. Use **Open door** instead of **Power off** when the puzzle should move the door.
 
 **Reuse part of a campaign fight · source only.** Open **AI encounters → Bring a squad or fight from another campaign**, pick a project and fight, then set **First stage** and **Last stage**. Pick the same stage twice for a single wave. Under **Start fight**, copy the incoming area if present, select an area in this map or start one second into the mission. With no incoming area, automatic start is the default. Set the range before choosing replacements. Changing the range resets those choices. Copied stages keep their timers, internal route and rewards. The original destination follows only the last stage of the original fight. The copy ends at a checkpoint.
 
