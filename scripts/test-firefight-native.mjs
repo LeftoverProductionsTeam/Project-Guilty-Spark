@@ -29,6 +29,8 @@ const enhancedResupplyReview=process.env.SPARK_NATIVE_ZOMBIE_RESUPPLY_REVIEW==='
 if(enhancedResupplyReview&&!originalPistolReview)throw Error('Enhanced resupply needs the reviewed original pistol');
 const originalShotgun='mgm/fonzie/sparky/tags/weapons/shotgun';
 const wavePickup=process.env.SPARK_NATIVE_WAVE_PICKUP==='1';
+const sets=process.env.SPARK_NATIVE_SURVIVAL_SETS==='1';
+if(sets&&(!wavePickup||!zombieModeReview))throw Error('The set transition needs the Survival pickup fixture');
 if(wavePickup&&(!creatorModeReview||enhancedZombieReview))throw Error('Use a stock actor fixture for the wave pickup check');
 const supplyReview=zombieModeReview||enhancedResupplyReview||wavePickup;
 const enhancedTitle=enhancedResupplyReview?'Zombie Apocalypse Enhanced Kit':originalPistolReview?'Zombie Apocalypse Enhanced Original Pistol':'Zombie Apocalypse Enhanced';
@@ -807,6 +809,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     p.quickForge.placements=[
       ...(zombieModeReview?[{...placement,name:'Supply barricade',position:[-3,-4,0.1],rotation:[0,0,0]}]:[]),
       {...placement,id:crypto.randomUUID(),name:'Supply shotgun',tagClass:'weap',tagPath:'weapons/shotgun/shotgun',position:enhancedResupplyReview?[-2.9,-3,0.2]:[-3.9,-4,0.2],rotation:[0,0,0]},
+      ...(sets?[{...placement,id:crypto.randomUUID(),name:'Victory rifle',tagClass:'weap',tagPath:'weapons/assault rifle/assault rifle',position:[-4,2,0.2],rotation:[0,0,0]}]:[]),
       ...(enhancedResupplyReview?[
        {...placement,id:crypto.randomUUID(),name:'Pistol ammo south',tagClass:'weap',tagPath:'weapons/pistol/pistol',position:[-3.9,-4,0.2],rotation:[0,0,0]},
        {...placement,id:crypto.randomUUID(),name:'Pistol ammo west',tagClass:'weap',tagPath:'weapons/pistol/pistol',position:[-5,-2,0.2],rotation:[0,0,0]},
@@ -908,19 +911,20 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await multiplier.fill('150');await multiplier.press('Tab');
     await expect.poll(async()=>(await state(id)).project.firefight.waves[1].scoreMultiplierMilli).toBe(1500);
     p.firefight.title=originalZombie?enhancedTitle:'Relay Sweep';p.firefight.waves[0].name='First contact';p.firefight.waves[1].scoreMultiplierMilli=1500;
-    if(supplyReview&&!(wavePickup&&zombieModeReview)){
+    if(sets||(supplyReview&&!(wavePickup&&zombieModeReview))){
      await panel.getByRole('tab',{name:'Logic / Events',exact:true}).click();
      await panel.getByRole('button',{name:'Add sequence',exact:true}).click();
      const sequence=panel.getByRole('region',{name:'Logic connection New sequence',exact:true});
-     await sequence.getByLabel('Logic event',{exact:true}).selectOption('waveCleared');
-     if(zombieModeReview){
+     await sequence.getByLabel('Logic event',{exact:true}).selectOption(sets?'survivalEnded':'waveCleared');
+     if(sets)await expect(sequence.getByLabel('Survival match result',{exact:true})).toHaveValue('victory');
+     if(zombieModeReview&&!sets){
       await sequence.getByLabel('Sequence step 1',{exact:true}).selectOption('devicePosition:1');
       await sequence.getByRole('button',{name:'Add step',exact:true}).click();
      }
-     const supplies=p.quickForge.placements.filter(placement=>placement.tagClass==='weap');
+     const supplies=p.quickForge.placements.filter(placement=>sets?placement.name==='Victory rifle':placement.tagClass==='weap');
      for(const [index,supply] of supplies.entries()){
       if(index)await sequence.getByRole('button',{name:'Add step',exact:true}).click();
-      await sequence.getByLabel('Sequence step '+(index+(zombieModeReview?2:1)),{exact:true}).selectOption('releaseSupplies');
+      await sequence.getByLabel('Sequence step '+(index+(zombieModeReview&&!sets?2:1)),{exact:true}).selectOption('releaseSupplies');
       await sequence.getByLabel('Supply pickup',{exact:true}).nth(index).selectOption(supply.id);
      }
      await panel.getByRole('tab',{name:'Rules',exact:true}).click();
@@ -1085,6 +1089,15 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     report.zoneRouting={ids,zones:config.spawnZones,undoRedo:true};
    }
    const timeline=wavePickup&&zombieModeReview;
+   if(sets){
+    for(const [name,value] of [['Waves per round','1'],['Rounds','2'],['Sets','2'],['Intermission (ms)','900']]){
+     const field=page.getByRole('spinbutton',{name,exact:true});
+     await revealPagedControl(field);await field.fill(value);await field.press('Tab');
+     await expect(field).toHaveValue(value);
+    }
+    await expect(page.locator('.wave-total[role="status"]')).toContainText('4 rounds · 4 waves total');
+    p.firefight.waves=p.firefight.waves.slice(0,1);
+   }
    async function timelineFields(reopen){
     const wave=p.firefight.waves[0].id;
     for(const [section,label] of [[/^Doors and machines · /,'Opening wave for Supply barricade'],[/^Map pickups · /,'Release wave for Supply shotgun']]){
@@ -1102,6 +1115,17 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
       await control.focus();await page.keyboard.press('Control+y');
      }
      await expect(control).toHaveValue(wave);
+     if(sets){
+      const round=page.getByLabel(label.replace('wave for','round for'),{exact:true});
+      await revealPagedControl(round);
+      if(!reopen){
+       await round.selectOption({label:'Set 2 · Round 1'});
+       await expect(round).toHaveValue('3');
+       await round.focus();await page.keyboard.press('Control+z');await expect(round).toHaveValue('1');
+       await round.focus();await page.keyboard.press('Control+y');
+      }
+      await expect(round).toHaveValue('3');
+     }
     }
    }
    if(timeline)await timelineFields(false);
@@ -1112,7 +1136,11 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    if(nativeRoundHud){
     expect(expected).toContain('(hud_set_help_text gs_ff_timed_out)');
     expect(expected).toContain('(hud_set_help_text gs_ff_victory)');
-    if(creatorModeReview)expect(expected).toContain('(set gs_ff_score (+ gs_ff_score 300))');
+    if(sets){
+     expect(expected.match(/\(gs_wave_01\)/g)).toHaveLength(4);
+     expect(expected).not.toContain('gs_wave_02');
+     for(const r of [1,2,3,4])expect(expected).toContain('(set gs_ff_round '+r+')');
+    }else if(creatorModeReview)expect(expected).toContain('(set gs_ff_score (+ gs_ff_score 300))');
    }
    await page.keyboard.press('Control+z');await expect.poll(source).toBeUndefined();
    await page.keyboard.press('Control+y');await expect.poll(source).toBe(expected);await save(id);
@@ -1142,14 +1170,19 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     if(timeline){
      await chooseTool(page,'Firefight rules');
      await timelineFields(true);
-     expect(rules).toHaveLength(2);
+     expect(rules).toHaveLength(sets?3:2);
      expect(rules.every(r=>r.enabled&&r.once&&r.actions.length===1)).toBe(true);
     }
-    const links=timeline?rules:[connection];
-    for(const rule of links)expect(rule.event).toEqual({kind:'waveCleared',wave:1});
+    if(sets){
+     expect((await state(id)).project.firefight).toMatchObject({rounds:4,setCount:2,intermissionMs:900});
+     expect(connection.event).toEqual({kind:'survivalEnded',victory:true});
+     expect(connection.actions).toEqual([{kind:'releaseSupplies',targetId:p.quickForge.placements[2].id}]);
+    }
+    const links=sets?rules.slice(1):timeline?rules:[connection];
+    for(const rule of links)expect(rule.event).toEqual({kind:'waveCleared',wave:1,...(sets?{round:3}:{})});
     expect(links.flatMap(r=>r.actions)).toEqual([
      ...(zombieModeReview?[{kind:'devicePosition',targetId:p.quickForge.placements[0].id,value:1}]:[]),
-     ...p.quickForge.placements.filter(placement=>placement.tagClass==='weap').map(placement=>({kind:'releaseSupplies',targetId:placement.id})),
+     ...p.quickForge.placements.filter(placement=>placement.tagClass==='weap'&&(!sets||placement.name!=='Victory rifle')).map(placement=>({kind:'releaseSupplies',targetId:placement.id})),
     ]);
     report.survivalConnection={saveReopen:true,connection,...(timeline?{timeline:true,undoRedo:true,links}:{})};
    }
@@ -1212,7 +1245,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     const panel=page.getByRole('region',{name:'Game mode authoring',exact:true});
     await expect(panel.getByRole('textbox',{name:'Rules title',exact:true})).toHaveValue(p.firefight.title);
     if(originalZombie)expect((await state(id)).project.nativeAssetImports).toEqual(report.originalZombie.bindings);
-    await expect(panel.getByRole('spinbutton',{name:'Wave 2 score multiplier (%)',exact:true})).toHaveValue('150');
+    if(sets)await expect(panel.getByRole('spinbutton',{name:'Wave 2 score multiplier (%)',exact:true})).toHaveCount(0);
+    else await expect(panel.getByRole('spinbutton',{name:'Wave 2 score multiplier (%)',exact:true})).toHaveValue('150');
     await panel.getByRole('button',{name:'Place AI spawn zones',exact:true}).click();
     await expect(page.getByRole('region',{name:'Map viewer',exact:true}).locator('canvas')).toBeVisible();
     await expect(page.getByRole('region',{name:'Inspector panel',exact:true}).getByText('AI spawn zones',{exact:true})).toBeVisible();
@@ -1242,7 +1276,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    const extract=await run(path.join(invader,'invader-extract.exe'),['-s',scenario+'.scenario','-t',readback,map]);
    expect(extract.stdout+'\n'+extract.stderr).not.toMatch(/ERROR:|Failed to extract/i);
    const query=await run(path.join(invader,'invader-edit.exe'),['-t',readback,'-G','encounters[*].name','-G','encounters[*].squads[*].normal_diff_count','-G','encounters[*].squads[*].starting_locations[*].position','-G','scripts[*].name',scenario+'.scenario']);
-   const text=query.stdout.trim();expect(text).toContain('gs_w01_g01');expect(text).toContain('gs_w02_g01');expect(text).toContain('gs_ff_bootstrap');expect(text).toContain('gs_firefight');
+   const text=query.stdout.trim();expect(text).toContain('gs_w01_g01');if(sets)expect(text).not.toContain('gs_w02_g01');else expect(text).toContain('gs_w02_g01');expect(text).toContain('gs_ff_bootstrap');expect(text).toContain('gs_firefight');
    const field=async(key,flag='-G')=>(await run(path.join(invader,'invader-edit.exe'),['-t',readback,flag,key,scenario+'.scenario'])).stdout.trim();
    if(nativeRoundHud){
     expect(text).toContain('gs_ff_show_score');
@@ -1257,7 +1291,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    if(supplyReview){
     const names=(await field('object_names[*].name')).split(/\r?\n/);
     const placed=p.quickForge.placements.filter(placement=>placement.tagClass==='weap');
-    expect(names).toHaveLength(zombieModeReview?2:placed.length);
+    expect(names).toHaveLength(placed.length+(zombieModeReview?1:0));
     expect(Number(await field('weapons','-C'))).toBe(placed.length);
     if(zombieModeReview)expect(await field('machines[0].machine_flags.does_not_operate_automatically')).toBe('1');
     const pickups=[];
@@ -1312,7 +1346,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     report.originalZombie.pistolReadback=Object.fromEntries(names.map((name,i)=>[name,values[i]]));
    }
    const nativeCounts=[],nativePositions=[],nativeFacings=[];
-   for(let i=0;i<2;i++){
+   for(let i=0;i<(sets?1:2);i++){
     const prefix='encounters['+i+']';
     expect(Number(await field(prefix+'.flags.not_initially_created'))).toBe(1);
     expect(Number(await field(prefix+'.flags.respawn_enabled'))).toBe(0);
@@ -1338,7 +1372,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     expect(Number(await field('vehicles','-C'))).toBe(0);
     expect(await hash(zombieActorSource)).toBe(report.originalZombie.sourceSha256);
    }
-   const [opened]=await call('import_paths',{paths:[map]});expect(opened.inspection.header.scenarioType).toBe(0);expect(opened.inspection.encounters.map(e=>e.name)).toEqual(['gs_w01_g01','gs_w02_g01']);
+   const [opened]=await call('import_paths',{paths:[map]});expect(opened.inspection.header.scenarioType).toBe(0);expect(opened.inspection.encounters.map(e=>e.name)).toEqual(sets?['gs_w01_g01']:['gs_w01_g01','gs_w02_g01']);
    report.independentReadback={nativeCounts,nativePositions,nativeFacings,scenarioSha256:await hash(path.join(readback,scenario+'.scenario')),text,cacheSha256:await hash(map),encounters:opened.inspection.encounters,scripts:opened.inspection.scripts,originalSdkUnchanged:true};
    if(countReview)console.log('Relay Sweep native readback',report.independentReadback.cacheSha256,nativeCounts);
    if(modeFiles){
