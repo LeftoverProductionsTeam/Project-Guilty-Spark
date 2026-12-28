@@ -96,7 +96,12 @@ export function sanitizeInterfacePreferences(v: unknown): InterfacePreferences {
   if (!isRecord(v) || v.schemaVersion !== 1) return { ...DEFAULT_INTERFACE, cues: {} };
   const rawCues = isRecord(v.cues) ? v.cues : {};
   const cues: InterfacePreferences['cues'] = {};
-  for (const cue of cueNames) if (validCueRef(rawCues[cue])) cues[cue] = rawCues[cue];
+  for (const cue of cueNames) {
+    const ref=rawCues[cue];
+    if(!validCueRef(ref))continue;
+    const {projectId,tagId,pitchRange,permutation,sourceHash,label}=ref;
+    cues[cue]={projectId,tagId,pitchRange,permutation,sourceHash,label};
+  }
   return {
     schemaVersion: 1,
     theme: typeof v.theme === 'string' && (themeNames as readonly string[]).includes(v.theme)
@@ -131,6 +136,7 @@ export function sanitizeInterfacePreferences(v: unknown): InterfacePreferences {
     bitmapBackground:v.bitmapBackground===true && validLocalInterfaceBitmapRef(v.bitmap),
     bitmap: validLocalInterfaceBitmapRef(v.bitmap) ? {
       projectId:v.bitmap.projectId,bitmapTagId:v.bitmap.bitmapTagId,sourceSha256:v.bitmap.sourceSha256.toLowerCase(),
+      ...(v.bitmap.sprite?{sprite:{sequence:v.bitmap.sprite.sequence,frame:v.bitmap.sprite.frame}}:{}),
     } : null,
   };
 }

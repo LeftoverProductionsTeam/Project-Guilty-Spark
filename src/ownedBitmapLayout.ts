@@ -1,6 +1,6 @@
 import type {Project} from './types';
-import {nativePreviewResource} from './nativePreviewResources';
-import {textureResourceScope} from './textureResourceScope';
+import {nativePreviewResource} from './nativePreviewResources.ts';
+import {textureResourceScope} from './textureResourceScope.ts';
 /** Native sequence/atlas metadata. Pixels still use the existing bitmap decoder. */
 export interface BitmapLayoutImage {width:number;height:number;kind:number;registration:[number,number]}
 export interface BitmapLayoutSprite {imageIndex:number;left:number;right:number;top:number;bottom:number;registration:[number,number]}

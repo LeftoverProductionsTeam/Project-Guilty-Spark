@@ -5,7 +5,7 @@ import {isCeSourceBuild, transferCeDetail, transferCeMaterials} from './ceScener
 import {librarySource} from './useAssetLibrarySources';
 import {reviewedGeometryRevision} from './ceSceneryRevision';
 import { buildTagFolder } from './kitAssets';
-import {releaseNativePreviewResources} from './nativePreviewResources';
+import {nativePreviewResource,releaseNativePreviewResources} from './nativePreviewResources';
 import PagedSurface from './components/PagedSurface';
 import {PREFERRED_RUNTIME} from './runtimeWorkbench';
 import {cycleWorkArea,hasKeyboardDialog,navigateComposite} from './keyboardNavigation';
@@ -95,6 +95,7 @@ import type { CueName, LocalCueReference } from './interfacePreferences';
 import {useInterfaceScale} from './useInterfaceScale';
 import { UiCuePlayer } from './uiCuePlayer';
 import { pinOwnedInterfaceBitmap, matchesOwnedInterfaceBitmap, decodeBoundedInterfaceBitmap } from './ownedInterfaceBitmap';
+import {bitmapSequenceFrame,readOwnedBitmapLayout} from './ownedBitmapLayout';
 import type { OwnedBitmapPreview } from './ownedBitmapPreview';
 import { initialHistory, thumbnail, matchesSourceTag, type SourceTagIdentity } from './editor';
 import type {HistoryAction} from './editor';
@@ -241,6 +242,7 @@ export default function App() {
     void audioPlayer.current.play(cue, interfacePreferencesRef.current);
   }, []);
   useEffect(() => {
+    audioPlayer.current?.sync(interfacePreferences);
     saveInterfacePreferences(interfacePreferences);
     applyInterfacePreferences(interfacePreferences, document.documentElement);
   }, [interfacePreferences]);
@@ -331,7 +333,7 @@ export default function App() {
   const [ownedHeaderLoading,setOwnedHeaderLoading] = useState(false);
   const [ownedHeaderStatus,setOwnedHeaderStatus] = useState('No local Halo bitmap selected.');
   const bitmapPreference=interfacePreferences.bitmap;
-  // The profile persists only a tag ID + project + SHA. The bitmap is decoded
+  // The profile stores a pinned tag and optional frame indices. Art is decoded
   // from a local, exact-source preserved map after opening that project, then
   // held in a revocable, memory-only blob URL. No copied game image is saved.
   useEffect(() => {
@@ -340,7 +342,7 @@ export default function App() {
     setOwnedHeaderArt(null);
     setOwnedHeaderLoading(false);
     if(!bitmapPreference) {setOwnedHeaderStatus('No local Halo bitmap selected.');return;}
-    if(!matchesOwnedInterfaceBitmap(bitmapPreference,current,inspection)) {
+    if(!current || !matchesOwnedInterfaceBitmap(bitmapPreference,current,inspection)) {
       setOwnedHeaderStatus('Open the exact Halo source map to restore this local artwork.');return;
     }
     if(!native){setOwnedHeaderStatus('Game-owned artwork requires the desktop app.');return;}
@@ -349,12 +351,15 @@ export default function App() {
     setOwnedHeaderStatus('Reading verified local bitmap…');
     void (async()=>{
       try {
-        const response=await call<OwnedBitmapPreview>('preview_owned_cache_bitmap',{
-          projectId:selected.projectId,bitmapTagId:selected.bitmapTagId,imageIndex:0,
-        });
+        const {projectId,bitmapTagId,sprite}=selected;
+        const layout=sprite?await readOwnedBitmapLayout(current,bitmapTagId):undefined;
+        if(disposed)return;
+        const imageIndex=layout && sprite?bitmapSequenceFrame(layout,sprite.sequence,sprite.frame).imageIndex:0;
+        const response=await nativePreviewResource<OwnedBitmapPreview>('preview_owned_cache_bitmap',
+          {projectId,bitmapTagId,imageIndex,mipLevel:0},selected.sourceSha256,textureResourceScope(current.source));
         if(disposed)return;
         const image=decodeBoundedInterfaceBitmap(response,selected,
-          current?.source?.resourceSha256?.['bitmaps.map'] ?? null);
+          current.source?.resourceSha256?.['bitmaps.map'] ?? null,layout);
         const canvas=document.createElement('canvas');
         canvas.width=image.width;canvas.height=image.height;
         const ctx=canvas.getContext('2d');
@@ -364,7 +369,7 @@ export default function App() {
         if(disposed)return;
         ownedUrl=URL.createObjectURL(blob);
         setOwnedHeaderArt({url:ownedUrl,tagId:selected.bitmapTagId});
-        setOwnedHeaderStatus(`Verified local bitmap #${selected.bitmapTagId} · ${image.width} × ${image.height}. The image stays in memory while this map is open.`);
+        setOwnedHeaderStatus(`${sprite?`Sprite frame ${sprite.frame+1}`:`Verified local bitmap #${bitmapTagId}`} · ${image.width} × ${image.height}. The image stays in memory while this map is open.`);
       } catch(error) {
         if(!disposed)setOwnedHeaderStatus(`Bitmap preview unavailable: ${String(error)}`);
       } finally{if(!disposed)setOwnedHeaderLoading(false);}
@@ -2141,15 +2146,22 @@ export default function App() {
       }}
       homeModelSettings={<ShowcaseChoice data={data}/>}
       sourceTags={current?.source && inspection?.sha256.toLowerCase()===current.source.sha256.toLowerCase()?inspection.tags:undefined}
+      bitmapProject={current}
       bitmapStatus={ownedHeaderStatus} bitmapLoading={ownedHeaderLoading} bitmapUrl={ownedHeaderArt?.url}
       onOpenMap={()=>setWorkspace('library')}
       soundSource={current?.source&&inspection?.sha256===current.source.sha256?{id:current.id,title:current.title,hash:inspection.sha256}:undefined}
-      onAssignSound={(cue,ref)=>setInterfacePreferences(previous=>({...previous,uiAudioEnabled:true,cues:{...previous.cues,[cue]:ref}}))}
+      onAssignSound={(cue,ref)=>setInterfacePreferences(previous=>({...previous,cues:{...previous.cues,[cue]:ref}}))}
       onSoundResources={()=>void action(async()=>{if(!current)return;await save(false,current.id);const open=await call<OpenProject|null>('choose_project_resources',{projectId:current.id});if(open)await applyResourceMetadata(open);})}
-      onChooseBitmap={(id,background)=>{try{
+      onChooseBitmap={(id,background,sprite)=>{try{
         if(!current || !inspection)throw new Error('Import/open a preserved Halo map before choosing an interface bitmap');
         const pinned=pinOwnedInterfaceBitmap(current,inspection,id);
-        setInterfacePreferences(previous=>({...previous,bitmap:previous.bitmap?.bitmapTagId===id && matchesOwnedInterfaceBitmap(previous.bitmap,current,inspection)?previous.bitmap:pinned,bitmapBackground:background}));
+        if(sprite)pinned.sprite=sprite;
+        setInterfacePreferences(previous=>{
+          const prior=previous.bitmap;
+          const same=prior?.bitmapTagId===id && prior.sprite?.sequence===sprite?.sequence &&
+            prior.sprite?.frame===sprite?.frame && matchesOwnedInterfaceBitmap(prior,current,inspection);
+          return {...previous,bitmap:same?prior:pinned,bitmapBackground:background};
+        });
       }catch(error){notice(String(error),'error');}}}
       onClearBitmap={()=>setInterfacePreferences(previous=>({...previous,bitmap:null,bitmapBackground:false}))}
       onOpenTags={() => {

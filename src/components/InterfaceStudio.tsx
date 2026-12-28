@@ -1,5 +1,9 @@
 import { AudioLines, ExternalLink, Image as ImageIcon, Palette, RotateCcw, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { Project } from '../types';
+import type { InterfaceSprite } from '../ownedInterfaceBitmap';
+import { readOwnedBitmapLayout, type OwnedBitmapLayout } from '../ownedBitmapLayout';
+import { textureResourceScope } from '../textureResourceScope';
 import type {ReactNode} from 'react';
 import type { InterfacePreferences, CueName, ThemeName } from '../interfacePreferences';
 import { cueNames, DEFAULT_INTERFACE } from '../interfacePreferences';
@@ -24,9 +28,64 @@ function matching<T extends {path:string}>(tags:T[],query:string){
   return needle?tags.filter(tag=>tag.path.toLowerCase().replaceAll('\\','/').includes(needle)):tags;
 }
 
+type ChooseArt = (id:number,background:boolean,sprite?:InterfaceSprite)=>void;
+
+function ArtActions({project,tagId,saved,busy,choose,clear}:{
+  project?:Project|null; tagId?:number; saved:InterfacePreferences['bitmap'];
+  busy:boolean; choose:ChooseArt; clear:()=>void;
+}){
+  const [layout,setLayout]=useState<OwnedBitmapLayout|null>(null);
+  const [sprite,setSprite]=useState<InterfaceSprite|undefined>(()=>
+    saved && saved.projectId===project?.id && saved.sourceSha256===project?.source?.sha256 &&
+    saved.bitmapTagId===tagId ? saved.sprite : undefined);
+  const [unavailable,setUnavailable]=useState(false);
+  useEffect(()=>{
+    if(!native||!project?.source||tagId===undefined)return;
+    let active=true;
+    // Typing filters the tag list immediately. Only inspect a settled selection.
+    const timer=setTimeout(()=>{
+      void readOwnedBitmapLayout(project,tagId).then(result=>{
+        if(active)setLayout(result);
+      }).catch(()=>{if(active)setUnavailable(true);});
+    },180);
+    return ()=>{active=false;clearTimeout(timer);};
+  },[project,tagId]);
+  const frames=sprite && layout?.sequences[sprite.sequence]?.sprites;
+  const selected=frames && sprite && frames[sprite.frame] ? sprite : undefined;
+  const missingFrame=!!sprite&&!selected;
+  const disabled=busy||tagId===undefined||missingFrame;
+  return <>
+    {layout?.sequences.some(sequence=>sequence.sprites.length>0)&&<>
+      <label>Sprite sequence
+        <select aria-label="Sprite sequence" value={selected?.sequence??''}
+          onChange={e=>setSprite(e.target.value===''?undefined:{sequence:Number(e.target.value),frame:0})}>
+          <option value="">Whole image</option>
+          {layout.sequences.map((sequence,i)=>sequence.sprites.length>0&&
+            <option key={i} value={i}>{sequence.name||'Sequence '+(i+1)} · {sequence.sprites.length} {sequence.sprites.length===1?'frame':'frames'}</option>)}
+        </select>
+      </label>
+      {selected && frames && <label>Sprite frame
+        <select aria-label="Sprite frame" value={selected.frame}
+          onChange={e=>setSprite({...selected,frame:Number(e.target.value)})}>
+          {frames.map((frame,i)=><option key={i} value={i}>Frame {i+1} · Image {frame.imageIndex+1}</option>)}
+        </select>
+      </label>}
+    </>}
+    {missingFrame&&(unavailable||layout)?<small role="status">Saved frame unavailable. <button type="button" onClick={()=>setSprite(undefined)}>Use whole image</button></small>:
+      unavailable&&<small>Frame information unavailable. You can still try the whole image.</small>}
+    <div className="analysis-actions">
+      <button type="button" disabled={disabled}
+        onClick={()=>tagId!==undefined&&choose(tagId,false,selected)}>Header only</button>
+      <button type="button" className="primary" disabled={disabled}
+        onClick={()=>tagId!==undefined&&choose(tagId,true,selected)}>Use as background</button>
+      <button type="button" disabled={!saved} onClick={()=>{setSprite(undefined);clear();}}>Clear local art</button>
+    </div>
+  </>;
+}
+
 export default function InterfaceStudio({
   background, preferences, onChange, onPreview, onOpenTags,
-  sourceTags, bitmapStatus, bitmapLoading, bitmapUrl, onChooseBitmap, onClearBitmap,
+  sourceTags, bitmapProject, bitmapStatus, bitmapLoading, bitmapUrl, onChooseBitmap, onClearBitmap,
   soundSource, onAssignSound, onOpenMap, onSoundResources,
   homeModelSettings,scaleStatus,
 }: {
@@ -43,7 +102,8 @@ export default function InterfaceStudio({
   bitmapStatus: string;
   bitmapLoading: boolean;
   bitmapUrl?: string;
-  onChooseBitmap: (id:number,background:boolean)=>void;
+  bitmapProject?: Project|null;
+  onChooseBitmap: ChooseArt;
   onClearBitmap: ()=>void;
   homeModelSettings?:ReactNode;
   scaleStatus?:{scale:number;error:string};
@@ -197,13 +257,9 @@ export default function InterfaceStudio({
             <option value={selectedBitmap.id}>{selectedBitmap.path}</option>}
         </select>
         {bitmaps.length>100 && <small>Showing the first 100 of {bitmaps.length}. Type part of an image name to narrow the list.</small>}
-        <div className="analysis-actions">
-          <button type="button" disabled={bitmapLoading||!selectedBitmap}
-            onClick={()=>selectedBitmap&&onChooseBitmap(selectedBitmap.id,false)}>Header only</button>
-          <button type="button" className="primary" disabled={bitmapLoading||!selectedBitmap}
-            onClick={()=>selectedBitmap&&onChooseBitmap(selectedBitmap.id,true)}>Use as background</button>
-          <button type="button" disabled={!preferences.bitmap} onClick={()=>{onClearBitmap();setChosenBitmap(null);}}>Clear local art</button>
-        </div>
+        <ArtActions key={JSON.stringify([bitmapProject?.id,textureResourceScope(bitmapProject?.source),selectedBitmap?.id])}
+          project={bitmapProject} tagId={selectedBitmap?.id} saved={preferences.bitmap} busy={bitmapLoading}
+          choose={onChooseBitmap} clear={()=>{onClearBitmap();setChosenBitmap(null);}}/>
       </> : <p>Open a Halo map with bitmap tags to choose an image. <button onClick={onOpenMap}>Open a map</button></p>}
       {preferences.bitmapBackground&&<button type="button" onClick={()=>onChange({...preferences,bitmapBackground:false})}>Restore workspace background</button>}
       <p role="status" className="interface-bitmap-status"><ShieldCheck size={14}/>{bitmapStatus}</p>
@@ -218,14 +274,14 @@ export default function InterfaceStudio({
           <option value="">{sounds.length?'Choose a sound':'No sounds match'}</option>
           {sounds.map(tag=><option key={tag.id} value={tag.id}>{tag.path}</option>)}
         </select>
-        {assignTag && <Sound projectId={soundSource.id} tagId={assignTag.id} sourceHash={soundSource.hash} onResources={onSoundResources} onAssign={(cue,ref)=>{onAssignSound(cue,ref);setAudioStatus(eventLabels[cue]+' sound assigned.');}}/>}
+        {assignTag && <Sound projectId={soundSource.id} tagId={assignTag.id} sourceHash={soundSource.hash} onResources={onSoundResources} onAssign={(cue,ref)=>{onAssignSound(cue,ref);setAudioStatus(eventLabels[cue]+' sound assigned.'+(preferences.uiAudioEnabled?'':' Enable menu sounds to hear it while you work.'));}}/>}
       </div> : <button onClick={onOpenMap}>Open a map with sounds</button>}
       <div className="interface-sound-options">
       <label className="interface-control"><input type="checkbox" aria-label="Character greeting on launch" checked={preferences.launchVoiceEnabled} onChange={e=>onChange({...preferences,launchVoiceEnabled:e.target.checked})}/>Character greeting on launch</label>
       <label className="interface-volume">Launch voice · {Math.round(preferences.launchVoiceVolume*100)}%<input aria-label="Launch voice volume" type="range" min={0} max={100} value={Math.round(preferences.launchVoiceVolume*100)} onChange={e=>onChange({...preferences,launchVoiceVolume:Number(e.target.value)/100})}/></label>
       <label className="interface-control">
         <input type="checkbox" checked={preferences.uiAudioEnabled}
-          onChange={(e) => onChange({ ...preferences, uiAudioEnabled: e.target.checked })}/>
+          onChange={(e) => {setAudioStatus(e.target.checked?'Menu sounds enabled.':'Menu sounds muted. You can still preview a sound.');onChange({ ...preferences, uiAudioEnabled: e.target.checked });}}/>
         {preferences.uiAudioEnabled ? <Volume2 size={16}/> : <VolumeX size={16}/>} Enable optional menu sounds
       </label>
       <label className="interface-volume">UI sound volume · {Math.round(preferences.uiVolume * 100)}%

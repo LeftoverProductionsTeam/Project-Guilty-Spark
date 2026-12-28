@@ -23,7 +23,7 @@ export default function SceneEnvironment({
   const {scene,gl,invalidate}=useThree();
   useLayoutEffect(() => {
     const background=scene.background,fog=scene.fog,previous=scene.userData.gsEnvironment;
-    scene.userData.gsEnvironment={value,overrideLighting,sourceObjectLighting};
+    scene.userData.gsEnvironment={value,overrideLighting:overrideLighting&&value.previewEnabled,sourceObjectLighting};
     scene.background = greenScreen ? new THREE.Color(CHROMA_GREEN) : transparentBackground
       ? null
       : new THREE.Color(value.previewEnabled ? toHex(value.skyColor) : '#101820');

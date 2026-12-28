@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { assignCeShader, ceMapShaders, cePreviewMeshes, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
+import { assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
@@ -73,6 +73,19 @@ const mapWithShaders: MapInspection = {...inspection,sha256:'c'.repeat(64),tags:
   {...meta,id:3,index:2,class:'bitm',path:'props/rock',references:[]},
   {...meta,id:4,index:3,class:'bitm',external:true,path:'ground/grass',references:[]},
 ]};
+
+it('uses the native scenery frame and scaled near and far vertices before compilation',()=>{
+  const bind=cePreviewMeshes(ceMapShaders(mapWithShaders.tags));
+  const mesh=bind({stone:mapped},{stone:{Trim:'props/rock',trim:'ground/grass'}}).stone;
+  expect(ceSceneryLightingRadius(mesh,[2,3,1])).toBeCloseTo(Math.sqrt(13)+.01,6);
+  expect(ceSceneryLightingRadius(mesh,[2,3,1],{...mapped,positions:[0,0,-5]})).toBeCloseTo(5.01,6);
+  expect(ceSceneryLightingRadius(mesh,[1,1,1])).toBeCloseTo(Math.sqrt(2)+.01,6);
+  expect(ceSceneryLightingRadius({...mesh,positions:[24,29,-.25]},[2,2,1])).toBeCloseTo(Math.hypot(48,58,.25)+.01,4);
+  expect(ceSceneryLightingRadius(mapped,[1,1,1])).toBeNull();
+  expect(ceSceneryLightingRadius(mesh,[0,3,1])).toBeNull();
+  expect(ceSceneryLightingRadius(mesh,[2,3,1],{...mapped,positions:[NaN,0,0]})).toBeNull();
+  expect(mesh.objectLighting).toBeUndefined();
+});
 
 it('routes visible OBJ slots through the verified bitmap queue once without changing the imported UVs',()=>{
   const bind = cePreviewMeshes(ceMapShaders(mapWithShaders.tags));

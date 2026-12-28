@@ -1,4 +1,4 @@
-import type { Asset, CeSceneryLod, MapInspection, MeshData, OpenProject, Project, Tag } from './types';
+import type { Asset, CeSceneryLod, MapInspection, MeshData, OpenProject, Project, Tag, Vec3 } from './types';
 import { assignNearModel, nearModelChoices } from './ceSceneryLods';
 
 function standardCeSource(project: Project, inspection: MapInspection) {
@@ -88,6 +88,34 @@ export function cePreviewMeshes(shaders: CeMapShaders) {
     }
     return result;
   };
+}
+
+// Match model_build.rs. The exporter bakes scale and rotation into the JMS
+// vertices and places an identity frame at the original OBJ origin. Rotation
+// preserves distance. Never substitute an AABB or scale an enclosing sphere.
+const scaledRadii=new WeakMap<MeshData['positions'],{x:number;y:number;z:number;radius:number}>();
+function scaledRadius(mesh:MeshData,[x,y,z]:Vec3){
+  const p=mesh.positions;
+  if(mesh.source!=='obj'||!p.length||p.length%3||![x,y,z].every(v=>Number.isFinite(v)&&v>0))return null;
+  const prior=scaledRadii.get(p);
+  if(prior&&prior.x===x&&prior.y===y&&prior.z===z)return prior.radius;
+  let squared=0;
+  for(let i=0;i<p.length;i+=3){
+    const a=p[i]*x,b=p[i+1]*y,c=p[i+2]*z;
+    squared=Math.max(squared,a*a+b*b+c*c);
+  }
+  if(!Number.isFinite(squared))return null;
+  const radius=Math.sqrt(squared);
+  scaledRadii.set(p,{x,y,z,radius});
+  return radius;
+}
+
+export function ceSceneryLightingRadius(mesh:MeshData,scale:Vec3,near?:MeshData){
+  if(!mesh.materialRanges?.length)return null;
+  const farRadius=scaledRadius(mesh,scale),nearRadius=near?scaledRadius(near,scale):0;
+  if(farRadius===null||nearRadius===null)return null;
+  const radius=Math.fround(Math.max(farRadius,nearRadius)+.01);
+  return radius<=1000?radius:null;
 }
 
 export function assignCeShader(project: Project, asset: Asset, material: string, input: string): Project {

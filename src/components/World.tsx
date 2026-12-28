@@ -50,7 +50,7 @@ import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
 import {useRendererQuality} from './RendererQuality';
 import { VehicleModeTable } from './TagFields';
-import { assignCeShader, ceMapShaders, cePreviewMeshes, isCeSourceBuild } from '../ceScenery';
+import { assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, isCeSourceBuild } from '../ceScenery';
 import CeSceneryMaterials from './CeSceneryMaterials';
 import { assignNearModel, nearModelChoices } from '../ceSceneryLods';
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -539,6 +539,14 @@ function Scene({
       if(!object.visible)continue;
       const linked=sourcePlacement(object);if(linked&&linked.sourceSha256!==inspection.sha256)continue;
       const asset=linked?ownedModels[forgeModelKey(linked)]?.mesh:object.kind==='Player spawn'?spawnModel:resolveObjectMesh(inspection,object.tagId,object.assetId,assetMeshes);
+      if(object.assetId&&object.kind==='Workshop mesh'&&asset?.source==='obj'&&!linked){
+        const detail=project.ceSceneryLods?.[object.assetId];
+        const near=detail?assetMeshes[detail.nearAssetId]:undefined;
+        if(detail&&!near)continue;
+        const radius=ceSceneryLightingRadius(asset,object.scale,near);
+        if(radius!==null)points.push({id:object.id,point:object.position,brighten:false,radius});
+        continue;
+      }
       const info=asset?.objectLighting;
       if(!info||!['vehi','bipd','weap','eqip','scen'].includes(info.tagClass))continue;
       const point=objectLightingPoint(asset,object);if(!point)continue;
@@ -546,7 +554,7 @@ function Scene({
         radius:info.tagClass==='scen'?info.radius*Math.max(...object.scale):undefined});
     }
     return points;
-  },[inspection,project.scene,ownedModels,spawnModel,assetMeshes]);
+  },[inspection,project.scene,project.ceSceneryLods,ownedModels,spawnModel,assetMeshes]);
   const hasLightPoints=lightPoints.length>0;
   const lightMesh=hasLightPoints?inspection?.renderMesh:null;
   const lightIndexPending=useIncidentSurfaceIndex(lightMesh);

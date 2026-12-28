@@ -2,11 +2,14 @@
  * tag reference. A decoded bitmap is optional, read-only and memory-only.
  * Halo's compiled bitmap format is not assumed to be a menu sprite or panel.
  */
+import {bitmapSequenceFrame, validateOwnedBitmapLayout, type OwnedBitmapLayout} from './ownedBitmapLayout.ts';
 import type { Project, MapInspection } from './types';
 import type { OwnedBitmapPreview } from './ownedBitmapPreview.ts';
 import { decodeOwnedBitmapPreview } from './ownedBitmapPreview.ts';
 
+export interface InterfaceSprite { sequence: number; frame: number }
 export interface LocalInterfaceBitmapRef {
+  sprite?: InterfaceSprite;
   projectId: string;
   bitmapTagId: number;
   sourceSha256: string;
@@ -17,7 +20,9 @@ export function validLocalInterfaceBitmapRef(value:unknown):value is LocalInterf
   const item=value as Partial<LocalInterfaceBitmapRef>;
   return typeof item.projectId==='string' && !!item.projectId && item.projectId.length<160 &&
     Number.isSafeInteger(item.bitmapTagId) && (item.bitmapTagId as number)>=0 && (item.bitmapTagId as number)<=0xffffffff &&
-    sha(item.sourceSha256);
+    sha(item.sourceSha256) && (item.sprite===undefined || (!!item.sprite &&
+      Number.isInteger(item.sprite.sequence) && item.sprite.sequence>=0 && item.sprite.sequence<256 &&
+      Number.isInteger(item.sprite.frame) && item.sprite.frame>=0 && item.sprite.frame<64));
 }
 export function pinOwnedInterfaceBitmap(project:Project,inspection:MapInspection,bitmapTagId:number):LocalInterfaceBitmapRef {
   const sha256=project.source?.sha256;
@@ -35,13 +40,30 @@ export function matchesOwnedInterfaceBitmap(ref:LocalInterfaceBitmapRef|null|und
     inspection.tags.some(tag=>tag.id===ref.bitmapTagId && tag.class==='bitm');
 }
 export function decodeBoundedInterfaceBitmap(preview:OwnedBitmapPreview,ref:LocalInterfaceBitmapRef,
-    resourceSha256:string|null) {
+    resourceSha256:string|null, layout?:OwnedBitmapLayout) {
   if(!validLocalInterfaceBitmapRef(ref))throw new Error('Unpinned bitmap theme source');
-  const image=decodeOwnedBitmapPreview(preview,{bitmapTagId:ref.bitmapTagId,
-    sourceSha256:ref.sourceSha256,resourceSha256});
+  const target={bitmapTagId:ref.bitmapTagId,sourceSha256:ref.sourceSha256,resourceSha256};
+  const frame=ref.sprite && layout && bitmapSequenceFrame(
+    validateOwnedBitmapLayout(layout,target),ref.sprite.sequence,ref.sprite.frame);
+  if(ref.sprite&&!frame?.sprite)throw Error('Choose a sprite frame from this bitmap or use the whole image.');
+  const image=decodeOwnedBitmapPreview(preview,{...target,imageIndex:frame?.imageIndex??0});
   // Keep one optional local header image well below the World Editor GPU budget.
   if(image.width>2048 || image.height>2048 || image.width*image.height>2_097_152 ||
       image.pixels.byteLength!==image.width*image.height*4)
     throw new Error('Bitmap is too large for the optional UI header; choose a smaller bitmap tag');
-  return image;
+  if(!frame || !layout)return image;
+  const page=layout.images[frame.imageIndex];
+  if(page.width!==image.width || page.height!==image.height)
+    throw Error('The sprite page dimensions changed. Choose the image again.');
+  // Round shared boundaries identically, without sampling a neighbouring frame.
+  const [left,top,w,h]=frame.crop;
+  const x=Math.round(left*page.width),y=Math.round(top*page.height);
+  const width=Math.round((left+w)*page.width)-x,height=Math.round((top+h)*page.height)-y;
+  if(!width||!height)throw Error('This sprite has no visible pixels. Choose another frame.');
+  const pixels=new Uint8Array(width*height*4);
+  for(let row=0;row<height;row++){
+    const start=((y+row)*page.width+x)*4;
+    pixels.set(image.pixels.subarray(start,start+width*4),row*width*4);
+  }
+  return {...image,width,height,pixels};
 }

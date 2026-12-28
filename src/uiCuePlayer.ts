@@ -12,6 +12,25 @@ export class UiCuePlayer {
   private active: HTMLAudioElement | null = null;
   private lastPlay = 0;
   private disposed = false;
+  private current: {cue:CueName; key:string; audition:boolean; enabled:boolean; volume:number} | null = null;
+
+  // A native sound read may finish after mute, reassignment, or another cue.
+  // Only an explicit preview started while muted may play in that state.
+  sync(preferences: InterfacePreferences): void {
+    const current=this.current;
+    if(!current)return;
+    const ref=preferences.cues[current.cue];
+    if(!ref||current.key!==this.key(ref)||preferences.uiVolume<=0||
+      (!preferences.uiAudioEnabled&&(!current.audition||current.enabled))){
+      this.current=null;
+      this.active?.pause();
+      this.active=null;
+      return;
+    }
+    current.enabled=preferences.uiAudioEnabled;
+    current.volume=preferences.uiVolume;
+    if(this.active)this.active.volume=current.volume;
+  }
 
   private key(ref: LocalCueReference): string {
     return `${ref.projectId}:${ref.tagId}:${ref.pitchRange}:${ref.permutation}:${ref.sourceHash}`;
@@ -56,12 +75,18 @@ export class UiCuePlayer {
     const now = Date.now();
     if (!audition && now - this.lastPlay < 110) return;
     this.lastPlay = now;
+    const request={cue,key:this.key(ref),audition,enabled:preferences.uiAudioEnabled,volume:preferences.uiVolume};
+    this.current=request;
+    this.active?.pause();
+    this.active=null;
     try {
       const source = await this.url(ref);
-      if (this.disposed) return;
-      this.active?.pause();
+      if (this.disposed || request!==this.current) {
+        if(audition)throw Error('Sound preview cancelled.');
+        return;
+      }
       const audio = new Audio(source);
-      audio.volume = preferences.uiVolume;
+      audio.volume = request.volume;
       this.active = audio;
       await audio.play();
     } catch (error) {
@@ -72,6 +97,7 @@ export class UiCuePlayer {
 
   dispose(): void {
     this.disposed = true;
+    this.current = null;
     this.active?.pause();
     for (const url of this.cache.values()) URL.revokeObjectURL(url);
     this.cache.clear();

@@ -91,6 +91,7 @@ test('source-sky lighting reaches placed objects without relighting baked BSPs o
   expect(result.object.geometry).toBe(result.unavailable.geometry);expect(result.green.pixel).toEqual([0,255,0,255]);
   for(const [i,expected]of[32,60,75,255].entries())expect(Math.abs(result.scenery.pixel[i]-expected)).toBeLessThanOrEqual(1);
   expect(result.scenery.geometry).toBe(result.localBaseline.geometry);
+  expect(result.afterDisable.pixel).toEqual(result.scenery.pixel);
   for(const [i,expected]of[27,50,60,255].entries())expect(Math.abs(result.localZero.pixel[i]-expected)).toBeLessThanOrEqual(1);
   for(const frame of[result.local,result.localNoSky])for(const [i,expected]of[53,101,137,255].entries())expect(Math.abs(frame.pixel[i]-expected)).toBeLessThanOrEqual(1);
   for(const [frame,value]of[[result.localOverride,64],[result.localBaked,96],[result.localNonObject,160],[result.removed,64]] as const)for(const i of[0,1,2])expect(Math.abs(frame.pixel[i]-value)).toBeLessThanOrEqual(1);

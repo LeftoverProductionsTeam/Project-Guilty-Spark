@@ -33,7 +33,8 @@ describe('local Halo interface profiles', () => {
     expect(validCueRef(ref)).toBe(true);
     const data = new Map<string, string>();
     const storage = { setItem: (k: string, v: string) => { data.set(k, v); }, getItem: (k: string) => data.get(k) ?? null };
-    saveInterfacePreferences({ ...DEFAULT_INTERFACE, theme: 'covenant', cues: { select: ref } }, storage);
+    const injected={...ref,audioBytes:[12,34],extra:'not a source reference'};
+    saveInterfacePreferences({ ...DEFAULT_INTERFACE, theme: 'covenant', cues: { select: injected } }, storage);
     expect(data.get(INTERFACE_STORAGE_KEY)).not.toContain('audioBytes');
     const loaded = readInterfacePreferences(storage);
     expect(loaded.cues.select).toEqual(ref);

@@ -1,0 +1,222 @@
+// Private installed desktop check using the original CE menu and its local banks.
+import {expect} from '@playwright/test';
+import {createHash} from 'node:crypto';
+import {createReadStream} from 'node:fs';
+import path from 'node:path';
+import {chooseTool} from './navigation.ts';
+
+const hashes={
+  'ui.map':'0d2c6f7944b1a9c84b86b92e6f41fe386f04d0c547ed77c14d2328b807cb814c',
+  'bitmaps.map':'317658e0ebd4aa189bac68e994fe0b515928f44d17b62ba676d8850aa329dd3d',
+  'sounds.map':'81658a8d9b127b2771558a35e664ec3f1a2b370f271fe957426d945001ceb5d2',
+  'loc.map':'1321e17b5a86be84b1930b6eb2e7fdfe9285275d5d54cbe3d4a3635e2bf04041'
+};
+async function checkOriginals(map){
+  for(const [name,sha] of Object.entries(hashes)){
+    const digest=createHash('sha256');
+    for await(const bytes of createReadStream(path.join(path.dirname(map),name)))digest.update(bytes);
+    expect(digest.digest('hex'),name).toBe(sha);
+  }
+}
+const settings=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('guilty-spark:interface-v1')));
+const tab=(page,name)=>page.getByRole('tab',{name,exact:true}).click({timeout:12000});
+const image=(page,selector)=>page.locator(selector).evaluate(el=>getComputedStyle(el).backgroundImage);
+async function openStudio(page,id){
+  await chooseTool(page,'Map library');
+  await page.locator('.map-card[data-project-id="'+id+'"]').click({timeout:15000});
+  await page.locator('[data-map-tab-id="'+id+'"]').waitFor({state:'attached',timeout:20000});
+  await chooseTool(page,'Settings & tools');
+  await tab(page,'Interface Studio');
+}
+async function framePixels(page){
+  const thumb=page.getByAltText('Applied header artwork preview');
+  if(!await thumb.isVisible())return null;
+  return thumb.evaluate(el=>{
+    if(!el.complete||!el.naturalWidth)return null;
+    const canvas=document.createElement('canvas');
+    const width=canvas.width=el.naturalWidth,height=canvas.height=el.naturalHeight;
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(el,0,0);
+    const data=ctx.getImageData(0,0,width,height).data;
+    let visible=0;
+    for(let i=3;i<data.length;i+=4)if(data[i])visible++;
+    return {width,height,visible};
+  });
+}
+
+
+// Observe the native HTML media events. Pass every Audio construction and
+// play request through to WebView2, including the actual local WAV bytes.
+async function verifyMenuEvents(page,preview,pcm){
+  await page.evaluate(()=>{
+    const constructor=window.Audio;
+    const observed=[];
+    window.Audio=new Proxy(constructor,{construct(target,args){
+      const element=Reflect.construct(target,args);
+      if(typeof args[0]==='string'&&args[0].startsWith('blob:')){
+        const event={started:false,ended:false,volume:null,url:null,frames:null};
+        observed.push(event);
+        element.addEventListener('playing',()=>{
+          event.started=true;
+          event.volume=element.volume;
+          event.url=element.currentSrc;
+          event.frames=Math.round(element.duration*22050);
+        },{once:true});
+        element.addEventListener('ended',()=>{event.ended=true;},{once:true});
+      }
+      return element;
+    }});
+    window.readSparkCueEvents=(finish=false)=>{
+      if(finish){window.Audio=constructor;delete window.readSparkCueEvents;}
+      return observed;
+    };
+  });
+  const events=()=>page.evaluate(()=>window.readSparkCueEvents());
+  const played={started:true,ended:true,volume:.24,frames:pcm.frames,url:expect.stringMatching(/^blob:/)};
+  const toggle=page.getByRole('checkbox',{name:'Enable optional menu sounds'});
+  const leaveAndReturn=async()=>{
+    await chooseTool(page,'Map library');
+    await chooseTool(page,'Settings & tools');
+    await tab(page,'Interface Studio');
+    await tab(page,'Menu sounds');
+  };
+  try{
+    // Let initial workspace actions finish before observing the saved cue.
+    // Both assigned actions share one exact in-memory URL. Keep CSP intact.
+    await expect(toggle).toBeChecked();
+    await preview(page);
+    await expect.poll(events,{timeout:12000}).toEqual([played]);
+    const [cue]=await events();
+    await chooseTool(page,'Map library');
+    await expect.poll(events,{timeout:12000}).toEqual([cue,cue]);
+    await chooseTool(page,'Settings & tools');
+    await tab(page,'Interface Studio');
+    await tab(page,'Menu sounds');
+    await expect.poll(events,{timeout:12000}).toEqual([cue,cue,cue]);
+    await toggle.uncheck();
+    await expect.poll(async()=> (await settings(page)).uiAudioEnabled).toBe(false);
+    const before=await events();
+    await leaveAndReturn();
+    await expect(toggle).not.toBeChecked();
+    expect(await events()).toEqual(before);
+    await toggle.check();
+    await chooseTool(page,'Map library');
+    await expect.poll(events,{timeout:12000}).toEqual([...before,cue]);
+    return {enabled:true,mutedNavigation:0,restored:true};
+  }finally{
+    await page.evaluate(()=>window.readSparkCueEvents(true));
+  }
+}
+
+export async function verifyCeInterface(page,map,invoke,restart){
+  const sourceSha=hashes['ui.map'],bitmapTagId=3798204656,tagId=3802661170;
+  await checkOriginals(map);
+  const boot=await invoke(page,'bootstrap');
+  await invoke(page,'save_settings',{settings:{...boot.settings,autoBuild:false,onboardingCompleted:true,resourceDirectory:path.dirname(map)}});
+  const [{project,inspection}]=await invoke(page,'import_paths',{paths:[map]});
+  expect(inspection.sha256).toBe(sourceSha);
+  expect(inspection.header.version).toBe(609);
+  expect(inspection.tags.find(t=>t.id===bitmapTagId)?.path).toMatch(/hud_counter_numbers$/i);
+  expect(inspection.tags.find(t=>t.id===tagId)?.path).toMatch(/ui[\\/]cursor$/i);
+  for(const key of ['bitmaps.map','sounds.map','loc.map'])expect(project.source.resourceSha256[key]).toBe(hashes[key]);
+  const projectId=project.id;
+  await page.reload();
+  await openStudio(page,projectId);
+  await tab(page,'Appearance');
+  const palettes={};
+  for(const theme of ['halo-ce','unsc','covenant','dark-glow','forerunner']){
+    const choice=page.locator('.interface-theme-option.interface-theme-'+theme);
+    await choice.click();
+    await expect(choice).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('html')).toHaveAttribute('data-gs-theme',theme);
+    palettes[theme]=await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+    expect(palettes[theme]).toBeTruthy();
+  }
+  expect(new Set(Object.values(palettes)).size).toBe(5);
+  await tab(page,'Header art');
+  await page.getByLabel('Search local Halo bitmaps').fill('hud_counter_numbers');
+  await page.getByLabel('Select owned bitmap tag').selectOption(String(bitmapTagId));
+  await page.getByLabel('Sprite sequence',{exact:true}).selectOption('0',{timeout:15000});
+  const previous=await image(page,'main.main-content');
+  const frames=[];
+  for(const [frame,visible] of [[0,61],[1,29],[7,38]]){
+    await page.getByLabel('Sprite frame',{exact:true}).selectOption(String(frame));
+    await page.getByRole('button',{name:'Use as background',exact:true}).click();
+    await expect.poll(()=>framePixels(page),{timeout:15000}).toEqual({width:18,height:12,visible});
+    const header=await image(page,'#gs-window-header');
+    expect(header).toContain('blob:');
+    expect(await image(page,'main.main-content')).toBe(header);
+    frames.push({frame,visible});
+  }
+  await page.getByRole('button',{name:'Restore workspace background',exact:true}).click();
+  await expect.poll(()=>image(page,'main.main-content')).toBe(previous);
+  await tab(page,'Menu sounds');
+  const menu=page.locator('.interface-sound-workshop');
+  await menu.getByRole('searchbox').fill('ui/cursor');
+  await menu.getByLabel('Map sound',{exact:true}).selectOption(String(tagId));
+  await expect(menu.getByLabel('Sound sample',{exact:true})).toHaveValue('0:0',{timeout:15000});
+  const sample=menu.getByRole('button',{name:'Play sample',exact:true});
+  const player=menu.locator('.sound-audition');
+  // The real click lasts less than 120 ms. Subscribe before clicking to catch playback.
+  await player.evaluate(el=>{
+    el.playedForTest=new Promise(resolve=>{
+      const watcher=new MutationObserver(()=>{
+        if(el.dataset.auditionState==='playing'){watcher.disconnect();resolve(true);}
+      });
+      watcher.observe(el,{attributes:true,attributeFilter:['data-audition-state']});
+      setTimeout(()=>{watcher.disconnect();resolve(false);},15000);
+    });
+  });
+  await sample.click();
+  expect(await player.evaluate(el=>el.playedForTest)).toBe(true);
+  await menu.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect(menu.getByText(/^Confirm \/ save sound assigned\./)).toBeVisible();
+  await menu.getByRole('button',{name:'Navigate',exact:true}).click();
+  const enabled=menu.getByRole('checkbox',{name:'Enable optional menu sounds'});
+  await expect(enabled).not.toBeChecked();
+  await enabled.check();
+  const volume=menu.getByRole('slider',{name:'UI sound volume',exact:true});
+  await volume.press('Home');
+  await menu.getByRole('button',{name:'Confirm / save sound preview',exact:true}).click();
+  await expect(menu.getByText(/Raise UI sound volume/)).toBeVisible();
+  for(let i=0;i<24;i++)await volume.press('ArrowRight');
+  await expect(volume).toHaveValue('24');
+  const preview=async p=>{
+    await p.getByRole('button',{name:'Confirm / save sound preview',exact:true}).click();
+    await expect(p.getByText('Playing confirm / save sound.',{exact:true})).toBeVisible({timeout:10000});
+  };
+  await preview(page);
+  const sound=await invoke(page,'preview_sound',{projectId,tagId,pitchRange:0,permutation:0});
+  expect(sound.sourceSha256).toBe(sourceSha);
+  expect(sound.sourceSampleSha256).toBe('d83cd3bb5a5474e659d52a5a7d76cfa7ad643dc5bdce77c6230ffff250ed2e94');
+  expect(createHash('sha256').update(Buffer.from(sound.bytes)).digest('hex')).toBe(sound.sha256);
+  const pcm=await page.evaluate(async bytes=>{
+    const context=new OfflineAudioContext(2,2560,22050);
+    const decoded=await context.decodeAudioData(Uint8Array.from(bytes).buffer);
+    const source=context.createBufferSource();
+    source.buffer=decoded;source.connect(context.destination);source.start(0);
+    const audio=await context.startRendering();
+    return {frames:decoded.length,channels:decoded.numberOfChannels,
+      rms:[0,1].map(c=>Math.sqrt(audio.getChannelData(c).reduce((s,n)=>s+n*n,0)/audio.length))};
+  },sound.bytes);
+  expect(pcm.channels).toBe(2);
+  expect(pcm.frames).toBe(2560);
+  for(const channel of pcm.rms)expect(channel).toBeGreaterThan(0);
+  const saved=await settings(page);
+  const expected={projectId,sourceHash:sourceSha,tagId,pitchRange:0,permutation:0};
+  expect(saved).toMatchObject({theme:'forerunner',bitmapBackground:false,
+    bitmap:{projectId,sourceSha256:sourceSha,bitmapTagId,sprite:{sequence:0,frame:7}},
+    uiVolume:.24,uiAudioEnabled:true,cues:{confirm:expected,select:expected}});
+  expect(Object.keys(saved.cues.confirm).sort()).toEqual([...Object.keys(expected),'label'].sort());
+  page=await restart();
+  await openStudio(page,projectId);
+  await tab(page,'Header art');
+  await expect.poll(()=>framePixels(page),{timeout:15000}).toEqual({width:18,height:12,visible:38});
+  await expect(page.getByLabel('Sprite frame',{exact:true})).toHaveValue('7');
+  await expect(page.locator('html')).toHaveAttribute('data-gs-theme','forerunner');
+  await tab(page,'Menu sounds');
+  expect(await settings(page)).toMatchObject({bitmap:saved.bitmap,cues:saved.cues,uiAudioEnabled:true,uiVolume:.24});
+  const events=await verifyMenuEvents(page,preview,pcm);
+  await checkOriginals(map);
+  return {sourceSha,palettes,frames,sample:sound.sourceSampleSha256,pcm,events,restarted:true};
+}
