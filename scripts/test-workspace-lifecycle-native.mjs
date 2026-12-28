@@ -212,6 +212,7 @@ if (source==='--installed') {
         const editorPair=play&&(crossing||combat||retry||arrival);
         if(combat&&(crossing||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Use the original opposing squads for the private paired combat check.');
         if(process.env.SPARK_SQUAD_COOP==='1'&&(play||!crossing))throw Error('Use the co-op trace with the patrol fixture after editor exit.');
+        if(combat&&!play)await reviewedActorChecker(runtime);
         if(play){
           await fs.access(path.join(runtime,'../playtest-data/saves/z/lastprof.txt'));
           const sample=await windowsResources([context.directory],context.commandGuard);
@@ -649,6 +650,22 @@ async function checkToolOverlay(page,brush){
 }
 // Only the shared Forerunner QA player may seed an isolated Spark library.
 // Never import checkpoints, global player settings or online identities.
+async function reviewedActorChecker(engine){
+  // Run Forerunner's existing checker in place. No runtime or tool files are installed by Spark.
+  // Leftover Production's, LeftoverProductionsTeam/Project-Forerunner, 1f539c49e06ed94f883aec6d9af54614cdb02c04.
+  const checker=path.resolve(engine,'../tools/forerunner_actor_check.py');
+  const python=process.env.SPARK_QA_PYTHON;
+  if(!python||!path.isAbsolute(python))throw Error('Select a local Python executable with SPARK_QA_PYTHON.');
+  await fs.access(python);
+  const bytes=await fs.readFile(checker,'utf8');
+  const digest=crypto.createHash('sha256').update(bytes).digest('hex');
+  // Same author and repository, 05913608922126c5fd421a40cbb11aa136a5d898 adds local checkpoint parsing.
+  if(digest!=='b0800d7f1119a31a27433b2f0bb54c9be81fcb223fa1bb2ad8aedefcd31acbc5'&&
+    digest!=='37c25d4d653b4cecd28c8b86eb3a32f706e13a984e1c7be0c39bd4c389d5d008')
+    throw Error('Review the changed Forerunner actor checker before using it.');
+  return {checker,python,digest};
+}
+
 async function receiveSoloRevision(engine,revision){
   await chooseTool(main,'Online');
   const browse=async()=>main.getByRole('button',{name:'Browse games',exact:true}).click();
@@ -1330,15 +1347,8 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     console.log('Guest entrance observed on both peers',JSON.stringify(reports.map(({local,entered,first})=>({local,entered,first}))));
   }
   if(combat){
-    // Run Forerunner's existing checker in place. No runtime or tool files are installed by Spark.
-    // Leftover Production's, LeftoverProductionsTeam/Project-Forerunner, 1f539c49e06ed94f883aec6d9af54614cdb02c04.
-    const checker=path.resolve(engine,'../tools/forerunner_actor_check.py');
-    const python=process.env.SPARK_QA_PYTHON;
-    if(!python||!path.isAbsolute(python))throw Error('Select a local Python executable with SPARK_QA_PYTHON.');
-    const bytes=await fs.readFile(checker,'utf8');
-    const digest=crypto.createHash('sha256').update(bytes).digest('hex');
-    if(digest!=='37c25d4d653b4cecd28c8b86eb3a32f706e13a984e1c7be0c39bd4c389d5d008')
-      throw Error('Review the changed Forerunner actor checker before using it.');
+    const {checker,python,digest}=await reviewedActorChecker(engine);
+    const liveHits=new Map(),agreements=new Map();
     const report=path.join(dir,'comparison.json');
     for(const [i,result] of runs.entries()){
       const changes=new Map();
@@ -1346,14 +1356,23 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
         const id=m[2]+'/'+m[3],track=changes.get(id)??[];
         if(!track.length||+m[1]>track.at(-1)[0]&&(+m[6]!==track.at(-1)[2]||+m[4]<track.at(-1)[1]))track.push([+m[1],+m[4],+m[6]]);
         changes.set(id,track);
+        const tick=+m[1],body=+m[4];
+        // Require the same living actor to have lost health on both peers at the same tick.
+        // Exclude duplicate lines in debug.txt, corpses and first sightings already injured.
+        if(+m[6]||body<=0||track[0][2]||tick<=track[0][0]||body>=track[0][1])continue;
+        const key=id+'@'+tick;
+        if(!i)liveHits.set(key,body);
+        else if(liveHits.get(key)===body&&!agreements.has(id))agreements.set(id,{tick,body});
       }
       console.log('Observed vitality',i,JSON.stringify([...changes].slice(0,16).map(([id,t])=>[id,t[0],t.at(-1)])));
     }
+    console.log('Shared nonlethal damage',JSON.stringify({digest,units:agreements.size,examples:[...agreements].slice(0,4)}));
     await run(python,['-I','-B',checker,...peers.map(p=>path.join(p.cwd,'logs','session.log')),'--require-damage','--json',report],
       {...context,deadlineSeconds:20},{cwd:dir});
     const result=JSON.parse(await fs.readFile(report,'utf8'));
     assertion(result.verdict).toBe('PASS');
     for(const field of ['damaged_units','deaths'])assertion(result.stats[field].common).toBeGreaterThan(0);
+    assertion(agreements.size,'Expected shared nonlethal damage before death').toBeGreaterThan(0);
   }
   if(paired&&build.crossing){
     const [host,guest]=reports;

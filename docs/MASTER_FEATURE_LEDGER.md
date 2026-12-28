@@ -1,6 +1,10 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 141 of 475 verified (29.68%), 329 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 142 of 475 verified (29.89%), 328 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**[Paired campaign damage](COMPATIBILITY_MATRIX.md#paired-campaign-damage) · C32-multiplayer, C34-ai-authority, C36-ai-sync**. Installed Spark f8367908 compiled CE campaign 12a6f19c. Both private Forerunner 9bc47e24d0 players saw unit e2780009/e2840110 at 25% health alive on tick 114 and dead at 141. Across 317 paired snapshots and 4,264 comparisons the checker found 16 shared damaged units, 16 shared deaths and no persistent disagreement. This one-PC result leaves the broader network gates open.
+
+**C51-008 · Verified original texture precedence.** The [C51 Demo check](fixtures/c51-system-repair.json) refused an ambiguous reflection. The [C52 packaged reader and editor](fixtures/c52-engine-intelligence.json) closed the remaining CE first-load gap, including 121 images and 12 cubes. [C60](fixtures/c60-release-maintenance.json) independently shows the same Blood Gulch source 81764a45 with 159 source shaders, zero compatible substitutions and 15 lightmaps. The [reader checks](CONTINUATION_52_ENGINEERING.md) reject wrong hashes, slots, paths and invalid image ranges. This covers resource identity and preview priority only.
 
 **[Co-op patrol and team settings](BSP_WORKSHOP.md#co-op-patrol-and-team-settings) · BSPW-source, C32-bsp, C32-multiplayer, C34-ai-authority and C36-ai-sync**. Installed Spark f8367908 and Forerunner f7dfe566, CE609 f2aa9bfa. Reopened reversed fitted corridor with five saved patrol points and a visual player–Marine alliance. Host and guest tracked encounter 3 Marine e2720003 through both doors and back at tick 1944. Maximum position error 0.022184 over 2578 shared ticks. One PC, private D3D11 pair. Earlier unallied and short runs retained. The broader requirements remain open.
 
