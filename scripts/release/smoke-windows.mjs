@@ -876,6 +876,12 @@ try {
     const nativeSpawner=process.env.SPARK_SPAWNER_TAGS;
     const copyCE=process.env.SPARK_COPY_CE==='1';
     const playCopy=copyCE&&process.env.SPARK_SQUAD_PLAY==='1';
+    const switchMap=copyCE&&process.env.SPARK_SQUAD_SWITCH_MAP;
+    let switchSource,switchImport;
+    if(switchMap){
+      [switchSource]=await call('import_paths',{paths:[switchMap]});
+      expect(switchSource.inspection.sha256).toBe(process.env.SPARK_AUTHORED_CE_DONOR);
+    }
     if(playCopy){
       const engine=path.resolve(process.env.SPARK_SQUAD_ENGINE);
       const registration={id:'qa-squad-play',runtimeId:'openCe',root:engine,
@@ -1804,6 +1810,54 @@ try {
         console.log('Reopened player and Marine alliance',JSON.stringify(before));
       }
       const renderHandoff=process.env.SPARK_SQUAD_HANDOFF==='render';
+      async function replacePuzzleSwitches(inspector,saved,pairs){
+        const original=await saved();
+        const switches=original.placements.filter(p=>p.tagClass==='ctrl');
+        expect(switches).toHaveLength(3);
+        const controlIds=pairs.map(({door})=>original.logic.devices.find(d=>d.placementId===door.id)?.positionControlId);
+        expect(new Set(controlIds)).toEqual(new Set(switches.map(s=>s.id)));
+        const hierarchy=page.locator('.forge-hierarchy:visible');
+        if(!await hierarchy.isVisible())await page.getByRole('button',{name:'World Outliner',exact:true}).first().click({timeout:6000});
+        await hierarchy.locator('.forge-tree-select').and(page.getByTitle(switches[0].name,{exact:true})).first().click({timeout:8000});
+        await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+        await inspector.getByRole('button',{name:'Select matching objects',exact:true}).click({timeout:8000});
+        await shelf.getByLabel('Asset library map',{exact:true}).selectOption(switchSource.project.id,{timeout:10000});
+        await shelf.getByLabel('Asset library type',{exact:true}).selectOption('ctrl');
+        await shelf.getByLabel('Search loaded assets').fill('b40_holo control');
+        const state=()=>page.evaluate(async projectId=>{
+          const {history}=await window.__TAURI_INTERNALS__.invoke('read_workspace_history',{projectId});
+          const {quickForge,nativeAssetImports}=history.snapshots.find(s=>s.key===history.head.current).project;
+          return {placements:quickForge.placements,logic:quickForge.logic,imports:nativeAssetImports??[]};
+        },projectId);
+        const before=await state();
+        const tag=switchSource.inspection.tags.find(t=>t.class==='ctrl'&&t.id===3851289626);
+        expect(tag.path.replaceAll('\\','/')).toBe('levels/b40/devices/holo control/b40_holo control');
+        try{
+          await shelf.getByRole('button',{name:/^Replace 3 selected objects with b40[ _]holo control$/i}).click({timeout:10000});
+          await expect.poll(async()=>(await state()).placements.filter(p=>p.tagId===tag.id).length,{timeout:90000}).toBe(3);
+        }catch(e){
+          console.log('Switch replacement',await page.locator('[role=alert],.toast,.gs-toast').allTextContents(),(await shelf.innerText()).slice(-540));
+          throw e;
+        }
+        const after=await state();
+        expect(after.logic).toEqual(before.logic);
+        expect(after.imports).toHaveLength(before.imports.length+1);
+        switchImport=after.imports.find(b=>b.tagClass==='ctrl'&&b.sourceSha256===switchSource.inspection.sha256);
+        expect(switchImport).toMatchObject({tagId:tag.id,sourceProjectId:switchSource.project.id});
+        expect(switchImport.fileCount).toBeGreaterThan(1);
+        for(const s of switches){
+          const p=after.placements.find(p=>p.id===s.id);
+          expect(p).toMatchObject({tagId:tag.id,tagClass:'ctrl',position:s.position,rotation:s.rotation,name:s.name,sourceSha256:switchSource.inspection.sha256});
+        }
+        await page.evaluate(()=>document.activeElement?.blur());
+        await page.keyboard.press('Control+z');
+        await expect.poll(state,{timeout:10000}).toEqual(before);
+        await page.keyboard.press('Control+y');
+        await expect.poll(state,{timeout:10000}).toEqual(after);
+        await page.keyboard.press('Control+s');
+        await expect.poll(async()=>(await saved()).placements,{timeout:15000}).toEqual(after.placements);
+        console.log('Three switch bindings survived replacement, Undo and Redo',switchImport.nativePath);
+      }
       async function reusePuzzleRoom(saved,area,door,pairs){
         const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
         const options=page.locator('.construction-options:visible');
@@ -1823,30 +1877,55 @@ try {
         await start();
         const sources=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})}).last();
         await open(sources);
-        const starts=sources.getByRole('group',{name:/^Co-op starts/});
-        await starts.getByRole('combobox',{name:'Starts'}).selectOption('4',{timeout:8000});
-        await starts.getByRole('button',{name:'Line up co-op starts'}).click({timeout:8000});
-        await expect(sources.getByRole('group',{name:'Player start 1',exact:true}).getByLabel('X',{exact:true})).toHaveValue('0');
-        await page.keyboard.press('Control+s');
-        await expect.poll(async()=>(await saved()).spawns.map(s=>[s.position[0],s.facing])).toEqual(Array(4).fill([0,0]));
+        if(switchMap){
+          // CE can choose any campaign start. Face the panel from all four,
+          // beyond the clear spawn path and one short forward walk from Use.
+          const positions=[[-2.75,0,0],[2.75,0,180],[0,-2.75,90],[0,2.75,-90]];
+          for(const [i,[x,y,facing]] of positions.entries()){
+            const name='Player start '+(i+1);
+            const player=sources.getByRole('group',{name,exact:true});
+            for(const [input,n] of [[player.getByLabel('X',{exact:true}),x],[player.getByLabel('Y',{exact:true}),y],
+              [sources.getByLabel(name+' facing',{exact:true}),facing]]){
+              await input.fill(String(n),{timeout:8000});await input.press('Tab');
+              await expect(input).toHaveValue(String(n));
+            }
+          }
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>(await saved()).spawns.map(s=>[...s.position.slice(0,2),Math.round(s.facing*180/Math.PI)])).toEqual(positions);
+        }else{
+          const starts=sources.getByRole('group',{name:/^Co-op starts/});
+          await starts.getByRole('combobox',{name:'Starts'}).selectOption('4',{timeout:8000});
+          await starts.getByRole('button',{name:'Line up co-op starts'}).click({timeout:8000});
+          await expect(sources.getByRole('group',{name:'Player start 1',exact:true}).getByLabel('X',{exact:true})).toHaveValue('0');
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>(await saved()).spawns.map(s=>[s.position[0],s.facing])).toEqual(Array(4).fill([0,0]));
+        }
         await open(picker);
         await picker.getByRole('button',{name:'Clear',exact:true}).click();
         await open(contents);
         await contents.getByRole('button',{name:'Clear items',exact:true}).click();
         const search=contents.getByLabel('Find gameplay items');
-        for(const item of [area,door]){
+        const items=[area,door];
+        if(switchMap)items.push((await saved()).placements.find(p=>p.tagClass==='ctrl'));
+        for(const item of items){
           await search.fill(item.name);
           await contents.locator('.volume-set-items label').filter({hasText:item.name}).first().locator('input').check({timeout:5000});
         }
         await picker.getByLabel(/Copy connections and independent counters.*2 sequences/).check({timeout:5000});
         await picker.getByLabel('Set name').fill('Signal room');
-        await picker.getByRole('button',{name:'Save set with 2 items',exact:true}).click({timeout:5000});
-        const shape=options.getByRole('button',{name:'Signal room · 1 · 2 items',exact:true});
+        await picker.getByRole('button',{name:'Save set with '+items.length+' items',exact:true}).click({timeout:5000});
+        const shape=options.getByRole('button',{name:'Signal room · 1 · '+items.length+' items',exact:true});
         await expect(shape).toBeAttached();
         const source=await saved();
         const count=source.workshop.brushes.length;
         console.log('Saved wired set',area.position,door.position,source.workshop.brushes.map(b=>[b.name,b.position]));
         await page.reload();await chooseTool(page,'Map library');
+        if(switchMap){
+          // The Asset Library's map selector lists open documents. Reload closed the donor.
+          await page.locator('.map-card[data-project-id="'+switchSource.project.id+'"]').click({timeout:12000});
+          await expect(page.locator('.map-card[data-project-id="'+switchSource.project.id+'"]')).toBeHidden({timeout:20000});
+          await chooseTool(page,'Map library');
+        }
         await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
         await chooseTool(page,'Level editor');
         await start();
@@ -1857,7 +1936,7 @@ try {
           await expect.poll(async()=>{
             const d=await saved();
             return [d.workshop.brushes.length,d.logic.rules.length,d.logic.triggers.length,d.placements.length];
-          },{timeout:12000}).toEqual([count+copies,2+2*copies,1+copies,source.placements.length+copies]);
+          },{timeout:12000}).toEqual([count+copies,2+2*copies,1+copies,source.placements.length+(items.length-1)*copies]);
           return saved();
         };
         for(const i of [1,2]){
@@ -1883,7 +1962,7 @@ try {
             await page.keyboard.press('Control+y');
           }
           const d=await save(i),brush=d.workshop.brushes.at(-1);
-          const trigger=d.logic.triggers.at(-1),machine=d.placements.at(-1);
+          const trigger=d.logic.triggers.at(-1),machine=d.placements.filter(p=>p.tagClass==='mach').at(-1);
           console.log('Dropped wired room',brush.name,brush.position,trigger.position,machine.position);
           expect(machine.tagPath).toBe(door.tagPath);
           expect(trigger.position[2]).toBeCloseTo(1,4);
@@ -1891,7 +1970,7 @@ try {
           await workshop.locator('.bsp-source-list button').filter({hasText:brush.name}).last().click({timeout:8000});
           await open(options);await open(picker);
           await picker.getByRole('button',{name:'Select last drop'}).click({timeout:6000});
-          await expect(contents.locator(':scope > summary')).toContainText('2 selected');
+          await expect(contents.locator(':scope > summary')).toContainText(items.length+' selected');
           const x=-15.875*i;
           for(const [axis,n] of [['X',x-trigger.position[0]],['Y',-trigger.position[1]]])
             await picker.getByLabel('Move '+axis,{exact:true}).fill(String(n));
@@ -1906,7 +1985,7 @@ try {
           await page.keyboard.press('Control+s');
           await expect.poll(async()=>(await saved()).logic.triggers.at(-1).position[0],{timeout:9000}).toBeCloseTo(x,4);
           const joined=await saved();
-          const next={area:joined.logic.triggers.at(-1),door:joined.placements.at(-1)};
+          const next={area:joined.logic.triggers.at(-1),door:joined.placements.filter(p=>p.tagClass==='mach').at(-1)};
           expect(next.area.position[1]).toBeCloseTo(0,4);
           expect(next.door.position[0]).toBeCloseTo(x+2,4);
           expect(next.door.position[1]).toBeCloseTo(-2,4);
@@ -1929,13 +2008,18 @@ try {
           if(await filter.count())await filter.selectOption('all');
         };
         await showRules();
+        if(switchMap){
+          const control=(await saved()).placements.find(p=>p.tagClass==='ctrl');
+          await logic.getByLabel('Machine position switch').selectOption(control.id,{timeout:8000});
+          await expect(logic.getByLabel('Machine position switch')).toHaveValue(control.id);
+        }
         const add=logic.getByRole('button',{name:'Add sequence',exact:true});
         const rows=logic.locator('.forge-logic-rule');
         const step=(row,i)=>row.getByLabel('Sequence step '+i,{exact:true});
         await add.click({timeout:8000});
         const writer=rows.first();
         await writer.getByLabel('Logic event',{exact:true}).selectOption('timer');
-        await number(writer.getByLabel('Logic timer seconds'),3);
+        await number(writer.getByLabel('Logic timer seconds'),switchMap?8:3);
         await step(writer,1).selectOption('setVariable');
         await add.click();
         const branch=rows.nth(1);
@@ -2007,6 +2091,7 @@ try {
         await number(rows.nth(4).getByLabel('Variable value',{exact:true}),2);
         await page.keyboard.press('Control+s');
         await expect.poll(async()=>(await saved()).logic.rules[4].actions[0].number).toBe(2);
+        if(switchMap)await replacePuzzleSwitches(inspector,saved,pairs);
         const before=await saved();
         await page.reload();await chooseTool(page,'Map library');
         await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
@@ -2015,10 +2100,11 @@ try {
         expect(reopened.logic).toEqual(before.logic);
         expect(reopened.placements).toEqual(before.placements);
         if(furnished)expect(reopened.workshop).toEqual(before.workshop);
+        if(switchMap)expect((await call('open_project',{id:projectId})).project.nativeAssetImports).toContainEqual(switchImport);
         const names=pairs.map(({area,door},i)=>{
           const [write,test]=reopened.logic.rules.slice(i*2);
           const name=write.actions[0].name;
-          expect(write.event).toEqual({kind:'timer',seconds:3});
+          expect(write.event).toEqual({kind:'timer',seconds:switchMap?8:3});
           expect(write.actions).toEqual([{kind:'setVariable',name,number:i===2?2:1}]);
           expect(test.event).toMatchObject({kind:'variable',name,atLeast:1});
           expect(test.branch).toEqual({name,comparison:'equal',value:1,otherwiseFrom:3});
@@ -2026,7 +2112,8 @@ try {
             {kind:'devicePower',targetId:door.id,value:0},{kind:'changeVariable',name,number:5}]);
           expect(reopened.logic.devices.find(d=>d.placementId===door.id)).toMatchObject({powered:true});
           expect([write,test].every(r=>r.enabled&&r.once)).toBe(true);
-          return {counter:'gs_var_'+hash(name).slice(0,12),door:'gs_obj_'+hash(door.id).slice(0,12),area:'gs_tv_'+hash(area.id).slice(0,12)};
+          const controlId=reopened.logic.devices.find(d=>d.placementId===door.id)?.positionControlId;
+          return {...(switchMap?{control:'gs_obj_'+hash(controlId).slice(0,12)}:{}),counter:'gs_var_'+hash(name).slice(0,12),door:'gs_obj_'+hash(door.id).slice(0,12),area:'gs_tv_'+hash(area.id).slice(0,12)};
         });
         for(const field of ['counter','door','area'])expect(new Set(names.map(p=>p[field])).size).toBe(3);
         console.log('Saved and reopened three puzzles',names);
@@ -2075,6 +2162,20 @@ try {
         if(await filter.isVisible()&&await filter.getAttribute('aria-pressed')!=='true')await filter.click();
         const garage=process.env.SPARK_SQUAD_GARAGE==='1';
         if(garage||puzzle){
+          if(switchMap){
+            await shelf.getByLabel('Search loaded assets').fill('levels/b30/devices/interior tech objects/holo control/holo control.device_control');
+            await shelf.getByRole('button',{name:/holo control\.device_control.*Drag to place/}).first().dragTo(canvas,{timeout:20000});
+            await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+            await expect(inspector.locator('.forge-tag-reference')).toContainText('holo control');
+            const label=inspector.getByLabel('Selected object name',{exact:true});
+            await label.fill('Room panel');await label.press('Tab');
+            for(const [field,value] of [['Position X','0'],['Position Y','0'],['Position Z','0.5'],['Rotation Z','180']]){
+              const input=inspector.getByLabel(field,{exact:true}).first();
+              await input.fill(value,{timeout:6000});await input.press('Tab');
+            }
+            await page.keyboard.press('Control+s');
+            await expect.poll(async()=>(await saved()).placements.find(p=>p.tagClass==='ctrl')?.position).toEqual([0,0,.5]);
+          }
           const machine='levels/a10/devices/doors/door small/door small.device_machine';
           await shelf.getByLabel('Search loaded assets').fill(machine,{timeout:8000});
           await shelf.getByRole('button',{name:/door small\.device_machine.*Drag to place/}).first().dragTo(canvas,{timeout:20000});
@@ -2368,7 +2469,10 @@ try {
           expect(inspection.tags.some(t=>t.class===cls&&t.path.replaceAll('\\','/')==='levels/a10/devices/doors/door small/door small')).toBe(true);
         }
       }
-      receipt.squadCopy={single,crew,puzzles,furnished,kitWeapon,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      if(switchMap){
+        expect(inspection.tags.some(t=>t.class==='ctrl'&&t.path.replaceAll('\\','/')===switchImport.nativePath)).toBe(true);
+      }
+      receipt.squadCopy={single,crew,puzzles,switchImport,furnished,kitWeapon,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';

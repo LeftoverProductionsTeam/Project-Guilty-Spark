@@ -95,6 +95,10 @@ Set the rotation and drag the saved set into a Workshop map. Review the destinat
 
 ## Copy a door and its controls
 
+In a CE campaign, place a door and a player-operated panel from **Asset Library**. Select the door in **Objects & gameplay → Inspector → Properties → Logic / Events**. Under **Position switch**, choose the panel. Keep space in front of the player start. Face the panel at eye height, walk up and press **Use**. A door can close again even when its opening switch worked.
+
+To reuse a wired room, include the panel, door and trigger together in the saved set. Keep the connections when placing each copy. To change the panels together, open the donor map and return to the campaign. Select one panel and choose **Select matching objects**. In **Asset Library**, choose the open donor, filter to **Control terminals** and choose **Replace** on the new panel. Save and build. [Three-panel CE check](COMPATIBILITY_MATRIX.md#linked-switch-replacement-in-play).
+
 For Firefight and Zombie Survival, select **Enemy spawn zones** in the volume set. Move and Join transform their centers, radii and facing. Copy adds disabled zones unless you choose waves. Only groups using selected zones in those waves switch to the copies. Other groups may gain explicit assignments to preserve their original zones. Use **Select last drop** to restore the placed rooms, items and enemy zones together. Zone edits refresh an existing unmodified generated round in the same Undo step. Check Firefight rules for a new or outdated round. Save the set with zones to reuse the layout in another survival map. The saved room carries zone positions, facing and radii. The destination keeps its own enemies and wave plan. Under **Enemy zones**, expand a wave to send individual groups to room zones. The same placement angle applies to the room, gameplay items and zones. Unused new zones start disabled. To omit zones but retain objects, clear **Include enemy zones**.
 
 For a survival room, include its devices, triggers and pickups. In the destination choose **New round** and **New wave** for each original wave clear. You can copy individual pickups scheduled together in Map pickups. Include every target of a custom event to keep that event. Clear the connections checkbox to place the objects without the original schedule.
@@ -105,7 +109,7 @@ Select the door, its switch, the trigger areas and any other devices used by the
 
 In BSP Workshop, include those same items in the room selection, enable **Copy connections and independent counters** and choose **Copy set here**. The copies get independent bindings. The original door stays connected to its original controls.
 
-Entry, exit, timer and variable events can carry delays, device position checks, power changes, position changes, counters, waits and Otherwise branches. Campaigns also support waiting for an area. Select every device and area sharing a counter. Each copy gets new counter names to keep puzzles independent. If any related rule needs an unselected object or unsupported action, the entire counter group stays behind. Custom scripts, native names and mission actions stay in the source. These copy workflows still need verification in the installed editor and game.
+Entry, exit, timer and variable events can carry delays, device position checks, power changes, position changes, counters, waits and Otherwise branches. Campaigns also support waiting for an area. Select every device and area sharing a counter. Each copy gets new counter names to keep puzzles independent. If any related rule needs an unselected object or unsupported action, the entire counter group stays behind. Custom scripts, native names and mission actions stay in the source. The saved-room check covered independent switches in a CE campaign. Cross-project switch paste and multiplayer activation remain open.
 
 ## Copy painted QuickForge terrain between maps
 

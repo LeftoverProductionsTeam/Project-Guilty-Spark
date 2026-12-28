@@ -911,7 +911,7 @@ For a staged encounter, choose **What to bring → Fight**. Only fights the visu
 
 **Furnished rooms · source only.** [Save a room with its gameplay items](BSP_WORKSHOP.md#save-a-furnished-room) and reuse it with independent door controls or as empty geometry. Installed verification pending.
 
-**Connected rooms.** [Door and trigger sets](#save-a-room-with-a-working-puzzle) passed CE solo play. Mechanical switch copies still need a separate check. Select the door, switch and trigger areas together. [Keep connections in QuickForge paste or include them in a BSP Workshop set](BSP_WORKSHOP.md#copy-a-door-and-its-controls).
+**Connected rooms.** [Door and trigger sets](#save-a-room-with-a-working-puzzle) passed CE solo play. After grouped switch replacement in a saved room, [Use moved the original panel and door independently of both copies](COMPATIBILITY_MATRIX.md#linked-switch-replacement-in-play). Cross-project switch paste remains open. Select the door, switch and trigger areas together. [Keep connections in QuickForge paste or include them in a BSP Workshop set](BSP_WORKSHOP.md#copy-a-door-and-its-controls).
 
 **Cross-map objects · source only.** Use **World Outliner → Copy** and **Paste…** in the destination. [Choose replacement assets and materials together](BSP_WORKSHOP.md#copy-objects-between-quickforge-maps).
 

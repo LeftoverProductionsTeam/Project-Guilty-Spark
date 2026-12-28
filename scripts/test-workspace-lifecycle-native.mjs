@@ -2,6 +2,7 @@ import { seedQaPlayer, adapterFlags, confirmQaAdapter, windowsResources, intensi
 // Opt-in real desktop acceptance. Separate WebViews, native ownership and disk
 // journals; never substitutes IPC responses or touches the user's projects.
 import fs from 'node:fs/promises';
+import {writeFileSync} from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import net from 'node:net';
@@ -222,7 +223,8 @@ if (source==='--installed') {
         if(crew&&(play||walk||combat||crossing||reward||retry||handoff||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))
           throw Error('Use SPARK_SQUAD_CREW alone for the private AI seating and selective exit check.');
         const garage=process.env.SPARK_SQUAD_GARAGE==='1';
-        const furnished=process.env.SPARK_SQUAD_PUZZLE==='room';
+        const switches=process.env.SPARK_SQUAD_PUZZLE==='switch';
+        const furnished=switches||process.env.SPARK_SQUAD_PUZZLE==='room';
         const puzzle=furnished||process.env.SPARK_SQUAD_PUZZLE==='1';
         if(puzzle&&(garage||crew||single||play||walk||combat||crossing||reward||retry||handoff||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))
           throw Error('Run campaign puzzle copies as a separate solo check.');
@@ -231,13 +233,14 @@ if (source==='--installed') {
           const {nativeStandaloneBaseline,nativeTagPath}=await import('./native-standalone-baseline.mjs');
           const baseline={},invader=path.resolve('tools/invader');
           const door='levels/a10/devices/doors/door small/door small.device_machine';
-          // The CE aircraft donor has no machine. Recover only the door and
-          // its dependencies from the pinned local kit. Never replace a CE tag.
+          // Resolve the exact kit roots and their dependencies without overwriting CE tags.
+          const roots=[door];
+          if(switches)roots.push('levels/b30/devices/interior tech objects/holo control/holo control.device_control');
           await nativeStandaloneBaseline({context,kit,archive:path.join(kit,'HCEEK.7z'),invader,report:baseline,
-            additionalRoots:[door],prepareOnly:true,onPrepared:async({root,tags:source,run})=>{
+            additionalRoots:roots,prepareOnly:true,onPrepared:async({root,tags:source,run})=>{
               const manifest=new Map(baseline.source.manifest.map(r=>[r.path.toLowerCase(),r]));
               // Invader already follows all ordinary references recursively.
-              const needed=new Set([door]),queries=new Set([door]);
+              const needed=new Set(roots),queries=new Set(roots);
               for(const tag of queries){
                 const result=await run(path.join(invader,'invader-dependency.exe'),['-t','tags','-r',tag.replaceAll('/','\\')],{cwd:root});
                 if(/ERROR:|Failed to/i.test(result.stdout+result.stderr))throw Error('Door dependency read failed: '+tag);
@@ -277,7 +280,7 @@ if (source==='--installed') {
         await context.beginRendering('editor');
         try{
           await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
-            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_PUZZLE:puzzle?'1':'0',SPARK_SQUAD_FURNISHED:furnished?'1':'0',SPARK_SQUAD_GARAGE:garage?'1':'0',SPARK_SQUAD_GARAGE_COPY:garage&&process.env.SPARK_SQUAD_GARAGE_COPY==='1'?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_KIT_WEAPON:kitWeapon?'1':'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',SPARK_SQUAD_PATROL:allied?'allied':marines?'marines':'',SPARK_SQUAD_PASSAGE:reversePatrol?'reverse':passage?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
+            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_PUZZLE:puzzle?'1':'0',SPARK_SQUAD_FURNISHED:furnished?'1':'0',SPARK_SQUAD_SWITCH_MAP:switches?donor:'',SPARK_SQUAD_GARAGE:garage?'1':'0',SPARK_SQUAD_GARAGE_COPY:garage&&process.env.SPARK_SQUAD_GARAGE_COPY==='1'?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_KIT_WEAPON:kitWeapon?'1':'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',SPARK_SQUAD_PATROL:allied?'allied':marines?'marines':'',SPARK_SQUAD_PASSAGE:reversePatrol?'reverse':passage?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
               SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
           if((walk==='expiry'&&!receipt.squadCopy?.expiry)||(['regroup','row','expiry'].includes(walk)&&!receipt.squadCopy?.regroup)||(walk&&!receipt.squadCopy?.walkArea)||(crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||single!==!!receipt.squadCopy?.single||receipt.squadCopy?.encounters!==(single?1:transfer?2:4)||!receipt.squadCopy.sha256)
@@ -287,6 +290,10 @@ if (source==='--installed') {
           if(crew!==!!receipt.squadCopy.crew)throw Error('AI crew fixture does not match the requested test.');
           assertion(receipt.squadCopy.puzzles?.length??0).toBe(puzzle?3:0);
           assertion(receipt.squadCopy.furnished).toBe(furnished);
+          if(switches){
+            assertion(receipt.squadCopy.switchImport.sourceSha256).toBe(donorSha);
+            assertion(new Set(receipt.squadCopy.puzzles.map(p=>p.control)).size).toBe(3);
+          }
           assertion(receipt.squadCopy.kitWeapon).toBe(kitWeapon?'forerunner/be_native/technology_grunt':undefined);
           if(garage||puzzle){
             const machine=path.join(tags,'levels/a10/devices/doors/door small/door small.device_machine');
@@ -1787,6 +1794,32 @@ function puzzleCues(puzzles,furnished=false){
   const cues=[];
   const check=(time,test,label)=>cues.push(time+' (if '+test+' (print "puzzle_'+label+'"))');
   const all=(get)=>'(and '+puzzles.map(get).join(' ')+')';
+  if(puzzles[0].control){
+    assertion(new Set(puzzles.map(p=>p.control)).size).toBe(3);
+    for(const p of puzzles)assertion(p.control).toMatch(/^gs_obj_[0-9a-f]{12}$/);
+    const positions=(field,open)=>all((p,i)=>'('+(open===i?'>':'<')+' (device_get_position '+p[field]+') '+(open===i?'0.9':'0.1')+')');
+    const groups=open=>all((p,i)=>'('+(open===i?'>':'<')+' (device_group_get '+p.control.replace('gs_obj_','gs_dg_')+') '+(open===i?'0.9':'0.1')+')');
+    check(1,positions('door',-1),'closed');
+    check(1.5,positions('control',-1),'idle');
+    check(2,all(p=>'(> (device_get_power '+p.control+') 0.9)'),'panels_on');
+    check(3,all(p=>'(> (device_get_power '+p.door+') 0.9)'),'doors_on');
+    check(3.2,groups(-1),'groups_idle');
+    check(3.3,positions('door',-1),'approached');
+    check(5,'(player_action_test_action)','use');
+    check(5.5,groups(1),'group');
+    // Independent position readings distinguish a changed target from motion,
+    // and expose any unintended movement by the two untouched copies.
+    for(const p of puzzles){
+      cues.push('5.7 (inspect (device_group_get '+p.control.replace('gs_obj_','gs_dg_')+'))');
+      for(const id of [p.control,p.door])cues.push('5.8 (inspect (device_get_position '+id+'))');
+    }
+    cues.sort((a,b)=>parseFloat(a)-parseFloat(b));
+    check(6,positions('control',1),'pressed');
+    check(7,positions('door',1),'opened');
+    for(const p of puzzles)for(const id of [p.control,p.door])cues.push('7.5 (inspect (device_get_position '+id+'))');
+    check(9,all((p,i)=>'(= '+p.counter+' '+[1,4,7][i]+')'),'sequences');
+    return cues;
+  }
   check(1.5,all(p=>'(= '+p.counter+' 0)'),'start');
   check(2,all(p=>'(> (device_get_power '+p.door+') 0.9)'),'powered');
   check(2.5,all((p,i)=>{
@@ -1805,6 +1838,18 @@ function puzzleCues(puzzles,furnished=false){
   return cues;
 }
 
+function checkSwitchMotion(output,markers){
+  // A panel can return before the 6 s / 7 s diagnostic cues. Require an
+  // actual closed → fully open → closed cycle, including both untouched rooms.
+  const steady=markers.filter(m=>m!=='puzzle_pressed'&&m!=='puzzle_opened');
+  assertion(steady).toEqual(['puzzle_closed','puzzle_idle','puzzle_panels_on','puzzle_doors_on','puzzle_groups_idle','puzzle_approached','puzzle_use','puzzle_group','puzzle_sequences']);
+  const values=output.slice(output.indexOf('puzzle_group'),output.indexOf('puzzle_sequences'))
+    .split(/\r?\n/).map(s=>s.trim()).filter(s=>/^-?\d+\.\d+$/.test(s)).map(Number);
+  // Native inspect order at 5.7 s, 5.8 s, 7.5 s. Each pair is panel then door.
+  assertion(values).toEqual([0,1,0, 0,0,1,1,0,0, 0,0,0,0,0,0]);
+  console.log('Player activated one switch and its linked door. Both returned to rest.',values);
+}
+
 function checkPuzzles(log,puzzles,output,furnished=false){
   const cues=puzzleCues(puzzles,furnished);
   const trace=[...new Set(log.match(/network test: cue at tick [^\r\n]+/g))];
@@ -1812,6 +1857,14 @@ function checkPuzzles(log,puzzles,output,furnished=false){
   console.log('Campaign puzzle readback',JSON.stringify({trace,markers,tail:output.slice(-700)}));
   assertion(trace).toHaveLength(cues.length);
   for(const [i,cue] of cues.entries())assertion(trace[i].endsWith(cue.slice(cue.indexOf(' ')))).toBe(true);
+  if(puzzles[0].control){
+    const approach=[...log.matchAll(/network test: tick (\d+) player 0: \(([-.\d]+) ([-.\d]+) ([-.\d]+)\) h([.\d]+)\//g)]
+      .map(m=>m.slice(1).map(Number)).filter(([t])=>t<=210);
+    console.log('Panel approach',JSON.stringify(approach.slice(0,7)),output.slice(output.indexOf('puzzle_closed')).slice(-1500));
+    assertion(approach.some(([t,x,y,z,h])=>t<=45&&Math.abs(Math.hypot(x,y)-2.75)<.05&&Math.abs(z)<.5&&h>0)).toBe(true);
+    assertion(approach.some(([t,x,y,z,h])=>t>=90&&t<=120&&Math.hypot(x,y)<.7&&Math.abs(z)<.5&&h>0)).toBe(true);
+    return checkSwitchMotion(output,markers);
+  }
   assertion(markers).toEqual(['puzzle_start','puzzle_powered','puzzle_areas','puzzle_result_0','puzzle_result_1','puzzle_result_2','puzzle_doors','puzzle_stable',...(furnished?['puzzle_entered','puzzle_visited_doors']:[])]);
   if(furnished){
     const track=[...log.matchAll(/network test: tick (\d+) player 0: \(([-.\d]+) ([-.\d]+) ([-.\d]+)\) h([.\d]+)\//g)]
@@ -1825,7 +1878,9 @@ function checkPuzzles(log,puzzles,output,furnished=false){
   return {markers};
 }
 
-async function observeCampaign(env,cues,seconds){
+async function observeCampaign(env,cues,seconds,buttonFile){
+  let sent=false,sendError;
+  if(buttonFile)env.HALO_TEST_INPUT_FILE=buttonFile;
   const listener=net.createServer();
   await new Promise((resolve,reject)=>listener.once('error',reject).listen(0,'127.0.0.1',resolve));
   const port=listener.address().port;
@@ -1839,11 +1894,21 @@ async function observeCampaign(env,cues,seconds){
     socket.on('error',error=>{
       if(!closed&&error.code==='ECONNREFUSED'&&performance.now()<deadline)retry=setTimeout(connect,200);
     });
-    socket.on('data',data=>{transcript=(transcript+data.toString()).slice(-32768);});
+    socket.on('data',data=>{
+      transcript=(transcript+data.toString()).slice(-32768);
+      // Send Use only after live idle readback, independent of map load time.
+      if(buttonFile&&!sent&&transcript.split(/\r?\n/).some(line=>line.trim()==='puzzle_idle')){
+        sent=true;
+        try{writeFileSync(buttonFile,'hold:W,wait,key:E,wait',{flag:'wx'});}
+        catch(error){sendError=error;}
+      }
+    });
   }
   retry=setTimeout(connect,250);
   return ()=>{
     closed=true;clearTimeout(retry);socket?.destroy();
+    if(sendError)throw sendError;
+    if(buttonFile)console.log('Switch Use sent after live idle',sent);
     return transcript;
   };
 }
@@ -1920,11 +1985,13 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   const sample=await windowsResources([dir],context.commandGuard);
   intensivePressure(sample,true,0,true,peers.length*capturePlan(sample.vram,true).planned);
   if(Math.min(sample.ram,sample.commit)<5120+peers.length*2550)throw Error('Insufficient headroom for the selected campaign players');
-  if(build.furnished)env.HALO_TEST_INPUT='menu:'+[
+  if(build.switchImport)env.HALO_KEY_ACTION='E';
+  if(build.furnished&&!build.switchImport)env.HALO_TEST_INPUT='menu:'+[
     ...Array(14).fill('wait'),...Array(8).fill('hold:S'),'wait'].join(',');
   // HALO_EXIT_AFTER includes campaign loading. Allow the two post-entry
   // observations at simulation seconds 18 and 19 to run before shutdown.
-  const endObserver=build.puzzles?await observeCampaign(env,puzzleCues(build.puzzles,build.furnished),build.furnished?34:24):
+  const endObserver=build.puzzles?await observeCampaign(env,puzzleCues(build.puzzles,build.furnished),build.furnished&&!build.switchImport?34:24,
+    build.switchImport?path.join(dir,'switch-input.txt'):undefined):
     build.crew?.garage?await observeCampaign(env,garageCues(build.crew),37):undefined;
   let garageOutput;
   const runs=await Promise.allSettled(peers.map(async({cwd,env})=>{

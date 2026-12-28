@@ -2530,6 +2530,20 @@
     "sound/sfx/ui/teleporter_loop.sound_scenery",
     "sound/sound environments/mountains.sound_environment"
   ],
+  "holoControlDependencyHints": [
+    "levels/b30/devices/interior tech objects/holo control/holo control.gbxmodel",
+    "levels/b30/devices/interior tech objects/holo control/holo control.model_collision_geometry",
+    "levels/b30/devices/interior tech objects/holo light.light",
+    "sound/sfx/ambience/b30/b30computer_no_detail.sound_looping",
+    "sound/sfx/ambience/interiors/29lasercomputer.sound",
+    "sound/sfx/ambience/interiors/compdetail.sound",
+    "sound/sfx/ambience/b30/b30computer_detail.sound_looping",
+    "sound/sfx/impulse/panel/activate_panel.effect",
+    "sound/sfx/impulse/panel/activate_panel.sound",
+    "levels/b30/devices/interior tech objects/holo control/shaders/holo control.shader_transparent_generic",
+    "levels/b30/devices/interior tech objects/bitmaps/static blue band vert.bitmap",
+    "levels/b30/devices/interior tech objects/holo control/bitmaps/holo control.bitmap"
+  ],
   "soloFirefightDependencyHints": [
     "characters/grunt/bitmaps/grunt arms and legs multi.bitmap",
     "characters/grunt/bitmaps/grunt arms and legs.bitmap",
