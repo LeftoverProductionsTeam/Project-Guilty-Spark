@@ -1027,6 +1027,25 @@ SHA-256 for the disposed multiplayer run
 | Host log | a89d8f55e84a0b04acb13dfc4b25a81e6382452227be99dc915b3b275b066319 |
 | Guest log | 3dadfe3de72e0e0363e95faf8447f20378000a541cca58600305e255a7aa1a19 |
 
+### Change the Undo limit and recover a room edit
+
+1. Open **Settings & tools → Games & tools → Preferences**. In **Advanced folders, backups & preferences** find **Undo history limit**. The default is 100 actions per open project. Enter a whole number from 1 to 1000 and press Tab. Lowering the limit discards the oldest Undo entries and the most distant Redo entries in open maps. Raising it again cannot recover them.
+2. In **Level editor → BSP Workshop**, select a named volume. Change a number under **Position** and press Tab. With the number field focused, **Ctrl+Z** undoes the scene edit. **Ctrl+Y** or **Ctrl+Shift+Z** redoes it. Text boxes keep their own text undo.
+3. Press **Ctrl+S** to keep the chosen revision. Check for **Saved** before closing. If the editor still shows **Unsaved changes** after creating a room, finish validation and save again. The history limit is separate from backup retention.
+
+**Installed Windows verification** · Installed f8367908, isolated Windows profile. Ctrl+S on the Workshop example saved four volumes and their materials. Restart, Undo and Save removed the Workshop from the descriptor. Redo and Save restored it. Room B Y was edited 101 times. All 100 retained coordinates matched in order. Preferences displayed 100, trimming to 3 kept the latest three. The fourth Ctrl+Z stopped at the boundary. Both Ctrl+Shift+Z and Ctrl+Y redid numeric edits. After restart the limit, all three keys, clean head, Y 2 and descriptor hash 7ffe1453 matched.
+
+The private test used **Two rooms + corridor + ramp**. The 101 edits were Y = 1/64 through 101/64. After reducing the limit and editing Y to 2, Undo reached 101/64, 100/64 and 99/64, then stopped. The two Redo shortcuts restored Y to 2. Native history and saved project data were checked independently. One earlier run had stayed dirty immediately after creating the Workshop. The two clean isolated runs do not establish a fix for that timing issue.
+
+| Saved project state | SHA-256 |
+| --- | --- |
+| Four Workshop volumes | 550da78f57b3098e8650df3c1ee821327aa9c8947f405085bf388b6f93fa2213 |
+| Scene Undo | 722ec01f8a53ce5370c9c6420cb4c35532691d9ff051d07e540d304bcfd807bd |
+| Scene Redo | d31337af7edc2d3766925a41811173fef62939939b2397f73105596305d9efa9 |
+| Final numeric edit and restart | 7ffe14536ca48a58fc9bda4b15e3c10c77f0c3251b0f054245e9af72f7fbe2be |
+
+The grouped run used test-firefight-native.mjs with SPARK_NATIVE_WORKSHOP_SAVE_ONLY=1 and SPARK_NATIVE_WORKSHOP_HISTORY=1 in the existing guarded desktop workspace. Installed executable SHA-256 a7928f7b429e7b9602d8c328b2d1251a76d65882bf414f5d9449e08a5527fb36. Three normal exits, no page errors. 31.059 seconds, 2,954 MiB peak job commit, 303 MiB desktop VRAM delta, 49,326,040 temporary logical bytes at peak. The guard disposed of the workspace. No SDK extraction, compilation or game run was required for editor history.
+
 ### Open an exit when a Survival wave times out
 
 1. Place a door across a clear walking lane and a weapon away from the start. Make sure the player can reach the door. For this check the player started at (−1, 3, 0.1) facing east toward an A10 small door at (0, 3, 0) with zero rotation.

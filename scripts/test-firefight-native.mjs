@@ -127,9 +127,11 @@ if(aiFacingReview&&process.env.SPARK_NATIVE_AI_START_REVIEW!=='1')throw Error('N
 const expect=assertion.configure({timeout:60000});
 const hash=async file=>{const digest=crypto.createHash('sha256');for await(const b of createReadStream(file))digest.update(b);return digest.digest('hex');};
 await fs.mkdir(await assertQaOutputPath(output));
+const workshopHistory=process.env.SPARK_NATIVE_WORKSHOP_HISTORY==='1';
 const missionSaveStress=process.env.SPARK_NATIVE_MISSION_SAVE_STRESS==='1';
 const recoveryFailure=process.env.SPARK_NATIVE_SAVE_RECOVERY_FAILURE==='1';
 const snapshotRestore=process.env.SPARK_NATIVE_SNAPSHOT_RESTORE==='1';
+if(workshopHistory&&(!saveOnly||missionSaveStress||recoveryFailure||snapshotRestore||moveRoom))throw Error('Workshop history needs the two-room Save-only profile.');
 if((missionSaveStress||recoveryFailure||snapshotRestore)&&(!saveOnly||ceMissionReview))throw Error('Save stress and recovery checks require the isolated no-SDK Save workflow');
 const report={scope:snapshotRestore?'native-project-snapshot-restore':recoveryFailure?'native-save-recovery-failure':missionSaveStress?'native-seven-objective-save-stress':saveOnly?'native-workshop-immediate-save-only':'native-solo-creator',schemaVersion:1,complete:false,mockedIpc:false,gameplayVerified:false,appSha256:await hash(app),sourcePreparation:{},errors:[],normalRestarts:0};
 let browser,page,child,call,ceScenario;
@@ -168,11 +170,21 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    const state=async id=>{const status=await call('read_workspace_history',{projectId:id});return {...status,project:status.history?.snapshots.find(snapshot=>snapshot.key===status.history.head.current)?.project};};
    const save=async (id,afterRevision)=>{
-    await page.evaluate(()=>{const began=performance.now();window.__sparkSaveFrame={ran:false};requestAnimationFrame(()=>{window.__sparkSaveFrame.ran=true;window.__sparkSaveFrame.milliseconds=performance.now()-began;});});
+    await page.evaluate(()=>{
+     const began=performance.now(),frame={ran:false};
+     window.__sparkSaveFrame=frame;
+     window.addEventListener('keydown',function capture(event){
+      if(event.key.toLowerCase()!=='s'||!event.ctrlKey)return;
+      window.removeEventListener('keydown',capture,true);
+      frame.keyTarget=event.target?.tagName;
+      setTimeout(()=>{frame.handled=event.defaultPrevented;},0);
+     },true);
+     requestAnimationFrame(()=>{frame.ran=true;frame.milliseconds=performance.now()-began;});
+    });
     try{await page.keyboard.press('Control+s');await expect.poll(async()=>{const head=(await state(id)).history?.head;return !!head&&!head.dirty&&(afterRevision===undefined||head.current!==afterRevision);}).toBe(true);}
     catch(error){
      const current=await state(id),stored=await call('open_project',{id});
-     report.saveFailure={projectId:id,head:current.history?.head,history:current.project?.history?.slice(-5),currentMaterials:current.project?.quickForge?.materials,storedMaterials:stored.project?.quickForge?.materials,
+     report.saveFailure={projectId:id,currentBrushes:current.project?.quickForge?.workshop?.brushes?.length??0,storedBrushes:stored.project?.quickForge?.workshop?.brushes?.length??0,head:current.history?.head,history:current.project?.history?.slice(-5),currentMaterials:current.project?.quickForge?.materials,storedMaterials:stored.project?.quickForge?.materials,
       controls:await page.evaluate(()=>({hasFocus:document.hasFocus(),visibility:document.visibilityState,animationFrame:window.__sparkSaveFrame,focus:document.activeElement?.outerHTML.slice(0,500),dialogs:[...document.querySelectorAll('[role="dialog"]')].map(e=>e.textContent?.slice(0,500))})),statuses:(await page.getByRole('status').allTextContents()).map(text=>text.slice(-700)).slice(-8)};
      console.log('NATIVE_SAVE_FAILURE',JSON.stringify(report.saveFailure));throw error;
     }
@@ -805,6 +817,97 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      await tab.focus();await page.keyboard.press('Control+y');await expect.poll(async()=>(await state(created.project.id)).project.studio).toEqual(saved.project.studio);await save(created.project.id);
      record.fullProcessRestart=true;record.retainedUndoRedo=true;record.savedStateRestored=true;record.recoveredNativeMissionAcceptance=false;
      await page.screenshot({path:path.join(output,'mission-save-restarted.png')});console.log('NATIVE_MISSION_SAVE_STRESS',JSON.stringify(record));
+    }
+    if(!missionSaveStress){
+     const id=created.project.id,record=report.immediateWorkshopSave;
+     const descriptor=await assertQaOutputPath(path.join(library,'projects',id,'project.gsproject'),{reservationBytes:0});
+     const disk=async()=>JSON.parse(await fs.readFile(descriptor,'utf8')).quickForge;
+     const compareSaved=async()=>{
+      const current=await state(id);
+      expect(current.history.head.dirty).toBe(false);
+      expect(current.history.head.savedKey).toBe(current.history.head.current);
+      expect(current.project.quickForge.workshop).toEqual(p.quickForge.workshop);
+      const persisted=await disk();
+      expect(persisted.workshop).toEqual(p.quickForge.workshop);
+      expect(persisted.materials).toEqual(p.quickForge.materials);
+     };
+     await compareSaved();
+     record.firstDescriptor=await hash(descriptor);
+     await close();await start();await chooseTool(page,'Map library');await open(created.project.title);
+     await expect(page.getByRole('button',{name:'BSP Workshop',exact:true})).toBeVisible();
+     await compareSaved();
+     expect(await hash(descriptor)).toBe(record.firstDescriptor);
+     record.fullProcessRestart=true;
+     // No intervening wait between the history shortcut and Save.
+     await page.keyboard.press('Control+z');await save(id);
+     expect((await disk()).workshop??null).toBeNull();
+     record.undoDescriptor=await hash(descriptor);
+     expect(record.undoDescriptor).not.toBe(record.firstDescriptor);
+     await page.keyboard.press('Control+y');await save(id);
+     await compareSaved();
+     record.redoDescriptor=await hash(descriptor);
+     record.retainedUndoRedo=true;
+     if(workshopHistory){
+      async function workshopField(){
+       const room=page.locator('.bsp-source-list button').filter({hasText:'Room B'});
+       if(!await room.isVisible())await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+       await room.click();
+       return page.locator('.bsp-source-fields').getByRole('group',{name:'Position',exact:true}).getByRole('spinbutton',{name:'Y',exact:true});
+      }
+      async function preference(){
+       await chooseTool(page,'Settings & tools');
+       await page.getByRole('tab',{name:'Games & tools',exact:true}).click();
+       await page.getByRole('tab',{name:'Preferences',exact:true}).click();
+       const input=page.getByRole('spinbutton',{name:'Undo history limit',exact:true});
+       await revealPagedControl(input);
+       return input;
+      }
+      const y=doc=>doc.workshop.brushes.find(b=>b.id==='room-b').position[1];
+      let field=await workshopField();
+      await expect(field).toHaveValue('0');
+      const change=async value=>{
+       await field.fill(String(value));await field.press('Tab');
+       await expect(field).toBeEnabled();
+       await expect(field).toHaveValue(String(value));
+      };
+      const shortcut=async (keys,value)=>{
+       await field.focus();await page.keyboard.press(keys);
+       await expect(field).toHaveValue(String(value));
+      };
+      // Exercise real numeric edits beyond the default bound. Check every
+      // retained coordinate rather than inferring success from the input.
+      const edits=Array.from({length:101},(_,i)=>(i+1)/64);
+      for(const value of edits)await change(value);
+      await save(id);
+      const full=(await state(id)).history;
+      expect(full.head.limit).toBe(100);expect(full.head.past).toHaveLength(100);
+      const saved=new Map(full.snapshots.map(s=>[s.key,s.project.quickForge]));
+      expect(full.head.past.map(k=>y(saved.get(k)))).toEqual(edits.slice(0,-1));
+      expect(y(await disk())).toBe(edits.at(-1));
+      record.defaultHistory={limit:full.head.limit,edits:edits.length,retained:full.head.past.length};
+      const limit=await preference();await expect(limit).toHaveValue('100');
+      await limit.fill('3');await limit.press('Tab');
+      await expect.poll(async()=>(await state(id)).history.head.limit).toBe(3);
+      expect((await state(id)).history.head.past).toEqual(full.head.past.slice(-3));
+      await chooseTool(page,'Level editor');field=await workshopField();
+      await expect(field).toHaveValue(String(edits.at(-1)));
+      await change(2);await save(id);expect(y(await disk())).toBe(2);
+      for(const offset of [-1,-2,-3,-3])await shortcut('Control+z',edits.at(offset));
+      await expect.poll(async()=>(await state(id)).history.head.past.length).toBe(0);
+      await shortcut('Control+Shift+z',edits.at(-2));
+      await shortcut('Control+y',edits.at(-1));
+      await shortcut('Control+y',2);await save(id);
+      const after=(await state(id)).history.head;
+      expect(after.past).toHaveLength(3);expect(after.future).toHaveLength(0);
+      expect(after.savedKey).toBe(after.current);
+      const finalHash=await hash(descriptor);
+      await close();await start();await chooseTool(page,'Map library');await open(created.project.title);
+      field=await workshopField();await expect(field).toHaveValue('2');
+      expect((await state(id)).history.head).toEqual(after);
+      expect(await hash(descriptor)).toBe(finalHash);
+      await expect(await preference()).toHaveValue('3');
+      record.customHistory={limit:after.limit,retained:after.past.length,finalY:y(await disk()),finalHash,fullProcessRestart:true};
+     }
     }
     await page.screenshot({path:path.join(output,'workshop-save.png')});await close();return;
    }
