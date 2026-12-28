@@ -1166,6 +1166,15 @@ The test called native export, registration and import directly. Installed contr
 
 Earlier runs stopped at the 4 GiB storage guard or checked the creator session after changing profiles. The passing run checks shutdown before changing libraries and retires each owned game session after both processes exit. No budget changes. Wall 467.748 s, job peak commit 7,057 MiB, minimum available RAM 10,616 MiB, minimum free commit 12,999 MiB, desktop VRAM delta 478 MiB. Peak temporary logical size 3,377,223,409 bytes. QA disposed and shared lease released. No app build or installer produced.
 
+### Drop a map and view its materials
+
+NEW-001 passed with `node scripts/test-workspace-lifecycle-native.mjs --installed ce-drop`. Installed Spark ebed13e2, real Windows drop into an empty library. Textured editor opened automatically with 124 source shader bindings, 15 lightmap pages and 183 sky triangles. Ambient and sun matched. Terrain, scenery and sky submitted 79, 18 and 5 draws. Textured to Smooth and back restored 3,000 changed pixel samples at the same camera.
+
+- Spark ebed13e2f8f01d4168c5e7538ab8a0d2c104a3ca, executable SHA-256 `03d8c51f0a35b5d4fc3198e9a518fcd61a190d53b46155648627cffe7e2dd8a1`. CE609 bloodgulch.map SHA-256 `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c`. A Windows Shell data object delivered the file via OLE to the isolated editor with automatic builds disabled. No driver navigation after the drop.
+- Sky 3782541313 points to model 3782606850. An independent CE609 read of its five parts produced 296 vertices and 183 triangles. SHA-256 of little-endian float32 positions followed by uint32 triangle indices matched `83796728457b1773055f7d614003e5186eb403ce54f2957cdbb681d26297493b`. Both light colors and intensities matched the source inspection. The pixel check required a summed RGB change above 60 in both directions and a return difference below 15.
+- The baseline used the existing canvas profiler directly. The performance panel still requires a grouped build check. This verifies the editor window only. Per-shader parity, native game comparison and frame timing remain separate.
+- 15.897 s guarded session, 2,770 MiB peak job commit, 354 MiB peak additional desktop VRAM and 107,316,397 logical bytes peak QA output. Temporary files disposed.
+
 ### Inspect multi-node models at rest
 
 NEW-004 passed with `node scripts/test-workspace-lifecycle-native.mjs --installed demo-bind-pose` on the same [installed editor and source](#select-native-rock-and-tree-meshes). Windows Spark ebed13e2 displayed the four-node tree and 18-node Warthog on Demo Blood Gulch b38f3550. Independent geometry hashes matched. Restored pixels hit the trunk and crown, hull, gun and all four tires. Clicking selected Scenery-106 and Vehicle-0. Undo, Redo, Save and restart retained both visibility changes.

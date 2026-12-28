@@ -3784,7 +3784,7 @@ export default function World({
               {regionReport?'Placement regions unavailable · showing all objects':'Reading placement regions…'}
             </span>}
             {!!inspection?.decals?.length && <span className="viewport-status-detail">{inspection.decals.length} authored decals</span>}
-            <ViewportPerformance projectId={project.id} />
+            <ViewportPerformance projectId={project.id} viewport={viewportElement} active={activity.active && activity.graphicsResident} />
 
           </div>
         </footer>

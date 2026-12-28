@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 153 of 475 verified (32.21%), 317 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 154 of 475 verified (32.42%), 316 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**[NEW-001 · Drop a map](COMPATIBILITY_MATRIX.md#drop-a-map-and-view-its-materials)** verified. Installed Spark ebed13e2, real Windows drop into an empty library. Textured editor opened automatically with 124 source shader bindings, 15 lightmap pages and 183 sky triangles. Ambient and sun matched. Terrain, scenery and sky submitted 79, 18 and 5 draws. Textured to Smooth and back restored 3,000 changed pixel samples at the same camera.
 
 **[NEW-004 · Static models](COMPATIBILITY_MATRIX.md#inspect-multi-node-models-at-rest)** verified. Windows Spark ebed13e2 displayed the four-node tree and 18-node Warthog on Demo Blood Gulch b38f3550. Independent geometry hashes matched. Restored pixels hit the trunk and crown, hull, gun and all four tires. Clicking selected Scenery-106 and Vehicle-0. Undo, Redo, Save and restart retained both visibility changes. The tree needed manual zoom.
 

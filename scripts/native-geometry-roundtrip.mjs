@@ -53,6 +53,91 @@ async function changedSurface(page,frames){
   },frames.map(img=>img.toString('base64')));
 }
 
+// Real Windows file drop into the isolated app. Do not open the imported
+// project or navigate to the editor from the driver, even on failure.
+export async function verifyCeDrop({page,map,invoke,appSha,drop}){
+  const {expect}=await import('@playwright/test');
+  const sourceSha=await hash(map);
+  expect(sourceSha).toBe('81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c');
+  const boot=await invoke(page,'bootstrap');
+  expect(boot.entries).toHaveLength(0);
+  await invoke(page,'save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+  await chooseTool(page,'Map library');
+  const world=page.locator('.world-layout:visible');
+  await expect(world).toHaveCount(0);
+  await page.bringToFront();
+  await drop();
+  const canvas=world.locator('.viewport canvas:visible').first();
+  await expect(canvas).toBeVisible({timeout:60000});
+  const mode=page.getByRole('combobox',{name:'Viewport display mode',exact:true});
+  await expect(mode).toHaveValue('render');
+  const {entries}=await invoke(page,'bootstrap');
+  expect(entries).toHaveLength(1);
+  let snapshot;
+  await expect.poll(async()=>{
+    snapshot=await world.evaluate(el=>({...el.dataset}));
+    return snapshot.materialLoading==='false'&&snapshot.pendingMaterials==='0'&&snapshot.reflectionLoading==='false'
+      && Number(snapshot.sourceShaders)>0 && Number(snapshot.sourceLightmaps)===15 && Number(snapshot.skyTriangles)>0;
+  },{timeout:90000}).toBe(true);
+  const appearance=await invoke(page,'inspect_source_appearance',{projectId:entries[0].id});
+  expect(appearance.sourceSha256).toBe(sourceSha);
+  expect(appearance.skyTagId).toBe(3782541313);
+  expect(appearance.skyMesh.indices.length).toBe(Number(snapshot.skyTriangles)*3);
+  // Independent CE609 readback of sky model 3782606850, five GBX parts.
+  const skyHash=crypto.createHash('sha256').update(Float32Array.from(appearance.skyMesh.positions))
+    .update(Uint32Array.from(appearance.skyMesh.indices)).digest('hex');
+  expect(skyHash).toBe('83796728457b1773055f7d614003e5186eb403ce54f2957cdbb681d26297493b');
+  console.log('CE automatic appearance',snapshot.sourceShaders,snapshot.sourceLightmaps,appearance.skyPath,snapshot.skyTriangles);
+  const scene=await canvas.evaluate(el=>JSON.parse(el.dataset.gsEnvironment));
+  for(const key of ['ambientColor','ambientIntensity','sunColor','sunIntensity'])
+    expect(scene[key]).toEqual(appearance.environment[key]);
+  // The pre-fix footer on ebed13e2 can't find the canvas after portaling.
+  // Only that exact baseline may use the canvas's built-in diagnostic directly.
+  const baseline=appSha==='03d8c51f0a35b5d4fc3198e9a518fcd61a190d53b46155648627cffe7e2dd8a1';
+  const panel=page.locator('details.viewport-performance:visible');
+  if(baseline)await canvas.evaluate(el=>{
+    el.dataset.gsDrawProfiling='true';
+    el.dispatchEvent(new Event('spark-profile-frame'));
+  });
+  else {
+    const expand=page.getByRole('button',{name:'Show bottom tools',exact:true});
+    if(await expand.isVisible())await expand.click();
+    await panel.locator('summary').click({timeout:5000});
+    await expect(canvas).toHaveAttribute('data-gs-draw-profiling','true');
+  }
+  let counts;
+  try {
+    await expect.poll(async()=>{
+      counts=await canvas.evaluate(el=>JSON.parse(el.dataset.gsPerformance??'null')?.drawBreakdown?.counts);
+      return counts?.sky>0&&counts?.terrain>0&&counts?.scenery>0;
+    },{timeout:10000}).toBe(true);
+    if(!baseline)await expect(panel.locator('.viewport-draw-breakdown')).toBeInViewport();
+  } finally {
+    console.log('CE submitted draws',counts);
+    if(baseline)await canvas.evaluate(el=>{delete el.dataset.gsDrawProfiling});
+    else await panel.locator('summary').click();
+  }
+  await expect(canvas).not.toHaveAttribute('data-gs-draw-profiling','true');
+  const frame=async()=>{
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))));
+    return canvas.screenshot({scale:'css'});
+  };
+  const textured=await frame();
+  const pose=()=>canvas.getAttribute('data-gs-camera-pose');
+  const camera=await pose();
+  expect(camera).toBeTruthy();
+  await mode.selectOption('smooth');
+  const smooth=await frame();
+  expect(await pose()).toBe(camera);
+  await mode.selectOption('render');
+  const restored=await frame();
+  expect(await pose()).toBe(camera);
+  const visible=await changedSurface(page,[textured,smooth,restored]);
+  expect(visible.length).toBeGreaterThan(500);
+  return {sourceSha,sky:appearance.skyPath,skyTriangles:Number(snapshot.skyTriangles),
+    shaders:Number(snapshot.sourceShaders),lightmaps:Number(snapshot.sourceLightmaps),draws:counts,meterVerified:!baseline,restoredSamples:visible.length};
+}
+
 export async function verifyDemoScenery({page,map,invoke,state,restart,bindPose=false,appSha}){
   const {expect}=await import('@playwright/test');
   const {openDrawer}=await import('../tests/ui/helpers/navigation.ts');

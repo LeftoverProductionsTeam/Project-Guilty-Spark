@@ -295,7 +295,9 @@ async function idle(name) {
 async function captureDrawCounts(decals) {
   const world = page.locator('.world-layout:visible');
   const canvas = world.locator('canvas');
-  const panel = world.locator('details.viewport-performance');
+  const expand = page.getByRole('button', { name: 'Show bottom tools', exact: true });
+  if (await expand.isVisible()) await expand.click();
+  const panel = page.locator('details.viewport-performance:visible');
   await panel.locator('summary').click();
   const bsp = world.getByLabel('Visible BSP', { exact: true });
   const samples = {};
