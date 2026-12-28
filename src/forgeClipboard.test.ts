@@ -452,6 +452,35 @@ it('resolves repeated placement conflicts as a group and rejects stale choices b
   assert.throws(()=>applyForgePaste(stale,imported),/different asset/);
 });
 
+it('requires an explicit destination choice for a loose tag with the same path',async()=>{
+  const from=project();
+  const rock=from.quickForge!.placements[0];
+  Object.assign(rock,{sourceProjectId:null,sourceSha256:null,tagId:null});
+  const target=structuredClone(from);
+  target.id='other';
+  const local=target.quickForge!.placements[0];
+  local.id='placed';
+  local.name='Local rock';
+  local.tagPath='SCENERY\\rocks\\boulder';
+  copyForgeSelection(from,[rock.id]);
+  const clip=readForgeSelection()!;
+  const [row]=pastePlacementOptions(target,clip);
+  assert.match(row.issue,/local tag/);
+  assert.equal(row.alternatives.length,1);
+  const [key,choice]=row.alternatives[0];
+  assert.equal(choice.name,'Local rock');
+  assert.equal(key,row.key);
+  const extract=vi.fn();
+  await expect(prepareForgePaste(target,clip,extract)).rejects.toThrow(/Choose a local tag/);
+  const paste=await prepareForgePaste(target,clip,extract,undefined,new Map([[row.key,key]]));
+  assert.equal(applyForgePaste(target,paste).project.quickForge!.placements.at(-1)!.tagPath,local.tagPath);
+  expect(extract).not.toHaveBeenCalled();
+  assert.equal(pastePlacementOptions(from,clip)[0].alternatives.length,0);
+  target.quickForge!.placements=[];
+  assert.throws(()=>applyForgePaste(target,paste),/replacement asset changed/);
+  assert.equal(pastePlacementOptions(target,clip)[0].alternatives.length,0);
+});
+
 it('cross-map/runtime paste resolves original identity and rebases onto concurrent destination edits', async () => {
   const source = project();
   copyForgeSelection(source, ['boulder']);
@@ -1237,13 +1266,17 @@ it('recovers missing saved surfaces and full palettes without losing the populat
   const options={tunnel:tunnelDefaults,prefabs:[prefab],prefabHeading:90,replacements:{prefabId:prefab.id,materials:choices}};
   const items={assets:new Map<string,string>(),wire:false,teams:{swap:true}};
   let calls=0;
-  const offline=async()=>{calls++;throw Error('Source is offline');};
+  const offline=async()=>{calls++;throw Error('Filesystem error: The system cannot find the path specified. (os error 3)');};
   const place=()=>prepareSavedVolume(target,prefab,[11,8,2],'dark',options,items,offline);
   const recover=async(ids:string[])=>{
     let problem:unknown;
     try{await place();}catch(error){problem=error;}
     assert.ok(problem instanceof SavedSurfaceError);
     assert.deepEqual((problem as SavedSurfaceError).ids,ids);
+    if(calls){
+      assert.match(problem.message,/walls\/stone/);
+      expect(problem.message).not.toMatch(/os error|Filesystem/);
+    }
   };
   await recover(['c']);
   assert.equal(calls,0);

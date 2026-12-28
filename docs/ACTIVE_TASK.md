@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 886073d1 installed, with native solo Survival gate timeout return and death unlock verified. 8cb72407 installed and verified through direct CE to MCC Slayer play and stop. QA disposed. Installed 8183be77 passed the external Survival edit through gameplay. Earlier f8367908 passed CE objective groups, vehicles, source pickup rebuild and MCC13 direct vehicle/pickup copy readback. CE arena powerups passed 32 edited timers and both live windows. C32 remains incomplete. Classic CE 1.10 engine and two hosting rows verified from existing Windows receipts. Zero players joined. Keep matching client and startup open. 148 verified, 322 incomplete, 5 blocked, 0 deferred.
-Next action: Completion-first mode. Correct the verified recovery dialog error and investigate why a loose placement with a matching destination path has no local choice. Require explicit selection and retain source protections.
+Next action: Completion-first mode. Run one grouped Build Latest and installed survival-materials. Verify explicit same-path local weapon choice and original shader identification through restart, native readback and solo combat. Focused checks passed 73 tests and type validation. Installed acceptance pending.
 
 ## Acceptance
 

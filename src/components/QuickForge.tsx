@@ -621,7 +621,7 @@ function PasteMaterials({project,clip,onPaste,onCancel,shapesOnly,recovery,zones
           setFocusKey(active.key);setReplacements(next);
         }}>
           <option value="">{active.issue||'Keep original asset'}</option>
-          {active.alternatives.map(([id,p])=><option key={id} value={id}>{p.name} · {p.tagPath}{repeatedPaths.has(p.tagPath)&&p.sourceSha256?' · '+p.sourceSha256.slice(0,8):''}</option>)}
+          {active.alternatives.map(([id,p])=><option key={id} value={id}>{id===active.key?'This map · ':''}{p.name} · {p.tagPath}{repeatedPaths.has(p.tagPath)&&p.sourceSha256?' · '+p.sourceSha256.slice(0,8):''}</option>)}
         </select>
       </label>
       {!active.alternatives.length&&<small>Import or place another asset of this type in the destination map to use it here.</small>}

@@ -532,7 +532,7 @@ export async function prepareVolumeMaterials(project:Project, prefab:import('./b
         admitted=await resolve({key:'saved-shader',name:material.name,path:source.tagPath,class:'senv',
           tagId:source.tagId,sourceProjectId:source.sourceProjectId,sourceSha256:source.sourceSha256,cacheVersion:0});
       }catch(error){
-        throw new SavedSurfaceError('Could not load '+material.name+'. '+(error instanceof Error?error.message:String(error)),affected());
+        throw new SavedSurfaceError(importFailure(source.tagPath,error),affected());
       }
       const destination=workshopShaderKey(admitted.nativePath);
       const existing=byPath.get(destination),receipt=byId.get(admitted.id);
@@ -591,10 +591,18 @@ export function pasteMaterialOptions(project:Project,clip:ForgeClipboard){
 
 type PlacementSource=Pick<ForgePlacement,'tagPath'|'tagClass'|'sourceProjectId'|'sourceSha256'|'tagId'|'name'>;
 
+function importFailure(name:string,error:unknown){
+  const reason=error instanceof Error?error.message:String(error);
+  const message=/\(os error [23]\)/i.test(reason)
+    ?'A source file is missing. Restore it and retry, or choose a replacement.'
+    :reason;
+  return 'Could not load '+name.replaceAll('\\','/')+'. '+message;
+}
+
 export class PlacementImportError extends Error {
   readonly key:string;
   constructor(key:string,name:string,error:unknown){
-    super('Could not load '+name+'. '+(error instanceof Error?error.message:String(error)));
+    super(importFailure(name,error));
     this.key=key;
   }
 }
@@ -670,7 +678,10 @@ export function pastePlacementOptions(project:Project,clip:ForgeClipboard,includ
   return [...groups].map(([key,{placement,count}])=>{
     const issue=conflicts.has(key)?'Different source at this path':
       crossMap&&(!placement.sourceProjectId||!placement.sourceSha256||placement.tagId==null)?'Needs a local tag':'';
-    const alternatives=(byClass.get(placement.tagClass)??[]).filter(([id,p])=>id!==key&&
+    // Loose tags can share a path without sharing their contents. Offer the
+    // destination copy explicitly, while keeping the required choice above.
+    const sameLoosePath=crossMap&&placement.sourceProjectId==null&&placement.sourceSha256==null&&placement.tagId==null;
+    const alternatives=(byClass.get(placement.tagClass)??[]).filter(([id,p])=>(id!==key||sameLoosePath)&&
       (!(placement.hmvPhysics==='fixed'||placement.hmvPhysics==='phased')||(p.tagId!=null&&!!p.sourceSha256)));
     return {key,placement,count,issue,alternatives};
   });

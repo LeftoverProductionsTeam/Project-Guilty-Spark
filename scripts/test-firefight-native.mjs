@@ -1017,7 +1017,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    // Loose tags do not prove a matching source across projects. Substitute a
    // destination weapon explicitly, then remove its reference placement.
    const supply=transferRoom?{...p.quickForge.placements[1],id:crypto.randomUUID(),
-    name:'Room reward',tagPath:'weapons/pistol/pistol'}:null;
+    name:'Room reward',tagPath:surfaceRecovery?'weapons/shotgun/shotgun':'weapons/pistol/pistol'}:null;
    if(transferRoom)p.quickForge.placements[1].name='Local shotgun';
    const seed=path.join(output,'authored-round.gsproject');await fs.writeFile(seed,JSON.stringify(p),{flag:'wx'});
    await page.getByRole('button',{name:'Close map '+created.project.title,exact:true}).click();
@@ -1450,6 +1450,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      await expect(commit).toBeDisabled();
      const local=dialog.getByLabel('Use for this object');
      await expect(local.locator('option')).toHaveCount(2,{timeout:4000});
+     await expect(local).toHaveValue('');
+     if(surfaceRecovery)await expect(local.locator('option').last()).toContainText('This map · Local shotgun');
      await expect(local.locator('option').last()).toContainText('weapons/shotgun/shotgun');
      await local.selectOption({index:1});
      await dialog.getByRole('checkbox',{name:'Include enemy zones'}).check();
@@ -1478,7 +1480,9 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      const material=baseline.project.quickForge.materials[0];
      const unavailable=async()=>{
       await expect(recovery).toBeVisible({timeout:15000});
-      await expect(recovery.getByRole('alert')).toContainText('Could not load');
+      await expect(recovery.getByRole('alert')).toContainText('b40_metal plate floor ext');
+      await expect(recovery.getByRole('alert')).toContainText('A source file is missing');
+      await expect(recovery.getByRole('alert')).not.toContainText('os error');
       await expect(replace).toBeDisabled();
       await untouched();
      };
