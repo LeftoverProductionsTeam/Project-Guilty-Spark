@@ -378,6 +378,10 @@ Windows Spark 993b847c and Forerunner edd7a52e verified both choices on a new CE
 
 Saved game types need a Forerunner build that advertises `custom_mode.gametype_file`. The installed Forerunner edd7a52e supports the default match. Use a reviewed compatible build for custom matches. The separate host export below is optional for a local test. These rules apply to the match and leave the original map and player saves alone.
 
+### Test an edited Custom Edition map
+
+Open the imported CE arena in **Level editor**. Choose **Private match game type** beside **Play**. Stop the playtest before switching modes. Race and Oddball can reuse a validated unchanged map. To test a revision, select a player start and change its position, team or game types in **Inspector → Player start**. Save, reopen the map and choose **Team Slayer → Play**. The [installed test](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements) verified the revised copy separately from the original.
+
 ### Customize a private match
 
 In the same Workshop entry, expand **Match options**. Leave a setting on **Use base rule** to inherit the mode’s behavior. Turn on **Teams** to see team options. For a specific starting pair, choose **Equipment intent → Custom weapons**, then pick **Primary weapon** and **Secondary weapon**. The map must contain the selected weapons. Choosing the same weapon twice gives one copy.
