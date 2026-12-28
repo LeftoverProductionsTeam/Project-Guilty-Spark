@@ -967,9 +967,11 @@ Return through **Browse tags → Edit placements** to check the saved coordinate
 
 ### Change a Halo 2 weapon pickup
 
-Open **Map library → Other Halo games & Stubbs → Installed MCC maps → Halo 2 → lockout.map**. In **Tags**, set **Tag type** to **Pickup collections** and search for `battle_rifle`. Select the collection under `multiplayer\single_weapons` and choose `energy_blade` in **Pickup 1**. This changes every spawn using that collection. To swap both weapons, also set the `energy_sword` collection to `battle_rifle`.
+Open **Map library → Other Halo games & Stubbs → Installed MCC maps → Halo 2 → lockout.map**. In **Tags**, set **Tag type** to **Pickup collections** and search for `battle_rifle`. Select the collection under `multiplayer\single_weapons` and choose the weapon path ending in `energy_blade` in **Pickup 1**. Both rifle spawns use this collection. To swap both weapons, also set the `energy_sword` collection to `battle_rifle`.
 
-Use **Undo** or **Redo** to review the changes, then **Spark exports folder → Save a copy**. Spark opens the new copy, so a further change and save creates another revision. **Check with Forerunner** verifies the saved map’s identity and level structure offline. [See the Lockout results](COMPATIBILITY_MATRIX.md#revise-halo-2-pickup-collections).
+Use **Undo** or **Redo** to review the changes, then **Spark exports folder → Save a copy**. Spark opens the new copy, so a further change and save creates another revision. After **Saved and reopened**, use **Check with Forerunner** to inspect the saved map’s identity and level structure offline. This button does not launch the map.
+
+**Which version plays the changes?** Halo 2 Preview 64 still gives the original weapons. In a [private Preview 65 match](COMPATIBILITY_MATRIX.md#two-player-lockout-pickup-check), both players saw swords at the two rifle spawns and a rifle at the sword spawn. Both players need the same edited map.
 
 ### Revise a Halo 2 campaign weapon
 

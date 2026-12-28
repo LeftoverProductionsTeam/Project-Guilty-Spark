@@ -13,6 +13,7 @@ import {chromium,expect as assertion} from '@playwright/test';
 import {chooseTool,openDrawer,openStudioMenu,revealPagedControl,createMultiplayerMap} from '../tests/ui/helpers/navigation.ts';
 const [source,destination,nativeMap,invaderDirectory]=process.argv.slice(2);
 function campaignCase(name){
+  if(name==='mcc-h2-pickup-play')return {folder:'lockout-host',mode:'halo2_mcc',game:'halo2',file:'lockout'};
   if(name==='mcc-h2-play')return {folder:'halo2',mode:'halo2_mcc',game:'halo2',file:'03a_oldmombasa'};
   if(name==='mcc-h3-play')return {folder:'halo3',mode:'halo3_mcc',game:'halo3',file:'010_jungle'};
   if(name==='mcc-odst-play')return {folder:'odst',mode:'halo3odst',game:'halo3odst',file:'sc100'};
@@ -34,7 +35,7 @@ if (source==='--installed') {
   const tagRoundtrip=destination==='ce-tag-roundtrip';
   const weaponRoundtrip=destination==='ce-weapon-roundtrip';
   const pickup=tagRoundtrip||weaponRoundtrip||destination==='ce-pickup';
-  const h2Revision=destination==='mcc-h2-pickups'||destination==='mcc-h2-revision'||destination==='mcc-h2-play';
+  const h2Revision=destination==='mcc-h2-pickup-play'||destination==='mcc-h2-pickups'||destination==='mcc-h2-revision'||destination==='mcc-h2-play';
   const h2=h2Revision||destination==='mcc-h2-crate'||destination==='mcc-h2-loadout';
   const campaign=campaignCase(destination);
   const sequential=destination==='mcc-campaign-revisions';
@@ -88,7 +89,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, demo-scenery, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-pickup-play, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, demo-scenery, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -1578,6 +1579,107 @@ async function checkViewBytes(source,copy,changes){
   return offsets.map(o=>o.at);
 }
 
+// Independent reader of Milenko's item telemetry in ChupathingyCE
+// https://github.com/ChupathingyCE/chupathingyce/commit/44f90160c8d4a3b370747280f2c7eeeb861dd58a
+// Used at f901146bd0d360575d3b602ae7c751ab5a0723ca through Forerunner Preview.
+// The original MCC Lockout scenario has two placements of collection 93 and
+// one of 94. Require their actual positions, not just a sword somewhere.
+function lockoutContact(log){
+  const items=[],ticks=[],targets=[];
+  for(const line of log.split(/\r?\n/)){
+    const tick=line.match(/network test: tick (\d+) player 0: .* player 1: (.+?) \|.*\| local ([01]) camera/);
+    if(tick)ticks.push({tick:+tick[1],player:tick[2],local:+tick[3]});
+    const target=line.match(/last player stands on weapon ([0-9a-f]+) \(([0-9a-f]+)\)/i);
+    if(target)targets.push({id:parseInt(target[1],16)&65535,weapon:(parseInt(target[2],16)&65535).toString(16)});
+    const hit=line.match(/network test: item (\d+) (\d+) ([-.\d]+) ([-.\d]+) ([-.\d]+) (-?\d+) \d (.*)$/);
+    if(hit)items.push({tick:+hit[1],id:+hit[2],xyz:hit.slice(3,6).map(Number),holder:+hit[6],path:hit[7].trim()});
+  }
+  const drops=[[-3.47,6.43,-7.95],[6.77,-2.59,-5.84],[4.30,-8.73,-11.15]].map(point=>
+    items.find(it=>it.tick<60&&it.holder===-1&&Math.hypot(...it.xyz.map((v,i)=>v-point[i]))<.35));
+  const taken=drops.slice(0,2).flatMap(drop=>{
+    if(!drop)return [];
+    // objects.c advances the iterator before logging its absolute_index.
+    // The targeted datum uses the zero-based slot. Holders are already zero-based.
+    const target=targets.find(t=>t.id+1===drop.id);
+    if(!target)return [];
+    const carried=t=>t.player.split(' ').some(w=>w.startsWith(target.weapon+':'));
+    if(!ticks.some(t=>t.tick<60&&t.player.startsWith('('))||ticks.some(t=>t.tick<60&&carried(t)))return [];
+    const contact=items.find(it=>it.tick>=60&&it.tick<=240&&it.id===drop.id&&it.path===drop.path&&it.holder>=0);
+    const inventory=contact&&ticks.find(t=>Math.abs(t.tick-contact.tick)<=30&&t.tick>=60&&carried(t));
+    return inventory?[{...contact,weapon:target.weapon,inventoryTick:inventory.tick}]:[];
+  });
+  return {ticks:ticks.length,last:ticks.at(-1)?.tick,local:ticks.at(-1)?.local,drops,targets,taken};
+}
+
+async function verifyLockoutPair({dir,mode,context,run,files,copy,revision,hash,pin}){
+  const guest=path.join(context.directory,'lockout-guest');
+  const isolated=[...files,[copy,copy,revision]];
+  await fs.mkdir(guest);
+  for(const [,target,sha] of isolated){
+    const relative=path.relative(dir,target);
+    if(path.isAbsolute(relative)||relative.startsWith('..'))throw Error('Unexpected guest file');
+    const dest=path.join(guest,relative);
+    await fs.mkdir(path.dirname(dest),{recursive:true});
+    await assertQaOutputPath(dest,{reservationBytes:(await fs.stat(target)).size});
+    await fs.copyFile(target,dest,fs.constants.COPYFILE_EXCL);
+    assertion(await hash(dest)).toBe(sha);
+  }
+  for(const name of ['logs','cache','saves'])await fs.mkdir(path.join(guest,name));
+  const sample=await windowsResources([dir,guest],context.commandGuard);
+  intensivePressure(sample,true,0,true,2*capturePlan(sample.vram,true).planned);
+  // Forerunner's rendered two-player Lockout receipt peaked at 3149.4 MiB.
+  if(Math.min(sample.ram,sample.commit)<5120+2*3150)throw Error('Insufficient headroom for two Lockout clients');
+  const ip=['127.0.0.217','127.0.0.218'];
+  const results=await Promise.allSettled([dir,guest].map(async(cwd,i)=>{
+    const logs=path.join(cwd,'logs'),env=privateCaptureEnv(cwd,'bgfx','lockout','',logs,true);
+    delete env.HALO_PATHTRACE_SCENE;delete env.HALO_PATHTRACE_TEXTURES;
+    Object.assign(env,{HALO_PACK_MENUS:mode,HALO_H2_FONTS:path.join(cwd,'h2_fonts'),HALO_CONFIG_PATH:env.HALO_CONFIG_FILE,
+      HALO_DISPLAY_MODE:'windowed',HALO_CONSOLE_LOG:'all',HALO_NET_ADDRESS:ip[i],HALO_NET_BROADCAST:ip[1-i],
+      HALO_NET_LIST_GAMES:'false',HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',
+      HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
+      HALO_NETWORK_TEST:i?'join':'host:lockout',HALO_NETWORK_TEST_START:'12',HALO_TEST_INPUT:i?'bot:17':'bot:7',
+      // At 2 s the 3 s pre-pickup inventory grant is skipped. This leaves
+      // both of the edited floor weapons available for a real Action press.
+      HALO_NETWORK_TEST_ITEMS:'1',HALO_NETWORK_TEST_PICKUP:'2',HALO_NETWORK_TEST_PICKUP_WEAPON:'energy_blade',
+      HALO_SCREENSHOT_EVERY:'180',HALO_SCREENSHOT_LIMIT:'6',HALO_SCREENSHOT_WINDOW:'1',HALO_EXIT_AFTER:'54'});
+    const file=path.join(logs,'trace.log'),stream=await fs.open(file,'wx');
+    let trace='',contact;
+    try{
+      await run(path.join(cwd,'forerunner-odst.exe'),['--mode='+mode],{...context,deadlineSeconds:90},
+        {cwd,env,stdio:['ignore',stream.fd,stream.fd]});
+    }finally{
+      await stream.close();
+      trace=await fs.readFile(file,'utf8');
+      const lines=trace.split(/\r?\n/);
+      const setup=lines.filter(l=>/files \(mcc|h2 level: lockout: a direct level|network test: spawn [012] |bgfx: lockout .*frames/i.test(l));
+      contact=lockoutContact(trace);
+      console.log('Lockout client',i,JSON.stringify({setup:setup.slice(0,7).map(l=>l.slice(0,240)),
+        ...contact}));
+    }
+    const sets=[...trace.matchAll(/halo2: the player's Halo 2 files \(mcc, asked for\) are in ([^;\r\n]+)/gi)];
+    assertion([...new Set(sets.map(m=>m[1].trim()))]).toEqual(['maps_'+mode]);
+    assertion(/h2 level: lockout: a direct level .* from d:[\\/]maps_halo2[\\/]lockout\.map/i.test(trace)).toBe(true);
+    assertion(/bgfx: lockout .*? in [1-9]\d* frames; 0 vertex buffers bgfx would not make/.test(trace)).toBe(true);
+    assertion(trace).not.toContain('the last player takes a second weapon');
+    assertion(contact.local).toBe(i);
+    assertion(contact.ticks).toBeGreaterThan(3);
+    assertion(contact.last).toBeGreaterThan(240);
+    return contact;
+  }));
+  for(const [source,target,sha] of isolated){
+    assertion(await hash(source)).toBe(sha);
+    assertion(await hash(target)).toBe(sha);
+    assertion(await hash(path.join(guest,path.relative(dir,target)))).toBe(sha);
+  }
+  const contacts=results.map(result=>{if(result.status==='rejected')throw result.reason;return result.value;});
+  for(const contact of contacts){
+    assertion(contact.drops.map(o=>o?.path.split(/[\\/]/).at(-1))).toEqual(['energy_blade','energy_blade','battle_rifle']);
+    assertion(contact.taken.length,'Guest picked up the same sword that spawned on a rifle pad').toBeGreaterThan(0);
+  }
+  assertion(contacts[0].taken.some(a=>contacts[1].taken.some(b=>a.id===b.id&&a.holder===b.holder&&a.weapon===b.weapon&&a.path===b.path))).toBe(true);
+  console.log('Lockout shared pickup',pin.level,revision,JSON.stringify(contacts));
+}
+
 async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,run,installed,mccRoot,edit){
   const h2=title==='halo2',h3=title==='halo3',set='maps_'+mode;
   const ark=path.join(installed,'Ark'),maps=path.join(mccRoot,title,h2?'h2_maps_win64_dx11':'maps');
@@ -1598,7 +1700,11 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     assertion(await checkViewBytes(source,copy,edit.changes)).toEqual(edit.offsets);
   }
   assertion(edit.sha).not.toBe(edit.original);
-  assertion(edit).toMatchObject(h2?{file:mission,game:title,objects:1570,
+  const lockout=h2&&mission==='lockout';
+  assertion(edit).toMatchObject(lockout?{file:'lockout',game:'halo2',objects:198,links:9,
+    original:'97d034dca2109adde65e56c0ab78ee56f72045b56bf9b3200f304d5e1ff4c61e',
+    sha:'e7e875a1af80173d3c4fb30c8aa53f87d87be3b7dab81ded1c05ceafeeea232b',
+    changed:{revision:'d0353e1e8ee8e69505ef4a18f268aa3cef94fb348f09681d408adbbc50c4c575'}}:h2?{file:mission,game:title,objects:1570,
     original:'395ad7bccefdb3d50950dc911e8adeee770a75e6ad109c3979d6a641fd648475',
     sha:'104587d6b8025d4ee194ab9181de16df85ae44a1a969847cef3a6cba2ecdede8',
     changed:{revision:'278e65da802f3a51f9bc2d2d19a8f44100b69e7ea802e72851e520e700a84ee6',old:0,value:0.75}}:h3?{file:'010_jungle',game:'halo3',objects:883,
@@ -1607,13 +1713,25 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     original:'284caa64ac538634fa298b9abb89abeb8f7d0f582b0150a2c9548954e2abd263',
     sha:view?view.sha:'d9fb5c0dad2d27f6d898939ff43ed5790efaece5dd3504856dab99eb233c67cb'});
   assertion(await hash(source)).toBe(edit.original);
-  const revision=h2?edit.changed.revision:edit.sha;
+  // Use the first copy. Its sword and rifle drops are unambiguous.
+  const revision=h2&&!lockout?edit.changed.revision:edit.sha;
   // Forerunner port/linux/src/ark_component.h, ChupathingyCE f901146bd0d360575d3b602ae7c751ab5a0723ca.
   // Retain the accepted level 12 fixture. Use only matched executable/notice
   // pairs from Forerunner eb05ef639c3dd730d2798b8d079c29527aa16c04 (29)
   // and da63c6c612adba8ac7b38bdfb5369ea5303aa051 (35).
-  const companion=path.join(ark,'forerunner-odst.exe');
+  // A private companion can exercise this specific two-client acceptance
+  // before promotion. Require the same pinned payload and notice as installed.
+  const preview=lockout&&process.env.SPARK_QA_LOCKOUT_PREVIEW;
+  const companion=preview?path.resolve(preview):path.join(ark,'forerunner-odst.exe');
+  if(preview&&!process.env.SPARK_QA_LOCKOUT_NOTICES)throw Error('Include the matching private companion notices.');
+  const notices=preview?path.resolve(process.env.SPARK_QA_LOCKOUT_NOTICES):path.join(ark,'odst','THIRD-PARTY-NOTICES.txt');
   const pins=[
+    // Forerunner 13ab96f18f05067c13be7599e3e664bb92bf0445 adds single-weapon lookup.
+    {level:65,exe:'dc6ccbcbdcf1e13e419d1541d306ed132c708cae0c0cca32799bbdc601373b89',
+      notices:'39308a168b09fbdedf8851954b3512831a9f6143312ed871d10800a8579eae86'},
+    // Forerunner 8198b197e7cee007fcfd876d61e26da9b91dc99d, same Ark base, network stamp 4.
+    {level:64,exe:'6b340835314f5fa33d30893efe1abf756f94c77aea9ae9dd0a701c78dc38cbcd',
+      notices:'d48489426c53dc8a75ff9fa53b02faffb584fa08782f0197c1ddf58d8aed530f'},
     {level:12,exe:'c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766',
       notices:'4109fb9bafd7da663f78df5757c89b8c40506063b2898e1b2be1ad88aedd92ba'},
     {level:29,exe:'d757d12becf17556ec26e24c2aa4286d6e37a1808e61c095f199ca0e8c9cf2b5',
@@ -1624,14 +1742,14 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     {level:55,exe:'217b3c74fb0e09bf40f8f58ccf59894deeaae16dd5d62e27b696a6b5be13380e',
       notices:'b0efa00689e5616b793f97d63f05a461022d74afde925f953c76776169f1d902'},
   ];
-  if(!(await fs.lstat(companion)).isFile())throw Error('Expected the installed campaign companion file');
+  if(!(await fs.lstat(companion)).isFile())throw Error('Expected the reviewed Ark companion file');
   const installedHash=await hash(companion);
   const pin=pins.find(p=>p.exe===installedHash);
   if(!pin)throw Error('Unverified campaign companion. Check the installed Forerunner release and matching notices.');
   const files=[
     [companion,exe,pin.exe],
     [path.join(ark,'SDL3.dll'),path.join(dir,'SDL3.dll'),'1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0'],
-    [path.join(ark,'odst','THIRD-PARTY-NOTICES.txt'),path.join(dir,'THIRD-PARTY-NOTICES.txt'),pin.notices],
+    [notices,path.join(dir,'THIRD-PARTY-NOTICES.txt'),pin.notices],
   ];
   const dependencies=h2?['shared.map','single_player_shared.map','mainmenu.map','textures.dat']:['shared.map','campaign.map'];
   for(const name of dependencies){
@@ -1668,6 +1786,14 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   await context.beginRendering('large');
   const sample=await windowsResources([dir],context.commandGuard);
   intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
+  if(lockout){
+    assertion(pin.level,'The Halo 2 pickup test requires the corrected Ark companion').toBe(65);
+    try{
+      return await verifyLockoutPair({dir,mode,context,run,files,copy,revision,hash,pin});
+    }finally{
+      assertion(await hash(source)).toBe(edit.original);
+    }
+  }
   // Peak job commit for each installed title, including scene entry.
   // Forerunner TEST_EVIDENCE.md measured 5047 MiB on Outskirts, 4480.2 on Sierra 117.
   const clientMiB=h2?5047:h3?4481:2858;
@@ -5788,7 +5914,7 @@ try{
       return hash.digest('hex');
     };
     const scenario=process.env.SPARK_LIFECYCLE_PLACEMENT_CASE||process.env.SPARK_LIFECYCLE_CRATES||'mcc-placements';
-    const pickups=scenario==='mcc-h2-pickups';
+    const pickups=scenario==='mcc-h2-pickups'||scenario==='mcc-h2-pickup-play';
     const revise=pickups||scenario==='mcc-h2-revision'||scenario==='mcc-h2-play';
     const loadout=revise||scenario==='mcc-h2-loadout';
     if(revise){
@@ -5910,6 +6036,7 @@ try{
       const evidence={game:'halo2',file:'lockout',original,sha:copy.sha,changed:{revision:revised.sha,receipt},
         links:refs.length,definitions:Object.keys(before.definitions).length,objects:before.objects.length,
         collections:[before.tags[first.i],before.tags[second.i]],weapons:[before.tags[a],before.tags[b]]};
+      await stageCampaign(copy.output,evidence.game,evidence.file);
       report.placements.push(evidence);
       step('Two Halo 2 weapon pickups swapped and one revised in a separate checked copy',evidence);
     }
