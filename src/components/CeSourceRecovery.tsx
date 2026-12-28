@@ -109,8 +109,8 @@ export default function CeSourceRecovery({
     <details className="ce-source-recovery" aria-label="Stock CE source recovery">
       <summary>Stock CE source recovery · optional</summary>
       <p>
-        For the exact known extracted stock tags rejected by Invader. Creates a separate copy; changes three
-        tags and seven fields. This changes behaviour and is not lossless.
+        Correct seven fields in a separate copy of three stock tags. These changes affect gameplay.
+        When you use the corrected folder, new Custom Edition imports reuse the fixes for exact matches.
       </p>
       <button
         className="small-button"

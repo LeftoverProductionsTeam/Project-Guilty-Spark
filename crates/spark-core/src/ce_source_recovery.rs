@@ -29,6 +29,37 @@ pub fn corrections() -> Vec<Correction> {
 }
 pub(crate) const BITMAP: &str = "vehicles/scorpion/bitmaps/headlight_lens_flare.bitmap";
 pub(crate) const BITMAP_SHA: &str = "030be8836308fa1a732436e458e39ce33199803a2c1737d02045bc20989aa1ff";
+/// Only call on a fresh, job-owned copy, before changing dependency paths.
+/// Neither the extraction nor the selected build tags may be edited.
+pub(crate) fn reuse_reviewed_copy(
+    scratch: &Path, reviewed_root: &Path, correction: &Correction,
+) -> Result<bool> {
+    let original = scratch.join(crate::safe_relative(correction.tag)?);
+    let reviewed = reviewed_root.join(crate::safe_relative(correction.tag)?);
+    reject_links(&original)?;
+    reject_links(&reviewed)?;
+    if !reviewed.is_file() || maps::hash_file(&original)? != correction.before_sha256
+        || maps::hash_file(&reviewed)? != correction.after_sha256
+    {
+        return Ok(false);
+    }
+    // The reviewed lens edit is valid only for the same one-image bitmap.
+    if correction.tag.ends_with(".lens_flare") {
+        let bitmap = scratch.join(BITMAP);
+        reject_links(&bitmap)?;
+        if !bitmap.is_file()
+            || maps::hash_file(&bitmap)? != BITMAP_SHA
+        {
+            return Ok(false);
+        }
+    }
+    fs::copy(&reviewed, &original)?;
+    if maps::hash_file(&original)? != correction.after_sha256 {
+        return invalid("The staged donor recovery bytes differ from the acknowledged correction");
+    }
+    Ok(true)
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
@@ -297,6 +328,37 @@ mod tests {
             b"not a known CE tag"
         );
     }
+    #[test]
+    fn only_exact_corrections_reach_the_scratch_copy() {
+        let scratch = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        let original = scratch.path().join("gunner.actor_variant");
+        let approved = target.path().join("gunner.actor_variant");
+        // SHA-256 of "abc" and the empty byte string.
+        let correction = Correction {
+            tag: "gunner.actor_variant",
+            before_sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            after_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            fields: 1,
+            explanation: "test",
+        };
+        let apply = || reuse_reviewed_copy(scratch.path(), target.path(), &correction).unwrap();
+        fs::write(&original, b"abc").unwrap();
+        assert!(!apply());
+        fs::write(&approved, b"edited").unwrap();
+        assert!(!apply());
+        assert_eq!(fs::read(&original).unwrap(), b"abc");
+        fs::write(&approved, b"").unwrap();
+        fs::write(&original, b"custom").unwrap();
+        assert!(!apply());
+        assert_eq!(fs::read(&original).unwrap(), b"custom");
+        fs::write(&original, b"abc").unwrap();
+        assert!(apply());
+        assert!(!apply());
+        assert_eq!(fs::read(original).unwrap(), b"");
+        assert_eq!(fs::read(approved).unwrap(), b"");
+    }
+
     #[test]
     fn recipes_are_exact_scoped_native_operations() {
         let recipes = recipes(Path::new("/isolated/tags"));

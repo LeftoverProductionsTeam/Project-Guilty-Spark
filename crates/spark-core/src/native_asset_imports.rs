@@ -397,6 +397,41 @@ const ZOMBIE_PISTOL_PATH: &str = "mgm/fonzie/sparky/tags/weapons/pistol";
 const PISTOL_MELEE: &str = "weapons/pistol/melee.damage_effect";
 const PISTOL_MELEE_BRIDGE: &str = "weapons/fuel rod gun/explosion.damage_effect";
 const PISTOL_MELEE_SOUND: &str = "sound/dialog/flood/pain.sound";
+const REVIEWED_CE: &str = "Reused approved CE corrections for ";
+
+// Keep the creator's selected, reviewed CE target authoritative. Never search
+// other kits or synthesize defaults when a copied dependency needs recovery.
+fn reviewed_ce_tags(project: &Project) -> Option<&Path> {
+    let id = project.active_build_target.as_ref()?;
+    let target = project.build_targets.iter().find(|t| &t.id == id)?;
+    if !target.ce_compatible_tagset || target.open_sauce || target.builder != "invader-ce"
+        || !matches!(target.runtime_id, crate::runtime::RuntimeId::HaloCustomEdition | crate::runtime::RuntimeId::ChupathingyCe)
+    {
+        return None;
+    }
+    target.tags_directory.as_deref().filter(|dir| dir.is_absolute())
+}
+
+fn reuse_ce_dependencies(
+    tags: &Path, reviewed: &Path, files: &[ExtractedFile], runner: &Runner<'_>,
+) -> Result<Option<String>> {
+    let mut corrected = Vec::new();
+    for correction in crate::ce_source_recovery::corrections() {
+        if !files.iter().any(|file| file.path == correction.tag && file.sha256 == correction.before_sha256) {
+            continue;
+        }
+        if !crate::ce_source_recovery::reuse_reviewed_copy(tags, reviewed, &correction)? {
+            return invalid(format!(
+                "The selected CE tags do not have the reviewed correction for {}. In Build & playtest, review the stock CE corrections and select the corrected copy before importing again.",
+                correction.tag
+            ));
+        }
+        runner.emit("asset-compatibility", format!("{}: {}", correction.tag, correction.explanation), 73, "info");
+        corrected.push(correction.tag);
+    }
+    Ok((!corrected.is_empty()).then(|| format!("{REVIEWED_CE}{}", corrected.join(", "))))
+}
+
 const PISTOL_SOUND_REPAIR: &str =
     "Connected the copied pistol melee effect directly to its original Flood pain sound.";
 
@@ -515,7 +550,12 @@ pub fn prepare_with_legacy_pistol_sound(
     )?;
     fs::create_dir_all(&directory)?;
     lease.mark_owned()?;
-    let (native_path, files, identities) = refactor_files(&directory, &checked, id, &tag.path, &tag.class, tools, &runner, repair_pistol_sound)?;
+    let reviewed = if inspection.header.version == 609 && !inspection.header.extended {
+        reviewed_ce_tags(target)
+    } else { None };
+    let (native_path, files, identities, compatibility) = refactor_files(
+        &directory, &checked, id, &tag.path, &tag.class, tools, &runner, repair_pistol_sound, reviewed,
+    )?;
     let receipt = Receipt {
         schema_version: 1,
         target_project_id: target.id.clone(),
@@ -528,7 +568,7 @@ pub fn prepare_with_legacy_pistol_sound(
         extraction_job_id: checked.job_id,
         files,
         tools: identities,
-        compatibility: repair_pistol_sound.then(|| PISTOL_SOUND_REPAIR.into()),
+        compatibility,
     };
     let bytes = serde_json::to_vec_pretty(&receipt)?;
     project::atomic_write(&directory.join("import.json"), &bytes, false)?;
@@ -548,8 +588,8 @@ pub fn prepare_with_legacy_pistol_sound(
     Ok(binding)
 }
 fn refactor_files(directory: &Path, checked: &TagExtractReceipt, id: &str, tag_path: &str, class: &str,
-    tools: &Toolchain, runner: &Runner<'_>, repair_pistol_sound: bool,
-) -> Result<(String, Vec<ExtractedFile>, BTreeMap<String, String>)> {
+    tools: &Toolchain, runner: &Runner<'_>, repair_pistol_sound: bool, reviewed: Option<&Path>,
+) -> Result<(String, Vec<ExtractedFile>, BTreeMap<String, String>, Option<String>)> {
     let tags = directory.join("tags");
     fs::create_dir(&tags)?;
     copy_new(&checked.tag_root, &tags, &checked.files)?;
@@ -576,9 +616,12 @@ fn refactor_files(directory: &Path, checked: &TagExtractReceipt, id: &str, tag_p
         reject_links(path)?;
         identities.insert(name.into(), maps::hash_file(path)?);
     }
-    if repair_pistol_sound {
+    let compatibility = if repair_pistol_sound {
         repair_legacy_pistol_sound(runner, &edit, directory)?;
-    }
+        Some(PISTOL_SOUND_REPAIR.into())
+    } else if let Some(reviewed) = reviewed {
+        reuse_ce_dependencies(&tags, reviewed, &checked.files, runner)?
+    } else { None };
     let original_native = format!("{prefix}/{}", tag_path.replace('\\', "/").to_ascii_lowercase());
     let native_path = native_path(id, tag_path, class);
     let ext = tag_exchange::extension(class)?;
@@ -740,7 +783,7 @@ fn refactor_files(directory: &Path, checked: &TagExtractReceipt, id: &str, tag_p
     if tag_exchange::inventory(&checked.tag_root)?.0 != checked.files {
         return invalid("Original extracted tags changed during native refactoring");
     }
-    Ok((native_path, files, identities))
+    Ok((native_path, files, identities, compatibility))
 }
 /// A repeat drop may recover the original import from a new verified extraction.
 /// Keep the old namespace and receipt, including any reviewed compatibility repair.
@@ -784,10 +827,16 @@ fn restore_import(root:&Path, project:&Project, binding:&Binding, tools:&Toolcha
     lease.mark_owned()?;
     runner.emit("asset-recovery", format!("Restoring {} missing files for {}", missing.len(), binding.tag_path), 4, "info");
     let result = (|| -> Result<()> {
-        let (path, files, _) = refactor_files(&scratch, checked, &binding.id, &binding.tag_path, &binding.tag_class,
-            tools, runner, saved.compatibility.as_deref() == Some(PISTOL_SOUND_REPAIR))
+        // Older imports retain their original bytes even if the target now has corrected tags.
+        let reviewed = if saved.compatibility.as_deref().is_some_and(|s| s.starts_with(REVIEWED_CE)) {
+            Some(reviewed_ce_tags(project).ok_or_else(|| SparkError::Invalid(
+                "Select the corrected Custom Edition build target used for this import, then retry Repair import.".into()
+            ))?)
+        } else { None };
+        let (path, files, _, compatibility) = refactor_files(&scratch, checked, &binding.id, &binding.tag_path, &binding.tag_class,
+            tools, runner, saved.compatibility.as_deref() == Some(PISTOL_SOUND_REPAIR), reviewed)
             .map_err(|err| SparkError::Invalid(format!("Could not reconstruct {} with Invader: {err}", binding.tag_path)))?;
-        if path != binding.native_path || files != saved.files {
+        if path != binding.native_path || files != saved.files || compatibility != saved.compatibility {
             return invalid("The recovered tags differ from the original import. Restore the matching extraction and Invader version.");
         }
         let prefix = format!("gs_assets_{}/", binding.id.replace('-', ""));
@@ -1380,6 +1429,34 @@ mod tests {
         assert!(require_origin_revision(&binding,&source).is_err());
         source.source.as_mut().unwrap().sha256=binding.source_sha256.clone();source.id=uuid::Uuid::new_v4().to_string();
         assert!(require_origin_revision(&binding,&source).is_err(),"Equal bytes never grant another project's ownership");
+    }
+
+    #[test]
+    fn recovery_requires_the_selected_reviewed_standard_ce_target() {
+        use crate::runtime::RuntimeId;
+        let dir = tempfile::tempdir().unwrap();
+        let mut project = Project::new("Vehicle import");
+        let mut target = project::EngineBuildTarget {
+            id: uuid::Uuid::new_v4().to_string(), name: "CE".into(),
+            runtime_id: RuntimeId::HaloCustomEdition, builder: "invader-ce".into(),
+            hek_directory: None, hek_flavor: None, tags_directory: Some(dir.path().to_owned()),
+            invader_directory: None, ce_compatible_tagset: true, open_sauce: false,
+        };
+        project.build_targets.push(target.clone());
+        assert!(reviewed_ce_tags(&project).is_none());
+        project.active_build_target = Some(target.id.clone());
+        assert_eq!(reviewed_ce_tags(&project), Some(dir.path()));
+        target.id = uuid::Uuid::new_v4().to_string();
+        project.active_build_target = Some(target.id.clone());
+        target.ce_compatible_tagset = false;
+        project.build_targets.push(target);
+        assert!(reviewed_ce_tags(&project).is_none());
+        project.build_targets[1].ce_compatible_tagset = true;
+        project.build_targets[1].open_sauce = true;
+        assert!(reviewed_ce_tags(&project).is_none());
+        project.build_targets[1].open_sauce = false;
+        project.build_targets[1].runtime_id = RuntimeId::MccSteam;
+        assert!(reviewed_ce_tags(&project).is_none());
     }
 
     #[test]

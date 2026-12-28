@@ -3,11 +3,12 @@ import type { OpenProject } from '../../../src/types';
 import { configureArenaTarget } from './ceArena.ts';
 import { chooseTool, createMultiplayerMap, openDrawer } from './navigation.ts';
 
-export async function prepareWorkshopDrive(main: Page, reference: OpenProject, usePendingKit = false): Promise<OpenProject> {
+export async function prepareWorkshopDrive(main: Page, reference: OpenProject, usePendingKit = false, grouped = false): Promise<OpenProject> {
   const title = 'Workshop Warthog route';
   const shader = 'levels/test/bloodgulch/shaders/cap_metal';
   const sky = 'levels/test/bloodgulch/bloodgulch';
-  const vehicle = 'vehicles/warthog/mp_warthog';
+  const vehicle = grouped ? 'vehicles/ghost/ghost_mp' : 'vehicles/warthog/mp_warthog';
+  const model = grouped ? 'ghost_mp' : 'mp_warthog';
   await createMultiplayerMap(main, title, 'haloCustomEdition');
   await chooseTool(main, 'Level editor');
   const mode = main.getByRole('group', { name: 'Geometry authoring mode' });
@@ -94,7 +95,7 @@ export async function prepareWorkshopDrive(main: Page, reference: OpenProject, u
   const filter = shelf.getByRole('button', { name: 'Build folder only', exact: true });
   if (await filter.isVisible() && await filter.getAttribute('aria-pressed') === 'false') await filter.click();
   await shelf.getByLabel('Search loaded assets').fill(vehicle + '.vehicle');
-  const hog = shelf.getByRole('button', { name: /mp_warthog\.vehicle.*Drag to place/i }).first();
+  const hog = shelf.getByRole('button', { name: grouped ? /ghost_mp\.vehicle.*Drag to place/i : /mp_warthog\.vehicle.*Drag to place/i }).first();
   const canvas = main.locator('.forge-viewport canvas').first();
   await expect(hog).toBeVisible({ timeout: 10000 }).catch(async error => {
     throw Error(String(error) + ' Shelf: ' + (await shelf.innerText()).slice(-550));
@@ -104,11 +105,81 @@ export async function prepareWorkshopDrive(main: Page, reference: OpenProject, u
   if (!await inspector.isVisible()) await openDrawer(main, 'Inspector');
   const properties = inspector.getByRole('button', { name: 'Properties', exact: true });
   if (await properties.isVisible()) await properties.click();
-  await expect(inspector.locator('.forge-tag-reference')).toContainText('mp_warthog');
-  await expect(inspector.getByLabel('Selected object name', { exact: true })).toHaveValue('mp_warthog');
+  await expect(inspector.locator('.forge-tag-reference')).toContainText(model);
+  const label = inspector.getByLabel('Selected object name', { exact: true });
+  await expect(label).toHaveValue(model);
   await number(inspector, 'Position X', 5);
   await number(inspector, 'Position Y', 0);
   await number(inspector, 'Position Z', .5);
+  if (grouped) {
+    const flag = (name: string) => inspector.getByRole('checkbox', { name, exact: true });
+    await label.fill('Driver');
+    await label.press('Tab');
+    await flag('Oddball default').uncheck({ timeout: 6000 });
+    await hog.dragTo(canvas, { timeout: 12000 });
+    await expect(label).toHaveValue(model);
+    await label.fill('Reserve');
+    await label.press('Tab');
+    await number(inspector, 'Position X', -3);
+    await number(inspector, 'Position Y', 3);
+    await number(inspector, 'Position Z', .5);
+    await number(inspector, 'Rotation Z', 90);
+    await flag('Slayer default').uncheck();
+    await flag('Slayer allowed').uncheck();
+    await main.keyboard.press('Control+s');
+    await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
+    const initial = (await read()).project;
+    expect(initial.quickForge!.placements).toMatchObject([
+      { name: 'Driver', tagPath: vehicle, vehicleSpawnFlags: 0xf07, position: [5, 0, .5] },
+      { name: 'Reserve', tagPath: vehicle, vehicleSpawnFlags: 0xe0e, position: [-3, 3, .5] },
+    ]);
+    const previous = initial.nativeAssetImports ?? [];
+    console.log('Existing vehicle fixture imports', previous.map(b => [b.tagClass, b.tagPath]));
+    const sourceProjectId = reference.project.id;
+    if (!reference.inspection) throw Error('Expected the original Blood Gulch inspection.');
+    const sourceSha256 = reference.inspection.sha256;
+    const tag = reference.inspection.tags.find(t => t.class === 'vehi' &&
+      t.path.replaceAll('\\', '/').toLowerCase() === 'vehicles/warthog/mp_warthog');
+    if (!tag) throw Error('The donor has no MP Warthog.');
+    await inspector.getByRole('button', { name: 'Select matching objects', exact: true }).click();
+    await shelf.getByLabel('Asset library map', { exact: true }).selectOption(sourceProjectId, { timeout: 10000 });
+    await shelf.getByLabel('Asset library type', { exact: true }).selectOption('vehi');
+    await shelf.getByLabel('Search loaded assets').fill('mp_warthog');
+    await shelf.getByRole('button', { name: /^Replace 2 selected objects with mp[ _]warthog$/i }).click({ timeout: 10000 });
+    const current = () => main.evaluate(async projectId => {
+      const h = (await (window as any).__TAURI_INTERNALS__.invoke('read_workspace_history', { projectId })).history;
+      const p = h.snapshots.find((s: { key: string }) => s.key === h.head.current).project;
+      return { items: p.quickForge.placements, bindings: p.nativeAssetImports ?? [] };
+    }, id);
+    try {
+      await expect.poll(async () => {
+        const result = await current();
+        if (await shelf.getByRole('button', { name: /Retry placing/ }).count()) return 'failed';
+        return result.items.filter((p: { tagId: number }) => p.tagId === tag.id).length;
+      }, { timeout: 90000 }).toBe(2);
+    } catch (error) {
+      console.log('Vehicle replacement status', await main.locator('[role=alert],.toast,.gs-toast').allTextContents(),
+        (await shelf.innerText()).slice(-550));
+      throw error;
+    }
+    const after = await current();
+    expect(after.bindings.slice(0, previous.length)).toEqual(previous);
+    expect(after.bindings).toHaveLength(previous.length + 1);
+    const binding = after.bindings.at(-1);
+    expect(binding).toMatchObject({ tagClass: 'vehi', tagId: tag.id, sourceProjectId, sourceSha256 });
+    expect(binding.fileCount).toBeGreaterThan(1);
+    expect(binding.nativePath).toMatch(/^gs_assets_[0-9a-f]{32}\/vehicles\/warthog\/mp_warthog$/);
+    expect(after.items).toEqual(initial.quickForge!.placements.map(p => ({
+      ...p, tagId: tag.id, sourceProjectId, sourceSha256, tagPath: after.items[0].tagPath,
+    })));
+    expect(after.items[0].tagPath.replaceAll('\\', '/')).toBe('vehicles/warthog/mp_warthog');
+    await main.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+    await main.keyboard.press('Control+z');
+    await expect.poll(current).toEqual({ items: initial.quickForge!.placements, bindings: previous });
+    await main.keyboard.press('Control+y');
+    await expect.poll(current).toEqual(after);
+    console.log('Replaced both Ghosts with one Warthog import', JSON.stringify(binding));
+  }
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
   const saved = (await read()).project;
@@ -123,7 +194,10 @@ export async function prepareWorkshopDrive(main: Page, reference: OpenProject, u
   expect(doc.workshop!.portals.map(p => p.points)).toEqual([8, 20].map(x =>
     [[x, -2, 0], [x, 2, 0], [x, 2, 3], [x, -2, 3]]));
   expect(doc.spawns).toMatchObject(starts.map(([x, y]) => ({ position: [x, y, .1], facing: 0 })));
-  expect(doc.placements).toMatchObject([{ tagClass: 'vehi', tagPath: vehicle, position: [5, 0, .5], rotation: [0, 0, 0] }]);
+  if (grouped) {
+    expect(doc.placements.map(p => p.vehicleSpawnFlags)).toEqual([0xf07, 0xe0e]);
+    expect(saved.nativeAssetImports?.filter(b => b.tagClass === 'vehi' && b.sourceProjectId === reference.project.id)).toHaveLength(1);
+  } else expect(doc.placements).toMatchObject([{ tagClass: 'vehi', tagPath: vehicle, position: [5, 0, .5], rotation: [0, 0, 0] }]);
   await main.reload();
   await chooseTool(main, 'Map library');
   await main.locator('.map-card[data-project-id="' + id + '"]').click();
@@ -134,6 +208,7 @@ export async function prepareWorkshopDrive(main: Page, reference: OpenProject, u
     .toBeEnabled({ timeout: 30000 });
   const reopened = await read();
   expect(reopened.project.quickForge).toEqual(doc);
+  if (grouped) expect(reopened.project.nativeAssetImports).toEqual(saved.nativeAssetImports);
   expect(reopened.project.activeBuildTarget).toBe(saved.activeBuildTarget);
   return reopened;
 }
@@ -183,7 +258,7 @@ export async function extendWorkshopDrive(main: Page, id: string, route: 'straig
   await roomB.click();
   await fields.getByLabel('BSP source face', { exact: true }).selectOption('face-4'); // +Y
   const join = fields.locator('.bsp-seam-tools');
-  if (!await join.evaluate(el => (el as HTMLDetailsElement).open)) await join.locator('summary').click();
+  if (!await join.evaluate(el => (el as HTMLDetailsElement).open)) await join.locator(':scope > summary').click();
   await join.getByLabel('Join target volume').selectOption({ label: 'Room C' });
   await join.getByLabel('Join target face').selectOption('face-5'); // −X
   await join.getByLabel('Passage shape').selectOption(branch ? 'arch' : 'rectangle');
@@ -204,7 +279,7 @@ export async function extendWorkshopDrive(main: Page, id: string, route: 'straig
   await expect(join.getByLabel('Passage width')).toHaveValue(branch ? '10' : '4');
   await expect(join.getByLabel('Passage height')).toHaveValue(branch ? '4' : '3');
   await expect(join.getByLabel('Fit visibility portals at both ends')).toBeChecked();
-  await expect(join.getByRole('status')).toContainText('90° bend · 32.00 units long');
+  await expect(join.getByRole('status').filter({ hasText: '90° bend · 32.00 units long' })).toBeVisible();
   await join.getByRole('button', { name: 'Create connecting bend', exact: true }).click();
   await counts(6, 4);
   await main.keyboard.press('Control+z');

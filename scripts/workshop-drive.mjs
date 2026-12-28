@@ -491,7 +491,7 @@ function branchController(send) {
 
 // Forerunner follow: each newline replaces the active sequence. One token
 // lasts one second. Use short renewable holds so stalled telemetry cuts power.
-export async function driveWorkshopRoute({ append, log, alive, branch = false, terrain = false, cave = false, crossingPath, crossingVehicle = false }) {
+export async function driveWorkshopRoute({ append, log, alive, expectedWarthog, branch = false, terrain = false, cave = false, crossingPath, crossingVehicle = false }) {
   if ([terrain, branch, cave, crossingPath].filter(Boolean).length > 1) throw Error('Choose one Workshop route.');
   const deadline = performance.now() + (terrain ? 48000 : branch ? 120000 : 72000);
   const send = async (...keys) => { await append(keys.join(' ') + '\n'); };
@@ -545,7 +545,7 @@ export async function driveWorkshopRoute({ append, log, alive, branch = false, t
         }
         if (fields[0] === 'item') {
           const path = fields[8]?.replaceAll('\\', '/').toLowerCase();
-          if (/^vehicles\/warthog\/(?:mp_)?warthog$/.test(path)) items.set(Number(fields[2]), path);
+          if (expectedWarthog ? path === expectedWarthog : /^vehicles\/warthog\/(?:mp_)?warthog$/.test(path)) items.set(Number(fields[2]), path);
         }
         if (fields[2] === '0') {
           if (cave && fields[0] === 'seated') throw failure('seated during cave walk');

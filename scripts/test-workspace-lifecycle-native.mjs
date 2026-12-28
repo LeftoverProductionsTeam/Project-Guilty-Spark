@@ -63,6 +63,8 @@ if (source==='--installed') {
   const terrain=destination==='ce-terrain';
   const cave=destination==='ce-cave';
   const drive=cave||terrain||branch||preflightOnly||destination==='ce-workshop-drive';
+  const groupedVehicles=process.env.SPARK_QA_VEHICLE_GROUP==='1';
+  if(groupedVehicles&&destination!=='ce-workshop-drive')throw Error('Use ce-workshop-drive for grouped vehicle replacement.');
   const arenaPowerups=destination==='ce-arena-powerups';
   const flagPair=destination==='ce-ctf-pair';
   const ctf=flagPair||destination==='ce-arena-ctf';
@@ -158,6 +160,7 @@ if (source==='--installed') {
     if(scenery||arena){
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       await fs.access(path.join(kit,'tool.exe'));
+      if(groupedVehicles)env.SPARK_QA_VEHICLE_GROUP='1';
       if(drive)env.SPARK_CE_WORKSHOP_DRIVE=cave?'cave':terrain?'terrain':preflightOnly?'preflight':branch?'branch':'1';
       if(groups)env.SPARK_CE_ARENA_GROUPS='1';
       if(ctf)env.SPARK_CE_ARENA_CTF=flagPair?'pair':'1';
@@ -435,7 +438,8 @@ if (source==='--installed') {
       throw Error('Missing native cave bore, rim, walking or played-cache browsing evidence');
     if(drive&&!cave&&!terrain&&!branch&&(result.ceLocal?.workshop?.starts!==4||!result.ceLocal?.workshop?.collisionTriangles||
         result.ceLocal?.drive?.crossings?.length!==4||result.ceLocal?.drive?.onFoot?.crossings?.length!==4||
-        !result.ceLocal?.diagnostics?.hiddenOnRevision))throw Error('Missing native Workshop route, return trip or failed-job capture');
+        (groupedVehicles?result.ceLocal?.workshop?.vehicles?.length!==2||!result.ceLocal?.drive?.slayerSamples:
+          !result.ceLocal?.diagnostics?.hiddenOnRevision)))throw Error('Missing native Workshop route, return trip or revision evidence');
     if(arenaPowerups&&(!result.ceLocal?.arena?.camouflage||!result.ceLocal.arena.powerups))
       throw Error('Missing native pickup placement or live camouflage evidence');
     if(ctf&&!flagPair&&result.ceLocal?.capture?.finish?.score!==1)throw Error('Missing native CTF capture');
@@ -518,6 +522,7 @@ const cePreflight=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='preflight';
 const ceBranch=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='branch';
 const ceTerrain=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='terrain';
 const ceCave=ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='cave';
+const ceVehicleGroup=ceArena&&process.env.SPARK_QA_VEHICLE_GROUP==='1';
 const ceDrive=ceCave||ceTerrain||cePreflight||ceBranch||(ceArena&&process.env.SPARK_CE_WORKSHOP_DRIVE==='1');
 const ceScenery=ceLocal&&process.env.SPARK_LIFECYCLE_CE_SCENERY;
 const ceTransfer=!!ceScenery&&!!process.env.SPARK_CE_TRANSFER_SHA;
@@ -3288,7 +3293,8 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
       for(const [file,sha] of files)expect(await hash(file)).toBe(sha);
       return trip;
     }
-    const trip=await driveWorkshopRoute({crossingPath:proof.crossingPath,crossingVehicle:proof.crossingVehicle,cave:!!ceCave,terrain:!!ceTerrain,branch:!!ceBranch,append:line=>fs.appendFile(file,line),log:()=>output,alive});
+    const expectedWarthog=proof.workshop?.vehicles?.[0]?.nativePath;
+    const trip=await driveWorkshopRoute({expectedWarthog,crossingPath:proof.crossingPath,crossingVehicle:proof.crossingVehicle,cave:!!ceCave,terrain:!!ceTerrain,branch:!!ceBranch,append:line=>fs.appendFile(file,line),log:()=>output,alive});
     if(proof.crossingPath){
       expect(trip.returned).toBe(true);
       // CE writes the tag/model receipt to its private debug log, while
@@ -3316,6 +3322,18 @@ async function verifyWorkshopDrive(build,proof,banks,hash,fixture){
     }else if(ceTerrain){
       expect(trip.terrain).toBe(true);
       expect(trip.crossings.map(c=>c.direction)).toEqual(['out','back']);
+    }else if(ceVehicleGroup){
+      expect(trip.tag).toBe(expectedWarthog);
+      const end=output.lastIndexOf('network test: items ');
+      expect(end).toBeGreaterThan(0);
+      const frames=nativeItemFrames(output.slice(0,output.indexOf('\n',end))).filter(f=>f.tick>0);
+      expect(frames.length).toBeGreaterThan(2);
+      for(const f of frames){
+        const hogs=f.items.filter(item=>item.tag===expectedWarthog);
+        expect(hogs).toHaveLength(1);
+        expect(hogs[0].id).toBe(parseInt(trip.vehicle,16)&0xffff);
+      }
+      trip.slayerSamples=frames.length;
     }else expect(trip.tag).toBe('vehicles/warthog/mp_warthog');
     for(const leg of ceCave||ceTerrain?[]:[trip,trip.onFoot]){
       if(ceBranch){
@@ -3539,7 +3557,12 @@ async function arenaSourceFiles(job,hash,drive=false) {
     expect(document.spawns).toHaveLength(4);
     expect(document.workshop.portals).toHaveLength(4);
     expect(document.workshop.portals.slice(0,2).map(p=>p.points.map(v=>v[0]))).toEqual([[8,8,8,8],[20,20,20,20]]);
-    expect(document.placements).toMatchObject([{tagClass:'vehi',tagPath:'vehicles/warthog/mp_warthog'}]);
+    if(ceVehicleGroup){
+      expect(document.placements).toMatchObject([
+        {tagClass:'vehi',name:'Driver',vehicleSpawnFlags:0xf07},
+        {tagClass:'vehi',name:'Reserve',vehicleSpawnFlags:0xe0e},
+      ]);
+    }else expect(document.placements).toMatchObject([{tagClass:'vehi',tagPath:'vehicles/warthog/mp_warthog'}]);
   }else{
     const ramp=document.geometry.find(row=>row.id==='ramp');
     expect(ramp.dimensions).toEqual([4,6,2]);
@@ -6183,8 +6206,9 @@ try{
         step('Blended the turned terrain, sculpted and painted both slopes, undid, redid and reopened both refined grids');
       }else if(ceDrive){
         const {prepareWorkshopDrive,extendWorkshopDrive}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
-        const straight=await prepareWorkshopDrive(main,await read(),!!cePreflight);
-        step('Reopened two rooms, two doorway portals, four starts and the MP Warthog');
+        const straight=await prepareWorkshopDrive(main,await read(),!!cePreflight,!!ceVehicleGroup);
+        step(ceVehicleGroup?'Reopened both replaced vehicles with their individual mode settings':
+          'Reopened two rooms, two doorway portals, four starts and the MP Warthog');
         if(cePreflight){
           project=straight.project;
           const {workshopStructureErrors}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
@@ -6721,7 +6745,22 @@ try{
             step('Read back CE terrain collision on both slopes and across the turned seam',evidence.workshop);
           }else{
             const vehicles=inspection.objects.filter(row=>row.kind==='Vehicle');
-            expect(vehicles).toHaveLength(1);
+            expect(vehicles).toHaveLength(ceVehicleGroup?2:1);
+            if(ceVehicleGroup){
+              const {verifyCompiledVehicleModes}=await import('../tests/ui/helpers/cePlacements.ts');
+              const [binding]=project.nativeAssetImports.filter(b=>b.tagClass==='vehi'&&b.sourceProjectId===opened.project.id);
+              expect(binding.sourceSha256).toBe(originalSha);
+              const rows=[];
+              for(const [index,p] of project.quickForge.placements.entries()){
+                expect(vehicles[index].position).toEqual(p.position);
+                rows.push(await verifyCompiledVehicleModes(build.output,{
+                  id:vehicles[index].id,team:p.team,mask:p.vehicleSpawnFlags,nativePath:binding.nativePath,
+                }));
+              }
+              expect(rows.map(row=>row.mask)).toEqual([0xf07,0xe0e]);
+              evidence.workshop.vehicles=rows;
+              console.log('Read back both vehicle modes',JSON.stringify(rows));
+            }
             expect(vehicles[0].position).toEqual([ceBranch?28:5,0,.5]);
             evidence.workshop.vehicle=vehicles[0].position;
             evidence.workshop.clearanceProbes=checkWorkshopRoute(inspection.mesh);
@@ -6936,7 +6975,7 @@ try{
           step(ceCave?'Walked through both cave mouths and back':ceTerrain?'Walked over the terrain ridge and back':ceBranch?'Drove the arch and walked through the turn in both directions':
             'Boarded the driver seat and crossed both doorways out and back, then walked the route',evidence.drive);
           console.log('Workshop traversal verified',JSON.stringify(evidence));
-          if(!ceBranch&&!ceTerrain&&!ceCave){
+          if(!ceBranch&&!ceTerrain&&!ceCave&&!ceVehicleGroup){
             const {workshopStructureErrors}=await import('../tests/ui/helpers/ceWorkshopDrive.ts');
             evidence.diagnostics=await workshopStructureErrors(main,project.id,build.id);
             step('A failed revision identified the structure errors without replacing the last good cache',evidence.diagnostics);

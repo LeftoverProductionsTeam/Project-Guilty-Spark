@@ -159,29 +159,7 @@ fn reuse_reviewed_recovery(
 ) -> Result<()> {
     for correction in crate::ce_source_recovery::corrections() {
         if !dependencies.contains(correction.tag) { continue; }
-        let original = source.join(safe_relative(correction.tag)?);
-        let reviewed = staged.join(safe_relative(correction.tag)?);
-        reject_links(&original)?;
-        reject_links(&reviewed)?;
-        if !reviewed.is_file() || maps::hash_file(&original)? != correction.before_sha256
-            || maps::hash_file(&reviewed)? != correction.after_sha256
-        {
-            continue;
-        }
-        // The reviewed lens edit is valid only for the same one-image bitmap.
-        if correction.tag.ends_with(".lens_flare") {
-            let bitmap = source.join(crate::ce_source_recovery::BITMAP);
-            reject_links(&bitmap)?;
-            if !bitmap.is_file()
-                || maps::hash_file(&bitmap)? != crate::ce_source_recovery::BITMAP_SHA
-            {
-                continue;
-            }
-        }
-        fs::copy(&reviewed, &original)?;
-        if maps::hash_file(&original)? != correction.after_sha256 {
-            return invalid("The staged donor recovery bytes differ from the acknowledged correction");
-        }
+        if !crate::ce_source_recovery::reuse_reviewed_copy(source, staged, &correction)? { continue; }
         runner.emit("bsp-gameplay-recovery", format!("{}: {}", correction.tag, correction.explanation), 43, "info");
     }
     Ok(())

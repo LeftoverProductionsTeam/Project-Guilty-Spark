@@ -51,6 +51,8 @@ In **Objects & gameplay**, select a placed model. In the Inspector choose **Sele
 
 One Undo restores the previous models. Placement IDs, positions, facing, teams, custom labels, pickup modes and vehicle spawn settings stay with the placements. Linked objects require a replacement of the same type. Check the new model’s size, vehicle seats and device motion before playing. If any object is locked or changed during import, unlock or reselect it and retry. Shared assets still use SparkLink.
 
+For the stock Custom Edition Warthog or Scorpion, set up the build folder **before** importing. If Invader rejects the stock tags, open **Build & playtest → Stock CE source recovery → Review known CE corrections**. Review the gameplay changes, create the separate corrected copy and select it for your CE build. New imports reuse only matching corrections from that folder. Keep the corrected folder available for repairs. A previously saved import keeps its original files.
+
 ## Copy objects between QuickForge maps
 
 In the World Outliner, select unlocked objects and choose **Copy**. Switch maps and choose **Paste…** to review the assets and materials together. Choose a copied asset and pick a replacement of the same type. The list includes placed objects and assets imported into this project, even if you haven't placed them yet. One choice covers all copies of that tag. Copies keep their arrangement, facing and team unless you choose to swap teams.
