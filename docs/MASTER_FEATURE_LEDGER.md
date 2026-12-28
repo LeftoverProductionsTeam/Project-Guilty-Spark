@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 156 of 475 verified (32.84%), 314 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 157 of 475 verified (33.05%), 313 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C33-frame** verified from [Windows transparency and restart](CREATOR_HANDOFF.md#L1245), [themed maximize, restore and close](fixtures/c35-bsp-audio-native-verification.json) and [native minimize and resume](CONTINUATION_69_SPARK_FLOW.md#real-desktop-and-native-acceptance). Physical mixed-DPI transfer remains separate.
 
 **C33-textures** verified from retained [pack recovery](fixtures/texture-resource-recovery-native.json), [57 original Demo images and changed-pack rejection](ORIGINAL_BITMAP_RESTORATION.md#installed-demo-verification), [installed CE and MCC timing](CREATOR_HANDOFF.md#L2313) and [both compiled Prisoner pages](CREATOR_HANDOFF.md#L2691). All 393,216 RGB565 comparisons matched across three renderers. Two Demo references remain unresolved. Scene brightness and the 200 ms target remain open.
 
