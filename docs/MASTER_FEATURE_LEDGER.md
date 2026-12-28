@@ -1,6 +1,11 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 111 of 475 verified (23.37%), 359 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 113 of 475 verified (23.79%), 357 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**Halo 1 · [C57 Workshop receipt](fixtures/c57-megaworld.json) and [C58 source receipt](fixtures/c58-compatibility.json).** Neither case establishes player traversal of the edited wall or retail MCC play of a converted map.
+
+- **C57-001** · Windows a137815e selected room-a/face-5, extruded from four to five source brushes and saved. H1A Tool and Invader built 47d76d8d in 67.322 s. Reimported collision and render bounds matched the source on all axes, X −10 to 36, Y −6 to 6, Z 0 to 5. Two material previews, single-step Undo and topology reopen passed without mocked IPC.
+- **C58-001** · Windows 96305d69 used real imports from MCC, CE, OpenCE and Chupathingy. Five cases retained cache family and source hash across hosting changes. Xbox a10 reused its original OpenCE identity. The same CE Blood Gulch cache in OpenCE custom_maps retained CE identity and matched the installation. Separate C58 regressions rejected stale source and resource replies and prevented a retired installation request from removing its replacement.
 
 **C59 · [Workspace and collaboration](CONTINUATION_59_WORKSPACE.md) · [Windows receipt](fixtures/c59-professional-workspace.json).** One computer and one physical display. Remote networking, physical monitor transfer and long sessions remain separate.
 
