@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 119 of 475 verified (25.05%), 351 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 120 of 475 verified (25.26%), 350 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C41-visual-persistence · [Native Windows receipt](fixtures/c41-final-consolidation.json)**. The Warthog object and tag views shared one project. Dragging Scenery-0 along X changed 37.9339 to 38.14475 and all three coordinates matched in the reopened native output. [Separate CE checks](COMPATIBILITY_MATRIX.md) cover original placements. No unbound mesh, physics or multiplayer inference.
 
 **Working tags and map copies · 3b8e83b2**. Six browser and eleven core tests passed. The separate Derelict repair test requires its exact caches and was skipped.
 
