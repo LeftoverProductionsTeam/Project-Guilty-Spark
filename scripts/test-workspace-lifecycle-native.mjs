@@ -60,10 +60,11 @@ if (source==='--installed') {
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
-  const zones=destination==='firefight-zones';
+  const room=destination==='firefight-room';
+  const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-placements, mcc-crates, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
+  if(!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-placements, mcc-crates, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -109,7 +110,7 @@ if (source==='--installed') {
     }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_LIFECYCLE_JOINED_PAINT:paintJoin?'1':'0',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
-    }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+    }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -349,7 +350,7 @@ if (source==='--installed') {
       throw Error('Missing native shader, lens or image evidence');
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
-        zones?result.zoneReload?.original!==original||result.zoneReload?.assignments?.length!==2:
+        zones?result.zoneReload?.original!==original||result.zoneReload?.assignments?.length!==(room?1:2)||(room&&!result.zoneReload?.source):
         placements?result.scope!==destination||result.placements?.length!==(h2?1:destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
     console.log(JSON.stringify({suite:destination,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
@@ -7935,7 +7936,94 @@ try{
     await main.keyboard.press('Control+y');
     await expect(zoneChoice).toHaveValue('');
     step('Reassign active spawn groups with Undo and Redo');
-    if(process.env.SPARK_CHECK_ZONE_RELOAD==='1'){
+    if(process.env.SPARK_CHECK_ZONE_RELOAD==='room'){
+      const id=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title).id;
+      const project=async()=>(await state(main,id)).project;
+      await number('Wave 1 enemy 1 count',1);
+      for(const [key,value] of [['X',4],['Y',3],['Z',0.25],['radius',1.5],['facing (degrees)',45]])
+        await number('AI zone 1 '+key,value);
+      await zoneChoice.selectOption(originalZone);
+      await click('button','Use solo native rules');
+      await chooseTool(main,'Level editor');
+      const workshop=main.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'BSP Workshop',exact:true});
+      await workshop.click();
+      await click('button','Start with one room');
+      await expect.poll(async()=>(await project()).quickForge.workshop?.brushes.length).toBe(1);
+      const materials=main.locator('summary').filter({hasText:'Halo material paths & player starts'});
+      if(!await materials.evaluate(el=>el.parentElement.open))await materials.click();
+      const sky=main.getByLabel('Halo sky tag',{exact:true});
+      await sky.fill('levels/test/bloodgulch/bloodgulch');await sky.press('Tab');
+      await expect.poll(async()=>(await project()).quickForge.skyPath).toBe('levels/test/bloodgulch/bloodgulch');
+      await chooseTool(main,'Firefight rules');
+      await click('button','Prepare native solo round');
+      await expect(main.getByRole('status').filter({hasText:'Native solo source attached'})).toBeVisible();
+      const script=p=>p.quickForge.logic?.handwrittenSources?.find(m=>m.filename==='gs_firefight.hsc')?.content;
+      const view=p=>({room:p.quickForge.workshop.brushes[0],zone:p.firefight.spawnZones[0],
+        group:p.firefight.waves[0].groups[0].spawnZoneId,script:script(p)});
+      const check=(snapshot,position,facingDegrees)=>{
+        expect(snapshot.group).toBe(originalZone);
+        expect(snapshot.zone).toMatchObject({id:originalZone,position,facingDegrees,radius:1.5,enabled:true});
+        const prefix='; Spark native Firefight configuration: ';
+        expect(snapshot.script.startsWith(prefix)).toBe(true);
+        const linked=JSON.parse(snapshot.script.split('\n',1)[0].slice(prefix.length));
+        expect(linked.spawnZones[0]).toMatchObject({id:originalZone,position,facingDegrees,radius:1.5});
+        expect(linked.waves[0].groups[0].spawnZoneId).toBe(originalZone);
+      };
+      await expect.poll(async()=>script(await project())).toContain('gs_ff_bootstrap');
+      const before=view(await project());
+      check(before,[4,3,0.25],45);
+      await chooseTool(main,'Level editor');
+      if(await workshop.getAttribute('aria-pressed')!=='true')await workshop.click();
+      const expand=async details=>{
+        const summary=details.locator(':scope > summary');
+        await revealPagedControl(summary);
+        if(!await details.evaluate(el=>el.open))await summary.click();
+      };
+      const construction=main.locator('details.construction-options:visible');
+      await expand(construction);
+      const set=construction.locator('.volume-set-picker');
+      await expand(set);
+      const zones=set.locator('details.volume-contents').filter({hasText:'Enemy spawn zones'});
+      await expand(zones);
+      await click('button','Select zones inside rooms');
+      await expect(zones.getByRole('checkbox',{name:/^Zone 1/})).toBeChecked();
+      for(const [key,value] of [['Move X',1],['Turn °',90]])await set.getByLabel(key,{exact:true}).fill(String(value));
+      await click('button','Apply to set');
+      await expect.poll(async()=>view(await project()).zone.facingDegrees,{timeout:15000}).toBe(135);
+      const changed=view(await project());
+      expect(changed.room).not.toEqual(before.room);
+      expect(changed.script).not.toBe(before.script);
+      check(changed,[-2,4,0.25],135);
+      await main.keyboard.press('Control+z');
+      await expect.poll(async()=>view(await project())).toEqual(before);
+      await main.keyboard.press('Control+y');
+      await expect.poll(async()=>view(await project())).toEqual(changed);
+      await main.keyboard.press('Control+s');
+      await expect.poll(async()=>(await state(main,id)).history.head.dirty,{timeout:10000}).toBe(false);
+      await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
+      const reopened=await invoke(main,'open_project',{id});
+      expect(view(reopened.project)).toEqual(changed);
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+id+'"]').click();
+      await chooseTool(main,'Firefight rules');
+      await expect(main.getByLabel('Wave 1 enemy 1 spawn zone',{exact:true})).toHaveValue(originalZone);
+      await click('button','Export native round sources');
+      await expect.poll(async()=>{
+        const job=await invoke(main,'quickforge_build_report',{projectId:id});
+        if(job?.blockers?.length)throw Error(job.blockers.join(' '));
+        return job?.status;
+      },{timeout:30000}).toBe('exported');
+      const receipt=await invoke(main,'quickforge_build_report',{projectId:id});
+      expect(receipt.status).toBe('exported');
+      const dir=receipt.sources.directory;
+      const file=(await fs.readdir(dir,{recursive:true})).find(name=>path.basename(name)==='gs_firefight.hsc');
+      const exported=await fs.readFile(path.join(dir,file),'utf8');
+      check({...changed,script:exported},[-2,4,0.25],135);
+      expect(await hashSource()).toBe(original);
+      report.zoneReload={original,saved:changed.zone,assignments:[changed.group],jms:receipt.sources.jmsSha256,
+        source:crypto.createHash('sha256').update(exported).digest('hex')};
+      step('Moving a room revised its assigned wave, zone and round source through restart and export',report.zoneReload);
+    }else if(process.env.SPARK_CHECK_ZONE_RELOAD==='1'){
       await number('Waves per round',2);
       const second=main.getByLabel('Wave 2 enemy 1 spawn zone',{exact:true});
       await zoneChoice.selectOption(originalZone);
