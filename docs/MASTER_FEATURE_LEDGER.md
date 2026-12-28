@@ -2,6 +2,8 @@
 
 **Current acceptance · 120 of 475 verified (25.26%), 350 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
+**C32-bsp and BSPW-source · [Installed patrol through a fitted corridor](BSP_WORKSHOP.md#extend-a-patrol-across-a-fitted-corridor)**. Windows f8367908 Workshop fitted CE corridor and back-and-forth route extension passed joint Undo/Redo, Save, reopen and native compile. Solo 134b83da encounter 1 actor e26f0000 crossed both doors from X 1.25 to 13.54 and returned to 2.91. Crowded 51fc3e77 failed. Copied squad on reversed 3de087ba reached two live players through tick 1710 but host combat interrupted patrol before crossing. No peer movement acceptance. Both requirements remain incomplete.
+
 **C41-visual-persistence · [Native Windows receipt](fixtures/c41-final-consolidation.json)**. The Warthog object and tag views shared one project. Dragging Scenery-0 along X changed 37.9339 to 38.14475 and all three coordinates matched in the reopened native output. [Separate CE checks](COMPATIBILITY_MATRIX.md) cover original placements. No unbound mesh, physics or multiplayer inference.
 
 **Working tags and map copies · 3b8e83b2**. Six browser and eleven core tests passed. The separate Derelict repair test requires its exact caches and was skipped.

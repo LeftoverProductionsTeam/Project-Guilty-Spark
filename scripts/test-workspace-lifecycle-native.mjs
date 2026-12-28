@@ -182,7 +182,8 @@ if (source==='--installed') {
         ['-n','-m',path.dirname(donor),'-t',tags,donor],context);
       if(squadCopy){
         const play=process.env.SPARK_SQUAD_PLAY==='1';
-        const passage=process.env.SPARK_SQUAD_PASSAGE==='1';
+        const reversePatrol=process.env.SPARK_SQUAD_PASSAGE==='reverse';
+        const passage=reversePatrol||process.env.SPARK_SQUAD_PASSAGE==='1';
         const crossing=passage||process.env.SPARK_SQUAD_CROSSING==='1';
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';
         const retry=process.env.SPARK_SQUAD_RETRY==='1';
@@ -218,12 +219,12 @@ if (source==='--installed') {
         await context.beginRendering('editor');
         try{
           await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
-            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',SPARK_SQUAD_PASSAGE:passage?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
+            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',SPARK_SQUAD_PASSAGE:reversePatrol?'reverse':passage?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
               SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
           if((walk==='expiry'&&!receipt.squadCopy?.expiry)||(['regroup','row','expiry'].includes(walk)&&!receipt.squadCopy?.regroup)||(walk&&!receipt.squadCopy?.walkArea)||(crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||single!==!!receipt.squadCopy?.single||receipt.squadCopy?.encounters!==(single?1:transfer?2:4)||!receipt.squadCopy.sha256)
             throw Error('Missing compiled squad copy evidence');
-          if(passage!==!!receipt.squadCopy.passage)throw Error('Missing passage patrol evidence.');
+          if(passage!==!!receipt.squadCopy.passage||reversePatrol!==!!receipt.squadCopy.reversePatrol)throw Error('Missing passage patrol evidence.');
           if(crew!==!!receipt.squadCopy.crew)throw Error('AI crew fixture does not match the requested test.');
           console.log(JSON.stringify(receipt.squadCopy));
           if(play){
@@ -1241,6 +1242,9 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   const guestWalk=!!build.walkArea&&['guest','row','regroup','expiry'].includes(process.env.SPARK_SQUAD_WALK);
   const paired=guestWalk||combat||process.env.SPARK_SQUAD_COOP==='1';
   if(paired&&!guestWalk&&!combat&&!build.crossing)throw Error('Co-op requires the joined-room patrol fixture.');
+  // Compare the authored roster. Default per-player growth creates a second
+  // copy of the patrol and changes both its identity and its behavior.
+  if(paired&&build.passage)env.HALO_NET_COOP_ENEMIES_MODE='none';
   const peers=[{cwd:dir,env}];
   if(paired){
     const guest=path.join(context.directory,'squad-guest');
@@ -1543,10 +1547,15 @@ function checkCampaignTrace(log,map,build,runtime,role){
       // Some runtime builds mirror the console log in debug.txt.
       if(!track.length||actor.tick>track.at(-1).tick)track.push(actor);
     }
-    const candidates=[...tracks.values()].filter(t=>t[0].tick<=30&&t[0].pos[0]<4);
+    // Mirror only the test axis for a patrol starting in the copied room at X=20.
+    const x=actor=>build.reversePatrol?20-actor.pos[0]:actor.pos[0];
+    const candidates=[...tracks.values()].filter(t=>t[0].tick<=30&&x(t[0])<4);
+    if(build.passage)console.log('Passage travel',role,candidates.map(t=>({
+      id:t[0].id,first:t[0].tick,last:t.at(-1).tick,furthest:Math.max(...t.map(x)),end:x(t.at(-1))
+    })));
     if(build.passage&&role!=='client'){
-      const squad=build.names.indexOf('gs_patrol_2');
-      assertion(squad).toBe(1);
+      const squad=build.names.indexOf(build.reversePatrol?'gs_patrol_2_copy1':'gs_patrol_2');
+      assertion(squad).toBe(build.reversePatrol?3:1);
       const controls=[...log.matchAll(/network test: ai control (\d+) (\w+) [^\r\n]*? encounter (\d+)\b/g)]
         .filter(m=>Number(m[3])===squad);
       console.log('Passage orders',controls.filter((_,i)=>i%30===0).slice(0,10).map(m=>m[0]));
@@ -1562,14 +1571,14 @@ function checkCampaignTrace(log,map,build,runtime,role){
         if(b.tick<=a.tick||b.tick-a.tick>7||Math.hypot(...a.pos.map((n,j)=>n-b.pos[j]))>1.5)return false;
         if(Math.abs(b.pos[1]+(build.passage?0:2))>2||Math.abs(b.pos[2])>1)return false;
         if(build.passage&&(b.definition!==a.definition||b.id!==a.id))return false;
-        if(a.pos[0]<nearDoor&&b.pos[0]>=nearDoor)outbound=true;
-        if(outbound&&b.pos[0]>=insideFarRoom)far=true;
-        if(far&&a.pos[0]>=nearDoor&&b.pos[0]<nearDoor)inbound=true;
-        if(inbound&&b.pos[0]<=3)return true;
+        if(x(a)<nearDoor&&x(b)>=nearDoor)outbound=true;
+        if(outbound&&x(b)>=insideFarRoom)far=true;
+        if(far&&x(a)>=nearDoor&&x(b)<nearDoor)inbound=true;
+        if(inbound&&x(b)<=3)return true;
       }
       return false;
     });
-    assertion(routes[0],'No continuous outbound and return patrol through the shared wall').toBeDefined();
+    assertion(routes[0],'No continuous outbound and return patrol between rooms').toBeDefined();
     console.log('Round trip actors',role,routes.map(t=>t[0].id));
   }
   return {local,routes};

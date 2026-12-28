@@ -4,6 +4,22 @@
 
 Choose the squad in **AI encounters**. Use **Draw patrol on map** to place a point inside each room. Set **Initial behavior** and **Return behavior** to **Moving loop back and forth** to retrace the path. A loop instead connects the last point directly to the first. Check clearance and playtest with friendly squads before adding combat. Choose **Start and resume back-and-forth patrol** to set both orders together. For an editable CE campaign, tick **Two-player co-op on this PC** beside **Play** to compare the patrol in both windows.
 
+### Extend a patrol across a fitted corridor
+
+In **AI encounters**, set the squad to **Start and resume back-and-forth patrol**. Put its last point inside the starting room. In **BSP Workshop**, select the wall facing the other room and open **Join source faces**. Choose the other room and the facing wall. Check **Fit passage to shared wall area**, then select the squad under **Squad patrol**. Choose **Create connecting corridor + patrol**.
+
+Spark adds a point at each doorway. In **AI encounters**, select the last point and choose **Add patrol point**. Put that final point inside the destination room so the squad walks through the doorway before it turns. Test with one active patrol first.
+
+Installed Spark f8367908, CE609 campaign, Forerunner D3D11 SHA-256 `f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f`. Run `node scripts/test-workspace-lifecycle-native.mjs --installed ce-squad-copy` with `SPARK_SQUAD_PASSAGE=1`. The editor copied a populated set 20 units along X, linked the two facing walls with a four-unit corridor, and added its two doorway points to gs_patrol_2. Undo removed the corridor, both new portals and both doorway points together. Redo restored nine volumes and four portals. After adding a final point in the other room, Save and reopen retained X positions 2, 4, 8, 12 and 14 at Y=Z=0.
+
+Map SHA-256 `134b83da4205a5a56eaf77a93f7bbcd2e8bfbdddc518e6d1dba358809073d4f1` had four compiled encounters. Only one patrol actor and one far-room witness started. Authoritative encounter 1, actor e26f0000, began at (1.25, −1.25, 0), reached X 13.54 and returned to X 2.91 by tick 1650. The check rejects gaps over seven ticks and steps over 1.5 units. Frame SHA-256 `77965bd58ec1a8e35343439ad7f2c65a1bdf17e79cac72fbc49f837c1c7b634d`. QA took 172.143 s with 3,135 MiB peak editor job commit, 385 MiB desktop VRAM change and 1,494,105,947 temporary logical bytes at peak. QA storage disposed.
+
+The earlier mixed-spawner run on 51fc3e77 loaded and advanced to tick 1650 but no candidate completed the round trip. The isolated test also used a different player start. The cause of the mixed failure remains unknown. This evidence covers a straight level corridor only. Keep crowded navigation, post-combat return, ramps and bends separate.
+
+For a copied squad starting on the far side, select **Start at the other door** before creating the corridor. In the CE check, gs_patrol_2_copy1 reopened with X coordinates 18, 16, 12, 8 and 6. Choose the last waypoint and edit X to place the final point inside the destination room.
+
+**Co-op remains open.** With `SPARK_SQUAD_PASSAGE=reverse` and `SPARK_SQUAD_COOP=1`, the first private test (1ae758da) reported two actors at each start under default scaling. Forerunner's existing `network.coop_enemies_mode` setting was pinned to `none` for the next disposable session only. This restored one actor at each start. Both processes reached tick 1710 on the second test (CE609 SHA-256 `3de087bae4fcd2d6037e3ed9bff706ef4949b62d9bb8a709031a18fc08007de9`). Host encounter 3 actor e2720003 started at X 21.25, reached only X 16.273 and switched from patrol orders to combat. Host traversal failed before peer agreement could be evaluated. No cause assigned. QA took 181.159 s, peak editor job commit 2,931 MiB, desktop VRAM change 387 MiB, temporary peak 2,353,592,418 logical bytes disposed. Earlier scaled test took 183.448 s and its temporary peak of 2,372,006,257 logical bytes was disposed. No changes to player profiles, installed maps or runtime settings.
+
 ## Play a revised campaign squad
 
 Open **AI encounters**, select the copied squad, enable **Custom health** and change **Body health**. Save and click **Play** with a reviewed Forerunner campaign target. Spark keeps the earlier build. The installed test checked the compiled actor values and the exact file loaded by Forerunner.

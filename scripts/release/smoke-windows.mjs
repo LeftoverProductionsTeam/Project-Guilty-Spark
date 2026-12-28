@@ -1060,7 +1060,8 @@ try {
     await panel.getByLabel('Random amount').check();
     await number('Minimum enemies',2);
     await panel.getByLabel('Custom health').check();
-    const passage=copyCE&&process.env.SPARK_SQUAD_PASSAGE==='1';
+    const reversePatrol=copyCE&&process.env.SPARK_SQUAD_PASSAGE==='reverse';
+    const passage=reversePatrol||copyCE&&process.env.SPARK_SQUAD_PASSAGE==='1';
     const transfer=copyCE&&process.env.SPARK_SQUAD_TRANSFER==='1';
     const arrival=transfer&&process.env.SPARK_SQUAD_ARRIVAL==='1';
     const partial=arrival&&process.env.SPARK_SQUAD_PARTIAL==='1';
@@ -1621,6 +1622,7 @@ try {
         const selector=ai.getByLabel('Campaign encounter',{exact:true});
         const route=ai.locator('.campaign-patrol');
         const squads=await read();
+        const patrolIndex=reversePatrol?3:1;
         for(const squad of squads){
           await selector.selectOption(squad.name);
           await panel.getByLabel('Squad faction').selectOption('human');
@@ -1628,14 +1630,14 @@ try {
             // Isolate one patrol and one far-room witness from the mixed spawner.
             if(squad.spawner?.respawnSeconds)await panel.getByLabel('Respawn',{exact:true}).uncheck();
             if(squad.spawner?.minimum)await panel.getByLabel('Random amount').uncheck();
-            const active=[squads[1],squads[2]].includes(squad);
+            const active=[squads[patrolIndex],squads[reversePatrol?0:2]].includes(squad);
             await panel.getByLabel('Create actors when the map starts').setChecked(active);
             if(active)await number('Squad amount',1);
           }
         }
-        await selector.selectOption(squads[1].name);
+        await selector.selectOption(squads[patrolIndex].name);
         if(!await route.evaluate(el=>el.open))await route.locator(':scope > summary').click();
-        const approach=passage?[[2,0,0],[4,0,0]]:[[2,-2,0],[11,-2,0]];
+        const approach=reversePatrol?[[18,0,0],[16,0,0]]:passage?[[2,0,0],[4,0,0]]:[[2,-2,0],[11,-2,0]];
         for(const [index,[x,y]] of approach.entries()){
           await route.getByLabel('Campaign patrol point',{exact:true}).selectOption({index});
           for(const [axis,n] of [['X',x],['Y',y],['Z',0]]){
@@ -1651,7 +1653,7 @@ try {
         }else await orders.click({timeout:8000});
         await route.locator(':scope > summary').click();
         await page.keyboard.press('Control+s');
-        const positions=async()=> (await read())[1].patrol.points.map(p=>p.position);
+        const positions=async()=> (await read())[patrolIndex].patrol.points.map(p=>p.position);
         await expect.poll(positions,{timeout:12000}).toEqual(approach);
         if(passage){
           const id=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
@@ -1671,11 +1673,12 @@ try {
           await seams.getByLabel('Fit passage to shared wall area').check();
           const patrolPicker=seams.getByRole('combobox',{name:'Squad patrol',exact:true});
           await expect(patrolPicker).toBeVisible({timeout:5000});
-          await patrolPicker.selectOption(squads[1].name);
-          await expect(patrolPicker).toHaveValue(squads[1].name);
+          await patrolPicker.selectOption(squads[patrolIndex].name);
+          await expect(patrolPicker).toHaveValue(squads[patrolIndex].name);
+          if(reversePatrol)await seams.getByLabel('Start at the other door').check();
           console.log('Passage target',room.position,twin.position,await seams.locator('small[role=status]').allTextContents());
           await seams.getByRole('button',{name:'Create connecting corridor + patrol',exact:true}).click({timeout:8000});
-          const through=[...approach,[8,0,0],[12,0,0]];
+          const through=[...approach,...(reversePatrol?[[12,0,0],[8,0,0]]:[[8,0,0],[12,0,0]])];
           for(const key of ['', 'Control+z','Control+y']){
             if(key)await page.keyboard.press(key);
             const undo=key==='Control+z';
@@ -1687,27 +1690,31 @@ try {
             expect(portals).toHaveLength(undo?2:4);
           }
           await mode.getByRole('button',{name:'AI encounters',exact:true}).click();
-          await selector.selectOption(squads[1].name);
+          await selector.selectOption(squads[patrolIndex].name);
           if(!await route.evaluate(el=>el.open))await route.locator(':scope > summary').click();
           await route.getByLabel('Campaign patrol point',{exact:true}).selectOption({index:3});
           await route.getByRole('button',{name:'Add patrol point',exact:true}).click();
+          if(reversePatrol){
+            const x=route.getByLabel('Campaign patrol X',{exact:true});
+            await x.fill('6');await x.press('Enter');
+          }
           await page.keyboard.press('Control+s');
-          const all=[...through,[14,0,0]];
+          const all=[...through,[reversePatrol?6:14,0,0]];
           await expect.poll(positions,{timeout:12000}).toEqual(all);
           await page.reload();
           await chooseTool(page,'Map library');
           await page.locator('.map-card[data-project-id="'+id+'"]').click();
           await chooseTool(page,'Level editor');
           await mode.getByRole('button',{name:'AI encounters',exact:true}).click();
-          await selector.selectOption(squads[1].name);
+          await selector.selectOption(squads[patrolIndex].name);
           await expect(route.locator(':scope > summary')).toContainText('5 points');
           expect(await positions()).toEqual(all);
-          expect((await read()).map(e=>e.startActive?e.starts.length:0)).toEqual([0,1,1,0]);
+          expect((await read()).map(e=>e.startActive?e.starts.length:0)).toEqual(reversePatrol?[1,0,0,1]:[0,1,1,0]);
           console.log('Reopened fitted passage and patrol',JSON.stringify(all));
         }
         const reviewed=await read();
         expect(reviewed.every(e=>e.team==='human')).toBe(true);
-        expect(reviewed[1].behavior).toMatchObject({initialState:'moving_loop_back_and_forth',returnState:'moving_loop_back_and_forth'});
+        expect(reviewed[patrolIndex].behavior).toMatchObject({initialState:'moving_loop_back_and_forth',returnState:'moving_loop_back_and_forth'});
       }
       const projectId=(await call('bootstrap')).entries.find(e=>e.title===playTitle).id;
       const renderHandoff=process.env.SPARK_SQUAD_HANDOFF==='render';
@@ -1914,7 +1921,7 @@ try {
       }
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
-      receipt.squadCopy={single,crew,crossing,passage,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={single,crew,crossing,passage,reversePatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';
