@@ -1015,10 +1015,17 @@ function verifyRoomPeers(host,guest,matched,hostRelease,name,counts,positions,cl
 function verifyWavePickup(log,pickup,matched,victory=false){
   const frames=nativeItemFrames(log);
   const tag=pickup.tag.toLowerCase().replace(/\.weapon$/,'');
-  assertion(tag).toBe(victory?'weapons/assault rifle/assault rifle':'weapons/shotgun/shotgun');
+  const grouped=pickup.grouped===true&&!victory;
+  if(grouped)assertion(tag).toMatch(/^gs_assets_.*\/weapons\/needler\/needler$/);
+  else assertion(tag).toBe(victory?'weapons/assault rifle/assault rifle':'weapons/shotgun/shotgun');
   const [lead,...reinforcements]=matched;
   const before=frames.filter(f=>f.tick>0&&f.tick<lead.death&&f.items.length);
-  const drops=frames.flatMap(f=>f.items.filter(i=>i.tag===tag)).sort((a,b)=>a.tick-b.tick);
+  const all=frames.flatMap(f=>f.items.filter(i=>i.tag===tag)).sort((a,b)=>a.tick-b.tick);
+  const drops=grouped?all.filter(i=>Math.hypot(i.pos[0]-pickup.position[0],i.pos[1]-pickup.position[1])<0.25):all;
+  if(grouped){
+    assertion(new Set(all.map(i=>i.id)).size).toBe(2);
+    assertion(all[0].tick).toBeGreaterThanOrEqual(lead.death);
+  }
   console.log('Supply trace',JSON.stringify({samples:frames.length,first:before[0]?.tick,lastBefore:before.at(-1)?.tick,
     release:drops[0],last:drops.at(-1)?.tick,lead,reinforcements}));
   assertion(before.length).toBeGreaterThan(0);
@@ -1130,6 +1137,11 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   if(move)Object.assign(env,{SPARK_NATIVE_WAVE_ZONES:'1',SPARK_NATIVE_MOVE_ROUND:'1'});
   else Object.assign(env,{SPARK_NATIVE_WAVE_PICKUP:'1',SPARK_NATIVE_ZOMBIE_AUTHORING:survival?'1':'0'});
   if(transfer)env.SPARK_NATIVE_ROOM_TRANSFER='1';
+  const groupWeapon=process.env.SPARK_QA_ROOM_WEAPON==='1';
+  if(groupWeapon){
+    assertion(suite).toBe('survival-shader-coop');
+    env.SPARK_NATIVE_ROOM_WEAPON='1';
+  }
   if(paired)env.SPARK_NATIVE_ROOM_PAIR='1';
   if(midPreset)env.SPARK_NATIVE_WAVE_PRESET='middle';
   if(late)env.SPARK_NATIVE_LATE_JOIN='1';
@@ -1185,7 +1197,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
       assertion(report.recovery.compiled).toBeGreaterThanOrEqual(2);
       console.log('Transferred material',JSON.stringify(report.recovery));
     }
-    assertion(report.survivalConnection.links.map(r=>r.event)).toEqual(Array(2).fill({kind:'waveCleared',wave:1}));
+    assertion(report.survivalConnection.links.map(r=>r.event)).toEqual(Array(groupWeapon?3:2).fill({kind:'waveCleared',wave:1}));
   }
   const names=await fs.readdir(files);
   assertion(names).toHaveLength(2);
@@ -1202,9 +1214,19 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   const proof={suite,runtime,cacheSha256,receiptSha256,source:move?report.roomSourceSha256:report.preparation.sourceSha256,nativePositions,nativeFacings};
   let pickup,reward;
   if(!move){
-    assertion(report.survivalConnection.pickups).toHaveLength(sets?2:1);
+    assertion(report.survivalConnection.pickups).toHaveLength(sets||groupWeapon?2:1);
     [pickup,reward]=report.survivalConnection.pickups;
-    assertion(pickup).toMatchObject({startsHidden:true,tag:'weapons/shotgun/shotgun.weapon'});
+    if(groupWeapon){
+      assertion(report.groupWeapon.undoRedo).toBe(true);
+      const tag=report.groupWeapon.nativePath.replaceAll('\\','/')+'.weapon';
+      assertion(tag).toMatch(/^gs_assets_.*\/weapons\/needler\/needler\.weapon$/);
+      assertion(pickup.name).not.toBe(reward.name);
+      assertion(pickup.position).not.toEqual(reward.position);
+      for(const row of [pickup,reward])assertion(row).toMatchObject({startsHidden:true,tag});
+      pickup={...pickup,grouped:true};
+      reward={...reward,grouped:true};
+      proof.groupWeapon=report.groupWeapon;
+    }else assertion(pickup).toMatchObject({startsHidden:true,tag:'weapons/shotgun/shotgun.weapon'});
     if(timeout){
       if(revise){
         assertion(report.limitChanges.map(r=>r.ms)).toEqual([3000,7000,5000]);
@@ -1454,6 +1476,14 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   const waves=matchRoundWaves(first,nativeCounts,nativePositions),matched=waves.flat();
   const release=move?undefined:checkRoundRelease(log,pickup,waves,clear);
   const peers=paired?verifyRoomPeers(log,guestLog,matched,release,name,nativeCounts,nativePositions,clear,late):undefined;
+  if(groupWeapon){
+    const second=checkRoundRelease(log,reward,waves,clear);
+    const guest=checkRoundRelease(guestLog,reward,matchRoundWaves(peers.copies,nativeCounts,nativePositions),clear);
+    assertion(second.first.id).not.toBe(release.first.id);
+    assertion(guest.first.id).not.toBe(peers.release.first.id);
+    compareRoundPeers(matched,peers.copies,second,guest);
+    proof.secondPickup={host:second,guest};
+  }
   console.log('Native round verified',JSON.stringify({...proof,matched,release,peers}));
 }
 

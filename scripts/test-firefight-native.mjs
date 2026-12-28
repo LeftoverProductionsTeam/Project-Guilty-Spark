@@ -43,6 +43,7 @@ const carryShader=transferRoom&&process.env.SPARK_NATIVE_ROOM_SURFACE==='carry';
 const midPreset=process.env.SPARK_NATIVE_WAVE_PRESET==='middle';
 const lateJoin=midPreset&&process.env.SPARK_NATIVE_LATE_JOIN==='1';
 if(midPreset&&(!wavePickup||!zombieModeReview||resultReview||transferRoom||moveRoom))throw Error('Mid-round preset placement needs the stock Survival supply fixture.');
+const groupWeapon=carryShader&&process.env.SPARK_NATIVE_ROOM_WEAPON==='1';
 const roomPair=(carryShader||midPreset)&&process.env.SPARK_NATIVE_ROOM_PAIR==='1';
 const surfaceRecovery=transferRoom&&process.env.SPARK_NATIVE_ROOM_SURFACE==='1';
 const sourceShader=surfaceRecovery||carryShader;
@@ -1071,6 +1072,11 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      report.recovery={mapSha256:await hash(sourceMap)};
      [texture]=await call('import_paths',{paths:[sourceMap]});
      expect(texture.inspection.header.version).toBe(13);
+     if(groupWeapon){
+      const weapon=texture.inspection.tags.find(t=>t.class==='weap'&&t.path.replaceAll('\\','/').toLowerCase()==='weapons/needler/needler');
+      expect(weapon).toBeTruthy();
+      report.groupWeapon={sourceTitle:texture.project.title,tagId:weapon.id};
+     }
      expect(texture.inspection.sha256).toBe(report.recovery.mapSha256);
      shader=texture.inspection.tags.find(t=>t.class==='senv'&&t.path.replaceAll('\\','/').endsWith('/b40_metal plate floor ext'));
      expect(shader).toBeTruthy();
@@ -1166,6 +1172,10 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    await page.reload();
    if(presetReview){await chooseTool(page,'Map library');console.log('Round projects',title,await page.locator('.map-card').allTextContents(),(await call('bootstrap')).entries.map(e=>e.title));}
+   if(groupWeapon){
+    await chooseTool(page,'Map library');await open(report.groupWeapon.sourceTitle);
+    await chooseTool(page,'Map library');
+   }
    await open(title);await chooseTool(page,creatorModeReview?'Creator Studio':'Firefight rules');
    if(creatorModeReview){
     await page.getByRole('tab',{name:'Game modes',exact:true}).click();
@@ -1408,11 +1418,11 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     const wave=p.firefight.waves[midPreset&&reopen?3:0].id;
     for(const [section,label] of [[/^Doors and machines · /,'Opening wave for Supply barricade'],[/^Map pickups · /,'Release wave for Supply shotgun']]){
      if(timeoutReview&&label.startsWith('Opening wave'))continue;
-     if(transferRoom&&!reopen&&label.startsWith('Release wave'))continue;
+     if(transferRoom&&!groupWeapon&&!reopen&&label.startsWith('Release wave'))continue;
      const heading=page.locator('summary').filter({hasText:section});
      await revealPagedControl(heading);
      if(!await heading.evaluate(el=>el.parentElement.open))await heading.click();
-     const control=transferRoom&&label.startsWith('Release wave')?page.getByLabel(/^Release wave for Room reward/):page.getByLabel(label,{exact:true});
+     const control=transferRoom&&label.startsWith('Release wave')?groupWeapon?page.getByLabel('Release wave for Local shotgun',{exact:true}):page.getByLabel(/^Release wave for Room reward/):page.getByLabel(label,{exact:true});
      await revealPagedControl(control);
      if(!reopen){
       await expect(control).toHaveValue('');
@@ -1547,13 +1557,49 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     for(const [key,expected] of [['z',placed],['z',before],['y',placed],['y',moved]]){
      await page.keyboard.press('Control+'+key);await expect.poll(snapshot).toEqual(expected);
     }
+    if(groupWeapon){
+     await page.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'Objects & gameplay',exact:true}).click({timeout:8000});
+    }
     const toggle=page.getByRole('button',{name:'World Outliner',exact:true});
     if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
     const tree=page.getByRole('complementary',{name:'World Outliner',exact:true});
     await tree.getByLabel('Search scene objects').fill('Local shotgun');
     await tree.getByRole('button',{name:'Local shotgun',exact:true}).click({timeout:6000});
-    await tree.getByRole('button',{name:'Delete',exact:true}).click({timeout:6000});
-    moved.items.splice(1,1);
+    if(groupWeapon){
+     const match=page.getByRole('button',{name:'Select matching objects',exact:true});
+     if(!await match.isVisible())await openDrawer(page,'Inspector');
+     await match.click({timeout:8000});
+     await openDrawer(page,'Asset library');
+     const assets=page.getByRole('region',{name:'Asset library panel',exact:true});
+     const sourceProjectId=report.recovery.sourceId,sourceSha256=report.recovery.mapSha256;
+     await assets.getByLabel('Asset library map',{exact:true}).selectOption(sourceProjectId,{timeout:12000});
+     await assets.getByLabel('Asset library type',{exact:true}).selectOption('weap');
+     await assets.getByLabel('Search loaded assets',{exact:true}).fill('needler');
+     await assets.getByRole('button',{name:/^Replace 2 selected objects with needler$/i}).click({timeout:12000});
+     const {tagId}=report.groupWeapon;
+     await expect.poll(async()=>(await snapshot()).items.filter(i=>i.sourceProjectId===sourceProjectId&&i.tagId===tagId).length,{timeout:90000}).toBe(2);
+     const next=await snapshot();
+     const imports=next.imports.filter(b=>b.tagClass==='weap');
+     expect(imports).toHaveLength(1);
+     const [binding]=imports;
+     expect(binding).toMatchObject({sourceProjectId,sourceSha256,tagId});
+     expect(binding.fileCount).toBeGreaterThan(1);
+     expect(binding.nativePath).toMatch(/^gs_assets_/);
+     expect(await hash(path.join(library,'asset-imports',id,binding.id,'import.json'))).toBe(binding.receiptSha256);
+     const tagPath=next.items[1].tagPath;
+     expect(tagPath.replaceAll('\\','/')).toBe('weapons/needler/needler');
+     expect(next).toEqual({...moved,imports:[...moved.imports,binding],items:moved.items.map(i=>
+      i.tagClass==='weap'?{...i,tagId,tagPath,sourceProjectId,sourceSha256}:i)});
+     await page.evaluate(()=>document.activeElement?.blur());
+     await page.keyboard.press('Control+z');await expect.poll(snapshot).toEqual(moved);
+     await page.keyboard.press('Control+y');await expect.poll(snapshot).toEqual(next);
+     Object.assign(moved,next);
+     Object.assign(report.groupWeapon,{nativePath:binding.nativePath,fileCount:binding.fileCount,receipt:binding.receiptSha256,undoRedo:true});
+     console.log('Replaced two linked pickups',JSON.stringify(report.groupWeapon));
+    }else{
+     await tree.getByRole('button',{name:'Delete',exact:true}).click({timeout:6000});
+     moved.items.splice(1,1);
+    }
     await expect.poll(snapshot).toEqual(moved);
     await save(id);
     p.quickForge.placements=moved.items;
@@ -1715,7 +1761,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     if(timeline){
      await chooseTool(page,'Firefight rules');
      await timelineFields(true);
-     expect(rules).toHaveLength(sets?3:2);
+     expect(rules).toHaveLength(sets||groupWeapon?3:2);
      expect(rules.every(r=>r.enabled&&r.once&&r.actions.length===1)).toBe(true);
     }
     if(sets){
@@ -1943,6 +1989,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      const tag=(await field('weapon_palette['+paletteIndex+'].name')).replaceAll('\\','/');
      const position=(await field(row+'.position')).split(',').map(Number);
      expectedPickup.position.forEach((coordinate,axis)=>expect(position[axis]).toBeCloseTo(coordinate,4));
+     if(groupWeapon)expect(tag).toBe(report.groupWeapon.nativePath.replaceAll('\\','/')+'.weapon');
      if(enhancedResupplyReview){
       const expectedPath=index?originalPistol:originalShotgun;
       const binding=report.originalZombie.bindings.find(item=>item.tagPath.replaceAll('\\','/')===expectedPath);
