@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 115 of 475 verified (24.21%), 355 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 116 of 475 verified (24.42%), 354 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**BSPW-native-build · [Windows H1A receipt](fixtures/bsp-workshop-native.json)** · H1A Workshop Windows GUI 66ff657a produced MCC13 7d40da5a in 14.275 s. GUI and CLI JMS hashes matched cc78c67c. Independent structure readback counted three clusters and two portals. CE traversal below belongs to later CE builds. The [private Save check](CREATOR_HANDOFF.md#save-a-workshop-edit) covers a separate build. The original MCC player walkthrough and peer movement remain open.
 
 **C54 · [Native launch and recorded-session evidence](fixtures/c54-workbench-polish.json) · [Scope and controls](CONTINUATION_54_ENGINEERING.md).**
 

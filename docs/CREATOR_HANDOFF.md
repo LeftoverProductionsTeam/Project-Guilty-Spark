@@ -1,5 +1,13 @@
 # Spark creator handoff
 
+## Save a Workshop edit
+
+In **Level editor → BSP Workshop**, choose **Two rooms + corridor + ramp** in a blank project and press **Ctrl+S**. Wait for **Saved** before closing. Reopen the project, undo the example and save, then redo and save to restore it. If a change fails or is interrupted, correct the reported problem and retry the change before saving. In VR, wait for **Updating terrain…** to clear before sculpting again.
+
+**Private Windows verification** · ffb15c89d221f3671e9190d4fd680f326909c8d4, executable SHA-256 `1377943b5b11b4dec419e7827073127bc8e89d5b472672e1e662919ee0247454`. The guarded Workshop-only run used real desktop controls and native storage. Immediate Save retained all four brushes with no pending edits. After a full process restart, Undo and Redo both saved. Descriptor hashes began 734dbf4a, 148687d6 and e06ee612. This run closed the tested sequence only. It did not reproduce every earlier intermittent failure or compile or play this project. The 12 browser scenarios across focused runs covered interrupted or rejected edits, retries, transfer, Firefight and controller input separately. The source suite passed 68 tests.
+
+**Run measurements** · The release compile took 6 min 57 s. The guarded session took 442.995 s, with 3,825 MiB peak job commit during the build and 152 MiB sampled desktop VRAM change. Temporary output peaked at 2,139,298,299 logical bytes. The workspace and compiler output were disposed. Latest remained f8367908 with 73,214,601 bytes in its four top-level files. This was a verification-only run without installation.
+
 **Multiplayer starts in existing maps** · In **Level editor → Objects → Player spawns**, choose **Edit all player spawns** or filter the list and choose **Edit matching player spawns**. In **Inspector**, choose **Spawn team** and **Player start game modes**. For a mixed selection, **Apply game modes** replaces the filters for every selected start. **Reset selected player starts** restores their original rules.
 
 For a two-player flag test, choose **Private match game type → Capture the Flag** and **Two players on this PC**. If Play is unavailable, choose **Edit player start**. Enable Capture the Flag at a Red start, then select a Blue start at the opposite base and enable it there too. Leave room around each spawn. Choosing adjacent starts and changing one team left the second player unable to spawn in our Blood Gulch test. Save, reopen and press **Play**. Stock maps that depend on shared resources need a Custom Edition source build first. Open that build as a separate map for direct edits. [Windows test and exact map hashes](COMPATIBILITY_MATRIX.md#paired-ce-start-repair).
