@@ -1047,6 +1047,25 @@ Open **Settings & tools → Interface Studio → Window**. Use **Window transpar
 
 The guarded window-glass case used GuiltySpark.exe a7928f7b429e7b9602d8c328b2d1251a76d65882bf414f5d9449e08a5527fb36. Median RGBA values from the native WebView were 33/42/49/255 before and after reset, 113/38/31/179 over the window controls before and after restart, 105/31/23/179 on the dialog and 135/61/48/179 on the viewport. The test used the real map creation controls through the tint layer. It did not capture other windows or measure physical display calibration. Wall time 16.496 s, peak job commit 2,743 MiB, desktop VRAM delta 220 MiB and peak temporary output 106,458,109 bytes, disposed.
 
+### Keep a recovery point before a build
+
+1. Open **Settings & tools → Storage & Cache**. Choose **Maximum automatic map backups** and click **Save limit**. The default **None** leaves automatic backups off. Choose **Back up now** to keep a manual copy.
+2. Under **Games & tools → Preferences**, set **Interval in minutes** and click **Apply preferences**. Keep the edited map active. When the automatic slots are full, review old backups to free a slot. Spark leaves the existing copies in place.
+3. With automatic backups enabled, **Build map** makes a separate safety copy before compiling. Open **Preservation record** to preview a snapshot before confirming a restore. Review the restored map and use Undo if you need the draft you had before restoring.
+
+Installed f8367908 saved a four-volume Workshop immediately. With one automatic slot, Back up now and Build map each retained separate four-volume snapshots. The actual one-minute timer captured Timed objective, observed after 60.704 s. After saving Next objective an additional native periodic request at capacity created nothing. All three hashes and both versions survived restart. The separate Windows 8c8cff1e restore run preserved an unsaved mission in a safety copy, refused a stale revision and verified the restored descriptor, Undo and Redo after restart. Core tests separately cover source identity and interrupted files.
+
+The installed run used `scripts/test-firefight-native.mjs` with `SPARK_NATIVE_WORKSHOP_SAVE_ONLY=1` and `SPARK_NATIVE_SNAPSHOT_SCHEDULE=1` in a disposable profile. Two normal exits and no page errors. The timer ran in real time. The check at capacity used a separate native request. The build check covers creation of its safety copy only. The earlier intermittent immediate Save issue did not reproduce on this run. [Separate restore results](RUNTIME_INTEGRATION_20261107.md#18-november---native-project-snapshot-restore).
+
+| Item | SHA-256 |
+| --- | --- |
+| Installed Spark | `a7928f7b429e7b9602d8c328b2d1251a76d65882bf414f5d9449e08a5527fb36` |
+| Manual | `c2567832370f719de35783663426bfe65bf772215cfb7831cfaabb589cb918a6` |
+| Before build | `577a964f23084e535a13bdc92fd2fb324253f371bbfb0d18c18ff0804bda5c51` |
+| Timed | `903860d640b9303cc3923f3d58cccbd0856494f09dfe26ab48bf1a9acc518a99` |
+
+The guard reported 75.689 seconds, 2,735 MiB peak committed memory, a 299 MiB desktop VRAM increase and 83,571,285 temporary logical bytes at peak. The workspace was disposed.
+
 ### Change the Undo limit and recover a room edit
 
 1. Open **Settings & tools → Games & tools → Preferences**. In **Advanced folders, backups & preferences** find **Undo history limit**. The default is 100 actions per open project. Enter a whole number from 1 to 1000 and press Tab. Lowering the limit discards the oldest Undo entries and the most distant Redo entries in open maps. Raising it again cannot recover them.

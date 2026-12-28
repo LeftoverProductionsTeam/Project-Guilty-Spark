@@ -131,9 +131,11 @@ const workshopHistory=process.env.SPARK_NATIVE_WORKSHOP_HISTORY==='1';
 const missionSaveStress=process.env.SPARK_NATIVE_MISSION_SAVE_STRESS==='1';
 const recoveryFailure=process.env.SPARK_NATIVE_SAVE_RECOVERY_FAILURE==='1';
 const snapshotRestore=process.env.SPARK_NATIVE_SNAPSHOT_RESTORE==='1';
+const snapshotSchedule=process.env.SPARK_NATIVE_SNAPSHOT_SCHEDULE==='1';
+if(snapshotSchedule&&(!saveOnly||workshopHistory||snapshotRestore||recoveryFailure||missionSaveStress||ceMissionReview||moveRoom))throw Error('Snapshot scheduling requires the isolated Workshop save profile.');
 if(workshopHistory&&(!saveOnly||missionSaveStress||recoveryFailure||snapshotRestore||moveRoom))throw Error('Workshop history needs the two-room Save-only profile.');
 if((missionSaveStress||recoveryFailure||snapshotRestore)&&(!saveOnly||ceMissionReview))throw Error('Save stress and recovery checks require the isolated no-SDK Save workflow');
-const report={scope:snapshotRestore?'native-project-snapshot-restore':recoveryFailure?'native-save-recovery-failure':missionSaveStress?'native-seven-objective-save-stress':saveOnly?'native-workshop-immediate-save-only':'native-solo-creator',schemaVersion:1,complete:false,mockedIpc:false,gameplayVerified:false,appSha256:await hash(app),sourcePreparation:{},errors:[],normalRestarts:0};
+const report={scope:snapshotSchedule?'native-snapshot-schedule':snapshotRestore?'native-project-snapshot-restore':recoveryFailure?'native-save-recovery-failure':missionSaveStress?'native-seven-objective-save-stress':saveOnly?'native-workshop-immediate-save-only':'native-solo-creator',schemaVersion:1,complete:false,mockedIpc:false,gameplayVerified:false,appSha256:await hash(app),sourcePreparation:{},errors:[],normalRestarts:0};
 let browser,page,child,call,ceScenario;
 try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
  // Legacy Invader resolves the SDK's longest Unicode tag paths within MAX_PATH.
@@ -658,6 +660,65 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    report.immediateWorkshopSave={realUi:true,immediate:saveOnly,brushes:p.quickForge.workshop.brushes.length,dirty:(await state(created.project.id)).history.head.dirty};
    if(saveOnly){
     report.sourcePreparation={scope:'No SDK/tag staging or native compilation required for this Save reproduction'};
+    if(snapshotSchedule){
+     const id=created.project.id,record=report.snapshotSchedule={};
+     const list=()=>call('list_project_snapshots',{projectId:id});
+     const preview=row=>call('preview_project_snapshot',{projectId:id,snapshotId:row.id,sha256:row.sha256});
+     const automatic=async()=>(await list()).filter(r=>r.reason==='periodic');
+     const press=async button=>{await revealPagedControl(button);await button.click();};
+     const settings=()=>chooseTool(page,'Settings & tools');
+     const tab=name=>page.getByRole('tab',{name,exact:true}).click();
+     await settings();await tab('Storage & Cache');
+     const storage=page.getByRole('region',{name:'Storage and cache settings',exact:true});
+     const limit=storage.getByLabel('Maximum automatic map backups',{exact:true});
+     await revealPagedControl(limit);await limit.selectOption('1');
+     await press(storage.getByRole('button',{name:'Save limit',exact:true}));
+     await expect.poll(async()=>(await call('open_project',{id})).project.automaticBackupRetention).toBe(1);
+     await press(storage.getByRole('button',{name:'Back up now',exact:true}));
+     await expect.poll(async()=>(await list()).filter(r=>r.reason==='manual').length).toBe(1);
+     const manual=(await list()).find(r=>r.reason==='manual');
+     expect((await preview(manual)).quickForge.workshop.brushes).toHaveLength(4);
+     record.manual=manual.sha256;
+     console.log('SCHEDULE_MANUAL',manual.sha256);
+     await chooseTool(page,'Level editor');
+     const build=page.getByRole('button',{name:'Build map',exact:true});
+     await press(build);
+     await expect.poll(async()=>(await list()).filter(r=>r.reason==='before-build').length,{timeout:14000}).toBe(1);
+     const safety=(await list()).find(r=>r.reason==='before-build');
+     expect((await preview(safety)).quickForge.workshop.brushes).toHaveLength(4);
+     record.beforeBuild=safety.sha256;
+     console.log('SCHEDULE_BUILD',safety.sha256);
+     await settings();await tab('Games & tools');await tab('Preferences');
+     const interval=page.getByRole('spinbutton',{name:'Interval in minutes',exact:true});
+     await revealPagedControl(interval);await interval.fill('1');
+     await press(page.getByRole('button',{name:'Apply preferences',exact:true}));
+     await expect.poll(async()=>(await call('bootstrap')).settings.snapshotIntervalMinutes,{timeout:10000}).toBe(1);
+     const started=Date.now();
+     await chooseTool(page,'Creator Studio');await openMissionBeats(page);
+     await press(page.getByRole('button',{name:'Add beat',exact:true}));
+     const title=page.locator('.studio-mission-record').first().getByRole('textbox',{name:'Title',exact:true});
+     await revealPagedControl(title);await title.fill('Timed objective');
+     await expect.poll(async()=>(await state(id)).history.head.dirty).toBe(true);
+     expect(await automatic()).toHaveLength(0);
+     console.log('SCHEDULE_WAIT',await title.inputValue());
+     await expect.poll(async()=>(await automatic()).length,{intervals:[55000,2500,2500,5000],timeout:85000}).toBe(1);
+     record.elapsedMs=Date.now()-started;
+     const timed=(await automatic())[0];
+     expect((await preview(timed)).studio.missions[0].title).toBe('Timed objective');
+     record.timed=timed.sha256;
+     await title.fill('Next objective');await save(id);
+     // Exercise the same native cap with a genuinely different saved revision.
+     expect((await call('open_project',{id})).project.studio.missions[0].title).toBe('Next objective');
+     expect(await call('create_project_snapshot',{projectId:id,reason:'periodic'})).toBeNull();
+     const kept=async()=>{const rows=await list();expect(rows.filter(r=>r.reason==='periodic')).toHaveLength(1);
+      for(const row of [manual,safety,timed])expect(rows.find(r=>r.id===row.id)?.sha256).toBe(row.sha256);};
+     await kept();record.capRefused=true;
+     await close();await start();await chooseTool(page,'Map library');await open(created.project.title);
+     await kept();expect((await preview(timed)).studio.missions[0].title).toBe('Timed objective');
+     expect((await call('open_project',{id})).project.studio.missions[0].title).toBe('Next objective');
+     record.reopened=true;
+     await close();return;
+    }
     if(snapshotRestore){
      const id=created.project.id,record=report.snapshotRestore={};
      const projectDir=await assertQaOutputPath(path.join(library,'projects',id),{reservationBytes:0});
