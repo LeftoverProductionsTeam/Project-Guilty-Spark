@@ -12,6 +12,92 @@ import {promisify} from 'node:util';
 import {chromium,expect as assertion} from '@playwright/test';
 import {chooseTool,openDrawer,openStudioMenu,revealPagedControl,createMultiplayerMap} from '../tests/ui/helpers/navigation.ts';
 const [source,destination,nativeMap,invaderDirectory]=process.argv.slice(2);
+async function checkOfflineInvader(page,restart,invoke,root) {
+  const expect=assertion.configure({timeout:12000});
+  const source=path.resolve('tools/invader');
+  const sha=async p=>crypto.createHash('sha256').update(await fs.readFile(p)).digest('hex');
+  const id='e53229f0d65c0ec0df5ce70f77ab690776fc9e2eb720ba0c221dd4470f8deef4';
+  const file='invader-info.exe';
+  expect(await sha(path.join(source,file))).toBe(id);
+  const preferences=async()=>{
+    await chooseTool(page,'Settings & tools');
+    await page.getByRole('tab',{name:'Games & tools',exact:true}).click();
+    await page.getByRole('tab',{name:'Preferences',exact:true}).click();
+    const folder=page.getByRole('textbox',{name:'Invader utilities',exact:true});
+    await revealPagedControl(folder);
+    return folder;
+  };
+  const saved=async()=>(await invoke(page,'bootstrap')).settings.invaderDirectory;
+  const apply=async folder=>{
+    await page.getByRole('button',{name:'Apply preferences',exact:true}).click();
+    await expect.poll(saved).toBe(folder);
+  };
+  const consoleCheck=async folder=>{
+    console.log('Checking selected installation',path.basename(folder));
+    await chooseTool(page,'Online');
+    await page.getByRole('button',{name:'Runtime adapters',exact:true}).click();
+    const runtime=page.getByRole('combobox',{name:'Runtime adapter',exact:true});
+    await runtime.selectOption('haloCustomEdition');
+    await page.getByText('Advanced · installed tool identity & separate launchers',{exact:true}).click();
+    const card=page.locator('.gs-tool-shelf:visible .gs-tool-card').filter({hasText:'Invader · read-only info'});
+    await expect(card).toHaveCount(1);
+    const inventory=await invoke(page,'toolchain_inventory',{runtimeId:'haloCustomEdition'});
+    const info=inventory.find(x=>x.id==='invaderInfo');
+    expect(info?.available).toBe(true);
+    const binary=path.join(folder,file);
+    expect(await fs.realpath(info.executable)).toBe(await fs.realpath(binary));
+    expect(await sha(binary)).toBe(id);
+    await card.getByRole('button',{name:'Run safe info (-i)',exact:true}).click();
+    const output=page.locator('[aria-label="Integrated tool inspection result"]');
+    await expect(output).toContainText('Exit code: 0');
+    await expect(output.locator('code')).toHaveText(id);
+    await expect(output.locator('pre')).toContainText('Invader 0.55.0.r4134.33518109');
+    console.log('Invader Info verified in Spark',path.basename(folder),id);
+  };
+  const folder=await preferences();
+  await folder.fill(source);
+  await page.getByRole('combobox',{name:'Official Editing Kit family',exact:true}).selectOption('legacyHek');
+  const before=await saved();
+  console.log('Checking Invader copy in Preferences');
+  await page.getByRole('button',{name:'Make offline copy',exact:true}).click();
+  await expect(folder).toHaveValue(/[\\/]tool-cache[\\/]invader[\\/][a-f0-9]{24}$/);
+  const cache=await folder.inputValue();
+  expect(await saved()).toBe(before);
+  const parent=path.join(root,'library','tool-cache','invader');
+  expect(await fs.realpath(path.dirname(cache))).toBe(await fs.realpath(parent));
+  const manifest=JSON.parse(await fs.readFile(path.join(cache,'cache-manifest.json'),'utf8'));
+  expect(manifest.immutableCacheId.slice(0,24)).toBe(path.basename(cache));
+  const names=['invader-info.exe','invader-build.exe','invader-extract.exe','GPLv3.txt','LICENSE.md'];
+  for(const entry of await fs.readdir(path.join(source,'licenses'),{recursive:true,withFileTypes:true})){
+    if(entry.isFile())names.push(path.relative(source,path.join(entry.parentPath,entry.name)));
+  }
+  expect(manifest.files.map(f=>f.filename).sort()).toEqual(names.sort());
+  const identity=crypto.createHash('sha256');
+  for(const item of manifest.files){
+    expect(await sha(path.join(source,item.filename))).toBe(item.sha256);
+    const copy=path.join(cache,item.filename);
+    expect(await sha(copy)).toBe(item.sha256);
+    expect((await fs.stat(copy)).size).toBe(item.bytes);
+    const size=Buffer.alloc(8);
+    size.writeBigUInt64LE(BigInt(item.bytes));
+    identity.update(item.filename).update(item.sha256).update(size);
+  }
+  expect(identity.digest('hex')).toBe(manifest.immutableCacheId);
+  await apply(cache);
+  page=await restart();
+  expect(await saved()).toBe(cache);
+  await consoleCheck(cache);
+  const restore=await preferences();
+  await expect(restore).toHaveValue(cache);
+  await restore.fill(source);
+  await apply(source);
+  page=await restart();
+  expect(await saved()).toBe(source);
+  await consoleCheck(source);
+  expect(await fs.readdir(parent)).toEqual([path.basename(cache)]);
+  return {sha:id,files:names.length,cacheId:manifest.immutableCacheId,restarted:true,restored:true};
+}
+
 function campaignCase(name){
   if(name==='mcc-h2-pickup-play')return {folder:'lockout-host',mode:'halo2_mcc',game:'halo2',file:'lockout'};
   if(name==='mcc-h2-play')return {folder:'halo2',mode:'halo2_mcc',game:'halo2',file:'03a_oldmombasa'};
@@ -42,6 +128,7 @@ if (source==='--installed') {
   const placements=h2||sequential||campaign!==undefined||destination==='mcc-paired-edits'||destination==='mcc-crates'||destination==='mcc-placements';
   const cameraRange=destination==='camera-range';
   const performanceTake=destination==='actor-performance'||cameraRange;
+  const toolCopy=destination==='invader-copy';
   const mapDrop=destination==='ce-drop';
   const bindPose=destination==='demo-bind-pose',demo=destination==='demo-scenery'||bindPose;
   const axes=destination==='forge-axis';
@@ -90,7 +177,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!mapDrop&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-pickup-play, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, ce-drop, demo-scenery, demo-bind-pose, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!toolCopy&&!mapDrop&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-pickup-play, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, invader-copy, ce-drop, demo-scenery, demo-bind-pose, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -151,7 +238,7 @@ if (source==='--installed') {
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
-        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:mapDrop?{SPARK_CHECK_CE_DROP:'1'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:mapDrop?{SPARK_CHECK_CE_DROP:'1'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -513,6 +600,7 @@ if (source==='--installed') {
         zones?result.zoneReload?.original!==original||result.zoneReload?.assignments?.length!==(room?1:2)||(room&&!result.zoneReload?.source):
         cameraRange?result.cameraRange?.sourceSha!==original||!result.cameraRange?.docked||result.cameraRange?.keys!==2:
         performanceTake?result.actorPerformance?.sourceSha!==original||!(result.actorPerformance?.poses>1)||!result.actorPerformance?.restarted:
+        toolCopy?result.scope!==destination||!result.toolCopy?.restarted||!result.toolCopy?.restored||result.toolCopy?.files!==27:
         mapDrop?result.scope!==destination||result.mapDrop?.sourceSha!==original||!result.mapDrop?.draws?.sky||!result.mapDrop?.lightmaps:
         demo?result.scope!==destination||result.demoScenery?.sourceSha!==original||!result.demoScenery?.restarted||result.demoScenery?.picks?.length!==2:
         axes?result.forgeAxes?.sourceSha!==original||!result.forgeAxes?.restarted||!result.forgeAxes?.undoRedo:
@@ -521,7 +609,7 @@ if (source==='--installed') {
         placements?result.scope!==destination||result.placements?.length!==(h2||campaign?1:sequential||destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
     if(campaign)await verifyCampaignCopy(campaign,context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
-    console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,mapDrop:result.mapDrop,demoScenery:result.demoScenery,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
+    console.log(JSON.stringify({suite:destination,cameraRange:result.cameraRange,actorPerformance:result.actorPerformance,toolCopy:result.toolCopy,mapDrop:result.mapDrop,demoScenery:result.demoScenery,forgeAxes:result.forgeAxes,forgeLayout:result.forgeLayout,windowGlass:result.windowGlass,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
   process.exit(0);
 }
@@ -10024,7 +10112,7 @@ try{
     }
     step('Installed monitor and action spacing');
   }
-  if(process.env.SPARK_CHECK_CE_DROP==='1'||process.env.SPARK_CHECK_WINDOW_GLASS==='1'||process.env.SPARK_CHECK_FORGE_AXIS==='1'||process.env.SPARK_CHECK_DEMO_SCENERY==='1'){
+  if(process.env.SPARK_CHECK_INVADER_COPY==='1'||process.env.SPARK_CHECK_CE_DROP==='1'||process.env.SPARK_CHECK_WINDOW_GLASS==='1'||process.env.SPARK_CHECK_FORGE_AXIS==='1'||process.env.SPARK_CHECK_DEMO_SCENERY==='1'){
     if(!launchOnly)throw Error('Use the isolated desktop library');
     const restart=async()=>{
       const pid=child.pid;
@@ -10034,7 +10122,11 @@ try{
       expect(path.resolve((await invoke(main,'bootstrap')).dataDirectory)).toBe(path.join(root,'library'));
       return main;
     };
-    if(process.env.SPARK_CHECK_CE_DROP==='1'){
+    if(process.env.SPARK_CHECK_INVADER_COPY==='1'){
+      report.scope='invader-copy';
+      report.toolCopy=await checkOfflineInvader(main,restart,invoke,root);
+      step('Cached Invader, checked the version and restored the original installation across two restarts',report.toolCopy);
+    }else if(process.env.SPARK_CHECK_CE_DROP==='1'){
       const {verifyCeDrop}=await import('./native-geometry-roundtrip.mjs');
       report.scope='ce-drop';
       report.mapDrop=await verifyCeDrop({page:main,map:nativeMap,invoke,appSha:report.appSha256,drop:async()=>{

@@ -1166,12 +1166,30 @@ The test called native export, registration and import directly. Installed contr
 
 Earlier runs stopped at the 4 GiB storage guard or checked the creator session after changing profiles. The passing run checks shutdown before changing libraries and retires each owned game session after both processes exit. No budget changes. Wall 467.748 s, job peak commit 7,057 MiB, minimum available RAM 10,616 MiB, minimum free commit 12,999 MiB, desktop VRAM delta 478 MiB. Peak temporary logical size 3,377,223,409 bytes. QA disposed and shared lease released. No app build or installer produced.
 
+### Installed Windows a3a4f1b0
+
+Build Latest.bat installed a3a4f1b0f85adca16df78014759fb2bfc1ca0342, executable SHA-256 `5f69f61931ed5c9defefe251bc54ff488ba065c85af54cf5b54437907b3905ff`. Native window, bootstrap, version and embedded frontend passed. Workspace ready at 833 ms measures startup only. The installer was not rebuilt.
+
+- 381.24 s total, release compilation 349 s, 3,970 MiB peak job commit, compiler and linker private peaks 3,938 and 879 MiB. QA peak 2,110,908,450 logical bytes. Latest holds four files totaling 73,327,749 bytes. No retained compiler target or QA copy.
+- Installed checks via `node scripts/test-workspace-lifecycle-native.mjs --installed <case>` used isolated libraries. All four passed with real native calls. Temporary workspaces were disposed.
+
+| Case | Seconds | Peak job commit MiB | Peak temporary logical bytes |
+| --- | ---: | ---: | ---: |
+| invader-copy | 16.257 | 2488 | 145496028 |
+| ce-drop | 17.528 | 3334 | 107260594 |
+| demo-bind-pose | 28.730 | 3359 | 119840124 |
+| demo-scenery | 27.258 | 3365 | 119918211 |
+
 ### Offline Invader copy
 
-NEW-013 and Living-13 remain incomplete. Windows source test copied the installed Invader utilities and verified the 24 license and notice files, reused the same content ID, rejected changed tool and notice bytes, and ran the pinned cached Info version probe. Separate browser settings test verified draft selection, return to original and Apply.
+Living-13 passed in Windows. NEW-013 remains open for wider tool support. On installed Spark a3a4f1b0 automated UI input selected an offline copy in Preferences. All 27 manifest entries and the version ID matched independently. After restart, the visible tool console ran cached Invader Info. After restoring the original folder and restarting, the same probe ran there. Both returned 0.
+
+Choose Settings & tools → Games & tools → Preferences. Set Invader utilities, select Make offline copy, then Apply preferences. Open Online → Runtime adapters → Halo Custom Edition → Advanced → Invader Info → Run safe info (-i). To switch back after restart, choose the original Invader utilities folder and apply again. Cache ID `a069dff82d17773c9bf571d99dd16b7dff17d12ed76c0b868439a0de2eb62c7e`. The initial driver matched two cards. Restricting the check to the visible tool shelf resolved it without changing the app.
+
+Earlier focused checks follow. Windows source test copied the installed Invader utilities and verified the 24 license and notice files, reused the same content ID, rejected changed tool and notice bytes, and ran the pinned cached Info version probe. Separate browser settings test verified draft selection, return to original and Apply.
 
 - `node scripts/cargo.mjs test -p guilty-spark --bin GuiltySpark --locked --offline -- --include-ignored --nocapture --test-threads=1 tool_cache::tests` passed three tests. The real personal copy included 42,882,529 bytes before its manifest, comprising Info, Extract, Build, LICENSE.md, GPLv3.txt and all 22 component notices. The negative cases used test files. The approved CE tool path resolved cached invader-info.exe SHA-256 `e53229f0d65c0ec0df5ce70f77ab690776fc9e2eb720ba0c221dd4470f8deef4`. Its read-only version check returned Invader 0.55.0.r4134.33518109 with exit 0. [Credits](COMMUNITY_RESEARCH_AND_CREDITS.md).
-- The browser check used simulated file selection and storage. It reached Settings & tools → Games & tools → Preferences → Invader utilities → Make offline copy and tested Use original folder before applying. Type checking passed. Installed save, restart, tool selection and return to the original installation are still pending.
+- The browser check used simulated file selection and storage. It reached Settings & tools → Games & tools → Preferences → Invader utilities → Make offline copy and tested Use original folder before applying. Type checking passed. The installed run above closes the handoff for Invader Info.
 - Guarded native test build and run took 111.602 s with peak job commit 3,364 MiB and peak temporary output 1,949,418,726 logical bytes. A prior failed compile took 118.983 s with peak temporary output 1,869,740,359 bytes. Both workspaces were disposed.
 
 ### Drop a map and view its materials
@@ -1180,7 +1198,7 @@ NEW-001 passed with `node scripts/test-workspace-lifecycle-native.mjs --installe
 
 - Spark ebed13e2f8f01d4168c5e7538ab8a0d2c104a3ca, executable SHA-256 `03d8c51f0a35b5d4fc3198e9a518fcd61a190d53b46155648627cffe7e2dd8a1`. CE609 bloodgulch.map SHA-256 `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c`. A Windows Shell data object delivered the file via OLE to the isolated editor with automatic builds disabled. No driver navigation after the drop.
 - Sky 3782541313 points to model 3782606850. An independent CE609 read of its five parts produced 296 vertices and 183 triangles. SHA-256 of little-endian float32 positions followed by uint32 triangle indices matched `83796728457b1773055f7d614003e5186eb403ce54f2957cdbb681d26297493b`. Both light colors and intensities matched the source inspection. The pixel check required a summed RGB change above 60 in both directions and a return difference below 15.
-- The baseline used the existing canvas profiler directly. The performance panel still requires a grouped build check. This verifies the editor window only. Per-shader parity, native game comparison and frame timing remain separate.
+- The baseline used the existing canvas profiler directly. On a3a4f1b0 the bottom tools panel itself enabled profiling and displayed the draw breakdown. Draw counts and 3,000 restored samples matched the baseline. This verifies the editor window only. Per-shader parity, native game comparison and frame timing remain separate.
 - 15.897 s guarded session, 2,770 MiB peak job commit, 354 MiB peak additional desktop VRAM and 107,316,397 logical bytes peak QA output. Temporary files disposed.
 
 ### Inspect multi-node models at rest
@@ -1193,9 +1211,9 @@ The vehicle tag The Undead Demolisher (3785097256) references the Warthog GBX mo
 
 Guarded desktop run 38.769 s, job peak commit 3,846 MiB, desktop VRAM delta 349 MiB, peak temporary logical size 123,861,330 bytes. Both runs disposed of temporary output. Original cache hash preserved.
 
-**Automatic framing · source only.** Outliner double-click and Frame selection use the indexed model under the placement’s scale and rotation. Perspective framing accounts for the viewport aspect, field of view, zoom and near face. Orthographic framing uses the actual frustum. Unresolved markers keep a fallback. This is original Spark code using the existing Three.js dependency.
+**Automatic framing · installed a3a4f1b0.** Outliner double-click and Frame selection use the indexed model under the placement’s scale and rotation. Perspective framing accounts for the viewport aspect, field of view, zoom and near face. Orthographic framing uses the actual frustum. Unresolved markers keep a fallback. This is original Spark code using the existing Three.js dependency.
 
-The focused texturePipeline and renderView suites passed 25 tests and TypeScript checking. Independent cache data from Scenery-1, Scenery-105, Scenery-106 and Vehicle-0 projected inside the frame in all 24 checks at aspect ratios 840/558, 0.42 and 2.4 in both camera modes. Maximum horizontal or vertical displacement was 0.745–0.870 of a half-frame per view. This is a geometry check, not an installed capture. Run demo-scenery and demo-bind-pose with the next grouped Windows candidate. Only the original ebed13e2 baseline permits the old tree zoom steps. The candidate must automatically fit every indexed vertex and pass the same surface, click and restart checks.
+The focused texturePipeline and renderView suites passed 25 tests and TypeScript checking. Independent cache data from Scenery-1, Scenery-105, Scenery-106 and Vehicle-0 projected inside the frame in all 24 checks at aspect ratios 840/558, 0.42 and 2.4 in both camera modes. Maximum horizontal or vertical displacement was 0.745–0.870 of a half-frame per view. The installed demo-scenery and demo-bind-pose checks then passed without manual zoom. Maximum normalized extents were 0.822 for Scenery-1, 0.758 for Scenery-105 and 0.734 for Vehicle-0. Picking restored pixels, visibility Undo/Redo, Save and process restart passed in both cases.
 
 ### Select native rock and tree meshes
 

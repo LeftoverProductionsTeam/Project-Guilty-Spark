@@ -1,10 +1,12 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 154 of 475 verified (32.42%), 316 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 155 of 475 verified (32.63%), 315 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**[Living-13 · Versioned offline copy](COMPATIBILITY_MATRIX.md#offline-invader-copy)** verified for the supported Invader tools. Installed Windows a3a4f1b0 verified all 27 files, selection, relaunch, version checks from both folders and return to the original installation. General tool management stays open under NEW-013. [Grouped checks](COMPATIBILITY_MATRIX.md#installed-windows-a3a4f1b0) also passed the viewport meter and automatic model framing.
 
 **[NEW-001 · Drop a map](COMPATIBILITY_MATRIX.md#drop-a-map-and-view-its-materials)** verified. Installed Spark ebed13e2, real Windows drop into an empty library. Textured editor opened automatically with 124 source shader bindings, 15 lightmap pages and 183 sky triangles. Ambient and sun matched. Terrain, scenery and sky submitted 79, 18 and 5 draws. Textured to Smooth and back restored 3,000 changed pixel samples at the same camera.
 
-**[NEW-004 · Static models](COMPATIBILITY_MATRIX.md#inspect-multi-node-models-at-rest)** verified. Windows Spark ebed13e2 displayed the four-node tree and 18-node Warthog on Demo Blood Gulch b38f3550. Independent geometry hashes matched. Restored pixels hit the trunk and crown, hull, gun and all four tires. Clicking selected Scenery-106 and Vehicle-0. Undo, Redo, Save and restart retained both visibility changes. The tree needed manual zoom.
+**[NEW-004 · Static models](COMPATIBILITY_MATRIX.md#inspect-multi-node-models-at-rest)** verified. Windows Spark ebed13e2 displayed the four-node tree and 18-node Warthog on Demo Blood Gulch b38f3550. Independent geometry hashes matched. Restored pixels hit the trunk and crown, hull, gun and all four tires. Clicking selected Scenery-106 and Vehicle-0. Undo, Redo, Save and restart retained both visibility changes. The tree needed manual zoom on ebed13e2. Automatic framing passed on a3a4f1b0.
 
 **[NEW-003 and Living-02 · Native scenery](COMPATIBILITY_MATRIX.md#select-native-rock-and-tree-meshes)** verified. Installed Spark ebed13e2 on Demo Blood Gulch b38f3550. Visible geometry matched independently decoded positions and triangle indices. Clicks on restored surfaces selected Scenery-1 (single-node boulder, 56 vertices and 98 triangles) and Scenery-105 (four-node tree, 460 vertices and 426 triangles). Undo, Redo, Save and restart retained both visibility changes. Matched-camera rendering and frame pacing remain open under P4-02.
 
