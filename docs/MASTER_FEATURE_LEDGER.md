@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 132 of 475 verified (27.79%), 338 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 137 of 475 verified (28.84%), 333 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C37-reimport, C38-catalog, C38-watching, C38-repair and C63-native-door-logic**. [Windows native operations](fixtures/c40-native-operations.json) and [C38](fixtures/c38-native-operations.json) confirm five source-aware profiles, watcher reconnection, one controlled lens-flare repair and protection against overwriting native edits. Both reads of the working-tag build give `48ac6309`. [Two-way door](CONTINUATION_63_NATIVE_LOGIC.md) matches the human H1A Standalone report to independent readback of `4fc40e65`. UI compilation `8358ef30` and external revision `3504cd8f` remain distinct. This closes the original Standalone gate independently of the later Survival timeout test. Retail and multiplayer door gameplay remain open.
 
 **TRR-coverage, C35-conversion-errors, C36-portability-lab, C36-cross-edition, C36-external-tools, C36-painted-details and C36-performance · [Native asset workflows](COMPATIBILITY_MATRIX.md#halo-1-source-and-asset-checks)**. Retained Windows reports confirm candidate review, repair, comparison, compilation, external edit readback, safe write refusal and measurements. The performance row verifies measurement only. These receipts do not establish retail gameplay.
 
