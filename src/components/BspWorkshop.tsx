@@ -3,7 +3,7 @@ import {environmentValue} from '../environment';
 import SceneEnvironment from './SceneEnvironment';
 import MegaworldAtlas from './MegaworldAtlas';
 import { sourceSurfaceEnvironment } from '../environment';
-import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, MutableRefObject } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import {useViewportAssetDrop} from '../useViewportAssetDrop';
@@ -106,7 +106,7 @@ interface Props {
   document: QuickForgeDocument;
   mesh: ForgeMesh | null;
   report: GeometryReport | null;
-  onCommit: (d: QuickForgeDocument, label: string) => void;
+  onCommit: (d: QuickForgeDocument, label: string) => boolean | void;
   onBack: () => void;
   onOutdoor?:()=>void;
   onAssets: () => void;
@@ -751,7 +751,7 @@ export default function BspWorkshop(props: Props) {
   const [rowSpacing,setRowSpacing]=useState(2);
   const [materialId, setMaterialId] = useState(doc.materials.find((m) => !m.name.startsWith('+'))?.id ?? '');
   const nameInput = useRef<HTMLInputElement>(null);
-  const lease = useRef<(() => void) | null>(null),
+  const lease = useRef<ReturnType<typeof beginProjectMutation> | null>(null),
     gestureBasis = useRef<QuickForgeDocument | null>(null),
     alive = useRef(true),
     operation = useRef(false);
@@ -816,11 +816,12 @@ export default function BspWorkshop(props: Props) {
   if(hoverPoint)for(const volume of previewVolumes){
     ghosts.push({...volume,position:volume.position.map((n,i)=>n+hoverPoint[i]) as Vec3});
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
-      lease.current?.();
+      lease.current?.(new Error('Save stopped because Workshop closed during a drag. Reopen Workshop and check the volume before saving.'));
+      lease.current = null;
       props.onBusy?.(false);
     };
   }, []);
@@ -851,7 +852,10 @@ export default function BspWorkshop(props: Props) {
         candidate = next;
       for (let attempt = 0; attempt < 3; attempt++) {
         const report = await call<GeometryReport>('quickforge_validate', { document: candidate });
-        if (!alive.current) return;
+        if (!alive.current) {
+          saveFailure = new Error('Save stopped because Workshop closed before the geometry check finished. Reopen Workshop and apply the edit again.');
+          return false;
+        }
         if (latest.current !== basis) {
           candidate = mergeForge(basis, candidate, latest.current);
           basis = latest.current;
@@ -859,7 +863,8 @@ export default function BspWorkshop(props: Props) {
         }
         const blockers = report.issues.filter(blocksWorkshopEdit);
         if (blockers.length) throw Error(blockers.map((i) => i.message).join('\n'));
-        props.onCommit(candidate, label);
+        if (props.onCommit(candidate, label) === false)
+          throw Error('This window can no longer edit the map. Return to the editing window or export the unapplied geometry.');
         setRetainedDraft(null);
         return true;
       }
@@ -924,9 +929,13 @@ export default function BspWorkshop(props: Props) {
     operation.current=true;
     const release=beginProjectMutation(projectId);
     setBusy(true);props.onBusy?.(true);setError('');
+    let failure: Error | undefined;
     try{await props.onImportShader(sharedMaterial.id,sharedShader.id);}
-    catch(error){if(alive.current)setError(String(error));}
-    finally{release();operation.current=false;props.onBusy?.(false);if(alive.current)setBusy(false);}
+    catch(error){
+      failure=new Error('Save stopped because the material could not be imported. Check its source and try again.');
+      if(alive.current)setError(String(error));
+    }
+    finally{release(failure);operation.current=false;props.onBusy?.(false);if(alive.current)setBusy(false);}
   }
   const portalPoints = useMemo(() => {
     const passage = w?.brushes.find(candidate => candidate.id === portalDraft?.brushId);

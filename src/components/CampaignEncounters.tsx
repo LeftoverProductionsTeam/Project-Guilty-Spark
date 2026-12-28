@@ -134,14 +134,20 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   const matches=candidates.filter(tag=>tag.path.toLowerCase().includes(sourceQuery.toLowerCase()));
   async function includeActor(){
     if(importing||!actorSource||!sourceTag)return;
-    const input=latest.current,origin=actorSource,life=scope.current,release=beginProjectMutation(input.id);setImporting(true);setError('');
+    const input=latest.current,origin=actorSource,life=scope.current,release=beginProjectMutation(input.id);
+    let saveFailure:Error|undefined;
+    setImporting(true);setError('');
     try{
       const binding=await prepareCampaignActor(input,origin,Number(sourceTag)),current=latest.current;
       if(!life.active||scope.current!==life||current.id!==input.id||current.quickForge!==input.quickForge||sourceRef.current!==origin)
         throw Error('The campaign or actor source changed during inclusion. No old actor was applied; prepared tags remain available for retry.');
-      edit(attachAssetImport(current,binding),'Include campaign actor source');setActor(binding.nativePath);
-    }catch(problem){if(life.active&&scope.current===life)setError(String(problem));}
-    finally{release();if(life.active&&scope.current===life)setImporting(false);}
+      if(edit(attachAssetImport(current,binding),'Include campaign actor source')===false)
+        throw Error('Return to the editing window to include this actor.');
+      setActor(binding.nativePath);
+    }catch(problem){
+      saveFailure=Error('Save stopped because the actor could not be included. Check the actor source and try again.');
+      if(life.active&&scope.current===life)setError(String(problem));
+    }finally{release(saveFailure);if(life.active&&scope.current===life)setImporting(false);}
   }
   const entry=entries.find(value=>value.name===selected)??entries[0];
   let scaling:ReturnType<typeof scaleCampaignDifficulty>|undefined,scalingIssue='';

@@ -259,6 +259,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     if(preparingMission)return;
     const input=latestProject.current,activation=missionActivation;
     const release=beginProjectMutation(input.id);setPreparingMission(true);setError('');
+    let saveFailure:Error|undefined;
     try {
       if(!input.quickForge||input.quickForge.native){
         if(!native)throw Error('Open the desktop app to read recovered native mission source.');
@@ -268,10 +269,13 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       if(activeProject.current!==input.id||latestProject.current.id!==input.id||
         latestProject.current.quickForge!==input.quickForge||latestProject.current.studio!==input.studio)
         throw Error('The map or mission changed during preparation. Review again; no older source was reapplied.');
-      edit({...latestProject.current,quickForge:candidate.quickForge},'Prepare native campaign mission source');
+      if(edit({...latestProject.current,quickForge:candidate.quickForge},'Prepare native campaign mission source')===false)
+        throw Error('Return to the editing window to prepare the mission.');
       notify('Mission HaloScript attached to source. Save, then use Build & playtest; compilation and gameplay remain unverified.','success');
-    } catch(problem) {if(activeProject.current===input.id)setError(String(problem));}
-    finally {release();setPreparingMission(false);}
+    } catch(problem) {
+      saveFailure=Error('Save stopped because mission preparation failed. Review the mission and try again.');
+      if(activeProject.current===input.id)setError(String(problem));
+    } finally {release(saveFailure);setPreparingMission(false);}
   }
   function sourceAreas(name:string){return project.quickForge?.native?[]:project.quickForge?.logic?.triggers.filter(trigger=>trigger.nativeName===name)??[];}
   function nativeControl(name:string){if(!name)return null;const rows=nativeAreas?.scenarioDevices?.filter(row=>row.class==='ctrl'&&row.name===name)??[];return rows.length===1?rows[0]:null;}
@@ -360,6 +364,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     const selection=reconnect?beat?.soundCue:emitter;
     if(!beat||!selection){setError(reconnect?'Choose a recovered objective with a saved radio cue.':'Choose a saved native one-shot sound from Map sounds first.');return;}
     const release=beginProjectMutation(input.id);setIncludingSound(true);setError('');
+    let saveFailure:Error|undefined;
     try{
       const binding=await prepareMissionSound(input,selection,sourceInspection),latest=latestProject.current;
       if(activeProject.current!==input.id||latest.id!==input.id||latest.studio!==input.studio||
@@ -367,10 +372,13 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         throw Error('The map, mission or sound changed during inclusion. No older cue was applied; prepared tags remain available for retry.');
       const cue=missionSoundCueForImport(binding,beat.soundCue,emitter?.gain??1);
       const next=attachAssetImport(latest,binding);
-      edit({...next,studio:{...latest.studio!,missions:latest.studio!.missions.map(row=>row.id===beatId?{...row,soundCue:cue}:row)}},reconnect?'Reconnect saved native mission sound':'Include native mission radio sound');
+      if(edit({...next,studio:{...latest.studio!,missions:latest.studio!.missions.map(row=>row.id===beatId?{...row,soundCue:cue}:row)}},reconnect?'Reconnect saved native mission sound':'Include native mission radio sound')===false)
+        throw Error('Return to the editing window to include this sound.');
       notify('Native sound included and linked to this objective. Preview uses the source; Save and prepare mission again before building.','success');
-    }catch(problem){if(activeProject.current===input.id)setError(String(problem));}
-    finally{release();setIncludingSound(false);}
+    }catch(problem){
+      saveFailure=Error('Save stopped because the radio sound could not be included. Check its source and try again.');
+      if(activeProject.current===input.id)setError(String(problem));
+    }finally{release(saveFailure);setIncludingSound(false);}
   }
   function updateShot(id: string, patch: Partial<CameraShot>) {
     change({ ...studio, shots: studio.shots.map(s => s.id === id ? { ...s, ...patch } : s) }, 'Update cinematic shot');

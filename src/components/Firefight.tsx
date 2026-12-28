@@ -116,7 +116,7 @@ export default function Firefight({
 }: {
   project: Project;
   entries: LibraryEntry[];
-  edit: (project: Project, description: string) => void;
+  edit: (project: Project, description: string) => boolean | void;
   onSave?: () => Promise<void>;
   compact?: boolean;
   selectedZone?: string | null;
@@ -338,6 +338,7 @@ export default function Firefight({
     try{candidate=reconcileFirefightSource(config,catalog,actorRemap,weaponRemap);}
     catch(problem){setError(String(problem));return;}
     const release=beginProjectMutation(project.id);
+    let saveFailure:Error|undefined;
     setBusy(true);setError('');
     try {
       const review=await call<FirefightValidation>('firefight_validate',{config:candidate,sourceProjectId:sourceId});
@@ -345,8 +346,12 @@ export default function Firefight({
         throw Error('The project closed or its rules changed during source review. Review again; no old rules were reapplied.');
       if(!review.valid||!review.sourceMatches||review.missingActorVariants.length||review.missingEquipment.length)
         throw Error(['Source review blocked. Keep the existing rules until the selected assets and rules validate.',...review.diagnostics,...review.missingActorVariants,...review.missingEquipment].join(' '));
-      edit({...latestProject.current,firefight:candidate},'Reconcile Firefight actor and loadout source');
-    } catch(problem){setError(String(problem));}finally{release();setBusy(false);}
+      if(edit({...latestProject.current,firefight:candidate},'Reconcile Firefight actor and loadout source')===false)
+        throw Error('Return to the editing window to apply these rules.');
+    } catch(problem){
+      saveFailure=Error('Save stopped because the new Firefight rules could not be applied. Review the selected source and try again.');
+      setError(String(problem));
+    }finally{release(saveFailure);setBusy(false);}
   }
   async function includeSourceAssets(scope: 'enemies' | 'weapons' | 'all' = 'all', repairLegacyPistolSound = false) {
     if(!config||!canIncludeAssets)return;
@@ -354,13 +359,18 @@ export default function Firefight({
       latestProject.current.firefight===config&&latestProject.current.quickForge?.runtimeId===project.quickForge?.runtimeId&&
       isSoloSurvivalMode(latestProject.current.quickForge?.gameMode)&&!latestProject.current.quickForge?.native;
     const release=beginProjectMutation(project.id);
+    let saveFailure:Error|undefined;
     setBusy(true);setError('');
     try {
       const bindings=await prepareFirefightImports(project,sourceId,stillCurrent,scope,repairLegacyPistolSound);
       if(!stillCurrent())throw Error('The project or rules changed during asset preparation. No old plan was reapplied.');
       const next=bindings.reduce((current,binding)=>attachAssetImport(current,binding),latestProject.current);
-      if(next!==latestProject.current)edit(next,scope==='enemies'?'Import wave enemies':scope==='weapons'?'Import starting weapons':'Include Firefight source actors and weapons');
-    } catch(problem){setError(String(problem));}finally{release();setBusy(false);}
+      if(next!==latestProject.current&&edit(next,scope==='enemies'?'Import wave enemies':scope==='weapons'?'Import starting weapons':'Include Firefight source actors and weapons')===false)
+        throw Error('Return to the editing window to include these assets.');
+    } catch(problem){
+      saveFailure=Error('Save stopped because Firefight assets could not be included. Check the selected enemies and weapons and try again.');
+      setError(String(problem));
+    }finally{release(saveFailure);setBusy(false);}
   }
   function prepareNativeRound() {
     try {

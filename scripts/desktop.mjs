@@ -63,6 +63,22 @@ async function validateAndPromote(context, releaseDir, verification) {
   await runDevelopmentCommand(process.execPath, [
     'scripts/release/smoke-windows.mjs', executable, exported.sourceCommit, smoke,
   ], context);
+  if (context.env.SPARK_QA_WORKSHOP_SAVE === '1') {
+    const directory = path.join(context.directory, 'playtest-workshop-save');
+    const kit = path.resolve(context.env.SPARK_DIRECT_PLAY_HEK || 'D:/Games/SteamLibrary/steamapps/common/HCEEK');
+    await context.beginRendering('editor');
+    await runDevelopmentCommand(process.execPath, [
+      'scripts/test-firefight-native.mjs', executable, directory, kit, path.join(kit, 'HCEEK.7z'), path.join(root, 'tools/invader'),
+    ], { ...context, env: { ...context.env, SPARK_NATIVE_WORKSHOP_SAVE_ONLY: '1' } });
+    const result = JSON.parse(await fs.readFile(path.join(directory, 'acceptance.json'), 'utf8'));
+    const saved = result.immediateWorkshopSave;
+    if (!result.complete || result.scope !== 'native-workshop-immediate-save-only' || result.mockedIpc !== false ||
+        result.appSha256 !== exported.files[0].sha256 || result.errors.length || result.normalRestarts !== 2 ||
+        !saved?.realUi || !saved.immediate || saved.brushes !== 4 || saved.dirty !== false ||
+        !saved.fullProcessRestart || !saved.retainedUndoRedo)
+      throw Error('Candidate did not verify Workshop Save, restart and Undo/Redo against the saved project');
+    console.log(JSON.stringify({ candidate: exported.sourceCommit, app: result.appSha256, workshopSave: saved }));
+  }
   if (context.env.SPARK_QA_CAMERA_RANGE === '1') {
     const map = path.resolve(root, 'Runtimes/Halo Custom Edition/maps/bloodgulch.map');
     const directory = path.join(context.directory, 'playtest-camera-range');

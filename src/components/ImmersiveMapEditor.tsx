@@ -85,6 +85,7 @@ type Props = {
   onRemove:()=>boolean;
   onBuild?:()=>void;
   onCompile?:()=>Promise<void>;
+  terrainReady?:boolean;
   onSculpt?:(hit:import('three').Intersection,mode:TerrainTool)=>boolean;
   desktop?:{label:string;open:()=>void};
   onWorkspace?:(workspace:Workspace)=>void;
@@ -181,7 +182,7 @@ export default function ImmersiveMapEditor(props:Props){
   const bspCanPlacePortal=!!props.bsp?.portal;
   const encounterAvailable=!!props.onEncounterPoint;
   useEffect(()=>refreshPanel.current(),[props.assets,props.fields,props.selected,props.objects,
-    props.mission,props.onSculpt,props.desktop,props.onCompile,props.onBuild,props.onPlaytest,workspaceAvailable,filtersActive,bspAvailable,bspSelected,props.bsp?.mode,props.bsp?.canExtrude,bspCanPlacePortal,encounterAvailable]);
+    props.mission,props.onSculpt,props.terrainReady,props.desktop,props.onCompile,props.onBuild,props.onPlaytest,workspaceAvailable,filtersActive,bspAvailable,bspSelected,props.bsp?.mode,props.bsp?.canExtrude,bspCanPlacePortal,encounterAvailable]);
   useEffect(()=>{
     const xr=navigator.xr;
     if(!xr)return;
@@ -288,6 +289,7 @@ export default function ImmersiveMapEditor(props:Props){
               : beat ? 'Objective '+(beatIndex+1)+' · '+beat.title : latest.mission?.add ? 'Use this area for an objective or finish the mission here' : 'Select a trigger volume to add an objective'
             : tool==='encounter'?'Point at a floor and press the trigger to place the AI start':tool==='bsp'
             ? bspMoving ? 'Point to the destination and press the trigger' : latest.bsp?.anchor ? 'BSP '+latest.bsp.mode+' selected' : 'Point at the BSP and press the trigger'
+            : (tool==='sculpt'||tool==='properties')&&latest.onSculpt&&latest.terrainReady===false?'Updating terrain…'
             : tool==='sculpt'?(sculpt==='paint'?'Paint · '+latest.fields.find(f=>f.key==='terrain-paint')?.value:sculpt)+' · Point at terrain and press the trigger'
             : tool==='properties'
             ? field ? field.label+' · '+(typeof field.value==='number'?Number(field.value.toPrecision(6)):field.value)+' '+field.unit : 'Select an object with editable properties'
@@ -323,7 +325,7 @@ export default function ImmersiveMapEditor(props:Props){
               case 'desktop':return !!latest.desktop;
               case 'workspaces':return !!latest.onWorkspace;
               case 'previous-group':case 'next-group':return (tool==='outliner'?objectShelf:shelf).groups.length>1;
-              case 'raise':case 'lower':case 'flatten':case 'smooth':case 'paint':return !!latest.onSculpt;
+              case 'raise':case 'lower':case 'flatten':case 'smooth':case 'paint':return !!latest.onSculpt&&latest.terrainReady!==false;
               case 'build':return !!(latest.onCompile||latest.onBuild);
               case 'mission':return !!latest.mission;
               case 'arrival':case 'finish':return !!latest.mission?.add&&!latest.mission.loadout;
@@ -619,6 +621,7 @@ export default function ImmersiveMapEditor(props:Props){
           if(tool==='properties'||tool==='library'||tool==='mission'||tool==='outliner'||tool==='workspaces')return;
           const hits=ray.intersectObjects(scene.children,true);
           if(tool==='sculpt'){
+            if(latest.terrainReady===false){info.draw('Updating terrain…');return;}
             const surface=hits.find(hit=>hit.object.userData.dropSurface&&hitRoot(hit.object));
             if(!surface||hitRoot(surface.object)?.id!==latest.selected||!latest.onSculpt?.(surface,sculpt))
               info.draw('Wait for the preview and aim at the top of the selected tile');

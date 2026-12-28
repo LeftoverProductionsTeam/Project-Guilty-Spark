@@ -887,6 +887,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           return;
         }
         const release=beginProjectMutation(project.id);
+        // A cancelled import or a suggested kit replacement has not placed a spawner yet.
+        let placed=false;
         try{
           let actor:string;
           let binding;
@@ -923,11 +925,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           const campaignEncounters=checkedEncounters([...entries,{...entry,spawner:{group:crypto.randomUUID()}}]);
           const target=binding?attachAssetImport(latestProject.current,binding):latestProject.current;
           if(edit({...target,quickForge:{...doc,gameMode:'campaign',campaignEncounters,startingProfile:doc.startingProfile??defaultNativePlayerProfile()}},'Place AI spawner')===false)return false;
+          placed=true;
           placementFailures.dismiss(key);
           selectEncounterStart(campaignStartId(entry.name,start.id),false);
           inspector.show('details');
           return true;
-        }finally{release();}
+        }finally{release(placed?undefined:Error('Save stopped because the AI spawner was not placed. Check its actor and try again.'));}
       }
       const item = indexed ? await resolveIndexedAsset(indexed) : catalog.find(value=>value.key===key) ?? draggedAsset(key);
       if(!valid())return false;
@@ -1527,7 +1530,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   function commit(next: QuickForgeDocument, description: string) {
     if (studioRole === 'viewer') {
       notify('This Live Studio participant is a viewer. Camera and selection remain available.', 'info');
-      return;
+      return false;
     }
     return edit({ ...latestProject.current, quickForge: next }, description)!==false;
   }
@@ -2126,12 +2129,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     const input=latestProject.current;
     if(!xrWriter.current||assetBusy||props.activeJob)throw Error('Finish the current edit or build first.');
     const release=beginProjectMutation(input.id);
+    let saveFailure:Error|undefined;
     try{
       const candidate=await change(input);
       if(!assetAlive.current||!xrWriter.current||latestProject.current!==input)
         throw Error('The map changed. Review the mission again.');
       if(candidate!==input&&edit(candidate,description)===false)throw Error('This window can no longer edit the map.');
-    }finally{release();}
+    }catch(error){
+      saveFailure=Error('Save stopped because the mission change could not be applied. Check the objective and try again.');
+      throw error;
+    }finally{release(saveFailure);}
   }
   const vrNode=chosen.length===1&&!chosen[0].value.locked?chosen[0]:undefined;
   const vrPickup=vrNode?.type==='placement'?pickupModeFilter(doc,vrNode.value):null;
@@ -3293,8 +3300,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         desktop={doc.gameMode==='campaign'?{label:'AI on desktop',open:()=>{
                           setTab('encounters');inspector.show('details');
                         }}:undefined}
+                        terrainReady={editableGeometryCurrent}
                         onSculpt={terrainTile?(hit,mode)=>{
-                          if(!xrEditable||!snapshot||forgeGeometryKey(snapshot.document)!==forgeGeometryKey(doc)||
+                          if(!xrEditable||!editableGeometryCurrent||
                             (hit.face?.normal.z??0)<=0||hit.object.userData.brushId!==terrainTile.id)return false;
                           const local=hit.object.worldToLocal(hit.point.clone());
                           const point=mode==='paint'?terrainCellAt(terrainTile,local):terrainGridAt(terrainTile,local);

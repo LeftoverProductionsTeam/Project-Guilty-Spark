@@ -191,11 +191,11 @@ test('C63 immediate Undo then Save in one frame saves the undone revision',async
   await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.find((c:any)=>c.command==='save_project')?.args.project.tagEdits)).toEqual([]);
 });
 
-for(const action of ['save','close','rejected'] as const)test(action==='rejected'?'Save refuses a rejected in-flight Workshop edit and preserves the accepted project':(action==='close'?'Window close':'Save')+' waits for the in-flight Workshop example before capturing its source revision',async({page})=>{
+for(const action of ['save','close','rejected','interrupted'] as const)test(action==='interrupted'?'Save refuses an interrupted Workshop validation instead of publishing the old room':action==='rejected'?'Save refuses a rejected in-flight Workshop edit and preserves the accepted project':(action==='close'?'Window close':'Save')+' waits for the in-flight Workshop example before capturing its source revision',async({page})=>{
  const close=action==='close',rejected=action==='rejected';
  if(rejected)await page.setViewportSize({width:800,height:600});
- await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({schemaVersion:1,name:'Pending geometry',template:'customBlank',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:'#777777',shaderPath:'levels/test/metal',uScale:1,vScale:1}],spawns:[],objectives:[],placements:[]})));
- await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
+ await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({schemaVersion:1,name:'Pending geometry',template:'customBlank',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:[119/255,119/255,119/255],shaderPath:'levels/test/metal',uScale:1,vScale:1}],spawns:[],objectives:[],placements:[]})));
+ await mockDesktop(page);await openFixture(page,'Level editor');
  await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
  await page.evaluate(rejected=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;let held=false;
   w.__TAURI_INTERNALS__.invoke=async(command:string,args:any={})=>{
@@ -213,7 +213,19 @@ for(const action of ['save','close','rejected'] as const)test(action==='rejected
  else await page.keyboard.press('Control+s');
  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((call:any)=>['save_project','close_application'].includes(call.command)))).toBe(false);
+ if(action==='interrupted'){
+  await openDrawer(page,'Asset library');
+  await page.getByRole('button',{name:'Gameplay objects',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true})).toHaveCount(0);
+ }
  await page.evaluate(()=>(window as any).__releaseGeometry());
+ if(action==='interrupted'){
+  await expect(page.getByText(/Save stopped because Workshop closed/)).toBeVisible({timeout:4000});
+  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.filter((c:any)=>c.command==='save_project').length)).toBe(0);
+  await page.keyboard.press('Control+s');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((c:any)=>c.command==='save_project').length)).toBe(1);
+  return;
+ }
  if(close)await review.getByRole('button',{name:'Save changes',exact:true}).click();
  if(rejected){
   await expect(page.getByText(/Rejected Workshop test geometry/)).toBeVisible();
@@ -697,13 +709,13 @@ async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSt
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Map library' })).toBeVisible();
 }
-async function openFixture(page: Page) {
+async function openFixture(page: Page, workspace: 'Tag editor' | 'Level editor' = 'Tag editor') {
   await page
     .locator('.map-card')
     .filter({ has: page.getByRole('heading', { name: 'Synthetic baseline', exact: true }) })
     .click();
-  await chooseTool(page,"Tag editor");
-  await expect(page.getByRole('heading', { name: 'test', exact: true })).toBeVisible();
+  await chooseTool(page,workspace);
+  if(workspace==='Tag editor')await expect(page.getByRole('heading', { name: 'test', exact: true })).toBeVisible();
 }
 
 test('tag transfer opens the matching local dependency and keeps late extraction results with the original selection',async({page})=>{
@@ -4642,9 +4654,26 @@ test('QuickForge controller rays browse assets and reorder a campaign through Sa
  expect(await viewpoint()).toEqual(beforeVisit);
  await press('properties');
  for(let i=0;i<4;i++)await press('axis');
+ // Delay the actual mesh response. Keep Save available, but don't allow a ray
+ // aimed at the previous rotation to sculpt the new terrain.
+ await page.evaluate(()=>{
+  const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+  w.__terrainWait=new Promise<void>(resolve=>{w.__resumeTerrain=resolve;});
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+   if(command==='quickforge_preview'&&args.document.geometry[0]?.rotation?.[0]){
+    w.__waitingForTerrain=true;
+    await w.__terrainWait;
+   }
+   return invoke(command,args);
+  };
+ });
  await press('nudge-plus');await press('axis');await press('nudge-minus');await press('save');
  const rotation=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.geometry[0].rotation);
  await expect.poll(rotation).toEqual([expect.closeTo(-Math.PI/180,5),expect.closeTo(Math.PI/180,5),0]);
+ await page.waitForFunction(()=>!!(window as any).__waitingForTerrain);
+ await expect.poll(buttons).not.toContain('raise');
+ await page.evaluate(()=>(window as any).__resumeTerrain());
+ await expect.poll(buttons).toContain('raise');
  await press('undo');await press('undo');await press('save');
  await expect.poll(rotation).toEqual([0,0,0]);
  await press('raise');await point();await press('save');
@@ -4732,7 +4761,8 @@ test('QuickForge controller rays browse assets and reorder a campaign through Sa
  await press('workspace-group','Projects & Testing');
  await press('open-workspace','build');
  const build=page.getByRole('region',{name:'QuickForge build & playtest',exact:true});
- await expect(build.getByRole('button',{name:'Build running…',exact:true})).toBeVisible();
+ await expect(build.locator('.forge-build-summary')).toContainText('Building');
+ await expect(build.getByRole('button',{name:'Review CE source tags',exact:true})).toBeVisible();
  await expect(build.locator('.forge-build-summary')).toHaveAttribute('aria-expanded','true');
  await expect(page.getByRole('button',{name:'Exit VR editing',exact:true})).toHaveCount(0);
  expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.audioPreview?.emitters)).toHaveLength(1);
@@ -6052,10 +6082,10 @@ test('BSP Workshop opens a separate editable project directly from a preserved m
 test('BSP flat square drops as editable textured source and saves in one step',async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({
     schemaVersion:1,name:'Synthetic forge',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,
-    buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:'#777777',shaderPath:'levels/test/metal',uScale:1,vScale:1}],
+    buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:[119/255,119/255,119/255],shaderPath:'levels/test/metal',uScale:1,vScale:1}],
     placements:[],spawns:[],objectives:[],workshop:{schemaVersion:1,brushes:[],portals:[]},
   })));
-  await mockDesktop(page); await openFixture(page); await chooseTool(page,'Level editor');
+  await mockDesktop(page); await openFixture(page,'Level editor');
   const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
   await workshop.locator('.bsp-shape-toolbar summary').click();
   const source=(await workshop.getByRole('button',{name:'Place BSP flat square',exact:true}).boundingBox())!;
@@ -6083,22 +6113,21 @@ test('saved tunnel carries its face materials into another Workshop project with
       placements:[],spawns:[],objectives:[],workshop:{schemaVersion:1,brushes:[],portals:[]},
     };
   });
-  await openFixture(page);
-  await chooseTool(page,'Level editor');
+  await openFixture(page,'Level editor');
   await openDrawer(page,'Asset library');
   const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
   const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
   const options=shelf.locator('.construction-options');
   await shelf.getByRole('button',{name:'Arched tunnel',exact:true}).click();
   await expect(workshop.getByLabel('Volume name',{exact:true})).toHaveValue(/Arched tunnel/);
-  await options.locator('summary').click();
+  await options.locator(':scope > summary').click();
   await options.getByRole('button',{name:/^Save volume · Arched tunnel/}).click();
   await chooseTool(page,'Map library');
   await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();
   await chooseTool(page,'Level editor');
   await openDrawer(page,'Asset library');
   await expect(options).toBeVisible();
-  if(await options.getAttribute('open')===null)await options.locator('summary').click();
+  if(await options.getAttribute('open')===null)await options.locator(':scope > summary').click();
   const saved=options.getByRole('button',{name:/^Arched tunnel .* copy/});
   await saved.hover();
   const target=workshop.getByLabel('top orthographic editing view',{exact:true});
@@ -6130,8 +6159,8 @@ test('saved tunnel carries its face materials into another Workshop project with
 });
 
 test('BSP Shapes drops editable source stairs and preserves one-action Undo and immediate Save',async({page})=>{
- await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({schemaVersion:1,name:'Synthetic forge',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:'#777777',shaderPath:'levels/test/metal',uScale:1,vScale:1}],placements:[],spawns:[],objectives:[],workshop:{schemaVersion:1,brushes:[],portals:[]}})));
- await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
+ await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({schemaVersion:1,name:'Synthetic forge',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:[119/255,119/255,119/255],shaderPath:'levels/test/metal',uScale:1,vScale:1}],placements:[],spawns:[],objectives:[],workshop:{schemaVersion:1,brushes:[],portals:[]}})));
+ await mockDesktop(page);await openFixture(page,'Level editor');const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
  await openDrawer(page,'Asset library');
  const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
  const tunnel=shelf.getByRole('button',{name:'Arched tunnel',exact:true});
@@ -6142,10 +6171,10 @@ test('BSP Shapes drops editable source stairs and preserves one-action Undo and 
    return JSON.stringify(first)===JSON.stringify(await targetView.boundingBox());
  }).toBe(true);
  const options=shelf.locator('.construction-options');
- await options.locator('summary').click();
+ await options.locator(':scope > summary').click();
  const width=options.getByRole('spinbutton',{name:'Tunnel width',exact:true});
  await width.fill('6');await width.press('Tab');
- await options.locator('summary').click();
+ await options.locator(':scope > summary').click();
  await tunnel.hover();
  const from=await tunnel.boundingBox(),to=await workshop.getByLabel('top orthographic editing view',{exact:true}).boundingBox();
  await page.mouse.move(from!.x+from!.width/2,from!.y+from!.height/2);
@@ -6160,11 +6189,11 @@ test('BSP Shapes drops editable source stairs and preserves one-action Undo and 
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.workshop.brushes[0]?.position[0])).not.toBe(undefined);
  expect(await page.evaluate(()=>(window as any).__sparkMock.saved.quickForge.workshop.brushes[0].position[0])).not.toBe(0);
  expect(await page.evaluate(()=>(window as any).__sparkMock.saved.quickForge.workshop.brushes[0].vertices[0][0])).toBe(-3);
- await options.locator('summary').click();
+ await options.locator(':scope > summary').click();
  await options.getByRole('button',{name:/^Save volume · Arched tunnel/}).click();
  await options.getByRole('button',{name:/^Arched tunnel .* copy/}).click();
  await expect(workshop.locator('.bsp-source-list button')).toHaveCount(2);
- await options.locator('summary').click();
+ await options.locator(':scope > summary').click();
  await page.locator('.runtime-dock-heading').click();await page.keyboard.press('Control+z');
  await expect(workshop.locator('.bsp-source-list button')).toHaveCount(1);
  await page.locator('.runtime-dock-heading').click();await page.keyboard.press('Control+z');
@@ -8527,7 +8556,28 @@ test('Black Echo draft uses one project history action and selects its native ar
  const sources=ai.locator('details').filter({has:page.locator('summary').filter({hasText:/^Include actors from a map/})});await sources.locator(':scope > summary').click();
  const browser=sources.locator('.asset-source-browser');await browser.locator('summary').click();await browser.getByRole('button',{name:'Rescan',exact:true}).click();
  await browser.getByRole('combobox',{name:'Discovered asset source',exact:true}).selectOption('xbox-actors');await browser.getByRole('button',{name:'Read campaign actor source',exact:true}).click();
- await sources.getByRole('combobox',{name:'Campaign source actor',exact:true}).selectOption('77');await sources.getByRole('button',{name:'Include actor for new encounter',exact:true}).click();
+ await sources.getByRole('combobox',{name:'Campaign source actor',exact:true}).selectOption('77');
+ const include=sources.getByRole('button',{name:'Include actor for new encounter',exact:true});
+ const saves=()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((c:any)=>c.command==='save_project').length);
+ const beforeFailure=await saves();
+ await page.evaluate(()=>{
+  const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+   if(command==='prepare_native_asset_import'&&args.tagId===77){
+    w.__TAURI_INTERNALS__.invoke=invoke;
+    await new Promise<void>(resolve=>{w.__finishActorImport=resolve;});
+    throw Error('Actor source unavailable for this test');
+   }
+   return invoke(command,args);
+  };
+ });
+ await include.click();
+ await page.waitForFunction(()=>!!(window as any).__finishActorImport);
+ await page.keyboard.press('Control+s');
+ await page.evaluate(()=>(window as any).__finishActorImport());
+ await expect(page.getByText(/Save stopped because the actor could not be included/)).toBeVisible();
+ expect(await saves()).toBe(beforeFailure);
+ await include.click();
  const actorPath='gs_assets_87654321123442348234123456789012/characters/marine_armored/marine_armored assault rifle';
  await expect(ai.getByRole('combobox',{name:'New campaign actor tag',exact:true})).toHaveValue(actorPath);
  await ai.getByRole('textbox',{name:'New campaign encounter name',exact:true}).fill('be_marines');await ai.getByRole('button',{name:'Add encounter',exact:true}).click();
@@ -10774,7 +10824,7 @@ test('Creator Studio Firefight controls preserve keyboard edits through Undo, Re
  await page.keyboard.press('Control+y');await expect(pause).toHaveValue('4.5');
  await panel.locator('summary').filter({hasText:'Preview rules & supplies'}).click();
  await panel.getByLabel('Starting equipment',{exact:true}).selectOption('weapons/pistol/pistol');
- await panel.getByLabel('Wave supplies',{exact:true}).selectOption('weapons/shotgun/shotgun');
+ await panel.getByLabel('Preview wave supplies',{exact:true}).selectOption('weapons/shotgun/shotgun');
  await panel.getByLabel('Allow teammates to revive players').check();
  const assigned=panel.getByLabel('Wave 1 enemy 1 spawn zone',{exact:true});
  await revealPagedControl(assigned);await assigned.selectOption('lane');

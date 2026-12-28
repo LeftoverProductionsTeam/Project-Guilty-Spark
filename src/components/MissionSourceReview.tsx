@@ -50,7 +50,7 @@ function BeatView({side,beat,other,index}:{side:string;beat?:MissionBeat;other?:
 }
 /** Explicit data reconciliation, separate from native compilation or game control. */
 export default function MissionSourceReview({project,edit,onActivation,onCinematic,exportLocal,nativeSource}:{
-  project:Project;edit:(next:Project,description:string)=>void;
+  project:Project;edit:(next:Project,description:string)=>boolean|void;
   onActivation:(value:'manual'|'startup')=>void;onCinematic?:(value:boolean)=>void;exportLocal:()=>void;
   nativeSource?:{key:string;disabled:boolean;read:(project:Project)=>Promise<NativeMissionReview>;verify:(project:Project,review:NativeMissionReview)=>Promise<void>;applied?:(review:NativeMissionReview)=>void};
 }) {
@@ -83,16 +83,20 @@ export default function MissionSourceReview({project,edit,onActivation,onCinemat
     if(!review||!current||!differs||!confirmed||pending.current||nativeSource?.disabled)return;
     const input=latest.current,origin=sourceRef.current,key=sourceKey;if(!input)return;
     const release=beginProjectMutation(input.id);pending.current=true;setBusy(true);setError('');
+    let saveFailure:Error|undefined;
     try {
       if(origin)await origin.verify(input,review);
       const now=latest.current;
       if(!now||now.id!==input.id||(sourceRef.current?.key??'attached')!==key||origin&&now!==input)throw Error('Source or local mission data changed during adoption. Review again; no data was applied.');
       const next=applyNativeCampaignMission(now,review);
-      if(next!==now)edit(next,'Use reviewed '+sourceWord+' mission data');
+      if(next!==now&&edit(next,'Use reviewed '+sourceWord+' mission data')===false)
+        throw Error('Return to the editing window to use this mission.');
       onActivation(review.binding.activation);onCinematic?.(!!review.binding.cinematic&&review.binding.cinematicIntro!==false);origin?.applied?.(review);
       setReview(null);setConfirmed(false);setError('');
-    } catch(problem) {if(latest.current?.id===input.id&&(sourceRef.current?.key??'attached')===key)setError(String(problem));}
-    finally {release();pending.current=false;setBusy(false);}
+    } catch(problem) {
+      saveFailure=Error('Save stopped because the reviewed mission could not be applied. Review the source again.');
+      if(latest.current?.id===input.id&&(sourceRef.current?.key??'attached')===key)setError(String(problem));
+    }finally{release(saveFailure);pending.current=false;setBusy(false);}
   }
   const soundProblems=review?missionSoundProblems({...project,studio:{...(project.studio??emptyCreatorStudio()),missions:review.binding.missions,shots:review.binding.cinematic??project.studio?.shots??[]}}):[];
   return <details className="mission-source-review">
