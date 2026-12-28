@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 83 of 475 verified (17.47%), 387 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 84 of 475 verified (17.68%), 386 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C33-recursive · [Tag transfer](CREATOR_HANDOFF.md#tag-transfer-and-compiled-copies--82b7aca5).** C33 recorded 255 assault-rifle files (7,829,983 bytes) extracted and staged, plus rejection of a damaged pistol dependency. Installed Windows 82b7aca5 separately exported the Blood Gulch pistol from the Tag editor and staged 252 verified files (8,110,608 bytes) in Beaver Creek. Inventory hashes matched and both original maps stayed unchanged. [C33 receipt](fixtures/continuation33-verification.json). Interrupted import recovery and binary merging remain outside this result.
 
 **C33-glass and C33R-glass-window · [Whole-window transparency and tint](CREATOR_HANDOFF.md#whole-window-transparency-and-tint).** Installed f8367908 in a fresh Windows profile. Set window transparency to 40%, tint to #ff2000 and strength to 25%. Median rendered alpha changed from 255 to 179 across title controls, map creation dialog and Level editor viewport. Both values and tint color persisted after a clean process restart. Reset window glass and Ctrl+Alt+O restored full visibility. The two original requirements overlap. The selectable corner model intentionally remains visible. This does not certify every theme or monitor.
 
