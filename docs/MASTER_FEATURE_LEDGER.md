@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 120 of 475 verified (25.26%), 350 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 125 of 475 verified (26.32%), 345 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**BPR-packed, BPR-shared-pixels, BPR-inspection, TRR-location and TRR-refresh · [Original texture recovery](ORIGINAL_BITMAP_RESTORATION.md#installed-demo-verification)**. Installed f8367908 matched 57 flat image payloads and restored the second frame across both tag views. Legacy recovery and viewport relocation passed on retained native builds. Two unproven shield images remain unavailable.
 
 **C32-bsp and BSPW-source · [Installed patrol through a fitted corridor](BSP_WORKSHOP.md#extend-a-patrol-across-a-fitted-corridor)**. Windows f8367908 Workshop fitted CE corridor and back-and-forth route extension passed joint Undo/Redo, Save, reopen and native compile. Solo 134b83da encounter 1 actor e26f0000 crossed both doors from X 1.25 to 13.54 and returned to 2.91. Crowded 51fc3e77 failed. Copied squad on reversed 3de087ba reached two live players through tick 1710 but host combat interrupted patrol before crossing. No peer movement acceptance. Both requirements remain incomplete.
 

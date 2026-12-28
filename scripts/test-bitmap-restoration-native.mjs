@@ -1,4 +1,5 @@
-import { assertQaOutputPath } from './native-qa-storage.mjs';
+import { assertQaOutputPath, withDevelopmentWorkspace, runDevelopmentCommand, stopQaProcess } from './native-qa-storage.mjs';
+import {chooseTool,openDrawer} from '../tests/ui/helpers/navigation.ts';
 // Real owned-cache / native IPC / WebView2 acceptance. No mock IPC, source
 // rewrites, guessed filename aliases, or game-memory access. Private QA only.
 import fs from 'node:fs/promises';
@@ -7,7 +8,25 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import {spawn} from 'node:child_process';
 import {chromium,expect as assertion} from '@playwright/test';
-const expect=assertion.configure({timeout:60000}),args=new Map();
+if(process.argv.length===3 && process.argv[2]==='--installed'){
+  await withDevelopmentWorkspace('desktop-playtest',async context=>{
+    const app=path.resolve('Latest/GuiltySpark.exe');
+    const map=path.resolve('Runtimes/Zombie Apocalypse Halo Demo PC/maps/bloodgulch.map');
+    const metadata=JSON.parse(await fs.readFile('Latest/BUILD.json','utf8'));
+    const sha=crypto.createHash('sha256').update(await fs.readFile(app)).digest('hex');
+    if(!metadata.sourceCommit||metadata.files.find(item=>item.file==='GuiltySpark.exe')?.sha256!==sha)
+      throw Error('Installed Spark does not match its build receipt');
+    const output=path.join(context.directory,'bitmap-acceptance');
+    await context.beginRendering('editor');
+    await runDevelopmentCommand(process.execPath,[process.argv[1],'--app',app,'--map',map,'--output',output],context);
+    const result=JSON.parse(await fs.readFile(path.join(output,'acceptance.json'),'utf8'));
+    if(!result.complete||result.appSha256!==sha||result.mockedIpc!==false||!result.drawerPreviewAndFrameState||!result.originalMapResourceAndPreservedSourceUnchanged)
+      throw Error('Incomplete installed bitmap verification');
+    console.log(JSON.stringify({source:metadata.sourceCommit,sha,elapsedMs:result.originalPixelReads.elapsedMs,inspector:result.inspector}));
+  });
+  process.exit(0);
+}
+const expect=assertion.configure({timeout:15000}),args=new Map();
 for(let i=2;i<process.argv.length;i+=2)args.set(process.argv[i],process.argv[i+1]);
 if(!args.get('--app')||!args.get('--output')||!args.get('--map')||[...args.keys()].some(k=>!['--app','--output','--map'].includes(k)))throw Error('Required: --app built.exe --output fresh-directory --map owned-Zombie-Demo.map');
 const input=path.resolve(args.get('--map')),output=path.resolve(args.get('--output')),folder=path.dirname(input);
@@ -42,15 +61,12 @@ function records(tag,header){
   });
   return {tag,images,signature:Buffer.concat(images.map((_,i)=>source.subarray(ptr+i*48,ptr+i*48+32))).toString('hex')};
 }
-async function choose(name){
-  const drawer=page.locator('.gs-navigation-drawer');if(!await drawer.isVisible())await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
-  await drawer.getByRole('button',{name,exact:true}).click();
-}
+const choose=name=>chooseTool(page,name);
 async function selectBitmap(record){
   await page.getByLabel('Filter tag class',{exact:true}).selectOption('bitm');
   await page.getByLabel('Search tags',{exact:true}).fill(record.tag.path);
-  const name=record.tag.path.split(/[\\/]/).at(-1);
-  await page.locator('.tag-row').filter({has:page.getByText(name,{exact:true})}).first().click();
+  await page.locator('.tag-row').and(page.getByTitle(record.tag.path,{exact:true})).click();
+  await page.locator('#tag-context-Materials').click();
   const canvas=page.getByLabel('Verified original bitmap pixels',{exact:true});
   await expect(canvas).toHaveAttribute('data-source-sha256',sourceHash);
   await expect(canvas).toHaveAttribute('data-resource-sha256',resourceHash);
@@ -78,11 +94,12 @@ try{
   browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   await expect.poll(()=>browser.contexts().flatMap(c=>c.pages()).some(p=>p.url().includes('tauri.localhost'))).toBe(true);
   page=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().includes('tauri.localhost'));
+  page.setDefaultTimeout(12000);
   page.on('pageerror',e=>receipt.javascriptOrGpuErrors.push(String(e)));
   page.on('console',m=>{if(m.type()==='error'&&/THREE|WebGL|shader/i.test(m.text()))receipt.javascriptOrGpuErrors.push(m.text());});
   const boot=await call('bootstrap');await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,preferredHalo:'mccSteam'}});
   let [open]=await call('import_paths',{paths:[input]});const id=open.project.id;
-  await call('claim_project_document',{id});open.project.title='Original bitmap restoration QA';await call('save_project',{project:open.project});
+  console.log('phase: imported isolated map',id);
   const groups=open.inspection.tags.filter(t=>t.class==='bitm'&&!t.external&&t.dataOffset!=null).map(t=>records(t,open.inspection.header));
   const all=groups.flatMap(g=>g.images),flat=all.filter(r=>r.external&&r.kind===0&&r.top>0);
   const absent=flat.filter(r=>!entries.has(normalize(r.tag.path+'_'+r.image)));
@@ -114,9 +131,20 @@ try{
   console.log('phase: 57 newly readable original images match the exact source/resource bytes; two unproven images refused');
   const coverage=await call('review_bitmap_resource_candidates',{projectId:id});receipt.coverage=coverage.candidates.map(({reason,sha256,coverage,error})=>({reason,sha256,coverage,error}));
   const own=receipt.coverage.find(r=>r.sha256===resourceHash).coverage;
-  expect(own).toMatchObject({verifiedImages:510,sharedNativeImages:45,missingOrMismatchedImages:2,unsupportedImages:32,cubemapImages:27,volumeImages:5,internalImages:142});
+  // The original fixture predates non-flat resources. The five embedded cubes
+  // now count as internal, while external cubes and volumes count as verified.
+  const external=all.filter(r=>r.external);
+  const missingNames=external.filter(r=>!entries.has(normalize(r.tag.path+'_'+r.image)));
+  expect(all.length-external.length).toBe(147);
+  expect(all.filter(r=>r.kind===2&&!r.external)).toHaveLength(5);
+  expect(external.filter(r=>r.kind===2)).toHaveLength(22);
+  expect(external.filter(r=>r.kind===1)).toHaveLength(5);
+  expect(external.length-refused.length).toBe(537);
+  expect(missingNames.length-refused.length).toBe(48);
+  expect(own).toMatchObject({verifiedImages:537,sharedNativeImages:48,missingOrMismatchedImages:2,unsupportedImages:0,cubemapImages:22,volumeImages:5,internalImages:147});
   await call('plugin:window|maximize',{label:'main'});await page.reload();await choose('Map library');
-  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:open.project.title,exact:true})}).click();await choose('Tag editor');
+  const mapCard=page.locator('.map-card[data-project-id="'+id+'"]');
+  await mapCard.click();await choose('Tag editor');
   receipt.nativeUi=[];
   for(const format of [8,9]){
     const record=packed.find(r=>r.format===format&&r.image===0),group=groups.find(g=>g.tag.id===record.tag.id);
@@ -125,15 +153,27 @@ try{
     if(group.images.length>1){await page.getByRole('button',{name:'Next bitmap image',exact:true}).click();await expect(canvas).toHaveAttribute('data-image-index','1');await checkPackedCanvas(canvas,group.images[1]);await page.getByRole('button',{name:'Previous bitmap image',exact:true}).click();await expect(canvas).toHaveAttribute('data-image-index','0');}
     await page.screenshot({path:path.join(output,`original-packed-${format}.png`)});
   }
-  const alias=absent.find(r=>r.image===0&&restored.some(x=>x.path===r.tag.path&&x.sharedNativeBitmapPath));
+  const shared=absent.filter(r=>restored.some(x=>x.path===r.tag.path&&x.image===r.image&&x.sharedNativeBitmapPath));
+  const alias=shared.find(r=>r.image===0&&shared.some(next=>next.tag.id===r.tag.id&&next.image===1))??shared.find(r=>r.image===0);
   const aliasCanvas=await selectBitmap(alias);await expect(page.getByText('Reuses original pixels',{exact:false})).toBeVisible();
   await page.screenshot({path:path.join(output,'original-shared-pixels.png')});
-  const selectedFrame=Number(await aliasCanvas.getAttribute('data-image-index'));
-  // Restore the same tag through the existing per-map drawer state. This is
-  // native rendering via a real persisted selection, not mocked React/IPC.
-  await page.evaluate(({id,tag})=>{const key='guilty-spark-map-session-v1:'+id,value=JSON.parse(localStorage.getItem(key)||'{}');value['viewport.tags.selected']=tag;value['world.selection']=null;localStorage.setItem(key,JSON.stringify(value));},{id,tag:alias.tag.id});
-  await page.reload();await choose('Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:open.project.title,exact:true})}).click();await choose('Level editor');await page.getByRole('button',{name:'Toggle Object tags',exact:true}).click();
-  await expect(page.getByLabel('Verified original bitmap pixels')).toHaveAttribute('data-image-index',String(selectedFrame));
+  const selectedFrame=shared.some(r=>r.tag.id===alias.tag.id&&r.image===1)?1:0;
+  if(selectedFrame)await page.getByRole('button',{name:'Next bitmap image',exact:true}).click();
+  await expect(aliasCanvas).toHaveAttribute('data-image-index',String(selectedFrame));
+  const pixels=canvas=>canvas.evaluate(c=>c.toDataURL()).then(hash);
+  const frameHash=await pixels(aliasCanvas);
+  // Reopen and find the same asset using only the visible Inspector controls.
+  await page.reload();await choose('Map library');await mapCard.click();await choose('Level editor');
+  await openDrawer(page,'Inspector');
+  await page.getByRole('tab',{name:'Shared tag',exact:true}).click();
+  await page.getByRole('searchbox',{name:'Find any map tag',exact:true}).fill(alias.tag.path);
+  await page.locator('.viewport-tag-browser').getByTitle(alias.tag.path,{exact:true}).click();
+  const reopened=page.getByLabel('Verified original bitmap pixels',{exact:true});
+  await expect(reopened).toHaveAttribute('data-image-index',String(selectedFrame));
+  await expect(reopened).toHaveAttribute('data-resource-sha256',resourceHash);
+  await expect(reopened).toHaveAttribute('data-source-sha256',sourceHash);
+  expect(await pixels(reopened)).toBe(frameHash);
+  receipt.inspector={path:alias.tag.path,selectedFrame,frameHash};
   await expect(page.getByText('Reuses original pixels',{exact:false})).toBeVisible();receipt.drawerPreviewAndFrameState=true;
   await page.screenshot({path:path.join(output,'bitmap-tag-drawer.png')});
   const snapshot=(await call('open_project',{id})).project;expect(snapshot.tagEdits).toEqual([]);
@@ -151,4 +191,4 @@ try{
 }catch(error){
   if(page)await page.screenshot({path:path.join(output,'failure.png')}).catch(()=>{});
   await fs.writeFile(path.join(output,'failure.json'),JSON.stringify({error:String(error),receipt},null,2));throw error;
-}finally{await browser?.close();child.kill();}
+}finally{try{await browser?.close();}finally{await stopQaProcess(child);}}

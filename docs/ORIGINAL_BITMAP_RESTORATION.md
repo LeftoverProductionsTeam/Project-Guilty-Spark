@@ -2,6 +2,17 @@
 
 Continues `1d5077f` without restarting the workbench. This pass improves read-only image interpretation and inspection; native source transactions, Baboon/Invader reconciliation, compilation, C35–C39 history and experimental research remain intact.
 
+## Installed Demo verification
+
+Windows Latest `f836790803b96cef453eb9427cfc39e799449d38`, executable SHA-256 `a7928f7b429e7b9602d8c328b2d1251a76d65882bf414f5d9449e08a5527fb36`. Run `node scripts/test-bitmap-restoration-native.mjs --installed` with the original Demo map and pack pinned in [the earlier receipt](fixtures/original-bitmap-restoration-native.json). The guarded run uses a disposable project and a byte-identical executable.
+
+- **Tag editor → Materials** showed the original flash and button images. All 12 packed top mips and 45 shared flat images matched source bytes in 1.388 s across the 59 requests. The two missing references were `shield charge rings+` and `shield charge flares+`. Canvas alpha matched all pixels on both samples, with 35,544 and 2,180 opaque RGB values checked respectively.
+- **Level editor → Inspector → Shared tag** found `effects\particles\flash\bitmaps\fire cloud++` after reopening. Frame 1 (second image) matched Tag editor, including source and pack identities and canvas data URL SHA-256 `54e23bb691e9bcb7383bb3a4f9be7006d6b1406c9735579443150c62a38482c2`. No selection was injected. The project had no tag edits.
+- **Coverage** accounted for 686 images. Of the 539 external images, 537 were verified, including 48 shared references, 22 cubes and five volumes. Five more cubes are among 147 embedded images. This reconciles the older 32 unsupported records below. Coverage checks resource layout and spans. Only the 57 challenged flat images above received direct payload comparison here.
+- Changing a private copy of the pack blocked both external reads. Embedded pixels remained available and hashes of the input map, original pack and preserved map stayed unchanged. No JavaScript or GPU errors were recorded.
+- **Recovery** retains the [native relocation evidence](fixtures/texture-resource-recovery-native.json) and [C41 fallback replacement](fixtures/c41-final-consolidation.json). The ten browser cases in `texture-resources.spec.ts` and `bitmap-preview.spec.ts` also passed, covering stale results, frames, mip levels, faces and changed resource identities. They use synthetic responses.
+- **Cost** was 36.532 s guarded, 3,682 MiB peak job commit, 577 MiB sampled desktop VRAM change and 291,342,675 temporary logical bytes at peak. The guard disposed the workspace. No rebuild, package replacement or game launch.
+
 ## C41 first-load follow-through
 
 When a classic map has unavailable external pixels, the viewer can open the selected installed runtime's owned Blood Gulch resources independently. It matches unique native bitmap paths, image index/count, dimensions and encoding, then verifies the runtime's own pinned pixels. Embedded images always win; changed-resource verification failures do not authorize substitution. Source tag IDs, original resource pins and extraction/compiler bindings remain unchanged. Runtime selection invalidates cached viewport material attempts.
