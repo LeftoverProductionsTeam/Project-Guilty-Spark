@@ -40,8 +40,8 @@ This comparison covers publicly documented tools and the local Windows evidence 
 | H2 MCC | [Change an AI start’s character and weapons](#halo-2-campaign-loadouts) | Reopened AI override and [weapon revision](#check-a-revised-halo-2-weapon). Four BSPs inspected offline. [Outskirts first-person view](#load-the-edited-halo-2-outskirts-copy) verified. AI and weapon behavior unverified. |
 | H2, H3 and ODST MCC | [Move and rotate a crate](#moving-and-rotating-crates-across-mcc-games) | Six fields checked in saved copies of Zanzibar, Salvation and SC100. No runtime acceptance. |
 | H2 classic | [Open Lockout, edit and check a separate copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | Map inspection in Forerunner is offline. No gameplay confirmation for that changed copy. |
-| H3 MCC | [Move scenery or crates in salvation](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | [Sierra 117 solo play](#play-the-edited-halo-3-sierra-117-copy) passed in the private companion. No new BSP, collision or navigation output verified. |
-| ODST MCC | [Move scenery or crates in c100](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | [SC100 solo play](#play-the-edited-odst-tayari-plaza-copy) passed in the private companion. Firefight and checkpoint recovery remain separate. |
+| H3 MCC | [Move scenery or crates in salvation](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | [Sierra 117 solo play](#play-the-edited-halo-3-sierra-117-copy) passed in the private companion. [The crate moved between two views](#confirm-moved-objects-in-first-person-play). PDA visibility, new BSP, collision and navigation output remain unverified. |
+| ODST MCC | [Move scenery or crates in c100](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | [SC100 solo play](#play-the-edited-odst-tayari-plaza-copy) passed in the private companion. [Pod and truck relocation rendered](#confirm-moved-objects-in-first-person-play). Firefight and checkpoint recovery remain separate. |
 
 For fair comparisons use the same input revision, edit and game target. Check preserved originals, changed fields, undo and redo, reopened data, matching compiled output and the observed change in the actual game. Compare elapsed time or interaction count only when both tools complete the same job.
 
@@ -97,6 +97,32 @@ The test staged that exact copy as the only sc100.map in a temporary ODST folder
 | Guarded session | 95.631 s, editor job peak commit 2,569 MiB, desktop VRAM delta 838 MiB, temporary logical peak 1,504,902,504 bytes, disposed |
 
 Both inspected frames showed the street, weapon, compass, reticle and ammunition. A horizontal seam was visible in the sky. The companion reported runtime tag corrections. The captures do not show whether the two moved objects rendered at their new positions. No checkpoint request was confirmed, and no save reload, level transition, network play, recompilation or one-click ODST launch from the editor was tested. The QA harness started the existing offline companion. No upstream implementation was incorporated.
+
+### Confirm moved objects in first-person play
+
+**Sierra 117** showed the Covenant crate on the right in the first copy and on the left in the second. The cinematic PDA passed coordinate readback in both files. Neither view identified the PDA clearly enough to verify its rendering.
+
+**Tayari Plaza** showed the pod at the left edge and the truck cab hanging above the road near the reticle. This deliberately conspicuous placement tests rendering only. It says nothing about grounding, collision or driveability.
+
+In installed Spark f8367908, open **Other Halo games & Stubbs → Installed MCC maps → Halo 3 → 010_jungle** or **Halo 3: ODST → SC100**. Choose **Edit placements**. In **Scenery**, use the first PDA or pod. In **Crates**, use the first crate_space_a or truck_cab_large. Enter the coordinates below, use Undo and Redo on the final height, then **Save a copy** in Exports. Spark reopens it. The guarded test launches the companion separately.
+
+| Game · scenery side | Scenery XYZ | Crate XYZ | Runtime frames | Total time | Peak temporary bytes |
+|---|---|---|---:|---:|---:|
+| halo3 · left | -9.575221, 174.620850, 5.310000 | -10.791582, 174.723160, 5.060000 | 1273 | 82.918 s | 2332511459 |
+| halo3 · right | -9.678997, 175.293030, 5.450000 | -9.792813, 173.891022, 5.060000 | 1286 | 77.540 s | 2332431469 |
+| halo3odst · left | 125.600006, -39.037037, 7.680000 | 125.597069, -35.485981, 7.720000 | 1112 | 76.495 s | 1502503648 |
+
+Each row started from the matching unchanged original above. Coordinates are rounded for display. The [installed checks](../scripts/test-workspace-lifecycle-native.mjs) use the exact single-precision values. Set `SPARK_QA_PROP_VIEW` to the scenery side for the corresponding guarded campaign check above. Leaving it unset preserves the small-offset tests.
+
+The checks compared all 883 or 466 reopened placements, the palettes and every byte of each copy. Only six coordinates changed. The two XYZ triples began at byte offsets 354123756 and 354492960 in Sierra 117 and 188751904 and 189097788 in SC100. Each run confirmed the selected mission, original and staged file hashes, and companion c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766. Visual observations came from inspection of window frames 900 and 1200. Frame hashes identify captures and are not automatic visibility checks.
+
+| Game · scenery side | Map SHA-256 | Frame 900 SHA-256 | Frame 1200 SHA-256 |
+|---|---|---|---|
+| halo3 · left | 23b1eab6665fa0b3bee3f8f3b2158d1aa16bf19f730338956da4b1e6c3e2d99b | 0f5e53c3b8a2ac0a36089928294f0499017ae8911fc9b9b30458a49c50b58d7a | 414e4a6c3d21e06adbcb0326cdaaebcb1ea7ddc279022e6a8aa6b9a6fdf6b702 |
+| halo3 · right | 82b57f2bac28d3c8733969dbaafdfd1480319c824191aa201318ff8f36da49d3 | e15c272c6876872e0bdc8a9af071856c06306669fd52b79194505054ddda7e43 | c91befb47fb95d9a7a4087f8ae4fba48d44f68de4069074460dcbbe0e64e5e2f |
+| halo3odst · left | 191c0de8b6c861b6f863fd7655df2333c3a8e93ff727ab307543402b35728d6a | efd85a43da1685bd09e342680d229e93d2d373c7e176077ab12e5300d92df1a3 | 6130c7130425d944aee7f512e1861b0ce6e25973345a3bb70219935c122fcce9 |
+
+The guard disposed of all three workspaces. No installer, asset import, native rebuild, live edit, network session or upstream code change was involved.
 
 ### Load the edited Halo 2 Outskirts copy
 

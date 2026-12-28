@@ -970,6 +970,61 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
 
 // The ODST companion takes a file set, not a CE --spark-map receipt.
 // Exercise the saved copy in a disposable installation, never in the user's MCC folders.
+// An opening-view check uses the same two real records as the small-offset
+// case. Move them to opposite sides of the documented native start so that
+// window captures can be reviewed for the actual change, not just level load.
+function campaignView(title){
+  const side=process.env.SPARK_QA_PROP_VIEW;
+  if(!side)return;
+  if(!['left','right'].includes(side)||!['halo3','halo3odst'].includes(title))throw Error('Choose left or right in an H3 or ODST campaign check');
+  const odst=title==='halo3odst';
+  const [x,y,z,degrees]=odst?[128.47,-39.55,7.56,147.7]:[-9.14,175.69,4.76,-129.8];
+  const angle=degrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+  const pose=(ahead,lateral,height)=>[x+ahead*c-lateral*s,y+ahead*s+lateral*c,z+height].map(Math.fround);
+  if(odst){
+    if(side!=='left')throw Error('Choose left for the ODST pod and truck check');
+    return {side,Scenery:pose(2.7,1.1,.12),Crates:pose(4.6,-1.9,.16),
+      sha:'191c0de8b6c861b6f863fd7655df2333c3a8e93ff727ab307543402b35728d6a'};
+  }
+  return side==='left'
+    ? {side,Scenery:pose(1.1,.35,.55),Crates:pose(1.8,-.65,.30),
+      sha:'23b1eab6665fa0b3bee3f8f3b2158d1aa16bf19f730338956da4b1e6c3e2d99b'}
+    : {side,Scenery:pose(.65,-.16,.69),Crates:pose(1.8,.65,.30),
+      sha:'82b57f2bac28d3c8733969dbaafdfd1480319c824191aa201318ff8f36da49d3'};
+}
+
+// Verify every byte of these fresh XYZ-only revisions in bounded blocks.
+// Compare against the source poses independently read by the map inspector.
+async function checkViewBytes(source,copy,changes){
+  const offsets=[],a=Buffer.alloc(256*1024),b=Buffer.alloc(a.length);
+  const left=await fs.open(source,'r');
+  try{
+    const right=await fs.open(copy,'r');
+    try{
+      const size=(await left.stat()).size;
+      assertion((await right.stat()).size).toBe(size);
+      assertion(size%4).toBe(0);
+      for(let start=0;start<size;start+=a.length){
+        const n=Math.min(size-start,a.length);
+        for(const [file,buffer] of [[left,a],[right,b]])assertion((await file.read(buffer,0,n,start)).bytesRead).toBe(n);
+        if(a.subarray(0,n).equals(b.subarray(0,n)))continue;
+        for(let i=0;i<n;i+=4){
+          if(a.readUInt32LE(i)===b.readUInt32LE(i))continue;
+          if(offsets.length>=6)throw Error('Unexpected campaign changes');
+          offsets.push({at:start+i,before:a.readFloatLE(i),after:b.readFloatLE(i)});
+        }
+      }
+    }finally{await right.close();}
+  }finally{await left.close();}
+  assertion(offsets).toHaveLength(6);
+  for(const change of changes){
+    const start=offsets.findIndex(r=>r.after===change.after[0]&&r.before===change.before[0]);
+    assertion(start===0||start===3).toBe(true);
+    assertion(offsets.slice(start,start+3)).toEqual(change.after.map((after,i)=>({at:offsets[start].at+4*i,before:change.before[i],after})));
+  }
+  return offsets.map(o=>o.at);
+}
+
 async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,run,installed,mccRoot,edit){
   const h2=title==='halo2',h3=title==='halo3',set='maps_'+mode;
   const ark=path.join(installed,'Ark'),maps=path.join(mccRoot,title,h2?'h2_maps_win64_dx11':'maps');
@@ -982,15 +1037,21 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     return h.digest('hex');
   }
   const source=path.join(maps,mission+'.map'),copy=path.join(level,mission+'.map');
+  const view=campaignView(title);
+  if(view){
+    assertion(edit.view).toBe(view.side);
+    assertion(edit.changes.map(change=>change.after)).toEqual([view.Scenery,view.Crates]);
+    assertion(await checkViewBytes(source,copy,edit.changes)).toEqual(edit.offsets);
+  }
   assertion(edit.sha).not.toBe(edit.original);
   assertion(edit).toMatchObject(h2?{file:mission,game:title,objects:1570,
     original:'395ad7bccefdb3d50950dc911e8adeee770a75e6ad109c3979d6a641fd648475',
     sha:'104587d6b8025d4ee194ab9181de16df85ae44a1a969847cef3a6cba2ecdede8',
     changed:{revision:'278e65da802f3a51f9bc2d2d19a8f44100b69e7ea802e72851e520e700a84ee6',old:0,value:0.75}}:h3?{file:'010_jungle',game:'halo3',objects:883,
-    sha:'bf076b068c499b44dcd787e9af0a003a49168d8ef2825a50c37d5a0bef4e3a55',
+    sha:view?view.sha:'bf076b068c499b44dcd787e9af0a003a49168d8ef2825a50c37d5a0bef4e3a55',
     original:'4498e75a9e75fa71c7f5d07925402344c3611d4a01fe98d3309924c74afe1c6d'}:{file:'sc100',game:'halo3odst',objects:466,
     original:'284caa64ac538634fa298b9abb89abeb8f7d0f582b0150a2c9548954e2abd263',
-    sha:'d9fb5c0dad2d27f6d898939ff43ed5790efaece5dd3504856dab99eb233c67cb'});
+    sha:view?view.sha:'d9fb5c0dad2d27f6d898939ff43ed5790efaece5dd3504856dab99eb233c67cb'});
   assertion(await hash(source)).toBe(edit.original);
   const revision=h2?edit.changed.revision:edit.sha;
   // Pins from the companion contract, port/linux/src/ark_component.h, patch level 12.
@@ -1054,6 +1115,7 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
     HALO_DISPLAY_MODE:'windowed',HALO_CONSOLE_LOG:'all',HALO_EXIT_AFTER:h2?'68':'80',HALO_NET_ONLINE:'false',
     HALO_SCREENSHOT_DIR:logs,HALO_SCREENSHOT_EVERY:'300',HALO_SCREENSHOT_LIMIT:'7',HALO_SCREENSHOT_WINDOW:'1',
     HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false'});
+  if(view)game.HALO_EXIT_AFTER='58';
   console.log(title+' private captures',logs);
   const stdout=await fs.open(path.join(logs,'stdout.log'),'wx'),stderr=await fs.open(path.join(logs,'stderr.log'),'wx');
   let log='';
@@ -4616,7 +4678,55 @@ try{
       await stageCampaign(second,evidence.game,evidence.file);
       return {...changed,receipt};
     }
+    async function frameProps(dialog,map,game,file,original,view){
+      const inspect=async path=>(await invoke(main,'edition_map_open',{source:{path,member:null},editPlacements:true})).map;
+      const before=await inspect(map),changes=[];
+      expect(before.sha).toBe(original);
+      const button=name=>dialog.getByRole('button',{name,exact:true});
+      const field=i=>dialog.getByRole('spinbutton',{name:'XYZ'[i],exact:true});
+      const display=n=>String(Number(n.toFixed(6)));
+      const select=async kind=>{
+        await dialog.getByLabel('Placement type',{exact:true}).selectOption(kind);
+        const first=dialog.locator('.edition-list button').first();
+        await expect(first).toHaveAttribute('aria-pressed','true');
+        return first;
+      };
+      await button('Edit placements').click({timeout:30000});
+      for(const kind of ['Scenery','Crates']){
+        const record=before.objects.find(o=>o.kind===kind);
+        await expect(await select(kind)).toContainText(record.label);
+        const change={kind,label:record.label,before:record.pose.slice(0,3).map(Math.fround),after:view[kind]};
+        for(const [i,value] of change.after.entries()){
+          const input=field(i);await expect(input).toHaveValue(display(change.before[i]));
+          await input.fill(String(value));await input.press('Enter');await expect(input).toHaveValue(display(value));
+        }
+        record.pose.splice(0,3,...change.after);
+        changes.push(change);
+      }
+      await button('Undo').click();await expect(field(2)).toHaveValue(display(changes[1].before[2]));
+      await button('Redo').click();await expect(field(2)).toHaveValue(display(view.Crates[2]));
+      await dialog.getByLabel('Save destination',{exact:true}).selectOption('exports');
+      await button('Save a copy · 2').click();
+      const saved=dialog.getByRole('status').filter({hasText:/^Saved and reopened /});
+      await expect(saved.or(dialog.getByRole('alert'))).toBeVisible({timeout:90000});
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      const savedPath=(await saved.innerText()).slice('Saved and reopened '.length);
+      expect(savedPath).toMatch(/[\\/]exports[\\/]\w+-[0-9a-f-]{36}\.map$/i);
+      await expect(dialog.locator('p[title]')).toHaveAttribute('title',savedPath);
+      await expect(button('Save a copy')).toBeDisabled();
+      const after=await inspect(savedPath),sha=await digest(savedPath);
+      expect(after.sha).toBe(sha);expect(sha).toBe(view.sha);expect(await digest(map)).toBe(original);
+      expect(after.scenario).toBe(before.scenario);expect(after.game).toBe(before.game);
+      expect(after.objects).toEqual(before.objects);expect(after.palettes).toEqual(before.palettes);
+      const offsets=await checkViewBytes(map,savedPath,changes);
+      await stageCampaign(savedPath,game,file);
+      const evidence={game,file,view:view.side,changes,offsets,original,sha,objects:after.objects.length};
+      report.placements.push(evidence);
+      step('Placed opening props through Spark and verified the complete saved map',evidence);
+    }
     async function checkPair(dialog,map,game,file,original){
+      const view=campaign&&campaignView(game);
+      if(view)return frameProps(dialog,map,game,file,original,view);
       const h2=game==='halo2',timeout=90000;
       const button=name=>dialog.getByRole('button',{name,exact:true});
       const kind=dialog.getByLabel('Placement type',{exact:true});
