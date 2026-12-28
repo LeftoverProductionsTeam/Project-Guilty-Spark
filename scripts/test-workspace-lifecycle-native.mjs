@@ -1706,8 +1706,11 @@ async function observeGarage(env,{name}){
   const cue=(seconds,label,open)=>seconds+' (if ('+(open?'>':'<')+' (device_get_position '+name+') '+(open?'0.9':'0.05')+') (print "garage_'+label+'"))';
   Object.assign(env,{HALO_EXIT_AFTER:'26',HALO_TELNET_CONSOLE:'true',HALO_TELNET_CONSOLE_PORT:String(port),
     HALO_NETWORK_TEST_CUES:[
-      cue(2.5,'before',false),cue(6.5,'both',true),cue(10.5,'pilot',true),
-      '12 (vehicle_unload crew_transport "P-driver")',
+      cue(2.5,'before',false),
+      '5 (if (> (list_count (vehicle_riders (unit crew_transport))) 0) (print "probe_riders"))',
+      '5.5 (if (> (device_get_position '+name+') 0.1) (print "probe_moving"))',
+      cue(6.5,'both',true),cue(10.5,'pilot',true),
+      '12 (vehicle_unload crew_transport "p-driver")',
       cue(15,'empty',false),cue(17,'rest',false)
     ].join('|')});
   let socket,retry,transcript='',closed=false;
@@ -1963,23 +1966,25 @@ function checkCrewTrace(log,{crew,names},garageOutput){
         'Unexpected vehicle at native parent slot: '+JSON.stringify(transport.slice(0,4))).toBe(true);
       const proof={crew,boarded,seatedTicks,exited:{tick,driver:d,passenger:p},slot,observedVehiclePath:transport[0]?.path??null};
       if(crew.garage){
-        const cues=[...log.matchAll(/network test: cue at tick (\d+): ([^\r\n]+)/g)].map(m=>({tick:+m[1],command:m[2]}));
+        // The runtime mirrors its console to debug.txt. Collapse only identical cues.
+        const cues=[...new Map([...log.matchAll(/network test: cue at tick (\d+): ([^\r\n]+)/g)].map(m=>[m[0],{tick:+m[1],command:m[2]}])).values()]
+          .filter(c=>!c.command.includes('print "probe_'));
         const markers=garageOutput.split(/\r?\n/).map(s=>s.trim()).filter(s=>/^garage_\w+$/.test(s));
         console.log('Garage observations',JSON.stringify({changes:changes.slice(-6),markers,cues,tail:garageOutput.slice(-480)}));
         assertion(cues).toHaveLength(6);
         const [before,both,pilot,unload,empty,rest]=cues;
-        assertion(unload.command).toContain('vehicle_unload crew_transport "P-driver"');
+        assertion(unload.command).toContain('vehicle_unload crew_transport "p-driver"');
         const after=Array.from(frames).filter(([t])=>t>unload.tick);
         const left=after.find(([,pair])=>pair[0]?.id===d.id&&pair[1]?.id===p.id&&
           pair.every(person=>person.parent==='ffffffff'&&person.seat===-1));
         console.log('Last exit samples',JSON.stringify({left,last:after.at(-1)}));
+        assertion(left,'The pilot must exit after the final unload').toBeDefined();
         assertion(before.tick).toBeLessThan(boarded.tick);
         assertion(both.tick).toBeGreaterThan(boarded.tick);
         assertion(both.tick).toBeLessThan(lastTogether);
         assertion(pilot.tick).toBeGreaterThan(tick);
         const sample=t=>[...frames].find(([time])=>time>=t&&time<=t+6)?.[1];
         assertion(sample(pilot.tick)).toEqual([d,p]);
-        assertion(left).toBeDefined();
         assertion(left[0]).toBeLessThan(empty.tick);
         for(const t of [empty.tick,rest.tick])assertion(sample(t)).toEqual(left[1]);
         assertion(markers).toEqual(['garage_before','garage_both','garage_pilot','garage_empty','garage_rest']);

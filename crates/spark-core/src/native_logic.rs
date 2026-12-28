@@ -264,6 +264,73 @@ fn survival_gate_respects_other_device_actions() {
     assert!(!latches(&logic));
 }
 
+// A door can time out even with proximity activation disabled. Give a
+// dedicated garage pair one native group change per edge. Other controllers
+// and edited sequences retain their normal device behavior.
+fn garage_pair(logic: &Document, device: &Device) -> bool {
+    if device.initial_position != 0. || !device.powered || device.position_control_id.is_some()
+        || logic.manual_source.is_some() || !logic.handwritten_sources.is_empty()
+        || logic.devices.iter().any(|d| d.position_control_id.as_ref() == Some(&device.placement_id)) {
+        return false;
+    }
+    let mut open = None;
+    let mut close = None;
+    for rule in logic.rules.iter().filter(|r| r.enabled) {
+        for action in &rule.actions {
+            match action {
+                Action::DevicePower { target_id, .. } if target_id == &device.placement_id => return false,
+                Action::DevicePosition { target_id, value } if target_id == &device.placement_id => {
+                    if rule.once || rule.condition.is_some() || rule.branch.is_some() || rule.actions.len() != 1 {
+                        return false;
+                    }
+                    match &rule.event {
+                        Event::VehicleOccupied { target_id } if *value == 1. && open.is_none() =>
+                            open = Some(target_id),
+                        Event::VehicleEmpty { target_id } if *value == 0. && close.is_none() =>
+                            close = Some(target_id),
+                        _ => return false,
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    open.is_some() && open == close
+}
+
+#[cfg(test)]
+#[test]
+fn garage_pair_requires_exclusive_repeating_edges() {
+    let mut logic: Document = serde_json::from_value(serde_json::json!({
+        "schemaVersion":1,"triggers":[],
+        "devices":[{"placementId":"gate","initialPosition":0.0,"powered":true}],
+        "rules":[{"id":"open","name":"Open","enabled":true,"once":false,
+            "event":{"kind":"vehicleOccupied","targetId":"truck"},
+            "actions":[{"kind":"devicePosition","targetId":"gate","value":1.0}]},
+            {"id":"close","name":"Close","enabled":true,"once":false,
+            "event":{"kind":"vehicleEmpty","targetId":"truck"},
+            "actions":[{"kind":"devicePosition","targetId":"gate","value":0.0}]}]
+    })).unwrap();
+    let paired = |doc: &Document| garage_pair(doc, &doc.devices[0]);
+    assert!(paired(&logic));
+    logic.rules.reverse();
+    assert!(paired(&logic));
+    logic.rules[0].enabled = false;
+    assert!(!paired(&logic));
+    logic.rules[0].enabled = true;
+    logic.rules[1].once = true;
+    assert!(!paired(&logic));
+    logic.rules[1].once = false;
+    logic.rules.push(logic.rules[0].clone());
+    assert!(!paired(&logic));
+    logic.rules.pop();
+    logic.devices[0].position_control_id = Some("switch".into());
+    assert!(!paired(&logic));
+    logic.devices[0].position_control_id = None;
+    logic.rules[0].event = Event::VehicleEmpty { target_id: "other".into() };
+    assert!(!paired(&logic));
+}
+
 fn position_groups<'a>(doc: &QuickForgeDocument, logic: &'a Document) -> Vec<PositionGroup<'a>> {
     let linked = logic.devices.iter().filter_map(|device| device.position_control_id.as_deref())
         .collect::<BTreeSet<_>>();
@@ -273,6 +340,12 @@ fn position_groups<'a>(doc: &QuickForgeDocument, logic: &'a Document) -> Vec<Pos
     if doc.native.is_none() && crate::firefight::has_native_round_source(doc) {
         groups.extend(logic.devices.iter().filter(|device| {
             single_unlock(logic, device) && doc.placements.iter().any(|p|
+                p.id == device.placement_id && p.tag_class == "mach")
+        }).map(|owner| PositionGroup { owner, change_once: true }));
+    }
+    if doc.native.is_none() && doc.game_mode == "campaign" {
+        groups.extend(logic.devices.iter().filter(|device| {
+            garage_pair(logic, device) && doc.placements.iter().any(|p|
                 p.id == device.placement_id && p.tag_class == "mach")
         }).map(|owner| PositionGroup { owner, change_once: true }));
     }
@@ -897,6 +970,7 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
             regions.push(SourceRegion{rule_id:format!("spawner-{}",entry.name),name:format!("AI spawner {}",entry.name),native_name:name,first_line,last_line:lines.len()});
         }
     }
+    let groups = position_groups(doc, logic);
     for rule in logic.rules.iter().filter(|r| r.enabled) {
         let name = native_name("evt", &rule.id);
         let first_line = lines.len() + 1;
@@ -1032,6 +1106,12 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 lines.extend(sleep_lines(*seconds));
                 continue;
             }
+            if let Action::DevicePosition { target_id, .. } = action {
+                if matches!(rule.event, Event::VehicleOccupied { .. } | Event::VehicleEmpty { .. })
+                    && groups.iter().any(|g| g.change_once && &g.owner.placement_id == target_id) {
+                    lines.push(format!("  (device_group_change_only_once_more_set {} true)", native_name("dg", target_id)));
+                }
+            }
             lines.push(match action {
                 Action::SaveAndWait | Action::TimedEncounter{..} => unreachable!("handled above"),
                 Action::WaitForArea { trigger_id } =>
@@ -1139,7 +1219,7 @@ pub fn verify_marker_readback(doc:&QuickForgeDocument,read:&crate::maps::Scenari
         read.groups.iter().zip(groups).any(|(actual, (name, value, once))| actual.name != name ||
             (actual.initial_value - value).abs() > 0.000001 || !actual.initial_value.is_finite() || actual.flags != u32::from(once)))
     {
-        return invalid("Compiled device groups differ from the reviewed signals, switches or Survival gates");
+        return invalid("Compiled device groups differ from the reviewed signals, switches, garage doors or Survival gates");
     }
     if !signals.is_empty() && read.devices.iter().any(|device|
         [device.power_group, device.position_group].into_iter().any(|group| match group {
