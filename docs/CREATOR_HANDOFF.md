@@ -450,6 +450,8 @@ In **Map library → Other Halo games & Stubbs → Installed MCC maps**, choose 
 
 Use **Move on map** to set the horizontal position or enter **X**, **Y** and **Z**. Change **Yaw**, **Pitch** or **Roll** in degrees. Press Enter or leave the field to apply the edit. Use **Undo** and **Redo** to compare. Pick **Save destination → Spark exports folder → Save a copy** to reopen a separate map. **Browse tags** shows the saved copy's tag directory.
 
+**Tayari Plaza example** · In ODST, choose **SC100**. In **Scenery**, select the first **odst_pod** and increase X by 0.5. In **Crates**, select the first **truck_cab_large** and decrease Y by 0.25. Save a separate copy and check both positions. [The edited copy reached solo play](COMPATIBILITY_MATRIX.md#play-the-edited-odst-tayari-plaza-copy) through an isolated Forerunner test. **Save a copy** does not install or launch the level. Leave the installed MCC maps unchanged.
+
 These builds support moving and rotating existing placements with valid local references. Spark leaves scale, palette, BSP membership, collision, lighting and navigation data untouched. Keep moves within the same playable area. A successful copy check does not establish in-game loading, updated collision or recompilation. Tag browsing stays read-only. Xbox 360 files and Ark conversions use different formats.
 
 Verified on Windows 2ad7ebd6 using salvation, c100 and 20_sword_slayer. [Source and copy hashes](COMPATIBILITY_MATRIX.md#reusable-upstream-evidence-and-build-measurements).

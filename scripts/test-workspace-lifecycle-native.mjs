@@ -29,7 +29,8 @@ if (source==='--installed') {
   const pickup=tagRoundtrip||weaponRoundtrip||destination==='ce-pickup';
   const h2Revision=destination==='mcc-h2-revision';
   const h2=h2Revision||destination==='mcc-h2-crate'||destination==='mcc-h2-loadout';
-  const placements=h2||destination==='mcc-paired-edits'||destination==='mcc-crates'||destination==='mcc-placements';
+  const odstPlay=destination==='mcc-odst-play';
+  const placements=h2||odstPlay||destination==='mcc-paired-edits'||destination==='mcc-crates'||destination==='mcc-placements';
   const mccSpawns=destination==='mcc-spawn-copy';
   const moves=destination==='ce-placements';
   const copyPair=destination==='ce-copy-pair';
@@ -66,7 +67,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -76,6 +77,10 @@ if (source==='--installed') {
     if(!metadata.sourceCommit||metadata.files.find(item=>item.file==='GuiltySpark.exe')?.sha256!==sha)
       throw Error('Installed Spark does not match its build receipt');
     const directory=path.join(context.directory,'acceptance');
+    if(odstPlay){
+      await fs.mkdir(path.join(context.directory,'odst'));
+      await fs.mkdir(path.join(context.directory,'odst','maps_halo3odst'));
+    }
     const map=mccSpawns||zones?path.resolve(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection',zones?'halo1/maps/a10.map':'halo1/maps/bloodgulch.map')
       :path.resolve('Runtimes/Halo Custom Edition/maps',joinedMaterials?'timberland.map':weather?'beavercreek.map':'bloodgulch.map');
     const original=ce||joinedMaterials||mccSpawns||zones?await digest(map):null;
@@ -121,6 +126,7 @@ if (source==='--installed') {
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
+        ...(odstPlay?{SPARK_QA_ODST_SET:path.join(context.directory,'odst','maps_halo3odst')}:{}),
         ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
@@ -364,8 +370,9 @@ if (source==='--installed') {
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
         zones?result.zoneReload?.original!==original||result.zoneReload?.assignments?.length!==(room?1:2)||(room&&!result.zoneReload?.source):
-        placements?result.scope!==destination||result.placements?.length!==(h2?1:destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
+        placements?result.scope!==destination||result.placements?.length!==(h2||odstPlay?1:destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
+    if(odstPlay)await verifyOdstCopy(context,runDevelopmentCommand,installed,env.SPARK_LIFECYCLE_MCC_PLACEMENTS,result.placements[0]);
     console.log(JSON.stringify({suite:destination,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
   process.exit(0);
@@ -946,6 +953,115 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   assertion(matched.slice(1).every(r=>r.tick>matched[0].death)).toBe(true);
   const release=move?undefined:verifyWavePickup(log,pickup,matched);
   console.log('Native round verified',JSON.stringify({...proof,matched,release}));
+}
+
+// The ODST companion takes a file set, not a CE --spark-map receipt.
+// Exercise the saved copy in a disposable installation, never in the user's MCC folders.
+async function verifyOdstCopy(context,run,installed,mccRoot,edit){
+  const ark=path.join(installed,'Ark'),maps=path.join(mccRoot,'halo3odst','maps');
+  const dir=path.join(context.directory,'odst'),level=path.join(dir,'maps_halo3odst');
+  const logs=path.join(dir,'logs'),exe=path.join(dir,'forerunner-odst.exe');
+  const {createReadStream}=await import('node:fs');
+  async function hash(file){
+    const h=crypto.createHash('sha256');
+    for await(const chunk of createReadStream(file))h.update(chunk);
+    return h.digest('hex');
+  }
+  const source=path.join(maps,'sc100.map'),copy=path.join(level,'sc100.map');
+  assertion(edit).toMatchObject({file:'sc100',game:'halo3odst',objects:466,
+    original:'284caa64ac538634fa298b9abb89abeb8f7d0f582b0150a2c9548954e2abd263',
+    sha:'d9fb5c0dad2d27f6d898939ff43ed5790efaece5dd3504856dab99eb233c67cb'});
+  assertion(await hash(source)).toBe(edit.original);
+  // Pins from the companion contract, port/linux/src/ark_component.h, patch level 12.
+  const files=[
+    [path.join(ark,'forerunner-odst.exe'),exe,'c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766'],
+    [path.join(ark,'SDL3.dll'),path.join(dir,'SDL3.dll'),'1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0'],
+    [path.join(ark,'odst','THIRD-PARTY-NOTICES.txt'),path.join(dir,'THIRD-PARTY-NOTICES.txt'),'4109fb9bafd7da663f78df5757c89b8c40506063b2898e1b2be1ad88aedd92ba'],
+  ];
+  for(const name of ['shared.map','campaign.map']){
+    const file=path.join(maps,name);
+    files.push([file,path.join(level,name),await hash(file)]);
+  }
+  assertion(await hash(copy)).toBe(edit.sha);
+  for(const folder of [logs,path.join(dir,'cache'),path.join(dir,'saves'),path.join(level,'info'),
+    path.join(dir,'assets_halo'),path.join(dir,'assets_halo','maps')])await fs.mkdir(folder);
+  // Ark uses its own installed menu backdrop before starting an ODST mission.
+  files.push([path.join(ark,'assets_halo','maps','bloodgulch.map'),path.join(dir,'assets_halo','maps','bloodgulch.map'),
+    '50fe52406f075d975e24100a65b26ff696458023dd3509878953052ab0ef858f']);
+  for(const name of ['halo3.campaign','sc100.mapinfo']){
+    const input=path.join(maps,'info',name);
+    files.push([input,path.join(level,'info',name),await hash(input)]);
+  }
+  for(const [file,target,sha] of files){
+    const stat=await fs.lstat(file);
+    if(!stat.isFile()||stat.isSymbolicLink()||await hash(file)!==sha)throw Error('Unverified ODST input '+path.basename(file));
+    await assertQaOutputPath(target,{reservationBytes:stat.size});
+    await fs.copyFile(file,target,fs.constants.COPYFILE_EXCL);
+    assertion(await hash(target)).toBe(sha);
+  }
+  await context.beginRendering('large');
+  const sample=await windowsResources([dir],context.commandGuard);
+  intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
+  // The installed Tayari Plaza session used 2857.1 MiB peak job commit.
+  if(Math.min(sample.ram,sample.commit)<5120+2858)throw Error('Insufficient room for the ODST campaign client');
+  const game=privateCaptureEnv(dir,'bgfx','','',logs,true);
+  for(const key of Object.keys(game))if(/^HALO_(NETWORK_TEST|TEST_INPUT|PATHTRACE|SCREENSHOT)/.test(key))delete game[key];
+  Object.assign(game,{HALO_H3_START_MISSION:'sc100',HALO_NET_LIST_GAMES:'false',HALO_PACK_MENUS:'halo3odst',HALO_CONFIG_PATH:game.HALO_CONFIG_FILE,
+    HALO_DISPLAY_MODE:'windowed',HALO_CONSOLE_LOG:'all',HALO_EXIT_AFTER:'80',HALO_NET_ONLINE:'false',
+    HALO_SCREENSHOT_DIR:logs,HALO_SCREENSHOT_EVERY:'300',HALO_SCREENSHOT_LIMIT:'7',HALO_SCREENSHOT_WINDOW:'1',
+    HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false'});
+  console.log('Private ODST captures',logs);
+  const stdout=await fs.open(path.join(logs,'stdout.log'),'wx'),stderr=await fs.open(path.join(logs,'stderr.log'),'wx');
+  let log='';
+  try{
+    await run(exe,['--mode=halo3odst'],{...context,deadlineSeconds:105},{cwd:dir,env:game,stdio:['ignore',stdout.fd,stderr.fd]});
+  }finally{
+    await stdout.close();await stderr.close();
+    for(const file of ['stdout.log','stderr.log','debug.txt']){
+      log+=await fs.readFile(path.join(logs,file),'utf8').catch(e=>{if(e.code!=='ENOENT')throw e;return '';});
+      log+='\n';
+    }
+    const lines=log.split(/\r?\n/);
+    const selected=[...new Set(lines.filter(l=>/maps_halo3odst|a direct level|read by ODST|BSP 1 \(|player 0|level ready|128\.47|tick 9\b|checkpoint|starting mission|player.*spawn|sc100.*ready|spawn.*player|odst_pod|truck_cab_large|bgfx: sc100.*frames/i.test(l)))];
+    console.log('ODST launch trace',JSON.stringify([...selected.slice(0,23),...selected.slice(-5),...lines.slice(-6)].map(l=>l.slice(0,260))));
+    console.log('ODST mission events',JSON.stringify(lines.filter(l=>/check.?point|tick\s*[=: ]\s*\d+|training0|ready in|h3 (?:hs|script|save):|player.*(body|alive)/i.test(l)&&!l.includes("is corrected:")).slice(-18).map(l=>l.slice(0,210))));
+    assertion(await hash(source)).toBe(edit.original);
+    assertion(await hash(copy)).toBe(edit.sha);
+    for(const [file,target,sha] of files){
+      assertion(await hash(file)).toBe(sha);
+      assertion(await hash(target)).toBe(sha);
+    }
+  }
+  // Ark reports the selected real file set separately from its virtual D: path.
+  // Reject another root or mission even when it would render a similar scene.
+  const roots=[...log.matchAll(/halo3odst: the player's Halo 3: ODST files \(mcc\) are in ([^;\r\n]+)/gi)];
+  assertion([...new Set(roots.map(m=>m[1].trim()))]).toEqual(['maps_halo3odst']);
+  assertion((await fs.readdir(level)).sort()).toEqual(['campaign.map','info','sc100.map','shared.map']);
+  assertion(/h3 level: sc100: a direct level .* from d:[\\/]maps_halo3[\\/]sc100\.map/i.test(log),'ODST virtual level path').toBe(true);
+  assertion(log.includes("sc100 is a Halo 3: ODST map: read by ODST's layouts")).toBe(true);
+  assertion(/structure BSP 1 \(levels\\atlas\\sc100\\h100_060; .*player's start 128\.5 -39\.6 7\.6 is in it/.test(log)).toBe(true);
+  // A selected starting point alone does not show that campaign logic advanced.
+  assertion(log.includes('h3 campaign: tick 1: sc100_mission: progress gp_current_scene = 100')).toBe(true);
+  for(const [index,count] of [2,4,4,4].entries()){
+    const drop='h3 campaign: cs_phantom_drop places Training01_Squad0'+index+': '+count+' of them';
+    assertion(log.split(/\r?\n/).some(line=>line.includes(drop)&&line.endsWith('at tick 3')),drop).toBe(true);
+  }
+  const frames=Number(log.match(/bgfx: sc100 .*? in (\d+) frames; 0 vertex buffers bgfx would not make/)?.[1]);
+  assertion(frames).toBeGreaterThan(0);
+  assertion(log.includes('player start 0 at 128.47 -39.55 7.56 facing 147.7')).toBe(true);
+  const captures=[];
+  for(const file of (await fs.readdir(logs)).filter(file=>/\.bmp$/i.test(file)).sort()){
+    const bitmap=await fs.readFile(path.join(logs,file));
+    assertion(bitmap.toString('ascii',0,2)).toBe('BM');
+    assertion(bitmap.readInt32LE(18)).toBe(640);
+    assertion(Math.abs(bitmap.readInt32LE(22))).toBe(480);
+    captures.push({file,sha:crypto.createHash('sha256').update(bitmap).digest('hex')});
+  }
+  const checkpointRequest=log.split(/\r?\n/).find(line=>/checkpoint.*tick 9\b|tick 9\b.*checkpoint/i.test(line));
+  console.log('ODST private campaign render',JSON.stringify({sha:edit.sha,frames,component:files[0][2],captures,checkpointRequest:checkpointRequest??null}));
+  assertion(new Set(captures.map(c=>c.sha)).size).toBeGreaterThan(1);
+  // Rendering and even a checkpoint request cannot prove that a save completed.
+  // Review actual captures for the HUD before recording player acceptance.
 }
 
 async function verifyCopiedCampaign(context,run,build,engine,bankMap){
@@ -4485,12 +4601,20 @@ try{
       for(const [i,obj] of after.objects.entries())expect(obj).toEqual(before.objects[i]);
       expect(after.palettes).toEqual(before.palettes);
       const evidence={game,file,scenery,old,replacement,assetName,crate,previousY,newY,original,sha,objects:after.objects.length};
+      if(scenario==='mcc-odst-play'){
+        // Private runtime input, never retained as editor diagnostic evidence.
+        const folder=path.join(path.dirname(root),'odst','maps_halo3odst');
+        if(!process.env.SPARK_BUILD_WORKSPACE||folder!==process.env.SPARK_QA_ODST_SET)
+          throw Error('Use the guarded installed ODST suite for the private handoff');
+        const dest=await assertQaOutputPath(path.join(folder,'sc100.map'),{reservationBytes:(await fs.stat(savedPath)).size});
+        await fs.copyFile(savedPath,dest,fs.constants.COPYFILE_EXCL);
+      }
       console.log('Paired changes',JSON.stringify(evidence));
       step('Reopened two edits after Undo and Redo',evidence);
       report.placements.push(evidence);
     }
-    const pair=scenario==='mcc-paired-edits';
-    const levels=pair?[['halo2','zanzibar'],['halo3','salvation'],['halo3odst','sc100']]:h2?[['halo2',loadout?'03a_oldmombasa':'zanzibar']]:crates?[['halo3','salvation'],['halo3odst','sc100']]:
+    const odst=scenario==='mcc-odst-play',pair=odst||scenario==='mcc-paired-edits';
+    const levels=odst?[['halo3odst','sc100']]:pair?[['halo2','zanzibar'],['halo3','salvation'],['halo3odst','sc100']]:h2?[['halo2',loadout?'03a_oldmombasa':'zanzibar']]:crates?[['halo3','salvation'],['halo3odst','sc100']]:
       [['halo3','salvation'],['halo3odst','c100'],['haloreach','20_sword_slayer']];
     for(const [game,file] of levels){
       const map=path.join(process.env.SPARK_LIFECYCLE_MCC_PLACEMENTS,game,game==='halo2'?'h2_maps_win64_dx11':'maps',file+'.map');

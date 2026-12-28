@@ -11,7 +11,7 @@ This comparison covers publicly documented tools and the local Windows evidence 
 | Creator task | Tool and strength | Boundary and Spark comparison |
 |---|---|---|
 | Build a level from source | [Microsoft MCC kits](https://learn.microsoft.com/en-us/halo-master-chief-collection/general/overview-tools) and [ODST kit](https://c20.reclaimers.net/h3odst/h3odst-ek/) combine Sapien for scenarios, Guerilla for tags and Tool for import and compilation. | Separate programs and matching game data are required. Spark demonstrates a connected CE workflow below. The other three games lack equivalent Spark build receipts. |
-| Test a level before packaging | Microsoft’s [Standalone](https://learn.microsoft.com/en-us/halo-master-chief-collection/general/overview-tools) loads loose tags for development. [H2 Guerilla](https://c20.reclaimers.net/h2/tools/h2-ek/h2-guerilla/) can run Tool commands from its File menu. | Standalone does not establish multiplayer acceptance. Spark’s private CE match checks exercise a compiled map. The H2, H3 and ODST copy tests stop before play. |
+| Test a level before packaging | Microsoft’s [Standalone](https://learn.microsoft.com/en-us/halo-master-chief-collection/general/overview-tools) loads loose tags for development. [H2 Guerilla](https://c20.reclaimers.net/h2/tools/h2-ek/h2-guerilla/) can run Tool commands from its File menu. | Standalone does not establish multiplayer acceptance. Spark’s private CE match checks exercise a compiled map. H2 and H3 copy checks stop before play. The ODST campaign check reached a player in the edited copy. |
 | Manage tool profiles and distribute | [Osoyoos](https://c20.reclaimers.net/general/community-tools/osoyoos/) exposes tool commands by profile. [Excession](https://learn.microsoft.com/en-us/halo-master-chief-collection/excession/excessionoverview) handles MCC Workshop distribution. [MCC Mod Manager](https://github.com/executionByFork/MCC_Mod_Manager) manages PC mods. | Launching, installing and publishing are separate jobs. A Spark ZIP or saved copy proves neither Workshop acceptance nor a recipient launch. |
 | Inspect and repair H1 assets | [Invader](https://c20.reclaimers.net/h1/community-tools/invader/) checks dependencies and handles native tags. Six Shooter and invader-edit-qt provide graphical access. [MEK, Mozzarilla and Refinery](https://c20.reclaimers.net/h1/community-tools/mek/) cover editing and recovery. | Invader excludes OpenSauce extensions. Recovery depends on what the cache retained. Spark verified Invader candidate review, failure refusal and revision recovery on MCC H1. |
 | Place objects directly in H1 maps | Grenadiac’s [SparkEdit](https://github.com/HaloMods/SparkEdit) offered visual object placement. [SwordEdit](https://github.com/ChadSki/Swordedit) was ported to Mac by bobindashadows, Sword and Samuco. | Placing scenery does not create structural BSP geometry. SwordEdit’s wider edition coverage is uncertain. Spark checks scenario placements separately from running through a compiled Workshop room. |
@@ -36,13 +36,13 @@ This comparison covers publicly documented tools and the local Windows evidence 
 | H2, H3 and ODST MCC | [Move and rotate a crate](#moving-and-rotating-crates-across-mcc-games) | Six fields checked in saved copies of Zanzibar, Salvation and SC100. No runtime acceptance. |
 | H2 classic | [Open Lockout, edit and check a separate copy](CREATOR_HANDOFF.md#check-a-halo-2-copy) | Map inspection in Forerunner is offline. No gameplay confirmation for that changed copy. |
 | H3 MCC | [Move scenery or crates in salvation](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | Same-area transforms and copy readback. No new BSP, collision or navigation output verified. |
-| ODST MCC | [Move scenery or crates in c100](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | Separate ODST layout and copy readback. Starting an unedited Firefight arena does not validate the copy. |
+| ODST MCC | [Move scenery or crates in c100](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) | [SC100 solo play](#play-the-edited-odst-tayari-plaza-copy) passed in the private companion. Firefight and checkpoint recovery remain separate. |
 
 For fair comparisons use the same input revision, edit and game target. Check preserved originals, changed fields, undo and redo, reopened data, matching compiled output and the observed change in the actual game. Compare elapsed time or interaction count only when both tools complete the same job.
 
 ### Edit two objects in one MCC copy
 
-Installed Spark f8367908 edited scenery and a crate in one copy each of MCC Halo 2 Zanzibar, Halo 3 Salvation and ODST SC100. Two Undo and two Redo steps, Save a copy, automatic reopen and a fresh read of 438 / 187 / 466 placements passed. Original hashes and decoded palettes stayed unchanged. Runtime behavior of the three edited copies remains unverified.
+Installed Spark f8367908 edited scenery and a crate in one copy each of MCC Halo 2 Zanzibar, Halo 3 Salvation and ODST SC100. Two Undo and two Redo steps, Save a copy, automatic reopen and a fresh read of 438 / 187 / 466 placements passed. Original hashes and decoded palettes stayed unchanged. The [SC100 copy reached solo gameplay](#play-the-edited-odst-tayari-plaza-copy) in a private runtime check. The other two edited copies still lack play evidence.
 
 The installed check `mcc-paired-edits` changed the first scenery object and moved the first crate a quarter unit along negative Y. Halo 2 used an existing scenery palette slot. Halo 3 and ODST moved scenery half a unit along positive X. After undoing both edits the Save button was disabled. Redo restored one pending object and then two. The check compared every decoded placement, including the name derived from Halo 2’s selected scenery slot.
 
@@ -53,6 +53,25 @@ The installed check `mcc-paired-edits` changed the first scenery object and move
 | ODST · SC100 | odst_pod · -13.565559 → -13.065559387207031 | -7.042849 → -7.292849063873291 | `284caa64ac538634fa298b9abb89abeb8f7d0f582b0150a2c9548954e2abd263` | `d9fb5c0dad2d27f6d898939ff43ed5790efaece5dd3504856dab99eb233c67cb` |
 
 The guarded batch took 15.875 s with peak job commit of 2,798 MiB, a 188 MiB drop in available desktop VRAM and 491,598,178 bytes peak logical QA output. Temporary files were disposed. On Halo 3 the save reply showed 19.2734. Reopening through Browse tags displayed 19.273399. Both round to the same stored 32-bit value.
+
+### Play the edited ODST Tayari Plaza copy
+
+Installed Spark f8367908 saved and reopened the two-placement ODST SC100 edit. The Forerunner ODST companion loaded that copy offline. Tayari Plaza set scene 100 at tick 1 and placed four squads at tick 3. Two reviewed frames showed first-person play. The new object positions were verified in the saved cache only.
+
+Run **node scripts/test-workspace-lifecycle-native.mjs --installed mcc-odst-play** for this guarded acceptance case. Spark used **Other Halo games & Stubbs → Installed MCC maps → Halo 3: ODST → SC100 → Edit placements**. The first pod moved +0.5 on X. The first truck cab moved −0.25 on Y. Both edits survived two Undo steps, two Redo steps and **Save a copy**. The editor independently decoded 466 placements and checked that every other placement and the palettes matched. See the full original and copy hashes above.
+
+The test staged that exact copy as the only sc100.map in a temporary ODST folder with matching campaign and shared caches. It checked the hashes of the original, saved copy, companion, notices and staged inputs. The runtime selected the private maps_halo3odst folder, reported the virtual path D:/maps_halo3/sc100.map and decoded ODST structures. It started on BSP 1 at (128.47, −39.55, 7.56) facing 147.7°. Training01 squads 00–03 placed 2, 4, 4 and 4 actors respectively. The recorded events passed an offline replay check that also rejected a trace missing the fourth squad.
+
+| Installed check | Result |
+| --- | --- |
+| Spark | f8367908 · a7928f7b429e7b9602d8c328b2d1251a76d65882bf414f5d9449e08a5527fb36 |
+| Forerunner ODST companion | Ark base f901146bd0d360575d3b602ae7c751ab5a0723ca with Forerunner patch level 12 · c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766 |
+| Rendering | 640 × 480, bgfx, 1,780 SC100 frames, zero reported vertex buffer creation failures |
+| Window frame 900 | 371a8ec906ab3b9541c563335a0167b98e5673df442ee57cec464981894584dd |
+| Window frame 1200 | f7b5c9d06bd545c2f7d076a2727d100ef00eaccff844d63eceee726132efdbdb |
+| Guarded session | 95.631 s, editor job peak commit 2,569 MiB, desktop VRAM delta 838 MiB, temporary logical peak 1,504,902,504 bytes, disposed |
+
+Both inspected frames showed the street, weapon, compass, reticle and ammunition. A horizontal seam was visible in the sky. The companion reported runtime tag corrections. The captures do not show whether the two moved objects rendered at their new positions. No checkpoint request was confirmed, and no save reload, level transition, network play, recompilation or one-click ODST launch from the editor was tested. The QA harness started the existing offline companion. No upstream implementation was incorporated.
 
 ### Check a revised Halo 2 weapon
 
@@ -613,7 +632,7 @@ Each column records the demonstrated scope. A dash means no verified Spark workf
 | Halo 2 MCC | Local map | Spark and [Forerunner offline BSP check](#check-a-revised-halo-2-weapon) | — | [Lockout](CREATOR_HANDOFF.md#check-a-halo-2-copy), [Zanzibar scenery and crate](#edit-two-objects-in-one-mcc-copy), [Old Mombasa loadout](#halo-2-campaign-loadouts) and [shared weapon](#check-a-revised-halo-2-weapon) | — | — | — | — | — |
 | Stubbs PC | Local map | Spark | — | [Plaza copy](CREATOR_HANDOFF.md#halo-2-and-stubbs) | — | — | — | — | — |
 | Halo 3 MCC | 38 level files | Tag directory¹ | — | [Placement copy](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) · [Salvation scenery and crate](#edit-two-objects-in-one-mcc-copy) | — | — | — | — | — |
-| ODST MCC | 11 level files | Tag directory¹ | — | [Placement copy](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) · c100 and [SC100 paired edits](#edit-two-objects-in-one-mcc-copy) | — | — | — | — | — |
+| ODST MCC | 11 level files | Tag directory¹ | — | [Placement copy](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) · c100 and [SC100 paired edits](#edit-two-objects-in-one-mcc-copy) | — | — | [SC100 private campaign](#play-the-edited-odst-tayari-plaza-copy) | — | — |
 | Reach MCC | 42 level files | Tag directory¹ | — | [Placement copy](CREATOR_HANDOFF.md#move-scenery-and-crates-in-mcc-maps) · 20_sword_slayer | — | — | — | — | — |
 | Halo 3, ODST and Reach Xbox 360 | — | — | — | — | — | — | — | — | — |
 | Shadowrun prototype | — | — | — | — | — | — | — | — | — |
