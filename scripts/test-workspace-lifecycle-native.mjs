@@ -77,12 +77,12 @@ if (source==='--installed') {
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
-  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout','survival-door','survival-working-start'].includes(destination);
+  const roundPlay=['firefight-room-play','firefight-supplies','survival-supplies','survival-sets','survival-timeout','survival-door','survival-revision','survival-working-start'].includes(destination);
   const room=destination==='firefight-room';
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -920,7 +920,8 @@ async function verifyConvertedWeapon(context,run,installed,hash,receipt){
 // fixture, and only for a private game under the same disposable workspace.
 async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   const door=suite==='survival-door';
-  const sets=suite==='survival-sets',timeout=door||suite==='survival-timeout';
+  const revise=suite==='survival-revision';
+  const sets=suite==='survival-sets',timeout=door||revise||suite==='survival-timeout';
   const workingStart=suite==='survival-working-start';
   const move=suite==='firefight-room-play',survival=sets||timeout||workingStart||suite==='survival-supplies';
   const expectedMode=survival?'zombieSurvival':'firefight';
@@ -942,6 +943,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   if(workingStart)env.SPARK_NATIVE_WORKING_START='1';
   if(sets)env.SPARK_NATIVE_SURVIVAL_SETS='1';
   if(timeout)env.SPARK_NATIVE_SURVIVAL_TIMEOUT='1';
+  if(revise)env.SPARK_NATIVE_REVISE_LIMIT='1';
   let report;
   try{
     await run(process.execPath,['scripts/test-firefight-native.mjs',app,output,kit,path.join(kit,'HCEEK.7z'),path.resolve('tools/invader')],context,{env});
@@ -984,6 +986,12 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     [pickup,reward]=report.survivalConnection.pickups;
     assertion(pickup).toMatchObject({startsHidden:true,tag:'weapons/shotgun/shotgun.weapon'});
     if(timeout){
+      if(revise){
+        assertion(report.limitChanges.map(r=>r.ms)).toEqual([3000,7000,5000]);
+        assertion(new Set(report.limitChanges.map(r=>r.sha256)).size).toBe(3);
+        assertion(report.limitChanges.at(-1).sha256).toBe(proof.source);
+        console.log('Prepared revisions',JSON.stringify(report.limitChanges));
+      }
       assertion(report.survivalConnection.doorPosition).toEqual([0,3,0]);
       assertion(report.survivalConnection.connection.event).toEqual({kind:'survivalEnded',victory:false});
       assertion(report.survivalConnection.links.map(r=>r.event)).toEqual([{kind:'waveCleared',wave:1}]);
@@ -1065,7 +1073,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     console.log('Timeout samples',JSON.stringify({actor,players:players.slice(0,16),clearDrops:clearDrops.length,frames:frames.length}));
     assertion(clearDrops).toHaveLength(0);
     assertion(items.length).toBeGreaterThan(0);
-    const end=actor.tick+90;
+    const end=actor.tick+(revise?150:90);
     function checkPassage(){
       const waiting=players.filter(p=>p.tick>=actor.tick&&p.tick<end-3&&p.x>-0.8);
       const crossed=players.find(p=>p.x>0.4);
@@ -1073,7 +1081,8 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
       assertion(waiting.every(p=>p.x<0&&Math.abs(p.x-waiting[0].x)<0.05)).toBe(true);
       assertion(crossed).toBeTruthy();
       assertion(crossed.tick).toBeGreaterThanOrEqual(end-3);
-      assertion(crossed.tick).toBeLessThanOrEqual(end+90);
+      assertion(crossed.tick).toBeLessThanOrEqual(revise?end+50:end+90);
+      if(revise)assertion(waiting.some(p=>p.tick>=actor.tick+120)).toBe(true);
       assertion(players.filter(p=>p.tick<=crossed.tick).every(p=>p.health>0&&Math.abs(p.y-3)<0.15&&Math.abs(p.z)<0.3)).toBe(true);
       assertion(frames.at(-1).tick).toBeGreaterThanOrEqual(crossed.tick);
       assertion(rows.some(r=>r.id===actor.id&&r.alive&&r.tick>=end-3)).toBe(true);

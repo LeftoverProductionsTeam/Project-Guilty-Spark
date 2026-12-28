@@ -1321,7 +1321,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await revealPagedControl(prepare());await prepare().click();await expect(page.getByRole('status').filter({hasText:'Native solo source attached'})).toBeVisible();
    const source=async()=>(await state(id)).project?.quickForge.logic?.handwrittenSources?.find(source=>source.filename==='gs_firefight.hsc')?.content;
    await expect.poll(source).toContain('(script startup gs_ff_bootstrap');
-   const expected=await source();
+   let expected=await source();
    if(timeoutReview)expect(expected.match(/sleep_until .*unit_get_health gs_ff_player\) 0\)\) 1 90\)/g)).toHaveLength(2);
    if(nativeRoundHud){
     expect(expected).toContain('(hud_set_help_text gs_ff_timed_out)');
@@ -1334,6 +1334,30 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    await page.keyboard.press('Control+z');await expect.poll(source).toBeUndefined();
    await page.keyboard.press('Control+y');await expect.poll(source).toBe(expected);await save(id);
+   const reviseLimit=timeoutReview&&process.env.SPARK_NATIVE_REVISE_LIMIT==='1';
+   if(reviseLimit){
+    const digest=content=>crypto.createHash('sha256').update(content).digest('hex');
+    report.limitChanges=[{ms:3000,sha256:digest(expected)}];
+    const limit=page.getByRole('spinbutton',{name:'Wave time limit (ms)',exact:true});
+    for(const ms of [7000,5000]){
+     await revealPagedControl(limit);await limit.fill(String(ms));await limit.press('Tab');
+     await expect(limit).toHaveValue(String(ms));
+     await revealPagedControl(prepare());await prepare().click();
+     // The separate spawn-ready deadline checks for a full wave, not zero living enemies.
+     const waveLimits=async()=>[...(await source()??'').matchAll(/sleep_until \(or \(= .* 0\) \(<= \(unit_get_health gs_ff_player\) 0\)\) 1 (\d+)\)/g)]
+       .map(match=>Number(match[1]));
+     const ticks=ms*30/1000;
+     await expect.poll(waveLimits).toEqual([ticks,ticks]);
+     const next=await source();
+     expect(next).not.toBe(expected);
+     await page.keyboard.press('Control+z');await expect.poll(source).toBe(expected);
+     await page.keyboard.press('Control+z');await expect(limit).toHaveValue(String(report.limitChanges.at(-1).ms));
+     await page.keyboard.press('Control+y');await expect(limit).toHaveValue(String(ms));
+     await page.keyboard.press('Control+y');await expect.poll(source).toBe(next);
+     await save(id);expected=next;
+     report.limitChanges.push({ms,sha256:digest(next)});
+    }
+   }
    const savedRules=(await state(id)).project.firefight;
    if(countReview){
     expect(savedRules.showVictoryScore).toBe(true);
@@ -1366,7 +1390,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     if(sets){
      expect((await state(id)).project.firefight).toMatchObject({rounds:4,setCount:2,intermissionMs:900});
     }
-    if(timeoutReview)expect((await state(id)).project.firefight.stuckTimeoutMs).toBe(3000);
+    if(timeoutReview)expect((await state(id)).project.firefight.stuckTimeoutMs).toBe(reviseLimit?5000:3000);
+    if(reviseLimit)expect((await state(id)).project.quickForge.logic.handwrittenSources.filter(s=>s.filename==='gs_firefight.hsc')).toHaveLength(1);
     if(resultReview){
      expect(connection.event).toEqual({kind:'survivalEnded',victory:sets});
      expect(connection.actions).toEqual(timeoutReview?[{kind:'devicePosition',targetId:p.quickForge.placements[0].id,value:1}]:
