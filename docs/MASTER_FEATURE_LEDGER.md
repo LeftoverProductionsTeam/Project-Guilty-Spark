@@ -1,6 +1,11 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 113 of 475 verified (23.79%), 357 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 115 of 475 verified (24.21%), 355 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C54 · [Native launch and recorded-session evidence](fixtures/c54-workbench-polish.json) · [Scope and controls](CONTINUATION_54_ENGINEERING.md).**
+
+- **C54-003** · The packaged C54 application f6427fb9 recorded nonzero process audio in all 16 launches. Monitor, Johnson, Chief and Cortana each used four distinct line IDs across the four runtime choices. All runs retained original dialogue bytes and verified one greeting per process. The native receipt was separate from the volume and mute regressions. Human listening and in-game playback remain separate.
+- **C54-005** · Read-only C54 analysis refused ambiguous pairings in the preserved build-335 a30 and b30 captures after resets. It kept both inputs and earlier reports. All 13 current analyzer tests passed, including repeated ticks across a map restart, reconnect and unsigned tick rollover. The original AI matches remain inconclusive.
 
 **Halo 1 · [C57 Workshop receipt](fixtures/c57-megaworld.json) and [C58 source receipt](fixtures/c58-compatibility.json).** Neither case establishes player traversal of the edited wall or retail MCC play of a converted map.
 
