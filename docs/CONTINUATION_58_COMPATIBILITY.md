@@ -4,6 +4,29 @@ Continues local master `682dcfd` without replacing C48–C57, the original maps,
 
 **Universal conversion and a complete new cross-runtime gameplay acceptance are not finished.** C58 produces a fresh CE → MCC cache and tests its actual content, fixes two native scene-launch blockers, and runs the CE combined world on real OpenCE and Chupathingy peers. Retail MCC loading is blocked by missing official package metadata; no Standalone player result was returned. Both community trials contain sampled state disagreements. None of those gates was changed to a pass.
 
+## Blood Gulch launcher in Forerunner
+
+Installed Spark 8183be77 and a private Forerunner session passed `node scripts/test-workspace-lifecycle-native.mjs --installed ce-mcc-weapon`. This is a new conversion of the same CE 609 source used below. The C58 resource counts for the older map are not measurements of this revision.
+
+1. In Tag editor, changed `weapons/rocket launcher/rocket launcher` to `spark/custom_names/field launcher`. Save, Undo, Redo and reopening retained the expected plan at each step.
+2. Selected **Use MCC multiplayer UI dependencies**, saved the choice and clicked **Convert map to MCC**. H1A Tool compiled the map. The receipt recorded the SDK multiplayer UI substitution and verified unrelated hashes and exposed fields. Spark reopened version 13, found one new weapon, no old path and a reference to the new ID from `item collections/single weapons/rocket launcher`.
+3. The test copied the validated output into the only playable slot in a disposable game directory, checked its hash and started private Slayer on D3D11. The player was alive at ticks 30 and 450 and moved up to 4.354 map units from the starting XY. The runtime reported 15 complete item snapshots. The new launcher was item 78 at (72.68, −126.37, 1.19) at both ticks. No snapshot included its old path. Frame 180 measured 640 × 480 and contained 5,018 sampled colors in the central region.
+4. The source cache, its preserved copy, the three CE resource maps and SDK inputs passed integrity checks. The guarded session took 216.874 s, including a 93.051 s editor job with 4,174 MiB peak commit. Temporary storage peaked at 1,060,192,897 logical bytes. The guard recorded 1,065,279,520 allocated bytes and a 216 MiB peak change in free desktop VRAM. The disposable workspace was removed.
+
+| SHA-256 | Value |
+|---|---|
+| CE Blood Gulch | `81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c` |
+| HCEEK archive | `6c9c156237c78ab1b983080495fdcff698a3f15fe0baaadb1c663654d27f7bd4` |
+| Prepared source manifest | `76c0e5aae4b95bb5d1649f566de96fbf888bbd6fee40fb37fe07a9ec7a472667` |
+| H1A Tool | `c492789e96dbe845891e0c0973bfb526a21230f570559e6f9fb695b8d2ca0afa` |
+| Multiplayer UI before | `d96544d14659dc294b6b13b8f9ed3c948f7140612df2326824e8654ac9d32269` |
+| Multiplayer UI after | `b44f13a1336a516ad58de6547f501439dea1e8e87f8a7f7942549dee67c463e0` |
+| Converted cache | `660989151d6e251b1c3ed84a7f259dc605ea3af8e138baaf75267f5ca9ae569c` |
+| Forerunner | `f7dfe566f19d11ecbbd3ff8a882783f8b1b003cc08b369085db65c9be496477f` |
+| Frame 180 | `fad574aad67805c045aa25820ede8af455c63a5f1cc5edfea07b3c58a38c0d7d` |
+
+The test staged the output and launched the private runtime separately. The editor's CE Play control does not prove launch of this MCC output. The launcher was on the ground. Weapon handling, two-player play, retail MCC packaging and retail gameplay are separate checks.
+
 ## Authoritative source contract
 
 `source_identity.rs` extends the existing source projection. Native hash, cache version and normalized scenario must agree with the preserved source. The contract records header edition/build, original and preserved paths, resource bindings, installed input-family candidates, native editing routes and imported-cache compilation targets. Versions 6 and 7 remain platform-ambiguous without provenance; a filename or selected hosting runtime cannot distinguish PC/Mac/Demo/HaloMD.

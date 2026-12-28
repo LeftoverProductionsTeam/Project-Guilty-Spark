@@ -2,6 +2,8 @@
 
 **Current acceptance · 147 of 475 verified (30.95%), 323 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
+**[C58-002 and C50-custom-tag-names](CONTINUATION_58_COMPATIBILITY.md#blood-gulch-launcher-in-forerunner)**. 8183be77 CE Blood Gulch 81764a45 to MCC 66098915 via saved launcher rename, SDK multiplayer UI choice, H1A compilation and reopened item collection. Private Forerunner f7dfe566 D3D11 reported the renamed item at ticks 30 and 450. Separate staging, no retail or one-click result. C58-002 remains incomplete.
+
 **[C37-space · Verified](CONTINUATION_37_ENGINEERING.md#installed-quickforge-layout)**. Installed 8183be77 kept the same canvas and selected transform across both QuickForge drawers. Reopening the Inspector restored the starting dimensions.
 
 **[C37-licensing and C40-tool-findings · Verified](CONTINUATION_40_ENGINEERING.md#installed-tool-findings-and-external-editor)**. Latest 8183be77 matched the separate Baboon 0.3.2 executable and 83 Halo 1 definitions. Four installed tool findings distinguish verified saves, normalization, preservation warnings and unconfirmed reports. Redistribution and gameplay are outside these two requirements.

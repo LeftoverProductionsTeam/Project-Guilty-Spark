@@ -6,6 +6,12 @@
 
 After building an MCC Halo 1 Workshop map, edit the working copy and close the external editor after saving. In **Runtime & tools → Details → Saved tool edits**, review the changed files and choose **Build working tag edits**. Use **Open working-tags build** to inspect the separate map. Avoid regenerating from Workshop when you want to keep an external edit. Workshop still shows the original layout. [See the tested player start change](C35_TOOL_EDIT_FOLLOW_THROUGH.md#workshop-saves-in-a-playable-survival-map).
 
+## Convert a Custom Edition weapon edit to MCC Halo 1
+
+With the MCC Halo 1 tools and matching source tags connected, open CE Blood Gulch. In **Tag editor**, find the rocket launcher weapon. Expand **Rename tag**, enter `spark/custom_names/field launcher`, choose **Apply** and save. In **Build & playtest**, choose MCC Halo 1. For the stock map, enable **Use MCC multiplayer UI dependencies** and save. This replaces the CE multiplayer UI collection, so review custom menu dependencies first. Choose **Convert map to MCC** and inspect the new map.
+
+The CE **Play** button targets Custom Edition. The [tested MCC copy](CONTINUATION_58_COMPATIBILITY.md#blood-gulch-launcher-in-forerunner) ran in a separate Forerunner session. Retail MCC requires its own package.
+
 ## Make more room for the map
 
 In **Level editor**, close **Inspector** to widen the view. In the drawer menu, choose **SparkLink** for shared editing or **Game connection** for live controls. Closing either leaves the map wide and keeps your selected transform. Choose **Inspector** from the same menu to return to object properties.

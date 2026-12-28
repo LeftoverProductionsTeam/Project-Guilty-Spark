@@ -41,7 +41,8 @@ if (source==='--installed') {
   const axes=destination==='forge-axis';
   const layout=destination==='forge-layout';
   const glass=destination==='window-glass';
-  const rename=destination==='mcc-tag-rename';
+  const convert=destination==='ce-mcc-weapon';
+  const rename=convert||destination==='mcc-tag-rename';
   const findings=destination==='mcc-tool-findings';
   const mccSpawns=findings||rename||destination==='mcc-spawn-copy';
   const moves=destination==='ce-placements';
@@ -79,7 +80,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -93,7 +94,7 @@ if (source==='--installed') {
       await fs.mkdir(path.join(context.directory,campaign.folder));
       await fs.mkdir(path.join(context.directory,campaign.folder,'maps_'+campaign.mode));
     }
-    const map=mccSpawns||zones?path.resolve(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection',zones?'halo1/maps/a10.map':'halo1/maps/bloodgulch.map')
+    const map=(mccSpawns&&!convert)||zones?path.resolve(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection',zones?'halo1/maps/a10.map':'halo1/maps/bloodgulch.map')
       :path.resolve('Runtimes/Halo Custom Edition/maps',joinedMaterials?'timberland.map':weather?'beavercreek.map':'bloodgulch.map');
     const original=performanceTake||axes||ce||joinedMaterials||mccSpawns||zones?await digest(map):null;
     const sidewinder=path.join(path.dirname(map),'sidewinder.map');
@@ -269,6 +270,11 @@ if (source==='--installed') {
         ...(playJoin?{SPARK_LIFECYCLE_FORERUNNER:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{})});
     }
     if(rename){
+      const output=convert?path.join(context.directory,'converted','mcc_maps'):null;
+      if(output)await fs.mkdir(output,{recursive:true});
+      const resources=convert?await Promise.all(['bitmaps.map','loc.map','sounds.map'].map(async name=>{
+        const file=path.join(path.dirname(map),name);return [file,await digest(file)];
+      })):[];
       const {nativeStandaloneBaseline}=await import('./native-standalone-baseline.mjs');
       const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
       const invader=path.resolve('tools/invader'),baseline={};
@@ -277,16 +283,18 @@ if (source==='--installed') {
           prepareOnly:true,onPrepared:async({tags})=>{
             await context.beginRendering('editor');
             await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory],context,
-              {env:{...env,SPARK_MCC_RENAME_TAGS:tags,SPARK_MCC_RENAME_KIT:kit}});
+              {env:{...env,SPARK_MCC_RENAME_TAGS:tags,SPARK_MCC_RENAME_KIT:kit,SPARK_CE_MCC_OUTPUT:output??''}});
           }});
       }finally{
-        if(await digest(map)!==original)throw Error('Original MCC map changed');
+        for(const [file,expected] of [[map,original],...resources])if(await digest(file)!==expected)
+          throw Error('Original map or resource changed: '+path.basename(file));
       }
       const result=JSON.parse(await fs.readFile(path.join(directory,'acceptance.json'),'utf8'));
       assertion(result).toMatchObject({complete:true,appSha256:sha,rename:{original,verified:true}});
       assertion(baseline.originalInputsUnchanged).toBe(true);
       console.log(JSON.stringify({suite:destination,rename:result.rename,files:baseline.source.files,
         archive:baseline.source.archiveSha256,manifest:baseline.source.manifestSha256}));
+      if(convert)await verifyConvertedWeapon(context,runDevelopmentCommand,installed,digest,result.rename);
       return;
     }
     await context.beginRendering('editor');
@@ -848,6 +856,57 @@ async function stageInstalledRuntime(engine,dir,hash){
     await fs.copyFile(input,target,fs.constants.COPYFILE_EXCL);
     assertion(await hash(target)).toBe(expected);
   }
+}
+
+async function verifyConvertedWeapon(context,run,installed,hash,receipt){
+  const dir=path.join(context.directory,'converted'),logs=path.join(dir,'logs');
+  const file=path.join(dir,'mcc_maps','bloodgulch.map');
+  assertion(await hash(file)).toBe(receipt.copy);
+  for(const folder of ['maps','logs','cache','saves'])await fs.mkdir(path.join(dir,folder));
+  await stageInstalledRuntime(installed,dir,hash);
+  const exe=path.join(dir,'forerunner.exe'),runtime=await hash(exe);
+  await context.beginRendering('large');
+  const sample=await windowsResources([dir],context.commandGuard);
+  intensivePressure(sample,true,0,true,capturePlan(sample.vram,true).planned);
+  const env=privateCaptureEnv(dir,'d3d11','mcc_maps\\bloodgulch:slayer','',logs,true);
+  for(const key of Object.keys(env))if(key.startsWith('HALO_PATHTRACE_'))delete env[key];
+  Object.assign(env,{HALO_NET_ADDRESS:'127.0.0.231',HALO_NET_BROADCAST:'127.0.0.231',
+    HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',
+    HALO_NET_JOIN_FROM_CLIPBOARD:'never',HALO_NET_HOST_PUBLIC:'false',HALO_NET_COOP_PUBLIC:'false',
+    HALO_NET_LIST_GAMES:'false',HALO_NETWORK_TEST_PUBLIC:'false',HALO_CONSOLE_LOG:'all',
+    HALO_DISPLAY_MODE:'windowed',HALO_NETWORK_TEST_ITEMS:'1',HALO_SCREENSHOT_LIMIT:'2'});
+  const trace=path.join(logs,'session.log'),stream=await fs.open(trace,'wx');
+  try{
+    await run(exe,[],{...context,deadlineSeconds:48},{cwd:dir,env,stdio:['ignore',stream.fd,stream.fd]});
+  }finally{
+    await stream.close();
+    assertion(await hash(file)).toBe(receipt.copy);
+    assertion(await hash(path.join(installed,'forerunner.exe'))).toBe(runtime);
+    console.log('Converted map session',runtime,(await fs.readFile(trace,'utf8')).split(/\r?\n/)
+      .filter(l=>/renderer=|failed|error|network test: tick|bloodgulch/i.test(l)).slice(-6).map(l=>l.slice(0,168)));
+  }
+  const debug=await fs.readFile(path.join(logs,'debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
+  const stdout=await fs.readFile(trace,'utf8'),log=stdout+'\n'+debug;
+  assertion(log).toContain('renderer=bgfx-d3d11');
+  const snapshots=nativeItemFrames(stdout.includes('network test: items ')?stdout:debug);
+  const items=snapshots.flatMap(f=>f.items),changed=items.filter(i=>i.tag===receipt.to);
+  console.log('Converted item paths',snapshots.length,[...new Set(items.map(i=>i.tag))].slice(0,25));
+  assertion(items.some(i=>i.tag===receipt.from)).toBe(false);
+  assertion(new Set(changed.map(i=>i.tick)).size).toBeGreaterThan(1);
+  const positions=[...log.matchAll(/network test: tick (\d+) player 0: \(([-.\d]+) ([-.\d]+) ([-.\d]+)\) h([.\d]+)\//g)]
+    .filter(m=>+m[5]>0).map(m=>({tick:+m[1],pos:m.slice(2,5).map(Number)})).sort((a,b)=>a.tick-b.tick);
+  assertion(positions.length).toBeGreaterThan(1);
+  const moved=Math.max(...positions.map(p=>Math.hypot(p.pos[0]-positions[0].pos[0],p.pos[1]-positions[0].pos[1])));
+  assertion(moved).toBeGreaterThan(.5);
+  const frame=path.join(logs,'frame00180.bmp'),bmp=await fs.readFile(frame);
+  assertion(bmp.toString('ascii',0,2)).toBe('BM');
+  assertion([bmp.readInt32LE(18),Math.abs(bmp.readInt32LE(22)),bmp.readUInt16LE(28)]).toEqual([640,480,32]);
+  const offset=bmp.readUInt32LE(10),colors=new Set();
+  assertion(bmp.length).toBe(offset+640*480*4);
+  for(let y=120;y<360;y+=4)for(let x=100;x<540;x+=4)colors.add(bmp.readUInt32LE(offset+(640*y+x)*4)&0xffffff);
+  assertion(colors.size).toBeGreaterThan(32);
+  console.log('Converted weapon in play',JSON.stringify({runtime,copy:receipt.copy,first:changed[0],last:changed.at(-1),
+    snapshots:snapshots.length,spawn:positions[0],final:positions.at(-1),moved,frame:await hash(frame),colors:colors.size}));
 }
 
 // One guarded installed run. Only the verified map and mode leave the editor
@@ -4623,17 +4682,20 @@ try{
   }
 
   else if(process.env.SPARK_MCC_RENAME_TAGS){
-    report.scope='mcc-tag-rename';
+    const convert=!!process.env.SPARK_CE_MCC_OUTPUT;
+    report.scope=convert?'ce-mcc-weapon':'mcc-tag-rename';
     const tags=await assertQaOutputPath(process.env.SPARK_MCC_RENAME_TAGS,{reservationBytes:0});
     const file=process.env.SPARK_MCC_SPAWN_COPY;
     const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
     const original=await digest(file),normalized=t=>t.path.replaceAll('\\','/').toLowerCase();
     await invoke(main,'save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,
+      ...(convert?{resourceDirectory:path.dirname(file),preferredHalo:'mccSteam'}:{}),
       hekDirectory:process.env.SPARK_MCC_RENAME_KIT,hekTagsDirectory:tags,hekFlavor:'h1aEk',invaderDirectory:path.resolve('tools/invader')}});
     const [opened]=await invoke(main,'import_paths',{paths:[file]});
-    expect(opened.inspection.header.version).toBe(13);
+    expect(opened.inspection.header.version).toBe(convert?609:13);
     expect(opened.inspection.sha256).toBe(original);
-    const id=opened.project.id,from='weapons/pistol/pistol',to='spark/custom_names/field pistol';
+    const id=opened.project.id,from=convert?'weapons/rocket launcher/rocket launcher':'weapons/pistol/pistol';
+    const to=convert?'spark/custom_names/field launcher':'spark/custom_names/field pistol';
     const pistol=opened.inspection.tags.find(t=>t.class==='weap'&&normalized(t)===from);
     expect(pistol).toBeDefined();
     const owners=opened.inspection.tags.filter(t=>t.references.some(r=>r.targetId===pistol.id));
@@ -4646,7 +4708,7 @@ try{
       await chooseTool(main,'Tag editor');
       await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(pistol.path);
       await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('weap');
-      await main.locator('.tag-row:visible').filter({has:main.locator('strong',{hasText:/^(field )?pistol$/i})}).click();
+      await main.locator('.tag-row:visible').filter({has:main.locator('strong',{hasText:convert?/^(rocket launcher|field launcher)$/i:/^(field )?pistol$/i})}).click();
     };
     await reopen();
     const panel=main.locator('.tag-detail .tag-rename-panel');
@@ -4663,6 +4725,11 @@ try{
     await expect(panel.locator('summary')).toHaveText('Rename pending');
     step('Tag editor rename survived Save, Undo, Redo and reopening');
     await chooseTool(main,'Build & playtest');
+    if(convert){
+      await main.getByLabel('Use MCC multiplayer UI dependencies',{exact:true}).check();
+      await main.keyboard.press('Control+s');
+      await expect.poll(async()=>(await invoke(main,'open_project',{id})).project.conversionProfile).toBe('mcc-multiplayer-ui');
+    }
     const action=main.getByRole('button',{name:/^(Convert map to MCC|Save & convert to MCC)$/i});
     try{await expect(action).toBeEnabled({timeout:25000});}
     catch(error){console.log((await main.locator('body').innerText()).slice(0,1300));throw error;}
@@ -4690,6 +4757,16 @@ try{
     }
     expect(await digest(opened.project.source.preservedPath)).toBe(original);
     report.rename={original,from,to,owners:owners.map(normalized),proof,copy:build.sha256,verified:true};
+    if(convert){
+      const manifest=JSON.parse(await fs.readFile(path.join(root,'library/jobs',build.id,'conversion-manifest.json'),'utf8'));
+      expect(manifest).toMatchObject({sourceSha256:original,sourcePreserved:true,profile:'mcc-multiplayer-ui'});
+      const ui=manifest.changes.find(c=>c.field==='MCC multiplayer UI dependency root');
+      expect(ui?.afterSha256).toMatch(/^[0-9a-f]{64}$/);
+      const map=await assertQaOutputPath(path.join(process.env.SPARK_CE_MCC_OUTPUT,'bloodgulch.map'),{reservationBytes:0});
+      await fs.copyFile(build.output,map,fs.constants.COPYFILE_EXCL);
+      expect(await digest(map)).toBe(build.sha256);
+      report.rename.conversion={ui,compiler:manifest.compilerSha256};
+    }
   }
   else if(process.env.SPARK_QA_TOOL_FINDINGS==='1'&&process.env.SPARK_MCC_SPAWN_COPY){
     report.scope='mcc-tool-findings';
