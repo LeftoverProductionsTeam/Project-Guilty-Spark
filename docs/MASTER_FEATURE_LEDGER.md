@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 74 of 475 verified (15.58%), 396 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 76 of 475 verified (16.00%), 394 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**C40-semantic-gate and C40-writer-evidence** · [C40](fixtures/c40-native-save-integrity.json) and [C41](fixtures/c41-final-consolidation.json) both recorded the prepared Baboon tool and an unknown writer on revision 2. A [controlled external write](../scripts/test-native-save-integrity.mjs) with a valid checksum but a broken dependency triggered a warning and failed reconciliation. Recovery preserved the damaged copy and prior source. Both accepted edits compiled and reopened with hash 8ba1a69d. C40 simulated the handoff notification. These records do not establish missed-event detection, automatic reconnection or gameplay.
 
 **C34-all-runtimes · [MCC placement evidence](COMPATIBILITY_MATRIX.md#moving-and-rotating-crates-across-mcc-games).** Installed f8367908 tested six position and rotation fields on existing MCC crates in H2 Zanzibar, H3 Salvation and ODST SC100. Undo/Redo, separate copy, reopen and original integrity passed. H2 matched the expected 438 placements and palettes. H3 and ODST changed only the six expected floats per file. Runtime and source compilation remain unverified for these edits. The broader row remains incomplete.
 
