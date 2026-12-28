@@ -60,9 +60,10 @@ if (source==='--installed') {
   const joinedMaterials=paintJoin||destination==='ce-joined-materials';
   const local=copyPair||materials||arena||scenery||vehicles||sourcePickup||moves||pickup||custom||destination==='ce-local';
   const squadCopy=destination==='ce-squad-copy';
+  const zones=destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-placements, mcc-crates, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
+  if(!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&destination!=='pickup-layout') throw Error('Choose firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-reduced, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, mcc-spawn-copy, mcc-placements, mcc-crates, mcc-h2-crate, mcc-h2-loadout or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -72,9 +73,9 @@ if (source==='--installed') {
     if(!metadata.sourceCommit||metadata.files.find(item=>item.file==='GuiltySpark.exe')?.sha256!==sha)
       throw Error('Installed Spark does not match its build receipt');
     const directory=path.join(context.directory,'acceptance');
-    const map=mccSpawns?path.resolve(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection','halo1/maps/bloodgulch.map')
+    const map=mccSpawns||zones?path.resolve(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection',zones?'halo1/maps/a10.map':'halo1/maps/bloodgulch.map')
       :path.resolve('Runtimes/Halo Custom Edition/maps',joinedMaterials?'timberland.map':weather?'beavercreek.map':'bloodgulch.map');
-    const original=ce||joinedMaterials||mccSpawns?await digest(map):null;
+    const original=ce||joinedMaterials||mccSpawns||zones?await digest(map):null;
     const sidewinder=path.join(path.dirname(map),'sidewinder.map');
     const pickupSha=pickup||transfer||joinedMaterials?await digest(sidewinder):null;
     const installed=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
@@ -108,7 +109,7 @@ if (source==='--installed') {
     }:joinedMaterials?{SPARK_LIFECYCLE_JOINED_MATERIALS:'1',SPARK_LIFECYCLE_JOINED_PAINT:paintJoin?'1':'0',SPARK_QA_MEGAWORLD_BASE:map,SPARK_QA_MEGAWORLD_DONOR:sidewinder,
       SPARK_QA_MEGAWORLD_COMPILE:'0',SPARK_QA_MEGAWORLD_TARGET:'',SPARK_QA_MEGAWORLD_TERRAIN:'0',
       SPARK_QA_MEGAWORLD_ROUTES:'0',SPARK_QA_MEGAWORLD_THREE_ROUTES:'0',SPARK_QA_ATLAS_LAYOUT:'0'
-    }:traced?{}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+    }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -231,7 +232,7 @@ if (source==='--installed') {
     }
     await context.beginRendering('editor');
     try {
-      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(ce||compileJoin?[map,path.resolve('tools/invader')]:[])],context,{env});
+      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(zones?[map]:ce||compileJoin?[map,path.resolve('tools/invader')]:[])],context,{env});
     } finally {
       if((pickupSha&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
@@ -348,9 +349,10 @@ if (source==='--installed') {
       throw Error('Missing native shader, lens or image evidence');
     if(custom&&(!result.ceLocal?.gameTypeSha256||!result.ceLocal?.score||result.ceLocal.peers?.length!==2))throw Error('Missing Private50 evidence');
     if(!result.complete||result.appSha256!==sha||(local?!result.ceLocal?.stopped||result.ceLocal.originalSha!==original||result.ceLocal.runtimeSha!==runtimeSha:
+        zones?result.zoneReload?.original!==original||result.zoneReload?.assignments?.length!==2:
         placements?result.scope!==destination||result.placements?.length!==(h2?1:destination==='mcc-crates'?2:3):traced?!result.tracedPlay?.length:weather?!result.particles?.captures?.length:result.pickups?.length!==3))
       throw Error('Incomplete installed acceptance');
-    console.log(JSON.stringify({suite:destination,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
+    console.log(JSON.stringify({suite:destination,zoneReload:result.zoneReload,placements:result.placements,ceLocal:result.ceLocal,traces:result.tracedPlay,cache:result.particles?.cache,captures:result.particles?.captures,pickups:result.pickups?.length}));
   });
   process.exit(0);
 }
@@ -7933,99 +7935,147 @@ try{
     await main.keyboard.press('Control+y');
     await expect(zoneChoice).toHaveValue('');
     step('Reassign active spawn groups with Undo and Redo');
-    await number('Waves per round',4);
-    await number('Rounds',2);
-    await number('Sets',2);
-    await click('button','Add wave');
-    await main.getByLabel('Wave 5 enemy 1 faction',{exact:true}).selectOption('covenant');
-    const names=main.locator('.forge-wave-title input');
-    await click('button','Duplicate wave 5');
-    await expect(names).toHaveCount(6);
-    await expect(names.last()).toHaveValue('Wave 5 (copy)');
-    await names.last().fill('Last stand');await names.last().press('Tab');
-    const count=main.getByRole('spinbutton',{name:'Wave 6 enemy 1 count',exact:true});
-    await count.fill('7');await count.press('Tab');
-    await click('button','Move wave 6 earlier');
-    await expect(names.nth(4)).toHaveValue('Last stand');
-    await main.keyboard.press('Control+z');
-    await expect(names.last()).toHaveValue('Last stand');
-    await main.keyboard.press('Control+y');
-    await expect(names.nth(4)).toHaveValue('Last stand');
-    await click('button','Move wave 5 later');
-    await expect(names.last()).toHaveValue('Last stand');
-    await click('button','Validate rules & actors');
-    await expect(main.getByText('Authoring validation passed',{exact:true})).toBeVisible({timeout:12000});
-    await click('button','Preview rule sequence');
-    const result=main.locator('section.forge-rule-result');
-    await expect(result).toBeVisible({timeout:12000});
-    await expect(result).toContainText('Wave 6',{timeout:3000});
-    await click('button','Next events');
-    await expect(result.getByText(/Showing 101/)).toBeVisible();
-    await click('button','Previous events');
-    await expect(result.getByText(/Showing 1–100/)).toBeVisible();
-    const limit=main.getByRole('combobox',{name:'Preview waves',exact:true,includeHidden:true});
-    await revealPagedControl(limit);
-    await limit.selectOption('2');
-    await expect(limit).toHaveValue('2');
-    await expect(result).toHaveCount(0);
-    await click('button','Preview rule sequence');
-    await expect(result.locator('p').filter({hasText:'virtual score'})).toContainText('Wave 2 · round 1');
-    await limit.selectOption('8');
-    await click('button','Preview rule sequence');
-    await expect(result.locator('p').filter({hasText:'virtual score'})).toContainText('Wave 8 · round 2');
-    await click('button','Remove enemy group 1 from wave 6');
-    await expect(result).toHaveCount(0);
-    await click('button','Validate rules & actors');
-    await expect(main.getByText('Authoring validation blocked',{exact:true})).toBeVisible();
-    await main.keyboard.press('Control+z');
-    await expect(count).toHaveValue('7');
-    await click('button','Validate rules & actors');
-    await expect(main.getByText('Authoring validation passed',{exact:true})).toBeVisible();
-    await main.keyboard.press('Control+s');
-    await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible();
-    if(process.env.SPARK_CHECK_LINKED_WAVES==='1'){
-      const logic=async()=>{
-        await chooseTool(main,'Creator Studio');
-        await click('tab','Game modes');
-        await click('tab','Logic / Events');
+    if(process.env.SPARK_CHECK_ZONE_RELOAD==='1'){
+      await number('Waves per round',2);
+      const second=main.getByLabel('Wave 2 enemy 1 spawn zone',{exact:true});
+      await zoneChoice.selectOption(originalZone);
+      await revealPagedControl(second);
+      await second.selectOption(originalZone);
+      const add=main.locator('.firefight-zones').getByRole('button',{name:'Zone',exact:true});
+      await revealPagedControl(add);
+      const next=await main.locator('.firefight-zones .forge-zone').count()+1;
+      await add.click();
+      const zone='AI zone '+next+' ';
+      const position=[1.25,-2.5,0.25];
+      for(const [i,axis] of ['X','Y','Z'].entries())await number(zone+axis,position[i]);
+      await number(zone+'radius',1.5);
+      await number(zone+'facing (degrees)',90);
+      const destination=await zoneChoice.locator('option').filter({hasText:new RegExp('^Zone '+next+'$')}).getAttribute('value');
+      expect(destination).toBeTruthy();
+      expect(destination).not.toBe(originalZone);
+      await revealPagedControl(moveGroups);
+      await moveGroups.selectOption(destination);
+      const assigned=async value=>{
+        await expect(zoneChoice).toHaveValue(value);
+        await expect(second).toHaveValue(value);
       };
-      await logic();
-      await main.getByRole('button',{name:'Add sequence',exact:true}).click();
-      const event=main.getByLabel('Logic event',{exact:true}).filter({visible:true}).last();
-      await revealPagedControl(event);await event.selectOption('waveCleared');
-      const selected=main.getByLabel('Cleared wave number',{exact:true}).filter({visible:true}).last();
-      await revealPagedControl(selected);await selected.selectOption('6');
-      await expect(selected.locator('option:checked')).toContainText('Last stand');
-      await chooseTool(main,'Firefight rules');
-      await click('button','Move wave 6 earlier');
-      await expect(names.nth(4)).toHaveValue('Last stand');
-      await click('button','Remove wave 5');
-      await expect(main.getByRole('alert').filter({hasText:'reassign or remove'})).toHaveCount(1);
-      await expect(names).toHaveCount(6);
-      await logic();
-      await expect(selected).toHaveValue('5');
-      await expect(selected.locator('option:checked')).toContainText('Last stand');
-      await chooseTool(main,'Firefight rules');
-      await click('button','Move wave 5 later');
-      await expect(names.last()).toHaveValue('Last stand');
+      await assigned(destination);
+      await main.keyboard.press('Control+z');
+      await assigned(originalZone);
+      await main.keyboard.press('Control+y');
+      await assigned(destination);
+      await expect(main.getByLabel('Remove AI zone '+next,{exact:true})).toBeDisabled();
+      await click('button','Validate rules & actors');
+      await expect(main.getByText('Authoring validation passed',{exact:true})).toBeVisible({timeout:12000});
       await main.keyboard.press('Control+s');
       await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible();
+      const entry=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title);
+      await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
+      const {project}=await invoke(main,'open_project',{id:entry.id});
+      const config=project.firefight;
+      expect(config.spawnZones).toHaveLength(next);
+      const saved=config.spawnZones[next-1];
+      expect(saved).toMatchObject({id:destination,position,radius:1.5,facingDegrees:90,enabled:true});
+      const assignments=config.waves.slice(0,2).map(w=>w.groups[0].spawnZoneId);
+      expect(assignments).toEqual([destination,destination]);
+      expect(await hashSource()).toBe(original);
+      report.zoneReload={original,saved,assignments};
+      step('Two wave assignments, zone position, radius and facing survived restart',report.zoneReload);
+    }else{
+      await number('Waves per round',4);
+      await number('Rounds',2);
+      await number('Sets',2);
+      await click('button','Add wave');
+      await main.getByLabel('Wave 5 enemy 1 faction',{exact:true}).selectOption('covenant');
+      const names=main.locator('.forge-wave-title input');
+      await click('button','Duplicate wave 5');
+      await expect(names).toHaveCount(6);
+      await expect(names.last()).toHaveValue('Wave 5 (copy)');
+      await names.last().fill('Last stand');await names.last().press('Tab');
+      const count=main.getByRole('spinbutton',{name:'Wave 6 enemy 1 count',exact:true});
+      await count.fill('7');await count.press('Tab');
+      await click('button','Move wave 6 earlier');
+      await expect(names.nth(4)).toHaveValue('Last stand');
+      await main.keyboard.press('Control+z');
+      await expect(names.last()).toHaveValue('Last stand');
+      await main.keyboard.press('Control+y');
+      await expect(names.nth(4)).toHaveValue('Last stand');
+      await click('button','Move wave 5 later');
+      await expect(names.last()).toHaveValue('Last stand');
+      await click('button','Validate rules & actors');
+      await expect(main.getByText('Authoring validation passed',{exact:true})).toBeVisible({timeout:12000});
+      await click('button','Preview rule sequence');
+      const result=main.locator('section.forge-rule-result');
+      await expect(result).toBeVisible({timeout:12000});
+      await expect(result).toContainText('Wave 6',{timeout:3000});
+      await click('button','Next events');
+      await expect(result.getByText(/Showing 101/)).toBeVisible();
+      await click('button','Previous events');
+      await expect(result.getByText(/Showing 1–100/)).toBeVisible();
+      const limit=main.getByRole('combobox',{name:'Preview waves',exact:true,includeHidden:true});
+      await revealPagedControl(limit);
+      await limit.selectOption('2');
+      await expect(limit).toHaveValue('2');
+      await expect(result).toHaveCount(0);
+      await click('button','Preview rule sequence');
+      await expect(result.locator('p').filter({hasText:'virtual score'})).toContainText('Wave 2 · round 1');
+      await limit.selectOption('8');
+      await click('button','Preview rule sequence');
+      await expect(result.locator('p').filter({hasText:'virtual score'})).toContainText('Wave 8 · round 2');
+      await click('button','Remove enemy group 1 from wave 6');
+      await expect(result).toHaveCount(0);
+      await click('button','Validate rules & actors');
+      await expect(main.getByText('Authoring validation blocked',{exact:true})).toBeVisible();
+      await main.keyboard.press('Control+z');
+      await expect(count).toHaveValue('7');
+      await click('button','Validate rules & actors');
+      await expect(main.getByText('Authoring validation passed',{exact:true})).toBeVisible();
+      await main.keyboard.press('Control+s');
+      await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible();
+      if(process.env.SPARK_CHECK_LINKED_WAVES==='1'){
+        const logic=async()=>{
+          await chooseTool(main,'Creator Studio');
+          await click('tab','Game modes');
+          await click('tab','Logic / Events');
+        };
+        await logic();
+        await main.getByRole('button',{name:'Add sequence',exact:true}).click();
+        const event=main.getByLabel('Logic event',{exact:true}).filter({visible:true}).last();
+        await revealPagedControl(event);await event.selectOption('waveCleared');
+        const selected=main.getByLabel('Cleared wave number',{exact:true}).filter({visible:true}).last();
+        await revealPagedControl(selected);await selected.selectOption('6');
+        await expect(selected.locator('option:checked')).toContainText('Last stand');
+        await chooseTool(main,'Firefight rules');
+        await click('button','Move wave 6 earlier');
+        await expect(names.nth(4)).toHaveValue('Last stand');
+        await click('button','Remove wave 5');
+        await expect(main.getByRole('alert').filter({hasText:'reassign or remove'})).toHaveCount(1);
+        await expect(names).toHaveCount(6);
+        await logic();
+        await expect(selected).toHaveValue('5');
+        await expect(selected.locator('option:checked')).toContainText('Last stand');
+        await chooseTool(main,'Firefight rules');
+        await click('button','Move wave 5 later');
+        await expect(names.last()).toHaveValue('Last stand');
+        await main.keyboard.press('Control+s');
+        await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible();
+      }
+      const entry=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title);
+      await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
+      const reopened=await invoke(main,'open_project',{id:entry.id});
+      expect(reopened.project.firefight.waves).toHaveLength(6);
+      if(process.env.SPARK_CHECK_LINKED_WAVES==='1')expect(reopened.project.quickForge.logic.rules.at(-1).event).toMatchObject({kind:'waveCleared',wave:6});
+      expect(reopened.project.firefight.waves[5].name).toBe('Last stand');
+      const waves=reopened.project.firefight.waves;
+      expect(new Set(waves.map(w=>w.id)).size).toBe(6);
+      expect(reopened.project.firefight.rounds).toBe(4);
+      expect(reopened.project.firefight.setCount).toBe(2);
+      expect(waves[4].groups[0].faction).toBe('covenant');
+      expect(waves[4].groups[0].count).toBe(6);
+      expect(waves[5].groups[0].count).toBe(7);
+      expect(await hashSource()).toBe(original);
+      step('Firefight source validation, six waves, preview event pages and saved rules after restart');
     }
-    const entry=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title);
-    await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
-    const reopened=await invoke(main,'open_project',{id:entry.id});
-    expect(reopened.project.firefight.waves).toHaveLength(6);
-    if(process.env.SPARK_CHECK_LINKED_WAVES==='1')expect(reopened.project.quickForge.logic.rules.at(-1).event).toMatchObject({kind:'waveCleared',wave:6});
-    expect(reopened.project.firefight.waves[5].name).toBe('Last stand');
-    const waves=reopened.project.firefight.waves;
-    expect(new Set(waves.map(w=>w.id)).size).toBe(6);
-    expect(reopened.project.firefight.rounds).toBe(4);
-    expect(reopened.project.firefight.setCount).toBe(2);
-    expect(waves[4].groups[0].faction).toBe('covenant');
-    expect(waves[4].groups[0].count).toBe(6);
-    expect(waves[5].groups[0].count).toBe(7);
-    expect(await hashSource()).toBe(original);
-    step('Firefight source validation, six waves, preview event pages and saved rules after restart');
   }
   if(process.env.SPARK_LIFECYCLE_MISSION_ORDER==='1'){
     if(!launchOnly)throw Error('Use an isolated launch-only library for mission sequencing');
