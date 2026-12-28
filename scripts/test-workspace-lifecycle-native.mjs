@@ -215,6 +215,44 @@ if (source==='--installed') {
         const crew=process.env.SPARK_SQUAD_CREW==='1';
         if(crew&&(play||walk||combat||crossing||reward||retry||handoff||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))
           throw Error('Use SPARK_SQUAD_CREW alone for the private AI seating and selective exit check.');
+        const garage=process.env.SPARK_SQUAD_GARAGE==='1';
+        if(garage){
+          if(!crew)throw Error('Garage acceptance requires the isolated Pelican crew.');
+          const {nativeStandaloneBaseline,nativeTagPath}=await import('./native-standalone-baseline.mjs');
+          const baseline={},invader=path.resolve('tools/invader');
+          const door='levels/a10/devices/doors/door small/door small.device_machine';
+          // The CE aircraft donor has no machine. Recover only the door and
+          // its dependencies from the pinned local kit. Never replace a CE tag.
+          await nativeStandaloneBaseline({context,kit,archive:path.join(kit,'HCEEK.7z'),invader,report:baseline,
+            additionalRoots:[door],prepareOnly:true,onPrepared:async({root,tags:source,run})=>{
+              const manifest=new Map(baseline.source.manifest.map(r=>[r.path.toLowerCase(),r]));
+              // Invader already follows all ordinary references recursively.
+              const needed=new Set([door]),queries=new Set([door]);
+              for(const tag of queries){
+                const result=await run(path.join(invader,'invader-dependency.exe'),['-t','tags','-r',tag.replaceAll('/','\\')],{cwd:root});
+                if(/ERROR:|Failed to/i.test(result.stdout+result.stderr))throw Error('Door dependency read failed: '+tag);
+                for(const file of result.stdout.split(/\r?\n/).filter(Boolean)){
+                  const id=nativeTagPath(file.replace(/ \[BROKEN\]$/,'')).toLowerCase();
+                  const mapped=baseline.nativeModelClassBindings[id];
+                  if(mapped)queries.add(mapped);
+                  needed.add(mapped??id);
+                }
+              }
+              let added=0;
+              for(const tag of needed){
+                const item=manifest.get(tag.toLowerCase());
+                if(!item)throw Error('Unverified door dependency: '+tag);
+                const file=path.join(tags,item.path);
+                await fs.mkdir(path.dirname(file),{recursive:true});
+                try{await fs.copyFile(path.join(source,item.path),file,fs.constants.COPYFILE_EXCL);}
+                catch(e){if(e.code==='EEXIST')continue;throw e;}
+                assertion(await digest(file)).toBe(item.sha256);
+                added++;
+              }
+              console.log('Garage door inputs',JSON.stringify({door,sha256:manifest.get(door).sha256,added,dependencies:needed.size-1}));
+            }});
+          assertion(baseline.originalInputsUnchanged).toBe(true);
+        }
         const editorPair=play&&(crossing||combat||retry||arrival);
         if(combat&&(crossing||process.env.SPARK_SQUAD_COOP==='1'||process.env.SPARK_SQUAD_REVISION==='1'))throw Error('Use the original opposing squads for the private paired combat check.');
         if(process.env.SPARK_SQUAD_COOP==='1'&&(play||!crossing))throw Error('Use the co-op trace with the patrol fixture after editor exit.');
@@ -229,7 +267,7 @@ if (source==='--installed') {
         await context.beginRendering('editor');
         try{
           await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
-            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',SPARK_SQUAD_PATROL:allied?'allied':marines?'marines':'',SPARK_SQUAD_PASSAGE:reversePatrol?'reverse':passage?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
+            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_GARAGE:garage?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',SPARK_SQUAD_PATROL:allied?'allied':marines?'marines':'',SPARK_SQUAD_PASSAGE:reversePatrol?'reverse':passage?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
               SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
           if((walk==='expiry'&&!receipt.squadCopy?.expiry)||(['regroup','row','expiry'].includes(walk)&&!receipt.squadCopy?.regroup)||(walk&&!receipt.squadCopy?.walkArea)||(crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||single!==!!receipt.squadCopy?.single||receipt.squadCopy?.encounters!==(single?1:transfer?2:4)||!receipt.squadCopy.sha256)
@@ -237,6 +275,11 @@ if (source==='--installed') {
           if(passage!==!!receipt.squadCopy.passage||reversePatrol!==!!receipt.squadCopy.reversePatrol)throw Error('Missing passage patrol evidence.');
           if(marines!==!!receipt.squadCopy.marinePatrol||allied!==!!receipt.squadCopy.alliedPatrol)throw Error('Patrol actor mismatch.');
           if(crew!==!!receipt.squadCopy.crew)throw Error('AI crew fixture does not match the requested test.');
+          if(garage){
+            const machine=path.join(tags,'levels/a10/devices/doors/door small/door small.device_machine');
+            assertion(await digest(machine)).toBe('7ba01243af80e594f284992b39b4125095e39e7f4c702c8c87674b6c19fabdf8');
+          }
+          assertion(!!receipt.squadCopy.crew?.garage).toBe(garage);
           console.log(JSON.stringify(receipt.squadCopy));
           if(play){
             if(process.env.SPARK_SQUAD_REVISION==='1'){
@@ -1652,6 +1695,37 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
   // Review actual captures for the HUD before recording player acceptance.
 }
 
+async function observeGarage(env,{name}){
+  assertion(name).toMatch(/^gs_obj_[0-9a-f]{12}$/);
+  const listener=net.createServer();
+  await new Promise((resolve,reject)=>listener.once('error',reject).listen(0,'127.0.0.1',resolve));
+  const port=listener.address().port;
+  await new Promise(resolve=>listener.close(resolve));
+  // The only external stimulus is the last pilot leaving. Observe the
+  // machine's native travel without setting its position or the rule state.
+  const cue=(seconds,label,open)=>seconds+' (if ('+(open?'>':'<')+' (device_get_position '+name+') '+(open?'0.9':'0.05')+') (print "garage_'+label+'"))';
+  Object.assign(env,{HALO_EXIT_AFTER:'26',HALO_TELNET_CONSOLE:'true',HALO_TELNET_CONSOLE_PORT:String(port),
+    HALO_NETWORK_TEST_CUES:[
+      cue(2.5,'before',false),cue(6.5,'both',true),cue(10.5,'pilot',true),
+      '12 (vehicle_unload crew_transport "P-driver")',
+      cue(15,'empty',false),cue(17,'rest',false)
+    ].join('|')});
+  let socket,retry,transcript='',closed=false;
+  const deadline=performance.now()+12000;
+  function connect(){
+    socket=net.connect(port,'127.0.0.1');
+    socket.on('error',error=>{
+      if(!closed&&error.code==='ECONNREFUSED'&&performance.now()<deadline)retry=setTimeout(connect,200);
+    });
+    socket.on('data',data=>{transcript=(transcript+data.toString()).slice(-32768);});
+  }
+  retry=setTimeout(connect,250);
+  return ()=>{
+    closed=true;clearTimeout(retry);socket?.destroy();
+    return transcript;
+  };
+}
+
 async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   const output=await assertQaOutputPath(path.resolve(build.output),{reservationBytes:0});
   const map=path.basename(output,'.map');
@@ -1724,6 +1798,8 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
   const sample=await windowsResources([dir],context.commandGuard);
   intensivePressure(sample,true,0,true,peers.length*capturePlan(sample.vram,true).planned);
   if(Math.min(sample.ram,sample.commit)<5120+peers.length*2550)throw Error('Insufficient headroom for the selected campaign players');
+  const endGarage=build.crew?.garage?await observeGarage(env,build.crew.garage):undefined;
+  let garageOutput;
   const runs=await Promise.allSettled(peers.map(async({cwd,env})=>{
     const file=path.join(cwd,'logs','session.log');
     const stream=await fs.open(file,'wx');
@@ -1737,11 +1813,11 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
     }
     const debug=await fs.readFile(path.join(cwd,'logs','debug.txt'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
     return await fs.readFile(file,'utf8')+'\n'+debug;
-  }));
+  })).finally(()=>{garageOutput=endGarage?.();});
   for(const [name,sha]of files)assertion(await hash(name)).toBe(sha);
   for(const result of runs)if(result.status==='rejected')throw result.reason;
   // Capture both paths even if one side lacks a complete crossing.
-  const traces=await Promise.allSettled(runs.map(async({value},i)=>checkCampaignTrace(value,map,build,runtime,paired?(i?'client':'host'):null)));
+  const traces=await Promise.allSettled(runs.map(async({value},i)=>checkCampaignTrace(value,map,build,runtime,paired?(i?'client':'host'):null,garageOutput)));
   for(const trace of traces)if(trace.status==='rejected')throw trace.reason;
   const reports=traces.map(trace=>trace.value);
   if(paired)assertion(reports[0].local).not.toBe(reports[1].local);
@@ -1834,7 +1910,7 @@ async function verifyCopiedCampaign(context,run,build,engine,bankMap){
 // Leftover Production's, LeftoverProductionsTeam/Project-Forerunner, network_actors.c
 // 5c3266fc173f144cfafcdc424643dbe7b7ff061a and 474545a4756d6a17ae6910f0d9913f87ca6c9965.
 // Vehicle item rows: Milenko, ChupathingyCE/chupathingyce #761, 44f90160c8d4a3b370747280f2c7eeeb861dd58a.
-function checkCrewTrace(log,{crew,names}){
+function checkCrewTrace(log,{crew,names},garageOutput){
   const {driver,passenger,vehicle,driverSeat,passengerSeat,vehiclePath}=crew;
   assertion([driver,passenger,vehicle].every(v=>typeof v==='string'&&v.trim())).toBe(true);
   const roles=[driver,passenger].map(n=>names.indexOf(n));
@@ -1886,6 +1962,29 @@ function checkCrewTrace(log,{crew,names}){
       if(transport.length)assertion(transport.every(i=>i.path===normalize(vehiclePath)),
         'Unexpected vehicle at native parent slot: '+JSON.stringify(transport.slice(0,4))).toBe(true);
       const proof={crew,boarded,seatedTicks,exited:{tick,driver:d,passenger:p},slot,observedVehiclePath:transport[0]?.path??null};
+      if(crew.garage){
+        const cues=[...log.matchAll(/network test: cue at tick (\d+): ([^\r\n]+)/g)].map(m=>({tick:+m[1],command:m[2]}));
+        const markers=garageOutput.split(/\r?\n/).map(s=>s.trim()).filter(s=>/^garage_\w+$/.test(s));
+        console.log('Garage observations',JSON.stringify({changes:changes.slice(-6),markers,cues,tail:garageOutput.slice(-480)}));
+        assertion(cues).toHaveLength(6);
+        const [before,both,pilot,unload,empty,rest]=cues;
+        assertion(unload.command).toContain('vehicle_unload crew_transport "P-driver"');
+        const after=Array.from(frames).filter(([t])=>t>unload.tick);
+        const left=after.find(([,pair])=>pair[0]?.id===d.id&&pair[1]?.id===p.id&&
+          pair.every(person=>person.parent==='ffffffff'&&person.seat===-1));
+        console.log('Last exit samples',JSON.stringify({left,last:after.at(-1)}));
+        assertion(before.tick).toBeLessThan(boarded.tick);
+        assertion(both.tick).toBeGreaterThan(boarded.tick);
+        assertion(both.tick).toBeLessThan(lastTogether);
+        assertion(pilot.tick).toBeGreaterThan(tick);
+        const sample=t=>[...frames].find(([time])=>time>=t&&time<=t+6)?.[1];
+        assertion(sample(pilot.tick)).toEqual([d,p]);
+        assertion(left).toBeDefined();
+        assertion(left[0]).toBeLessThan(empty.tick);
+        for(const t of [empty.tick,rest.tick])assertion(sample(t)).toEqual(left[1]);
+        assertion(markers).toEqual(['garage_before','garage_both','garage_pilot','garage_empty','garage_rest']);
+        proof.garage={markers,exit:left[0],ticks:cues.map(c=>c.tick)};
+      }
       console.log('Selective AI exit',JSON.stringify(proof));
       return proof;
     }
@@ -1896,7 +1995,7 @@ function checkCrewTrace(log,{crew,names}){
   throw Error('No live selective exit: '+JSON.stringify({crew,roles,controls:controls.size,changes:changes.slice(-10),items:items.slice(0,4)}));
 }
 
-function checkCampaignTrace(log,map,build,runtime,role){
+function checkCampaignTrace(log,map,build,runtime,role,garageOutput){
   const marker=log.split(/\r?\n/).find(l=>l.toLowerCase().includes('custom edition map '+map.toLowerCase()+'@ce:')&&/\d+ tags, \d+ model parts/.test(l));
   const ticks=[...log.matchAll(/network test: tick (\d+) player 0: \([-\d.]+ [-\d.]+ [-\d.]+\) h([\d.]+)\//g)]
     .filter(m=>Number(m[2])>0).map(m=>Number(m[1]));
@@ -1930,7 +2029,7 @@ function checkCampaignTrace(log,map,build,runtime,role){
     }
     throw Error('No live squad weapon match '+JSON.stringify({spawned:[...spawned],controls:controls.size,items:[...items].slice(0,8),slots:log.split(/\r?\n/).filter(l=>l.includes('unit weapons')).slice(0,3)}));
   }
-  if(build.crew)return checkCrewTrace(log,build);
+  if(build.crew)return checkCrewTrace(log,build,garageOutput);
   if(build.walkArea){
     const {position,dimensions}=build.walkArea;
     const samples=log.split(/\r?\n/).filter(l=>l.includes('network test: tick ')&&(!role||l.includes(' player 0: (')&&l.includes(' player 1: (')));

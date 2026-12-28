@@ -373,6 +373,70 @@ fn dependency_subset(
     let (selected,bindings)=crate::native_staging::collect_dependency_files(source,roots,h1a,all.files.len().max(1),20000,read)?;
     Ok((crate::native_staging::selected_inventory(all, &selected)?, bindings))
 }
+// The H1A dependency walk can resolve an absent mode to an existing
+// same-path mod2. Invader's CE compiler also needs that class in the
+// referring object. Never change the kit, a true Xbox model or an import.
+fn bind_staged_object_models(
+    dependencies: &[quickforge::ForgeDependency],
+    bindings: &BTreeMap<String, String>,
+    hashes: &BTreeMap<String, String>,
+    workspace: &Path,
+    editor: &Path,
+    runner: &Runner<'_>,
+) -> Result<usize> {
+    if bindings.is_empty() {
+        return Ok(0);
+    }
+    let stage = workspace.join("tags");
+    let inputs: BTreeMap<_, _> = hashes.iter()
+        .map(|(p, hash)| (p.replace('\\', "/").to_ascii_lowercase(), (p, hash)))
+        .collect();
+    let objects = dependencies.iter()
+        .filter(|d| d.kind == "placement" && matches!(d.tag_class.as_str(),
+            "device_machine" | "device_control" | "scenery" | "vehicle" | "biped" | "equipment" | "weapon"))
+        .map(|d| format!("{}.{}", d.tag_path.replace('\\', "/"), d.tag_class).to_ascii_lowercase())
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut changed = BTreeMap::new();
+    for object in objects {
+        let Some(&(tag, original)) = inputs.get(&object) else { continue };
+        let file = stage.join(crate::native_staging::admitted_relative(tag)?);
+        crate::reject_links(&file)?;
+        let read = || runner.run(editor, &[
+            "-t".into(), stage.to_string_lossy().into_owned(), "-G".into(), "model".into(), tag.clone(),
+        ], workspace, "placement-model", 23);
+        let observed = read()?.trim().replace('\\', "/");
+        let Some((missing, provider)) = bindings.iter().find(|(k,_)| k.eq_ignore_ascii_case(&observed)) else {
+            continue;
+        };
+        let stem = missing.strip_suffix(".model")
+            .ok_or_else(|| SparkError::Invalid("Expected a missing generic model reference".into()))?;
+        let reference = crate::bsp_scenery::model_reference(stem, &observed)?;
+        let key = provider.replace('\\', "/").to_ascii_lowercase();
+        let Some(&(model, expected)) = inputs.get(&key) else {
+            return invalid(format!("Missing staged PC model for {tag}: {provider}"));
+        };
+        let path = stage.join(crate::native_staging::admitted_relative(model)?);
+        crate::reject_links(&path)?;
+        if !reference.replace('\\', "/").eq_ignore_ascii_case(&key)
+            || inputs.contains_key(&missing.to_ascii_lowercase())
+            || maps::hash_file(&path)? != *expected || maps::hash_file(&file)? != *original {
+            return invalid(format!("The source for {tag} changed or its PC model is ambiguous. Review the build folder."));
+        }
+        runner.run(editor, &[
+            "-t".into(), stage.to_string_lossy().into_owned(), "-S".into(), "model".into(),
+            reference.clone(), tag.clone(),
+        ], workspace, "placement-model", 23)?;
+        if !read()?.trim().replace('\\', "/").eq_ignore_ascii_case(&key) || maps::hash_file(&path)? != *expected {
+            return invalid(format!("Could not verify the PC model for {tag}. Check the matching source tags."));
+        }
+        changed.insert(tag, (missing, provider, maps::hash_file(&file)?));
+    }
+    if !changed.is_empty() {
+        project::atomic_write(&workspace.join("ce-placement-models.json"), &serde_json::to_vec_pretty(&changed)?, false)?;
+    }
+    Ok(changed.len())
+}
+
 fn hud_tag_path(scenario: &str) -> String {
     format!("{}/gs_mission_messages", scenario.replace('\\', "/"))
 }
@@ -614,6 +678,13 @@ pub fn run_prepared_job(
             project::atomic_write(&directory.join("native-source-binding.json"),&serde_json::to_vec_pretty(&(document.native.as_ref(),&hashes))?,false)?;
         }
         project::atomic_write(&directory.join("input-tags.json"),&serde_json::to_vec_pretty(&hashes)?,false)?;
+        if matches!(document.runtime_id,RuntimeId::HaloCustomEdition|RuntimeId::ChupathingyCe) && !model_class_bindings.is_empty() {
+            let count = bind_staged_object_models(&requirements, model_class_bindings, &hashes, workspace,
+                &invader(tools, "invader-edit").unwrap(), &runner)?;
+            if count > 0 {
+                emit("placement-model",format!("Linked {count} object tags to their matching PC models in the build copy."),23,"info");
+            }
+        }
         let import_hashes=crate::native_asset_imports::stage(import_root,project,&stage)?;
         let converted_models=if adapt_models {
             let result=crate::native_staging::convert_imported_pc_models(&stage,&import_hashes,&invader(tools,"invader-convert").unwrap(),&invader(tools,"invader-refactor").unwrap(),&invader(tools,"invader-edit").unwrap(),&runner,workspace)?;

@@ -1801,6 +1801,24 @@ try {
         await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits',{timeout:8000});
         const filter=shelf.getByRole('button',{name:'Build folder only',exact:true});
         if(await filter.isVisible()&&await filter.getAttribute('aria-pressed')!=='true')await filter.click();
+        const garage=process.env.SPARK_SQUAD_GARAGE==='1';
+        if(garage){
+          const machine='levels/a10/devices/doors/door small/door small.device_machine';
+          await shelf.getByLabel('Search loaded assets').fill(machine,{timeout:8000});
+          await shelf.getByRole('button',{name:/door small\.device_machine.*Drag to place/}).first().dragTo(canvas,{timeout:20000});
+          await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+          await expect(inspector.locator('.forge-tag-reference')).toContainText('door small');
+          for(const [axis,value] of [['X','-2'],['Y','2'],['Z','0']]){
+            const field=inspector.getByLabel('Position '+axis,{exact:true}).first();
+            await field.fill(value);await field.press('Tab');
+          }
+          await page.keyboard.press('Control+s');
+          const machineId=async()=>(await saved()).placements.find(p=>p.tagClass==='mach'&&p.tagPath.replaceAll('\\','/')===machine.split('.')[0])?.id;
+          await expect.poll(machineId).toBeTruthy();
+          const id=await machineId();
+          crew.garage={id,name:'gs_obj_'+hash(id).slice(0,12)};
+          console.log('Placed kit garage door',crew.garage.name);
+        }
         await fs.access(path.join(nativeSpawner,vehiclePath+'.vehicle'));
         await shelf.getByLabel('Search loaded assets').fill(vehiclePath+'.vehicle',{timeout:8000});
         await shelf.getByRole('button',{name:/pelican\.vehicle.*Drag to place/}).first().dragTo(canvas,{timeout:20000});
@@ -1837,17 +1855,43 @@ try {
         await time.fill('4');await time.press('Enter');await assign.click();
         const rows=logic.locator('.forge-logic-rule');
         await expect(rows).toHaveCount(2);
-        await page.keyboard.press('Control+z');await expect(rows).toHaveCount(1);
-        await page.keyboard.press('Control+y');await expect(rows).toHaveCount(2);
+        if(!garage){
+          await page.keyboard.press('Control+z');await expect(rows).toHaveCount(1);
+          await page.keyboard.press('Control+y');await expect(rows).toHaveCount(2);
+        }
         await page.keyboard.press('Control+s');
         const connections=async()=>(await saved()).logic?.rules?.map(r=>r.actions.at(-1));
         const expected=[{kind:'aiVehicleLoad',encounterName:crew.driver,seat:'P-driver'},
           {kind:'aiVehicleLoad',encounterName:crew.passenger,seat:'P-riderLF',unloadAt:drop,minimumRideSeconds:4}];
+        if(garage){
+          // Leave enough time to observe the closed door before boarding.
+          for(const row of [rows.first(),rows.last()]){
+            const seconds=row.getByLabel('Logic timer seconds',{exact:true});
+            await seconds.fill('4',{timeout:8000});await seconds.press('Tab');
+          }
+          const vehicle=(await saved()).placements.find(p=>p.nativeName===crew.vehicle);
+          const select=logic.getByRole('combobox',{name:/^Garage door/});
+          await select.selectOption(crew.garage.id,{timeout:8000});
+          await logic.getByRole('button',{name:'Connect garage door',exact:true}).click();
+          await expect(rows).toHaveCount(4);
+          await page.keyboard.press('Control+z');await expect(rows).toHaveCount(2);
+          await page.keyboard.press('Control+y');await expect(rows).toHaveCount(4);
+          await page.keyboard.press('Control+s');
+          expected.push(...[1,0].map(value=>({kind:'devicePosition',targetId:crew.garage.id,value})));
+          crew.garage.vehicle=vehicle.id;
+        }
         await expect.poll(connections).toMatchObject(expected);
         await page.reload();await chooseTool(page,'Map library');
         await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
         await chooseTool(page,'Level editor');
         expect(await connections()).toMatchObject(expected);
+        if(garage){
+          const doc=await saved();
+          expect(doc.logic.rules.map(r=>r.event)).toEqual([{kind:'timer',seconds:4},{kind:'timer',seconds:4},
+            {kind:'vehicleOccupied',targetId:crew.garage.vehicle},{kind:'vehicleEmpty',targetId:crew.garage.vehicle}]);
+          expect(doc.logic.rules.slice(-2).every(r=>r.enabled&&!r.once)).toBe(true);
+          expect(doc.logic.devices.find(d=>d.placementId===crew.garage.id)).toMatchObject({powered:true,initialPosition:0});
+        }
         console.log('Saved and reopened kit crew and passenger destination',JSON.stringify(crew));
       }
       const handoff=renderHandoff||process.env.SPARK_SQUAD_HANDOFF==='1';
@@ -1971,6 +2015,11 @@ try {
       }
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
+      if(crew?.garage){
+        for(const cls of ['mach','mod2']){
+          expect(inspection.tags.some(t=>t.class===cls&&t.path.replaceAll('\\','/')==='levels/a10/devices/doors/door small/door small')).toBe(true);
+        }
+      }
       receipt.squadCopy={single,crew,crossing,passage,reversePatrol,marinePatrol,alliedPatrol,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
