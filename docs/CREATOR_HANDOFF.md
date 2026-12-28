@@ -971,7 +971,7 @@ Open **Map library → Other Halo games & Stubbs → Installed MCC maps → Halo
 
 Use **Undo** or **Redo** to review the changes, then **Spark exports folder → Save a copy**. Spark opens the new copy, so a further change and save creates another revision. After **Saved and reopened**, use **Check with Forerunner** to inspect the saved map’s identity and level structure offline. This button does not launch the map.
 
-**Which version plays the changes?** Halo 2 Preview 64 still gives the original weapons. In a [private Preview 65 match](COMPATIBILITY_MATRIX.md#two-player-lockout-pickup-check), both players saw swords at the two rifle spawns and a rifle at the sword spawn. Both players need the same edited map.
+**Which version plays the changes?** Use Halo 2 Preview 65 in Forerunner Latest. Preview 64 gives the original weapons. In a [two-player test with the same Preview 65 files](COMPATIBILITY_MATRIX.md#two-player-lockout-pickup-check), both players saw swords at the two rifle spawns and a rifle at the sword spawn. Both players need the same edited map.
 
 ### Revise a Halo 2 campaign weapon
 
