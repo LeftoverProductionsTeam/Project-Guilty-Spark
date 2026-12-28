@@ -1060,6 +1060,7 @@ try {
     await panel.getByLabel('Random amount').check();
     await number('Minimum enemies',2);
     await panel.getByLabel('Custom health').check();
+    const passage=copyCE&&process.env.SPARK_SQUAD_PASSAGE==='1';
     const transfer=copyCE&&process.env.SPARK_SQUAD_TRANSFER==='1';
     const arrival=transfer&&process.env.SPARK_SQUAD_ARRIVAL==='1';
     const partial=arrival&&process.env.SPARK_SQUAD_PARTIAL==='1';
@@ -1237,8 +1238,9 @@ try {
       }
       await expect(contents.locator(':scope > summary')).toContainText('10 selected');
       // The base room spans -8..8. Overlap its twin by 1/8 so the native shell joins.
-      const offset=15.875;
-      if(copyCE&&commit==='7deb8d8a544a34a664e2e7fd5613dabd82622a9e'){
+      // Leave a four-unit gap for the separate fitted passage test.
+      const offset=passage?20:15.875;
+      if(passage||copyCE&&commit==='7deb8d8a544a34a664e2e7fd5613dabd82622a9e'){
         await picker.getByLabel('Move X',{exact:true}).fill(String(offset));
       }else{
         await picker.getByRole('button',{name:'Join walls',exact:true}).click();
@@ -1622,12 +1624,21 @@ try {
         for(const squad of squads){
           await selector.selectOption(squad.name);
           await panel.getByLabel('Squad faction').selectOption('human');
+          if(passage){
+            // Isolate one patrol and one far-room witness from the mixed spawner.
+            if(squad.spawner?.respawnSeconds)await panel.getByLabel('Respawn',{exact:true}).uncheck();
+            if(squad.spawner?.minimum)await panel.getByLabel('Random amount').uncheck();
+            const active=[squads[1],squads[2]].includes(squad);
+            await panel.getByLabel('Create actors when the map starts').setChecked(active);
+            if(active)await number('Squad amount',1);
+          }
         }
         await selector.selectOption(squads[1].name);
         if(!await route.evaluate(el=>el.open))await route.locator(':scope > summary').click();
-        for(const [index,x] of [2,11].entries()){
+        const approach=passage?[[2,0,0],[4,0,0]]:[[2,-2,0],[11,-2,0]];
+        for(const [index,[x,y]] of approach.entries()){
           await route.getByLabel('Campaign patrol point',{exact:true}).selectOption({index});
-          for(const [axis,n] of [['X',x],['Y',-2],['Z',0]]){
+          for(const [axis,n] of [['X',x],['Y',y],['Z',0]]){
             const field=route.getByLabel('Campaign patrol '+axis,{exact:true});
             await field.fill(String(n));
             await field.press('Enter');
@@ -1640,7 +1651,60 @@ try {
         }else await orders.click({timeout:8000});
         await route.locator(':scope > summary').click();
         await page.keyboard.press('Control+s');
-        await expect.poll(async()=> (await read())[1].patrol.points.map(p=>p.position),{timeout:12000}).toEqual([[2,-2,0],[11,-2,0]]);
+        const positions=async()=> (await read())[1].patrol.points.map(p=>p.position);
+        await expect.poll(positions,{timeout:12000}).toEqual(approach);
+        if(passage){
+          const id=(await call('bootstrap')).entries.find(e=>e.title===campaignTitle).id;
+          const document=async()=>(await call('open_project',{id})).project.quickForge;
+          const original=(await document()).workshop;
+          const room=original.brushes.find(b=>b.name==='Room 1');
+          const twin=original.brushes.find(b=>b.position.every((n,k)=>Math.abs(n-room.position[k]-(k===0?20:0))<0.001));
+          expect(twin,'Expected second room at X=20').toBeTruthy();
+          await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+          const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
+          await workshop.locator('.bsp-source-list').getByRole('button',{name:/Room 1$/}).click();
+          await workshop.getByLabel('BSP source face',{exact:true}).selectOption('face-3');
+          const seams=workshop.locator('.bsp-seam-tools');
+          if(!await seams.evaluate(el=>el.open))await seams.locator(':scope > summary').click();
+          await seams.getByLabel('Join target volume').selectOption(twin.id);
+          await seams.getByLabel('Join target face').selectOption('face-5');
+          await seams.getByLabel('Fit passage to shared wall area').check();
+          const patrolPicker=seams.getByRole('combobox',{name:'Squad patrol',exact:true});
+          await expect(patrolPicker).toBeVisible({timeout:5000});
+          await patrolPicker.selectOption(squads[1].name);
+          await expect(patrolPicker).toHaveValue(squads[1].name);
+          console.log('Passage target',room.position,twin.position,await seams.locator('small[role=status]').allTextContents());
+          await seams.getByRole('button',{name:'Create connecting corridor + patrol',exact:true}).click({timeout:8000});
+          const through=[...approach,[8,0,0],[12,0,0]];
+          for(const key of ['', 'Control+z','Control+y']){
+            if(key)await page.keyboard.press(key);
+            const undo=key==='Control+z';
+            await expect(workshop.locator('footer')).toContainText((undo?2:4)+' authored portals');
+            await page.keyboard.press('Control+s');
+            await expect.poll(positions,{timeout:12000}).toEqual(undo?approach:through);
+            const {brushes,portals}=(await document()).workshop;
+            expect(brushes).toHaveLength(undo?8:9);
+            expect(portals).toHaveLength(undo?2:4);
+          }
+          await mode.getByRole('button',{name:'AI encounters',exact:true}).click();
+          await selector.selectOption(squads[1].name);
+          if(!await route.evaluate(el=>el.open))await route.locator(':scope > summary').click();
+          await route.getByLabel('Campaign patrol point',{exact:true}).selectOption({index:3});
+          await route.getByRole('button',{name:'Add patrol point',exact:true}).click();
+          await page.keyboard.press('Control+s');
+          const all=[...through,[14,0,0]];
+          await expect.poll(positions,{timeout:12000}).toEqual(all);
+          await page.reload();
+          await chooseTool(page,'Map library');
+          await page.locator('.map-card[data-project-id="'+id+'"]').click();
+          await chooseTool(page,'Level editor');
+          await mode.getByRole('button',{name:'AI encounters',exact:true}).click();
+          await selector.selectOption(squads[1].name);
+          await expect(route.locator(':scope > summary')).toContainText('5 points');
+          expect(await positions()).toEqual(all);
+          expect((await read()).map(e=>e.startActive?e.starts.length:0)).toEqual([0,1,1,0]);
+          console.log('Reopened fitted passage and patrol',JSON.stringify(all));
+        }
         const reviewed=await read();
         expect(reviewed.every(e=>e.team==='human')).toBe(true);
         expect(reviewed[1].behavior).toMatchObject({initialState:'moving_loop_back_and_forth',returnState:'moving_loop_back_and_forth'});
@@ -1850,7 +1914,7 @@ try {
       }
       const sha256=hash(await fs.readFile(job.build.output));
       expect(sha256).toBe(job.build.sha256);
-      receipt.squadCopy={single,crew,crossing,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
+      receipt.squadCopy={single,crew,crossing,passage,walkArea,regroup,expiry,sha256,output:job.build.output,starts:entries.map(e=>e.starts.map(p=>p.position)),encounters:entries.length,names:entries.map(e=>e.name),build:job.build.id};
       if(playCopy){
         const actions=build.locator('.forge-build-actions');
         const combat=process.env.SPARK_SQUAD_COMBAT==='1';
