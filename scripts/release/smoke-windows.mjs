@@ -1906,6 +1906,55 @@ try {
           expect(doc.logic.rules.slice(-2).every(r=>r.enabled&&!r.once)).toBe(true);
           expect(doc.logic.devices.find(d=>d.placementId===crew.garage.id)).toMatchObject({powered:true,initialPosition:0});
         }
+        if(garage&&process.env.SPARK_SQUAD_GARAGE_COPY==='1'){
+          const base=await saved();
+          const hierarchy=page.locator('.forge-hierarchy:visible');
+          if(!await hierarchy.isVisible())await page.getByRole('button',{name:'World Outliner',exact:true}).first().click({timeout:6000});
+          const pick=async(row,extend=false)=>{
+            const button=hierarchy.locator('.forge-tree-select').and(page.getByTitle(row.name,{exact:true})).last();
+            await button.click({modifiers:extend?['Control']:[],timeout:8000});
+            await expect(button).toHaveAttribute('aria-pressed','true');
+          };
+          await pick(base.placements.find(p=>p.id===crew.garage.id));
+          await pick(base.placements.find(p=>p.id===crew.garage.vehicle),true);
+          await hierarchy.getByRole('button',{name:'Copy',exact:true}).click();
+          await hierarchy.getByTitle('Paste and choose assets and materials',{exact:false}).click();
+          const dialog=page.getByRole('dialog',{name:'Paste objects and connections'});
+          await expect(dialog).toBeVisible({timeout:8000});
+          console.log('Garage copy options',await dialog.innerText());
+          await dialog.getByLabel(/Keep connections and independent counters/).check();
+          await dialog.locator('button.primary').click({timeout:8000});
+          await expect(dialog).not.toBeVisible();
+          await page.keyboard.press('Control+s');
+          await expect.poll(async()=>(await saved()).placements.length).toBe(base.placements.length+2);
+          const pasted=await saved();
+          const added=pasted.placements.filter(p=>!base.placements.some(b=>b.id===p.id));
+          const car=added.find(p=>p.tagClass==='vehi'),door=added.find(p=>p.tagClass==='mach');
+          expect(car.nativeName).toMatch(/^garage_vehicle_\d+$/);
+          expect(car.tagPath).toBe(base.placements.find(p=>p.id===crew.garage.vehicle).tagPath);
+          const events=pasted.logic.rules.slice(4);
+          expect(events.map(r=>r.event)).toEqual([{kind:'vehicleOccupied',targetId:car.id},{kind:'vehicleEmpty',targetId:car.id}]);
+          expect(events.map(r=>r.actions)).toEqual([1,0].map(value=>[{kind:'devicePosition',targetId:door.id,value}]));
+          crew.garage.copy={vehicle:car.nativeName,name:'gs_obj_'+hash(door.id).slice(0,12)};
+          console.log('Copied only garage events',crew.garage.copy);
+          for(const [row,position] of [[door,[-2,-2,0]],[car,[4,0,.6]]]){
+            await pick(row);
+            await inspector.getByRole('button',{name:'Properties',exact:true}).click({timeout:8000});
+            for(const [i,axis] of ['X','Y','Z'].entries()){
+              const field=inspector.getByLabel('Position '+axis,{exact:true}).first();
+              await field.fill(String(position[i]));await field.press('Tab');
+            }
+            await page.keyboard.press('Control+s');
+            await expect.poll(async()=>(await saved()).placements.find(p=>p.id===row.id).position).toEqual(position);
+          }
+          const positioned=await saved();
+          expect(positioned.placements.filter(p=>!added.some(a=>a.id===p.id))).toEqual(base.placements);
+          await page.reload();await chooseTool(page,'Map library');
+          await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+          await chooseTool(page,'Level editor');
+          expect((await saved()).logic).toEqual(pasted.logic);
+          expect((await saved()).placements).toEqual(positioned.placements);
+        }
         console.log('Saved and reopened kit crew and passenger destination',JSON.stringify(crew));
       }
       const handoff=renderHandoff||process.env.SPARK_SQUAD_HANDOFF==='1';

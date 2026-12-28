@@ -267,7 +267,7 @@ if (source==='--installed') {
         await context.beginRendering('editor');
         try{
           await runDevelopmentCommand(process.execPath,['scripts/release/smoke-windows.mjs',app,metadata.sourceCommit,directory],context,
-            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_GARAGE:garage?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',SPARK_SQUAD_PATROL:allied?'allied':marines?'marines':'',SPARK_SQUAD_PASSAGE:reversePatrol?'reverse':passage?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
+            {env:{...env,SPARK_SQUAD_SINGLE:single?'1':'0',SPARK_SQUAD_CREW:crew?'1':'0',SPARK_SQUAD_GARAGE:garage?'1':'0',SPARK_SQUAD_GARAGE_COPY:garage&&process.env.SPARK_SQUAD_GARAGE_COPY==='1'?'1':'0',SPARK_SQUAD_HANDOFF:renderHandoff?'render':handoff?'1':'0',SPARK_SQUAD_WALK:walk||'0',SPARK_SQUAD_LOCAL_WEAPON:swap?'1':'0',SPARK_SQUAD_PARTIAL:partial?'1':'0',SPARK_SQUAD_ARRIVAL:arrival?'1':'0',SPARK_SQUAD_TRANSFER:transfer?'1':'0',SPARK_SQUAD_REWARD:reward?'1':'0',SPARK_SQUAD_RETRY:retry?'1':'0',SPARK_SQUAD_COMBAT:process.env.SPARK_SQUAD_COMBAT==='1'?'1':'0',SPARK_SQUAD_CROSSING:crossing?'1':'0',SPARK_SQUAD_PATROL:allied?'allied':marines?'marines':'',SPARK_SQUAD_PASSAGE:reversePatrol?'reverse':passage?'1':'0',...(play?{SPARK_SQUAD_PLAY:'1',SPARK_SQUAD_REVISION:process.env.SPARK_SQUAD_REVISION==='1'?'1':'0',SPARK_SQUAD_FORERUNNER_PROFILE:'1',SPARK_SQUAD_ENGINE:runtime,
               SPARK_QA_EXPECTED_RUNTIME:await digest(path.join(runtime,'forerunner.exe')),SPARK_SQUAD_MAP:map}:{}),SPARK_WORKSHOP_SET:'1',SPARK_SPAWNER:'1',SPARK_SPAWNER_TAGS:tags,SPARK_SPAWNER_KIT:kit,SPARK_AUTHORED_CE_DONOR:donorSha,SPARK_COPY_CE:'1'}});
           const receipt=JSON.parse(await fs.readFile(path.join(directory,'startup.json'),'utf8'));
           if((walk==='expiry'&&!receipt.squadCopy?.expiry)||(['regroup','row','expiry'].includes(walk)&&!receipt.squadCopy?.regroup)||(walk&&!receipt.squadCopy?.walkArea)||(crossing&&!receipt.squadCopy?.crossing)||!receipt.complete||receipt.executableSha256!==sha||single!==!!receipt.squadCopy?.single||receipt.squadCopy?.encounters!==(single?1:transfer?2:4)||!receipt.squadCopy.sha256)
@@ -1697,7 +1697,13 @@ async function verifyCampaignCopy({folder,game:title,mode,file:mission},context,
 
 // Uses Addison Bair's timed cue interface in LeftoverProductionsTeam/Project-Forerunner,
 // port/linux/game/network_test.c, 1a20d89b9d57376247d55270134fece87d793a42.
-async function observeGarage(env,{garage:{name},passenger}){
+async function observeGarage(env,{garage:{name,copy},passenger}){
+  if(copy){
+    assertion(copy.vehicle).toMatch(/^garage_vehicle_\d+$/);
+    assertion(copy.name).toMatch(/^gs_obj_[0-9a-f]{12}$/);
+    assertion(copy.name).not.toBe(name);
+  }
+  const next=copy?.vehicle??'crew_transport';
   assertion(passenger).toMatch(/^[a-z0-9_]{1,31}$/i);
   assertion(name).toMatch(/^gs_obj_[0-9a-f]{12}$/);
   const listener=net.createServer();
@@ -1706,15 +1712,20 @@ async function observeGarage(env,{garage:{name},passenger}){
   await new Promise(resolve=>listener.close(resolve));
   // First cycle is entirely authored. Reboard one Marine for the second.
   // Never set door travel or the authored rule state.
-  const cue=(seconds,label,open)=>seconds+' (if ('+(open?'>':'<')+' (device_get_position '+name+') '+(open?'0.9':'0.05')+') (print "garage_'+label+'"))';
+  const travel=(door,open)=>'('+(open?'>':'<')+' (device_get_position '+door+') '+(open?'0.9':'0.05')+')';
+  const cue=(seconds,label,open)=>{
+    const second=label==='again';
+    const state=copy?'(and '+travel(name,open&&!second)+' '+travel(copy.name,open&&second)+')':travel(name,open);
+    return seconds+' (if '+state+' (print "garage_'+label+'"))';
+  };
   Object.assign(env,{HALO_EXIT_AFTER:'37',HALO_TELNET_CONSOLE:'true',HALO_TELNET_CONSOLE_PORT:String(port),
     HALO_NETWORK_TEST_CUES:[
       cue(2.5,'before',false),
       cue(6.5,'both',true),cue(10.5,'last',true),
       cue(15,'empty',false),cue(17,'rest',false),
-      '18 (vehicle_load_magic (unit crew_transport) "P-riderLF" (ai_actors '+passenger+'))',
+      '18 (vehicle_load_magic (unit '+next+') "P-riderLF" (ai_actors '+passenger+'))',
       cue(21,'again',true),
-      '22 (vehicle_unload crew_transport "p-riderlf")',
+      '22 (vehicle_unload '+next+' "p-riderlf")',
       cue(26,'closed',false)
     ].join('|')});
   let socket,retry,transcript='',closed=false;
@@ -1976,8 +1987,9 @@ function checkCrewTrace(log,{crew,names},garageOutput){
         console.log('Garage observations',JSON.stringify({changes:changes.slice(-6),markers,cues,tail:garageOutput.slice(-480)}));
         assertion(cues).toHaveLength(9);
         const [before,both,last,empty,rest,load,again,leave,closed]=cues;
-        assertion(load.command).toContain('vehicle_load_magic (unit crew_transport) "P-riderLF" (ai_actors '+passenger+')');
-        assertion(leave.command).toContain('vehicle_unload crew_transport "p-riderlf"');
+        const next=crew.garage.copy?.vehicle??'crew_transport';
+        assertion(load.command).toContain('vehicle_load_magic (unit '+next+') "P-riderLF" (ai_actors '+passenger+')');
+        assertion(leave.command).toContain('vehicle_unload '+next+' "p-riderlf"');
         assertion(d.seat).toBeGreaterThan(1);
         const after=Array.from(frames).filter(([t])=>t>last.tick);
         const left=after.find(([,pair])=>pair[0]?.id===d.id&&pair[1]?.id===p.id&&
@@ -1993,7 +2005,16 @@ function checkCrewTrace(log,{crew,names},garageOutput){
         assertion(sample(last.tick)).toEqual([d,p]);
         assertion(left[0]).toBeLessThan(empty.tick);
         for(const t of [empty.tick,rest.tick])assertion(sample(t)).toEqual(left[1]);
-        assertion(sample(again.tick)).toEqual([left[1][0],boarded.passenger]);
+        const nextRider=sample(again.tick)?.[1];
+        assertion(nextRider).toBeDefined();
+        if(crew.garage.copy){
+          assertion(nextRider.parent).not.toBe('ffffffff');
+          const nextSlot=parseInt(nextRider.parent,16)&0xffff;
+          assertion(nextSlot).not.toBe(slot);
+          assertion(items.some(i=>i.slot===nextSlot&&i.tick>=load.tick&&i.tick<leave.tick&&i.path===normalize(vehiclePath))).toBe(true);
+          assertion(sample(again.tick)).toEqual([left[1][0],{...boarded.passenger,parent:nextRider.parent}]);
+          proof.copiedSlot=nextSlot;
+        }else assertion(sample(again.tick)).toEqual([left[1][0],boarded.passenger]);
         assertion(sample(closed.tick)).toEqual(left[1]);
         assertion(markers).toEqual(['garage_before','garage_both','garage_last','garage_empty','garage_rest','garage_again','garage_closed']);
         proof.garage={markers,exit:left[0],ticks:cues.map(c=>c.tick)};
