@@ -4,6 +4,15 @@
 
 8 November private dedicated milestone: [Windows Chupathingy v0.9.0c](CHUPATHINGY_DEDICATED_20261108.md) now installs through the existing downloader, stages verified CE banks/native content and runs an isolated private server. R184 proves two separate game clients spawning, guarded native map restart, changed-cache rejection, original-input preservation, eight scaled native window sizes and full Spark restart persistence. Ordinary multiplayer is separate from AI Apocalypse/persistent Extraction or human gameplay acceptance.
 
+### Halo 1 source and asset checks
+
+| Creator task | Verified Windows result | Remaining boundary |
+|---|---|---|
+| Inspect original pixels | [Demo Blood Gulch](ORIGINAL_BITMAP_RESTORATION.md#installed-demo-verification) reopened the same frame in Tag editor and Inspector. Spark independently matched 57 flat images to the original pack and rejected a modified copy. | Two unresolved shield images. No universal recovery claim. |
+| Repair a conversion | [Alpine](C35_CONVERSION_RESOURCE_REPAIR.md) listed three missing bitmap paths. A separate repaired tagset reached 430 of 430. H1A Tool compiled cache 13 and Spark reopened it. | Requires matching editable inputs and explicit choice of the MCC UI profile. |
+| Compare a converted map | [Portability Lab](fixtures/c36-native-preservation-verification.json) checked CE, MCC and Xbox profiles before conversion. A separate CE to MCC conversion preserved 11,664 input tags and reported 4,844 unchanged fields, 19 changes, 1,082 unpaired fields and 47 missing tags. | The controlled edit survived. Retail gameplay and full semantic equivalence remain open. |
+| Rebuild a native edit | [Working tags](CONTINUATION_36_ENGINEERING.md) found the changed Invader scenario among 2,240 files. A new H1A cache read back the player start at X −6.5. On A30, Spark blocked an unsafe BSP audio write before it could change painted details. | These checks cover the tested Invader edit and protection against writing painted data. Other tool writers need their own evidence. |
+
 ## Halo authoring tools compared by workflow
 
 This comparison covers publicly documented tools and the local Windows evidence below. A project description is evidence of its stated purpose only. No competitor speed, reliability or quality ranking was measured. These are references, with no new code, binaries or game files imported.

@@ -1,6 +1,8 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 125 of 475 verified (26.32%), 345 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 132 of 475 verified (27.79%), 338 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+
+**TRR-coverage, C35-conversion-errors, C36-portability-lab, C36-cross-edition, C36-external-tools, C36-painted-details and C36-performance · [Native asset workflows](COMPATIBILITY_MATRIX.md#halo-1-source-and-asset-checks)**. Retained Windows reports confirm candidate review, repair, comparison, compilation, external edit readback, safe write refusal and measurements. The performance row verifies measurement only. These receipts do not establish retail gameplay.
 
 **BPR-packed, BPR-shared-pixels, BPR-inspection, TRR-location and TRR-refresh · [Original texture recovery](ORIGINAL_BITMAP_RESTORATION.md#installed-demo-verification)**. Installed f8367908 matched 57 flat image payloads and restored the second frame across both tag views. Legacy recovery and viewport relocation passed on retained native builds. Two unproven shield images remain unavailable.
 
