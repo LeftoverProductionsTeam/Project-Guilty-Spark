@@ -22,13 +22,16 @@ it('offers an explicit copy for oversized CE scenery without starting the reduct
   expect(onReduce).not.toHaveBeenCalled();
 });
 
-it('keeps the existing import guidance if reduction is unavailable or UVs are missing', () => {
-  for (const panel of [
-    <CeSceneryMaterials {...props}/>,
-    <CeSceneryMaterials {...props} asset={{...asset,hasUvs:false}} onReduce={async()=>{}}/>,
-  ]) {
-    const html = renderToStaticMarkup(panel);
-    expect(html).toContain('Reimport a closed mesh');
+it('distinguishes separate collision from an oversized or incomplete visible mesh', () => {
+  for (const triangles of [4097,32768]) {
+    const html=renderToStaticMarkup(<CeSceneryMaterials {...props} asset={{...asset,triangles}}/>);
+    expect(html).toContain('separate closed collision shape');
+    expect(html).not.toContain('Create simplified copy');
+  }
+  for (const override of [{hasUvs:false},{triangles:32769},{vertices:65536}]) {
+    const html=renderToStaticMarkup(<CeSceneryMaterials {...props} asset={{...asset,...override}}/>);
+    expect(html).toContain('Use complete UVs');
+    expect(html).not.toContain('Keep this detail');
     expect(html).not.toContain('Create simplified copy');
   }
 });
@@ -38,7 +41,8 @@ it('allows an optional half-size copy without warnings at the CE collision limit
   expect(html).toContain('<details><summary>Make a smaller model for distance</summary>');
   expect(html).toContain('value="2048"');
   expect(html).toContain('max="4095"');
-  expect(html).not.toContain('Reimport a closed mesh');
+  expect(html).not.toContain('Keep this detail');
+  expect(html).not.toContain('Use complete UVs');
 });
 
 it('keeps the near model optional and shows a pixel cutoff only for a matching pair', () => {

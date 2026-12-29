@@ -162,10 +162,13 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
     <legend>CE scenery materials</legend>
     <small>{count}/{asset.materials.length} assigned · Applies to every placement of this model.</small>
     {setupRequired && <Notice tone="warning">In Build &amp; playtest, set the CE target to MCC H1A kit and connect the kit, Invader and matching editable CE tags.</Notice>}
-    {asset.kind === 'obj' && asset.hasUvs && asset.triangles > 4096 && onReduce ?
-      <ReduceCopy key={asset.id} triangles={asset.triangles} onReduce={onReduce}/> :
-      (!asset.hasUvs || asset.triangles > 4096 || asset.vertices > 65535) &&
-      <Notice tone="warning">Reimport a closed mesh with complete UVs, up to 4,096 triangles and 65,535 vertices.</Notice>}
+    {(!asset.hasUvs || asset.triangles > 32768 || asset.vertices > 65535) ?
+      <Notice tone="warning">Use complete UVs, up to 32,768 visible triangles and 65,535 vertices.</Notice> :
+      asset.triangles > 4096 && <small>Keep this detail with a separate closed collision shape of up to 4,096 triangles. Without one, simplify the model before building.</small>}
+    {asset.kind === 'obj' && asset.hasUvs && asset.triangles > 4096 && onReduce && <details key={asset.id}>
+      <summary>Simplify visible geometry</summary>
+      <ReduceCopy triangles={asset.triangles} onReduce={onReduce}/>
+    </details>}
     {asset.kind === 'obj' && asset.hasUvs && asset.triangles > 4 && asset.triangles <= 4096 && onReduce && !lod?.binding &&
       <details key={asset.id}>
         <summary>Make a smaller model for distance</summary>

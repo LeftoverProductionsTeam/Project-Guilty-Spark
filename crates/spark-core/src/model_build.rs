@@ -186,7 +186,7 @@ fn transformed_shape(
     }
     if near {
         if imported.mesh.indices.len() / 3 > 32768 || imported.mesh.positions.len() / 3 > 65535 {
-            return invalid("Use a near model with at most 32768 triangles and 65535 vertices");
+            return invalid("Use a visible model with at most 32768 triangles and 65535 vertices");
         }
     } else if imported.mesh.indices.len() / 3 > 4096 || imported.mesh.positions.len() / 3 > 65535 {
         return invalid("Custom collision source exceeds 4096 triangles or 65535 vertices; simplify it before compiling");
@@ -213,7 +213,7 @@ fn transformed_shape(
     // The original may include open details. Never use those as physics.
     if near {
         if normals.iter().flatten().any(|n| !n.is_finite()) {
-            return invalid("Repair invalid normal vectors in the near model");
+            return invalid("Repair invalid normal vectors in the visible model");
         }
         return Ok((positions, normals));
     }
@@ -356,9 +356,9 @@ pub(crate) fn validate_ce(project: &Project) -> Result<()> {
         if asset.kind != "obj" || !asset.path.is_absolute()
             || !asset.path.extension().is_some_and(|x| x.eq_ignore_ascii_case("obj"))
             || asset.sha256.len() != 64 || !asset.sha256.bytes().all(|c| c.is_ascii_hexdigit())
-            || !asset.has_uvs || !(1..=4096).contains(&asset.triangles)
+            || !asset.has_uvs || !(1..=32768).contains(&asset.triangles)
             || !(3..=65535).contains(&asset.vertices) || !(1..=256).contains(&asset.materials.len()) {
-            return invalid(format!("{} needs a preserved OBJ with UVs, materials and at most 4096 triangles", asset.name));
+            return invalid(format!("{} needs a preserved OBJ with UVs, materials and at most 32768 visible triangles", asset.name));
         }
         ce_shaders(project, asset)?;
     }
@@ -514,8 +514,14 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
                 asset.name
             ));
         }
-        if imported.mesh.indices.len() / 3 > 4096 || imported.mesh.positions.len() / 3 > 65535 {
-            return invalid("Custom collision source exceeds 4096 triangles or 65535 vertices; simplify it before compiling");
+        // Only the pinned OBJ can establish whether collision is independent.
+        // Keep both limits in force even for a reused model recipe.
+        let hull = imported.collision.as_deref().unwrap_or(imported);
+        if hull.mesh.indices.len() / 3 > 4096 || hull.mesh.positions.len() / 3 > 65535 {
+            return invalid("Collision exceeds 4096 triangles or 65535 vertices. Include a simpler closed collision shape or simplify the model before compiling.");
+        }
+        if imported.mesh.indices.len() / 3 > 32768 || imported.mesh.positions.len() / 3 > 65535 {
+            return invalid("Use a visible model with at most 32768 triangles and 65535 vertices");
         }
         let bindings = match forge {
             Some(doc) => shaders(doc, &imported.materials)?,
@@ -548,7 +554,7 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
             if models.len() >= 64 {
                 return invalid("Custom scenery exceeds 64 distinct model transforms");
             }
-            total += imported.collision.as_deref().unwrap_or(imported).mesh.indices.len() / 3;
+            total += hull.mesh.indices.len() / 3;
             if total > 32768 {
                 return invalid(
                     "Custom scenery exceeds the total 32768-triangle collision source budget",
@@ -1108,6 +1114,36 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         assert_eq!(model.staged_sources()[1].2,model.jms);
         assert!(assets::parse_obj(&source.replace("#|v ","v ")).is_err());
         assert!(assets::parse_obj(&format!("{source}#|# spark-collision-v1\n")).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn detailed_surface_requires_a_separate_small_collision_shape() -> Result<()> {
+        let temp=tempfile::tempdir()?;
+        let mut p=scene(temp.path());
+        let mut source=String::from("usemtl example_tutorial_metal_floor\nvt 0 0\nvt 1 0\nvt 0 1\n");
+        for i in 0..4097 {
+            let x=(i%65) as f32/10.;
+            let y=(i/65) as f32/10.;
+            let v=3*i+1;
+            writeln!(source,"v {x} {y} 0\nv {} {y} 0\nv {x} {} 0\nf {v}/1 {}/2 {}/3",x+0.05,y+0.05,v+1,v+2).unwrap();
+        }
+        let asset=&mut p.assets[0];
+        asset.triangles=4097;
+        asset.vertices=4097*3;
+        fs::write(&asset.path,&source)?;
+        asset.sha256=maps::hash_file(&asset.path)?;
+        assert!(plan_ce(&p).err().unwrap().to_string().contains("Collision exceeds"));
+        source.push_str(assets::COLLISION_MARKER);
+        for line in WEDGE.replace("example_tutorial_metal_floor","collision").lines() {
+            writeln!(source,"#|{line}").unwrap();
+        }
+        let asset=&mut p.assets[0];
+        fs::write(&asset.path,&source)?;
+        asset.sha256=maps::hash_file(&asset.path)?;
+        let plan=plan_ce(&p)?;
+        assert_eq!(plan.models[0].triangles,4097);
+        assert!(plan.models[0].physics.is_some());
         Ok(())
     }
 

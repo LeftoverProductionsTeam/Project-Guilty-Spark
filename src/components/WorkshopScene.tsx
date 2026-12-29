@@ -28,7 +28,7 @@ export function WorkshopObjectFields({
       <strong>{object.name}</strong>
       <p className="subtle">
         {project?.quickForge
-          ? 'Build map creates native static scenery and collision from closed OBJ geometry with UVs (4096 triangles per model). Transform edits apply to both.'
+          ? 'Build map uses up to 32,768 visible triangles with UVs and 4,096 closed collision triangles. Without separate collision, the visible mesh supplies both. Transforms apply to both.'
           : 'Custom source mesh preview. Use a QuickForge/Workshop source map for native static scenery compilation.'}
       </p>
       {project?.quickForge && onMaterialBinding && (
