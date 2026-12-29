@@ -1,3 +1,4 @@
+import {readSourceTree,SOURCE_TREE_LIMIT} from './sourceZip.ts';
 import { copyTexture } from './haloDds.ts';
 import type { AssetResult, Project, SceneObject, Vec3 } from './types';
 
@@ -65,6 +66,46 @@ export async function workshopModelExport(model:CopiedModel,payloadHash:string|u
   const encoded=await readArtwork();
   return withModelArtwork(model,encoded,payloadHash);
 }
+/** Open Spark's flat Halo 2 model package in memory. Native OBJ and DDS validation
+ * still runs before registration. Never follow paths from the material library. */
+export async function readModelPackage(file:Blob):Promise<CopiedModel>{
+  const invalid=()=>Error('Choose a Spark Halo 2 textured OBJ ZIP. Export it again if the files were changed.');
+  if(!file.size||file.size>SOURCE_TREE_LIMIT)throw invalid();
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const decoder=new TextDecoder('utf-8',{fatal:true});
+  const files=(()=>{try{return readSourceTree(bytes);}catch{throw invalid();}})();
+  const text=(name:string)=>{
+    const value=files.get(name);
+    if(!value?.length)throw invalid();
+    return decoder.decode(value);
+  };
+  const info=JSON.parse(text('source.json'));
+  const datum=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<0xffffffff;
+  const hash=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{64}$/i.test(s);
+  if(info?.schemaVersion!==1||info.game!=='Halo 2'||info.edition!=='MCC'||info.imageIndexBase!==0||
+     ![info.model,info.shader,info.bitmap,info.image].every(datum)||info.image>65535||
+     !hash(info.payloadSha)||!hash(info.mapSha))throw invalid();
+  const name='h2_'+info.model.toString(16)+'_'+(info.image+1);
+  const obj=text(name+'.obj'),mtl=text(name+'.mtl'),dds=files.get(name+'.dds');
+  const material=obj.match(/^usemtl (.+)$/m)?.[1];
+  if(!material||!obj.startsWith('mtllib '+name+'.mtl\n')||
+     mtl!=='newmtl '+material+'\nKd 1 1 1\nmap_Kd '+name+'.dds\n'||
+     !dds||dds.length<=128||new DataView(dds.buffer,dds.byteOffset,4).getUint32(0,true)!==0x20534444||
+     files.size!==(info.collision?5:4)||files.has('collision.obj')!==!!info.collision)throw invalid();
+  const linked=obj.includes('\n# spark-collision-v1\n');
+  if(info.collision&&!linked)throw Error('This ZIP has separate collision. Export a linked model with up to 4,096 collision triangles or import the OBJ alone for visible geometry.');
+  if(linked!==!!info.collision?.linkedInObj)throw invalid();
+  const digest=await crypto.subtle.digest('SHA-256',dds.slice(128));
+  const payload=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+  if(payload!==info.payloadSha.toLowerCase())throw Error('The DDS does not match this model package. Export the ZIP again.');
+  const chunks:string[]=[];
+  for(let i=0;i<dds.length;i+=16384)chunks.push(String.fromCharCode(...dds.subarray(i,i+16384)));
+  const origin=['# Halo 2 MCC map SHA-256 '+info.mapSha,
+    '# Render model '+info.model.toString(16)+' shader '+info.shader.toString(16),
+    '# Bitmap '+info.bitmap.toString(16)+' image '+info.image+' payload SHA-256 '+payload];
+  return withModelArtwork({name,obj:[...origin,obj.slice(obj.indexOf('\n')+1)].join('\n')},btoa(chunks.join('')),payload);
+}
+
 let selection:CopiedModel|null=null;
 const listeners=new Set<()=>void>();
 export const currentModelCopy=()=>selection;

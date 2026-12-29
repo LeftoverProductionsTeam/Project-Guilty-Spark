@@ -1,5 +1,5 @@
 import {prepareAssetImport} from '../nativeAssetImport';
-import { currentModelCopy, setModelCopy, subscribeModelCopy, type CopiedModel, modelImportHelp, modelImportScope } from '../modelImport';
+import { readModelPackage, currentModelCopy, setModelCopy, subscribeModelCopy, type CopiedModel, modelImportHelp, modelImportScope } from '../modelImport';
 import {beginProjectMutation} from '../projectMutation';
 import { Star, ArrowLeftRight, Scaling, Box, Crosshair, Car, UserRound, Package, Boxes, Settings2, DoorOpen, Volume2, Music, Image, Paintbrush, FileBox, Layers } from 'lucide-react';
 import tagCategories from '../assetTagGroups.json';
@@ -106,6 +106,9 @@ export default function ViewportAssetLibrary({
   dismissFailure?: (key:string)=>void;
   retryAsset?: (key: string) => void;
 }) {
+  const packagePicker=useRef<HTMLInputElement>(null);
+  const [readingPackage,setReadingPackage]=useState(false);
+  const [packageError,setPackageError]=useState('');
   const modelCopy=useSyncExternalStore(subscribeModelCopy,currentModelCopy);
   const [inventory, setInventory] = useState<AssetSourceInventory | null>(null), [sourceBusy, setSourceBusy] = useState(false), [sourceError, setSourceError] = useState('');
   const loading = useRef(false);
@@ -113,7 +116,7 @@ export default function ViewportAssetLibrary({
   const [repairStatus,setRepairStatus]=useState('');
   const imports=repairProject?.nativeAssetImports;
   const selectedImport=imports?.find(b=>b.id===repairId);
-  useEffect(()=>{setRepairId(null);setRepairStatus('');},[projectId]);
+  useEffect(()=>{setRepairId(null);setRepairStatus('');setPackageError('');},[projectId]);
   async function repair(){
     if(!repairProject||!selectedImport||!active||unavailable||loading.current)return;
     const release=beginProjectMutation(projectId);
@@ -469,6 +472,25 @@ export default function ViewportAssetLibrary({
             onClick={()=>{setRepairStatus('');setRepairId(selectedImport?null:imports[0].id);}}>Repair import</button>}
           {importModel && <button type="button" aria-label="Import model" disabled={unavailable} onClick={()=>importModel()}
             title={modelImportHelp+' '+modelImportScope}><Box size={15}/><span>Import model</span></button>}
+          {importModel&&<>
+            <input hidden key={projectId} disabled={unavailable||!active} ref={packagePicker} type="file" accept=".zip" aria-label="Choose a Spark model ZIP"
+              onChange={async event=>{
+                const input=event.currentTarget,file=input.files?.[0];
+                input.value='';
+                if(!file)return;
+                setPackageError('');setReadingPackage(true);
+                try{
+                  const copy=await readModelPackage(file);
+                  if(input!==packagePicker.current)return;
+                  if(input.disabled)throw Error('Return to the active map and retry when the Asset Library is ready.');
+                  importModel(copy);
+                }catch(error){if(input===packagePicker.current)setPackageError(error instanceof Error?error.message:String(error));}
+                finally{setReadingPackage(false);}
+              }}/>
+            <button type="button" disabled={unavailable||readingPackage} onClick={()=>packagePicker.current?.click()}
+              title="Place a Spark Halo 2 OBJ ZIP with its texture and any linked collision at the view center">
+              <Package size={15}/><span>{readingPackage?'Reading…':'Import model ZIP'}</span></button>
+          </>}
           {importModel&&modelCopy&&<>
             <button type="button" disabled={unavailable} title={modelCopy.name+(modelCopy.placement?.position?' · Keep source position and rotation':modelCopy.placement?' · Keep source rotation at view center':' · Place at view center')}
               onClick={()=>importModel(modelCopy)}>Place copied model</button>
@@ -511,6 +533,7 @@ export default function ViewportAssetLibrary({
         <button onClick={()=>updateBookmarks(b,true)}>Remove from collection</button>
       </div>)}
       {sourceBusy && <small role="status">Reading source assets…</small>}
+      {packageError&&<small role="alert">{packageError}</small>}
       {sourceError && <small role="alert">{sourceError}</small>}
       {activeSource==='all'&&tooLong&&searchableMaps.length>0&&<small role="status">Searching loaded maps only. Shorten the path to 240 UTF-8 bytes to include unopened maps.</small>}
       {materialTools}

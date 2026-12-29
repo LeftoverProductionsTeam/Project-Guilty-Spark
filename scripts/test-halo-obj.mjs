@@ -73,7 +73,7 @@ if(process.argv.includes('--zanzibar-section')){
     console.log('Collision passed');
   }
   const result=exportMeshObj(model,'no_swimming');
-  const {setModelCopy,currentModelCopy,subscribeModelCopy,matchingModelCopy,withModelArtwork,workshopModelExport}=await import('../src/modelImport.ts');
+  const {readModelPackage,setModelCopy,currentModelCopy,subscribeModelCopy,matchingModelCopy,withModelArtwork,workshopModelExport}=await import('../src/modelImport.ts');
   const changes=[];
   const stop=subscribeModelCopy(()=>changes.push(currentModelCopy()?.name));
   setModelCopy({name:'h2_no_swimming_e2de00c8',obj:result.text});
@@ -285,14 +285,26 @@ if(process.argv.includes('--zanzibar-section')){
         const readMain=files=>Buffer.from(files[main]).toString();
         assert(readMain(bundle).endsWith(mccCollisionSource(section.collision)));
         const overrides={1:'ice'};
-        const mixedObj=unzipSync(mccTexturedObj(model,bytes,source,section.collision,undefined,undefined,'',overrides));
+        const packedObj=mccTexturedObj(model,bytes,source,section.collision,undefined,undefined,'',overrides);
+        const mixedObj=unzipSync(packedObj);
+        const reopened=await readModelPackage(new Blob([packedObj]));
+        assert(reopened.obj.endsWith(mccCollisionSource(section.collision,overrides)));
+        assert(reopened.obj.startsWith('# spark-dds-v1 '+source.payloadSha+'\n'));
+        assert(!reopened.obj.includes('mtllib '));
+        const corrupted=packedObj.slice();
+        corrupted[100]^=1;
+        await assert.rejects(readModelPackage(new Blob([corrupted])),/ZIP/);
         assert.deepEqual(JSON.parse(Buffer.from(mixedObj['source.json']).toString()).collision.groupOverrides,overrides);
         assert(readMain(mixedObj).endsWith(mccCollisionSource(section.collision,overrides)));
         assert.deepEqual(mixedObj['collision.obj'],bundle['collision.obj']);
         assert.throws(()=>mccTexturedObj(model,bytes,source,undefined,undefined,undefined,'',overrides),/Reset groups/);
         assert.equal(Buffer.from(bundle['collision.obj']).toString(),exportMeshObj(mccCollisionMesh(section.collision),'collision').text);
       }
-      const zip=unzipSync(mccTexturedObj(model,bytes,source));
+      const basic=mccTexturedObj(model,bytes,source);
+      const plain=await readModelPackage(new Blob([basic]));
+      assert(!plain.obj.includes('spark-collision-v1'));
+      assert.deepEqual(Buffer.from(plain.obj.split('\n').filter(x=>x.startsWith('#:')).map(x=>x.slice(2)).join(''),'base64'),Buffer.from(bytes));
+      const zip=unzipSync(basic);
       const text=name=>Buffer.from(zip[name]).toString('utf8');
       const obj=text(Object.keys(zip).find(key=>key.endsWith('.obj')));
       const mtl=text(obj.match(/^mtllib (.*)$/m)[1]);
