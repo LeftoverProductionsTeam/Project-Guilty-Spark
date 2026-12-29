@@ -27,7 +27,7 @@ import { draggedAsset } from '../assetDragRegistry';
 import {PlacementImportError,missingVolumeMaterials,type ForgeClipboard,pastePlacementOptions,pasteMaterialOptions,copyForgeSelection,readForgeSelection,saveVolumeItems,saveVolumeZones,validateVolumeZones,zoneGroupKey,type ZoneDrop,validateVolumeItems,prepareSavedVolume,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
 import MapExport from './MapExport';
 import BuildTargets from './BuildTargets';
-import NativePlayerProfileEditor from './NativePlayerProfileEditor';
+import {CampaignLoadout} from './NativePlayerProfileEditor';
 import { defaultNativePlayerProfile, isSoloSurvivalMode, transformWorkshopZones, type FirefightConfig } from '../firefight';
 import TerrainMaterialDetails from './TerrainMaterialDetails';
 import { resolveWorkshopShader } from '../useWorkshopTextures';
@@ -5800,32 +5800,7 @@ function ForgeProperties({
             Changing mode does not invent supported runtime behavior. Review starts/objectives and native
             build diagnostics for the selected target.
           </p>
-          {doc.gameMode==='campaign'&&<details className="forge-details" open>
-            <summary>Campaign starting loadout</summary>
-            <p className="forge-hint">Standard solo source, without a wave controller or match timer.
-              Choose a reviewed imported weapon path below, or enter an exact weapon tag path from your editing kit.
-              Required source tags are checked during the native build. Normal weapon slots are separate from dual wielding.</p>
-            <label><input type="checkbox" checked={!!doc.startingProfile}
-              aria-label="Use campaign starting loadout"
-              disabled={!doc.startingProfile&&doc.logic?.manualSource!=null}
-              onChange={event=>commit({...doc,startingProfile:event.target.checked?defaultNativePlayerProfile():undefined},
-                'Change campaign starting loadout')}/>Use native starting loadout</label>
-            {doc.logic?.manualSource!=null&&<p className="forge-hint">
-              Handwritten HaloScript owns startup. Keep a copy in Handwritten scripts, then explicitly
-              return Native HaloScript to generated logic before enabling this loadout.</p>}
-            {doc.startingProfile&&<>
-              <button type="button" disabled={doc.logic?.manualSource!=null}
-                onClick={()=>commit({...doc,startingProfile:defaultNativePlayerProfile()},'Reset campaign starting loadout')}>
-                Reset pistol loadout
-              </button>
-              <NativePlayerProfileEditor value={doc.startingProfile} weaponPaths={weaponPaths}
-                disabled={doc.logic?.manualSource!=null}
-                onChange={patch=>commit({...doc,startingProfile:{...doc.startingProfile!,...patch}},'Edit campaign starting loadout')}/>
-            </>}
-            <p className="forge-hint">Changes use this project's Undo/Redo. Save before Build &amp; playtest, which compiles the profile and startup
-              HaloScript, then independently checks the cache. Native compilation, spawning and engine gameplay are
-              separate acceptance steps; Extraction inventory persistence is owned by Forerunner.</p>
-          </details>}
+          <CampaignLoadout doc={doc} commit={commit} weaponPaths={weaponPaths} disabled={readOnly} expanded/>
         </>
       )}
       {node?.value.locked && <Notice>This object is locked. Unlock it in the hierarchy to edit it.</Notice>}

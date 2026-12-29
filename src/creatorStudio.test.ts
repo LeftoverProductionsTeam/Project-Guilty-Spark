@@ -1,3 +1,4 @@
+import {CampaignLoadout} from './components/NativePlayerProfileEditor';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import type {NativeTagContext} from './nativeOperations';
@@ -260,6 +261,26 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  expect(module.content).toMatch(/volume_test_objects[\s\S]*owned_exit[\s\S]*game_won/);
  await expect(reorderCampaignMission(finish,finish.studio!.missions[1].id,-1)).rejects.toThrow('stay last');
 });
+it('keeps campaign loadout revisions across Undo, Redo, serialization and mission preparation',async()=>{
+ const project=campaignDraft();project.history=[];
+ project.studio!.missions=[{id:'land',title:'Landing',objective:'Move out',trigger:'timer',timerSeconds:1,encounterName:''}];
+ const prepared=await attachNativeCampaignMission(project,'startup');
+ const before=prepared.quickForge!;
+ const profile={...before.startingProfile!,primaryLoaded:7,secondaryWeapon:'weapons/shotgun/shotgun',secondaryLoaded:4,secondaryReserved:12};
+ const changed={...prepared,quickForge:{...before,startingProfile:profile}};
+ const edited=historyReducer({...initialHistory,current:prepared},{type:'edit',project:changed,description:'Edit campaign starting loadout'});
+ const undone=historyReducer(edited,{type:'undo'});
+ expect(undone.current?.quickForge?.startingProfile).toEqual(before.startingProfile);
+ const reopened=JSON.parse(JSON.stringify(historyReducer(undone,{type:'redo'}).current)) as Project;
+ const rebuilt=await attachNativeCampaignMission(reopened,'startup');
+ expect(rebuilt.quickForge!.startingProfile).toEqual(profile);
+ expect(rebuilt.quickForge!.logic!.handwrittenSources).toEqual(before.logic!.handwrittenSources);
+ const panel=renderToStaticMarkup(createElement(CampaignLoadout,{doc:rebuilt.quickForge!,weaponPaths:['weapons/needler/needler'],commit:()=>{}}));
+ expect(panel).toContain('pistol + shotgun');
+ expect(panel).toContain('weapons/needler/needler');
+ expect(panel).toContain('Secondary rounds loaded');
+});
+
 function campaignDraft():Project {
  return {id:'owned_campaign',title:'Owned campaign',studio:emptyCreatorStudio(),quickForge:{schemaVersion:1,gameMode:'campaign',runtimeId:'haloCustomEdition',native:null,
    startingProfile:defaultNativePlayerProfile(),spawns:[{position:[2,3,.1]}],geometry:{preserve:'authored geometry'},placements:[],campaignEncounters:[],

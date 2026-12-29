@@ -2,6 +2,39 @@ import { useId } from 'react';
 import type { NativePlayerProfile } from '../firefight';
 import { NumberField } from './ui';
 
+import {defaultNativePlayerProfile} from '../firefight';
+import type {QuickForgeDocument} from '../forge';
+
+export function CampaignLoadout({doc,commit,weaponPaths=[],expanded=false,disabled=false}:{
+  doc:QuickForgeDocument;
+  commit:(next:QuickForgeDocument,description:string)=>void;
+  weaponPaths?:readonly string[];
+  expanded?:boolean;
+  disabled?:boolean;
+}){
+  if(doc.native||doc.gameMode!=='campaign')return null;
+  const manual=doc.logic?.manualSource!=null;
+  const profile=doc.startingProfile;
+  const weapons=[...weaponPaths,...doc.placements.filter(p=>p.tagClass==='weap').map(p=>p.tagPath),
+    defaultNativePlayerProfile().primaryWeapon,profile?.primaryWeapon,profile?.secondaryWeapon]
+    .filter((path):path is string=>!!path);
+  return <details className="forge-details" open={expanded}>
+    <summary>Campaign starting loadout · {profile?[profile.primaryWeapon,profile.secondaryWeapon].filter(Boolean).map(path=>path!.split(/[\\/]/).pop()).join(' + '):'Off'}</summary>
+    <label><input type="checkbox" checked={!!profile} aria-label="Use campaign starting loadout"
+      disabled={disabled||(!profile&&manual)}
+      onChange={event=>commit({...doc,startingProfile:event.target.checked?defaultNativePlayerProfile():undefined},
+        'Change campaign starting loadout')}/>Use campaign starting loadout</label>
+    {manual&&<p className="forge-hint">A handwritten script controls startup. Keep a copy and switch to generated logic before editing the loadout.</p>}
+    {profile&&<>
+      <p className="forge-hint">Choose an imported or placed weapon, or enter its editing kit path. Save and rebuild to apply changes.</p>
+      <NativePlayerProfileEditor value={profile} weaponPaths={weapons} disabled={disabled||manual}
+        onChange={patch=>commit({...doc,startingProfile:{...profile,...patch}},'Edit campaign starting loadout')}/>
+      <button type="button" disabled={disabled||manual}
+        onClick={()=>commit({...doc,startingProfile:defaultNativePlayerProfile()},'Reset campaign starting loadout')}>Reset pistol loadout</button>
+    </>}
+  </details>;
+}
+
 /** Shared authoring fields; native validation and output stay in spark-core. */
 export default function NativePlayerProfileEditor({ value, onChange, weaponPaths = [], disabled = false }: {
   value: NativePlayerProfile;
@@ -30,6 +63,6 @@ export default function NativePlayerProfileEditor({ value, onChange, weaponPaths
       ['health','Starting health',.01,1,.05], ['shields','Starting shields',0,3,.1],
       ['fragmentationGrenades','Fragmentation grenades',0,4,1], ['plasmaGrenades','Plasma grenades',0,4,1],
     ] as const).map(([key,label,min,max,step]) => <label key={key}>{label}<NumberField label={label}
-      value={value[key]} min={min} max={max} step={step} onCommit={number => onChange({[key]:number})}/></label>)}
+      disabled={key.startsWith('secondary')&&!value.secondaryWeapon} value={value[key]} min={min} max={max} step={step} onCommit={number => onChange({[key]:number})}/></label>)}
   </fieldset>;
 }

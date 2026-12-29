@@ -8,6 +8,7 @@ import {call,native} from '../api';
 import type {NativeTagContext} from '../nativeOperations';
 import {NATIVE_VOLUME_VIEW,nativeVolumeMatches,volumeDraft} from '../nativeTriggerVolume';
 import type {NativeVolumeView} from '../nativeTriggerVolume';
+import {CampaignLoadout} from './NativePlayerProfileEditor';
 import CampaignEncounters from './CampaignEncounters';
 import GameModeAuthoring from './GameModeAuthoring';
 import type { NativeScenarioTool } from './NativeTagOperations';
@@ -590,6 +591,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <CampaignEncounters kitTarget={project.quickForge?.native?null:kitTarget} project={project} edit={edit} onSelectStart={onLevelEditor?selectSourceObject:undefined}/>
       {!readOnly&&project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&
         <div className="studio-handoff" key={project.id}>
+          <CampaignLoadout doc={project.quickForge} disabled={preparingMission}
+            weaponPaths={project.nativeAssetImports?.filter(binding=>binding.tagClass==='weap').map(binding=>binding.nativePath)}
+            commit={(quickForge,description)=>edit({...project,quickForge},description)}/>
           <CampaignFightSetup standalone doc={project.quickForge} missions={studio.missions} commit={(plan,original,following,arrival)=>{
             const doc=project.quickForge!;
             const quickForge=original&&following?joinCampaignFights(doc,original,plan,following,arrival??'')

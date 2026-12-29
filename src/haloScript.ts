@@ -818,7 +818,7 @@ export async function attachNativeCampaignMission(project:Project,activation:'ma
   if(!doc||doc.gameMode!=='campaign'||doc.native||
     !['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId))
     throw Error('Open editable Campaign / scripted solo source with a supported native build target first.');
-  if(!doc.startingProfile)throw Error('Review Campaign starting loadout in Map properties before preparing the mission.');
+  if(!doc.startingProfile)throw Error('Enable Campaign starting loadout in Mission director or Map properties before preparing the mission.');
   if(doc.logic?.manualSource!=null)throw Error('Generated startup logic is overridden. Preserve handwritten source before returning Native HaloScript to generated logic.');
   const missions=project.studio?.missions;
   if(!missions?.length)throw Error('Add mission beats before preparing native mission source.');
