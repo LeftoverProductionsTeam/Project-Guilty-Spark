@@ -3,7 +3,7 @@ import {currentModelCopy,setModelCopy,matchingModelCopy,isAnimationDrop, isAsset
 import {localCeCampaign,localCeMultiplayer} from './multiplayerSetup';
 import {placeImportedScenery, isCeSourceBuild, transferCeDetail, transferCeMaterials} from './ceScenery';
 import {librarySource} from './useAssetLibrarySources';
-import {artworkRevisionSlots,checkArtworkTargets,reviewedGeometryRevision,reviseSceneryArtwork} from './ceSceneryRevision';
+import {artworkRevisionSlots,checkArtworkPlacements,checkArtworkTargets,reviewedGeometryRevision,reviseSceneryArtwork} from './ceSceneryRevision';
 import { buildTagFolder } from './kitAssets';
 import {nativePreviewResource,releaseNativePreviewResources} from './nativePreviewResources';
 import PagedSurface from './components/PagedSurface';
@@ -1631,7 +1631,7 @@ export default function App() {
       setBusy(false);
     }
   }
-  async function replacePlacementTexture(projectId:string,placementId:string,assetId:string,file:File,selected:string[]){
+  async function replacePlacementTexture(projectId:string,placementId:string,assetId:string,file:File,selected:string[],ids?:readonly string[]){
     const doc=()=>documentsRef.current.documents.find(row=>row.id===projectId);
     const original=doc()?.history.current?.assets.find(a=>a.id===assetId);
     const source=doc()?.history.current?.source?.sha256;
@@ -1643,6 +1643,7 @@ export default function App() {
          !latest.scene.some(row=>row.id===placementId&&row.assetId===assetId)||
          !isCeSourceBuild(latest,doc()?.inspection)||latest.bspAssembly||closingDocuments.current.has(projectId)||
          !windowHistories.current.writable(projectId))throw Error('The placement changed. Select it again.');
+      checkArtworkPlacements(latest,assetId,placementId,ids);
       checkArtworkTargets(latest,original,selected);
       return latest;
     };
@@ -1668,13 +1669,13 @@ export default function App() {
         throw Error('The Asset Library changed. Reopen the project before applying the texture.');
       const merged={...result,project:{...result.project,assets:latest.assets.some(a=>a.id===result.asset.id)
         ?latest.assets:[...latest.assets,result.asset]}};
-      const next=reviseSceneryArtwork(latest,placementId,original,merged,selected);
+      const next=reviseSceneryArtwork(latest,placementId,original,merged,selected,ids);
       flushSync(()=>{
         dispatchDocument({type:'history',id:projectId,action:{type:'assets',project:merged.project}});
         dispatchDocument({type:'mesh',id:projectId,...assetMeshScope(result.project,result.asset),mesh:result.mesh});
       });
-      if(!edit(next,'Change this placement’s texture'))throw Error('Select the new model in the Asset Library.');
-      notice('Texture changed on this placement. Undo restores the original.','success');
+      if(!edit(next,ids?'Change texture on '+ids.length+' placements':'Change this placement’s texture'))throw Error('Select the new model in the Asset Library.');
+      notice(ids?'Texture changed on '+ids.length+' placements. Undo restores them together.':'Texture changed on this placement. Undo restores the original.','success');
     }finally{setBusy(false);}
   }
 

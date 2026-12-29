@@ -36,6 +36,17 @@ it('changes only the selected texture and keeps both models across Undo, Redo an
     .toBe('scenery/spark_art/gs_'+'d'.repeat(32)+'_art_6');
   expect(next.scene[0]).toEqual({...start.scene[0],assetId:'new'});
   expect(next.scene[1]).toEqual(start.scene[1]);
+  const ids=['one','two'];
+  const shared=reviseSceneryArtwork(metal,'one',source,revised,['Trim'],ids);
+  expect(shared.scene).toEqual(metal.scene.map(row=>({...row,assetId:'new'})));
+  expect(shared.assets).toHaveLength(2);
+  expect(shared.ceSceneryMaterials?.new.Trim).toBe('scenery/spark_art/gs_'+'d'.repeat(32)+'_art_6');
+  const history=historyReducer({...initialHistory,current:metal},{type:'edit',project:shared,description:'Shared texture'});
+  const reverted=historyReducer(history,{type:'undo'});
+  expect(reverted.current?.scene).toEqual(metal.scene);
+  expect(JSON.parse(JSON.stringify(historyReducer(reverted,{type:'redo'}).current)).scene).toEqual(shared.scene);
+  for(const stale of [['one'],['one','other'],['one','one'],['two','other']])
+    expect(()=>reviseSceneryArtwork(metal,'one',source,revised,['Trim'],stale)).toThrow(/placements changed/);
   expect(next.ceSceneryMaterials).toEqual({old:{Trim:'props/metal'},new:{Trim:'scenery/spark_art/gs_'+'d'.repeat(32)+'_art'}});
   const loaded=historyReducer(initialHistory,{type:'load',project:start});
   const library=historyReducer(loaded,{type:'assets',project:revised.project});

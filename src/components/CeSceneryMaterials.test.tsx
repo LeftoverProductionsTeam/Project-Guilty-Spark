@@ -35,6 +35,10 @@ it('offers a local DDS without a clipboard only for compatible placement edits',
   const label='Choose DDS for this placement';
   const html=panel(asset,apply);
   expect(html).toContain(label);
+  expect(html).not.toContain('Apply texture to');
+  const shared=renderToStaticMarkup(<CeSceneryMaterials {...props} asset={asset} paths={{}} replaceTexture={apply} placementIds={['a','b']}/>);
+  expect(shared).toContain('All 2 placements of this model');
+  expect(shared).toContain(label);
   expect(html).toContain('accept=".dds"');
   expect(html).not.toContain('Use copied texture on this placement');
   expect(panel(asset)).not.toContain(label);

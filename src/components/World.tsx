@@ -2328,6 +2328,9 @@ export default function World({
   const ceSourceBuild=!cinematic&&ceSource;
   const sceneryAsset=ceSourceBuild&&!nativeSourceScope&&chosen?.assetId&&chosen.kind==='Workshop mesh'&&!originals.has(chosen.id)
     ?project.assets.find(asset=>asset.id===chosen.assetId&&asset.kind==='obj'):undefined;
+  const sceneryPlacementIds=useMemo(()=>sceneryAsset&&chosen
+    ?[chosen.id,...project.scene.filter(row=>row.assetId===sceneryAsset.id&&row.id!==chosen.id).map(row=>row.id)]
+    :undefined,[project.scene,sceneryAsset,chosen?.id]);
   const nearChoices=useMemo(()=>sceneryAsset ? nearModelChoices(project,sceneryAsset) : [],[project,sceneryAsset]);
   function changeNearModel(near?:Project['assets'][number], pixels?:number){
     if(!sceneryAsset||!immersiveWritable||selectionChanged()||groupSelection.length>1)return;
@@ -4744,8 +4747,9 @@ export default function World({
                 <CeSceneryMaterials key={chosen.id} asset={sceneryAsset} shaders={sceneryShaders}
                   lod={groupSelection.length<=1 ? {choices:nearChoices,
                     binding:project.ceSceneryLods?.[sceneryAsset.id],change:changeNearModel} : undefined}
+                  placementIds={sceneryPlacementIds}
                   replaceTexture={library?.onReplaceTexture && groupSelection.length<=1 && !project.bspAssembly
-                    ?(file,selected)=>library.onReplaceTexture!(project.id,chosen.id,sceneryAsset.id,file,selected):undefined}
+                    ?(file,selected,ids)=>library.onReplaceTexture!(project.id,chosen.id,sceneryAsset.id,file,selected,ids):undefined}
                   onReduce={library?.onReduceModel && groupSelection.length<=1 ? (target,error,signal)=>
                     library.onReduceModel!(project.id,chosen.id,sceneryAsset.id,target,error,signal) : undefined}
                   textures={renderedShaderTextures} textured={viewMode==='render'} onOpenShader={onOpenTag}

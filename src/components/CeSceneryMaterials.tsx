@@ -95,8 +95,9 @@ function SavedArtwork({read,name}:{read:()=>Promise<string>;name:string}){
   </>;
 }
 
-type ReplaceTexture=(file:File,selected:string[])=>Promise<void>;
-function PlacementTexture({apply,groups,multiple}:{apply:ReplaceTexture;groups:string[][];multiple:boolean}){
+type ReplaceTexture=(file:File,selected:string[],ids?:readonly string[])=>Promise<void>;
+function PlacementTexture({apply,groups,multiple,ids}:{apply:ReplaceTexture;groups:string[][];multiple:boolean;ids?:readonly string[]}){
+  const [all,setAll]=useState(false);
   const [choice,setChoice]=useState('');
   const selected=groups.length===1?groups[0]:groups.find(group=>group[0]===choice);
   const file=useSyncExternalStore(subscribeTexture,currentTexture,currentTexture);
@@ -106,9 +107,15 @@ function PlacementTexture({apply,groups,multiple}:{apply:ReplaceTexture;groups:s
   async function replace(image:File){
     if(saving||!selected)return;
     setSaving(true);setError('');
-    try{await apply(image,selected);}catch(reason){setError(String(reason));}finally{setSaving(false);}
+    try{await apply(image,selected,all?ids:undefined);}catch(reason){setError(String(reason));}finally{setSaving(false);}
   }
   return <>
+    {ids&&ids.length>1&&<label>Apply texture to
+      <select disabled={saving} value={all?'all':'one'} onChange={e=>setAll(e.target.value==='all')}>
+        <option value="one">This placement</option>
+        <option value="all">All {ids.length} placements of this model</option>
+      </select>
+    </label>}
     {groups.length>1?<label>Material to replace
       <select value={choice} disabled={saving} onChange={e=>setChoice(e.target.value)}>
         <option value="">Choose a material…</option>
@@ -121,12 +128,12 @@ function PlacementTexture({apply,groups,multiple}:{apply:ReplaceTexture;groups:s
       if(image)void replace(image);
     }}/>
     <button type="button" disabled={saving||!selected} onClick={()=>picker.current?.click()}>
-      {saving?'Applying texture…':'Choose DDS for this placement'}
+      {saving?'Applying texture…':all?'Choose DDS for all placements':'Choose DDS for this placement'}
     </button>
     {file&&<button type="button" disabled={saving||!selected} title={file.name} onClick={()=>void replace(file)}>
-      Use copied texture on this placement
+      {all?'Use copied texture on all placements':'Use copied texture on this placement'}
     </button>}
-    <small style={{overflowWrap:'anywhere'}}>{file&&file.name+' · '}Saves a separate model in the Asset Library. Other placements keep their textures.</small>
+    <small style={{overflowWrap:'anywhere'}}>{file&&file.name+' · '}{all?'One shared copy is saved in the Asset Library. Undo restores all placements together.':'Saves a separate model in the Asset Library. Other placements keep their textures.'}</small>
     {error&&<small role="alert">{error}</small>}
   </>;
 }
@@ -251,7 +258,8 @@ function NearModel({ far, options }: { far: Asset; options: DetailOptions }) {
   </div>;
 }
 
-export default function CeSceneryMaterials({ restore, asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod, localPreview, nativeReview, readArtwork, artworkDigest, replaceTexture }: {
+export default function CeSceneryMaterials({ placementIds, restore, asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod, localPreview, nativeReview, readArtwork, artworkDigest, replaceTexture }: {
+  placementIds?:readonly string[];
   replaceTexture?:ReplaceTexture;
   restore?:{count:number;apply:()=>void};
   artworkDigest?:string;
@@ -275,7 +283,7 @@ export default function CeSceneryMaterials({ restore, asset, shaders, paths, ass
   });
   return <fieldset data-asset-id={asset.id} disabled={disabled} style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
     <legend>CE scenery materials</legend>
-    {replaceTexture&&asset.materials.length>0&&asset.hasUvs&&<PlacementTexture key={asset.id} apply={replaceTexture} multiple={asset.materials.length>1} groups={artworkTargets(asset,paths)}/>}
+    {replaceTexture&&asset.materials.length>0&&asset.hasUvs&&<PlacementTexture key={JSON.stringify([asset.id,placementIds])} ids={placementIds} apply={replaceTexture} multiple={asset.materials.length>1} groups={artworkTargets(asset,paths)}/>}
     {readArtwork&&<SavedArtwork key={asset.id+asset.sha256} read={readArtwork} name={asset.name}/>}
     <small>{count}/{asset.materials.length} assigned · Shader changes below affect all copies of this model.</small>
     {restore&&restore.count>0&&<button type="button" className="small-button" onClick={restore.apply}

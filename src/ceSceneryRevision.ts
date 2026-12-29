@@ -23,7 +23,17 @@ export function artworkRevisionSlots(project:Project,asset:Asset,selected:string
   });
 }
 
-export function reviseSceneryArtwork(latest:Project,placementId:string,original:Asset,result:AssetResult,selected=original.materials){
+export function checkArtworkPlacements(project:Project,assetId:string,placementId:string,ids?:readonly string[]){
+  if(!ids)return;
+  const expected=new Set(ids);
+  const live=project.scene.filter(row=>row.assetId===assetId);
+  if(!expected.has(placementId)||expected.size!==ids.length||live.length!==ids.length||
+      live.some(row=>!expected.delete(row.id)))
+    throw Error('The placements changed. Review which objects use this model and try again.');
+}
+
+export function reviseSceneryArtwork(latest:Project,placementId:string,original:Asset,result:AssetResult,selected=original.materials,ids?:readonly string[]){
+  checkArtworkPlacements(latest,original.id,placementId,ids);
   const {asset,mesh}=result;
   const path=savedSceneryPath(mesh.artworkSha256);
   checkArtworkTargets(latest,original,selected);
@@ -31,7 +41,7 @@ export function reviseSceneryArtwork(latest:Project,placementId:string,original:
       original.materials.some((name,i)=>name!==asset.materials[i]) || original.vertices!==asset.vertices ||
       original.triangles!==asset.triangles || latest.scene.some(row=>row.assetId===asset.id))
     throw Error('The revised model could not be matched to this placement. The original is unchanged.');
-  const {project}=reviewedGeometryRevision(latest,original.id,result,asset.sha256,placementId);
+  const {project}=reviewedGeometryRevision(latest,original.id,result,asset.sha256,ids?undefined:placementId);
   return selected.reduce((next,name)=>assignCeShader(next,asset,name,
     path+impactSuffix(latest.ceSceneryMaterials?.[original.id]?.[name])),project);
 }

@@ -2,6 +2,7 @@
 
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
+CE shared DDS revision: 45 tests + types, IDs, impacts, history. Installed save/build pending.
 Placement groups XYZ/yaw, pivot + history: 16 tests, 36 Zanzibar poses restored in memory; 4 stale layouts rejected. Installed paired save pending.
 Mission ZIP split matches + shot selection: 114 tests, types, reload. CE/MCC local + ZIP cameras, retained radio, landing/evac, revised_caller, 6 scripts/5 globals. Installed pending.
 AI start groups: 17 tests + types, shared/mixed frames excluded. Old Mombasa 376 starts (374/1/1) restored byte-exact in memory. Rust parse only. Installed mcc-h2-loadout group save pending.
