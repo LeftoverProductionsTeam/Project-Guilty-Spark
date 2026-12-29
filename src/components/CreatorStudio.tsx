@@ -236,7 +236,11 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       const record=Array.from(objectiveList.current?.querySelectorAll<HTMLDetailsElement>('details.studio-mission-record')??[])
         .find(element=>element.dataset.objectiveId===id);
       record?.querySelector('summary')?.focus({preventScroll:true});
-      record?.scrollIntoView({block:'start',inline:'nearest'});
+      const pane=record?.closest<HTMLElement>('.mission-steps');
+      if(record&&pane){
+        const top=record.getBoundingClientRect().top-pane.getBoundingClientRect().top;
+        pane.scrollTop+=top-pane.clientTop-3;
+      }
     });
   }
   function clearObjective(name:string){
@@ -628,6 +632,13 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           <option value="setup">Setup &amp; AI only</option>
           <option value="steps">Objectives only</option>
         </select>
+        {studio.missions.length>1&&<select aria-label="Jump to objective" className="mission-jump" value=""
+          onChange={event=>{if(event.target.value)revealObjective(event.target.value)}}>
+          <option value="" disabled>Jump to objective…</option>
+          {studio.missions.map((beat,index)=><option key={beat.id} value={beat.id}>
+            {index+1} · {beat.title||'Untitled objective'}
+          </option>)}
+        </select>}
         {forerunnerMission&&recoveredSource&&<select aria-label="New objective route" value={stepScope}
           onChange={event=>setStepScope(Number(event.target.value))}>
           <option value={0}>Shared mission</option>

@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Import Spark model accepts ZIP or textured H2 Spark OBJ. Five Zanzibar variants × three poses matched Copy after rename; SHA-256 check rejected truncation, DDS, impact and pose changes before placement. Types, 45 tests and isolated 2048² DXT1 round trip passed (metal/ice, clipboard unchanged, 48 MiB guard). Installed OBJ pending.
 Area rules all/leave + hold/holdAll (1–600s): 110 tests, types, Rust parse. Editable ZIP remap, JSON reload, Invader gbx-custom/mcc-cea 5 scripts each, 1 global for arrival/exit, 3 for holds, 5 with ZIP pickup retargeting to a placed non-starting weapon. Rust build and live co-op pending.
-Mission view supports setup, objectives or both. Types, CSS and session syntax passed. Desktop overflow and Add beat focus checks pending.
+Mission: Jump to objective, pane-only scroll, wrapping labels. Types, CSS, session syntax and isolated focus/scroll passed. Desktop overflow, Add and Jump pending.
 H2 ZIP 41f849ff direct hashes matched. SPARK_QA_ZANZIBAR_SIGN Copy → Undo → damaged OBJ → renamed OBJ exact → Undo → ZIP Cancel → rotation → Redo ID reuse: syntax/types passed, installed pending.
 CE hull impacts without DDS: Copy/Workshop Zanzibar default/ice geometry, types and Rust mapping passed. Compile, installed transfer and impact readback pending.
 Linked hull snap 025e0023: eight tests, types and isolated Rust bounds passed. Native and installed snap pending.

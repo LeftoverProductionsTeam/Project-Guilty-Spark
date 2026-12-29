@@ -1474,6 +1474,10 @@ body .gs-spark-emblem[data-portrait=true]:has(.native-model-preview[data-model-f
 .application .mission-workspace .mission-tools {display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 .application .mission-tools .studio-heading {margin:0;flex-wrap:wrap;max-width:100%;min-width:0}
 .application .mission-tools .studio-heading select {width:auto;max-width:100%;min-width:0}
+.application .mission-tools .studio-heading select.mission-jump {width:min(100%,17ch)}
+.application .mission-steps .studio-beat-summary {flex-wrap:wrap;row-gap:3px}
+.application .creator-studio .mission-steps .studio-beat-summary strong {flex:1 1 min(100%,14ch)}
+.application .creator-studio .mission-steps .studio-beat-summary span {max-width:100%;white-space:normal}
 .application .mission-columns {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);flex:1;min-height:0;gap:6px}
 .application .mission-columns > div {min-width:0;overflow:auto;padding:3px 6px;overflow-wrap:anywhere;scrollbar-gutter:stable}
 .application .mission-steps {border-inline-start:1px solid var(--line)}

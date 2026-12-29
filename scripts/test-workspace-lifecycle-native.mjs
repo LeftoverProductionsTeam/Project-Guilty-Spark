@@ -11481,6 +11481,14 @@ try{
     await main.getByLabel('New objective completes when',{exact:true}).selectOption('manual');
     await click('button','Add beat');
     await expect(rows.nth(1)).toContainText('gs_complete_2');
+    await missionView.selectOption('setup');
+    const jump=main.getByLabel('Jump to objective',{exact:true});
+    await jump.selectOption({index:1});
+    await expect(missionView).toHaveValue('steps');
+    await expect(rows.first().locator(':scope > summary')).toBeFocused();
+    await expect(rows.first().locator(':scope > summary')).toBeInViewport();
+    await expect(jump).toHaveValue('');
+    await missionView.selectOption('both');
     await click('button','Remove beat 1');
     const warning=main.getByRole('group',{name:'Review mission script changes',exact:true});
     await expect(warning.locator('code')).toHaveText(['gs_complete_2','gs_complete_1']);
