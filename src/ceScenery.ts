@@ -206,6 +206,19 @@ export function assignCeShader(project: Project, asset: Asset, material: string,
   return next;
 }
 
+/** Copy one chosen shader to empty slots in a single history entry. */
+export function fillCeMaterials(project:Project,asset:Asset,from:string):Project {
+  const paths=project.ceSceneryMaterials?.[asset.id];
+  if(!paths || !Object.hasOwn(paths,from) || !paths[from] || !asset.materials.includes(from) ||
+     project.quickForge || asset.kind!=='obj' || !project.assets.some(a=>a.id===asset.id && a.sha256===asset.sha256))
+    throw Error('Select an assigned material on the current model.');
+  const missing=asset.materials.filter(name=>!Object.hasOwn(paths,name)||!paths[name]);
+  if(!missing.length)return project;
+  const shader=ceShaderPath(paths[from]);
+  return {...project,ceSceneryMaterials:{...project.ceSceneryMaterials,
+    [asset.id]:{...paths,...Object.fromEntries(missing.map(name=>[name,shader]))}}};
+}
+
 /** Check a donor's pair before copying either model. The donor can have a
  * different active build target, but its inspected map and both pins must match. */
 export function transferCeDetail(

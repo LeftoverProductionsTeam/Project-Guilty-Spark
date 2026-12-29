@@ -50,7 +50,7 @@ import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
 import {useRendererQuality} from './RendererQuality';
 import { VehicleModeTable } from './TagFields';
-import { assignCeShader, ceMapShaders, cePreviewMeshes, savedScenerySlots, sceneryTexturePlan, retainedSceneryTextures, ceSceneryLightingRadius, isCeSourceBuild } from '../ceScenery';
+import { fillCeMaterials, assignCeShader, ceMapShaders, cePreviewMeshes, savedScenerySlots, sceneryTexturePlan, retainedSceneryTextures, ceSceneryLightingRadius, isCeSourceBuild } from '../ceScenery';
 import CeSceneryMaterials from './CeSceneryMaterials';
 import { assignNearModel, nearModelChoices } from '../ceSceneryLods';
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -2330,9 +2330,14 @@ export default function World({
       if(next!==project)edit(next,near?'Set CE near model and switch size':'Remove CE near model');
     } catch(error){notify(String(error));}
   }
-  function changeSceneryShader(material:string,path:string){
+  function changeSceneryShader(material:string,path:string,fill=false){
     if(!sceneryAsset||!immersiveWritable||selectionChanged()||groupSelection.length>1)return;
     try {
+      if(fill){
+        const filled=fillCeMaterials(project,sceneryAsset,material);
+        if(filled!==project)edit(filled,'Fill unassigned materials from '+material);
+        return;
+      }
       const next=assignCeShader(project,sceneryAsset,material,path);
       if(next!==project)edit(next,(path?'Assign':'Clear')+' CE shader for '+material);
     } catch(error){notify(String(error));}

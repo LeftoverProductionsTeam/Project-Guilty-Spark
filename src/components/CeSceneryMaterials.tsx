@@ -251,17 +251,32 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
   lod?: DetailOptions;
   onReduce?: ReduceScenery;
   textures: Readonly<Record<number,unknown>>; textured: boolean; onOpenShader?: (id: number) => void;
-  assign: (material: string, path: string) => void; disabled: boolean; setupRequired: boolean;
+  assign: (material: string, path: string, fill?:boolean) => void; disabled: boolean; setupRequired: boolean;
 }) {
   const choices = useMemo(() => ceShaderChoices(shaders), [shaders]);
   const binding = (material: string) => paths && Object.hasOwn(paths, material) ? paths[material] : '';
   const savedBase = savedSceneryPath(artworkDigest);
-  const count = asset.materials.filter(binding).length;
+  const assigned=asset.materials.filter(binding);
+  const count=assigned.length;
+  const fillChoices=count===asset.materials.length?[]:assigned.filter(name=>{
+    const path=binding(name);
+    return path.startsWith('scenery/spark_art/') ? usesSavedTexture(path,savedBase)&&!shaders.has(path) : shaders.get(path)!==null;
+  });
   return <fieldset data-asset-id={asset.id} disabled={disabled} style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
     <legend>CE scenery materials</legend>
     {replaceTexture&&asset.materials.length===1&&asset.hasUvs&&<PlacementTexture key={asset.id} apply={replaceTexture}/>}
     {readArtwork&&<SavedArtwork key={asset.id+asset.sha256} read={readArtwork} name={asset.name}/>}
     <small>{count}/{asset.materials.length} assigned · Shader changes below affect all copies of this model.</small>
+    {fillChoices.length>0 && <label>Fill {asset.materials.length-count} unassigned with
+      <select value="" onChange={e=>{
+        const from=e.target.value;
+        if(from)assign(from,binding(from),true);
+      }}>
+        <option value="">Choose an assigned material…</option>
+        {fillChoices.map(name=>
+          <option key={name} value={name}>{name} · {binding(name).split('/').pop()}</option>)}
+      </select>
+    </label>}
     {setupRequired && <Notice tone="warning">In Build &amp; playtest, set the CE target to MCC H1A kit and connect the kit, Invader and matching editable CE tags.</Notice>}
     {(!asset.hasUvs || asset.triangles > 32768 || asset.vertices > 65535) ?
       <Notice tone="warning">Use complete UVs, up to 32,768 visible triangles and 65,535 vertices.</Notice> :

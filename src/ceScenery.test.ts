@@ -1,6 +1,6 @@
 import { exportMeshObj } from './haloObj';
 import { expect, it } from 'vitest';
-import { placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
+import { fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
@@ -129,6 +129,21 @@ it('assigns copied artwork only on a new single-material CE placement',()=>{
   expect(applyCopiedSceneryArtwork(fresh,null,model,mesh,false)).toBe(fresh);
   const changed=assignCeShader(bound,model,'billboard','props/rock');
   expect(applyCopiedSceneryArtwork(changed,inspection,model,mesh,false)).toBe(changed);
+});
+
+it('fills only empty parts from a chosen shader in one undoable edit',()=>{
+  const model={...asset,materials:['Trim','trim','Side','Front']};
+  const initial={...project,assets:[model]};
+  const before=assignCeShader(assignCeShader(initial,model,'Trim','props/rock'),model,'trim','ground/grass');
+  const after=fillCeMaterials(before,model,'Trim');
+  expect(after.ceSceneryMaterials?.stone).toEqual({Trim:'props/rock',trim:'ground/grass',Side:'props/rock',Front:'props/rock'});
+  expect(fillCeMaterials(after,model,'trim')).toBe(after);
+  expect(()=>fillCeMaterials(before,model,'Side')).toThrow(/assigned/);
+  expect(()=>fillCeMaterials(before,{...model,sha256:'stale'},'Trim')).toThrow();
+  const loaded=historyReducer(initialHistory,{type:'load',project:before});
+  const undo=historyReducer(historyReducer(loaded,{type:'edit',project:after,description:'Fill'}),{type:'undo'});
+  expect(undo.current?.ceSceneryMaterials).toEqual(before.ceSceneryMaterials);
+  expect(historyReducer(undo,{type:'redo'}).current?.ceSceneryMaterials).toEqual(after.ceSceneryMaterials);
 });
 
 it('brings a single embedded texture from an unbound library model into CE without guessing a replacement',()=>{

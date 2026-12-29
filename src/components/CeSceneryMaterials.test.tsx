@@ -12,6 +12,15 @@ const props = {
   asset, shaders:new Map(), textures:{}, textured:true, disabled:false, setupRequired:false, assign:()=>{},
 };
 
+it('offers fill only for missing slots with a usable assignment',()=>{
+  const panel=(paths:Record<string,string>,shaders=props.shaders)=>renderToStaticMarkup(
+    <CeSceneryMaterials {...props} shaders={shaders} paths={paths} asset={{...asset,materials:['Rock','Wall','Base']}}/>);
+  expect(panel({Rock:'props/stone'})).toContain('Fill 2 unassigned');
+  expect(panel({},new Map())).not.toContain('Fill ');
+  expect(panel({Rock:'props/stone'},new Map([['props/stone',null]]))).not.toContain('Fill ');
+  expect(panel({Rock:'props/stone',Wall:'props/metal',Base:'props/metal'})).not.toContain('Fill ');
+});
+
 it('offers a local DDS without a clipboard only for compatible placement edits',()=>{
   const panel=(model:Asset,replaceTexture?:()=>Promise<void>)=>renderToStaticMarkup(
     <CeSceneryMaterials {...props} paths={{}} asset={model} replaceTexture={replaceTexture}/>);
