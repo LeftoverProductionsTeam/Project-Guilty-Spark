@@ -191,7 +191,10 @@ function collisionGeometry(data:MccCollision,materialName:(index:number)=>string
 // Carry native collision in the same hashed OBJ as the render source. Other
 // OBJ readers see comments only. Unassigned groups inherit the visible shader.
 export function mccCollisionSource(data:MccCollision,overrides:Readonly<Record<number,string>>={}){
-  const shape=mccCollisionMesh(data);
+  return collisionComments(data,mccCollisionMesh(data),overrides);
+}
+
+function collisionComments(data:MccCollision,shape:MeshData,overrides:Readonly<Record<number,string>>){
   const metadata=JSON.stringify({datum:data.datum,materials:data.materials,groups:shape.parts});
   const selected=new Map(Object.entries(overrides).map(([slot,id])=>['collision_material_'+slot,id]));
   if(!selected.size)return '# Halo 2 collision '+metadata+'\n'+linkedCollisionSource(shape);
@@ -383,13 +386,21 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
     ]);
   }
   const obj=exportMeshObj(mesh,stem);
-  const hull=collision?exportMeshObj(mccCollisionMesh(collision),'collision'):null;
-  const info={...(collision?{collision:{datum:collision.datum,materials:collision.materials,file:'collision.obj'}}:{}),schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
+  const shape=collision?mccCollisionMesh(collision):null;
+  const hull=shape?exportMeshObj(shape,'collision'):null;
+  const linkable=shape&&shape.indices.length<=4096*3&&shape.positions.length<=65535*3;
+  const linked=collision&&shape&&linkable?collisionComments(collision,shape,collisionOverrides):'';
+  if(!linked&&Object.keys(collisionOverrides).length)
+    throw Error('This collision shape cannot carry CE group materials. Reset groups to export separate geometry.');
+  const main='mtllib '+stem+'.mtl\n'+obj.text+linked;
+  if(linked&&new TextEncoder().encode(main).length>64*1024*1024)
+    throw Error('The linked OBJ exceeds 64 MiB. Export the visible model separately or simplify the model.');
+  const info={...(collision?{collision:{datum:collision.datum,materials:collision.materials,file:'collision.obj',linkedInObj:!!linked,groupOverrides:collisionOverrides}}:{}),schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
     coordinates:'model local',textureCoordinates:'OBJ bottom-left',imageIndexBase:0,
     preserved:['positions','normals','UVs','selected DDS mip chain'],
     approximate:['base color'],excluded:['shader effects','other images',...(collision?['physics behavior']:['collision']),'placement']};
   return sourceZip([
-    {name:stem+'.obj',contents:'mtllib '+stem+'.mtl\n'+obj.text},
+    {name:stem+'.obj',contents:main},
     {name:stem+'.mtl',contents:'newmtl '+material+'\nKd 1 1 1\nmap_Kd '+stem+'.dds\n'},
     {name:stem+'.dds',contents:dds},
     ...(hull?[{name:'collision.obj',contents:hull.text}]:[]),

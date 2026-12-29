@@ -148,7 +148,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       const tag=ceSource&&includeTag?await bitmapTag(result):undefined;
       if(!canvas.current)return;
       const zip=mccTexturedObj(mesh,result.bytes,{mapSha:map.sha,model:datum,shader,
-        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource?result.decoded:undefined,tag,tag?impact:'',tag&&impact?collisionOverrides:{});
+        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource?result.decoded:undefined,tag,tag?impact:'',hull&&(!ceSource||tag&&impact)?collisionOverrides:{});
       downloadLocalBlob('h2_'+label+'_'+(image+1)+(ceSource?'_ce_source':hull?'_collision':'')+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
       setProblem('');
     }catch(error){setProblem(String(error));}
@@ -234,7 +234,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       </label>}
         {collision!==undefined&&<details>
           <summary>Collision group materials</summary>
-          <small>Select a group to see its surfaces in gold. Group overrides stay with collision even without the texture. For ZIP overrides, include a CE shader and select a default impact.</small>
+          <small>Select a group to see its surfaces in gold. Group overrides stay with collision even without the texture. For CE source ZIP overrides, include a CE shader and select a default impact.</small>
           {!overlay?<button type="button" disabled={busy} onClick={toggleCollision}>Show collision groups</button>:
             [...new Set(overlay.parts?.map(part=>part.name))].map(name=>{
               const slot=Number(name.slice('collision_material_'.length));
@@ -274,7 +274,8 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       {options?.zip?<><small>The ZIP includes the model, material and selected DDS. Game effects are excluded.</small>
       <button type="button" disabled={busy} onClick={()=>exportBundle()}>Export textured OBJ ZIP</button>
       {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>exportBundle(true)}
-        title="Includes a separate collision.obj in the same coordinates. Physics settings are excluded.">Export ZIP with collision</button>}
+        title="Open the main OBJ in Spark to keep supported collision and group impacts. Other tools can use collision.obj.">Export ZIP with collision</button>}
+      {collision!==undefined&&<small>In Spark, import the main OBJ and assign a visible shader. It carries collision up to 4,096 triangles. Other editors can use collision.obj.</small>}
       {collision!==undefined&&<>
 
         <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>

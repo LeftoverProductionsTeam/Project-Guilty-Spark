@@ -278,7 +278,18 @@ if(process.argv.includes('--zanzibar-section')){
         }
         if(image===section.images.length-1)console.log('CE render and collision JMS, UVs, DDS and all TIFF pixels passed');
         const bundle=unzipSync(mccTexturedObj(model,bytes,source,section.collision));
-        assert.equal(JSON.parse(Buffer.from(bundle['source.json']).toString()).collision.datum,0xe2e200cc);
+        const objInfo=JSON.parse(Buffer.from(bundle['source.json']).toString());
+        assert.equal(objInfo.collision.datum,0xe2e200cc);
+        assert.equal(objInfo.collision.linkedInObj,true);
+        const main=Object.keys(bundle).find(key=>key.endsWith('.obj')&&key!=='collision.obj');
+        const readMain=files=>Buffer.from(files[main]).toString();
+        assert(readMain(bundle).endsWith(mccCollisionSource(section.collision)));
+        const overrides={1:'ice'};
+        const mixedObj=unzipSync(mccTexturedObj(model,bytes,source,section.collision,undefined,undefined,'',overrides));
+        assert.deepEqual(JSON.parse(Buffer.from(mixedObj['source.json']).toString()).collision.groupOverrides,overrides);
+        assert(readMain(mixedObj).endsWith(mccCollisionSource(section.collision,overrides)));
+        assert.deepEqual(mixedObj['collision.obj'],bundle['collision.obj']);
+        assert.throws(()=>mccTexturedObj(model,bytes,source,undefined,undefined,undefined,'',overrides),/Reset groups/);
         assert.equal(Buffer.from(bundle['collision.obj']).toString(),exportMeshObj(mccCollisionMesh(section.collision),'collision').text);
       }
       const zip=unzipSync(mccTexturedObj(model,bytes,source));
