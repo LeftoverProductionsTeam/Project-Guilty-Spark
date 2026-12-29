@@ -118,14 +118,29 @@ fn restore_artwork(baseline:&[u8],edited:&mut Vec<u8>)->Result<()>{
         return invalid("The source map or tag changed. Export without comments to keep the original transfer record.");
     }
     let header=&baseline[..baseline.len()-visible.len()];
+    let impact=expected.as_ref().and_then(|_|assets::artwork_impact(visible));
+    let current=assets::artwork_impact(body);
+    if expected.is_some() && current.is_some() && current!=impact {
+        return invalid("The CE impact material changed outside Spark. Export geometry without comments, then choose the material in Details.");
+    }
     let missing=if existing.is_none(){origin.as_deref().unwrap_or("")}else{""};
-    if missing.is_empty() && text.len()-body.len()==header.len(){return Ok(())}
-    let size=header.len()+missing.len()+body.len();
+    let insert=impact.filter(|_|current.is_none());
+    if missing.is_empty() && insert.is_none() && text.len()-body.len()==header.len(){return Ok(())}
+    // Keep the three original identity lines ahead of the material even when
+    // an editor retained only those lines, including Windows line endings.
+    let split=if insert.is_some() && existing.is_some() {
+        body.match_indices('\n').nth(2).map(|(i,_)|i+1)
+            .ok_or_else(||SparkError::Invalid("Incomplete model source header".into()))?
+    }else{0};
+    let material=insert.map(|value|format!("# CE impact {value}\n")).unwrap_or_default();
+    let size=header.len()+missing.len()+material.len()+body.len();
     if size>MAX_BYTES as usize{return invalid("Geometry and saved texture exceed 64 MiB.")}
     let mut restored=Vec::with_capacity(size);
     restored.extend_from_slice(header);
     restored.extend_from_slice(missing.as_bytes());
-    restored.extend_from_slice(body.as_bytes());
+    restored.extend_from_slice(&body.as_bytes()[..split]);
+    restored.extend_from_slice(material.as_bytes());
+    restored.extend_from_slice(&body.as_bytes()[split..]);
     *edited=restored;
     Ok(())
 }
@@ -240,6 +255,20 @@ mod tests {
             let mut altered=pinned.replace("image 1","image 2").into_bytes();
             assert!(restore_artwork(pinned.as_bytes(),&mut altered).is_err());
         }
+        let prefix=&original[..original.len()-visual.len()];
+        let pinned=format!("{prefix}{origin}# CE impact glass\n{visual}");
+        for retained in [String::new(),origin.clone(),origin.replace('\n',"\r\n")] {
+            let mut edited=format!("{retained}{visual}").into_bytes();
+            restore_artwork(pinned.as_bytes(),&mut edited)?;
+            let once=edited.clone();
+            restore_artwork(pinned.as_bytes(),&mut edited)?;
+            assert_eq!(edited,once);
+            let parsed=assets::parse_obj(std::str::from_utf8(&edited).unwrap())?;
+            assert_eq!(parsed.mesh.artwork_impact.as_deref(),Some("glass"));
+            assert_eq!(parsed.mesh.transfer_origin.as_ref(),Some(&origin));
+        }
+        let mut changed=pinned.replace("# CE impact glass","# CE impact dirt").into_bytes();
+        assert!(restore_artwork(pinned.as_bytes(),&mut changed).is_err());
         assert_eq!(assets::linked_artwork(&original)?.unwrap().1,encoded);
         let parsed=assets::parse_obj(&original)?;
         assert_eq!(parsed.mesh.artwork_sha256.as_deref(),Some(hash.as_str()));

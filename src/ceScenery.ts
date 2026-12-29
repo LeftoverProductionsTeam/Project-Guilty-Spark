@@ -62,13 +62,22 @@ export function savedSceneryPath(digest?:string|null) {
     ? 'scenery/spark_art/gs_'+digest.slice(0,32)+'_art' : undefined;
 }
 
+/** Export the active saved-texture assignment, never an obsolete source comment. */
+export function workshopImpact(project:Project,asset:Asset,digest?:string){
+  if(asset.materials.length!==1)return undefined;
+  const path=project.ceSceneryMaterials?.[asset.id]?.[asset.materials[0]];
+  if(!path||!usesSavedTexture(path,savedSceneryPath(digest)))return undefined;
+  const suffix=impactSuffix(path);
+  return suffix?ceImpactMaterials[Number(suffix.slice(1))]:undefined;
+}
+
 // File picker, dropped OBJ and in-window transfers share the native mesh and
 // the same undoable placement. Never infer artwork from the file name.
 export function placeImportedScenery(target:Project,latest:Project|undefined,
   result:Pick<AssetResult,'project'|'asset'|'mesh'>,inspection:MapInspection|null|undefined,
   position?:Vec3,reuse=false,impact=''){
   const {object,project:placed}=importedPlacement(target,latest,result,position,reuse);
-  const project=applyCopiedSceneryArtwork(placed,inspection,result.asset,result.mesh,reuse,impact);
+  const project=applyCopiedSceneryArtwork(placed,inspection,result.asset,result.mesh,reuse,impact||result.mesh.artworkImpact);
   return {object,project,assignedArtwork:project!==placed};
 }
 

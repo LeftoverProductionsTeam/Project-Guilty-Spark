@@ -740,7 +740,7 @@ impl Model {
 const ART_ROOT:&str="scenery/spark_art/";
 
 // CE MaterialType order, shared with ceImpactMaterials in haloObj.ts.
-const IMPACTS:[&str;10]=["dirt","sand","stone","snow","wood","metal_hollow","metal_thin","metal_thick","rubber","glass"];
+pub(crate) const IMPACTS:[&str;10]=["dirt","sand","stone","snow","wood","metal_hollow","metal_thin","metal_thick","rubber","glass"];
 fn saved_impact(path:&str)->Option<&'static str>{
     if path.ends_with("_art"){return Some("dirt")}
     let (_,suffix)=path.rsplit_once("_art_")?;

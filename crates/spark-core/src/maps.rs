@@ -351,6 +351,9 @@ pub struct MeshData {
     /// Only populated after verifying the embedded OBJ texture payload.
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub artwork_sha256: Option<String>,
+    /// Optional placement default, never an override for an existing assignment.
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub artwork_impact: Option<String>,
     /// Original transfer identifiers from OBJ comments, never a trusted map lookup.
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub transfer_origin: Option<String>,

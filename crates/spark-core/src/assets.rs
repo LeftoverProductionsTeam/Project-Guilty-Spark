@@ -145,6 +145,31 @@ fn computed_normals(mesh: &mut MeshData, declared: &[bool]) {
     }
 }
 
+pub(crate) fn artwork_impact(body: &str) -> Option<String> {
+    let mut header = body.lines();
+    let first = header.next()?;
+    let line = if first.starts_with("# Halo 2 MCC map SHA-256 ") {
+        transfer_origin(body)?;
+        header.nth(2)?
+    } else {
+        first
+    };
+    let value = line.strip_prefix("# CE impact ")?;
+    crate::model_build::IMPACTS.contains(&value).then(|| value.to_owned())
+}
+
+#[test]
+fn artwork_impact_accepts_only_known_header_values() {
+    let origin = format!("# Halo 2 MCC map SHA-256 {}\n# Render model ab shader cd\n# Bitmap ef image 0 payload SHA-256 {}\n", "a".repeat(64), "b".repeat(64));
+    for impact in crate::model_build::IMPACTS {
+        let text = format!("# CE impact {impact}\nv 0 0 0");
+        assert_eq!(artwork_impact(&text).as_deref(), Some(impact));
+        assert_eq!(artwork_impact(&format!("{origin}{text}")).as_deref(), Some(impact));
+    }
+    assert!(artwork_impact("# CE impact unknown").is_none());
+    assert!(artwork_impact("v 0 0 0\n# CE impact glass").is_none());
+}
+
 /// Import actual OBJ texture coordinates, normals, and consecutive material groups.
 /// This is a workshop mesh, not yet a Halo render/collision tag conversion.
 pub fn parse_obj(text: &str) -> Result<ObjImport> {
@@ -175,6 +200,7 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
         if visible.mesh.artwork_sha256.is_some() || hull.mesh.artwork_sha256.is_some() {
             return invalid("Keep only one texture at the beginning of the model.");
         }
+        visible.mesh.artwork_impact=artwork_sha256.as_ref().and_then(|_| artwork_impact(render));
         visible.mesh.artwork_sha256=artwork_sha256;
         visible.artwork_header=artwork_header;
         visible.artwork_bytes=artwork_bytes;
@@ -182,7 +208,7 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
         return Ok(visible);
     }
     let mut mesh = MeshData {
-        label: "Imported OBJ mesh".into(), source: "obj".into(), artwork_sha256, transfer_origin:transfer_origin(text), ..Default::default()
+        label: "Imported OBJ mesh".into(), source: "obj".into(), artwork_impact:artwork_sha256.as_ref().and_then(|_| artwork_impact(text)), artwork_sha256, transfer_origin:transfer_origin(text), ..Default::default()
     };
     let mut raw_positions: Vec<[f32;3]> = Vec::new();
     let mut raw_uvs: Vec<[f32;2]> = Vec::new();

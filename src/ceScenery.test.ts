@@ -1,6 +1,6 @@
 import { exportMeshObj } from './haloObj';
 import { expect, it } from 'vitest';
-import { fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
+import { workshopImpact, fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
@@ -104,6 +104,16 @@ it('restores embedded artwork on file placement and preserves later shader choic
   expect(first.assignedArtwork).toBe(true);
   expect(first.object.position).toEqual([4,5,6]);
   const steel=placeImportedScenery(base,base,file,inspection,[4,5,6],false,'metal_thin');
+  const current=workshopImpact(steel.project,model,mesh.artworkSha256);
+  expect(current?.[0]).toBe('metal_thin');
+  const origin='# Halo 2 MCC map SHA-256 '+'a'.repeat(64)+'\n# Render model ab shader cd\n# Bitmap ef image 0 payload SHA-256 '+mesh.artworkSha256+'\n';
+  const output=exportMeshObj({...mesh,transferOrigin:origin},model.name,current?.[0]);
+  expect(output.text.startsWith(origin+'# CE impact metal_thin\n')).toBe(true);
+  expect(exportMeshObj(mesh).text).not.toContain('# CE impact');
+  expect(()=>exportMeshObj(mesh,model.name,'glass\nv 1 2 3')).toThrow(/impact/);
+  expect(workshopImpact(steel.project,model,'d'.repeat(64))).toBeUndefined();
+  const recipient=placeImportedScenery(base,base,{...file,mesh:{...mesh,artworkImpact:'metal_thin'}},inspection);
+  expect(recipient.project.ceSceneryMaterials).toEqual(steel.project.ceSceneryMaterials);
   const bindings=steel.project.ceSceneryMaterials;
   expect(bindings?.stone?.billboard).toBe(savedSceneryPath(mesh.artworkSha256)+'_6');
   expect(savedScenerySlots([model],{stone:mesh},bindings).size).toBe(1);
