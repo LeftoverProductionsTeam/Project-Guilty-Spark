@@ -280,7 +280,7 @@ export async function editableCampaignSource(project:Project,activation:Activati
   return content;
 }
 
-type MissionMatch={kind:'Area'|'Control'|'Group'|'Weapon';source:string;target:string;choices:string[]};
+type MissionMatch={kind:'Area'|'Control'|'Group'|'Weapon';source:string;target:string;choices:string[];scope?:string;context?:string};
 function missionMatches(doc:QuickForgeDocument,missions:NonNullable<Project['studio']>['missions']){
   const controls=new Set(doc.placements.filter(row=>row.tagClass==='ctrl').map(row=>row.id));
   const choices={
@@ -315,22 +315,23 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
     doc=review.scripts.next;
   }
   const names=new Map<string,string>();
-  for(const {kind,source,target,choices} of review.matches){
+  for(const {kind,source,target,choices,scope=''} of review.matches){
     if(!target)continue;
     if(!choices.includes(target))throw Error('Choose an existing '+kind.toLowerCase()+' for '+source+'.');
     if(kind==='Weapon'){
       if(!missionPickupChoices(doc).includes(target))throw Error('Choose a placed weapon outside the starting loadout.');
-      names.set(kind+source,target);
+      names.set(scope+kind+source,target);
       continue;
     }
     const prefix=kind==='Area'?'trigger_volume':kind==='Control'?'device_control':'ai_encounter';
     requireUniqueCampaignBindings(doc,[prefix+':'+target]);
-    names.set(kind+source,target);
+    names.set(scope+kind+source,target);
   }
   const claimed=new Set<string>();
   const soundTargets=new Map(review.sounds.map(row=>[row.id,row.target]));
-  const missions=review.studio.missions.map(beat=>{
+  const missions=review.studio.missions.map((beat,i)=>{
     const next={...beat};
+    const binding=(key:string,role='trigger')=>names.get(i+':'+role+':'+key)??names.get(key);
     const sound=soundTargets.get(beat.id);
     if(beat.soundCue&&sound){
       const candidates=project.nativeAssetImports?.filter(row=>row.id===sound);
@@ -338,18 +339,18 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
       next.soundCue=missionSoundCueForImport(candidates[0],beat.soundCue);
     }
     if(beat.trigger==='weaponOwned'&&beat.weaponPath){
-      const weapon=names.get('Weapon'+beat.weaponPath);
+      const weapon=binding('Weapon'+beat.weaponPath);
       if(weapon){
         if(beat.createWeaponObject)throw Error('This objective creates a named weapon. Choose an automatically placed pickup in Mission Director before transferring it.');
         next.weaponPath=weapon;
       }
     }
-    if(beat.conditionVolume)next.conditionVolume=names.get('Area'+beat.conditionVolume)??beat.conditionVolume;
-    if(beat.trigger==='triggerVolume'||beat.trigger==='escort')next.triggerRef=names.get('Area'+beat.triggerRef)??beat.triggerRef;
-    if(beat.trigger==='deviceActivated')next.triggerRef=names.get('Control'+beat.triggerRef)??beat.triggerRef;
+    if(beat.conditionVolume)next.conditionVolume=binding('Area'+beat.conditionVolume,'condition')??beat.conditionVolume;
+    if(beat.trigger==='triggerVolume'||beat.trigger==='escort')next.triggerRef=binding('Area'+beat.triggerRef)??beat.triggerRef;
+    if(beat.trigger==='deviceActivated')next.triggerRef=binding('Control'+beat.triggerRef)??beat.triggerRef;
     if(beat.trigger==='escort'||beat.trigger==='encounterCleared'){
       const [source,...suffix]=beat.encounterName.split('/');
-      const target=names.get('Group'+source);
+      const target=binding('Group'+source);
       const key=(target??source).toLowerCase();
       if(claimed.has(key))throw Error('Choose separate groups for objectives that spawn '+key+'.');
       claimed.add(key);
@@ -368,19 +369,24 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
 }
 
 function matchRevisionTargets(matches:MissionMatch[],prior:NonNullable<Project['studio']>['missions'],incoming:typeof prior){
-  for(const row of matches){
-    const candidates=new Set<string>();
+  return matches.flatMap(row=>{
+    const uses:{name:string;scope:string;context:string}[]=[];
     incoming.forEach((beat,i)=>{
       const local=prior[i];
-      if(row.kind==='Area'&&beat.conditionVolume===row.source)candidates.add(local.conditionVolume??'');
-      if(row.kind==='Area'&&(beat.trigger==='triggerVolume'||beat.trigger==='escort')&&beat.triggerRef===row.source)candidates.add(local.triggerRef??'');
-      if(row.kind==='Control'&&beat.trigger==='deviceActivated'&&beat.triggerRef===row.source)candidates.add(local.triggerRef??'');
-      if(row.kind==='Group'&&['escort','encounterCleared'].includes(beat.trigger)&&beat.encounterName.split('/')[0]===row.source)candidates.add(local.encounterName.split('/')[0]);
-      if(row.kind==='Weapon'&&beat.trigger==='weaponOwned'&&beat.weaponPath===row.source&&!beat.createWeaponObject)candidates.add(local.weaponPath??'');
+      const add=(name:string,role='trigger')=>uses.push({name,scope:i+':'+role+':',
+        context:(i+1)+'. '+beat.title+(role==='condition'?' · Start condition':' · Objective')});
+      if(row.kind==='Area'&&beat.conditionVolume===row.source)add(local.conditionVolume??'','condition');
+      if(row.kind==='Area'&&(beat.trigger==='triggerVolume'||beat.trigger==='escort')&&beat.triggerRef===row.source)add(local.triggerRef??'');
+      if(row.kind==='Control'&&beat.trigger==='deviceActivated'&&beat.triggerRef===row.source)add(local.triggerRef??'');
+      if(row.kind==='Group'&&['escort','encounterCleared'].includes(beat.trigger)&&beat.encounterName.split('/')[0]===row.source)add(local.encounterName.split('/')[0]);
+      if(row.kind==='Weapon'&&beat.trigger==='weaponOwned'&&beat.weaponPath===row.source )add(beat.createWeaponObject?'':local.weaponPath??'');
     });
-    const [name]=candidates;
-    if(candidates.size===1&&name!==row.source&&row.choices.includes(name))row.target=name;
-  }
+    const target=(name:string)=>name!==row.source&&row.choices.includes(name)?name:'';
+    // A shared source can have different local destinations, even within one objective.
+    if(new Set(uses.map(use=>use.name)).size>1)
+      return uses.map(({scope,context,name})=>({...row,scope,context,target:target(name)}));
+    return [{...row,target:target(uses[0]?.name??'')}];
+  });
 }
 
 export async function reviewEditableCampaign(project:Project,bytes:Uint8Array,allowRevision=false){
@@ -422,9 +428,9 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array,al
     try{scripts=reviewCampaignFiles(project.quickForge!,files,revision)}
     catch(error){scriptIssue=error instanceof Error?error.message:String(error)}
   }
-  const matches=missionMatches(project.quickForge!,missions);
+  const sources=missionMatches(project.quickForge!,missions);
+  const matches=revision?matchRevisionTargets(sources,local.missions,missions):sources;
   if(revision){
-    matchRevisionTargets(matches,local.missions,missions);
     for(const row of sounds){
       const cue=local.missions.find(beat=>beat.id===row.id)?.soundCue;
       if(cue&&!row.resolved&&missionSoundImport(project,cue))row.target=cue.importId;

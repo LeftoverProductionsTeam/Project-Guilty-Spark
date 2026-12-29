@@ -1253,7 +1253,7 @@ export function MissionImportReview({incoming,setIncoming,busy,prepare,draft}:{
           </select></label>
           <small>Prepare to save launch settings with the map. Import a draft to finish matching later.</small>
         {!!incoming.matches.length&&<fieldset><legend>Match to this map</legend>
-          {incoming.matches.map(({kind,source,target,choices},index)=><label key={kind+source}>{kind} · {source}
+          {incoming.matches.map(({kind,source,target,choices,scope,context},index)=><label key={(scope??'')+kind+source}>{context&&<strong>{context}</strong>}{kind} · {source}
             <select value={target} onChange={event=>setIncoming({...incoming,matches:incoming.matches.map((row,i)=>
               i===index?{...row,target:event.target.value}:row)})}>
               <option value="">{choices.includes(source)?'Keep name and settings':'Missing · match later'}</option>
