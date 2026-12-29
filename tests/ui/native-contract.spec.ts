@@ -8768,6 +8768,18 @@ test('campaign population batch previews native bounds and retains source throug
  p.quickForge={schemaVersion:1,name:'Campaign difficulty source',template:'customBlank',runtimeId:'mccSteam',gameMode:'campaign',skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],objectives:[],campaignEncounters:[{name:'marines',actorPath:'characters/marine',position:[1,2,3],startActive:false,count:4,spacing:1},{name:'flood',actorPath:'characters/flood',position:[4,2,3],startActive:false,count:2,spacing:1}]};});
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();await chooseTool(page,'Creator Studio');await openMissionBeats(page);
  const ai=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Campaign AI encounters/})});await revealPagedControl(ai.locator(':scope > summary'));await ai.locator(':scope > summary').click();
+ for(const [width,height] of [[1494,940],[1280,720],[860,700]]){
+  await page.setViewportSize({width,height});
+  const studio=page.locator('.creator-studio');
+  await expect.poll(()=>studio.evaluate(root=>{
+    const bounds=root.getBoundingClientRect();
+    return [root.scrollHeight-root.clientHeight,root.scrollWidth-root.clientWidth,...Array.from(root.querySelectorAll('.mission-columns > div'),pane=>{
+      const rect=pane.getBoundingClientRect();
+      return rect.height>90&&rect.bottom<=bounds.bottom+1&&rect.right<=bounds.right+1&&pane.scrollWidth<=pane.clientWidth+1;
+    })];
+  })).toEqual([0,0,true,true]);
+ }
+ await page.setViewportSize({width:1494,height:940});
  const batch=ai.locator('.campaign-difficulty-batch');await batch.locator('summary').click();const apply=batch.getByRole('button',{name:'Apply campaign population scaling',exact:true});await expect(apply).toBeDisabled();
  await batch.getByRole('spinbutton',{name:'Campaign normal population factor',exact:true}).fill('.5');await batch.getByRole('spinbutton',{name:'Campaign insane population factor',exact:true}).fill('4');
  const preview=batch.getByRole('table',{name:'Campaign population preview',exact:true});await expect(preview).toContainText('4 → 2');await expect(preview).toContainText('Capped at authored starts');

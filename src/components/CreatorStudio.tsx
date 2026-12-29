@@ -398,7 +398,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   function updatePlaytest(id: string, patch: Partial<PlaytestRecord>) {
     change({ ...studio, playtests: studio.playtests.map(p => p.id === id ? editManualTest(p,patch) : p) }, 'Update manual playtest record');
   }
-  return <div className="analysis-page creator-studio">
+  return <div className="analysis-page creator-studio" data-section={pane}>
+    <div className="studio-utilities">
     <PageTitle
       description="Design game modes, objectives and cutscenes, then build and playtest your map."
       actions={<div className="analysis-actions"><button type="button" onClick={report}><Download size={15}/> Export evidence JSON</button><button className="primary" type="button" onClick={()=>exportSourcePack()}><Download size={15}/> Export CE script pack</button></div>} />
@@ -412,7 +413,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       </nav>
     </details>
     <details className="analysis-card studio-handoff"><summary>Export &amp; compile setup</summary><div>
-      <h2>QuickForge → Editing Kit source handoff</h2>
+      <h2>Export Halo CE scripts</h2>
+      <p>Compile these scripts with matching scenario assets before playtesting.</p>
       <p>Places your generated scripts under the matching <code>data/levels/quickforge/.../scripts/</code> folder inside a review-only ZIP. Requires a QuickForge Campaign / scripted solo, Firefight or Zombie source project and separately owned editing tools. No Halo files are modified.</p>
       <div className="studio-fields"><label>Script startup (optional)
         <select aria-label="HCEEK startup selection" value={scriptActivation} onChange={e=>setScriptActivation(e.target.value as Activation)}>
@@ -451,7 +453,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         <Pill tone={check.status==='presentInImportedCache'||check.status==='presentInAuthoringSource'||check.status==='presentInNativeSource'?'green':'muted'}>{bindingLabels[check.status]}</Pill>
       </div>)}
     </details>}
-    <p className="studio-hint">Exports are Halo CE .hsc source. Matching scenario assets, native compilation and an in-game test are required.</p>
+    </div>
     <div className="studio-tabs" role="tablist" aria-label="Creator Studio sections">
       {([
         ['modes', 'Game modes', ShieldCheck],
@@ -469,8 +471,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       onBuild={onBuild} onLevelEditor={onLevelEditor} onObjectives={()=>setPane('mission')} onScenario={onScenario}
       onTransport={native?()=>openCampaignSource('transport'):undefined}/>}
     {pane==='powerups'&&<PowerupStudio kitTarget={kitTarget} project={project} inspection={inspection} edit={edit} onBuild={onBuild}/>}
-    {pane === 'mission' && <section className="analysis-card">
-      <div className="studio-heading"><div><h2><Flag size={18}/> Mission director</h2><p>Order objectives and choose what completes each step. {project.quickForge?.gameMode==='campaign'&&!recoveredSource&&onLevelEditor&&'To add a destination, drag a Trigger volume onto the map and choose Add objective in the Inspector.'}</p></div>
+    {pane === 'mission' && <section className="analysis-card mission-workspace">
+      <div className="mission-tools">
+      <div className="studio-heading">
         <button className="primary" type="button" disabled={studio.missions.length >= 128} onClick={() => {const id=freshId();change({ ...studio,
           missions: [...studio.missions, { id, title: `Beat ${studio.missions.length + 1}`, objective: '', trigger: 'manual', encounterName: '' }] }, 'Add mission beat');setOpenBeats(previous=>({...previous,[id]:true}));}}><Plus size={15}/> Add beat</button></div>
       <div className="analysis-actions" aria-label="Campaign authoring tools">
@@ -486,6 +489,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         <button type="button" onClick={()=>setPane('cinematic')}>Edit campaign scenes</button>
         <button type="button" onClick={onBuild}>Build &amp; playtest</button>
       </div>
+      </div>
+      <div className="mission-columns">
+      <div className="mission-setup">
       {!studio.missions.length&&<details><summary>Black Echo faction &amp; encounters</summary><div className="studio-fields">
         <label>Mission faction<select aria-label="Black Echo faction" value={blackEchoOptions.faction} onChange={event=>chooseBlackEchoFaction(event.target.value as BlackEchoOptions['faction'])}><option value="unsc">UNSC · Pelican</option><option value="covenant">Covenant · Spirit</option></select></label>
         {([['rescue','Rescue allies'],['facility','Facility opponents'],['defense','Extraction opponents']] as const).map(([key,label])=><label key={key}>{label}<input aria-label={'Black Echo '+label} list={encounterChoices} value={blackEchoOptions[key]} maxLength={31} onChange={event=>setBlackEchoOptions({...blackEchoOptions,[key]:event.target.value})}/></label>)}
@@ -559,8 +565,11 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         {nativeAreas?.scenarioVolumes?.some(area=>!area.geometry||area.kind!==1)&&<p className="studio-hint">Fixed or unsupported native boxes retain their names but require the matching native editor for geometry.</p>}
       </details>
       <datalist id={volumeChoices}>{[...new Set([...(project.quickForge?.logic?.triggers??[]).flatMap(trigger=>trigger.nativeName?[trigger.nativeName]:[]),...(nativeAreas?.scenarioVolumes??[]).map(area=>area.name).filter(Boolean)])].map(name=><option key={name} value={name}/>)}</datalist>
+      </div>
+      <div className="mission-steps">
+      <div className="studio-beat-list-tools"><strong>Objectives · {studio.missions.length}</strong>{studio.missions.length>0&&<button type="button" disabled={!studio.missions.some(beat=>openBeats[beat.id]===true)} onClick={()=>setOpenBeats({})}>Collapse all beats</button>}</div>
       {studio.missions.length === 0 && <p className="studio-empty">No authored mission beats. Add an objective to start a custom campaign flow.</p>}
-      {studio.missions.length>0&&<div className="studio-beat-list-tools"><span className="studio-hint">Expand a beat to edit. Collapse keeps edits; Save stores the project.</span><button type="button" disabled={!studio.missions.some(beat=>openBeats[beat.id]===true)} onClick={()=>setOpenBeats({})}>Collapse all beats</button></div>}
+      <p className="studio-hint">Select a step to edit it. For a destination, place a trigger volume and choose Add objective in the Inspector.</p>
       <div className="studio-objective-grid">
       {studio.missions.map((beat, i) => <details className="studio-record studio-mission-record" key={beat.id} open={openBeats[beat.id]===true}
         onToggle={event=>{if(event.target!==event.currentTarget)return;const open=event.currentTarget.open;if(open!==(openBeats[beat.id]===true))setOpenBeats(previous=>previous[beat.id]===open?previous:{...previous,[beat.id]:open});}}>
@@ -797,6 +806,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       </div>}
       </details>)}
       </div>
+      </div></div>
     </section>}
     {pane === 'cinematic' && <section className="analysis-card">
       <div className="studio-heading"><div><h2><Camera size={18}/> Cinematic director</h2><p>Link shots to an objective in Mission director or play the timeline as your intro. Prepare the mission before building. The camera list includes position, angles and field of view. Subtitles are rehearsal notes.</p></div>

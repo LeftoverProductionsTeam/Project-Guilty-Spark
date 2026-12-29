@@ -480,9 +480,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
       keep their separate AI &amp; scenario native review workflow.
     </p>:<>
       {spawner}
-      {!onPlaceStart&&<p className="studio-hint">Build &amp; playtest uses the existing native encounter writer.
-        Choose a reviewed actor import below, or enter its exact editing-kit actor-variant path without an extension.
-        These source groups do not enable a wave director or multiplayer replication.</p>}
+      {!onPlaceStart&&<p className="studio-hint">Import an actor or enter its tag path without the extension. These groups do not start waves or sync across players.</p>}
       {onPlaceStart&&<details onToggle={e=>setChoosing(e.currentTarget.open)}>
         <summary>Bring a squad or fight from another campaign</summary>
         {importing&&<small role="status">Preparing source…</small>}
@@ -655,8 +653,7 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
         </select></label>
         {onPlaceStart&&<button type="button" disabled={placing||points.length>=32||total>=128}
           onClick={()=>{setError('');onPlaceStart(placeAnotherStart);}}>Place another start</button>}
-        {!onPlaceStart&&<p className="studio-hint">Use this exact encounter name in a mission beat. Names stay stable;
-          removing a group keeps mission references for explicit review and Undo.</p>}
+        {!onPlaceStart&&<small>Use this name in objectives. Removing a group leaves its references for review.</small>}
         <label>Actor tag<input aria-label="Campaign encounter actor tag" key={entry.name+':'+entry.actorPath}
           list={choices} defaultValue={entry.actorPath} maxLength={240} onBlur={event=>{
             if(event.target.value===entry.actorPath)return;
