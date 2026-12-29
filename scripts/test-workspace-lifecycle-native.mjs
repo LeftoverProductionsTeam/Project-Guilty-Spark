@@ -271,6 +271,8 @@ if (source==='--installed') {
       if(sourceRoundtrip)env.SPARK_CE_ARENA_SOURCES='1';
       if(arena)env.SPARK_LIFECYCLE_CE_ARENA=kit;
       else env.SPARK_LIFECYCLE_CE_SCENERY=kit;
+      env.SPARK_LIFECYCLE_SIGN=destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'
+        ?path.join(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection','halo2','h2_maps_win64_dx11','zanzibar.map'):'';
       env.SPARK_LIFECYCLE_CE_CONTACT=contact?'1':'0';
       env.SPARK_LIFECYCLE_CE_SURFACE=surface?'1':'0';
       env.SPARK_LIFECYCLE_CE_SURFACE_VIEW=surfaceView||splitPad?'1':'0';
@@ -818,6 +820,62 @@ async function nextPage(before){let page;await expect.poll(()=>{page=pages().fin
   await expect.poll(async()=>(await invoke(page,'workspace_window_inventory')).some(window=>window.label===label)).toBe(true);
   return page;}
 async function state(page,id){const status=await invoke(page,'read_workspace_history',{projectId:id});return {...status,project:status.history?.snapshots.find(s=>s.key===status.history.head.current)?.project};}
+async function checkZanzibarSign(main,dialog,retain=false){
+  const timeout=30000;
+  await dialog.getByRole('button',{name:/^Tags /}).click({timeout});
+  const type=dialog.getByLabel('Tag type');
+  await type.selectOption('rigid-models',{timeout});
+  await dialog.getByLabel('Search this map').fill('no_swimming');
+  const sign=dialog.locator('.edition-list button').filter({hasText:/\\no_swimming\\no_swimming$/i});
+  await expect(sign).toHaveCount(1);
+  await sign.click();
+  const panel=dialog.getByRole('region',{name:'Model preview'});
+  const action=name=>panel.getByRole('button',{name,exact:true});
+  await action('Preview textured model').click();
+  await expect(panel).toContainText('Image 1 of 5',{timeout});
+  const canvas=panel.locator('[aria-label="Textured model"] canvas');
+  // Sample the presented WebView image, not a WebGL draw buffer which
+  // may have been discarded. Keep the pixels in memory only.
+  const sample=async()=>{
+    const png=await canvas.screenshot({type:'png',timeout});
+    return main.evaluate(async encoded=>{
+      const bytes=Uint8Array.from(atob(encoded),v=>v.charCodeAt(0));
+      const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+      const out=document.createElement('canvas');out.width=image.width;out.height=image.height;
+      const ctx=out.getContext('2d');ctx.drawImage(image,0,0);image.close();
+      const data=ctx.getImageData(0,0,out.width,out.height).data;
+      let gold=0;
+      const colors=new Set();
+      for(let i=0;i<data.length;i+=4){
+        const r=data[i],g=data[i+1],b=data[i+2];
+        if(r>200&&g>135&&g<225&&r>g+25&&b<120)gold++;
+        colors.add((r>>4)*256+(g>>4)*16+(b>>4));
+      }
+      return {gold,colors:colors.size};
+    },png.toString('base64'));
+  };
+  await expect.poll(async()=>(await sample()).colors,{timeout}).toBeGreaterThan(8);
+  const before=await sample();
+  await action('Show collision').click();
+  await expect(panel).toContainText('24 triangles',{timeout});
+  await expect.poll(async()=>(await sample()).gold,{timeout}).toBeGreaterThan(before.gold+10);
+  const outlined=await sample();
+  await action('Hide collision').click();
+  await expect.poll(async()=>(await sample()).gold,{timeout}).toBeLessThan(before.gold+10);
+  await action('Next image').click();
+  await expect(panel).toContainText('Image 2 of 5',{timeout});
+  await action('Copy model, collision & texture for CE').click();
+  await expect(panel).toContainText('Includes collision geometry',{timeout});
+  await expect(panel).toContainText('_2.dds',{timeout});
+  await expect(action('Clear copy')).toBeVisible();
+  if(retain)return;
+  await action('Clear copy').click();
+  await action('Clear model').click();
+  await expect(action('Clear model')).toHaveCount(0);
+  await type.selectOption('');
+  await dialog.getByRole('button',{name:/^Placements /}).click();
+  step('Zanzibar sign preview, collision overlay, alternate bitmap and in-window copies',{before,outlined});
+}
 function step(name,data={}){report.cases.push({name,...data});console.log(JSON.stringify({passed:name}));}
 async function storageSample(phase){
   const overview=await invoke(main,'storage_overview'),folders=[];
@@ -6673,61 +6731,6 @@ try{
       report.placements.push(evidence);
       step('Placed opening props through Spark and verified the complete saved map',evidence);
     }
-    async function checkZanzibarSign(dialog){
-      const timeout=30000;
-      await dialog.getByRole('button',{name:/^Tags /}).click({timeout});
-      const type=dialog.getByLabel('Tag type');
-      await type.selectOption('rigid-models',{timeout});
-      await dialog.getByLabel('Search this map').fill('no_swimming');
-      const sign=dialog.locator('.edition-list button').filter({hasText:/\\no_swimming\\no_swimming$/i});
-      await expect(sign).toHaveCount(1);
-      await sign.click();
-      const panel=dialog.getByRole('region',{name:'Model preview'});
-      const action=name=>panel.getByRole('button',{name,exact:true});
-      await action('Preview textured model').click();
-      await expect(panel).toContainText('Image 1 of 5',{timeout});
-      const canvas=panel.locator('[aria-label="Textured model"] canvas');
-      // Sample the presented WebView image, not a WebGL draw buffer which
-      // may have been discarded. Keep the pixels in memory only.
-      const sample=async()=>{
-        const png=await canvas.screenshot({type:'png',timeout});
-        return main.evaluate(async encoded=>{
-          const bytes=Uint8Array.from(atob(encoded),v=>v.charCodeAt(0));
-          const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
-          const out=document.createElement('canvas');out.width=image.width;out.height=image.height;
-          const ctx=out.getContext('2d');ctx.drawImage(image,0,0);image.close();
-          const data=ctx.getImageData(0,0,out.width,out.height).data;
-          let gold=0;
-          const colors=new Set();
-          for(let i=0;i<data.length;i+=4){
-            const r=data[i],g=data[i+1],b=data[i+2];
-            if(r>200&&g>135&&g<225&&r>g+25&&b<120)gold++;
-            colors.add((r>>4)*256+(g>>4)*16+(b>>4));
-          }
-          return {gold,colors:colors.size};
-        },png.toString('base64'));
-      };
-      await expect.poll(async()=>(await sample()).colors,{timeout}).toBeGreaterThan(8);
-      const before=await sample();
-      await action('Show collision').click();
-      await expect(panel).toContainText('24 triangles',{timeout});
-      await expect.poll(async()=>(await sample()).gold,{timeout}).toBeGreaterThan(before.gold+10);
-      const outlined=await sample();
-      await action('Hide collision').click();
-      await expect.poll(async()=>(await sample()).gold,{timeout}).toBeLessThan(before.gold+10);
-      await action('Next image').click();
-      await expect(panel).toContainText('Image 2 of 5',{timeout});
-      await action('Copy model with collision for CE').click();
-      await expect(panel).toContainText('Includes collision geometry',{timeout});
-      await action('Copy texture for CE').click();
-      await expect(action('Clear copy')).toBeVisible();
-      await action('Clear copy').click();
-      await action('Clear model').click();
-      await expect(action('Clear model')).toHaveCount(0);
-      await type.selectOption('');
-      await dialog.getByRole('button',{name:/^Placements /}).click();
-      step('Zanzibar sign preview, collision overlay, alternate bitmap and in-window copies',{before,outlined});
-    }
     async function checkPair(dialog,map,game,file,original){
       const view=campaign&&campaignView(game);
       if(view)return frameProps(dialog,map,game,file,original,view);
@@ -6871,7 +6874,7 @@ try{
         if(pickups){await checkPickupReferences(dialog,map,original);continue;}
         if(pair){
           if(game==='halo2'&&file==='zanzibar'&&original==='563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7')
-            await checkZanzibarSign(dialog);
+            await checkZanzibarSign(main,dialog);
           await checkPair(dialog,map,game,file,original);continue;
         }
         const {savedPath,...evidence}=await (loadout?checkH2Loadout:crates?checkMccCrate:checkGen3Placement)(main,file,game);
@@ -7262,6 +7265,30 @@ try{
       let highPolyPath;
       const ceLod=ceReduced&&process.env.SPARK_LIFECYCLE_CE_LOD==='1';
       const companions=[];
+      if(ceScenery&&process.env.SPARK_LIFECYCLE_SIGN){
+        const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
+        const {createReadStream}=await import('node:fs');
+        const source=process.env.SPARK_LIFECYCLE_SIGN;
+        const pinned='563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7';
+        const verifySource=async()=>{
+          const digest=crypto.createHash('sha256');
+          for await(const bytes of createReadStream(source))digest.update(bytes);
+          expect(digest.digest('hex')).toBe(pinned);
+        };
+        await verifySource();
+        await chooseTool(main,'Map library');
+        await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
+        const dialog=main.getByRole('dialog',{name:'Other game maps'});
+        await dialog.getByLabel('Map or Xbox ISO path').fill(source);
+        await dialog.getByRole('button',{name:'Open file',exact:true}).click();
+        await checkZanzibarSign(main,dialog,true);
+        await dialog.getByLabel('Close map editor').click();
+        await verifySource();
+        await openProject();
+        const sign=await editCeScenery(main,opened,false,false,undefined,undefined,
+          {file:'h2_no_swimming_e2de00c8.obj',x:60,slot:'part_shader_e2df00c9',copiedFrom:pinned});
+        companions.push({...sign,linked:true});
+      }
       if(ceReduced){
         const {highPolyPad,highPolyPadGlb}=await import('../tests/ui/helpers/ceScenery.ts');
         const glb=ceLod||process.env.SPARK_LIFECYCLE_CE_FORMATS==='1';
@@ -7317,6 +7344,11 @@ try{
           const row=verifyCompiledScenery(inspection,model,companions.length?native.tag:undefined);
           expect(native).toMatchObject({tag:row.tag,sourceSha256:model.assetSha256,renderTriangles:model.triangles});
           expect(native.collisionTriangles).toBeGreaterThan(0);
+          if(model.linked){
+            expect(native.jmsSha256).toMatch(/^[a-f0-9]{64}$/);
+            expect(native.physics.jmsSha256).toMatch(/^[a-f0-9]{64}$/);
+            expect(native.physics.jmsSha256).not.toBe(native.jmsSha256);
+          }
           expect(native.fidelity.windingPreserved).toBe(true);
           expect(native.fidelity.shaderPaths).toEqual(model.secondSurface?[model.shader,model.secondSurface.shader].sort():[model.shader]);
           if(model.secondSurface){

@@ -10,7 +10,7 @@ const wedge = { name: 'static_wedge.obj', triangles: 8, scale: [1, 1, 1] };
 const pad = { name: 'landing_pad.obj', triangles: 12, scale: [2, 2, 1] };
 const glbPad = { ...pad, name: 'landing_pad.glb' };
 const padMaterial = 'example_tutorial_metal_floor';
-type ExtraModel = { file: string; x: number; slot: string; importedNatively?: boolean };
+type ExtraModel = { file: string; x: number; slot: string; importedNatively?: boolean; copiedFrom?: string };
 const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
 // A normalized filename would conflate these two authored material slots.
 const secondPad = {material:padMaterial.replaceAll('_',' '), shader:'scenery/rocks/boulder/shaders/boulder'};
@@ -166,7 +166,14 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
   expect(assets).toHaveLength(1);
   const [original] = assets;
   const originalSha256 = original.sha256;
-  const converted = glbPath ?? extra?.file;
+  const converted = glbPath ?? (extra?.copiedFrom ? undefined : extra?.file);
+  if(extra?.copiedFrom){
+    const obj=await readFile(original.path,'utf8');
+    expect(createHash('sha256').update(obj).digest('hex')).toBe(originalSha256);
+    expect(obj.startsWith('# Halo 2 MCC map SHA-256 '+extra.copiedFrom+'\n')).toBe(true);
+    expect(obj).toMatch(/^# Bitmap e2e000ca image 1 payload SHA-256 ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312$/m);
+    expect(obj.match(/^#\|f /gm)).toHaveLength(24);
+  }
   if (converted) {
     expect(await fileHash(converted)).toBe(sourceSha256);
     expect(originalSha256).not.toBe(sourceSha256);
@@ -174,7 +181,7 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
     const firstLine = (await readFile(original.path, 'utf8')).split('\n', 1)[0];
     expect(firstLine).toBe('# Spark static ' + fixture.name.split('.').at(-1) + ' source SHA-256 ' + sourceSha256);
   }
-  expect(original).toMatchObject({ kind:'obj', name:fixture.name, triangles:grouped ? 20 : reduced ? originalTriangles : fixture.triangles,
+  expect(original).toMatchObject({ kind:'obj', name:fixture.name, triangles:extra?.copiedFrom ? 24 : grouped ? 20 : reduced ? originalTriangles : fixture.triangles,
     hasUvs:true, materials:grouped ? [material, secondPad.material] : [material] });
   let asset = original;
   if (reduced) {
@@ -369,7 +376,7 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   const material = extra?.slot ?? padMaterial;
   const name = extra ? normalize(extra.file).split('/').at(-1)! : (glbPath ? glbPad : platform ? pad : wedge).name;
   const fixture = extra?.file ?? highPolyPath ?? artPad ?? fileURLToPath(new URL('../../../crates/spark-core/tests/fixtures/' + name, import.meta.url));
-  const sourceSha256 = await fileHash(fixture);
+  const sourceSha256 = extra?.copiedFrom ?? await fileHash(fixture);
   const shaders = opened.inspection?.tags.filter(tag => !tag.external && ['soso', 'senv'].includes(tag.class) &&
     normalize(tag.path).split('/').at(-1) === 'boulder_doublewide');
   if (shaders?.length !== 1 || normalize(shaders[0].path) !== shader || shaders[0].class !== 'soso') {
@@ -387,7 +394,11 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
       if (await shelf.getAttribute('aria-expanded') === 'false') await shelf.click();
     }
     await expect(library.getByRole('button', { name: /^Import (?:OBJ )?model$/ })).toBeEnabled({ timeout: 30000 });
-    if (extra?.importedNatively) {
+    if (extra?.copiedFrom) {
+      const place=library.getByRole('button',{name:'Place copied model',exact:true});
+      await place.click();
+      await expect(place).toHaveCount(0,{timeout:30000});
+    } else if (extra?.importedNatively) {
       const search = library.getByRole('searchbox', {name:'Search loaded assets'});
       await search.fill(name);
       const add = library.getByRole('button', {name:'Add '+name+' at view', exact:true});
@@ -564,6 +575,13 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
     await revealPagedControl(choice);
   }
   await expect(choice).toHaveValue(shader);
+  if(extra?.copiedFrom){
+    await group.getByRole('button',{name:'Preview copied texture',exact:true}).click();
+    const clear=group.getByRole('button',{name:'Clear preview',exact:true});
+    await expect(clear).toBeVisible();
+    await clear.click();
+    await expect(clear).toHaveCount(0);
+  }
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });
   const artwork = artPad ? await editPadBitmap(main, opened, revision, shaders[0].id) : null;
