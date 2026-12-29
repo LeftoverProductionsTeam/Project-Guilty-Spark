@@ -7,7 +7,8 @@
 import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
 import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, insertMissionObjective, moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
 import {addHandwrittenSource, copiedWaveSlots, retargetWaves, type WaveTargets, extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
-import { inspectScenarioBindings, replaceClearGroup } from './scenarioBindings.ts';
+export { haloSourceDeclarations, type HaloSourceDeclaration } from './scenarioBindings.ts';
+import { haloSourceDeclarations, type HaloSourceDeclaration, inspectScenarioBindings, replaceClearGroup } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
 import { editWaveTimeline, isSoloSurvivalMode, nativeZoneAssignments, nativeGroupIssue, type NativePlayerProfile, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
 import type { Project } from './types';
@@ -462,7 +463,6 @@ const retainedMissionMarker='\n; Spark retained module body v1\n';
 const generatedMissionMarker='\n; Spark generated mission body v1\n';
 function retainedMissionSource(content:string):string{const start=content.indexOf(retainedMissionMarker),end=content.indexOf(generatedMissionMarker,start+retainedMissionMarker.length);if(start<0||end<0||content.indexOf(retainedMissionMarker,start+1)>=0||content.indexOf(generatedMissionMarker,end+1)>=0)throw Error('Retained module source boundary is missing or ambiguous.');return content.slice(start+retainedMissionMarker.length,end);}
 export interface RecoveredMissionComposition {filename:string;sourceSha256:string;retainedSha256?:string;retiredStartups:string[];replaceExtractionCallback:boolean;replaceMissionController?:boolean}
-export interface HaloSourceDeclaration {kind:'script'|'global';type:string;name:string;start:number;end:number;headerEnd:number}
 /** Bounded lossless source spans, not a replacement HaloScript compiler. */
 export function missionCallbackUsers(sources:readonly {filename:string;content:string}[],names:string[],renames=new Map<string,string>()){
  const wanted=new Set(names.map(name=>name.toLowerCase()));
@@ -497,28 +497,6 @@ export function missionCallbackUsers(sources:readonly {filename:string;content:s
    if(matches.size)users.push(filename+' → '+Array.from(matches).join(', '));
  }
  return {users,unchecked,...(safe&&users.length&&!unchecked.length?{revised}:{})};
-}
-export function haloSourceDeclarations(source:string,visitToken?:(start:number,end:number,token:string,head:boolean)=>void):HaloSourceDeclaration[]{
- let head=false;
- if(new TextEncoder().encode(source).length>256*1024)throw Error('Mission composition supports at most256KiB of original source. Use the manual source editor.');
- const rows:HaloSourceDeclaration[]=[];let depth=0,start=0,at=0,header:{text:string;end:number;quoted?:boolean}[]=[];
- while(at<source.length){
-  const c=source[at];if(/\s|\uFEFF/.test(c)){at++;continue;}
-  if(c===';'){
-   if(source[at+1]==='*'){let comments=1;at+=2;while(at<source.length&&comments){if(source.slice(at,at+2)===';*'){comments++;at+=2;}else if(source.slice(at,at+2)==='*;'){comments--;at+=2;}else at++;}if(comments)throw Error('Unclosed native source block comment.');}
-   else{while(at<source.length&&source[at]!=='\n')at++;}continue;
-  }
-  if(c==='('){head=true;if(!depth){start=at;header=[];}if(++depth>128)throw Error('Native source nesting exceeds the composition limit.');at++;continue;}
-  if(c===')'){
-   head=false;if(!depth)throw Error('Unbalanced native source parentheses.');at++;if(--depth)continue;
-   const kind=header[0]?.text,type=header[1]?.text,nameIndex=kind==='script'&&type==='static'?3:2,name=header[nameIndex];
-   if(!['script','global'].includes(kind)||!name||name.quoted||!ident.test(name.text)||!type||header.slice(0,nameIndex).some(t=>t.quoted))throw Error('Unsupported source declaration. Preserve it through the manual source editor.');
-   rows.push({kind:kind as 'script'|'global',type,name:name.text,start,end:at,headerEnd:name.end});if(rows.length>2048)throw Error('Native source declaration limit exceeded.');continue;
-  }
-  if(c==='"'){head=false;const begin=at++;let closed=false;while(at<source.length){if(source[at]==='\\'){at+=2;continue;}if(source[at++]==='"'){closed=true;break;}}if(!closed)throw Error('Unclosed native source string.');if(!depth)throw Error('Unexpected text outside native source declarations.');if(depth===1&&header.length<4)header.push({text:source.slice(begin,at),end:at,quoted:true});continue;}
-  const begin=at;while(at<source.length&&!/[\s();"\uFEFF]/.test(source[at]))at++;if(at===begin)throw Error('Unsupported native source text.');if(!depth)throw Error('Unexpected text outside native source declarations.');visitToken?.(begin,at,source.slice(begin,at),head);head=false;if(depth===1&&header.length<4)header.push({text:source.slice(begin,at),end:at});
- }
- if(depth)throw Error('Unbalanced native source parentheses.');return rows;
 }
 function validateMissionComposition(value:RecoveredMissionComposition,requireRetained=false){
  if(!value||Object.keys(value).some(key=>!['filename','sourceSha256','retainedSha256','retiredStartups','replaceExtractionCallback','replaceMissionController'].includes(key))||!/^([A-Za-z0-9_-]{1,31})\.hsc$/.test(value.filename)||value.filename.toLowerCase()==='global_scripts.hsc'||!/^[a-f0-9]{64}$/i.test(value.sourceSha256)||!Array.isArray(value.retiredStartups)||value.retiredStartups.length>16||value.retiredStartups.some(name=>!ident.test(name))||new Set(value.retiredStartups.map(name=>name.toLowerCase())).size!==value.retiredStartups.length||typeof value.replaceExtractionCallback!=='boolean'||value.replaceMissionController!=null&&typeof value.replaceMissionController!=='boolean'||requireRetained&&!/^[a-f0-9]{64}$/i.test(value.retainedSha256??''))throw Error('Invalid reviewed mission source composition.');

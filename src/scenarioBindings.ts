@@ -329,8 +329,29 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
     if(tag.class==='actv'&&!tag.external&&tag.dataOffset!=null)
       actorPaths.set(tag.id,actorPaths.has(tag.id)?undefined:tag.path);
   }
+  const targets=new Map<string,{file:string;type:string}[]>(),unreadable:string[]=[];
+  if(source&&!source.native&&dependencies.some(key=>key.startsWith('script:'))){
+    for(const file of source.logic?.handwrittenSources??[]){
+      try{
+        for(const declaration of haloSourceDeclarations(file.content)){
+          if(declaration.kind!=='script')continue;
+          const key=declaration.name.toLowerCase();
+          targets.set(key,[...targets.get(key)??[],{file:file.filename,type:declaration.type}]);
+        }
+      }catch{unreadable.push(file.filename);}
+    }
+  }
   const checks=dependencies.map<BindingResult>(dependency=>{
     const [kind,name]=dependency.split(':');
+    if(kind==='script'&&name&&source&&!source.native){
+      const label='Event target · '+name,found=targets.get(name.toLowerCase())??[];
+      if(unreadable.length)return {dependency,label,status:'notInspectable',detail:'Review these files in Logic / Events before building: '+unreadable.join(', ')};
+      if(found.length!==1||found[0].type!=='dormant')return {dependency,label,status:'absentInAuthoringSource',
+        detail:!found.length?'Reconnect this step in Logic / Events or include its script.':found.length>1?
+          'Use a unique script name. Found in '+found.map(row=>row.file).join(', ')+'.':
+          'Select a dormant script in Logic / Events. '+found[0].file+' defines this one as '+found[0].type+'.'};
+      return {dependency,label,status:'presentInAuthoringSource',detail:'Linked to '+found[0].file+'. Build to verify the map.'};
+    }
     if(source?.gameMode==='campaign'&&!source.native&&(kind==='vehicle'||kind==='device')){
       const vehicle=kind==='vehicle';
       const label=(vehicle?'Vehicle':'Device')+' · '+name;
@@ -506,4 +527,29 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
       detail:'No native-source inventory is loaded for this reference. Read Recovered scenario areas in Mission director, or use the matching native camera/source editor.'};
   });
   return checks;
+}
+
+export interface HaloSourceDeclaration {kind:'script'|'global';type:string;name:string;start:number;end:number;headerEnd:number}
+/** Bounded lossless source spans shared by campaign review and editing. */
+export function haloSourceDeclarations(source:string,visitToken?:(start:number,end:number,token:string,head:boolean)=>void):HaloSourceDeclaration[]{
+ let head=false;
+ if(new TextEncoder().encode(source).length>256*1024)throw Error('Mission composition supports at most256KiB of original source. Use the manual source editor.');
+ const rows:HaloSourceDeclaration[]=[];let depth=0,start=0,at=0,header:{text:string;end:number;quoted?:boolean}[]=[];
+ while(at<source.length){
+  const c=source[at];if(/\s|\uFEFF/.test(c)){at++;continue;}
+  if(c===';'){
+   if(source[at+1]==='*'){let comments=1;at+=2;while(at<source.length&&comments){if(source.slice(at,at+2)===';*'){comments++;at+=2;}else if(source.slice(at,at+2)==='*;'){comments--;at+=2;}else at++;}if(comments)throw Error('Unclosed native source block comment.');}
+   else{while(at<source.length&&source[at]!=='\n')at++;}continue;
+  }
+  if(c==='('){head=true;if(!depth){start=at;header=[];}if(++depth>128)throw Error('Native source nesting exceeds the composition limit.');at++;continue;}
+  if(c===')'){
+   head=false;if(!depth)throw Error('Unbalanced native source parentheses.');at++;if(--depth)continue;
+   const kind=header[0]?.text,type=header[1]?.text,nameIndex=kind==='script'&&type==='static'?3:2,name=header[nameIndex];
+   if(!['script','global'].includes(kind)||!name||name.quoted||!/^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(name.text)||!type||header.slice(0,nameIndex).some(t=>t.quoted))throw Error('Unsupported source declaration. Preserve it through the manual source editor.');
+   rows.push({kind:kind as 'script'|'global',type,name:name.text,start,end:at,headerEnd:name.end});if(rows.length>2048)throw Error('Native source declaration limit exceeded.');continue;
+  }
+  if(c==='"'){head=false;const begin=at++;let closed=false;while(at<source.length){if(source[at]==='\\'){at+=2;continue;}if(source[at++]==='"'){closed=true;break;}}if(!closed)throw Error('Unclosed native source string.');if(!depth)throw Error('Unexpected text outside native source declarations.');if(depth===1&&header.length<4)header.push({text:source.slice(begin,at),end:at,quoted:true});continue;}
+  const begin=at;while(at<source.length&&!/[\s();"\uFEFF]/.test(source[at]))at++;if(at===begin)throw Error('Unsupported native source text.');if(!depth)throw Error('Unexpected text outside native source declarations.');visitToken?.(begin,at,source.slice(begin,at),head);head=false;if(depth===1&&header.length<4)header.push({text:source.slice(begin,at),end:at});
+ }
+ if(depth)throw Error('Unbalanced native source parentheses.');return rows;
 }

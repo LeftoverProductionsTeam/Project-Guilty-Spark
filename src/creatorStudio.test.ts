@@ -1312,6 +1312,23 @@ it('detaches an empty campaign only after checking owned source and other script
  await expect(detachEmptyCampaignMission(edited)).rejects.toThrow('checksum');
 });
 
+it('checks dormant event targets against actual script declarations before build',()=>{
+ const doc=campaignDraft().quickForge!;
+ const source=doc.logic!.handwrittenSources![0];
+ const event={filename:'gs_logic.hsc',content:'',generatedOnly:true as const,warnings:[],dependencies:['script:finish_gate']};
+ const check=()=>inspectScenarioBindings([event],null,doc)[0];
+ source.content='; (script dormant finish_gate (sleep 1))';
+ expect(check().status).toBe('absentInAuthoringSource');
+ source.content='(script startup finish_gate (sleep 1))';
+ expect(check().detail).toContain('startup');
+ source.content='(script dormant Finish_Gate (sleep 1))';
+ expect(check().status).toBe('presentInAuthoringSource');
+ doc.logic!.handwrittenSources!.push({filename:'other.hsc',content:source.content.toLowerCase()});
+ expect(check().detail).toContain('owned.hsc, other.hsc');
+ source.content='(script';
+ expect(check().status).toBe('notInspectable');
+});
+
 it('includes objective events once in both native exports while keeping custom scripts opt-in',async()=>{
  const {assembleHceekSourcePack,creatorScriptZip,reviewCreatorScripts,planHceekSourcePack}=await import('./hceekSourcePack');
  const {unzipSync}=await import('three/addons/libs/fflate.module.js');

@@ -2009,12 +2009,26 @@ fn campaign_activation_uses_names_and_rejects_wrong_or_duplicate_entries() {
         {"name":"alpha","actorPath":"enemy","position":[0,0,0],"count":3,"startActive":true,
          "spawner":{"group":"a","minimum":2,"respawnSeconds":15}}
     ])).unwrap();
-    let source = generate(&doc).unwrap().unwrap();
+    let mut source = generate(&doc).unwrap().unwrap();
     assert!(source.content.contains("(script continuous gs_spawn_0"));
     let script = |name: &str, script_type| crate::maps::Script {
         name: name.into(), script_type, return_type: 4,
     };
     let mut entries = vec![script("gs_spawn_0", 2), script("gs_logic_init", 0)];
+    verify_script_activation(&source, &entries).unwrap();
+    source.dependencies.push("script:finish_gate".into());
+    assert!(verify_script_activation(&source, &entries).is_err());
+    entries.push(script("Finish_Gate", 1));
+    verify_script_activation(&source, &entries).unwrap();
+    entries.push(script("finish_gate", 1));
+    assert!(verify_script_activation(&source, &entries).is_err());
+    entries.pop();
+    entries[2].script_type = 0;
+    assert!(verify_script_activation(&source, &entries).is_err());
+    entries[2].script_type = 1;
+    entries[2].return_type = 5;
+    assert!(verify_script_activation(&source, &entries).is_err());
+    entries[2].return_type = 4;
     verify_script_activation(&source, &entries).unwrap();
     entries[0].script_type = 0;
     assert!(verify_script_activation(&source, &entries).is_err());
@@ -2037,6 +2051,15 @@ fn verify_script_activation(source: &Source, scripts: &[crate::maps::Script]) ->
             } else if let Some(name) = line.strip_prefix("(script continuous ") {
                 expected.insert(name.trim(), (2, "continuous"));
             }
+        }
+    }
+    for name in source.dependencies.iter().filter_map(|key| key.strip_prefix("script:")) {
+        let mut matches = scripts.iter().filter(|script| script.name.eq_ignore_ascii_case(name));
+        let Some(target) = matches.next().filter(|_| matches.next().is_none()) else {
+            return invalid(format!("Missing or duplicate event target {name} in the compiled map. Select one unique script in Logic / Events and rebuild."));
+        };
+        if target.script_type != 1 || target.return_type != 4 {
+            return invalid(format!("Event target {name} must be a dormant void script. Check its definition in Logic / Events and rebuild."));
         }
     }
     for name in std::iter::once("gs_logic_init")
