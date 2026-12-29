@@ -98,7 +98,7 @@ if(process.argv.includes('--zanzibar-section')){
   assert(sample(.06,.44).x>sample(-.06,.44).x);
   if(section.images){
     const {unzipSync}=await import('three/addons/libs/fflate.module.js');
-    const {decodeHaloDds,copyTexture,currentTexture,subscribeTexture}=await import('../src/haloDds.ts');
+    const {decodeHaloDds,decodeSceneryMipmaps,copyTexture,currentTexture,subscribeTexture}=await import('../src/haloDds.ts');
     const {loadUserShaderTexture,withLocalImages}=await import('../src/haloTexture.ts');
     const updates=[];
     const unsubscribe=subscribeTexture(()=>updates.push(currentTexture()?.name));
@@ -107,6 +107,22 @@ if(process.argv.includes('--zanzibar-section')){
       const bytes=Uint8Array.from(Buffer.from(encoded,'base64'));
       const source={mapSha:'563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7',
         model:section.datum,shader:section.shader,bitmap:0xe2e000ca,image,payloadSha:digest(bytes.subarray(128))};
+      const levels=decodeSceneryMipmaps(bytes.buffer);
+      assert.equal(levels.length,7);
+      let pixelOffset=128;
+      for(const [i,level] of levels.entries()){
+        const w=128>>i,h=256>>i;
+        assert.deepEqual([level.width,level.height,level.format],[w,h,'DXT1']);
+        const size=Math.ceil(w/4)*Math.ceil(h/4)*8;
+        const one=bytes.slice(0,128+size);
+        one.set(bytes.subarray(pixelOffset,pixelOffset+size),128);
+        const dv=new DataView(one.buffer);
+        dv.setUint32(12,h,true);dv.setUint32(16,w,true);dv.setUint32(28,1,true);
+        assert.deepEqual(level.pixels,decodeHaloDds(one.buffer).pixels);
+        pixelOffset+=size;
+      }
+      assert.equal(pixelOffset,bytes.length);
+      assert.throws(()=>decodeSceneryMipmaps(bytes.buffer.slice(0,-1)),/incomplete/);
       const file=new File([bytes],'sign_'+image+'.dds',{type:'image/vnd-ms.dds'});
       const base='# Bitmap '+source.bitmap.toString(16)+' image '+image+' payload SHA-256 '+source.payloadSha+'\n'+result.text;
       const combined=withModelArtwork({...placement,obj:base+(section.collision?mccCollisionSource(section.collision):'')},encoded,source.payloadSha);

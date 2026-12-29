@@ -107,7 +107,7 @@ import { hasRenderGeometry, levelSelection, resolveBspMesh, resolveObjectMesh, s
 import { createPreviewEvidence } from '../qaEvidence';
 import { loadUserShaderTexture, withLocalImages } from '../haloTexture';
 import { decodeBoundedBase64 } from '../boundedBase64';
-import { decodeHaloDds } from '../haloDds';
+import { decodeHaloDds, decodeSceneryMipmaps } from '../haloDds';
 import { call, native } from '../api';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {PickupModeChoices} from './PowerupStudio';
@@ -1818,8 +1818,10 @@ export default function World({
           const encoded=await call<string>('asset_linked_artwork',{id:project.id,assetId,assetSha256,sourceSha256:project.source?.sha256??null});
           if(!active)return;
           const bytes=decodeBoundedBase64(encoded,16*1024*1024,129);
-          const image=await loadUserShaderTexture(new File([bytes],'saved.dds'));
-          if(!active){image.dispose();return;}
+          const levels=decodeSceneryMipmaps(bytes.buffer);
+          const base=levels[0];
+          const image=new THREE.DataTexture(base.pixels,base.width,base.height,THREE.RGBAFormat);
+          configureSourceTexture(image,'shader',levels);
           withinTextureBudget(image);
           images[id]=image;
           setSavedImages({key:savedKey,images:{...images}});

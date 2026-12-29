@@ -1,4 +1,6 @@
-import {Texture} from 'three';
+import {Texture,DataTexture} from 'three';
+import {decodeSceneryMipmaps} from './haloDds';
+import {configureSourceTexture} from './sourceTexture';
 import {ReplacementTextures,replacementStatus} from './useReplacementTextures';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {decodeOwnedBitmapBatch} from './ownedBitmapBatch';
@@ -6,6 +8,28 @@ import type {VerifiedBatchImage} from './ownedBitmapBatch';
 const read=vi.hoisted(()=>vi.fn());vi.mock('./nativePreviewResources',()=>({nativePreviewResource:read}));
 import {readOwnedBitmapMipmaps,readReplacementTexture} from './ownedBitmapMipmaps';
 const hash='a'.repeat(64),target={bitmapTagId:42,imageIndex:0,sourceSha256:hash,resourceSha256:null};
+it('uses the original packed scenery pixels and accounts for every resident level',()=>{
+  const data=new Uint8Array(128+32+8+4),v=new DataView(data.buffer);
+  data.set([68,68,83,32]);
+  for(const [i,value] of [[4,124],[12,2],[16,4],[20,16],[28,3],[76,32],[80,0x41],[88,32],
+    [92,0xff0000],[96,0xff00],[100,0xff],[104,0xff000000]])v.setUint32(i,value,true);
+  data.set([3,2,1,4],128);
+  data.set([7,6,5,8],160);
+  data.set([11,10,9,12],168);
+  const levels=decodeSceneryMipmaps(data.buffer);
+  expect(levels.map(level=>[level.width,level.height,...level.pixels.slice(0,4)])).toEqual([
+    [4,2,1,2,3,4],[2,1,5,6,7,8],[1,1,9,10,11,12]]);
+  const texture=new DataTexture(levels[0].pixels,4,2);
+  configureSourceTexture(texture,'shader',levels);
+  expect(texture.userData).toMatchObject({originalMipLevels:3,rgbaBytes:44,sourceEncoded:true});
+  expect(texture.generateMipmaps).toBe(false);
+  expect(texture.flipY).toBe(false);
+  texture.dispose();
+  v.setUint32(28,2,true);
+  expect(()=>decodeSceneryMipmaps(data.buffer)).toThrow(/Unexpected bytes/);
+  v.setUint32(28,4,true);
+  expect(()=>decodeSceneryMipmaps(data.buffer)).toThrow(/mip count/);
+});
 function base():VerifiedBatchImage{return{bitmapTagId:42,imageIndex:0,mipLevel:0,mipLevels:3,nativeMipmaps:2,imageCount:1,image:{width:4,height:4,format:'BGRA8',pixels:Uint8Array.from(Array.from({length:16},()=>[240,16,32,255]).flat())},sourceKind:'internal-cache',error:null};}
 function result(level:number,size=4/2**level){
  const bytes=new Uint8Array(128+size*size*4),v=new DataView(bytes.buffer);bytes.set([68,68,83,32]);for(const[at,n]of[[4,124],[12,size],[16,size],[20,size*4],[76,32],[80,0x41],[88,32],[92,0xff0000],[96,0xff00],[100,0xff],[104,0xff000000]])v.setUint32(at,n,true);

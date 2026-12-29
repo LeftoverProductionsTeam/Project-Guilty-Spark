@@ -592,17 +592,18 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
     const privateTextures=async()=> {
       const report=await main.getByTestId('viewport').locator('canvas[data-gs-original-mips]').first()
         .getAttribute('data-gs-original-mips');
-      return (JSON.parse(report??'[]') as {shader:number}[]).filter(item=>item.shader<0).length;
+      return (JSON.parse(report??'[]') as {shader:number;levels:number;generated:boolean}[])
+        .filter(item=>item.shader<0).map(({levels,generated})=>({levels,generated}));
     };
     await useSaved.click();
     await expect(choice).toHaveValue(signShader);
-    await expect.poll(privateTextures,{timeout:30000}).toBe(1);
+    await expect.poll(privateTextures,{timeout:30000}).toEqual([{levels:7,generated:false}]);
     await main.keyboard.press('Control+z');
     await expect(choice).toHaveValue(shader);
-    await expect.poll(privateTextures).toBe(0);
+    await expect.poll(privateTextures).toEqual([]);
     await main.keyboard.press('Control+y');
     await expect(choice).toHaveValue(signShader);
-    await expect.poll(privateTextures,{timeout:30000}).toBe(1);
+    await expect.poll(privateTextures,{timeout:30000}).toEqual([{levels:7,generated:false}]);
   }
   await main.keyboard.press('Control+s');
   await expect(main.locator('.runtime-dock-save')).toHaveText('Saved', { timeout: 30000 });

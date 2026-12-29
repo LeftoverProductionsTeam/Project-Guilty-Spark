@@ -1,5 +1,5 @@
 /** Strict, offline DXT and RGBA8/BGRA8 decoder for user-supplied DDS files.
- *  Does not scan, decrypt, or modify game caches. Only the top mip is decoded.
+ *  Does not scan, decrypt, or modify game caches. The default preview decodes only the top mip.
  *  DXT1/3/5 correspond to BC1/2/3. Original resource attribution remains local.
  */
 export type DdsFormat = 'DXT1' | 'DXT3' | 'DXT5' | 'BGRA8' | 'RGBA8' | 'R5G6B5' | 'A1R5G5B5' | 'A4R4G4B4' | 'A8' | 'Y8' | 'A8Y8';
@@ -56,6 +56,44 @@ function alphaDxt5(view: DataView, at: number, table: Uint8Array) {
   }
 }
 /** Bounded header parsing; unknown DX10/BC7 formats fail closed. */
+/** Spark's flat saved model images have tightly packed, sometimes partial
+ * chains. Validate all spans before expanding any blocks. */
+export function decodeSceneryMipmaps(data:ArrayBuffer):DdsImage[] {
+  if(data.byteLength<=128 || data.byteLength>16*1024*1024) throw Error('Invalid saved texture size');
+  const view=new DataView(data);
+  let width=view.getUint32(16,true),height=view.getUint32(12,true);
+  const count=view.getUint32(28,true)||1;
+  if(!width||!height||width>LIMIT||height>LIMIT||(width&(width-1))||(height&(height-1))||
+      count>1+Math.floor(Math.log2(Math.max(width,height))))throw Error('Invalid saved texture dimensions or mip count');
+  const format=fourcc(view,84);
+  const stride=format==='DXT1'?8:format==='DXT3'||format==='DXT5'?16:0;
+  if(!stride && (view.getUint32(88,true)!==32 || view.getUint32(20,true)!==width*4))
+    throw Error('Expected a tightly packed 32-bit or DXT texture');
+  const spans=[];
+  let offset=128;
+  for(let i=0;i<count;i++){
+    const size=stride?Math.ceil(width/4)*Math.ceil(height/4)*stride:width*height*4;
+    if(offset+size>data.byteLength)throw Error('Saved texture mip '+i+' is incomplete');
+    spans.push({offset,width,height,size});
+    offset+=size;
+    width=Math.max(1,width>>1);
+    height=Math.max(1,height>>1);
+  }
+  if(offset!==data.byteLength)throw Error('Unexpected bytes after the saved mip chain');
+  return spans.map(({offset,width,height,size},index)=>{
+    if(!index)return decodeHaloDds(data);
+    const bytes=new Uint8Array(128+size);
+    bytes.set(new Uint8Array(data,0,128));
+    bytes.set(new Uint8Array(data,offset,size),128);
+    const header=new DataView(bytes.buffer);
+    header.setUint32(12,height,true);
+    header.setUint32(16,width,true);
+    header.setUint32(20,stride?size:width*4,true);
+    header.setUint32(28,1,true);
+    return decodeHaloDds(bytes.buffer);
+  });
+}
+
 export function decodeHaloDds(data: ArrayBuffer): DdsImage {
   if (data.byteLength < 128 || data.byteLength > MAX_BYTES) throw new Error('DDS size outside supported bounds');
   const v = new DataView(data);
