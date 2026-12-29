@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
 import { applyWorkshopPortal, moveWorkshopVertices, previewWorkshopPortal, updateWorkshopVolume,
+  matchPortalFit, placeLibrarySection, saveVolumePrefab, tunnelDefaults,
   workshopExample, workshopPortalSection, type BspBrush } from './bspWorkshop';
 import { mergeForge, portableForge } from './forgeSession';
 import type { QuickForgeDocument } from './forge';
@@ -61,6 +62,54 @@ it('keeps the portal on the combined passage in either order, including author-s
     expect(portal.points).toEqual(workshopPortalSection(passage(both), halfway.faceId, portal.fit!.fraction));
     expect(mergeForge(left, attached, both)).toEqual(right);
   }
+});
+
+it('places a serialized distant passage, its fitted doorway and its detached cut after a saved quarter turn', () => {
+  const source = applyWorkshopPortal(workshopExample(empty), halfway);
+  const corridor = passage(source);
+  const yaw = Math.fround(Math.PI / 2);
+  const distant = movePassage(source, {
+    rotation: [0, 0, yaw], scale: [1.5, 1, 1], position: [0, -500, 0],
+    vertices: corridor.vertices.map(([x, y, z]) => [x + 500, y, z]),
+  });
+  const linked = distant.workshop!.portals[0];
+  const fixed = {...structuredClone(linked), id: 'fixed'};
+  delete fixed.fit;
+  fixed.points = workshopPortalSection(passage(distant), halfway.faceId, .75);
+  distant.workshop!.portals.push(fixed);
+  const saved = JSON.stringify(saveVolumePrefab(distant, halfway.brushId, [], [linked.id, fixed.id]));
+  const target = workshopExample(empty);
+  const prefab = JSON.parse(saved) as ReturnType<typeof saveVolumePrefab>;
+  for (const heading of [-90, 45]) {
+    const placed = placeLibrarySection(target, 'prefab:' + prefab.id, [90, 120, 6], target.materials[0].id,
+      {tunnel: tunnelDefaults, prefabs: [prefab], prefabHeading: heading});
+    const out = placed.document.workshop!;
+    const owner = out.brushes.find(b => b.id === placed.brushId)!;
+    const [attached, free] = out.portals;
+    const angle = (90 + heading) * Math.PI / 180;
+    expect(owner.rotation[2]).toBeCloseTo(angle, 12);
+    expect(attached.fit).toEqual({...halfway, brushId: owner.id});
+    expect(attached.points).toEqual(workshopPortalSection(owner, halfway.faceId, .5));
+    expect(free.fit).toBeUndefined();
+    expect(matchPortalFit(owner, free.points)?.fraction).toBeCloseTo(.75);
+    expect(mergeForge(target, placed.document, target)).toEqual(placed.document);
+  }
+  expect(JSON.stringify(prefab)).toBe(saved);
+  expect(passage(distant).rotation[2]).toBe(yaw);
+});
+
+it('keeps doorway numbers after a grouped paste and restores a deleted doorway ahead of its neighbour', () => {
+  const source = workshopExample(empty);
+  const rooms = applyWorkshopPortal(applyWorkshopPortal(source, halfway), {...halfway, fraction: .75});
+  rooms.workshop!.portals[0].id = 'z-first';
+  rooms.workshop!.portals[1].id = 'a-second';
+  const added = mergeForge(source, rooms, source);
+  expect(added.workshop!.portals).toEqual(rooms.workshop!.portals);
+  const removed = structuredClone(rooms);
+  removed.workshop!.portals.shift();
+  const peer = movePassage(removed, {position: [1, 0, 0]});
+  expect(mergeForge(removed, rooms, peer)).toEqual(movePassage(rooms, {position: [1, 0, 0]}));
+  expect(mergeForge(rooms, source, added)).toEqual(source);
 });
 
 it('keeps fixed cuts fixed and refuses competing positions, reversed outlines and missing walls', () => {

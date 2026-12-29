@@ -17,19 +17,28 @@ export function cross(a: Vec3, b: Vec3): Vec3 {
 }
 
 const quarterSine = [0, 1, 0, -1] as const;
+// A stored f32 quarter turn is exact for Workshop geometry, including
+// when composing two transforms on a saved room far from the origin.
+function quarterTurns(angle: number) {
+  const n = Math.round(angle / (Math.PI / 2));
+  return Math.abs(n) <= 4 && Math.fround(angle) === Math.fround(n * (Math.PI / 2)) ? n : null;
+}
+
+export function composeWorkshopYaw(yaw: number, turn: number) {
+  if (turn === 0) return yaw;
+  const a = quarterTurns(yaw), b = quarterTurns(turn);
+  return (a === null ? yaw : a * (Math.PI / 2)) + (b === null ? turn : b * (Math.PI / 2));
+}
+
 export function rotateVertex(p: Vec3, rotation: Vec3, order: readonly number[]): Vec3 {
   for (const axis of order) {
     const angle = rotation[axis];
     if (angle === 0) continue;
-    // QuickForge saves f32 angles. A pair of opposite quarter turns must
-    // still meet on one plane after reopening, even at a long brush edge.
-    const quadrant = Math.round(angle / (Math.PI / 2));
-    const cardinal = Math.abs(quadrant) <= 4 &&
-      Math.fround(angle) === Math.fround(quadrant * (Math.PI / 2));
+    const quadrant = quarterTurns(angle);
     const i = (axis + 1) % 3,
       j = (axis + 2) % 3,
-      s = cardinal ? quarterSine[quadrant & 3] : Math.sin(angle),
-      c = cardinal ? quarterSine[(quadrant + 1) & 3] : Math.cos(angle),
+      s = quadrant === null ? Math.sin(angle) : quarterSine[quadrant & 3],
+      c = quadrant === null ? Math.cos(angle) : quarterSine[(quadrant + 1) & 3],
       a = p[i],
       z = p[j];
     p[i] = a * c - z * s;

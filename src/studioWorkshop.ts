@@ -81,14 +81,23 @@ export function mergeWorkshop(
     target: string,
   ) => {
     const out = structuredClone(now);
-    for (const id of [...new Set([...before, ...after].map((v) => v.id))].sort()) {
+    // Keep creator order for pasted sets. Portal numbers and brush order
+    // must not depend on the random IDs generated during placement.
+    for (const id of new Set([...before, ...after].map((v) => v.id))) {
       const b = before.find((v) => v.id === id),
         n = after.find((v) => v.id === id),
         i = out.findIndex((v) => v.id === id);
       if (same(b, n)) continue;
       historyChanges?.add(id);
       if (b && n && i >= 0) out[i] = merge(b, n, out[i]);
-      else if (!b && n && i < 0) out.push(structuredClone(n));
+      else if (!b && n && i < 0) {
+        // Undoing a deletion restores the old slot before its surviving
+        // neighbour, while independent peer additions keep their order.
+        let at = -1;
+        for (let j = after.indexOf(n) + 1; j < after.length && at < 0; j++)
+          at = out.findIndex(v => v.id === after[j].id);
+        out.splice(at < 0 ? out.length : at, 0, structuredClone(n));
+      }
       else if (!b && n && i >= 0 && (force || same(out[i], n))) out[i] = structuredClone(n);
       else if (b && !n && i < 0) continue;
       else if (b && !n && i >= 0 && (force || same(out[i], b))) out.splice(i, 1);

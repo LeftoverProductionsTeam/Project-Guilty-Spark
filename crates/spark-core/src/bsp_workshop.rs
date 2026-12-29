@@ -167,7 +167,7 @@ fn safe_id(id: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
 }
-// Match rotateVertex in bspWorkshop.ts. An exact quarter turn or its saved
+// Match rotateVertex in workshopSection.ts. An exact quarter turn or its saved
 // f32 representation must leave shared wall planes coincident before CSG.
 fn brush_sin_cos(angle: f64) -> (f64, f64) {
     use std::f64::consts::FRAC_PI_2;

@@ -4,7 +4,7 @@ import { createBrush, forgePlayerStart, workshopStartCount } from './forge';
 import { auditCaveExtensions } from './caveSeamRepair';
 import type { QuickForgeDocument, ForgeBrush, BrushKind } from './forge';
 import type { Vec3, NativeAssetImport } from './types';
-import { add, sub, dot, cross, worldVertex, worldFaceNormal, workshopPortalSection, sameWorkshopSection, rotateVertex } from './workshopSection';
+import { add, sub, dot, cross, worldVertex, worldFaceNormal, workshopPortalSection, sameWorkshopSection, rotateVertex, composeWorkshopYaw } from './workshopSection';
 export { add, sub, dot, cross, worldVertex, worldFaceNormal, workshopPortalSection } from './workshopSection';
 export interface BspFace {
   id: string;
@@ -1184,7 +1184,7 @@ export function workshopPlacement(origin:Vec3, destination:Vec3, angle:number, s
     return add(destination,rotateVertex(relative,[0,0,angle],[2]));
   };
   const volume=(b:BspBrush):BspBrush=>({...b,position:point(b.position),
-    rotation:[b.rotation[0],b.rotation[1],b.rotation[2]+angle],
+    rotation:[b.rotation[0],b.rotation[1],composeWorkshopYaw(b.rotation[2],angle)],
     scale:scale===1?b.scale:b.scale.map(x=>x*scale) as Vec3});
   return {point,volume};
 }
@@ -1324,20 +1324,23 @@ export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3
       throw Error('This set would exceed 32 portals. Remove unused portals first.');
     brushes=structuredClone([prefab.brush,...prefab.companions??[]]);
     const placement=workshopPlacement(baseOfBrush(brushes[0]),point,angle,1);
-    const newIds=new Map<string,string>();
+    const placedById=new Map<string,BspBrush>();
     brushes=brushes.map(brush=>{
-      const id=crypto.randomUUID();
-      newIds.set(brush.id,id);
-      return {...placement.volume(brush),id};
+      const copy={...placement.volume(brush),id:crypto.randomUUID()};
+      placedById.set(brush.id,copy);
+      return copy;
     });
     const copies=structuredClone(prefab.portals??[]);
     for(const portal of copies){
       portal.id=crypto.randomUUID();
-      portal.points=portal.points.map(placement.point);
-      if(portal.fit){
-        const id=newIds.get(portal.fit.brushId);
-        if(id)portal.fit.brushId=id;
-        else delete portal.fit;
+      const owner=portal.fit&&placedById.get(portal.fit.brushId);
+      if(owner&&portal.fit){
+        portal.fit.brushId=owner.id;
+        portal.points=workshopPortalSection(owner,portal.fit.faceId,portal.fit.fraction);
+      }else{
+        // A fixed door or a cut saved without its room travels as an outline.
+        delete portal.fit;
+        portal.points=portal.points.map(placement.point);
       }
     }
     if(copies.length)portals=[...portals,...copies];

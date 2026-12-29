@@ -112,8 +112,13 @@ fn rows<T: Clone + PartialEq>(
     target: &str,
 ) -> Result<Vec<T>> {
     let mut out = current.to_vec();
-    let ids: BTreeSet<_> = base.iter().chain(next).map(&id).collect();
-    for key in ids {
+    // Match the editor's authored order, including the numbers shown for
+    // portals. The set deduplicates keys without sorting the new entries.
+    let mut seen = BTreeSet::new();
+    for key in base.iter().chain(next).map(&id) {
+        if !seen.insert(key) {
+            continue;
+        }
         let b = base.iter().find(|v| id(v) == key);
         let n = next.iter().find(|v| id(v) == key);
         if b == n {
@@ -121,7 +126,14 @@ fn rows<T: Clone + PartialEq>(
         }
         let index = out.iter().position(|v| id(v) == key);
         match (b,n,index) {
-            (None,Some(v),None) => out.push(v.clone()),
+            (None, Some(v), None) => {
+                let slot = next.iter()
+                    .skip_while(|row| id(row) != key)
+                    .skip(1)
+                    .find_map(|row| out.iter().position(|value| id(value) == id(row)))
+                    .unwrap_or(out.len());
+                out.insert(slot, v.clone());
+            }
             (None,Some(v),Some(i)) if out[i]==*v => {},
             (Some(b),Some(n),Some(i)) => out[i]=merge(b,n,&out[i])?,
             (Some(b),None,Some(i)) if out[i]==*b => {out.remove(i);},

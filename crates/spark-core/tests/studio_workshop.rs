@@ -115,6 +115,29 @@ fn attaching_a_portal_and_moving_the_passage_merge_in_either_order() {
 }
 
 #[test]
+fn grouped_doorways_keep_authored_order_and_undo_restores_the_original_slot() {
+    let base = corridor(0., 0., None);
+    let mut rooms = corridor(0., 0., Some(0.5));
+    let mut second = rooms.workshop.as_ref().unwrap().portals[0].clone();
+    second.id = "a-second".into();
+    second.fit.as_mut().unwrap().fraction = 0.75;
+    for point in &mut second.points {
+        point[0] = 10.5;
+    }
+    rooms.workshop.as_mut().unwrap().portals.push(second);
+    let author = id();
+    let journal = Journal::new(base).unwrap();
+    let added = journal.propose(&id(), &author, 0, rooms.clone()).unwrap();
+    assert_eq!(added.document, rooms);
+    let mut removed = rooms.clone();
+    removed.workshop.as_mut().unwrap().portals.remove(0);
+    let deleted = added.propose(&id(), &author, 1, removed.clone()).unwrap();
+    let restored = deleted.reverse(&id(), &author, false).unwrap();
+    assert_eq!(restored.document, rooms);
+    assert_eq!(restored.reverse(&id(), &author, true).unwrap().document, removed);
+}
+
+#[test]
 fn fitted_portal_position_undo_preserves_peer_translation_and_rejects_competing_slides() {
     let journal = Journal::new(corridor(0., 0., Some(0.5))).unwrap();
     let author = id();
