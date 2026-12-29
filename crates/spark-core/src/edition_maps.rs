@@ -33,6 +33,8 @@ pub struct Layout {
     pub sha: String,
     pub tags: Vec<String>,
     pub definitions: std::collections::BTreeMap<usize, Vec<Property>>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub links: std::collections::BTreeMap<usize, Vec<TagLink>>,
     pub external: Vec<usize>,
     #[serde(skip)]
     records: Vec<Record>,
@@ -68,7 +70,7 @@ struct AiChoice {
 impl Layout {
     pub(crate) fn fixed(source: Source, game:String, scenario:String, sha:String, objects:Vec<Placement>) -> Self {
         Self { source, game, scenario, sha, objects, tags:vec![], definitions:Default::default(),
-            external:vec![], records:vec![], palettes:Default::default() }
+            links:Default::default(), external:vec![], records:vec![], palettes:Default::default() }
     }
 }
 impl Placement {
@@ -114,6 +116,72 @@ struct Record {
     start: usize,
     end: usize,
 }
+#[derive(Debug, Serialize)]
+pub struct TagLink {
+    role: &'static str,
+    target: Option<usize>,
+}
+
+// Read-only MCC links observed on Zanzibar (docs/CONTAMINATION.md).
+// Never resolve a stale datum by just its low index bits.
+fn scenery_links(bytes: &[u8], records: &[Record]) -> std::collections::BTreeMap<usize, Vec<TagLink>> {
+    let mut ids = std::collections::HashMap::new();
+    for (i, t) in records.iter().enumerate() {
+        ids.entry(t.datum).and_modify(|v| *v = None).or_insert(Some(i));
+    }
+    let mut links = std::collections::BTreeMap::new();
+    let mut remaining = bytes.len() / 32;
+    for (i, t) in records.iter().enumerate() {
+        if t.start == 0 || t.address == 0 {
+            continue;
+        }
+        let Some(data) = bytes.get(t.start..t.end) else { continue };
+        let r = Reader(data);
+        let mut add = |at, class: &str, role: &'static str| {
+            if r.fourcc(at).as_deref().ok() != Some(class) {
+                return;
+            }
+            let Ok(id) = r.u32(at + 4) else { return };
+            if id != u32::MAX {
+                let target = ids.get(&id).copied().flatten().filter(|&j| records[j].class == class);
+                links.entry(i).or_insert_with(Vec::new).push(TagLink { role, target });
+            }
+        };
+        let block = |at, header: usize, stride: usize| {
+            let count = r.u32(at).ok()? as usize;
+            let start = r.u32(at + 4).ok()?.checked_sub(t.address)? as usize;
+            (start >= header && count <= data.len().checked_sub(start)? / stride)
+                .then_some((start, count))
+        };
+        match t.class.as_str() {
+            "scen" => add(52, "hlmt", "Model"),
+            "hlmt" => {
+                add(0, "mode", "Render model");
+                add(8, "coll", "Collision");
+            }
+            "mode" => {
+                if let Some((start, count)) = block(96, 132, 32) {
+                    // Bound cumulative work even if malformed records alias one large block.
+                    if count <= remaining {
+                        remaining -= count;
+                        for n in 0..count {
+                            add(start + 32 * n + 8, "shad", "Shader");
+                        }
+                    }
+                }
+            }
+            "shad" => {
+                add(0, "stem", "Shader template");
+                if let Some((start, 1)) = block(12, 92, 80) {
+                    add(start, "bitm", "Bitmap");
+                }
+            }
+            _ => {}
+        }
+    }
+    links
+}
+
 fn properties(
     bytes: &[u8],
     records: &[Record],
@@ -752,6 +820,7 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
         }
     }
     Ok(Layout {
+        links: if mcc { scenery_links(bytes, &records) } else { Default::default() },
         definitions: properties(bytes, &records, stubbs),
         records,
         external,
@@ -1219,6 +1288,23 @@ mod tests {
                 doc.objects.len()
             );
             assert!(!doc.tags.is_empty());
+            if doc.sha == "563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7" {
+                let follow = |datum: u32, role: &str| {
+                    let i = doc.records.iter().position(|r| r.datum == datum).unwrap();
+                    let link = doc.links[&i].iter().find(|l| l.role == role).unwrap();
+                    doc.records[link.target.unwrap()].datum
+                };
+                let model = follow(0xe2dc00c6, "Model");
+                assert_eq!(model, 0xe2dd00c7);
+                assert_eq!(follow(model, "Collision"), 0xe2e200cc);
+                let render = follow(model, "Render model");
+                assert_eq!(render, 0xe2de00c8);
+                let shader = follow(render, "Shader");
+                assert_eq!(shader, 0xe2df00c9);
+                assert_eq!(follow(shader, "Bitmap"), 0xe2e000ca);
+                assert_eq!(follow(shader, "Shader template"), 0xe1ab429e);
+                assert!(doc.external.iter().any(|&i| doc.records[i].datum == 0xe1ab429e));
+            }
             let dest = tmp.path().join(format!("edit{i}.map"));
             let mut changes: Vec<_> = doc
                 .objects

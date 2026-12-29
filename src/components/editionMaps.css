@@ -168,3 +168,10 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
+
+.edition-map .edition-fields .edition-link {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  height: auto;
+}

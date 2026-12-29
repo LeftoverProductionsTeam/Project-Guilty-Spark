@@ -19,6 +19,7 @@ type Layout = {
   tags: string[];
   definitions: Record<number, { label: string; value: number; limit: number; reference: string | null }[]>;
   external: number[];
+  links?: Record<number, { role: string; target: number | null }[]>;
 };
 type Catalog = { game: string; build: string; scenario: string; tags: [number, string, string][] };
 
@@ -109,7 +110,20 @@ export default function EditionMaps() {
   const [libraryCopy, setLibraryCopy] = useState(false);
   const [armed, setArmed] = useState(false);
   const [page, setPage] = useState(0);
-  const [tagIndex, selectTag] = useState(-1);
+  const [tagIndex, setTagIndex] = useState(-1);
+  const [trail, setTrail] = useState<{ index: number; filter: string; search: string; page: number }[]>([]);
+  function selectTag(i: number) {
+    setTrail([]);
+    setTagIndex(i);
+  }
+  function followTag(i: number) {
+    setTrail([...trail, { index: tagIndex, filter: tagClass, search: query, page }]);
+    setTagIndex(i);
+    setQuery('');
+    setTagClass('');
+    setPage(Math.floor(i / 60));
+    setError('');
+  }
   const [tagClass, setTagClass] = useState('');
   const external = useMemo(() => new Set(map?.external), [map]);
   const types = useMemo(
@@ -564,7 +578,27 @@ export default function EditionMaps() {
                       </>
                     ) : (
                       <>
+                        {trail.length > 0 && (
+                          <button onClick={() => {
+                            const last = trail[trail.length - 1];
+                            setTrail(trail.slice(0, -1));
+                            setTagIndex(last.index);
+                            setQuery(last.search);
+                            setTagClass(last.filter);
+                            setPage(last.page);
+                            setError('');
+                          }}>← Back to previous tag</button>
+                        )}
                         <strong>{map.tags[tagIndex]}</strong>
+                        {map.links?.[tagIndex]?.map(({ role, target }, n) =>
+                          target === null ? (
+                            <small key={n}>{role} · Reference missing or ambiguous</small>
+                          ) : (
+                            <button key={n} className="edition-link" onClick={() => followTag(target)}>
+                              {role}{external.has(target) ? ' · External' : ''} → {map.tags[target]}
+                            </button>
+                          ),
+                        )}
                         {fields && values ? (
                           <>
                             <p>Changes apply to every use of this tag in the saved copy.</p>

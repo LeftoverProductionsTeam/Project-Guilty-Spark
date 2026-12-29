@@ -22,6 +22,8 @@ Read-only probe using the edition_maps.rs MCC chunk, placement and tag directory
 
 Source parsing partial. Mesh buffers, bitmap payload, material mapping and collision shape unverified. Conversion, visualization, native compilation, rendering, physical interaction, gameplay, host/guest sync and save/reopen all pending. Use disposable CE copies only. Compare matched cameras and distinguish local clients from independent machines.
 
+The MCC tag inspector now follows the sign’s six read-only links in source. Independent in-memory checks confirmed all six class and datum pairs, including the external template. The render material uses the second reference (+8) in its 32-byte entry. The first is null. Native reader and desktop verification remain pending. No geometry conversion claimed.
+
 ## Remaining experiments
 
 All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.
