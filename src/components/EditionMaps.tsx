@@ -176,13 +176,13 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
         {overlay?'Hide collision':'Show collision'}</button>}
       {overlay&&<small>Gold outline · Halo 2 collision · {overlay.indices.length/3} triangles</small>}
       {result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy}
-        title="Place the model from the Asset Library, assign a map shader in Details, then choose Preview copied texture."
+        title="Place from the Asset Library. New single-material CE models use the saved texture automatically."
         onClick={()=>copyModel(collision!==undefined,true)}>
         {collision!==undefined?'Copy model, collision & texture for CE':'Copy visible model & texture for CE'}
       </button>}
       {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>copyModel(true)}>Copy model with collision for CE</button>}
       <button type="button" disabled={busy} onClick={()=>copyModel(false)}>Copy visible model only</button>
-      {modelCopy&&<small role="status">Copied {modelCopy.name}. In the Level Editor, choose Asset Library → Place copied model. Assign a CE material in Details. {modelCopy.obj.startsWith('# spark-dds-v1 ')&&'The original DDS stays in the model file, including when you share that file. '}{modelCopy.obj.includes('# spark-collision-v1\n')?'Includes collision geometry. CE uses the selected material for all surfaces.':'Collision must be generated from closed geometry.'}
+      {modelCopy&&<small role="status">Copied {modelCopy.name}. In the Level Editor, choose Asset Library → Place copied model. {modelCopy.obj.startsWith('# spark-dds-v1 ')?'New single-material CE models use the included texture. Existing copies keep their assignments. Sharing the model includes the original DDS. ':'Assign a CE material in Details. '}{modelCopy.obj.includes('# spark-collision-v1\n')?'Includes collision geometry. CE uses the selected material for all surfaces.':'Collision must be generated from closed geometry.'}
         <button type="button" onClick={()=>setModelCopy(null)}>Clear model</button></small>}
       <small>Drag to rotate · Scroll to zoom. Base color only. The ZIP includes the model, material and selected DDS. Game effects are excluded.</small>
       <button type="button" disabled={busy} onClick={()=>exportBundle()}>Export textured OBJ ZIP</button>

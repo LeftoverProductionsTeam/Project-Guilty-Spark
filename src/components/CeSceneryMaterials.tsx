@@ -262,7 +262,7 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
         <ShaderField material={name} privatePath={privatePath} value={path} choices={choices} assign={value => assign(name,value)}
           shaderId={tag?.id} preview={preview} onOpenShader={onOpenShader} artwork={artwork}/>
         {privatePath && <button type="button" disabled={path===privatePath}
-          title="Build a separate CE material with the saved DXT texture. Shared artwork stays unchanged."
+          title="Build a separate CE material with the saved texture. Shared artwork stays unchanged."
           onClick={()=>assign(name,privatePath)}>{path===privatePath?'Using saved texture':'Use saved texture in CE build'}</button>}
         {nativeReview&&artwork?.file&&(bitmap?<div style={{display:'grid',minWidth:0}}>
           <small style={{overflowWrap:'anywhere'}}>Shared bitmap · {bitmap.path}</small>

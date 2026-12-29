@@ -1,6 +1,6 @@
 import { exportMeshObj } from './haloObj';
 import { expect, it } from 'vitest';
-import { savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
+import { applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
@@ -74,6 +74,20 @@ const mapWithShaders: MapInspection = {...inspection,sha256:'c'.repeat(64),tags:
   {...meta,id:3,index:2,class:'bitm',path:'props/rock',references:[]},
   {...meta,id:4,index:3,class:'bitm',external:true,path:'ground/grass',references:[]},
 ]};
+
+it('assigns copied artwork only on a new single-material CE placement',()=>{
+  const model={...asset,materials:['billboard']};
+  const fresh={...project,assets:[model]};
+  const mesh={...mapped,artworkSha256:'d'.repeat(64)};
+  const bound=applyCopiedSceneryArtwork(fresh,inspection,model,mesh,false);
+  expect(bound.ceSceneryMaterials?.stone).toEqual({billboard:savedSceneryPath(mesh.artworkSha256)});
+  expect(applyCopiedSceneryArtwork(fresh,inspection,model,mesh,true)).toBe(fresh);
+  expect(applyCopiedSceneryArtwork(project,inspection,asset,mesh,false)).toBe(project);
+  expect(applyCopiedSceneryArtwork(fresh,inspection,model,mapped,false)).toBe(fresh);
+  expect(applyCopiedSceneryArtwork(fresh,null,model,mesh,false)).toBe(fresh);
+  const changed=assignCeShader(bound,model,'billboard','props/rock');
+  expect(applyCopiedSceneryArtwork(changed,inspection,model,mesh,false)).toBe(changed);
+});
 
 it('shares saved artwork only across matching OBJ bindings and releases it on undo',()=>{
   const digest='e'.repeat(64), path=savedSceneryPath(digest)!;

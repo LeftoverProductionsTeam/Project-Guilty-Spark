@@ -464,12 +464,13 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
   }
   if (!before) {
     await revealPagedControl(choice);
-    await expect(choice).toHaveValue('');
+    const initialShader=extra?.copiedFrom?signShader:'';
+    await expect(choice).toHaveValue(initialShader);
     await choice.selectOption(shader);
     await expect(choice).toHaveValue(shader);
     await choice.blur();
     await main.keyboard.press('Control+z');
-    await expect(choice).toHaveValue('');
+    await expect(choice).toHaveValue(initialShader);
     await main.keyboard.press('Control+y');
     await expect(choice).toHaveValue(shader);
     if (highPolyPath) {

@@ -477,13 +477,19 @@ pub(crate) fn validate_baked_page(bytes: &[u8], header: &MapHeader, tag_data: us
 pub(crate) fn validate_scenery_art(bytes:&[u8],header:&MapHeader,tag_data:usize,dds:&[u8;128],expected:&str)->Result<()> {
     use sha2::{Digest,Sha256};
     let meta=read_top_mip_metadata(bytes,header,tag_data,0)?;
-    if meta.external || meta.raw_offset<2048 || !matches!(meta.format,"DXT1"|"DXT3"|"DXT5") {
-        return invalid("The compiled scenery needs an embedded DXT texture");
+    if meta.external || meta.raw_offset<2048 {
+        return invalid("The compiled scenery needs an embedded texture");
     }
     let word=|offset:usize|u32::from_le_bytes(dds[offset..offset+4].try_into().unwrap());
+    let format_matches=match meta.format {
+        "BGRX8"=>word(80)==0x40 && word(84)==0,
+        "BGRA8"=>word(80)==0x41 && word(84)==0,
+        "DXT1"|"DXT3"|"DXT5"=>word(80)==4 && meta.format.as_bytes()==&dds[84..88],
+        _=>false,
+    };
     if meta.image_count!=1 || meta.swizzled || u32::from(meta.width)!=word(16) ||
         u32::from(meta.height)!=word(12) || u32::from(meta.mipmaps)+1!=word(28).max(1) ||
-        meta.format.as_bytes()!=&dds[84..88] {
+        !format_matches {
         return invalid("The compiled scenery texture changed size, format or mip count. The map was rejected.");
     }
     let (_,last)=select_mip(&meta,usize::from(meta.mipmaps))?;

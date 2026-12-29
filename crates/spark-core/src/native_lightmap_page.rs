@@ -8,7 +8,7 @@ struct Page {
     pixels: Range<usize>,
 }
 
-// Spark's own writer for a single flat, already-compressed texture. Format
+// Spark's own writer for a single flat, already-encoded texture. Format
 // reference: SnowyMouse/invader src/tag/hek/definition/bitmap.json,
 // Aerocatia, 696830ff80af227e84e7237c2ef26eb2301ed110.
 pub(crate) fn scenery_bitmap(dds: &[u8]) -> Result<Vec<u8>> {
@@ -20,15 +20,18 @@ pub(crate) fn scenery_bitmap(dds: &[u8]) -> Result<Vec<u8>> {
     if !w.is_power_of_two() || !h.is_power_of_two() || w > 4096 || h > 4096 {
         return invalid("CE scenery needs power-of-two texture dimensions up to 4096");
     }
-    let (format,kind,stride) = match &dds[84..88] {
-        b"DXT1" => ("DXT1",0,8),
-        b"DXT3" => ("DXT3",1,16),
-        b"DXT5" => ("DXT5",2,16),
-        _ => return invalid("Choose a DXT1, DXT3 or DXT5 texture for CE scenery"),
+    let (format,kind,encoding,stride) = match &dds[84..88] {
+        b"DXT1" => ("DXT1",0,14,8),
+        b"DXT3" => ("DXT3",1,15,16),
+        b"DXT5" => ("DXT5",2,16,16),
+        [0,0,0,0] if word(80)==0x40 => ("BGRX8",4,10,4),
+        [0,0,0,0] if word(80)==0x41 => ("BGRA8",4,11,4),
+        _ => return invalid("Choose a DXT1, DXT3, DXT5, BGRA8 or BGRX8 texture for CE scenery"),
     };
+    let compressed=encoding>=14;
     let levels = word(28).max(1) as usize;
     let pixels = &dds[128..];
-    let span = |level| crate::bitmap_preview::flat_mip_span(w as u16,h as u16,true,stride,levels,level,pixels.len(),false);
+    let span = |level| crate::bitmap_preview::flat_mip_span(w as u16,h as u16,compressed,stride,levels,level,pixels.len(),false);
     let top = span(0)?;
     let last = span(levels-1)?;
     if last.offset + last.size != pixels.len() {
@@ -63,8 +66,8 @@ pub(crate) fn scenery_bitmap(dds: &[u8]) -> Result<Vec<u8>> {
     entry[4..6].copy_from_slice(&(w as u16).to_be_bytes());
     entry[6..8].copy_from_slice(&(h as u16).to_be_bytes());
     entry[9]=1;
-    entry[13]=14+kind;
-    entry[15]=3;
+    entry[13]=encoding;
+    entry[15]=if compressed {3} else {1};
     entry[20..22].copy_from_slice(&((levels-1) as u16).to_be_bytes());
     let crc=checksum(&tag);
     tag[40..44].copy_from_slice(&crc);
@@ -339,13 +342,13 @@ mod tests {
     }
 
     #[test]
-    fn scenery_keeps_exact_compressed_mips() -> Result<()> {
-        for (format,size) in [("DXT1",8),("DXT3",16),("DXT5",16)] {
+    fn scenery_keeps_exact_authored_mips() -> Result<()> {
+        for (format,size) in [("DXT1",8),("DXT3",16),("DXT5",16),("BGRA8",64),("BGRX8",64)] {
             let mut dds=crate::bitmap_preview::dds_top_mip(8,4,format,&vec![7;2*size])?;
             dds[10]|=2;
             dds[28]=2;
             dds[108..112].copy_from_slice(&0x401008u32.to_le_bytes());
-            dds.extend(vec![9;size]);
+            dds.extend(vec![9;if format.starts_with("DXT"){size}else{32}]);
             let tag=scenery_bitmap(&dds)?;
             assert_eq!(&tag[172..tag.len()-112],&dds[128..]);
             assert_eq!(tag[40..44],checksum(&tag));

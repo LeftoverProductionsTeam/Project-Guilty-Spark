@@ -54,6 +54,16 @@ export function savedSceneryPath(digest?:string|null) {
     ? 'scenery/spark_art/gs_'+digest.slice(0,32)+'_art' : undefined;
 }
 
+// A fresh one-material transfer is unambiguous. Never change a reused model's
+// existing placements, even if its creator deliberately left it unassigned.
+export function applyCopiedSceneryArtwork(project:Project,inspection:MapInspection|null|undefined,
+  asset:Asset,mesh:MeshData,reused:boolean):Project {
+  const path=savedSceneryPath(mesh.artworkSha256);
+  if (!path || reused || !asset.hasUvs || asset.materials.length!==1 ||
+      project.ceSceneryMaterials?.[asset.id] || !isCeSourceBuild(project,inspection)) return project;
+  return assignCeShader(project,asset,asset.materials[0],path);
+}
+
 // Only locally bound artwork uses negative renderer IDs. Native tag IDs are unsigned.
 export function savedScenerySlots(assets:Asset[],meshes:Record<string,MeshData>,bindings:Project['ceSceneryMaterials']) {
   const slots = new Map<string,{id:number;assetId:string;assetSha256:string}>();
