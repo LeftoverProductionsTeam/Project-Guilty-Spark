@@ -11506,6 +11506,17 @@ try{
     await expect(rows).toHaveCount(1);
     await main.keyboard.press('Control+z');
     await expect(rows).toHaveCount(2);
+    const manualTrigger=main.getByLabel('Mission trigger 2',{exact:true});
+    await manualTrigger.selectOption('timer');
+    await expect(warning.locator('code')).toHaveText(['gs_complete_2']);
+    await click('button','Cancel change');
+    await expect(manualTrigger).toHaveValue('manual');
+    await manualTrigger.selectOption('timer');
+    await click('button','Change trigger and remove callback');
+    await expect(manualTrigger).toHaveValue('timer');
+    await expect(rows).toHaveCount(2);
+    await main.keyboard.press('Control+z');
+    await expect(manualTrigger).toHaveValue('manual');
     await click('button','Remove beat 2');
     await expect(warning.locator('code')).toHaveText(['gs_complete_2']);
     await click('button','Remove and delete callback');

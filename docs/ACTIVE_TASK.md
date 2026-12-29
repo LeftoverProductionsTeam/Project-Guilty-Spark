@@ -2,13 +2,14 @@
 
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
+Manual trigger change review: types passed. Invader CE/MCC before/after kept gs_complete_3, removed only gs_complete_2. Installed Cancel/Undo pending.
 Import Spark model accepts ZIP or textured H2 Spark OBJ. Five Zanzibar variants × three poses matched Copy after rename; SHA-256 check rejected truncation, DDS, impact and pose changes before placement. Types, 45 tests and isolated 2048² DXT1 round trip passed (metal/ice, clipboard unchanged, 48 MiB guard). Installed OBJ pending.
 Area rules all/leave + hold/holdAll (1–600s): 110 tests, types, Rust parse. Editable ZIP remap, JSON reload, Invader gbx-custom/mcc-cea 5 scripts each, 1 global for arrival/exit, 3 for holds, 5 with ZIP pickup retargeting to a placed non-starting weapon. Rust build and live co-op pending.
 Mission: Jump to objective, pane-only scroll, wrapping labels. Types, CSS, session syntax and isolated focus/scroll passed. Desktop overflow, Add and Jump pending.
 H2 ZIP 41f849ff direct hashes matched. SPARK_QA_ZANZIBAR_SIGN Copy → Undo → damaged OBJ → renamed OBJ exact → Undo → ZIP Cancel → rotation → Redo ID reuse: syntax/types passed, installed pending.
 CE hull impacts without DDS: Copy/Workshop Zanzibar default/ice geometry, types and Rust mapping passed. Compile, installed transfer and impact readback pending.
 Linked hull snap 025e0023: eight tests, types and isolated Rust bounds passed. Native and installed snap pending.
-Firefight rules exchange (66d124e6 and prior) reuses firefight-authoring.json and wave remapping. 84 tests passed including missing/duplicate destinations, Undo and map-zone reuse. Lifecycle invalid retry, Cancel, replace, Undo/Redo, Save and controller readback pending.
+Firefight rules 66d124e6: 84 tests (wave remap, Undo, zones). Installed retry, Cancel, replace, history, Save and controller readback pending.
 Firefight wave/controller readback isolated Rust types passed. Invader CE/MCC 2 waves, 3 groups after retry, import and JSON reload: 8 void scripts, 10 globals. Pending compiled_round_requires_all_waves_and_correct_activation, installed rebuild and second round. See COMPATIBILITY_MATRIX.md.
 C-001 prior pose, ZIP and impact evidence at 025e0023. Collision view outlines selected imported and native geometry. Types passed. Zanzibar placement 26 transformed outline matched 16 source vertices, 24 edges and 24 triangles in memory. Run linked_collision_uses_default_and_overridden_materials and installed ce-scenery with SPARK_QA_ZANZIBAR_SIGN=1 for original yaw, selected overlay, 12 metal/12 ice, both images and native gameplay. Rendering and native acceptance pending.
 33 CE impact choices matched Invader shader bytes, 43 focused tests passed. Run saved_impact_uses_canonical_material_numbers.

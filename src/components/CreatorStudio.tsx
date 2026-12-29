@@ -269,7 +269,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     }catch(error){setError(error instanceof Error?error.message:String(error))}
   }
   function changeTrigger(beat:MissionBeat,trigger:MissionBeat['trigger']){
-    if(!['escort','encounterCleared'].includes(trigger)&&releasedCampaignGroup(project.quickForge,studio.missions,beat.id)){
+    if(trigger===beat.trigger)return;
+    if(beat.trigger==='manual'||(!['escort','encounterCleared'].includes(trigger)&&releasedCampaignGroup(project.quickForge,studio.missions,beat.id))){
       setRemoval({id:beat.id,missions:studio.missions,replacement:trigger});
       return;
     }
@@ -287,6 +288,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     }
     setRemoval(undefined);
     const trigger=removal?.id===beat.id&&removal.missions===studio.missions?removal.replacement:undefined;
+    if(trigger&&beat.trigger==='manual')return updateBeat(beat.id,missionTriggerChange(beat,trigger));
     const next={ ...studio, missions: trigger
       ? studio.missions.map(row=>row===beat?{...beat,...missionTriggerChange(beat,trigger),encounterName:''}:row)
       : studio.missions.filter(row => row.id !== beat.id) };
@@ -853,9 +855,10 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           </div>:
         <label title="Use the exact encounter name from the scenario.">{['encounterCleared','escort'].includes(beat.trigger)?'Encounter name':'Encounter name (optional)'}<input list={encounterChoices} maxLength={128} value={beat.encounterName} placeholder="scenario encounter reference" onChange={e => updateBeat(beat.id, { encounterName: e.target.value })}/></label>}<button className="studio-beat-remove" type="button" aria-label={`Remove beat ${i + 1}`} disabled={usedAsCondition(beat.id) || (removal?.id===beat.id && removal.missions===studio.missions)} title={usedAsCondition(beat.id)?'Remove dependent objective conditions first.':'Remove this mission beat'} onClick={() => removeObjective(i)}><Trash2 size={15}/></button></div>
         {removal?.id===beat.id && removal.missions===studio.missions &&
-          <div role="group" aria-label={removal.replacement?"Choose when the group spawns":"Review mission script changes"} onKeyDown={event=>{
+          <div role="group" aria-label={removal.replacement&&pendingGroup?"Choose when the group spawns":"Review mission script changes"} onKeyDown={event=>{
             if(event.key==='Escape'){event.stopPropagation();setRemoval(undefined);}
           }}>
+            {removal.replacement&&beat.trigger==='manual'&&<p role="alert">Changing how this objective finishes removes <code>{manualCallback(beat,i+1)}</code>. Update scripts that call it before rebuilding. Later objectives keep their numbers.</p>}
             {!removal.replacement&&studio.missions.slice(i).some(row=>row.trigger==='manual')&&<>
             <p role="alert">Removing this beat changes HaloScript calls. Update any scripts that use these names before rebuilding.</p>
             <ul>{studio.missions.map((row,index)=>index>=i && row.trigger==='manual' &&
@@ -865,7 +868,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             <div className="button-row">
               <button type="button" autoFocus onClick={()=>setRemoval(undefined)}>{removal.replacement?'Cancel change':'Cancel removal'}</button>
               <button type="button" onClick={()=>removeObjective(i)}>
-                {removal.replacement?'Change and keep inactive':pendingGroup?'Remove and keep inactive':studio.missions.slice(i+1).some(row=>row.trigger==='manual')?'Remove and renumber':'Remove and delete callback'}
+                {removal.replacement?(pendingGroup?'Change and keep inactive':'Change trigger and remove callback'):pendingGroup?'Remove and keep inactive':studio.missions.slice(i+1).some(row=>row.trigger==='manual')?'Remove and renumber':'Remove and delete callback'}
               </button>
               {pendingGroup&&<button type="button" onClick={()=>removeObjective(i,true)}>{removal.replacement?'Change and spawn at map start':'Remove and spawn at map start'}</button>}
             </div>
