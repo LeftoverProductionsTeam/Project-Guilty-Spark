@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { applyHaloBlend, genericCombiner } from './haloTransparency';
-import { resolveHaloPasses, createHaloMaterial, createHaloMaterialPasses, updateHaloMaterial } from './haloMaterial';
+import { savedSceneryShader, resolveHaloPasses, createHaloMaterial, createHaloMaterialPasses, updateHaloMaterial } from './haloMaterial';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import type { MapHeader, Tag } from './types';
 import type { ShaderPreview, ShaderStage } from './types';
@@ -28,6 +28,20 @@ const metadata: ShaderPreview = {
   stages: [stage],
 };
 describe('native material repeats',()=>{
+  it('renders saved scenery as a one-sided CE model with alpha cutouts',()=>{
+    const base=new THREE.DataTexture(null,128,256);
+    const binding=resolveHaloPasses(undefined,base,null,savedSceneryShader,{});
+    try {
+      const material=binding.passes[0] as THREE.ShaderMaterial;
+      expect(material.uniforms.kind.value).toBe(1);
+      expect(material.uniforms.alphaTest.value).toBe(true);
+      expect(material.side).toBe(THREE.FrontSide);
+      expect(resolveHaloPasses(binding,base,null,savedSceneryShader,{})).toBe(binding);
+    } finally {
+      binding.passes.forEach(pass=>pass.dispose());
+      base.dispose();
+    }
+  });
   it('applies independent U/V ratios and updates only changed bindings',()=>{
     const base=new THREE.DataTexture(null,256,128),primaryDetail=new THREE.DataTexture(null,32,64);
     const secondaryDetail=new THREE.DataTexture(null,128,128),microDetail=new THREE.DataTexture(null,128,32);

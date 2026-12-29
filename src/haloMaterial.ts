@@ -4,6 +4,12 @@
  */
 import * as THREE from 'three';
 import type {ShaderPreview} from './types';
+
+// A private material has no stock tag to inspect until CE compilation.
+// Match the generated shader_model defaults checked during cache readback.
+export const savedSceneryShader:ShaderPreview={
+  kind:'model',alphaTest:true,twoSided:false,uvScale:[1,1],
+};
 import {skyLightDirection,sunlightPosition} from './environment';
 import {applyHaloBlend,genericCombiner,haloWaveGlsl} from './haloTransparency';
 import {glassWithoutDiffuse,nativeMeterInputs,nativeBumpedReflection} from './nativeShaderTextures';

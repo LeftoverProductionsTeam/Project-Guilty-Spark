@@ -6,7 +6,7 @@ import { shaderLegend, shaderForTriangle } from '../renderView';
 import { batchBspGeometry, batchOpaqueObjectGeometry, renderIndices } from '../haloGeometry';
 import { materialLightmapKey } from '../haloLightmap';
 import type {SourceObjectLighting} from '../haloLightmap';
-import { resolveHaloPasses, type HaloPassBinding, updateHaloMaterial } from '../haloMaterial';
+import { savedSceneryShader, resolveHaloPasses, type HaloPassBinding, updateHaloMaterial } from '../haloMaterial';
 import {glassWithoutDiffuse,inactivePlasma,nativeMeterInputs} from '../nativeShaderTextures';
 import {createChromaMaterial} from '../chromaKey';
 const EMPTY_SHADER_TEXTURES: Record<number, THREE.Texture> = {};
@@ -148,7 +148,9 @@ export default function HaloMesh({
       const [tagText,lightPageKey]=key.split('|'),tag=Number(tagText);
       const lightMap=lightPageKey?(lightmapTextures[lightPageKey]??null):null;
       let passes:THREE.Material[];
-      const metadata=shaderMetadata[tag],meterInputs=nativeMeterInputs(metadata,data.stationaryFunctionValues),meterUnavailable=metadata?.kind==='meter'&&!meterInputs;
+      const metadata=tag<0 && data.source==='obj' && data.artworkSha256
+        ? savedSceneryShader : shaderMetadata[tag];
+      const meterInputs=nativeMeterInputs(metadata,data.stationaryFunctionValues),meterUnavailable=metadata?.kind==='meter'&&!meterInputs;
       // Retain the source range for selection, wireframe and material inspection.
       // An inactive additive shield must not write the gray fallback or depth.
       if(!wireframe&&inactivePlasma(metadata,data.stationaryFunctionValues)){
@@ -157,7 +159,7 @@ export default function HaloMesh({
       }
       if(!meterUnavailable&&(shaderTextures[tag]||glassWithoutDiffuse(metadata))&&!wireframe){
         const extra=extraForShader(extraTextures,tag);
-        const source=shaderMetadata[tag],change=source?.changeColorSource?data.changeColors?.[source.changeColorSource-1]:undefined;
+        const source=metadata,change=source?.changeColorSource?data.changeColors?.[source.changeColorSource-1]:undefined;
         const resolved=resolveHaloPasses(committed.current?.sourceObject===sourceObject?committed.current.native.get(key):undefined,shaderTextures[tag]??null,lightMap,
           source?.kind==='meter'?{...source,meterInputs:meterInputs!}:change?{...source,changeColor:change}:source,extra,sky);
         native.set(key,resolved);

@@ -957,6 +957,10 @@ impl<T: ModelPlacements> Plan<T> {
                 model.artwork_header.as_ref().ok_or_else(||fail("Missing scenery texture header"))?,
                 model.expected_mesh.artwork_sha256.as_deref().ok_or_else(||fail("Missing scenery texture identity"))?)?;
             let shader=find("soso").ok_or_else(||fail("Compiled scenery is missing its model shader"))?;
+            if !shader.shader_preview.as_ref().is_some_and(|preview|
+                preview.alpha_test && !preview.two_sided && preview.uv_scale==[1.0,1.0]) {
+                return invalid("The saved model material changed its transparency, visible sides or texture scale during compilation");
+            }
             if !shader.fields.iter().any(|f|f.key=="shader-base-bitmap" && f.value.as_u64()==Some(u64::from(bitmap.id))) {
                 return invalid("The compiled scenery shader does not use its saved texture");
             }
