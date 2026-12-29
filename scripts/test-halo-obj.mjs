@@ -209,6 +209,16 @@ if(process.argv.includes('--zanzibar-section')){
         const metal=withImpact('metal_thin'),meta=JSON.parse(Buffer.from(metal['source.json']).toString());
         assert.equal(meta.impactMaterial,'metal_thin');
         assert.equal(meta.physicsTags.length,2);
+        const grouped=slots=>unzipSync(mccTexturedObj(model,bytes,source,section.collision,decoded,frame,'metal_thin',slots));
+        const mixed=grouped({1:'ice'}),info=JSON.parse(Buffer.from(mixed['source.json']).toString());
+        assert.equal(info.collisionImpacts[1],'ice');
+        assert.throws(()=>grouped({1:'bad'}),/collision group/);
+        assert.throws(()=>grouped({999999:'ice'}),/collision group/);
+        for(const [i,path] of info.physicsTags.entries()){
+          const group=info.collisionMaterialNames.indexOf(info.physicsMaterials[i]);
+          assert(group>=0);
+          assert.equal(Buffer.from(mixed[path]).readUInt16BE(98),group===1?31:6);
+        }
         assert.notEqual(meta.shaderTag,infoTag.shaderTag);
         for(const [dir,names] of [['physics',meta.physicsMaterials],['models',meta.renderMaterials]]){
           const jms=Buffer.from(metal[dir+'/base superhigh.jms']).toString().split('\n');

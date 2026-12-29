@@ -50,6 +50,7 @@ function ModelImage({map,index}:{map:Layout;index:number}) {
 function EditionImage({map,index,model,collision}:{map:Layout;index:number;model?:number;collision?:number}) {
   const [image,setImage]=useState(0);
   const [impact,setImpact]=useState('');
+  const [collisionOverrides,setCollisionOverrides]=useState<Record<number,string>>({});
   const [result,setResult]=useState<{
     encoded:string;bytes:Uint8Array<ArrayBuffer>;levels:number;images:number;hash:string;datum:number;
     decoded:ReturnType<typeof decodeHaloDds>;asset?:RigidAsset;
@@ -94,6 +95,13 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     finally{setBusy(false);}
   }
   const [overlay,setOverlay]=useState<ReturnType<typeof mccCollisionMesh>>();
+  const [highlight,setHighlight]=useState('');
+  const shownCollision=useMemo(()=>{
+    if(!overlay||!highlight)return overlay;
+    const indices=overlay.parts?.filter(part=>part.name===highlight).flatMap(part=>
+      overlay.indices.slice(part.indexStart,part.indexStart+part.indexCount));
+    return indices?.length?{...overlay,indices,parts:[{name:highlight,indexStart:0,indexCount:indices.length}]}:overlay;
+  },[overlay,highlight]);
   // EditionImage is keyed by the source digest and selected tag. Keep only
   // this preview's checked geometry for overlay, placement and source export.
   const hullRef=useRef<MccCollision|null>(null);
@@ -105,7 +113,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     return hull;
   }
   async function toggleCollision(){
-    if(overlay){setOverlay(undefined);return;}
+    if(overlay){setHighlight('');setOverlay(undefined);return;}
     if(busy||collision===undefined)return;
     setBusy(true);setProblem('');
     try{
@@ -137,7 +145,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       const tag=ceSource&&includeTag?await bitmapTag(result):undefined;
       if(!canvas.current)return;
       const zip=mccTexturedObj(mesh,result.bytes,{mapSha:map.sha,model:datum,shader,
-        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource?result.decoded:undefined,tag,tag?impact:'');
+        bitmap:result.datum,image,payloadSha:result.hash},hull,ceSource?result.decoded:undefined,tag,tag?impact:'',tag&&impact?collisionOverrides:{});
       downloadLocalBlob('h2_'+label+'_'+(image+1)+(ceSource?'_ce_source':hull?'_collision':'')+'.zip',new Blob([new Uint8Array(zip)],{type:'application/zip'}));
       setProblem('');
     }catch(error){setProblem(String(error));}
@@ -178,7 +186,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       const stem=mesh.label.split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60)||'model';
       const name='h2_'+stem+'_'+datum.toString(16);
       const obj=exportMeshObj(mesh,name);
-      const selected=withTexture&&withCollision&&options?.direct?impact:'';
+      const selected=withTexture&&options?.direct?impact:'';
       const model={name,obj:[
         '# Halo 2 MCC map SHA-256 '+map.sha,
         '# Render model '+datum.toString(16)+' shader '+shader.toString(16),
@@ -209,12 +217,13 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     <canvas ref={canvas} hidden={!result||!!result.asset} aria-label={'Image '+(image+1)+' of '+label}/>
     {result?.asset&&<>
       <Suspense fallback={<small>Loading model…</small>}>
-        <RigidPreview data={result.asset.mesh} image={result.decoded} collision={overlay}/>
+        <RigidPreview data={result.asset.mesh} image={result.decoded} collision={shownCollision}/>
       </Suspense>
       {collision!==undefined&&<button type="button" aria-pressed={!!overlay} disabled={busy} onClick={toggleCollision}>
         {overlay?'Hide collision':'Show collision'}</button>}
-      {overlay&&<small>Gold outline · Halo 2 collision · {overlay.indices.length/3} triangles</small>}
-      {collision!==undefined&&options?.direct&&<label>CE impact material
+      {shownCollision&&<small>Gold outline · {highlight?'Group '+(Number(highlight.slice('collision_material_'.length))+1):'Halo 2 collision'} · {shownCollision.indices.length/3} triangles
+        {highlight&&<button type="button" onClick={()=>setHighlight('')}>Show all groups</button>}</small>}
+      {options?.direct&&<label>CE impact material
         <select value={impact} disabled={busy} onChange={e=>setImpact(e.target.value)}>
           <option value="">Assign later</option>
           {ceImpactMaterials.map(([id,name])=><option key={id} value={id}>{name}</option>)}
@@ -236,8 +245,28 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>exportBundle(true)}
         title="Includes a separate collision.obj in the same coordinates. Physics settings are excluded.">Export ZIP with collision</button>}
       {collision!==undefined&&<>
+        {includeTag&&impact&&<details>
+          <summary>Collision materials for the CE source ZIP</summary>
+          <small>Direct placement uses the default material. The ZIP can assign a different impact to each group.</small>
+          {!overlay?<button type="button" disabled={busy} onClick={toggleCollision}>Show collision groups</button>:
+            [...new Set(overlay.parts?.map(part=>part.name))].map(name=>{
+              const slot=Number(name.slice('collision_material_'.length));
+              return <div key={name} style={{display:'flex',gap:4}}>
+                <button type="button" aria-pressed={highlight===name} title="Show this group in gold" onClick={()=>setHighlight(highlight===name?'':name)}>Group {slot+1}</button>
+                <select aria-label={'Impact for group '+(slot+1)} disabled={busy} value={collisionOverrides[slot]??''} onChange={event=>{
+                  const next={...collisionOverrides};
+                  if(event.target.value)next[slot]=event.target.value;else delete next[slot];
+                  setCollisionOverrides(next);
+                }}>
+                  <option value="">Use default</option>
+                  {ceImpactMaterials.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+                </select>
+              </div>;
+            })}
+          {Object.keys(collisionOverrides).length>0&&<button type="button" disabled={busy} onClick={()=>setCollisionOverrides({})}>Reset groups</button>}
+        </details>}
         <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>
-        <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} {includeTag?impact?'The chosen material applies to every collision surface. The CE shader keeps the original mip levels.':'The CE shader keeps the original mip levels. Choose a collision material before compiling.':'Create a CE bitmap and assign the model and collision materials before compiling.'}</small>
+        <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} {includeTag?impact?Object.keys(collisionOverrides).length?'The ZIP includes your group overrides and original mip levels.':'The default material applies to every collision surface. The CE shader keeps the original mip levels.':'The CE shader keeps the original mip levels. Choose a collision material before compiling.':'Create a CE bitmap and assign the model and collision materials before compiling.'}</small>
       </>}
       </>:<small>This texture exceeds the 2 MiB ZIP entry limit. {options?.direct?'Copy the textured model directly or export its CE bitmap separately.':'Export the DDS separately.'}</small>}
     </>}

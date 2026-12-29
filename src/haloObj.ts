@@ -289,7 +289,7 @@ function ceBaseShader(material:string,impact=0) {
  * The source shader is identified but its runtime effects aren't reproduced. */
 export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
   mapSha:string; model:number; shader:number; bitmap:number; image:number; payloadSha:string;
-},collision?:MccCollision,ceSource?:RgbaSource,ceBitmap?:Uint8Array,impact='') {
+},collision?:MccCollision,ceSource?:RgbaSource,ceBitmap?:Uint8Array,impact='',collisionOverrides:Readonly<Record<number,string>>={}) {
   const stem='h2_'+source.model.toString(16)+'_'+(source.image+1);
   const groups=objSurfaceGroups(mesh);
   if(mesh.source!=='halo2-mcc-rigid'||groups.length!==1||
@@ -309,12 +309,28 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
     const layout=crc32(dds.subarray(0,128)).toString(16).padStart(8,'0');
     const key='gs_'+source.payloadSha.slice(0,12).toLowerCase()+layout+(impactIndex<0?'x':impactIndex);
     const visual=exportMeshJms({...mesh,parts:mesh.parts?.map(part=>({...part,name:key+'_v'}))});
-    const collisionMaterialNames=collision.materials.map((_,i)=>key+'_'+i.toString(16)+'p');
+    const overrides=Object.entries(collisionOverrides);
+    for(const [slot,id] of overrides){
+      if(!impact||!ceBitmap||!Number.isInteger(Number(slot))||String(Number(slot))!==slot||
+          Number(slot)<0||Number(slot)>=collision.materials.length||!ceImpactMaterials.some(([key])=>key===id))
+        throw Error('Choose a default CE material and check each collision group before exporting.');
+    }
+    const collisionImpacts=collision.materials.map((_,i)=>collisionOverrides[i]||impact);
+    const collisionMaterialNames=collision.materials.map((_,i)=>{
+      const choice=collisionImpacts[i];
+      const suffix=choice===impact?'':ceImpactMaterials.findIndex(([id])=>id===choice).toString(36);
+      const name=key+'_'+i.toString(16)+(suffix?suffix+'q':'p');
+      if(name.length>31)throw Error('This collision group exceeds the CE material name limit.');
+      return name;
+    });
     const physics=exportMeshJms(collisionGeometry(collision,index=>collisionMaterialNames[index]));
     if(physics.topology.boundaryEdges)throw Error('Collision must form a closed surface for CE.');
     const bitmap='bitmaps/'+visual.materials[0]+'.tif';
     if(impact&&(!ceBitmap||impactIndex<0))throw Error('Choose a CE impact material and an image that supports CE bitmap export.');
     const physicsTags=impact?physics.materials.map(name=>'tags/shaders/'+name+'.shader_model'):[];
+    const physicsImpacts=physics.materials.map(name=>collisionImpacts[collisionMaterialNames.indexOf(name)]);
+    if(overrides.some(([slot])=>!physics.materials.includes(collisionMaterialNames[Number(slot)])))
+      throw Error('This collision group has no faces. Reset its material before exporting.');
     const bitmapTag=ceBitmap?'tags/bitmaps/'+visual.materials[0]+'.bitmap':null;
     const shaderTag=ceBitmap?'tags/shaders/'+visual.materials[0]+'.shader_model':null;
     if(ceBitmap){
@@ -330,11 +346,16 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
       collisionMaterialIds:collision.materials,
       collisionMaterialNames,
       physicsMaterials:physics.materials,physicsTags,impactMaterial:impact||null,
+      ...(impact?{collisionImpacts,physicsImpacts}:{}),
       renderMaterials:visual.materials,texture:stem+'.dds',
       bitmapTag,shaderTag,bitmapSource:includeTiff?bitmap:null,bitmapWidth:ceSource.width,bitmapHeight:ceSource.height,
       pending:[...(bitmapTag?[]:['CE bitmap tag creation','shader assignment']),...(impact?[]:['physics material assignment']),'native compilation','playtest']};
     return sourceTreeZip([
-      ...physicsTags.map(name=>({name,contents:ceBaseShader(visual.materials[0],impactIndex)})),
+      ...physicsTags.map((name,i)=>{
+        const index=ceImpactMaterials.findIndex(([id])=>id===physicsImpacts[i]);
+        if(index<0)throw Error('Check the collision material names before exporting.');
+        return {name,contents:ceBaseShader(visual.materials[0],index)};
+      }),
       ...(shaderTag?[{name:shaderTag,contents:ceBaseShader(visual.materials[0],impactIndex<0?0:impactIndex)}]:[]),
       ...(bitmapTag&&ceBitmap?[{name:bitmapTag,contents:ceBitmap}]:[]),
       ...(includeTiff?[{name:bitmap,contents:encodeHaloSourceTiff(ceSource)}]:[]),
