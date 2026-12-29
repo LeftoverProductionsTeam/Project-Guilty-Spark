@@ -107,6 +107,20 @@ it('keeps CE resource filenames out of linked missions without changing MCC name
 import { missionTriggerChange, addMissionStep, extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
 
 describe('Project-integrated Creator Studio', () => {
+  it('counts continuous occupancy for timed area objectives and resets broken holds',()=>{
+    const studio=emptyCreatorStudio();
+    const [step]=addMissionStep([],'hold','triggerVolume');
+    const solo={...step,triggerRef:'pad',areaRule:'hold' as const,timerSeconds:1};
+    const all={...solo,id:'all',areaRule:'holdAll' as const,timerSeconds:600};
+    studio.missions=[solo,all];
+    const body=exportHaloCeMission(studio).content;
+    expect(body).toContain('(set gs_hold_1 (if (volume_test_objects pad (players)) (+ gs_hold_1 1) 0)) (> gs_hold_1 30)');
+    expect(body).toContain('(set gs_hold_2 (if (and (> (list_count (players)) 0) (volume_test_objects_all pad (players))) (+ gs_hold_2 1) 0)) (> gs_hold_2 18000)');
+    expect({...solo,...missionTriggerChange(solo,'timer')}).toMatchObject({timerSeconds:5,areaRule:undefined});
+    for(const timerSeconds of [0,-1,2.5,601,undefined])
+      expect(()=>exportHaloCeMission({...studio,missions:[{...solo,timerSeconds}]})).toThrow(/hold time/);
+  });
+
   it('arms area evacuation on entry and requires a nonempty player list for regrouping and exit',()=>{
     const studio=emptyCreatorStudio();
     const [step]=addMissionStep([],'rally','triggerVolume');

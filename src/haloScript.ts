@@ -298,8 +298,16 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
         }
         const occupied='(volume_test_objects '+ref+' (players))';
         const withPlayers=(test:string)=>'(and (> (list_count (players)) 0) '+test+')';
-        if(beat.areaRule==='all'){
-          scripted.push(...wait(withPlayers('(volume_test_objects_all '+ref+' (players))'),15));
+        const together=withPlayers('(volume_test_objects_all '+ref+' (players))');
+        if(beat.areaRule==='hold'||beat.areaRule==='holdAll'){
+          const counter='gs_hold_'+(i+1);
+          const inside=beat.areaRule==='holdAll'?together:occupied;
+          globals.push('(global short '+counter+' 0)');
+          // The first occupied sample starts the interval. Count elapsed ticks only.
+          scripted.push('  (set '+counter+' 0)',
+            ...wait('(begin (set '+counter+' (if '+inside+' (+ '+counter+' 1) 0)) (> '+counter+' '+ticks(beat.timerSeconds!*1000)+'))',1));
+        }else if(beat.areaRule==='all'){
+          scripted.push(...wait(together,15));
         }else if(beat.areaRule==='leave'){
           // An empty area at startup is not an evacuation. Wait for entry first.
           scripted.push(...wait(occupied,1),...wait(withPlayers('(not '+occupied+')'),15));

@@ -990,8 +990,11 @@ impl CreatorStudio {
                 || beat.timer_seconds.is_some_and(|n| n>600)
                 || beat.hud_text.as_ref().is_some_and(|text|text.encode_utf16().count()>254||text.chars().any(char::is_control))
             { return invalid("Invalid Creator Studio mission beat"); }
-            if beat.area_rule.as_deref().is_some_and(|rule|beat.trigger!="triggerVolume" || beat.transport_insertion.is_some() || !matches!(rule,"all"|"leave")) {
+            if beat.area_rule.as_deref().is_some_and(|rule|beat.trigger!="triggerVolume" || beat.transport_insertion.is_some() || !matches!(rule,"all"|"leave"|"hold"|"holdAll")) {
                 return invalid("Choose a player arrival rule or an aircraft insertion for this area.");
+            }
+            if matches!(beat.area_rule.as_deref(),Some("hold"|"holdAll")) && !beat.timer_seconds.is_some_and(|seconds|(1..=600).contains(&seconds)) {
+                return invalid("Set the area hold time to 1–600 whole seconds.");
             }
             if beat.transport_insertion.as_deref().is_some_and(|role|!["escort","triggerVolume"].contains(&beat.trigger.as_str())||beat.squad_number.is_some()||!["pelican","spirit"].contains(&role)){return invalid("Dropship insertion requires a shared native escort or area objective");}
             if beat.encounter_team.as_deref().is_some_and(|team|!matches!(beat.trigger.as_str(),"escort"|"encounterCleared")||!["source","human","covenant","flood"].contains(&team)){return invalid("Encounter team needs a native combat or survivor objective");}

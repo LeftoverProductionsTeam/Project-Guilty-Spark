@@ -150,7 +150,7 @@ export interface MissionBeat {
   /** Explicit runtime team for this encounter only; absent retains legacy behavior. */
   encounterTeam?:'source'|'human'|'covenant'|'flood'|null;
   /** Escort uses delivered NPCs; an area beat can require a real player insertion at its pad. */
-  areaRule?:'all'|'leave'|null;
+  areaRule?:'all'|'leave'|'hold'|'holdAll'|null;
   transportInsertion?:'pelican'|'spirit'|null;
   triggerRef?: string | null;
   weaponPath?: string | null;
@@ -485,7 +485,10 @@ export function isCampaignRetryCheckpoint(beat:MissionBeat):boolean {
 export function missionBranchGroups(missions:MissionBeat[],allowDraft=false):Map<string,{volume:string;firstBeat:MissionBeat;index:number}> {
   const groups=new Map<string,{volume:string;firstBeat:MissionBeat;index:number}>();
   for(const [index,beat] of missions.entries()){
-    if(beat.areaRule!=null&&(beat.trigger!=='triggerVolume'||beat.transportInsertion!=null||!['all','leave'].includes(beat.areaRule)))throw Error('Choose a player arrival rule or an aircraft insertion for this area.');
+    if(beat.areaRule!=null&&(beat.trigger!=='triggerVolume'||beat.transportInsertion!=null||!['all','leave','hold','holdAll'].includes(beat.areaRule)))throw Error('Choose a player arrival rule or an aircraft insertion for this area.');
+    if((beat.areaRule==='hold'||beat.areaRule==='holdAll')&&
+       (!Number.isInteger(beat.timerSeconds)||beat.timerSeconds!<1||beat.timerSeconds!>600))
+      throw Error('Set the area hold time to 1–600 whole seconds.');
     if(beat.escortFailure!=null&&(beat.trigger!=='escort'||!['stop','continue','retryCheckpoint'].includes(beat.escortFailure)))throw Error('Rescue failure handling requires a survivor escort');
     const extraction=missions.some(row=>row.trigger==='forerunnerExtractionSettled');
     if(beat.nextLevel!=null&&(!(allowDraft&&beat.nextLevel===''||validCampaignLevel(beat.nextLevel))||beat.completeMission!==true||beat.squadNumber!=null||extraction))
@@ -532,6 +535,17 @@ export function insertMissionObjective(missions:readonly MissionBeat[],beat:Miss
   const next=[...missions.slice(0,at),beat,...missions.slice(at)];
   missionBranchGroups(next,true);
   return next;
+}
+
+export function missionAreaLabel(beat:MissionBeat){
+  if(beat.transportInsertion)return beat.transportInsertion==='pelican'?'Pelican arrival':'Spirit arrival';
+  switch(beat.areaRule){
+    case 'all':return 'Regroup';
+    case 'leave':return 'Enter and leave';
+    case 'hold':return 'Hold · '+beat.timerSeconds+' s';
+    case 'holdAll':return 'Hold together · '+beat.timerSeconds+' s';
+    default:return 'Any player in the area';
+  }
 }
 
 export function missionTriggerChange(beat:MissionBeat,trigger:MissionBeat['trigger']):Partial<MissionBeat>{

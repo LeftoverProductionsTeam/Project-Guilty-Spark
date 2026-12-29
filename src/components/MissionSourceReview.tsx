@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MissionBeat } from '../creatorStudio';
-import {emptyCreatorStudio,missionSoundProblems} from '../creatorStudio';
+import {emptyCreatorStudio,missionSoundProblems,missionAreaLabel} from '../creatorStudio';
 import {beginProjectMutation} from '../projectMutation';
 import { applyNativeCampaignMission, reviewNativeCampaignMission, sameMissionData, sameCinematicData } from '../haloScript';
 import type { NativeMissionReview } from '../haloScript';
@@ -13,7 +13,8 @@ function BeatView({side,beat,other,index}:{side:string;beat?:MissionBeat;other?:
     {field:'encounterTeam',label:'Encounter team',value:beat.encounterTeam?{source:'Preserve authored team',human:'Human / UNSC',covenant:'Covenant',flood:'Flood'}[beat.encounterTeam]:beat.trigger==='escort'?'Legacy human team and player alliance':'Preserve authored team'},
     {field:'squadNumber',label:'Objective scope',value:beat.squadNumber==null?'Shared mission':'Forerunner squad '+beat.squadNumber},
     {field:'allowSharedPresentation',label:'Shared HUD / radio',value:beat.allowSharedPresentation?'Explicitly allowed':'Not opted in'},
-    {field:'transportInsertion',label:beat.trigger==='triggerVolume'?'Passenger arrival source':'Rescue troop source',value:beat.transportInsertion?'First '+(beat.transportInsertion==='pelican'?'Pelican':'Spirit')+(beat.trigger==='triggerVolume'?' passenger insertion':' insertion'):beat.trigger==='escort'?'Mission spawns this group':beat.trigger==='triggerVolume'?'Any player in the area':'Not applicable'},
+    {field:'areaRule',label:'Area objective',value:beat.trigger==='triggerVolume'?missionAreaLabel(beat):'Not applicable'},
+    {field:'transportInsertion',label:beat.trigger==='triggerVolume'?'Passenger arrival source':'Rescue troop source',value:beat.transportInsertion?'First '+(beat.transportInsertion==='pelican'?'Pelican':'Spirit')+(beat.trigger==='triggerVolume'?' passenger insertion':' insertion'):beat.trigger==='escort'?'Mission spawns this group':beat.trigger==='triggerVolume'?'No aircraft required':'Not applicable'},
     {field:'minimumSurvivors',label:'Minimum survivors',value:beat.trigger==='escort'?String(beat.minimumSurvivors??1):'Not applicable'},
     {field:'escortRequiresPlayer',label:'Rescue arrival',value:beat.trigger!=='escort'?'Not applicable':beat.escortRequiresPlayer?'Survivors and a player':'Survivors'},
     {field:'escortFailure',label:'On rescue failure',value:beat.trigger!=='escort'?'Not applicable':beat.escortFailure==='retryCheckpoint'?'Retry from last safe checkpoint':beat.escortFailure==='continue'?'Continue to authored failure handling':'Stop mission; world stays active'},
@@ -31,7 +32,7 @@ function BeatView({side,beat,other,index}:{side:string;beat?:MissionBeat;other?:
     <h4>{side}{beat?' · beat '+(index+1):''}</h4>
     {!beat?<p>No matching beat.</p>:<>
       {(['id','title','trigger','encounterName','triggerRef','timerSeconds','hudObjective','checkpoint','completeMission','nextLevel'] as const).map(field=><label key={field} data-changed={changed(field)||undefined}>
-        {{id:'Identity',title:'Title',trigger:'Trigger',encounterName:'Encounter',triggerRef:'Volume',timerSeconds:'Delay (seconds)',hudObjective:'Native HUD objective',checkpoint:'Checkpoint request',completeMission:'Level completion request',nextLevel:'Named next map'}[field]}
+        {{id:'Identity',title:'Title',trigger:'Trigger',encounterName:'Encounter',triggerRef:'Volume',timerSeconds:beat.trigger==='triggerVolume'?'Hold time (seconds)':'Delay (seconds)',hudObjective:'Native HUD objective',checkpoint:'Checkpoint request',completeMission:'Level completion request',nextLevel:'Named next map'}[field]}
         <input aria-label={side+' mission '+field} readOnly value={String(beat[field]??'')}/>
       </label>)}
       {beat.createWeaponObject&&<label data-changed={changed('createWeaponObject')||undefined}>Create native weapon<input aria-label={side+' mission create weapon'} readOnly value={beat.createWeaponObject}/></label>}

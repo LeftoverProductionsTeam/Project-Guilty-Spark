@@ -1,3 +1,4 @@
+import {missionAreaLabel} from '../creatorStudio';
 import { CampaignDestination } from './CampaignDestination';
 import {NATIVE_DEVICE_VIEW,deviceMatches,deviceDraft,deviceObjectId} from '../nativeDevicePlacement';
 import type {NativeDeviceView} from '../nativeDevicePlacement';
@@ -791,7 +792,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <div className="studio-objective-grid" ref={objectiveList}>
       {studio.missions.map((beat, i) => <details className="studio-record studio-mission-record" data-objective-id={beat.id} key={beat.id} open={openBeats[beat.id]===true}
         onToggle={event=>{if(event.target!==event.currentTarget)return;const open=event.currentTarget.open;if(open!==(openBeats[beat.id]===true))setOpenBeats(previous=>previous[beat.id]===open?previous:{...previous,[beat.id]:open});}}>
-        <summary className="studio-beat-summary"><strong>{String(i + 1).padStart(2, '0')} · {beat.title || 'Untitled beat'}</strong><span>{({manual:'Manual',triggerVolume:'Area',weaponOwned:'Collection',forerunnerExtractionSettled:'Extraction',deviceActivated:'Terminal',encounterCleared:'Combat',escort:'Escort',timer:'Delay'} as const)[beat.trigger]}</span>{beat.squadBriefing&&<small>{squadBriefingIssue(beat)?'Check briefing':'Briefing'}</small>}{beat.hudObjective&&<small>HUD</small>}{beat.soundCue&&<small>Radio</small>}{beat.cinematicCue&&<small>Scene</small>}</summary>
+        <summary className="studio-beat-summary"><strong>{String(i + 1).padStart(2, '0')} · {beat.title || 'Untitled beat'}</strong><span>{({manual:'Manual',triggerVolume:missionAreaLabel(beat),weaponOwned:'Collection',forerunnerExtractionSettled:'Extraction',deviceActivated:'Terminal',encounterCleared:'Combat',escort:'Escort',timer:'Delay'} as const)[beat.trigger]}</span>{beat.squadBriefing&&<small>{squadBriefingIssue(beat)?'Check briefing':'Briefing'}</small>}{beat.hudObjective&&<small>HUD</small>}{beat.soundCue&&<small>Radio</small>}{beat.cinematicCue&&<small>Scene</small>}</summary>
         {openBeats[beat.id]===true&&<div className="studio-beat-body">
         <div className="studio-beat-list-tools studio-beat-order">
           <button type="button" disabled={i === 0} title="Move objective earlier" aria-label={'Move objective '+(i+1)+' earlier'} onClick={()=>reorderObjective(i,-1)}><ArrowUp size={13}/>Earlier</button>
@@ -863,13 +864,22 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           <label>{beat.trigger==='manual'?'Reference area · authoring only':beat.trigger==='escort'?'Survivor destination volume':'Scenario trigger-volume identifier'}<input list={volumeChoices} maxLength={31} spellCheck={false} placeholder="gs_entry_volume" value={beat.triggerRef ?? ''} onChange={e => updateBeat(beat.id, {triggerRef:e.target.value})}/></label>
           {beat.trigger==='triggerVolume'&&<label>Arrival source<select aria-label={'Mission arrival source '+(i+1)} value={beat.areaRule??beat.transportInsertion??''} onChange={event=>{
             const choice=event.target.value;
-            updateBeat(beat.id,{areaRule:choice==='all'||choice==='leave'?choice:undefined,
+            const hold=choice==='hold'||choice==='holdAll';
+            updateBeat(beat.id,{areaRule:choice==='all'||choice==='leave'||hold?choice:undefined,
+              timerSeconds:hold?(beat.timerSeconds||10):undefined,
               transportInsertion:choice==='pelican'||choice==='spirit'?choice:undefined});
           }}>
             <option value="">Any player in the area</option>
             <option value="all">All players together in the area</option>
+            <option value="hold">Hold with at least one player</option>
+            <option value="holdAll">Hold with all players together</option>
             <option value="leave">Someone enters, then everyone leaves</option><option value="pelican" disabled={!forerunnerMission||beat.squadNumber!=null}>First Pelican passenger insertion</option><option value="spirit" disabled={!forerunnerMission||beat.squadNumber!=null}>First Spirit passenger insertion</option>
           </select>{beat.areaRule==='leave'&&<small>Waits for at least one player to enter, then for the area to be empty while players are still present.</small>}{beat.transportInsertion&&<small>Use the transport’s field pad as the scenario volume. Build its passenger tracking first. After disembarkation, this shared objective requires a living former rider inside the grounded craft’s pad.</small>}</label>}
+          {(beat.areaRule==='hold'||beat.areaRule==='holdAll')&&<label>Hold time (seconds)
+            <NumberField label={'Area hold seconds '+(i+1)} min={1} max={600} value={beat.timerSeconds??10}
+              step={1} onCommit={n=>updateBeat(beat.id,{timerSeconds:Math.round(n)})}/>
+            <small>{beat.areaRule==='holdAll'?'Everyone must stay together. Leaving resets the timer.':'Players can take turns. An empty area resets the timer.'}</small>
+          </label>}
           {onLevelEditor&&<button type="button" disabled={!canSelectMissionArea(beat.triggerRef??'')}
             title="Open this area in the Level Editor to see and adjust its bounds. Read scenario areas first for imported maps."
             onClick={()=>selectMissionArea(beat.triggerRef??'')}>Select objective area in Level Editor</button>}
