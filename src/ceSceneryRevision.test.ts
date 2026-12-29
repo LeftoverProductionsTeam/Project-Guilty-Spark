@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { importedPlacement } from './modelImport';
+import { importedPlacement, matchingModelCopy } from './modelImport';
 import { reviewedGeometryRevision } from './ceSceneryRevision';
 import { assignNearModel } from './ceSceneryLods';
 import { historyReducer, initialHistory } from './editor';
@@ -30,6 +30,25 @@ it('registers a model once and records only its requested position in Undo and R
   expect(placed.object.position).toEqual([12,8,4]);
   expect(()=>importedPlacement(original,{...latest,id:'other'},result)).toThrow(/map changed/);
   expect(()=>importedPlacement(original,latest,{...result,project:placed.project})).toThrow(/unplaced/);
+});
+
+it('reuses only an identical copied source and undoes just the added placement',async()=>{
+  const copy={name:'stone',obj:'abc'};
+  const saved={...old,sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'};
+  const project={...original,assets:[saved]};
+  expect(await matchingModelCopy(project,copy)).toBe(saved);
+  expect(await matchingModelCopy(project,{...copy,obj:'abc\n# spark-collision-v1'})).toBeUndefined();
+  await expect(matchingModelCopy({...project,assets:[saved,{...saved,id:'other'}]},copy)).rejects.toThrow(/preferred material/);
+  const latest={...project,assets:[saved,asset]};
+  const result={project,asset:saved};
+  expect(()=>importedPlacement(project,original,result,[0,0,0],true)).toThrow(/changed/);
+  const placed=importedPlacement(project,latest,result,[4,5,6],true);
+  expect(placed.project.assets).toBe(latest.assets);
+  expect(placed.object.assetId).toBe(saved.id);
+  expect(placed.project.ceSceneryMaterials).toBe(project.ceSceneryMaterials);
+  const loaded=historyReducer(initialHistory,{type:'load',project:latest});
+  const edited=historyReducer(loaded,{type:'edit',project:placed.project,description:'Place again'});
+  expect(historyReducer(edited,{type:'undo'}).current?.scene).toEqual(project.scene);
 });
 
 it('moves all placements and only exact material names in one reversible edit', () => {

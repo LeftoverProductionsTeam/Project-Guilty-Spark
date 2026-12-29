@@ -67,7 +67,7 @@ if(process.argv.includes('--zanzibar-section')){
     console.log('Collision passed');
   }
   const result=exportMeshObj(model,'no_swimming');
-  const {setModelCopy,currentModelCopy,subscribeModelCopy}=await import('../src/modelImport.ts');
+  const {setModelCopy,currentModelCopy,subscribeModelCopy,matchingModelCopy}=await import('../src/modelImport.ts');
   const changes=[];
   const stop=subscribeModelCopy(()=>changes.push(currentModelCopy()?.name));
   setModelCopy({name:'h2_no_swimming_e2de00c8',obj:result.text});
@@ -107,7 +107,13 @@ if(process.argv.includes('--zanzibar-section')){
       const source={mapSha:'563bef8cc5f8f8cf28112eff44f4e1377e1f012b69f65e3e2e9a04484c497ca7',
         model:section.datum,shader:section.shader,bitmap:0xe2e000ca,image,payloadSha:digest(bytes.subarray(128))};
       const file=new File([bytes],'sign_'+image+'.dds',{type:'image/vnd-ms.dds'});
-      const combined={...placement,obj:result.text+(section.collision?mccCollisionSource(section.collision):'')};
+      const base='# Bitmap '+source.bitmap.toString(16)+' image '+image+' payload SHA-256 '+source.payloadSha+'\n'+result.text;
+      const combined={...placement,obj:base+(section.collision?mccCollisionSource(section.collision):'')};
+      const registered={kind:'obj',name:combined.name+'.obj',sha256:digest(combined.obj)};
+      const library={assets:[registered]};
+      assert.equal(await matchingModelCopy(library,combined),registered);
+      if(section.collision)assert.equal(await matchingModelCopy(library,{...combined,obj:base}),undefined);
+      assert.equal(await matchingModelCopy(library,{...combined,obj:combined.obj.replace(' image '+image+' ',' image '+(image+1)+' ')}),undefined);
       setModelCopy(combined,file);
       assert.equal(currentModelCopy(),combined);
       assert.throws(()=>setModelCopy(placement,new File([],'bad.dds')),/DDS/);

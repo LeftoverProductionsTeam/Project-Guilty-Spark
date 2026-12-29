@@ -1,20 +1,33 @@
 import { copyTexture } from './haloDds.ts';
 import type { AssetResult, Project, SceneObject, Vec3 } from './types';
 
+// A repeated copy shares the existing material bindings. Hash the complete
+// source (including the selected image and collision) only on a name match.
+export async function matchingModelCopy(project:Project,copy:CopiedModel){
+  const candidates=project.assets.filter(a=>a.kind==='obj'&&a.name===copy.name+'.obj');
+  if(!candidates.length)return;
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(copy.obj));
+  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+  const matches=candidates.filter(a=>a.sha256===hash);
+  if(matches.length>1)throw Error('Several copies have the same geometry. Choose the one with your preferred material in the Asset Library.');
+  return matches[0];
+}
+
 // Native registration owns the file only. Placement belongs to document history.
 export function importedPlacement(target:Project,latest:Project|undefined,
-  result:Pick<AssetResult,'project'|'asset'>,position:Vec3=[0,0,0]){
+  result:Pick<AssetResult,'project'|'asset'>,position:Vec3=[0,0,0],reuse=false){
   const {project,asset}=result;
   if(!latest||latest.id!==target.id||project.id!==target.id||
       latest.source?.sha256!==target.source?.sha256||project.source?.sha256!==target.source?.sha256)
     throw Error('The map changed during import. Return to the original map and place the model from its Asset Library.');
   const registered=project.assets.filter(row=>row.id===asset.id);
   if(registered.length!==1||registered[0].sha256!==asset.sha256||
-      project.scene.some(row=>row.assetId===asset.id))
-    throw Error('The imported model could not be matched to one unplaced asset. Reopen the map before placing it.');
+      (reuse ? !latest.assets.some(row=>row.kind==='obj'&&row.id===asset.id&&row.sha256===asset.sha256)
+        : project.scene.some(row=>row.assetId===asset.id)))
+    throw Error(reuse?'The library model changed. Select it again in the Asset Library.':'The imported model could not be matched to one unplaced asset. Reopen the map before placing it.');
   const object:SceneObject={id:'asset-'+crypto.randomUUID(),name:asset.name,kind:'Workshop mesh',
     tagId:null,assetId:asset.id,position,rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:null,rotationOffset:null};
-  return {object,project:{...latest,assets:project.assets,scene:[...latest.scene,object]}};
+  return {object,project:{...latest,assets:reuse?latest.assets:project.assets,scene:[...latest.scene,object]}};
 }
 
 // One explicitly selected source per window. Placement uses the usual project

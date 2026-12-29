@@ -1,5 +1,5 @@
 import {getForerunnerPreview} from './forerunnerPreview';
-import {currentModelCopy,setModelCopy,importedPlacement,isAnimationDrop, isAssetDrop, isModelDrop} from './modelImport';
+import {currentModelCopy,setModelCopy,matchingModelCopy,importedPlacement,isAnimationDrop, isAssetDrop, isModelDrop} from './modelImport';
 import {localCeCampaign,localCeMultiplayer} from './multiplayerSetup';
 import {isCeSourceBuild, transferCeDetail, transferCeMaterials} from './ceScenery';
 import {librarySource} from './useAssetLibrarySources';
@@ -1579,17 +1579,21 @@ export default function App() {
       // Keep the imported file in the library. Placement belongs to document history,
       // so Undo or closing without saving must not leave a second mesh at the origin.
       const scenery=isCeSourceBuild(target,documentsRef.current.documents.find(doc=>doc.id===target.id)?.inspection);
-      const result = await call<AssetResult | null>('import_asset', { id: target.id,libraryOnly:true,...(typeof path==="object"?{copied:path}:path?{path}:{}),...(expectedSha256?{expectedSha256}:{}) });
+      const existing=typeof path==='object'?await matchingModelCopy(target,path):undefined;
+      const result = existing ? {
+        project:target,asset:existing,warnings:[],
+        mesh:await call<MeshData>('asset_mesh',{id:target.id,...assetMeshScope(target,existing)}),
+      } : await call<AssetResult | null>('import_asset', { id: target.id,libraryOnly:true,...(typeof path==="object"?{copied:path}:path?{path}:{}),...(expectedSha256?{expectedSha256}:{}) });
       if (result) {
         const latest=documentsRef.current.documents.find(document=>document.id===target.id)?.history.current;
-        const {object:imported,project}=importedPlacement(target,latest??undefined,result,position);
-        dispatchDocument({type:'history',id:target.id,action:{type:'assets',project:result.project}});
+        const {object:imported,project}=importedPlacement(target,latest??undefined,result,position,!!existing);
+        if(!existing)dispatchDocument({type:'history',id:target.id,action:{type:'assets',project:result.project}});
         dispatchDocument({type:'mesh',id:target.id,...assetMeshScope(result.project,result.asset),mesh:result.mesh});
         if(!edit(project,'Place imported model '+result.asset.name))return;
         if(typeof path==='object'&&currentModelCopy()===path)setModelCopy(null);
         writeMapSession(target.id,'world.selection',imported.id);
         writeMapSession(target.id,'forge.workshopSelection',imported.id);
-        const guidance=scenery?'Assign a Halo shader to each material in Inspector → Details.':'Model imported into this map. Its source preview can be moved and replaced.';
+        const guidance=existing?'Placed another copy. Material changes apply to all copies of this model.':scenery?'Assign a Halo shader to each material in Inspector → Details.':'Model imported into this map. Its source preview can be moved and replaced.';
         notice([guidance,...result.warnings].join(' '),'info');
         await refresh();
         return imported.id;
