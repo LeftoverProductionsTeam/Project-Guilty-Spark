@@ -7,7 +7,7 @@ describe('Existing map placements',()=>{
   it('turns a formation while keeping individual pitch and equipment, excluding shared starts',async()=>{
     const {transformPlacements,canGroupPlacement}=await import('./components/EditionMaps');
     for(const axes of [4,5]){
-      const ai={axes,owners:1,choices:[]};
+      const ai={axes,frame:-1,owners:1,choices:[]};
       const tail=axes===5?[.25,7,-1,2]:[7,-1,2];
       const objects=[{ai,pose:[1,1,1,0,...tail]},{ai,pose:[3,1,1,0,...tail]}];
       const edits=new Map([[1,[3,1,1,0,...tail.slice(0,-1),9]]]);
@@ -15,6 +15,8 @@ describe('Existing map placements',()=>{
       const batch=transformPlacements(objects,edits,[0,1],[2,2,3,turn,...tail]);
       expect(batch[1].after[0]).toBeCloseTo(2);
       expect(batch[1].after.slice(1)).toEqual([4,3,turn,...edits.get(1)!.slice(4)]);
+      objects[1].ai={...ai,frame:1};
+      expect(()=>transformPlacements(objects,edits,[0,1],objects[0].pose)).toThrow(/coordinate systems/);
       ai.owners=2;
       expect(canGroupPlacement(objects[0])).toBe(false);
       expect(()=>transformPlacements(objects,edits,[0,1],objects[0].pose)).toThrow(/shared/);

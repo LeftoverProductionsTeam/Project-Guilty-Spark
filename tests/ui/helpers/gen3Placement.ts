@@ -158,8 +158,26 @@ export async function checkH2Loadout(main: Page, file: string, game: string) {
   await expect(button('Save a copy')).toBeDisabled();
   for (const _field of fields) await button('Redo').click();
   expect(await selections()).toEqual(values);
+  // Undo clears the category filter. Select the first two physical starts again.
+  await firstStart();
+  await button('Move as group').click();
+  await dialog.locator('.edition-list button').nth(1).click();
+  await expect(button('End group · 2')).toBeVisible();
+  const x = dialog.getByRole('spinbutton', { name: 'X', exact: true });
+  const oldX = await x.inputValue();
+  const groupX = Math.fround(Number(oldX) + 0.5);
+  const shown = String(Number(groupX.toFixed(6)));
+  await x.fill(String(groupX));
+  await x.press('Enter');
+  await expect(button('Save a copy · 2')).toBeEnabled();
+  await button('Undo').click();
+  await expect(x).toHaveValue(oldX);
+  await expect(button('Save a copy · 1')).toBeEnabled();
+  expect(await selections()).toEqual(values);
+  await button('Redo').click();
+  await expect(x).toHaveValue(shown);
   await dialog.getByLabel('Save destination', { exact: true }).selectOption('exports');
-  await button('Save a copy · 1').click();
+  await button('Save a copy · 2').click();
   const status = dialog.getByRole('status').filter({ hasText: /^Saved and reopened / });
   await expect(status.or(dialog.getByRole('alert'))).toBeVisible({ timeout });
   await expect(dialog.getByRole('alert')).toHaveCount(0);
@@ -171,5 +189,6 @@ export async function checkH2Loadout(main: Page, file: string, game: string) {
   await expect(source).toHaveAttribute('title', savedPath);
   expect(await selections()).toEqual(values);
   for (const [i, field] of fields.entries()) await expect(field.locator('option:checked')).toHaveAttribute('title', paths[i]);
-  return { game, file, label, before, values, paths, savedPath };
+  await expect(x).toHaveValue(shown);
+  return { game, file, label, before, values, paths, groupX, savedPath };
 }

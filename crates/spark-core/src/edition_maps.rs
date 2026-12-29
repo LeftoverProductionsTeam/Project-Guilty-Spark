@@ -57,6 +57,7 @@ pub struct Placement {
 }
 #[derive(Serialize, Debug)]
 struct AiStart {
+    frame: i16,
     owners: usize,
     axes: usize,
     choices: Vec<AiChoice>,
@@ -819,6 +820,7 @@ fn parse(source: Source, sha: String, bytes: &[u8]) -> Result<Layout> {
                 pose,
                 offset,
                 ai: Some(AiStart {
+                    frame: if stubbs { -1 } else { r.u16(p + 16)? as i16 },
                     axes,
                     choices,
                     owners,

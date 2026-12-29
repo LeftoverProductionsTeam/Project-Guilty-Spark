@@ -7022,6 +7022,14 @@ try{
           if(loadout){
             expect(target.ai.choices.map(c=>c.label)).toEqual(['Character','Primary weapon','Secondary weapon']);
             expect(target.pose.slice(start)).toEqual(evidence.before);
+            const second=before.objects.filter(o=>o.kind==='AI start')[1];
+            const dx=evidence.groupX-target.pose[0];
+            expect(dx).toBeCloseTo(0.5,5);
+            for(const obj of [target,second]){
+              const savedX=after.objects[before.objects.indexOf(obj)].pose[0];
+              expect(Math.fround(savedX)).toBe(Math.fround(obj.pose[0]+dx));
+              obj.pose[0]=savedX;
+            }
           }
           expect(target.pose.slice(start,start+evidence.values.length)).not.toEqual(evidence.values);
           target.pose.splice(start,evidence.values.length,...evidence.values);
@@ -7034,7 +7042,7 @@ try{
           }
         }else expect((await fs.stat(savedPath)).size).toBe((await fs.stat(map)).size);
         report.placements.push({...evidence,original,sha});
-        step((loadout?'Changed one AI loadout':crates?'Moved and rotated a crate':'Moved scenery')+' and reopened a separate '+game+' copy',report.placements.at(-1));
+        step((loadout?'Moved two AI starts and changed one loadout':crates?'Moved and rotated a crate':'Moved scenery')+' and reopened a separate '+game+' copy',report.placements.at(-1));
       } finally {
         // Clear only the disposable placement dialog, including after a failed edit.
         const discard=prompt=>prompt.message()==='Close without saving these map changes?'?prompt.accept():prompt.dismiss();

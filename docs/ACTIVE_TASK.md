@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Placement groups XYZ/yaw, pivot + history: 16 tests, 36 Zanzibar poses restored in memory; 4 stale layouts rejected. Installed paired save pending.
 Mission ZIP 6f31bc76: 114 tests, types, Undo/Redo and JSON reload. CE/MCC 13s + revised_caller. Installed pending.
-AI start groups: 17 tests + types, pitch/loadouts preserved, shared starts excluded. Installed save pending.
+AI start groups: 17 tests + types, shared/mixed frames excluded. Old Mombasa 376 starts (374/1/1) restored byte-exact in memory. Rust parse only. Installed mcc-h2-loadout group save pending.
 Director 6fa6d976/b5017d3a: CE/MCC remap + detach passed. Installed pending.
 H2 OBJ ffcae454: five Zanzibar variants × three poses, integrity gates, 45 tests and 2048² DXT1 round trip passed. Installed pending.
 Area rules all/leave + hold/holdAll and ZIP pickup remap: Rust parse, build/co-op pending. Logic & Events ZIP compare/replace: 114 tests, types, history, JSON reload, duplicate skipped. Invader CE/MCC revised_caller, 5 scripts + 5 globals. Installed pending.

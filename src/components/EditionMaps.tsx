@@ -14,7 +14,7 @@ import './editionMaps.css';
 type Source = { path: string; member: string | null };
 type Item = {
   label: string; kind: string; pose: number[];
-  ai?: { owners: number; axes: number; choices: { label: string; palette: string; default: number | null }[] };
+  ai?: { frame: number; owners: number; axes: number; choices: { label: string; palette: string; default: number | null }[] };
 };
 type Layout = {
   source: Source;
@@ -352,9 +352,14 @@ export function canGroupPlacement(item:Pick<Item,'pose'|'ai'>){
   return item.ai ? item.ai.owners===1 && [4,5].includes(item.ai.axes) &&
     item.pose.length>=item.ai.axes : item.pose.length>=6;
 }
+function sameFrame(a:Pick<Item,'ai'>,b:Pick<Item,'ai'>){
+  return (a.ai?.frame??-1)===(b.ai?.frame??-1);
+}
 export function transformPlacements(objects:readonly Pick<Item,'pose'|'ai'>[],edits:Map<number,number[]>,indices:number[],next:number[]):Edit[]{
   if(indices.some(i=>!canGroupPlacement(objects[i])))
     throw Error('Move shared squad starts separately. They affect more than one squad.');
+  if(indices.some(i=>!sameFrame(objects[indices[0]],objects[i])))
+    throw Error('These placements use different coordinate systems. Move each group separately.');
   const current=(i:number)=>edits.get(i)??objects[i].pose;
   const [x,y,z,yaw]=current(indices[0]);
   const turn=next[3]-yaw,c=Math.cos(turn),s=Math.sin(turn);
@@ -633,7 +638,7 @@ export default function EditionMaps() {
         if(group.length&&saved.game===map.game&&saved.scenario===map.scenario&&
           saved.objects.length===map.objects.length&&group.every(i=>{
             const actual=saved.objects[i],prior=map.objects[i],expected=edits.get(i)??prior.pose;
-            return actual?.kind===prior.kind&&actual.pose.length===expected.length&&
+            return actual?.kind===prior.kind&&sameFrame(actual,prior)&&actual.pose.length===expected.length&&
               actual.pose.every((v,k)=>Math.fround(v)===Math.fround(expected[k]));
           }))setGroup(group);
         select(index);
@@ -654,6 +659,10 @@ export default function EditionMaps() {
     setError('');
     if(extend&&map){
       const prior=group.length?group:item&&canGroupPlacement(item)?[index]:[];
+      if(prior.length&&!sameFrame(map.objects[prior[0]],map.objects[i])){
+        setError('These placements use different coordinate systems. End the group to move this one separately.');
+        return;
+      }
       const updated=prior.includes(i)?prior.filter(id=>id!==i):[...prior,i];
       setGroup(updated);
       select(updated[0]??i);
