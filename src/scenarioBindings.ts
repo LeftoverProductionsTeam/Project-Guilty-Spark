@@ -225,6 +225,28 @@ export function releasedCampaignGroup(doc:QuickForgeDocument|null|undefined,miss
   return unassignedCampaignSpawns(doc,missions.filter(row=>row.id!==id)).find(row=>row===matches[0]);
 }
 
+function clearLabels(name:string){
+  const label=name.replaceAll('_',' ');
+  return {title:'Clear '+label,objective:'Defeat '+label+'.',hudText:'Defeat '+label+'.'};
+}
+
+/** Transfer placement without changing step order, conditions or custom briefing text. */
+export function replaceClearGroup(doc:QuickForgeDocument,missions:readonly MissionBeat[],id:string,name:string){
+  const current=missions.find(row=>row.id===id);
+  if(current?.trigger!=='encounterCleared')throw Error('Select a clear objective first.');
+  const previous=releasedCampaignGroup(doc,missions,id);
+  if(!previous)throw Error('Choose a group spawned only by this objective.');
+  const {quickForge}=addClearObjective(doc,[],name,id);
+  const conflict=missionFightConflict(missions,[name]);
+  if(conflict)throw Error(conflict);
+  const old=clearLabels(previous.name),next=clearLabels(name);
+  const updated={...current,encounterName:name};
+  if(current.title===old.title)updated.title=next.title;
+  if(current.objective===old.objective)updated.objective=next.objective;
+  if(current.hudText===old.hudText)updated.hudText=next.hudText;
+  return {quickForge,missions:missions.map(row=>row===current?updated:row)};
+}
+
 /** Add a single mission-owned encounter without changing other groups or active rules. */
 export function addClearObjective(doc:QuickForgeDocument,missions:readonly MissionBeat[],name:string,id:string){
   if(doc.gameMode!=='campaign'||doc.native)throw Error('Choose an editable campaign map.');
@@ -241,8 +263,7 @@ export function addClearObjective(doc:QuickForgeDocument,missions:readonly Missi
     throw Error('Turn off random amounts and respawning before using this group as a clear objective.');
   if(Math.min(group.count??1,group.difficulty?.normal??1,group.difficulty?.insane??1)<1)
     throw Error('Set at least one actor on every difficulty before adding this objective.');
-  const label=group.name.replaceAll('_',' ');
-  const beat:MissionBeat={id,title:'Clear '+label,objective:'Defeat '+label+'.',hudObjective:true,hudText:'Defeat '+label+'.',trigger:'encounterCleared',encounterName:group.name};
+  const beat:MissionBeat={id,...clearLabels(group.name),hudObjective:true,trigger:'encounterCleared',encounterName:group.name};
   return {missions:insertMissionObjective(missions,beat),quickForge:{...doc,campaignEncounters:groups.map(row=>row===group?missionSpawnGroup(row):row)}};
 }
 

@@ -2,7 +2,7 @@ import {CampaignLoadout} from './components/NativePlayerProfileEditor';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import type {NativeTagContext} from './nativeOperations';
-import {addClearObjective,releasedCampaignGroup,unassignedCampaignSpawns,inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
+import {addClearObjective,replaceClearGroup,releasedCampaignGroup,unassignedCampaignSpawns,inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
 import {prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
@@ -37,12 +37,22 @@ it('prevents duplicate fight ownership across mission steps and squad sequences'
 });
 
 it('transfers a campaign spawn to one HUD objective and preserves actor settings',()=>{
-  const group={name:'bridge_guards',actorPath:'characters/guard',startActive:true,count:2,spawner:{health:80}};
+  const group={name:'bridge_guards',position:[0,0,0] as [number,number,number],actorPath:'characters/guard',startActive:true,count:2,spawner:{group:'bridge',health:80}};
   const doc={gameMode:'campaign',campaignEncounters:[group]} as unknown as NonNullable<Project['quickForge']>;
   const next=addClearObjective(doc,[],group.name,'clear');
   expect(next.missions[0]).toMatchObject({trigger:'encounterCleared',encounterName:group.name,hudObjective:true,hudText:'Defeat bridge guards.'});
   expect(next.quickForge.campaignEncounters[0]).toEqual({...group,startActive:false});
   expect(group.startActive).toBe(true);
+  const replacement={...group,name:'tower_guards',spawner:{group:'tower',health:80}};
+  const source={...next.quickForge,campaignEncounters:[...next.quickForge.campaignEncounters,replacement]};
+  const ending={...next.missions[0],id:'end',trigger:'manual' as const,encounterName:'',completeMission:true};
+  const revised=replaceClearGroup(source,[{...next.missions[0],hudText:'Hold the line'},ending],'clear',replacement.name);
+  expect(revised.missions[0]).toMatchObject({id:'clear',title:'Clear tower guards',objective:'Defeat tower guards.',hudText:'Hold the line',encounterName:replacement.name});
+  expect(revised.missions[1]).toBe(ending);
+  expect(unassignedCampaignSpawns(revised.quickForge,revised.missions)).toEqual(next.quickForge.campaignEncounters);
+  expect(revised.quickForge.campaignEncounters[1].startActive).toBe(false);
+  expect(replacement.startActive).toBe(true);
+  expect(()=>replaceClearGroup(source,[...next.missions,{...next.missions[0],id:'other',encounterName:replacement.name}],'clear',replacement.name)).toThrow(/already spawns/);
   expect(unassignedCampaignSpawns(next.quickForge,next.missions)).toEqual([]);
   const inactive=next.quickForge.campaignEncounters[0];
   expect(releasedCampaignGroup(next.quickForge,next.missions,'clear')).toBe(inactive);
