@@ -103,6 +103,116 @@ export function drawWorkshopShape(
     ),
   };
 }
+// A corner drag can bend several flat walls at once. Walk each affected
+// outline from a boundary edge and keep the outward supporting polygons.
+// Never take a hull of the whole brush — that could erase an authored edge
+// or move the material boundary between two different walls.
+function foldedSurface(points: Vec3[], boundary: number[]): number[][] | undefined {
+  const pending = [boundary], parts: number[][] = [];
+  while (pending.length) {
+    const ring = pending.pop()!;
+    const origin = points[ring[0]], axis = sub(points[ring[1]], origin);
+    let plane: Vec3 | undefined;
+    for (let i = 2; i < ring.length; i++) {
+      const ray = sub(points[ring[i]], origin);
+      if (plane && dot(plane, ray) <= 1e-5) continue;
+      const normal = cross(axis, ray), length = Math.hypot(...normal);
+      if (length > 1e-7) plane = normal.map(v => v / length) as Vec3;
+    }
+    if (!plane) return;
+    const n = plane;
+    const distance = (p: Vec3) => dot(n, sub(p, origin));
+    if (points.some(p => distance(p) > 1e-5)) return;
+    const polygon = ring.filter(i => Math.abs(distance(points[i])) <= 1e-5);
+    if (polygon.length < 3) return;
+    parts.push(polygon);
+    if (polygon.length === ring.length) continue;
+    // Each skipped arc closes against the same diagonal in reverse order.
+    let first = 0;
+    for (let i = 1; i <= ring.length; i++) {
+      if (i < ring.length && Math.abs(distance(points[ring[i]])) > 1e-5) continue;
+      if (i - first > 1) pending.push([...ring.slice(first, i), ring[i % ring.length]]);
+      first = i;
+    }
+  }
+  return parts;
+}
+
+// A later stroke can cross the original plane. Reconsider only the pieces
+// from that wall, and only while they still share their surface settings.
+// Separately painted pieces, cuts and authored seams stay independent.
+function foldBoundary(faces: BspFace[]): number[] | undefined {
+  const edges = new Map<string, [number, number]>();
+  const corners = new Set<number>();
+  for (const {vertices} of faces) vertices.forEach((a, i) => {
+    const b = vertices[(i + 1) % vertices.length];
+    corners.add(a);
+    if (!edges.delete(b + ':' + a)) edges.set(a + ':' + b, [a, b]);
+  });
+  const next = new Map(edges.values());
+  if (next.size !== edges.size || next.size !== corners.size) return;
+  const first = faces[0].vertices[0], ring = [first];
+  while (ring.length < next.size) {
+    const to = next.get(ring[ring.length - 1]);
+    if (to === undefined || to === first) return;
+    ring.push(to);
+  }
+  return next.get(ring[ring.length - 1]) === first ? ring : undefined;
+}
+
+function reshapeSurfaces(brush: BspBrush, points: Vec3[], selected: Set<number>): BspFace[] {
+  const ids = new Set(brush.faces.map(f => f.id));
+  const result: BspFace[] = [];
+  for (let i = 0; i < brush.faces.length; i++) {
+    const face = brush.faces[i], siblings = [face];
+    if (selected.size <= 2) {
+      for (let j = i + 1; j < brush.faces.length; j++) {
+        const part = brush.faces[j];
+        if (part.id !== face.id + '-fold-' + (j - i) || part.materialId !== face.materialId ||
+            part.uvRotation !== face.uvRotation || part.uvScale.some((v,k) => v !== face.uvScale[k]) ||
+            part.uvOffset.some((v,k) => v !== face.uvOffset[k])) break;
+        siblings.push(part);
+      }
+    }
+    const joined = siblings.length > 1 ? foldBoundary(siblings) : undefined;
+    const outline = joined ?? face.vertices;
+    if (outline.length < 4 || !outline.some(k => selected.has(k)) || outline.every(k => selected.has(k))) {
+      result.push(face);
+      continue;
+    }
+    const parts = foldedSurface(points, outline);
+    // The existing native validation step handles concavity or collapsed
+    // edges. A preview must never silently discard a corner.
+    if (!parts || (parts.length === 1 && !joined)) {
+      result.push(face);
+      continue;
+    }
+    if (joined) i += siblings.length - 1;
+    let suffix = 0;
+    for (const [part, vertices] of parts.entries()) {
+      let id = joined || part === 0 ? siblings[part]?.id : undefined;
+      if (!id) {
+        do { id = face.id.slice(0, 90) + '-fold-' + (++suffix); } while (ids.has(id));
+        ids.add(id);
+      }
+      result.push({...face, id, vertices});
+    }
+  }
+  return result;
+}
+
+// Keep the active handle on the part the creator just moved, even if the
+// original face ID now belongs to the opposite side of the diagonal.
+export function workshopPartFace(brush: BspBrush, vertices: readonly number[], preferred?: string) {
+  const candidates = brush.faces.filter(f => {
+    if (vertices.length !== 2) return vertices.every(i => f.vertices.includes(i));
+    const ring = f.vertices, i = ring.indexOf(vertices[0]);
+    return i >= 0 && (ring[(i + 1) % ring.length] === vertices[1] ||
+      ring[(i + ring.length - 1) % ring.length] === vertices[1]);
+  });
+  return (candidates.find(f => f.id === preferred) ?? candidates[0])?.id;
+}
+
 /** Move a face/edge/vertex along world axes without changing the other vertices. */
 export function moveWorkshopVertices(brush: BspBrush, vertices: readonly number[], delta: Vec3): BspBrush {
   if (
@@ -112,12 +222,10 @@ export function moveWorkshopVertices(brush: BspBrush, vertices: readonly number[
   )
     throw Error('Select valid source vertices and a finite movement.');
   const selected = new Set(vertices);
-  return {
-    ...brush,
-    vertices: brush.vertices.map((v, i) =>
-      selected.has(i) ? localVertex(brush, add(worldVertex(brush, v), delta)) : v,
-    ),
-  };
+  const points = brush.vertices.map((v, i) =>
+    selected.has(i) ? localVertex(brush, add(worldVertex(brush, v), delta)) : v,
+  );
+  return {...brush, vertices: points, faces: reshapeSurfaces(brush, points, selected)};
 }
 export const viewAxes: Record<Exclude<BspView, 'perspective'>, [number, number, number]> = {
   top: [0, 1, 2],
@@ -363,12 +471,21 @@ export function workshopPortalSection(brush: BspBrush, faceId: string, fraction:
       }
     });
   }
-  if (ring.length < 3 || ring.length > 16) throw Error('Choose a passage with a simple cross-section.');
+  if (ring.length < 3) throw Error('Choose a passage with a simple cross-section.');
   const center = ring.reduce((sum, p) => add(sum, p.map(v => v / ring.length) as Vec3), [0,0,0] as Vec3);
   const first = sub(ring[0], center);
   const up = cross(normal, first);
   const bearing = (p: Vec3) => Math.atan2(dot(sub(p, center), up), dot(sub(p, center), first));
-  return ring.sort((a, b) => bearing(a) - bearing(b));
+  ring.sort((a, b) => bearing(a) - bearing(b));
+  // An interior diagonal on coplanar, separately painted faces can cross
+  // the section. Do not export that intersection as a zero-turn corner.
+  const outline = ring.filter((point, i) => {
+    const inbound = sub(point, ring[(i + ring.length - 1) % ring.length]);
+    const outbound = sub(ring[(i + 1) % ring.length], point);
+    return Math.hypot(...cross(inbound, outbound)) > 1e-10 || dot(inbound, outbound) <= 0;
+  });
+  if (outline.length < 3 || outline.length > 16) throw Error('Choose a passage with a simple cross-section.');
+  return outline;
 }
 
 /** Intersect the outward wall rays and join the legs on one vertical miter plane. */
@@ -523,9 +640,17 @@ export function matchPortalFit(brush:BspBrush, points:Vec3[]):BspPortal['fit'] {
 }
 
 export function updateWorkshopVolume(source:BspWorkshopSource, brush:BspBrush):BspWorkshopSource {
+  if (brush.faces.length > 128) throw Error('This edit needs more than 128 faces. Split the volume before moving this corner.');
+  const original = source.brushes.find(b => b.id === brush.id);
   const portals=source.portals.map(p=>{
     if(p.fit?.brushId!==brush.id)return p;
-    return {...p,points:workshopPortalSection(brush,p.fit.faceId,p.fit.fraction)};
+    const {faceId, fraction} = p.fit;
+    const before = original?.faces.find(f => f.id === faceId);
+    const after = brush.faces.find(f => f.id === faceId);
+    if (before && (!after || before.vertices.length !== after.vertices.length ||
+        before.vertices.some((v, i) => v !== after.vertices[i])))
+      throw Error('This corner would split the wall that guides a portal. Move the whole face or remove the fitted portal first.');
+    return {...p,points:workshopPortalSection(brush,faceId,fraction)};
   });
   return {...source,brushes:source.brushes.map(b=>b.id===brush.id?brush:b),portals};
 }

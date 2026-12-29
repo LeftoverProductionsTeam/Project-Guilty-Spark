@@ -11,6 +11,9 @@ const expect = assertion.configure({ timeout: 45000 }),
   a = process.argv.slice(2);
 const fitted = process.env.SPARK_FITTED_PASSAGE === '1';
 const visualPortal = fitted || process.env.SPARK_VISUAL_PORTAL_ACCEPTANCE === '1';
+const corner = process.env.SPARK_WORKSHOP_CORNER === '1';
+if (corner && (visualPortal || a.length !== 5))
+  throw Error('The corner test needs the five-argument MCC Workshop run without the CE portal flags.');
 if ((a.length !== 2 && a.length !== 5) || (visualPortal && a.length !== 5))
   throw Error(
     'test-bsp-workshop-native <built Spark exe> <fresh acceptance root> [H1A kit source-tags Invader]',
@@ -358,6 +361,57 @@ try {
   // Use native evaluated source and real pointer raycasts, never injected React
   // selection/state. The Objects view must hand its selected source face to the
   // existing Workshop and a single Undo must retire the whole extrusion.
+  async function raiseOuterCorner(source) {
+    const workshop = page.getByLabel('Native BSP Workshop');
+    const brush = source.brushes.at(-1);
+    await expect(workshop).toHaveAttribute('data-selected-brush', brush.id);
+    // The example rooms use world coordinates. The extrusion end is the face away from the room.
+    expect(brush.position).toEqual([0, 0, 0]);
+    expect(brush.rotation).toEqual([0, 0, 0]);
+    expect(brush.scale).toEqual([1, 1, 1]);
+    const index = brush.faces.find(f => f.id === 'end').vertices.find(i => brush.vertices[i][2] === 5);
+    expect(index).toBeDefined();
+    const point = [...brush.vertices[index]];
+    point[2] += 1;
+    await workshop.getByRole('button', {name: 'Vertex', exact: true}).click();
+    await workshop.getByLabel('BSP corner', {exact: true}).selectOption(String(index));
+    await expect(workshop).toHaveAttribute('data-selected-vertices', String(index));
+    await workshop.getByLabel('BSP grid spacing').selectOption('0.5');
+    const fields = workshop.getByRole('group', {name: 'Move selected vertices by', exact: true});
+    const z = fields.getByRole('spinbutton', {name: 'Z', exact: true});
+    await z.fill('1');
+    await z.press('Tab');
+    await workshop.getByRole('button', {name: 'Move corner', exact: true}).click();
+    await expect(workshop.locator('.bsp-source-fields')).toHaveAttribute('aria-busy', 'false');
+    await save();
+    await expect.poll(async () => (await state()).workshop.brushes.at(-1).vertices[index]).toEqual(point);
+    const edited = await state();
+    expect((await call('quickforge_validate', {document: edited})).valid).toBe(true);
+    const changed = edited.workshop.brushes.at(-1);
+    const roof = brush.faces.find(f => f.vertices.every(i => brush.vertices[i][2] === 5));
+    const halves = changed.faces.filter(f => f.vertices.every(i => roof.vertices.includes(i)));
+    expect(halves).toHaveLength(2);
+    expect(new Set(halves.flatMap(f => f.vertices))).toEqual(new Set(roof.vertices));
+    for (const f of halves) {
+      expect(f.vertices).toHaveLength(3);
+      expect(f).toEqual({...roof, id: f.id, vertices: f.vertices});
+    }
+    const expected = structuredClone(source);
+    expected.brushes.at(-1).vertices[index] = point;
+    const otherFaces = brush.faces.filter(f => f !== roof);
+    expect(changed.faces).toHaveLength(otherFaces.length + halves.length);
+    expect(changed.faces).toEqual(expect.arrayContaining(otherFaces));
+    expected.brushes.at(-1).faces = changed.faces;
+    expect(edited.workshop).toEqual(expected);
+    await page.keyboard.press('Control+z');
+    await save();
+    await expect.poll(async () => (await state()).workshop).toEqual(source);
+    await page.keyboard.press('Control+y');
+    await save();
+    await expect.poll(async () => (await state()).workshop).toEqual(expected);
+    receipt.corner = {brushId: brush.id, index, point, halves, undoRedo: true, compiled: {}};
+    return expected;
+  }
   async function editClickedSurface() {
     const source = await state();
     const mesh = await call('quickforge_preview', {document: source});
@@ -374,9 +428,10 @@ try {
     camera.position.fromArray(pose.position);
     camera.quaternion.fromArray(pose.quaternion);
     camera.updateMatrixWorld();
-    const surface = page.locator('.forge-source-actions');
+    const surface = page.locator('.forge-source-actions[data-source-face]');
     const candidates = [];
     for (const part of mesh.parts) {
+      if (corner && (part.brushId !== 'room-a' || part.faceId !== 'face-5')) continue;
       if (!source.workshop.brushes.some(b => b.id === part.brushId)) continue;
       for (let i = part.indexStart; i < part.indexStart + part.indexCount; i += 3) {
         const vertices = mesh.indices.slice(i, i + 3).map(v => new Vector3().fromArray(mesh.positions, v * 3));
@@ -407,6 +462,7 @@ try {
     await expect(workshop).toHaveAttribute('data-selected-face', face);
     await expect(workshop).toHaveAttribute('data-geometry-tool', 'face');
     const brushId = await workshop.getAttribute('data-selected-brush');
+    if (corner) expect([brushId, face]).toEqual(['room-a', 'face-5']);
     expect(source.workshop.brushes.find(b => b.id === brushId)?.faces.some(f => f.id === face)).toBe(true);
     await page.getByRole('button', {name: 'Extrude face', exact: true}).click();
     await expect(page.locator('.bsp-source-fields[aria-busy="false"]')).toBeVisible();
@@ -445,6 +501,7 @@ try {
     await expect(page.locator('.bsp-workshop footer')).toContainText('2 authored portals');
     await save();
     beforeExtrusion = await editClickedSurface();
+    const reshaped = corner ? await raiseOuterCorner(receipt.clickedSurfaceEditing.source) : undefined;
     const started = Date.now();
     await expect(page.getByRole('button', { name: 'Build map', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: 'Build map', exact: true }).click();
@@ -456,7 +513,7 @@ try {
       .toBe('validated');
     const compiled = await call('quickforge_build_report', { projectId: created.project.id });
     receipt.nativeBuild = { durationMs: Date.now() - started, ...compiled };
-    receipt.clickedSurfaceEditing.nativeCompilationVerified = true;
+    if (corner) expect(compiled.current).toBe(true);
     receipt.clickedSurfaceEditing.nativeOutputSha256 = await hash(compiled.build.output);
     const imported = await call('import_paths', { paths: [compiled.build.output] });
     const textureSource = imported.find((p) => p.inspection?.header.version === 13);
@@ -472,9 +529,16 @@ try {
     for (const [name, mesh] of [['collision', textureSource.inspection.mesh], ['render', textureSource.inspection.renderMesh]]) {
       expect(mesh?.indices.length).toBeGreaterThan(0);
       nativeBounds[name] = bounds(mesh.positions);
+      if (corner) {
+        const vertex = mesh.indices.find(i => receipt.corner.point.every((v, k) =>
+          Math.abs(mesh.positions[3 * i + k] - v) < 0.001));
+        expect(vertex, name + ' must reference the raised outer corner').toBeDefined();
+        receipt.corner.compiled[name] = Array.from(mesh.positions.slice(3 * vertex, 3 * vertex + 3));
+      }
       for (let axis = 0; axis < 3; axis++) for (let end = 0; end < 2; end++)
         expect(nativeBounds[name][axis][end]).toBeCloseTo(expectedBounds[axis][end], 3);
     }
+    receipt.clickedSurfaceEditing.nativeCompilationVerified = true;
     receipt.clickedSurfaceEditing.compiledBoundsReadback = {expectedBounds, ...nativeBounds};
     receipt.compiledTextureSource = textureSource.project.source.sha256;
     await page.reload();
@@ -482,6 +546,11 @@ try {
       .locator('.map-card')
       .filter({ has: page.getByRole('heading', { name: created.project.title, exact: true }) })
       .click();
+    if (corner) {
+      await expect(page.getByLabel('Native BSP Workshop')).toBeVisible();
+      expect((await state()).workshop).toEqual(reshaped);
+      receipt.corner.reopened = true;
+    }
     const sources = page
       .locator('.bsp-source-fields details')
       .filter({ has: page.locator('summary', { hasText: 'Halo material paths & player starts' }) });
@@ -496,6 +565,11 @@ try {
     await sources.locator('summary').click();
   }
   else beforeExtrusion = await editClickedSurface();
+  if (corner) {
+    await page.keyboard.press('Control+z');
+    await save();
+    await expect.poll(async () => (await state()).workshop).toEqual(receipt.clickedSurfaceEditing.source);
+  }
   await page.keyboard.press('Control+z');
   await save();
   await expect.poll(async () => (await state()).workshop).toEqual(beforeExtrusion);

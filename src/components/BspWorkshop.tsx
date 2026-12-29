@@ -44,7 +44,7 @@ import {
   workshopFromPrimitives,
   drawWorkshopShape,
   renameWorkshopBrush,
-  moveWorkshopVertices,
+  moveWorkshopVertices, workshopPartFace,
   finishWorkshopSpaces, type PassageMaterials, joinWorkshopFaces, reviewWorkshopPassage, patrolWorkshopPassage, passageClearance, type PassageShape,
   connectWorkshopBend, connectWorkshopRooms, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
   workshopPortalSection,
@@ -178,7 +178,7 @@ const toolList: [BspTool, string, string][] = [
   ['drawPassage', 'Corridor', 'Draw playable passage space overlapping both rooms. Name it in Volume name.'],
   ['drawSolid', 'Solid', 'Draw a solid slab/platform. Solid brushes subtract from playable space.'],
   ['drawRamp', 'Ramp', 'Draw a ramp inside a room. In Top view it rises toward +Y; rotate it afterward.'],
-  ['vertex', 'Vertex', 'Select and drag a vertex. Invalid/nonconvex results are rejected atomically.'],
+  ['vertex', 'Vertex', 'Drag a corner or choose it by position. Bent walls split into flat faces that keep their materials.'],
   ['edge', 'Edge', 'Select an edge and drag both vertices.'],
   ['face', 'Face', 'Select a face to move its vertices or extrude a new brush.'],
   ['clip', 'Clip', 'Drag a cut in Top, Front or Side. Keep either piece or split into two volumes.'],
@@ -678,7 +678,7 @@ export default function BspWorkshop(props: Props) {
     }
   }, [doc]);
   const materialPreview = useWorkshopTextures(doc, props.materialSource, props.materialBindings);
-  const [selection, setSelection] = useMapState<Selection | null>(projectId, 'bsp.selection', () => null),
+  const [pick, setSelection] = useMapState<Selection | null>(projectId, 'bsp.selection', () => null),
     [tool, setTool] = useMapState<BspTool>(projectId, 'bsp.tool', 'select'),
     [maximized, setMaximized] = useMapState<BspView | null>(projectId, 'bsp.maximized', null),
     [splitX, setSplitX] = useMapState(projectId, 'bsp.splitX', 50),
@@ -899,9 +899,15 @@ export default function BspWorkshop(props: Props) {
       setRetainedDraft({ basis, document: draft });
     }
   }
-  const brush = w?.brushes.find((b) => b.id === selection?.brushId),
-    face = brush?.faces.find((f) => f.id === selection?.faceId),
-    disabled = busy || props.readOnly;
+  const brush = w?.brushes.find((b) => b.id === pick?.brushId);
+  // Resolve the same handle against the current topology, including Undo/Redo.
+  const partFace = brush && pick?.vertices?.length && (tool === 'vertex' || tool === 'edge')
+    ? workshopPartFace(brush, pick.vertices, pick.faceId) : pick?.faceId;
+  const face = brush?.faces.find(f => f.id === partFace);
+  const selection: Selection | null = pick && pick.vertices?.length && !face ? {brushId: pick.brushId}
+    : pick && tool === 'face' && face ? {...pick, vertices: face.vertices}
+    : pick && partFace !== pick.faceId ? {...pick, faceId: partFace} : pick;
+  const disabled = busy || props.readOnly;
   const linkedCount=w?.portals.filter(p=>p.fit?.brushId===brush?.id&&p.fit).length??0;
   const [keepCut,setKeepCut]=useState<CutResult>('negative');
   const [cutMaterial,setCutMaterial]=useState('');
@@ -1503,6 +1509,40 @@ export default function BspWorkshop(props: Props) {
                       }}
                     />
                   </label>
+                  {tool === 'vertex' && <label>
+                    Corner · world position
+                    <select aria-label="BSP corner" value={selection?.vertices?.[0] ?? ''}
+                      onChange={event => {
+                        const value = event.target.value;
+                        setSelection(value ? {brushId: brush.id, vertices: [Number(value)]} : {brushId: brush.id});
+                      }}>
+                      <option value="">Pick in the view or choose here</option>
+                      {brush.vertices.map((v, i) => (
+                        <option key={i} value={i}>
+                          {i + 1} · {worldVertex(brush, v).map((n, axis) => 'XYZ'[axis] + ' ' + Number(n.toFixed(3))).join('   ')}
+                        </option>
+                      ))}
+                    </select>
+                    <small>Bent walls split into flat faces with the same material. Use Undo to reverse the move.</small>
+                  </label>}
+                  {selection?.vertices?.length ? (
+                    <>
+                      {fields('Move selected vertices by', offset, setOffset)}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const movement = offset.map(v => snapNumber(v, grid)) as Vec3;
+                          if (!movement.some(Boolean)) {
+                            setError(grid ? 'Enter a distance of at least one grid step or turn Grid off for a smaller move.' : 'Enter a distance on X, Y or Z.');
+                            return;
+                          }
+                          updateBrush(moveWorkshopVertices(brush, selection.vertices!, movement), 'Move BSP ' + tool);
+                        }}
+                      >
+                        {tool === 'vertex' ? 'Move corner' : tool === 'edge' ? 'Move edge' : 'Move face'}
+                      </button>
+                    </>
+                  ) : null}
                   {fields('Position', brush.position, (v) =>
                     updateBrush({ ...brush, position: v }, 'Move BSP brush'),
                   )}
@@ -1689,19 +1729,6 @@ export default function BspWorkshop(props: Props) {
                       </details>}
                     </>
                   )}
-                  {selection?.vertices?.length ? (
-                    <>
-                      {fields('Move selected vertices by', offset, setOffset)}
-                      <button
-                        onClick={() => {
-                          updateBrush(moveWorkshopVertices(brush, selection.vertices!,
-                            offset.map(v => snapNumber(v, grid)) as Vec3), 'Move BSP sub-selection');
-                        }}
-                      >
-                        Apply vertex / edge offset
-                      </button>
-                    </>
-                  ) : null}
                   {tool === 'clip' && (
                     <fieldset>
                       <legend>Cut volume</legend>

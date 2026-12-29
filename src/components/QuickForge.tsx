@@ -124,7 +124,7 @@ import VolumeSetPicker,{CopyTeams} from './VolumeSetPicker';
 
 import LogicEvents from './LogicEvents';
 import { copiedWaveSlots,retargetWaves,type WaveTargets,pasteWiringIssue, addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
-import {workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
+import {workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices, workshopPartFace,
   finishWorkshopSpaces, type PassageMaterials, addWorkshopPortal, updateWorkshopVolume, workshopPortalSection, extrudeFace, placeWorkshopPrimitive, placeLibrarySection, nextWorkshopName, saveVolumePrefab, sectionNames, tunnelDefaults, tunnelRings, SavedSurfaceError, type VolumePrefab} from '../bspWorkshop';
 import type {BspBrush,WorkshopPrimitive,WorkshopSelection,WorkshopSetSelection} from '../bspWorkshop';
 import {nearestWorkshopPart} from '../bspPicking';
@@ -2473,12 +2473,17 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
   }
   async function moveSurface(brush: BspBrush) {
-    if (!doc.workshop || !await applyWorkshopSource(workshopWithBrush(brush),'Move BSP ' + surfaceMode)) return false;
+    if (!doc.workshop) return false;
+    let candidate: QuickForgeDocument;
+    try { candidate = workshopWithBrush(brush); }
+    catch (error) { notify(String(error), 'error'); return false; }
+    if (!await applyWorkshopSource(candidate, 'Move BSP ' + surfaceMode)) return false;
     if (sourceBrush && partVertices) {
       const before = workshopPivot(sourceBrush, partVertices);
       const after = workshopPivot(brush, partVertices);
-      setSurfaceSelection(current => current === surfaceSelection && current?.point
-        ? {...current, point:current.point.map((value, axis) => value + after[axis] - before[axis]) as Vec3}
+      const faceId = workshopPartFace(brush, partVertices, pickedFace?.id);
+      setSurfaceSelection(current => current === surfaceSelection && current
+        ? {...current, faceId, point:current.point?.map((value, axis) => value + after[axis] - before[axis]) as Vec3 | undefined}
         : current);
     }
     return true;

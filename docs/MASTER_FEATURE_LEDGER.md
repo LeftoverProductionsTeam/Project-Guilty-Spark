@@ -2,6 +2,8 @@
 
 **Current acceptance · 158 of 475 verified (33.26%), 312 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
+**Living-08 and Living-11 remain open.** [Corner sculpting](COMPATIBILITY_MATRIX.md#workshop-corner-sculpting) passed source checks. The installed Timberland–Sidewinder walk passed both ways on `64291c03`. The Warthog exceeded the return lane on a separate driving copy.
+
 **Living-16** is verified for [mission and camera persistence](COMPATIBILITY_MATRIX.md#mission-and-camera-persistence). Windows retained two linked camera scenes and the optional intro through a full restart and independent MCC13 readback. In-game playback and First Contact remain open.
 
 **Living-21** remains open. [Mission and Firefight startup](COMPATIBILITY_MATRIX.md#mission-and-firefight-startup) passed nine archive cases in source. Installed downloads, native dependency rejection and in-game activation remain pending.

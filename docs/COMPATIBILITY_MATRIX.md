@@ -1189,6 +1189,16 @@ The color change passed. Brightness did not match. The static scenery preview us
 
 Living-17 uses the same installed ce-server restart as Living-15. The pending test records a blocked review, starts an untested repeat and compares both records with the exported report. No play result is implied. The lightweight five-mode checks passed with separate sets of twenty CE and MCC cases, retained existing records and distinct IDs, cleared results on changes and preserved the manual reporting flag through JSON export. Both changed frontend files passed individual source transformation. Full type checking and installed evidence for these changes remain pending after streaming. Human gameplay remains separate.
 
+#### Workshop corner sculpting
+
+Living-08 remains open. The [earlier Windows wall extension](CONTINUATION_57_MEGAWORLD.md) preserved the render and collision bounds of MCC13 `47d76d8d`. The [sculpted hill](CREATOR_HANDOFF.md#extend-and-sculpt-a-playable-hill) passed a separate infantry crossing on `495df082`. Neither exercised moving one corner of the extended wall.
+
+The Workshop source now partitions bent walls into outward planar faces before the existing native geometry check. Equal finishes can fold back together. A separately painted diagonal stays separate. A move that would split a portal's reference wall is refused. Original Spark work with the existing Workshop and Manifold path, no new third-party code.
+
+Below-normal, single-threaded source checks covered 216 corner and 324 edge cases including zero movement, serialized reversals, a clipped roof, independent paint and portal refitting. The extended room-a wall raised to (-10, -6, 6) gave one closed 12-triangle source shell with zero boundary, nonmanifold, winding, duplicate or degenerate findings. Four changed TypeScript files passed syntax transforms. The guard's PowerShell resource probe timed out before the single Vitest suite ran. No retry during streaming.
+
+After release, include src/bspWorkshop.test.ts and types with the focused group. Set SPARK_WORKSHOP_CORNER=1 in the guarded five-argument MCC check in scripts/test-bsp-workshop-native.mjs without CE portal flags. Require a real selected wall, one changed corner, matching finish, unchanged other geometry and portals, Undo/Redo, Save and reopen, plus a referenced vertex in both compiled render and collision meshes. Keep actual playback separate.
+
 #### Campaign camera export and repair
 
 P4-08 and Living-21 remain open. The mission file now includes the selected intro once. Its manifest lists camera positions, yaw, pitch, roll and field of view in radians for each referenced point. Recovered mission preparation compares the selected shots against current scenario poses, including angular wrap and native float precision. **Use camera pose** restores a timeline shot from a named scenario point while keeping the shot ID and linked scene.

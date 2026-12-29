@@ -18,7 +18,7 @@ import {
   workshopSurfaceSelection,
   drawWorkshopShape,
   renameWorkshopBrush,
-  moveWorkshopVertices,
+  moveWorkshopVertices, workshopPartFace,
   joinWorkshopFaces, passageClearance,
   connectWorkshopRooms, connectWorkshopBend, updateWorkshopVolume, duplicateWorkshopVolume, matchPortalFit,
   workshopPortalSection,
@@ -127,6 +127,76 @@ describe('editable Workshop source', () => {
     expect(b).toEqual(before); expect(moved.faces).toEqual(b.faces);
     expect(() => moveWorkshopVertices(b, [999], [1, 0, 0])).toThrow();
     expect(() => moveWorkshopVertices(b, [0], [Infinity, 0, 0])).toThrow();
+  });
+  it('raises one outer corner of an extruded wall, keeping a closed volume and its roof finish', () => {
+    const room = boxBrush('room', 'space', [-8, -6, 0], [8, 6, 5], 'm');
+    const extension = extrudeFace(room, 'face-5', 2, 'extension');
+    const roof = extension.faces.find(f => f.vertices.every(i => extension.vertices[i][2] === 5))!;
+    roof.materialId = 'roof';
+    roof.uvScale = [2, 3]; roof.uvOffset = [0.1, -2]; roof.uvRotation = 45;
+    const before = structuredClone(extension);
+    const corner = extension.faces.find(f => f.id === 'end')!.vertices.find(i => extension.vertices[i][2] === 5)!;
+    const next = moveWorkshopVertices(extension, [corner], [0, 0, 1]);
+    expect(next.vertices[corner][2]).toBe(6);
+    expect(extension).toEqual(before);
+    expect(next.faces).toHaveLength(7);
+    const panels = next.faces.filter(f => f.materialId === 'roof');
+    expect(panels).toHaveLength(2);
+    for (const f of panels) {
+      expect(f.vertices).toHaveLength(3);
+      expect(f).toEqual({...roof, id:f.id, vertices:f.vertices});
+    }
+    expect(manifold(next)).toBe(true);
+    expect(volume(next)).toBeGreaterThan(volume(extension));
+    for (const f of next.faces) {
+      const normal = worldFaceNormal(next, f);
+      next.vertices.forEach((p,i) => {
+        const distance = dot(normal, sub(p, next.vertices[f.vertices[0]]));
+        expect(distance).toBeLessThanOrEqual(1e-5);
+        if (f.vertices.includes(i)) expect(Math.abs(distance)).toBeLessThanOrEqual(1e-5);
+      });
+    }
+  });
+  it('reverses a corner stroke across a flat wall after serialization, including a clipped roof', () => {
+    const box = boxBrush('b', 'space', [-4,-4,0], [4,4,5], 'metal');
+    for (const b of [box, clipBrush(box,[1,1,0],6,'bevel')]) {
+      const roof = b.faces.find(f => f.id === 'face-1')!;
+      for (const corner of roof.vertices) {
+        const raised = moveWorkshopVertices(b,[corner],[0,0,1]);
+        const saved: BspBrush = JSON.parse(JSON.stringify(raised));
+        const lowered = moveWorkshopVertices(saved,[corner],[0,0,-2]);
+        expect(manifold(lowered)).toBe(true);
+        expect(lowered).toEqual(moveWorkshopVertices(b,[corner],[0,0,-1]));
+        expect(moveWorkshopVertices(lowered,[corner],[0,0,1])).toEqual(b);
+      }
+    }
+  });
+  it('preserves painted diagonals, keeps the moved handle and protects fitted portals', () => {
+    const b = boxBrush('b', 'space', [-4,-4,0], [4,4,5], 'metal');
+    const source = (faceId:string) => ({schemaVersion:1 as const, brushes:[b], portals:[{
+      id:'portal', materialId:'portal', fit:{brushId:b.id, faceId, fraction:.5},
+      points:workshopPortalSection(b,faceId,.5),
+    }]});
+    const moved = moveWorkshopVertices(b,[7],[0,0,-1]);
+    expect(workshopPartFace(moved,[4,6],'face-1')).toBe('face-1');
+    expect(workshopPartFace(b,[4,6],'face-1')).toBeUndefined();
+    const active = workshopPartFace(moved,[7],'face-1');
+    expect(moved.faces.find(f => f.id === active)?.vertices).toContain(7);
+    expect(active).not.toBe('face-1');
+    expect(() => updateWorkshopVolume(source('face-1'), moved)).toThrow(/fitted portal/);
+    const passage = source('face-3');
+    const next = updateWorkshopVolume(passage, moved);
+    expect(next.portals[0].points).toHaveLength(5);
+    expect(next.portals[0].fit).toEqual(passage.portals[0].fit);
+    const painted = {...moved, faces:moved.faces.map(f => f.id === active ? {...f,materialId:'stone'} : f)};
+    const flat = moveWorkshopVertices(painted,[7],[0,0,1]);
+    expect(flat.faces).toEqual(painted.faces);
+    expect(manifold(flat)).toBe(true);
+    const restored = updateWorkshopVolume(next, flat).portals[0];
+    expect(restored.fit).toEqual(passage.portals[0].fit);
+    expect(restored.points).toHaveLength(4);
+    // A cyclic shift of the first point is valid. Reversed winding is not.
+    expect(matchPortalFit(b, restored.points)).toEqual(restored.fit);
   });
   it('resolves a clicked evaluated face only against its current source brush', () => {
     const brush = boxBrush('room', 'space', [-2, -2, 0], [2, 2, 3], 'metal');
