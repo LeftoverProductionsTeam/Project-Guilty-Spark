@@ -318,7 +318,47 @@ export function makeThreeRouteSeam(plan:BspAssembly):BspAssembly {
 export type AssemblyRouteKey = 'primary' | 'infantry' | 'highGround' | `section:${string}`;
 
 export function assemblyVehicleGrade(plan: BspAssembly | null): boolean {
-  return !!plan && (!!plan.openRoad || plan.tunnelWidth >= 6 && plan.tunnelHeight >= 4);
+  return !!plan && assemblyGradeLimit(plan,'primary')===0.25;
+}
+
+export function assemblyGradeLimit(plan:BspAssembly|null,route:AssemblyRouteKey){
+  const size=plan&&assemblyRouteSize(plan,route);
+  return route==='highGround'||(size&&(('road' in size&&size.road)||(size.width>=6&&size.height>=4)))?0.25:0.35;
+}
+
+/** Keep each bend as close to its authored height as possible while reserving
+ * enough remaining horizontal distance to reach the fixed far landing. */
+export function reviewRouteGrade(points:Vec3[],limit:number,fixedEnds=false){
+  if(points.length<2)return null;
+  const run=points.map(([x,y],i)=>i?Math.hypot(x-points[i-1][0],y-points[i-1][1]):0);
+  const short=run.findIndex((d,i)=>i>0&&d<0.5);
+  if(short>0)return {issue:'Segment '+short+' is too short. Move its ends at least 0.5 units apart.',points:null};
+  const steep=run.findIndex((d,i)=>i>0&&Math.abs(points[i][2]-points[i-1][2])>limit*d);
+  if(steep<0)return null;
+  const issue='Segment '+steep+' exceeds the '+Math.round(limit*100)+'% '+(limit===0.25?'vehicle':'walking')+' grade.';
+  const first=fixedEnds?1:0,last=points.length-1-first;
+  const blocked={issue:issue+' Move the landings farther apart or extend the path.',points:null};
+  if(last<=first||steep<=first||steep>last)return fixedEnds
+    ?{issue:issue+' The entrance is fixed. Adjust the original connection.',points:null}:blocked;
+  const remaining=new Array<number>(last+1);
+  remaining[last]=0;
+  for(let i=last-1;i>=first;i--)remaining[i]=remaining[i+1]+run[i+1];
+  const end=points[last][2];
+  // Leave headroom for native single precision at distant map coordinates.
+  const required=Math.abs(end-points[first][2])/remaining[first];
+  if(required>limit)return blocked;
+  const grade=Math.max(required,limit-0.0005);
+  const next=points.slice();
+  for(let i=first+1;i<last;i++){
+    const [x,y,z]=points[i],prev=next[i-1][2];
+    const low=Math.max(prev-grade*run[i],end-grade*remaining[i]);
+    const high=Math.min(prev+grade*run[i],end+grade*remaining[i]);
+    next[i]=[x,y,Math.fround(Math.max(low,Math.min(z,high)))];
+  }
+  for(let i=first+1;i<=last;i++){
+    if(Math.abs(next[i][2]-next[i-1][2])>limit*run[i])return blocked;
+  }
+  return {issue,points:next};
 }
 
 export function assemblyRouteIssuePoint(error: string): Vec3 | null {

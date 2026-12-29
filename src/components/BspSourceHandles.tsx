@@ -289,7 +289,7 @@ export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, grade
     {display.slice(1).map((end, i) => {
       const start = display[i];
       const run = Math.hypot(end[0] - start[0], end[1] - start[1]);
-      const excessive = gradeLimit !== undefined && (run < 1e-6 || Math.abs(end[2] - start[2]) > run * gradeLimit);
+      const excessive = gradeLimit !== undefined && (run < 0.5 || Math.abs(end[2] - start[2]) > run * gradeLimit);
       return <Line key={i} points={[start,end]} color={excessive ? '#ff617a' : '#9cf8e2'}
         lineWidth={excessive ? 4 : 2} depthTest={false} renderOrder={1001} raycast={() => null} />;
     })}

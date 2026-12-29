@@ -10,7 +10,7 @@ import {NATIVE_COMMAND_VIEW,appendRoutePoint,nativeCommandPoint} from '../native
 import type {NativeTagContext,NativeCommandDraft} from '../nativeOperations';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW,volumeCenter,volumeQuaternion} from '../nativeTriggerVolume';
-import {transformAssembly, rotateAssemblyAtEntrance, assemblyVehicleGrade, assemblyRoutePoints, assemblyRouteHandles, assemblyTunnelContainsPoint, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, canTranslateAssemblyRoute, translateAssemblyRoute, resizeAssemblyRoute, transformAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
+import {transformAssembly, rotateAssemblyAtEntrance, assemblyGradeLimit, assemblyRoutePoints, assemblyRouteHandles, assemblyTunnelContainsPoint, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, canTranslateAssemblyRoute, translateAssemblyRoute, resizeAssemblyRoute, transformAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
 import {BSP_STRUCTURE_WITNESS, type BspStructureWitness, type WrlDiagnostics} from '../haloWrl';
 import {WrlErrorOverlay} from './ForgeViewport';
 import type {AssemblyRouteKey, BspAssembly, BspReviewPoint, NativeBspSwitchPreview} from '../bspAssembly';
@@ -1356,7 +1356,7 @@ export default function World({
     : currentRouteDraft ? assemblyRoutePoints(currentRouteDraft, routeKey) : undefined;
   const [routeIssue] = useMapState<{signature:string;point:Vec3}|null>(project.id, 'bsp.view.routeIssue', () => null);
   const routeFailure = routeIssue?.signature && routeIssue.signature === assemblySignature(routeDraft) ? routeIssue.point : undefined;
-  const routeGradeLimit = routeKey === 'highGround' || routeKey === 'primary' && assemblyVehicleGrade(currentRouteDraft) ? 0.25 : undefined;
+  const routeGradeLimit = assemblyGradeLimit(currentRouteDraft,routeKey);
   const changeRoutePoint = (index: number, point: Vec3) => {
     if (!currentRouteDraft || !routePoints) return;
     const signature = assemblySignature(currentRouteDraft);

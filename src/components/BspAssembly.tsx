@@ -8,7 +8,7 @@ import type { LibraryEntry, MapInspection, OpenProject, Project, RuntimeRegistra
 import { reviewedMcc13Target, runtimeProfileLabel } from '../runtimeWorkbench';
 import BitmapPreview from './BitmapPreview';
 import type { AssemblyRouteKey } from '../bspAssembly';
-import { liftCoveredStarts, addRetainedConnectorBend, retainedConnectorAnchor, canAutoRecutAssemblyRoute, closestEditableRoutePoint, routeRepairBend, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
+import { liftCoveredStarts, addRetainedConnectorBend, retainedConnectorAnchor, canAutoRecutAssemblyRoute, closestEditableRoutePoint, assemblyGradeLimit, reviewRouteGrade, routeRepairBend, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
 import type { BspAssembly as Plan, BspOption, AssemblyReport, SeamEdge, NativeBspSwitchPreview } from '../bspAssembly';
 import { NumberField } from './ui';
 import {mergeZoneOnlyUpdate} from '../visibilityZones';
@@ -527,6 +527,7 @@ export default function BspAssembly({
   const routeDraft=draft&&secondary?{...draft,tunnelPoints:secondary.points,tunnelWidth:secondary.width,tunnelHeight:secondary.height,tunnelShaderPath:secondary.shaderPath,archSegments:selectedSection?.archSegments,openRoad:selectedSection?.openRoad??false}:draft;
   const nativePrimary = !!draft?.separateNativeBsps && !secondary;
   const lockedRouteShape = editingRetained && !secondary;
+  const gradeReview=routeDraft&&reviewRouteGrade(routeDraft.tunnelPoints,assemblyGradeLimit(draft,routeView),lockedRouteShape);
   const repairPoint=routeDraft&&routeIssue?.signature===draftSignature
     ?closestEditableRoutePoint(routeDraft.tunnelPoints,routeIssue.point,lockedRouteShape):-1;
   const repairBend=draft&&routeDraft&&routeIssue?.signature===draftSignature&&
@@ -1030,7 +1031,7 @@ export default function BspAssembly({
                 </div>
               )}
               <div className="bsp-actions" aria-label="Edit route points">
-                <button type="button" aria-pressed={showRouteHandles && !moveDonorHandle} aria-label={showRouteHandles&&!moveDonorHandle?"Hide route handles":undefined} title="Select a point and drag an axis. Snap moves in half units. Red segments exceed the vehicle grade limit." disabled={busy || !selectionMatches}
+                <button type="button" aria-pressed={showRouteHandles && !moveDonorHandle} aria-label={showRouteHandles&&!moveDonorHandle?"Hide route handles":undefined} title="Select a point and drag an axis. Snap moves in half units. Red segments are too steep or too short." disabled={busy || !selectionMatches}
                   onClick={() => {setMoveDonorHandle(false);setShowRouteHandles(!showRouteHandles || moveDonorHandle);}}>
                   {showRouteHandles && !moveDonorHandle ? 'Hide points' : 'Drag route points'}
                 </button>
@@ -1068,6 +1069,14 @@ export default function BspAssembly({
                 <button disabled={busy||!native||!selectionMatches} onClick={()=>void previewDraft()}>{busy?'Rebuilding preview…':'Preview draft & triangles'}</button>
 
               </div>
+              {gradeReview&&<div className="bsp-actions">
+                <small>{gradeReview.issue}</small>
+                {gradeReview.points&&<button type="button" disabled={busy||!selectionMatches}
+                  title="Adjust bend heights only. Both landings stay fixed. Preview clearance before applying."
+                  onClick={()=>{if(gradeReview.points)updateRoute({tunnelPoints:gradeReview.points});}}>
+                  Smooth slope between landings
+                </button>}
+              </div>}
               {needsDragReview && !dragReviewReady && selectionMatches && !applied &&
                 <small role="status">{busy ? 'Checking the moved connection…' : 'Preview the moved connection before applying.'}</small>}
               <div className="bsp-actions bsp-build-actions" aria-label="Connection actions">

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { routeRepairBend, assemblyRouteIssuePoint, closestEditableRoutePoint, crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
+import { assemblyGradeLimit, reviewRouteGrade, routeRepairBend, assemblyRouteIssuePoint, closestEditableRoutePoint, crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -27,6 +27,25 @@ const plan: BspAssembly = {
   tunnelShaderPath: 'fixture/stone',
 };
 describe('Repair a route after clearance review',()=>{
+  it('fits vehicle grades along a turning route without moving the two switch entrances',()=>{
+    const points:BspAssembly['tunnelPoints']=[[0,0,0],[3,0,0],[7,0,3],[7,7,-1],[8,7,2],[12,7,2]];
+    const fixed=reviewRouteGrade(points,0.25,true)!.points!;
+    expect(fixed.map(p=>p.slice(0,2))).toEqual(points.map(p=>p.slice(0,2)));
+    expect(fixed.slice(0,2)).toEqual(points.slice(0,2));
+    expect(fixed.slice(-2)).toEqual(points.slice(-2));
+    expect(reviewRouteGrade(fixed,0.25,true)).toBeNull();
+    expect(points[2][2]).toBe(3);
+    expect(reviewRouteGrade([[0,0,0],[4,0,3],[8,0,2]],.25)?.points).toEqual([[0,0,0],[4,0,1],[8,0,2]]);
+    expect(assemblyGradeLimit(plan,'primary')).toBe(.35);
+    expect(assemblyGradeLimit({...plan,openRoad:true},'primary')).toBe(.25);
+    expect(assemblyGradeLimit({...plan,tunnelWidth:6,tunnelHeight:4},'primary')).toBe(.25);
+  });
+  it('reports short or impossible ramps without suggesting unsafe edits',()=>{
+    expect(reviewRouteGrade([[0,0,0],[.4,0,0]],.35)?.issue).toContain('too short');
+    expect(reviewRouteGrade([[0,0,0],[5,0,1.5]],.25)?.points).toBeNull();
+    expect(reviewRouteGrade([[0,0,0],[5,0,1.5]],.35)).toBeNull();
+    expect(reviewRouteGrade([[0,0,0],[1,0,1],[5,0,1],[6,0,1]],.25,true)?.issue).toContain('fixed');
+  });
   it('frames floor gaps, ridge failures and the midpoint of a step in either direction',()=>{
     const point=assemblyRouteIssuePoint;
     expect(point('Shared passage has no floor in this BSP at -2.000, 3.000, 1.250')).toEqual([-2,3,1.25]);
