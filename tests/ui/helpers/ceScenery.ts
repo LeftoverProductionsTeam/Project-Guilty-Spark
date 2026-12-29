@@ -10,7 +10,7 @@ const wedge = { name: 'static_wedge.obj', triangles: 8, scale: [1, 1, 1] };
 const pad = { name: 'landing_pad.obj', triangles: 12, scale: [2, 2, 1] };
 const glbPad = { ...pad, name: 'landing_pad.glb' };
 const padMaterial = 'example_tutorial_metal_floor';
-type ExtraModel = { file: string; x: number; slot: string; importedNatively?: boolean; copiedFrom?: string; modelZip?: Buffer };
+type ExtraModel = { file: string; x: number; slot: string; importedNatively?: boolean; copiedFrom?: string; modelZip?: Buffer; modelObj?: Buffer };
 const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
 // A normalized filename would conflate these two authored material slots.
 const signShader = 'scenery/spark_art/gs_ccc6e114425f0928768a4e69cc9e8f8d_art_6';
@@ -454,6 +454,19 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
     const picker=library.getByLabel('Choose a Spark model ZIP or OBJ',{exact:true});
     const options=library.getByRole('group',{name:'Place Spark model'});
     await expect(library.getByRole('button',{name:'Import Spark model',exact:true})).toBeEnabled();
+    if(extra.modelObj){
+      const obj={name:'renamed.obj',mimeType:'text/plain',buffer:extra.modelObj};
+      await picker.setInputFiles({...obj,buffer:obj.buffer.subarray(0,-8)});
+      await expect(library.getByRole('alert').filter({hasText:'changed or is incomplete'})).toBeVisible();
+      await expect(options).toHaveCount(0);
+      await expect(row).toHaveCount(0);
+      await picker.setInputFiles(obj);
+      await options.getByRole('button',{name:/^Saved position and rotation \(-13\.63, 29\.58, -3\.06\)/}).click();
+      await expect(row).toHaveCount(1,{timeout:30000});
+      await expect(row).toHaveAttribute('data-asset-id',firstAsset!);
+      await main.keyboard.press('Control+z');
+      await expect(row).toHaveCount(0);
+    }
     await picker.setInputFiles(file);
     await options.getByRole('button',{name:'Cancel',exact:true}).click();
     await expect(options).toHaveCount(0);

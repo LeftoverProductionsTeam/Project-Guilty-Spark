@@ -274,6 +274,10 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       {modelCopy&&<small role="status">Copied {modelCopy.name}. In the Level Editor, choose Asset Library → Place copied model. {modelCopy.obj.startsWith('# spark-dds-v1 ')?'New single-material CE models use the included texture. Existing copies keep their assignments. Sharing the model includes the original DDS. ':'Assign a CE material in Details. '}{modelCopy.obj.includes('# spark-collision-v1\n')?'Includes collision geometry. Keeps selected group materials.':'Collision must be generated from closed geometry.'}
         <button type="button" onClick={()=>setModelCopy(null)}>Clear model</button></small>}
       <small>Drag to rotate · Scroll to zoom. Base color only.</small>
+      {options?.direct&&<button type="button" disabled={busy} onClick={()=>copyModel(collision!==undefined,true,true)}
+        title="Use Asset Library → Import Spark model to restore the texture, impact settings and selected placement.">
+        Save textured Spark OBJ{collision!==undefined?' with collision':''}</button>}
+      {options?.direct&&!options.zip&&<small>Too large for ZIP. Open the saved OBJ with Asset Library → Import Spark model.</small>}
       {options?.zip?<><small>The ZIP includes the model, material and selected DDS. Game effects are excluded.</small>
       <button type="button" disabled={busy} onClick={()=>exportBundle()}>Export textured OBJ ZIP</button>
       {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>exportBundle(true)}
@@ -284,10 +288,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
         <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>
         <small>Model, collision and selected texture only. Halo 2 shader effects and map placement are excluded. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} {includeTag?impact?Object.keys(collisionOverrides).length?'The ZIP includes your group overrides and original mip levels.':'The default material applies to every collision surface. The CE shader keeps the original mip levels.':'The CE shader keeps the original mip levels. Choose a collision material before compiling.':'Create a CE bitmap and assign the model and collision materials before compiling.'}</small>
       </>}
-      </>:options?.direct?<><button type="button" disabled={busy} onClick={()=>copyModel(collision!==undefined,true,true)}>
-        Save textured Spark OBJ{collision!==undefined?' with collision':''}</button>
-        <small>Too large for ZIP. Use Asset Library → Import Spark model to keep the texture, impact settings and selected placement.</small>
-      </>:<small>This texture exceeds the 2 MiB ZIP entry limit. Export the DDS separately.</small>}
+      </>:!options?.direct&&<small>This texture exceeds the 2 MiB ZIP entry limit. Export the DDS separately.</small>}
     </>}
     {result&&result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy} onClick={()=>{
       copyTexture(artwork(result.bytes));

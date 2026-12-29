@@ -934,9 +934,12 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
     await action('Show all groups').click();
     await expect(panel).toContainText('24 triangles',{timeout});
   }
-  let modelZip;
+  let modelZip,modelObj;
   if(placed){
-    await panel.getByLabel('Placement for copy and OBJ ZIP',{exact:true}).selectOption('rotation');
+    const placement=panel.getByLabel('Placement for copy and export',{exact:true});
+    await placement.selectOption('exact');
+    modelObj=await readExportPayload(main,action('Save textured Spark OBJ with collision'),'h2_no_swimming_e2de00c8_dds.obj',true);
+    await placement.selectOption('rotation');
     modelZip=await readExportPayload(main,action('Export ZIP with collision'),zipName.replace('_ce_source.zip','_collision.zip'),true);
     const metadata=JSON.parse(Buffer.from(unzipSync(modelZip)['source.json']).toString());
     expect(metadata.collision).toMatchObject({linkedInObj:true,groupOverrides:{1:'ice'}});
@@ -947,7 +950,7 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
   await expect(panel).toContainText('Includes collision geometry',{timeout});
   await expect(panel).toContainText('_2.dds',{timeout});
   await expect(action('Clear copy')).toBeVisible();
-  if(retain)return modelZip;
+  if(retain)return {modelZip,modelObj};
   await action('Clear copy').click();
   await action('Clear model').click();
   await expect(action('Clear model')).toHaveCount(0);
@@ -7372,10 +7375,11 @@ try{
           return zip;
         };
         await verifySource();
-        const modelZip=await copySign(false);
+        const {modelZip,modelObj}=await copySign(false);
+        expect(Buffer.isBuffer(modelObj)).toBe(true);
         expect(Buffer.isBuffer(modelZip)).toBe(true);
         const sign=await editCeScenery(main,opened,false,false,undefined,undefined,
-          {file:'h2_no_swimming_e2de00c8_dds.obj',x:60,slot:'part_shader_e2df00c9',copiedFrom:pinned,modelZip});
+          {file:'h2_no_swimming_e2de00c8_dds.obj',x:60,slot:'part_shader_e2df00c9',copiedFrom:pinned,modelZip,modelObj});
         const origin='# Halo 2 MCC map SHA-256 '+pinned+'\n# Render model e2de00c8 shader e2df00c9\n# Bitmap e2e000ca image 1 payload SHA-256 ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312\n';
         const linked={...sign,linked:true,origin,payloadSha256:'ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312'};
         companions.push(linked);
