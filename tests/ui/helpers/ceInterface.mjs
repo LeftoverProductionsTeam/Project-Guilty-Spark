@@ -126,6 +126,8 @@ export async function verifyCeInterface(page,map,invoke,restart){
   const projectId=project.id;
   await page.reload();
   await openStudio(page,projectId);
+  await page.keyboard.press('Control+s');
+  await expect.poll(async()=> (await invoke(page,'bootstrap')).entries.some(entry=>entry.id===projectId && !entry.sessionOnly)).toBe(true);
   await tab(page,'Appearance');
   const palettes={};
   for(const theme of ['halo-ce','unsc','covenant','dark-glow','forerunner']){

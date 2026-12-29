@@ -2068,6 +2068,11 @@ export default function App() {
       notice(String(e),'error');
     }
   }
+  function chooseDrawerWorkspace(id: Parameters<typeof setWorkspace>[0]) {
+    markFirstVisitSeen();
+    setWorkspace(id);
+    playInterfaceCue('select');
+  }
   function libraryView(){return (<Library
           data={data}
           onWorkspace={setWorkspace}
@@ -2413,11 +2418,7 @@ export default function App() {
                         title={WORKSPACE_TOOLTIPS[id]}
                         aria-label={label}
                         aria-description={WORKSPACE_TOOLTIPS[id]}
-                        onClick={() => {
-                          markFirstVisitSeen();
-                          setWorkspace(id);
-                          playInterfaceCue('select');
-                        }}
+                        onClick={() => chooseDrawerWorkspace(id)}
                       >
                         <Icon size={17} />
                         <span>{label}</span>
@@ -2478,7 +2479,7 @@ export default function App() {
               <button
                 className={workspace === 'preservation' ? 'nav-item selected' : 'nav-item'}
                 aria-current={orbWorkspace === 'preservation' ? 'page' : undefined}
-                onClick={() => setWorkspace('preservation')}
+                onClick={() => chooseDrawerWorkspace('preservation')}
               >
                 <BookOpen size={17} />
                 <span>Preservation record</span>
@@ -2487,7 +2488,7 @@ export default function App() {
               <button
                 className={orbWorkspace === 'settings' ? 'nav-item selected' : 'nav-item'}
                 aria-current={orbWorkspace === 'settings' ? 'page' : undefined}
-                onClick={() => setWorkspace('settings')}
+                onClick={() => chooseDrawerWorkspace('settings')}
               >
                 <Settings2 size={17} />
                 <span>Settings &amp; tools</span>
