@@ -215,6 +215,14 @@ export function verifyCeBitmapLayout(dds:Uint8Array,tag:Uint8Array) {
 // Layout checked against Invader's new-tag output (see COMMUNITY_CREDITS.md).
 // MaterialType values checked against SnowyMouse/Invader, Aerocatia,
 // 696830ff80af227e84e7237c2ef26eb2301ed110, src/tag/hek/definition/enum.json.
+/** Direct CE scenery and standalone native tags do not use the source ZIP budget. */
+export function ceTextureOptions(bytes:number,width:number,height:number){
+  const validSize=Number.isSafeInteger(bytes)&&bytes>128;
+  const direct=validSize&&bytes<=16*1024*1024&&[width,height].every(n=>
+    Number.isInteger(n)&&n>0&&n<=4096&&(n&(n-1))===0);
+  return {direct,zip:validSize&&bytes<=SOURCE_FILE_LIMIT,includeTag:direct&&bytes+156<=SOURCE_FILE_LIMIT};
+}
+
 export const ceImpactMaterials = [
   ['dirt','Dirt'],['sand','Sand'],['stone','Stone'],['snow','Snow'],['wood','Wood'],
   ['metal_hollow','Hollow metal'],['metal_thin','Sheet metal'],['metal_thick','Heavy steel'],

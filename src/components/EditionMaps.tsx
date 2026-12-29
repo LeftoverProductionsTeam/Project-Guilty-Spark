@@ -7,7 +7,7 @@ import { encodeHaloSourceTiff, haloTiffSize } from '../haloTiff';
 import { SOURCE_FILE_LIMIT } from '../sourceZip';
 import { copyTexture, currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
-import { mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, ceImpactMaterials, verifyCeBitmapLayout, type MccCollision, type MccRigidSection } from '../haloObj';
+import { mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, ceTextureOptions, ceImpactMaterials, verifyCeBitmapLayout, type MccCollision, type MccRigidSection } from '../haloObj';
 import { withModelArtwork, currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
 import './editionMaps.css';
 
@@ -94,18 +94,28 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     finally{setBusy(false);}
   }
   const [overlay,setOverlay]=useState<ReturnType<typeof mccCollisionMesh>>();
+  // EditionImage is keyed by the source digest and selected tag. Keep only
+  // this preview's checked geometry for overlay, placement and source export.
+  const hullRef=useRef<MccCollision|null>(null);
+  async function readHull(){
+    if(collision===undefined)throw Error('Choose a model with linked collision.');
+    if(hullRef.current)return hullRef.current;
+    const hull=await call<MccCollision>('edition_map_collision',{source:map.source,sha:map.sha,index:collision});
+    if(canvas.current)hullRef.current=hull;
+    return hull;
+  }
   async function toggleCollision(){
     if(overlay){setOverlay(undefined);return;}
     if(busy||collision===undefined)return;
     setBusy(true);setProblem('');
     try{
-      const shape=await call<MccCollision>('edition_map_collision',{source:map.source,sha:map.sha,index:collision});
+      const shape=await readHull();
       if(canvas.current)setOverlay(mccCollisionMesh(shape));
     }catch(error){setProblem(String(error));}
     finally{setBusy(false);}
   }
-  const includeTag=!!result&&result.bytes.length+156<=SOURCE_FILE_LIMIT&&
-    [result.decoded.width,result.decoded.height].every(n=>n<=4096&&(n&(n-1))===0);
+  const options=result&&ceTextureOptions(result.bytes.length,result.decoded.width,result.decoded.height);
+  const includeTag=options?.includeTag;
   async function bitmapTag(snapshot:NonNullable<typeof result>){
     const data=await call<ArrayBuffer>('edition_ce_bitmap',snapshot.bytes,{'x-spark-payload':snapshot.hash});
     if(!(data instanceof ArrayBuffer)||data.byteLength!==snapshot.bytes.length+156)
@@ -122,7 +132,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     try{
       setBusy(true);
       const hull=includeCollision&&collision!==undefined?
-        await call<MccCollision>('edition_map_collision',{source:map.source,sha:map.sha,index:collision}):undefined;
+        await readHull():undefined;
       const {mesh,datum,shader}=result.asset;
       const tag=ceSource&&includeTag?await bitmapTag(result):undefined;
       if(!canvas.current)return;
@@ -163,12 +173,12 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       const {mesh,datum,shader}=result.asset;
       setBusy(true);
       const physics=withCollision&&collision!==undefined?mccCollisionSource(
-        await call<MccCollision>('edition_map_collision',{source:map.source,sha:map.sha,index:collision})):'';
+        await readHull()):'';
       if(!canvas.current)return;
       const stem=mesh.label.split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60)||'model';
       const name='h2_'+stem+'_'+datum.toString(16);
       const obj=exportMeshObj(mesh,name);
-      const selected=withTexture&&withCollision&&includeTag?impact:'';
+      const selected=withTexture&&withCollision&&options?.direct?impact:'';
       const model={name,obj:[
         '# Halo 2 MCC map SHA-256 '+map.sha,
         '# Render model '+datum.toString(16)+' shader '+shader.toString(16),
@@ -204,13 +214,14 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       {collision!==undefined&&<button type="button" aria-pressed={!!overlay} disabled={busy} onClick={toggleCollision}>
         {overlay?'Hide collision':'Show collision'}</button>}
       {overlay&&<small>Gold outline · Halo 2 collision · {overlay.indices.length/3} triangles</small>}
-      {collision!==undefined&&includeTag&&<label>CE impact material
+      {collision!==undefined&&options?.direct&&<label>CE impact material
         <select value={impact} disabled={busy} onChange={e=>setImpact(e.target.value)}>
           <option value="">Assign later</option>
           {ceImpactMaterials.map(([id,name])=><option key={id} value={id}>{name}</option>)}
         </select>
       </label>}
-      {result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy}
+      {!options?.direct&&<small>For textured CE placement, use a DDS up to 16 MiB with power-of-two dimensions up to 4096. You can still copy geometry and assign a map shader.</small>}
+      {options?.direct&&<button type="button" disabled={busy}
         title="Place from the Asset Library. New single-material CE models use the saved texture automatically."
         onClick={()=>copyModel(collision!==undefined,true)}>
         {collision!==undefined?'Copy model, collision & texture for CE':'Copy visible model & texture for CE'}
@@ -219,7 +230,8 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       <button type="button" disabled={busy} onClick={()=>copyModel(false)}>Copy visible model only</button>
       {modelCopy&&<small role="status">Copied {modelCopy.name}. In the Level Editor, choose Asset Library → Place copied model. {modelCopy.obj.startsWith('# spark-dds-v1 ')?'New single-material CE models use the included texture. Existing copies keep their assignments. Sharing the model includes the original DDS. ':'Assign a CE material in Details. '}{modelCopy.obj.includes('# spark-collision-v1\n')?'Includes collision geometry. CE uses the selected material for all surfaces.':'Collision must be generated from closed geometry.'}
         <button type="button" onClick={()=>setModelCopy(null)}>Clear model</button></small>}
-      <small>Drag to rotate · Scroll to zoom. Base color only. The ZIP includes the model, material and selected DDS. Game effects are excluded.</small>
+      <small>Drag to rotate · Scroll to zoom. Base color only.</small>
+      {options?.zip?<><small>The ZIP includes the model, material and selected DDS. Game effects are excluded.</small>
       <button type="button" disabled={busy} onClick={()=>exportBundle()}>Export textured OBJ ZIP</button>
       {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>exportBundle(true)}
         title="Includes a separate collision.obj in the same coordinates. Physics settings are excluded.">Export ZIP with collision</button>}
@@ -227,13 +239,14 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
         <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>
         <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} {includeTag?impact?'The chosen material applies to every collision surface. The CE shader keeps the original mip levels.':'The CE shader keeps the original mip levels. Choose a collision material before compiling.':'Create a CE bitmap and assign the model and collision materials before compiling.'}</small>
       </>}
+      </>:<small>This texture exceeds the 2 MiB ZIP entry limit. {options?.direct?'Copy the textured model directly or export its CE bitmap separately.':'Export the DDS separately.'}</small>}
     </>}
     {result&&result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy} onClick={()=>{
       copyTexture(artwork(result.bytes));
     }}>Copy texture for CE</button>}
     {copied&&<small role="status">Copied {copied.name}. Open a CE material in Shared tag and choose Preview copied texture.
       <button type="button" onClick={()=>copyTexture(null)}>Clear copy</button></small>}
-    {result&&result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy} onClick={exportCeBitmap}
+    {result&&options?.direct&&<button type="button" disabled={busy} onClick={exportCeBitmap}
       title="Save the selected image as a Custom Edition bitmap tag with its original mip levels.">Export CE bitmap tag</button>}
     {tiffSupported&&<button type="button" disabled={busy} onClick={exportTexture}>Export TIFF</button>}
     {result&&<button type="button" disabled={busy} onClick={()=>downloadLocalBlob(
