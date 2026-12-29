@@ -3,7 +3,7 @@ import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {assembleHceekSourcePack,reviewCreatorScripts,creatorScriptZip} from '../src/hceekSourcePack.ts';
 import assert from 'node:assert/strict';
 import { blackEchoMission, connectBlackEchoObjectives, defaultBlackEchoOptions, emptyCreatorStudio } from '../src/creatorStudio.ts';
-import { recoveredCampaignMission, exportHaloCeTransport, readNativeTransportSource, attachNativeCampaignMission, exportHaloCeMission, exportHaloCeCinematic, exportHaloCeFirefight, scriptManifest } from '../src/haloScript.ts';
+import { attachedMissionSettings, recoveredCampaignMission, exportHaloCeTransport, readNativeTransportSource, attachNativeCampaignMission, exportHaloCeMission, exportHaloCeCinematic, exportHaloCeFirefight, scriptManifest } from '../src/haloScript.ts';
 const studio=emptyCreatorStudio();
 studio.missions=[
   {id:'one',title:'First Contact',objective:'Move to the bridge',trigger:'triggerVolume',triggerRef:'gs_bridge',encounterName:''},
@@ -80,6 +80,24 @@ const shots=[{id:'intro_a',name:'Approach',durationMs:1000,cameraPosition:[1,2,3
  {id:'intro_b',name:'Ridge',durationMs:1500,cameraPosition:[25,0,3],lookAt:[29,0,1],fov:70,subtitle:'',easing:'cut'}];
 const prepared=await attachNativeCampaignMission({studio:{...emptyCreatorStudio(),shots,missions:[{id:'move',title:'Move out',objective:'Advance',trigger:'timer',timerSeconds:1,encounterName:''}]},
  quickForge:{gameMode:'campaign',runtimeId:'haloCustomEdition',startingProfile:{},logic:{schemaVersion:1,triggers:[],devices:[],rules:[],handwrittenSources:[]}}},'startup',true);
+{
+ const saved=JSON.parse(JSON.stringify(await attachNativeCampaignMission(prepared,'manual',true)));
+ const settings=attachedMissionSettings(saved.quickForge);
+ assert.deepEqual(settings,{activation:'manual',intro:true});
+ const revised=await attachNativeCampaignMission(saved,settings.activation,settings.intro);
+ const content=project=>project.quickForge.logic.handwrittenSources[0].content;
+ assert.equal(content(revised),content(saved));
+ assert(!content(revised).includes('(script startup gs_mission_bootstrap'));
+ assert.deepEqual(attachedMissionSettings(prepared.quickForge),{activation:'startup',intro:true});
+ assert(content(prepared).includes('(script startup gs_mission_bootstrap'));
+ const doc=structuredClone(prepared.quickForge);
+ doc.logic.handwrittenSources.push(doc.logic.handwrittenSources[0]);
+ assert.deepEqual(attachedMissionSettings(doc),{activation:'manual',intro:false});
+ doc.logic.handwrittenSources=[];
+ assert.equal(attachedMissionSettings(doc).activation,'startup');
+ assert.equal(attachedMissionSettings({...doc,native:true}).activation,'manual');
+ console.log('PASS: manual campaign and intro survive project serialization and re-preparation');
+}
 {
  const source={studio:{...emptyCreatorStudio(),missions:[{id:'start',title:'Enter',objective:'Go to the dock',trigger:'triggerVolume',triggerRef:'dock',encounterName:''},
    {id:'clear',title:'Defend',objective:'Clear the dock',trigger:'encounterCleared',encounterName:'guards'}]},

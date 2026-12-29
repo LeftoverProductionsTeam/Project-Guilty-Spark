@@ -4,7 +4,7 @@
  */
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
-import { requireCampaignReferences, nativeRoundBootstrap, nativeMissionBinding, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
+import { requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import { requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
 import { sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
@@ -33,14 +33,7 @@ function authoredCampaign(project:ScriptProject):boolean {
 
 /** This is only a default for the editor checkbox. Never copy code from the attached module. */
 export function attachedMissionIntro(project:ScriptProject):boolean {
-  if(!authoredCampaign(project))return false;
-  const modules=project.quickForge?.logic?.handwrittenSources?.filter(source=>
-    source.filename.toLowerCase()==='gs_mission.hsc'&&source.content.startsWith(nativeMissionBinding));
-  if(modules?.length!==1)return false;
-  try{
-    const header=JSON.parse(modules[0].content.split('\n',1)[0].slice(nativeMissionBinding.length));
-    return Array.isArray(header.cinematic)&&header.cinematic.length>0&&header.cinematicIntro!==false;
-  }catch{return false;}
+  return attachedMissionSettings(project.quickForge).intro;
 }
 
 export function projectMission(project:ScriptProject,forerunner=false,includeIntro=attachedMissionIntro(project)):ScriptExport {

@@ -11,7 +11,7 @@ import type {NativeVolumeView} from '../nativeTriggerVolume';
 import NativeAiStartOverlay from './NativeAiStartOverlay';
 import {NATIVE_AI_START_VIEW} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
-import {updatePreparedSurvival,addCampaignArrival,attachNativeCampaignMission,nativeMissionBinding,reorderCampaignMission} from '../haloScript';
+import {updatePreparedSurvival,addCampaignArrival,attachedMissionSettings,attachNativeCampaignMission,nativeMissionBinding,reorderCampaignMission} from '../haloScript';
 import {beginProjectMutation} from '../projectMutation';
 import {PREFERRED_RUNTIME, runtimeNames, type OpenCeFlavor} from '../runtimeWorkbench';
 import HeaderRuntime from './HeaderRuntime';
@@ -839,8 +839,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const [xrQuery,setXrQuery]=useMapState(project.id,'viewport.library.query','',xrActive||xrOpening);
   const [xrSource,setXrSource]=useMapState(project.id,'viewport.library.source','all',xrActive||xrOpening);
   const [xrKind,setXrKind]=useMapState(project.id,'viewport.library.kind','all',xrActive||xrOpening);
-  const [missionActivation]=useMapState<'manual'|'startup'>(project.id,'native-mission-startup','startup');
-  const [missionIntro]=useMapState<'source'|'enabled'|'disabled'>(project.id,'native-mission-intro','source');
+  const [nextActivation,setNextActivation]=useMapState<'source'|'manual'|'startup'>(project.id,'campaign-next-start','source');
+  const missionActivation=useMemo(()=>nextActivation==='source'?attachedMissionSettings(project.quickForge).activation:nextActivation,
+    [nextActivation,project.quickForge]);
+  const [missionIntro,setMissionIntro]=useMapState<'source'|'enabled'|'disabled'>(project.id,'native-mission-intro','source');
   const xrLibrary=useMemo(()=>immersiveLibrary(catalog.filter(asset=>!placementFailures.failures.has(asset.key)),xrSource,xrKind,xrQuery),
     [catalog,placementFailures.failures,xrSource,xrKind,xrQuery]);
   const [assetBusy, setAssetBusy] = useState(false),
@@ -2125,7 +2127,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   ];
   const xrWriter=useRef(xrEditable);
   xrWriter.current=xrEditable;
-  async function changeCampaignMission(change:(input:Project)=>Promise<Project>,description:string) {
+  async function changeCampaignMission(change:(input:Project)=>Promise<Project>,description:string,prepare=false) {
     const input=latestProject.current;
     if(!xrWriter.current||assetBusy||props.activeJob)throw Error('Finish the current edit or build first.');
     const release=beginProjectMutation(input.id);
@@ -2135,6 +2137,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       if(!assetAlive.current||!xrWriter.current||latestProject.current!==input)
         throw Error('The map changed. Review the mission again.');
       if(candidate!==input&&edit(candidate,description)===false)throw Error('This window can no longer edit the map.');
+      if(prepare){setNextActivation('source');setMissionIntro('source');}
     }catch(error){
       saveFailure=Error('Save stopped because the mission change could not be applied. Check the objective and try again.');
       throw error;
@@ -2151,7 +2154,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       missionActivation,missionIntro==='source'?undefined:missionIntro==='enabled'),'Add campaign arrival'):undefined,
     move:(id:string,direction:-1|1)=>changeCampaignMission(input=>reorderCampaignMission(input,id,direction),'Reorder mission objective'),
     prepare:()=>changeCampaignMission(input=>attachNativeCampaignMission(input,missionActivation,
-      missionIntro==='source'?undefined:missionIntro==='enabled'),'Prepare native campaign mission source'),
+      missionIntro==='source'?undefined:missionIntro==='enabled'),'Prepare native campaign mission source',true),
   }:undefined;
   const selectedArrival=vrNode?.type==='trigger'&&vrNode.value.nativeName
     ?campaignMission?.objectives.find(beat=>beat.triggerRef===vrNode.value.nativeName):undefined;

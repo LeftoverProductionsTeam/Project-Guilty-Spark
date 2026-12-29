@@ -19,13 +19,13 @@ import {
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
-import { attachNativeCampaignMission, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
+import { attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields} from '../nativeLogic';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
-import { planHceekSourcePack, assembleHceekSourcePack, attachedMissionIntro, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
+import { planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
 import { escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
@@ -107,11 +107,15 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const [removal, setRemoval] = useState<{ id: string; missions: MissionBeat[] }>();
   const [scriptActivation,setScriptActivation]=useState<Activation>('none');
   useEffect(()=>setScriptActivation('none'),[project.id]);
-  const [missionActivation,setMissionActivation]=useMapState<'manual'|'startup'>(project.id,'native-mission-startup',project.quickForge&&!project.quickForge.native?'startup':'manual');
+  const recoveredSource=!project.quickForge||!!project.quickForge.native;
+  const [nextActivation,setMissionActivation]=useMapState<'source'|'manual'|'startup'>(project.id,
+    recoveredSource?'native-mission-startup':'campaign-next-start',recoveredSource?'manual':'source');
+  const attached=useMemo(()=>attachedMissionSettings(project.quickForge),[project.quickForge]);
+  const missionActivation=nextActivation==='source'?attached.activation:nextActivation;
   const [nextCinematic,setNextCinematic]=useMapState<'source'|'enabled'|'disabled'>(project.id,'native-mission-intro','source');
-  const attachedCinematic=useMemo(()=>attachedMissionIntro({quickForge:project.quickForge}),[project.quickForge]);
+
   const missionCinematic=project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&
-    (nextCinematic==='source'?attachedCinematic:nextCinematic==='enabled');
+    (nextCinematic==='source'?attached.intro:nextCinematic==='enabled');
   const [preparingMission,setPreparingMission]=useState(false);
   const [nativeAreas,setNativeAreas]=useState<NativeTagContext|null>(null),[readingNativeAreas,setReadingNativeAreas]=useState(false);
   const [reviewTerminals,setReviewTerminals]=useState(false);
@@ -125,7 +129,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const [cueSources,setCueSources]=useMapState<Record<string,string>>(project.id,'mission-cue-sources',{});
   const studio = useMemo(()=>project.studio ?? emptyCreatorStudio(),[project.studio]);
   useEffect(() => { setRemoval(undefined); }, [studio.missions, pane]);
-  const recoveredSource=!project.quickForge||!!project.quickForge.native;
+
   const checkableScenario=recoveredSource||isSoloSurvivalMode(project.quickForge?.gameMode);
   const canReadScenario=project.builds.some(b=>b.status==='validated');
   const escortCommandLists=useMemo(()=>{
@@ -268,6 +272,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         throw Error('The map or mission changed during preparation. Review again; no older source was reapplied.');
       if(edit({...latestProject.current,quickForge:candidate.quickForge},'Prepare native campaign mission source')===false)
         throw Error('Return to the editing window to prepare the mission.');
+      setMissionActivation('source');
+      setNextCinematic('source');
       notify('Mission HaloScript attached to source. Save, then use Build & playtest; compilation and gameplay remain unverified.','success');
     } catch(problem) {
       saveFailure=Error('Save stopped because mission preparation failed. Review the mission and try again.');
@@ -539,7 +545,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           ?'A mission binding is attached. Changed mission or included intro shots require preparation again; edited source is preserved and blocks automatic replacement.'
           :'No generated mission binding is attached. Separate exported script packs are not attached automatically.'}</p>
         <p className="studio-hint">{recoveredSource?'Save the recovered draft, review native references and objective HUD messages, then attach/compile through the source editor. Existing startup code remains active until explicitly revised.':'Save before Build & playtest. The build checks the saved mission binding, module hash, encounter/volume names, HUD messages and compiled script identities.'} Actual HUD display, checkpoint restoration and native level progression require separate game acceptance.</p>
-        <MissionSourceReview project={project} edit={edit} onActivation={setMissionActivation} onCinematic={enabled=>setNextCinematic(enabled?'enabled':'disabled')} exportLocal={report}/>
+        <MissionSourceReview project={project} edit={edit} onActivation={value=>setMissionActivation(recoveredSource?value:'source')} onCinematic={()=>setNextCinematic('source')} exportLocal={report}/>
       </details>
       <CampaignEncounters project={project} edit={edit} onSelectStart={onLevelEditor?selectSourceObject:undefined}/>
       <datalist id={encounterChoices}>{[...new Set([

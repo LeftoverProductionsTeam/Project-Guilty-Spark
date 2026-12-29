@@ -549,6 +549,22 @@ export async function readRecoveredMissionSource(content:string){
 }
 
 export const nativeMissionBinding = '; Spark native mission configuration: ';
+/** Display defaults only. Preparation still verifies the entire module before replacement. */
+export function attachedMissionSettings(doc:Project['quickForge']):{activation:'manual'|'startup';intro:boolean} {
+  const manual={activation:'manual' as const,intro:false};
+  if(!doc||doc.native||doc.gameMode!=='campaign')return manual;
+  const modules=doc.logic?.handwrittenSources?.filter(source=>
+    source.filename.toLowerCase()==='gs_mission.hsc'||source.content.startsWith(nativeMissionBinding))??[];
+  if(!modules.length)return {activation:'startup',intro:false};
+  const module=modules[0];
+  if(modules.length!==1||module.filename.toLowerCase()!=='gs_mission.hsc'||!module.content.startsWith(nativeMissionBinding))return manual;
+  try{
+    const header=JSON.parse(module.content.split('\n',1)[0].slice(nativeMissionBinding.length));
+    if(header.schemaVersion!==1)return manual;
+    return {activation:header.activation==='startup'?'startup':'manual',
+      intro:Array.isArray(header.cinematic)&&header.cinematic.length>0&&header.cinematicIntro!==false};
+  }catch{return manual;}
+}
 export interface NativeMissionBinding {
   schemaVersion:1;
   missions:import('./creatorStudio').MissionBeat[];
