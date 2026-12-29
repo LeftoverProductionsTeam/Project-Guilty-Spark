@@ -2,7 +2,7 @@ import {call} from '../api';
 import {placeTransferredFight,planSquadTransfer,prepareSquadTransfer} from '../forgeClipboard';
 import type {MapDocument} from '../mapDocuments';
 import { CampaignDestination } from './CampaignDestination';
-import {missionPlacesGroup,missionSpawnGroup} from '../scenarioBindings';
+import {missionPlacesGroup,missionSpawnGroup,unassignedCampaignSpawns} from '../scenarioBindings';
 import {type FightCopyEdits,customizeFightCopy,campaignPickups,fightAreas,combatStages,readCampaignFight,campaignSequenceIssue} from '../nativeLogic';
 import {readKits} from '../kitAssets';
 import {sameKitFolder} from '../viewportAssets';
@@ -423,6 +423,8 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
   }
   const nameOf=(path:string)=>stockEnemies.find(([,p])=>p===path)?.[0]??path.split(/[\\/]/).pop();
   const scripted=!!(spawn?.minimum||spawn?.respawnSeconds);
+  const unassigned=onClearObjective?unassignedCampaignSpawns(doc,project.studio?.missions??[]):[];
+  const awaiting=!!entry&&unassigned.includes(entry);
   const missionTransfer=entry&&(entry.startActive||scripted)&&missionPlacesGroup(project.studio?.missions??[],entry.name)&&
     <div className="studio-wide">
       <small>The mission already calls for {entry.name}. This turns off map-start spawning{scripted?' and removes random amounts and respawning for this group':''}. Undo restores the previous settings.</small>
@@ -493,6 +495,11 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
     </p>:<>
       {onPlaceStart&&spawner}
       {onPlaceStart&&missionTransfer}
+      {unassigned.length>0&&<div className="analysis-actions">
+        <small>No automatic spawn</small>
+        {unassigned.map(row=><button type="button" key={row.name} aria-pressed={row===entry}
+          onClick={()=>setSelected(row.name)}>{row.name}</button>)}
+      </div>}
       {!onPlaceStart&&<p className="studio-hint">Import an actor or enter its tag path without the extension. These groups do not start waves or sync across players.</p>}
       {onPlaceStart&&<details onToggle={e=>setChoosing(e.currentTarget.open)}>
         <summary>Bring a squad or fight from another campaign</summary>
@@ -671,7 +678,10 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
             <button type="button" disabled={importing||placing} onClick={()=>onClearObjective(entry.name)}>
               {missionPlacesGroup(project.studio?.missions??[],entry.name)?'Open mission objective':'Add clear objective'}
             </button>
-            <small>The mission starts this group instead of spawning it at map start.</small>
+            {awaiting?<><button type="button" disabled={importing||placing}
+              onClick={()=>update({startActive:true})}>Spawn at map start</button>
+              <small>Choose when this group appears, or leave it inactive for a custom script.</small></>:
+              <small>A clear objective starts this group when the player reaches that step.</small>}
           </div>:<small>Use this name in objectives. Removing a group leaves its references for review.</small>}
           <details>
             <summary>Squad &amp; spawning · {nameOf(entry.actorPath)} · {points.length} starts</summary>
@@ -782,5 +792,5 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
     {(!onPlaceStart||!entry)&&error&&<Notice>{error}</Notice>}
   </>;
   return onPlaceStart?<section className="forge-ai-encounters" aria-label="AI encounters">{contents}</section>
-    :<details className="studio-handoff"><summary>Campaign AI encounters · {entries.length} groups · {total} starts</summary>{contents}</details>;
+    :<details className="studio-handoff"><summary>Campaign AI encounters · {entries.length} groups · {total} starts{unassigned.length>0?' · '+unassigned.length+' without automatic spawns':''}</summary>{contents}</details>;
 }

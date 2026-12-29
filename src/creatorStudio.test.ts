@@ -2,7 +2,7 @@ import {CampaignLoadout} from './components/NativePlayerProfileEditor';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import type {NativeTagContext} from './nativeOperations';
-import {addClearObjective,inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
+import {addClearObjective,releasedCampaignGroup,unassignedCampaignSpawns,inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
 import {addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
@@ -43,6 +43,17 @@ it('transfers a campaign spawn to one HUD objective and preserves actor settings
   expect(next.missions[0]).toMatchObject({trigger:'encounterCleared',encounterName:group.name,hudObjective:true,hudText:'Defeat bridge guards.'});
   expect(next.quickForge.campaignEncounters[0]).toEqual({...group,startActive:false});
   expect(group.startActive).toBe(true);
+  expect(unassignedCampaignSpawns(next.quickForge,next.missions)).toEqual([]);
+  const inactive=next.quickForge.campaignEncounters[0];
+  expect(releasedCampaignGroup(next.quickForge,next.missions,'clear')).toBe(inactive);
+  expect(unassignedCampaignSpawns(next.quickForge,[])).toEqual([inactive]);
+  expect(releasedCampaignGroup(next.quickForge,[...next.missions,{...next.missions[0],id:'other'}],'clear')).toBeUndefined();
+  const sequence={...next.quickForge,logic:{rules:[{enabled:true,actions:[
+    {kind:'timedEncounter',encounterName:'scouts',additionalGroups:['bridge_guards'],seconds:60}]}]}} as unknown as typeof doc;
+  expect(releasedCampaignGroup(sequence,next.missions,'clear')).toBeUndefined();
+  sequence.logic!.rules[0].enabled=false;
+  expect(releasedCampaignGroup(sequence,next.missions,'clear')).toBe(inactive);
+  expect(releasedCampaignGroup(doc,next.missions,'clear')).toBeUndefined();
   expect(()=>addClearObjective(doc,next.missions,group.name,'again')).toThrow(/already spawns/);
   const timed=structuredClone(doc);
   timed.campaignEncounters![0].spawner!.respawnSeconds=10;

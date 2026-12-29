@@ -207,6 +207,24 @@ export function missionSpawnGroup(entry:CampaignGroup):CampaignGroup {
   return next;
 }
 
+/** Groups that need an external script or a new spawn choice. Never activate them implicitly. */
+export function unassignedCampaignSpawns(doc:QuickForgeDocument|null|undefined,missions:readonly MissionBeat[]){
+  if(!doc||doc.native||doc.gameMode!=='campaign')return [];
+  const groups=doc.campaignEncounters??[];
+  const rules=doc.logic?.rules??[];
+  return groups.filter(group=>!group.startActive&&!missionFightConflict(missions,[group.name])&&
+    !competingMissionSpawn(rules,group.name,true));
+}
+
+export function releasedCampaignGroup(doc:QuickForgeDocument|null|undefined,missions:readonly MissionBeat[],id:string){
+  const beat=missions.find(row=>row.id===id);
+  if(!beat||!['escort','encounterCleared'].includes(beat.trigger)||!beat.encounterName)return;
+  const name=beat.encounterName.split('/')[0].toLowerCase();
+  const matches=doc?.campaignEncounters?.filter(row=>row.name.toLowerCase()===name);
+  if(matches?.length!==1)return;
+  return unassignedCampaignSpawns(doc,missions.filter(row=>row.id!==id)).find(row=>row===matches[0]);
+}
+
 /** Add a single mission-owned encounter without changing other groups or active rules. */
 export function addClearObjective(doc:QuickForgeDocument,missions:readonly MissionBeat[],name:string,id:string){
   if(doc.gameMode!=='campaign'||doc.native)throw Error('Choose an editable campaign map.');

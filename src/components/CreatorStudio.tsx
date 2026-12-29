@@ -29,7 +29,7 @@ import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
 import { hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
-import { addClearObjective, escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
+import { addClearObjective, releasedCampaignGroup, escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
 import {makeFiveModeTestPlan, seedFiveModePlaytests, newManualTest, editManualTest} from '../haloModeTestPlan';
 import {forgeTargets} from '../forge';
@@ -130,6 +130,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const [includingSound,setIncludingSound]=useState(false);
   const [cueSources,setCueSources]=useMapState<Record<string,string>>(project.id,'mission-cue-sources',{});
   const studio = useMemo(()=>project.studio ?? emptyCreatorStudio(),[project.studio]);
+  const pendingGroup=removal?.missions===studio.missions&&removal
+    ?releasedCampaignGroup(project.quickForge,studio.missions,removal.id):undefined;
   useEffect(() => { setRemoval(undefined); }, [studio.missions, pane]);
 
   const checkableScenario=recoveredSource||isSoloSurvivalMode(project.quickForge?.gameMode);
@@ -237,16 +239,23 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       revealObjective(id);
     }catch(error){setError(error instanceof Error?error.message:String(error))}
   }
-  function removeObjective(index: number) {
+  function removeObjective(index: number,spawnAtStart=false) {
     const beat = studio.missions[index];
     if (!beat || usedAsCondition(beat.id)) return;
-    if (studio.missions.slice(index).some(row => row.trigger === 'manual') &&
+    const released=releasedCampaignGroup(project.quickForge,studio.missions,beat.id);
+    if ((released||studio.missions.slice(index).some(row => row.trigger === 'manual')) &&
         (removal?.id !== beat.id || removal.missions !== studio.missions)) {
       setRemoval({ id: beat.id, missions: studio.missions });
       return;
     }
     setRemoval(undefined);
-    change({ ...studio, missions: studio.missions.filter(row => row.id !== beat.id) }, 'Remove mission beat');
+    const next={ ...studio, missions: studio.missions.filter(row => row.id !== beat.id) };
+    if(!spawnAtStart)return change(next,'Remove mission beat');
+    if(!released||!project.quickForge)return;
+    const issues=validateCreatorStudio(next);
+    if(issues.length){setError(issues.join('; '));return}
+    const campaignEncounters=project.quickForge.campaignEncounters!.map(row=>row===released?{...row,startActive:true}:row);
+    edit({...project,studio:next,quickForge:{...project.quickForge,campaignEncounters}},'Remove objective and spawn '+released.name+' at map start');
   }
 
   function reorderObjective(index: number, offset: -1 | 1) {
@@ -707,15 +716,18 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           <div role="group" aria-label="Review mission script changes" onKeyDown={event=>{
             if(event.key==='Escape'){event.stopPropagation();setRemoval(undefined);}
           }}>
+            {studio.missions.slice(i).some(row=>row.trigger==='manual')&&<>
             <p role="alert">Removing this beat changes HaloScript calls. Update any scripts that use these names before rebuilding.</p>
             <ul>{studio.missions.map((row,index)=>index>=i && row.trigger==='manual' &&
               <li key={row.id}>{row.title || 'Untitled beat'} · <code>{manualCallback(row,index+1)}</code>
-                {index===i?' removed':<> → <code>{manualCallback(row,index)}</code></>}</li>)}</ul>
+                {index===i?' removed':<> → <code>{manualCallback(row,index)}</code></>}</li>)}</ul></>}
+            {pendingGroup&&<p role="alert">Removing this objective leaves {beat.encounterName.split('/')[0]} without an automatic spawn. Keep the group inactive or have it appear when the map starts.</p>}
             <div className="button-row">
               <button type="button" autoFocus onClick={()=>setRemoval(undefined)}>Cancel removal</button>
               <button type="button" onClick={()=>removeObjective(i)}>
-                {studio.missions.slice(i+1).some(row=>row.trigger==='manual')?'Remove and renumber':'Remove and delete callback'}
+                {pendingGroup?'Remove and keep inactive':studio.missions.slice(i+1).some(row=>row.trigger==='manual')?'Remove and renumber':'Remove and delete callback'}
               </button>
+              {pendingGroup&&<button type="button" onClick={()=>removeObjective(i,true)}>Remove and spawn at map start</button>}
             </div>
           </div>}
         {beat.trigger === 'manual' && <p className="subtle">Mission waits at this beat until another HaloScript trigger calls <code>{manualCallback(beat,i+1)}</code>. Choose Timer to advance automatically after a delay.</p>}
