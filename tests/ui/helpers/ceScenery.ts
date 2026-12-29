@@ -14,6 +14,14 @@ type ExtraModel = { file: string; x: number; slot: string; importedNatively?: bo
 const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
 // A normalized filename would conflate these two authored material slots.
 const secondPad = {material:padMaterial.replaceAll('_',' '), shader:'scenery/rocks/boulder/shaders/boulder'};
+// Only the single-player recorded-view fixture needs a repeatable random spawn.
+// Derive heading and position from the original CE inspection, never the edited scene.
+export function padReference(objects: MapInspection['objects']) {
+  const candidates = objects.filter(o => o.kind === 'Player spawn' &&
+    Math.hypot(o.position[0]-98.6586, o.position[1]+149.6533) < .002);
+  expect(candidates).toHaveLength(1);
+  return candidates[0];
+}
 const seamX = 16.33;
 export const padSeamX = 66 + pad.scale[0] * seamX;
 const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
@@ -203,14 +211,15 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
     expect(object.position).toEqual([66, -120, revision ? 5 : 4]);
     const starts = opened.inspection!.objects.filter(o => o.kind === 'Player spawn');
     expect(starts.length).toBeGreaterThan(1);
+    const reference = process.env.SPARK_LIFECYCLE_CE_SURFACE_VIEW === '1' ? padReference(starts) : null;
     const shifted = project.scene.filter(o => o.kind === 'Player spawn');
     expect(shifted).toHaveLength(starts.length);
     for (const start of starts) {
       const saved = shifted.find(o => o.id === start.id);
       if (!saved) throw Error('Missing player start ' + start.id);
-      expect(saved.position.slice(0, 2)).toEqual(start.position.slice(0, 2));
+      expect(saved.position.slice(0, 2)).toEqual((reference ?? start).position.slice(0, 2));
       expect(saved.position[2]).toBeCloseTo(start.position[2] + 6, 4);
-      expect(saved.rotation).toEqual(start.rotation);
+      expect(saved.rotation).toEqual((reference ?? start).rotation);
     }
   }
   return { projectId, assetId: asset.id, objectId: object.id, assetSha256:asset.sha256, material, shader, triangles:asset.triangles, platform,

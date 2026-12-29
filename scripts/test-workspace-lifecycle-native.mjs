@@ -4598,13 +4598,16 @@ async function checkNativeStart(session,actual,originals,status){
 // changes elevation on the second build. A hovering spawn or the stock floor
 // must not pass as a player standing on authored scenery.
 async function observedPadHeight(status,build,expected,originals,compiled){
+  const reference=ceSurface && process.env.SPARK_LIFECYCLE_CE_SURFACE_VIEW==='1'
+    ? (await import('../tests/ui/helpers/ceScenery.ts')).padReference(originals) : null;
   const previous=new Map(originals.filter(o=>o.kind==='Player spawn').map(o=>[o.id,o.position]));
   const starts=compiled.objects.filter(o=>o.kind==='Player spawn');
   expect(starts).toHaveLength(72);
   expect(previous.size).toBe(starts.length);
   for(const {id,position:[x,y,z]} of starts){
     const original=previous.get(id);
-    expect(Math.hypot(x-original[0],y-original[1])).toBeLessThan(0.0001);
+    const target=reference?.position??original;
+    expect(Math.hypot(x-target[0],y-target[1])).toBeLessThan(0.0001);
     expect(z-original[2]).toBeCloseTo(6,3);
     expect(z).toBeGreaterThan(expected.position[2]+0.8);
     expect(Math.abs(x-expected.position[0])).toBeLessThan(24*expected.scale[0]-0.5);
@@ -6809,6 +6812,14 @@ try{
     const tag=opened.inspection.tags.find(row=>row.class==='wphi'&&row.path.replaceAll('\\','/')==='weapons/pistol/pistol');
     expect(tag).toBeTruthy();
     let project=opened.project;
+    if(ceSurface && process.env.SPARK_LIFECYCLE_CE_SURFACE_VIEW==='1'){
+      const {padReference}=await import('../tests/ui/helpers/ceScenery.ts');
+      const reference=padReference(opened.inspection.objects);
+      const [x,y]=reference.position;
+      project={...project,scene:project.scene.map(row=>row.kind==='Player spawn'
+        ? {...row,position:[x,y,row.position[2]],rotation:[...reference.rotation]} : row)};
+      console.log('Private pad camera start',reference.id,x,y,reference.rotation);
+    }
     let signFixture,transferFixture,tagDonor,tagRoundtrip,splitFixture;
     if(ceSplitPad){
       const dir=await finishStorage.createScratch('surface-fixture');
