@@ -351,7 +351,7 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  expect(extended.studio!.missions).toHaveLength(2);
 });
 it('includes only selected custom campaign files and protects generated paths',async()=>{
- const {assembleHceekSourcePack,campaignExtras}=await import('./hceekSourcePack');
+ const {assembleHceekSourcePack,campaignExtras,reviewCampaignScriptImport}=await import('./hceekSourcePack');
  const project=campaignDraft();
  project.quickForge!.name='Bridge';
  project.studio!.missions=addMissionStep([],'timer','timer');
@@ -361,6 +361,27 @@ it('includes only selected custom campaign files and protects generated paths',a
  expect(campaignExtras(prepared).map(row=>row.filename)).toEqual(['owned.hsc']);
  expect(pack().files.some(file=>file.name.endsWith('/owned.hsc'))).toBe(false);
  const chosen=pack('owned.hsc');
+ files.push({filename:'extra.hsc',content:'; preserve\r\n(script dormant extra (sleep 2))'});
+ const both=pack('owned.hsc','extra.hsc');
+ const recipient=campaignDraft();recipient.history=[];
+ recipient.quickForge!.logic!.handwrittenSources=[];
+ const restored=reviewCampaignScriptImport(recipient.quickForge!,both.bytes);
+ expect(restored.added).toEqual(['owned.hsc','extra.hsc']);
+ expect(restored.next.logic?.handwrittenSources).toEqual(campaignExtras(prepared));
+ const history=historyReducer({...initialHistory,current:recipient},{type:'edit',project:{...recipient,quickForge:restored.next},description:'Import custom campaign scripts'});
+ const undone=historyReducer(history,{type:'undo'});
+ expect(undone.current).toEqual(recipient);
+ const reopened=JSON.parse(JSON.stringify(historyReducer(undone,{type:'redo'}).current));
+ const again=reviewCampaignScriptImport(reopened.quickForge,both.bytes);
+ expect(again.next).toBe(reopened.quickForge);
+ expect(again.skipped).toEqual(restored.added);
+ const conflict={...recipient.quickForge!,logic:{...recipient.quickForge!.logic!,handwrittenSources:[{filename:'EXTRA.hsc',content:'; local'}]}};
+ expect(()=>reviewCampaignScriptImport(conflict,both.bytes)).toThrow(/different code/);
+ expect(conflict.logic.handwrittenSources).toHaveLength(1);
+ const damaged=both.bytes.slice();damaged[damaged.length-1]^=1;
+ expect(()=>reviewCampaignScriptImport(recipient.quickForge!,damaged)).toThrow();
+ expect(()=>reviewCampaignScriptImport(recipient.quickForge!,both.bytes.slice(0,-12))).toThrow();
+ expect(()=>reviewCampaignScriptImport(recipient.quickForge!,pack().bytes)).toThrow(/custom scripts/);
  expect(chosen.files.find(file=>file.name.endsWith('/owned.hsc'))?.contents).toBe('; preserve authored radio source');
  expect(chosen.files.filter(file=>file.name.endsWith('/gs_mission.hsc'))).toHaveLength(1);
  expect(()=>pack('owned.hsc','owned.hsc')).toThrow(/selection/);

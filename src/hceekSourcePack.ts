@@ -9,7 +9,7 @@ import { nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, 
 import {requireUniqueCampaignBindings} from './scenarioBindings.ts';
 import { requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
-import { sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
+import { readSourceTree, sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
 export type Activation = 'none' | 'mission' | 'firefight';
 export interface HceekSourcePack {
   scenarioPath: string;
@@ -155,6 +155,40 @@ export function creatorScriptZip(review:ScriptReview):Uint8Array {
     {name:script.filename,contents:script.content},
     {name:script.filename+'.manifest.json',contents:scriptManifest(script,hudFiles[0]?.name)},
   ]),...hudFiles]);
+}
+
+/** Restore only explicitly included originals. Never install generated controllers as custom code. */
+export function reviewCampaignScriptImport(doc:QuickForgeDocument,bytes:Uint8Array){
+  if(doc.native||doc.gameMode!=='campaign')throw Error('Choose an editable campaign map first.');
+  const files=readSourceTree(bytes);
+  const metadata=files.get('READ_ME_FIRST.json');
+  const invalid=()=>Error('Choose an Editing Kit ZIP exported from Spark with custom scripts selected.');
+  if(!metadata)throw invalid();
+  const manifest=JSON.parse(new TextDecoder().decode(metadata));
+  if(manifest?.kind!=='guilty-spark-h1a-hceek-script-tree'||manifest.schemaVersion!==1||
+     typeof manifest.scriptDirectory!=='string'||!/^data\/levels\/quickforge\/[a-z0-9_]{1,31}\/scripts$/.test(manifest.scriptDirectory)||
+     !Array.isArray(manifest.customSources)||!manifest.customSources.length||manifest.customSources.length>8||
+     !Array.isArray(manifest.sourceFiles)||manifest.sourceFiles.length>8)throw invalid();
+  const added:string[]=[],skipped:string[]=[],seen=new Set<string>();
+  let next=doc;
+  for(const name of manifest.customSources){
+    if(typeof name!=='string'||!/^[a-z0-9][a-z0-9_.-]*\.hsc$/.test(name.toLowerCase())||
+       !manifest.sourceFiles.includes(name)||seen.has(name.toLowerCase()))throw invalid();
+    seen.add(name.toLowerCase());
+    const data=files.get(manifest.scriptDirectory+'/'+name);
+    if(!data||data.some(b=>b===0||b>127))throw invalid();
+    const content=new TextDecoder().decode(data);
+    if(content.startsWith(nativeMissionBinding))throw invalid();
+    const current=doc.logic?.handwrittenSources?.find(row=>row.filename.toLowerCase()===name.toLowerCase());
+    if(current){
+      if(current.content!==content)throw Error(name+' already contains different code. Rename one copy before importing. No scripts were changed.');
+      skipped.push(name);
+    }else{
+      next=addHandwrittenSource(next,name,content);
+      added.push(name);
+    }
+  }
+  return {original:doc,next,added,skipped};
 }
 
 export function campaignExtras(project:ScriptProject){

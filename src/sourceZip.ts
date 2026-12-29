@@ -25,6 +25,31 @@ export function sourceZip(files: SourceFile[]): Uint8Array {
 export function sourceTreeZip(files: SourceFile[]): Uint8Array {
   return encodeSourceZip(files,true);
 }
+export const SOURCE_TREE_LIMIT=16*1024*1024;
+
+/** Only accept byte-for-byte Spark writer output, including CRCs and central directory.
+ * Nothing is extracted to disk. This is a format check, not proof of authorship. */
+export function readSourceTree(bytes:Uint8Array){
+  const invalid=()=>Error('Choose an unmodified Spark Editing Kit ZIP. Export it again if the file was repacked or damaged.');
+  if(bytes.length>SOURCE_TREE_LIMIT)throw invalid();
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const entries:{name:string;contents:Uint8Array}[]=[];
+  const decoder=new TextDecoder('utf-8',{fatal:true});
+  let offset=0;
+  while(offset+30<=bytes.length&&view.getUint32(offset,true)===0x04034b50){
+    const size=view.getUint32(offset+18,true),length=view.getUint16(offset+26,true);
+    const start=offset+30+length,end=start+size;
+    if(entries.length>=32||length>240||size>SOURCE_FILE_LIMIT||end>bytes.length||
+       view.getUint16(offset+8,true)!==0||view.getUint16(offset+28,true)!==0)throw invalid();
+    entries.push({name:decoder.decode(bytes.subarray(offset+30,start)),contents:bytes.subarray(start,end)});
+    offset=end;
+  }
+  if(!entries.length)throw invalid();
+  const canonical=sourceTreeZip(entries);
+  if(canonical.length!==bytes.length||!canonical.every((byte,i)=>bytes[i]===byte))throw invalid();
+  return new Map(entries.map(row=>[row.name,row.contents]));
+}
+
 function encodeSourceZip(files: SourceFile[], allowPaths:boolean): Uint8Array {
   if (!Array.isArray(files) || !files.length || files.length > 32) throw new Error('Source bundle requires 1-32 files');
   const items = files.map((file) => {
@@ -39,7 +64,7 @@ function encodeSourceZip(files: SourceFile[], allowPaths:boolean): Uint8Array {
   });
   if (new Set(items.map(item => item.str.toLowerCase())).size !== items.length) throw new Error('Duplicate source filename');
   const required = 22 + items.reduce((sum,item) => sum + 30+item.name.length+item.bytes.length+46+item.name.length,0);
-  if (required > 16*1024*1024) throw new Error('Source ZIP exceeds 16 MiB');
+  if (required > SOURCE_TREE_LIMIT) throw new Error('Source ZIP exceeds 16 MiB');
   const out = new Uint8Array(required), view = new DataView(out.buffer);
   const central: number[] = [];
   let pos = 0;

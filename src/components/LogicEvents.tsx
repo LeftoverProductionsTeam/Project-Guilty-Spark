@@ -124,6 +124,8 @@ export default function LogicEvents({
     [targetId, setTargetId] = useState('');
   const [copyFrom, setCopyFrom] = useState(''),
     [moduleName, setModuleName] = useState('');
+  const [scriptReview,setScriptReview]=useState<ReturnType<typeof import('../hceekSourcePack').reviewCampaignScriptImport>>();
+  useEffect(()=>setScriptReview(undefined),[doc]);
   const latestDocument = useRef(doc);
   latestDocument.current = doc;
   const sourceLimit = doc.runtimeId === 'mccSteam' ? 1024 * 1024 : 256 * 1024;
@@ -615,16 +617,27 @@ export default function LogicEvents({
             native compiler checks them together; importing does not turn code into a visual graph.
           </p>
           <label className="forge-script-import">
-            Import .hsc
+            {campaign?'Import .hsc or Spark Editing Kit ZIP':'Import .hsc'}
             <input
               type="file"
-              accept=".hsc"
+              accept={campaign?".hsc,.zip":".hsc"}
               aria-label="Import handwritten HaloScript"
               onChange={async (e) => {
                 const input = e.currentTarget,
                   file = input.files?.[0];
                 if (!file) return;
                 try {
+                  setScriptReview(undefined);
+                  if(campaign&&file.name.toLowerCase().endsWith('.zip')){
+                    const {SOURCE_TREE_LIMIT}=await import('../sourceZip');
+                    if(file.size>SOURCE_TREE_LIMIT)throw Error('Choose a Spark source ZIP up to 16 MiB.');
+                    const {reviewCampaignScriptImport}=await import('../hceekSourcePack');
+                    const review=reviewCampaignScriptImport(doc,new Uint8Array(await file.arrayBuffer()));
+                    if(latestDocument.current!==doc)throw Error('The map changed. Select the ZIP again.');
+                    setScriptReview(review);
+                    setError('');
+                    return;
+                  }
                   if (file.size > sourceLimit)
                     throw Error(
                       `Choose an ASCII .hsc source within ${sourceLimit / 1024} KiB for this target.`,
@@ -653,6 +666,21 @@ export default function LogicEvents({
               }}
             />
           </label>
+          {scriptReview?.original===doc&&<section aria-label="Review custom scripts">
+            <p>Only custom files will be added. Review their code before building. Startup scripts can run when the map loads.</p>
+            {scriptReview.skipped.length>0&&<p>Already present · {scriptReview.skipped.join(', ')}</p>}
+            {scriptReview.added.map(name=><details key={name}><summary>{name}</summary>
+              <pre style={{maxHeight:'12rem',overflow:'auto'}}>{scriptReview.next.logic?.handwrittenSources?.find(row=>row.filename===name)?.content}</pre>
+            </details>)}
+            <div className="button-row">
+              {!!scriptReview.added.length&&<button type="button" onClick={()=>{
+                if(latestDocument.current!==scriptReview.original){setError('The map changed. Select the ZIP again.');return}
+                commit(scriptReview.next,'Import custom campaign scripts');
+                setModuleName(scriptReview.added[0]);setScriptReview(undefined);
+              }}>Import {scriptReview.added.length} custom {scriptReview.added.length===1?'script':'scripts'}</button>}
+              <button type="button" onClick={()=>setScriptReview(undefined)}>{scriptReview.added.length?'Cancel':'Close'}</button>
+            </div>
+          </section>}
           {selectedModule && (
             <>
               <label>
