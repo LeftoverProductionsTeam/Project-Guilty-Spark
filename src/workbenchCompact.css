@@ -1502,5 +1502,17 @@ body .gs-spark-emblem[data-portrait=true]:has(.native-model-preview[data-model-f
   .application .mission-workspace > .mission-columns {grid-template-columns:100%;grid-template-rows: minmax(0,1fr) minmax(0,1fr)}
   .application .mission-steps {border-inline-start:0;border-top:1px solid var(--line)}
   .application .mission-setup .campaign-new-squad {grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
-  .application .mission-workspace .mission-tools {max-height:25%;overflow:auto}
+  .application .creator-studio[data-section="mission"] > .studio-tabs {
+    flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;
+  }
+  .application .creator-studio[data-section="mission"] > .studio-tabs button {flex:none}
 }
+.application .mission-workspace > .mission-columns:is([data-view="setup"],[data-view="steps"]) {
+  grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+}
+.application .mission-columns[data-view] > [hidden] {display:none}
+.application .mission-columns[data-view="steps"] > .mission-steps {border:0}
+.application .mission-workspace .mission-tools {max-height:30%;overflow:auto;flex:none}
+.application .mission-tools > .analysis-actions {min-width:0;flex-wrap:wrap}
+.application .mission-tools .studio-heading {align-items:center}
+.application .mission-workspace .mission-columns > div {overscroll-behavior:contain}

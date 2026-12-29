@@ -108,6 +108,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const [pane, setPane] = useMapState<Pane>(project.id,'creator-studio-pane','mission');
   const [openBeats,setOpenBeats]=useMapState<Record<string,boolean>>(project.id,'creator-mission-expanded',{});
   const [stepTrigger,setStepTrigger]=useMapState<MissionBeat['trigger']>(project.id,'mission-step-trigger','timer');
+  const [missionView,setMissionView]=useMapState<'both'|'setup'|'steps'>(project.id,'mission-view','both');
   const [stepScope,setStepScope]=useMapState<number>(project.id,'mission-step-scope',0);
   const [removal, setRemoval] = useState<{ id: string; missions: MissionBeat[]; replacement?:MissionBeat['trigger'] }>();
   const [scriptActivation,setScriptActivation]=useState<Activation>('none');
@@ -228,6 +229,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   };
   const objectiveList=useRef<HTMLDivElement>(null);
   function revealObjective(id:string){
+    if(missionView==='setup')setMissionView('steps');
     setOpenBeats(previous=>({...previous,[id]:true}));
     requestAnimationFrame(()=>{
       const record=Array.from(objectiveList.current?.querySelectorAll<HTMLDetailsElement>('details.studio-mission-record')??[])
@@ -613,12 +615,18 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     {error && <Notice>{error}</Notice>}
     {pane==='modes'&&<GameModeAuthoring project={project} inspection={inspection} entries={entries} edit={edit} onSave={onSave} readOnly={readOnly}
       onSelectObject={onLevelEditor?selectSourceObject:undefined}
-      onBuild={onBuild} onLevelEditor={onLevelEditor} onObjectives={()=>setPane('mission')} onScenario={onScenario}
+      onBuild={onBuild} onLevelEditor={onLevelEditor} onObjectives={()=>{if(missionView==='setup')setMissionView('steps');setPane('mission')}} onScenario={onScenario}
       onTransport={native?()=>openCampaignSource('transport'):undefined}/>}
     {pane==='powerups'&&<PowerupStudio kitTarget={kitTarget} project={project} inspection={inspection} edit={edit} onBuild={onBuild}/>}
     {pane === 'mission' && <section className="analysis-card mission-workspace">
       <div className="mission-tools">
       <div className="studio-heading">
+        <select aria-label="Mission view" title="Give setup or objectives the full workspace" value={missionView}
+          onChange={event=>setMissionView(event.target.value as typeof missionView)}>
+          <option value="both">Setup + objectives</option>
+          <option value="setup">Setup &amp; AI only</option>
+          <option value="steps">Objectives only</option>
+        </select>
         {forerunnerMission&&recoveredSource&&<select aria-label="New objective route" value={stepScope}
           onChange={event=>setStepScope(Number(event.target.value))}>
           <option value={0}>Shared mission</option>
@@ -687,8 +695,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           setMissionActivation(incoming.activation);setNextCinematic(incoming.intro?'enabled':'disabled');
           setIncoming(undefined);setError('');
         }}/>}
-      <div className="mission-columns">
-      <div className="mission-setup">
+      <div className="mission-columns" data-view={missionView}>
+      <div className="mission-setup" role="region" aria-label="Mission setup and AI" hidden={missionView==='steps'}>
       {!studio.missions.length&&<details><summary>Black Echo faction &amp; encounters</summary><div className="studio-fields">
         <label>Mission faction<select aria-label="Black Echo faction" value={blackEchoOptions.faction} onChange={event=>chooseBlackEchoFaction(event.target.value as BlackEchoOptions['faction'])}><option value="unsc">UNSC · Pelican</option><option value="covenant">Covenant · Spirit</option></select></label>
         {([['rescue','Rescue allies'],['facility','Facility opponents'],['defense','Extraction opponents']] as const).map(([key,label])=><label key={key}>{label}<input aria-label={'Black Echo '+label} list={encounterChoices} value={blackEchoOptions[key]} maxLength={31} onChange={event=>setBlackEchoOptions({...blackEchoOptions,[key]:event.target.value})}/></label>)}
@@ -776,7 +784,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       </details>
       <datalist id={volumeChoices}>{[...new Set([...(project.quickForge?.logic?.triggers??[]).flatMap(trigger=>trigger.nativeName?[trigger.nativeName]:[]),...(nativeAreas?.scenarioVolumes??[]).map(area=>area.name).filter(Boolean)])].map(name=><option key={name} value={name}/>)}</datalist>
       </div>
-      <div className="mission-steps">
+      <div className="mission-steps" role="region" aria-label="Mission objectives" hidden={missionView==='setup'}>
       <div className="studio-beat-list-tools"><strong>Objectives · {studio.missions.length}</strong>{studio.missions.length>0&&<button type="button" disabled={!studio.missions.some(beat=>openBeats[beat.id]===true)} onClick={()=>setOpenBeats({})}>Collapse all beats</button>}</div>
       {studio.missions.length === 0 && <p className="studio-empty">No authored mission beats. Add an objective to start a custom campaign flow.</p>}
       <p className="studio-hint">Select a step to edit it. For a destination, place a trigger volume and choose Add objective in the Inspector.</p>
