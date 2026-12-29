@@ -1,6 +1,6 @@
 # Canonical cumulative feature and evidence ledger
 
-**Current acceptance · 158 of 475 verified (33.26%), 312 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
+**Current acceptance · 159 of 475 verified (33.47%), 311 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
 **Living-08 and Living-11 remain open.** [Corner sculpting](COMPATIBILITY_MATRIX.md#workshop-corner-sculpting) passed source checks. The installed Timberland–Sidewinder walk passed both ways on `64291c03`. The Warthog exceeded the return lane on a separate driving copy.
 
