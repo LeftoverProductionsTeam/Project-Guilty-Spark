@@ -502,24 +502,33 @@ export function missionBranchGroups(missions:MissionBeat[],allowDraft=false):Map
   return groups;
 }
 /** Keep endings last and never shift the number of an existing manual callback. */
-export function missionEnding(missions:readonly MissionBeat[]){
-  return missions.find(row=>row.squadNumber==null&&(row.completeMission||row.trigger==='forerunnerExtractionSettled'));
+export function missionEnding(missions:readonly MissionBeat[],scope=0){
+  return missions.find(row=>(row.squadNumber??0)===scope&&(row.completeMission||row.trigger==='forerunnerExtractionSettled'));
 }
 
 export function insertMissionObjective(missions:readonly MissionBeat[],beat:MissionBeat):MissionBeat[]{
   if(missions.length>=128)throw Error('Remove an objective before adding another.');
-  const ending=missionEnding(missions);
+  const scope=beat.squadNumber??0;
+  const ending=missionEnding(missions,scope);
   if(!ending)return [...missions,beat];
   if(beat.completeMission||beat.trigger==='forerunnerExtractionSettled')
     throw Error('This mission already has an ending. Edit its final objective to change the destination.');
   const at=missions.indexOf(ending);
   if(missions.slice(at).some(row=>row.trigger==='manual'))
     throw Error('Adding a step here would renumber a manual script callback. Change the manual trigger or remove the ending first.');
-  if(missions.slice(at+1).some(row=>row.squadNumber==null))
-    throw Error('Move the mission ending to the last shared step before adding an objective.');
+  if(missions.slice(at+1).some(row=>(row.squadNumber??0)===scope))
+    throw Error('Move the ending to the last step of this route before adding an objective.');
   const next=[...missions.slice(0,at),beat,...missions.slice(at)];
   missionBranchGroups(next,true);
   return next;
+}
+
+export function addMissionStep(missions:readonly MissionBeat[],id:string,trigger:MissionBeat['trigger'],scope=0){
+  const beat:MissionBeat={id,title:'Objective '+(missions.length+1),objective:'',trigger,encounterName:'',
+    ...(trigger==='timer'?{timerSeconds:5}:{}),
+    ...(trigger==='forerunnerExtractionSettled'?{triggerRef:'extraction_activate'}:{}),
+    ...(scope?{squadNumber:scope}:{})};
+  return insertMissionObjective(missions,beat);
 }
 
 export function moveMissionObjective(missions: MissionBeat[], index: number, offset: -1 | 1): MissionBeat[] {

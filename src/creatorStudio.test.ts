@@ -96,9 +96,29 @@ it('keeps CE resource filenames out of linked missions without changing MCC name
   expect(validCampaignLevel('sounds_2',609)).toBe(true);
   expect(validCampaignLevel('../sounds_2',609)).toBe(false);
 });
-import { extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
+import { addMissionStep, extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
 
 describe('Project-integrated Creator Studio', () => {
+  it('creates a timed step without requiring a manual script and keeps explicit callbacks available',()=>{
+    const studio=emptyCreatorStudio();
+    studio.missions=addMissionStep([],'wait','timer');
+    const automatic=exportHaloCeMission(studio).content;
+    expect(automatic).toContain('(sleep 150)');
+    expect(automatic).not.toContain('gs_complete_1');
+    studio.missions=addMissionStep(studio.missions,'custom','manual');
+    expect(exportHaloCeMission(studio).content).toContain('gs_complete_2');
+  });
+  it('inserts steps before their own squad extraction and preserves other routes',()=>{
+    const first=addMissionStep([],'end1','forerunnerExtractionSettled',1);
+    const both=addMissionStep(first,'end2','forerunnerExtractionSettled',2);
+    const steps=addMissionStep(both,'wait','timer',1);
+    expect(steps.map(step=>step.id)).toEqual(['wait','end1','end2']);
+    expect(steps[0]).toMatchObject({squadNumber:1,timerSeconds:5});
+    expect(steps[1].triggerRef).toBe('extraction_activate');
+    expect(()=>addMissionStep(steps,'again','forerunnerExtractionSettled',2)).toThrow(/ending/);
+    const locked=addMissionStep(steps,'callback','manual');
+    expect(()=>addMissionStep(locked,'earlier','timer',1)).toThrow(/renumber/);
+  });
   it('reorders automatic objectives in native source and preserves objective identities', () => {
     const studio = emptyCreatorStudio();
     const insertion = { id: 'insertion', title: 'Insertion', objective: 'Rally at the beach', trigger: 'timer', encounterName: '', timerSeconds: 2 } as const;

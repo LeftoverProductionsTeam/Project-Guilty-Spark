@@ -16,7 +16,7 @@ import MissionSourceReview from './MissionSourceReview';
 import { ArrowDown, ArrowUp, Camera, ClipboardCheck, Download, Film, Flag, Plus, Server, ShieldCheck, Trash2 } from 'lucide-react';
 import type { LibraryEntry, MapInspection, Project, Vec3 } from '../types';
 import {
-  matchShotToCamera, squadBriefingIssue, emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, isCampaignRetryCheckpoint, insertMissionObjective, moveMissionObjective,
+  matchShotToCamera, squadBriefingIssue, emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, isCampaignRetryCheckpoint, addMissionStep, moveMissionObjective,
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
@@ -106,6 +106,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
 }) {
   const [pane, setPane] = useMapState<Pane>(project.id,'creator-studio-pane','mission');
   const [openBeats,setOpenBeats]=useMapState<Record<string,boolean>>(project.id,'creator-mission-expanded',{});
+  const [stepTrigger,setStepTrigger]=useMapState<MissionBeat['trigger']>(project.id,'mission-step-trigger','timer');
+  const [stepScope,setStepScope]=useMapState<number>(project.id,'mission-step-scope',0);
   const [removal, setRemoval] = useState<{ id: string; missions: MissionBeat[] }>();
   const [scriptActivation,setScriptActivation]=useState<Activation>('none');
   useEffect(()=>setScriptActivation('none'),[project.id]);
@@ -578,11 +580,30 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     {pane === 'mission' && <section className="analysis-card mission-workspace">
       <div className="mission-tools">
       <div className="studio-heading">
+        {forerunnerMission&&recoveredSource&&<select aria-label="New objective route" value={stepScope}
+          onChange={event=>setStepScope(Number(event.target.value))}>
+          <option value={0}>Shared mission</option>
+          {Array.from({length:22},(_,i)=><option key={i} value={i+1}>Squad {i+1}</option>)}
+        </select>}
+        <select aria-label="New objective completes when" title="Choose how the new objective finishes"
+          value={!forerunnerMission&&stepTrigger==='forerunnerExtractionSettled'?'timer':stepTrigger}
+          onChange={event=>setStepTrigger(event.target.value as MissionBeat['trigger'])}>
+          <option value="timer">Time passes</option>
+          <option value="triggerVolume">Player arrives</option>
+          <option value="encounterCleared">Enemies defeated</option>
+          <option value="escort">Escort arrives</option>
+          <option value="weaponOwned">Weapon collected</option>
+          <option value="deviceActivated">Terminal activated</option>
+          {forerunnerMission&&<option value="forerunnerExtractionSettled">Extraction complete</option>}
+          <option value="manual">Script advances</option>
+        </select>
         <button className="primary" type="button" disabled={studio.missions.length >= 128} onClick={() => {
           const id=freshId();
           try{
-            const missions=insertMissionObjective(studio.missions,{id,title:'Beat '+(studio.missions.length+1),objective:'',trigger:'manual',encounterName:''});
-            change({...studio,missions},'Add mission beat');revealObjective(id);
+            const missions=addMissionStep(studio.missions,id,
+              !forerunnerMission&&stepTrigger==='forerunnerExtractionSettled'?'timer':stepTrigger,
+              forerunnerMission&&recoveredSource?stepScope:0);
+            change({...studio,missions},'Add mission objective');revealObjective(id);
           }catch(problem){setError(problem instanceof Error?problem.message:String(problem))}
         }}><Plus size={15}/> Add beat</button></div>
       <div className="analysis-actions" aria-label="Campaign authoring tools">

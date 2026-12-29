@@ -11411,10 +11411,12 @@ try{
     await click('button','Add beat');
     const trigger=main.getByRole('combobox',{name:'Mission trigger 1',exact:true,includeHidden:true});
     await revealPagedControl(trigger);
-    await trigger.selectOption('timer');
+    await expect(trigger).toHaveValue('timer');
     const delay=main.getByRole('spinbutton',{name:'Mission beat delay seconds',includeHidden:true});
     await revealPagedControl(delay);
+    await expect(delay).toHaveValue('5');
     await delay.fill('12');await delay.press('Tab');
+    await main.getByLabel('New objective completes when',{exact:true}).selectOption('manual');
     await click('button','Add beat');
     await expect(rows.nth(1)).toContainText('gs_complete_2');
     await click('button','Remove beat 1');
