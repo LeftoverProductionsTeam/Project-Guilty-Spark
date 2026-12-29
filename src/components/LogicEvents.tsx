@@ -632,7 +632,7 @@ export default function LogicEvents({
                     const {SOURCE_TREE_LIMIT}=await import('../sourceZip');
                     if(file.size>SOURCE_TREE_LIMIT)throw Error('Choose a Spark source ZIP up to 16 MiB.');
                     const {reviewCampaignScriptImport}=await import('../hceekSourcePack');
-                    const review=reviewCampaignScriptImport(doc,new Uint8Array(await file.arrayBuffer()));
+                    const review=reviewCampaignScriptImport(doc,new Uint8Array(await file.arrayBuffer()),true);
                     if(latestDocument.current!==doc)throw Error('The map changed. Select the ZIP again.');
                     setScriptReview(review);
                     setError('');
@@ -667,18 +667,25 @@ export default function LogicEvents({
             />
           </label>
           {scriptReview?.original===doc&&<section aria-label="Review custom scripts">
-            <p>Only custom files will be added. Review their code before building. Startup scripts can run when the map loads.</p>
+            <p>Review the custom scripts before importing. Startup scripts can run when the map loads.</p>
             {scriptReview.skipped.length>0&&<p>Already present · {scriptReview.skipped.join(', ')}</p>}
+            {scriptReview.replacements.map(row=><details key={row.filename}>
+              <summary>Compare changes · {row.filename}</summary>
+              <strong>Current script</strong><pre style={{maxHeight:'10rem',overflow:'auto'}}>{row.before}</pre>
+              <strong>From ZIP</strong><pre style={{maxHeight:'10rem',overflow:'auto'}}>{row.after}</pre>
+            </details>)}
             {scriptReview.added.map(name=><details key={name}><summary>{name}</summary>
               <pre style={{maxHeight:'12rem',overflow:'auto'}}>{scriptReview.next.logic?.handwrittenSources?.find(row=>row.filename===name)?.content}</pre>
             </details>)}
             <div className="button-row">
-              {!!scriptReview.added.length&&<button type="button" onClick={()=>{
+              {(!!scriptReview.added.length||!!scriptReview.replacements.length)&&<button type="button" onClick={()=>{
                 if(latestDocument.current!==scriptReview.original){setError('The map changed. Select the ZIP again.');return}
                 commit(scriptReview.next,'Import custom campaign scripts');
-                setModuleName(scriptReview.added[0]);setScriptReview(undefined);
-              }}>Import {scriptReview.added.length} custom {scriptReview.added.length===1?'script':'scripts'}</button>}
-              <button type="button" onClick={()=>setScriptReview(undefined)}>{scriptReview.added.length?'Cancel':'Close'}</button>
+                setModuleName(scriptReview.added[0]??scriptReview.replacements[0].filename);setScriptReview(undefined);
+              }}>{scriptReview.replacements.length?
+                'Replace '+scriptReview.replacements.length+' and add '+scriptReview.added.length+' scripts':
+                'Import '+scriptReview.added.length+' custom '+(scriptReview.added.length===1?'script':'scripts')}</button>}
+              <button type="button" onClick={()=>setScriptReview(undefined)}>{scriptReview.added.length||scriptReview.replacements.length?'Cancel':'Close'}</button>
             </div>
           </section>}
           {selectedModule && (

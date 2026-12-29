@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Director reorder/remap + empty mission detach: 114 tests, types, history + JSON reload. Invader CE/MCC 2+3 → 1+2; detach retained startup and relay. Installed pending.
 H2 Spark OBJ ffcae454: five Zanzibar variants × three poses matched Copy after rename; SHA-256 rejected truncation, DDS, impact and pose changes. Types, 45 tests and 2048² DXT1 round trip passed (metal/ice, clipboard unchanged, 48 MiB guard). Installed pending.
-Area rules all/leave + hold/holdAll (1–600s): 110 tests, types, Rust parse. Editable ZIP remap, JSON reload, Invader gbx-custom/mcc-cea 5 scripts each, 1 global for arrival/exit, 3 for holds, 5 with ZIP pickup retargeting to a placed non-starting weapon. Rust build and live co-op pending.
+Area rules all/leave + hold/holdAll and ZIP pickup remap: Rust parse, build/co-op pending. Logic & Events ZIP compare/replace: 114 tests, types, history, JSON reload, duplicate skipped. Invader CE/MCC revised_caller, 5 scripts + 5 globals. Installed pending.
 Mission: Jump to objective, pane-only scroll, wrapping labels. Types, CSS, session syntax and isolated focus/scroll passed. Desktop overflow, Add and Jump pending.
 H2 ZIP 41f849ff direct hashes matched. SPARK_QA_ZANZIBAR_SIGN Copy → Undo → damaged OBJ → renamed OBJ exact → Undo → ZIP Cancel → rotation → Redo ID reuse: syntax/types passed, installed pending.
 CE hull impacts without DDS: Copy/Workshop Zanzibar default/ice geometry, types and Rust mapping passed. Compile, installed transfer and impact readback pending.

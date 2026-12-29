@@ -158,11 +158,12 @@ export function creatorScriptZip(review:ScriptReview):Uint8Array {
 }
 
 /** Restore only explicitly included originals. Never install generated controllers as custom code. */
-export function reviewCampaignScriptImport(doc:QuickForgeDocument,bytes:Uint8Array){
+export function reviewCampaignScriptImport(doc:QuickForgeDocument,bytes:Uint8Array,compare=false){
   if(doc.native||doc.gameMode!=='campaign')throw Error('Choose an editable campaign map first.');
-  return reviewCampaignFiles(doc,readSourceTree(bytes));
+  return reviewCampaignFiles(doc,readSourceTree(bytes),compare);
 }
-function reviewCampaignFiles(doc:QuickForgeDocument,files:Map<string,Uint8Array>){
+function reviewCampaignFiles(doc:QuickForgeDocument,files:Map<string,Uint8Array>,compare=false){
+  const replacements:{filename:string;before:string;after:string}[]=[];
   const metadata=files.get('READ_ME_FIRST.json');
   const invalid=()=>Error('Choose an Editing Kit ZIP exported from Spark with custom scripts selected.');
   if(!metadata)throw invalid();
@@ -183,14 +184,22 @@ function reviewCampaignFiles(doc:QuickForgeDocument,files:Map<string,Uint8Array>
     if(content.startsWith(nativeMissionBinding))throw invalid();
     const current=doc.logic?.handwrittenSources?.find(row=>row.filename.toLowerCase()===name.toLowerCase());
     if(current){
-      if(current.content!==content)throw Error(name+' already contains different code. Rename one copy before importing. No scripts were changed.');
-      skipped.push(name);
+      if(current.content===content){skipped.push(name);continue;}
+      if(!compare)throw Error(name+' already contains different code. Review the ZIP in Logic & Events before importing. No scripts were changed.');
+      const logic=next.logic!,rows=logic.handwrittenSources!;
+      const matches=rows.filter(row=>row.filename.toLowerCase()===name.toLowerCase());
+      if(matches.length!==1||current.content.startsWith(nativeMissionBinding)||/^gs_(mission|bootstrap|firefight|logic)\.hsc$/i.test(name))
+        throw Error('Cannot replace '+name+'. Keep generated and duplicate files separate from custom scripts.');
+      // Apply the same filename, encoding and target limits as a fresh import.
+      addHandwrittenSource({...next,logic:{...logic,handwrittenSources:rows.filter(row=>row!==matches[0])}},current.filename,content);
+      replacements.push({filename:current.filename,before:current.content,after:content});
+      next={...next,logic:{...logic,handwrittenSources:rows.map(row=>row===matches[0]?{...row,content}:row)}};
     }else{
       next=addHandwrittenSource(next,name,content);
       added.push(name);
     }
   }
-  return {original:doc,next,added,skipped};
+  return {original:doc,next,added,skipped,replacements};
 }
 
 export function campaignExtras(project:ScriptProject){

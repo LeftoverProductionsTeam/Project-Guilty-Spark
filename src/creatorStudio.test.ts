@@ -540,6 +540,18 @@ it('includes only selected custom campaign files and protects generated paths',a
  const conflict={...recipient.quickForge!,logic:{...recipient.quickForge!.logic!,handwrittenSources:[{filename:'EXTRA.hsc',content:'; local'}]}};
  expect(()=>reviewCampaignScriptImport(conflict,both.bytes)).toThrow(/different code/);
  expect(conflict.logic.handwrittenSources).toHaveLength(1);
+ const update=reviewCampaignScriptImport(conflict,both.bytes,true);
+ expect(update.added).toEqual(['owned.hsc']);
+ expect(update.replacements).toEqual([{filename:'EXTRA.hsc',before:'; local',after:files.at(-1)!.content}]);
+ expect(conflict.logic.handwrittenSources[0].content).toBe('; local');
+ const local={...recipient,quickForge:conflict};
+ const revised=historyReducer({...initialHistory,current:local},{type:'edit',project:{...local,quickForge:update.next},description:'Import custom campaign scripts'});
+ const back=historyReducer(revised,{type:'undo'});
+ expect(back.current).toEqual(local);
+ const restoredScripts=JSON.parse(JSON.stringify(historyReducer(back,{type:'redo'}).current!.quickForge));
+ expect(restoredScripts.logic.handwrittenSources.map((row:{filename:string})=>row.filename)).toEqual(['EXTRA.hsc','owned.hsc']);
+ expect(reviewCampaignScriptImport(restoredScripts,both.bytes).next).toBe(restoredScripts);
+ expect(()=>reviewCampaignScriptImport({...conflict,logic:{...conflict.logic,handwrittenSources:[...conflict.logic.handwrittenSources,...conflict.logic.handwrittenSources]}},both.bytes,true)).toThrow(/duplicate/);
  const damaged=both.bytes.slice();damaged[damaged.length-1]^=1;
  expect(()=>reviewCampaignScriptImport(recipient.quickForge!,damaged)).toThrow();
  expect(()=>reviewCampaignScriptImport(recipient.quickForge!,both.bytes.slice(0,-12))).toThrow();
