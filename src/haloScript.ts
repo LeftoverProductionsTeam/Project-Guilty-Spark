@@ -464,7 +464,22 @@ function retainedMissionSource(content:string):string{const start=content.indexO
 export interface RecoveredMissionComposition {filename:string;sourceSha256:string;retainedSha256?:string;retiredStartups:string[];replaceExtractionCallback:boolean;replaceMissionController?:boolean}
 export interface HaloSourceDeclaration {kind:'script'|'global';type:string;name:string;start:number;end:number;headerEnd:number}
 /** Bounded lossless source spans, not a replacement HaloScript compiler. */
-export function haloSourceDeclarations(source:string,visitToken?:(start:number,end:number,token:string)=>void):HaloSourceDeclaration[]{
+export function missionCallbackUsers(sources:readonly {filename:string;content:string}[],names:string[]){
+ const wanted=new Set(names.map(name=>name.toLowerCase()));
+ const users:string[]=[],unchecked:string[]=[];
+ if(wanted.size)for(const {filename,content} of sources){
+   const matches=new Set<string>();
+   try{
+     haloSourceDeclarations(content,(_start,_end,token,head)=>{
+       if(head&&wanted.has(token.toLowerCase()))matches.add(token.toLowerCase());
+     });
+   }catch{unchecked.push(filename);}
+   if(matches.size)users.push(filename+' → '+Array.from(matches).join(', '));
+ }
+ return {users,unchecked};
+}
+export function haloSourceDeclarations(source:string,visitToken?:(start:number,end:number,token:string,head:boolean)=>void):HaloSourceDeclaration[]{
+ let head=false;
  if(new TextEncoder().encode(source).length>256*1024)throw Error('Mission composition supports at most256KiB of original source. Use the manual source editor.');
  const rows:HaloSourceDeclaration[]=[];let depth=0,start=0,at=0,header:{text:string;end:number;quoted?:boolean}[]=[];
  while(at<source.length){
@@ -473,15 +488,15 @@ export function haloSourceDeclarations(source:string,visitToken?:(start:number,e
    if(source[at+1]==='*'){let comments=1;at+=2;while(at<source.length&&comments){if(source.slice(at,at+2)===';*'){comments++;at+=2;}else if(source.slice(at,at+2)==='*;'){comments--;at+=2;}else at++;}if(comments)throw Error('Unclosed native source block comment.');}
    else{while(at<source.length&&source[at]!=='\n')at++;}continue;
   }
-  if(c==='('){if(!depth){start=at;header=[];}if(++depth>128)throw Error('Native source nesting exceeds the composition limit.');at++;continue;}
+  if(c==='('){head=true;if(!depth){start=at;header=[];}if(++depth>128)throw Error('Native source nesting exceeds the composition limit.');at++;continue;}
   if(c===')'){
-   if(!depth)throw Error('Unbalanced native source parentheses.');at++;if(--depth)continue;
+   head=false;if(!depth)throw Error('Unbalanced native source parentheses.');at++;if(--depth)continue;
    const kind=header[0]?.text,type=header[1]?.text,nameIndex=kind==='script'&&type==='static'?3:2,name=header[nameIndex];
    if(!['script','global'].includes(kind)||!name||name.quoted||!ident.test(name.text)||!type||header.slice(0,nameIndex).some(t=>t.quoted))throw Error('Unsupported source declaration. Preserve it through the manual source editor.');
    rows.push({kind:kind as 'script'|'global',type,name:name.text,start,end:at,headerEnd:name.end});if(rows.length>2048)throw Error('Native source declaration limit exceeded.');continue;
   }
-  if(c==='"'){const begin=at++;let closed=false;while(at<source.length){if(source[at]==='\\'){at+=2;continue;}if(source[at++]==='"'){closed=true;break;}}if(!closed)throw Error('Unclosed native source string.');if(!depth)throw Error('Unexpected text outside native source declarations.');if(depth===1&&header.length<4)header.push({text:source.slice(begin,at),end:at,quoted:true});continue;}
-  const begin=at;while(at<source.length&&!/[\s();"\uFEFF]/.test(source[at]))at++;if(at===begin)throw Error('Unsupported native source text.');if(!depth)throw Error('Unexpected text outside native source declarations.');visitToken?.(begin,at,source.slice(begin,at));if(depth===1&&header.length<4)header.push({text:source.slice(begin,at),end:at});
+  if(c==='"'){head=false;const begin=at++;let closed=false;while(at<source.length){if(source[at]==='\\'){at+=2;continue;}if(source[at++]==='"'){closed=true;break;}}if(!closed)throw Error('Unclosed native source string.');if(!depth)throw Error('Unexpected text outside native source declarations.');if(depth===1&&header.length<4)header.push({text:source.slice(begin,at),end:at,quoted:true});continue;}
+  const begin=at;while(at<source.length&&!/[\s();"\uFEFF]/.test(source[at]))at++;if(at===begin)throw Error('Unsupported native source text.');if(!depth)throw Error('Unexpected text outside native source declarations.');visitToken?.(begin,at,source.slice(begin,at),head);head=false;if(depth===1&&header.length<4)header.push({text:source.slice(begin,at),end:at});
  }
  if(depth)throw Error('Unbalanced native source parentheses.');return rows;
 }

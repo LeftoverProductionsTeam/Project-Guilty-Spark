@@ -21,7 +21,7 @@ import {
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
-import { assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
+import { missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields,addCampaignFight,joinCampaignFights} from '../nativeLogic';
 import {CampaignFightSetup} from './LogicEvents';
@@ -142,6 +142,14 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const studio = useMemo(()=>project.studio ?? emptyCreatorStudio(),[project.studio]);
   const pendingGroup=removal?.missions===studio.missions&&removal
     ?releasedCampaignGroup(project.quickForge,studio.missions,removal.id):undefined;
+  const savedCalls=useMemo(()=>{
+    if(!removal||removal.missions!==studio.missions)return;
+    const from=studio.missions.findIndex(row=>row.id===removal.id);
+    if(from<0)return;
+    const names=studio.missions.flatMap((row,index)=>row.trigger==='manual'&&
+      (removal.replacement?index===from:index>=from)?[manualCallback(row,index+1)]:[]);
+    return missionCallbackUsers(project.quickForge?.logic?.handwrittenSources??[],names);
+  },[removal,studio.missions,project.quickForge?.logic?.handwrittenSources]);
   useEffect(() => { setRemoval(undefined); }, [studio.missions, pane]);
 
   const checkableScenario=recoveredSource||isSoloSurvivalMode(project.quickForge?.gameMode);
@@ -864,6 +872,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             <ul>{studio.missions.map((row,index)=>index>=i && row.trigger==='manual' &&
               <li key={row.id}>{row.title || 'Untitled beat'} · <code>{manualCallback(row,index+1)}</code>
                 {index===i?' removed':<> → <code>{manualCallback(row,index)}</code></>}</li>)}</ul></>}
+            {!!savedCalls?.users.length&&<div role="alert">Check these saved scripts before rebuilding. Spark leaves their calls unchanged.
+              <ul>{savedCalls.users.map(row=><li key={row}>{row}</li>)}</ul></div>}
+            {!!savedCalls?.unchecked.length&&<p role="alert">Check these files manually. Spark could not read all calls in {savedCalls.unchecked.join(', ')}.</p>}
             {pendingGroup&&<p role="alert">{removal.replacement?'Changing this trigger leaves':'Removing this objective leaves'} {beat.encounterName.split('/')[0]} without an automatic spawn. Keep the group inactive or have it appear when the map starts.</p>}
             <div className="button-row">
               <button type="button" autoFocus onClick={()=>setRemoval(undefined)}>{removal.replacement?'Cancel change':'Cancel removal'}</button>

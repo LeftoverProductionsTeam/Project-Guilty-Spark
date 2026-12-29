@@ -5,7 +5,7 @@ import type {NativeTagContext} from './nativeOperations';
 import {addClearObjective,replaceClearGroup,releasedCampaignGroup,unassignedCampaignSpawns,inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
-import {assignCampaignGroup,prepareCampaignBuild,prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
+import {missionCallbackUsers,assignCampaignGroup,prepareCampaignBuild,prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
@@ -1190,4 +1190,16 @@ it('refuses corrupted unknown or incompatible recovered mission data without rep
  const unknown=module.content.replace('"id":"end"','"id":"end","futureUnreviewedField":true');await expect(reviewRecoveredCampaignMission(project,{...module,content:unknown,sha256:await hash(unknown)},'gbx-custom')).rejects.toThrow(/unsupported beat fields/);
  const changed=module.content+'; manual change\n';await expect(reviewRecoveredCampaignMission(project,{...module,content:changed,sha256:await hash(changed)},'gbx-custom')).rejects.toThrow(/edited/);
  const wrong=module.content.replace('"shots":[]','"shots":[{"id":"shot","unknownCameraField":true}]');await expect(reviewRecoveredCampaignMission(project,{...module,content:wrong,sha256:await hash(wrong)},'gbx-custom')).rejects.toThrow();expect(JSON.stringify(project)).toBe(before);
+});
+
+it('finds saved objective calls without counting declarations, labels or comments',()=>{
+  const sources=[
+    {filename:'controller.hsc',content:'(script static void gs_complete_2 (print "gs_complete_2"))'},
+    {filename:'route.hsc',content:'(script startup go (begin ( ;* note *; GS_COMPLETE_2) (gs_complete_2) (gs_sq04_complete_5)))'},
+    {filename:'notes.hsc',content:'; (gs_complete_2)\n(script dormant note (print "(gs_complete_2)"))'},
+    {filename:'broken.hsc',content:'(script startup unfinished'},
+  ];
+  expect(missionCallbackUsers(sources,['gs_complete_2','gs_sq04_complete_5'])).toEqual({
+    users:['route.hsc → gs_complete_2, gs_sq04_complete_5'],unchecked:['broken.hsc']});
+  expect(missionCallbackUsers(sources,[])).toEqual({users:[],unchecked:[]});
 });
