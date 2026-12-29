@@ -764,16 +764,24 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         <label title={usedAsCondition(beat.id)?'Later objectives use this step. Remove those conditions before changing its trigger.':'Choose what completes this objective after it starts. Use matching native source names for volumes, encounters and controls.'}>Trigger<select aria-label={"Mission trigger "+(i+1)} value={beat.trigger} disabled={usedAsCondition(beat.id)} onChange={e => changeTrigger(beat,e.target.value as MissionBeat['trigger'])}>
           <option value="manual">Manually advanced</option><option value="triggerVolume">Trigger volume (needs scenario binding)</option>
           <option value="weaponOwned">Native weapon collected (actual ownership)</option><option value="forerunnerExtractionSettled" disabled={!forerunnerMission}>Forerunner extraction settled (engine callback)</option><option value="deviceActivated">Terminal activated (native control)</option><option value="encounterCleared">Encounter cleared (needs AI binding)</option><option value="escort">Survivor escort to area (native AI)</option><option value="timer">Timer (automatic delay)</option></select></label>
-        {beat.trigger==='encounterCleared' && (project.quickForge?.campaignEncounters?.length??0)>1 &&
-          releasedCampaignGroup(project.quickForge,studio.missions,beat.id) &&
-          <label>Replace group and leave {beat.encounterName} inactive
-            <select value="" onChange={event=>replaceGroup(beat.id,event.target.value)}>
-              <option value="">Choose a replacement…</option>
-              {project.quickForge?.campaignEncounters?.filter(group=>group.name.toLowerCase()!==beat.encounterName.split('/')[0].toLowerCase()).map(group=>
+        {['encounterCleared','escort'].includes(beat.trigger)&&project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&!!project.quickForge.campaignEncounters?.length?
+          <div><label>{beat.trigger==='escort'?'Group to escort':'Group to defeat'}
+            <select aria-label={'Objective group '+(i+1)} value={beat.encounterName} onChange={event=>replaceGroup(beat.id,event.target.value)}>
+              <option value="" disabled>Choose a group…</option>
+              {beat.encounterName&&!project.quickForge.campaignEncounters.some(group=>group.name===beat.encounterName)&&
+                <option value={beat.encounterName} disabled>{beat.encounterName} · current reference</option>}
+              {project.quickForge.campaignEncounters.map(group=>
                 <option key={group.name} value={group.name}>{group.name}{group.startActive?' · move from map start':''}</option>)}
             </select>
-          </label>}
-        <label title="Choose an authored campaign group below or an exact encounter from the imported scenario. This reference alone does not place actors.">Encounter name (optional)<input list={encounterChoices} maxLength={128} value={beat.encounterName} placeholder="scenario encounter reference" onChange={e => updateBeat(beat.id, { encounterName: e.target.value })}/></label><button className="studio-beat-remove" type="button" aria-label={`Remove beat ${i + 1}`} disabled={usedAsCondition(beat.id) || (removal?.id===beat.id && removal.missions===studio.missions)} title={usedAsCondition(beat.id)?'Remove dependent objective conditions first.':'Remove this mission beat'} onClick={() => removeObjective(i)}><Trash2 size={15}/></button></div>
+            </label>
+            {project.quickForge.campaignEncounters.some(group=>group.name===beat.encounterName||group.name+'/source_squad'===beat.encounterName)&&
+              <label><input type="checkbox" checked={beat.encounterName.endsWith('/source_squad')}
+                onChange={event=>updateBeat(beat.id,{encounterName:beat.encounterName.split('/')[0]+(event.target.checked?'/source_squad':'')})}/>Only the starting squad</label>}
+            {releasedCampaignGroup(project.quickForge,studio.missions,beat.id)&&<small>Switching groups leaves the previous group inactive.</small>}
+            {project.quickForge.campaignEncounters.some(group=>group.name===beat.encounterName&&group.startActive)&&
+              <button type="button" onClick={()=>replaceGroup(beat.id,beat.encounterName)}>Spawn at this step instead of map start</button>}
+          </div>:
+        <label title="Use the exact encounter name from the scenario.">{['encounterCleared','escort'].includes(beat.trigger)?'Encounter name':'Encounter name (optional)'}<input list={encounterChoices} maxLength={128} value={beat.encounterName} placeholder="scenario encounter reference" onChange={e => updateBeat(beat.id, { encounterName: e.target.value })}/></label>}<button className="studio-beat-remove" type="button" aria-label={`Remove beat ${i + 1}`} disabled={usedAsCondition(beat.id) || (removal?.id===beat.id && removal.missions===studio.missions)} title={usedAsCondition(beat.id)?'Remove dependent objective conditions first.':'Remove this mission beat'} onClick={() => removeObjective(i)}><Trash2 size={15}/></button></div>
         {removal?.id===beat.id && removal.missions===studio.missions &&
           <div role="group" aria-label={removal.replacement?"Choose when the group spawns":"Review mission script changes"} onKeyDown={event=>{
             if(event.key==='Escape'){event.stopPropagation();setRemoval(undefined);}

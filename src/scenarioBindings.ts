@@ -233,14 +233,18 @@ function clearLabels(name:string){
 /** Transfer placement without changing step order, conditions or custom briefing text. */
 export function replaceClearGroup(doc:QuickForgeDocument,missions:readonly MissionBeat[],id:string,name:string){
   const current=missions.find(row=>row.id===id);
-  if(current?.trigger!=='encounterCleared')throw Error('Select a clear objective first.');
+  if(!current||!['encounterCleared','escort'].includes(current.trigger))throw Error('Select a clear or escort objective first.');
   const previous=releasedCampaignGroup(doc,missions,id);
-  if(!previous)throw Error('Choose a group spawned only by this objective.');
-  const {quickForge}=addClearObjective(doc,[],name,id);
-  const conflict=missionFightConflict(missions,[name]);
+  const {quickForge,missions:[assigned]}=addClearObjective(doc,[],name,id);
+  const target=assigned.encounterName;
+  const conflict=missionFightConflict(missions.filter(row=>row!==current),[target]);
   if(conflict)throw Error(conflict);
-  const old=clearLabels(previous.name),next=clearLabels(name);
-  const updated={...current,encounterName:name};
+  const group=quickForge.campaignEncounters.find(row=>row.name===target)!;
+  if(current.trigger==='escort'&&(current.minimumSurvivors??1)>Math.min(group.count??1,group.difficulty?.normal??group.count??1,group.difficulty?.insane??group.count??1))
+    throw Error('Lower the survivor minimum or add more actors on every difficulty.');
+  const updated={...current,encounterName:target};
+  if(!previous||current.trigger==='escort')return {quickForge,missions:missions.map(row=>row===current?updated:row)};
+  const old=clearLabels(previous.name),next=clearLabels(target);
   if(current.title===old.title)updated.title=next.title;
   if(current.objective===old.objective)updated.objective=next.objective;
   if(current.hudText===old.hudText)updated.hudText=next.hudText;
@@ -260,7 +264,7 @@ export function addClearObjective(doc:QuickForgeDocument,missions:readonly Missi
   const rule=competingMissionSpawn(doc.logic?.rules??[],group.name,true);
   if(rule)throw Error('“'+rule.name+'” already starts this group. Choose another group or disable that rule.');
   if(group.spawner?.minimum!=null||group.spawner?.respawnSeconds!=null)
-    throw Error('Turn off random amounts and respawning before using this group as a clear objective.');
+    throw Error('Turn off random amounts and respawning before assigning this group to an objective.');
   if(Math.min(group.count??1,group.difficulty?.normal??1,group.difficulty?.insane??1)<1)
     throw Error('Set at least one actor on every difficulty before adding this objective.');
   const beat:MissionBeat={id,...clearLabels(group.name),hudObjective:true,trigger:'encounterCleared',encounterName:group.name};

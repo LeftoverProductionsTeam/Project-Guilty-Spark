@@ -39,6 +39,14 @@ it('prevents duplicate fight ownership across mission steps and squad sequences'
 it('transfers a campaign spawn to one HUD objective and preserves actor settings',()=>{
   const group={name:'bridge_guards',position:[0,0,0] as [number,number,number],actorPath:'characters/guard',startActive:true,count:2,spawner:{group:'bridge',health:80}};
   const doc={gameMode:'campaign',campaignEncounters:[group]} as unknown as NonNullable<Project['quickForge']>;
+  const [draft]=addMissionStep([],'rescue','escort');
+  const rescue={...draft,triggerRef:'landing',minimumSurvivors:2};
+  const assigned=replaceClearGroup(doc,[rescue],'rescue','BRIDGE_GUARDS');
+  expect(assigned.missions[0]).toEqual({...rescue,encounterName:group.name});
+  expect(assigned.quickForge.campaignEncounters[0]).toEqual({...group,startActive:false});
+  expect(()=>replaceClearGroup(doc,[{...rescue,minimumSurvivors:3}],'rescue',group.name)).toThrow(/survivor minimum/);
+  const [clear]=addMissionStep([],'clear','encounterCleared');
+  expect(replaceClearGroup(doc,[clear],'clear',group.name).missions[0]).toEqual({...clear,encounterName:group.name});
   const next=addClearObjective(doc,[],group.name,'clear');
   expect(next.missions[0]).toMatchObject({trigger:'encounterCleared',encounterName:group.name,hudObjective:true,hudText:'Defeat bridge guards.'});
   expect(next.quickForge.campaignEncounters[0]).toEqual({...group,startActive:false});
