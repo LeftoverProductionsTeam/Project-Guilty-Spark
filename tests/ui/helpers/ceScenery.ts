@@ -669,9 +669,9 @@ export function verifyCompiledScenery(inspection: MapInspection, expected: Await
   expected.position.forEach((axis, i) => expect(Math.abs(row.position[i] - axis)).toBeLessThan(0.001));
   const surface = inspection.tags.find(t => t.class === 'soso' && !t.external && normalize(t.path) === expected.shader);
   if (!surface) throw Error('Missing compiled OBJ shader ' + expected.shader);
-  if(expected.shader===signShader){
+  if(expected.shader.startsWith('scenery/spark_art/gs_')){
     const field=surface.fields.find(f=>f.key==='shader-base-bitmap');
-    const local=inspection.tags.filter(t=>!t.external && t.class==='bitm' && normalize(t.path)===signShader);
+    const local=inspection.tags.filter(t=>!t.external && t.class==='bitm' && normalize(t.path)===expected.shader);
     expect(local).toHaveLength(1);
     expect(field?.value).toBe(local[0].id);
   }

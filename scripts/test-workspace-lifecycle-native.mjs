@@ -578,9 +578,12 @@ if (source==='--installed') {
           throw Error('Missing linked Zanzibar scenery evidence for the exact CE map revision');
         return sign[0];
       });
-      if(versions[0].cache===versions[1].cache || signs[0].sourceSha256!==signs[1].sourceSha256 ||
-          signs[0].savedArtwork.image.payloadSha256!==signs[1].savedArtwork.image.payloadSha256)
-        throw Error('Expected two distinct CE builds retaining the same Zanzibar model and texture');
+      if(versions[0].cache===versions[1].cache || signs[0].sourceSha256===signs[1].sourceSha256 ||
+          signs.some((s,i)=>!(/^[a-f0-9]{64}$/.test(s.sourceSha256)) ||
+            s.savedArtwork.image.payloadSha256!==['ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312','b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb'][i] ||
+            s.placement.position?.length!==3 || s.placement.position.some((x,j)=>
+              !Number.isFinite(x)||Math.abs(x-signs[0].placement.position[j])>.001)))
+        throw Error('Expected two distinct CE builds with the same sign placement and Zanzibar images 2 then 1');
     }
     if(scenery&&!transfer&&!lodView&&(!result.ceLocal?.scenery?.collisionTriangles||!result.ceLocal?.revision?.scenery?.collisionTriangles))
       throw Error('Missing compiled scenery evidence');
@@ -833,7 +836,7 @@ async function nextPage(before){let page;await expect.poll(()=>{page=pages().fin
   await expect.poll(async()=>(await invoke(page,'workspace_window_inventory')).some(window=>window.label===label)).toBe(true);
   return page;}
 async function state(page,id){const status=await invoke(page,'read_workspace_history',{projectId:id});return {...status,project:status.history?.snapshots.find(s=>s.key===status.history.head.current)?.project};}
-async function checkZanzibarSign(main,dialog,retain=false){
+async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
   const timeout=30000;
   await dialog.getByRole('button',{name:/^Tags /}).click({timeout});
   const type=dialog.getByLabel('Tag type');
@@ -846,6 +849,11 @@ async function checkZanzibarSign(main,dialog,retain=false){
   const action=name=>panel.getByRole('button',{name,exact:true});
   await action('Preview textured model').click();
   await expect(panel).toContainText('Image 1 of 5',{timeout});
+  if(textureOnly){
+    await action('Copy texture for CE').click();
+    await expect(action('Clear copy')).toBeVisible();
+    return;
+  }
   const canvas=panel.locator('[aria-label="Textured model"] canvas');
   // Sample the presented WebView image, not a WebGL draw buffer which
   // may have been discarded. Keep the pixels in memory only.
@@ -7278,6 +7286,7 @@ try{
       let highPolyPath;
       const ceLod=ceReduced&&process.env.SPARK_LIFECYCLE_CE_LOD==='1';
       const companions=[];
+      let reviseSign;
       if(ceScenery&&process.env.SPARK_LIFECYCLE_SIGN){
         const {editCeScenery}=await import('../tests/ui/helpers/ceScenery.ts');
         const {createReadStream}=await import('node:fs');
@@ -7288,19 +7297,65 @@ try{
           for await(const bytes of createReadStream(source))digest.update(bytes);
           expect(digest.digest('hex')).toBe(pinned);
         };
+        const copySign=async textureOnly=>{
+          await chooseTool(main,'Map library');
+          await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
+          const dialog=main.getByRole('dialog',{name:'Other game maps'});
+          await dialog.getByLabel('Map or Xbox ISO path').fill(source);
+          await dialog.getByRole('button',{name:'Open file',exact:true}).click();
+          await checkZanzibarSign(main,dialog,true,textureOnly);
+          await dialog.getByLabel('Close map editor').click();
+          await openProject();
+        };
         await verifySource();
-        await chooseTool(main,'Map library');
-        await main.getByRole('button',{name:'Other Halo games & Stubbs',exact:true}).click();
-        const dialog=main.getByRole('dialog',{name:'Other game maps'});
-        await dialog.getByLabel('Map or Xbox ISO path').fill(source);
-        await dialog.getByRole('button',{name:'Open file',exact:true}).click();
-        await checkZanzibarSign(main,dialog,true);
-        await dialog.getByLabel('Close map editor').click();
-        await verifySource();
-        await openProject();
+        await copySign(false);
         const sign=await editCeScenery(main,opened,false,false,undefined,undefined,
           {file:'h2_no_swimming_e2de00c8_dds.obj',x:60,slot:'part_shader_e2df00c9',copiedFrom:pinned});
-        companions.push({...sign,linked:true});
+        const linked={...sign,linked:true,payloadSha256:'ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312'};
+        companions.push(linked);
+        reviseSign=async()=>{
+          const before=(await read()).project;
+          const placement=p=>p.scene.find(row=>row.id===sign.objectId);
+          expect(placement(before)?.assetId).toBe(sign.assetId);
+          await copySign(true);
+          await verifySource();
+          const shelf=main.getByRole('button',{name:'World Outliner',exact:true});
+          if(await shelf.getAttribute('aria-expanded')==='false')await shelf.click();
+          const tree=main.getByRole('complementary',{name:'World Outliner',exact:true});
+          await tree.getByLabel('Search scene objects').fill('no_swimming');
+          await tree.locator('.object-row[data-object-id="'+sign.objectId+'"] button.object-name').click();
+          await tree.getByRole('button',{name:'Selected properties',exact:true}).click();
+          const group=main.getByRole('group',{name:'CE scenery materials',exact:true});
+          const choice=group.getByRole('combobox',{name:'Halo shader for '+sign.material,exact:true});
+          const payloadSha256='b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb';
+          const shader='scenery/spark_art/gs_'+payloadSha256.slice(0,32)+'_art';
+          await expect(choice).toHaveValue(sign.shader);
+          await group.getByRole('button',{name:'Use copied texture on this placement',exact:true}).click();
+          await expect(choice).toHaveValue(shader,{timeout:30000});
+          await main.keyboard.press('Control+z');
+          await expect(choice).toHaveValue(sign.shader);
+          await main.keyboard.press('Control+y');
+          await expect(choice).toHaveValue(shader);
+          await main.keyboard.press('Control+s');
+          await expect(main.locator('.runtime-dock-save')).toHaveText('Saved',{timeout:30000});
+          const saved=(await read()).project;
+          const assetId=placement(saved).assetId;
+          expect(assetId).not.toBe(sign.assetId);
+          expect(placement(saved)).toEqual({...placement(before),assetId});
+          const body=async(id,digest)=>{
+            const asset=saved.assets.find(row=>row.id===id);
+            const obj=await fs.readFile(asset.path,'utf8');
+            expect(crypto.createHash('sha256').update(obj).digest('hex')).toBe(asset.sha256);
+            expect(obj.startsWith('# spark-dds-v1 '+digest+'\n')).toBe(true);
+            const parts=obj.split('# end-spark-dds\n');
+            expect(parts).toHaveLength(2);
+            expect(parts[1]).toContain('# spark-collision-v1\n');
+            return parts[1];
+          };
+          expect(saved.assets.find(row=>row.id===sign.assetId).sha256).toBe(sign.assetSha256);
+          expect(await body(assetId,payloadSha256)).toBe(await body(sign.assetId,linked.payloadSha256));
+          Object.assign(linked,{assetId,assetSha256:saved.assets.find(row=>row.id===assetId).sha256,shader,payloadSha256});
+        };
       }
       if(ceReduced){
         const {highPolyPad,highPolyPadGlb}=await import('../tests/ui/helpers/ceScenery.ts');
@@ -7364,7 +7419,7 @@ try{
             expect(native.cacheSha256).toBe(build.sha256);
             const art=native.savedArtwork;
             expect(art).toMatchObject({path:model.shader,image:{width:128,height:256,format:'DXT1',levels:7,
-              payloadSha256:'ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312'}});
+              payloadSha256:model.payloadSha256}});
             const shaderTag=inspection.tags.find(t=>t.id===art.shaderId && t.class==='soso' && !t.external);
             expect(shaderTag?.fields.find(f=>f.key==='shader-base-bitmap')?.value).toBe(art.bitmapId);
             expect(inspection.tags.some(t=>t.id===art.bitmapId && t.class==='bitm' && !t.external)).toBe(true);
@@ -7957,6 +8012,7 @@ try{
           evidence.scenery=await checkScenery(build,initialScenery);
           console.log('First custom scenery build',JSON.stringify(evidence));
           if(ceDelivery)deliveries.push(await sharePadRevision(project.id,build,4,hash));
+          if(reviseSign)await reviseSign();
           const next=await editCeScenery(main,opened,true,ceContact,artPad,highPolyPath,undefined,ceLod,ceSplitPad);
           const revision=await playCeRevision(main,bar,project.id,running,evidence,status,hash);
           running=revision.second;
