@@ -16,7 +16,7 @@ H2 OBJ ffcae454: 5 variants × 3 poses. Invader edit retained 5 × 7 DXT1 levels
 Area rules + ZIP pickup remap: Rust parse, build/co-op pending. ZIP dialogue 114 tests, CE/MCC compiled. Installed pending.
 Mission b9da5d61: isolated jump/scroll passed. Desktop overflow, Add and Jump pending.
 H2 ZIP 41f849ff matched Copy. Installed sign e9e3469e pending.
-Zanzibar bare default/ice geometry passed. Split visuals require explicit hull impacts. Rust mapping types only. Build, install and impact readback pending.
+Zanzibar bare default/ice geometry passed. Split visuals require explicit hull impacts. Fill unassigned groups: Zanzibar stone retained ice, five DDS variants + types passed. Rust mapping types only. Build, install and impact readback pending.
 Linked hull snap 025e0023: eight tests, types and isolated Rust bounds passed. Native and installed snap pending.
 Firefight rules 66d124e6: 84 tests (wave remap, Undo, zones). Installed retry, Cancel, replace, history, Save and controller readback pending.
 Firefight wave/controller readback isolated Rust types passed. Invader CE/MCC 2 waves, 3 groups after retry, import and JSON reload: 8 void scripts, 10 globals. Pending compiled_round_requires_all_waves_and_correct_activation, installed rebuild and second round. See COMPATIBILITY_MATRIX.md.

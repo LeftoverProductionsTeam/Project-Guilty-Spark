@@ -7,7 +7,7 @@ import { encodeHaloSourceTiff, haloTiffSize } from '../haloTiff';
 import { SOURCE_FILE_LIMIT } from '../sourceZip';
 import { copyTexture, currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
-import { mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, ceTextureOptions, ceImpactMaterials, verifyCeBitmapLayout, type MccCollision, type MccRigidSection } from '../haloObj';
+import { fillCollisionImpacts, mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, ceTextureOptions, ceImpactMaterials, verifyCeBitmapLayout, type MccCollision, type MccRigidSection } from '../haloObj';
 import { sparkObjFile, copiedModelName, copiedPlacement, withModelArtwork, currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
 import './editionMaps.css';
 
@@ -238,6 +238,17 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
         {collision!==undefined&&<details>
           <summary>Collision group materials</summary>
           <small>Select a group to see its surfaces in gold. Group overrides stay with collision even without the texture. For CE source ZIP overrides, include a CE shader and select a default impact.</small>
+          {overlay?.parts?.some(part=>!collisionOverrides[Number(part.name.slice('collision_material_'.length))])&&
+            <label>Fill unassigned groups
+              <select value="" disabled={busy} onChange={event=>{
+                const chosen=event.target.value;
+                if(chosen)setCollisionOverrides(current=>fillCollisionImpacts(overlay,current,chosen));
+              }}>
+                <option value="">Choose an impact…</option>
+                {ceImpactMaterials.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+              </select>
+              <small>Assign every group to keep collision when you split the visible mesh into several materials. Existing choices stay in place.</small>
+            </label>}
           {!overlay?<button type="button" disabled={busy} onClick={toggleCollision}>Show collision groups</button>:
             [...new Set(overlay.parts?.map(part=>part.name))].map(name=>{
               const slot=Number(name.slice('collision_material_'.length));

@@ -190,6 +190,16 @@ function collisionGeometry(data:MccCollision,materialName:(index:number)=>string
 
 // Carry native collision in the same hashed OBJ as the render source. Other
 // OBJ readers see comments only. Unassigned groups inherit the visible shader.
+export function fillCollisionImpacts(shape:MeshData,current:Readonly<Record<number,string>>,impact:string){
+  if(!ceImpactMaterials.some(([key])=>key===impact))throw Error('Choose a supported CE impact material.');
+  const next={...current};
+  for(const part of shape.parts??[]){
+    const group=/^collision_material_(\d+)$/.exec(part.name);
+    if(group&&part.indexCount>0)next[Number(group[1])]??=impact;
+  }
+  return next;
+}
+
 export function mccCollisionSource(data:MccCollision,overrides:Readonly<Record<number,string>>={}){
   return collisionComments(data,mccCollisionMesh(data),overrides);
 }
