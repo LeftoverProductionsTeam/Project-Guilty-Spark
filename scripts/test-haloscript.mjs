@@ -1,7 +1,8 @@
-import {missionPlacesGroup,missionSpawnGroup} from '../src/scenarioBindings.ts';
+import {inspectScenarioBindings,missionPlacesGroup,missionSpawnGroup} from '../src/scenarioBindings.ts';
 import {createHash} from 'node:crypto';
 import {unzipSync} from 'three/addons/libs/fflate.module.js';
-import {campaignScriptIds,withCampaignScripts,assembleHceekSourcePack,reviewCreatorScripts,creatorScriptZip} from '../src/hceekSourcePack.ts';
+import {defaultNativePlayerProfile} from '../src/firefight.ts';
+import {hasCampaignStartup,campaignScriptIds,withCampaignScripts,assembleHceekSourcePack,reviewCreatorScripts,creatorScriptZip} from '../src/hceekSourcePack.ts';
 import assert from 'node:assert/strict';
 import { blackEchoMission, connectBlackEchoObjectives, defaultBlackEchoOptions, emptyCreatorStudio } from '../src/creatorStudio.ts';
 import { attachedMissionSettings, recoveredCampaignMission, exportHaloCeTransport, readNativeTransportSource, attachNativeCampaignMission, exportHaloCeMission, exportHaloCeCinematic, exportHaloCeFirefight, scriptManifest } from '../src/haloScript.ts';
@@ -15,13 +16,26 @@ import { attachedMissionSettings, recoveredCampaignMission, exportHaloCeTranspor
  const content='(script startup gs_logic_init (sleep 1))\n';
  const source={filename:'gs_logic.hsc',content,manual:false,dependencies:['ai_encounter:guards/source_squad','hud_message:gs_obj_test_0'],
    hudMessages:[{name:'gs_obj_test_0',text:'Secure the bridge'}],regions:ids.map(ruleId=>({ruleId})),sha256:createHash('sha256').update(content).digest('hex')};
- const pack=(override={})=>withCampaignScripts({scripts:[],errors:[],plannedCameras:[]},ids,{valid:true,logicPreview:{...source,...override}});
+ const pack=(override={})=>withCampaignScripts({scripts:[],errors:[],plannedCameras:[]},doc,{valid:true,logicPreview:{...source,...override}});
  const zip=unzipSync(creatorScriptZip(await pack()));
  assert.equal(new TextDecoder().decode(zip[source.filename]),content);
  assert.equal(JSON.parse(new TextDecoder().decode(zip['READ_ME_FIRST.json'])).scripts[0].activation,'startup');
  const decode=bytes=>new TextDecoder('utf-16le').decode(bytes);
  assert.equal(decode(zip['gs_logic_messages.hmt']),'gs_obj_test_0=Secure the bridge\r\n');
  assert.deepEqual(JSON.parse(new TextDecoder().decode(zip['gs_logic.hsc.manifest.json'])).dependencies,source.dependencies);
+ const loadoutDoc={gameMode:'campaign',name:'Landing',runtimeId:'mccSteam',startingProfile:defaultNativePlayerProfile()};
+ assert.ok(hasCampaignStartup(loadoutDoc));
+ assert.ok(!hasCampaignStartup({...loadoutDoc,logic:{manualSource:'manual'}}));
+ assert.ok(hasCampaignStartup({...loadoutDoc,startingProfile:null,logic:{devices:[{}],rules:[]}}));
+ const profileReport={valid:true,logicPreview:{...source,regions:[],dependencies:['starting_profile:gs_campaign_start'],hudMessages:[]}};
+ const profileReview=await withCampaignScripts({scripts:[],errors:[],plannedCameras:[]},loadoutDoc,profileReport);
+ const checkProfile=profile=>inspectScenarioBindings(profileReview.scripts,null,{...loadoutDoc,startingProfile:profile})[0];
+ assert.equal(checkProfile(loadoutDoc.startingProfile).status,'presentInAuthoringSource');
+ assert.equal(checkProfile({...loadoutDoc.startingProfile,primaryLoaded:1}).status,'absentInAuthoringSource');
+ const profileFiles=unzipSync(assembleHceekSourcePack({quickForge:loadoutDoc},'none',false,profileReview.scripts[0]).bytes);
+ assert.deepEqual(JSON.parse(new TextDecoder().decode(profileFiles['manifests/gs_logic.hsc.json'])).campaignLoadout,
+  {...loadoutDoc.startingProfile,name:'gs_campaign_start'});
+ await assert.rejects(withCampaignScripts({scripts:[]},{...loadoutDoc,startingProfile:null},profileReport),/loadout changed/);
  const kitProject={quickForge:{...doc,name:'Bridge',runtimeId:'haloCustomEdition'}};
  assert.throws(()=>assembleHceekSourcePack(kitProject),/Create a mission/);
  const events=(await pack()).scripts[0];

@@ -118,7 +118,13 @@ export function campaignScriptIds(doc?:QuickForgeDocument|null):string[]{
   ];
 }
 
-export async function withCampaignScripts(review:ScriptReview,ids:string[],report:GeometryReport):Promise<ScriptReview>{
+export function hasCampaignStartup(doc?:QuickForgeDocument|null){
+  return !!doc&&!doc.native&&doc.gameMode==='campaign'&&doc.logic?.manualSource==null&&
+    (!!doc.startingProfile||!!doc.logic?.devices?.length||campaignScriptIds(doc).length>0);
+}
+
+export async function withCampaignScripts(review:ScriptReview,doc:QuickForgeDocument,report:GeometryReport):Promise<ScriptReview>{
+  const ids=campaignScriptIds(doc);
   const source=report.logicPreview;
   if(!report.valid)throw Error(report.issues.find(i=>i.severity==='error')?.message??'Check the level before exporting campaign events.');
   if(!source||source.manual||source.filename!=='gs_logic.hsc'||!source.content.trim()||
@@ -126,7 +132,10 @@ export async function withCampaignScripts(review:ScriptReview,ids:string[],repor
     await nativeMissionHash(source.content)!==source.sha256)
     throw Error('Campaign events could not be verified. Review Logic / Events and export again.');
   if(!source.dependencies||!source.hudMessages)throw Error('Update Spark to include campaign references and objective messages.');
-  return {...review,scripts:[...review.scripts,{filename:source.filename,content:source.content,generatedOnly:true,
+  const campaignLoadout=doc.startingProfile?{...doc.startingProfile,name:'gs_campaign_start'}:undefined;
+  if(!!campaignLoadout!==source.dependencies.includes('starting_profile:gs_campaign_start'))
+    throw Error('The starting loadout changed. Check the campaign again.');
+  return {...review,scripts:[...review.scripts,{campaignLoadout,filename:source.filename,content:source.content,generatedOnly:true,
     scenarioType:'singleplayer',activation:'startup',dependencies:source.dependencies,hudMessages:source.hudMessages,
     warnings:['Use the matching scenario with its encounters, triggers, devices and named objects. Handwritten modules are separate.']}]};
 }
@@ -160,7 +169,7 @@ export function planHceekSourcePack(
   const scenarioPath=`levels\\quickforge\\${slug}\\${slug}`;
   const review=reviewCreatorScripts(project,false,includeIntro);
   if(events){
-    if(!campaignScriptIds(forge).length)throw Error('Choose a campaign with visual events or AI spawners.');
+    if(!hasCampaignStartup(forge))throw Error('Choose a campaign with a starting loadout, devices, visual events or AI spawners.');
     if(events!=='pending'){
       if(events.filename!=='gs_logic.hsc'||events.activation!=='startup'||!events.generatedOnly)
         throw Error('Review the generated campaign events before staging.');
@@ -232,6 +241,7 @@ export function assembleHceekSourcePack(
       '   The source does not create the points. Keep one point per name.',
       ...(scripts.some(script=>script.playsIntro)?['   gs_mission.hsc includes gs_cinematic. Remove duplicate definitions from earlier script exports before compiling.']:[]),
     ]:[]),
+    ...(events?.campaignLoadout?['   Set the starting loadout to gs_campaign_start using the weapons, ammunition and player settings in manifests/gs_logic.hsc.json.']:[]),
     ...(scripts.some(script=>script.scenarioPlan)?[
       '   Check scenarioPlan in manifests/gs_firefight.hsc.json for actors, counts, spawn areas and any required starting loadout.',
       '   Turn off automatic creation for these encounters. Place each group on navigable ground and check its firing positions.',

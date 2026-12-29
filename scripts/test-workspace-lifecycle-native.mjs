@@ -1508,7 +1508,8 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     if(story){
       assertion(await hash(archive)).toBe(report.nativeBlackEcho.storyZip.sha256);
       assertion(meta).toMatchObject({activation:'mission',startCommand:'(wake gs_mission)'});
-      assertion([...meta.sourceFiles].sort()).toEqual(['gs_bootstrap.hsc','gs_mission.hsc']);
+      assertion(meta.campaignEventsOnLoad).toBe(true);
+      assertion([...meta.sourceFiles].sort()).toEqual(['gs_bootstrap.hsc','gs_logic.hsc','gs_mission.hsc']);
     }else assertion(meta).toMatchObject({activation:'none',startCommand:null,sourceFiles:['gs_firefight.hsc']});
     const sources=build.sources,relative=nativeTagPath(sources.scenarioPath+'.scenario');
     const scenario=relative.slice(0,-9).replaceAll('/','\\');
@@ -1549,7 +1550,8 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     const compiled=await fs.readFile(namesFile,'utf8');
     const lines=compiled.split(/\r?\n/);
     if(story){
-      for(const id of ['gs_mission','gs_bootstrap','startup','be_marines'])assertion(lines.filter(l=>l===id)).toHaveLength(1);
+      assertion(lines.filter(l=>l==='startup')).toHaveLength(2);
+      for(const id of ['gs_mission','gs_bootstrap','gs_logic_init','be_marines'])assertion(lines.filter(l=>l===id)).toHaveLength(1);
       assertion(lines).not.toContain('gs_mission_bootstrap');
     }else{
       for(const id of ['gs_firefight','gs_ff_reset','gs_w01_g01','gs_w02_g01','continuous'])assertion(lines).toContain(id);

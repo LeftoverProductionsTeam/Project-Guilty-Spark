@@ -22,6 +22,7 @@ export interface FirefightScenarioPlan {
   startingProfile?:NativePlayerProfile & {name:string};
 }
 export interface ScriptExport {
+  campaignLoadout?:NativePlayerProfile & {name:string};
   cameraPoints?:PlannedCameraPoint[];
   playsIntro?:true;
   scenarioPlan?:FirefightScenarioPlan; filename: string; content: string; dependencies: string[]; warnings: string[]; activation?: string; scenarioType?: 'singleplayer'; generatedOnly: true; hudMessages?:NativeFirefightHudMessage[]; sourceBinding?:{schemaVersion:1;rules:FirefightConfig;sourceSha256:string;encounters:string[][];groups:{name:string;actorVariantPath:string;count:number}[];activation:'manual'|'startup';loadout:'scenario'|'authored-profile';playerProfileName?:string} }
@@ -1178,6 +1179,7 @@ export function scriptHudFilename(script:ScriptExport) {
 export function scriptManifest(out:ScriptExport,hudFile:string=scriptHudFilename(out)):string {
   return JSON.stringify({schemaVersion:1,kind:'guilty-spark-h1-script-source',file:out.filename,
     status:'exportedNotCompiled',gameplayVerified:false,scenarioType:out.scenarioType??null,activation:out.activation ?? null,dependencies:out.dependencies,warnings:out.warnings,
+    ...(out.campaignLoadout?{campaignLoadout:out.campaignLoadout}:{}),
     ...(out.cameraPoints?{cameraPoints:out.cameraPoints}:{}),...(out.playsIntro?{playsIntro:true}:{}),
     ...(out.scenarioPlan?{scenarioPlan:out.scenarioPlan}:{}),...(out.hudMessages?.length?{hudMessages:{sourceFile:hudFile,encoding:'UTF-16LE with BOM',nativeType:'hud_message_text',messages:out.hudMessages}}:{}),...(out.sourceBinding?{sourceBinding:out.sourceBinding}:{})},null,2);
 }

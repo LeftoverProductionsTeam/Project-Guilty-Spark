@@ -139,7 +139,7 @@ if(aiFacingReview&&process.env.SPARK_NATIVE_AI_START_REVIEW!=='1')throw Error('N
 const expect=assertion.configure({timeout:60000});
 
 // Inspect the actual reopened campaign ZIP while the editor is already in Mission director.
-async function verifyReopenedCampaignExport(page,studio,hasIntro,hasScenes){
+async function verifyReopenedCampaignExport(page,studio,hasIntro,hasScenes,startingProfile){
  const {unzipSync}=await import('three/addons/libs/fflate.module.js');
  const setup=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Export & compile setup$/})});
  const selection=setup.getByRole('combobox',{name:'HCEEK startup selection',exact:true});
@@ -147,12 +147,28 @@ async function verifyReopenedCampaignExport(page,studio,hasIntro,hasScenes){
  if(!opened)await setup.locator('summary').click();
  const previous=await selection.inputValue();
  await selection.selectOption('mission');
+ const includeStartup=process.env.SPARK_NATIVE_STORY_ZIP==='1';
+ const startupToggle=setup.getByRole('checkbox',{name:/Include loadout, devices and campaign events/});
+ if(includeStartup){
+  await expect(startupToggle).not.toBeChecked();
+  await startupToggle.check();
+ }
  const bytes=await readExportPayload(page,setup.getByRole('button',{name:'Export HCEEK source tree ZIP',exact:true}),'guilty-spark-h1a-hceek-staging.zip',true);
+ if(includeStartup)await startupToggle.uncheck();
  await selection.selectOption(previous);
  if(!opened)await setup.locator('summary').click();
  if(process.env.SPARK_NATIVE_STORY_ZIP==='1')await fs.writeFile(path.join(output,'mission.zip'),bytes,{flag:'wx'});
  const files=unzipSync(bytes),text=name=>Buffer.from(files[name]).toString('utf8');
  const info=JSON.parse(text('READ_ME_FIRST.json'));
+ expect(info.campaignEventsOnLoad).toBe(includeStartup);
+ if(includeStartup){
+  const eventManifest=JSON.parse(text('manifests/gs_logic.hsc.json'));
+  expect(startingProfile).toBeTruthy();
+  expect(eventManifest.campaignLoadout).toEqual({...startingProfile,name:'gs_campaign_start'});
+  expect(eventManifest.dependencies).toContain('starting_profile:gs_campaign_start');
+  expect(text(info.scriptDirectory+'/gs_logic.hsc')).toContain('(player_add_equipment (unit (list_get (players) 0)) gs_campaign_start true)');
+  expect(text(info.scriptDirectory+'/gs_bootstrap.hsc')).toMatch(/sleep_until gs_logic_ready[\s\S]+wake gs_mission/);
+ }
  const mission=text(info.scriptDirectory+'/gs_mission.hsc');
  const manifest=JSON.parse(text('manifests/gs_mission.hsc.json'));
  const hud=manifest.hudMessages;
@@ -2484,7 +2500,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     if(blackEchoStoryReview){await chooseTool(page,'Creator Studio');await openMissionBeats(page);await page.getByRole('tab',{name:'Mission director',exact:true}).click();const currentReview=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Native mission build$/})});const intro=currentReview.getByRole('checkbox',{name:'Play saved camera shots as the mission intro',exact:true});if(!await intro.isVisible())await currentReview.locator(':scope > summary').click();if(blackEchoIntroReview)await expect(intro).toBeChecked();else await expect(intro).not.toBeChecked();if(blackEchoSceneReview){const reopened=(await state(campaignId)).project;expect(reopened.studio.missions[1].cinematicCue.phase).toBe('complete');expect(reopened.studio.missions[4].cinematicCue.phase).toBe('start');}}
     if(blackEchoStoryReview){
      record.stage='check reopened story export';
-     record.storyZip=await verifyReopenedCampaignExport(page,frozen.studio,blackEchoIntroReview,blackEchoSceneReview);
+     record.storyZip=await verifyReopenedCampaignExport(page,frozen.studio,blackEchoIntroReview,blackEchoSceneReview,frozen.quickForge.startingProfile);
      expect(await mission()).toBe(prepared);
      expect((await state(campaignId)).project.studio).toEqual(frozen.studio);
     }

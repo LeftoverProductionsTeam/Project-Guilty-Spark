@@ -26,7 +26,7 @@ import {CampaignFightSetup} from './LogicEvents';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
-import { campaignScriptIds, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
+import { hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
 import { escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
@@ -182,9 +182,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       nativeAreas,studio.missions),
     [reviewedEvents,scriptReview,sourceInspection,project.quickForge,nativeAreas,scenarioCameras,studio.missions]);
   const [exportSetupOpen,setExportSetupOpen]=useState(false);
-  const campaignIds=useMemo(()=>campaignScriptIds(project.quickForge),[project.quickForge]);
+  const campaignStartup=useMemo(()=>hasCampaignStartup(project.quickForge),[project.quickForge]);
   const [eventProject,setEventProject]=useState<string|null>(null);
-  const stageEvents=eventProject===project.id&&campaignIds.length>0;
+  const stageEvents=eventProject===project.id&&campaignStartup;
   useEffect(()=>setEventProject(null),[project.id]);
   const staging=useMemo(()=>{
     if(!exportSetupOpen)return null;
@@ -253,7 +253,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     if(reviewedEvents)return reviewedEvents;
     setPacking(true);
     const report=await call<import('../forge').GeometryReport>('quickforge_validate',{document:project.quickForge});
-    const review=await withCampaignScripts({scripts:[],errors:[],plannedCameras:[]},campaignIds,report);
+    if(!project.quickForge)throw Error('Open a campaign project first.');
+    const review=await withCampaignScripts({scripts:[],errors:[],plannedCameras:[]},project.quickForge,report);
     if(activeProject.current!==project.id||latestProject.current!==project)
       throw Error('The project changed during export. Export again to use the latest edits.');
     setEventReview({id:project.id,doc:project.quickForge,script:review.scripts[0]});
@@ -271,7 +272,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     exporting.current=true;
     try {
       let review=only?{scripts:[only==='mission'?projectMission(project,forerunnerMission,missionCinematic):exportProjectFirefight(project)],errors:[],plannedCameras:[]}:scriptReview;
-      if(!only&&campaignIds.length&&!review.errors.length){
+      if(!only&&campaignStartup&&!review.errors.length){
         review={...review,scripts:[...review.scripts,await checkedCampaignEvents()]};
       }
       const bytes=creatorScriptZip(review);
@@ -452,7 +453,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   return <div className="analysis-page creator-studio" data-section={pane}>
     <div className="studio-utilities">
     <PageTitle
-      description={campaignIds.length?'CE pack includes automatic campaign events. Choose whether to include them in the Editing Kit ZIP below.':'Design game modes, objectives and cutscenes, then build and playtest your map.'}
+      description={campaignStartup?'CE pack includes campaign startup settings. Choose whether to include them in the Editing Kit ZIP below.':'Design game modes, objectives and cutscenes, then build and playtest your map.'}
       actions={<div className="analysis-actions"><button type="button" onClick={report}><Download size={15}/> Export evidence JSON</button><button className="primary" type="button" disabled={packing} onClick={()=>exportSourcePack()}><Download size={15}/> {packing?'Checking events…':'Export CE script pack'}</button></div>} />
     <details className="studio-guide" aria-label="Creator Studio quick start"><summary>How to get started</summary>
       <div><strong>Start with one objective</strong><ol><li>Add a mission beat or camera shot.</li><li>Bind existing encounters and areas, or author them below. Prepared intros create their camera points.</li><li>Prepare editable campaign source, Save, then Build & playtest. Use script-pack export for a separate external scenario.</li></ol></div>
@@ -473,8 +474,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           <option value="mission" disabled={!studio.missions.length}>{stageEvents?'Start mission and events':'Start mission only'}</option>
           <option value="firefight" disabled={!project.firefight||project.quickForge?.gameMode==='campaign'}>Start Firefight only</option>
         </select></label></div>
-      {campaignIds.length>0&&<label><input type="checkbox" checked={stageEvents} disabled={packing}
-        onChange={e=>setEventProject(e.target.checked?project.id:null)}/> Include campaign events and AI spawners in the Editing Kit ZIP (start on map load)</label>}
+      {campaignStartup&&<label><input type="checkbox" checked={stageEvents} disabled={packing}
+        onChange={e=>setEventProject(e.target.checked?project.id:null)}/> Include loadout, devices and campaign events on map load</label>}
       {staging?.error&&<p role="status" className="studio-hint">{staging.error}
         {forerunnerMission&&!scriptReview.errors.length&&scriptReview.scripts.length>0&&
           ' Use Export CE script pack above to keep the current scripts without the editing-kit folder layout.'}
@@ -487,9 +488,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <small className="studio-hint">Check Scenario references for the actors and loadout to use. Build in Level Editor to include the scenario tags.</small>
       {scriptActivation==='mission'&&<small className="studio-hint">Automatic startup waits for a player. Choose manual activation to export a draft with unfinished scenario references.</small>}
     </div></details>
-    {(campaignIds.length>0||bindingChecks.length>0||scriptReview.errors.length>0) && <details className="analysis-card studio-bindings">
-      <summary>Scenario references · {campaignIds.length&&!reviewedEvents?'Campaign events unchecked':scriptReview.errors.length?`${scriptReview.errors.length} script issues`:needsReview?`${needsReview} to review`:`${bindingChecks.length} checked`}</summary>
-      {campaignIds.length>0&&!reviewedEvents&&<button type="button" disabled={packing} onClick={reviewEvents}>{packing?'Checking…':'Check campaign events and AI spawners'}</button>}
+    {(campaignStartup||bindingChecks.length>0||scriptReview.errors.length>0) && <details className="analysis-card studio-bindings">
+      <summary>Scenario references · {campaignStartup&&!reviewedEvents?'Campaign startup unchecked':scriptReview.errors.length?`${scriptReview.errors.length} script issues`:needsReview?`${needsReview} to review`:`${bindingChecks.length} checked`}</summary>
+      {campaignStartup&&!reviewedEvents&&<button type="button" disabled={packing} onClick={reviewEvents}>{packing?'Checking…':'Check loadout, devices and campaign events'}</button>}
       {scriptReview.errors.map(message=><Notice key={message}>{message}</Notice>)}
       {checkableScenario&&native&&<div className="analysis-actions">
         {canReadScenario?<button type="button" disabled={readingNativeAreas}

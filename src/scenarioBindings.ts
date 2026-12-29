@@ -226,6 +226,7 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
     return script.dependencies.filter(value=>!covered.has(value));
   }))];
   const plan=scripts.find(s=>s.scenarioPlan)?.scenarioPlan;
+  const campaignLoadout=scripts.find(script=>script.campaignLoadout)?.campaignLoadout;
   const cameraPoints=scripts.flatMap(script=>script.cameraPoints??[]);
   const messageText=new Map<string,string|null>();
   for(const script of scripts)for(const {name,text} of script.hudMessages??[])
@@ -275,11 +276,18 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
       return {dependency,label:'Waypoint · '+name,status:problem||!rows?'notInspectable':issue?'absentInNativeSource':'presentInNativeSource',
         detail:issue??(object?'One named object matches this waypoint.':'One location flag matches this waypoint.')};
     }
-    if(plan?.startingProfile&&dependency==='starting_profile:'+plan.startingProfile.name){
-      const profile=plan.startingProfile;
+    const profile=campaignLoadout??plan?.startingProfile;
+    if(profile&&dependency==='starting_profile:'+profile.name){
       const label='Starting loadout · '+[profile.primaryWeapon,profile.secondaryWeapon].filter(Boolean).join(' + ');
       if(scenario)return {dependency,label,...inspectWorkingLoadout(profile,scenario)};
       if(inspection&&nativeSquads===undefined)return {dependency,label,...inspectCompiledLoadout(profile,inspection)};
+      if(campaignLoadout&&source?.startingProfile){
+        const current=source.startingProfile;
+        const issue=profile.primaryWeapon!==current.primaryWeapon||profile.secondaryWeapon!==current.secondaryWeapon?
+          'Check both starting weapons.':suppliesIssue(profile,current);
+        return {dependency,label,status:issue?'absentInAuthoringSource':'presentInAuthoringSource',
+          detail:issue??'Matches the campaign weapons, ammunition, grenades, health and shields in Map properties.'};
+      }
       return {dependency,label,...review('Check the working scenario or open the compiled solo map to compare this loadout.')};
     }
     if(dependency.startsWith('weapon_object:')){
