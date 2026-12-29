@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { Box3, Matrix4 } from 'three';
+import { Box3, Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { call } from './api';
 import { isEditingText } from './editorFlight';
 import { beginProjectMutation } from './projectMutation';
 import { collisionBounds, floorSnapDelta } from './floorSnap';
 import type { CollisionMesh, FloorSurface } from './floorSnap';
-import type { MeshData } from './types';
+import type { MeshData, Project, SceneObject } from './types';
 import { useWorkspaceActivity } from './components/WorkspaceActivity';
 export interface DropBody {
   id: string;
@@ -36,7 +36,23 @@ export function loadOwnedCollision(source: NonNullable<DropBody['source']>) {
   }
   return request;
 }
-async function collider(body: DropBody) {
+export function importedDropBody(project:Pick<Project,'assets'|'id'>,object:SceneObject,mesh:MeshData):DropBody{
+  const asset=project.assets.find(row=>row.id===object.assetId);
+  if(!asset)throw Error('Reopen the model in the Asset Library before snapping it.');
+  const [yaw,pitch,roll]=object.rotation;
+  const matrix=new Matrix4().compose(new Vector3(...object.position),
+    new Quaternion().setFromEuler(new Euler(roll,pitch,yaw,'ZYX')),new Vector3(...object.scale));
+  let preview:CollisionMesh=mesh;
+  if(mesh.linkedCollisionBounds){
+    const [lo,hi]=mesh.linkedCollisionBounds;
+    const positions:number[]=[];
+    for(const x of [lo[0],hi[0]])for(const y of [lo[1],hi[1]])for(const z of [lo[2],hi[2]])positions.push(x,y,z);
+    preview={positions,indices:[]};
+  }
+  return {id:object.id,name:object.name,matrix,preview,imported:{projectId:project.id,
+    assetId:asset.id,sourceSha256:asset.sha256,scale:object.scale,rotation:object.rotation}};
+}
+export async function collider(body: DropBody) {
   if (body.collision) return body.collision;
   // Editable OBJ bytes can change outside Spark; recheck them on every action.
   if (body.imported) return call<CollisionMesh>('preview_imported_collision', body.imported);

@@ -152,6 +152,7 @@ export interface SceneObject {
   } | null;
 }
 export interface MeshData {
+  linkedCollisionBounds?:[Vec3,Vec3];
   artworkSha256?:string;
   artworkImpact?:string;
   artworkMaterials?:Record<string,string>;

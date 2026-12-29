@@ -348,6 +348,9 @@ pub struct MeshMaterialRange {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MeshData {
+    /// Broad phase only. Read the pinned hull again before snapping to it.
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub linked_collision_bounds: Option<[[f32;3];2]>,
     /// Only populated after verifying the embedded OBJ texture payload.
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub artwork_sha256: Option<String>,

@@ -45,7 +45,7 @@ import MaterialBitmapSwap, { materialBitmapFields, materialBitmapRole } from './
 import TerrainMaterialDetails from './TerrainMaterialDetails';
 import {BspRouteGizmo, TunnelDimensions} from './BspSourceHandles';
 import {applyBspVertexEdits,extrudeBspFace,applyBspGapFill,selectedBspGap,bspVertexPoint,groupBspSelection,marqueeBspPicks,moveBspVertices,pickedBspVertices,selectBspSurface} from '../bspSurfaceEdit';
-import useEndToFloor from '../useEndToFloor';
+import useEndToFloor, {importedDropBody} from '../useEndToFloor';
 import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
 import {useRendererQuality} from './RendererQuality';
@@ -612,6 +612,8 @@ function Scene({
   useEffect(()=>{gl.domElement.dataset.gsOriginalCubeMips=JSON.stringify(Object.entries(extraTextures).filter(([,texture])=>texture instanceof THREE.CubeTexture).map(([key,texture])=>({key,bitmapTagId:texture.userData.sourceTagId,levels:texture.userData.originalMipLevels??0,generated:texture.generateMipmaps,rgbaBytes:texture.userData.rgbaBytes})));},[gl,extraTextures]);
   useEffect(()=>{gl.domElement.dataset.gsObjectLighting=JSON.stringify({probed:localLightState.probed,applied:nativeLights?.size??0,sourceSha256:inspection?.sha256??null,method:'native-centre-and-scenery-bounds',sceneryProbes:localLightState.sceneryProbes,pending:lightIndexPending||localLightState.pending,reason:localLightState.reason,milliseconds:localLightState.milliseconds,lights:localLightState.pending?[]:[...(nativeLights??[])].map(([id,value])=>({id,...value}))});},[gl,localLightState.probed,localLightState.sceneryProbes,nativeLights,inspection?.sha256,lightIndexPending,localLightState.pending,localLightState.reason,localLightState.milliseconds]);
   const dropBody=(object:SceneObject):DropBody=>{
+    if(object.assetId&&assetMeshes[object.assetId]?.linkedCollisionBounds)
+      return importedDropBody(project,object,assetMeshes[object.assetId]);
     const linked=sourcePlacement(object),view=linked?ownedModels[forgeModelKey(linked)]:undefined;
     const preview=object.assetId?assetMeshes[object.assetId]:view?.mesh??(object.tagId!==null?inspection?.modelMeshes?.[object.tagId]:undefined);
     const source=object.sourceModel?{projectId:object.sourceModel.projectId,sourceSha256:object.sourceModel.sourceSha256,tagId:object.sourceModel.tagId}:project.source&&object.tagId!==null?{projectId:project.id,sourceSha256:project.source.sha256,tagId:object.tagId}:undefined;
@@ -620,7 +622,7 @@ function Scene({
   const floorTerrain=useMemo(()=>resolveBspMesh(inspection,'collision',floorBsp),[inspection,floorBsp]);
   useEndToFloor({
     enabled: floorSnapEnabled && !transformLocked,
-    revision: [project.scene, inspection, floorTerrain, sourceScope, ownedModels, assetMeshes],
+    revision: [project.scene, project.assets, inspection, floorTerrain, sourceScope, ownedModels, assetMeshes],
     projectId: project.id,
     selectionKey: chosen?.id ?? '',
     onAction: onFloorSnapAction,

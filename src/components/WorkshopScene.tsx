@@ -1,6 +1,6 @@
 import TransformControls from './HaloTransformControls';
 import { useRef } from 'react';
-import useEndToFloor from '../useEndToFloor';
+import useEndToFloor, {importedDropBody} from '../useEndToFloor';
 import type { DropBody } from '../useEndToFloor';
 import type { ForgeSnapshot } from './ForgeViewport';
 import { forgeGeometryKey } from '../forge';
@@ -139,25 +139,7 @@ export default function WorkshopScene({
         meshes[object.assetId] &&
         project.assets.some((a) => a.id === object.assetId),
     );
-  const body = (object: SceneObject): DropBody => ({
-    id: object.id,
-    name: object.name,
-    matrix: new THREE.Matrix4().compose(
-      new THREE.Vector3(...object.position),
-      new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(object.rotation[2], object.rotation[1], object.rotation[0], 'ZYX'),
-      ),
-      new THREE.Vector3(...object.scale),
-    ),
-    preview: meshes[object.assetId!],
-    imported: {
-      projectId: project.id,
-      assetId: object.assetId!,
-      sourceSha256: project.assets.find((a) => a.id === object.assetId)!.sha256,
-      scale: object.scale,
-      rotation: object.rotation,
-    },
-  });
+  const body = (object: SceneObject): DropBody => importedDropBody(project,object,meshes[object.assetId!]);
   const current =
     !!snapshot &&
     !!project.quickForge &&

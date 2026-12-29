@@ -1416,6 +1416,7 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         let hull=WEDGE.replace("example_tutorial_metal_floor","collision").replace("v 2 ","v 1 ");
         let mut source=format!("{}\n# spark-collision-v1\n",WEDGE.trim_end());
         for line in hull.lines() { writeln!(source,"#|{line}").unwrap(); }
+        assert_eq!(assets::parse_obj(&source)?.mesh.linked_collision_bounds,Some([[0.;3],[1.;3]]));
         let path=&p.assets[0].path;
         fs::write(path,&source)?;
         let hash=maps::hash_file(path)?;

@@ -1,4 +1,26 @@
 import { beforeEach, expect, test, vi } from 'vitest';
+import type {Project,SceneObject,MeshData} from './types';
+import {collisionBounds,floorSnapDelta} from './floorSnap';
+import {Matrix4} from 'three';
+test('snaps rotated scenery with offset linked collision and reads the pinned hull on every drop',async()=>{
+  const {importedDropBody,collider}=await import('./useEndToFloor');
+  const project={id:'map',assets:[{id:'sign',sha256:'a'.repeat(64)}]} as Project;
+  const object={id:'instance',assetId:'sign',position:[1,2,9],rotation:[Math.PI/2,0,0],scale:[2,1,3]} as SceneObject;
+  const visual={positions:[0,0,0,1,0,0,0,1,0],indices:[0,1,2],linkedCollisionBounds:[[2,0,-1],[3,1,0]]} as MeshData;
+  const body=importedDropBody(project,object,visual);
+  const bounds=collisionBounds(body.preview,body.matrix);
+  expect(bounds.min.y).toBeCloseTo(6);
+  expect(bounds.max.y).toBeCloseTo(8);
+  expect(bounds.min.z).toBe(6);
+  const hull={positions:[2,0,-1,3,0,-1,2,1,-1],indices:[0,1,2]};
+  invoke.mockResolvedValueOnce(hull).mockRejectedValueOnce(Error('Source changed'));
+  const actual=await collider(body);
+  expect(invoke).toHaveBeenCalledWith('preview_imported_collision',{projectId:'map',assetId:'sign',
+    sourceSha256:'a'.repeat(64),rotation:object.rotation,scale:object.scale});
+  const ground={matrix:new Matrix4(),mesh:{positions:[-20,-20,0,20,-20,0,0,20,0],indices:[0,1,2]}};
+  expect(floorSnapDelta([collisionBounds(actual!,body.matrix)],[ground])).toBeCloseTo(-5.9999,6);
+  await expect(collider(body)).rejects.toThrow('Source changed');
+});
 const invoke=vi.hoisted(()=>vi.fn());
 vi.mock('./api',()=>({call:invoke}));
 beforeEach(()=>{vi.resetModules();invoke.mockReset();});

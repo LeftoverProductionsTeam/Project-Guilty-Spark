@@ -243,6 +243,14 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
         visible.mesh.artwork_sha256=artwork_sha256;
         visible.artwork_header=artwork_header;
         visible.artwork_bytes=artwork_bytes;
+        let mut bounds = [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]];
+        for p in hull.mesh.positions.chunks_exact(3) {
+            for axis in 0..3 {
+                bounds[0][axis] = bounds[0][axis].min(p[axis]);
+                bounds[1][axis] = bounds[1][axis].max(p[axis]);
+            }
+        }
+        visible.mesh.linked_collision_bounds = Some(bounds);
         visible.collision=Some(Box::new(hull));
         return Ok(visible);
     }
