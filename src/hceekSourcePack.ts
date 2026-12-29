@@ -4,7 +4,8 @@
  */
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
-import { requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
+import {addHandwrittenSource} from './nativeLogic.ts';
+import { nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import {requireUniqueCampaignBindings} from './scenarioBindings.ts';
 import { requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
@@ -156,11 +157,17 @@ export function creatorScriptZip(review:ScriptReview):Uint8Array {
   ]),...hudFiles]);
 }
 
+export function campaignExtras(project:ScriptProject){
+  return authoredCampaign(project)?(project.quickForge?.logic?.handwrittenSources??[])
+    .filter(row=>!row.content.startsWith(nativeMissionBinding)):[];
+}
+
 export function planHceekSourcePack(
   project:ScriptProject,
   activation:Activation='none',
   includeIntro=attachedMissionIntro(project),
   events?:ScriptExport|'pending',
+  selected:readonly string[]=[],
 ) {
   const forge=project.quickForge;
   if(!forge)throw new Error('Open a QuickForge source project before staging scenario scripts');
@@ -180,7 +187,21 @@ export function planHceekSourcePack(
       review.scripts.push(events);
     }
   }
-  const scripts=events==='pending'&&!review.errors.length?review.scripts:checkedScripts(review);
+  const extras=campaignExtras(project).filter(row=>selected.includes(row.filename));
+  if(extras.length!==selected.length||new Set(selected).size!==selected.length)
+    throw Error('The custom script selection changed. Select the files again.');
+  const scripts=(extras.length||events==='pending')&&!review.errors.length?review.scripts:checkedScripts(review);
+  if(extras.length){
+    let checked:QuickForgeDocument={...forge,logic:undefined};
+    for(const {filename,content} of extras){
+      if(!/^[a-z0-9][a-z0-9_.-]*\.hsc$/i.test(filename))
+        throw Error('Rename '+filename+' using letters, numbers, dots, underscores or hyphens before exporting.');
+      if(scripts.some(script=>script.filename.toLowerCase()===filename.toLowerCase())||
+         (activation!=='none'&&filename.toLowerCase()==='gs_bootstrap.hsc'))
+        throw Error(filename+' conflicts with a generated file. Deselect it or rename your script.');
+      checked=addHandwrittenSource(checked,filename,content);
+    }
+  }
   const mission=scripts.find(s=>s.filename==='gs_mission.hsc');
   if(activation==='mission'&&mission&&authoredCampaign(project)){
     requireCampaignReferences(mission,forge,review.plannedCameras,project.studio?.missions??[]);
@@ -197,9 +218,9 @@ export function planHceekSourcePack(
     const supported=activation==='mission'?['(wake gs_mission)']:['(wake gs_firefight)','(set gs_ff_start true)'];
     if(!startCommand||!supported.includes(startCommand))throw Error('Review the selected script before enabling automatic startup.');
   }
-  if(scripts.length+Number(events==='pending')+Number(activation!=='none')>8)
+  if(scripts.length+extras.length+Number(events==='pending')+Number(activation!=='none')>8)
     throw new Error('Classic Halo HEK supports at most eight HSC source files per scenario');
-  return {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand};
+  return {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand,extras};
 }
 
 export function assembleHceekSourcePack(
@@ -207,8 +228,9 @@ export function assembleHceekSourcePack(
   activation:Activation='none',
   includeIntro=attachedMissionIntro(project),
   events?:ScriptExport,
+  selected:readonly string[]=[],
 ):HceekSourcePack {
-  const {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand}=planHceekSourcePack(project,activation,includeIntro,events);
+  const {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand,extras}=planHceekSourcePack(project,activation,includeIntro,events,selected);
   const files:SourceFile[]=scripts.flatMap(script=>[
     {name:`${scriptDirectory}/${script.filename}`,contents:script.content},
     {name:`manifests/${script.filename}.json`,contents:scriptManifest(script,hudFiles[0]?.name)},
@@ -224,10 +246,11 @@ export function assembleHceekSourcePack(
       ')','',
     ].join('\r\n')});
   }
+  for(const row of extras)files.push({name:scriptDirectory+'/'+row.filename,contents:row.content});
   const sourceFiles=files.filter(file=>file.name.endsWith('.hsc')).map(file=>file.name.slice(scriptDirectory.length+1));
   files.push(...hudFiles);
   const manifest={schemaVersion:1,kind:'guilty-spark-h1a-hceek-script-tree',scenarioPath,
-    scriptDirectory,activation,startCommand,campaignEventsOnLoad:!!events,sourceFiles,messageSources:hudFiles.map(file=>file.name),
+    scriptDirectory,activation,startCommand,campaignEventsOnLoad:!!events,sourceFiles,customSources:extras.map(row=>row.filename),messageSources:hudFiles.map(file=>file.name),
     dependencies:scripts.flatMap(s=>s.dependencies),compiled:false,gameplayVerified:false,
     requires:['owner-provided editable tags','valid authored scenario AI encounters/camera points/trigger volumes',
       'Sapien legacy Compile Scripts or H1A auto script compile','actual cache build/game load'],
@@ -237,6 +260,7 @@ export function assembleHceekSourcePack(
     'GUILTY SPARK - HALO 1 SCRIPT STAGING (SOURCE ONLY)',
     `Editable scenario: tags\\${scenarioPath}.scenario`,
     `Scripts source directory: ${scriptDirectory}`,
+    ...(extras.length?['Custom files may start automatically and have additional dependencies. Review: '+extras.map(row=>row.filename).join(', ')]:[]),
     '1. Review ALL script sources and dependencies. Do not copy into an installed game.',
     '2. In your separate, backed-up Editing Kit workspace, place script files beneath the matching data/ directory.',
     '3. Create the referenced AI encounters, camera points and trigger volumes in the editable scenario first.',

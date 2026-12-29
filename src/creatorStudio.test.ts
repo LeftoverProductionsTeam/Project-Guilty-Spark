@@ -350,6 +350,27 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  expect(()=>addClearObjective(doc,[{...binding.missions[1],trigger:'manual'}],'bridge','clear')).toThrow(/renumber/);
  expect(extended.studio!.missions).toHaveLength(2);
 });
+it('includes only selected custom campaign files and protects generated paths',async()=>{
+ const {assembleHceekSourcePack,campaignExtras}=await import('./hceekSourcePack');
+ const project=campaignDraft();
+ project.quickForge!.name='Bridge';
+ project.studio!.missions=addMissionStep([],'timer','timer');
+ const prepared=await attachNativeCampaignMission(project,'startup');
+ const files=prepared.quickForge!.logic!.handwrittenSources!;
+ const pack=(...names:string[])=>assembleHceekSourcePack(prepared,'mission',false,undefined,names);
+ expect(campaignExtras(prepared).map(row=>row.filename)).toEqual(['owned.hsc']);
+ expect(pack().files.some(file=>file.name.endsWith('/owned.hsc'))).toBe(false);
+ const chosen=pack('owned.hsc');
+ expect(chosen.files.find(file=>file.name.endsWith('/owned.hsc'))?.contents).toBe('; preserve authored radio source');
+ expect(chosen.files.filter(file=>file.name.endsWith('/gs_mission.hsc'))).toHaveLength(1);
+ expect(()=>pack('owned.hsc','owned.hsc')).toThrow(/selection/);
+ expect(()=>pack('gone.hsc')).toThrow(/selection/);
+ for(const filename of ['GS_MISSION.hsc','gs_bootstrap.hsc','../external.hsc','con.hsc']){
+   files.push({filename,content:'; test'});
+   expect(()=>pack(filename)).toThrow();
+   files.pop();
+ }
+});
 it('builds the current timer without opting drafts into startup or overwriting custom source',async()=>{
  const draft=campaignDraft();
  draft.studio!.missions=addMissionStep([],'wait','timer');

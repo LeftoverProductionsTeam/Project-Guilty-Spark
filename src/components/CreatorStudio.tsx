@@ -27,7 +27,7 @@ import {CampaignFightSetup} from './LogicEvents';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
-import { hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
+import { campaignExtras, hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
 import { addClearObjective, releasedCampaignGroup, escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
@@ -111,6 +111,11 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const [removal, setRemoval] = useState<{ id: string; missions: MissionBeat[]; replacement?:MissionBeat['trigger'] }>();
   const [scriptActivation,setScriptActivation]=useState<Activation>('none');
   useEffect(()=>setScriptActivation('none'),[project.id]);
+  const extras=useMemo(()=>campaignExtras(project),[project.quickForge]);
+  const [customSelection,setCustomSelection]=useState<{id:string;files:typeof extras}>();
+  const selectedScripts=useMemo(()=>customSelection?.id===project.id?
+    customSelection.files.filter(file=>extras.includes(file)).map(file=>file.filename):[],
+    [project.id,extras,customSelection]);
   const recoveredSource=!project.quickForge||!!project.quickForge.native;
   const [nextActivation,setMissionActivation]=useMapState<'source'|'manual'|'startup'>(project.id,
     recoveredSource?'native-mission-startup':'campaign-next-start',recoveredSource?'manual':'source');
@@ -194,12 +199,12 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const staging=useMemo(()=>{
     if(!exportSetupOpen)return null;
     try{
-      const plan=planHceekSourcePack({studio,firefight:project.firefight,quickForge:project.quickForge},scriptActivation,missionCinematic,stageEvents?'pending':undefined);
+      const plan=planHceekSourcePack({studio,firefight:project.firefight,quickForge:project.quickForge},scriptActivation,missionCinematic,stageEvents?'pending':undefined,selectedScripts);
       return {intro:plan.scripts.some(script=>script.playsIntro),messages:plan.hudFiles.length>0,error:''};
     }catch(error){
       return {intro:false,messages:false,error:error instanceof Error?error.message:String(error)};
     }
-  },[stageEvents,exportSetupOpen,studio,project.firefight,project.quickForge,scriptActivation,missionCinematic]);
+  },[stageEvents,exportSetupOpen,studio,project.firefight,project.quickForge,scriptActivation,missionCinematic,selectedScripts]);
   const pendingChecks=bindingChecks.filter(item=>!item.status.startsWith('present'));
   const needsReview=pendingChecks.length;
   const displayedChecks=needsReview?[...pendingChecks,...bindingChecks.filter(item=>item.status.startsWith('present'))]:bindingChecks;
@@ -345,7 +350,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     exporting.current=true;
     try {
       const events=stageEvents?await checkedCampaignEvents():undefined;
-      const bundle=assembleHceekSourcePack(project,scriptActivation,missionCinematic,events);
+      const bundle=assembleHceekSourcePack(project,scriptActivation,missionCinematic,events,selectedScripts);
       downloadLocalBlob('guilty-spark-h1a-hceek-staging.zip',new Blob([new Uint8Array(bundle.bytes)],{type:'application/zip'}));
       setError('');notify('Editing Kit ZIP requested. Review the files before compiling your scenario.', 'success');
     } catch(error) {setError(String(error));}
@@ -534,6 +539,14 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         </select></label></div>
       {campaignStartup&&<label><input type="checkbox" checked={stageEvents} disabled={packing}
         onChange={e=>setEventProject(e.target.checked?project.id:null)}/> Include loadout, devices and campaign events on map load</label>}
+      {!!extras.length&&<details><summary>Custom scripts · {selectedScripts.length} of {extras.length} included</summary>
+        <small>Only checked custom files go into this ZIP. Spark regenerates mission code from the current objectives. Check custom startup actions before compiling.</small>
+        {extras.map((file,index)=><label key={index}><input type="checkbox" disabled={packing}
+          checked={selectedScripts.includes(file.filename)}
+          onChange={event=>setCustomSelection({id:project.id,files:extras.filter(row=>
+            row.filename===file.filename?event.target.checked:selectedScripts.includes(row.filename))})}/>
+          {file.filename}</label>)}
+      </details>}
       {staging?.error&&<p role="status" className="studio-hint">{staging.error}
         {forerunnerMission&&!scriptReview.errors.length&&scriptReview.scripts.length>0&&
           ' Use Export CE script pack above to keep the current scripts without the editing-kit folder layout.'}
