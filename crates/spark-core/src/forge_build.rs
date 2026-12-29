@@ -306,7 +306,7 @@ fn authored_source_reserve(project: &Project, custom: &crate::model_build::Plan)
     let mut bytes = 16 * 1024 * 1024u64; // bounded source manifests, logs and authoring metadata
     for extra in std::iter::once(quickforge::export_jms(&custom.document)?.len() as u64)
         .chain(std::iter::once(serde_json::to_vec(project)?.len() as u64))
-        .chain(custom.models.iter().map(|model| (model.jms.len() as u64).saturating_mul(2))) {
+        .chain(custom.models.iter().map(|model| model.staged_source_bytes())) {
         bytes = bytes.checked_add(extra).ok_or_else(|| SparkError::Invalid("Native authored-source estimate overflow".into()))?;
     }
     Ok(bytes)

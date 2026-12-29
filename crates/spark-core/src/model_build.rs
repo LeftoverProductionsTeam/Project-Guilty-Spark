@@ -27,6 +27,8 @@ pub struct Model {
     pub source: PathBuf,
     pub source_sha256: String,
     pub jms_sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    physics: Option<PhysicsSource>,
     pub triangles: usize,
     pub radius: f32,
     pub bounds: [[f32; 3]; 2],
@@ -40,6 +42,15 @@ pub struct Model {
     #[serde(skip_serializing_if = "Option::is_none")]
     near: Option<NearDetail>,
 }
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PhysicsSource {
+    #[serde(skip)]
+    jms: String,
+    jms_sha256: String,
+    bounds: [[f32;3];2],
+}
+
 // The placed asset supplies distant appearance, materials and collision.
 // Only the additional close-up geometry can exceed the collision budget.
 #[derive(Debug, Serialize)]
@@ -123,6 +134,10 @@ fn shader_path(path: &str) -> Result<String> {
     Ok(path.replace('\\', "/"))
 }
 pub(crate) fn read_source(asset: &Asset) -> Result<assets::ObjImport> {
+    assets::parse_obj(&read_source_text(asset)?)
+}
+
+pub(crate) fn read_source_text(asset: &Asset) -> Result<String> {
     if asset.kind != "obj"
         || !asset
             .path
@@ -148,11 +163,7 @@ pub(crate) fn read_source(asset: &Asset) -> Result<assets::ObjImport> {
             asset.name
         ));
     }
-    let imported = assets::parse_obj(
-        std::str::from_utf8(&bytes).map_err(|_| fail("OBJ source must be UTF-8"))?,
-    )?;
-
-    Ok(imported)
+    String::from_utf8(bytes).map_err(|_| fail("OBJ source must be UTF-8"))
 }
 pub(crate) fn checked_shape(
     imported: &assets::ObjImport,
@@ -268,7 +279,8 @@ pub fn source_collision(
     if matches.next().is_some() || asset.sha256 != source_sha256 {
         return invalid("Source collision identity changed; reload the selected model");
     }
-    let imported = read_source(asset)?;
+    let source = read_source(asset)?;
+    let imported = match source { assets::ObjImport { collision: Some(h), .. } => *h, other => other };
     let _ = checked_shape(&imported, scale, rotation, &asset.name)?;
     if maps::hash_file(&asset.path)? != asset.sha256 {
         return invalid("Imported OBJ changed while its source collision was checked");
@@ -444,6 +456,7 @@ fn prepare_model(
     let expected_materials=imported.mesh.parts.iter().map(|part|SourceMaterialRange{index_start:part.index_start,index_count:part.index_count,shader_path:bindings[imported.materials.iter().position(|name|name==&part.name).unwrap()].clone()}).collect();
     Ok(Model {
         near: None,
+        physics: None,
         tag: tag.to_owned(),
         source: asset.path.clone(),
         source_sha256: asset.sha256.clone(),
@@ -532,7 +545,7 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
             if models.len() >= 64 {
                 return invalid("Custom scenery exceeds 64 distinct model transforms");
             }
-            total += imported.mesh.indices.len() / 3;
+            total += imported.collision.as_deref().unwrap_or(imported).mesh.indices.len() / 3;
             if total > 32768 {
                 return invalid(
                     "Custom scenery exceeds the total 32768-triangle collision source budget",
@@ -545,7 +558,12 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
             if recipes.values().any(|other| other == &tag) {
                 return invalid("Two different model recipes generated the same native scenery path");
             }
-            let mut model = prepare_model(&tag, asset, imported, object, &bindings, forge.is_none(), lod.is_some(), false)?;
+            let mut model = prepare_model(&tag, asset, imported, object, &bindings, forge.is_none(), lod.is_some(), imported.collision.is_some())?;
+            if let Some(hull)=imported.collision.as_deref() {
+                let physics=prepare_model(&tag,asset,hull,object,&bindings,forge.is_none(),lod.is_some(),false)?;
+                model.radius=model.radius.max(physics.radius);
+                model.physics=Some(PhysicsSource{jms:physics.jms,jms_sha256:physics.jms_sha256,bounds:physics.bounds});
+            }
             if let Some(lod) = lod {
                 let original = placement_asset(project, &lod.near_asset_id)?;
                 let mesh = match near_sources.entry(&original.id) {
@@ -633,7 +651,8 @@ impl Model {
     // One manifest is shared by the storage guard, export and compiler input
     // checks. No other file may be picked up by invader-model's folder scan.
     fn staged_sources(&self) -> Vec<(&'static str, &'static str, &str, &str)> {
-        let mut entries = vec![("physics", "base superhigh.jms", self.jms.as_str(), self.jms_sha256.as_str())];
+        let (body,hash)=self.physics.as_ref().map(|p|(&p.jms,&p.jms_sha256)).unwrap_or((&self.jms,&self.jms_sha256));
+        let mut entries = vec![("physics", "base superhigh.jms", body.as_str(), hash.as_str())];
         if let Some(near) = &self.near {
             entries.push(("models", "base superhigh.jms", &near.jms, &near.jms_sha256));
             entries.push(("models", "base high.jms", &self.jms, &self.jms_sha256));
@@ -891,7 +910,8 @@ impl<T: ModelPlacements> Plan<T> {
                 );
             }
             let fidelity=compare_render(&model.expected_mesh,&model.expected_materials,&mesh,&inspection.tags)?;
-            for actual in [&mesh, &collision] {
+            let collision_bounds=model.physics.as_ref().map_or(model.bounds,|p|p.bounds);
+            for (actual,bounds) in [(&mesh,model.bounds),(&collision,collision_bounds)] {
                 for k in 0..3 {
                     let lo = actual
                         .positions
@@ -903,8 +923,8 @@ impl<T: ModelPlacements> Plan<T> {
                         .chunks_exact(3)
                         .map(|p| p[k])
                         .fold(f32::NEG_INFINITY, f32::max);
-                    if (lo - model.bounds[0][k]).abs() > 0.002
-                        || (hi - model.bounds[1][k]).abs() > 0.002
+                    if (lo - bounds[0][k]).abs() > 0.002
+                        || (hi - bounds[1][k]).abs() > 0.002
                     {
                         return invalid("Compiled custom model/collision bounds do not match the authored transform");
                     }
@@ -924,6 +944,7 @@ impl<T: ModelPlacements> Plan<T> {
                 }
             }
             let mut row = serde_json::json!({"tag":model.tag,"sourceSha256":model.source_sha256,"jmsSha256":model.jms_sha256,"renderTriangles":mesh.indices.len()/3,"collisionTriangles":collision.indices.len()/3,"bounds":model.bounds,"fidelity":fidelity});
+            if let Some(physics)=&model.physics { row["physics"]=serde_json::to_value(physics)?; }
             if let Some(near) = near_evidence { row["near"] = near; }
             evidence.push(row);
         }
@@ -1059,6 +1080,29 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
             rotation_offset: None, source_model: None,
         });
         p
+    }
+
+    #[test]
+    fn linked_collision_keeps_separate_transformed_physics_and_hash() -> Result<()> {
+        let temp=tempfile::tempdir()?;
+        let mut p=scene(temp.path());
+        let hull=WEDGE.replace("example_tutorial_metal_floor","collision").replace("v 2 ","v 1 ");
+        let mut source=format!("{}\n# spark-collision-v1\n",WEDGE.trim_end());
+        for line in hull.lines() { writeln!(source,"#|{line}").unwrap(); }
+        let path=&p.assets[0].path;
+        fs::write(path,&source)?;
+        let hash=maps::hash_file(path)?;
+        p.assets[0].sha256=hash;
+        let plan=plan_ce(&p)?;
+        let model=&plan.models[0];
+        let physics=model.physics.as_ref().unwrap();
+        assert_ne!(physics.bounds,model.bounds);
+        assert_ne!(physics.jms_sha256,model.jms_sha256);
+        assert_eq!(model.staged_sources()[0].2,physics.jms);
+        assert_eq!(model.staged_sources()[1].2,model.jms);
+        assert!(assets::parse_obj(&source.replace("#|v ","v ")).is_err());
+        assert!(assets::parse_obj(&format!("{source}#|# spark-collision-v1\n")).is_err());
+        Ok(())
     }
 
     #[test]

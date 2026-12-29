@@ -208,7 +208,12 @@ pub fn prepare_copy(copy: CopiedModel) -> Result<ModelSource> {
         || imported.materials.len() != 1 {
         return invalid("Choose a rigid model with one material, complete normals and texture coordinates.");
     }
-    imported.warnings.push("Only visible geometry was copied. Assign a CE material before building. Collision is generated from closed geometry.".into());
+    if let Some(hull)=imported.collision.as_deref() {
+        crate::model_build::checked_shape(hull,[1.;3],[0.;3],&copy.name)?;
+        imported.warnings.push("Linked collision included. Assign a CE material for the model and its collision.".into());
+    } else {
+        imported.warnings.push("Only visible geometry was copied. Assign a CE material before building. Collision is generated from closed geometry.".into());
+    }
     Ok(ModelSource {
         name: format!("{}.obj", copy.name),
         original: None,

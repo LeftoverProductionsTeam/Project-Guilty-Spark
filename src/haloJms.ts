@@ -31,7 +31,7 @@ function sourceSpans(mesh:MeshData) {
   if(cursor<mesh.indices.length) spans.push({indexStart:cursor,indexCount:mesh.indices.length-cursor,name:gap});
   return {spans,renamedMaterials:[...slots].filter(([source,name])=>source!==name)};
 }
-function meshNormals(mesh:MeshData):number[] {
+export function meshNormals(mesh:MeshData):number[] {
   if(mesh.normals?.length===mesh.positions.length && mesh.normals.every(Number.isFinite)) {
     return Array.from({length:mesh.positions.length/3},(_,i)=>{
       const n=mesh.normals!.slice(i*3,i*3+3),len=Math.hypot(...n);

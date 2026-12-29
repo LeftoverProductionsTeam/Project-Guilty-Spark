@@ -11,6 +11,8 @@ use std::collections::{HashMap, HashSet};
 #[serde(rename_all = "camelCase")]
 pub struct ObjImport {
     pub mesh: MeshData,
+    #[serde(skip)]
+    pub collision: Option<Box<ObjImport>>,
     pub has_uvs: bool,
     #[serde(default)]
     pub complete_uvs: bool,
@@ -18,6 +20,7 @@ pub struct ObjImport {
     pub warnings: Vec<String>,
 }
 
+pub(crate) const COLLISION_MARKER: &str = "\n# spark-collision-v1\n";
 const MAX_VERTICES: usize = 1_000_000;
 const MAX_INDICES: usize = 6_000_000;
 const MAX_MATERIALS: usize = 256;
@@ -94,6 +97,28 @@ fn computed_normals(mesh: &mut MeshData, declared: &[bool]) {
 /// This is a workshop mesh, not yet a Halo render/collision tag conversion.
 pub fn parse_obj(text: &str) -> Result<ObjImport> {
     if text.len() > 64 * 1024 * 1024 { return invalid("OBJ limit is 64 MiB"); }
+    // A single bounded comment block is part of the same hashed source.
+    // Parsing each stream separately keeps all Wavefront indices local.
+    if let Some((render, block)) = text.split_once(COLLISION_MARKER) {
+        let mut body = String::new();
+        for row in block.lines() {
+            let line = row.strip_prefix("#|").ok_or_else(|| SparkError::Invalid("Incomplete embedded collision. Copy the model again.".into()))?;
+            if line.contains("spark-collision-v1") {
+                return invalid("Nested collision sources are unsupported");
+            }
+            body.push_str(line);
+            body.push('\n');
+        }
+        let mut visible = parse_obj(render)?;
+        let hull = parse_obj(&body)?;
+        if !hull.complete_uvs || hull.mesh.positions.len()!=hull.mesh.normals.len()
+            || hull.mesh.indices.len()>4096*3 || hull.mesh.positions.len()>65535*3
+            || hull.materials.len()!=1 || hull.materials[0]!="collision" || visible.materials.len()!=1 {
+            return invalid("The linked collision needs one material and complete rigid geometry. Copy the model again.");
+        }
+        visible.collision=Some(Box::new(hull));
+        return Ok(visible);
+    }
     let mut mesh = MeshData {
         label: "Imported OBJ mesh".into(), source: "obj".into(), ..Default::default()
     };
@@ -204,5 +229,5 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
     if referenced_uvs && partial_uvs {warnings.push("Some face corners lack UVs; untextured corners received (0, 0).".into());}
     if has_external_material_library {warnings.push("Material group names are preserved; external MTL/texture image files are not automatically loaded.".into());}
     warnings.push("OBJ source preserved. QuickForge/Workshop can compile closed static scenery with complete UVs and assigned Halo materials; animated assets and compiled-map additions need their native source workflows.".into());
-    Ok(ObjImport {mesh,has_uvs:referenced_uvs,complete_uvs:referenced_uvs && !partial_uvs,materials:material_names,warnings})
+    Ok(ObjImport {mesh,collision:None,has_uvs:referenced_uvs,complete_uvs:referenced_uvs && !partial_uvs,materials:material_names,warnings})
 }

@@ -7,7 +7,7 @@ import { encodeHaloSourceTiff, haloTiffSize } from '../haloTiff';
 import { SOURCE_FILE_LIMIT } from '../sourceZip';
 import { copyTexture, currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
-import { exportMeshObj, mccRigidMesh, mccTexturedObj, type MccCollision, type MccRigidSection } from '../haloObj';
+import { mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, type MccCollision, type MccRigidSection } from '../haloObj';
 import { currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
 import './editionMaps.css';
 
@@ -116,10 +116,14 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
     }catch(error){setProblem(String(error));}
   }
   const modelCopy=useSyncExternalStore(subscribeModelCopy,currentModelCopy);
-  function copyModel(){
+  async function copyModel(withCollision:boolean){
     if(!result?.asset)return;
     try{
       const {mesh,datum,shader}=result.asset;
+      setBusy(true);
+      const physics=withCollision&&collision!==undefined?mccCollisionSource(
+        await call<MccCollision>('edition_map_collision',{source:map.source,sha:map.sha,index:collision})):'';
+      if(!canvas.current)return;
       const stem=mesh.label.split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60)||'model';
       const name='h2_'+stem+'_'+datum.toString(16);
       const obj=exportMeshObj(mesh,name);
@@ -127,10 +131,11 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
         '# Halo 2 MCC map SHA-256 '+map.sha,
         '# Render model '+datum.toString(16)+' shader '+shader.toString(16),
         '# Bitmap '+result.datum.toString(16)+' image '+image+' payload SHA-256 '+result.hash,
-        obj.text,
+        obj.text+physics,
       ].join('\n')});
       setProblem('');
     }catch(error){setProblem(String(error));}
+    finally{setBusy(false);}
   }
   const copied=useSyncExternalStore(subscribeTexture,currentTexture);
   const tiffSupported=result&&result.decoded.width<=4096&&result.decoded.height<=4096;
@@ -152,8 +157,9 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       <Suspense fallback={<small>Loading model…</small>}>
         <RigidPreview data={result.asset.mesh} image={result.decoded}/>
       </Suspense>
-      <button type="button" disabled={busy} onClick={copyModel}>Copy model for CE</button>
-      {modelCopy&&<small role="status">Copied {modelCopy.name}. In the Level Editor, choose Asset Library → Place copied model. Assign a CE material in Details. Original physics is excluded.
+      {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>copyModel(true)}>Copy model with collision for CE</button>}
+      <button type="button" disabled={busy} onClick={()=>copyModel(false)}>Copy visible model only</button>
+      {modelCopy&&<small role="status">Copied {modelCopy.name}. In the Level Editor, choose Asset Library → Place copied model. Assign a CE material in Details. {modelCopy.obj.includes('# spark-collision-v1\n')?'Includes collision geometry. CE uses the selected material for all surfaces.':'Collision must be generated from closed geometry.'}
         <button type="button" onClick={()=>setModelCopy(null)}>Clear model</button></small>}
       <small>Drag to rotate · Scroll to zoom. Base color only. The ZIP includes the model, material and selected DDS. Game effects are excluded.</small>
       <button type="button" disabled={busy} onClick={()=>exportBundle()}>Export textured OBJ ZIP</button>

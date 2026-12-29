@@ -46,6 +46,8 @@ C-001 existing CE bitmap replacement. Copy texture for CE holds one original DDS
 
 C-001 direct placement. Copy model for CE keeps one visible mesh in the window. Asset Library → Place copied model sends its generated OBJ and source identity comments through the existing project asset writer. Successful import clears the pending copy. Use Details for a CE material. This path uses render-derived collision eligibility, not the separate Halo 2 hull. Zanzibar model copy and clear passed in memory. Native registration, Undo, reopening, build and gameplay remain pending.
 
+C-001 linked collision placement supersedes the visible-only limitation above. Copy model with collision for CE embeds a bounded collision OBJ in the same hashed asset. Spark stages separate physics and render JMS with the same transform and checks their bounds separately. CE uses the assigned material for both, without reproducing Halo 2 material responses. The visible-only alternative still needs closed geometry. Zanzibar in-memory checks found 16 boundary edges in the visible mesh and zero in the copied hull, with two closed components, no winding conflicts and two possible T-junctions. The Rust reader, staged build, native collision and traversal remain unverified.
+
 ## Remaining experiments
 
 All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.

@@ -120,8 +120,14 @@ pub fn reduce_obj(
             return invalid("The original OBJ must be the registered project copy");
         }
     }
-    let (text, imported) =
-        reduced_obj(&model_build::read_source(original)?, &indices, &part_counts)?;
+    let original_text=model_build::read_source_text(original)?;
+    let source=assets::parse_obj(&original_text)?;
+    let (mut text, mut imported)=reduced_obj(&source, &indices, &part_counts)?;
+    if let Some((_, block))=original_text.split_once(assets::COLLISION_MARKER) {
+        text.push_str(assets::COLLISION_MARKER);
+        text.push_str(block);
+        imported=assets::parse_obj(&text)?;
+    }
     let name = format!(
         "{} reduced.obj",
         Path::new(&original.name)

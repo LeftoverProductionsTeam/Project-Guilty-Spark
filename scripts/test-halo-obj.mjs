@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mccCollisionMesh, exportMeshObj, mccRigidMesh, mccTexturedObj } from '../src/haloObj.ts';
+import { auditQuickForgeMesh } from '../src/haloMeshIntegrity.ts';
+import { mccCollisionSource, mccCollisionMesh, exportMeshObj, mccRigidMesh, mccTexturedObj } from '../src/haloObj.ts';
 const mesh={positions:[0,0,0,1,0,0,0,1,0],normals:[0,0,1,0,0,1,0,0,1],uvs:[0,0,1,0,0,1],indices:[0,1,2],label:'x',source:'halo-render-untextured',materialRanges:[{indexStart:0,indexCount:3,shaderTagId:0x1234,bspIndex:0,lightmapIndex:1}]};
 let obj=exportMeshObj(mesh,'bloodgulch BSP');
 assert.equal(obj.triangles,1);assert.equal(obj.vertices,3);assert.equal(obj.groups,1);
@@ -28,6 +29,20 @@ if(process.argv.includes('--zanzibar-section')){
   const model=mccRigidMesh(section,'no_swimming');
   if(section.collision){
     const collision=exportMeshObj(mccCollisionMesh(section.collision));
+    const block=mccCollisionSource(section.collision);
+    const [metadata,rows]=block.split('# spark-collision-v1\n');
+    assert.ok(metadata.includes(String(section.collision.datum)));
+    const source=rows.trimEnd().split('\n').map(line=>{
+      assert.ok(line.startsWith('#|'));return line.slice(2);
+    });
+    const positions=source.filter(l=>l.startsWith('v ')).flatMap(l=>l.slice(2).split(' ').map(Number));
+    const indices=source.filter(l=>l.startsWith('f ')).flatMap(l=>l.slice(2).split(' ').map(t=>Number(t.split('/')[0])-1));
+    const audit=auditQuickForgeMesh({positions,indices});
+    assert.equal(auditQuickForgeMesh(model).boundaryEdges,16);
+    assert.deepEqual([audit.boundaryEdges,audit.edgeClosedShellCandidates,audit.windingConflicts,audit.nonManifoldEdges],[0,2,0,0]);
+    assert.equal(source.filter(l=>l.startsWith('vn ')).length,16);
+    assert.equal(source.filter(l=>l.startsWith('vt ')).length,16);
+    assert.deepEqual(indices,mccCollisionMesh(section.collision).indices);
     assert.equal(collision.vertices,16);
     assert.equal(collision.triangles,24);
     for(const key of ['planes','edges','surfaces','vertices']){
