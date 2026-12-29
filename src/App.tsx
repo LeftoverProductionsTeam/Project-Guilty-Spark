@@ -1818,7 +1818,7 @@ export default function App() {
       const copying=item.sourceId!==target.id;
       let donor:OpenProject|null=null;
       let nearCopy:AssetResult['asset']|undefined;
-      let copiedArtwork:AssetResult['mesh']['artworkSha256'];
+      let copiedArtwork:AssetResult['mesh']|undefined;
       if(copying){
         // Use one donor snapshot for both the native copy and the later
         // material remap. The active library may change while disk I/O runs.
@@ -1836,7 +1836,7 @@ export default function App() {
           throw Error('The target map changed during the copy. Reopen the destination map.');
         asset=result.asset;
         nearCopy=result.nearAsset;
-        copiedArtwork=result.mesh.artworkSha256;
+        copiedArtwork=result.mesh;
         // Undo removes the placement and its assignments together. Both
         // imported sources stay in the library for another placement or Redo.
         flushSync(()=>{

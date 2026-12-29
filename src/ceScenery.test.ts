@@ -1,6 +1,6 @@
 import { exportMeshObj } from './haloObj';
 import { expect, it } from 'vitest';
-import { workshopImpact, fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
+import { workshopArtworkParts,workshopImpact, fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
@@ -139,6 +139,30 @@ it('assigns copied artwork only on a new single-material CE placement',()=>{
   expect(applyCopiedSceneryArtwork(fresh,null,model,mesh,false)).toBe(fresh);
   const changed=assignCeShader(bound,model,'billboard','props/rock');
   expect(applyCopiedSceneryArtwork(changed,inspection,model,mesh,false)).toBe(changed);
+});
+
+it('exchanges only the exact material names using the embedded DDS and preserves each impact',()=>{
+  const digest='e'.repeat(64),base=savedSceneryPath(digest)!;
+  const paths={Trim:base+'_9',trim:base};
+  const source={...project,ceSceneryMaterials:{stone:paths}};
+  const parts=workshopArtworkParts(source,asset,digest);
+  expect(parts).toEqual({Trim:'glass',trim:'-'});
+  const text=exportMeshObj(mapped,'metal',undefined,parts).text;
+  expect(text.startsWith('# CE texture glass Trim\n# CE texture - trim\n')).toBe(true);
+  expect(()=>exportMeshObj(mapped,'metal',undefined,{other:'glass'})).toThrow(/assignments/);
+  const mesh={...mapped,artworkSha256:digest,artworkMaterials:parts};
+  const imported=applyCopiedSceneryArtwork(project,inspection,asset,mesh,false);
+  expect(imported.ceSceneryMaterials?.stone).toEqual(paths);
+  const copy={...asset,id:'fresh'};
+  const destination={...project,id:'recipient',assets:[copy]};
+  const transferred=transferCeMaterials(destination,inspection,copy,{project,inspection:null},asset,null,mesh);
+  expect(transferred.ceSceneryMaterials?.fresh).toEqual(paths);
+  expect(applyCopiedSceneryArtwork(project,inspection,asset,mesh,true)).toBe(project);
+  const mixed={...source,ceSceneryMaterials:{stone:{...paths,trim:'props/metal'}}};
+  const only=workshopArtworkParts(mixed,asset,digest);
+  expect(only).toEqual({Trim:'glass'});
+  expect(applyCopiedSceneryArtwork(project,inspection,asset,{...mesh,artworkMaterials:only},false)
+    .ceSceneryMaterials?.stone).toEqual({Trim:base+'_9'});
 });
 
 it('fills only empty parts from a chosen shader in one undoable edit',()=>{

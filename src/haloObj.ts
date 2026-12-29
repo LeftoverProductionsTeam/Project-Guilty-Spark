@@ -14,7 +14,7 @@ function finite(v:number):string {
   if (!Number.isFinite(v) || Math.abs(v)>1e8) throw new Error('Invalid or extreme mesh coordinate');
   return (Object.is(v,-0) ? 0 : Number(v.toFixed(6))).toString();
 }
-export function exportMeshObj(mesh:MeshData,requestedName='halo_inspected_mesh',impact?:string):MeshObjExport {
+export function exportMeshObj(mesh:MeshData,requestedName='halo_inspected_mesh',impact?:string,artworkParts?:Record<string,string>):MeshObjExport {
   if (!mesh || !Array.isArray(mesh.positions) || !Array.isArray(mesh.indices) ||
       mesh.positions.length<9 || mesh.positions.length%3!==0 || mesh.positions.length>900_000 ||
       mesh.indices.length<3 || mesh.indices.length%3!==0 || mesh.indices.length>450_000)
@@ -49,6 +49,16 @@ export function exportMeshObj(mesh:MeshData,requestedName='halo_inspected_mesh',
   if (hasUvs) for (let i=0;i<mesh.uvs!.length;i+=2) lines.push(`vt ${finite(mesh.uvs![i])} ${finite(mesh.uvs![i+1])}`);
   if (hasNormals) for (let i=0;i<mesh.normals!.length;i+=3) lines.push(`vn ${finite(mesh.normals![i])} ${finite(mesh.normals![i+1])} ${finite(mesh.normals![i+2])}`);
   const groups=objSurfaceGroups(mesh);
+  if(artworkParts){
+    const names=new Set(groups.map(group=>group.material));
+    const header:string[]=[];
+    for(const [name,id] of Object.entries(artworkParts)){
+      if(!names.has(name)||(id!=='-'&&!ceImpactMaterials.some(([key])=>key===id)))
+        throw Error('Check the saved texture assignments before exporting this model.');
+      header.push('# CE texture '+id+' '+name);
+    }
+    lines.splice(origin?1:0,0,...header);
+  }
   for (const {start:from,end:to,group,material} of groups) {
     lines.push(`g ${group}`,`usemtl ${material}`);
     for (let i=from;i<to;i+=3) {

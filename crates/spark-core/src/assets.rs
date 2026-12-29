@@ -158,6 +158,34 @@ pub(crate) fn artwork_impact(body: &str) -> Option<String> {
     crate::model_build::IMPACTS.contains(&value).then(|| value.to_owned())
 }
 
+// The exchange file may select existing material names, never arbitrary tag paths.
+fn artwork_materials(body: &str, names: &[String]) -> Result<std::collections::BTreeMap<String,String>> {
+    let mut selected = std::collections::BTreeMap::new();
+    for line in body.lines().take_while(|s|s.starts_with('#')) {
+        let Some(row) = line.strip_prefix("# CE texture ") else { continue };
+        let Some((impact, name)) = row.split_once(' ') else {
+            return invalid("Invalid saved texture assignment. Export the model from Asset Workshop again.");
+        };
+        if (impact != "-" && !crate::model_build::IMPACTS.contains(&impact))
+            || !names.iter().any(|n|n==name) || selected.contains_key(name) {
+            return invalid("A saved texture references an unknown or repeated material. Check the OBJ material names before importing.");
+        }
+        selected.insert(name.to_owned(), impact.to_owned());
+    }
+    Ok(selected)
+}
+
+#[test]
+fn artwork_assignments_keep_exact_names() {
+    let names = vec!["Hull A".to_owned(),"hull a".to_owned()];
+    let result=artwork_materials("# CE texture glass Hull A\r\n# CE texture - hull a\nv 0 0 0",&names).unwrap();
+    assert_eq!(result["Hull A"],"glass");
+    assert_eq!(result["hull a"],"-");
+    for bad in ["# CE texture glass Hull", "# CE texture bad Hull A", "# CE texture - Hull A\n# CE texture glass Hull A"] {
+        assert!(artwork_materials(bad,&names).is_err());
+    }
+}
+
 #[test]
 fn artwork_impact_accepts_only_known_header_values() {
     let origin = format!("# Halo 2 MCC map SHA-256 {}\n# Render model ab shader cd\n# Bitmap ef image 0 payload SHA-256 {}\n", "a".repeat(64), "b".repeat(64));
@@ -317,6 +345,9 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
             index_start: active_part_start,
             index_count: mesh.indices.len()-active_part_start,
         });
+    }
+    if mesh.artwork_sha256.is_some() && material_names.len()>1 {
+        mesh.artwork_materials=artwork_materials(text,&material_names)?;
     }
     computed_normals(&mut mesh,&declared_normals);
     if !referenced_uvs {mesh.uvs.clear();}

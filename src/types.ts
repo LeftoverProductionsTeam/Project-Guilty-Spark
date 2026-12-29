@@ -154,6 +154,7 @@ export interface SceneObject {
 export interface MeshData {
   artworkSha256?:string;
   artworkImpact?:string;
+  artworkMaterials?:Record<string,string>;
   transferOrigin?:string;
   /** Source-proven outputs for an explicitly stationary vehicle. Null means unknown. */
   stationaryFunctionValues?:[number|null,number|null,number|null,number|null]|null;

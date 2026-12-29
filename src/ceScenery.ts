@@ -71,6 +71,16 @@ export function workshopImpact(project:Project,asset:Asset,digest?:string){
   return suffix?ceImpactMaterials[Number(suffix.slice(1))]:undefined;
 }
 
+export function workshopArtworkParts(project:Project,asset:Asset,digest?:string){
+  const paths=project.ceSceneryMaterials?.[asset.id],base=savedSceneryPath(digest);
+  if(!base||!paths||asset.materials.length<2)return undefined;
+  return Object.fromEntries(asset.materials.flatMap(name=>{
+    if(!Object.hasOwn(paths,name)||!usesSavedTexture(paths[name],base))return [];
+    const suffix=impactSuffix(paths[name]);
+    return [[name,suffix?ceImpactMaterials[Number(suffix.slice(1))][0]:'-']];
+  }));
+}
+
 // File picker, dropped OBJ and in-window transfers share the native mesh and
 // the same undoable placement. Never infer artwork from the file name.
 export function placeImportedScenery(target:Project,latest:Project|undefined,
@@ -84,10 +94,26 @@ export function placeImportedScenery(target:Project,latest:Project|undefined,
 // A fresh one-material transfer is unambiguous. Never change a reused model's
 // existing placements, even if its creator deliberately left it unassigned.
 export function applyCopiedSceneryArtwork(project:Project,inspection:MapInspection|null|undefined,
-  asset:Asset,mesh:Pick<MeshData,'artworkSha256'>,reused:boolean,impact=''):Project {
+  asset:Asset,mesh:Pick<MeshData,'artworkSha256'|'artworkMaterials'>,reused:boolean,impact=''):Project {
   const path=savedSceneryPath(mesh.artworkSha256);
-  if (!path || reused || !asset.hasUvs || asset.materials.length!==1 ||
+  if (!path || reused || !asset.hasUvs || !asset.materials.length ||
       project.ceSceneryMaterials?.[asset.id] || !isCeSourceBuild(project,inspection)) return project;
+  if(asset.materials.length>1){
+    const parts=mesh.artworkMaterials;
+    if(!parts||!inspection)return project;
+    const shaders=ceMapShaders(inspection.tags);
+    const assigned=asset.materials.flatMap(name=>{
+      if(!Object.hasOwn(parts,name))return [];
+      const index=ceImpactMaterials.findIndex(([id])=>id===parts[name]);
+      if(index<0&&parts[name]!=='-')return [];
+      const shader=index<0?path:path+'_'+index;
+      return shaders.has(shader)?[]:[[name,shader]];
+    });
+    if(!assigned.length)return project;
+    if(!project.assets.some(row=>row.id===asset.id&&row.kind==='obj'&&row.sha256===asset.sha256))
+      throw Error('Refresh the Asset Library before applying saved materials.');
+    return {...project,ceSceneryMaterials:{...project.ceSceneryMaterials,[asset.id]:Object.fromEntries(assigned)}};
+  }
   const index=ceImpactMaterials.findIndex(([id])=>id===impact);
   const shader=index<0?path:path+'_'+index;
   if (inspection && ceMapShaders(inspection.tags).has(shader)) return project;
@@ -253,7 +279,7 @@ export function transferCeDetail(
  * between maps. Private materials instead require the digest read from the copied OBJ. */
 export function transferCeMaterials(
   target: Project, inspection: MapInspection | null, copy: Asset,
-  source: OpenProject | null, original: Asset, nearCopy?: Asset | null, copiedArtwork?: string | null,
+  source: OpenProject | null, original: Asset, nearCopy?: Asset | null, copiedArtwork?: string | Pick<MeshData,'artworkSha256'|'artworkImpact'|'artworkMaterials'> | null,
 ) {
   if (copy.kind !== 'obj' || copy.sha256 !== original.sha256 || original.kind !== 'obj' ||
       !target.assets.some(a => a.id === copy.id && a.sha256 === copy.sha256 && a.kind === 'obj'))
@@ -276,15 +302,16 @@ export function transferCeMaterials(
     return target;
   // A fresh library copy carries its own decoded artwork even when the donor
   // has no CE tags. Never substitute it for an unresolved authored shader.
-  if (!bindings && copy.id!==original.id && copy.materials.length===1 &&
-      original.materials.length===1 && original.materials[0]===copy.materials[0]) {
-    return applyCopiedSceneryArtwork(target,inspection,copy,{artworkSha256:copiedArtwork??undefined},false);
+  const artwork=typeof copiedArtwork==='string'?{artworkSha256:copiedArtwork}:copiedArtwork;
+  if (!bindings && artwork && copy.id!==original.id && copy.materials.length===original.materials.length &&
+      copy.materials.every((name,i)=>original.materials[i]===name)) {
+    return applyCopiedSceneryArtwork(target,inspection,copy,artwork,false,artwork.artworkImpact);
   }
   if (!bindings || !source.inspection || source.project.source?.sha256 !== source.inspection.sha256 ||
       ![6,7,609].includes(source.inspection.header.version)) return target;
   const donor = ceMapShaders(source.inspection.tags);
   const local = ceMapShaders(inspection.tags);
-  const privatePath = savedSceneryPath(copiedArtwork);
+  const privatePath = savedSceneryPath(artwork?.artworkSha256);
   const originalNames = new Set(original.materials);
   const prior = target.ceSceneryMaterials?.[copy.id] ?? {};
   const matches = copy.materials.flatMap(name => {

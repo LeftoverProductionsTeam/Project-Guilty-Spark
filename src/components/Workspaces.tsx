@@ -34,7 +34,7 @@ import type { Bootstrap, MapInspection, MeshData, Project, Settings } from '../t
 import { call, native } from '../api';
 import { formatNumber } from '../editor';
 import { exportMeshObj, linkedCollisionSource } from '../haloObj';
-import { workshopImpact } from '../ceScenery';
+import { workshopImpact, workshopArtworkParts } from '../ceScenery';
 import { CollisionOverlay, type CollisionShape } from './ImportedMesh';
 import { assetMeshScope } from '../mapDocuments';
 import { exportMeshJms } from '../haloJms';
@@ -272,7 +272,8 @@ export function Assets({
                 if (!asset || !mesh) throw new Error('Select an imported source asset');
                 setExportingObj(true);
                 const hull=native?await call<MeshData|null>('asset_linked_collision',{id:project.id,...assetMeshScope(project,asset)}):null;
-                const result=exportMeshObj(mesh,asset.name,includeArtwork?impact?.[0]:undefined);
+                const result=exportMeshObj(mesh,asset.name,includeArtwork?impact?.[0]:undefined,
+                  includeArtwork?workshopArtworkParts(project,asset,mesh.artworkSha256):undefined);
                 const name='gs_asset_'+asset.id.slice(0,8);
                 const obj=result.text+(hull?linkedCollisionSource(hull):"");
                 const output=await workshopModelExport({name,obj},mesh.artworkSha256,
@@ -280,7 +281,7 @@ export function Assets({
                     {id:project.id,...assetMeshScope(project,asset)}):undefined);
                 downloadLocalText(output.name+'.obj',output.obj);
                 setArtworkSelection(null);
-                setExchangeFeedback(`Exported ${result.triangles} triangles in ${result.groups} surface ${result.groups===1?'group':'groups'}. ${hull?'Linked collision included. ':''}${includeArtwork?'Saved texture included. Spark applies it automatically to new single-material CE placements with texture coordinates.':'Assign shaders after import.'}`);
+                setExchangeFeedback(`Exported ${result.triangles} triangles in ${result.groups} surface ${result.groups===1?'group':'groups'}. ${hull?'Linked collision included. ':''}${includeArtwork?'Saved texture included. New CE placements restore the saved texture on matching parts. Assign other shaders in Details.':'Assign shaders after import.'}`);
               } catch (error) { setExchangeFeedback(`OBJ export rejected: ${String(error)}`); }
               finally {setExportingObj(false);}
             }}>{exportingObj?'Checking model…':'Export selected mesh OBJ'}</button>
