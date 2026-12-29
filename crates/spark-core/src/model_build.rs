@@ -951,10 +951,11 @@ impl<T: ModelPlacements> Plan<T> {
         if hash != inspection.sha256 {
             return invalid("Compiled content changed during custom model verification");
         }
+        let mut verified_art=BTreeMap::new();
         for (path,model) in self.private_art()? {
             let find=|class:&str| inspection.tags.iter().find(|t| !t.external && t.class==class && t.path.replace('\\',"/").eq_ignore_ascii_case(&path));
             let bitmap=find("bitm").ok_or_else(||fail("Compiled scenery is missing its saved texture"))?;
-            crate::bitmap_preview::validate_scenery_art(&bytes,&inspection.header,
+            let texture=crate::bitmap_preview::validate_scenery_art(&bytes,&inspection.header,
                 bitmap.data_offset.ok_or_else(||fail("Missing scenery bitmap data"))?,
                 model.artwork_header.as_ref().ok_or_else(||fail("Missing scenery texture header"))?,
                 model.expected_mesh.artwork_sha256.as_deref().ok_or_else(||fail("Missing scenery texture identity"))?)?;
@@ -966,6 +967,9 @@ impl<T: ModelPlacements> Plan<T> {
             if !shader.fields.iter().any(|f|f.key=="shader-base-bitmap" && f.value.as_u64()==Some(u64::from(bitmap.id))) {
                 return invalid("The compiled scenery shader does not use its saved texture");
             }
+            verified_art.insert(path.clone(),serde_json::json!({
+                "path":path,"shaderId":shader.id,"bitmapId":bitmap.id,"image":texture
+            }));
         }
         let mut evidence = Vec::new();
         for model in &self.models {
@@ -1036,6 +1040,10 @@ impl<T: ModelPlacements> Plan<T> {
                 }
             }
             let mut row = serde_json::json!({"tag":model.tag,"sourceSha256":model.source_sha256,"jmsSha256":model.jms_sha256,"renderTriangles":mesh.indices.len()/3,"collisionTriangles":collision.indices.len()/3,"bounds":model.bounds,"fidelity":fidelity});
+            if let Some(art)=model.shader_paths.iter().find_map(|path|verified_art.get(path)){
+                row["savedArtwork"]=art.clone();
+                row["cacheSha256"]=inspection.sha256.clone().into();
+            }
             if let Some(physics)=&model.physics {
                 let (samples,max_distance)=crate::bsp_clearance::verify_scenery_collision(&physics.expected_mesh,&collision)?;
                 row["physics"]=serde_json::to_value(physics)?;

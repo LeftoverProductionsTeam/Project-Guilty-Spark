@@ -569,6 +569,19 @@ if (source==='--installed') {
     if(transfer&&(!result.ceLocal?.scenery?.standing||result.ceLocal.scenery.near?.switchPixels!==225||
         result.ceLocal.scenery.near?.renderTriangles!==4352||result.ceLocal.scenery.collisionTriangles!==12||
         result.ceLocal.donorSha!==pickupSha))throw Error('Missing transferred detail pair or native contact');
+    if(destination==='ce-scenery'&&process.env.SPARK_QA_ZANZIBAR_SIGN==='1'){
+      const versions=[result.ceLocal,result.ceLocal?.revision];
+      const signs=versions.map(version=>{
+        const sign=version?.scenery?.extraModels?.filter(m=>m.savedArtwork);
+        if(sign?.length!==1||!version.cache||version.cache!==version.gameSha256||
+            sign[0].cacheSha256!==version.cache||!sign[0].placement||!sign[0].physics?.surfaceSamples)
+          throw Error('Missing linked Zanzibar scenery evidence for the exact CE map revision');
+        return sign[0];
+      });
+      if(versions[0].cache===versions[1].cache || signs[0].sourceSha256!==signs[1].sourceSha256 ||
+          signs[0].savedArtwork.image.payloadSha256!==signs[1].savedArtwork.image.payloadSha256)
+        throw Error('Expected two distinct CE builds retaining the same Zanzibar model and texture');
+    }
     if(scenery&&!transfer&&!lodView&&(!result.ceLocal?.scenery?.collisionTriangles||!result.ceLocal?.revision?.scenery?.collisionTriangles))
       throw Error('Missing compiled scenery evidence');
     if(copyPair&&(result.ceLocal?.clients?.length!==2||!result.ceLocal.cache||result.ceLocal.cache!==result.ceLocal.gameSha256))throw Error('Missing paired copy evidence');
@@ -7348,6 +7361,14 @@ try{
             expect(native.jmsSha256).toMatch(/^[a-f0-9]{64}$/);
             expect(native.physics.jmsSha256).toMatch(/^[a-f0-9]{64}$/);
             expect(native.physics.jmsSha256).not.toBe(native.jmsSha256);
+            expect(native.cacheSha256).toBe(build.sha256);
+            const art=native.savedArtwork;
+            expect(art).toMatchObject({path:model.shader,image:{width:128,height:256,format:'DXT1',levels:7,
+              payloadSha256:'ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312'}});
+            const shaderTag=inspection.tags.find(t=>t.id===art.shaderId && t.class==='soso' && !t.external);
+            expect(shaderTag?.fields.find(f=>f.key==='shader-base-bitmap')?.value).toBe(art.bitmapId);
+            expect(inspection.tags.some(t=>t.id===art.bitmapId && t.class==='bitm' && !t.external)).toBe(true);
+            native.placement={tagId:row.tagId,position:row.position};
             expect(native.physics.sourceTriangles).toBe(24);
             expect(native.physics.surfaceSamples).toBe(7*(24+native.collisionTriangles));
             expect(native.physics.maxSurfaceDistance).toBeLessThanOrEqual(.002);

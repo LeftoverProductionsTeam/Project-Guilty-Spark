@@ -56,6 +56,8 @@ C-001 inspection. Show collision draws the same gold outline in the Halo 2 textu
 
 All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.
 
+C-001 private CE material and runtime handoff (source only). A new single-material CE placement uses the copied texture. In Details, choose a map shader to override it or Saved model texture to restore it. The sign's first image has seven DXT1 levels at 128 × 256, payload SHA-256 ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312. All five image chains passed in-memory decoding. The existing ce-scenery check with SPARK_QA_ZANZIBAR_SIGN=1 now requires two different builds and matching runtime map hashes. Each receipt links the copied source hash, placement, shader and bitmap IDs, pixel digest and collision samples. A synthetic pair passed the receipt check and seven inconsistent pairs failed. No native receipt yet. Rendered gameplay, physical contact, and the original shader's unresolved effects remain unverified.
+
 ## Reference review
 
 [Gravemind2401/Reclaimer](https://github.com/Gravemind2401/Reclaimer) (GPL-3.0) and [General-101 Blender toolset](https://github.com/General-101/Halo-Asset-Blender-Development-Toolset) (MIT) are reference candidates only. No source imported. Pin contributors, revision, available PR and applicable notices before any adaptation.

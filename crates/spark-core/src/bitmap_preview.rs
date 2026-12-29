@@ -474,7 +474,7 @@ pub(crate) fn validate_baked_page(bytes: &[u8], header: &MapHeader, tag_data: us
     Ok(())
 }
 
-pub(crate) fn validate_scenery_art(bytes:&[u8],header:&MapHeader,tag_data:usize,dds:&[u8;128],expected:&str)->Result<()> {
+pub(crate) fn validate_scenery_art(bytes:&[u8],header:&MapHeader,tag_data:usize,dds:&[u8;128],expected:&str)->Result<serde_json::Value> {
     use sha2::{Digest,Sha256};
     let meta=read_top_mip_metadata(bytes,header,tag_data,0)?;
     if meta.external || meta.raw_offset<2048 {
@@ -494,10 +494,12 @@ pub(crate) fn validate_scenery_art(bytes:&[u8],header:&MapHeader,tag_data:usize,
     }
     let (_,last)=select_mip(&meta,usize::from(meta.mipmaps))?;
     let pixels=Reader(bytes).bytes(meta.raw_offset,last.offset+last.size)?;
-    if crate::hex_bytes(Sha256::digest(pixels))!=expected {
+    let digest=crate::hex_bytes(Sha256::digest(pixels));
+    if digest!=expected {
         return invalid("The compiled scenery texture or its mip levels changed. The map was rejected.");
     }
-    Ok(())
+    Ok(serde_json::json!({"width":meta.width,"height":meta.height,"format":meta.format,
+        "levels":last.levels,"pixelBytes":pixels.len(),"payloadSha256":digest}))
 }
 
 pub(crate) fn validate_shader_bitmap(bytes: &[u8], header: &MapHeader, tag_data: usize) -> Result<()> {
