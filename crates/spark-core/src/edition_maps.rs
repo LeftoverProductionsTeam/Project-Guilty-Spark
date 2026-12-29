@@ -956,21 +956,129 @@ pub struct RigidSection {
     buffer: Vec<u8>,
 }
 
-pub fn rigid_section(source: Source, expected: &str, index: usize) -> Result<RigidSection> {
+#[derive(Serialize)]
+pub struct EditionBitmap {
+    pub images: usize,
+    pub levels: usize,
+    pub payload_sha: String,
+    pub dds: String,
+}
+
+// Observed Halo 2 MCC local textures.dat records (Zanzibar, docs/CONTAMINATION.md).
+// Signed sizes distinguish raw chunks from independently compressed streams.
+fn texture_chunks(packed: &[u8], expected: usize) -> Result<Vec<u8>> {
+    let r = Reader(packed);
+    let count = r.u32(0)? as usize;
+    if count == 0 || count != expected.div_ceil(256 * 1024) {
+        return invalid("Unsupported MCC texture block count.");
+    }
+    let mut at = 4 + count * 4;
+    let mut pixels = vec![0; expected];
+    for i in 0..count {
+        let signed = r.u32(4 + 4*i)? as i32;
+        let size = signed.unsigned_abs() as usize;
+        let part = r.bytes(at, size)?;
+        let start = i * 262144;
+        let output = &mut pixels[start..expected.min(start + 262144)];
+        if signed < 0 {
+            if size != output.len() { return invalid("Incomplete raw texture block."); }
+            output.copy_from_slice(part);
+        } else {
+            let mut stream = flate2::Decompress::new(true);
+            let status = stream.decompress(part, output, flate2::FlushDecompress::Finish)
+                .map_err(|_| SparkError::Invalid("Invalid compressed texture. Check the matching textures.dat.".into()))?;
+            if status != flate2::Status::StreamEnd || stream.total_in() != size as u64
+                || stream.total_out() != output.len() as u64 {
+                return invalid("The texture data does not match this map.");
+            }
+        }
+        at += size;
+    }
+    if at != packed.len() {
+        return invalid("The texture is incomplete. Restore the matching textures.dat beside the map.");
+    }
+    Ok(pixels)
+}
+
+pub fn edition_bitmap(source: Source, expected: &str, index: usize, image: usize) -> Result<EditionBitmap> {
+    use crate::bitmap_preview::{base64, dds_top_mip, flat_mip_span};
+    use std::io::{Seek, SeekFrom};
+    let path = source.path.parent().ok_or_else(bad)?.join("textures.dat");
+    let (layout, decoded) = mcc_asset_source(source, expected)?;
+    let record = layout.records.get(index).ok_or_else(bad)?;
+    if record.class != "bitm" || record.start == 0 || record.address == 0 {
+        return invalid("Choose a bitmap defined in this map.");
+    }
+    let tag = Reader(decoded.get(record.start..record.end).ok_or_else(bad)?);
+    let images = tag.u32(68)? as usize;
+    let first = tag.u32(72)?.checked_sub(record.address).ok_or_else(bad)? as usize;
+    if image >= images || first < 80 || first + images * 168 != tag.0.len() {
+        return invalid("This bitmap has a different image layout.");
+    }
+    let p = first + image * 168;
+    if tag.fourcc(p)? != "bitm" || tag.u32(p+28)? != record.datum ||
+        tag.u16(p+10)? != 0 || tag.bytes(p+8,1)? != [1] || tag.u32(p+60)? != 0 || tag.u32(p+84)? != 0 {
+        return invalid("Choose a flat image with a single local texture resource.");
+    }
+    let (format, compressed, stride) = match tag.u16(p+12)? {
+        10 => ("BGRX8", false, 4),
+        11 => ("BGRA8", false, 4),
+        14 => ("DXT1", true, 8),
+        15 => ("DXT3", true, 16),
+        16 => ("DXT5", true, 16),
+        _ => return invalid("This bitmap format cannot be exported losslessly as a flat DDS yet."),
+    };
+    let (width,height) = (tag.u16(p+4)?,tag.u16(p+6)?);
+    let levels = 1 + tag.u16(p+20)? as usize;
+    let top = flat_mip_span(width,height,compressed,stride,levels,0,usize::MAX,false)?;
+    let last = flat_mip_span(width,height,compressed,stride,levels,levels-1,usize::MAX,false)?;
+    let size = last.offset + last.size;
+    let offset = tag.u32(p+56)? as u64;
+    let length = tag.u32(p+80)? as usize;
+    if length < 8 || length > size * 2 + 1024 { return Err(bad()); }
+    drop(decoded);
+    crate::reject_links(&path)?;
+    let mut file = std::fs::File::open(&path).map_err(|_| SparkError::Invalid(
+        "Open the map beside its matching Halo 2 MCC textures.dat file.".into()))?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || offset + length as u64 > meta.len() {
+        return invalid("This textures.dat does not contain the selected image.");
+    }
+    file.seek(SeekFrom::Start(offset))?;
+    let mut packed = vec![0; length];
+    file.read_exact(&mut packed)?;
+    let pixels = texture_chunks(&packed,size)?;
+    let mut dds = dds_top_mip(width,height,format,&pixels[..top.size])?;
+    if levels > 1 {
+        let flags = Reader(&dds).u32(8)? | 0x20000;
+        dds[8..12].copy_from_slice(&flags.to_le_bytes());
+        dds[28..32].copy_from_slice(&(levels as u32).to_le_bytes());
+        dds[108..112].copy_from_slice(&0x401008u32.to_le_bytes());
+        dds.extend_from_slice(&pixels[top.size..]);
+    }
+    Ok(EditionBitmap { images, levels, payload_sha: hash(&pixels), dds: base64(&dds) })
+}
+
+fn mcc_asset_source(source: Source, expected: &str) -> Result<(Layout, Vec<u8>)> {
     if source.member.is_some() || !source.path.is_absolute()
         || !source.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("map")) {
-        return invalid("Open a standalone Halo 2 MCC map to inspect its geometry.");
+        return invalid("Open a standalone Halo 2 MCC map to inspect its assets.");
     }
     let bytes = load(&source)?;
     let sha = hash(&bytes);
     if sha != expected {
-        return invalid("The map changed. Reopen it before exporting a model.");
+        return invalid("The map changed. Reopen it before reading its assets.");
     }
     let (decoded, _) = unpack(bytes)?;
     let layout = parse(source, sha, &decoded)?;
     if layout.game != "Halo 2 · MCC" {
-        return invalid("This geometry reader requires a Halo 2 MCC map.");
+        return invalid("This asset reader requires a Halo 2 MCC map.");
     }
+    Ok((layout, decoded))
+}
+
+pub fn rigid_section(source: Source, expected: &str, index: usize) -> Result<RigidSection> {
+    let (layout, decoded) = mcc_asset_source(source, expected)?;
     let model = layout.records.get(index).ok_or_else(bad)?;
     let (mut section, directory, payload) = rigid_metadata(&decoded, model)?;
     section.buffer.reserve(directory.len() + payload.len());
@@ -1172,6 +1280,32 @@ pub fn save(source: Source, sha: &str, changes: &[Change], dest: &Path) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mcc_texture_raw_and_compressed_blocks_require_exact_lengths() {
+        let mut block = vec![0x21; 262144];
+        let tail = b"last mip";
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(tail).unwrap();
+        let compressed = encoder.finish().unwrap();
+        let mut packed = 2u32.to_le_bytes().to_vec();
+        packed.extend_from_slice(&(-262144i32).to_le_bytes());
+        packed.extend_from_slice(&(compressed.len() as u32).to_le_bytes());
+        packed.extend_from_slice(&block);
+        packed.extend_from_slice(&compressed);
+        block.extend_from_slice(tail);
+        assert_eq!(texture_chunks(&packed, block.len()).unwrap(), block);
+        for wrong in [0, block.len()-1, block.len()+1] {
+            assert!(texture_chunks(&packed, wrong).is_err());
+        }
+        packed.push(0);
+        assert!(texture_chunks(&packed, block.len()).is_err());
+        packed.pop();
+        *packed.last_mut().unwrap() ^= 1;
+        assert!(texture_chunks(&packed, block.len()).is_err());
+        packed.pop();
+        assert!(texture_chunks(&packed, block.len()).is_err());
+    }
+
     fn change_ai(doc: &Layout, index: usize, pose: &mut [f32]) {
         let ai = doc.objects[index].ai.as_ref().unwrap();
         for (k, choice) in ai.choices.iter().enumerate() {
@@ -1390,6 +1524,20 @@ mod tests {
                 let shader = follow(render, "Shader");
                 assert_eq!(shader, 0xe2df00c9);
                 assert_eq!(follow(shader, "Bitmap"), 0xe2e000ca);
+                if source.path.with_file_name("textures.dat").is_file() {
+                    let bitmap = doc.records.iter().position(|r| r.datum == 0xe2e000ca).unwrap();
+                    for (image, expected) in [
+                        "b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb",
+                        "ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312",
+                        "1fe64ff7eada48d2119f36150be45f83da8ad51347e4706c9ad32f6c65a24359",
+                        "a746a9cbd42240ee1f01dcd213ff2df60d0bcfe0bfdc336695eab06ebf353727",
+                        "45544ac87751e4797ba1a53657c8d9a613dcd149b6c46068bc32e62e7e15af80",
+                    ].iter().enumerate() {
+                        let page = edition_bitmap(source.clone(), &doc.sha, bitmap, image).unwrap();
+                        assert_eq!((page.images, page.levels), (5, 7));
+                        assert_eq!(page.payload_sha, *expected);
+                    }
+                }
                 assert_eq!(follow(shader, "Shader template"), 0xe1ab429e);
                 assert!(doc.external.iter().any(|&i| doc.records[i].datum == 0xe1ab429e));
             }

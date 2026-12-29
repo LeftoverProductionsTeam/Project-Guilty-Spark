@@ -2,7 +2,9 @@ import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FolderOpen, Move, Undo2, Redo2, Save, X } from 'lucide-react';
 import { call } from '../api';
-import { downloadLocalText } from '../exportHelpers';
+import { decodeBoundedBase64 } from '../boundedBase64';
+import { decodeHaloDds } from '../haloDds';
+import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
 import { exportMeshObj, mccRigidMesh, type MccRigidSection } from '../haloObj';
 import './editionMaps.css';
 
@@ -24,6 +26,53 @@ type Layout = {
   rigid_models?: number[];
   links?: Record<number, { role: string; target: number | null }[]>;
 };
+type BitmapReply = { images:number; levels:number; payload_sha:string; dds:string };
+function EditionImage({map,index}:{map:Layout;index:number}) {
+  const [image,setImage]=useState(0);
+  const [result,setResult]=useState<{bytes:Uint8Array<ArrayBuffer>;format:string;levels:number;images:number;hash:string}|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [problem,setProblem]=useState('');
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const label=(map.tags[index].split(/[\\/]/).pop()??'image').replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60);
+  async function read(page:number){
+    if(busy)return;
+    setBusy(true);
+    setProblem('');
+    try{
+      const reply=await call<BitmapReply>('edition_map_bitmap',{source:map.source,sha:map.sha,index,image:page});
+      const target=canvas.current;
+      if(!target)return;
+      const bytes=decodeBoundedBase64(reply.dds,32*1024*1024,128);
+      const {width,height,format,pixels}=decodeHaloDds(bytes.buffer);
+      const context=target.getContext('2d');
+      if(!context)throw Error('Image preview unavailable. Reopen the bitmap.');
+      target.width=width;
+      target.height=height;
+      const preview=context.createImageData(width,height);
+      preview.data.set(pixels);
+      context.putImageData(preview,0,0);
+      setImage(page);
+      setResult({bytes,format,images:reply.images,levels:reply.levels,hash:reply.payload_sha});
+    }catch(error){setProblem(String(error));}
+    finally{setBusy(false);}
+  }
+  return <section className="edition-image" aria-label="Bitmap preview">
+    {!result&&<button type="button" disabled={busy} onClick={()=>read(0)}>Preview from textures.dat</button>}
+    {result&&<>
+      {result.images>1&&<div>
+        <button type="button" disabled={busy||image===0} onClick={()=>read(image-1)}>Previous image</button>
+        <button type="button" disabled={busy||image+1>=result.images} onClick={()=>read(image+1)}>Next image</button>
+      </div>}
+      <small title={'Source pixels SHA-256 '+result.hash}>Image {image+1} of {result.images} · {result.format} · {result.levels} mip levels</small>
+    </>}
+    {busy&&<small role="status">Reading image…</small>}
+    {problem&&<small role="alert">{problem}</small>}
+    <canvas ref={canvas} hidden={!result} aria-label={'Image '+(image+1)+' of '+label}/>
+    {result&&<button type="button" disabled={busy} onClick={()=>downloadLocalBlob(
+      'h2_'+label+'_'+(image+1)+'.dds',new Blob([result.bytes],{type:'image/vnd-ms.dds'}))}>Export DDS with original mip levels</button>}
+  </section>;
+}
+
 type Catalog = { game: string; build: string; scenario: string; tags: [number, string, string][] };
 
 function CatalogView({ catalog, pending, edit }: { catalog: Catalog; pending: boolean; edit: () => void }) {
@@ -625,6 +674,8 @@ export default function EditionMaps() {
                           }}>← Back to previous tag</button>
                         )}
                         <strong>{map.tags[tagIndex]}</strong>
+                        {map.game==='Halo 2 · MCC'&&map.tags[tagIndex]?.startsWith('bitm · ')&&!external.has(tagIndex)&&
+                          <EditionImage key={map.sha+':'+tagIndex} map={map} index={tagIndex}/>}
                         {rigidModels.has(tagIndex)&&<>
                           <button type="button" disabled={pending} onClick={exportRigidModel}>Export rigid model as OBJ</button>
                           <small>Single-section scenery only. Includes the original shape, normals and UVs. Textures, collision and placement stay in the map.</small>
