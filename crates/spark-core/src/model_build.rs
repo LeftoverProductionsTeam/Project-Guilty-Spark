@@ -347,6 +347,22 @@ fn placement_asset<'a>(project: &'a Project, id: &str) -> Result<&'a Asset> {
     }
 }
 
+const MAX_SCENERY_MODELS: usize = 64;
+const SCENERY_MODEL_LIMIT: &str = "This build needs more than 64 custom scenery models. Reuse the same model, rotation, scale, materials and detail settings. Moving a copy to another position is fine.";
+
+// Preserve existing tag names. A position change only affects the scenario row.
+fn scenery_recipe(asset: &Asset, object: &maps::SceneObject, bindings: &[String], lod: Option<&project::SceneryLod>) -> Result<String> {
+    let recipe = crate::hex_bytes(Sha256::digest(serde_json::to_vec(&(
+        &asset.sha256, object.scale, object.rotation, bindings,
+    ))?));
+    Ok(match lod {
+        Some(binding) => crate::hex_bytes(Sha256::digest(serde_json::to_vec(&(
+            "scenery-lod-v1", recipe, &binding.near_sha256, binding.switch_pixels,
+        ))?)),
+        None => recipe,
+    })
+}
+
 /// Compatibility runs while editing. Only a build opens and verifies the OBJ.
 pub(crate) fn validate_ce(project: &Project) -> Result<()> {
     project.validate_scenery_lods()?;
@@ -354,7 +370,7 @@ pub(crate) fn validate_ce(project: &Project) -> Result<()> {
         return invalid("Custom CE scenery requires a matching imported CE, retail or demo source map");
     }
     let mut ids = BTreeSet::new();
-    let mut assets = BTreeSet::new();
+    let mut assets = BTreeMap::new();
     for object in project.scene.iter().filter(|o| o.asset_id.is_some()) {
         if !ce_object(object) || !ids.insert(&object.id) {
             return invalid("Custom CE scenery must be a new, visible Workshop mesh with a unique identity, positive scale and position within ±2048 Halo units");
@@ -363,7 +379,7 @@ pub(crate) fn validate_ce(project: &Project) -> Result<()> {
             return invalid("Custom static scenery is limited to 128 placements per build");
         }
         let id = object.asset_id.as_ref().unwrap();
-        if !assets.insert(id) { continue; }
+        if assets.contains_key(id) { continue; }
         let asset = placement_asset(project, id)?;
         if asset.kind != "obj" || !asset.path.is_absolute()
             || !asset.path.extension().is_some_and(|x| x.eq_ignore_ascii_case("obj"))
@@ -372,7 +388,16 @@ pub(crate) fn validate_ce(project: &Project) -> Result<()> {
             || !(3..=65535).contains(&asset.vertices) || !(1..=256).contains(&asset.materials.len()) {
             return invalid(format!("{} needs a preserved OBJ with UVs, materials and at most 32768 visible triangles", asset.name));
         }
-        ce_shaders(project, asset)?;
+        assets.insert(id, (asset, ce_shaders(project, asset)?));
+    }
+    if ids.len() > MAX_SCENERY_MODELS {
+        let mut recipes = BTreeSet::new();
+        for object in &project.scene {
+            let Some(id) = &object.asset_id else { continue };
+            let (asset, bindings) = &assets[id];
+            recipes.insert(scenery_recipe(asset, object, bindings, project.ce_scenery_lods.get(id))?);
+            if recipes.len() > MAX_SCENERY_MODELS { return invalid(SCENERY_MODEL_LIMIT); }
+        }
     }
     Ok(())
 }
@@ -564,26 +589,14 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
                 ce_shaders(project, asset)?
             }
         };
-        let recipe = crate::hex_bytes(Sha256::digest(serde_json::to_vec(&(
-                &asset.sha256,
-                object.scale,
-                object.rotation,
-                &bindings
-            ))?));
-        // Preserve the original single-level recipe byte for byte.
         let lod = project.ce_scenery_lods.get(id);
-        let recipe = match lod {
-            Some(binding) if forge.is_none() => crate::hex_bytes(Sha256::digest(serde_json::to_vec(&(
-                "scenery-lod-v1", recipe, &binding.near_sha256, binding.switch_pixels,
-            ))?)),
-            Some(_) => return invalid("Distance detail needs a Custom Edition map"),
-            None => recipe,
-        };
+        if lod.is_some() && forge.is_some() { return invalid("Distance detail needs a Custom Edition map"); }
+        let recipe = scenery_recipe(asset, object, &bindings, lod)?;
         let tag = if let Some(tag) = recipes.get(&recipe) {
             tag.clone()
         } else {
-            if models.len() >= 64 {
-                return invalid("Custom scenery exceeds 64 distinct model transforms");
+            if models.len() >= MAX_SCENERY_MODELS {
+                return invalid(SCENERY_MODEL_LIMIT);
             }
             total += hull.mesh.indices.len() / 3;
             if total > 32768 {
@@ -1508,6 +1521,26 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
         for (face, part) in lines.chunks_exact(3).enumerate() {
             assert_eq!(part[1], if (4..6).contains(&face) { "1" } else { "0" });
         }
+    }
+
+    #[test]
+    fn ce_preflight_counts_baked_variants_without_opening_sources() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut p = scene(temp.path());
+        let mut row = p.scene[0].clone();
+        p.assets[0].path = temp.path().join("not-on-disk.obj");
+        p.scene.clear();
+        for i in 0..128 {
+            row.id = uuid::Uuid::new_v4().to_string();
+            row.position[0] = i as f32;
+            row.scale[0] = 1. + (i % 64) as f32 / 128.;
+            p.scene.push(row.clone());
+        }
+        validate_ce(&p).unwrap();
+        p.scene[127].rotation[2] += 0.25;
+        assert!(validate_ce(&p).unwrap_err().to_string().contains("64 custom scenery"));
+        p.scene[127].rotation = row.rotation;
+        validate_ce(&p).unwrap();
     }
 
     #[test]
