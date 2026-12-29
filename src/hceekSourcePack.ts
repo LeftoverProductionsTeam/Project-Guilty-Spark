@@ -5,7 +5,7 @@
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
 import {addHandwrittenSource,logicDocument,sequenceStepLimit,type LogicAction} from './nativeLogic.ts';
-import { connectObjectiveEvent,objectiveEvent,reviewNativeCampaignMission, attachNativeCampaignMission, nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
+import { haloSourceDeclarations, objectiveEventSource, connectObjectiveEvent,objectiveEvent,reviewNativeCampaignMission, attachNativeCampaignMission, nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import {replaceClearGroup,requireUniqueCampaignBindings} from './scenarioBindings.ts';
 import { missionPickupChoices, missionSoundCueForImport, missionSoundImport, emptyCreatorStudio, validateCreatorStudio, requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
@@ -145,16 +145,56 @@ export async function withCampaignScripts(review:ScriptReview,doc:QuickForgeDocu
     warnings:['Use the matching scenario with its encounters, triggers, devices and named objects. Handwritten modules are separate.']}]};
 }
 
-export function creatorScriptZip(review:ScriptReview):Uint8Array {
+/** Only exact Spark event bridges can travel without selecting a custom source. */
+function eventFiles(project:ScriptProject,events:ScriptExport|'pending',selected:readonly string[],scripts:ScriptExport[]){
+  const needed=new Set<string>();
+  for(const rule of project.quickForge?.logic?.rules??[]){
+    if(rule.enabled)for(const action of rule.actions)if(action.kind==='wakeScript')needed.add(action.scriptName.toLowerCase());
+  }
+  if(events!=='pending')for(const dependency of events.dependencies)
+    if(dependency.startsWith('script:'))needed.add(dependency.slice(7).toLowerCase());
+  if(!needed.size)return [];
+  const files=campaignExtras(project),automatic:typeof files=[];
+  const declarations=new Map<string,typeof files>();
+  for(const file of files){
+    try{
+      for(const row of haloSourceDeclarations(file.content)){
+        const key=row.name.toLowerCase();
+        if(row.kind==='script'&&row.type==='dormant'&&needed.has(key))
+          declarations.set(key,[...declarations.get(key)??[],file]);
+      }
+    }catch{
+      if(selected.includes(file.filename))throw Error('Check the script declarations in '+file.filename+' before exporting events.');
+    }
+  }
+  const mission=scripts.find(row=>row.filename==='gs_mission.hsc');
+  const callbacks=new Set(mission?haloSourceDeclarations(mission.content).filter(row=>row.type==='static').map(row=>row.name):[]);
+  for(const name of needed){
+    const matches=declarations.get(name)??[];
+    if(matches.length!==1)throw Error('Choose one available dormant script for '+name+' in Logic / Events.');
+    const file=matches[0];
+    const bridge=/^finish_[a-z0-9_]{1,24}$/.test(name)&&file.filename===name+'.hsc'&&
+      project.studio?.missions.some((beat,index)=>beat.trigger==='manual'&&!beat.squadNumber&&
+        file.content===objectiveEventSource(name,'gs_complete_'+(index+1))&&callbacks.has('gs_complete_'+(index+1)));
+    if(bridge)automatic.push(file);
+    else if(!selected.includes(file.filename))throw Error('Campaign events need '+file.filename+'. Select it under Custom scripts in Export & compile setup and export the Editing Kit ZIP.');
+  }
+  return automatic;
+}
+
+export function creatorScriptZip(review:ScriptReview,project?:ScriptProject):Uint8Array {
   const scripts=checkedScripts(review);
   const hudFiles=hudSourceFiles(scripts);
-  const metadata={schemaVersion:1,kind:'guilty-spark-h1-authoring-pack',
+  const events=scripts.find(script=>script.filename==='gs_logic.hsc');
+  const linked=events&&project?eventFiles(project,events,[],scripts):[];
+  if(linked.length&&scripts.length+linked.length>8)throw Error('Classic Halo HEK supports at most eight HSC source files per scenario');
+  const metadata={schemaVersion:1,kind:'guilty-spark-h1-authoring-pack',objectiveEvents:linked.map(file=>file.filename),
     compileStatus:'notCompiled',gameplayVerified:false,gameFilesIncluded:false,messageSources:hudFiles.map(file=>file.name),
     scripts:scripts.map(s=>({name:s.filename,activation:s.activation??null,dependencies:s.dependencies,warnings:s.warnings}))};
   return sourceZip([{name:'READ_ME_FIRST.json',contents:JSON.stringify(metadata,null,2)},...scripts.flatMap(script=>[
     {name:script.filename,contents:script.content},
     {name:script.filename+'.manifest.json',contents:scriptManifest(script,hudFiles[0]?.name)},
-  ]),...hudFiles]);
+  ]),...linked.map(file=>({name:file.filename,contents:file.content})),...hudFiles]);
 }
 
 /** Restore only explicitly included originals. Never install generated controllers as custom code. */
@@ -236,6 +276,8 @@ export function planHceekSourcePack(
   if(extras.length!==selected.length||new Set(selected).size!==selected.length)
     throw Error('The custom script selection changed. Select the files again.');
   const scripts=(extras.length||events==='pending')&&!review.errors.length?review.scripts:checkedScripts(review);
+  const linked=events?eventFiles(project,events,selected,scripts):[];
+  for(const file of linked)if(!extras.includes(file))extras.push(file);
   if(extras.length){
     let checked:QuickForgeDocument={...forge,logic:undefined};
     for(const {filename,content} of extras){
@@ -265,7 +307,7 @@ export function planHceekSourcePack(
   }
   if(scripts.length+extras.length+Number(events==='pending')+Number(activation!=='none')>8)
     throw new Error('Classic Halo HEK supports at most eight HSC source files per scenario');
-  return {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand,extras};
+  return {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand,extras,linked};
 }
 
 const editableMissionPath='manifests/mission.spark';
@@ -569,7 +611,7 @@ export function assembleHceekSourcePack(
   selected:readonly string[]=[],
   editable?:string,
 ):HceekSourcePack {
-  const {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand,extras}=planHceekSourcePack(project,activation,includeIntro,events,selected);
+  const {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand,extras,linked}=planHceekSourcePack(project,activation,includeIntro,events,selected);
   const files:SourceFile[]=scripts.flatMap(script=>[
     {name:`${scriptDirectory}/${script.filename}`,contents:script.content},
     {name:`manifests/${script.filename}.json`,contents:scriptManifest(script,hudFiles[0]?.name)},
@@ -591,7 +633,7 @@ export function assembleHceekSourcePack(
   if(editable)files.push({name:editableMissionPath,contents:editable});
   const manifest={schemaVersion:1,kind:'guilty-spark-h1a-hceek-script-tree',scenarioPath,
     completionSequences:editable?campaignCompletionSequences(project).sequences:undefined,
-    scriptDirectory,activation,startCommand,campaignEventsOnLoad:!!events,sourceFiles,customSources:extras.map(row=>row.filename),messageSources:hudFiles.map(file=>file.name),
+    scriptDirectory,activation,startCommand,campaignEventsOnLoad:!!events,sourceFiles,customSources:extras.filter(file=>!linked.includes(file)).map(row=>row.filename),objectiveEvents:linked.map(row=>row.filename),messageSources:hudFiles.map(file=>file.name),
     dependencies:scripts.flatMap(s=>s.dependencies),compiled:false,gameplayVerified:false,
     requires:['owner-provided editable tags','valid authored scenario AI encounters/camera points/trigger volumes',
       'Sapien legacy Compile Scripts or H1A auto script compile','actual cache build/game load'],

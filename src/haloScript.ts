@@ -757,7 +757,7 @@ export function withoutLinkedScripts(logic:import('./nativeLogic').NativeLogicDo
   return remaining;
 }
 
-function objectiveEventSource(name:string,callback:string){
+export function objectiveEventSource(name:string,callback:string){
   return '(script dormant '+name+'\n  ('+callback+'))\n';
 }
 

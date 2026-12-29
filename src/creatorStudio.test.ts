@@ -1312,6 +1312,34 @@ it('detaches an empty campaign only after checking owned source and other script
  await expect(detachEmptyCampaignMission(edited)).rejects.toThrow('checksum');
 });
 
+it('includes objective events once in both native exports while keeping custom scripts opt-in',async()=>{
+ const {assembleHceekSourcePack,creatorScriptZip,reviewCreatorScripts,planHceekSourcePack}=await import('./hceekSourcePack');
+ const {unzipSync}=await import('three/addons/libs/fflate.module.js');
+ const project=campaignDraft();project.quickForge!.name='Relay';
+ project.studio!.missions=[{id:'exit',title:'Exit',objective:'Leave',trigger:'manual',encounterName:''}];
+ const linked=await connectObjectiveEvent(await attachNativeCampaignMission(project,'startup'),'exit');
+ const logic=linked.quickForge!.logic!;
+ logic.rules.push({id:'go',name:'Escape',enabled:true,once:true,event:{kind:'timer',seconds:3},
+   actions:[{kind:'wakeScript',scriptName:'finish_exit'}]});
+ const events={filename:'gs_logic.hsc',activation:'startup',content:'(script startup go (wake finish_exit))',
+   generatedOnly:true as const,dependencies:['script:finish_exit'],warnings:[]};
+ const review=reviewCreatorScripts(linked);
+ review.scripts.push(events);
+ const flat=unzipSync(creatorScriptZip(review,linked));
+ expect(new TextDecoder().decode(flat['finish_exit.hsc'])).toContain('(gs_complete_1)');
+ expect(flat['owned.hsc']).toBeUndefined();
+ expect(planHceekSourcePack(linked,'mission',false,'pending').linked).toHaveLength(1);
+ const tree=assembleHceekSourcePack(linked,'mission',false,events,['finish_exit.hsc']);
+ expect(tree.files.filter(file=>file.name.endsWith('/finish_exit.hsc'))).toHaveLength(1);
+ const manifest=JSON.parse(String(tree.files.find(file=>file.name==='READ_ME_FIRST.json')!.contents));
+ expect(manifest.objectiveEvents).toEqual(['finish_exit.hsc']);
+ expect(manifest.customSources).toEqual([]);
+ logic.handwrittenSources!.at(-1)!.content+='; edited';
+ expect(()=>creatorScriptZip(review,linked)).toThrow('Custom scripts');
+ expect(()=>assembleHceekSourcePack(linked,'mission',false,events)).toThrow('finish_exit.hsc');
+ expect(assembleHceekSourcePack(linked,'mission',false,events,['finish_exit.hsc']).files.some(file=>String(file.contents).endsWith('; edited'))).toBe(true);
+});
+
 it('shares editable objective sequences with local area matching and opt-in preparation',async()=>{
  const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign,prepareEditableCampaign,campaignCompletionSequences}=await import('./hceekSourcePack');
  const sender=campaignDraft();sender.quickForge!.name='Relay';

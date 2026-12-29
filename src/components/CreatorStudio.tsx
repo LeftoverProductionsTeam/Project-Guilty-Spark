@@ -238,9 +238,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     if(!exportSetupOpen)return null;
     try{
       const plan=planHceekSourcePack({studio,firefight:project.firefight,quickForge:project.quickForge},scriptActivation,missionCinematic,stageEvents?'pending':undefined,selectedScripts);
-      return {intro:plan.scripts.some(script=>script.playsIntro),messages:plan.hudFiles.length>0,error:''};
+      return {linked:plan.linked.map(file=>file.filename),intro:plan.scripts.some(script=>script.playsIntro),messages:plan.hudFiles.length>0,error:''};
     }catch(error){
-      return {intro:false,messages:false,error:error instanceof Error?error.message:String(error)};
+      return {linked:[] as string[],intro:false,messages:false,error:error instanceof Error?error.message:String(error)};
     }
   },[stageEvents,exportSetupOpen,studio,project.firefight,project.quickForge,scriptActivation,missionCinematic,selectedScripts]);
   const pendingChecks=bindingChecks.filter(item=>!item.status.startsWith('present'));
@@ -421,7 +421,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       if(!only&&campaignStartup&&!review.errors.length){
         review={...review,scripts:[...review.scripts,await checkedCampaignEvents()]};
       }
-      const bytes=creatorScriptZip(review);
+      const bytes=creatorScriptZip(review,project);
       downloadLocalBlob(only?'guilty-spark-'+only+'-sources.zip':'guilty-spark-ce-script-sources.zip',new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
       setError('');
       notify('CE script download requested. The scripts still need a matching scenario and compilation.', 'success');
@@ -632,12 +632,13 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       {!recoveredSource&&project.quickForge?.gameMode==='campaign'&&studio.missions.length>0&&
         <label><input type="checkbox" checked={editableExport} disabled={packing} onChange={event=>setEditableExport(event.target.checked)}/>
           Include editable objectives and linked camera shots for Mission Director</label>}
-      {editableExport&&!!completionExport.sequences.length&&<small>{completionExport.sequences.length} one-time objective sequences available for recipients to import. For direct kit compilation, also include events and the linked scripts.</small>}
+      {editableExport&&!!completionExport.sequences.length&&<small>{completionExport.sequences.length} one-time objective sequences available for recipients to import. For direct kit compilation, include campaign events.</small>}
       {editableExport&&!!completionExport.excluded.length&&<small role="alert">Recreate these sequences in Logic / Events on the receiving map: {completionExport.excluded.join(', ')}. Editable sequences support one-time timers or areas with delays and objective completions.</small>}
-      {!!extras.length&&<details><summary>Custom scripts · {selectedScripts.length} of {extras.length} included</summary>
+      {!!staging?.linked.length&&<small>Included with campaign events · {staging.linked.join(', ')}</small>}
+      {!!extras.length&&<details><summary>Custom scripts · {extras.filter(file=>selectedScripts.includes(file.filename)||staging?.linked.includes(file.filename)).length} of {extras.length} included</summary>
         <small>Only checked custom files go into this ZIP. Spark regenerates mission code from the current objectives. Check custom startup actions before compiling.</small>
-        {extras.map((file,index)=><label key={index}><input type="checkbox" disabled={packing}
-          checked={selectedScripts.includes(file.filename)}
+        {extras.map((file,index)=><label key={index}><input type="checkbox" disabled={packing||staging?.linked.includes(file.filename)}
+          checked={selectedScripts.includes(file.filename)||!!staging?.linked.includes(file.filename)}
           onChange={event=>setCustomSelection({id:project.id,files:extras.filter(row=>
             row.filename===file.filename?event.target.checked:selectedScripts.includes(row.filename))})}/>
           {file.filename}</label>)}

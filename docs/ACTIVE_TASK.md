@@ -2,8 +2,9 @@
 
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
-CE linked objectives: 117 tests + types, swap, disconnect, custom caller guards. Invader CE/MCC swap 8 scripts, 13s timer revision 6 scripts after reload. Installed pending.
-ZIP sequences: 118 tests + types, area remap, 19→27s CE/MCC test caller, reviewed 5→17s exit revision keeps local area/ID, ambiguity blocked. Installed pending.
+CE objectives 75e75567: swap/disconnect, CE/MCC 13s timer passed, installed pending.
+ZIP 109d1513: area remap, 5→17s exit keeps local IDs, ambiguity blocked.
+Linked exports: 119 tests + types. Invader CE/MCC 4 ZIP files including 19→27s test caller, 6 compiled scripts. Installed pending.
 DDS af0499f0: 45 tests + types. Installed pending.
 BSP 1f9a6741: 37 tests + 12 edits. Driving pending.
 CE 6d7c9159 types, 6d05de59 const checks. Native pending.
