@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
 import { Download, RefreshCw, Plus, Trash2, Gamepad2, Server, ShieldCheck } from 'lucide-react';
 import { call, native } from '../api';
 import type { RuntimeInventory } from '../types';
@@ -8,7 +9,7 @@ import type { CreatorStudioDocument, GameTypeDesign, ServerRuntime } from '../cr
 import { exportHaloCeServerInit } from '../creatorStudio';
 import { CE_MATCH_OPTIONS, eligibleMatchOptions, equipmentAdvice, optionEligible, type CeMatchOption } from '../ceMatchOptions';
 import {
-  HALO_CE_STOCK_VARIANTS, HALO_CE_BASE_FAMILIES, analyzeHaloCeSession,
+  HALO_CE_STOCK_VARIANTS, HALO_CE_BASE_FAMILIES, analyzeHaloCeSession, checkCeRotationFiles, renamedCeRotation,
   defaultGameTypeDesign, exportSessionHandoff, forerunnerGameType, saveGameTypeFile,
 } from '../multiplayerSetup';
 import { Notice, NumberField, Pill } from './ui';
@@ -87,12 +88,6 @@ function MatchOptions({game,setRule}:{game:GameTypeDesign;setRule:SetRule}) {
     </>}
   </details>;
 }
-function downloadText(filename:string,text:string,mime='text/plain;charset=utf-8'){
-  const url=URL.createObjectURL(new Blob([text],{type:mime}));
-  const anchor=document.createElement('a');anchor.href=url;anchor.download=filename;
-  document.body.appendChild(anchor);anchor.click();anchor.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),2000);
-}
 export default function MultiplayerWorkbench({studio,forge,onChange,notify,onError,onOpenRuntimes}:{
   studio:CreatorStudioDocument;
   forge:QuickForgeDocument|null|undefined;
@@ -107,13 +102,24 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
   const [scanning,setScanning]=useState(false);
   const [savingRules,setSavingRules]=useState(false);
   const [scanError,setScanError]=useState('');
-  const readiness=analyzeHaloCeSession(server,inventory);
+  const [checking,setChecking]=useState(false);
+  const revision=useRef(0);
+  useLayoutEffect(()=>()=>{revision.current++;},[studio,coop]);
+  const readiness=useMemo(()=>analyzeHaloCeSession(server,inventory),[server,inventory]);
+  const preview=useMemo(()=>{
+    if(!readiness.canExportReviewConfig)return null;
+    try{return {text:exportHaloCeServerInit(studio)};}
+    catch(error){return {error:String(error)};}
+  },[studio,readiness]);
+  const busy=scanning||checking;
+  const canShare=Boolean(preview?.text);
   const sourceWarnings=previewMultiplayerScenarioRequirements(forge,server);
   const patch=(next:Partial<typeof server>,label:string)=>onChange({...studio,server:{...server,...next}},label);
   const updateGame=(id:string,fields:Partial<GameTypeDesign>)=>{
     const runtimeRules=['name','baseVariant','teamPlay','scoreLimit','timeLimitMinutes','respawnSeconds','friendlyFire','startingEquipment','specialRules','matchOptions'];
     const changed=runtimeRules.some(key=>key in fields);
-    patch({gameTypes:(server.gameTypes??[]).map(game=>{
+    const rotation=fields.name!==undefined?renamedCeRotation(server,id,fields.name):server.rotation;
+    patch({rotation,gameTypes:(server.gameTypes??[]).map(game=>{
       if(game.id!==id)return game;
       const next={...game,...fields};
       if(changed){
@@ -164,27 +170,43 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
       setSavingRules(false);
     }
   }
-  function exportSafeConfig(){
-    try{
-      if(!readiness.readyForManualLocalTest)throw new Error('Resolve the preflight blockers before exporting the ready-for-review config.');
-      const text=exportHaloCeServerInit(studio);
-      downloadText('guilty-spark-ce-init-REVIEW.txt',text);
-      onError('');notify('Review-only Halo CE server config exported. No runtime or network settings were changed.','success');
-    }catch(e){onError(String(e));}
-  }
-  function exportBundle(){
-    try{
-      const bytes=packageHaloCeSession(studio,inventory);
-      const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
-      const a=document.createElement('a');a.href=url;a.download='guilty-spark-ce-private-session-REVIEW.zip';
-      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
-      onError('');notify('Source-only private session bundle prepared; no map, savegame or executable was packaged.','success');
-    }catch(e){onError(String(e));}
-  }
-  function exportHandoff(){
-    try {downloadText('guilty-spark-multiplayer-handoff.json',exportSessionHandoff(studio,inventory),'application/json');
-      onError('');notify('Multiplayer design and map-proof manifest exported; server remains stopped.','success');}
-    catch(e){onError(String(e));}
+  async function requestExport(kind:'config'|'bundle'|'plan'){
+    if(busy)return;
+    const start=revision.current;
+    setScanError('');
+    try {
+      if(kind!=='plan'&&!canShare)throw new Error('Check the map rotation and game types before exporting.');
+      let checked:RuntimeInventory|null=null;
+      if(canShare&&inventory){
+        setChecking(true);
+        const mapNames=[...new Set(server.rotation.map(row=>row.map.toLowerCase()))];
+        try{
+          checked=await call<RuntimeInventory>('runtime_inventory',{runtimeId:'haloCustomEdition',mapNames});
+          if(revision.current!==start){
+            setScanError('The plan changed during the map check. Review it and export again.');
+            return;
+          }
+          checkCeRotationFiles(server,inventory,checked);
+        }catch(error){
+          if(revision.current===start){
+            setInventory(null);
+            setScanError(String(error));
+          }
+          return;
+        }
+      }
+      if(kind==='plan'){
+        downloadLocalText('guilty-spark-multiplayer-handoff.json',exportSessionHandoff(studio,checked),'application/json');
+      }else if(checked&&preview?.text){
+        if(kind==='bundle'){
+          const bytes=packageHaloCeSession(studio,checked);
+          downloadLocalBlob('guilty-spark-ce-private-session-REVIEW.zip',new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
+        }else downloadLocalText('guilty-spark-ce-init-REVIEW.txt',preview.text);
+      }else throw new Error('Scan installed CE maps before exporting.');
+      onError('');
+      notify('Download requested. Check Downloads for the '+(kind==='bundle'?'session ZIP.':kind==='config'?'CE configuration.':'session plan.'),'success');
+    }catch(error){onError(String(error));}
+    finally{setChecking(false);}
   }
   return <div className="gs-multiplayer-workbench">
     <div className="button-row" role="group" aria-label="Session type">
@@ -195,10 +217,10 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
       change={(list,label)=>patch({coopRotation:list.length?list:undefined},label)}/>:<>
     <section className="analysis-card">
       <div className="section-heading"><h2><Server size={18}/> Multiplayer Session Setup</h2><Pill>{server.runtime==='haloCustomEdition'?'Halo CE configuration supported':'Design-only target'}</Pill></div>
-      <p>Choose a runtime, scan the real installed multiplayer maps, select a variant, and export a private-server review file. <strong>Nothing is deployed, executed, or exposed to the network.</strong></p>
+      <p>Scan your maps, choose a game type for each match and review the server file. Spark leaves your server and network settings alone.</p>
       <div className="studio-fields">
         <label title="The engine determines map compatibility, dedicated-server commands, and multiplayer AI behavior.">Target runtime
-          <select aria-label="Multiplayer target runtime" value={server.runtime} onChange={e=>{setInventory(null);patch({runtime:e.target.value as ServerRuntime},'Change server runtime');}}>
+          <select disabled={busy} aria-label="Multiplayer target runtime" value={server.runtime} onChange={e=>{setInventory(null);patch({runtime:e.target.value as ServerRuntime},'Change server runtime');}}>
             <option value="haloCustomEdition">Halo Custom Edition (stock dedicated server)</option>
             <option value="haloPC">Halo PC (design only)</option>
             <option value="haloDemo">Halo Demo (design only)</option>
@@ -219,21 +241,20 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
         Request public listing in the exported configuration (off by default)
       </label>
       <div className="analysis-actions">
-        <button type="button" disabled={scanning||!native||server.runtime!=='haloCustomEdition'} onClick={()=>void scan()} title="Read your registered Halo CE map inventory; verify source cache metadata and SHA-256. No files are changed.">
+        <button type="button" disabled={busy||!native||server.runtime!=='haloCustomEdition'} onClick={()=>void scan()} title="Read your registered Halo CE map inventory; verify source cache metadata and SHA-256. No files are changed.">
           <RefreshCw size={15}/> {scanning?'Scanning...':'Scan installed CE maps'}
         </button>
         <button type="button" onClick={onOpenRuntimes} title="Register a verified Halo CE installation or view supported tool adapters.">Choose installed runtime</button>
         <Pill tone={inventory?'green':'muted'}>{inventory?`${readiness.verifiedMaps.length} verified multiplayer maps`:'No verified map inventory'}</Pill>
       </div>
-      {!native&&<Notice tone="info">Installed-map inspection requires the Tauri desktop application. Browser mode offers design and tutorial previews only.</Notice>}
-      {scanError&&<Notice>{scanError}</Notice>}
+      {!native&&<Notice tone="info">Open the desktop app to scan your installed maps.</Notice>}
       {inventory?.diagnostics?.map((entry,i)=><p className="subtle" key={i}>{entry}</p>)}
       {server.runtime!=='haloCustomEdition'&&<Notice>Other engines require their own session APIs and map formats. This workbench will not export a classic Halo CE init.txt for a mismatched runtime.</Notice>}
     </section>
     <section className="analysis-card">
       <div className="section-heading"><h2><Gamepad2 size={18}/> Map rotation</h2><button disabled={server.rotation.length>=128} onClick={()=>patch({rotation:[...server.rotation,{id:freshId(),map:readiness.verifiedMaps[0]?.map??'bloodgulch',gameVariant:'slayer'}]},'Add match')} title="Add a map and game-type pairing to the planned server rotation"><Plus size={15}/> Add match</button></div>
-      <p>Select a map from the scanned list or enter a safe basename. An existing source .map is not automatically installed on every player's computer.</p>
-      <datalist id="gs-ce-map-names">{readiness.verifiedMaps.map(m=><option key={m.sha256} value={m.map}/>)}</datalist>
+      <p>Choose a scanned map or type its name without .map. Players need the same maps.</p>
+      <datalist id="gs-ce-map-names">{readiness.verifiedMaps.map(m=><option key={m.map} value={m.map}/>)}</datalist>
       <datalist id="gs-ce-variant-names">{HALO_CE_STOCK_VARIANTS.map(v=><option key={v} value={v}/>)}{(server.gameTypes??[]).map(t=><option key={t.id} value={t.name}/>)}</datalist>
       {server.rotation.length===0&&<p className="subtle">Add your first map to create a private session rotation.</p>}
       {server.rotation.map((entry,i)=><div className="gs-match-row" key={entry.id}>
@@ -290,7 +311,7 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
             <option value="standard">Stock-mode rules only</option><option value="infectionConcept">Infection design (not implemented)</option><option value="firefightConcept">Firefight/AI design (not implemented)</option>
           </select></label>
           <label title="For stock Halo CE only. Enter evidence below before confirming the save.">Native save status<select value={t.nativeStatus} onChange={e=>updateGame(t.id,{nativeStatus:e.target.value as GameTypeDesign['nativeStatus']})}>
-            <option value="draft">No stock CE save reported</option><option value="userConfirmedInGame">I saved this named variant in Halo CE</option>
+            <option value="draft">No stock CE save reported</option><option value="userConfirmedInGame" disabled={!t.nativeEvidence.trim()}>I saved this named variant in Halo CE</option>
           </select></label>
         </div>
         <div className="gs-rule-switches">
@@ -301,8 +322,8 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
           <p className="subtle">This design has no saved weapon pair. Choose a weapon or change a match option to fill empty slots with an assault rifle and pistol.</p>}
         {advice.loadout&&<p className="subtle" role="status">{advice.loadout}</p>}
         {t.specialRules==='standard'&&<MatchOptions game={t} setRule={setRule}/>}
-        <label title="Describe the source of the native variant, not a password or user directory path.">Local native save evidence (user declaration, no passwords)
-          <input value={t.nativeEvidence} maxLength={180} placeholder="Example: Created under Halo CE → Multiplayer → Edit Game Types" onChange={e=>updateGame(t.id,{nativeEvidence:e.target.value})}/>
+        <label title="Describe the source of the native variant, not a password or user directory path.">Where you saved it in Halo CE (enter this before confirming)
+          <input value={t.nativeEvidence} maxLength={180} placeholder="Example: Created under Halo CE → Multiplayer → Edit Game Types" onChange={e=>updateGame(t.id,{nativeEvidence:e.target.value,...(!e.target.value.trim()?{nativeStatus:'draft' as const}:{})})}/>
         </label>
         <label title="Record rules that can't yet be represented as stock Halo game-type data.">Rule design notes
           <textarea maxLength={1000} rows={2} value={t.notes} onChange={e=>updateGame(t.id,{notes:e.target.value})}/>
@@ -330,26 +351,31 @@ export default function MultiplayerWorkbench({studio,forge,onChange,notify,onErr
       <Notice tone="info"><strong>Network AI boundary:</strong> Halo CE's stock multiplayer protocol does not synchronize AI behavior. A Zombie Apocalypse concept will remain blocked for network play until an engine-specific synchronization implementation passes real multi-client testing.</Notice>
     </section>
     <section className="analysis-card">
-      <div className="section-heading"><h2><ShieldCheck size={18}/> Preflight and handoff</h2><Pill tone={readiness.readyForManualLocalTest?'green':'amber'}>{readiness.readyForManualLocalTest?'Ready for manual local test':'Blocked / inspection needed'}</Pill></div>
-      <p>Green means the configuration, user declarations, and verified cache metadata agree—not that a server launched or a second player joined.</p>
+      <div className="section-heading"><h2><ShieldCheck size={18}/> Review &amp; export</h2>
+        <Pill tone={canShare&&!busy?'green':'amber'}>{checking?'Checking selected maps…':scanning?'Scanning…':canShare?'Ready for review':'Needs attention'}</Pill>
+      </div>
+      {scanError&&<Notice>{scanError}</Notice>}
+      {preview?.error&&<Notice>{preview.error}</Notice>}
       {readiness.findings.map((item,i)=><div className="gs-session-finding" key={i}>
-        <Pill tone={item.severity==='blocker'?'amber':item.severity==='warning'?'muted':'green'}>{item.severity}</Pill>
-        <span><strong>{item.code}</strong> — {item.message}</span>
+        <Pill tone={item.severity==='blocker'?'amber':'muted'}>{item.severity==='blocker'?'Fix':'Check'}</Pill>
+        <span>{item.message}</span>
       </div>)}
-      {!readiness.findings.length&&<Notice tone="info">Map and variant preflight has no known blockers. This is still not a gameplay verification.</Notice>}
+      {preview?.text&&<details className="gs-gametype"><summary>Preview init.txt · {server.rotation.length} {server.rotation.length===1?'match':'matches'}</summary>
+        <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{preview.text}</pre>
+      </details>}
       {!!forge&&<details className="gs-gametype"><summary>Editable source scenario checklist ({sourceWarnings.length} advisories)</summary>
         <p className="subtle">These warnings concern the currently open QuickForge source, NOT the installed maps in the rotation. Resolve spawns and objectives in QuickForge and validate actual compiled map flags in Sapien.</p>
         {sourceWarnings.map((w,i)=><p key={i}><strong>{w.code}:</strong> {w.message}</p>)}
         {!sourceWarnings.length&&<p>No obvious spawn/objective issues in the authored source. Compiled engine checks are still required.</p>}
       </details>}
       <div className="analysis-actions">
-        <button type="button" onClick={exportHandoff} title="Download a portable JSON handoff with design data, map hashes and explicit unresolved checks"><Download size={15}/> Export session plan JSON</button>
-        <button type="button" disabled={!readiness.readyForManualLocalTest} onClick={exportBundle}
+        <button type="button" disabled={busy} onClick={()=>void requestExport('plan')} title="Download a portable JSON handoff with design data, map hashes and explicit unresolved checks"><Download size={15}/> Export session plan JSON</button>
+        <button type="button" disabled={busy||!canShare} onClick={()=>void requestExport('bundle')}
           title="Download a safe review ZIP: manifest, init.txt, and manual setup checklist, no copyrighted maps or credentials"><Download size={15}/> Export private session ZIP</button>
-        <button type="button" className="primary" disabled={!readiness.readyForManualLocalTest} onClick={exportSafeConfig}
+        <button type="button" className="primary" disabled={busy||!canShare} onClick={()=>void requestExport('config')}
           title="Export a validated review-only init.txt; you must set up and run the Halo CE server yourself"><Download size={15}/> Export CE init.txt for review</button>
       </div>
-      <small className="studio-hint">No server processes started; no UPnP, NAT, router, Windows Firewall, anti-cheat, installed maps, game types, or existing config files are modified.</small>
+      <small className="studio-hint">{canShare?'Spark rechecks the selected maps before download. The ZIP includes the plan, server file and setup instructions.':'You can save a draft plan while you resolve the checks above.'}</small>
     </section>
     </>}
   </div>;

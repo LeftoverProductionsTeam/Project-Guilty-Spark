@@ -3476,10 +3476,16 @@ fn runtime_registration(
 async fn runtime_inventory(
     app: tauri::AppHandle,
     runtime_id: runtime::RuntimeId,
+    map_names: Option<Vec<String>>,
 ) -> Reply<runtime::RuntimeInventory> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        if runtime_id == runtime::RuntimeId::MccSteam {
+        if let Some(names) = map_names {
+            if runtime_id != runtime::RuntimeId::HaloCustomEdition {
+                return Err("Rotation checks require Halo Custom Edition".into());
+            }
+            runtime::inventory_ce_rotation(&runtime_registration(&state, runtime_id)?, &names).map_err(error)
+        } else if runtime_id == runtime::RuntimeId::MccSteam {
             runtime::inventory_mcc(&*lock(&state.installation)?).map_err(error)
         } else {
             runtime::inventory_maps(&runtime_registration(&state, runtime_id)?).map_err(error)

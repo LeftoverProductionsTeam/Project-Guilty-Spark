@@ -411,6 +411,15 @@ For an imported multiplayer CE map choose **Set up CE build → Build for → Cu
 
 Windows Spark 993b847c and Forerunner edd7a52e verified both choices on a new CE campaign at 1280×720. Imported multiplayer maps and other resolutions have separate acceptance.
 
+## Prepare a stock Halo CE server rotation
+
+1. Open a project and choose **Creator Studio → Halo server → Multiplayer**. Select **Halo Custom Edition (stock dedicated server)**. Use **Choose installed runtime** if needed, then **Scan installed CE maps**.
+2. Set the server name and player limit. Leave public listing off for a private session. Use **Add match** for each round in order. Pick a map without its .map extension and choose a game type, such as **Team Slayer**.
+3. For a custom game type, save the same name and rules in Halo CE. In **Custom Game Type Workshop**, enter where you saved it and confirm the save. Use a distinct name. Renaming a custom design updates its linked matches. Confirm the new save after editing the rules.
+4. Save the project. In **Review & export**, expand **Preview init.txt**. Download the configuration alone or choose **Export private session ZIP** for the configuration, a map checklist with file hashes and setup instructions. You can also export a draft plan before all checks pass.
+
+Spark checks the selected files again at export. If a map changed, scan again and review the new copy. The ZIP leaves out maps, game saves, co-op missions, personal notes and the location of the saved game type. Review the file before using it with a stock CE dedicated server. Spark leaves your server stopped and your existing configuration untouched.
+
 ## Play a saved CE game type
 
 1. Open a standard Custom Edition multiplayer map with a working Custom Edition build target. Connect and review Forerunner under **Settings & tools → Forerunner → Runtime folders**.

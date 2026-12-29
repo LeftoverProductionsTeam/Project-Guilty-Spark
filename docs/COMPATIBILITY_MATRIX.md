@@ -1185,6 +1185,14 @@ The editor imported each matching HREC operator camera using Machinima. Both rec
 
 The color change passed. Brightness did not match. The static scenery preview used sky lighting even where the runtime sampled local light. Luma correlation was 0.175 and 0.361. Do not infer lighting equivalence or a universal brightness adjustment. Wall time 335.19 s, job peak 5,388 MiB commit, minimum available RAM 10,560 MiB, minimum commit headroom 14,278 MiB, desktop VRAM delta 574 MiB. QA peaked at 2,616,273,447 logical bytes and was disposed.
 
+#### Stock CE rotation export
+
+Living-15 covers the review file for a stock Custom Edition dedicated server. Open **Creator Studio → Halo server**. Source checks read the original Blood Gulch (81764a45) and Sidewinder (ac8580a9) headers and hashes directly. Both were CE609 multiplayer maps. The eight-player, unlisted Slayer then Team Slayer plan produced init.txt 908647bf, manifest 181640cf and ZIP 6e283d23. The independent ZIP reader found only the instructions, identical config and identical manifest. Reversing the order and setting four players produced 3b8bbe89 while the original stayed unchanged. These are source exporter receipts with real inputs. No installed WebView, live server or player join was involved.
+
+The multiplayer workbench and offline scripts passed. The 67 Creator Studio and multiplayer tests passed with frontend type checking. After the rename and report changes 25 of those tests and type checking passed again. Peak job commit was 1,236 MiB. Focused runs took 5.918 and 5.519 s, with peak temporary output of 1,809,430 and 823,315 logical bytes. The single-worker offline core type check took 106.817 s and peaked at 2,101 MiB job commit and 201,477,339 logical temporary bytes. All three workspaces were disposed. The new Rust test, desktop build and installed acceptance remain pending.
+
+Run `node scripts/test-workspace-lifecycle-native.mjs --installed ce-server` after promotion. The case checks a rejected campaign map, two valid matches, Undo, Redo, Save, restart, independent map hashes, preview and all three download payloads. The isolated probe intercepts the browser download before writing to Downloads. It does not exercise a Windows destination picker. This is original Spark work using the existing inventory reader and ZIP library.
+
 #### Split OBJ materials
 
 Source 50ecbbdd keeps exact OBJ material names when exporting a selected mesh, even with preview shaders. Previously `ice rim` and `ice_rim` both became `part_ice_rim`. The importer would then see one slot. Group identifiers are now distinct and the original material keys survive. The export checks material boundaries alongside each face and its position, UV and normal references. Halo shader IDs on an inspected cache remain diagnostic. No external material library or image is bundled.

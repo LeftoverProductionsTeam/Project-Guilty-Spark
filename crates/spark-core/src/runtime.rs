@@ -2,6 +2,7 @@
 use crate::{invalid, maps, steam, Result};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeSet,
     fs,
     io::Read,
     path::{Path, PathBuf},
@@ -254,6 +255,48 @@ pub struct CapabilityEvidence {
 }
 #[cfg(test)] mod hosting_context_tests {
     use super::*;
+    #[test]
+    fn ce_rotation_checks_only_matching_maps_and_keeps_full_inventory_intact() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("maps");
+        fs::create_dir(&folder).unwrap();
+        let mut registration = RuntimeRegistration {
+            id: "rotation-test".into(),
+            runtime_id: RuntimeId::HaloCustomEdition,
+            root: root.path().into(),
+            executable: root.path().join("haloce.exe"),
+            data_root: None,
+            version: None,
+            network_version: None,
+            reviewed_companion: None,
+        };
+        fs::write(&registration.executable, b"MZ00").unwrap();
+        // A damaged selected cache must still report its own hash and invalid header.
+        let selected = folder.join("Arena_1-B.MAP");
+        fs::write(&selected, [0u8; 2048]).unwrap();
+        fs::write(folder.join("other.map"), [1u8; 2048]).unwrap();
+        fs::write(folder.join("Bitmaps.map"), b"bank").unwrap();
+        let names = ["arena_1-b", "ARENA_1-B", "missing", "bitmaps"].map(String::from);
+        let result = inventory_ce_rotation(&registration, &names).unwrap();
+        assert!(result.resources.is_empty());
+        assert_eq!(result.maps.len(), 1);
+        assert_eq!(result.maps[0].relative_path, "maps/Arena_1-B.MAP");
+        assert_eq!(result.maps[0].sha256, Some(maps::hash_file(&selected).unwrap()));
+        assert!(!result.maps[0].valid);
+        let full = inventory_maps(&registration).unwrap();
+        assert_eq!((full.maps.len(), full.resources.len()), (2, 1));
+
+        for bad in ["", "../other", "maps\\other", "other.map", "two words", "café"] {
+            assert!(inventory_ce_rotation(&registration, &["other".into(), bad.into()]).is_err());
+        }
+        assert!(inventory_ce_rotation(&registration, &[]).is_err());
+        assert!(inventory_ce_rotation(&registration, &["x".repeat(65)]).is_err());
+        assert!(inventory_ce_rotation(&registration, &vec!["x".repeat(64); 128]).is_ok());
+        assert!(inventory_ce_rotation(&registration, &vec!["other".into(); 129]).is_err());
+        registration.runtime_id = RuntimeId::HaloPc;
+        assert!(inventory_ce_rotation(&registration, &names).is_err());
+    }
+
     #[test]
     fn openh1_linux_vr_content_interface_requires_the_exact_profile() {
         assert_eq!(shared_content_interface(RuntimeId::OpenCe, OPENH1_LINUX_X64_VR_SHA256), Some("openCe"));
@@ -1141,7 +1184,31 @@ pub fn map_directories(id: RuntimeId) -> &'static [(&'static str, &'static str)]
 }
 pub fn inventory_maps(registration: &RuntimeRegistration) -> Result<RuntimeInventory> {
     let (_, _, data_root) = registration_roots(registration)?;
-    inventory_at(registration.runtime_id, &registration.id, &data_root)
+    inventory_at(registration.runtime_id, &registration.id, &data_root, None)
+}
+
+/// Match rotation basenames against enumerated entries only. Never join user input to a path.
+pub fn inventory_ce_rotation(
+    registration: &RuntimeRegistration,
+    map_names: &[String],
+) -> Result<RuntimeInventory> {
+    if registration.runtime_id != RuntimeId::HaloCustomEdition {
+        return invalid("Rotation checks require Halo Custom Edition");
+    }
+    if !(1..=128).contains(&map_names.len()) {
+        return invalid("Select 1 to 128 rotation maps");
+    }
+    let mut filenames = BTreeSet::new();
+    for name in map_names {
+        if !(1..=64).contains(&name.len())
+            || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+        {
+            return invalid("Use 1 to 64 ASCII letters, digits, underscores or hyphens per map name, without .map");
+        }
+        filenames.insert(format!("{}.map", name.to_ascii_lowercase()));
+    }
+    let (_, _, data_root) = registration_roots(registration)?;
+    inventory_at(registration.runtime_id, &registration.id, &data_root, Some(&filenames))
 }
 pub fn inventory_mcc(steam: &steam::Installation) -> Result<RuntimeInventory> {
     let root = steam
@@ -1149,12 +1216,13 @@ pub fn inventory_mcc(steam: &steam::Installation) -> Result<RuntimeInventory> {
         .as_ref()
         .ok_or_else(|| crate::SparkError::Invalid("MCC installation is unavailable".into()))?;
     let root = checked_directory(root)?;
-    inventory_at(RuntimeId::MccSteam, "steam-976730", &root)
+    inventory_at(RuntimeId::MccSteam, "steam-976730", &root, None)
 }
 fn inventory_at(
     id: RuntimeId,
     registration_id: &str,
     data_root: &Path,
+    rotation: Option<&BTreeSet<String>>,
 ) -> Result<RuntimeInventory> {
     let mut result = RuntimeInventory {
         runtime_id: id,
@@ -1189,6 +1257,10 @@ fn inventory_at(
                 continue;
             }
             let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            let is_resource = ["bitmaps.map", "sounds.map", "loc.map"].contains(&name.as_str());
+            if rotation.is_some_and(|names| is_resource || !names.contains(&name)) {
+                continue;
+            }
             let relative = path
                 .strip_prefix(data_root)
                 .map_err(|_| {
@@ -1196,7 +1268,7 @@ fn inventory_at(
                 })?
                 .to_string_lossy()
                 .replace('\\', "/");
-            if ["bitmaps.map", "sounds.map", "loc.map"].contains(&name.as_str()) {
+            if is_resource {
                 let hash = if metadata.len() <= MAX_EXECUTABLE_BYTES {
                     Some(maps::hash_file(&path)?)
                 } else {

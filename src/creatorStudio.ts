@@ -1,4 +1,5 @@
 import type {NativeTagContext} from './nativeOperations';
+import {ceVariantIssue,sharedCeDesigns} from './multiplayerSetup.ts';
 import {matchOptionsIssue} from './ceMatchOptions.ts';
 import {coopRotationIssue,type CoopMission} from './coopRotation.ts';
 /** Authoring-only mission, cinematic, dedicated server and QA project data.
@@ -618,8 +619,9 @@ export function validateCreatorStudio(doc: CreatorStudioDocument): string[] {
     else if (s.coopRotation.some(entry=>!unique(entry.id))) failures.push('A co-op mission shares another project item’s ID.');
   }
   for (const entry of s.rotation) {
-    if (!unique(entry.id) || !commandToken.test(entry.map) || !variantToken.test(entry.gameVariant) || !entry.gameVariant.trim())
-      failures.push(`Unsafe map/variant entry ${entry.id?.slice(0,40) ?? '(unknown)'}`);
+    if (!entry || typeof entry.id !== 'string' || !unique(entry.id) || typeof entry.map !== 'string' || !commandToken.test(entry.map) ||
+      typeof entry.gameVariant !== 'string' || !variantToken.test(entry.gameVariant) || !entry.gameVariant.trim())
+      failures.push(`Unsafe map/variant entry ${typeof entry?.id==='string'?entry.id.slice(0,40):'(unknown)'}`);
   }
   for (const record of doc.playtests) {
     if (!unique(record.id) || !safeText(record.caseId, 120) || !record.caseId.trim() || !safeText(record.target, 120) ||
@@ -639,13 +641,10 @@ export function exportHaloCeServerInit(studio: CreatorStudioDocument): string {
   if (!server.rotation.length) throw new Error('Add and verify at least one installed map and variant.');
   // A non-stock name is not a binary game type. Only accept a user-confirmed
   // game-created variant. Stock server init does not implement scripted Zombies.
-  const known = new Set(['slayer','team slayer','ctf','assault','oddball','team oddball',
-    'juggernaut','king','crazy king','race','team race','classic_rockets','classic_snipers']);
   for (const entry of server.rotation) {
-    if (known.has(entry.gameVariant.trim().toLowerCase())) continue;
-    const custom=(server.gameTypes??[]).find(type => type.name.trim().toLowerCase()===entry.gameVariant.trim().toLowerCase());
-    if (!custom || custom.nativeStatus !== 'userConfirmedInGame' || !custom.nativeEvidence.trim() || custom.specialRules !== 'standard')
-      throw new Error(`Custom game type '${entry.gameVariant}' is not ready. Save a matching native game type in Halo CE and declare its source; scripted infection/AI is not supported.`);
+    const name=entry.gameVariant.trim();
+    const issue=ceVariantIssue(name,server.gameTypes?.find(type=>type.name.trim().toLowerCase()===name.toLowerCase()));
+    if(issue)throw new Error(`Game type not ready. ${issue.message}`);
   }
   return [
     '// Guilty Spark: REVIEW BEFORE USE. No server/network changes performed.',
@@ -676,7 +675,7 @@ export function exportStudioEvidence(
     mission: { beats: studio.missions, status: 'authoredNotCompiled' },
     cinematic: { shots: studio.shots, status: 'authoredNotCompiled' },
     server: { runtime: studio.server.runtime, name: studio.server.name, maxPlayers: studio.server.maxPlayers,
-      publicListing: studio.server.publicListing, rotation: studio.server.rotation, gameTypes: studio.server.gameTypes??[],
+      publicListing: studio.server.publicListing, rotation: studio.server.rotation.map(({id,map,gameVariant})=>({id,map,gameVariant})), gameTypes: sharedCeDesigns(studio.server.gameTypes),
       ...(studio.server.coopRotation?.length?{coopRotation:studio.server.coopRotation}:{}), status: 'draftNotDeployed' },
     playtests: studio.playtests,
     liveGameVerifiedAutomatically: false,

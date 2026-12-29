@@ -132,6 +132,7 @@ if (source==='--installed') {
   const mapDrop=destination==='ce-drop';
   const ceView=destination==='ce-view';
   const ceInterface=destination==='ce-interface';
+  const ceServer=destination==='ce-server';
   const bindPose=destination==='demo-bind-pose',demo=destination==='demo-scenery'||bindPose;
   const axes=destination==='forge-axis';
   const layout=destination==='forge-layout';
@@ -181,7 +182,7 @@ if (source==='--installed') {
   const zones=room||destination==='firefight-zones';
   const traced=destination==='ce-path'||destination==='ce-ray';
   const ce=weather||local||traced;
-  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!toolCopy&&!mapDrop&&!ceView&&!ceInterface&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-surface-view, ce-surface-groups, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-pickup-play, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, invader-copy, ce-drop, ce-view, ce-interface, demo-scenery, demo-bind-pose, forge-axis, forge-layout, window-glass or pickup-layout');
+  if(!roundPlay&&!zones&&!squadCopy&&!ce&&!joinedMaterials&&!placements&&!mccSpawns&&!performanceTake&&!toolCopy&&!mapDrop&&!ceView&&!ceInterface&&!ceServer&&!demo&&!axes&&!glass&&!layout&&destination!=='pickup-layout') throw Error('Choose firefight-supplies, survival-supplies, survival-sets, survival-timeout, survival-door, survival-revision, survival-room, survival-materials, survival-shader, survival-shader-coop, survival-wave-edit, survival-wave-join, survival-working-start, firefight-room-play, firefight-room, firefight-zones, ce-squad-copy, ce-copy-pair, ce-local, ce-materials, ce-joined-materials, ce-joined-paint, ce-joined-build, ce-joined-play, ce-joined-walk, ce-joined-drive, ce-arena, ce-arena-ctf, ce-ctf-pair, ce-objective-groups, ce-arena-powerups, ce-arena-sources, ce-arena-brushes, ce-workshop-preflight, ce-workshop-drive, ce-workshop-branch, ce-terrain, ce-cave, ce-contact, ce-surface, ce-surface-view, ce-surface-groups, ce-reduced, ce-delivery, ce-formats, ce-lod, ce-lod-view, ce-transfer, ce-workshop, ce-placements, ce-scenery, ce-vehicles, ce-source-pickup, ce-pickup, ce-tag-roundtrip, ce-weapon-roundtrip, ce-custom, ce-pair, ce-weather, ce-path, ce-ray, ce-mcc-weapon, ce-mcc-play, mcc-tag-rename, mcc-tool-findings, mcc-spawn-copy, mcc-h2-play, mcc-h3-play, mcc-odst-play, mcc-campaign-revisions, mcc-paired-edits, mcc-placements, mcc-crates, mcc-h2-revision, mcc-h2-pickups, mcc-h2-pickup-play, mcc-h2-crate, mcc-h2-loadout, camera-range, actor-performance, invader-copy, ce-drop, ce-view, ce-interface, ce-server, demo-scenery, demo-bind-pose, forge-axis, forge-layout, window-glass or pickup-layout');
   const {withDevelopmentWorkspace,runDevelopmentCommand}=await import('./native-qa-storage.mjs');
   await withDevelopmentWorkspace('desktop-playtest',async context=>{
     const app=path.resolve('Latest/GuiltySpark.exe');
@@ -197,7 +198,7 @@ if (source==='--installed') {
     }
     const map=ceInterface?path.resolve('Runtimes/Halo Custom Edition/maps/ui.map'):demo?path.resolve('Runtimes/Zombie Apocalypse Halo Demo PC/maps/bloodgulch.map'):(mccSpawns&&!convert)||zones?path.resolve(process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection',zones?'halo1/maps/a10.map':'halo1/maps/bloodgulch.map')
       :path.resolve('Runtimes/Halo Custom Edition/maps',joinedMaterials?'timberland.map':weather?'beavercreek.map':'bloodgulch.map');
-    const original=mapDrop||ceView||ceInterface||demo||performanceTake||axes||ce||joinedMaterials||mccSpawns||zones?await digest(map):null;
+    const original=mapDrop||ceView||ceInterface||ceServer||demo||performanceTake||axes||ce||joinedMaterials||mccSpawns||zones?await digest(map):null;
     const sidewinder=path.join(path.dirname(map),'sidewinder.map');
     const pickupSha=pickup||transfer||joinedMaterials?await digest(sidewinder):null;
     const installed=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER||'D:/Project Forerunner/Latest');
@@ -242,7 +243,7 @@ if (source==='--installed') {
     }:traced?{}:zones?{SPARK_LIFECYCLE_FIREFIGHT_WAVES:'1',SPARK_CHECK_ZONE_RELOAD:room?'room':'1'}:mccSpawns?{SPARK_MCC_SPAWN_COPY:map,SPARK_QA_TOOL_FINDINGS:findings?'1':'0'}:placements?{SPARK_LIFECYCLE_PLACEMENT_CASE:destination,
         SPARK_QA_CLICK_PLACEMENT:destination==='mcc-paired-edits'&&process.env.SPARK_QA_CLICK_PLACEMENT==='1'?'1':'0',
         ...(campaign?{SPARK_QA_CAMPAIGN_SET:path.join(context.directory,campaign.folder,'maps_'+campaign.mode)}:{}),
-        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceInterface?{SPARK_CHECK_CE_INTERFACE:'1'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
+        ...(h2Revision?{SPARK_QA_H2_REVIEW:runtime,SPARK_QA_EXPECTED_RUNTIME:runtimeSha}:{}),SPARK_LIFECYCLE_MCC_PLACEMENTS:process.env.SPARK_MCC_PLACEMENT_ROOT||'D:/Games/SteamLibrary/steamapps/common/Halo The Master Chief Collection'}:performanceTake?{SPARK_LIFECYCLE_ACTOR_PERFORMANCE:cameraRange?'range':'1'}:toolCopy?{SPARK_CHECK_INVADER_COPY:'1'}:ceServer?{SPARK_CHECK_CE_SERVER:'1'}:ceInterface?{SPARK_CHECK_CE_INTERFACE:'1'}:ceView?{SPARK_CHECK_CE_VIEW:'1',SPARK_LIFECYCLE_FORERUNNER:runtime}:mapDrop?{SPARK_CHECK_CE_DROP:'1'}:demo?{SPARK_CHECK_DEMO_SCENERY:'1',SPARK_QA_BIND_POSE:bindPose?'1':''}:axes?{SPARK_CHECK_FORGE_AXIS:'1'}:glass?{SPARK_CHECK_WINDOW_GLASS:'1'}:layout?{SPARK_CHECK_FORGE_LAYOUT:'1'}:{SPARK_CHECK_PICKUP_SHELF:'1',SPARK_CHECK_MONITOR_ROWS:'1'})};
     const donor=path.join(runtime,'maps_ce/be_native.map');
     const donorSha=traced||squadCopy?await digest(donor):null;
     const traceAdmission=async()=>{
@@ -471,7 +472,7 @@ if (source==='--installed') {
     }
     await context.beginRendering('editor');
     try {
-      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(mapDrop||ceView||ceInterface||demo||zones||performanceTake?[map]:axes||ce||compileJoin?[map,path.resolve('tools/invader')]:[])],context,{env});
+      await runDevelopmentCommand(process.execPath,[process.argv[1],app,directory,...(mapDrop||ceView||ceInterface||ceServer||demo||zones||performanceTake?[map]:axes||ce||compileJoin?[map,path.resolve('tools/invader')]:[])],context,{env});
     } finally {
       if((pickupSha&&await digest(sidewinder)!==pickupSha)||(original&&await digest(map)!==original)||(traced&&await digest(donor)!==donorSha))throw Error('Original CE fixture changed');
     }
@@ -624,6 +625,7 @@ if (source==='--installed') {
         cameraRange?result.cameraRange?.sourceSha!==original||!result.cameraRange?.docked||result.cameraRange?.keys!==2:
         performanceTake?result.actorPerformance?.sourceSha!==original||!(result.actorPerformance?.poses>1)||!result.actorPerformance?.restarted:
         toolCopy?result.scope!==destination||!result.toolCopy?.restarted||!result.toolCopy?.restored||result.toolCopy?.files!==27:
+        ceServer?result.scope!==destination||result.ceServer?.sourceSha!==original||!result.ceServer?.restarted||!result.ceServer?.bundle||result.ceServer?.matches!==2:
         ceInterface?result.scope!==destination||result.ceInterface?.sourceSha!==original||!result.ceInterface?.restarted||result.ceInterface?.frames?.length!==3:
         ceView?result.scope!==destination||result.ceView?.runtime!==runtimeSha||result.ceView?.sha!==original||!result.ceView?.savedKeys||!result.ceView?.comparison?.samples:
         mapDrop?result.scope!==destination||result.mapDrop?.sourceSha!==original||!result.mapDrop?.draws?.sky||!result.mapDrop?.lightmaps:
@@ -2734,7 +2736,7 @@ async function privateCeFiles(build,proof,banks,hash,map='bloodgulch',fixture={}
 // Observe the installed exporter's actual Blob and filename. Cancel only
 // the browser save step so the proof never writes to the user's Downloads.
 // No app state, file contents or command responses are supplied by this probe.
-async function readWorkshopPayload(page,button,filename){
+async function readExportPayload(page,button,filename,binary=false){
   await expect(button).toBeEnabled({timeout:20000});
   const probe=await page.evaluateHandle(()=>{
     const original=URL.createObjectURL;
@@ -2753,7 +2755,9 @@ async function readWorkshopPayload(page,button,filename){
     };
     document.addEventListener('click',capture,true);
     return {
-      read:async()=>({filename:output?.filename,text:await output?.blob?.text()}),
+      ready:()=>!!output,
+      read:async bytes=>({filename:output?.filename,data:bytes?
+        Array.from(new Uint8Array(await output.blob.arrayBuffer())):await output.blob.text()}),
       stop:()=>{
         document.removeEventListener('click',capture,true);
         URL.createObjectURL=original;
@@ -2763,14 +2767,101 @@ async function readWorkshopPayload(page,button,filename){
   });
   try{
     await button.click({timeout:15000});
-    const result=await probe.evaluate(handle=>handle.read());
+    await expect.poll(()=>probe.evaluate(handle=>handle.ready()),{timeout:30000}).toBe(true);
+    const result=await probe.evaluate((handle,bytes)=>handle.read(bytes),binary);
     expect(result.filename).toBe(filename);
-    expect(result.text?.length).toBeGreaterThan(100);
-    return result.text;
+    expect(result.data?.length).toBeGreaterThan(100);
+    return binary?Buffer.from(result.data):result.data;
   }finally{
     await probe.evaluate(handle=>handle.stop());
     await probe.dispose();
   }
+}
+
+
+async function verifyServerPlan(page,map,restart){
+  const {unzipSync}=await import('three/addons/libs/fflate.module.js');
+  const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
+  const directory=path.dirname(map),gameRoot=path.dirname(directory);
+  const sourceSha=sha(await fs.readFile(map)),second=path.join(directory,'sidewinder.map');
+  const secondSha=sha(await fs.readFile(second));
+  expect(sourceSha).toBe('81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c');
+  const boot=await invoke(page,'bootstrap');
+  await invoke(page,'save_settings',{settings:{...boot.settings,autoBuild:false,onboardingCompleted:true,resourceDirectory:directory}});
+  await invoke(page,'register_runtime',{registration:{id:crypto.randomUUID(),runtimeId:'haloCustomEdition',root:gameRoot,
+    executable:path.join(gameRoot,'haloce.exe'),dataRoot:gameRoot,version:null,networkVersion:null}});
+  const [{project,inspection}]=await invoke(page,'import_paths',{paths:[map]});
+  expect(inspection.sha256).toBe(sourceSha);
+  await page.reload();
+  const enter=async()=>{
+    await chooseTool(page,'Map library');
+    await page.locator('.map-card[data-project-id="'+project.id+'"]').click({timeout:15000});
+    await page.locator('[data-map-tab-id="'+project.id+'"]').waitFor({state:'attached',timeout:20000});
+    await chooseTool(page,'Creator Studio');
+    await page.getByRole('tab',{name:'Halo server',exact:true}).click();
+    const pane=page.locator('.creator-studio:visible .gs-multiplayer-workbench');
+    const action=name=>pane.getByRole('button',{name,exact:true});
+    const config=action('Export CE init.txt for review');
+    const bundle=action('Export private session ZIP');
+    await expect(config).toBeDisabled();
+    await expect(pane.getByLabel('Multiplayer target runtime')).toHaveValue('haloCustomEdition');
+    await action('Scan installed CE maps').click();
+    for(const name of ['bloodgulch','sidewinder'])
+      await pane.locator('#gs-ce-map-names option[value="'+name+'"]').waitFor({state:'attached',timeout:90000});
+    return {pane,action,config,bundle,rows:pane.locator('.gs-match-row')};
+  };
+  const initial=await enter();
+  const title='CE rotation QA';
+  await initial.pane.getByLabel('Server name',{exact:true}).fill(title);
+  await expect(initial.pane.getByRole('checkbox',{name:/Request public listing/})).not.toBeChecked();
+  for(const [i,name] of ['bloodgulch','sidewinder'].entries()){
+    await initial.action('Add match').click();
+    const field=initial.rows.nth(i).locator('input[list="gs-ce-map-names"]');
+    if(i===0){
+      await field.fill('a10');
+      await expect(initial.config).toBeDisabled();
+      await expect(initial.bundle).toBeDisabled();
+    }
+    await field.fill(name);
+  }
+  const variant=initial.rows.nth(1).locator('input[list="gs-ce-variant-names"]');
+  await variant.fill('Team Slayer');
+  await variant.press('Tab');
+  await expect(initial.config).toBeEnabled();
+  await page.keyboard.press('Control+z');
+  await expect(variant).toHaveValue('slayer');
+  await page.keyboard.press('Control+y');
+  await expect(variant).toHaveValue('Team Slayer');
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('.runtime-dock-save')).toHaveText('Saved');
+  page=await restart();
+  const {pane,action,config,bundle,rows}=await enter();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1).locator('input[list="gs-ce-variant-names"]')).toHaveValue('Team Slayer');
+  await pane.locator('summary').filter({hasText:'Preview init.txt'}).click();
+  const preview=await pane.locator('pre').filter({hasText:'sv_mapcycle_begin'}).textContent();
+  const text=await readExportPayload(page,config,'guilty-spark-ce-init-REVIEW.txt');
+  expect(text.replace(/\r\n/g,'\n')).toBe(preview.replace(/\r\n/g,'\n'));
+  expect(text.split('\r\n').filter(row=>row&&!row.startsWith('//'))).toEqual([
+    'sv_name "'+title+'"','sv_maxplayers 8','sv_public 0','sv_mapcycle_add bloodgulch slayer',
+    'sv_mapcycle_add sidewinder "Team Slayer"','sv_mapcycle_begin']);
+  const manifest=await readExportPayload(page,action('Export session plan JSON'),'guilty-spark-multiplayer-handoff.json');
+  const plan=JSON.parse(manifest);
+  expect(plan).toMatchObject({serverStarted:false,firewallModified:false,nativeGameTypeFilesWritten:false,
+    status:'READY_FOR_MANUAL_CHECK',server:{name:title,publicListing:false}});
+  expect(plan.verifiedMaps.map(m=>[m.map.toLowerCase(),m.sha256])).toEqual([['bloodgulch',sourceSha],['sidewinder',secondSha]]);
+  const zip=await readExportPayload(page,bundle,'guilty-spark-ce-private-session-REVIEW.zip',true);
+  let count=0,size=0;
+  const files=unzipSync(zip,{filter:entry=>{
+    size+=entry.originalSize;
+    if(++count>3||size>zip.length)throw Error('Unexpected review ZIP content');
+    return true;
+  }});
+  expect(Object.keys(files).sort()).toEqual(['README_FIRST.md','SESSION_MANIFEST.json','server/REVIEW_init.txt']);
+  expect(Buffer.from(files['server/REVIEW_init.txt']).toString('utf8')).toBe(text);
+  expect(Buffer.from(files['SESSION_MANIFEST.json']).toString('utf8')).toBe(manifest);
+  expect(sha(await fs.readFile(second))).toBe(secondSha);
+  return {sourceSha,secondSha,restarted:true,undoRedo:true,config:sha(text),plan:sha(manifest),bundle:sha(zip),matches:2};
 }
 
 async function exportGroupedPad(page,{library,asset,mesh,output}){
@@ -2780,7 +2871,7 @@ async function exportGroupedPad(page,{library,asset,mesh,output}){
   const workshop=page.locator('.workshop-page:visible');
   await workshop.locator('button.asset-item').filter({has:page.getByText(asset.name,{exact:true})}).click({timeout:15000});
   const file='gs_asset_'+asset.id.slice(0,8);
-  const download=(name,extension)=>readWorkshopPayload(page,workshop.getByRole('button',{name,exact:true}),file+extension);
+  const download=(name,extension)=>readExportPayload(page,workshop.getByRole('button',{name,exact:true}),file+extension);
   const obj=await download('Export selected mesh OBJ','.obj');
   const {verifyOwnObjSerialization}=await import('../src/haloObjRoundTrip.ts');
   const result=verifyOwnObjSerialization(mesh,obj);
@@ -7053,8 +7144,8 @@ try{
         await fs.writeFile(artPad,raw.replace(/^vt ([01]) ([01])/gm,chooseUv),{flag:'wx'});
       }
       const checkScenery=async(build,state)=>{
-        const {verifyCompiledScenery}=await import('../tests/ui/helpers/ceScenery.ts');
-        const {inspection}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
+        const {verifyCompiledScenery,padSeamX}=await import('../tests/ui/helpers/ceScenery.ts');
+        const {inspection,project:compiled}=await invoke(main,'open_built_map',{projectId:project.id,buildId:build.id});
         expect(inspection.sha256).toBe(build.sha256);
         const models=JSON.parse(await fs.readFile(path.join(path.dirname(build.output),'custom-model-verification.json'),'utf8'));
         expect(models).toHaveLength(1+companions.length);
@@ -7070,13 +7161,31 @@ try{
           if(model.secondSurface){
             expect(native.fidelity.maxUvError).toBeLessThanOrEqual(.00005);
             expect(native.fidelity.minimumNormalDot).toBeGreaterThan(.999);
-            expect(native.collisionTriangles).toBe(model.triangles);
           }
           return {row,native};
         };
         const extraModels=companions.map(item=>verify(item).native);
         if(extraModels.length)console.log('Additional native models verified',build.sha256,JSON.stringify(extraModels));
         const {row,native}=verify(state);
+        if(state.secondSurface){
+          // Coplanar render groups can share a collision face. Read back the
+          // compiled hull in model space, including both sides of the UV seam.
+          const collision=await invoke(main,'preview_owned_object_collision',{
+            projectId:compiled.id,tagId:row.tagId,sourceSha256:build.sha256,
+          });
+          expect(collision?.source).toBe('halo-model-collision');
+          expect(collision.indices).toHaveLength(native.collisionTriangles*3);
+          const seam=padSeamX-row.position[0];
+          const xs=[-47,0,seam-.05,seam,seam+.05,47],ys=[-57,-29.65,0,29,57];
+          let maxError=0;
+          for(const x of xs)for(const y of ys){
+            const hits=collisionHeights(collision.positions,collision.indices,x,y);
+            const error=Math.max(Math.abs(Math.max(...hits)),Math.abs(Math.min(...hits)+.25));
+            expect(error,'Compiled pad top and underside at '+x+', '+y).toBeLessThan(.002);
+            maxError=Math.max(maxError,error);
+          }
+          row.collisionCoverage={seam,xs,ys,samples:xs.length*ys.length,maxError};
+        }
         if(ceLod||ceTransfer){
           expect(native.near).toMatchObject({sourceSha256:state.lod.nearSha256,
             switchPixels:state.lod.switchPixels,renderTriangles:state.reduction.originalTriangles,
@@ -10396,7 +10505,7 @@ try{
     }
     step('Installed monitor and action spacing');
   }
-  if(process.env.SPARK_CHECK_CE_INTERFACE==='1'||process.env.SPARK_CHECK_CE_VIEW==='1'||process.env.SPARK_CHECK_INVADER_COPY==='1'||process.env.SPARK_CHECK_CE_DROP==='1'||process.env.SPARK_CHECK_WINDOW_GLASS==='1'||process.env.SPARK_CHECK_FORGE_AXIS==='1'||process.env.SPARK_CHECK_DEMO_SCENERY==='1'){
+  if(process.env.SPARK_CHECK_CE_SERVER==='1'||process.env.SPARK_CHECK_CE_INTERFACE==='1'||process.env.SPARK_CHECK_CE_VIEW==='1'||process.env.SPARK_CHECK_INVADER_COPY==='1'||process.env.SPARK_CHECK_CE_DROP==='1'||process.env.SPARK_CHECK_WINDOW_GLASS==='1'||process.env.SPARK_CHECK_FORGE_AXIS==='1'||process.env.SPARK_CHECK_DEMO_SCENERY==='1'){
     if(!launchOnly)throw Error('Use the isolated desktop library');
     const restart=async()=>{
       const pid=child.pid;
@@ -10406,7 +10515,11 @@ try{
       expect(path.resolve((await invoke(main,'bootstrap')).dataDirectory)).toBe(path.join(root,'library'));
       return main;
     };
-    if(process.env.SPARK_CHECK_CE_INTERFACE==='1'){
+    if(process.env.SPARK_CHECK_CE_SERVER==='1'){
+      report.scope='ce-server';
+      report.ceServer=await verifyServerPlan(main,nativeMap,restart);
+      step('Compared CE configuration, plan and review ZIP across restart',report.ceServer);
+    }else if(process.env.SPARK_CHECK_CE_INTERFACE==='1'){
       const {verifyCeInterface}=await import('../tests/ui/helpers/ceInterface.mjs');
       report.scope='ce-interface';
       report.ceInterface=await verifyCeInterface(main,nativeMap,invoke,restart);

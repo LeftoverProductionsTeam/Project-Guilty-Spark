@@ -187,19 +187,56 @@ export async function saveGameTypeFile(rules:GameTypeFile, host:GameTypePicker=w
   return 'saved';
 }
 
-/** Return only supported, hashed, actual multiplayer caches; no filesystem writes. */
-export function installedHaloCeMaps(inventory:RuntimeInventory|null|undefined):LocalMapProof[] {
-  if(!inventory || inventory.runtimeId!=='haloCustomEdition')return [];
-  const maps=new Map<string,LocalMapProof>();
-  for(const entry of (Array.isArray(inventory.maps)?inventory.maps:[])){
-    if(!entry || typeof entry.relativePath!=='string')continue;
+/** Halo CE resolves a rotation by filename, so conflicting copies have no safe default. */
+function ceInventory(inventory:RuntimeInventory|null|undefined) {
+  const verified=new Map<string,LocalMapProof>();
+  const rejected=new Set<string>(),conflicts=new Set<string>(),versions=new Map<string,number>();
+  const entries=inventory?.runtimeId==='haloCustomEdition'&&Array.isArray(inventory.maps)?inventory.maps:[];
+  for(const entry of entries){
+    if(!entry||typeof entry.relativePath!=='string')continue;
     const path=entry.relativePath.replace(/\\/g,'/');
     const match=/^(?:maps\/)?([A-Za-z0-9_-]{1,64})\.map$/i.exec(path);
-    if(!entry.valid||entry.scenarioType!==1||!match||!entry.sha256||!/^[a-f\d]{64}$/i.test(entry.sha256)||entry.cacheVersion!==609)continue;
-    const name=match[1];
-    if(!maps.has(lower(name)))maps.set(lower(name),{map:name,sha256:entry.sha256,cacheVersion:entry.cacheVersion,relativePath:path});
+    if(!match)continue;
+    const map=match[1],key=lower(map);
+    if(entry.valid===true&&typeof entry.cacheVersion==='number')versions.set(key,entry.cacheVersion);
+    const existing=verified.get(key);
+    if(entry.valid!==true||entry.scenarioType!==1||entry.cacheVersion!==609||
+        typeof entry.sha256!=='string'||!/^[a-f\d]{64}$/i.test(entry.sha256)){
+      rejected.add(key);
+      if(existing)conflicts.add(key);
+      continue;
+    }
+    const sha256=entry.sha256.toLowerCase();
+    if(rejected.has(key)||(existing&&existing.sha256!==sha256))conflicts.add(key);
+    else if(!existing)verified.set(key,{map,sha256,cacheVersion:609,relativePath:path});
   }
-  return [...maps.values()].sort((a,b)=>a.map.localeCompare(b.map));
+  for(const key of conflicts)verified.delete(key);
+  return {verified,conflicts,versions};
+}
+export function installedHaloCeMaps(inventory:RuntimeInventory|null|undefined):LocalMapProof[] {
+  return [...ceInventory(inventory).verified.values()].sort((a,b)=>a.map.localeCompare(b.map));
+}
+
+/** Compare only the maps about to be shared with the creator's full scan. */
+export function checkCeRotationFiles(server:ServerPlan,scan:RuntimeInventory,current:RuntimeInventory):void {
+  if(!scan.registrationId||scan.registrationId!==current.registrationId||current.runtimeId!=='haloCustomEdition')
+    throw new Error('The Halo CE installation changed. Scan installed CE maps again.');
+  const before=ceInventory(scan).verified,now=ceInventory(current).verified;
+  for(const {map} of server.rotation){
+    const key=lower(map),prior=before.get(key),fresh=now.get(key);
+    if(!prior||!fresh||prior.sha256!==fresh.sha256||prior.relativePath.toLowerCase()!==fresh.relativePath.toLowerCase())
+      throw new Error("The map '"+map+"' changed or is unavailable. Scan installed CE maps and check your rotation again.");
+  }
+}
+
+export function ceVariantIssue(name:string,custom:GameTypeDesign|undefined):SessionFinding|null {
+  if(stockVariant(name))return custom?{severity:'blocker',code:'STOCK_NAME_CONFLICT',
+    message:"'"+name+"' also names a built-in game type. Rename the custom design and select the version you want."}:null;
+  if(!custom)return {severity:'blocker',code:'CUSTOM_VARIANT_UNREGISTERED',message:"Choose a built-in game type or create '"+name+"' in Game Type Workshop."};
+  if(custom.specialRules!=='standard')return {severity:'blocker',code:'UNSUPPORTED_SCRIPTED_MODE',message:"Stock CE cannot run scripted AI or infection rules from '"+name+"' in init.txt."};
+  if(custom.nativeStatus!=='userConfirmedInGame'||!validEvidence(custom.nativeEvidence)||!custom.nativeEvidence.trim())
+    return {severity:'blocker',code:'NATIVE_VARIANT_NOT_SAVED',message:"Save '"+name+"' in Halo CE and confirm the name in Game Type Workshop."};
+  return null;
 }
 /** Confirm intended rotation is possible to stage, NOT that actual gameplay works. */
 export function analyzeHaloCeSession(server:ServerPlan,inventory:RuntimeInventory|null|undefined):SessionReadiness {
@@ -222,49 +259,68 @@ export function analyzeHaloCeSession(server:ServerPlan,inventory:RuntimeInventor
       add('blocker','INVALID_ROTATION_ID','Rotation IDs must be unique safe tokens.');
     else rotationIds.add(entry.id);
   }
-  const maps=installedHaloCeMaps(inventory), known=new Map(maps.map(m=>[lower(m.map),m]));
+  const {verified:known,conflicts,versions}=ceInventory(inventory);
+  const maps=[...known.values()].sort((a,b)=>a.map.localeCompare(b.map));
   const designs=new Map((Array.isArray(server.gameTypes)?server.gameTypes:[]).filter(t=>t&&typeof t.name==='string').map(t=>[lower(t.name),t]));
   if(server.runtime!=='haloCustomEdition')add('blocker','TARGET_UNSUPPORTED','The validated init.txt generator only supports stock Halo Custom Edition dedicated servers.');
   if(server.publicListing)add('warning','PUBLIC_LISTING','Public listing was enabled manually; review network, privacy and firewall settings outside Spark before use.');
   if(!server.rotation.length)add('blocker','EMPTY_ROTATION','Choose at least one multiplayer map and a game type.');
-  if(!inventory)add('blocker','NO_LOCAL_SCAN','Scan your registered Halo Custom Edition installation to verify the map basename and SHA-256.');
-  else if(inventory.runtimeId!=='haloCustomEdition')add('blocker','INVENTORY_MISMATCH','The supplied inventory is not from Halo Custom Edition.');
+  if(!inventory)add('blocker','NO_LOCAL_SCAN','Choose Scan installed CE maps to check your rotation.');
+  else if(inventory.runtimeId!=='haloCustomEdition'||typeof inventory.registrationId!=='string'||!inventory.registrationId.trim())
+    add('blocker','INVENTORY_MISMATCH','Choose your Halo Custom Edition installation and scan its maps again.');
   for(let i=0;i<server.rotation.length;i++){
-    const entry=server.rotation[i],map=entry.map?.trim()??'',variant=entry.gameVariant?.trim()??'';
-    if(!token.test(map)||!safeGameName.test(variant)||!variant) {add('blocker','UNSAFE_ROTATION',`Rotation ${i+1} has an invalid map or variant name.`);continue;}
-    if(inventory&&!known.has(lower(map))){
-      const conflict=inventory.maps.find(candidate=>candidate.relativePath.replace(/\\/g,'/').toLowerCase().endsWith(`/${lower(map)}.map`) && candidate.valid);
-      if(conflict&&conflict.cacheVersion!==609) add('blocker','INCOMPATIBLE_CE_CACHE',`Map '${map}' uses cache version ${conflict.cacheVersion}; stock Halo Custom Edition requires version 609.`);
-      else add('blocker','MAP_NOT_VERIFIED',`Map '${map}' is not a hashed version-609 multiplayer cache in the selected installation.`);
+    const entry=server.rotation[i];
+    if(typeof entry?.map!=='string'||!token.test(entry.map)||typeof entry.gameVariant!=='string'||!safeGameName.test(entry.gameVariant)||!entry.gameVariant.trim()){
+      add('blocker','UNSAFE_ROTATION',`Match ${i+1} needs a map filename without spaces or .map, and a game type.`);
+      continue;
     }
-    if(!stockVariant(variant)){
-      const custom=designs.get(lower(variant));
-      if(!custom)add('blocker','CUSTOM_VARIANT_UNREGISTERED',`'${variant}' is not a known built-in variant. Create a Game Type Workshop design and confirm the native Halo variant exists.`);
-      else {
-        if(custom.specialRules!=='standard')add('blocker','UNSUPPORTED_SCRIPTED_MODE',`'${variant}' requests ${custom.specialRules}; server init.txt cannot implement networked AI/infection rules.`);
-        if(custom.nativeStatus!=='userConfirmedInGame'||!custom.nativeEvidence.trim())add('blocker','NATIVE_VARIANT_NOT_SAVED',`'${variant}' has not been declared saved in Halo's native game type editor.`);
-        else add('warning','NATIVE_VARIANT_USER_DECLARED',`'${variant}' is user-declared, not independently inspected as a valid blam.lst binary.`);
-      }
+    const map=entry.map,key=lower(map),variant=entry.gameVariant.trim();
+    if(inventory&&!known.has(key)){
+      const version=versions.get(key);
+      if(conflicts.has(key))add('blocker','AMBIGUOUS_MAP',`Different files share the map name '${map}'. Choose an installation with one copy and scan again.`);
+      else if(version!==undefined&&version!==609)add('blocker','INCOMPATIBLE_CE_CACHE',`'${map}' is version ${version}. Choose a Custom Edition map (609).`);
+      else add('blocker','MAP_NOT_VERIFIED',`Choose a multiplayer map from the scanned list. Spark could not verify '${map}'.`);
     }
+    const issue=ceVariantIssue(variant,designs.get(lower(variant)));
+    if(issue)findings.push(issue);
+    else if(!stockVariant(variant))add('warning','NATIVE_VARIANT_USER_DECLARED',`Check that the host has your saved '${variant}' game type.`);
   }
   const validDesigns=gameTypeValidation(server.gameTypes);
   for(const error of validDesigns)add('blocker','INVALID_DESIGN',error);
   const hasBlocker=findings.some(f=>f.severity==='blocker');
-  return {verifiedMaps:maps,findings,canExportReviewConfig:server.runtime==='haloCustomEdition'&&server.rotation.length>0 && !validDesigns.length,
+  return {verifiedMaps:maps,findings,canExportReviewConfig:!hasBlocker,
     readyForManualLocalTest:!hasBlocker};
+}
+/** Keep stock map entries independent when an older design has a built-in name. */
+export function renamedCeRotation(server:ServerPlan,id:string,name:string):ServerPlan['rotation'] {
+  const current=server.gameTypes?.find(game=>game.id===id)?.name;
+  if(!current||stockVariant(current))return server.rotation;
+  return server.rotation.map(row=>lower(row.gameVariant)===lower(current)?{...row,gameVariant:name}:row);
+}
+
+/** Only share the game rules. Save references and personal notes stay in the project. */
+export function sharedCeDesigns(gameTypes:ServerPlan['gameTypes']) {
+  return (gameTypes??[]).map(game=>({
+    id:game.id,name:game.name,baseVariant:game.baseVariant,teamPlay:game.teamPlay,
+    scoreLimit:game.scoreLimit,timeLimitMinutes:game.timeLimitMinutes,respawnSeconds:game.respawnSeconds,
+    friendlyFire:game.friendlyFire,startingEquipment:game.startingEquipment,
+    matchOptions:matchOptionsIssue(game)?undefined:game.matchOptions,
+    specialRules:game.specialRules,nativeStatus:game.nativeStatus,
+    nativeEvidence:game.nativeEvidence?'[local declaration omitted]':''
+  }));
 }
 /** Sanitized portable plan: no passwords, absolute paths, native files or changes. */
 export function exportSessionHandoff(studio:CreatorStudioDocument,inventory:RuntimeInventory|null|undefined):string {
   const report=analyzeHaloCeSession(studio.server,inventory);
+  const {name,runtime,maxPlayers,publicListing,rotation,gameTypes}=studio.server;
   return JSON.stringify({schemaVersion:1,kind:'guilty-spark-ce-session-handoff',
     engine:'haloCustomEdition',source:'user-project-plan',status:report.readyForManualLocalTest?'READY_FOR_MANUAL_CHECK':'BLOCKED',
     nativeGameTypeFilesWritten:false,serverStarted:false,firewallModified:false,aiNetworkingImplemented:false,
-    // Local source descriptions are not transmitted in a shareable package:
-    // they may contain machine-specific paths, profile names or other private context.
-    server:{...studio.server,gameTypes:(studio.server.gameTypes??[]).map(game=>({
-      ...game,nativeEvidence:game.nativeEvidence?'[local declaration omitted]':''
-    }))},
-    verifiedMaps:report.verifiedMaps.filter(map=>studio.server.rotation.some(row=>lower(row.map)===lower(map.map))),
+    // Only CE planning fields travel with a session. Keep co-op missions, notes and local evidence private.
+    server:{name,runtime,maxPlayers,publicListing,
+      rotation:rotation.map(({id,map,gameVariant})=>({id,map,gameVariant})),
+      gameTypes:sharedCeDesigns(gameTypes)},
+    verifiedMaps:report.verifiedMaps.filter(map=>rotation.some(row=>lower(row.map)===lower(map.map))),
     findings:report.findings,
     steps:['Install the exact map cache in the intended Halo CE maps folder yourself and verify its SHA-256.',
       'For custom variants, save matching names in the native Halo CE client, then verify the savegame data on the hosting machine.',

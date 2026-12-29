@@ -2,6 +2,8 @@
 
 **Current acceptance · 157 of 475 verified (33.05%), 313 incomplete, 5 blocked, 0 explicitly deferred.** Earlier totals below are historical snapshots.
 
+**Living-15** remains open. [Stock CE rotation export](COMPATIBILITY_MATRIX.md#stock-ce-rotation-export) produced matching standalone and packaged files from two real maps. Installed verification is pending.
+
 **Living-14 and C33-controls** remain open. [Two-material OBJ export](COMPATIBILITY_MATRIX.md#split-obj-materials) passed source checks. The installed run will check both sides of the compiled surface and middle-button pan.
 
 **C33-frame** verified from [Windows transparency and restart](CREATOR_HANDOFF.md#L1245), [themed maximize, restore and close](fixtures/c35-bsp-audio-native-verification.json) and [native minimize and resume](CONTINUATION_69_SPARK_FLOW.md#real-desktop-and-native-acceptance). Physical mixed-DPI transfer remains separate.
