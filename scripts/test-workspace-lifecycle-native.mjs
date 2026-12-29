@@ -1275,7 +1275,9 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   const kit=path.resolve(process.env.SPARK_DIRECT_PLAY_HEK||'D:/Games/SteamLibrary/steamapps/common/HCEEK');
   const output=path.join(context.directory,'ff'),dir=path.join(context.directory,'round');
   const manual=move&&context.env.SPARK_QA_ROUND_ZIP==='manual';
-  const files=manual?await fs.mkdtemp(path.join(context.directory,'prepared-')):path.join(dir,'mcc_maps'),logs=path.join(dir,'logs');
+  const story=move&&context.env.SPARK_QA_ROUND_ZIP==='mission';
+  const separate=manual||story;
+  const files=separate?await fs.mkdtemp(path.join(context.directory,'prepared-')):path.join(dir,'mcc_maps'),logs=path.join(dir,'logs');
   await fs.mkdir(dir);
   for(const folder of ['maps','mcc_maps','logs','cache','saves'])await fs.mkdir(path.join(dir,folder));
   const exe=path.join(dir,'forerunner.exe');
@@ -1302,6 +1304,8 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   if(workingStart)env.SPARK_NATIVE_WORKING_START='1';
   if(move&&env.SPARK_QA_ROUND_ZIP==='1')env.SPARK_NATIVE_EXPORT_ROUND='1';
   if(manual)env.SPARK_NATIVE_MANUAL_ZIP='1';
+  if(story)Object.assign(env,{SPARK_NATIVE_BLACK_ECHO_REVIEW:'1',SPARK_NATIVE_BLACK_ECHO_INTRO_REVIEW:'1',
+    SPARK_NATIVE_BLACK_ECHO_SCENE_REVIEW:'1',SPARK_NATIVE_STORY_ZIP:'1'});
   if(sets)env.SPARK_NATIVE_SURVIVAL_SETS='1';
   if(timeout)env.SPARK_NATIVE_SURVIVAL_TIMEOUT='1';
   if(revise)env.SPARK_NATIVE_REVISE_LIMIT='1';
@@ -1312,7 +1316,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     const text=await fs.readFile(path.join(output,'acceptance.json'),'utf8').catch(()=>null);
     if(text){
       report=JSON.parse(text);
-      if(!report.complete)console.log('Round build stopped',report.error?.slice(0,650),report.stack?.slice(-500),report.nativeBuild?.blockers);
+      if(!report.complete)console.log('Round build stopped',report.nativeBlackEcho?.stage,report.error?.slice(0,650),report.stack?.slice(-500),report.nativeBuild?.blockers);
     }
   }
   assertion(report).toMatchObject({complete:true,appSha256:sha,savedRestart:true,
@@ -1413,27 +1417,35 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   const clients=paired?2:1;
   intensivePressure(sample,true,0,true,clients*capturePlan(sample.vram,true).planned);
   if(Math.min(sample.ram,sample.commit)<5120+clients*2550)throw Error('Insufficient room for the selected campaign clients');
-  const name=path.basename(mode.fileName,'.map');
-  let manualMap,manualHash;
-  if(manual){
+  if(story)assertion(report.nativeBlackEcho).toMatchObject({complete:true,undoRedo:true,saveRestart:true,storyZip:{matchesIndependentHud:true}});
+  const build=story?report.nativeBlackEchoBuild:report.nativeBuild;
+  const name=story?path.win32.basename(build.sources.scenarioPath):path.basename(mode.fileName,'.map');
+  let zipMap,zipHash;
+  if(separate){
     const {nativeTagPath}=await import('./native-standalone-baseline.mjs');
     const {unzipSync}=await import('three/addons/libs/fflate.module.js');
-    const archive=path.join(output,'manual.zip'),zip=unzipSync(await fs.readFile(archive));
+    const archive=path.join(output,story?'mission.zip':'manual.zip'),zip=unzipSync(await fs.readFile(archive));
     const meta=JSON.parse(Buffer.from(zip['READ_ME_FIRST.json']).toString('utf8'));
-    assertion(meta).toMatchObject({activation:'none',startCommand:null,sourceFiles:['gs_firefight.hsc']});
-    const sources=report.nativeBuild.sources,relative=nativeTagPath(sources.scenarioPath+'.scenario');
+    if(story){
+      assertion(await hash(archive)).toBe(report.nativeBlackEcho.storyZip.sha256);
+      assertion(meta).toMatchObject({activation:'mission',startCommand:'(wake gs_mission)'});
+      assertion([...meta.sourceFiles].sort()).toEqual(['gs_bootstrap.hsc','gs_mission.hsc']);
+    }else assertion(meta).toMatchObject({activation:'none',startCommand:null,sourceFiles:['gs_firefight.hsc']});
+    const sources=build.sources,relative=nativeTagPath(sources.scenarioPath+'.scenario');
     const scenario=relative.slice(0,-9).replaceAll('/','\\');
     assertion(path.win32.basename(scenario)).toBe(name);
-    const staging=path.join(context.directory,'manual-stage');
+    const staging=path.join(context.directory,'zip-stage');
     const origin=await fs.realpath(path.join(sources.directory,'tags'));
-    const owned=await fs.realpath(path.join(output,'library','jobs',report.nativeBuild.build.id));
+    const owned=await fs.realpath(path.join(output,'library','jobs',build.build.id));
     assertion(origin.startsWith(owned+path.sep)).toBe(true);
     const tags=path.join(staging,'tags'),scripts=path.join(staging,'zip-data',path.dirname(relative),'scripts');
     await fs.mkdir(scripts,{recursive:true});
     await fs.mkdir(path.join(staging,'maps'));
-    const body=zip[meta.scriptDirectory+'/gs_firefight.hsc'];
-    assertion(crypto.createHash('sha256').update(body).digest('hex')).toBe(report.scriptExports.bodySha256);
-    await fs.writeFile(path.join(scripts,'gs_firefight.hsc'),body,{flag:'wx'});
+    for(const file of meta.sourceFiles){
+      const body=zip[meta.scriptDirectory+'/'+file];
+      if(!story)assertion(crypto.createHash('sha256').update(body).digest('hex')).toBe(report.scriptExports.bodySha256);
+      await fs.writeFile(path.join(scripts,file),body,{flag:'wx'});
+    }
     await fs.cp(origin,tags,{recursive:true,errorOnExist:true,force:false,filter:async p=>{
       if((await fs.lstat(p)).isSymbolicLink())throw Error('Unexpected link in private tags');
       return true;
@@ -1446,9 +1458,9 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     await fs.mkdir(path.join(staging,'data'));
     await run(compiler,['-data_dir','data','-tags_dir','tags','-game_root_dir','.','build-cache-file',scenario,'classic','none'],context,{cwd:staging});
     assertion(await hash(compiler)).toBe(toolHash);
-    const built=path.join(staging,'maps',mode.fileName);
-    manualHash=await hash(built);
-    assertion(manualHash).not.toBe(cacheSha256);
+    const built=path.join(staging,'maps',name+'.map');
+    zipHash=await hash(built);
+    assertion(zipHash).not.toBe(build.build.sha256);
     const readback=path.join(staging,'readback');
     await fs.mkdir(readback);
     await run(invader('extract'),['-s',relative,'-t',readback,built],context,{cwd:staging});
@@ -1456,13 +1468,19 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     try{await run(invader('edit'),['-t',readback,'-G','scripts[*].name','-G','scripts[*].script_type','-G','encounters[*].name',relative],context,{cwd:staging,stdio:['ignore',out.fd,'inherit']});}
     finally{await out.close();}
     const compiled=await fs.readFile(namesFile,'utf8');
-    for(const id of ['gs_firefight','gs_ff_reset','gs_w01_g01','gs_w02_g01','continuous'])assertion(compiled).toContain(id);
-    assertion(compiled).not.toMatch(/startup|bootstrap/i);
+    const lines=compiled.split(/\r?\n/);
+    if(story){
+      for(const id of ['gs_mission','gs_bootstrap','startup','be_marines'])assertion(lines.filter(l=>l===id)).toHaveLength(1);
+      assertion(lines).not.toContain('gs_mission_bootstrap');
+    }else{
+      for(const id of ['gs_firefight','gs_ff_reset','gs_w01_g01','gs_w02_g01','continuous'])assertion(lines).toContain(id);
+      assertion(compiled).not.toMatch(/startup|bootstrap/i);
+    }
     const folder=path.join(dir,'mcc_maps');
-    manualMap=path.join(folder,mode.fileName);
-    await fs.copyFile(built,manualMap,fs.constants.COPYFILE_EXCL);
-    assertion(await hash(manualMap)).toBe(manualHash);
-    console.log('Manual ZIP readback',JSON.stringify({zip:await hash(archive),manualHash,compiled}));
+    zipMap=path.join(folder,name+'.map');
+    await fs.copyFile(built,zipMap,fs.constants.COPYFILE_EXCL);
+    assertion(await hash(zipMap)).toBe(zipHash);
+    console.log(story?'Mission ZIP readback':'Manual ZIP readback',JSON.stringify({zip:await hash(archive),zipHash,compiled}));
   }
   const game=privateCaptureEnv(dir,'d3d11','mcc_maps\\'+name+':coop','',logs,true);
   for(const key of Object.keys(game))if(key.startsWith('HALO_PATHTRACE_'))delete game[key];
@@ -1473,6 +1491,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     HALO_DISPLAY_MODE:'windowed',HALO_TEST_INPUT:'',HALO_NETWORK_TEST_AIM_AI:'1',
     HALO_NETWORK_TEST_ACTORS:'0.1',HALO_NETWORK_TEST_SHOOT:'0',HALO_NETWORK_TEST_KILL:'0',
     HALO_NETWORK_TEST_LOCAL_PLAYERS:'1',HALO_EXIT_AFTER:'24',HALO_SCREENSHOT_LIMIT:'2'});
+  if(story)Object.assign(game,{HALO_NETWORK_TEST_AIM_AI:'0',HALO_EXIT_AFTER:'32'});
   if(!move)game.HALO_NETWORK_TEST_ITEMS='1';
   if(sets)game.HALO_EXIT_AFTER='31';
   if(timeout){
@@ -1492,7 +1511,7 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     }
     return fs.readFile(target,'utf8');
   }
-  if(!manual){
+  if(!separate){
     const check=JSON.parse(await launch('check.log',['--spark-check-map',path.relative(dir,map)]));
     console.log('Forerunner map admission',check);
     assertion(check).toMatchObject({mode:expectedMode,cacheVersion:13,scenarioType:0});
@@ -1566,15 +1585,24 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
   console.log('Live starts',JSON.stringify(first.slice(0,6)),log.split(/\r?\n/).filter(l=>/director disabled|relay_sweep|renderer=/.test(l)).slice(0,6));
   assertion(log.includes('renderer=bgfx-d3d11')).toBe(true);
   assertion(log.toLowerCase().includes(name.toLowerCase())).toBe(true);
+  if(story){
+    assertion(await hash(zipMap)).toBe(zipHash);
+    assertion(log.replaceAll('/','\\')).toContain('loaded mcc_maps\\'+name);
+    console.log('Mission observations',log.split(/\r?\n/).filter(l=>/objective complete|be_marines|gs_mission|script error/i.test(l)).slice(0,12));
+    assertion(first).toHaveLength(2);
+    for(const actor of first)assertion(Math.hypot(actor.pos[0]+4,actor.pos[1]+2)).toBeLessThan(1.5);
+    console.log('Mission rescue started',JSON.stringify({runtime,zipHash,first}));
+    return;
+  }
   assertion(/authored script (gs_firefight|gs_ff_reset|gs_ff_bootstrap) found; built-in director disabled/.test(log)).toBe(true);
   if(manual){
-    assertion(await hash(manualMap)).toBe(manualHash);
+    assertion(await hash(zipMap)).toBe(zipHash);
     assertion(log.replaceAll('/','\\')).toContain('loaded mcc_maps\\'+name);
     const ticks=[...log.matchAll(/network test: tick (\d+) player 0: .*? h([\d.]+)\//g)].filter(m=>+m[2]>0).map(m=>+m[1]);
     assertion(Math.min(...ticks)).toBeLessThanOrEqual(60);
     assertion(Math.max(...ticks)).toBeGreaterThanOrEqual(360);
     assertion(log).not.toMatch(/network test: actor \d+ /);
-    console.log('Manual round inactive',JSON.stringify({runtime,manualHash,samples:ticks.length,last:Math.max(...ticks)}));
+    console.log('Manual round inactive',JSON.stringify({runtime,zipHash,samples:ticks.length,last:Math.max(...ticks)}));
     return;
   }
   if(workingStart){

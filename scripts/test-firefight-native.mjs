@@ -150,6 +150,7 @@ async function verifyReopenedCampaignExport(page,studio,hasIntro,hasScenes){
  const bytes=await readExportPayload(page,setup.getByRole('button',{name:'Export HCEEK source tree ZIP',exact:true}),'guilty-spark-h1a-hceek-staging.zip',true);
  await selection.selectOption(previous);
  if(!opened)await setup.locator('summary').click();
+ if(process.env.SPARK_NATIVE_STORY_ZIP==='1')await fs.writeFile(path.join(output,'mission.zip'),bytes,{flag:'wx'});
  const files=unzipSync(bytes),text=name=>Buffer.from(files[name]).toString('utf8');
  const info=JSON.parse(text('READ_ME_FIRST.json'));
  const mission=text(info.scriptDirectory+'/gs_mission.hsc');
@@ -2384,9 +2385,16 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    if(blackEchoReview){
     const record=report.nativeBlackEcho={stage:'create source fixture',scope:'Actual native authoring/cache/readback; geometry/area fixture seeded, no gameplay or Forerunner acceptance',gameplayVerified:false};
     const base=(await state(id)).project,created=await call('create_quickforge_project',{title:'Black Echo native fixture',template:'customBlank',target:'mccSteam'}),seed=created.project,doc=seed.quickForge;
+    seed.activeBuildTarget=base.activeBuildTarget;seed.buildTargets=structuredClone(base.buildTargets);
     seed.title='Operation Black Echo native acceptance';doc.name=seed.title;doc.gameMode='campaign';
     for(const field of ['workshop','geometry','materials','skyPath','spawns'])doc[field]=structuredClone(base.quickForge[field]);doc.startingProfile=structuredClone(base.firefight.nativePlayerProfile);doc.placements=[];doc.campaignEncounters=[];
     doc.logic={schemaVersion:1,triggers:[['be_insert',-5,-4],['be_survivors',3,-4],['be_artifact',24,-2],['be_containment',28,2],['be_extract',32,0]].map(([name,x,y])=>({id:crypto.randomUUID(),name,nativeName:name,position:[x,y,1.6],rotation:[0,0,0],dimensions:[2,2,3],visible:true,locked:false})),devices:[],rules:[]};
+    if(process.env.SPARK_NATIVE_STORY_ZIP==='1'){
+     // Start inside the briefing volume so mission activation is observable through the rescue group.
+     const [x,y]=doc.spawns[0].position;
+     doc.logic.triggers[0].position=[x,y,1];
+     doc.logic.triggers[0].dimensions=[4,4,4];
+    }
     const file=path.join(output,'black-echo-campaign.gsproject');await fs.writeFile(file,JSON.stringify(seed),{flag:'wx'});const [candidate]=await call('import_paths',{paths:[file]}),campaignId=candidate.project.id;
     await page.reload();await chooseTool(page,'Map library');await open(seed.title);await chooseTool(page,'Creator Studio');await openMissionBeats(page);
     const create=page.getByRole('button',{name:'Create Black Echo draft',exact:true,includeHidden:true});await revealPagedControl(create);await create.click();await expect(page.locator('.studio-record')).toHaveCount(7);
@@ -2435,6 +2443,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      const compatibility=combat.locator('details').filter({has:page.locator('summary').filter({hasText:'MCC search-group compatibility'})});await compatibility.locator(':scope > summary').click();await compatibility.getByRole('button',{name:'Include attacking groups in both search contexts',exact:true}).click();const compatible={...groups,attackingSearch:['a','b','z'],defendingSearch:['a','z']};await expect.poll(async()=>(await current()).combat.groups).toEqual(compatible);await page.keyboard.press('Control+z');await expect.poll(async()=>(await current()).combat.groups).toEqual(groups);await page.keyboard.press('Control+y');await expect.poll(async()=>(await current()).combat.groups).toEqual(compatible);
      await combat.getByRole('checkbox',{name:'Show firing marker (editor only)',exact:true}).uncheck();await combat.getByRole('checkbox',{name:'Lock firing position editing',exact:true}).check();await expect(combat.getByRole('spinbutton',{name:'Campaign firing X',exact:true})).toBeDisabled();await expect(combat.getByRole('button',{name:'Reset firing source to native defaults',exact:true})).toBeDisabled();await expect.poll(async()=>(await current()).combat.points[2].locked).toBe(true);expect(campaignEncounterStarts(await current())).toEqual(startsBefore);record.nativeCombat={realMouseTranslation:true,undoRedo:true,tacticalUndoRedo:true,compilerCompatibilityUndoRedo:true,startsUnchanged:true,source:(await current()).combat};
     }
+    await openMissionBeats(page);
     const rows=page.locator('.studio-record');await rows.nth(1).getByRole('combobox',{name:'On rescue failure 2',exact:true}).selectOption('continue');
     record.stage='author conditional routes';
     for(const index of [2,3,4,5,6]){const row=rows.nth(index);if(index!==4)await row.getByRole('checkbox',{name:/^Optional step/}).check();await row.getByRole('combobox',{name:'Mission condition source '+(index+1),exact:true}).selectOption(index===4?'both':'result');}
