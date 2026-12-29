@@ -86,15 +86,35 @@ const prepared=await attachNativeCampaignMission({studio:{...emptyCreatorStudio(
    quickForge:{gameMode:'campaign',runtimeId:'haloCustomEdition',startingProfile:{},campaignEncounters:[{name:'guards',startActive:false}],
      logic:{schemaVersion:1,triggers:[{nativeName:'dock'}],devices:[],rules:[],handwrittenSources:[]}}};
  const prepare=()=>attachNativeCampaignMission(source,'startup',false);
+ const startup=()=>missionArchive(source,'mission',false);
+ assert.match(startup().source('gs_bootstrap.hsc'),/sleep_until .*list_count .*players.*\r\n  \(wake gs_mission\)/);
+ const [area]=source.quickForge.logic.triggers.splice(0);
+ assert.throws(startup,/trigger_volume:dock/);
+ assert.equal(missionArchive(source,'none',false).info.startCommand,null);
+ source.quickForge.logic.triggers.push(area);
  await prepare();
  source.quickForge.logic.triggers.push({nativeName:'DOCK'});
+ assert.throws(startup,/ambiguous/i);
  await assert.rejects(prepare,/ambiguous/i);
  source.quickForge.logic.triggers.pop();
  source.quickForge.campaignEncounters.push({name:'Guards'});
+ assert.throws(startup,/Multiple groups/);
  await assert.rejects(prepare,/Multiple groups/);
  source.quickForge.campaignEncounters.pop();
  source.quickForge.campaignEncounters[0].startActive=true;
- await assert.rejects(prepare,/initial actor creation/);
+ assert.throws(startup,/automatic creation/);
+ await assert.rejects(prepare,/automatic creation/);
+ const group=source.quickForge.campaignEncounters[0];
+ Object.assign(group,{startActive:false,count:2,difficulty:{normal:1,insane:2}});
+ const rescue=source.studio.missions[1];
+ Object.assign(rescue,{trigger:'escort',triggerRef:'dock',minimumSurvivors:2,escortFailure:'continue',escortRequiresPlayer:true});
+ assert.throws(startup,/Survivor minimum/);
+ await assert.rejects(prepare,/Survivor minimum/);
+ rescue.minimumSurvivors=1;
+ startup();
+ source.studio.missions.push({...rescue,id:'duplicate'});
+ assert.throws(startup,/one mission spawn owner/);
+ await assert.rejects(prepare,/one mission spawn owner/);
  assert.deepEqual(source.quickForge.logic.handwrittenSources,[]);
  console.log('PASS: campaign preparation refuses conflicting areas and encounters without modifying source');
 }

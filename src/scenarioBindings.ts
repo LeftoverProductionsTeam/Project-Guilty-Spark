@@ -277,7 +277,7 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
       const present=extra.length===0&&found.length===1&&found[0].name===name&&(squad===undefined||squad==='source_squad');
       if(found.length>1)return {dependency,status:'absentInAuthoringSource',detail:'Multiple groups use this name. Rename one group. Changing only capital letters won’t resolve the conflict.'};
       if(present&&found[0].startActive&&missions.some(beat=>['escort','encounterCleared'].includes(beat.trigger)&&beat.encounterName.split('/')[0]===name))
-        return {dependency,status:'absentInAuthoringSource',detail:'Turn off automatic creation for '+name+'. The mission already starts this group.'};
+        return {dependency,status:'absentInAuthoringSource',detail:'The mission handles initial actor creation for '+name+'. Turn off automatic creation by clearing “Create actors when the map starts” in Campaign AI encounters.'};
       return {dependency,status:present?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,
         detail:present?(found[0].startActive?'Authored group starts active; a mission ai_place call needs explicit ownership review. Native/game validation remains required.':
           'Name matches campaign encounter source. Native actor dependencies, compilation and gameplay remain separate checks.'):

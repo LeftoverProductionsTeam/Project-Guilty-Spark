@@ -779,6 +779,23 @@ export async function reorderCampaignMission(project:Project,id:string,direction
   return attachNativeCampaignMission(next,binding.activation);
 }
 
+/** Keep automatic campaign exports and native preparation on the same objective references. */
+export function requireCampaignReferences(output:ScriptExport,doc:NonNullable<Project['quickForge']>,cameras:string[],missions:CreatorStudioDocument['missions']){
+  const bindings=inspectScenarioBindings([output],null,doc,cameras,undefined,undefined,undefined,undefined,undefined,undefined,missions);
+  const missing=bindings.filter(binding=>binding.status!=='presentInAuthoringSource'&&!binding.dependency.startsWith('hud_message:')&&!binding.dependency.startsWith('sound:'));
+  if(missing.length)throw Error(missing.map(binding=>binding.dependency+': '+binding.detail).join('\n'));
+  for(const beat of missions)if(beat.trigger==='escort') {
+    const name=beat.encounterName.split('/')[0];
+    const group=doc.campaignEncounters?.find(group=>group.name===name);
+    if(!group)throw Error('Choose a rescue group in Campaign AI encounters for '+name+'.');
+    const minimum=beat.minimumSurvivors??1;
+    if(minimum>Math.min(group.count??1,group.difficulty?.normal??group.count??1,group.difficulty?.insane??group.count??1))
+      throw Error('Survivor minimum exceeds the authored starts or difficulty population for '+name+'. Add actors or lower the minimum before preparing.');
+    if(missions.filter(other=>other.encounterName.split('/')[0]===name&&['encounterCleared','escort'].includes(other.trigger)).length!==1)
+      throw Error('Survivor encounter '+name+' needs one mission spawn owner. Do not respawn the same survivors from another beat.');
+  }
+}
+
 export async function attachNativeCampaignMission(project:Project,activation:'manual'|'startup',includeCinematic?:boolean):Promise<Project> {
   const doc=project.quickForge;
   if(!doc||doc.gameMode!=='campaign'||doc.native||
@@ -798,23 +815,8 @@ export async function attachNativeCampaignMission(project:Project,activation:'ma
   if(forerunner&&!['haloCustomEdition','chupathingyCe'].includes(doc.runtimeId))throw Error('Forerunner Extraction objectives require a standard CE campaign build target. This callback is unsupported in legacy/MCC/Xbox runtime exports.');
   if(missions.some(beat=>beat.escortRoute!=null))throw Error('Escort command lists require reviewed native scenario source. Build the base map and prepare this mission against its working tags.');
   const output=exportHaloCeMission({...emptyCreatorStudio(),missions,shots},{forerunner});
-  const bindings=inspectScenarioBindings([output],null,doc,shots.map(cinematicMarker));
-  const missing=bindings.filter(binding=>binding.status!=='presentInAuthoringSource'&&!binding.dependency.startsWith('hud_message:')&&!binding.dependency.startsWith('sound:'));
-  if(missing.length)throw Error(missing.map(binding=>binding.dependency+': '+binding.detail).join('\n'));
+  requireCampaignReferences(output,doc,shots.map(cinematicMarker),missions);
   if(forerunner){const layout=extractionLayout(doc,{activationPowered:false});if(layout.issues.length)throw Error(layout.issues.map(issue=>issue.message).join('\n'));}
-  for(const beat of missions)if(beat.trigger==='encounterCleared'||beat.trigger==='escort') {
-    const name=beat.encounterName.split('/')[0];
-    if(doc.campaignEncounters?.find(group=>group.name===name)?.startActive)
-      throw Error('Mission owns ai_place for '+name+'. Disable initial actor creation before preparing its source.');
-    if(beat.trigger==='escort') {
-      const group=doc.campaignEncounters!.find(group=>group.name===name)!;
-      const minimum=beat.minimumSurvivors??1;
-      if(minimum>Math.min(group.count??1,group.difficulty?.normal??group.count??1,group.difficulty?.insane??group.count??1))
-        throw Error('Survivor minimum exceeds the authored starts or difficulty population for '+name+'. Add actors or lower the minimum before preparing.');
-      if(missions.filter(other=>other.encounterName.split('/')[0]===name&&['encounterCleared','escort'].includes(other.trigger)).length!==1)
-        throw Error('Survivor encounter '+name+' needs one mission spawn owner. Do not respawn the same survivors from another beat.');
-    }
-  }
   const logic=structuredClone(doc.logic??{schemaVersion:1 as const,triggers:[],devices:[],rules:[]});
   const sources=logic.handwrittenSources??[];
   if(sources.some(source=>source.filename.toLowerCase()==='gs_firefight.hsc'))

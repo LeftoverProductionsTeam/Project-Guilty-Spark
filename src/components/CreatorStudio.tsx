@@ -429,7 +429,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       {scriptReview.scripts.some(script=>script.playsIntro)&&<small className="studio-hint">The mission file includes the intro. Choose Start mission only to play it when the map opens.</small>}
       {scriptReview.scripts.some(script=>script.hudMessages?.length)&&<small className="studio-hint">The ZIP includes one file with the on-screen messages for these scripts. Keep existing messages when updating the map’s HUD.</small>}
       <small className="studio-hint">Check Scenario references for the actors and loadout to use. Build in Level Editor to include the scenario tags.</small>
-      <small className="studio-hint">The official compiler and actual target game must independently validate the scripts, BSP, AI, lighting and network behavior.</small>
+      {scriptActivation==='mission'&&<small className="studio-hint">The mission starts when a player joins. For an unfinished mission, choose manual activation to export a draft.</small>}
     </div></details>
     {(bindingChecks.length>0||scriptReview.errors.length>0) && <details className="analysis-card studio-bindings">
       <summary>Scenario references · {scriptReview.errors.length?`${scriptReview.errors.length} script issues`:needsReview?`${needsReview} to review`:`${bindingChecks.length} checked`}</summary>

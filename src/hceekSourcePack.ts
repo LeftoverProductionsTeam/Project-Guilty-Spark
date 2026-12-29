@@ -4,7 +4,7 @@
  */
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
-import { nativeRoundBootstrap, nativeMissionBinding, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
+import { requireCampaignReferences, nativeRoundBootstrap, nativeMissionBinding, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import { requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
 import { sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
@@ -140,8 +140,13 @@ export function assembleHceekSourcePack(
   const slug=scenarioSlug(forge.name);
   const scriptDirectory=`data/levels/quickforge/${slug}/scripts`;
   const scenarioPath=`levels\\quickforge\\${slug}\\${slug}`;
-  const scripts=checkedScripts(reviewCreatorScripts(project,false,includeIntro));
-  if(activation==='mission'&&!scripts.some(s=>s.filename==='gs_mission.hsc'))throw new Error('No mission script to start');
+  const review=reviewCreatorScripts(project,false,includeIntro);
+  const scripts=checkedScripts(review);
+  const mission=scripts.find(s=>s.filename==='gs_mission.hsc');
+  if(activation==='mission'&&mission&&authoredCampaign(project)){
+    requireCampaignReferences(mission,forge,review.plannedCameras,project.studio?.missions??[]);
+  }
+  if(activation==='mission'&&!mission)throw new Error('No mission script to start');
   if(activation==='firefight'&&!scripts.some(s=>s.filename==='gs_firefight.hsc'))throw new Error('Choose Firefight source mode and configured rules before starting its controller; independent campaign source keeps saved Firefight rules inactive');
   if(!['none','mission','firefight'].includes(activation))throw new Error('Invalid script activation mode');
   const hudFiles=hudSourceFiles(scripts);
@@ -160,7 +165,7 @@ export function assembleHceekSourcePack(
       '; REVIEW: opt-in Guilty Spark singleplayer bootstrap.',
       '; Loaded only when compiled into YOUR editable scenario.',
       '(script startup gs_bootstrap',
-      '  (sleep 1)',
+      activation==='mission'?'  (sleep_until (> (list_count (players)) 0) 1)':'  (sleep 1)',
       '  '+startCommand,
       ')','',
     ].join('\r\n')});
