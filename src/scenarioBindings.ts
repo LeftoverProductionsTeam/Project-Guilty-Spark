@@ -3,7 +3,7 @@
  * Imported camera/trigger indexes are separate from an explicitly read native-source inventory.
  */
 import { competingMissionSpawn } from './nativeLogic.ts';
-import { cameraPointIssue } from './creatorStudio.ts';
+import { cameraPointIssue, insertMissionObjective } from './creatorStudio.ts';
 import type { NativeCameraPoint, NativeEscortRoute, NativeTagContext } from './nativeOperations';
 import type { MissionBeat } from './creatorStudio';
 import { nativeGroupIssue } from './firefight.ts';
@@ -243,7 +243,7 @@ export function addClearObjective(doc:QuickForgeDocument,missions:readonly Missi
     throw Error('Set at least one actor on every difficulty before adding this objective.');
   const label=group.name.replaceAll('_',' ');
   const beat:MissionBeat={id,title:'Clear '+label,objective:'Defeat '+label+'.',hudObjective:true,hudText:'Defeat '+label+'.',trigger:'encounterCleared',encounterName:group.name};
-  return {missions:[...missions,beat],quickForge:{...doc,campaignEncounters:groups.map(row=>row===group?missionSpawnGroup(row):row)}};
+  return {missions:insertMissionObjective(missions,beat),quickForge:{...doc,campaignEncounters:groups.map(row=>row===group?missionSpawnGroup(row):row)}};
 }
 
 /** Invader can bind the first case-insensitive match and still exit successfully.

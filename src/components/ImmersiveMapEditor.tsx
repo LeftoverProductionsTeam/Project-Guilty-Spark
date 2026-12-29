@@ -32,6 +32,7 @@ export type ImmersiveBspMode = 'face'|'edge'|'vertex';
 type Item = {key:string; name:string; group:string; floorOnly?:boolean};
 type Mission = {
   objectives:{id:string;title:string}[];
+  hasEnding?:boolean;
   move:(id:string, direction:1|-1)=>Promise<void>;
   prepare:()=>Promise<void>;
   add?:(finish:boolean)=>Promise<void>;
@@ -328,7 +329,7 @@ export default function ImmersiveMapEditor(props:Props){
               case 'raise':case 'lower':case 'flatten':case 'smooth':case 'paint':return !!latest.onSculpt&&latest.terrainReady!==false;
               case 'build':return !!(latest.onCompile||latest.onBuild);
               case 'mission':return !!latest.mission;
-              case 'arrival':case 'finish':return !!latest.mission?.add&&!latest.mission.loadout;
+              case 'arrival':case 'finish':return !!latest.mission?.add&&!latest.mission.loadout&&!(command==='finish'&&latest.mission.hasEnding);
               case 'loadout':return !!latest.mission?.loadout;
               case 'prev':case 'next':
                 if(tool==='library'||tool==='outliner')return (tool==='outliner'?objectShelf:shelf).pages>1;

@@ -5,7 +5,7 @@
  *  and never evaluated as arbitrary HaloScript by this application.
  */
 import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
-import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
+import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squadBriefingIssue, insertMissionObjective, moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, validMissionSoundCue, type MissionSoundCue, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
 import {extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 import { inspectScenarioBindings } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
@@ -754,17 +754,15 @@ export async function addCampaignArrival(project:Project,triggerId:string,finish
   const area=doc?.logic?.triggers.find(item=>item.id===triggerId);
   if(!doc||doc.native||doc.gameMode!=='campaign'||!area||area.locked||!area.visible)
     throw Error('Select an editable campaign trigger volume.');
-  if(studio.missions.some(beat=>beat.completeMission||beat.trigger==='forerunnerExtractionSettled'))
-    throw Error('The last objective already ends the mission.');
   const name=area.nativeName||'arrival_'+crypto.randomUUID().slice(0,12).replaceAll('-','');
   if(studio.missions.some(beat=>beat.triggerRef===name))
     throw Error('This area is already a mission objective.');
   const quickForge=area.nativeName?doc:setNativeLogicName(doc,{type:'trigger',value:area},name);
   const title=(area.name.trim()||'Area '+(studio.missions.length+1)).slice(0,100);
-  const next={...studio,missions:[...studio.missions,{
+  const next={...studio,missions:insertMissionObjective(studio.missions,{
     id:crypto.randomUUID(),title,objective:'Reach '+title,trigger:'triggerVolume' as const,triggerRef:name,
     encounterName:'',...(finish?{completeMission:true}:{}),
-  }]};
+  })};
   const issues=validateCreatorStudio(next);
   if(issues.length)throw Error(issues.join(' '));
   // A map reopened on another machine may have different editor defaults.

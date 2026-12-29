@@ -11,6 +11,7 @@ import type {NativeVolumeView} from '../nativeTriggerVolume';
 import NativeAiStartOverlay from './NativeAiStartOverlay';
 import {NATIVE_AI_START_VIEW} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
+import {missionEnding} from '../creatorStudio';
 import {updatePreparedSurvival,addCampaignArrival,attachedMissionSettings,attachNativeCampaignMission,nativeMissionBinding,reorderCampaignMission} from '../haloScript';
 import {beginProjectMutation} from '../projectMutation';
 import {PREFERRED_RUNTIME, runtimeNames, type OpenCeFlavor} from '../runtimeWorkbench';
@@ -2145,8 +2146,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }
   const vrNode=chosen.length===1&&!chosen[0].value.locked?chosen[0]:undefined;
   const vrPickup=vrNode?.type==='placement'?pickupModeFilter(doc,vrNode.value):null;
+  const missionEnds=missionEnding(project.studio?.missions??[]);
   const campaignMission=doc.gameMode==='campaign'&&!doc.native&&['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId)?{
-    objectives:project.studio?.missions??[],
+    objectives:project.studio?.missions??[],hasEnding:!!missionEnds,
     loadout:!doc.startingProfile&&doc.logic?.manualSource==null?()=>{
       if(xrEditable)commit({...doc,startingProfile:defaultNativePlayerProfile()},'Use campaign starting loadout');
     }:undefined,
@@ -2158,7 +2160,6 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }:undefined;
   const selectedArrival=vrNode?.type==='trigger'&&vrNode.value.nativeName
     ?campaignMission?.objectives.find(beat=>beat.triggerRef===vrNode.value.nativeName):undefined;
-  const missionEnds=campaignMission?.objectives.some(beat=>beat.completeMission||beat.trigger==='forerunnerExtractionSettled');
   const [addingArrival,setAddingArrival]=useState(false);
   async function addArrival(finish:boolean) {
     if(!campaignMission?.add||addingArrival)return;
@@ -4352,7 +4353,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     <section className="inspector-section" aria-label="Campaign objective">
                       <strong>Campaign objective</strong>
                       {selectedArrival?<p>Used by {selectedArrival.title}</p>
-                        :missionEnds?<p>The last objective already ends the mission.</p>
+                        :missionEnds?.trigger==='manual'?<p>Change the final manual trigger before inserting an objective. Its script number must stay fixed.</p>
                         :doc.logic?.manualSource!=null?<p>Custom script source is active. Review it before generating objectives.</p>
                         :!xrEditable?<p>Use the editing window in orbit view to add objectives.</p>
                         :campaignMission.loadout?<button type="button" disabled={assetBusy||!!props.activeJob}
@@ -4361,8 +4362,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           <p>Complete this step when a player enters the area. {doc.logic?.handwrittenSources?.some(source=>source.content.startsWith(nativeMissionBinding))
                             ?'Keeps the current mission start.':missionActivation==='manual'?'The mission starts by script.':'The mission starts with the map.'}</p>
                           <div className="button-row">
-                            <button type="button" disabled={addingArrival||assetBusy||!!props.activeJob} onClick={()=>void addArrival(false)}>Add objective</button>
-                            <button type="button" disabled={addingArrival||assetBusy||!!props.activeJob} onClick={()=>void addArrival(true)}>End mission here</button>
+                            <button type="button" disabled={addingArrival||assetBusy||!!props.activeJob} onClick={()=>void addArrival(false)}>{missionEnds?'Add before ending':'Add objective'}</button>
+                            {!missionEnds&&<button type="button" disabled={addingArrival||assetBusy||!!props.activeJob} onClick={()=>void addArrival(true)}>End mission here</button>}
                           </div>
                         </>}
                       {props.onImmersiveWorkspace&&<button type="button" disabled={addingArrival} onClick={()=>{

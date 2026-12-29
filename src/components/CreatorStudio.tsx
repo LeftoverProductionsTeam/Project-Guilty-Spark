@@ -16,7 +16,7 @@ import MissionSourceReview from './MissionSourceReview';
 import { ArrowDown, ArrowUp, Camera, ClipboardCheck, Download, Film, Flag, Plus, Server, ShieldCheck, Trash2 } from 'lucide-react';
 import type { LibraryEntry, MapInspection, Project, Vec3 } from '../types';
 import {
-  matchShotToCamera, squadBriefingIssue, emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, isCampaignRetryCheckpoint, moveMissionObjective,
+  matchShotToCamera, squadBriefingIssue, emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, isCampaignRetryCheckpoint, insertMissionObjective, moveMissionObjective,
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
@@ -568,8 +568,13 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     {pane === 'mission' && <section className="analysis-card mission-workspace">
       <div className="mission-tools">
       <div className="studio-heading">
-        <button className="primary" type="button" disabled={studio.missions.length >= 128} onClick={() => {const id=freshId();change({ ...studio,
-          missions: [...studio.missions, { id, title: `Beat ${studio.missions.length + 1}`, objective: '', trigger: 'manual', encounterName: '' }] }, 'Add mission beat');revealObjective(id);}}><Plus size={15}/> Add beat</button></div>
+        <button className="primary" type="button" disabled={studio.missions.length >= 128} onClick={() => {
+          const id=freshId();
+          try{
+            const missions=insertMissionObjective(studio.missions,{id,title:'Beat '+(studio.missions.length+1),objective:'',trigger:'manual',encounterName:''});
+            change({...studio,missions},'Add mission beat');revealObjective(id);
+          }catch(problem){setError(problem instanceof Error?problem.message:String(problem))}
+        }}><Plus size={15}/> Add beat</button></div>
       <div className="analysis-actions" aria-label="Campaign authoring tools">
         {onLevelEditor&&<button type="button" onClick={onLevelEditor}>Level editor</button>}
         {!recoveredSource&&project.quickForge?.gameMode==='campaign'&&onLevelEditor&&<>

@@ -501,6 +501,27 @@ export function missionBranchGroups(missions:MissionBeat[],allowDraft=false):Map
   }
   return groups;
 }
+/** Keep endings last and never shift the number of an existing manual callback. */
+export function missionEnding(missions:readonly MissionBeat[]){
+  return missions.find(row=>row.squadNumber==null&&(row.completeMission||row.trigger==='forerunnerExtractionSettled'));
+}
+
+export function insertMissionObjective(missions:readonly MissionBeat[],beat:MissionBeat):MissionBeat[]{
+  if(missions.length>=128)throw Error('Remove an objective before adding another.');
+  const ending=missionEnding(missions);
+  if(!ending)return [...missions,beat];
+  if(beat.completeMission||beat.trigger==='forerunnerExtractionSettled')
+    throw Error('This mission already has an ending. Edit its final objective to change the destination.');
+  const at=missions.indexOf(ending);
+  if(missions.slice(at).some(row=>row.trigger==='manual'))
+    throw Error('Adding a step here would renumber a manual script callback. Change the manual trigger or remove the ending first.');
+  if(missions.slice(at+1).some(row=>row.squadNumber==null))
+    throw Error('Move the mission ending to the last shared step before adding an objective.');
+  const next=[...missions.slice(0,at),beat,...missions.slice(at)];
+  missionBranchGroups(next,true);
+  return next;
+}
+
 export function moveMissionObjective(missions: MissionBeat[], index: number, offset: -1 | 1): MissionBeat[] {
   const target = index + offset;
   const beat = missions[index], neighbor = missions[target];

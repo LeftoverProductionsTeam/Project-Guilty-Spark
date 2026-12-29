@@ -286,6 +286,22 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  expect(binding.missions[1]).toMatchObject({triggerRef:'owned_exit',completeMission:true});
  expect(module.content).toMatch(/volume_test_objects[\s\S]*owned_exit[\s\S]*game_won/);
  await expect(reorderCampaignMission(finish,finish.studio!.missions[1].id,-1)).rejects.toThrow('stay last');
+ const extended=structuredClone(finish);
+ extended.quickForge!.logic!.triggers.push({...area,id:'c',name:'Depot',nativeName:'depot'});
+ await expect(addCampaignArrival(extended,'c',true,'startup')).rejects.toThrow('already has an ending');
+ const revised=await addCampaignArrival(extended,'c',false,'manual');
+ const review=await reviewNativeCampaignMission(revised);
+ expect(review.binding.activation).toBe('startup');
+ expect(review.binding.missions.map(row=>row.title)).toEqual(['Courtyard','Depot','Exit']);
+ expect(review.binding.missions[2].id).toBe(binding.missions[1].id);
+ expect(review.module.content).toMatch(/volume_test_objects[\s\S]*depot[\s\S]*owned_exit[\s\S]*game_won/);
+ const group={name:'bridge',count:2,startActive:true,actorPath:'characters/guard',position:[1,2,3] as [number,number,number]};
+ const doc={...extended.quickForge!,campaignEncounters:[group]};
+ const added=addClearObjective(doc,extended.studio!.missions,'bridge','clear');
+ expect(added.missions.map(row=>row.trigger)).toEqual(['triggerVolume','encounterCleared','triggerVolume']);
+ expect(added.missions.at(-1)?.completeMission).toBe(true);
+ expect(()=>addClearObjective(doc,[{...binding.missions[1],trigger:'manual'}],'bridge','clear')).toThrow(/renumber/);
+ expect(extended.studio!.missions).toHaveLength(2);
 });
 it('prepares Play with startup once, refreshes revised objectives and protects custom edits',async()=>{
  const project=campaignDraft();
