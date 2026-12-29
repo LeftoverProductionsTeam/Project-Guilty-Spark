@@ -240,6 +240,19 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
   }
   const checks=dependencies.map<BindingResult>(dependency=>{
     const [kind,name]=dependency.split(':');
+    if(source?.gameMode==='campaign'&&!source.native&&(kind==='vehicle'||kind==='device')){
+      const vehicle=kind==='vehicle';
+      const label=(vehicle?'Vehicle':'Device')+' · '+name;
+      const devices=source.logic?.devices.filter(d=>referenceMatches(d.nativeName,name))??[];
+      if(!vehicle&&!devices.length&&/^gs_obj_[a-f0-9]{12}$/.test(name))
+        return {dependency,label,status:'notInspectable',detail:'Spark assigns this device name during the build. Verify it in the compiled map.'};
+      const matches=vehicle?source.placements.filter(p=>referenceMatches(p.nativeName,name)):
+        source.placements.filter(p=>devices.some(d=>d.placementId===p.id));
+      const valid=matches.length===1&&(vehicle?matches[0].tagClass==='vehi'&&matches[0].nativeName===name:
+        devices.length===1&&devices[0].nativeName===name&&['ctrl','mach'].includes(matches[0].tagClass));
+      return {dependency,label,status:valid?'presentInAuthoringSource':'absentInAuthoringSource',
+        detail:valid?'Matches one placement in this project.':'In Level Editor, assign this exact name to one '+kind+' in Logic / Events.'};
+    }
     if(plan&&kind==='ai_encounter'&&dependency.includes(':expectedActors=')){
       const group=plannedGroups.get(name);
       if(group){

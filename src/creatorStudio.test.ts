@@ -9,6 +9,20 @@ import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
 
+it('resolves campaign event references against the current placements and refuses ambiguous names',()=>{
+ const source={gameMode:'campaign',placements:[{id:'door',tagClass:'mach'},{id:'hog',tagClass:'vehi',nativeName:'ride'}],
+  logic:{devices:[{placementId:'door',nativeName:'gate'}],triggers:[]}} as unknown as NonNullable<Project['quickForge']>;
+ const events={filename:'gs_logic.hsc',generatedOnly:true as const,content:'',warnings:[],
+  dependencies:['device:gate','vehicle:ride','device:gs_obj_123456789abc','vehicle:missing','hud_message:orders'],
+  hudMessages:[{name:'orders',text:'Board the vehicle'}]};
+ const statuses=()=>Object.fromEntries(inspectScenarioBindings([events],null,source).map(r=>[r.dependency,r.status]));
+ expect(statuses()).toMatchObject({'device:gate':'presentInAuthoringSource','vehicle:ride':'presentInAuthoringSource',
+  'device:gs_obj_123456789abc':'notInspectable','vehicle:missing':'absentInAuthoringSource','hud_message:orders':'presentInAuthoringSource'});
+ source.placements.push({...source.placements[1],id:'second',nativeName:'RIDE'});
+ source.placements.shift();
+ expect(statuses()).toMatchObject({'device:gate':'absentInAuthoringSource','vehicle:ride':'absentInAuthoringSource'});
+});
+
 it('prevents duplicate fight ownership across mission steps and squad sequences',async()=>{
   const beat={id:'hold',title:'Hold the gate',objective:'Defend',trigger:'encounterCleared' as const,encounterName:'reserve/source_squad'};
   expect(missionFightConflict([beat],['scouts','RESERVE'])).toContain('Hold the gate');

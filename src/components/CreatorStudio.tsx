@@ -174,11 +174,13 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   // Opening/collapsing controls must not regenerate every mission script and binding.
   const scriptReview=useMemo(()=>reviewCreatorScripts({studio,firefight:project.firefight,quickForge:project.quickForge},forerunnerMission,missionCinematic),
     [studio,project.firefight,project.quickForge,forerunnerMission,missionCinematic]);
-  const bindingChecks=useMemo(()=>inspectScenarioBindings(scriptReview.scripts,sourceInspection,project.quickForge,
+  const [eventReview,setEventReview]=useState<{id:string;doc:Project['quickForge'];script:ScriptExport}|null>(null);
+  const reviewedEvents=eventReview?.id===project.id&&eventReview.doc===project.quickForge?eventReview.script:undefined;
+  const bindingChecks=useMemo(()=>inspectScenarioBindings(reviewedEvents?[...scriptReview.scripts,reviewedEvents]:scriptReview.scripts,sourceInspection,project.quickForge,
       scriptReview.plannedCameras,
       nativeAreas?.scenarioVolumes,nativeAreas?.scenarioDevices,nativeAreas?.scenarioSquads,nativeAreas?.missionSource?.weapons,scenarioCameras,
       nativeAreas,studio.missions),
-    [scriptReview,sourceInspection,project.quickForge,nativeAreas,scenarioCameras,studio.missions]);
+    [reviewedEvents,scriptReview,sourceInspection,project.quickForge,nativeAreas,scenarioCameras,studio.missions]);
   const [exportSetupOpen,setExportSetupOpen]=useState(false);
   const campaignIds=useMemo(()=>campaignScriptIds(project.quickForge),[project.quickForge]);
   const [eventProject,setEventProject]=useState<string|null>(null);
@@ -248,12 +250,21 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const exporting=useRef(false);
   const [packing,setPacking]=useState(false);
   async function checkedCampaignEvents(){
+    if(reviewedEvents)return reviewedEvents;
     setPacking(true);
     const report=await call<import('../forge').GeometryReport>('quickforge_validate',{document:project.quickForge});
     const review=await withCampaignScripts({scripts:[],errors:[],plannedCameras:[]},campaignIds,report);
     if(activeProject.current!==project.id||latestProject.current!==project)
       throw Error('The project changed during export. Export again to use the latest edits.');
+    setEventReview({id:project.id,doc:project.quickForge,script:review.scripts[0]});
     return review.scripts[0];
+  }
+  async function reviewEvents(){
+    if(exporting.current)return;
+    exporting.current=true;
+    try{await checkedCampaignEvents();setError('');}
+    catch(problem){if(activeProject.current===project.id)setError(String(problem));}
+    finally{exporting.current=false;setPacking(false);}
   }
   async function exportSourcePack(only?:'mission'|'firefight') {
     if(exporting.current)return;
@@ -476,8 +487,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <small className="studio-hint">Check Scenario references for the actors and loadout to use. Build in Level Editor to include the scenario tags.</small>
       {scriptActivation==='mission'&&<small className="studio-hint">Automatic startup waits for a player. Choose manual activation to export a draft with unfinished scenario references.</small>}
     </div></details>
-    {(bindingChecks.length>0||scriptReview.errors.length>0) && <details className="analysis-card studio-bindings">
-      <summary>Scenario references · {scriptReview.errors.length?`${scriptReview.errors.length} script issues`:needsReview?`${needsReview} to review`:`${bindingChecks.length} checked`}</summary>
+    {(campaignIds.length>0||bindingChecks.length>0||scriptReview.errors.length>0) && <details className="analysis-card studio-bindings">
+      <summary>Scenario references · {campaignIds.length&&!reviewedEvents?'Campaign events unchecked':scriptReview.errors.length?`${scriptReview.errors.length} script issues`:needsReview?`${needsReview} to review`:`${bindingChecks.length} checked`}</summary>
+      {campaignIds.length>0&&!reviewedEvents&&<button type="button" disabled={packing} onClick={reviewEvents}>{packing?'Checking…':'Check campaign events and AI spawners'}</button>}
       {scriptReview.errors.map(message=><Notice key={message}>{message}</Notice>)}
       {checkableScenario&&native&&<div className="analysis-actions">
         {canReadScenario?<button type="button" disabled={readingNativeAreas}
