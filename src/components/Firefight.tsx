@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import MapSourceDrop from './MapSourceDrop';
 import { ArrowDown, ArrowUp, Copy, Plus, ShieldCheck, Trash2, Play, Flag, Download } from 'lucide-react';
-import { hudDefaults, resizeFirefightWaves, wavePopulation, isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
+import { useMapSpawnZones, hudDefaults, resizeFirefightWaves, wavePopulation, isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
 import { beginProjectMutation } from '../projectMutation';
 import { attachAssetImport, prepareFirefightImports } from '../nativeAssetImport';
 import { importSurvivalRules, reviewWaveEvents, exportHaloCeFirefightRound, matchGeneratedFirefightGroups, reviseSurvivalRules, scriptManifest, firefightSourceIssue, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
@@ -142,7 +142,7 @@ export default function Firefight({
   const [busy, setBusy] = useState(false);
   const config = project.firefight;
   const rulesFile=useRef<HTMLInputElement>(null);
-  const [review,setReview]=useState<{id:string;before:Project['firefight'];rules:FirefightConfig;events:ReturnType<typeof reviewWaveEvents>;logic:unknown}|null>(null);
+  const [review,setReview]=useState<{id:string;before:Project['firefight'];rules:FirefightConfig;events:ReturnType<typeof reviewWaveEvents>;logic:unknown;local:boolean;zones:Map<string,string>}|null>(null);
   useEffect(()=>setReview(null),[project.id,config]);
   async function exportRules(){
     if(!config||busy)return;
@@ -164,7 +164,12 @@ export default function Firefight({
       const rules=await call<FirefightConfig>('firefight_review_rules',{config:input});
       if(activeProject.current!==project.id||latestProject.current.firefight!==config)
         throw Error('The destination changed. Open the rules file again.');
-      setReview({id:project.id,before:config,rules,events:reviewWaveEvents(project,rules),logic:project.quickForge?.logic});
+      const zones=new Map<string,string>();
+      for(const wave of rules.waves)for(const group of wave.groups){
+        const id=group.spawnZoneId;
+        if(id)zones.set(id,config?.spawnZones.some(z=>z.enabled&&z.id===id)?id:'');
+      }
+      setReview({id:project.id,before:config,rules,zones,local:!!config?.spawnZones.some(z=>z.enabled),events:reviewWaveEvents(project,rules),logic:project.quickForge?.logic});
     }catch(problem){
       setError(problem instanceof SyntaxError?'Choose a valid Firefight rules JSON file.':String(problem));
     }finally{setBusy(false);}
@@ -173,7 +178,8 @@ export default function Firefight({
     if(!review||review.id!==project.id||review.before!==config)return;
     try{
       if(review.logic!==project.quickForge?.logic)throw Error('Map events changed. Reopen the rules file to review them again.');
-      const revision=importSurvivalRules(project,review.rules,new Map(review.events.map(row=>[row.key,row.target])));
+      const incoming=review.local&&config?useMapSpawnZones(review.rules,config.spawnZones,review.zones):review.rules;
+      const revision=importSurvivalRules(project,incoming,new Map(review.events.map(row=>[row.key,row.target])));
       if(edit(revision.project,'Import Firefight rules')===false)throw Error('Return to the editing window to import rules.');
       const match=sources.find(row=>row.sha256&&row.sha256===review.rules.sourceSha256);
       if(match)setSourceId(match.id);
@@ -484,7 +490,25 @@ export default function Firefight({
       </div>}
       {review&&review.id===project.id&&review.before===config&&<section className="forge-field">
         <strong>{review.rules.title} · {review.rules.waves.length} waves · {review.rules.spawnZones.length} spawn zones</strong>
-        <small>Replaces wave settings, loadout and zone positions. Map assets stay separate. Check spawn locations in the level editor.</small>
+        <small>Replaces waves and loadout. Map assets stay separate.</small>
+        {config?.spawnZones.some(z=>z.enabled)&&<label>Enemy positions
+          <select value={review.local?'map':'file'} onChange={e=>setReview({...review,local:e.target.value==='map'})}>
+            <option value="map">Keep this map’s zones</option>
+            <option value="file">Replace zones with file positions</option>
+          </select>
+        </label>}
+        {review.local&&config?<><small>Automatic groups use this map’s enabled zones.</small>
+          {[...review.zones].map(([id,value])=>{
+            const index=review.rules.spawnZones.findIndex(z=>z.id===id);
+            const source=review.rules.spawnZones[index];
+            return <label key={id}>{source?'File zone '+(index+1)+' · '+source.position.join(', '):'Missing zone '+id}
+              <select value={value} onChange={e=>setReview({...review,zones:new Map(review.zones).set(id,e.target.value)})}>
+                <option value="">Choose a map zone</option>
+                {config.spawnZones.map((z,i)=>z.enabled&&<option key={z.id} value={z.id}>Zone {i+1} · {z.position.join(', ')}</option>)}
+              </select>
+            </label>;
+          })}
+        </>:<small>Check imported positions in the level editor before playing.</small>}
         {review.events.map(row=>{
           const choose=(patch:Partial<typeof row.target>)=>setReview({...review,events:review.events.map(item=>item===row?{...row,target:{...row.target,...patch}}:item)});
           return <fieldset key={row.key}>

@@ -4,10 +4,10 @@ import {historyReducer,initialHistory} from './editor';
 import {workshopRoomContents,applyWorkshopSet} from './forge';
 import {boxBrush,saveVolumePrefab,tunnelDefaults,transformWorkshopSet} from './bspWorkshop';
 import {setWaveSupply,waveSupplyOwners,removeLogicReferences} from './nativeLogic';
-import {editWaveTimeline,transformWorkshopZones,nativeZoneAssignments} from './firefight';
+import {useMapSpawnZones,editWaveTimeline,transformWorkshopZones,nativeZoneAssignments} from './firefight';
 import { describe, expect, it, assert } from 'vitest';
 import {emptyCreatorStudio} from './creatorStudio';
-import { importSurvivalRules, reviewWaveEvents, exportHaloCeFirefight, reviseSurvivalRules, updatePreparedSurvival, firefightSourceIssue, attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
+import { exportProjectFirefight, importSurvivalRules, reviewWaveEvents, exportHaloCeFirefight, reviseSurvivalRules, updatePreparedSurvival, firefightSourceIssue, attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
 import type { Project } from './types';
 import { encounterPreset,applyEncounter,wavePopulation,resizeFirefightWaves,defaultNativePlayerProfile, type FirefightConfig } from './firefight';
 export function nativeRoundFixture():FirefightConfig {
@@ -251,6 +251,26 @@ describe('native round attachment to existing source document',()=>{
     assert.equal(doc.logic!.rules.length,0);
     level.logic!.rules[0].actions.unshift({kind:'delay',seconds:2});
     assert.throws(()=>setWaveSupply(scheduled,'d0','first',1,true),/Logic/);
+  });
+  it('uses map positions in the exported encounter plan for fixed and automatic groups',()=>{
+    const base=project();base.history=[];
+    const local=base.firefight!.spawnZones;
+    local[0].enabled=false;
+    local.push({id:'gate',position:[9,4,1],enabled:true,radius:3,facingDegrees:90},
+      {id:'ridge',position:[4,2,1],enabled:true,radius:2,facingDegrees:-90});
+    const incoming=nativeRoundFixture();
+    incoming.waves[0].groups[0].spawnZoneId='first';
+    expect(()=>useMapSpawnZones(incoming,local,new Map())).toThrow(/destination/);
+    expect(()=>useMapSpawnZones(incoming,local,new Map([['first','first']]))).toThrow(/destination/);
+    const rules=useMapSpawnZones(incoming,local,new Map([['first','gate']]));
+    expect(rules.waves[1].groups[0].spawnZoneId).toBeUndefined();
+    expect(incoming.waves[0].groups[0].spawnZoneId).toBe('first');
+    const changed=importSurvivalRules(base,rules,new Map());
+    const prepared=attachNativeFirefightRound(changed.project);
+    const plan=exportProjectFirefight(JSON.parse(JSON.stringify(prepared))).scenarioPlan!;
+    expect(plan.encounters.map(e=>e.zone)).toEqual([
+      {number:2,position:[9,4,1],radius:3,facingDegrees:90},
+      {number:3,position:[4,2,1],radius:2,facingDegrees:-90}]);
   });
   it('matches imported waves explicitly and preserves linked actions through Undo',()=>{
     const base=project();base.history=[];

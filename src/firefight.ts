@@ -373,6 +373,20 @@ export function encounterPreset(config:FirefightConfig, name:string, waveId='',r
 }
 
 export const actorKey=(path:string)=>path.replaceAll('\\','/').toLowerCase();
+function destinationZone(id:string|null|undefined,zones:ReadonlyMap<string,string>,available:SpawnZone[]){
+  if(!id)return undefined;
+  const target=zones.get(id);
+  if(!available.some(z=>z.enabled&&z.id===target))throw Error('Choose a destination for each spawn zone.');
+  return target;
+}
+
+/** Reuse the receiving level's spatial layout without changing the imported wave identities. */
+export function useMapSpawnZones(plan:FirefightConfig,spawnZones:SpawnZone[],zones:ReadonlyMap<string,string>){
+  if(!spawnZones.some(z=>z.enabled))throw Error('Enable a map zone or use the imported positions.');
+  return {...plan,spawnZones,waves:plan.waves.map(wave=>({...wave,groups:wave.groups.map(group=>
+    group.spawnZoneId?{...group,spawnZoneId:destinationZone(group.spawnZoneId,zones,spawnZones)}:group)}))};
+}
+
 export function applyEncounter(config:FirefightConfig,preset:EncounterPreset,available:EnemyType[],
   actors:Map<string,string>,zones:Map<string,string>,placement:boolean|{waveId:string;replace:boolean}):FirefightConfig {
   const enemies=[...config.enemies],ids=new Map<string,string>();
@@ -400,8 +414,7 @@ export function applyEncounter(config:FirefightConfig,preset:EncounterPreset,ava
     return {...w,id:crypto.randomUUID(),groups:w.groups.map(g=>{
       const enemyId=ids.get(g.enemyId);
       if(!enemyId)throw Error('Save the preset again with a valid enemy for each group.');
-      const spawnZoneId=g.spawnZoneId?zones.get(g.spawnZoneId):undefined;
-      if(g.spawnZoneId&&!config.spawnZones.some(z=>z.enabled&&z.id===spawnZoneId))throw Error('Choose a destination for each spawn zone.');
+      const spawnZoneId=destinationZone(g.spawnZoneId,zones,config.spawnZones);
       return {...g,enemyId,spawnZoneId};
     })};
   });
