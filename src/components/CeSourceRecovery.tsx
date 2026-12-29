@@ -41,6 +41,8 @@ export default function CeSourceRecovery({
     [status, setStatus] = useState<Status | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [pollError, setPollError] = useState('');
   const scope = useRef(0);
   const jobKey = `ce-recovery.${target.id}`;
   const [jobId, setJobId] = useMapState<string | null>(project.id, jobKey, null);
@@ -55,6 +57,7 @@ export default function CeSourceRecovery({
     };
   }, [project.id, target.id, target.tagsDirectory, target.invaderDirectory, project.activeBuildTarget]);
   useEffect(() => {
+    setPollError('');
     if (!native || !jobId) return;
     let alive = true,
       running = false,
@@ -67,7 +70,7 @@ export default function CeSourceRecovery({
           projectId: project.id,
           jobId,
         });
-        if (next.projectId !== project.id || next.targetId !== target.id)
+        if (next.jobId !== jobId || next.projectId !== project.id || next.targetId !== target.id)
           throw Error('Source recovery belongs to a different target.');
         if (alive) {
           setStatus(next);
@@ -78,7 +81,8 @@ export default function CeSourceRecovery({
         }
       } catch (e) {
         if (alive) {
-          setError(String(e));
+          setStatus(null);
+          setPollError(String(e));
           terminal = true;
           clearInterval(timer);
         }
@@ -92,7 +96,7 @@ export default function CeSourceRecovery({
       alive = false;
       clearInterval(timer);
     };
-  }, [project.id, target.id, jobId]);
+  }, [project.id, target.id, jobId, retry, target.tagsDirectory, target.invaderDirectory, project.activeBuildTarget]);
   async function action(work: () => Promise<void>) {
     const token = scope.current;
     setBusy(true);
@@ -179,7 +183,18 @@ export default function CeSourceRecovery({
           </button>
         </>
       )}
-      {status && <p role="status">{status.message}</p>}
+      {pollError ? (
+        <>
+          <p role="alert">Could not check the copy. {pollError}</p>
+          <button type="button" className="small-button" onClick={() => setRetry(value => value + 1)}>
+            Check copy again
+          </button>
+        </>
+      ) : status && (
+        status.status === 'failed'
+          ? <p role="alert">{status.message} Review the CE corrections again before retrying.</p>
+          : <p role="status">{status.message}</p>
+      )}
       {status?.status === 'ready' && status.tagsDirectory && (
         <>
           <button
