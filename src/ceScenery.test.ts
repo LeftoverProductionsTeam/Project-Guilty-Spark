@@ -1,6 +1,6 @@
 import { exportMeshObj } from './haloObj';
 import { expect, it } from 'vitest';
-import { sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
+import { placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
@@ -94,6 +94,24 @@ const mapWithShaders: MapInspection = {...inspection,sha256:'c'.repeat(64),tags:
   {...meta,id:3,index:2,class:'bitm',path:'props/rock',references:[]},
   {...meta,id:4,index:3,class:'bitm',external:true,path:'ground/grass',references:[]},
 ]};
+
+it('restores embedded artwork on file placement and preserves later shader choices on reuse',()=>{
+  const base={...project,assets:[],scene:[]} as Project;
+  const model={...asset,name:'renamed.obj',materials:['billboard']};
+  const mesh={...mapped,artworkSha256:'e'.repeat(64)};
+  const file={project:{...base,assets:[model]},asset:model,mesh};
+  const first=placeImportedScenery(base,base,file,inspection,[4,5,6]);
+  expect(first.assignedArtwork).toBe(true);
+  expect(first.object.position).toEqual([4,5,6]);
+  expect(first.project.ceSceneryMaterials?.stone?.billboard).toBe(savedSceneryPath(mesh.artworkSha256));
+  expect(base.scene).toEqual([]);
+  const edited=assignCeShader(first.project,model,'billboard','props/rock');
+  const again=placeImportedScenery(edited,edited,{...file,project:edited},inspection,undefined,true);
+  expect(again.assignedArtwork).toBe(false);
+  expect(again.project.scene).toHaveLength(2);
+  expect(again.project.ceSceneryMaterials?.stone?.billboard).toBe('props/rock');
+  expect(placeImportedScenery(base,base,{...file,mesh:mapped},inspection).assignedArtwork).toBe(false);
+});
 
 it('assigns copied artwork only on a new single-material CE placement',()=>{
   const model={...asset,materials:['billboard']};

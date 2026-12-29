@@ -1,4 +1,5 @@
-import type { Asset, CeSceneryLod, MapInspection, MeshData, OpenProject, Project, Tag, Vec3 } from './types';
+import { importedPlacement } from './modelImport';
+import type { Asset, AssetResult, CeSceneryLod, MapInspection, MeshData, OpenProject, Project, Tag, Vec3 } from './types';
 import { assignNearModel, nearModelChoices } from './ceSceneryLods';
 
 function standardCeSource(project: Project, inspection: MapInspection) {
@@ -52,6 +53,16 @@ export function ceShaderChoices(shaders: CeMapShaders) {
 export function savedSceneryPath(digest?:string|null) {
   return digest && /^[a-f0-9]{64}$/.test(digest)
     ? 'scenery/spark_art/gs_'+digest.slice(0,32)+'_art' : undefined;
+}
+
+// File picker, dropped OBJ and in-window transfers share the native mesh and
+// the same undoable placement. Never infer artwork from the file name.
+export function placeImportedScenery(target:Project,latest:Project|undefined,
+  result:Pick<AssetResult,'project'|'asset'|'mesh'>,inspection:MapInspection|null|undefined,
+  position?:Vec3,reuse=false){
+  const {object,project:placed}=importedPlacement(target,latest,result,position,reuse);
+  const project=applyCopiedSceneryArtwork(placed,inspection,result.asset,result.mesh,reuse);
+  return {object,project,assignedArtwork:project!==placed};
 }
 
 // A fresh one-material transfer is unambiguous. Never change a reused model's

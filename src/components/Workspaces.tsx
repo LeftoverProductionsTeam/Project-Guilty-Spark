@@ -254,7 +254,7 @@ export function Assets({
             {native&&mesh?.artworkSha256&&<label>
               <input type="checkbox" disabled={exportingObj} checked={includeArtwork}
                 onChange={event=>setArtworkSelection(event.target.checked?collisionKey:null)}/>
-              Include original texture in OBJ for Spark
+              Include the saved texture in the Spark OBJ
             </label>}
             <button type="button" className="small-button" disabled={!mesh || !asset || exportingObj} title="Save the mesh with its material names and any linked Spark collision." onClick={async () => {
               try {
@@ -269,7 +269,7 @@ export function Assets({
                     {id:project.id,...assetMeshScope(project,asset)}):undefined);
                 downloadLocalText(output.name+'.obj',output.obj);
                 setArtworkSelection(null);
-                setExchangeFeedback(`Exported ${result.triangles} triangles in ${result.groups} surface ${result.groups===1?'group':'groups'}. ${hull?'Linked collision included. ':''}${includeArtwork?'Saved texture included. ':''}Assign shaders after import.`);
+                setExchangeFeedback(`Exported ${result.triangles} triangles in ${result.groups} surface ${result.groups===1?'group':'groups'}. ${hull?'Linked collision included. ':''}${includeArtwork?'Saved texture included. Spark applies it automatically to new single-material CE placements with texture coordinates.':'Assign shaders after import.'}`);
               } catch (error) { setExchangeFeedback(`OBJ export rejected: ${String(error)}`); }
               finally {setExportingObj(false);}
             }}>{exportingObj?'Checking model…':'Export selected mesh OBJ'}</button>
