@@ -50,9 +50,9 @@ export function packagePlacement(value:unknown):CopiedModel['placement']{
   if(value===undefined)return;
   const triple=(v:unknown):v is Vec3=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
   if(!value||typeof value!=='object'||!('rotation' in value)||!triple(value.rotation))
-    throw Error('Invalid rotation in the model ZIP. Export the model again.');
+    throw Error('Invalid rotation in the model package. Export the model again.');
   if(!('position' in value))return {rotation:[...value.rotation]};
-  if(!triple(value.position))throw Error('Invalid position in the model ZIP. Export the model again.');
+  if(!triple(value.position))throw Error('Invalid position in the model package. Export the model again.');
   return {rotation:[...value.rotation],position:[...value.position]};
 }
 
@@ -84,6 +84,7 @@ export function copiedModelName(label:string,datum:number){
 /** Open Spark's flat Halo 2 model package in memory. Native OBJ and DDS validation
  * still runs before registration. Never follow paths from the material library. */
 export async function readModelPackage(file:Blob):Promise<CopiedModel>{
+  if('name' in file&&typeof file.name==='string'&&/\.obj$/i.test(file.name))return readSparkObj(file);
   const invalid=()=>Error('Choose a Spark Halo 2 textured OBJ ZIP. Export it again if the files were changed.');
   if(!file.size||file.size>SOURCE_TREE_LIMIT)throw invalid();
   const bytes=new Uint8Array(await file.arrayBuffer());
@@ -122,6 +123,31 @@ export async function readModelPackage(file:Blob):Promise<CopiedModel>{
   const copyName=copiedModelName(info.modelLabel,info.model);
   const body=obj.slice(obj.indexOf('\n')+1).replace(/^o [^\n]+$/m,'o '+copyName.slice(0,60));
   return withModelArtwork({name:copyName,placement:packagePlacement(info.cePlacement),obj:[...origin,body].join('\n')},btoa(chunks.join('')),payload);
+}
+
+// Keep placement outside the registered source identity. The native reader
+// accepts this comment before the visible geometry, never inside the hull.
+const transferLine='\n# spark-placement-v1 ';
+export function sparkObjFile(model:CopiedModel){
+  const start=model.obj.indexOf('\n# Bitmap ');
+  const end=model.obj.indexOf('\n',start+1);
+  if(start<0||end<0)throw Error('Choose a textured Halo 2 model again.');
+  const metadata=JSON.stringify({name:model.name,placement:packagePlacement(model.placement)});
+  const file=new Blob([model.obj.slice(0,end),transferLine,metadata,model.obj.slice(end)],{type:'text/plain;charset=utf-8'});
+  if(file.size>48*1024*1024)throw Error('This file exceeds 48 MiB. Use Copy to transfer the model directly.');
+  return file;
+}
+async function readSparkObj(file:Blob):Promise<CopiedModel>{
+  const invalid=()=>Error('Choose a textured Spark OBJ saved from Halo 2. For other OBJ files use Import model.');
+  if(!file.size||file.size>48*1024*1024)throw invalid();
+  const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+  const start=text.indexOf(transferLine),end=text.indexOf('\n',start+1);
+  if(!text.startsWith('# spark-dds-v1 ')||start<0||end<0||end-start>512||
+      text.indexOf(transferLine,end)>=0||!text.startsWith('# Bitmap ',text.lastIndexOf('\n',start-1)+1))throw invalid();
+  let data;
+  try{data=JSON.parse(text.slice(start+transferLine.length,end));}catch{throw invalid();}
+  if(typeof data?.name!=='string'||!/^h2_[a-zA-Z0-9_-]{1,60}_[a-f0-9]{1,8}_dds$/.test(data.name))throw invalid();
+  return {name:data.name,placement:packagePlacement(data.placement),obj:text.slice(0,start)+text.slice(end)};
 }
 
 let selection:CopiedModel|null=null;

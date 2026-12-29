@@ -474,7 +474,7 @@ export default function ViewportAssetLibrary({
           {importModel && <button type="button" aria-label="Import model" disabled={unavailable} onClick={()=>importModel()}
             title={modelImportHelp+' '+modelImportScope}><Box size={15}/><span>Import model</span></button>}
           {importModel&&<>
-            <input hidden key={projectId} disabled={unavailable||!active} ref={packagePicker} type="file" accept=".zip" aria-label="Choose a Spark model ZIP"
+            <input hidden key={projectId} disabled={unavailable||!active} ref={packagePicker} type="file" accept=".zip,.obj" aria-label="Choose a Spark model ZIP or OBJ"
               onChange={async event=>{
                 const input=event.currentTarget,file=input.files?.[0];
                 input.value='';
@@ -488,9 +488,9 @@ export default function ViewportAssetLibrary({
                 }catch(error){if(input===packagePicker.current)setPackageError(error instanceof Error?error.message:String(error));}
                 finally{setReadingPackage(false);}
               }}/>
-            <button type="button" aria-label={readingPackage?'Reading model ZIP':'Import model ZIP'} disabled={unavailable||readingPackage||!!pendingPackage} onClick={()=>packagePicker.current?.click()}
-              title="Place a Spark Halo 2 OBJ ZIP with its texture and any linked collision at the view center">
-              <Package size={15}/><span>{readingPackage?'Reading…':'Import model ZIP'}</span></button>
+            <button type="button" aria-label={readingPackage?'Reading Spark model':'Import Spark model'} disabled={unavailable||readingPackage||!!pendingPackage} onClick={()=>packagePicker.current?.click()}
+              title="Import a Halo 2 Spark OBJ or ZIP with its texture, linked collision and optional placement">
+              <Package size={15}/><span>{readingPackage?'Reading…':'Import Spark model'}</span></button>
           </>}
           {importModel&&modelCopy&&<>
             <button type="button" disabled={unavailable} title={modelCopy.name+(modelCopy.placement?.position?' · Keep source position and rotation':modelCopy.placement?' · Keep source rotation at view center':' · Place at view center')}
@@ -534,7 +534,7 @@ export default function ViewportAssetLibrary({
         <button onClick={()=>updateBookmarks(b,true)}>Remove from collection</button>
       </div>)}
       {sourceBusy && <small role="status">Reading source assets…</small>}
-      {pendingPackage?.placement&&importModel&&<div className="button-row" role="group" aria-label="Place model from ZIP">
+      {pendingPackage?.placement&&importModel&&<div className="button-row" role="group" aria-label="Place Spark model">
         <small>{pendingPackage.name} · Choose where to place this model</small>
         <button disabled={unavailable} onClick={()=>{importModel({...pendingPackage,placement:undefined});setPendingPackage(null);}}>View center</button>
         <button disabled={unavailable} onClick={()=>{importModel({...pendingPackage,placement:{rotation:pendingPackage.placement!.rotation}});setPendingPackage(null);}}>View center with saved rotation</button>

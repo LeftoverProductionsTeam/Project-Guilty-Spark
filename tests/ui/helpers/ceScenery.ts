@@ -451,9 +451,9 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
     const library=main.locator('.viewport-asset-library:visible');
     if(!await library.isVisible())await main.getByRole('button',{name:'Asset Library',exact:true}).first().click();
     const file={name:'sign.zip',mimeType:'application/zip',buffer:extra.modelZip};
-    const picker=library.getByLabel('Choose a Spark model ZIP',{exact:true});
-    const options=library.getByRole('group',{name:'Place model from ZIP'});
-    await expect(library.getByRole('button',{name:'Import model ZIP',exact:true})).toBeEnabled();
+    const picker=library.getByLabel('Choose a Spark model ZIP or OBJ',{exact:true});
+    const options=library.getByRole('group',{name:'Place Spark model'});
+    await expect(library.getByRole('button',{name:'Import Spark model',exact:true})).toBeEnabled();
     await picker.setInputFiles(file);
     await options.getByRole('button',{name:'Cancel',exact:true}).click();
     await expect(options).toHaveCount(0);

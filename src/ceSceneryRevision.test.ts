@@ -75,7 +75,7 @@ it('keeps package placement separate from source identity and rejects malformed 
   expect(placement?.position).toEqual([1,2,3]);
   expect(packagePlacement({rotation:pose.rotation})).toEqual({rotation:pose.rotation});
   for(const invalid of [null,{}, {rotation:[1,2]}, {...pose,position:[1,NaN,2]}, {...pose,rotation:[1,'2',3]}])
-    expect(()=>packagePlacement(invalid)).toThrow(/model ZIP/);
+    expect(()=>packagePlacement(invalid)).toThrow(/model package/);
 });
 
 it('registers a model once and records only its requested position in Undo and Redo',()=>{

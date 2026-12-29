@@ -8,7 +8,7 @@ import { SOURCE_FILE_LIMIT } from '../sourceZip';
 import { copyTexture, currentTexture, subscribeTexture, decodeHaloDds } from '../haloDds';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
 import { mccCollisionMesh, mccCollisionSource, exportMeshObj, mccRigidMesh, mccTexturedObj, ceTextureOptions, ceImpactMaterials, verifyCeBitmapLayout, type MccCollision, type MccRigidSection } from '../haloObj';
-import { copiedModelName, copiedPlacement, withModelArtwork, currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
+import { sparkObjFile, copiedModelName, copiedPlacement, withModelArtwork, currentModelCopy, setModelCopy, subscribeModelCopy } from '../modelImport';
 import './editionMaps.css';
 
 type Source = { path: string; member: string | null };
@@ -198,9 +198,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       ].join('\n')};
       const output=withTexture?{...withModelArtwork(model,result.encoded,result.hash),impact:selected}:model;
       if(saveFile){
-        const file=new Blob([output.obj],{type:'text/plain;charset=utf-8'});
-        if(file.size>48*1024*1024)throw Error('This file exceeds 48 MiB. Use Copy to transfer the model directly.');
-        downloadLocalBlob(output.name+'.obj',file);
+        downloadLocalBlob(output.name+'.obj',sparkObjFile(output));
       }else setModelCopy(output,withTexture?artwork(result.bytes):undefined);
       setProblem('');
     }catch(error){setProblem(String(error));}
@@ -257,7 +255,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
           {Object.keys(collisionOverrides).length>0&&<button type="button" disabled={busy} onClick={()=>setCollisionOverrides({})}>Reset groups</button>}
         </details>}
       {!options?.direct&&<small>For textured CE placement, use a DDS up to 16 MiB with power-of-two dimensions up to 4096. You can still copy geometry and assign a map shader.</small>}
-      {pose&&<label>Placement for copy and OBJ ZIP
+      {pose&&<label>Placement for copy and export
         <select disabled={busy} value={placementMode} onChange={e=>setPlacementMode(e.target.value as typeof placementMode)}>
           <option value="local">Place at view center</option>
           <option value="rotation">View center with source rotation</option>
@@ -287,7 +285,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
       </>}
       </>:options?.direct?<><button type="button" disabled={busy} onClick={()=>copyModel(collision!==undefined,true,true)}>
         Save textured Spark OBJ{collision!==undefined?' with collision':''}</button>
-        <small>Too large for ZIP. Import this OBJ in Spark to keep the texture and impact settings. Place it again or use Copy to transfer its pose.</small>
+        <small>Too large for ZIP. Use Asset Library → Import Spark model to keep the texture, impact settings and selected placement.</small>
       </>:<small>This texture exceeds the 2 MiB ZIP entry limit. Export the DDS separately.</small>}
     </>}
     {result&&result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy} onClick={()=>{

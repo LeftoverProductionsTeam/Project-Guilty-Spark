@@ -73,7 +73,7 @@ if(process.argv.includes('--zanzibar-section')){
     console.log('Collision passed');
   }
   const result=exportMeshObj(model,'no_swimming');
-  const {copiedModelName,readModelPackage,setModelCopy,currentModelCopy,subscribeModelCopy,matchingModelCopy,withModelArtwork,workshopModelExport}=await import('../src/modelImport.ts');
+  const {copiedModelName,sparkObjFile,readModelPackage,setModelCopy,currentModelCopy,subscribeModelCopy,matchingModelCopy,withModelArtwork,workshopModelExport}=await import('../src/modelImport.ts');
   const changes=[];
   const stop=subscribeModelCopy(()=>changes.push(currentModelCopy()?.name));
   setModelCopy({name:'h2_no_swimming_e2de00c8',obj:result.text});
@@ -293,6 +293,17 @@ if(process.argv.includes('--zanzibar-section')){
         const direct=withModelArtwork({name:directName,obj:transferOrigin+'# CE impact metal_thin\n'+
           exportMeshObj(model,directName).text+mccCollisionSource(section.collision,overrides)},encoded,source.payloadSha);
         assert.deepEqual(reopened.placement,cePlacement);
+        for(const placement of [undefined,{rotation:[1,2,3]},{rotation:[1,2,3],position:[4,5,6]}]){
+          const saved=sparkObjFile({...direct,placement});
+          const restored=await readModelPackage(new File([saved],'renamed.obj'));
+          assert.equal(restored.name,direct.name);
+          assert.equal(restored.obj,direct.obj);
+          assert.deepEqual(restored.placement,placement);
+          if(placement?.position){
+            const broken=(await saved.text()).replace('"position":[4,5,6]','"position":[null,5,6]');
+            await assert.rejects(readModelPackage(new File([broken],'broken.obj')),/Invalid position/);
+          }
+        }
         assert.equal(reopened.name,direct.name);
         assert.equal(digest(Buffer.from(reopened.obj)),digest(Buffer.from(direct.obj)));
         assert(reopened.obj.endsWith(mccCollisionSource(section.collision,overrides)));
