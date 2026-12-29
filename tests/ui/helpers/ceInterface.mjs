@@ -22,8 +22,12 @@ const settings=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('guilty-s
 const tab=(page,name)=>page.getByRole('tab',{name,exact:true}).click({timeout:12000});
 const image=(page,selector)=>page.locator(selector).evaluate(el=>getComputedStyle(el).backgroundImage);
 async function openStudio(page,id){
-  await chooseTool(page,'Map library');
-  await page.locator('.map-card[data-project-id="'+id+'"]').click({timeout:15000});
+  const restored=page.locator('[data-map-tab-id="'+id+'"]');
+  if(await restored.isVisible()) await restored.click();
+  else {
+    await chooseTool(page,'Map library');
+    await page.locator('.map-card[data-project-id="'+id+'"]').click({timeout:15000});
+  }
   await page.locator('[data-map-tab-id="'+id+'"]').waitFor({state:'attached',timeout:20000});
   await chooseTool(page,'Settings & tools');
   await tab(page,'Interface Studio');
@@ -209,6 +213,9 @@ export async function verifyCeInterface(page,map,invoke,restart){
     uiVolume:.24,uiAudioEnabled:true,cues:{confirm:expected,select:expected}});
   expect(Object.keys(saved.cues.confirm).sort()).toEqual([...Object.keys(expected),'label'].sort());
   page=await restart();
+  const reopened=await invoke(page,'bootstrap');
+  expect(reopened.entries.map(entry=>entry.id)).toContain(projectId);
+  await page.reload();
   await openStudio(page,projectId);
   await tab(page,'Header art');
   await expect.poll(()=>framePixels(page),{timeout:15000}).toEqual({width:18,height:12,visible:38});
