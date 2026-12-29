@@ -4,7 +4,7 @@
  */
 import { exportMeshJms, meshNormals } from './haloJms.ts';
 import { encodeHaloSourceTiff, haloTiffSize, type RgbaSource } from './haloTiff.ts';
-import { SOURCE_FILE_LIMIT, sourceTreeZip, sourceZip } from './sourceZip.ts';
+import { crc32, SOURCE_FILE_LIMIT, sourceTreeZip, sourceZip } from './sourceZip.ts';
 import type { MeshData } from './types';
 import { assertInterchangePrecision } from './haloInterchangePrecision.ts';
 import { objSurfaceGroups, verifyOwnObjSerialization } from './haloObjRoundTrip.ts';
@@ -207,6 +207,27 @@ export function verifyCeBitmapLayout(dds:Uint8Array,tag:Uint8Array) {
   return {width:src.getUint32(16,true),height:src.getUint32(12,true)};
 }
 
+// Original Spark serializer for a CE v2 shader_model with only a base map.
+// Layout checked against Invader's new-tag output (see COMMUNITY_CREDITS.md).
+function ceBaseShader(material:string) {
+  const path=new TextEncoder().encode('bitmaps\\'+material);
+  const bytes=new Uint8Array(504+path.length+1);
+  const view=new DataView(bytes.buffer);
+  view.setUint32(36,0x736f736f); // soso
+  view.setUint32(44,64);
+  view.setUint16(56,2);
+  bytes[59]=255;
+  view.setUint32(60,0x626c616d); // blam
+  for(const offset of [228,252,284,420]){
+    view.setUint32(offset,0x6269746d); // bitm
+    view.setUint32(offset+12,0xffffffff);
+  }
+  view.setUint32(236,path.length);
+  bytes.set(path,504);
+  view.setUint32(40,~crc32(bytes.subarray(64)));
+  return bytes;
+}
+
 /** Keep the chosen local image attached through a standard OBJ material library.
  * The source shader is identified but its runtime effects aren't reproduced. */
 export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
@@ -229,6 +250,7 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
     if(physics.topology.boundaryEdges)throw Error('Collision must form a closed surface for CE.');
     const bitmap='bitmaps/'+visual.materials[0]+'.tif';
     const bitmapTag=ceBitmap?'tags/bitmaps/'+visual.materials[0]+'.bitmap':null;
+    const shaderTag=ceBitmap?'tags/shaders/'+visual.materials[0]+'.shader_model':null;
     if(ceBitmap){
       const size=verifyCeBitmapLayout(dds,ceBitmap);
       if(size.width!==ceSource.width||size.height!==ceSource.height)
@@ -241,9 +263,10 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
       target:'Halo CE JMS 8200 source',unitsPerWorldUnit:100,collision:collision.datum,
       collisionMaterialIds:collision.materials,physicsMaterials:physics.materials,
       renderMaterials:visual.materials,texture:stem+'.dds',
-      bitmapTag,bitmapSource:includeTiff?bitmap:null,bitmapWidth:ceSource.width,bitmapHeight:ceSource.height,
-      pending:[...(bitmapTag?[]:['CE bitmap tag creation']),'shader and physics material assignment','native compilation','playtest']};
+      bitmapTag,shaderTag,bitmapSource:includeTiff?bitmap:null,bitmapWidth:ceSource.width,bitmapHeight:ceSource.height,
+      pending:[...(bitmapTag?[]:['CE bitmap tag creation','shader assignment']),'physics material assignment','native compilation','playtest']};
     return sourceTreeZip([
+      ...(shaderTag?[{name:shaderTag,contents:ceBaseShader(visual.materials[0])}]:[]),
       ...(bitmapTag&&ceBitmap?[{name:bitmapTag,contents:ceBitmap}]:[]),
       ...(includeTiff?[{name:bitmap,contents:encodeHaloSourceTiff(ceSource)}]:[]),
       {name:'models/base superhigh.jms',contents:visual.text},

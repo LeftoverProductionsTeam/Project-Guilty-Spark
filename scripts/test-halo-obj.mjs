@@ -183,6 +183,7 @@ if(process.argv.includes('--zanzibar-section')){
         assert.deepEqual(ce[manifest.texture],bytes);
         assert.equal(manifest.bitmapSource,'bitmaps/'+manifest.renderMaterials[0]+'.tif');
         assert.equal(manifest.bitmapTag,null);
+        assert.equal(manifest.shaderTag,null);
         // Exercise the archive boundary separately from the installed Rust encoder.
         const frame=Buffer.alloc(bytes.length+156);
         frame[47]=64;frame[57]=7;frame.write('blam',60);frame[69]=1;
@@ -197,6 +198,10 @@ if(process.argv.includes('--zanzibar-section')){
         const included=packed(),infoTag=JSON.parse(Buffer.from(included['source.json']).toString());
         assert.equal(infoTag.bitmapTag,'tags/bitmaps/'+manifest.renderMaterials[0]+'.bitmap');
         assert.deepEqual(Buffer.from(included[infoTag.bitmapTag]),frame);
+        assert.equal(infoTag.shaderTag,'tags/shaders/'+manifest.renderMaterials[0]+'.shader_model');
+        const shaderTag=Buffer.from(included[infoTag.shaderTag]);
+        assert.equal(shaderTag.toString('ascii',504,-1+shaderTag.length),'bitmaps\\'+manifest.renderMaterials[0]);
+        assert.equal(shaderTag.readUInt32BE(40),(~(await import('node:zlib')).crc32(shaderTag.subarray(64)))>>>0);
         assert(!infoTag.pending.includes('CE bitmap tag creation'));
         frame[frame.length-113]^=1;
         assert.throws(packed,/different image data/);

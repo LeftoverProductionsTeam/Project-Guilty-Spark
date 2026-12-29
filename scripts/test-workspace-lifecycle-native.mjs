@@ -911,6 +911,15 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
     expect((await read(...fields.flatMap(key=>['-G','bitmap_data[0].'+key]))).split(/\r?\n/))
       .toEqual(['128','256','dxt1','6']);
   }finally{await fs.unlink(tagPath);}
+  expect(manifest.shaderTag).toBe('tags/shaders/'+manifest.renderMaterials[0]+'.shader_model');
+  const shaderFile=tagFile.replace(/\.bitmap$/,'.shader_model');
+  const shaderPath=path.join(root,shaderFile);
+  await fs.writeFile(shaderPath,archive[manifest.shaderTag],{flag:'wx'});
+  try{
+    const fields=await runOwned(path.resolve('tools/invader/invader-edit.exe'),
+      ['-t',root,'-V','-G','base_map',shaderFile],{windowsHide:true,timeout:15000});
+    expect(fields.stdout.trim().replaceAll('\\','/').split(/\r?\n/)).toEqual(['matched',manifest.bitmapTag.slice(5)]);
+  }finally{await fs.unlink(shaderPath);}
   expect(Buffer.from(archive[manifest.texture]).subarray(128).equals(payload)).toBe(true);
   await action('Copy model, collision & texture for CE').click();
   await expect(panel).toContainText('Includes collision geometry',{timeout});
