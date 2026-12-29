@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { assemblyGradeLimit, switchbackRamp, reviewRouteGrade, routeRepairBend, assemblyRouteIssuePoint, closestEditableRoutePoint, crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
+import { assemblyGradeLimit, passageRails, switchbackRamp, reviewRouteGrade, routeRepairBend, assemblyRouteIssuePoint, closestEditableRoutePoint, crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -27,6 +27,33 @@ const plan: BspAssembly = {
   tunnelShaderPath: 'fixture/stone',
 };
 describe('Repair a route after clearance review',()=>{
+  it('matches native joined corners and checks the shorter rail when a passage widens',()=>{
+    const route:BspAssembly['tunnelPoints']=[[0,0,0],[8,0,1.8],[8,8,2]];
+    const [a,b]=passageRails(route,4);
+    expect([a.end,b.start,a.inside,b.inside]).toEqual([-1,1,6,6]);
+    expect([8+2*a.end,2]).toEqual([8-2,2*b.start]);
+    expect(reviewRouteGrade(route,.25,false,1)).toBeNull();
+    const repair=reviewRouteGrade(route,.25,false,4)!;
+    expect(repair.issue).toContain('inside edge');
+    expect(repair.points![1][2]).toBeLessThan(1.5);
+    expect(reviewRouteGrade(repair.points!,.25,false,4)).toBeNull();
+    expect(reviewRouteGrade(route,.25,false,16)?.issue).toContain('folds');
+  });
+  it('picks the outer wedge and follows the native floor diagonal in a rising turn',()=>{
+    const turn:BspAssembly={...plan,openRoad:false,tunnelWidth:4,tunnelHeight:3,tunnelPoints:[[0,0,0],[8,0,2],[8,8,2]]};
+    expect(assemblyTunnelContainsPoint(turn,[9.5,-1.8,2])).toBe(true);
+    expect(assemblyTunnelContainsPoint(turn,[9.5,-1.8,1.7])).toBe(false);
+    expect(assemblyTunnelContainsPoint(turn,[3,0,1])).toBe(true);
+    expect(assemblyTunnelContainsPoint(turn,[3,0,.8])).toBe(false);
+    expect(assemblyTunnelContainsPoint(turn,[10.2,-1.8,2])).toBe(false);
+  });
+  it('accepts opposing offsets, rejects reversals and reports collapsed inside rails',()=>{
+    const turn:BspAssembly['tunnelPoints']=[[0,0,0],[8,0,0],[8,3,0],[16,3,0]];
+    expect(passageRails(turn,4)[1].inside).toBe(3);
+    expect(reviewRouteGrade(turn,.35,false,4)).toBeNull();
+    expect(reviewRouteGrade([...turn.slice(0,3),[0,3,0]],.35,false,4)?.issue).toContain('Segment 2 folds');
+    expect(reviewRouteGrade([[0,0,0],[5,0,0],[0,0,0]],.35,false,1)?.issue).toContain('too sharply');
+  });
   it('extends steep crossings to either side with level aligned landings and a flat turning deck',()=>{
     for(const limit of [.25,.35])for(const side of [-1,1] as const){
       const ends:BspAssembly['tunnelPoints']=[[10,-20,12],[10,4,0]];

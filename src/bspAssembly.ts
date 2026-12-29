@@ -326,16 +326,42 @@ export function assemblyGradeLimit(plan:BspAssembly|null,route:AssemblyRouteKey)
   return route==='highGround'||(size&&(('road' in size&&size.road)||(size.width>=6&&size.height>=4)))?0.25:0.35;
 }
 
+/** Project the native tunnel_sides miter onto each segment's local X axis.
+ * Opposite turns cancel. A same-side turn consumes the inside rail. */
+export function passageRails(points:Vec3[],width:number){
+  const legs=points.slice(1).map(([x,y],i)=>{
+    const dx=x-points[i][0],dy=y-points[i][1],run=Math.hypot(dx,dy);
+    return {run,x:run?dx/run:0,y:run?dy/run:0};
+  });
+  const turns=points.map((_,i)=>{
+    const a=legs[i-1],b=legs[i];
+    if(!a||!b)return 0;
+    const denominator=1+a.x*b.x+a.y*b.y;
+    return denominator<0.125?null:(a.x*b.y-a.y*b.x)/denominator;
+  });
+  return legs.map(({run},i)=>{
+    const start=turns[i]??0,end=-(turns[i+1]??0);
+    const inside=run-Math.abs(end-start)*width/2;
+    const sharp=turns[i]===null||turns[i+1]===null;
+    return {start,end,run,inside,sharp,folded:inside<=0.002};
+  });
+}
+
 /** Keep each bend as close to its authored height as possible while reserving
  * enough remaining horizontal distance to reach the fixed far landing. */
-export function reviewRouteGrade(points:Vec3[],limit:number,fixedEnds=false){
+export function reviewRouteGrade(points:Vec3[],limit:number,fixedEnds=false,width=0){
   if(points.length<2)return null;
-  const run=points.map(([x,y],i)=>i?Math.hypot(x-points[i-1][0],y-points[i-1][1]):0);
-  const short=run.findIndex((d,i)=>i>0&&d<0.5);
-  if(short>0)return {issue:'Segment '+short+' is too short. Move its ends at least 0.5 units apart.',points:null};
+  const rails=passageRails(points,width);
+  const short=rails.findIndex(leg=>leg.run<0.5);
+  if(short>=0)return {issue:'Segment '+(short+1)+' is too short. Move its ends at least 0.5 units apart.',points:null};
+  const sharp=rails.findIndex(leg=>leg.sharp);
+  if(sharp>=0)return {issue:'Bend '+(sharp+1)+' turns too sharply. Spread the turn over more points.',points:null};
+  const fold=rails.findIndex(leg=>leg.folded);
+  if(fold>=0)return {issue:'Segment '+(fold+1)+' folds inside the bend. Move the points apart or reduce the width.',points:null};
+  const run=[0,...rails.map(leg=>leg.inside)];
   const steep=run.findIndex((d,i)=>i>0&&Math.abs(points[i][2]-points[i-1][2])>limit*d);
   if(steep<0)return null;
-  const issue='Segment '+steep+' exceeds the '+Math.round(limit*100)+'% '+(limit===0.25?'vehicle':'walking')+' grade.';
+  const issue='Segment '+steep+(rails[steep-1].inside<rails[steep-1].run-0.001?' inside edge':'')+' exceeds the '+Math.round(limit*100)+'% '+(limit===0.25?'vehicle':'walking')+' grade.';
   const first=fixedEnds?1:0,last=points.length-1-first;
   const blocked={issue:issue+' Move the landings farther apart or extend the path.',points:null};
   if(last<=first||steep<=first||steep>last)return fixedEnds
@@ -380,7 +406,7 @@ export function switchbackRamp(points:Vec3[],width:number,limit:number,side:-1|1
   const route=[a,at(landing,0,a[2]),at(distance/2-landing,offset,mid),
     at(distance/2+landing,offset,mid),at(distance-landing,0,b[2]),b];
   if(route.some(point=>point.some(value=>!Number.isFinite(value)||Math.abs(value)>2048))||
-     reviewRouteGrade(route,limit))return null;
+     reviewRouteGrade(route,limit,false,width))return null;
   return route;
 }
 
@@ -466,18 +492,27 @@ export function assemblyRouteHandles(plan: BspAssembly) {
 export function assemblyTunnelContainsPoint(plan: BspAssembly, point: Vec3): boolean {
   if (plan.openRoad) return false;
   const route = plan.tunnelPoints;
-  const margin = 0.05;
+  const margin = 0.05,half=plan.tunnelWidth/2;
+  if(!(half>0))return false;
+  const rails=passageRails(route,plan.tunnelWidth);
   return route.slice(1).some((end, index) => {
     const [x, y, z] = route[index];
     const dx = end[0] - x, dy = end[1] - y;
     const run = Math.hypot(dx, dy);
     if (run < margin) return false;
     const along = ((point[0] - x) * dx + (point[1] - y) * dy) / run;
-    if (along < (index === 0 ? margin : 0) || along > run - (index === route.length - 2 ? margin : 0)) return false;
     const lateral = ((point[1] - y) * dx - (point[0] - x) * dy) / run;
-    const aboveFloor = point[2] - (z + (end[2] - z) * along / run);
-    return Math.abs(lateral) <= plan.tunnelWidth / 2 + margin &&
-      aboveFloor >= -margin && aboveFloor <= plan.tunnelHeight + margin;
+    const rail=rails[index];
+    if(rail.sharp||rail.folded||Math.abs(lateral)>half+margin)return false;
+    const side=Math.max(-half,Math.min(half,lateral));
+    const from=rail.start*side,to=run+rail.end*side;
+    if(along<from+(index===0?margin:-margin)||along>to-(index===route.length-2?margin:-margin))return false;
+    // Match LEVEL_PASSAGE_TRIANGLES: the floor diagonal runs from a-side_a to b+side_b.
+    const across=(side+half)/(2*half),shift=(rail.end-rail.start)*half;
+    const diagonal=from+across*(run+shift);
+    const t=along<=diagonal?(along-from)/(run+shift):1-(to-along)/(run-shift);
+    const aboveFloor=point[2]-(z+(end[2]-z)*t);
+    return aboveFloor>=-margin&&aboveFloor<=plan.tunnelHeight+margin;
   });
 }
 

@@ -3,6 +3,7 @@ import { useThree } from '@react-three/fiber';
 import { Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import TransformControls from './HaloTransformControls';
+import { passageRails } from '../bspAssembly';
 import { moveWorkshopVertices, workshopPivot } from '../bspWorkshop';
 import type { BspBrush, BspTool, WorkshopSelection } from '../bspWorkshop';
 import { workshopPartSelection, workshopPickGeometry } from '../bspPicking';
@@ -159,6 +160,7 @@ export function TunnelDimensions({
   };
   const width = dimension?.axis === 'width' ? dimension.value : size.width;
   const height = dimension?.axis === 'height' ? dimension.value : size.height;
+  const rails=useMemo(()=>passageRails(points,width),[points,width]);
   const segments = useMemo(() => points.slice(1).flatMap((end, index) => {
     const [x, y, z] = points[index];
     const dx = end[0] - x, dy = end[1] - y, dz = end[2] - z;
@@ -166,7 +168,7 @@ export function TunnelDimensions({
     if (run < 1e-6) return [];
     const half = width / 2;
     const edge = (side: number, height: number): Vec3[] => [
-      [-run / 2, side, height - dz / 2], [run / 2, side, height + dz / 2],
+      [-run / 2 + side*rails[index].start, side, height - dz / 2], [run / 2 + side*rails[index].end, side, height + dz / 2],
     ];
     const corners = [edge(-half, 0), edge(half, 0), edge(-half, height), edge(half, height)];
     return [{
@@ -174,7 +176,7 @@ export function TunnelDimensions({
       yaw: Math.atan2(dy, dx), corners,
       vertices: new Float32Array(corners.flat(2)),
     }];
-  }), [points, width, height]);
+  }), [points, width, height, rails]);
   return <>
     {!moving && segments.map(({position, yaw, corners, vertices}, index) => {
       return <group key={index} position={position} rotation={[0, 0, yaw]} name="authored tunnel segment" userData={{viewportDrawCategory:"debug"}}>
@@ -248,9 +250,9 @@ export function TunnelDimensions({
 }
 
 /** Manipulate draft route points in the same snapped world-space controls as brush edits. */
-export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, gradeLimit, fixedEnds, donor=false, squareLabel="Drag BSP square", movingPath, onChange, onDrag, onPointPreview }: {
+export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, gradeLimit, routeWidth=0, fixedEnds, donor=false, squareLabel="Drag BSP square", movingPath, onChange, onDrag, onPointPreview }: {
   points: Vec3[]; selected: number; onSelect?: (index: number) => void;
-  snap: boolean; enabled: boolean; gradeLimit?: number; fixedEnds?: boolean; donor?:boolean;
+  snap: boolean; enabled: boolean; gradeLimit?: number; routeWidth?:number; fixedEnds?: boolean; donor?:boolean;
   squareLabel?: string;
   movingPath?: Vec3[];
   onPointPreview?: (point:Vec3|null)=>void;
@@ -285,11 +287,12 @@ export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, grade
     onDrag(false);
     if(commit&&drag.point.some((value,axis)=>Math.abs(value-drag.origin[axis])>1e-6))onChange(index,drag.point);
   }
+  const rails=passageRails(display,routeWidth);
   return <>
     {display.slice(1).map((end, i) => {
       const start = display[i];
-      const run = Math.hypot(end[0] - start[0], end[1] - start[1]);
-      const excessive = gradeLimit !== undefined && (run < 0.5 || Math.abs(end[2] - start[2]) > run * gradeLimit);
+      const rail=rails[i];
+      const excessive = gradeLimit !== undefined && (rail.sharp||rail.folded||rail.run < 0.5 || Math.abs(end[2] - start[2]) > rail.inside * gradeLimit);
       return <Line key={i} points={[start,end]} color={excessive ? '#ff617a' : '#9cf8e2'}
         lineWidth={excessive ? 4 : 2} depthTest={false} renderOrder={1001} raycast={() => null} />;
     })}

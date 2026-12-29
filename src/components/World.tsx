@@ -10,7 +10,7 @@ import {NATIVE_COMMAND_VIEW,appendRoutePoint,nativeCommandPoint} from '../native
 import type {NativeTagContext,NativeCommandDraft} from '../nativeOperations';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW,volumeCenter,volumeQuaternion} from '../nativeTriggerVolume';
-import {transformAssembly, rotateAssemblyAtEntrance, assemblyGradeLimit, assemblyRoutePoints, assemblyRouteHandles, assemblyTunnelContainsPoint, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, canTranslateAssemblyRoute, translateAssemblyRoute, resizeAssemblyRoute, transformAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
+import {transformAssembly, rotateAssemblyAtEntrance, assemblyGradeLimit, assemblyRouteSize, assemblyRoutePoints, assemblyRouteHandles, assemblyTunnelContainsPoint, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, canTranslateAssemblyRoute, translateAssemblyRoute, resizeAssemblyRoute, transformAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
 import {BSP_STRUCTURE_WITNESS, type BspStructureWitness, type WrlDiagnostics} from '../haloWrl';
 import {WrlErrorOverlay} from './ForgeViewport';
 import type {AssemblyRouteKey, BspAssembly, BspReviewPoint, NativeBspSwitchPreview} from '../bspAssembly';
@@ -463,7 +463,7 @@ function Scene({
   cinematic=false,cameraLocked=false,externalCameraAuthority=false,greenScreen=false,
   ownedModels,assembly,assemblyPlan,joinedPreview:checkedJoinedPreview,additionalBounds,focusBounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface,sourceScope,transformLocked=false,
   onObjectLighting,
-  routePoints,onRoutePoint,routeKey,routeMovingPath,routeGradeLimit,routeFixedEnds,routeFailure,routePointSelection=0,onSelectRoutePoint,moveDonor=false,movePassage=false,onSelectDonor,tunnelDimensions,groupSelection,onMarquee,onMarqueeEnd,
+  routePoints,onRoutePoint,routeKey,routeMovingPath,routeGradeLimit,routeWidth,routeFixedEnds,routeFailure,routePointSelection=0,onSelectRoutePoint,moveDonor=false,movePassage=false,onSelectDonor,tunnelDimensions,groupSelection,onMarquee,onMarqueeEnd,
 }: {
   project: Project;
   inspection: MapInspection | null;
@@ -504,7 +504,7 @@ function Scene({
   assembly:AssemblyViewportSource|null;
   assemblyPlan:Project['bspAssembly'];
   routePoints?:Vec3[];routeMovingPath?:Vec3[];onRoutePoint?:(index:number,point:Vec3)=>void;routeKey?:string;
-  routeGradeLimit?:number;routeFixedEnds?:boolean;routeFailure?:Vec3;moveDonor?:boolean;routePointSelection?:number;onSelectRoutePoint?:(index:number)=>void;
+  routeGradeLimit?:number;routeWidth?:number;routeFixedEnds?:boolean;routeFailure?:Vec3;moveDonor?:boolean;routePointSelection?:number;onSelectRoutePoint?:(index:number)=>void;
   onSelectDonor?: (point: Vec3) => void;
   movePassage?: boolean;
   groupSelection: readonly string[];
@@ -784,7 +784,7 @@ function Scene({
       {!bspLens && !draggedDonor && !fly && !cinematic && !pickTarget && tunnelDimensions?.map(({route, ...props}) =>
         <TunnelDimensions key={route} {...props}/>)}
       {!bspLens && routePoints && onRoutePoint && onSelectRoutePoint && !cinematic && !pickTarget &&
-        <BspRouteGizmo key={routeKey} points={routePoints} selected={routePointSelection} onSelect={onSelectRoutePoint} snap={snap} enabled={!fly && !cameraLocked} gradeLimit={routeGradeLimit} fixedEnds={routeFixedEnds}
+        <BspRouteGizmo key={routeKey} points={routePoints} selected={routePointSelection} onSelect={onSelectRoutePoint} snap={snap} enabled={!fly && !cameraLocked} gradeLimit={routeGradeLimit} routeWidth={routeWidth} fixedEnds={routeFixedEnds}
           donor={moveDonor||movePassage} movingPath={routeMovingPath} squareLabel={movePassage?"Drag passage square":undefined} onPointPreview={moveDonor?setDraggedDonor:undefined}
           onChange={onRoutePoint} onDrag={moving=>moving ? onSceneDragStart?.() : onSceneDragEnd?.()} />}
       {routeFailure && !cinematic && <mesh userData={{viewportDrawCategory:"debug"}} position={routeFailure} renderOrder={1003} raycast={() => null}>
@@ -3560,7 +3560,7 @@ export default function World({
                     cinematic,greenScreen,
                     cameraLocked:cameraLocked||xrActive,
                     externalCameraAuthority:externalCameraAuthority||xrActive,
-                    moveDonor:!!donorHandlePoint,movePassage:!!routePivot,routePoints,routeMovingPath:routePivot&&currentRouteDraft?assemblyRoutePoints(currentRouteDraft,routeKey):undefined,routeFailure:visibleReviewPoint?.editPoint?routeFailure:visibleReviewPoint?.position ?? routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,
+                    moveDonor:!!donorHandlePoint,movePassage:!!routePivot,routePoints,routeMovingPath:routePivot&&currentRouteDraft?assemblyRoutePoints(currentRouteDraft,routeKey):undefined,routeFailure:visibleReviewPoint?.editPoint?routeFailure:visibleReviewPoint?.position ?? routeFailure,routeGradeLimit,routeWidth:currentRouteDraft?assemblyRouteSize(currentRouteDraft,routeKey)?.width:undefined,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,
                     onSelectDonor:immersiveWritable&&placementDraft&&!moveDonorHandle?selectLevel:undefined,
                     tunnelDimensions:immersiveWritable&&!moveDonorHandle?tunnelHandles.map(({key,label,point,points,size,transform,canResize})=>({
                       route:key,label,point,points,size,transform,canResize,selected:routeKey===key&&selectedRoute===key,

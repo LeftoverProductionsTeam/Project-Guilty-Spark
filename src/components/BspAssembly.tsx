@@ -527,7 +527,7 @@ export default function BspAssembly({
   const routeDraft=draft&&secondary?{...draft,tunnelPoints:secondary.points,tunnelWidth:secondary.width,tunnelHeight:secondary.height,tunnelShaderPath:secondary.shaderPath,archSegments:selectedSection?.archSegments,openRoad:selectedSection?.openRoad??false}:draft;
   const nativePrimary = !!draft?.separateNativeBsps && !secondary;
   const lockedRouteShape = editingRetained && !secondary;
-  const gradeReview=routeDraft&&reviewRouteGrade(routeDraft.tunnelPoints,assemblyGradeLimit(draft,routeView),lockedRouteShape);
+  const gradeReview=routeDraft&&reviewRouteGrade(routeDraft.tunnelPoints,assemblyGradeLimit(draft,routeView),lockedRouteShape,routeDraft.tunnelWidth);
   const rampOptions=routeDraft&&draft&&!nativePrimary&&!draft.terrainSeam&&!lockedRouteShape&&
     (routeDraft.tunnelPoints.length===2||routeDraft.tunnelPoints.length===6)?([-1,1] as const).flatMap(side=>{
       const points=routeDraft.tunnelPoints;
