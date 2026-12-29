@@ -175,7 +175,7 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
         {overlay?'Hide collision':'Show collision'}</button>}
       {overlay&&<small>Gold outline · Halo 2 collision · {overlay.indices.length/3} triangles</small>}
       {result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy}
-        title="Place the model from the Asset Library, then review the copied texture in Shared tag before replacing artwork."
+        title="Place the model from the Asset Library, assign a map shader in Details, then choose Preview copied texture."
         onClick={()=>copyModel(collision!==undefined,true)}>
         {collision!==undefined?'Copy model, collision & texture for CE':'Copy visible model & texture for CE'}
       </button>}

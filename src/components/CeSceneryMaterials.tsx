@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ceShaderChoices, ceShaderPath, type CeMapShaders } from '../ceScenery';
-import type { Asset, CeSceneryLod } from '../types';
+import { currentTexture, subscribeTexture } from '../haloDds';
+import type { LocalBitmapPreview } from './MaterialBitmapSwap';
+import type { Asset, CeSceneryLod, Tag } from '../types';
 import { Notice, NumberField } from './ui';
 
 type ReduceScenery = (targetTriangles: number, maxError: number, signal: AbortSignal) => Promise<void>;
@@ -65,7 +67,41 @@ function ReduceCopy({ triangles, onReduce }: { triangles: number; onReduce: Redu
   </div>;
 }
 
-function ShaderField({ material, value, choices, assign, shaderId, preview, onOpenShader }: {
+function SceneryArtwork({preview}:{preview:LocalBitmapPreview}) {
+  const file=useSyncExternalStore(subscribeTexture,currentTexture,currentTexture);
+  const request=useRef(0);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    setError('');
+    setBusy(false);
+    return ()=>{request.current++;};
+  },[file]);
+  if(!file&&!preview.file)return null;
+  async function apply(image:File){
+    const token=++request.current;
+    const valid=()=>request.current===token&&currentTexture()===image;
+    setBusy(true);
+    setError('');
+    try { await preview.load(image,valid); }
+    catch(reason){ if(valid())setError(reason instanceof Error?reason.message:String(reason)); }
+    finally { if(valid())setBusy(false); }
+  }
+  return <div>
+    <div className="button-row">
+      {file&&file!==preview.file&&<button type="button" disabled={busy} title={file.name}
+        onClick={()=>void apply(file)}>{busy?'Loading texture…':'Preview copied texture'}</button>}
+      {preview.file&&<button type="button" onClick={()=>{
+        request.current++;setBusy(false);setError('');preview.clear();
+      }}>Clear preview</button>}
+    </div>
+    <small style={{overflowWrap:'anywhere'}}>{preview.file?.name??file?.name} · Preview only on all surfaces using this shader.</small>
+    {error&&<small role="alert">{error}</small>}
+  </div>;
+}
+
+function ShaderField({ material, value, choices, assign, shaderId, preview, onOpenShader, artwork }: {
+  artwork?:LocalBitmapPreview;
   shaderId?: number; preview: string; onOpenShader?: (id: number) => void;
   material: string; value: string; choices: ReturnType<typeof ceShaderChoices>; assign: (path: string) => void;
 }) {
@@ -107,6 +143,7 @@ function ShaderField({ material, value, choices, assign, shaderId, preview, onOp
         aria-label={'Edit shared shader for ' + material} title="Open this shared material in the Tag editor"
         onClick={() => onOpenShader(shaderId)}>Edit shader</button>}
     </div>}
+    {artwork&&<SceneryArtwork preview={artwork}/>}
     {error && <small role="alert">{error} Assignment unchanged.</small>}
   </div>;
 }
@@ -148,7 +185,8 @@ function NearModel({ far, options }: { far: Asset; options: DetailOptions }) {
   </div>;
 }
 
-export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod }: {
+export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod, localPreview }: {
+  localPreview?:(shader:Tag)=>LocalBitmapPreview|undefined;
   asset: Asset; shaders: CeMapShaders; paths?: Record<string,string>;
   lod?: DetailOptions;
   onReduce?: ReduceScenery;
@@ -186,7 +224,7 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
         : textures[tag.id] ? 'Map texture ready' : 'Map texture unavailable or loading';
       return <ShaderField key={JSON.stringify([asset.id,name,path])} material={name} value={path}
         choices={choices} assign={value => assign(name,value)} shaderId={tag?.id}
-        preview={preview} onOpenShader={onOpenShader}/>;
+        preview={preview} onOpenShader={onOpenShader} artwork={tag?localPreview?.(tag):undefined}/>;
     })}
     <small>Use a model or environment shader with a unique filename in your editable tags. The build checks the shader sources, UVs and closed collision mesh.</small>
   </fieldset>;

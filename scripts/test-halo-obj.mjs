@@ -99,6 +99,7 @@ if(process.argv.includes('--zanzibar-section')){
   if(section.images){
     const {unzipSync}=await import('three/addons/libs/fflate.module.js');
     const {decodeHaloDds,copyTexture,currentTexture,subscribeTexture}=await import('../src/haloDds.ts');
+    const {loadUserShaderTexture,withLocalImages}=await import('../src/haloTexture.ts');
     const updates=[];
     const unsubscribe=subscribeTexture(()=>updates.push(currentTexture()?.name));
     assert.equal(section.images.length,5);
@@ -120,6 +121,18 @@ if(process.argv.includes('--zanzibar-section')){
       assert.equal(currentModelCopy(),combined);
       setModelCopy(null);
       assert.equal(currentTexture(),file);
+      const texture=await loadUserShaderTexture(currentTexture());
+      try {
+        const original={22:{name:'CE source'},23:{name:'other'}};
+        const rendered=withLocalImages(original,{22:{file,texture}});
+        assert.equal(rendered[22],texture);
+        assert.equal(rendered[23],original[23]);
+        assert.equal(original[22].name,'CE source');
+        assert.equal(withLocalImages(original,{}),original);
+        assert.deepEqual(texture.image.data,decodeHaloDds(bytes.buffer).pixels);
+        assert.equal(texture.image.width,128);
+        assert.equal(texture.image.height,256);
+      } finally { texture.dispose(); }
       assert.deepEqual(new Uint8Array(await currentTexture().arrayBuffer()),bytes);
       assert.throws(()=>copyTexture(new File([],'bad.dds')),/DDS/);
       assert.equal(currentTexture(),file);

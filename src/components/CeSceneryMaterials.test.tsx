@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
-import type { Asset } from '../types';
+import { copyTexture } from '../haloDds';
+import type { Asset, Tag } from '../types';
 import CeSceneryMaterials from './CeSceneryMaterials';
 
 const asset: Asset = {
@@ -10,6 +11,28 @@ const asset: Asset = {
 const props = {
   asset, shaders:new Map(), textures:{}, textured:true, disabled:false, setupRequired:false, assign:()=>{},
 };
+
+it('offers copied artwork only for resolved map materials and keeps the preview reversible',()=>{
+  const image=new File([new Uint8Array(128)],'sign.dds');
+  const tag={id:22,class:'soso',path:'sign'} as Tag;
+  const load=vi.fn(),clear=vi.fn();
+  function panel(shader:Tag|null,file?:File){
+    return renderToStaticMarkup(<CeSceneryMaterials {...props} paths={{Rock:'sign'}}
+      shaders={new Map([['sign',shader]])} localPreview={()=>({file,load,clear})}/>);
+  }
+  copyTexture(image);
+  try {
+    expect(panel(null)).not.toContain('Preview copied texture');
+    expect(panel(tag)).toContain('Preview copied texture');
+    expect(panel(tag,image)).toContain('Clear preview');
+    expect(panel(tag,image)).not.toContain('Preview copied texture');
+    copyTexture(null);
+    expect(panel(tag,image)).toContain('Clear preview');
+    expect(panel(tag)).not.toContain('Clear preview');
+    expect(load).not.toHaveBeenCalled();
+    expect(clear).not.toHaveBeenCalled();
+  } finally { copyTexture(null); }
+});
 
 it('offers an explicit copy for oversized CE scenery without starting the reduction', () => {
   const onReduce = vi.fn(async () => {});

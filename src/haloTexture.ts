@@ -1,6 +1,6 @@
 /** User-authorized texture previews only; no bundled Halo images or disk writes. */
 import * as THREE from 'three';
-import { decodeHaloDds } from './haloDds';
+import { decodeHaloDds } from './haloDds.ts';
 const MAX_BYTES = 96 * 1024 * 1024;
 export async function loadUserShaderTexture(file: File): Promise<THREE.Texture> {
   if (!file || file.size <= 0 || file.size > MAX_BYTES) throw new Error('Texture file size exceeds preview limits');
