@@ -1312,6 +1312,23 @@ it('detaches an empty campaign only after checking owned source and other script
  await expect(detachEmptyCampaignMission(edited)).rejects.toThrow('checksum');
 });
 
+it('keeps visual sequences attached across a two-way swap and rejects extra custom callers',async()=>{
+ const project=campaignDraft();
+ project.studio!.missions=['Board','Leave'].map(title=>({id:title,title,objective:title,trigger:'manual',encounterName:''}));
+ const first=await connectObjectiveEvent(await attachNativeCampaignMission(project,'manual'),'Board');
+ const linked=await connectObjectiveEvent(first,'Leave');
+ linked.quickForge!.logic!.rules.push({id:'timer',name:'Board now',enabled:true,once:true,event:{kind:'timer',seconds:10},
+   actions:[{kind:'wakeScript',scriptName:'finish_board'}]});
+ const saved=JSON.parse(JSON.stringify(await reorderCampaignMission(linked,'Board',1)));
+ expect((await reviewNativeCampaignMission(saved)).binding.missions.map(row=>row.id)).toEqual(['Leave','Board']);
+ expect(objectiveEvent(saved,'gs_complete_2')).toBe('finish_board');
+ expect(objectiveEvent(saved,'gs_complete_1')).toBe('finish_leave');
+ expect(saved.quickForge.logic.rules).toEqual(linked.quickForge!.logic!.rules);
+ expect(objectiveEvent(linked,'gs_complete_1')).toBe('finish_board');
+ saved.quickForge.logic.handwrittenSources[0].content='(script dormant custom (gs_complete_1))';
+ await expect(reorderCampaignMission(saved,'Board',-1)).rejects.toThrow('Custom scripts');
+});
+
 it('links a visual event to a prepared manual objective without replacing custom sources',async()=>{
  const project=campaignDraft();
  project.studio!.missions=[{id:'exit',title:'Exit',objective:'Leave',trigger:'manual',encounterName:''}];

@@ -583,12 +583,12 @@ export function addMissionStep(missions:readonly MissionBeat[],id:string,trigger
   return insertMissionObjective(missions,beat);
 }
 
-export function moveMissionObjective(missions: MissionBeat[], index: number, offset: -1 | 1): MissionBeat[] {
+export function moveMissionObjective(missions: MissionBeat[], index: number, offset: -1 | 1, linkedIds:ReadonlySet<string>=new Set()): MissionBeat[] {
   const target = index + offset;
   const beat = missions[index], neighbor = missions[target];
   if (!beat || !neighbor) return missions;
   // Existing HaloScript calls manual objectives by their absolute objective number.
-  if (beat.trigger === 'manual' || neighbor.trigger === 'manual') {
+  if ([beat,neighbor].some(row=>row.trigger==='manual'&&!linkedIds.has(row.id))) {
     throw Error('Manual objectives keep their numbers for existing script callbacks.');
   }
 

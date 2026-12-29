@@ -886,9 +886,33 @@ export async function reorderCampaignMission(project:Project,id:string,direction
     throw Error('Select an editable campaign first.');
   const index=studio.missions.findIndex(beat=>beat.id===id);
   if(index<0)throw Error('That objective is no longer in this mission.');
-  const missions=moveMissionObjective(studio.missions,index,direction);
-  if(missions===studio.missions)return project;
-  const next={...project,studio:{...studio,missions}};
+  const target=index+direction;
+  if(!studio.missions[target])return project;
+  const linked=new Set<string>(),renames=new Map<string,string>(),files=new Set<string>();
+  for(const position of [index,target]){
+    const row=studio.missions[position];
+    if(row.trigger!=='manual'||row.squadNumber)continue;
+    const callback='gs_complete_'+(position+1),event=objectiveEvent(project,callback);
+    if(!event)continue;
+    linked.add(row.id);
+    files.add(event+'.hsc');
+    renames.set(callback,'gs_complete_'+((position===index?target:index)+1));
+  }
+  const missions=moveMissionObjective(studio.missions,index,direction,linked);
+  let document=quickForge;
+  if(linked.size){
+    const logic=quickForge.logic,sources=logic?.handwrittenSources??[];
+    const {binding}=await reviewNativeCampaignMission(project);
+    if(!sameMissionData(binding.missions,studio.missions))
+      throw Error('Prepare the current mission before moving linked objectives.');
+    const {revised}=missionCallbackUsers(sources,[...renames.keys()],renames);
+    const changed=revised?.filter((source,i)=>source.content!==sources[i].content);
+    if(!logic||logic.manualSource!=null||!revised||changed?.length!==linked.size||
+      changed.some(source=>!files.has(source.filename)))
+      throw Error('Review the objective calls in Logic / Events before moving this step. Custom scripts were preserved.');
+    document={...quickForge,logic:{...logic,handwrittenSources:revised}};
+  }
+  const next={...project,quickForge:document,studio:{...studio,missions}};
   const issues=validateCreatorStudio(next.studio);
   if(issues.length)throw Error(issues.join(' '));
   return refreshPreparedObjectives(project,next);

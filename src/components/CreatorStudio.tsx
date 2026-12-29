@@ -21,7 +21,7 @@ import {
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
-import { connectObjectiveEvent, objectiveEvent, detachEmptyCampaignMission, refreshPreparedObjectives, missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
+import { reorderCampaignMission, connectObjectiveEvent, objectiveEvent, detachEmptyCampaignMission, refreshPreparedObjectives, missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields,addCampaignFight,joinCampaignFights} from '../nativeLogic';
 import {CampaignFightSetup,CampaignScriptComparison} from './LogicEvents';
@@ -349,12 +349,19 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     }
   }
 
-  function reorderObjective(index: number, offset: -1 | 1) {
+  async function reorderObjective(index: number, offset: -1 | 1) {
     try {
+      if(project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&project.studio){
+        const next=await reorderCampaignMission(project,studio.missions[index].id,offset);
+        if(activeProject.current!==project.id)return;
+        if(latestProject.current!==project)throw Error('The mission changed. Review the objectives again.');
+        if(next!==project&&edit(next,'Reorder mission objective')!==false)setError('');
+        return;
+      }
       const missions = moveMissionObjective(studio.missions, index, offset);
       if (missions !== studio.missions) void applyObjectiveRevision({...project,studio:{...studio,missions}},'Reorder mission objective');
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : String(problem));
+      if(activeProject.current===project.id)setError(problem instanceof Error ? problem.message : String(problem));
     }
   }
   function report() {
