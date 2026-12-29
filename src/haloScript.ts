@@ -464,19 +464,39 @@ function retainedMissionSource(content:string):string{const start=content.indexO
 export interface RecoveredMissionComposition {filename:string;sourceSha256:string;retainedSha256?:string;retiredStartups:string[];replaceExtractionCallback:boolean;replaceMissionController?:boolean}
 export interface HaloSourceDeclaration {kind:'script'|'global';type:string;name:string;start:number;end:number;headerEnd:number}
 /** Bounded lossless source spans, not a replacement HaloScript compiler. */
-export function missionCallbackUsers(sources:readonly {filename:string;content:string}[],names:string[]){
+export function missionCallbackUsers(sources:readonly {filename:string;content:string}[],names:string[],renames=new Map<string,string>()){
  const wanted=new Set(names.map(name=>name.toLowerCase()));
  const users:string[]=[],unchecked:string[]=[];
+ const revised:{filename:string;content:string}[]=[];
+ const destinations=new Set(renames.values());
+ let safe=renames.size>0;
  if(wanted.size)for(const {filename,content} of sources){
    const matches=new Set<string>();
+   const parts:string[]=[];
+   let cursor=0;
    try{
-     haloSourceDeclarations(content,(_start,_end,token,head)=>{
-       if(head&&wanted.has(token.toLowerCase()))matches.add(token.toLowerCase());
+     const declarations=haloSourceDeclarations(content,(start,end,token,head)=>{
+       if(!head)return;
+       const name=token.toLowerCase();
+       if(!wanted.has(name)){
+         if(destinations.has(name))safe=false;
+         return;
+       }
+       matches.add(name);
+       const replacement=renames.get(name);
+       if(!replacement||content.startsWith(nativeMissionBinding)||/^gs_firefight\.hsc$/i.test(filename)){
+         safe=false;return;
+       }
+       parts.push(content.slice(cursor,start),replacement);
+       cursor=end;
      });
+     if(!content.startsWith(nativeMissionBinding)&&declarations.some(row=>
+       destinations.has(row.name.toLowerCase())||wanted.has(row.name.toLowerCase())))safe=false;
+     revised.push({filename,content:cursor?parts.join('')+content.slice(cursor):content});
    }catch{unchecked.push(filename);}
    if(matches.size)users.push(filename+' → '+Array.from(matches).join(', '));
  }
- return {users,unchecked};
+ return {users,unchecked,...(safe&&users.length&&!unchecked.length?{revised}:{})};
 }
 export function haloSourceDeclarations(source:string,visitToken?:(start:number,end:number,token:string,head:boolean)=>void):HaloSourceDeclaration[]{
  let head=false;

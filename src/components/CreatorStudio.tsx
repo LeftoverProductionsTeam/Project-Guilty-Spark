@@ -111,7 +111,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const [stepTrigger,setStepTrigger]=useMapState<MissionBeat['trigger']>(project.id,'mission-step-trigger','timer');
   const [missionView,setMissionView]=useMapState<'both'|'setup'|'steps'>(project.id,'mission-view','both');
   const [stepScope,setStepScope]=useMapState<number>(project.id,'mission-step-scope',0);
-  const [removal, setRemoval] = useState<{ id: string; missions: MissionBeat[]; replacement?:MissionBeat['trigger'] }>();
+  const [removal, setRemoval] = useState<{ id: string; missions: MissionBeat[]; replacement?:MissionBeat['trigger']; updateCalls?:boolean }>();
   const [scriptActivation,setScriptActivation]=useState<Activation>('none');
   useEffect(()=>setScriptActivation('none'),[project.id]);
   const extras=useMemo(()=>campaignExtras(project),[project.quickForge]);
@@ -148,8 +148,19 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     if(from<0)return;
     const names=studio.missions.flatMap((row,index)=>row.trigger==='manual'&&
       (removal.replacement?index===from:index>=from)?[manualCallback(row,index+1)]:[]);
-    return missionCallbackUsers(project.quickForge?.logic?.handwrittenSources??[],names);
-  },[removal,studio.missions,project.quickForge?.logic?.handwrittenSources]);
+    const renames=new Map<string,string>();
+    if(!removal.replacement)studio.missions.forEach((row,index)=>{
+      if(index>from&&row.trigger==='manual')renames.set(manualCallback(row,index+1),manualCallback(row,index));
+    });
+    const logic=project.quickForge?.logic;
+    const sources=[...logic?.handwrittenSources??[]];
+    if(logic?.manualSource!=null)sources.push({filename:'gs_logic.hsc',content:logic.manualSource});
+    const review=missionCallbackUsers(sources,names,renames);
+    if(!logic||!review.revised)return {users:review.users,unchecked:review.unchecked,updated:undefined};
+    const handwrittenSources=review.revised.slice(0,logic.handwrittenSources?.length??0);
+    const manualSource=logic.manualSource==null?logic.manualSource:review.revised.at(-1)!.content;
+    return {...review,updated:{...logic,handwrittenSources,manualSource}};
+  },[removal,studio.missions,project.quickForge?.logic]);
   useEffect(() => { setRemoval(undefined); }, [studio.missions, pane]);
 
   const checkableScenario=recoveredSource||isSoloSurvivalMode(project.quickForge?.gameMode);
@@ -300,12 +311,17 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     const next={ ...studio, missions: trigger
       ? studio.missions.map(row=>row===beat?{...beat,...missionTriggerChange(beat,trigger),encounterName:''}:row)
       : studio.missions.filter(row => row.id !== beat.id) };
-    if(!spawnAtStart)return change(next,trigger?'Change objective trigger':'Remove mission beat');
-    if(!released||!project.quickForge)return;
+    const updateCalls=removal?.updateCalls&&!trigger;
+    if(!spawnAtStart&&!updateCalls)return change(next,trigger?'Change objective trigger':'Remove mission beat');
+    if(!project.quickForge||(spawnAtStart&&!released))return;
+    if(updateCalls&&!savedCalls?.updated){setError('The scripts changed. Review the objective again.');return}
     const issues=validateCreatorStudio(next);
     if(issues.length){setError(issues.join('; '));return}
-    const campaignEncounters=project.quickForge.campaignEncounters!.map(row=>row===released?{...row,startActive:true}:row);
-    edit({...project,studio:next,quickForge:{...project.quickForge,campaignEncounters}},(trigger?'Change trigger and spawn ':'Remove objective and spawn ')+released.name+' at map start');
+    const quickForge={...project.quickForge};
+    if(updateCalls&&savedCalls?.updated)quickForge.logic=savedCalls.updated;
+    if(spawnAtStart)quickForge.campaignEncounters=quickForge.campaignEncounters!.map(row=>row===released?{...row,startActive:true}:row);
+    edit({...project,studio:next,quickForge},updateCalls?'Remove objective and update script calls':
+      (trigger?'Change trigger and spawn ':'Remove objective and spawn ')+released!.name+' at map start');
   }
 
   function reorderObjective(index: number, offset: -1 | 1) {
@@ -868,12 +884,15 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           }}>
             {removal.replacement&&beat.trigger==='manual'&&<p role="alert">Changing how this objective finishes removes <code>{manualCallback(beat,i+1)}</code>. Update scripts that call it before rebuilding. Later objectives keep their numbers.</p>}
             {!removal.replacement&&studio.missions.slice(i).some(row=>row.trigger==='manual')&&<>
-            <p role="alert">Removing this beat changes HaloScript calls. Update any scripts that use these names before rebuilding.</p>
+            <p role="alert">Removing this objective changes the following script calls. Check any scripts outside this project separately.</p>
             <ul>{studio.missions.map((row,index)=>index>=i && row.trigger==='manual' &&
               <li key={row.id}>{row.title || 'Untitled beat'} · <code>{manualCallback(row,index+1)}</code>
                 {index===i?' removed':<> → <code>{manualCallback(row,index)}</code></>}</li>)}</ul></>}
-            {!!savedCalls?.users.length&&<div role="alert">Check these saved scripts before rebuilding. Spark leaves their calls unchanged.
-              <ul>{savedCalls.users.map(row=><li key={row}>{row}</li>)}</ul></div>}
+            {!!savedCalls?.users.length&&<div role="alert">Saved scripts using these objectives
+              <ul>{savedCalls.users.map(row=><li key={row}>{row}</li>)}</ul>
+              {savedCalls.updated?<label><input type="checkbox" checked={!!removal.updateCalls}
+                onChange={event=>setRemoval({...removal,updateCalls:event.target.checked})}/>Update these calls to follow the same objectives</label>
+                :<small>Review these calls in Logic &amp; Events before building. Spark will leave them unchanged.</small>}</div>}
             {!!savedCalls?.unchecked.length&&<p role="alert">Check these files manually. Spark could not read all calls in {savedCalls.unchecked.join(', ')}.</p>}
             {pendingGroup&&<p role="alert">{removal.replacement?'Changing this trigger leaves':'Removing this objective leaves'} {beat.encounterName.split('/')[0]} without an automatic spawn. Keep the group inactive or have it appear when the map starts.</p>}
             <div className="button-row">

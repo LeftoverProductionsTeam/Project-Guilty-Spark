@@ -2,7 +2,7 @@
 
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
-Manual change/removal lists saved callers. 111 tests and types passed. Invader CE/MCC rejected stale gs_complete_2 and compiled corrected gs_complete_3. Installed Cancel/Undo pending.
+Manual removal: opt-in saved call remap. Types, 112 tests, Invader CE/MCC 2+3 → 1+2 passed; stale call rejected. Installed Cancel/Undo pending.
 Import Spark model accepts ZIP or textured H2 Spark OBJ. Five Zanzibar variants × three poses matched Copy after rename; SHA-256 check rejected truncation, DDS, impact and pose changes before placement. Types, 45 tests and isolated 2048² DXT1 round trip passed (metal/ice, clipboard unchanged, 48 MiB guard). Installed OBJ pending.
 Area rules all/leave + hold/holdAll (1–600s): 110 tests, types, Rust parse. Editable ZIP remap, JSON reload, Invader gbx-custom/mcc-cea 5 scripts each, 1 global for arrival/exit, 3 for holds, 5 with ZIP pickup retargeting to a placed non-starting weapon. Rust build and live co-op pending.
 Mission: Jump to objective, pane-only scroll, wrapping labels. Types, CSS, session syntax and isolated focus/scroll passed. Desktop overflow, Add and Jump pending.

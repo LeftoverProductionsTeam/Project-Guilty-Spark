@@ -1192,6 +1192,21 @@ it('refuses corrupted unknown or incompatible recovered mission data without rep
  const wrong=module.content.replace('"shots":[]','"shots":[{"id":"shot","unknownCameraField":true}]');await expect(reviewRecoveredCampaignMission(project,{...module,content:wrong,sha256:await hash(wrong)},'gbx-custom')).rejects.toThrow();expect(JSON.stringify(project)).toBe(before);
 });
 
+it('renumbers calls once and refuses ambiguous or incomplete script changes',()=>{
+  const names=['gs_complete_2','gs_complete_3'];
+  const moves=new Map([['gs_complete_2','gs_complete_1'],['gs_complete_3','gs_complete_2']]);
+  const content='(script dormant route (GS_COMPLETE_2) (gs_complete_3) (print "gs_complete_2")) ; gs_complete_3';
+  const source={filename:'route.hsc',content};
+  const review=missionCallbackUsers([source],names,moves);
+  expect(review.revised?.[0].content).toBe('(script dormant route (gs_complete_1) (gs_complete_2) (print "gs_complete_2")) ; gs_complete_3');
+  expect(source.content).toBe(content);
+  for(const other of ['(script dormant old (gs_complete_1))','(script static void gs_complete_1 (sleep 1))','(script dormant bad']){
+    expect(missionCallbackUsers([source,{filename:'other.hsc',content:other}],names,moves).revised).toBeUndefined();
+  }
+  expect(missionCallbackUsers([source],names,new Map([['gs_complete_3','gs_complete_2']])).revised).toBeUndefined();
+  expect(missionCallbackUsers([{...source,content:nativeMissionBinding+'{}\n'+content}],names,moves).revised).toBeUndefined();
+});
+
 it('finds saved objective calls without counting declarations, labels or comments',()=>{
   const sources=[
     {filename:'controller.hsc',content:'(script static void gs_complete_2 (print "gs_complete_2"))'},
