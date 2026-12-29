@@ -909,8 +909,18 @@ async function checkZanzibarSign(main,dialog,retain=false,textureOnly=false){
       {windowsHide:true,timeout:15000})).stdout.trim();
     expect(await read('-V')).toBe('matched');
     const fields=['width','height','format','mipmap_count'];
-    expect((await read(...fields.flatMap(key=>['-G','bitmap_data[0].'+key]))).split(/\r?\n/))
-      .toEqual(['128','256','dxt1','6']);
+    const layout=async()=>(await read(...fields.flatMap(key=>['-G','bitmap_data[0].'+key]))).split(/\r?\n/);
+    const expected=['128','256','dxt1','6'];
+    expect(await layout()).toEqual(expected);
+    // Force the kit to reserialize only the disposable copy, then compare every mip.
+    const fade=Number(await read('-G','detail_fade_factor'))===0.25?0.5:0.25;
+    await read('-S','detail_fade_factor',String(fade));
+    expect(Number(await read('-G','detail_fade_factor'))).toBe(fade);
+    expect(await read('-V')).toBe('matched');
+    expect(await layout()).toEqual(expected);
+    const revised=await fs.readFile(tagPath);
+    expect(revised.readUInt32BE(112)).toBe(payload.length);
+    expect(revised.subarray(172,172+payload.length).equals(payload)).toBe(true);
   }finally{await fs.unlink(tagPath);}
   expect(manifest.shaderTag).toBe('tags/shaders/'+manifest.renderMaterials[0]+'.shader_model');
   expect(manifest.impactMaterial).toBe('metal_thin');
