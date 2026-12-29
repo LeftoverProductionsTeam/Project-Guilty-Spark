@@ -408,14 +408,15 @@ type CompletionStep={objective:string}|{delay:number};
 type CompletionSequence={name:string;start:'timer'|'enter'|'exit';seconds?:number;area?:string;steps:CompletionStep[]};
 export function campaignCompletionSequences(project:ScriptProject){
   const logic=project.quickForge?.logic,events=new Map<string,string>(),sequences:CompletionSequence[]=[],excluded:string[]=[];
-  if(!logic||logic.manualSource!=null)return {sequences,excluded};
+  const local=new Map<string,{id:string;target:string;sequence:CompletionSequence}|undefined>();
+  if(!logic||logic.manualSource!=null)return {sequences,excluded,local};
   project.studio?.missions.forEach((beat,i)=>{
     const name=beat.trigger==='manual'&&!beat.squadNumber&&objectiveEvent(project,'gs_complete_'+(i+1));
     if(name)events.set(name,beat.id);
   });
   for(const rule of logic.rules){
     if(!rule.enabled||!rule.actions.some(a=>a.kind==='wakeScript'&&events.has(a.scriptName)))continue;
-    const event=rule.event,steps:CompletionStep[]=[];
+    const event=rule.event,steps:CompletionStep[]=[],before=sequences.length;
     for(const action of rule.actions){
       if(action.kind==='delay')steps.push({delay:action.seconds});
       if(action.kind==='wakeScript'&&events.has(action.scriptName))steps.push({objective:events.get(action.scriptName)!});
@@ -427,8 +428,17 @@ export function campaignCompletionSequences(project:ScriptProject){
       if(area)sequences.push({name:rule.name,start:event.kind,area:area.nativeName||area.name,steps});
       else excluded.push(rule.name);
     }else excluded.push(rule.name);
+    if(sequences.length>before){
+      const sequence=sequences[before],key=completionTargets(sequence);
+      const target=event.kind==='enter'||event.kind==='exit'?event.triggerId:'';
+      local.set(key,local.has(key)?undefined:{id:rule.id,target,sequence});
+    }
   }
-  return {sequences,excluded};
+  return {sequences,excluded,local};
+}
+
+function completionTargets(row:CompletionSequence){
+  return JSON.stringify(row.steps.flatMap(step=>'objective' in step?[step.objective]:[]));
 }
 
 function reviewCompletionSequences(input:unknown,doc:QuickForgeDocument,missions:NonNullable<Project['studio']>['missions']){
@@ -509,12 +519,20 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array,al
   }
   const sources=missionMatches(project.quickForge!,missions);
   const matches=revision?matchRevisionTargets(sources,local.missions,missions):sources;
-  return {completionSequences:reviewCompletionSequences(manifest.completionSequences,project.quickForge!,missions),original:project,studio,cameraChanges,localCues,sounds,scripts,scriptIssue,includeScripts:false,matches,activation,intro,shotCount:cinematic?.length??0,revision,confirmRevision:false};
+  const incoming=reviewCompletionSequences(manifest.completionSequences,project.quickForge!,missions);
+  const current=revision?campaignCompletionSequences(project).local:undefined;
+  const completionSequences=incoming.map(row=>{
+    const existing=revision&&incoming.filter(other=>completionTargets(other)===completionTargets(row)).length===1
+      ?current?.get(completionTargets(row)):undefined;
+    return {...row,existing,replace:false,target:row.start!=='timer'&&existing?.target||row.target};
+  });
+  return {completionSequences,original:project,studio,cameraChanges,localCues,sounds,scripts,scriptIssue,includeScripts:false,matches,activation,intro,shotCount:cinematic?.length??0,revision,confirmRevision:false};
 }
 
 export async function prepareEditableCampaign(project:Project,review:Awaited<ReturnType<typeof reviewEditableCampaign>>){
   const imported=applyEditableCampaign(project,review);
   let next=await attachNativeCampaignMission(imported,review.activation,review.intro);
+  const current=review.revision?campaignCompletionSequences(imported).local:undefined;
   for(const row of review.completionSequences.filter(item=>item.include)){
     const actions:LogicAction[]=[];
     for(const step of row.steps){
@@ -528,11 +546,16 @@ export async function prepareEditableCampaign(project:Project,review:Awaited<Ret
     const doc=next.quickForge!,logic=logicDocument(doc);
     if(row.start!=='timer'&&(!row.target||logic.triggers.filter(area=>area.id===row.target).length!==1))
       throw Error('Choose a local area for '+row.name+'.');
-    if(logic.rules.length>=32||logic.manualSource!=null)throw Error('Enable visual events and make room for '+row.name+'.');
-    if(imported.quickForge?.logic?.rules.some(rule=>rule.actions.some(a=>a.kind==='wakeScript'&&actions.some(b=>b.kind==='wakeScript'&&a.scriptName.toLowerCase()===b.scriptName))))
+    const existing=row.replace&&review.revision?row.existing:undefined;
+    if(row.replace&&(!existing||current?.get(completionTargets(row))?.id!==existing.id))
+      throw Error('The local objective sequence changed. Review the mission ZIP again.');
+    if((!existing&&logic.rules.length>=32)||logic.manualSource!=null)throw Error('Enable visual events and make room for '+row.name+'.');
+    if(imported.quickForge?.logic?.rules.some(rule=>rule.id!==existing?.id&&rule.actions.some(a=>a.kind==='wakeScript'&&actions.some(b=>b.kind==='wakeScript'&&a.scriptName.toLowerCase()===b.scriptName))))
       throw Error('A local sequence already completes an objective in '+row.name+'. Keep the local sequence or remove it before importing.');
-    logic.rules.push({id:crypto.randomUUID(),name:row.name,enabled:true,once:true,actions,
-      event:row.start==='timer'?{kind:'timer',seconds:row.seconds!}:{kind:row.start,triggerId:row.target}});
+    const updated:typeof logic.rules[number]={id:existing?.id??crypto.randomUUID(),name:row.name,enabled:true,once:true,actions,
+      event:row.start==='timer'?{kind:'timer',seconds:row.seconds!}:{kind:row.start,triggerId:row.target}};
+    if(existing)logic.rules=logic.rules.map(rule=>rule.id===existing.id?updated:rule);
+    else logic.rules.push(updated);
     next={...next,quickForge:{...doc,logic}};
   }
   return next;

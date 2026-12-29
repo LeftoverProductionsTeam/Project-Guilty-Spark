@@ -1349,13 +1349,18 @@ export function MissionImportReview({incoming,setIncoming,busy,prepare,draft}:{
           <small>Choose a recording from this map. Captions, timing and volume come from the ZIP.</small>
         </fieldset>}
         {!!incoming.completionSequences.length&&<fieldset><legend>Objective sequences</legend>
-          <small>Select sequences to add with Import and prepare. Existing events stay in place.</small>
+          <small>Select sequences for Import and prepare. Local sequences stay unchanged unless you choose to replace them.</small>
           {incoming.completionSequences.map((row,index)=>{
             const revise=(patch:Partial<typeof row>)=>setIncoming({...incoming,completionSequences:incoming.completionSequences.map((entry,i)=>i===index?{...entry,...patch}:entry)});
             return <div key={index}>
               <label><input type="checkbox" disabled={busy} checked={row.include} onChange={e=>revise({include:e.target.checked})}/>
                 {row.name} · {row.start==='timer'?'After '+row.seconds+' s':(row.start==='enter'?'Enter ':'Leave ')+row.area}</label>
               <small>{row.steps.map(step=>'delay' in step?'Wait '+step.delay+' s':'Complete '+incoming.studio.missions.find(beat=>beat.id===step.objective)?.title).join(' → ')}</small>
+              {row.existing&&<div>
+                <small>Local · {row.existing.sequence.name} · {row.existing.sequence.start==='timer'?'After '+row.existing.sequence.seconds+' s':(row.existing.sequence.start==='enter'?'Enter ':'Leave ')+row.existing.sequence.area} · {row.existing.sequence.steps.map(step=>'delay' in step?'Wait '+step.delay+' s':'Complete '+project.studio?.missions.find(beat=>beat.id===step.objective)?.title).join(' → ')}</small>
+                {row.include&&<label><input type="checkbox" checked={row.replace} disabled={busy}
+                  onChange={e=>revise({replace:e.target.checked})}/>Replace this local sequence with the ZIP version</label>}
+              </div>}
               {row.include&&row.start!=='timer'&&<label>Local area<select value={row.target} disabled={busy} onChange={e=>revise({target:e.target.value})}>
                 <option value="">Choose an area</option>
                 {project.quickForge?.logic?.triggers.map(area=><option value={area.id} key={area.id}>{area.name} {area.nativeName}</option>)}
@@ -1377,7 +1382,7 @@ export function MissionImportReview({incoming,setIncoming,busy,prepare,draft}:{
     <div className="analysis-actions" aria-label="Mission import actions">
       <span role="status">{busy?'Preparing mission…':missing?missing+' still to match':incoming.scripts?.replacements.length?
         incoming.includeScripts?'Replacing changed scripts':'Keeping local scripts · expand Custom scripts to compare':''}</span>
-      <button type="button" className="primary" disabled={busy||(incoming.revision&&!incoming.confirmRevision)} onClick={prepare}>Import and prepare</button>
+      <button type="button" className="primary" disabled={busy||(incoming.revision&&!incoming.confirmRevision)||incoming.completionSequences.some(row=>row.include&&row.existing&&!row.replace)} onClick={prepare}>Import and prepare</button>
       <button type="button" disabled={busy||incoming.completionSequences.some(row=>row.include)||(incoming.revision&&!incoming.confirmRevision)} onClick={draft}>Import draft</button>
       <button type="button" disabled={busy} onClick={()=>setIncoming(undefined)}>Cancel</button>
     </div>

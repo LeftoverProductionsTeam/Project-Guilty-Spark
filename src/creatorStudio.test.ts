@@ -1352,6 +1352,32 @@ it('shares editable objective sequences with local area matching and opt-in prep
  const revision=await reviewEditableCampaign(saved,zip.bytes,true);
  revision.confirmRevision=true;revision.completionSequences[0].include=true;revision.completionSequences[0].target='local';
  await expect(prepareEditableCampaign(saved,revision)).rejects.toThrow('already completes');
+ const previous=saved.quickForge.logic.rules[0];
+ saved.quickForge.logic.rules.push({...previous,id:'extra',name:'Local delay',actions:[{kind:'delay',seconds:2}]});
+ logic.rules[0].event={kind:'exit',triggerId:'source'};
+ logic.rules[0].actions[0]={kind:'delay',seconds:17};
+ const update=assembleHceekSourcePack(linked,'mission',false,undefined,[],await editableCampaignSource(linked,'mission',false));
+ const proposal=await reviewEditableCampaign(saved,update.bytes,true);
+ const row=proposal.completionSequences[0];
+ expect(row.target).toBe('local');
+ expect(row.existing?.id).toBe(previous.id);
+ proposal.confirmRevision=true;
+ expect((await prepareEditableCampaign(saved,proposal)).quickForge!.logic!.rules).toEqual(saved.quickForge.logic.rules);
+ row.include=true;
+ const preview=renderToStaticMarkup(createElement(MissionImportReview,{incoming:proposal,setIncoming:()=>{},busy:false,prepare:()=>{},draft:()=>{}}));
+ expect(preview).toContain('Wait 17 s → Complete Leave');
+ expect(preview).toContain('Wait 5 s → Complete Leave');
+ expect(preview).toContain('Replace this local sequence');
+ expect(preview).toContain('disabled="">Import and prepare');
+ row.replace=true;
+ const revised=await prepareEditableCampaign(saved,proposal);
+ expect(revised.quickForge!.logic!.rules).toEqual([{...previous,event:{kind:'exit',triggerId:'local'},
+   actions:[{kind:'delay',seconds:17},previous.actions[1]]},saved.quickForge.logic.rules[1]]);
+ expect(previous.event.kind).toBe('enter');
+ expect(previous.actions[0].seconds).toBe(5);
+ saved.quickForge.logic.rules.push({...previous,id:'other'});
+ const ambiguous=await reviewEditableCampaign(saved,update.bytes,true);
+ expect(ambiguous.completionSequences[0].existing).toBeUndefined();
 });
 
 it('disconnects unused completion events after reload and protects visual and custom callers',async()=>{
