@@ -2,9 +2,10 @@
 
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
+H2 oversized ZIP texture fallback uses Spark OBJ with embedded DDS and linked collision. Types and isolated handler passed (2048² DXT1, metal/ice, Copy equality, clipboard unchanged, 48 MiB guard). Installed file import pending.
 Area rules all/leave + hold/holdAll (1–600s): 110 tests, types, Rust parse. Editable ZIP remap, JSON reload, Invader gbx-custom/mcc-cea 5 scripts each, 1 global for arrival/exit, 3 for holds, 5 with ZIP pickup retargeting to a placed non-starting weapon. Rust build and live co-op pending.
 Mission view supports setup, objectives or both. Types, CSS and session syntax passed. Desktop overflow and Add beat focus checks pending.
-Asset Library → Import model ZIP reads H2 Spark ZIPs in memory via readSourceTree and copied placement. Five Zanzibar variants matched direct and ZIP source hashes with metal/ice, DDS equality and corruption rejection. 45 tests and types passed incl. Undo → reuse → Redo, optional ZIP pose and recipient placement choice (UI pending). Installed SPARK_QA_ZANZIBAR_SIGN now checks Cancel and direct → Undo → ZIP → Redo with identical asset ID. Helper types passed, execution pending.
+H2 ZIP 41f849ff: five Zanzibar variants matched direct hashes, metal/ice, DDS and corruption rejection. 45 tests and types passed. Installed SPARK_QA_ZANZIBAR_SIGN Cancel → direct → Undo → ZIP → Redo asset reuse and recipient pose pending.
 CE linked hull group impacts now travel without DDS via Copy and Workshop OBJ. Zanzibar default/ice export preserved faces and vertices. Types and isolated Rust mapping check passed. Pending native compile, installed transfer and impact readback.
 Linked hull snap 025e0023: eight tests, types and isolated Rust bounds passed. Native and installed snap pending.
 Firefight rules exchange (66d124e6 and prior) reuses firefight-authoring.json and wave remapping. 84 tests passed including missing/duplicate destinations, Undo and map-zone reuse. Lifecycle invalid retry, Cancel, replace, Undo/Redo, Save and controller readback pending.

@@ -178,7 +178,7 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
   function artwork(bytes:Uint8Array<ArrayBuffer>){
     return new File([bytes],'h2_'+label+'_'+(image+1)+'.dds',{type:'image/vnd-ms.dds'});
   }
-  async function copyModel(withCollision:boolean,withTexture=false){
+  async function copyModel(withCollision:boolean,withTexture=false,saveFile=false){
     if(!result?.asset)return;
     try{
       const {mesh,datum,shader}=result.asset;
@@ -196,7 +196,12 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
         ...(selected?['# CE impact '+selected]:[]),
         obj.text+physics,
       ].join('\n')};
-      setModelCopy(withTexture?{...withModelArtwork(model,result.encoded,result.hash),impact:selected}:model,withTexture?artwork(result.bytes):undefined);
+      const output=withTexture?{...withModelArtwork(model,result.encoded,result.hash),impact:selected}:model;
+      if(saveFile){
+        const file=new Blob([output.obj],{type:'text/plain;charset=utf-8'});
+        if(file.size>48*1024*1024)throw Error('This file exceeds 48 MiB. Use Copy to transfer the model directly.');
+        downloadLocalBlob(output.name+'.obj',file);
+      }else setModelCopy(output,withTexture?artwork(result.bytes):undefined);
       setProblem('');
     }catch(error){setProblem(String(error));}
     finally{setBusy(false);}
@@ -280,7 +285,10 @@ function EditionImage({map,index,model,collision,pose}:{map:Layout;index:number;
         <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>
         <small>Model, collision and selected texture only. Halo 2 shader effects and map placement are excluded. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} {includeTag?impact?Object.keys(collisionOverrides).length?'The ZIP includes your group overrides and original mip levels.':'The default material applies to every collision surface. The CE shader keeps the original mip levels.':'The CE shader keeps the original mip levels. Choose a collision material before compiling.':'Create a CE bitmap and assign the model and collision materials before compiling.'}</small>
       </>}
-      </>:<small>This texture exceeds the 2 MiB ZIP entry limit. {options?.direct?'Copy the textured model directly or export its CE bitmap separately.':'Export the DDS separately.'}</small>}
+      </>:options?.direct?<><button type="button" disabled={busy} onClick={()=>copyModel(collision!==undefined,true,true)}>
+        Save textured Spark OBJ{collision!==undefined?' with collision':''}</button>
+        <small>Too large for ZIP. Import this OBJ in Spark to keep the texture and impact settings. Place it again or use Copy to transfer its pose.</small>
+      </>:<small>This texture exceeds the 2 MiB ZIP entry limit. Export the DDS separately.</small>}
     </>}
     {result&&result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy} onClick={()=>{
       copyTexture(artwork(result.bytes));
