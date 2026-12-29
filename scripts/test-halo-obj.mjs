@@ -209,6 +209,17 @@ if(process.argv.includes('--zanzibar-section')){
         const metal=withImpact('metal_thin'),meta=JSON.parse(Buffer.from(metal['source.json']).toString());
         assert.equal(meta.impactMaterial,'metal_thin');
         assert.equal(meta.physicsTags.length,2);
+        assert.notEqual(meta.shaderTag,infoTag.shaderTag);
+        for(const [dir,names] of [['physics',meta.physicsMaterials],['models',meta.renderMaterials]]){
+          const jms=Buffer.from(metal[dir+'/base superhigh.jms']).toString().split('\n');
+          assert.equal(Number(jms[8]),names.length);
+          names.forEach((name,i)=>{
+            assert.equal(jms[9+i*2],name);
+            assert.match(name,/^[a-z0-9_]{1,30}[a-z]$/);
+            assert.ok(metal['tags/shaders/'+name+'.shader_model']);
+            if(dir==='physics')assert.ok(meta.collisionMaterialNames.includes(name));
+          });
+        }
         assert.deepEqual(meta.physicsTags,meta.physicsMaterials.map(name=>'tags/shaders/'+name+'.shader_model'));
         for(const path of [...meta.physicsTags,meta.shaderTag])assert.equal(Buffer.from(metal[path]).readUInt16BE(98),6);
         assert(!meta.pending.includes('physics material assignment'));

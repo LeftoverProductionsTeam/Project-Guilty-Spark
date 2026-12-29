@@ -125,6 +125,10 @@ export function mccRigidMesh(section:MccRigidSection,label:string):MeshData {
 
 export type MccCollision={datum:number;materials:number[];planes:number[];surfaces:number[];edges:number[];vertices:number[]};
 export function mccCollisionMesh(data:MccCollision):MeshData {
+  return collisionGeometry(data,index=>'collision_material_'+index);
+}
+
+function collisionGeometry(data:MccCollision,materialName:(index:number)=>string):MeshData {
   const view=(bytes:number[])=>new DataView(Uint8Array.from(bytes).buffer);
   const p=view(data.planes),s=view(data.surfaces),e=view(data.edges),v=view(data.vertices);
   const fail=():never=>{throw Error('Collision needs intact, closed convex faces. Export the visible model alone instead.');};
@@ -166,7 +170,7 @@ export function mccCollisionMesh(data:MccCollision):MeshData {
       if(!(((w*l-t*h)*x+(t*r-u*l)*y+(u*h-w*r)*z)*(plane&32768?-1:1)>0))return fail();
       indices.push(a,b,c);
     }
-    parts.push({name:'collision_material_'+material,indexStart:start,indexCount:indices.length-start});
+    parts.push({name:materialName(material),indexStart:start,indexCount:indices.length-start});
   }
   if(visited.size!==e.byteLength/6)return fail();
   return {label:'Collision',source:'halo2-mcc-collision',positions,indices,parts};
@@ -252,13 +256,19 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
   const obj=exportMeshObj(mesh,stem);
   if(!obj.includesUvs||!obj.includesNormals)throw Error('The model needs UVs and normals for material export.');
   const material=groups[0].material;
-  const shape=collision?mccCollisionMesh(collision):null;
   if(ceSource){
-    if(!shape||!collision)throw Error('CE source export requires a linked collision model.');
-    const visual=exportMeshJms(mesh),physics=exportMeshJms(shape);
+    if(!collision)throw Error('CE source export requires a linked collision model.');
+    const impactIndex=ceImpactMaterials.findIndex(([value])=>value===impact);
+    // Invader treats final digits as a permutation (SnowyMouse/Invader model.cpp:293,
+    // Aerocatia 696830ff80af227e84e7237c2ef26eb2301ed110). Keep CE names under 32 bytes.
+    // Share tags only for the same image layout, payload and impact selection.
+    const layout=crc32(dds.subarray(0,128)).toString(16).padStart(8,'0');
+    const key='gs_'+source.payloadSha.slice(0,12).toLowerCase()+layout+(impactIndex<0?'x':impactIndex);
+    const visual=exportMeshJms({...mesh,parts:mesh.parts?.map(part=>({...part,name:key+'_v'}))});
+    const collisionMaterialNames=collision.materials.map((_,i)=>key+'_'+i.toString(16)+'p');
+    const physics=exportMeshJms(collisionGeometry(collision,index=>collisionMaterialNames[index]));
     if(physics.topology.boundaryEdges)throw Error('Collision must form a closed surface for CE.');
     const bitmap='bitmaps/'+visual.materials[0]+'.tif';
-    const impactIndex=ceImpactMaterials.findIndex(([value])=>value===impact);
     if(impact&&(!ceBitmap||impactIndex<0))throw Error('Choose a CE impact material and an image that supports CE bitmap export.');
     const physicsTags=impact?physics.materials.map(name=>'tags/shaders/'+name+'.shader_model'):[];
     const bitmapTag=ceBitmap?'tags/bitmaps/'+visual.materials[0]+'.bitmap':null;
@@ -273,7 +283,9 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
     const includeTiff=haloTiffSize(ceSource)<=SOURCE_FILE_LIMIT&&ceSource.width<=4096&&ceSource.height<=4096;
     const manifest={schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
       target:'Halo CE JMS 8200 source',unitsPerWorldUnit:100,collision:collision.datum,
-      collisionMaterialIds:collision.materials,physicsMaterials:physics.materials,physicsTags,impactMaterial:impact||null,
+      collisionMaterialIds:collision.materials,
+      collisionMaterialNames,
+      physicsMaterials:physics.materials,physicsTags,impactMaterial:impact||null,
       renderMaterials:visual.materials,texture:stem+'.dds',
       bitmapTag,shaderTag,bitmapSource:includeTiff?bitmap:null,bitmapWidth:ceSource.width,bitmapHeight:ceSource.height,
       pending:[...(bitmapTag?[]:['CE bitmap tag creation','shader assignment']),...(impact?[]:['physics material assignment']),'native compilation','playtest']};
@@ -288,7 +300,7 @@ export function mccTexturedObj(mesh:MeshData,dds:Uint8Array,source:{
       {name:'source.json',contents:JSON.stringify(manifest,null,2)},
     ]);
   }
-  const hull=shape?exportMeshObj(shape,'collision'):null;
+  const hull=collision?exportMeshObj(mccCollisionMesh(collision),'collision'):null;
   const info={...(collision?{collision:{datum:collision.datum,materials:collision.materials,file:'collision.obj'}}:{}),schemaVersion:1,game:'Halo 2',edition:'MCC',...source,modelLabel:mesh.label,
     coordinates:'model local',textureCoordinates:'OBJ bottom-left',imageIndexBase:0,
     preserved:['positions','normals','UVs','selected DDS mip chain'],
