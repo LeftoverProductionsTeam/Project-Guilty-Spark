@@ -2082,6 +2082,22 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     console.log('Rebuilt saved start',JSON.stringify(report.workingStart));
    }
    const map=revision.output;expect(await hash(map)).toBe(revision.sha256);
+   if(zoneReview){
+    // Reuse this exact routed Relay Sweep build. The working scenario must
+    // agree with the saved rules before we independently open the map below.
+    await chooseTool(page,'Creator Studio');
+    const beforeCheck=await source();
+    const panel=page.locator('details.studio-bindings');
+    await expect(panel).toBeVisible();
+    if(!await panel.evaluate(node=>node.open))await panel.locator('summary').click();
+    await panel.getByRole('button',{name:'Check working scenario',exact:true}).click();
+    await expect(panel.getByRole('button',{name:'Recheck working scenario',exact:true})).toBeVisible({timeout:60000});
+    const matching=panel.locator('.squad-row').filter({hasText:'In native source'});
+    await expect(matching.filter({hasText:/Wave \d+ · /})).toHaveCount(report.scriptExports.groups);
+    await expect(matching.filter({hasText:'Starting loadout · '})).toHaveCount(1);
+    expect(await source()).toBe(beforeCheck);
+    report.workingScenario={mapSha256:revision.sha256,groups:report.scriptExports.groups,loadout:true};
+   }
    let modeFiles;
    if(creatorModeReview){
     const exported=await call('storage_export_map',{projectId:id,buildId:revision.id,runtimeId:'mccSteam'});
@@ -2235,6 +2251,17 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    const [opened]=await call('import_paths',{paths:[map]});expect(opened.inspection.header.scenarioType).toBe(0);expect(opened.inspection.encounters.map(e=>e.name)).toEqual(expectedCounts.map((_,i)=>'gs_w0'+(i+1)+'_g01'));
    report.independentReadback={nativeCounts,nativePositions,nativeFacings,scenarioSha256:await hash(path.join(readback,scenario+'.scenario')),text,cacheSha256:await hash(map),encounters:opened.inspection.encounters,scripts:opened.inspection.scripts,originalSdkUnchanged:true};
+   if(zoneReview){
+    const {exportProjectFirefight}=await import('../src/haloScript.ts');
+    const {inspectScenarioBindings}=await import('../src/scenarioBindings.ts');
+    const script=exportProjectFirefight((await state(id)).project);
+    const checked=inspectScenarioBindings([script],opened.inspection)
+      .filter(row=>/^(ai_encounter|starting_profile):/.test(row.dependency));
+    expect(checked).toHaveLength(report.scriptExports.groups+1);
+    expect(checked.filter(row=>row.status!=='presentInImportedCache')).toEqual([]);
+    expect(report.workingScenario.mapSha256).toBe(report.independentReadback.cacheSha256);
+    report.workingScenario.compiledReadback=true;
+   }
    if(countReview)console.log('Relay Sweep native readback',report.independentReadback.cacheSha256,nativeCounts);
    if(modeFiles){
     const handoff=process.env.SPARK_PRIVATE_MODE_HANDOFF;
@@ -2506,7 +2533,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     const panel=page.locator('.native-tag-operations');await panel.locator('> summary').click();
     await expect(panel.locator('.native-encounter-authoring')).toBeVisible();
     await panel.locator('.native-encounter-authoring > summary').click();
-    const context=()=>call('native_tag_context',{projectId:id});
+    const context=()=>call('native_tag_context',{projectId:id,reviewMission:true});
     const baseline=await context();expect(baseline.canAppendEncounter).toBe(true);
     await panel.getByRole('textbox',{name:'Native encounter name',exact:true}).fill('gs_native_review');
     await panel.getByRole('combobox',{name:'Native encounter actor',exact:true}).selectOption('characters/grunt/grunt minor plasma pistol');
@@ -2518,6 +2545,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await expect.poll(async()=>(await context()).scenarioStartSquads.some(row=>row.encounterName==='gs_native_review'),{timeout:180000,intervals:[1000,2000]}).toBe(true);
     const appended=await context(),squad=appended.scenarioStartSquads.find(row=>row.encounterName==='gs_native_review');
     expect(squad.starts).toHaveLength(2);
+    expect(squad.starts.map(start=>start.actorVariantPath)).toEqual(Array(2).fill('characters/grunt/grunt minor plasma pistol'));
     // Manually appended groups retain a source recipe. Direct start/count
     // edits must remain blocked until that recipe can be reconciled; this is
     // not an original-campaign coordinate-edit acceptance fixture.

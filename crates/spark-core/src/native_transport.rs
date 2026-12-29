@@ -557,14 +557,13 @@ fn graph_seat_labels(fields:&str)->Result<Vec<String>>{
  array_items(&units,"units")?.iter().map(|item|{let root=direct_struct_fields(item)?;let mut values=root.lines().filter_map(|line|line.strip_prefix("label (")).filter_map(|line|line.rsplit_once(')'));let(label,kind)=values.next().ok_or_else(||crate::SparkError::Invalid("Native animation unit label is missing".into()))?;if values.next().is_some()||kind.trim()!="string"||label.len()>31||label.chars().any(char::is_control){return invalid("Native animation unit label is unsupported or ambiguous");}Ok(label.into())}).collect()
 }
 fn pilot_actors(fields:&str,pilot:&str)->Result<Vec<String>>{
- let palette=array_listing(fields,"actor_palette")?;if palette.count>64{return invalid("Native actor palette exceeds64entries");}
- let palette=array_items(&palette,"actor_palette")?.iter().map(|item|native_dependency_path(&direct_struct_fields(item)?,"reference","actor_variant")).collect::<Result<Vec<_>>>()?;
+ let palette=native_actor_palette(fields)?;
  let (encounter_name,squad_name)=pilot.split_once('/').map(|(a,b)|(a,Some(b))).unwrap_or((pilot,None));
  let table=array_listing(fields,"encounters")?;let mut actors=vec![];let mut encounters=0;let mut matched=0;
  for item in array_items(&table,"encounters")?{let root=direct_struct_fields(&item)?;if native_name(&root)?!=encounter_name{continue;}encounters+=1;
   for row in array_items(&array_listing(&root,"squads")?,"squads")?{let root=direct_struct_fields(&row)?;if squad_name.is_some_and(|name|native_name(&root).ok().as_deref()!=Some(name)){continue;}let normal=native_index(&root,"normal_diff_count")?;let insane=native_index(&root,"insane_diff_count")?;if normal==0&&insane==0{continue;}if normal>1||insane>1||normal<0||insane<0{return invalid("Pilot scope has unsupported native difficulty counts");}matched+=1;
    let base=native_index(&root,"actor_type")?;let starts=array_listing(&root,"starting_locations")?;if starts.count==0{return invalid("Native pilot has no starting location");}
-   for start in array_items(&starts,"starting_locations")?{let override_index=native_index(&direct_struct_fields(&start)?,"actor_type")?;let index=if override_index==-1{base}else{override_index};let path=usize::try_from(index).ok().and_then(|index|palette.get(index)).and_then(Option::as_ref).ok_or_else(||crate::SparkError::Invalid("Native pilot actor palette reference is missing".into()))?;if !actors.contains(path){actors.push(path.clone());}}
+   for start in array_items(&starts,"starting_locations")?{let override_index=native_index(&direct_struct_fields(&start)?,"actor_type")?;let path=resolved_start_actor(&palette,Some(base),override_index).ok_or_else(||crate::SparkError::Invalid("Native pilot actor palette reference is missing".into()))?;if !actors.contains(path){actors.push(path.clone());}}
   }
  }
  if encounters!=1||matched==0||squad_name.is_some()&&matched!=1||actors.is_empty(){return invalid("Native pilot scope is missing or ambiguous");}Ok(actors)

@@ -1,5 +1,5 @@
 import {ScriptReference} from './AuthoringReference';
-import {inspectScenarioBindings} from '../scenarioBindings';
+import {escortRouteIssue, inspectScenarioBindings, waypointIssue} from '../scenarioBindings';
 import {missionSoundCueForImport} from '../nativeSoundPlacement';
 import {emptyCreatorStudio,exportStudioEvidence,missionSoundImport,requireMissionCameraNames} from '../creatorStudio';
 import MissionSourceReview from './MissionSourceReview';
@@ -755,19 +755,17 @@ export default function RuntimeDock({
         const matches=refs.extractionSquads?.filter(row=>row.terminal.number===number);
         if(matches?.length!==1||!matches[0].terminal.readiness)throw Error('Squad'+number+' needs its reviewed native selection terminal and readiness gate. Author them in AI & scenario, accept/build, then read mission source again.');
       }
-      for(const beat of studio.missions){const guide=beat.guidance;if(!guide)continue;
-        if(guide.object!=null){if(refs.objectIssue)throw Error(refs.objectIssue);if(refs.objects?.filter(object=>object.name.toLowerCase()===guide.object!.toLowerCase()).length!==1)throw Error('Objective waypoint object is missing or ambiguous. Bind a unique native object in the source, accept/build and read source again.');}
-        else if(refs.flags?.filter(flag=>flag.name.toLowerCase()===guide.flag?.toLowerCase()).length!==1)throw Error('Objective waypoint flag is missing or ambiguous. Author it in AI & scenario, accept/build, then read source again.');
-      }
       for(const beat of studio.missions){
-        const routeName=beat.escortRoute?.toLowerCase();
-        if(!routeName)continue;
-        if(!refs.escortRoutes)throw Error('Read a native scenario with a valid command-list inventory before preparing its escort.');
-        const routes=refs.escortRoutes.filter(route=>route.name.toLowerCase()===routeName);
-        if(routes.length!==1)throw Error('Escort route is missing or ambiguous: '+beat.escortRoute);
-        const route=routes[0];
-        if(route.issue||!route.finalPosition)throw Error('Escort route '+route.name+' needs a finite go-to command list. Review it in AI & scenario.');
-        if(!route.arrivalVolumes.includes(beat.triggerRef??''))throw Error('Escort route '+route.name+' must finish inside its reviewed rescue area '+beat.triggerRef+'.');
+        const guide=beat.guidance;
+        if(guide){
+          const problem=guide.object!=null?refs.objectIssue||waypointIssue(refs.objects,guide.object,'object')
+            :waypointIssue(refs.flags,guide.flag??'','flag');
+          if(problem)throw Error(problem);
+        }
+        if(beat.escortRoute){
+          const problem=escortRouteIssue(refs.escortRoutes,beat.escortRoute,beat.triggerRef);
+          if(problem)throw Error(problem);
+        }
       }
       const insertionModules=new Map<string,NativeTransportOptions>();
       for(const beat of studio.missions.filter(beat=>beat.transportInsertion)){

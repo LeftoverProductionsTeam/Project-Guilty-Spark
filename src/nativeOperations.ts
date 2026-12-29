@@ -56,7 +56,7 @@ export interface NativeFiringPoint {id:string;position:[number,number,number];gr
 export interface NativeCombatSource {points:NativeFiringPoint[];groups:Record<CampaignTacticalMode,string[]>}
 export interface NativeEncounterAppend {team?:'player'|'human'|'covenant'|'flood'|'sentinel';spawner?:{group:string;health?:number;weapon?:string;minimum?:number;respawnSeconds?:number};name:string;actorPath:string;position:[number,number,number];startActive:boolean;majorUpgrade?:typeof nativeMajorUpgrades[number];count?:number;spacing?:number;difficulty?:{normal:number;insane:number}|null;grid?:{total:number;offset:number;facingRadians?:number};starts?:NativeEncounterStart[];patrol?:{points:NativePatrolPoint[]};combat?:NativeCombatSource;behavior?:{initialState:CampaignAiState;returnState:CampaignAiState}}
 export interface NativeSquadCountEdit {encounter:number;squad:number;encounterName:string;squadName:string;normalCount:number;insaneCount:number}
-export interface NativeScenarioSquad {encounter:number;squad:number;encounterName:string;name:string;normalCount:number;insaneCount:number;starts?:{index:number;position:[number,number,number];facingRadians?:number|null;commandList?:number|null}[]|null}
+export interface NativeScenarioSquad {encounter:number;squad:number;encounterName:string;name:string;normalCount:number;insaneCount:number;starts?:{index:number;position:[number,number,number];facingRadians?:number|null;commandList?:number|null;actorVariantPath?:string|null}[]|null}
 export const nativeSourceAiStates=['none','sleeping','alert','moving_repeat_same_position','moving_loop','moving_loop_back_and_forth','moving_loop_randomly','moving_randomly','guarding','guarding_at_guard_position','searching','fleeing'] as const;
 export const nativeMajorUpgrades=['normal','few','many','none','all'] as const;
 export interface NativeSquadBehavior {majorUpgrade?:string;automaticMigration?:boolean;initialState:string;returnState:string;starts:{index:number;initialState:string;returnState:string}[];patrolCount:number}
@@ -150,7 +150,17 @@ export type NativeOperation =
   | {kind:'encounterFiringPosition';encounter:number;point:number;encounterName:string;position:[number,number,number];group:string;sourceSha256:string}
   | {kind:'encounterSquadFiringGroups';encounter:number;squad:number;encounterName:string;squadName:string;groups:NativeCombatSource['groups'];sourceSha256:string}
   | ({kind:'appendEncounter'}&Omit<NativeEncounterAppend,'grid'|'starts'|'behavior'|'patrol'|'combat'>) | {kind:'appendEncounters';encounters:NativeEncounterAppend[];sourceRules?:FirefightConfig};
+export interface NativeEscortRoute {
+  name:string;
+  finalPosition:[number,number,number]|null;
+  arrivalVolumes:string[];
+  issue:string|null;
+}
+
 export interface NativeTagContext {
+  escortRoutes?:NativeEscortRoute[]|null;
+  firefightLoadout?:import('./firefight').NativePlayerProfile|null;
+  firefightLoadoutIssue?:string|null;
   lightmapPages?: [number, number][] | null;
   bitmapArtworkDimensions?: [number, number] | null;
   missionSource?:{encounters:{name:string;initiallyCreated:boolean}[];weapons:NativeMissionWeapon[]}|null;missionSourceIssue?:string|null;

@@ -104,7 +104,11 @@ pub fn native_escort_routes(fields:&str)->Result<Vec<NativeMovementRoute>>{nativ
 fn native_movement_routes(fields:&str,require_stop:bool)->Result<Vec<NativeMovementRoute>>{
     let routes=native_command_source(fields)?;
     let volumes=scenario_volume_choices(fields)?;
-    Ok(routes.lists.iter().map(|route|transport::movement_route(route,&volumes,require_stop)).collect())
+    Ok(review_movement_routes(&routes,&volumes,require_stop))
+}
+/// Reuse the parsed commands and volumes from the same scenario snapshot.
+pub fn review_movement_routes(routes:&NativeCommandSource,volumes:&[crate::maps::ScenarioLogicVolume],require_stop:bool)->Vec<NativeMovementRoute>{
+    routes.lists.iter().map(|route|transport::movement_route(route,volumes,require_stop)).collect()
 }
 pub fn native_vehicle_flight(fields:&str)->Result<VehicleFlightTuning>{transport::flight_source(fields)}
 pub fn scenario_transport_snapshots(fields:&str,names:&[String])->Result<Vec<TransportSnapshot>>{transport::snapshots(fields,names)}
@@ -1721,12 +1725,14 @@ fn squad_positions_disabled(value:&bool)->bool{!*value}
 pub struct ScenarioStartChoice {pub index:u16,pub position:[f32;3],
     #[serde(rename="facingRadians",default,skip_serializing_if="Option::is_none")] pub facing_radians:Option<f32>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub command_list:Option<i16>,
+    /// Read-only loose scenario reference. Omitted for player starts or unknown actor data.
+    #[serde(default,skip_serializing_if="Option::is_none")] pub actor_variant_path:Option<String>,
     #[serde(skip)] command_line:Option<usize>,
     #[serde(skip)] position_line:usize,#[serde(skip)] facing_line:Option<usize>}
 /// Existing native player rows; no palette, team, BSP or gametype defaults are invented.
 pub fn scenario_player_start_choices(fields:&str)->Result<Vec<ScenarioStartChoice>>{
  let array=array_listing(fields,"player_starting_locations")?;if array.count>4096{return invalid("Native player start inventory exceeds4096");}let mut line=array.start+1;let mut result=vec![];
- for(index,item)in array_items(&array,"player_starting_locations")?.iter().enumerate(){let root=direct_struct_fields(item)?;let(position,position_line)=native_vector(&root,"position")?;let facing=number(&root,"facing")? as f32;let facing_line=root.lines().position(|l|l.starts_with("facing (")).ok_or_else(||crate::SparkError::Invalid("Native player facing is unavailable".into()))?;if position.iter().any(|v|!v.is_finite()||v.abs()>1e6)||!facing.is_finite(){return invalid("Native player start pose is invalid");}result.push(ScenarioStartChoice{index:index as u16,position,facing_radians:Some(facing.to_radians()),command_list:None,command_line:None,position_line:line+1+position_line,facing_line:Some(line+1+facing_line)});line+=item.len();}Ok(result)
+ for(index,item)in array_items(&array,"player_starting_locations")?.iter().enumerate(){let root=direct_struct_fields(item)?;let(position,position_line)=native_vector(&root,"position")?;let facing=number(&root,"facing")? as f32;let facing_line=root.lines().position(|l|l.starts_with("facing (")).ok_or_else(||crate::SparkError::Invalid("Native player facing is unavailable".into()))?;if position.iter().any(|v|!v.is_finite()||v.abs()>1e6)||!facing.is_finite(){return invalid("Native player start pose is invalid");}result.push(ScenarioStartChoice{index:index as u16,position,facing_radians:Some(facing.to_radians()),command_list:None,actor_variant_path:None,command_line:None,position_line:line+1+position_line,facing_line:Some(line+1+facing_line)});line+=item.len();}Ok(result)
 }
 pub fn native_player_start_limit(cache_version: u32) -> usize {
     crate::maps::player_start_limit(cache_version)
@@ -1919,7 +1925,7 @@ fn squad_count_field(fields:&str,name:&str)->Result<(i16,usize)> {
 }
 /// Current native-tool fields only. Array order, names, unknown values and
 /// structural/script references are preserved; this does not interpret tag bytes.
-pub fn scenario_squad_choices(fields:&str)->Result<Vec<ScenarioSquadChoice>> {scenario_squad_inventory(fields,false)}
+pub fn scenario_squad_choices(fields:&str)->Result<Vec<ScenarioSquadChoice>> {scenario_squad_inventory(fields,false,false)}
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
 pub struct NativeMissionEncounter {pub name:String,pub initially_created:bool}
@@ -2001,7 +2007,12 @@ pub fn native_mission_source(fields:&str)->Result<NativeMissionSource>{
  for object in weapons.iter_mut().flat_map(|w|&mut w.objects){if object.name.as_ref().is_some_and(|name|counts[&name.to_ascii_lowercase()]!=1){object.create_issue=Some("Multiple weapon placements use this native name".into());}}
  Ok(NativeMissionSource{encounters,weapons})
 }
-pub fn scenario_squad_start_choices(fields:&str)->Result<Vec<ScenarioSquadChoice>> {scenario_squad_inventory(fields,true)}
+pub fn scenario_squad_start_choices(fields:&str)->Result<Vec<ScenarioSquadChoice>> {scenario_squad_inventory(fields,true,false)}
+/// Actor references are for preflight only. Do not write them into older
+/// saved position reviews or pay for palette resolution during a pose edit.
+pub fn review_mission_starts(fields:&str)->Result<Vec<ScenarioSquadChoice>> {
+    scenario_squad_inventory(fields,true,true)
+}
 fn native_position(fields:&str)->Result<([f32;3],usize)> {native_vector(fields,"position")}
 fn native_vector(fields:&str,key:&str)->Result<([f32;3],usize)> {
     let values=fields.lines().enumerate().filter_map(|(index,line)|line.strip_prefix(&format!("{key} (")).map(|tail|(index,tail))).collect::<Vec<_>>();
@@ -2013,9 +2024,24 @@ fn native_vector(fields:&str,key:&str)->Result<([f32;3],usize)> {
     if coordinates.len()!=3||coordinates.iter().any(|value|!value.is_finite()||value.abs()>1e6){return invalid("Native starting position exceeds its coordinate bounds");}
     Ok(([coordinates[0],coordinates[1],coordinates[2]],index))
 }
-fn scenario_squad_inventory(fields:&str,include_starts:bool)->Result<Vec<ScenarioSquadChoice>> {
+// The editable actor picker deduplicates paths. Starting locations instead
+// reference the exact palette slot, including empty and repeated entries.
+fn native_actor_palette(fields:&str)->Result<Vec<Option<String>>> {
+    let palette=array_listing(fields,"actor_palette")?;
+    if palette.count>64{return invalid("Native actor palette exceeds64entries");}
+    array_items(&palette,"actor_palette")?.iter().map(|item|
+        native_dependency_path(&direct_struct_fields(item)?,"reference","actor_variant")
+    ).collect()
+}
+fn resolved_start_actor(palette:&[Option<String>],base:Option<i16>,start:i16)->Option<&String>{
+    let index=if start == -1 {base?} else {start};
+    palette.get(usize::try_from(index).ok()?)?.as_ref()
+}
+fn scenario_squad_inventory(fields:&str,include_starts:bool,review_actors:bool)->Result<Vec<ScenarioSquadChoice>> {
     let encounters=array_listing(fields,"encounters")?;
     if encounters.count>128{return invalid("Native encounter inventory exceeds128entries");}
+    // Unknown actors must not block inspecting or editing valid positions.
+    let actors=if review_actors {native_actor_palette(fields).ok()} else {None};
     let mut choices=vec![];let mut encounter_line=encounters.start+1;let mut total_starts=0usize;
     for (encounter,item) in array_items(&encounters,"encounters")?.iter().enumerate() {
         let root=direct_struct_fields(item)?;let encounter_name=native_name(&root)?;
@@ -2027,6 +2053,7 @@ fn scenario_squad_inventory(fields:&str,include_starts:bool)->Result<Vec<Scenari
             let (normal_count,normal)=squad_count_field(&root,"normal_diff_count")?;
             let (insane_count,insane)=squad_count_field(&root,"insane_diff_count")?;
             let starts=if include_starts{
+                let base_actor=actors.as_ref().and_then(|_|native_index(&root,"actor_type").ok());
                 let locations=array_listing(&root,"starting_locations")?;
                 total_starts+=locations.count;if total_starts>4096{return invalid("Native starting-position review exceeds4096points");}
                 let mut start_line=squad_line+1+locations.start+1;let mut points=vec![];
@@ -2036,7 +2063,12 @@ fn scenario_squad_inventory(fields:&str,include_starts:bool)->Result<Vec<Scenari
                     let facing_radians=if facing_line.is_some(){if !fields.lines().nth(facing_line.unwrap()).is_some_and(|line|line.split_once(')').is_some_and(|(_,kind)|matches!(kind.trim(),"angle"|"angle (float32)"))){return invalid("Unknown native AI facing field type");}let degrees=number(&fields,"facing")?;if degrees.abs()>1e6{return invalid("Native AI facing exceeds the supported reader bound");}Some(degrees.to_radians() as f32)}else{None};
                     let command_line=fields.lines().position(|line|line.starts_with("command_list ("));
                     let command_list=if command_line.is_some(){let raw=number(&fields,"command_list")?;let value=if raw==65535.0{-1}else if raw.fract()==0.0&&(-1.0..256.0).contains(&raw){raw as i16}else{return invalid("Native start command list exceeds supported indices");};Some(value)}else{None};
-                    points.push(ScenarioStartChoice{index:index as u16,position,facing_radians,command_list,command_line:command_line.map(|line|start_line+1+line),position_line:start_line+1+line,facing_line:facing_line.map(|line|start_line+1+line)});
+                    // Only an explicit -1 (including its unsigned spelling) inherits.
+                    let actor_variant_path=actors.as_ref().and_then(|palette|{
+                        let start_actor=native_index(&fields,"actor_type").ok()?;
+                        resolved_start_actor(palette,base_actor,start_actor).cloned()
+                    });
+                    points.push(ScenarioStartChoice{index:index as u16,position,facing_radians,command_list,actor_variant_path,command_line:command_line.map(|line|start_line+1+line),position_line:start_line+1+line,facing_line:facing_line.map(|line|start_line+1+line)});
                     start_line+=item.len();
                 }
                 Some(points)
@@ -2418,6 +2450,27 @@ fn profile_names(items:&[&[String]])->Result<Vec<String>> {
         Ok(names[0].to_string())
     }).collect()
 }
+/// Generated solo maps own exactly one profile. Never substitute one of a
+/// recovered campaign's appended profiles or treat an unknown field as zero.
+pub fn review_firefight_loadout(fields: &str) -> Result<crate::firefight::NativePlayerProfile> {
+    let array = array_listing(fields, "player_starting_profile")?;
+    if array.count != 1 {
+        return invalid("Build the solo map with one Firefight starting loadout.");
+    }
+    let items = array_items(&array, "player_starting_profile")?;
+    if profile_names(&items)?.as_slice() != ["gs_firefight_start"] {
+        return invalid("Read the solo map built with the Firefight starting loadout.");
+    }
+    let root = direct_struct_fields(items[0])?;
+    let profile = factions::read_profile_fields(&root)?;
+    if number(&root, "starting_grenade_type2_count")? != 0.
+        || number(&root, "starting_grenade_type3_count")? != 0.
+    {
+        return invalid("Clear the extra grenade slots in the starting loadout.");
+    }
+    crate::firefight::native_player_profile_arguments(&profile, 0, "gs_firefight_start")?;
+    Ok(profile)
+}
 /// Append only. Reusing a previous generated profile requires its exact field identity.
 pub fn prepare_player_profile(fields:&str,profile:&crate::firefight::NativePlayerProfile,previous:Option<&PlayerProfileAppend>)->Result<PlayerProfileAppend> {
     let _=crate::firefight::native_player_profile_arguments(profile,0,"gs_ff_loadout")?;
@@ -2686,6 +2739,77 @@ mod tests {
         for index in [-2,2,256]{if let Operation::EncounterStartPosition{command_list,..}=&mut op{*command_list=Some(index);}assert!(op.arguments_with_fields(Path::new("owned"),"scnr","level.scenario",&before).is_err());}
         let missing=before.replace("                        command_list (65535) index\n","");if let Operation::EncounterStartPosition{command_list,..}=&mut op{*command_list=Some(-1);}assert!(op.arguments_with_fields(Path::new("owned"),"scnr","level.scenario",&missing).is_err());assert!(scenario_command_list_choices(&before.replace("command_lists[2]","command_lists[257]")).is_err());
         let legacy:ScenarioStartChoice=serde_json::from_value(serde_json::json!({"index":0,"position":[1,2,3]})).unwrap();assert!(legacy.command_list.is_none());
+    }
+    fn ai_actor_fields()->String {
+        ai_fields().replace("actor_palette[0] array",concat!(
+            "actor_palette[3] array\n",
+            "    actor_palette[0] struct\n        reference (actors/major.actor_variant) dependency\n",
+            "    actor_palette[1] struct\n        reference dependency\n",
+            "    actor_palette[2] struct\n        reference (actors\\minor.actor_variant) dependency"
+        )).replace("starting_locations[1] array","actor_type (2) index\n                starting_locations[1] array")
+          .replace("position (1,2,3)", "actor_type (-1) index\n                        position (1,2,3)")
+    }
+    #[test]
+    fn review_firefight_profile_keeps_the_generated_solo_contract() {
+        let fields = concat!(
+            "player_starting_profile[1] array\n    player_starting_profile[0] struct\n",
+            "        name (gs_firefight_start) tagstring\n",
+            "        primary_weapon (weapons/pistol/pistol.weapon) dependency\n",
+            "        secondary_weapon dependency\n",
+            "        primary_rounds_loaded (12) int16\n        primary_rounds_reserved (60) int16\n",
+            "        secondary_rounds_loaded (0) int16\n        secondary_rounds_reserved (0) int16\n",
+            "        starting_health_modifier (0.75) float\n        starting_shield_modifier (1) float\n",
+            "        starting_fragmentation_grenade_count (2) int8\n        starting_plasma_grenade_count (1) int8\n",
+            "        starting_grenade_type2_count (0) int8\n        starting_grenade_type3_count (0) int8"
+        );
+        let profile = review_firefight_loadout(fields).unwrap();
+        assert_eq!(profile.primary_weapon, "weapons/pistol/pistol");
+        assert_eq!((profile.health, profile.plasma_grenades), (0.75, 1));
+        assert!(profile.secondary_weapon.is_none());
+        for (from, to) in [
+            ("gs_firefight_start", "gs_ff_loadout_1"),
+            ("player_starting_profile[1]", "player_starting_profile[2]"),
+            ("health_modifier (0.75)", "health_modifier (0)"),
+            ("grenade_type2_count (0)", "grenade_type2_count (1)"),
+            ("grenade_type3_count", "unknown"),
+            ("secondary_rounds_loaded (0)", "secondary_rounds_loaded (5)"),
+            ("pistol.weapon", "pistol.item_collection"),
+        ] {
+            assert!(review_firefight_loadout(&fields.replace(from, to)).is_err(), "{from}");
+        }
+    }
+    #[test]
+    fn native_start_actor_uses_explicit_override_or_inherited_slot(){
+        for (index,path) in [("-1","actors/minor"),("65535","actors/minor"),("0","actors/major")] {
+            let fields=ai_actor_fields().replace("actor_type (-1)",&format!("actor_type ({index})"));
+            let plain=scenario_squad_start_choices(&fields).unwrap();
+            assert!(plain[0].starts.as_ref().unwrap()[0].actor_variant_path.is_none());
+            let rows=review_mission_starts(&fields).unwrap();
+            let start=&rows[0].starts.as_ref().unwrap()[0];
+            assert_eq!(start.actor_variant_path.as_deref(),Some(path));
+            assert_eq!(serde_json::to_value(start).unwrap()["actorVariantPath"],path);
+            assert!(scenario_squad_choices(&fields).unwrap()[0].starts.is_none());
+        }
+    }
+    #[test]
+    fn native_start_actor_unknown_keeps_position_without_guessing_a_reference(){
+        let fields=ai_actor_fields();
+        for source in [
+            ai_fields(),
+            fields.replace("actor_type (-1) index","unknown (0) index"),
+            fields.replace("actor_type (2) index","unknown (0) index"),
+            fields.replace("actor_type (-1)","actor_type (1)"),
+            fields.replace("actor_type (-1)","actor_type (3)"),
+            fields.replace("actor_palette[3] array","actor_palette[4] array"),
+            fields.replace("minor.actor_variant","minor.weapon"),
+        ] {
+            let rows=review_mission_starts(&source).unwrap();
+            let start=&rows[0].starts.as_ref().unwrap()[0];
+            assert_eq!(start.position,[1.,2.,3.]);
+            let json=serde_json::to_value(start).unwrap();
+            assert!(json.get("actorVariantPath").is_none());
+            assert!(serde_json::from_value::<ScenarioStartChoice>(json).unwrap().actor_variant_path.is_none());
+        }
     }
     #[test]
     fn native_actor_palette_reads_accepted_source_not_only_the_cache_index(){

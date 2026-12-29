@@ -88,6 +88,66 @@ const plan=routeReview.scripts.find(s=>s.scenarioPlan).scenarioPlan;
 assert.equal(plan.encounters[0].zone.facingDegrees,90);
 assert.equal(plan.encounters[1].zone.number,1);
 assert(!JSON.stringify(plan).includes('private'));
+// Use the actual emitted wave names and assignments. The groups share a
+// zone and must occupy disjoint slots even when Halo reorders its starts.
+{
+  const shared=structuredClone(routed);
+  shared.firefight.waves[0].groups[1].spawnZoneId='second';
+  const {scripts,errors}=reviewCreatorScripts(shared);
+  assert.deepEqual(errors,[]);
+  const groups=scripts.find(s=>s.scenarioPlan).scenarioPlan.encounters;
+  assert.equal(groups.length,2);
+  const positions=[[[1.625,3.625,0]],[[1.625,4.375,0],[2.375,3.625,0]]];
+  const actors=[{class:'actv',id:22,external:false,dataOffset:700,path:'Characters\\Elite\\Elite'}];
+  const compiled={header:{scenarioType:0},tags:actors,encounters:groups.map(({name,count},i)=>({
+    name,squads:['round_squad'],details:{flags:1,squads:[{normalCount:count,insaneCount:count,startingLocations:
+      positions[i].map(position=>({position,actorVariantTagId:22,facing:Math.fround(Math.PI/2)}))}]}
+  }))};
+  const recovered={missionSource:{encounters:groups.map(({name})=>({name,initiallyCreated:false}))},
+    scenarioStartSquads:groups.map(({name,count},i)=>({encounter:i,encounterName:name,name:'source_squad',
+      normalCount:count,insaneCount:count,starts:positions[i].map(position=>({
+        position,actorVariantPath:groups[i].actorVariantPath,facingRadians:-3*Math.PI/2
+      }))}))};
+  const waves=(cache,source)=>inspectScenarioBindings(scripts,cache,null,[],undefined,undefined,source?.scenarioStartSquads,
+    undefined,undefined,source).filter(c=>c.dependency.startsWith('ai_encounter:'));
+  assert.deepEqual(waves(compiled).map(r=>r.status),['presentInImportedCache','presentInImportedCache']);
+  assert.deepEqual(waves(compiled,recovered).map(r=>r.status),['presentInNativeSource','presentInNativeSource']);
+  const edit=(change,source=false)=>{
+    const example=structuredClone(source?recovered:compiled);
+    change(example);
+    const result=source?waves(compiled,example):waves(example);
+    assert.equal(result[1].status.startsWith('present'),false,result[1].detail);
+    return result[1];
+  };
+  assert.match(edit(c=>delete c.encounters[1].details).detail,/Only the name/);
+  assert.match(edit(c=>c.encounters[1].details.flags=0).detail,/automatic/);
+  assert.match(edit(c=>c.encounters[1].details.squads[0].insaneCount=1).detail,/Normal and Insane/);
+  assert.match(edit(c=>c.encounters[1].details.squads[0].startingLocations.pop()).detail,/at least 2/);
+  assert.match(edit(c=>c.tags.push({...c.tags[0]})).detail,/resolved/);
+  assert.match(edit(c=>c.tags[0].external=true).detail,/resolved/);
+  assert.match(edit(c=>c.tags[0].path='actors/grunt').detail,/grunt/);
+  assert.match(edit(c=>c.encounters[1].details.squads[0].startingLocations[1].position=positions[1][0]).detail,/Expected an enemy start/);
+  assert.match(edit(c=>c.scenarioStartSquads[1].starts[0].facingRadians=0,true).detail,/90°/);
+  assert.match(edit(c=>c.missionSource.encounters[1].initiallyCreated=true,true).detail,/automatic/);
+  assert.match(edit(c=>c.scenarioStartSquads[1].starts[0].actorVariantPath='actors/grunt',true).detail,/grunt/);
+  assert.equal(edit(c=>delete c.scenarioStartSquads[1].starts[0].actorVariantPath,true).status,'notInspectable');
+  assert.equal(edit(c=>delete c.scenarioStartSquads,true).status,'notInspectable');
+  assert.equal(edit(c=>c.missionSource.encounters.push({...c.missionSource.encounters[1]}),true).status,'absentInNativeSource');
+  const split=structuredClone(recovered);
+  const original=split.scenarioStartSquads[1];
+  original.normalCount=original.insaneCount=1;
+  split.scenarioStartSquads.push({...original,name:'second',starts:[original.starts.pop()]});
+  assert.equal(waves(compiled,split)[1].status,'presentInNativeSource');
+  original.starts.push(split.scenarioStartSquads[2].starts.pop());
+  assert.match(waves(compiled,split)[1].detail,/each squad enough starts/);
+  const spawn={kind:'Player spawn',position:[1.625,4.375,1.99]};
+  assert.match(edit(c=>c.objects=[spawn]).detail,/2 world units/);
+  assert.match(edit(c=>c.scenarioPlayerStarts=[spawn],true).detail,/2 world units/);
+  spawn.position[2]=2;
+  assert.equal(waves({...compiled,objects:[spawn]})[1].status,'presentInImportedCache');
+  assert.equal(waves({...compiled,objects:[{...spawn,position:positions[1][0]}]},recovered)[1].status,'presentInNativeSource');
+  console.log('PASS: generated Firefight handoff checks actor paths, difficulty, ownership, disjoint starts and facing.');
+}
 const checks=inspectScenarioBindings(routeReview.scripts,null);
 assert.match(checks.find(c=>c.dependency.startsWith('ai_encounter:gs_w01_g01')).label,/1 × characters\/elite\/elite · human · Zone 2/);
 assert.equal(checks.find(c=>c.dependency.startsWith('starting_profile:')).status,'notInspectable');

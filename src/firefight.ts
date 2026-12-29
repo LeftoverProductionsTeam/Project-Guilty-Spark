@@ -245,6 +245,21 @@ export interface FirefightPreset {
 export interface NativeEncounterCandidate {
   name:string;actorVariantPaths:string[];normalCount:number|null;insaneCount:number|null;startingLocations:number|null;notInitiallyCreated:boolean|null;issue:string|null;
 }
+
+/** Used by the Wave editor's cache binding and Creator Studio. An encounter
+ * name alone cannot establish which enemies will appear. */
+export function nativeGroupIssue(found: NativeEncounterCandidate, actorPath: string | undefined, count: number) {
+  if (found.issue) return found.issue;
+  if (found.notInitiallyCreated !== true) return 'Turn off automatic creation so this wave can start the encounter.';
+  if (found.normalCount !== count || found.insaneCount !== count)
+    return 'Set Normal and Insane counts to '+count+'. Found '+(found.normalCount??'unknown')+' and '+(found.insaneCount??'unknown')+'.';
+  if (found.startingLocations == null || found.startingLocations < count)
+    return 'Place at least '+count+' enemy starts. Found '+(found.startingLocations??'no confirmed starts')+'.';
+  const key = (p:string) => p.replaceAll('\\','/').toLowerCase();
+  if (!actorPath || found.actorVariantPaths.length !== 1 || key(found.actorVariantPaths[0]) !== key(actorPath))
+    return 'Check the enemy assigned to every start. Found '+(found.actorVariantPaths.join(', ')||'no confirmed actor')+'.';
+  return null;
+}
 export interface FirefightCatalog {
   sourceScenarioType?:number;
   encounters?:NativeEncounterCandidate[];

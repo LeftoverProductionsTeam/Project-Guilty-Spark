@@ -74,6 +74,30 @@ assert.throws(()=>matchShotToCamera(mission,shot.id,[marker,changedMarker]),/uni
 assert.throws(()=>matchShotToCamera(mission,shot.id,[{...marker,fovRadians:Math.PI}]),/field of view/);
 assert.throws(()=>matchShotToCamera({...mission,shots:[shot,{...shot,id:'other'}]},shot.id,[marker]),/already/);
 console.log('PASS: recovered mission pose, roll, FOV and ambiguity checks. Matching preserves scene timing and references.');
+{
+  const names=[{dependencies:['command_list:rescue','cutscene_flag:regroup','waypoint_object:hog','ai_encounter:escort/team']}];
+  const group=[{encounter:0,encounterName:'escort',name:'team'}];
+  const beats=[{trigger:'escort',encounterName:'escort/team',escortRoute:'Rescue',triggerRef:'rally'}];
+  const route={name:'rescue',finalPosition:[1,2,3],arrivalVolumes:['rally'],issue:null};
+  const refs={escortRoutes:[route],scenarioFlags:[{name:'REGROUP'}],guidanceObjects:[{name:'Hog'}],
+    missionSource:{encounters:[{name:'escort',initiallyCreated:false}]}};
+  const check=(patch,missions=beats)=>inspectScenarioBindings(names,null,null,[],[],[],group,[],[],{...refs,...patch},missions);
+  assert.equal(check({}).length,4);
+  assert(check({}).every(r=>r.status==='presentInNativeSource'));
+  assert.match(check({escortRoutes:[{...route,arrivalVolumes:['spawn']} ]})[0].detail,/must finish inside rally/);
+  assert.match(check({},[...beats,{...beats[0],triggerRef:'hangar'}])[0].detail,/hangar/);
+  assert.equal(check({escortRoutes:null})[0].status,'notInspectable');
+  assert.match(check({escortRoutes:[route,{...route,name:'RESCUE'}]})[0].detail,/ambiguous/);
+  for(const value of [{issue:'invalid'},{finalPosition:null},{finalPosition:[NaN,0,1]}])
+    assert.equal(check({escortRoutes:[{...route,...value}]})[0].status,'absentInNativeSource');
+  assert.equal(check({scenarioFlags:[]})[1].status,'absentInNativeSource');
+  assert.equal(check({flagEditIssue:'Cannot read flags'})[1].status,'notInspectable');
+  assert.equal(check({guidanceObjects:[{name:'hog'},{name:'HOG'}]})[2].status,'absentInNativeSource');
+  assert.equal(check({guidanceObjectIssue:'Unreadable objects'})[2].status,'notInspectable');
+  assert.match(check({missionSource:{encounters:[{name:'escort',initiallyCreated:true}]}})[3].detail,/automatic/);
+  assert.match(check({protectedSquadEncounters:['escort']})[3].detail,/controller/);
+  console.log('PASS: escort destinations, repeated routes, waypoint uniqueness and mission ownership.');
+}
 const nativeVolumes=[{name:'entrance'},{name:'ambiguous'},{name:'ambiguous'}];
 const volumeScripts=[{dependencies:['trigger_volume:entrance','trigger_volume:missing','trigger_volume:ambiguous']}];
 results=inspectScenarioBindings(volumeScripts,inspected,undefined,[],nativeVolumes);
@@ -88,3 +112,51 @@ const controlScripts=[{dependencies:['device_control:terminal','device_control:m
 assert.deepEqual(inspectScenarioBindings(controlScripts,null,undefined,[],undefined,[{class:'ctrl',name:'terminal'}]).map(row=>row.status),['presentInNativeSource','absentInNativeSource']);
 assert.equal(inspectScenarioBindings(controlScripts,null,undefined,[],undefined,[{class:'mach',name:'terminal'}])[0].status,'absentInNativeSource');
 assert.equal(inspectScenarioBindings(controlScripts,null,undefined,[],undefined,[{class:'ctrl',name:'terminal'},{class:'ctrl',name:'terminal'}])[0].status,'absentInNativeSource');
+
+// A matching name alone does not establish what a player receives.
+{
+  const soloProfile={name:'gs_firefight_start',primaryWeapon:'weapons/pistol/pistol',secondaryWeapon:'weapons/rifle/rifle',
+    primaryLoaded:12,primaryReserved:60,secondaryLoaded:30,secondaryReserved:90,health:0.7,shields:1,fragmentationGrenades:2,plasmaGrenades:1};
+  const {primaryWeapon,secondaryWeapon,...fields}=soloProfile;
+  const actual={...fields,health:Math.fround(fields.health),primaryWeaponTagId:5,secondaryWeaponTagId:8,grenadeType2:0,grenadeType3:0};
+  const pistol={class:'weap',path:'WEAPONS\\pistol\\pistol',id:5,dataOffset:100,external:false};
+  const rifle={...pistol,path:secondaryWeapon,id:8,dataOffset:200};
+  const cache={tags:[pistol,rifle],playerStartingProfiles:[actual]};
+  const check=(inspection,startingProfile=soloProfile,nativeSquads)=>inspectScenarioBindings([{
+    dependencies:['starting_profile:'+startingProfile.name],scenarioPlan:{encounters:[],startingProfile}
+  }],inspection,undefined,[],undefined,undefined,nativeSquads)[0];
+  assert.equal(check(cache).status,'presentInImportedCache');
+  assert.equal(check({...cache,header:{scenarioType:1}}).status,'notInspectable');
+  const working=(source,extra=[])=>inspectScenarioBindings([{
+    dependencies:['starting_profile:'+soloProfile.name,'weapon:'+primaryWeapon,'weapon:'+secondaryWeapon],
+    scenarioPlan:{encounters:[],startingProfile:soloProfile}
+  },...extra],cache,undefined,[],undefined,undefined,[],undefined,undefined,source);
+  const source={firefightLoadout:{...soloProfile,health:Math.fround(fields.health),primaryWeapon:pistol.path}};
+  assert.deepEqual(working(source).map(r=>r.status),['presentInNativeSource']);
+  assert.deepEqual(working(source,[{dependencies:['weapon:'+primaryWeapon]}]).map(r=>r.dependency),
+    ['starting_profile:gs_firefight_start','weapon:'+primaryWeapon]);
+  assert.equal(working({})[0].status,'notInspectable');
+  assert.equal(working({...source,firefightLoadoutIssue:'Ambiguous profile'})[0].detail,'Ambiguous profile');
+  for(const edit of [{primaryWeapon:'weapons/other'},{secondaryWeapon:null},{secondaryLoaded:2},{primaryReserved:1},
+    {fragmentationGrenades:0},{plasmaGrenades:2},{health:1},{shields:0}]){
+    assert.equal(working({firefightLoadout:{...source.firefightLoadout,...edit}})[0].status,'absentInNativeSource');
+  }
+  for(const inspection of [null,{}, {...cache,playerStartingProfiles:null}, {...cache,tags:undefined}])
+    assert.equal(check(inspection).status,'notInspectable');
+  assert.equal(check(cache,soloProfile,[]).status,'notInspectable');
+  for(const profiles of [[],[actual,actual],[{...actual,name:'other'}]])
+    assert.equal(check({...cache,playerStartingProfiles:profiles}).status,'absentInImportedCache');
+  for(const tags of [[rifle],[pistol],[pistol,rifle,{...pistol,path:primaryWeapon,id:11}],
+    [pistol,{...rifle,external:true}],[{...pistol,dataOffset:null},rifle]])
+    assert.equal(check({...cache,tags}).status,'absentInImportedCache');
+  for(const edit of [{primaryWeaponTagId:8},{secondaryWeaponTagId:null},{primaryLoaded:0},{primaryReserved:0},
+    {secondaryLoaded:0},{secondaryReserved:0},{health:1},{shields:0},{fragmentationGrenades:0},{plasmaGrenades:0},{grenadeType2:1},{grenadeType3:1}])
+    assert.equal(check({...cache,playerStartingProfiles:[{...actual,...edit}]}).status,'absentInImportedCache',JSON.stringify(edit));
+  const single={...soloProfile,secondaryWeapon:null,secondaryLoaded:0,secondaryReserved:0};
+  const unarmedSlot={...actual,secondaryWeaponTagId:null,secondaryLoaded:0,secondaryReserved:0};
+  const singleMap={tags:[pistol],playerStartingProfiles:[unarmedSlot]};
+  assert.equal(check(singleMap,single).status,'presentInImportedCache');
+  assert.match(check(cache,single).detail,/extra secondary weapon/);
+  assert.match(check({...singleMap,playerStartingProfiles:[{...unarmedSlot,secondaryLoaded:1}]},single).detail,/secondary ammunition/);
+  assert.match(check(singleMap,{...single,secondaryReserved:1}).detail,/secondary ammunition/);
+}

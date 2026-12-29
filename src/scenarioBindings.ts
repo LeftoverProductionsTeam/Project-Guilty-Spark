@@ -3,22 +3,235 @@
  * Imported camera/trigger indexes are separate from an explicitly read native-source inventory.
  */
 import { cameraPointIssue } from './creatorStudio.ts';
-import type { NativeCameraPoint } from './nativeOperations';
+import type { NativeCameraPoint, NativeEscortRoute, NativeTagContext } from './nativeOperations';
+import type { MissionBeat } from './creatorStudio';
+import { nativeGroupIssue } from './firefight.ts';
 import type { MapInspection } from './types';
-import type { ScriptExport } from './haloScript';
+import type { FirefightScenarioPlan, ScriptExport } from './haloScript';
 import type { QuickForgeDocument } from './forge';
 export type BindingStatus = 'presentInImportedCache'|'absentInImportedCache'|'presentInAuthoringSource'|'absentInAuthoringSource'|'presentInNativeSource'|'absentInNativeSource'|'notInspectable';
 export interface BindingResult { dependency: string; label?:string; status: BindingStatus; detail: string }
-export function inspectScenarioBindings(scripts: ScriptExport[], inspection: MapInspection | null, source?:QuickForgeDocument|null,plannedCameras:readonly string[]=[],nativeVolumes?:readonly {name:string}[],nativeDevices?:readonly {name:string;class:string}[],nativeSquads?:readonly {encounter:number;encounterName:string;name:string}[],nativeWeapons?:readonly import('./nativeOperations').NativeMissionWeapon[],nativeCameras?:readonly NativeCameraPoint[]): BindingResult[] {
-  const dependencies=[...new Set(scripts.flatMap(s=>s.dependencies))];
+type Profile = NonNullable<FirefightScenarioPlan['startingProfile']>;
+type Supplies = Omit<Profile,'name'|'primaryWeapon'|'secondaryWeapon'>;
+function suppliesIssue(profile:Profile,actual:Supplies) {
+  if(actual.primaryLoaded!==profile.primaryLoaded||actual.primaryReserved!==profile.primaryReserved)
+    return 'Check the primary weapon’s loaded and reserve ammunition.';
+  if(actual.secondaryLoaded!==profile.secondaryLoaded||actual.secondaryReserved!==profile.secondaryReserved)
+    return 'Check the secondary weapon’s loaded and reserve ammunition.';
+  if(Math.fround(actual.health)!==Math.fround(profile.health)||Math.fround(actual.shields)!==Math.fround(profile.shields))
+    return 'Check starting health and shields.';
+  if(actual.fragmentationGrenades!==profile.fragmentationGrenades||actual.plasmaGrenades!==profile.plasmaGrenades)
+    return 'Check starting grenade counts.';
+  return null;
+}
+const weaponKey=(path:string)=>path.replaceAll('\\','/').toLowerCase();
+function inspectWorkingLoadout(profile:Profile,source:SourceReview):Review {
+  const actual=source.firefightLoadout;
+  if(source.firefightLoadoutIssue||!actual||profile.name!=='gs_firefight_start')
+    return review(source.firefightLoadoutIssue||'Read the working solo scenario to check the starting loadout.');
+  const issue=weaponKey(actual.primaryWeapon)!==weaponKey(profile.primaryWeapon)?'Check the primary weapon.':
+    weaponKey(actual.secondaryWeapon??'')!==weaponKey(profile.secondaryWeapon??'')?'Check the secondary weapon.':
+    suppliesIssue(profile,actual);
+  return issue?{status:'absentInNativeSource',detail:issue+' Save and rebuild after editing Firefight rules.'}:
+    {status:'presentInNativeSource',detail:'Weapon paths, ammunition, grenades, health and shields match the working scenario.'};
+}
+/** SOLO generates a single starting profile. Resolve weapon IDs in this map, never in the donor. */
+export function inspectCompiledLoadout(profile:Profile, inspection:MapInspection): Pick<BindingResult,'status'|'detail'> {
+  if(inspection.header&&inspection.header.scenarioType!==0)return review('Open the compiled solo map to check its starting loadout.');
+  const profiles=inspection.playerStartingProfiles;
+  if(!profiles)return {status:'notInspectable',detail:'Starting loadouts could not be read. Open the compiled map and check its diagnostics.'};
+  const mismatch=(detail:string):Pick<BindingResult,'status'|'detail'>=>({status:'absentInImportedCache',detail:detail+' Rebuild and reopen the map to check again.'});
+  const actual=profiles[0];
+  if(profiles.length!==1||!actual||actual.name!==profile.name)
+    return mismatch('The map needs exactly one starting loadout named '+profile.name+'.');
+  if(!inspection.tags)return {status:'notInspectable',detail:'Open the compiled map to read its weapon list.'};
+  for(const slot of ['primary','secondary'] as const){
+    const path=slot==='primary'?profile.primaryWeapon:profile.secondaryWeapon;
+    const id=slot==='primary'?actual.primaryWeaponTagId:actual.secondaryWeaponTagId;
+    if(path===null){
+      if(id!==null)return mismatch('Remove the extra secondary weapon from the starting loadout.');
+      if(profile.secondaryLoaded||profile.secondaryReserved||actual.secondaryLoaded||actual.secondaryReserved)
+        return mismatch('Set secondary ammunition to zero when no secondary weapon is selected.');
+      continue;
+    }
+    const expected=weaponKey(path);
+    const matches=inspection.tags.filter(tag=>tag.class==='weap'&&weaponKey(tag.path)===expected);
+    const tag=matches[0];
+    if(matches.length!==1||!tag||tag.external||tag.dataOffset==null)
+      return mismatch('Include exactly one complete '+slot+' weapon in the map ('+path+').');
+    if(tag.id!==id)return mismatch('Set the '+slot+' weapon to '+path+'.');
+  }
+  const issue=suppliesIssue(profile,actual);
+  if(issue)return mismatch(issue);
+  if(actual.grenadeType2!==0||actual.grenadeType3!==0)return mismatch('Clear the extra starting grenade slots.');
+  return {status:'presentInImportedCache',detail:'Starting weapons, ammunition, grenades, health and shields match the imported map.'};
+}
+
+type Review = Pick<BindingResult, 'status'|'detail'>;
+type Wave = FirefightScenarioPlan['encounters'][number];
+type SourceReview = Pick<NativeTagContext, 'missionSource'|'missionSourceIssue'|'scenarioStartSquads'|'startEditIssue'|
+  'scenarioFlags'|'flagEditIssue'|'guidanceObjects'|'guidanceObjectIssue'|'escortRoutes'|'protectedSquadEncounters'|'scenarioPlayerStarts'|'firefightLoadout'|'firefightLoadoutIssue'>;
+const review = (detail:string):Review => ({status:'notInspectable',detail});
+
+// Group starts share a grid when a wave sends multiple groups into one area.
+// Match the source writer's native_group_grid. Do not assume that proximity
+// to the center proves that two distinct starts were placed.
+function waveLayout(plan: FirefightScenarioPlan, group: Wave, starts: {position:number[];facing?:number|null}[],
+  playerStarts: readonly {position:number[]}[]) {
+  const zone = group.zone;
+  if (!zone) return 'Choose a spawn area in Firefight rules to check the starting positions.';
+  let total=0, offset=0;
+  for(const other of plan.encounters){
+    if(other.wave!==group.wave||other.zone?.number!==zone.number)continue;
+    if(other===group) offset=total;
+    total+=other.count;
+  }
+  if(total<1||total>32||!Number.isInteger(total))return 'Use 1–32 enemies in this area per wave. Split larger groups between areas.';
+  const side=Math.ceil(Math.sqrt(total)),half=(side-1)/2;
+  const available=starts.slice(),angle=zone.facingDegrees==null?undefined:zone.facingDegrees*Math.PI/180;
+  for(let k=offset;k<offset+group.count;k++){
+    const dx=(k%side-half)*.75,dy=(Math.floor(k/side)-half)*.75;
+    if(Math.fround(Math.hypot(dx,dy))>Math.fround(zone.radius))
+      return 'Enlarge zone '+zone.number+' or split the groups. The formation extends beyond its radius.';
+    const at=zone.position.map((v,i)=>Math.fround(Math.fround(v)+(i===0?dx:i===1?dy:0)));
+    if(at.some(value=>Math.abs(value)>2048))return 'Move zone '+zone.number+' so every start stays within 2,048 units of the origin on each axis.';
+    const index=available.findIndex(start=>at.every((value,i)=>Math.abs(start.position[i]-value)<=.0001));
+    if(index<0)return 'Check zone '+zone.number+'. Expected an enemy start at '+at.map(v=>Number(v.toFixed(4))).join(', ')+'.';
+    const [start]=available.splice(index,1);
+    const nearby=playerStarts.findIndex(player=>player.position.reduce((sum,value,i)=>{
+      const diff=Math.fround(value-start.position[i]);
+      return Math.fround(sum+Math.fround(diff*diff));
+    },0)<4);
+    if(nearby!==-1)return 'Move zone '+zone.number+' so each enemy starts at least 2 world units from player start '+(nearby+1)+'.';
+    if(angle!=null){
+      if(start.facing==null||!Number.isFinite(start.facing))return 'The facing direction is unreadable. Check the starts in AI & scenario.';
+      const delta=start.facing-angle;
+      if(Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))>2e-6)
+        return 'Turn the starts in zone '+zone.number+' to '+zone.facingDegrees+'°.';
+    }
+  }
+  return available.length?'Extra starts can place enemies outside the planned formation. Review this group in AI & scenario.':null;
+}
+
+function inspectWaveGroup(plan:FirefightScenarioPlan,group:Wave,source:SourceReview|undefined,
+  cache:MapInspection|null,actorPaths:ReadonlyMap<number,string|undefined>,playerStarts:readonly {position:number[]}[]):Review {
+  const matches=(row:{name:string})=>row.name.toLowerCase()===group.name.toLowerCase();
+  const mismatch=(detail:string):Review=>({status:source?'absentInNativeSource':'absentInImportedCache',detail});
+  const check=(inactive:boolean, squads: {normalCount:number;insaneCount:number;starts?:readonly {
+    position:number[];facing?:number|null;actor?:string|null}[]|null}[]):Review=>{
+    if(!inactive)return mismatch('Turn off automatic creation. The wave needs to start this encounter.');
+    if(!squads.length)return mismatch('Add a squad and '+group.count+' starts to this encounter.');
+    if(squads.some(s=>!Number.isInteger(s.normalCount)||!Number.isInteger(s.insaneCount)||s.normalCount<0||s.insaneCount<0))
+      return review('Set explicit Normal and Insane counts to check this group.');
+    const normal=squads.reduce((total,s)=>total+s.normalCount,0);
+    const insane=squads.reduce((total,s)=>total+s.insaneCount,0);
+    const starts=squads.flatMap(s=>s.starts??[]);
+    const paths=new Set(starts.flatMap(s=>s.actor?[s.actor.replaceAll('\\','/').toLowerCase()]:[]));
+    const issue=nativeGroupIssue({name:group.name,notInitiallyCreated:inactive,normalCount:normal,
+      insaneCount:insane,startingLocations:starts.length,actorVariantPaths:[...paths],issue:null},group.actorVariantPath,group.count);
+    if(normal!==group.count||insane!==group.count)return mismatch(issue!);
+    if(squads.some(s=>!s.starts))return review('Read the scenario again to check all squad starts.');
+    if(starts.some(s=>!s.actor))return review('Check the actor on each start. One or more actor references could not be resolved.');
+    if(issue)return mismatch(issue);
+    if(squads.some(s=>s.starts!.length<Math.max(s.normalCount,s.insaneCount)))
+      return mismatch('Give each squad enough starts for both difficulty counts. Another squad’s spare starts cannot be used.');
+    const positionIssue=waveLayout(plan,group,starts,playerStarts);
+    if(positionIssue)return review(positionIssue);
+    return {status:source?'presentInNativeSource':'presentInImportedCache',
+      detail:'Actor, counts, manual spawning and starting positions match. Check navigation in play.'};
+  };
+  if(source){
+    if(!source.missionSource||!source.scenarioStartSquads||source.startEditIssue&&!source.scenarioStartSquads.length)
+      return review(source.missionSourceIssue||source.startEditIssue||'Read the scenario to check the wave’s actors and starts.');
+    const encounters=source.missionSource.encounters.filter(matches);
+    if(encounters.length!==1)return mismatch(encounters.length?'Two encounters share this name. Give this group a unique name.':'Add this encounter to your working scenario.');
+    const squads=source.scenarioStartSquads.filter(row=>matches({name:row.encounterName}));
+    if(new Set(squads.map(s=>s.encounter)).size>1)return mismatch('Choose a unique encounter for this group.');
+    return check(encounters[0].initiallyCreated===false,squads.map(s=>({...s,starts:s.starts?.map(p=>({
+      position:p.position,actor:p.actorVariantPath,facing:p.facingRadians}))})));
+  }
+  if(!cache)return review('Create this encounter with automatic spawning off. Check its starting positions before compiling.');
+  if(cache.header?.scenarioType!==0)return review('Open the compiled solo map to check this Firefight wave.');
+  const parents=cache.encounters.filter(matches);
+  if(parents.length!==1)return mismatch(parents.length?'Multiple encounters share this name. Choose a unique one.':'The map has no encounter with this name.');
+  const details=parents[0].details;
+  if(!details)return review('Only the name is available. Read the scenario to check the actor, counts and starts.');
+  return check((details.flags&1)!==0,details.squads.map(s=>({normalCount:s.normalCount,insaneCount:s.insaneCount,
+    starts:s.startingLocations.map(p=>({position:p.position,facing:p.facing,
+      actor:p.actorVariantTagId==null?undefined:actorPaths.get(p.actorVariantTagId)}))})));
+}
+
+/** The menu, reference check and final working-source preparation use the
+ * same native command-list endpoint, including non-axis-aligned volumes. */
+export function escortRouteIssue(routes: readonly NativeEscortRoute[] | null | undefined, name: string,
+  destination: string | null | undefined): string | null {
+  if (!routes) return 'Read the scenario to check the last point on '+name+'.';
+  const matches=routes.filter(route=>route.name.toLowerCase()===name.toLowerCase());
+  if(matches.length!==1)return 'Escort route is missing or ambiguous: '+name+'. Choose one uniquely named route.';
+  const route=matches[0];
+  if (route.issue || !route.finalPosition || !route.finalPosition.every(Number.isFinite))
+    return 'Escort route '+route.name+' needs a finite go-to command list. Review it in AI & scenario.';
+  if(!destination)return 'Choose the rescue area so Spark can check where the route ends.';
+  if(!route.arrivalVolumes.includes(destination))return 'Escort route '+route.name+' must finish inside '+destination+'. Move the last point in AI & scenario or choose another route.';
+  return null;
+}
+
+export function waypointIssue(rows:readonly {name:string}[]|null|undefined, name:string, kind:'flag'|'object') {
+  if(!rows) return 'Read the scenario to check the waypoint '+kind+'.';
+  return rows.filter(row=>row.name.toLowerCase()===name.toLowerCase()).length===1
+    ? null : 'Objective waypoint '+kind+' is missing or ambiguous. Choose one uniquely named '+kind+' in AI & scenario.';
+}
+
+export function inspectScenarioBindings(scripts: ScriptExport[], inspection: MapInspection | null, source?:QuickForgeDocument|null,plannedCameras:readonly string[]=[],nativeVolumes?:readonly {name:string}[],nativeDevices?:readonly {name:string;class:string}[],nativeSquads?:readonly {encounter:number;encounterName:string;name:string}[],nativeWeapons?:readonly import('./nativeOperations').NativeMissionWeapon[],nativeCameras?:readonly NativeCameraPoint[],
+  scenario?:SourceReview|null, missions:readonly MissionBeat[]=[]): BindingResult[] {
+  // A generated loadout already checks both weapon references. Keep separate
+  // collection goals even if they ask for the very same weapon.
+  const dependencies=[...new Set(scripts.flatMap(script=>{
+    const loadout=script.scenarioPlan?.startingProfile;
+    if(!loadout||!script.dependencies.includes('starting_profile:'+loadout.name))return script.dependencies;
+    const covered=new Set([loadout.primaryWeapon,loadout.secondaryWeapon].filter(Boolean).map(path=>'weapon:'+path));
+    return script.dependencies.filter(value=>!covered.has(value));
+  }))];
   const plan=scripts.find(s=>s.scenarioPlan)?.scenarioPlan;
   const cameraPoints=scripts.flatMap(script=>script.cameraPoints??[]);
   const plannedGroups=new Map(plan?.encounters.map(group=>[group.name,group]));
+  const playerStarts=!plan?[]:scenario?scenario.scenarioPlayerStarts??[]:
+    nativeSquads?[]:inspection?.objects?.filter(object=>object.kind==='Player spawn')??[];
+  const actorPaths=new Map<number,string|undefined>();
+  if(plan&&!scenario&&!nativeSquads&&inspection)for(const tag of inspection.tags??[]){
+    if(tag.class==='actv'&&!tag.external&&tag.dataOffset!=null)
+      actorPaths.set(tag.id,actorPaths.has(tag.id)?undefined:tag.path);
+  }
   const checks=dependencies.map<BindingResult>(dependency=>{
+    const [kind,name]=dependency.split(':');
+    if(plan&&kind==='ai_encounter'&&dependency.includes(':expectedActors=')){
+      const group=plannedGroups.get(name);
+      if(group){
+        const label='Wave '+group.wave+' · '+name+' · '+group.count+' × '+group.actorVariantPath+
+          (group.faction?' · '+group.faction:'')+(group.zone?' · Zone '+group.zone.number:' · Choose a spawn area');
+        return {dependency,label,...inspectWaveGroup(plan,group,scenario??(nativeSquads?{}:undefined),inspection,actorPaths,playerStarts)};
+      }
+    }
+    if(scenario&&kind==='command_list'){
+      const beats=missions.filter(beat=>beat.escortRoute?.toLowerCase()===name.toLowerCase());
+      const issue=beats.length?beats.map(beat=>escortRouteIssue(scenario.escortRoutes,name,beat.triggerRef)).find(Boolean):
+        'Choose a rescue area for this command list.';
+      return {dependency,label:'Escort route · '+name,status:!scenario.escortRoutes||!beats.length?'notInspectable':issue?'absentInNativeSource':'presentInNativeSource',
+        detail:issue??'The last point is inside '+[...new Set(beats.map(beat=>beat.triggerRef))].join(', ')+'. Check the path in play.'};
+    }
+    if(scenario&&(kind==='waypoint_object'||kind==='cutscene_flag')){
+      const object=kind==='waypoint_object',rows=object?scenario.guidanceObjects:scenario.scenarioFlags;
+      const problem=object?scenario.guidanceObjectIssue:scenario.flagEditIssue;
+      const issue=problem||waypointIssue(rows,name,object?'object':'flag');
+      return {dependency,label:'Waypoint · '+name,status:problem||!rows?'notInspectable':issue?'absentInNativeSource':'presentInNativeSource',
+        detail:issue??(object?'One named object matches this waypoint.':'One location flag matches this waypoint.')};
+    }
     if(plan?.startingProfile&&dependency==='starting_profile:'+plan.startingProfile.name){
       const profile=plan.startingProfile;
-      return {dependency,status:'notInspectable',label:'Starting loadout · '+profile.name,
-        detail:[profile.primaryWeapon,profile.secondaryWeapon].filter(Boolean).join(' + ')+'. Check ammo, grenades, health and shields against the exported encounter list.'};
+      const label='Starting loadout · '+[profile.primaryWeapon,profile.secondaryWeapon].filter(Boolean).join(' + ');
+      if(scenario)return {dependency,label,...inspectWorkingLoadout(profile,scenario)};
+      if(inspection&&nativeSquads===undefined)return {dependency,label,...inspectCompiledLoadout(profile,inspection)};
+      return {dependency,label,...review('Check the working scenario or open the compiled solo map to compare this loadout.')};
     }
     if(dependency.startsWith('weapon_object:')){
       const [,name,path]=dependency.split(':'),matches=(nativeWeapons??[]).filter(row=>row.tagPath===path&&!row.startingEquipment).flatMap(row=>(row.objects??[]).filter(object=>object.name===name&&object.notPlacedAutomatically&&!object.createIssue));
@@ -60,17 +273,17 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
         detail:found.length===1?'Name matches an explicitly named authoring volume. Native bounds, compilation and gameplay remain unverified.':
           'Choose an explicitly named volume from Level Editor → Logic / Events. Implicit generated names require native source review.'};
     }
-    if(source?.gameMode==='campaign'&&dependency.startsWith('weapon:')) {
+    if(source?.gameMode==='campaign'&&!source.native&&dependency.startsWith('weapon:')) {
       const path=dependency.slice('weapon:'.length),present=source.placements.some(p=>p.tagClass==='weap'&&p.tagPath.replaceAll('\\','/')===path);
       const starting=[source.startingProfile?.primaryWeapon,source.startingProfile?.secondaryWeapon].includes(path);
       return {dependency,status:present&&!starting?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,detail:!present?'Place the included technology weapon in the map before preparing.':starting?'Choose technology that is absent from all authored starting equipment.':'Placed native weapon source; ownership, pickup reachability and gameplay require native testing.'};
     }
-    if(source?.gameMode==='campaign'&&dependency.startsWith('forerunner_extraction:')) {
+    if(source?.gameMode==='campaign'&&!source.native&&dependency.startsWith('forerunner_extraction:')) {
       const devices=source.logic?.devices??[],control=(name:string,powered:boolean)=>{const rows=devices.filter(d=>d.nativeName===name);return rows.length===1&&rows[0].powered===powered&&rows[0].initialPosition<.5&&source.placements.some(p=>p.id===rows[0].placementId&&p.tagClass==='ctrl');};
       const present=['haloCustomEdition','chupathingyCe'].includes(source.runtimeId)&&control('extraction_activate',false)&&control('extraction_deploy',true)&&['extraction_zone','extraction_return'].every(name=>source.logic?.triggers.filter(t=>t.nativeName===name).length===1);
       return {dependency,status:present?'presentInAuthoringSource' as const:'absentInAuthoringSource' as const,detail:present?'Forerunner native controls/volumes bound; hub clearance, all starts, gameplay and durable settlement require independent runtime validation.':'Forerunner requires powered extraction_deploy, initially unpowered extraction_activate and unique extraction_zone/extraction_return volumes in standard CE campaign source.'};
     }
-    if(source?.gameMode==='campaign'&&dependency.startsWith('device_control:')) {
+    if(source?.gameMode==='campaign'&&!source.native&&dependency.startsWith('device_control:')) {
       const name=dependency.slice('device_control:'.length),bindings=source.logic?.devices.filter(device=>device.nativeName===name)??[];
       const placements=bindings.flatMap(device=>source.placements.filter(placement=>placement.id===device.placementId));
       const present=bindings.length===1&&placements.length===1&&placements[0].tagClass==='ctrl'&&bindings[0].powered&&
@@ -92,6 +305,16 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
       const ref=dependency.slice('ai_encounter:'.length).split(':')[0],parts=ref.split('/');
       // Resolve the parent first. A unique squad cannot disambiguate two identically named encounters.
       const parents=nativeSquads.filter(row=>row.encounterName===parts[0]);
+      const owner=scenario?.missionSource?.encounters.filter(row=>row.name.toLowerCase()===parts[0].toLowerCase());
+      const controlled=missions.some(beat=>(beat.trigger==='escort'||beat.trigger==='encounterCleared')&&beat.encounterName.split('/')[0]===parts[0]);
+      if(controlled&&scenario){
+        const label='Mission group · '+ref;
+        if(!owner)return {dependency,label,...review(scenario.missionSourceIssue||'Read this scenario to check who starts the group.')};
+        if(owner.length!==1)return {dependency,label,status:'absentInNativeSource',detail:'Choose one uniquely named encounter for this objective.'};
+        if(owner[0].initiallyCreated)return {dependency,label,status:'absentInNativeSource',detail:'Turn off automatic creation so the objective can start this group.'};
+        if(scenario.protectedSquadEncounters?.includes(parts[0].toLowerCase()))
+          return {dependency,label,status:'absentInNativeSource',detail:'Another controller starts this group. Use a separate encounter for the mission.'};
+      }
       const present=parts.length<=2&&parts.every(Boolean)&&new Set(parents.map(row=>row.encounter)).size===1&&
         (parts.length===1||parents.filter(row=>row.name===parts[1]).length===1);
       return {dependency,status:present?'presentInNativeSource' as const:'absentInNativeSource' as const,detail:present?'Encounter/squad read from current native scenario source. Source activation, compilation and gameplay are separate gates.':'Native encounter/squad is missing or ambiguous. Use the existing native encounter editor, then read source again.'};
@@ -111,14 +334,5 @@ export function inspectScenarioBindings(scripts: ScriptExport[], inspection: Map
     return {dependency,status:'notInspectable' as const,
       detail:'No native-source inventory is loaded for this reference. Read Recovered scenario areas in Mission director, or use the matching native camera/source editor.'};
   });
-  for(const check of checks){
-    if(!check.dependency.startsWith('ai_encounter:')||!check.dependency.includes(':expectedActors='))continue;
-    const group=plannedGroups.get(check.dependency.split(':')[1]);
-    if(!group)continue;
-    check.label='Wave '+group.wave+' · '+group.name+' · '+group.count+' × '+group.actorVariantPath+
-      (group.faction?' · '+group.faction:'')+(group.zone?' · Zone '+group.zone.number:' · Choose a spawn area');
-    if(check.status==='notInspectable')check.detail='Create this encounter with automatic spawning off. Check its starting positions before compiling.';
-    else if(check.status.startsWith('present'))check.detail='Name found. Check the actor, count and starting positions in the scenario. Turn off automatic spawning.';
-  }
   return checks;
 }

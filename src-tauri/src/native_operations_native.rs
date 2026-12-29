@@ -286,6 +286,12 @@ pub(super) struct Context {
     projectile_impacts: Vec<recipes::ImpactResponse>,
     material_emission: Option<recipes::MaterialEmission>,
     scenario_command_lists:Vec<recipes::ScenarioCommandListChoice>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    escort_routes:Option<Vec<recipes::NativeMovementRoute>>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    firefight_loadout: Option<core::firefight::NativePlayerProfile>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    firefight_loadout_issue: Option<String>,
     command_list_issue:Option<String>,
     start_edit_issue:Option<String>,
     scenario_combat:Vec<recipes::ScenarioCombatChoice>,
@@ -980,6 +986,7 @@ pub(super) async fn native_tag_context(
     window: tauri::WebviewWindow,
     project_id: String,
     tag_id: Option<u32>,
+    review_mission: Option<bool>,
 ) -> Reply<Context> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
@@ -1029,8 +1036,16 @@ pub(super) async fn native_tag_context(
                 Err(issue)=>{squad_edit_issue=Some(issue);vec![]}
             }
         }else{vec![]};
+        let review_mission=review_mission.unwrap_or(false)&&source.class=="scnr";
+        let (firefight_loadout, firefight_loadout_issue) = if review_mission {
+            match recipes::review_firefight_loadout(&values) {
+                Ok(profile) => (Some(profile), None),
+                Err(issue) => (None, Some(error(issue))),
+            }
+        } else { (None, None) };
         let (scenario_start_squads,mut start_edit_issue)=if source.class=="scnr"{
-            match recipes::scenario_squad_start_choices(&values){Ok(rows)=>(rows,None),Err(issue)=>(vec![],Some(error(issue)))}
+            let starts=if review_mission {recipes::review_mission_starts(&values)} else {recipes::scenario_squad_start_choices(&values)};
+            match starts{Ok(rows)=>(rows,None),Err(issue)=>(vec![],Some(error(issue)))}
         }else{(vec![],None)};
         let(guidance_objects,guidance_object_issue)=if source.class=="scnr"{match recipes::native_guidance_objects(&values){Ok(rows)=>(Some(rows),None),Err(issue)=>(None,Some(error(issue)))}}else{(None,None)};
         let(mission_source,mission_source_issue)=if source.class=="scnr"{match recipes::native_mission_source(&values){Ok(value)=>(Some(value),None),Err(issue)=>(None,Some(error(issue)))}}else{(None,None)};
@@ -1048,6 +1063,8 @@ pub(super) async fn native_tag_context(
         let(scenario_cameras,camera_edit_issue)=if source.class=="scnr"{match recipes::scenario_camera_choices(&values){Ok(rows)=>(rows,studio_native_source::require_unshared(&state,&source.project.id).err()),Err(issue)=>(vec![],Some(error(issue)))}}else{(vec![],None)};
         let protected_command_lists=scenario_start_squads.iter().filter(|row|protected_squad_encounters.contains(&row.encounter_name.to_ascii_lowercase())).flat_map(|row|row.starts.iter().flatten()).filter_map(|point|point.command_list).filter_map(|index|u16::try_from(index).ok()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         let(command_source,command_source_issue)=if source.class=="scnr"{match recipes::native_command_source(&values){Ok(rows)=>(Some(rows),studio_native_source::require_unshared(&state,&source.project.id).err()),Err(issue)=>(None,Some(error(issue)))}}else{(None,None)};
+        let escort_routes=command_source.as_ref().filter(|_|review_mission&&(trigger_edit_issue.is_none()||!scenario_volumes.is_empty()))
+            .map(|commands|recipes::review_movement_routes(commands,&scenario_volumes,false));
         let(scenario_command_lists,command_list_issue)=if source.class=="scnr"{match recipes::scenario_command_list_choices(&values){Ok(rows)=>(rows,None),Err(issue)=>(vec![],Some(error(issue)))}}else{(vec![],None)};
         let(scenario_combat,mut combat_edit_issue)=if source.class=="scnr"{match recipes::scenario_combat_choices(&values){Ok(rows)=>(rows,None),Err(issue)=>(vec![],Some(error(issue)))}}else{(vec![],None)};
         let(vehicle_seats,vehicle_seat_issue)=if source.class=="vehi"{match recipes::native_vehicle_seats(&values){Ok(rows)=>(Some(rows),None),Err(issue)=>(None,Some(error(issue)))}}else{(None,None)};
@@ -1149,7 +1166,7 @@ pub(super) async fn native_tag_context(
         Ok(Context {
             lightmap_pages,
             bitmap_artwork_dimensions,
-            player_start_limit,guidance_objects,guidance_object_issue,mission_source,mission_source_issue,vehicle_seats,vehicle_seat_issue,firefight_plan,firefight_plan_issue,hud_arrays,can_duplicate_hud,hud_structure_issue,scenario_squads,squad_edit_issue,protected_squad_encounters,scenario_start_squads,scenario_player_starts,player_start_edit_issue,command_source,command_source_issue,protected_command_lists,scenario_devices,scenario_device_groups,scenario_control_names,scenario_control_name_issue,device_edit_issue,scenario_volumes,trigger_edit_issue,scenario_flags,flag_edit_issue,scenario_cameras,camera_edit_issue,scenario_command_lists,command_list_issue,start_edit_issue,scenario_combat,combat_edit_issue,
+            player_start_limit,guidance_objects,guidance_object_issue,mission_source,mission_source_issue,vehicle_seats,vehicle_seat_issue,firefight_plan,firefight_plan_issue,hud_arrays,can_duplicate_hud,hud_structure_issue,scenario_squads,squad_edit_issue,protected_squad_encounters,scenario_start_squads,scenario_player_starts,player_start_edit_issue,command_source,command_source_issue,protected_command_lists,scenario_devices,scenario_device_groups,scenario_control_names,scenario_control_name_issue,device_edit_issue,scenario_volumes,trigger_edit_issue,scenario_flags,flag_edit_issue,scenario_cameras,camera_edit_issue,scenario_command_lists,command_list_issue,escort_routes,firefight_loadout,firefight_loadout_issue,start_edit_issue,scenario_combat,combat_edit_issue,
             source_target: source.build.target.clone(),
             project_id,
             build_id: source.build.id,

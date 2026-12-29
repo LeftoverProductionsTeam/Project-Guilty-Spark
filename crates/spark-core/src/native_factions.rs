@@ -959,17 +959,17 @@ pub fn review_body(before: &str, after: &str, body: &NativeFactionBody, replace_
         after: describe(&binding),
     }])
 }
-fn profile_from_fields(root: &str) -> Result<crate::firefight::NativePlayerProfile> {
+pub(super) fn read_profile_fields(root: &str) -> Result<crate::firefight::NativePlayerProfile> {
     let count = |key: &str| -> Result<u16> {
         let value = number(root, key)?;
         if value.fract() != 0. || !(0.0..=32767.).contains(&value) {
-            return invalid("Faction ammunition/grenade field is outside native bounds");
+            return invalid("Starting ammunition or grenades exceed native limits");
         }
         Ok(value as u16)
     };
     let profile = crate::firefight::NativePlayerProfile {
         primary_weapon: native_dependency_path(root, "primary_weapon", "weapon")?
-            .ok_or_else(|| crate::SparkError::Invalid("Faction primary weapon is null".into()))?,
+            .ok_or_else(|| crate::SparkError::Invalid("Choose a primary weapon for the starting loadout".into()))?,
         secondary_weapon: native_dependency_path(root, "secondary_weapon", "weapon")?,
         primary_loaded: count("primary_rounds_loaded")?,
         primary_reserved: count("primary_rounds_reserved")?,
@@ -982,6 +982,10 @@ fn profile_from_fields(root: &str) -> Result<crate::firefight::NativePlayerProfi
         plasma_grenades: u8::try_from(count("starting_plasma_grenade_count")?)
             .map_err(|_| crate::SparkError::Invalid("Invalid native grenade count".into()))?,
     };
+    Ok(profile)
+}
+fn profile_from_fields(root: &str) -> Result<crate::firefight::NativePlayerProfile> {
+    let profile = read_profile_fields(root)?;
     crate::firefight::native_equipment_profile_arguments(&profile, 0, "extraction_unsc")?;
     Ok(profile)
 }

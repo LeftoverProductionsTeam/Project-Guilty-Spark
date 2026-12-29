@@ -9,7 +9,7 @@ import { cameraShotTransform, cameraPointMatches, type PlannedCameraPoint, squad
 import {extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 import { inspectScenarioBindings } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
-import { isSoloSurvivalMode, nativeZoneAssignments, type NativePlayerProfile, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
+import { isSoloSurvivalMode, nativeZoneAssignments, nativeGroupIssue, type NativePlayerProfile, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
 import type { Project } from './types';
 import type { NativeOperation } from './nativeOperations';
 /** What to set up in the editable scenario, never proof of native tag contents. */
@@ -887,7 +887,7 @@ export function matchGeneratedFirefightGroups(config:FirefightConfig,catalog:Fir
 function matchedNativeEncounterRefs(config:FirefightConfig,binding:Pick<NativeRoundBindings,'sourceSha256'|'sourceScenarioType'|'encounters'|'encounterNames'>):string[][] {
   if(binding.sourceScenarioType!==0||!config.sourceSha256||!/^[0-9a-f]{64}$/i.test(binding.sourceSha256)||binding.sourceSha256.toLowerCase()!==config.sourceSha256.toLowerCase())throw Error('Native encounter bindings require the exact singleplayer source used by these rules.');
   if(binding.encounterNames.length!==config.waves.length)throw Error('Review native encounter bindings after changing waves.');
-  const key=(path:string)=>path.replaceAll('\\','/').toLowerCase(),used=new Set<string>();
+  const used=new Set<string>();
   return config.waves.map((wave,w)=>{
     const names=binding.encounterNames[w];if(!Array.isArray(names)||names.length!==wave.groups.length)throw Error('Review native encounter bindings after changing groups.');
     return wave.groups.map((group,g)=>{
@@ -895,7 +895,8 @@ function matchedNativeEncounterRefs(config:FirefightConfig,binding:Pick<NativeRo
       if(used.has(name.toLowerCase()))throw Error('Each controller group must own a distinct native encounter; shared ownership is unsupported.');used.add(name.toLowerCase());
       const found=binding.encounters.filter(encounter=>encounter.name.toLowerCase()===name.toLowerCase());
       const actor=config.enemies.find(enemy=>enemy.id===group.enemyId)?.actorVariantPath;
-      if(found.length!==1||found[0].issue||found[0].notInitiallyCreated!==true||found[0].normalCount!==group.count||found[0].insaneCount!==group.count||found[0].startingLocations==null||found[0].startingLocations<group.count||!actor||found[0].actorVariantPaths.length!==1||key(found[0].actorVariantPaths[0])!==key(actor))throw Error(`Native encounter ${name} does not match the reviewed actor/count/inactive source. Build and reopen the intended source, then select it in Firefight.`);
+      const issue=found.length===1?nativeGroupIssue(found[0],actor,group.count):'Choose one uniquely named encounter.';
+      if(issue)throw Error(`Native encounter ${name} does not match the reviewed actor/count/inactive source. ${issue} Build and reopen the intended source, then select it in Firefight.`);
       return found[0].name;
     });
   });

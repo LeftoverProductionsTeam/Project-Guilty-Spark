@@ -27,7 +27,7 @@ import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
 import { assembleHceekSourcePack, attachedMissionIntro, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
-import { inspectScenarioBindings } from '../scenarioBindings';
+import { escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
 import {makeFiveModeTestPlan, seedFiveModePlaytests, newManualTest, editManualTest} from '../haloModeTestPlan';
 import {forgeTargets} from '../forge';
@@ -43,7 +43,7 @@ import type {NativeAssetImport} from '../types';
 import ExternalBrowserLink from './ExternalBrowserLink';
 
 const bindingLabels = {
-  presentInImportedCache:'In source map', absentInImportedCache:'Not in source map',
+  presentInImportedCache:'In source map', absentInImportedCache:'Check source map',
   presentInAuthoringSource:'Authored', absentInAuthoringSource:'Missing in source',
   presentInNativeSource:'In native source', absentInNativeSource:'Check native source',
   notInspectable:'Review required',
@@ -126,6 +126,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const studio = useMemo(()=>project.studio ?? emptyCreatorStudio(),[project.studio]);
   useEffect(() => { setRemoval(undefined); }, [studio.missions, pane]);
   const recoveredSource=!project.quickForge||!!project.quickForge.native;
+  const checkableScenario=recoveredSource||isSoloSurvivalMode(project.quickForge?.gameMode);
+  const canReadScenario=project.builds.some(b=>b.status==='validated');
   const escortCommandLists=useMemo(()=>{
     const lists=nativeAreas?.scenarioCommandLists??[];
     const nameCounts=new Map<string,number>();
@@ -169,10 +171,19 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     [studio,project.firefight,project.quickForge,forerunnerMission,missionCinematic]);
   const bindingChecks=useMemo(()=>inspectScenarioBindings(scriptReview.scripts,sourceInspection,project.quickForge,
       scriptReview.plannedCameras,
-      nativeAreas?.scenarioVolumes,nativeAreas?.scenarioDevices,nativeAreas?.scenarioSquads,nativeAreas?.missionSource?.weapons,scenarioCameras),
-    [scriptReview,sourceInspection,project.quickForge,nativeAreas,scenarioCameras]);
+      nativeAreas?.scenarioVolumes,nativeAreas?.scenarioDevices,nativeAreas?.scenarioSquads,nativeAreas?.missionSource?.weapons,scenarioCameras,
+      nativeAreas,studio.missions),
+    [scriptReview,sourceInspection,project.quickForge,nativeAreas,scenarioCameras,studio.missions]);
   const startupAvailable=scriptActivation==='none'||scriptReview.scripts.some(s=>s.filename==='gs_'+scriptActivation+'.hsc');
-  const needsReview=bindingChecks.filter(item=>!item.status.startsWith('present')).length;
+  const pendingChecks=bindingChecks.filter(item=>!item.status.startsWith('present'));
+  const needsReview=pendingChecks.length;
+  const displayedChecks=needsReview?[...pendingChecks,...bindingChecks.filter(item=>item.status.startsWith('present'))]:bindingChecks;
+  const routeHint=(beat:MissionBeat)=>{
+    if(!nativeAreas)return 'Read the working scenario to check its routes.';
+    if(!beat.escortRoute)return 'Choose a route that ends inside the rescue area, or let survivors follow players.';
+    return escortRouteIssue(nativeAreas.escortRoutes,beat.escortRoute,beat.triggerRef)
+      ??'The last point is inside '+beat.triggerRef+'.';
+  };
   const change = (next: CreatorStudioDocument, label: string) => {
     const problems = validateCreatorStudio(next);
     if (problems.length) { setError(problems.join('; ')); return; }
@@ -263,7 +274,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   async function readNativeAreas(){
     if(readingNativeAreas)return;
     const input=latestProject.current,generation=++nativeAreaGeneration.current;setReadingNativeAreas(true);setError('');
-    try{const context=await call<NativeTagContext>('native_tag_context',{projectId:input.id});
+    try{const context=await call<NativeTagContext>('native_tag_context',{projectId:input.id,reviewMission:true});
       if(generation!==nativeAreaGeneration.current||activeProject.current!==input.id)return;
       if(context.projectId!==input.id||context.class!=='scnr'||!/^[a-f0-9]{64}$/i.test(context.tagSha256??'')||!latestProject.current.builds.some(build=>build.id===context.buildId&&build.status==='validated'))throw Error('A current verified native scenario source is required. Build or connect its matching source first.');
       setNativeAreas(context);
@@ -419,10 +430,23 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <small className="studio-hint">The official compiler and actual target game must independently validate the scripts, BSP, AI, lighting and network behavior.</small>
     </div></details>
     {(bindingChecks.length>0||scriptReview.errors.length>0) && <details className="analysis-card studio-bindings">
-      <summary>Scenario references · {scriptReview.errors.length?`${scriptReview.errors.length} script issues`:needsReview?`${needsReview} to review`:`${bindingChecks.length} names found`}</summary>
+      <summary>Scenario references · {scriptReview.errors.length?`${scriptReview.errors.length} script issues`:needsReview?`${needsReview} to review`:`${bindingChecks.length} checked`}</summary>
       {scriptReview.errors.map(message=><Notice key={message}>{message}</Notice>)}
-      <p>Check these names in your editable scenario before compiling. A match in the original map alone cannot confirm your edits.</p>
-      {bindingChecks.map(check => <div className="squad-row" key={check.dependency}>
+      {checkableScenario&&native&&<div className="analysis-actions">
+        {canReadScenario?<button type="button" disabled={readingNativeAreas}
+          onClick={()=>void readNativeAreas()}>{readingNativeAreas?'Reading scenario…':nativeAreas?'Recheck working scenario':'Check working scenario'}</button>:
+          <button type="button" onClick={onBuild}>Build &amp; playtest</button>}
+        {recoveredSource&&pendingChecks.some(row=>row.dependency.startsWith('ai_encounter:'))&&
+          <button type="button" onClick={()=>openCampaignTool('encounters')}>Edit encounters</button>}
+        {recoveredSource&&pendingChecks.some(row=>row.dependency.startsWith('command_list:'))&&
+          <button type="button" onClick={()=>openCampaignTool('flights')}>Edit routes</button>}
+        {!recoveredSource&&pendingChecks.some(row=>/^(ai_encounter|starting_profile):/.test(row.dependency))&&
+          <button type="button" onClick={()=>{writeMapSession(project.id,'creator.modeSection','rules');setPane('modes');}}>Edit Firefight rules</button>}
+      </div>}
+      <p>{nativeAreas?'Checking the last scenario you read. Recheck after a change.':checkableScenario&&native?
+        canReadScenario?'Check the working scenario to compare your edits.':'Build a map copy to check editable scenario data.':
+        'Build and open a map copy to check the compiled groups and loadout.'}</p>
+      {displayedChecks.map(check => <div className="squad-row" key={check.dependency}>
         <span>{check.label??<code>{check.dependency}</code>} — {check.detail}</span>
         <Pill tone={check.status==='presentInImportedCache'||check.status==='presentInAuthoringSource'||check.status==='presentInNativeSource'?'green':'muted'}>{bindingLabels[check.status]}</Pill>
       </div>)}
@@ -630,7 +654,9 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             <option value="">Follow players</option>
             {beat.escortRoute&&!escortCommandLists.some(list=>list.name===beat.escortRoute)&&<option value={beat.escortRoute}>{beat.escortRoute} · {nativeAreas?'unavailable in current source':'saved choice'}</option>}
             {escortCommandLists.map(list=><option key={list.index} value={list.name}>{list.name}</option>)}
-          </select><small>{nativeAreas?'Use a go-to route whose last waypoint is inside the rescue area. Edit command lists in AI & scenario.':'Use Read native Black Echo source above to load command lists.'}</small></label>}
+          </select><small aria-live="polite">{routeHint(beat)}</small></label>}
+          {recoveredSource&&beat.escortRoute&&nativeAreas&&escortRouteIssue(nativeAreas.escortRoutes,beat.escortRoute,beat.triggerRef)&&
+            <button type="button" onClick={()=>openCampaignTool('flights')}>Edit escort route</button>}
           <NumberField label={'Minimum survivors '+(i+1)} min={1} max={32} step={1} value={beat.minimumSurvivors??1}
             onCommit={value=>updateBeat(beat.id,{minimumSurvivors:Math.round(value)})}/>
           <label className="checkbox-label"><input type="checkbox" checked={beat.escortRequiresPlayer===true}

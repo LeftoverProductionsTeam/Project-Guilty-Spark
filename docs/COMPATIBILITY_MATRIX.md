@@ -1228,6 +1228,14 @@ Living-16 passed in the existing Windows editor. The [intro test](RUNTIME_INTEGR
 
 These retained results cover persistent authoring in one project using seeded geometry and areas. Neither cache supplied runtime playback evidence. P04-004 and P4-08 retain the in-game camera checks. P05-004 and C32-campaign retain First Contact. These receipts do not cover subsequent changes to ZIP exports.
 
+#### Mission references and Firefight starts
+
+**Source only · Living-21** — Creator Studio compares the exported solo plan with the selected imported cache or the working scenario read on request. A missing working reference cannot inherit a match from the older map. Checks cover unique inactive encounters, resolved actors, Normal and Insane counts, squad capacity, shared spawn areas, facing when specified, clearance from available player starts and the generated starting profile. Working tags identify weapon paths. A compiled map must resolve those paths to its own internal weapon IDs. Appended campaign loadouts stay separate. Escort endpoints use the existing command list and volume reader. Matching the endpoint cannot prove pathfinding or survival.
+
+**Lightweight checks passed** — `test-scenario-bindings.mjs`, `test-hceek-staging.mjs` and `test-haloscript.mjs` (source only). The checks used exported script packs and in-memory scenario examples. They rejected missing, duplicated and changed references, overlapping starts, mismatched squad capacity, player clearance below two world units, an escort ending outside its destination and stale loadout data. Original Spark changes reuse the existing Invader field reader and native writers.
+
+**Queued after streaming** — Group the Rust actor and starting profile tests with frontend types, the escort UI case, the existing two-grunt append and the routed Relay Sweep run (`SPARK_NATIVE_WAVE_ZONES=1`). Compare the installed working-scenario rows against that same build’s imported map, then verify the independent ZIP compilation and startup checks below. No installed, native or gameplay pass is claimed here.
+
 #### Mission and Firefight startup
 
 Living-21 remains incomplete. Creator Studio now checks a prepared solo round against its saved rules and generated body before exporting. Manual handoff omits the startup script. A mission starts with `(wake gs_mission)`, a finite sequence uses `(wake gs_firefight)`, and the continuous controller requires `(set gs_ff_start true)`. The wave manifest lists intended actors, counts, zone centers and any required profile. Existing scenario names do not verify actor fields, navigation or spawn counts.
