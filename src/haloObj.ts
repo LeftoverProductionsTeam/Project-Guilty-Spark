@@ -33,7 +33,12 @@ export function exportMeshObj(mesh:MeshData,requestedName='halo_inspected_mesh')
   }
   if (mesh.positions.some(p=>!Number.isFinite(p) || Math.abs(p)>1e8)) throw new Error('Invalid or extreme mesh coordinate');
   assertInterchangePrecision(mesh,'obj');
+  const origin=mesh.transferOrigin;
+  if(origin!==undefined && (origin.length>320 ||
+    !/^# Halo 2 MCC map SHA-256 [a-fA-F0-9]{64}\n# Render model [a-fA-F0-9]{1,8} shader [a-fA-F0-9]{1,8}\n# Bitmap [a-fA-F0-9]{1,8} image [0-9]{1,5} payload SHA-256 [a-fA-F0-9]{64}\n$/.test(origin)))
+    throw Error('Invalid transfer source. Reopen the original model before exporting.');
   const lines=[
+    ...(origin?[origin.trimEnd()]:[]),
     '# Project Guilty Spark - read-only local geometry export',
     '# Material names only. Halo shader IDs are diagnostic. No textures are included.',
     `o ${name(requestedName)}`,

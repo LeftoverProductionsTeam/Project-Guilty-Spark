@@ -1040,6 +1040,9 @@ impl<T: ModelPlacements> Plan<T> {
                 }
             }
             let mut row = serde_json::json!({"tag":model.tag,"sourceSha256":model.source_sha256,"jmsSha256":model.jms_sha256,"renderTriangles":mesh.indices.len()/3,"collisionTriangles":collision.indices.len()/3,"bounds":model.bounds,"fidelity":fidelity});
+            if let Some(origin)=&model.expected_mesh.transfer_origin {
+                row["declaredTransferOrigin"]=serde_json::Value::String(origin.clone());
+            }
             if let Some(art)=model.shader_paths.iter().find_map(|path|verified_art.get(path)){
                 row["savedArtwork"]=art.clone();
                 row["cacheSha256"]=inspection.sha256.clone().into();

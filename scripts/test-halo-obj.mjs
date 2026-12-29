@@ -125,6 +125,10 @@ if(process.argv.includes('--zanzibar-section')){
       assert.throws(()=>decodeSceneryMipmaps(bytes.buffer.slice(0,-1)),/incomplete/);
       const file=new File([bytes],'sign_'+image+'.dds',{type:'image/vnd-ms.dds'});
       const base='# Bitmap '+source.bitmap.toString(16)+' image '+image+' payload SHA-256 '+source.payloadSha+'\n'+result.text;
+      const transferOrigin='# Halo 2 MCC map SHA-256 '+source.mapSha+'\n# Render model '+source.model.toString(16)+' shader '+source.shader.toString(16)+'\n# Bitmap '+source.bitmap.toString(16)+' image '+image+' payload SHA-256 '+source.payloadSha+'\n';
+      const reexport=exportMeshObj({...mccRigidMesh(section),transferOrigin},'renamed');
+      assert(reexport.text.startsWith(transferOrigin));
+      assert.throws(()=>exportMeshObj({...mesh,transferOrigin:transferOrigin+'mtllib outside.mtl\n'}),/Invalid transfer source/);
       const combined=withModelArtwork({...placement,obj:base+(section.collision?mccCollisionSource(section.collision):'')},encoded,source.payloadSha);
       assert.equal(combined.name,placement.name+'_dds');
       const lines=combined.obj.split('# end-spark-dds\n')[0].trimEnd().split('\n');

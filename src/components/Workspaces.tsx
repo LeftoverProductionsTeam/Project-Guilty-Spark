@@ -223,6 +223,15 @@ export function Assets({
           <div className="surface asset-details">
             <div className="section-label">Mesh inspection</div>
             <h3>{asset?.name}</h3>
+            {mesh?.transferOrigin&&!displayedAssembly&&<details>
+              <summary>Halo 2 source · {!mesh.artworkSha256?'No saved texture':
+                mesh.transferOrigin.endsWith(' '+mesh.artworkSha256+'\n')?'Original image data':'Replacement image data'}</summary>
+              <small>Source details from the OBJ. Image numbers start at 1 here.</small>
+              <div style={{overflowWrap:'anywhere',whiteSpace:'pre-wrap'}}>
+                {mesh.transferOrigin.replace(/^# /gm,'').replace(/ image (\d+) payload /,(_,index:string)=>' image '+(Number(index)+1)+' payload ')}
+                {mesh.artworkSha256&&'Saved image SHA-256 '+mesh.artworkSha256}
+              </div>
+            </details>}
             {native&&mesh&&!displayedAssembly&&<>
               <button type="button" disabled={checking} aria-pressed={!!collision} onClick={toggleCollision}>
                 {checking?'Checking collision…':collision?'Hide collision':'Show collision'}

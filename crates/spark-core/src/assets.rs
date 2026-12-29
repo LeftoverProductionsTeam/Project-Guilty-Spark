@@ -50,6 +50,23 @@ pub(crate) fn read_artwork(text:&str)->Result<Option<(&str,String,&str,Vec<u8>)>
     Ok(Some((visible,encoded,digest.trim_end_matches('\r'),bytes)))
 }
 
+// Only preserve Spark's three identity comments. Never copy arbitrary OBJ
+// comments, local file names or material commands into an exchange file.
+pub(crate) fn transfer_origin(body:&str)->Option<String> {
+    let mut lines=body.lines();
+    let map=lines.next()?.strip_prefix("# Halo 2 MCC map SHA-256 ")?;
+    let (model,shader)=lines.next()?.strip_prefix("# Render model ")?.split_once(" shader ")?;
+    let (bitmap,rest)=lines.next()?.strip_prefix("# Bitmap ")?.split_once(" image ")?;
+    let (image,payload)=rest.split_once(" payload SHA-256 ")?;
+    let hex=|s:&str| !s.is_empty() && s.bytes().all(|b|b.is_ascii_hexdigit());
+    if ![map,payload].iter().all(|s|s.len()==64 && hex(s)) ||
+        ![model,shader,bitmap].iter().all(|s|s.len()<=8 && hex(s)) ||
+        image.len()>5 || !image.bytes().all(|b|b.is_ascii_digit()) || image.parse::<u16>().is_err() {
+        return None;
+    }
+    Some(format!("# Halo 2 MCC map SHA-256 {map}\n# Render model {model} shader {shader}\n# Bitmap {bitmap} image {image} payload SHA-256 {payload}\n"))
+}
+
 pub(crate) const COLLISION_MARKER: &str = "\n# spark-collision-v1\n";
 pub(crate) fn split_collision(text:&str)->Option<(&str,&str)> {
     let (visible,tail)=text.split_once("\n# spark-collision-v1")?;
@@ -165,7 +182,7 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
         return Ok(visible);
     }
     let mut mesh = MeshData {
-        label: "Imported OBJ mesh".into(), source: "obj".into(), artwork_sha256, ..Default::default()
+        label: "Imported OBJ mesh".into(), source: "obj".into(), artwork_sha256, transfer_origin:transfer_origin(text), ..Default::default()
     };
     let mut raw_positions: Vec<[f32;3]> = Vec::new();
     let mut raw_uvs: Vec<[f32;2]> = Vec::new();

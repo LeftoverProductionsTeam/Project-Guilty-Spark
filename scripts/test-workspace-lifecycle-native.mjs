@@ -7311,7 +7311,8 @@ try{
         await copySign(false);
         const sign=await editCeScenery(main,opened,false,false,undefined,undefined,
           {file:'h2_no_swimming_e2de00c8_dds.obj',x:60,slot:'part_shader_e2df00c9',copiedFrom:pinned});
-        const linked={...sign,linked:true,payloadSha256:'ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312'};
+        const origin='# Halo 2 MCC map SHA-256 '+pinned+'\n# Render model e2de00c8 shader e2df00c9\n# Bitmap e2e000ca image 1 payload SHA-256 ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312\n';
+        const linked={...sign,linked:true,origin,payloadSha256:'ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312'};
         companions.push(linked);
         reviseSign=async()=>{
           const before=(await read()).project;
@@ -7413,6 +7414,7 @@ try{
           expect(native).toMatchObject({tag:row.tag,sourceSha256:model.assetSha256,renderTriangles:model.triangles});
           expect(native.collisionTriangles).toBeGreaterThan(0);
           if(model.linked){
+            expect(native.declaredTransferOrigin).toBe(model.origin);
             expect(native.jmsSha256).toMatch(/^[a-f0-9]{64}$/);
             expect(native.physics.jmsSha256).toMatch(/^[a-f0-9]{64}$/);
             expect(native.physics.jmsSha256).not.toBe(native.jmsSha256);

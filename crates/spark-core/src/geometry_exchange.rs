@@ -97,20 +97,35 @@ fn candidate(lib:&Library,project_id:&str,id:&str)->Result<(Prepared,Vec<u8>,boo
 fn restore_artwork(baseline:&[u8],edited:&mut Vec<u8>)->Result<()>{
     let utf8=|_|SparkError::Invalid("Geometry must be UTF-8".into());
     let original=std::str::from_utf8(baseline).map_err(utf8)?;
-    let Some((visible,expected,_))=assets::linked_artwork(original)? else {return Ok(())};
+    let (visible,expected)=match assets::linked_artwork(original)? {
+        Some((body,art,_))=>(body,Some(art)),
+        None=>(original,None),
+    };
+    let origin=assets::transfer_origin(visible);
+    if expected.is_none() && origin.is_none(){return Ok(())}
     let text=std::str::from_utf8(edited).map_err(utf8)?;
-    if let Some((_,saved,_))=assets::linked_artwork(text)? {
-        if saved!=expected{return invalid("Model artwork changed outside Spark. Export the visible geometry without comments to retain the saved texture.")}
-        return Ok(())
-    }
-    if text.lines().any(|line|line.starts_with("#:")||line.starts_with("# end-spark-dds")){
-        return invalid("The external editor kept only part of the texture. Export without comments to retain the saved texture.")
+    let body=if let Some((body,saved,_))=assets::linked_artwork(text)? {
+        if expected.as_ref()!=Some(&saved){return invalid("Model artwork changed outside Spark. Export the visible geometry without comments to retain the saved texture.")}
+        body
+    }else{
+        if text.lines().any(|line|line.starts_with("#:")||line.starts_with("# end-spark-dds")){
+            return invalid("The external editor kept only part of the texture. Export without comments to retain the saved texture.")
+        }
+        text
+    };
+    let existing=assets::transfer_origin(body);
+    if existing.is_some() && existing!=origin {
+        return invalid("The source map or tag changed. Export without comments to keep the original transfer record.");
     }
     let header=&baseline[..baseline.len()-visible.len()];
-    if header.len()+edited.len()>MAX_BYTES as usize{return invalid("Geometry and saved texture exceed 64 MiB.")}
-    let mut restored=Vec::with_capacity(header.len()+edited.len());
+    let missing=if existing.is_none(){origin.as_deref().unwrap_or("")}else{""};
+    if missing.is_empty() && text.len()-body.len()==header.len(){return Ok(())}
+    let size=header.len()+missing.len()+body.len();
+    if size>MAX_BYTES as usize{return invalid("Geometry and saved texture exceed 64 MiB.")}
+    let mut restored=Vec::with_capacity(size);
     restored.extend_from_slice(header);
-    restored.append(edited);
+    restored.extend_from_slice(missing.as_bytes());
+    restored.extend_from_slice(body.as_bytes());
     *edited=restored;
     Ok(())
 }
@@ -213,6 +228,18 @@ mod tests {
         let mut stripped=visual.as_bytes().to_vec();
         restore_artwork(original.as_bytes(),&mut stripped)?;
         assert_eq!(stripped,original.as_bytes());
+        let origin=format!("# Halo 2 MCC map SHA-256 {hash}\n# Render model e2de00c8 shader e2df00c9\n# Bitmap e2e000ca image 1 payload SHA-256 {hash}\n");
+        for prefix in ["",&original[..original.len()-visual.len()]] {
+            let pinned=format!("{prefix}{origin}{visual}");
+            let mut edited=visual.as_bytes().to_vec();
+            restore_artwork(pinned.as_bytes(),&mut edited)?;
+            restore_artwork(pinned.as_bytes(),&mut edited)?;
+            assert_eq!(edited,pinned.as_bytes());
+            let parsed=assets::parse_obj(&pinned)?;
+            assert_eq!(parsed.mesh.transfer_origin.as_ref(),Some(&origin));
+            let mut altered=pinned.replace("image 1","image 2").into_bytes();
+            assert!(restore_artwork(pinned.as_bytes(),&mut altered).is_err());
+        }
         assert_eq!(assets::linked_artwork(&original)?.unwrap().1,encoded);
         let parsed=assets::parse_obj(&original)?;
         assert_eq!(parsed.mesh.artwork_sha256.as_deref(),Some(hash.as_str()));
