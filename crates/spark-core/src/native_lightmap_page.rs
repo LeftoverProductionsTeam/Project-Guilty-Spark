@@ -11,7 +11,16 @@ struct Page {
 // Spark's own writer for a single flat, already-encoded texture. Format
 // reference: SnowyMouse/invader src/tag/hek/definition/bitmap.json,
 // Aerocatia, 696830ff80af227e84e7237c2ef26eb2301ed110.
-pub(crate) fn scenery_bitmap(dds: &[u8]) -> Result<Vec<u8>> {
+struct SceneryLayout {
+    header: [u8;128],
+    kind: u8,
+    encoding: u8,
+    w: u32,
+    h: u32,
+    levels: usize,
+}
+
+fn scenery_layout(dds:&[u8]) -> Result<SceneryLayout> {
     if dds.len() <= 128 || dds.len() > 16 * 1024 * 1024 {
         return invalid("Copy the model again with its original DDS texture");
     }
@@ -37,12 +46,40 @@ pub(crate) fn scenery_bitmap(dds: &[u8]) -> Result<Vec<u8>> {
     if last.offset + last.size != pixels.len() {
         return invalid("Unexpected data after the final scenery mip");
     }
-    let mut header = crate::bitmap_preview::dds_top_mip(w as u16,h as u16,format,&pixels[..top.size])?;
+    let mut header = crate::bitmap_preview::dds_header(w as u16,h as u16,format,top.size)?;
     if levels > 1 {
         header[10] |= 2;
         header[28..32].copy_from_slice(&(levels as u32).to_le_bytes());
         header[108..112].copy_from_slice(&0x401008u32.to_le_bytes());
     }
+    Ok(SceneryLayout{header,kind,encoding,w,h,levels})
+}
+
+// Normalize only redundant single-surface metadata on the imported copy.
+// Keep all masks, pitch, format, size and surface flags under strict comparison.
+pub(crate) fn normalize_scenery_dds(dds:&mut [u8])->Result<bool>{
+    let SceneryLayout{header,levels,..}=scenery_layout(dds)?;
+    let mut candidate=[0u8;128];
+    candidate.copy_from_slice(&dds[..128]);
+    if candidate[24..28]==1u32.to_le_bytes(){candidate[24]=0;}
+    if levels==1 {
+        candidate[28]=0;
+        candidate[10]&=!2;
+        candidate[108]&=!8;
+        candidate[110]&=!0x40;
+    }
+    if candidate!=header {
+        return invalid("Choose a flat DDS with standard color masks and tightly packed mip levels. Cubemaps and volumes are unsupported");
+    }
+    let changed=dds[..128]!=header;
+    if changed {dds[..128].copy_from_slice(&header);}
+    Ok(changed)
+}
+
+pub(crate) fn scenery_bitmap(dds: &[u8]) -> Result<Vec<u8>> {
+    let SceneryLayout{header,kind,encoding,w,h,levels}=scenery_layout(dds)?;
+    let pixels=&dds[128..];
+    let compressed=encoding>=14;
     if header[..128] != dds[..128] {
         return invalid("The DDS header differs from Spark's saved flat texture");
     }
@@ -339,6 +376,30 @@ mod tests {
     fn seal(data: &mut [u8]) {
         let crc = checksum(data);
         data[40..44].copy_from_slice(&crc);
+    }
+
+    #[test]
+    fn single_surface_metadata_is_normalized_only_at_import()->Result<()> {
+        for (format,size) in [("DXT1",8),("DXT3",16),("DXT5",16),("BGRA8",64),("BGRX8",64)] {
+            let original=crate::bitmap_preview::dds_top_mip(4,4,format,&vec![7;size])?;
+            let mut copy=original.clone();
+            copy[28]=1;
+            copy[24]=1;
+            copy[10]|=2;
+            copy[108..112].copy_from_slice(&0x401008u32.to_le_bytes());
+            assert!(scenery_bitmap(&copy).is_err());
+            assert!(normalize_scenery_dds(&mut copy)?);
+            assert_eq!(copy,original);
+            assert!(!normalize_scenery_dds(&mut copy)?);
+            for (offset,value) in [(113,2),(24,2),(28,2),(92,1),(20,9),(0,0)] {
+                let mut bad=original.clone();
+                bad[offset]=value;
+                let prior=bad.clone();
+                assert!(normalize_scenery_dds(&mut bad).is_err());
+                assert_eq!(bad,prior);
+            }
+        }
+        Ok(())
     }
 
     #[test]

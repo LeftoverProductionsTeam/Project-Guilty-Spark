@@ -800,7 +800,14 @@ pub(crate) fn pixel_encoding(encoding:u16,allow_p8:bool)->Result<(&'static str,b
 }
 
 pub(crate) fn dds_top_mip(width: u16, height: u16, format: &str, pixels: &[u8]) -> Result<Vec<u8>> {
-    let mut dds = vec![0u8; 128];
+    let mut dds = Vec::with_capacity(128 + pixels.len());
+    dds.extend_from_slice(&dds_header(width,height,format,pixels.len())?);
+    dds.extend_from_slice(pixels);
+    Ok(dds)
+}
+
+pub(crate) fn dds_header(width:u16,height:u16,format:&str,top_bytes:usize)->Result<[u8;128]> {
+    let mut dds = [0u8; 128];
     fn set(v: &mut [u8], at: usize, value: u32) { v[at..at+4].copy_from_slice(&value.to_le_bytes()); }
     dds[0..4].copy_from_slice(b"DDS ");
     set(&mut dds, 4, 124);
@@ -809,7 +816,7 @@ pub(crate) fn dds_top_mip(width: u16, height: u16, format: &str, pixels: &[u8]) 
     set(&mut dds, 12, height.into());
     set(&mut dds, 16, width.into());
     let pixel_stride=match format {"A8"|"Y8"=>1,"R5G6B5"|"A1R5G5B5"|"A4R4G4B4"|"A8Y8"=>2,_=>4};
-    set(&mut dds, 20, if compressed {pixels.len() as u32} else {u32::from(width) * pixel_stride});
+    set(&mut dds, 20, if compressed {top_bytes as u32} else {u32::from(width) * pixel_stride});
     set(&mut dds, 76, 32);
     if compressed {
         set(&mut dds, 80, 4);
@@ -833,7 +840,6 @@ pub(crate) fn dds_top_mip(width: u16, height: u16, format: &str, pixels: &[u8]) 
         set(&mut dds, 104, if format == "BGRA8" {0xff000000} else {0});
     } else { return invalid("Bitmap DDS serialization has unsupported pixel layout"); }
     set(&mut dds, 108, 0x1000);
-    dds.extend_from_slice(pixels);
     Ok(dds)
 }
 

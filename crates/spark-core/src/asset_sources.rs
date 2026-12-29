@@ -207,13 +207,21 @@ pub fn revise_artwork(path:&Path,expected:&str,encoded:&str)->Result<ModelSource
         return invalid("The model changed. Reopen the placement before replacing its texture");
     }
     let source=std::str::from_utf8(&bytes).map_err(|_|crate::SparkError::Invalid("Expected a UTF-8 OBJ".into()))?;
-    let body=match assets::linked_artwork(source)? {
-        Some((_,prior,_)) if prior==encoded=>return invalid("This model already contains the copied texture. Choose Saved model texture in Details."),
-        Some((body,_,_))=>body,
-        None=>source,
+    let (body,prior)=match assets::linked_artwork(source)? {
+        Some((body,prior,_))=>(body,Some(prior)),
+        None=>(source,None),
     };
-    let dds=STANDARD.decode(encoded).map_err(|_|crate::SparkError::Invalid("Copy the DDS image again".into()))?;
-    crate::native_operations::lightmap_page::scenery_bitmap(&dds)?;
+    let mut dds=STANDARD.decode(encoded).map_err(|_|crate::SparkError::Invalid("Copy the DDS image again".into()))?;
+    let normalized;
+    let encoded=if crate::native_operations::lightmap_page::normalize_scenery_dds(&mut dds)? {
+        normalized=STANDARD.encode(&dds);
+        normalized.as_str()
+    }else{encoded};
+    if prior.as_deref()==Some(encoded){
+        return invalid("This model already contains this texture. Choose Use saved texture in CE build");
+    }
+    drop(prior);
+
     let hash=crate::hex_bytes(Sha256::digest(&dds[128..]));
     let mut text=format!("# spark-dds-v1 {hash}\n");
     for chunk in encoded.as_bytes().chunks(1024){
@@ -395,6 +403,10 @@ mod tests {
         let (body,art,_)=assets::linked_artwork(std::str::from_utf8(&changed.bytes).unwrap())?.unwrap();
         assert_eq!(body.as_bytes(),original);
         assert_eq!(art,encoded);
+        let mut explicit=dds.clone();
+        explicit[28]=1;
+        let same=revise_artwork(&path,&hash,&crate::bitmap_preview::base64(&explicit))?;
+        assert_eq!(same.bytes,changed.bytes);
         assert!(revise_artwork(&path,"stale",&encoded).is_err());
         assert!(revise_artwork(&path,&hash,"AAAA").is_err());
         assert_eq!(fs::read(&path)?,original);
