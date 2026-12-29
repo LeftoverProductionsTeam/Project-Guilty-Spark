@@ -96,9 +96,18 @@ it('keeps CE resource filenames out of linked missions without changing MCC name
   expect(validCampaignLevel('sounds_2',609)).toBe(true);
   expect(validCampaignLevel('../sounds_2',609)).toBe(false);
 });
-import { addMissionStep, extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
+import { missionTriggerChange, addMissionStep, extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
 
 describe('Project-integrated Creator Studio', () => {
+  it('keeps compatible destinations but never reuses a terminal as a volume',()=>{
+    const [exit]=addMissionStep([],'exit','forerunnerExtractionSettled');
+    const area={...exit,...missionTriggerChange(exit,'triggerVolume')};
+    expect(area.triggerRef).toBeUndefined();
+    const escort=missionTriggerChange({...area,triggerRef:'landing'},'escort');
+    expect(escort.triggerRef).toBe('landing');
+    expect(missionTriggerChange({...area,...escort,minimumSurvivors:3},'timer'))
+      .toMatchObject({timerSeconds:5,minimumSurvivors:undefined,triggerRef:undefined});
+  });
   it('creates a timed step without requiring a manual script and keeps explicit callbacks available',()=>{
     const studio=emptyCreatorStudio();
     studio.missions=addMissionStep([],'wait','timer');

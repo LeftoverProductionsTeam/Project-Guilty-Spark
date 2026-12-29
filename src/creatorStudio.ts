@@ -523,6 +523,21 @@ export function insertMissionObjective(missions:readonly MissionBeat[],beat:Miss
   return next;
 }
 
+export function missionTriggerChange(beat:MissionBeat,trigger:MissionBeat['trigger']):Partial<MissionBeat>{
+  if(trigger===beat.trigger)return {};
+  const area=(kind:MissionBeat['trigger'])=>kind==='triggerVolume'||kind==='escort';
+  return {
+    trigger,
+    triggerRef:trigger==='forerunnerExtractionSettled'?'extraction_activate':
+      area(trigger)&&area(beat.trigger)?beat.triggerRef:undefined,
+    timerSeconds:trigger==='timer'?5:undefined,
+    transportInsertion:undefined, earlyExtraction:undefined, resetOnDeployment:undefined,
+    minimumSurvivors:undefined, escortFailure:undefined, escortRequiresPlayer:undefined, escortRoute:undefined,
+    weaponPath:undefined, createWeaponObject:undefined,
+    encounterTeam:trigger==='escort'||trigger==='encounterCleared'?beat.encounterTeam:undefined,
+  };
+}
+
 export function addMissionStep(missions:readonly MissionBeat[],id:string,trigger:MissionBeat['trigger'],scope=0){
   const beat:MissionBeat={id,title:'Objective '+(missions.length+1),objective:'',trigger,encounterName:'',
     ...(trigger==='timer'?{timerSeconds:5}:{}),
