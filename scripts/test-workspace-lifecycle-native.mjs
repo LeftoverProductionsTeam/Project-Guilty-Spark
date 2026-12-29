@@ -7413,7 +7413,15 @@ try{
           const row=verifyCompiledScenery(inspection,model,companions.length?native.tag:undefined);
           expect(native).toMatchObject({tag:row.tag,sourceSha256:model.assetSha256,renderTriangles:model.triangles});
           expect(native.collisionTriangles).toBeGreaterThan(0);
+          expect(native.verifiedPlacements).toBeGreaterThan(0);
+          expect(native.physics.surfaceSamples).toBe(7*(native.physics.sourceTriangles+native.collisionTriangles));
+          expect(native.physics.maxSurfaceDistance).toBeLessThanOrEqual(.002);
+          if(!native.physics.linked){
+            expect(native.physics.jmsSha256).toBe(native.jmsSha256);
+            expect(native.physics.sourceTriangles).toBe(native.renderTriangles);
+          }
           if(model.linked){
+            expect(native.physics.linked).toBe(true);
             expect(native.declaredTransferOrigin).toBe(model.origin);
             expect(native.jmsSha256).toMatch(/^[a-f0-9]{64}$/);
             expect(native.physics.jmsSha256).toMatch(/^[a-f0-9]{64}$/);
@@ -7427,8 +7435,6 @@ try{
             expect(inspection.tags.some(t=>t.id===art.bitmapId && t.class==='bitm' && !t.external)).toBe(true);
             native.placement={tagId:row.tagId,position:row.position};
             expect(native.physics.sourceTriangles).toBe(24);
-            expect(native.physics.surfaceSamples).toBe(7*(24+native.collisionTriangles));
-            expect(native.physics.maxSurfaceDistance).toBeLessThanOrEqual(.002);
           }
           expect(native.fidelity.windingPreserved).toBe(true);
           expect(native.fidelity.shaderPaths).toEqual(model.secondSurface?[model.shader,model.secondSurface.shader].sort():[model.shader]);

@@ -653,19 +653,23 @@ fn plan_models(project: &Project, forge: Option<&QuickForgeDocument>) -> Result<
 }
 // All CE rotation is baked into JMS. Consume each native row once, even when
 // multiple instances of the same model share an origin.
-fn verify_ce_instances(placements: &[ForgePlacement], tag: &str, id: u32, objects: &[maps::SceneObject]) -> Result<()> {
+fn verify_model_instances(placements: &[ForgePlacement], tag: &str, id: u32, objects: &[maps::SceneObject], ce:bool) -> Result<usize> {
     let mut actual: Vec<_> = objects.iter().filter(|o| o.tag_id == Some(id)).collect();
+    let count=actual.len();
     for placement in placements.iter().filter(|p| p.tag_path == tag) {
         let index = actual.iter().position(|row| {
             row.kind == "Scenery" && row.rotation == [0.; 3]
-                && row.position.iter().zip(placement.position).all(|(a, b)| (a - b).abs() <= 0.0002)
-        }).ok_or_else(|| fail(format!("Missing or changed CE scenery placement for {}", placement.name)))?;
+                && row.position.iter().zip(placement.position).all(|(a, b)| {
+                    let delta=(a-b).abs();
+                    if ce {delta<=0.0002} else {delta<0.001}
+                })
+        }).ok_or_else(|| fail(format!("Missing or changed scenery placement for {}. Check its position and rotation.", placement.name)))?;
         actual.swap_remove(index);
     }
-    if !actual.is_empty() {
-        return invalid(format!("Unexpected compiled CE scenery instances for {tag}"));
+    if count==0 || !actual.is_empty() {
+        return invalid(format!("Compiled scenery count differs from the placements for {tag}"));
     }
-    Ok(())
+    Ok(count)
 }
 
 impl Model {
@@ -1044,18 +1048,7 @@ impl<T: ModelPlacements> Plan<T> {
                 }
             }
             let placements = self.document.model_placements();
-            if T::CE {
-                verify_ce_instances(placements, &model.tag, tag.id, &inspection.objects)?;
-            } else {
-                for placement in placements.iter().filter(|p| p.tag_path == model.tag) {
-                    if !inspection.objects.iter().any(|o| {
-                        o.tag_id == Some(tag.id)
-                            && o.position.iter().zip(placement.position).all(|(a, b)| (a - b).abs() < 0.001)
-                    }) {
-                        return invalid("Compiled scenario omits a custom asset placement or changed its position");
-                    }
-                }
-            }
+            let instances=verify_model_instances(placements,&model.tag,tag.id,&inspection.objects,T::CE)?;
             let mut row = serde_json::json!({"tag":model.tag,"sourceSha256":model.source_sha256,"jmsSha256":model.jms_sha256,"renderTriangles":mesh.indices.len()/3,"collisionTriangles":collision.indices.len()/3,"bounds":model.bounds,"fidelity":fidelity});
             if let Some(origin)=&model.expected_mesh.transfer_origin {
                 row["declaredTransferOrigin"]=serde_json::Value::String(origin.clone());
@@ -1064,13 +1057,19 @@ impl<T: ModelPlacements> Plan<T> {
                 row["savedArtwork"]=art.clone();
                 row["cacheSha256"]=inspection.sha256.clone().into();
             }
-            if let Some(physics)=&model.physics {
-                let (samples,max_distance)=crate::bsp_clearance::verify_scenery_collision(&physics.expected_mesh,&collision)?;
-                row["physics"]=serde_json::to_value(physics)?;
-                row["physics"]["sourceTriangles"]=(physics.expected_mesh.indices.len()/3).into();
-                row["physics"]["surfaceSamples"]=samples.into();
-                row["physics"]["maxSurfaceDistance"]=max_distance.into();
-            }
+            row["verifiedPlacements"]=instances.into();
+            // Match staged_sources: absent a linked hull the base model JMS
+            // supplies collision, even when a higher-detail visual model exists.
+            let physical=model.physics.as_ref().map_or(&model.expected_mesh,|p|&p.expected_mesh);
+            let (samples,max_distance)=crate::bsp_clearance::verify_scenery_collision(physical,&collision)?;
+            row["physics"]=match &model.physics {
+                Some(hull)=>serde_json::to_value(hull)?,
+                None=>serde_json::json!({"jmsSha256":model.jms_sha256}),
+            };
+            row["physics"]["linked"]=model.physics.is_some().into();
+            row["physics"]["sourceTriangles"]=(physical.indices.len()/3).into();
+            row["physics"]["surfaceSamples"]=samples.into();
+            row["physics"]["maxSurfaceDistance"]=max_distance.into();
             if let Some(near) = near_evidence { row["near"] = near; }
             evidence.push(row);
         }
@@ -1308,11 +1307,17 @@ bpy.ops.export_scene.fbx(filepath=str(out/'platform.fbx'), object_types={'EMPTY'
             row.tag_id = Some(42);
             row.rotation = [0.; 3];
         }
-        let verify = |rows: &[maps::SceneObject]| verify_ce_instances(&plan.document, &model.tag, 42, rows);
-        verify(&rows).unwrap();
-        assert!(verify(&rows[..1]).is_err());
-        rows[1].rotation[2] = 0.1;
-        assert!(verify(&rows).is_err());
+        for ce in [true,false] {
+            let verify = |rows: &[maps::SceneObject]| verify_model_instances(&plan.document, &model.tag, 42, rows,ce);
+            assert_eq!(verify(&rows).unwrap(),2);
+            assert!(verify(&rows[..1]).is_err());
+            let mut extra=rows.clone();
+            extra.push(rows[0].clone());
+            assert!(verify(&extra).is_err());
+            let mut rotated=rows.clone();
+            rotated[1].rotation[2]=0.1;
+            assert!(verify(&rotated).is_err());
+        }
         p.scene[1].scale[0] = 1.;
         assert_eq!(plan_ce(&p).unwrap().models.len(), 2);
     }

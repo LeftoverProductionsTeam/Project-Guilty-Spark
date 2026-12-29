@@ -350,6 +350,12 @@ try {
     expect(verify).toHaveLength(1);
     expect(verify[0].renderTriangles).toBe(8);
     expect(verify[0].collisionTriangles).toBeGreaterThan(0);
+    expect(verify[0].verifiedPlacements).toBeGreaterThan(0);
+    expect(verify[0].physics).toMatchObject({
+      linked:false, sourceTriangles:8, jmsSha256:verify[0].jmsSha256,
+      surfaceSamples:7*(8+verify[0].collisionTriangles),
+    });
+    expect(verify[0].physics.maxSurfaceDistance).toBeLessThanOrEqual(.002);
     receipt.nativeModelReadback = verify;
     const outputHash = await hash(compiled.build.output),
       raw = await fs.readFile(imported.asset.path);
