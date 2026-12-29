@@ -161,6 +161,9 @@ it('exchanges only the exact material names using the embedded DDS and preserves
   const mixed={...source,ceSceneryMaterials:{stone:{...paths,trim:'props/metal'}}};
   const only=workshopArtworkParts(mixed,asset,digest);
   expect(only).toEqual({Trim:'glass'});
+  const reduced={...asset,materials:['Trim']};
+  expect(applyCopiedSceneryArtwork({...project,assets:[reduced]},inspection,reduced,
+    {...mesh,artworkMaterials:only},false).ceSceneryMaterials?.stone).toEqual({Trim:base+'_9'});
   expect(applyCopiedSceneryArtwork(project,inspection,asset,{...mesh,artworkMaterials:only},false)
     .ceSceneryMaterials?.stone).toEqual({Trim:base+'_9'});
 });

@@ -123,6 +123,13 @@ pub fn reduce_obj(
     let original_text=model_build::read_source_text(original)?;
     let source=assets::parse_obj(&original_text)?;
     let (mut text, mut imported)=reduced_obj(&source, &indices, &part_counts)?;
+    let mut slots=String::new();
+    for name in &imported.materials {
+        if let Some(id)=source.mesh.artwork_materials.get(name) {
+            writeln!(slots,"# CE texture {id} {name}").unwrap();
+        }
+    }
+    text.insert_str(0,&slots);
     if let Some(impact)=&source.mesh.artwork_impact {text.insert_str(0,&format!("# CE impact {impact}\n"));}
     if let Some(origin)=&source.mesh.transfer_origin {text.insert_str(0,origin);}
     if source.mesh.artwork_sha256.is_some() {

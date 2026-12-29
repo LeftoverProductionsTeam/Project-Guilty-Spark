@@ -125,14 +125,24 @@ fn restore_artwork(baseline:&[u8],edited:&mut Vec<u8>)->Result<()>{
     }
     let missing=if existing.is_none(){origin.as_deref().unwrap_or("")}else{""};
     let insert=impact.filter(|_|current.is_none());
-    if missing.is_empty() && insert.is_none() && text.len()-body.len()==header.len(){return Ok(())}
+    let mut material=insert.map(|value|format!("# CE impact {value}\n")).unwrap_or_default();
+    if expected.is_some() {
+        let saved=assets::artwork_materials(visible,None)?;
+        let retained=assets::artwork_materials(body,None)?;
+        if !retained.is_empty() && retained!=saved {
+            return invalid("Texture assignments changed outside Spark. Export without comments to keep the original assignments.");
+        }
+        if retained.is_empty() {
+            for (name,id) in saved {material.push_str(&format!("# CE texture {id} {name}\n"));}
+        }
+    }
+    if missing.is_empty() && material.is_empty() && text.len()-body.len()==header.len(){return Ok(())}
     // Keep the three original identity lines ahead of the material even when
     // an editor retained only those lines, including Windows line endings.
-    let split=if insert.is_some() && existing.is_some() {
+    let split=if !material.is_empty() && existing.is_some() {
         body.match_indices('\n').nth(2).map(|(i,_)|i+1)
             .ok_or_else(||SparkError::Invalid("Incomplete model source header".into()))?
     }else{0};
-    let material=insert.map(|value|format!("# CE impact {value}\n")).unwrap_or_default();
     let size=header.len()+missing.len()+material.len()+body.len();
     if size>MAX_BYTES as usize{return invalid("Geometry and saved texture exceed 64 MiB.")}
     let mut restored=Vec::with_capacity(size);
@@ -256,6 +266,13 @@ mod tests {
             assert!(restore_artwork(pinned.as_bytes(),&mut altered).is_err());
         }
         let prefix=&original[..original.len()-visual.len()];
+        let slots=format!("{prefix}{origin}# CE texture glass Hull A\n# CE texture - Hull B\n{visual}");
+        let mut external=format!("{origin}{visual}").into_bytes();
+        restore_artwork(slots.as_bytes(),&mut external)?;
+        restore_artwork(slots.as_bytes(),&mut external)?;
+        assert_eq!(external,slots.as_bytes());
+        let mut partial=slots.replace("# CE texture - Hull B\n","").into_bytes();
+        assert!(restore_artwork(slots.as_bytes(),&mut partial).is_err());
         let pinned=format!("{prefix}{origin}# CE impact glass\n{visual}");
         for retained in [String::new(),origin.clone(),origin.replace('\n',"\r\n")] {
             let mut edited=format!("{retained}{visual}").into_bytes();

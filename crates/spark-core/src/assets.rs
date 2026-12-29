@@ -159,7 +159,7 @@ pub(crate) fn artwork_impact(body: &str) -> Option<String> {
 }
 
 // The exchange file may select existing material names, never arbitrary tag paths.
-fn artwork_materials(body: &str, names: &[String]) -> Result<std::collections::BTreeMap<String,String>> {
+pub(crate) fn artwork_materials(body: &str, names: Option<&[String]>) -> Result<std::collections::BTreeMap<String,String>> {
     let mut selected = std::collections::BTreeMap::new();
     for line in body.lines().take_while(|s|s.starts_with('#')) {
         let Some(row) = line.strip_prefix("# CE texture ") else { continue };
@@ -167,7 +167,8 @@ fn artwork_materials(body: &str, names: &[String]) -> Result<std::collections::B
             return invalid("Invalid saved texture assignment. Export the model from Asset Workshop again.");
         };
         if (impact != "-" && !crate::model_build::IMPACTS.contains(&impact))
-            || !names.iter().any(|n|n==name) || selected.contains_key(name) {
+            || name.is_empty() || name.len()>128 || name.contains(char::is_control) || name.contains('#')
+            || selected.len()>=256 || names.is_some_and(|list| !list.iter().any(|n|n==name)) || selected.contains_key(name) {
             return invalid("A saved texture references an unknown or repeated material. Check the OBJ material names before importing.");
         }
         selected.insert(name.to_owned(), impact.to_owned());
@@ -178,11 +179,11 @@ fn artwork_materials(body: &str, names: &[String]) -> Result<std::collections::B
 #[test]
 fn artwork_assignments_keep_exact_names() {
     let names = vec!["Hull A".to_owned(),"hull a".to_owned()];
-    let result=artwork_materials("# CE texture glass Hull A\r\n# CE texture - hull a\nv 0 0 0",&names).unwrap();
+    let result=artwork_materials("# CE texture glass Hull A\r\n# CE texture - hull a\nv 0 0 0",Some(&names)).unwrap();
     assert_eq!(result["Hull A"],"glass");
     assert_eq!(result["hull a"],"-");
     for bad in ["# CE texture glass Hull", "# CE texture bad Hull A", "# CE texture - Hull A\n# CE texture glass Hull A"] {
-        assert!(artwork_materials(bad,&names).is_err());
+        assert!(artwork_materials(bad,Some(&names)).is_err());
     }
 }
 
@@ -229,6 +230,9 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
             return invalid("Keep only one texture at the beginning of the model.");
         }
         visible.mesh.artwork_impact=artwork_sha256.as_ref().and_then(|_| artwork_impact(render));
+        if artwork_sha256.is_some() {
+            visible.mesh.artwork_materials=artwork_materials(render,Some(&visible.materials))?;
+        }
         visible.mesh.artwork_sha256=artwork_sha256;
         visible.artwork_header=artwork_header;
         visible.artwork_bytes=artwork_bytes;
@@ -346,8 +350,8 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
             index_count: mesh.indices.len()-active_part_start,
         });
     }
-    if mesh.artwork_sha256.is_some() && material_names.len()>1 {
-        mesh.artwork_materials=artwork_materials(text,&material_names)?;
+    if mesh.artwork_sha256.is_some() {
+        mesh.artwork_materials=artwork_materials(text,Some(&material_names))?;
     }
     computed_normals(&mut mesh,&declared_normals);
     if !referenced_uvs {mesh.uvs.clear();}

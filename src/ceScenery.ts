@@ -98,7 +98,7 @@ export function applyCopiedSceneryArtwork(project:Project,inspection:MapInspecti
   const path=savedSceneryPath(mesh.artworkSha256);
   if (!path || reused || !asset.hasUvs || !asset.materials.length ||
       project.ceSceneryMaterials?.[asset.id] || !isCeSourceBuild(project,inspection)) return project;
-  if(asset.materials.length>1){
+  if(asset.materials.length>1 || Object.keys(mesh.artworkMaterials??{}).length){
     const parts=mesh.artworkMaterials;
     if(!parts||!inspection)return project;
     const shaders=ceMapShaders(inspection.tags);
