@@ -5,7 +5,7 @@ import type {NativeTagContext} from './nativeOperations';
 import {addClearObjective,releasedCampaignGroup,unassignedCampaignSpawns,inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
-import {addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
+import {prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
@@ -287,6 +287,23 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  expect(module.content).toMatch(/volume_test_objects[\s\S]*owned_exit[\s\S]*game_won/);
  await expect(reorderCampaignMission(finish,finish.studio!.missions[1].id,-1)).rejects.toThrow('stay last');
 });
+it('prepares Play with startup once, refreshes revised objectives and protects custom edits',async()=>{
+ const project=campaignDraft();
+ project.studio!.missions=[{id:'wait',title:'Arrival',objective:'Wait',trigger:'timer',timerSeconds:2,encounterName:''}];
+ const first=await prepareCampaignPlay(project,false);
+ expect(first.quickForge!.logic!.handwrittenSources![0]).toEqual(project.quickForge!.logic!.handwrittenSources![0]);
+ expect((await reviewNativeCampaignMission(first)).binding.activation).toBe('startup');
+ const reopened=JSON.parse(JSON.stringify(first));
+ expect(await prepareCampaignPlay(reopened,false)).toBe(reopened);
+ reopened.studio.missions[0].timerSeconds=8;
+ const revised=await prepareCampaignPlay(reopened,false);
+ expect((await reviewNativeCampaignMission(revised)).binding.missions[0].timerSeconds).toBe(8);
+ expect((await reviewNativeCampaignMission(first)).binding.missions[0].timerSeconds).toBe(2);
+ revised.quickForge!.logic!.handwrittenSources!.find(source=>source.filename==='gs_mission.hsc')!.content+='; edited';
+ await expect(prepareCampaignPlay(revised,false)).rejects.toThrow(/differs from its checksum/);
+ await expect(prepareCampaignPlay(first,true)).rejects.toThrow(/camera shots/);
+});
+
 it('keeps campaign loadout revisions across Undo, Redo, serialization and mission preparation',async()=>{
  const project=campaignDraft();project.history=[];
  project.studio!.missions=[{id:'land',title:'Landing',objective:'Move out',trigger:'timer',timerSeconds:1,encounterName:''}];

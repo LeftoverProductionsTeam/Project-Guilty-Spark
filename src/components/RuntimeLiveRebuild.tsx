@@ -45,7 +45,7 @@ interface Session extends PairChoice {
   compiledBuildId:string;compiledSha256:string;gameBuildId:string|null;gameSha256:string|null;
   processId:number|null;pendingJobId:string|null;detail:string;error:string|null;consoleTail:string;ceResourceSha256?:Record<string,string>;requiredNativeFeatures?:string[];
 }
-export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathingyCe',vehicleBuildId,compact=false,toolbar}:{toolbar?:{convertedPlay?:boolean;convertedBuildId?:string;sourceScenario?:number|null;playStarts?:ReadonlyMap<string,{count:number;firstExcluded?:string}>;editStart?:(id:string)=>void;allowCombat?:boolean;blocked:string;connect:()=>void};project:Project|null;onSave?:()=>Promise<void>;runtimeId?:'chupathingyCe'|'openCe';vehicleBuildId?:string|null;compact?:boolean}) {
+export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathingyCe',vehicleBuildId,compact=false,toolbar}:{toolbar?:{missionIntro?:boolean;convertedPlay?:boolean;convertedBuildId?:string;sourceScenario?:number|null;playStarts?:ReadonlyMap<string,{count:number;firstExcluded?:string}>;editStart?:(id:string)=>void;allowCombat?:boolean;blocked:string;connect:()=>void};project:Project|null;onSave?:()=>Promise<void>;runtimeId?:'chupathingyCe'|'openCe';vehicleBuildId?:string|null;compact?:boolean}) {
   const compile=useContext(DesktopPlaytest),pending=useRef<AbortController|null>(null);
   const [progress,setProgress]=useState('');
   const preview=useSyncExternalStore(subscribeForerunnerPreview,getForerunnerPreview);
@@ -150,7 +150,7 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
         if(action==='replace'&&(session?.gameTypeId||session?.stockMode)&&!canChoose)throw Error('Stop the custom match before changing the map or build target.');
         const controller=new AbortController();
         pending.current=controller;
-        await compile(project.id,{...profile,convertedBuildId:toolbar?.convertedBuildId,...(crossingStart?{crossingStart}:{}),...(gameTypeId?{gameTypeId}:{}),...(stockMode?{stockMode}:{}),...(localPair?{localPair:true}:{}),...(checkPickups&&!combatTest?{checkPickups:true}:{}),combatTest,replaceSessionId:action==='replace'?session!.id:undefined},text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
+        await compile(project.id,{...profile,missionIntro:toolbar?.missionIntro,convertedBuildId:toolbar?.convertedBuildId,...(crossingStart?{crossingStart}:{}),...(gameTypeId?{gameTypeId}:{}),...(stockMode?{stockMode}:{}),...(localPair?{localPair:true}:{}),...(checkPickups&&!combatTest?{checkPickups:true}:{}),combatTest,replaceSessionId:action==='replace'?session!.id:undefined},text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
         const next=await call<Session|null>('runtime_rebuild_status');
         if(epoch===generation.current)setSession(next);
         return;
@@ -237,10 +237,10 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
       </label>}
       <button type="button" className="primary"
         disabled={busy||(running?!matching:checking||!!profile&&!!(toolbar.blocked||gameIssue))}
-        title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||gameIssue||(toolbar.convertedPlay?'Play the checked MCC build in a private Forerunner match':crossingStart?'Test this connection in a temporary copy. Save and use the verified build, or compile if the project changed.':campaignPair?'Start the campaign in two private Forerunner windows on this computer.':stockLabel?`Play ${stockLabel} in a private match`:selected?`Play ${selected.name} in a private match`:localPair?'Play this map’s default mode in two private Forerunner windows.':'Save, build and start this map in Forerunner')}
+        title={running?(matching?'End this private playtest':'Stop the other map’s playtest first'):profileIssue||toolbar.blocked||gameIssue||(toolbar.missionIntro!==undefined?'Prepare the current mission, save, build and play in Forerunner':toolbar.convertedPlay?'Play the checked MCC build in a private Forerunner match':crossingStart?'Test this connection in a temporary copy. Save and use the verified build, or compile if the project changed.':campaignPair?'Start the campaign in two private Forerunner windows on this computer.':stockLabel?`Play ${stockLabel} in a private match`:selected?`Play ${selected.name} in a private match`:localPair?'Play this map’s default mode in two private Forerunner windows.':'Save, build and start this map in Forerunner')}
         onClick={()=>{if(connect)toolbar.connect();else void perform(running?'stop':'compile');}}>
         {running?<Square size={14}/>:<Play size={14}/>}
-        {running?'Stop playtest':connect?'Connect Forerunner':busy?'Preparing…':toolbar.convertedPlay?'Play MCC build':crossingStart?'Play crossing':'Play'}
+        {running?'Stop playtest':connect?'Connect Forerunner':busy?'Preparing…':toolbar.missionIntro!==undefined?'Play mission':toolbar.convertedPlay?'Play MCC build':crossingStart?'Play crossing':'Play'}
       </button>
       {!toolbar.convertedPlay&&matching&&session?.localMatch&&session.phase==='running'&&<button type="button"
         disabled={busy||!profile||!!toolbar.blocked||!!gameIssue}

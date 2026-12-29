@@ -813,6 +813,15 @@ export function requireCampaignReferences(output:ScriptExport,doc:NonNullable<Pr
   }
 }
 
+/** Play always refreshes the generated mission, but a repeat launch must not add an Undo step. */
+export async function prepareCampaignPlay(project:Project,intro:boolean):Promise<Project>{
+  const next=await attachNativeCampaignMission(project,'startup',intro);
+  const before=project.quickForge?.logic?.handwrittenSources;
+  const after=next.quickForge?.logic?.handwrittenSources;
+  return before&&after&&before.length===after.length&&before.every((row,i)=>
+    row.filename===after[i].filename&&row.content===after[i].content)?project:next;
+}
+
 export async function attachNativeCampaignMission(project:Project,activation:'manual'|'startup',includeCinematic?:boolean):Promise<Project> {
   const doc=project.quickForge;
   if(!doc||doc.gameMode!=='campaign'||doc.native||

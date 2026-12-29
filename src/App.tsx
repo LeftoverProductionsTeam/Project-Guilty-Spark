@@ -1921,6 +1921,26 @@ export default function App() {
         ...Object.fromEntries(VR_PLAYTEST_CONTROLS.map(control=>[control.argument,readMapSession<boolean>(projectId,control.key,false)===true]))};
       await call('runtime_rebuild_check_vr',expected);
       checkCurrent();
+      if(desktop?.missionIntro!==undefined){
+        const input=checkCurrent();
+        if(desktop.convertedBuildId||projectMutationPending(projectId))
+          throw Error('Finish editing the campaign before playing this mission.');
+        update('Preparing mission objectives and scenes…');
+        const release=beginProjectMutation(projectId);
+        let failure:Error|undefined;
+        try{
+          const {prepareCampaignPlay}=await import('./haloScript');
+          const prepared=await prepareCampaignPlay(input,desktop.missionIntro);
+          const latest=checkCurrent();
+          if(latest.quickForge!==input.quickForge||latest.studio!==input.studio)
+            throw Error('The mission changed while preparing. Choose Play mission again.');
+          if(prepared!==input&&!edit({...latest,quickForge:prepared.quickForge},'Prepare campaign for Play'))
+            throw Error('Return to the editing window before playing this mission.');
+        }catch(problem){
+          failure=problem instanceof Error?problem:Error(String(problem));
+          throw failure;
+        }finally{release(failure);}
+      }
       update(desktop?.crossingStart?'Checking the saved crossing…':'Saving and checking this map…');
       await save(true,projectId);
       const project=checkCurrent();

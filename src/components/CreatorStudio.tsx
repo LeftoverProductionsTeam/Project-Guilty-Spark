@@ -582,6 +582,12 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         {native&&recoveredSource&&<button type="button" onClick={()=>openCampaignSource('transport')}>Set up insertion and evacuation</button>}
         <button type="button" onClick={()=>setPane('cinematic')}>Edit campaign scenes</button>
         <button type="button" onClick={onBuild}>Build &amp; playtest</button>
+        {native&&project.quickForge?.gameMode==='campaign'&&!recoveredSource&&studio.missions.length>0&&
+          missionActivation==='startup'&&['mccSteam','haloCustomEdition','chupathingyCe'].includes(project.quickForge.runtimeId)&&
+          <RuntimeLiveRebuild key={project.id} project={project} runtimeId="openCe" toolbar={{
+            missionIntro:missionCinematic,connect:onOpenRuntimes,
+            blocked:readOnly||!onSave||preparingMission?'Finish active edits in the editing window before playing.':''
+          }}/>}
       </div>
       </div>
       <div className="mission-columns">
