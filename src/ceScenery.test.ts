@@ -192,6 +192,29 @@ it('relinks copied OBJ parts to matching destination shaders, never donor IDs or
   expect(()=>transferCeMaterials(target,destination,copy,source,{...asset,sha256:'stale'})).toThrow(/match/);
 });
 
+it('transfers only verified saved artwork alongside matching stock materials and keeps prior assignments',()=>{
+  const digest='c'.repeat(64), path=savedSceneryPath(digest)!;
+  const copy={...asset,id:'target'};
+  const source={project:assignCeShader(assignCeShader(project,asset,'Trim',path),asset,'trim','ground/grass'),
+    inspection:{...mapWithShaders,sha256:'source'}};
+  const target={...project,id:'dest',assets:[copy],source:{...project.source!,sha256:mapWithShaders.sha256}};
+  const transfer=(hash?:string,into:Project=target,destination=mapWithShaders)=>
+    transferCeMaterials(into,destination,copy,source,asset,null,hash);
+  const both=transfer(digest);
+  expect(both.ceSceneryMaterials?.target).toEqual({Trim:path,trim:'ground/grass'});
+  for(const hash of [undefined,'b'.repeat(64),'invalid'])
+    expect(transfer(hash).ceSceneryMaterials?.target).toEqual({trim:'ground/grass'});
+  const collision={...mapWithShaders,tags:[...mapWithShaders.tags,{...mapWithShaders.tags[0],id:55,path}]};
+  expect(transfer(digest,target,collision).ceSceneryMaterials?.target).toEqual({trim:'ground/grass'});
+  const prior=assignCeShader(target,copy,'Trim','props/rock');
+  expect(transfer(digest,prior).ceSceneryMaterials?.target).toEqual({Trim:'props/rock',trim:'ground/grass'});
+  const loaded=historyReducer(initialHistory,{type:'load',project:target});
+  const edited=historyReducer(loaded,{type:'edit',project:both,description:'Copy model'});
+  const undo=historyReducer(edited,{type:'undo'});
+  expect(undo.current?.ceSceneryMaterials).toBeUndefined();
+  expect(historyReducer(undo,{type:'redo'}).current?.ceSceneryMaterials).toEqual(both.ceSceneryMaterials);
+});
+
 const near = {...asset,id:'close',sha256:'d'.repeat(64),triangles:4352};
 const pair = {nearAssetId:near.id,nearSha256:near.sha256,farSha256:asset.sha256,switchPixels:230};
 const donor = {

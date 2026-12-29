@@ -179,10 +179,10 @@ export function transferCeDetail(
 
 /** A copied OBJ has its own asset ID. Reuse a destination shader only when
  * the source proves the same full path and class. Shader pixels can differ
- * between maps, so this intentionally uses the destination's artwork. */
+ * between maps. Private materials instead require the digest read from the copied OBJ. */
 export function transferCeMaterials(
   target: Project, inspection: MapInspection | null, copy: Asset,
-  source: OpenProject | null, original: Asset, nearCopy?: Asset | null,
+  source: OpenProject | null, original: Asset, nearCopy?: Asset | null, copiedArtwork?: string | null,
 ) {
   if (copy.kind !== 'obj' || copy.sha256 !== original.sha256 || original.kind !== 'obj' ||
       !target.assets.some(a => a.id === copy.id && a.sha256 === copy.sha256 && a.kind === 'obj'))
@@ -207,11 +207,15 @@ export function transferCeMaterials(
     return target;
   const donor = ceMapShaders(source.inspection.tags);
   const local = ceMapShaders(inspection.tags);
+  const privatePath = savedSceneryPath(copiedArtwork);
   const originalNames = new Set(original.materials);
   const prior = target.ceSceneryMaterials?.[copy.id] ?? {};
   const matches = copy.materials.flatMap(name => {
     if (!Object.hasOwn(bindings,name) || !originalNames.has(name) || Object.hasOwn(prior,name)) return [];
-    const path = bindings[name], shader = donor.get(path);
+    const path = bindings[name];
+    if (path.startsWith('scenery/spark_art/'))
+      return path===privatePath && !local.has(path) ? [[name,path]] : [];
+    const shader = donor.get(path);
     return shader && local.get(path)?.class===shader.class ? [[name,path]] : [];
   });
   return matches.length ? {...target, ceSceneryMaterials: {

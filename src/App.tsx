@@ -1773,6 +1773,7 @@ export default function App() {
       const copying=item.sourceId!==target.id;
       let donor:OpenProject|null=null;
       let nearCopy:AssetResult['asset']|undefined;
+      let copiedArtwork:AssetResult['mesh']['artworkSha256'];
       if(copying){
         // Use one donor snapshot for both the native copy and the later
         // material remap. The active library may change while disk I/O runs.
@@ -1790,6 +1791,7 @@ export default function App() {
           throw Error('The target map changed during the copy. Reopen the destination map.');
         asset=result.asset;
         nearCopy=result.nearAsset;
+        copiedArtwork=result.mesh.artworkSha256;
         // Undo removes the placement and its assignments together. Both
         // imported sources stay in the library for another placement or Redo.
         flushSync(()=>{
@@ -1809,7 +1811,7 @@ export default function App() {
       if(copying){
         if (nearCopy&&!isCeSourceBuild(next,doc.inspection))
           throw Error('The build target changed. Return to Custom Edition and place the model again.');
-        next=transferCeMaterials(next,doc.inspection,asset,donor,item.asset,nearCopy);
+        next=transferCeMaterials(next,doc.inspection,asset,donor,item.asset,nearCopy,copiedArtwork);
       }
       if(!edit(next,`${old?'Replace':'Place'} custom model ${asset.name}`))return;
       writeMapSession(target.id,'world.selection',object.id);
@@ -1822,7 +1824,7 @@ export default function App() {
         const matched=Object.keys(next.ceSceneryMaterials?.[asset.id]??{}).length;
         const pending=ce && matched<asset.materials.length;
         notice(!ce?'OBJ copied and placed. Ctrl+Z removes the placement.':
-          `Placed ${asset.name}${nearCopy?' with both detail levels':''}. Matched ${matched}/${asset.materials.length} materials to this map.`+
+          `Placed ${asset.name}${nearCopy?' with both detail levels':''}. Assigned ${matched}/${asset.materials.length} materials.`+
           (pending?' Assign the rest in Inspector → Details → CE scenery materials.':''),
           pending?'warning':'success');
         await refresh();
