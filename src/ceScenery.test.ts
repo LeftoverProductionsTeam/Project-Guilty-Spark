@@ -1,6 +1,6 @@
 import { exportMeshObj } from './haloObj';
 import { expect, it } from 'vitest';
-import { workshopArtworkParts,workshopImpact, fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
+import { workshopTextureExport, workshopArtworkParts,workshopImpact, fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
@@ -151,6 +151,12 @@ it('exchanges only the exact material names using the embedded DDS and preserves
   expect(text.startsWith('# CE texture glass Trim\n# CE texture - trim\n')).toBe(true);
   expect(()=>exportMeshObj(mapped,'metal',undefined,{other:'glass'})).toThrow(/assignments/);
   const mesh={...mapped,artworkSha256:digest,artworkMaterials:parts};
+  const library={...project,buildTargets:[]};
+  expect(workshopTextureExport(library,asset,mesh).parts).toEqual(parts);
+  expect(workshopTextureExport(project,asset,mesh).parts).toBeUndefined();
+  expect(workshopTextureExport({...library,ceSceneryMaterials:{stone:{}}},asset,mesh).parts).toEqual({});
+  expect(workshopTextureExport(library,{...asset,materials:['Trim']},mesh).impact?.[0]).toBe('glass');
+  expect(workshopTextureExport(library,asset,{...mesh,artworkSha256:undefined})).toEqual({});
   const imported=applyCopiedSceneryArtwork(project,inspection,asset,mesh,false);
   expect(imported.ceSceneryMaterials?.stone).toEqual(paths);
   const copy={...asset,id:'fresh'};

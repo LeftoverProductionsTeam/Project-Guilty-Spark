@@ -81,6 +81,24 @@ export function workshopArtworkParts(project:Project,asset:Asset,digest?:string)
   }));
 }
 
+// An asset-only workspace can carry the donor's assignments without a CE build.
+// An editable CE project owns its choices, including intentionally cleared slots.
+export function workshopTextureExport(project:Project,asset:Asset,
+  mesh:Pick<MeshData,'artworkSha256'|'artworkMaterials'|'artworkImpact'>){
+  const digest=mesh.artworkSha256;
+  if(!savedSceneryPath(digest))return {};
+  const target=project.buildTargets?.find(row=>row.id===project.activeBuildTarget);
+  if(target?.builder==='invader-ce'||Object.hasOwn(project.ceSceneryMaterials??{},asset.id)){
+    return {impact:workshopImpact(project,asset,digest),parts:workshopArtworkParts(project,asset,digest)};
+  }
+  if(asset.materials.length===1){
+    const name=asset.materials[0],slots=mesh.artworkMaterials;
+    const id=slots&&Object.hasOwn(slots,name)?slots[name]:mesh.artworkImpact;
+    return {impact:ceImpactMaterials.find(([key])=>key===id)};
+  }
+  return {parts:mesh.artworkMaterials};
+}
+
 // File picker, dropped OBJ and in-window transfers share the native mesh and
 // the same undoable placement. Never infer artwork from the file name.
 export function placeImportedScenery(target:Project,latest:Project|undefined,

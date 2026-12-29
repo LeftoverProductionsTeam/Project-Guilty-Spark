@@ -34,7 +34,7 @@ import type { Bootstrap, MapInspection, MeshData, Project, Settings } from '../t
 import { call, native } from '../api';
 import { formatNumber } from '../editor';
 import { exportMeshObj, linkedCollisionSource } from '../haloObj';
-import { workshopImpact, workshopArtworkParts } from '../ceScenery';
+import { workshopTextureExport } from '../ceScenery';
 import { CollisionOverlay, type CollisionShape } from './ImportedMesh';
 import { assetMeshScope } from '../mapDocuments';
 import { exportMeshJms } from '../haloJms';
@@ -113,7 +113,8 @@ export function Assets({
   const collisionKey=JSON.stringify([project.id,project.source?.sha256,asset?.id,asset?.sha256]);
   useEffect(()=>setArtworkSelection(null),[collisionKey]);
   const includeArtwork=!!mesh?.artworkSha256&&native&&artworkSelection===collisionKey;
-  const impact=asset&&mesh?workshopImpact(project,asset,mesh.artworkSha256):undefined;
+  const {impact,parts:exportParts}=asset&&mesh?workshopTextureExport(project,asset,mesh):{};
+  const assignedCount=Object.keys(exportParts??{}).length;
   const [physics,setPhysics]=useState<{key:string;shape?:CollisionShape&{linked:boolean};error?:string}|null>(null);
   const currentPhysics=physics?.key===collisionKey&&!displayedAssembly?physics:null;
   const collision=currentPhysics?.shape;
@@ -265,7 +266,7 @@ export function Assets({
             {native&&mesh?.artworkSha256&&<label>
               <input type="checkbox" disabled={exportingObj} checked={includeArtwork}
                 onChange={event=>setArtworkSelection(event.target.checked?collisionKey:null)}/>
-              Include the saved texture{impact?` and ${impact[1]} impact material`:''} in the Spark OBJ
+              Include the saved texture{impact?` and ${impact[1]} impact material`:assignedCount?` with ${assignedCount} material assignment${assignedCount===1?'':'s'}`:''} in the Spark OBJ
             </label>}
             <button type="button" className="small-button" disabled={!mesh || !asset || exportingObj} title="Save the mesh with its material names and any linked Spark collision." onClick={async () => {
               try {
@@ -273,7 +274,7 @@ export function Assets({
                 setExportingObj(true);
                 const hull=native?await call<MeshData|null>('asset_linked_collision',{id:project.id,...assetMeshScope(project,asset)}):null;
                 const result=exportMeshObj(mesh,asset.name,includeArtwork?impact?.[0]:undefined,
-                  includeArtwork?workshopArtworkParts(project,asset,mesh.artworkSha256):undefined);
+                  includeArtwork?exportParts:undefined);
                 const name='gs_asset_'+asset.id.slice(0,8);
                 const obj=result.text+(hull?linkedCollisionSource(hull):"");
                 const output=await workshopModelExport({name,obj},mesh.artworkSha256,
