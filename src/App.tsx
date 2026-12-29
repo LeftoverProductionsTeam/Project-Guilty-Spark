@@ -1610,7 +1610,7 @@ export default function App() {
     const doc=()=>documentsRef.current.documents.find(row=>row.id===projectId);
     const original=doc()?.history.current?.assets.find(a=>a.id===assetId);
     const source=doc()?.history.current?.source?.sha256;
-    if(!original||!source||!file.size||file.size>16*1024*1024)throw Error('Select the placed model and copy a DDS up to 16 MiB.');
+    if(!original||!source||!file.size||file.size>16*1024*1024)throw Error('Select a placed model and choose a nonempty DDS file up to 16 MiB.');
     const current=()=>{
       const latest=doc()?.history.current;
       if(!latest||historyRef.current.current?.id!==projectId||latest.source?.sha256!==source||

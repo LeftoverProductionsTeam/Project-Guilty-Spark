@@ -12,6 +12,20 @@ const props = {
   asset, shaders:new Map(), textures:{}, textured:true, disabled:false, setupRequired:false, assign:()=>{},
 };
 
+it('offers a local DDS without a clipboard only for compatible placement edits',()=>{
+  const panel=(model:Asset,replaceTexture?:()=>Promise<void>)=>renderToStaticMarkup(
+    <CeSceneryMaterials {...props} paths={{}} asset={model} replaceTexture={replaceTexture}/>);
+  const apply=async()=>{};
+  const label='Choose DDS for this placement';
+  const html=panel(asset,apply);
+  expect(html).toContain(label);
+  expect(html).toContain('accept=".dds"');
+  expect(html).not.toContain('Use copied texture on this placement');
+  expect(panel(asset)).not.toContain(label);
+  expect(panel({...asset,hasUvs:false},apply)).not.toContain(label);
+  expect(panel({...asset,materials:['Rock','Grass']},apply)).not.toContain(label);
+});
+
 it('offers copied artwork only for resolved map materials and keeps the preview reversible',()=>{
   const image=new File([new Uint8Array(128)],'sign.dds');
   const tag={id:22,class:'soso',path:'sign'} as Tag;

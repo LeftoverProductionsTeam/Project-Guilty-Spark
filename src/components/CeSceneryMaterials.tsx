@@ -97,13 +97,25 @@ function PlacementTexture({apply}:{apply:(file:File)=>Promise<void>}){
   const file=useSyncExternalStore(subscribeTexture,currentTexture,currentTexture);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
-  if(!file)return null;
+  const picker=useRef<HTMLInputElement>(null);
+  async function replace(image:File){
+    if(saving)return;
+    setSaving(true);setError('');
+    try{await apply(image);}catch(reason){setError(String(reason));}finally{setSaving(false);}
+  }
   return <>
-    <button type="button" disabled={saving} title={file.name} onClick={async()=>{
-      setSaving(true);setError('');
-      try{await apply(file);}catch(reason){setError(String(reason));}finally{setSaving(false);}
-    }}>{saving?'Applying texture…':'Use copied texture on this placement'}</button>
-    <small style={{overflowWrap:'anywhere'}}>{file.name} · Saves a separate model in the Asset Library. Other placements keep their textures.</small>
+    <input hidden type="file" ref={picker} accept=".dds" disabled={saving} onChange={event=>{
+      const image=event.currentTarget.files?.[0];
+      event.currentTarget.value='';
+      if(image)void replace(image);
+    }}/>
+    <button type="button" disabled={saving} onClick={()=>picker.current?.click()}>
+      {saving?'Applying texture…':'Choose DDS for this placement'}
+    </button>
+    {file&&<button type="button" disabled={saving} title={file.name} onClick={()=>void replace(file)}>
+      Use copied texture on this placement
+    </button>}
+    <small style={{overflowWrap:'anywhere'}}>{file&&file.name+' · '}Saves a separate model in the Asset Library. Other placements keep their textures.</small>
     {error&&<small role="alert">{error}</small>}
   </>;
 }
@@ -248,7 +260,7 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
     <legend>CE scenery materials</legend>
     {replaceTexture&&asset.materials.length===1&&asset.hasUvs&&<PlacementTexture key={asset.id} apply={replaceTexture}/>}
     {readArtwork&&<SavedArtwork key={asset.id+asset.sha256} read={readArtwork} name={asset.name}/>}
-    <small>{count}/{asset.materials.length} assigned · Applies to every placement of this model.</small>
+    <small>{count}/{asset.materials.length} assigned · Shader changes below affect all copies of this model.</small>
     {setupRequired && <Notice tone="warning">In Build &amp; playtest, set the CE target to MCC H1A kit and connect the kit, Invader and matching editable CE tags.</Notice>}
     {(!asset.hasUvs || asset.triangles > 32768 || asset.vertices > 65535) ?
       <Notice tone="warning">Use complete UVs, up to 32,768 visible triangles and 65,535 vertices.</Notice> :
