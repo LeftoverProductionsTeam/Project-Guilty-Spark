@@ -347,6 +347,25 @@ type Directory = { catalog: Catalog; source: Source };
 type OpenResult = Directory | { map: Layout } | { source: Source; members: string[] };
 const gen3Games = new Set(['Halo 3 · MCC', 'Halo 3: ODST · MCC', 'Halo: Reach · MCC']);
 type Edit = { index: number; after: number[] };
+export function transformPlacements(objects:readonly Pick<Item,'pose'>[],edits:Map<number,number[]>,indices:number[],next:number[]):Edit[]{
+  const current=(i:number)=>edits.get(i)??objects[i].pose;
+  const [x,y,z,yaw]=current(indices[0]);
+  const turn=next[3]-yaw,c=Math.cos(turn),s=Math.sin(turn);
+  return indices.map((index,n)=>{
+    const pose=current(index);
+    const after=n===0?next:pose.slice();
+    if(n){
+      const dx=pose[0]-x,dy=pose[1]-y;
+      if(turn||next[0]!==x)after[0]=Math.fround(next[0]+dx*c-dy*s);
+      if(turn||next[1]!==y)after[1]=Math.fround(next[1]+dx*s+dy*c);
+      if(next[2]!==z)after[2]=Math.fround(pose[2]+(next[2]-z));
+      if(turn)after[3]=Math.fround((pose[3]+turn)%(Math.PI*2));
+    }
+    if(after.slice(0,4).some((v,k)=>!Number.isFinite(v)||Math.abs(v)>(k===3?Math.fround(Math.PI*4):32768)))
+      throw Error('This move puts a selected object outside the map limits. Choose a smaller move.');
+    return {index,after};
+  });
+}
 // Tag edits and placements share one chronological undo stack.
 const tagKey = (i: number) => -1 - i;
 const tagKinds: Record<string, string> = {
@@ -394,9 +413,11 @@ export default function EditionMaps() {
     [query, setQuery] = useState(''),
     [tags, setTags] = useState(false);
   const [index, select] = useState(0),
-    [history, setHistory] = useState<Edit[]>([]),
+    [history, setHistory] = useState<Edit[][]>([]),
     [step, setStep] = useState(0);
   const [libraryCopy, setLibraryCopy] = useState(false);
+  const [group,setGroup]=useState<number[]>([]);
+  const members=useMemo(()=>new Set(group),[group]);
   const [armed, setArmed] = useState(false);
   const [page, setPage] = useState(0);
   const [tagIndex, setTagIndex] = useState(-1);
@@ -422,7 +443,7 @@ export default function EditionMaps() {
   );
   const edits = useMemo(() => {
     const changed = new Map<number, number[]>();
-    for (const { index, after } of history.slice(0, step)) changed.set(index, after);
+    for (const batch of history.slice(0, step)) for (const { index, after } of batch) changed.set(index, after);
     for (const [i, pose] of changed)
       if (
         pose.every(
@@ -488,7 +509,12 @@ export default function EditionMaps() {
   function apply(next: number[]) {
     const current = tags ? values : pose;
     if (!current || pending || next.every((v, i) => v === current[i])) return;
-    setHistory([...history.slice(0, step), { index: tags ? tagKey(tagIndex) : index, after: next }]);
+    let batch=[{index:tags?tagKey(tagIndex):index,after:next}];
+    if(!tags&&map&&group.length>1&&group[0]===index&&next.slice(0,4).some((v,i)=>v!==current[i])){
+      try{batch=transformPlacements(map.objects,edits,group,next)}
+      catch(problem){setError(String(problem));return false}
+    }
+    setHistory([...history.slice(0, step),batch]);
     setStep(step + 1);
     setNotice('');
     setArmed(false);
@@ -496,6 +522,7 @@ export default function EditionMaps() {
   function replace(next?: Layout) {
     setDirectory(undefined);
     setMap(next);
+    setGroup([]);
     selectTag(-1);
     setTagClass('');
     setNotice('');
@@ -606,15 +633,29 @@ export default function EditionMaps() {
       setPending(false);
     }
   }
-  const choose = (i: number) => {
-    select(i);
+  const choose = (i: number,extend=false) => {
+    if(extend&&map&&(map.objects[i].ai||map.objects[i].pose.length<6)){
+      setError('End group before editing this placement separately.');return;
+    }
+    setError('');
+    if(extend&&map){
+      const prior=group.length?group:item&&!item.ai&&item.pose.length>=6?[index]:[];
+      const updated=prior.includes(i)?prior.filter(id=>id!==i):[...prior,i];
+      setGroup(updated);
+      select(updated[0]??i);
+    }else{
+      setGroup([]);
+      select(i);
+    }
     setArmed(false);
   };
   const undo = (delta: number) => {
-    const edit = history[step + (delta < 0 ? -1 : 0)];
+    const batch=history[step + (delta < 0 ? -1 : 0)];
+    const edit=batch?.[0];
     if (edit && !pending) {
       if (edit.index < 0) selectTag(tagKey(edit.index));
       else choose(edit.index);
+      setGroup(batch.length>1?batch.map(row=>row.index):[]);
       setTags(edit.index < 0);
       setCategory('');
       setQuery('');
@@ -788,6 +829,7 @@ export default function EditionMaps() {
                         onClick={() => {
                           setError('');
                           setArmed(false);
+                          setGroup([]);
                           setTags(!!i);
                           setPage(0);
                           setQuery('');
@@ -828,7 +870,7 @@ export default function EditionMaps() {
                         setQuery('');
                         setPage(0);
                         const first = map.objects.findIndex((o) => o.kind === kind);
-                        if (first >= 0) choose(first);
+                        if (first >= 0&&!group.length) choose(first);
                       }}
                     >
                       <option value="">All placements</option>
@@ -875,7 +917,7 @@ export default function EditionMaps() {
                           <small>{rigidModels.has(i) ? 'OBJ' : map.definitions[i] ? 'Edit' : external.has(i) ? 'External' : 'View'}</small>
                         </button>
                       ) : (
-                        <button key={i} aria-pressed={i === index} onClick={() => choose(i)}>
+                        <button key={i} aria-pressed={i === index||members.has(i)} onClick={e => choose(i,e.shiftKey||group.length>0)}>
                           {label}
                           {edits.has(i) ? ' •' : ''}
                         </button>
@@ -1034,9 +1076,9 @@ export default function EditionMaps() {
                                 cx={500 + (x - frame.x) * frame.scale}
                                 cy={500 - (y - frame.y) * frame.scale}
                                 r={i === index ? 16 : 8}
-                                fill={i === index ? '#ffd476' : edits.has(i) ? '#9dffb8' : '#69cdda'}
-                                onClick={() => {
-                                  if (!armed) choose(i);
+                                fill={i === index ? '#ffd476' : members.has(i)?'#ffac52':edits.has(i) ? '#9dffb8' : '#69cdda'}
+                                onClick={e => {
+                                  if (!armed) choose(i,e.shiftKey||group.length>0);
                                 }}
                               >
                                 <title>{labels[i]}</title>
@@ -1063,6 +1105,13 @@ export default function EditionMaps() {
                       <strong>{labels[index]}</strong>
                       {pose && (
                         <>
+                          {!item?.ai&&pose.length>=6&&<>
+                            <button disabled={pending} aria-pressed={!!group.length}
+                              onClick={()=>{setGroup(group.length?[]:[index]);setArmed(false)}}>
+                              {group.length?'End group · '+group.length:'Move as group'}
+                            </button>
+                            {!!group.length&&<small>Click objects to add or remove them. X, Y, Z and yaw move the group around the first selection. Other fields edit only that object.</small>}
+                          </>}
                           <button disabled={pending} aria-pressed={armed} onClick={() => setArmed(!armed)}>
                             {armed ? 'Cancel move' : 'Move on map'}
                           </button>
@@ -1139,11 +1188,11 @@ export default function EditionMaps() {
                                       e.target.value = String(Number(shown.toFixed(6)));
                                       return;
                                     }
-                                    apply(
+                                    if(apply(
                                       pose.map((v, j) =>
                                         i === j ? Math.fround(i >= 3 ? (n * Math.PI) / 180 : n) : v,
                                       ),
-                                    );
+                                    )===false)e.currentTarget.value=String(Number(shown.toFixed(6)));
                                   }}
                                 />
                               </label>

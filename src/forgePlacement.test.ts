@@ -3,6 +3,21 @@ import {makeFourPointHill,makeTeleporterPair} from './haloGametypeScenario';
 import {forgeNodes,objectiveGroup,floorMarkerRepair,raisedMarker,objectiveFloor,duplicateForgeNodes,trackedMotionAxes,forgeAreaFits,teleportPlacement,blocksWorkshopEdit,pointInsideForgeRoom} from './forge';
 import type {GeometryReport,QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
+describe('Existing map placements',()=>{
+  it('moves and rotates edited placements around the first selection without changing other fields',async()=>{
+    const {transformPlacements}=await import('./components/EditionMaps');
+    const objects=[{pose:[2,1,0,0,1,2,4]},{pose:[9,8,7,0,0,0]},{pose:[5,1,1,0,.2,.3,12]}];
+    const edits=new Map([[2,[6,1,1,0,.2,.3,7]]]);
+    const turn=Math.fround(Math.PI/2);
+    const moved=transformPlacements(objects,edits,[0,2],[3,2,4,turn,1,2,4]);
+    expect(moved.map(row=>row.index)).toEqual([0,2]);
+    expect(moved[1].after[0]).toBeCloseTo(3,5);
+    expect(moved[1].after.slice(1)).toEqual([6,5,turn,.2,.3,7]);
+    expect(()=>transformPlacements(objects,edits,[0,2],[32768,1,0,0,1,2,4])).toThrow(/outside/);
+    expect(edits.get(2)).toEqual([6,1,1,0,.2,.3,7]);
+    expect(objects[2].pose).toEqual([5,1,1,0,.2,.3,12]);
+  });
+});
 describe('QuickForge source placement containment',()=>{
   it('rejects wall/roof/exterior drops and accepts the interior',()=>{
     expect(pointInsideForgeRoom(document,[0,0,0.1])).toBe(true);

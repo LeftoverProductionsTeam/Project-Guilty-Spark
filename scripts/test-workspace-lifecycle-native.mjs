@@ -6840,6 +6840,25 @@ try{
       expect(replacement).toBeDefined();
       const display=value=>String(Number(value.toFixed(6)));
       const commit=async(input,value)=>{await input.fill(String(value));await input.press('Enter');await expect(input).toHaveValue(display(value));};
+      if(scenario==='mcc-paired-edits'){
+        const z=field('Z'),beforeZ=await z.inputValue();
+        await button('Move as group').click();
+        await kind.selectOption(h2?'Crate':'Crates');
+        await dialog.locator('.edition-list button').first().click();
+        await expect(button('End group · 2')).toBeVisible();
+        const shifted=Math.fround(Number(beforeZ)+0.5);
+        await commit(z,shifted);
+        await expect(button('Save a copy · 2')).toBeEnabled();
+        await button('Undo').click();
+        await expect(z).toHaveValue(beforeZ);
+        await expect(button('Undo')).toBeDisabled();
+        await button('Redo').click();
+        await expect(z).toHaveValue(display(shifted));
+        await expect(button('Save a copy · 2')).toBeEnabled();
+        await button('Undo').click();
+        await button('End group · 2').click();
+        await select('Scenery');
+      }
       if(h2)await first.selectOption(replacement);
       else await commit(first,replacement);
       const next=h2?replacement:display(replacement);
