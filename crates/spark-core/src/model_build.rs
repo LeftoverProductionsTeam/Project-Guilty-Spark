@@ -34,6 +34,10 @@ pub struct Model {
     pub bounds: [[f32; 3]; 2],
     pub shader_paths: Vec<String>,
     #[serde(skip)]
+    artwork_header: Option<[u8;128]>,
+    #[serde(skip)]
+    artwork_bytes: usize,
+    #[serde(skip)]
     expected_mesh: maps::MeshData,
     #[serde(skip)]
     expected_materials: Vec<SourceMaterialRange>,
@@ -473,6 +477,8 @@ fn prepare_model(
         radius,
         bounds,
         shader_paths: bindings.to_vec(),
+        artwork_header: imported.artwork_header,
+        artwork_bytes: imported.artwork_bytes,
         expected_mesh,
         expected_materials,
     })
@@ -677,7 +683,6 @@ impl Model {
 
     pub(crate) fn staged_source_bytes(&self) -> u64 {
         self.staged_sources().iter().map(|(_, _, data, _)| data.len() as u64).sum::<u64>()
-            + if self.shader_paths.iter().any(|p|p.starts_with(ART_ROOT)) {16*1024*1024+4096} else {0}
     }
 
     fn invader_render_args(&self, workspace: &Path) -> Result<Vec<String>> {
@@ -711,6 +716,12 @@ impl Model {
 
 const ART_ROOT:&str="scenery/spark_art/";
 impl<T: ModelPlacements> Plan<T> {
+    pub(crate) fn staged_artwork_bytes(&self)->Result<u64> {
+        // Each unique bitmap is written once. Allow for its HEK envelope,
+        // the generated shader, and allocation rounding for both files.
+        Ok(self.private_art()?.values().fold(0u64,|total,model|
+            total.saturating_add(model.artwork_bytes as u64).saturating_add(16*1024)))
+    }
     fn private_art(&self)->Result<BTreeMap<String,&Model>> {
         let mut result=BTreeMap::new();
         for model in &self.models {
@@ -720,7 +731,15 @@ impl<T: ModelPlacements> Plan<T> {
                 if digest.len()!=64 || !digest.bytes().all(|b|b.is_ascii_hexdigit()) || path!=&format!("{ART_ROOT}gs_{}_art",&digest[..32]){
                     return invalid("Choose this model's saved texture again before building");
                 }
-                result.insert(path.clone(),model);
+                if model.artwork_header.is_none() {
+                    return invalid("Copy the model again with its original texture header");
+                }
+                if let Some(previous)=result.insert(path.clone(),model) {
+                    if previous.artwork_header!=model.artwork_header ||
+                        previous.expected_mesh.artwork_sha256!=model.expected_mesh.artwork_sha256 {
+                        return invalid("Two saved textures have conflicting image data. Assign a different material to one model");
+                    }
+                }
             }
         }
         Ok(result)
@@ -810,10 +829,9 @@ impl<T: ModelPlacements> Plan<T> {
     ) -> Result<()> {
         let stage = workspace.join("tags");
         for (path,model) in self.private_art()? {
-            use base64::{engine::general_purpose::STANDARD,Engine};
             let text=pinned_obj(&model.source,&model.source_sha256,&model.tag)?;
-            let (_,encoded,_)=assets::linked_artwork(&text)?.ok_or_else(||fail("Missing saved model texture"))?;
-            let bytes=STANDARD.decode(encoded).map_err(|_|fail("Invalid saved texture"))?;
+            let (_,_,_,bytes)=assets::read_artwork(&text)?.ok_or_else(||fail("Missing saved model texture"))?;
+            drop(text);
             let bitmap=crate::native_operations::lightmap_page::scenery_bitmap(&bytes)?;
             let target=stage.join(safe_relative(&format!("{path}.bitmap"))?);
             let shader=stage.join(safe_relative(&format!("{path}.shader_model"))?);
@@ -936,6 +954,7 @@ impl<T: ModelPlacements> Plan<T> {
             let bitmap=find("bitm").ok_or_else(||fail("Compiled scenery is missing its saved texture"))?;
             crate::bitmap_preview::validate_scenery_art(&bytes,&inspection.header,
                 bitmap.data_offset.ok_or_else(||fail("Missing scenery bitmap data"))?,
+                model.artwork_header.as_ref().ok_or_else(||fail("Missing scenery texture header"))?,
                 model.expected_mesh.artwork_sha256.as_deref().ok_or_else(||fail("Missing scenery texture identity"))?)?;
             let shader=find("soso").ok_or_else(||fail("Compiled scenery is missing its model shader"))?;
             if !shader.fields.iter().any(|f|f.key=="shader-base-bitmap" && f.value.as_u64()==Some(u64::from(bitmap.id))) {

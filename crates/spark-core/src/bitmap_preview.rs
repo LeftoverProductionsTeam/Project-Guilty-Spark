@@ -474,11 +474,17 @@ pub(crate) fn validate_baked_page(bytes: &[u8], header: &MapHeader, tag_data: us
     Ok(())
 }
 
-pub(crate) fn validate_scenery_art(bytes:&[u8],header:&MapHeader,tag_data:usize,expected:&str)->Result<()> {
+pub(crate) fn validate_scenery_art(bytes:&[u8],header:&MapHeader,tag_data:usize,dds:&[u8;128],expected:&str)->Result<()> {
     use sha2::{Digest,Sha256};
     let meta=read_top_mip_metadata(bytes,header,tag_data,0)?;
     if meta.external || meta.raw_offset<2048 || !matches!(meta.format,"DXT1"|"DXT3"|"DXT5") {
         return invalid("The compiled scenery needs an embedded DXT texture");
+    }
+    let word=|offset:usize|u32::from_le_bytes(dds[offset..offset+4].try_into().unwrap());
+    if meta.image_count!=1 || meta.swizzled || u32::from(meta.width)!=word(16) ||
+        u32::from(meta.height)!=word(12) || u32::from(meta.mipmaps)+1!=word(28).max(1) ||
+        meta.format.as_bytes()!=&dds[84..88] {
+        return invalid("The compiled scenery texture changed size, format or mip count. The map was rejected.");
     }
     let (_,last)=select_mip(&meta,usize::from(meta.mipmaps))?;
     let pixels=Reader(bytes).bytes(meta.raw_offset,last.offset+last.size)?;
@@ -1045,6 +1051,25 @@ mod tests {
         bytes[0x2000..0x2010].copy_from_slice(&[1;16]);
         (bytes,MapHeader {version:7,engine:"Halo PC".into(),name:"fixture".into(),build:"synthetic".into(),scenario_type:1,file_size:0x2800,declared_size:0x2800,tag_offset:0x800,tag_size:0x400,crc32:0,flags:0,demo_layout:false,compressed:false,extended:false,legacy_tag_size_repair:false})
     }
+    #[test]
+    fn scenery_checks_format_and_dimensions_even_when_mip_bytes_match() -> Result<()> {
+        use sha2::{Digest,Sha256};
+        let (mut data,header)=fixture(14,3);
+        let pixels=&data[0x2000..0x2008];
+        let hash=crate::hex_bytes(Sha256::digest(pixels));
+        let dds=dds_top_mip(4,4,"DXT1",pixels)?;
+        let expected:&[u8;128]=dds[..128].try_into().unwrap();
+        validate_scenery_art(&data,&header,0x900,expected,&hash)?;
+        for (index,value) in [(12,2),(16,2),(28,2),(87,b'5')] {
+            let mut changed=*expected;
+            changed[index]=value;
+            assert!(validate_scenery_art(&data,&header,0x900,&changed,&hash).is_err());
+        }
+        data[0x2007]^=1;
+        assert!(validate_scenery_art(&data,&header,0x900,expected,&hash).is_err());
+        Ok(())
+    }
+
     #[test]
     fn baked_page_checks_actual_slot_and_complete_pixel_chain() {
         let (mut data,header)=fixture(14,0);

@@ -214,7 +214,9 @@ mod tests {
         restore_artwork(original.as_bytes(),&mut stripped)?;
         assert_eq!(stripped,original.as_bytes());
         assert_eq!(assets::linked_artwork(&original)?.unwrap().1,encoded);
-        assert_eq!(assets::parse_obj(&original)?.mesh.artwork_sha256.as_deref(),Some(hash.as_str()));
+        let parsed=assets::parse_obj(&original)?;
+        assert_eq!(parsed.mesh.artwork_sha256.as_deref(),Some(hash.as_str()));
+        assert_eq!(parsed.artwork_header.unwrap().as_slice(),&dds[..128]);
         assert!(assets::parse_obj(&original.replace(&hash,"invalid")).is_err());
         assert_eq!(assets::parse_obj(&original)?.mesh.indices,assets::parse_obj(visual)?.mesh.indices);
         Ok(())

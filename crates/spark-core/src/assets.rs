@@ -13,6 +13,10 @@ pub struct ObjImport {
     pub mesh: MeshData,
     #[serde(skip)]
     pub collision: Option<Box<ObjImport>>,
+    #[serde(skip)]
+    pub(crate) artwork_header: Option<[u8;128]>,
+    #[serde(skip)]
+    pub(crate) artwork_bytes: usize,
     pub has_uvs: bool,
     #[serde(default)]
     pub complete_uvs: bool,
@@ -21,6 +25,10 @@ pub struct ObjImport {
 }
 
 pub fn linked_artwork(text:&str)->Result<Option<(&str,String,&str)>> {
+    Ok(read_artwork(text)?.map(|(body,encoded,digest,_)|(body,encoded,digest)))
+}
+
+pub(crate) fn read_artwork(text:&str)->Result<Option<(&str,String,&str,Vec<u8>)>> {
     let Some(raw)=text.strip_prefix("# spark-dds-v1 ") else {return Ok(None)};
     let Some((digest,tail))=raw.split_once('\n') else {return invalid("Missing model artwork")};
     let Some((block,rest))=tail.split_once("# end-spark-dds") else {return invalid("Incomplete model artwork")};
@@ -39,7 +47,7 @@ pub fn linked_artwork(text:&str)->Result<Option<(&str,String,&str)>> {
         || crate::hex_bytes(Sha256::digest(&bytes[128..]))!=digest.trim_end_matches('\r') {
         return invalid("The model texture changed. Copy the source model again.");
     }
-    Ok(Some((visible,encoded,digest.trim_end_matches('\r'))))
+    Ok(Some((visible,encoded,digest.trim_end_matches('\r'),bytes)))
 }
 
 pub(crate) const COLLISION_MARKER: &str = "\n# spark-collision-v1\n";
@@ -124,9 +132,9 @@ fn computed_normals(mesh: &mut MeshData, declared: &[bool]) {
 /// This is a workshop mesh, not yet a Halo render/collision tag conversion.
 pub fn parse_obj(text: &str) -> Result<ObjImport> {
     if text.len() > 64 * 1024 * 1024 { return invalid("OBJ limit is 64 MiB"); }
-    let (text,artwork_sha256)=match linked_artwork(text)? {
-        Some((body,_,hash))=>(body,Some(hash.to_string())),
-        None=>(text,None),
+    let (text,artwork_sha256,artwork_header,artwork_bytes)=match read_artwork(text)? {
+        Some((body,_,hash,bytes))=>(body,Some(hash.to_string()),Some(bytes[..128].try_into().unwrap()),bytes.len()),
+        None=>(text,None,None,0),
     };
     // A single bounded comment block is part of the same hashed source.
     // Parsing each stream separately keeps all Wavefront indices local.
@@ -151,6 +159,8 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
             return invalid("Keep only one texture at the beginning of the model.");
         }
         visible.mesh.artwork_sha256=artwork_sha256;
+        visible.artwork_header=artwork_header;
+        visible.artwork_bytes=artwork_bytes;
         visible.collision=Some(Box::new(hull));
         return Ok(visible);
     }
@@ -271,5 +281,5 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
     if referenced_uvs && partial_uvs {warnings.push("Some face corners lack UVs; untextured corners received (0, 0).".into());}
     if has_external_material_library {warnings.push("Material group names are preserved; external MTL/texture image files are not automatically loaded.".into());}
     warnings.push("OBJ source preserved. QuickForge/Workshop can compile closed static scenery with complete UVs and assigned Halo materials; animated assets and compiled-map additions need their native source workflows.".into());
-    Ok(ObjImport {mesh,collision:None,has_uvs:referenced_uvs,complete_uvs:referenced_uvs && !partial_uvs,materials:material_names,warnings})
+    Ok(ObjImport {mesh,collision:None,artwork_header,artwork_bytes,has_uvs:referenced_uvs,complete_uvs:referenced_uvs && !partial_uvs,materials:material_names,warnings})
 }

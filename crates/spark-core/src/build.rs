@@ -1433,7 +1433,8 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     let library = jobs.parent().ok_or_else(|| SparkError::Invalid("Native jobs have no owned library".into()))?;
     let import_inputs = ce_import_inputs(project);
     let imports = crate::native_asset_imports::build_inventory(library, &import_inputs, tools, &runner)?;
-    let model_bytes = custom.models.iter().map(|model| model.staged_source_bytes()).sum::<u64>();
+    let model_bytes = custom.models.iter().map(|model| model.staged_source_bytes()).sum::<u64>()
+        .saturating_add(custom.staged_artwork_bytes()?);
     let dir = jobs.join(id);
     let lease = crate::storage::Store::for_output(&dir)?.reserve(
         &dir,
