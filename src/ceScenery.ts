@@ -109,7 +109,24 @@ export function placeImportedScenery(target:Project,latest:Project|undefined,
   return {object,project,assignedArtwork:project!==placed};
 }
 
-// A fresh one-material transfer is unambiguous. Never change a reused model's
+export function missingArtwork(asset:Asset,mesh:Pick<MeshData,'artworkSha256'|'artworkMaterials'|'artworkImpact'>,
+  shaders:CeMapShaders,prior:Record<string,string>={}){
+  const path=savedSceneryPath(mesh.artworkSha256);
+  if(!path||!asset.hasUvs)return [];
+  const parts=mesh.artworkMaterials;
+  const named=!!parts&&Object.keys(parts).length>0;
+  return asset.materials.flatMap((name):[string,string][]=>{
+    if(Object.hasOwn(prior,name))return [];
+    const id=named&&parts&&Object.hasOwn(parts,name)?parts[name]:
+      !named&&asset.materials.length===1?mesh.artworkImpact||'-':undefined;
+    const index=ceImpactMaterials.findIndex(([key])=>key===id);
+    if(index<0&&id!=='-')return [];
+    const shader=index<0?path:path+'_'+index;
+    return shaders.has(shader)?[]:[[name,shader]];
+  });
+}
+
+// Never change a reused model's
 // existing placements, even if its creator deliberately left it unassigned.
 export function applyCopiedSceneryArtwork(project:Project,inspection:MapInspection|null|undefined,
   asset:Asset,mesh:Pick<MeshData,'artworkSha256'|'artworkMaterials'>,reused:boolean,impact=''):Project {
@@ -117,16 +134,8 @@ export function applyCopiedSceneryArtwork(project:Project,inspection:MapInspecti
   if (!path || reused || !asset.hasUvs || !asset.materials.length ||
       project.ceSceneryMaterials?.[asset.id] || !isCeSourceBuild(project,inspection)) return project;
   if(asset.materials.length>1 || Object.keys(mesh.artworkMaterials??{}).length){
-    const parts=mesh.artworkMaterials;
-    if(!parts||!inspection)return project;
-    const shaders=ceMapShaders(inspection.tags);
-    const assigned=asset.materials.flatMap(name=>{
-      if(!Object.hasOwn(parts,name))return [];
-      const index=ceImpactMaterials.findIndex(([id])=>id===parts[name]);
-      if(index<0&&parts[name]!=='-')return [];
-      const shader=index<0?path:path+'_'+index;
-      return shaders.has(shader)?[]:[[name,shader]];
-    });
+    if(!inspection)return project;
+    const assigned=missingArtwork(asset,mesh,ceMapShaders(inspection.tags));
     if(!assigned.length)return project;
     if(!project.assets.some(row=>row.id===asset.id&&row.kind==='obj'&&row.sha256===asset.sha256))
       throw Error('Refresh the Asset Library before applying saved materials.');
@@ -325,9 +334,9 @@ export function transferCeMaterials(
       copy.materials.every((name,i)=>original.materials[i]===name)) {
     return applyCopiedSceneryArtwork(target,inspection,copy,artwork,false,artwork.artworkImpact);
   }
-  if (!bindings || !source.inspection || source.project.source?.sha256 !== source.inspection.sha256 ||
-      ![6,7,609].includes(source.inspection.header.version)) return target;
-  const donor = ceMapShaders(source.inspection.tags);
+  if (!bindings) return target;
+  const donor = source.inspection && source.project.source?.sha256 === source.inspection.sha256 &&
+    [6,7,609].includes(source.inspection.header.version) ? ceMapShaders(source.inspection.tags) : null;
   const local = ceMapShaders(inspection.tags);
   const privatePath = savedSceneryPath(artwork?.artworkSha256);
   const originalNames = new Set(original.materials);
@@ -336,8 +345,8 @@ export function transferCeMaterials(
     if (!Object.hasOwn(bindings,name) || !originalNames.has(name) || Object.hasOwn(prior,name)) return [];
     const path = bindings[name];
     if (path.startsWith('scenery/spark_art/'))
-      return usesSavedTexture(path,privatePath) && !local.has(path) ? [[name,path]] : [];
-    const shader = donor.get(path);
+      return copy.hasUvs && usesSavedTexture(path,privatePath) && !local.has(path) ? [[name,path]] : [];
+    const shader = donor?.get(path);
     return shader && local.get(path)?.class===shader.class ? [[name,path]] : [];
   });
   return matches.length ? {...target, ceSceneryMaterials: {

@@ -50,7 +50,7 @@ import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
 import {useRendererQuality} from './RendererQuality';
 import { VehicleModeTable } from './TagFields';
-import { fillCeMaterials, assignCeShader, ceMapShaders, cePreviewMeshes, savedScenerySlots, sceneryTexturePlan, retainedSceneryTextures, ceSceneryLightingRadius, isCeSourceBuild } from '../ceScenery';
+import { missingArtwork, fillCeMaterials, assignCeShader, ceMapShaders, cePreviewMeshes, savedScenerySlots, sceneryTexturePlan, retainedSceneryTextures, ceSceneryLightingRadius, isCeSourceBuild } from '../ceScenery';
 import CeSceneryMaterials from './CeSceneryMaterials';
 import { assignNearModel, nearModelChoices } from '../ceSceneryLods';
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -2330,6 +2330,8 @@ export default function World({
       if(next!==project)edit(next,near?'Set CE near model and switch size':'Remove CE near model');
     } catch(error){notify(String(error));}
   }
+  const missingSlots=native&&sceneryAsset&&assetMeshes[sceneryAsset.id]&&groupSelection.length<=1
+    ?missingArtwork(sceneryAsset,assetMeshes[sceneryAsset.id],sceneryShaders,project.ceSceneryMaterials?.[sceneryAsset.id]):[];
   function changeSceneryShader(material:string,path:string,fill=false){
     if(!sceneryAsset||!immersiveWritable||selectionChanged()||groupSelection.length>1)return;
     try {
@@ -4747,6 +4749,11 @@ export default function World({
                       assetSha256:sceneryAsset.sha256,sourceSha256:project.source?.sha256??null}):undefined}
                   nativeReview={native&&immersiveWritable&&inspection.header.version===609&&inspection.sha256===project.source?.sha256
                     ?{project,tags:inspection.tags,dirty:nativeSourceDirty,epoch:nativeSourceEpoch}:undefined}
+                  restore={missingSlots.length?{count:missingSlots.length,apply:()=>{
+                    if(!immersiveWritable||selectionChanged()||groupSelection.length>1)return;
+                    const restored=missingSlots.reduce((next,[name,path])=>assignCeShader(next,sceneryAsset,name,path),project);
+                    edit(restored,'Restore saved scenery materials');
+                  }}:undefined}
                   paths={project.ceSceneryMaterials?.[sceneryAsset.id]} assign={changeSceneryShader}
                   disabled={!immersiveWritable} setupRequired={previewTarget.hekFlavor!=='h1aEk'||!previewTarget.hekDirectory||
                     !previewTarget.invaderDirectory||!previewTarget.tagsDirectory}/>)}

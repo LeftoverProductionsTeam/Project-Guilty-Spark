@@ -251,8 +251,9 @@ function NearModel({ far, options }: { far: Asset; options: DetailOptions }) {
   </div>;
 }
 
-export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod, localPreview, nativeReview, readArtwork, artworkDigest, replaceTexture }: {
+export default function CeSceneryMaterials({ restore, asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod, localPreview, nativeReview, readArtwork, artworkDigest, replaceTexture }: {
   replaceTexture?:ReplaceTexture;
+  restore?:{count:number;apply:()=>void};
   artworkDigest?:string;
   readArtwork?:()=>Promise<string>;
   nativeReview?:{project:Project;tags:Tag[];dirty:boolean;epoch:number};
@@ -277,6 +278,10 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
     {replaceTexture&&asset.materials.length>0&&asset.hasUvs&&<PlacementTexture key={asset.id} apply={replaceTexture} multiple={asset.materials.length>1} groups={artworkTargets(asset,paths)}/>}
     {readArtwork&&<SavedArtwork key={asset.id+asset.sha256} read={readArtwork} name={asset.name}/>}
     <small>{count}/{asset.materials.length} assigned · Shader changes below affect all copies of this model.</small>
+    {restore&&restore.count>0&&<button type="button" className="small-button" onClick={restore.apply}
+      title="Use the model’s saved texture and impact settings only on unassigned parts.">
+      Restore {restore.count} saved material{restore.count===1?'':'s'}
+    </button>}
     {fillChoices.length>0 && <label>Fill {asset.materials.length-count} unassigned with
       <select value="" onChange={e=>{
         const from=e.target.value;

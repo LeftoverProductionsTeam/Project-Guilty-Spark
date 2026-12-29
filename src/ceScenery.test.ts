@@ -1,6 +1,6 @@
 import { exportMeshObj } from './haloObj';
 import { expect, it } from 'vitest';
-import { workshopTextureExport, workshopArtworkParts,workshopImpact, fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
+import { missingArtwork, workshopTextureExport, workshopArtworkParts,workshopImpact, fillCeMaterials, placeImportedScenery, sceneryTexturePlan, retainedSceneryTextures, applyCopiedSceneryArtwork, savedScenerySlots, savedSceneryPath, assignCeShader, ceMapShaders, cePreviewMeshes, ceSceneryLightingRadius, ceShaderChoices, ceShaderPath, isCeSourceBuild, transferCeDetail, transferCeMaterials } from './ceScenery';
 import { sceneModelMeshes } from './renderView';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import { historyReducer, initialHistory } from './editor';
@@ -151,6 +151,9 @@ it('exchanges only the exact material names using the embedded DDS and preserves
   expect(text.startsWith('# CE texture glass Trim\n# CE texture - trim\n')).toBe(true);
   expect(()=>exportMeshObj(mapped,'metal',undefined,{other:'glass'})).toThrow(/assignments/);
   const mesh={...mapped,artworkSha256:digest,artworkMaterials:parts};
+  expect(missingArtwork(asset,mesh,new Map(),{trim:'props/rock'})).toEqual([['Trim',base+'_9']]);
+  expect(missingArtwork(asset,mesh,new Map([[base+'_9',null]]))).toEqual([['trim',base]]);
+  expect(missingArtwork(asset,{artworkSha256:digest},new Map())).toEqual([]);
   const library={...project,buildTargets:[]};
   expect(workshopTextureExport(library,asset,mesh).parts).toEqual(parts);
   expect(workshopTextureExport(project,asset,mesh).parts).toBeUndefined();
@@ -332,6 +335,10 @@ it('transfers only verified saved artwork alongside matching stock materials and
   const target={...project,id:'dest',assets:[copy],source:{...project.source!,sha256:mapWithShaders.sha256}};
   const transfer=(hash?:string,into:Project=target,destination=mapWithShaders)=>
     transferCeMaterials(into,destination,copy,source,asset,null,hash);
+  const offline={...source,inspection:null};
+  expect(transferCeMaterials(target,mapWithShaders,copy,offline,asset,null,digest)
+    .ceSceneryMaterials?.target).toEqual({Trim:path});
+  expect(transferCeMaterials(target,mapWithShaders,copy,offline,asset,null,'d'.repeat(64))).toBe(target);
   const both=transfer(digest);
   expect(both.ceSceneryMaterials?.target).toEqual({Trim:path,trim:'ground/grass'});
   for(const hash of [undefined,'b'.repeat(64),'invalid'])

@@ -12,6 +12,13 @@ const props = {
   asset, shaders:new Map(), textures:{}, textured:true, disabled:false, setupRequired:false, assign:()=>{},
 };
 
+it('shows a single restore action only for recoverable materials',()=>{
+  const panel=(count:number)=>renderToStaticMarkup(
+    <CeSceneryMaterials {...props} restore={{count,apply:()=>{}}}/>);
+  expect(panel(0)).not.toContain('Restore 0');
+  expect(panel(1)).toContain('Restore 1 saved material');
+});
+
 it('offers fill only for missing slots with a usable assignment',()=>{
   const panel=(paths:Record<string,string>,shaders=props.shaders)=>renderToStaticMarkup(
     <CeSceneryMaterials {...props} shaders={shaders} paths={paths} asset={{...asset,materials:['Rock','Wall','Base']}}/>);
