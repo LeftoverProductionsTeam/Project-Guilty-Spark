@@ -4,7 +4,7 @@ import type { VerifiedBatchImage } from './ownedBitmapBatch';
 const mock = vi.hoisted(() => ({ call: vi.fn(), hosting: vi.fn(()=>'mccSteam') }));
 vi.mock('./api', () => ({ call: mock.call }));
 vi.mock('./mapSession', () => ({ readMapSession: mock.hosting }));
-import { defaultPreviewMaterials, usesRuntimeDefaultPreview, fillRuntimeTexturePreviews, runtimeTextureSource, invalidateRuntimeTextureSources } from './runtimeTexturePreview';
+import { defaultPreviewMaterials, usesRuntimeDefaultPreview, fillRuntimeTexturePreviews, runtimeTextureSource, workshopTextureSource, invalidateRuntimeTextureSources } from './runtimeTexturePreview';
 const sourceHash = 'a'.repeat(64),
   runtimeHash = 'b'.repeat(64),
   packHash = 'c'.repeat(64);
@@ -239,4 +239,15 @@ it('reconnects only untouched factory preview bindings, never imported/custom sh
  expect(usesRuntimeDefaultPreview([])).toBe(false);
  for(const patch of [{name:'Authored metal'},{shaderPath:'levels/custom/metal'},{id:'custom'},{shaderPath:null}])
    expect(usesRuntimeDefaultPreview(defaults.map((material,index)=>index?material:{...material,...patch}))).toBe(false);
+});
+
+it('keeps the Workshop Save waiting for the replacement installation', async()=>{
+  let finish!: (value:OpenProject)=>void;
+  mock.call.mockImplementationOnce(()=>new Promise<OpenProject>(resolve=>{finish=resolve;})).mockResolvedValueOnce(runtime);
+  const lookup=workshopTextureSource('openCe',()=>true);
+  invalidateRuntimeTextureSources();
+  const current=runtimeTextureSource('openCe');
+  finish({...runtime,project});
+  expect(await lookup).toBe(await current);
+  expect(mock.call).toHaveBeenCalledTimes(2);
 });

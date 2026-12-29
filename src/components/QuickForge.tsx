@@ -35,7 +35,7 @@ import { defaultAssetShelfHeight, LevelPanelShortcuts, LevelToolbarSlot, Workspa
 import LevelInspector, { useFollowInspectedSelection, useLevelInspector } from './LevelInspector';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import SmartEditPanel from './SmartEditPanel';
-import { runtimeTextureSource, defaultPreviewMaterials, usesRuntimeDefaultPreview } from '../runtimeTexturePreview';
+import { workshopTextureSource, defaultPreviewMaterials, usesRuntimeDefaultPreview } from '../runtimeTexturePreview';
 import { blocksWorkshopEdit } from '../forge';
 import type { ForgeMaterial } from '../forge';
 import { retainAssetSource } from '../assetSources';
@@ -1365,7 +1365,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     defaultPreviewAttempt.current=project.id;
     const releaseSource=needsDefaultBindings?beginProjectMutation(project.id,{history:false}):()=>{};
     const requestedSelection={...previewSelection.current};let alive=true;
-    void runtimeTextureSource(doc.runtimeId).then(open=>{
+    void workshopTextureSource(doc.runtimeId,()=>alive).then(open=>{
       if(!alive||previewSelection.current.sourceId!==requestedSelection.sourceId||previewSelection.current.materialSourceId!==requestedSelection.materialSourceId)return;
       const materials=defaultPreviewMaterials(open);if(!materials.some(material=>material.id==='surface'))return;
       if(!latestProject.current.quickForge)return;

@@ -54,6 +54,16 @@ export function runtimeTextureSource(runtimeId: RuntimeId): Promise<OpenProject>
   }
   return pending;
 }
+// Startup discovery can retire the first lookup while a blank room opens.
+// Join the new generation once. The original request still rejects stale data.
+export async function workshopTextureSource(runtimeId: RuntimeId, active: () => boolean) {
+  const epoch = runtimeSourceEpoch;
+  try { return await runtimeTextureSource(runtimeId); }
+  catch (error) {
+    if (!active() || epoch === runtimeSourceEpoch) throw error;
+    return runtimeTextureSource(runtimeId);
+  }
+}
 const DEFAULT_PREVIEW_MATERIALS = [
   ['surface', 'halo_metal', 'levels/test/bloodgulch/shaders/cap_metal', [0.35, 0.4, 0.42]],
   ['grass', 'halo_grass', 'levels/test/bloodgulch/shaders/blood ground', [0.3, 0.42, 0.23]],

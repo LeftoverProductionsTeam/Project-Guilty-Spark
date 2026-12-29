@@ -35,15 +35,15 @@ describe('Save boundaries around in-flight source changes',()=>{
   await vi.advanceTimersByTimeAsync(101);await refused;expect(capture).not.toHaveBeenCalled();expect(projectMutationPending('save-stalled')).toBe(true);
   release();await Promise.resolve();expect(capture).not.toHaveBeenCalled();expect(projectMutationPending('save-stalled')).toBe(false);
  });
- it('saves a completed room once when only preview discovery stalls',async()=>{
+ it('saves a completed room once with the slow material result',async()=>{
   vi.useFakeTimers();
   const room=beginProjectMutation('room'),preview=beginProjectMutation('room',{history:false});
   const capture=vi.fn(()=> 'one room');
   const saved=afterProjectMutation('room',capture,100);
   room();
   await vi.advanceTimersByTimeAsync(101);
-  await expect(saved).resolves.toBe('one room');
-  preview();await Promise.resolve();
+  expect(capture).not.toHaveBeenCalled();
+  preview();await expect(saved).resolves.toBe('one room');
   expect(capture).toHaveBeenCalledTimes(1);
  });
  it('retains geometry refusal when preview discovery also stalls',async()=>{
@@ -54,5 +54,14 @@ describe('Save boundaries around in-flight source changes',()=>{
   room(Error('Invalid room'));
   await vi.advanceTimersByTimeAsync(101);await refused;
   preview();expect(capture).not.toHaveBeenCalled();
+ });
+ it('refuses an incomplete material snapshot and never saves it silently later',async()=>{
+  vi.useFakeTimers();
+  const release=beginProjectMutation('cold-preview',{history:false});
+  const capture=vi.fn();
+  const refused=expect(afterProjectMutation('cold-preview',capture,100)).rejects.toThrow('Default materials');
+  await vi.advanceTimersByTimeAsync(301);await refused;
+  release();await Promise.resolve();
+  expect(capture).not.toHaveBeenCalled();
  });
 });

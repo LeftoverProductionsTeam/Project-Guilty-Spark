@@ -38,6 +38,7 @@ export function afterProjectMutation<T>(id: string, snapshot: () => T, timeoutMs
       if (finished) return;
       finished = true;
       clearTimeout(timer);
+      clearTimeout(previewTimer);
       if (failure) { reject(failure); return; }
       if (required) {
         reject(Error('Source changes are still pending. Keep this project open and Save again when they finish.'));
@@ -45,9 +46,13 @@ export function afterProjectMutation<T>(id: string, snapshot: () => T, timeoutMs
       }
       try { resolve(snapshot()); } catch (error) { reject(error); }
     };
-    // Default preview discovery can outlive the deadline. Save the authored
-    // document once, leaving any later binding change dirty for the next Save.
-    const timer = setTimeout(finish, timeoutMs);
+    // A slow first material lookup must not publish a different document
+    // from the one that Undo/Redo will restore. Keep the geometry deadline.
+    const timer = setTimeout(() => { if (required || failure) finish(); }, timeoutMs);
+    const previewTimer = setTimeout(() => {
+      failure ??= Error('Default materials are still loading. Keep the map open and save when loading finishes.');
+      finish();
+    }, timeoutMs * 3);
     for (const mutation of pending) void mutation.settled.then(error => {
       if (finished) return;
       failure ??= error;
