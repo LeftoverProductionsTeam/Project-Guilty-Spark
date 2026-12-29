@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import {spawn,execFile} from 'node:child_process';
 import {chromium,expect as assertion} from '@playwright/test';
-import {readExportPayload} from './native-qa-export.mjs';
+import {campaignProfileArgs,checkCampaignProfile,readExportPayload} from './native-qa-export.mjs';
 import {chooseTool,openMissionBeats,openStudioMenu,openDrawer,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
 import {assertQaOutputPath,withDevelopmentWorkspace,waitForQaExit,stopQaProcess} from './native-qa-storage.mjs';
 import {nativeStandaloneBaseline,nativeTagPath} from './native-standalone-baseline.mjs';
@@ -2490,6 +2490,20 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
         await scene.getByRole('checkbox',{name:'Play a camera scene for this objective',exact:true}).check();await scene.getByRole('combobox',{name:'Mission first shot '+(index+1),exact:true}).selectOption({index:shot});await scene.getByRole('combobox',{name:'Mission last shot '+(index+1),exact:true}).selectOption({index:shot});await scene.getByRole('combobox',{name:'Mission scene timing '+(index+1),exact:true}).selectOption(phase);
        }
       }
+      if(process.env.SPARK_NATIVE_STORY_ZIP==='1'){
+       const panel=page.locator('details.forge-details').filter({has:page.locator('summary').filter({hasText:/^Campaign starting loadout/})});
+       const ammo=panel.getByRole('spinbutton',{name:'Primary rounds loaded',exact:true});
+       if(!await ammo.isVisible())await panel.locator(':scope > summary').click();
+       const before=(await state(campaignId)).project.quickForge.startingProfile;
+       const revised={...before,primaryLoaded:before.primaryLoaded===7?8:7};
+       const current=async()=>(await state(campaignId)).project.quickForge.startingProfile;
+       await ammo.fill(String(revised.primaryLoaded));await ammo.press('Tab');
+       await expect.poll(current).toEqual(revised);
+       await panel.locator(':scope > summary').click();
+       await page.keyboard.press('Control+z');await expect.poll(current).toEqual(before);
+       await page.keyboard.press('Control+y');await expect.poll(current).toEqual(revised);
+       record.revisedLoadout=revised;
+      }
       const old=prepared;await review.getByRole('button',{name:'Prepare mission for native build',exact:true}).click();await expect.poll(mission).toContain('(camera_set gs_cs_001 0)');prepared=await mission();
       await review.getByRole('button',{name:'Prepare mission for native build',exact:true}).focus();await page.keyboard.press('Control+z');await expect.poll(mission).toBe(old);await page.keyboard.press('Control+y');await expect.poll(mission).toBe(prepared);
      }else{await openDrawer(page,'In-game recording');await page.getByRole('checkbox',{name:'Include native engine camera controls in the next MCC build',exact:true}).check();await page.getByRole('combobox',{name:'Engine playback',exact:true}).selectOption('sequence');}
@@ -2500,6 +2514,10 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     if(blackEchoStoryReview){await chooseTool(page,'Creator Studio');await openMissionBeats(page);await page.getByRole('tab',{name:'Mission director',exact:true}).click();const currentReview=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Native mission build$/})});const intro=currentReview.getByRole('checkbox',{name:'Play saved camera shots as the mission intro',exact:true});if(!await intro.isVisible())await currentReview.locator(':scope > summary').click();if(blackEchoIntroReview)await expect(intro).toBeChecked();else await expect(intro).not.toBeChecked();if(blackEchoSceneReview){const reopened=(await state(campaignId)).project;expect(reopened.studio.missions[1].cinematicCue.phase).toBe('complete');expect(reopened.studio.missions[4].cinematicCue.phase).toBe('start');}}
     if(blackEchoStoryReview){
      record.stage='check reopened story export';
+     if(record.revisedLoadout){
+      expect(frozen.quickForge.startingProfile).toEqual(record.revisedLoadout);
+      expect((await state(campaignId)).project.quickForge.startingProfile).toEqual(record.revisedLoadout);
+     }
      record.storyZip=await verifyReopenedCampaignExport(page,frozen.studio,blackEchoIntroReview,blackEchoSceneReview,frozen.quickForge.startingProfile);
      expect(await mission()).toBe(prepared);
      expect((await state(campaignId)).project.studio).toEqual(frozen.studio);
@@ -2510,6 +2528,10 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     record.stage='independent compiled readback';const map=build.build.output,scenario=build.sources.scenarioPath.replaceAll('\\','/'),folder=path.join(output,'black-echo-readback');await fs.mkdir(folder);await run(path.join(invader,'invader-extract.exe'),['-s',scenario+'.scenario','-t',folder,map]);
     const read=async(key,root=folder)=>(await run(path.join(invader,'invader-edit.exe'),['-t',root,'-G',key,scenario+'.scenario'])).stdout.trim();
     expect(await read('type')).toBe('singleplayer');const groups=[];
+    if(record.revisedLoadout){
+     const data=await run(path.join(invader,'invader-edit.exe'),['-t',folder,...campaignProfileArgs,scenario+'.scenario']);
+     record.compiledLoadout=checkCampaignProfile(data.stdout.trim().split(/\r?\n/),record.revisedLoadout);
+    }
     for(const [index,[name,actor]] of actors.entries()){
      const prefix='encounters['+index+'].squads[0]';expect(await read('encounters['+index+'].name')).toBe(name);expect(Number(await read(prefix+'.normal_diff_count'))).toBe(blackEchoDifficultyReview?1:2);expect(Number(await read(prefix+'.insane_diff_count'))).toBe(2);
      const actorIndex=Number(await read(prefix+'.actor_type'));expect((await read('actor_palette['+actorIndex+'].reference')).replaceAll('\\','/')).toBe(actor+'.actor_variant');

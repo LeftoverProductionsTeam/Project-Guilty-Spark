@@ -1,5 +1,27 @@
 import {expect} from '@playwright/test';
 
+// One Invader query for both the editor build and the independently staged mission ZIP.
+const loadoutFields=['name','primary_weapon','primary_rounds_loaded','primary_rounds_reserved',
+  'secondary_weapon','secondary_rounds_loaded','secondary_rounds_reserved',
+  'starting_health_modifier','starting_shield_modifier','starting_fragmentation_grenade_count','starting_plasma_grenade_count'];
+export const campaignProfileArgs=['-C','player_starting_profile',...loadoutFields.flatMap(key=>['-G','player_starting_profile[0].'+key])];
+export function checkCampaignProfile(lines,expected){
+  const [count,name,primary,loaded,reserve,secondary,secondLoaded,secondReserve,health,shields,frag,plasma]=lines;
+  expect(count).toBe('1');
+  const weapon=value=>value.replaceAll('\\','/').replace(/\.weapon$/i,'')||null;
+  const number=value=>{
+    expect(value.trim()).not.toBe('');
+    expect(Number.isFinite(Number(value))).toBe(true);
+    return Number(value);
+  };
+  const actual={name,primaryWeapon:weapon(primary),primaryLoaded:number(loaded),primaryReserved:number(reserve),
+    secondaryWeapon:weapon(secondary),secondaryLoaded:number(secondLoaded),secondaryReserved:number(secondReserve),
+    health:number(health),shields:number(shields),fragmentationGrenades:number(frag),plasmaGrenades:number(plasma)};
+  expect(actual).toMatchObject({...expected,name:'gs_campaign_start',health:expect.closeTo(expected.health,5),shields:expect.closeTo(expected.shields,5)});
+  return actual;
+}
+
+
 // Observe the installed exporter's actual Blob and filename. Cancel only
 // the browser save step so the proof never writes to the user's Downloads.
 // No app state, file contents or command responses are supplied by this probe.

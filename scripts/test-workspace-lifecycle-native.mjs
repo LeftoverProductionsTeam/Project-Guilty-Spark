@@ -1,4 +1,4 @@
-import {readExportPayload} from './native-qa-export.mjs';
+import {campaignProfileArgs,checkCampaignProfile,readExportPayload} from './native-qa-export.mjs';
 import { seedQaPlayer, adapterFlags, confirmQaAdapter, windowsResources, intensivePressure, capturePlan, assertQaOutputPath, beginQaStorage, waitForQaExit, stopQaProcess } from './native-qa-storage.mjs';
 // Opt-in real desktop acceptance. Separate WebViews, native ownership and disk
 // journals; never substitutes IPC responses or touches the user's projects.
@@ -1545,11 +1545,14 @@ async function verifyNativeRound(context,run,app,sha,engine,hash,suite){
     await fs.mkdir(readback);
     await run(invader('extract'),['-s',relative,'-t',readback,built],context,{cwd:staging});
     const namesFile=path.join(staging,'scripts.txt'),out=await fs.open(namesFile,'wx');
-    try{await run(invader('edit'),['-t',readback,'-G','scripts[*].name','-G','scripts[*].script_type','-G','encounters[*].name',relative],context,{cwd:staging,stdio:['ignore',out.fd,'inherit']});}
+    try{await run(invader('edit'),['-t',readback,...(story?campaignProfileArgs:[]),'-G','scripts[*].name','-G','scripts[*].script_type','-G','encounters[*].name',relative],context,{cwd:staging,stdio:['ignore',out.fd,'inherit']});}
     finally{await out.close();}
     const compiled=await fs.readFile(namesFile,'utf8');
     const lines=compiled.split(/\r?\n/);
     if(story){
+      assertion(report.nativeBlackEcho.revisedLoadout).toBeTruthy();
+      const profile=checkCampaignProfile(lines,report.nativeBlackEcho.revisedLoadout);
+      assertion(profile).toEqual(report.nativeBlackEcho.compiledLoadout);
       assertion(lines.filter(l=>l==='startup')).toHaveLength(2);
       for(const id of ['gs_mission','gs_bootstrap','gs_logic_init','be_marines'])assertion(lines.filter(l=>l===id)).toHaveLength(1);
       assertion(lines).not.toContain('gs_mission_bootstrap');
