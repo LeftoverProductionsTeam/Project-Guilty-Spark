@@ -3,6 +3,7 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 CE linked objectives: 117 tests + types, swap, disconnect, custom caller guards. Invader CE/MCC swap 8 scripts, 13s timer revision 6 scripts after reload. Installed pending.
+ZIP sequences: 118 tests + types, area remap and collision; 19s reload + Invader CE/MCC test caller. Installed pending.
 DDS af0499f0: 45 tests + types. Installed pending.
 BSP 1f9a6741: 37 tests + 12 edits. Driving pending.
 CE 6d7c9159 types, 6d05de59 const checks. Native pending.
@@ -11,7 +12,7 @@ Mission ZIP bf1941b9: 114 tests, types, reload. CE/MCC 6 scripts/5 globals. Inst
 AI 411a8a17: 17 tests, 376 starts. Installed mcc-h2-loadout pending.
 Director 6fa6d976/b5017d3a: CE/MCC remap + detach passed. Installed pending.
 H2 OBJ ffcae454: 5 variants × 3 poses. Invader edit retained 5 × 7 DXT1 levels (reconstructed headers). Installed pending.
-Area rules + ZIP pickup remap: Rust parse, build/co-op pending. ZIP script compare + omitted dialogue retain/remove: 114 tests, types, reload. Retained cue compiled Invader CE/MCC. Installed pending.
+Area rules + ZIP pickup remap: Rust parse, build/co-op pending. ZIP dialogue 114 tests, CE/MCC compiled. Installed pending.
 Mission b9da5d61: isolated jump/scroll passed. Desktop overflow, Add and Jump pending.
 H2 ZIP 41f849ff matched Copy. Installed sign e9e3469e pending.
 CE hull impacts without DDS: Copy/Workshop Zanzibar default/ice geometry, types and Rust mapping passed. Compile, installed transfer and impact readback pending.

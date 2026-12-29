@@ -29,7 +29,7 @@ import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
 import {SOURCE_TREE_LIMIT} from '../sourceZip';
-import { prepareEditableCampaign, applyEditableCampaign, editableCampaignSource, reviewEditableCampaign, campaignExtras, hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
+import { campaignCompletionSequences, prepareEditableCampaign, applyEditableCampaign, editableCampaignSource, reviewEditableCampaign, campaignExtras, hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
 import { addClearObjective, releasedCampaignGroup, escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
@@ -114,6 +114,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const [removal, setRemoval] = useState<{ id: string; missions: MissionBeat[]; replacement?:MissionBeat['trigger']; updateCalls?:boolean }>();
   const [scriptActivation,setScriptActivation]=useState<Activation>('none');
   useEffect(()=>setScriptActivation('none'),[project.id]);
+  const completionExport=useMemo(()=>campaignCompletionSequences(project),[project.quickForge,project.studio]);
   const extras=useMemo(()=>campaignExtras(project),[project.quickForge]);
   const [customSelection,setCustomSelection]=useState<{id:string;files:typeof extras}>();
   const selectedScripts=useMemo(()=>customSelection?.id===project.id?
@@ -631,6 +632,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       {!recoveredSource&&project.quickForge?.gameMode==='campaign'&&studio.missions.length>0&&
         <label><input type="checkbox" checked={editableExport} disabled={packing} onChange={event=>setEditableExport(event.target.checked)}/>
           Include editable objectives and linked camera shots for Mission Director</label>}
+      {editableExport&&!!completionExport.sequences.length&&<small>{completionExport.sequences.length} one-time objective sequences available for recipients to import. For direct kit compilation, also include events and the linked scripts.</small>}
+      {editableExport&&!!completionExport.excluded.length&&<small role="alert">Recreate these sequences in Logic / Events on the receiving map: {completionExport.excluded.join(', ')}. Editable sequences support one-time timers or areas with delays and objective completions.</small>}
       {!!extras.length&&<details><summary>Custom scripts · {selectedScripts.length} of {extras.length} included</summary>
         <small>Only checked custom files go into this ZIP. Spark regenerates mission code from the current objectives. Check custom startup actions before compiling.</small>
         {extras.map((file,index)=><label key={index}><input type="checkbox" disabled={packing}
@@ -1345,6 +1348,21 @@ export function MissionImportReview({incoming,setIncoming,busy,prepare,draft}:{
           </label>)}
           <small>Choose a recording from this map. Captions, timing and volume come from the ZIP.</small>
         </fieldset>}
+        {!!incoming.completionSequences.length&&<fieldset><legend>Objective sequences</legend>
+          <small>Select sequences to add with Import and prepare. Existing events stay in place.</small>
+          {incoming.completionSequences.map((row,index)=>{
+            const revise=(patch:Partial<typeof row>)=>setIncoming({...incoming,completionSequences:incoming.completionSequences.map((entry,i)=>i===index?{...entry,...patch}:entry)});
+            return <div key={index}>
+              <label><input type="checkbox" disabled={busy} checked={row.include} onChange={e=>revise({include:e.target.checked})}/>
+                {row.name} · {row.start==='timer'?'After '+row.seconds+' s':(row.start==='enter'?'Enter ':'Leave ')+row.area}</label>
+              <small>{row.steps.map(step=>'delay' in step?'Wait '+step.delay+' s':'Complete '+incoming.studio.missions.find(beat=>beat.id===step.objective)?.title).join(' → ')}</small>
+              {row.include&&row.start!=='timer'&&<label>Local area<select value={row.target} disabled={busy} onChange={e=>revise({target:e.target.value})}>
+                <option value="">Choose an area</option>
+                {project.quickForge?.logic?.triggers.map(area=><option value={area.id} key={area.id}>{area.name} {area.nativeName}</option>)}
+              </select></label>}
+            </div>;
+          })}
+        </fieldset>}
         {incoming.scriptIssue&&<p role="alert">Custom files excluded. {incoming.scriptIssue}</p>}
         {incoming.scripts&&<details>
           <summary>Custom scripts · {incoming.scripts.added.length} new · {incoming.scripts.replacements.length} changed · {incoming.scripts.skipped.length} unchanged</summary>
@@ -1360,7 +1378,7 @@ export function MissionImportReview({incoming,setIncoming,busy,prepare,draft}:{
       <span role="status">{busy?'Preparing mission…':missing?missing+' still to match':incoming.scripts?.replacements.length?
         incoming.includeScripts?'Replacing changed scripts':'Keeping local scripts · expand Custom scripts to compare':''}</span>
       <button type="button" className="primary" disabled={busy||(incoming.revision&&!incoming.confirmRevision)} onClick={prepare}>Import and prepare</button>
-      <button type="button" disabled={busy||(incoming.revision&&!incoming.confirmRevision)} onClick={draft}>Import draft</button>
+      <button type="button" disabled={busy||incoming.completionSequences.some(row=>row.include)||(incoming.revision&&!incoming.confirmRevision)} onClick={draft}>Import draft</button>
       <button type="button" disabled={busy} onClick={()=>setIncoming(undefined)}>Cancel</button>
     </div>
   </section>;

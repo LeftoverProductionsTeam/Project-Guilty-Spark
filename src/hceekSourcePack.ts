@@ -4,8 +4,8 @@
  */
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
-import {addHandwrittenSource} from './nativeLogic.ts';
-import { reviewNativeCampaignMission, attachNativeCampaignMission, nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
+import {addHandwrittenSource,logicDocument,sequenceStepLimit,type LogicAction} from './nativeLogic.ts';
+import { connectObjectiveEvent,objectiveEvent,reviewNativeCampaignMission, attachNativeCampaignMission, nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import {replaceClearGroup,requireUniqueCampaignBindings} from './scenarioBindings.ts';
 import { missionPickupChoices, missionSoundCueForImport, missionSoundImport, emptyCreatorStudio, validateCreatorStudio, requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
@@ -404,6 +404,56 @@ function matchRevisionTargets(matches:MissionMatch[],prior:NonNullable<Project['
   });
 }
 
+type CompletionStep={objective:string}|{delay:number};
+type CompletionSequence={name:string;start:'timer'|'enter'|'exit';seconds?:number;area?:string;steps:CompletionStep[]};
+export function campaignCompletionSequences(project:ScriptProject){
+  const logic=project.quickForge?.logic,events=new Map<string,string>(),sequences:CompletionSequence[]=[],excluded:string[]=[];
+  if(!logic||logic.manualSource!=null)return {sequences,excluded};
+  project.studio?.missions.forEach((beat,i)=>{
+    const name=beat.trigger==='manual'&&!beat.squadNumber&&objectiveEvent(project,'gs_complete_'+(i+1));
+    if(name)events.set(name,beat.id);
+  });
+  for(const rule of logic.rules){
+    if(!rule.enabled||!rule.actions.some(a=>a.kind==='wakeScript'&&events.has(a.scriptName)))continue;
+    const event=rule.event,steps:CompletionStep[]=[];
+    for(const action of rule.actions){
+      if(action.kind==='delay')steps.push({delay:action.seconds});
+      if(action.kind==='wakeScript'&&events.has(action.scriptName))steps.push({objective:events.get(action.scriptName)!});
+    }
+    if(!rule.once||rule.branch||rule.condition||steps.length!==rule.actions.length)excluded.push(rule.name);
+    else if(event.kind==='timer')sequences.push({name:rule.name,start:'timer',seconds:event.seconds,steps});
+    else if(event.kind==='enter'||event.kind==='exit'){
+      const area=logic.triggers.find(row=>row.id===event.triggerId);
+      if(area)sequences.push({name:rule.name,start:event.kind,area:area.nativeName||area.name,steps});
+      else excluded.push(rule.name);
+    }else excluded.push(rule.name);
+  }
+  return {sequences,excluded};
+}
+
+function reviewCompletionSequences(input:unknown,doc:QuickForgeDocument,missions:NonNullable<Project['studio']>['missions']){
+  if(input===undefined)return [];
+  const invalid=()=>Error('Invalid objective sequence. Export the editable mission again.');
+  if(!Array.isArray(input)||input.length>32)throw invalid();
+  const validTime=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=3600;
+  const validName=(s:unknown)=>typeof s==='string'&&!!s.trim()&&new TextEncoder().encode(s).length<=160&&!/[\x00-\x1f]/.test(s);
+  return input.map((row:CompletionSequence)=>{
+    if(!row||!validName(row.name)||!Array.isArray(row.steps)||row.steps.length>sequenceStepLimit||
+      !['enter','exit','timer'].includes(row.start)||(row.start==='timer'?!validTime(row.seconds):!validName(row.area)))throw invalid();
+    const steps=row.steps.map((step):CompletionStep=>{
+      if(!step||typeof step!=='object'||Object.keys(step).length!==1)throw invalid();
+      if('delay' in step&&validTime(step.delay))return {delay:step.delay};
+      if('objective' in step&&missions.some(beat=>beat.trigger==='manual'&&!beat.squadNumber&&beat.id===step.objective))
+        return {objective:step.objective};
+      throw invalid();
+    });
+    if(!steps.some(step=>'objective' in step))throw invalid();
+    const matches=doc.logic?.triggers.filter(area=>(area.nativeName||area.name)===row.area)??[];
+    return {name:row.name,start:row.start,seconds:row.start==='timer'?row.seconds:undefined,
+      area:row.start==='timer'?undefined:row.area,steps,include:false,target:matches.length===1?matches[0].id:''};
+  });
+}
+
 export async function reviewEditableCampaign(project:Project,bytes:Uint8Array,allowRevision=false){
   if(!authoredCampaign(project))throw Error('Open an editable campaign to import objectives.');
   const files=readSourceTree(bytes);
@@ -459,12 +509,33 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array,al
   }
   const sources=missionMatches(project.quickForge!,missions);
   const matches=revision?matchRevisionTargets(sources,local.missions,missions):sources;
-  return {original:project,studio,cameraChanges,localCues,sounds,scripts,scriptIssue,includeScripts:false,matches,activation,intro,shotCount:cinematic?.length??0,revision,confirmRevision:false};
+  return {completionSequences:reviewCompletionSequences(manifest.completionSequences,project.quickForge!,missions),original:project,studio,cameraChanges,localCues,sounds,scripts,scriptIssue,includeScripts:false,matches,activation,intro,shotCount:cinematic?.length??0,revision,confirmRevision:false};
 }
 
 export async function prepareEditableCampaign(project:Project,review:Awaited<ReturnType<typeof reviewEditableCampaign>>){
   const imported=applyEditableCampaign(project,review);
-  return attachNativeCampaignMission(imported,review.activation,review.intro);
+  let next=await attachNativeCampaignMission(imported,review.activation,review.intro);
+  for(const row of review.completionSequences.filter(item=>item.include)){
+    const actions:LogicAction[]=[];
+    for(const step of row.steps){
+      if('delay' in step){actions.push({kind:'delay',seconds:step.delay});continue;}
+      next=await connectObjectiveEvent(next,step.objective);
+      const index=next.studio!.missions.findIndex(beat=>beat.id===step.objective);
+      const scriptName=objectiveEvent(next,'gs_complete_'+(index+1));
+      if(!scriptName)throw Error('Reconnect the objective for '+row.name+'.');
+      actions.push({kind:'wakeScript',scriptName});
+    }
+    const doc=next.quickForge!,logic=logicDocument(doc);
+    if(row.start!=='timer'&&(!row.target||logic.triggers.filter(area=>area.id===row.target).length!==1))
+      throw Error('Choose a local area for '+row.name+'.');
+    if(logic.rules.length>=32||logic.manualSource!=null)throw Error('Enable visual events and make room for '+row.name+'.');
+    if(imported.quickForge?.logic?.rules.some(rule=>rule.actions.some(a=>a.kind==='wakeScript'&&actions.some(b=>b.kind==='wakeScript'&&a.scriptName.toLowerCase()===b.scriptName))))
+      throw Error('A local sequence already completes an objective in '+row.name+'. Keep the local sequence or remove it before importing.');
+    logic.rules.push({id:crypto.randomUUID(),name:row.name,enabled:true,once:true,actions,
+      event:row.start==='timer'?{kind:'timer',seconds:row.seconds!}:{kind:row.start,triggerId:row.target}});
+    next={...next,quickForge:{...doc,logic}};
+  }
+  return next;
 }
 
 export function assembleHceekSourcePack(
@@ -496,6 +567,7 @@ export function assembleHceekSourcePack(
   files.push(...hudFiles);
   if(editable)files.push({name:editableMissionPath,contents:editable});
   const manifest={schemaVersion:1,kind:'guilty-spark-h1a-hceek-script-tree',scenarioPath,
+    completionSequences:editable?campaignCompletionSequences(project).sequences:undefined,
     scriptDirectory,activation,startCommand,campaignEventsOnLoad:!!events,sourceFiles,customSources:extras.map(row=>row.filename),messageSources:hudFiles.map(file=>file.name),
     dependencies:scripts.flatMap(s=>s.dependencies),compiled:false,gameplayVerified:false,
     requires:['owner-provided editable tags','valid authored scenario AI encounters/camera points/trigger volumes',

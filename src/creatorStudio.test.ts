@@ -1312,6 +1312,48 @@ it('detaches an empty campaign only after checking owned source and other script
  await expect(detachEmptyCampaignMission(edited)).rejects.toThrow('checksum');
 });
 
+it('shares editable objective sequences with local area matching and opt-in preparation',async()=>{
+ const {assembleHceekSourcePack,editableCampaignSource,reviewEditableCampaign,prepareEditableCampaign,campaignCompletionSequences}=await import('./hceekSourcePack');
+ const sender=campaignDraft();sender.quickForge!.name='Relay';
+ sender.studio!.missions=[{id:'exit',title:'Leave',objective:'Leave',trigger:'manual',encounterName:''}];
+ const linked=await connectObjectiveEvent(await attachNativeCampaignMission(sender,'startup'),'exit');
+ const logic=linked.quickForge!.logic!;
+ logic.triggers.push({id:'source',name:'Gate',position:[0,0,0],rotation:[0,0,0],dimensions:[2,2,2],visible:true,locked:false});
+ logic.rules.push({id:'go',name:'Escape',enabled:true,once:true,event:{kind:'enter',triggerId:'source'},actions:[
+   {kind:'delay',seconds:5},{kind:'wakeScript',scriptName:'finish_leave'}]});
+ logic.rules.push({...logic.rules[0],id:'extra',name:'Local only',actions:[...logic.rules[0].actions,{kind:'checkpoint'}]});
+ expect(campaignCompletionSequences(linked).excluded).toEqual(['Local only']);
+ const zip=assembleHceekSourcePack(linked,'mission',false,undefined,[],await editableCampaignSource(linked,'mission',false));
+ const receiver=campaignDraft();
+ receiver.quickForge!.logic!.triggers.push({...logic.triggers[0],name:'Landing',id:'local'});
+ receiver.quickForge!.logic!.handwrittenSources![0].content='(script dormant finish_leave (sleep 1))';
+ const review=await reviewEditableCampaign(receiver,zip.bytes);
+ expect(review.completionSequences).toHaveLength(1);
+ const {sourceTreeZip}=await import('./sourceZip');
+ const invalid=sourceTreeZip(zip.files.map(file=>{
+   if(file.name!=='READ_ME_FIRST.json')return file;
+   const manifest=JSON.parse(String(file.contents));
+   manifest.completionSequences[0].steps[1]={objective:'exit',scriptName:'unreviewed'};
+   return {...file,contents:JSON.stringify(manifest)};
+ }));
+ await expect(reviewEditableCampaign(receiver,invalid)).rejects.toThrow('Invalid objective sequence');
+ const {MissionImportReview}=await import('./components/CreatorStudio');
+ const render=()=>renderToStaticMarkup(createElement(MissionImportReview,{incoming:review,setIncoming:()=>{},busy:false,prepare:()=>{},draft:()=>{}}));
+ expect(render()).toContain('Wait 5 s → Complete Leave');
+ expect((await prepareEditableCampaign(receiver,review)).quickForge!.logic!.rules).toEqual([]);
+ review.completionSequences[0].include=true;
+ expect(render()).toContain('value="local">Landing');
+ await expect(prepareEditableCampaign(receiver,review)).rejects.toThrow('local area');
+ review.completionSequences[0].target='local';
+ const saved=JSON.parse(JSON.stringify(await prepareEditableCampaign(receiver,review)));
+ expect(saved.quickForge.logic.rules).toMatchObject([{name:'Escape',event:{kind:'enter',triggerId:'local'},
+   actions:[{kind:'delay',seconds:5},{kind:'wakeScript',scriptName:'finish_leave_2'}]}]);
+ expect(receiver.quickForge!.logic!.rules).toEqual([]);
+ const revision=await reviewEditableCampaign(saved,zip.bytes,true);
+ revision.confirmRevision=true;revision.completionSequences[0].include=true;revision.completionSequences[0].target='local';
+ await expect(prepareEditableCampaign(saved,revision)).rejects.toThrow('already completes');
+});
+
 it('disconnects unused completion events after reload and protects visual and custom callers',async()=>{
  const project=campaignDraft();
  project.studio!.missions=[{id:'exit',title:'Exit',objective:'Leave',trigger:'manual',encounterName:''}];
