@@ -90,8 +90,29 @@ fn checked_fork(lib:&Library,project_id:&str,id:&str)->Result<(Prepared,Vec<u8>)
 fn candidate(lib:&Library,project_id:&str,id:&str)->Result<(Prepared,Vec<u8>,bool)>{
     let (ready,baseline)=checked_fork(lib,project_id,id)?;
     let mut bytes=bounded(&ready.working_path,MAX_BYTES)?;
+    restore_artwork(&baseline,&mut bytes)?;
     let restored=restore_collision(&baseline,&mut bytes)?;
     Ok((ready,bytes,restored))
+}
+fn restore_artwork(baseline:&[u8],edited:&mut Vec<u8>)->Result<()>{
+    let utf8=|_|SparkError::Invalid("Geometry must be UTF-8".into());
+    let original=std::str::from_utf8(baseline).map_err(utf8)?;
+    let Some((visible,expected))=assets::linked_artwork(original)? else {return Ok(())};
+    let text=std::str::from_utf8(edited).map_err(utf8)?;
+    if let Some((_,saved))=assets::linked_artwork(text)? {
+        if saved!=expected{return invalid("Model artwork changed outside Spark. Export the visible geometry without comments to retain the saved texture.")}
+        return Ok(())
+    }
+    if text.lines().any(|line|line.starts_with("#:")||line.starts_with("# end-spark-dds")){
+        return invalid("The external editor kept only part of the texture. Export without comments to retain the saved texture.")
+    }
+    let header=&baseline[..baseline.len()-visible.len()];
+    if header.len()+edited.len()>MAX_BYTES as usize{return invalid("Geometry and saved texture exceed 64 MiB.")}
+    let mut restored=Vec::with_capacity(header.len()+edited.len());
+    restored.extend_from_slice(header);
+    restored.append(edited);
+    *edited=restored;
+    Ok(())
 }
 fn restore_collision(baseline:&[u8],edited:&mut Vec<u8>)->Result<bool>{
     let utf8=|_|SparkError::Invalid("Geometry must be UTF-8".into());
@@ -180,6 +201,23 @@ pub fn pin_review(lib: &Library, project_id: &str, id: &str, sha256: &str) -> Re
 mod tests {
     use super::*;
     use crate::project::Asset;
+
+    #[test]
+    fn external_save_preserves_pinned_artwork() -> Result<()> {
+        let visual=include_str!("../tests/fixtures/static_wedge.obj");
+        let pixels=[0u8;8];
+        let dds=crate::bitmap_preview::dds_top_mip(4,4,"DXT1",&pixels)?;
+        let encoded=crate::bitmap_preview::base64(&dds);
+        let hash=digest(&pixels);
+        let original=format!("# spark-dds-v1 {hash}\n#:{encoded}\n# end-spark-dds\n{visual}");
+        let mut stripped=visual.as_bytes().to_vec();
+        restore_artwork(original.as_bytes(),&mut stripped)?;
+        assert_eq!(stripped,original.as_bytes());
+        assert_eq!(assets::linked_artwork(&original)?.unwrap().1,encoded);
+        assert!(assets::parse_obj(&original.replace(&hash,"invalid")).is_err());
+        assert_eq!(assets::parse_obj(&original)?.mesh.indices,assets::parse_obj(visual)?.mesh.indices);
+        Ok(())
+    }
 
     #[test]
     fn external_save_restores_only_missing_collision() -> Result<()> {

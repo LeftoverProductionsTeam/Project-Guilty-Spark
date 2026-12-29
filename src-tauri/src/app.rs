@@ -2794,6 +2794,26 @@ fn read_owned_model(path: &Path, asset_sha256: &str) -> Reply<assets::ObjImport>
 // Export only parsed geometry. Never send arbitrary OBJ comments, mtllib
 // locations or private paths through the interchange export.
 #[tauri::command]
+async fn asset_linked_artwork(
+    app: tauri::AppHandle, id: String, asset_id: String,
+    asset_sha256: String, source_sha256: Option<String>,
+) -> Reply<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let path = {
+            let library = lock(&state.library)?;
+            owned_obj_preview_path(&library,&id,&asset_id,&asset_sha256,source_sha256.as_deref())?
+        };
+        let bytes=bounded_read(&path,64*1024*1024)?;
+        if core::hex_bytes(sha2::Sha256::digest(&bytes))!=asset_sha256 {
+            return Err("Model source changed. Reopen the original model before loading its texture.".into());
+        }
+        assets::linked_artwork(std::str::from_utf8(&bytes).map_err(error)?).map_err(error)?
+            .map(|(_,encoded)|encoded).ok_or_else(||"This model has no saved artwork.".to_string())
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 async fn asset_linked_collision(
     app: tauri::AppHandle, id: String, asset_id: String,
     asset_sha256: String, source_sha256: Option<String>,
@@ -4875,6 +4895,7 @@ pub fn run() {
             copy_project_asset,
             asset_mesh,
             asset_linked_collision,
+            asset_linked_artwork,
             preview_imported_collision,
             inspect_template,
             install_package,

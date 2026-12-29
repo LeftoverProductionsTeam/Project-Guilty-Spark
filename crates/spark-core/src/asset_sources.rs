@@ -203,6 +203,9 @@ pub fn prepare_copy(copy: CopiedModel) -> Result<ModelSource> {
         || copy.obj.len() as u64 > BYTE_LIMIT {
         return invalid("Copy the model again from the Halo 2 preview.");
     }
+    if copy.name.ends_with("_dds")!=copy.obj.starts_with("# spark-dds-v1 "){
+        return invalid("The copied texture and model do not match. Copy them together again.");
+    }
     let mut imported = assets::parse_obj(&copy.obj)?;
     if !imported.complete_uvs || imported.mesh.normals.len() != imported.mesh.positions.len()
         || imported.materials.len() != 1 {
@@ -251,6 +254,9 @@ pub(crate) fn store_obj(
     let id = uuid::Uuid::new_v4().to_string();
     let dir = lib.project_dir(&p.id)?.join("assets");
     let preserve_copy = existing.is_none();
+    let name=if bytes.starts_with(b"# spark-dds-v1 ") && !name.ends_with("_dds.obj"){
+        format!("{}_dds.obj",name.strip_suffix(".obj").unwrap_or(&name))
+    }else{name};
     let asset = Asset {
         name,
         kind: "obj".into(),

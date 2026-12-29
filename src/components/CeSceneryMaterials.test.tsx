@@ -50,6 +50,14 @@ it('shows the exact shared bitmap for native review only with an active preview 
   expect(panel(true)).not.toContain('Replace artwork in native build');
 });
 
+it('keeps saved artwork available without reading or applying it during selection',()=>{
+  const read=vi.fn();
+  const panel=renderToStaticMarkup(<CeSceneryMaterials {...props} readArtwork={read}/>);
+  expect(panel).toContain('Copy saved model texture');
+  expect(read).not.toHaveBeenCalled();
+  expect(renderToStaticMarkup(<CeSceneryMaterials {...props}/>)).not.toContain('Copy saved model texture');
+});
+
 it('offers an explicit copy for oversized CE scenery without starting the reduction', () => {
   const onReduce = vi.fn(async () => {});
   const html = renderToStaticMarkup(<CeSceneryMaterials {...props} onReduce={onReduce}/>);

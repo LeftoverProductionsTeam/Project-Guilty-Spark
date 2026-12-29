@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ceShaderChoices, ceShaderPath, type CeMapShaders } from '../ceScenery';
-import { currentTexture, subscribeTexture } from '../haloDds';
+import { decodeBoundedBase64 } from '../boundedBase64';
+import { copyTexture, currentTexture, subscribeTexture } from '../haloDds';
 import { ArtworkReview, sceneryArtworkTarget, type LocalBitmapPreview } from './MaterialBitmapSwap';
 import type { Asset, CeSceneryLod, Project, Tag } from '../types';
 import { Notice, NumberField } from './ui';
@@ -65,6 +66,31 @@ function ReduceCopy({ triangles, onReduce }: { triangles: number; onReduce: Redu
     </div>}
     {error && <small role="alert" style={{overflowWrap:'anywhere'}}>{error}</small>}
   </div>;
+}
+
+function SavedArtwork({read,name}:{read:()=>Promise<string>;name:string}){
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  const generation=useRef(0);
+  useEffect(()=>()=>{generation.current++;},[]);
+  async function load(){
+    const token=++generation.current;
+    const previous=currentTexture();
+    setBusy(true);setMessage('');
+    try{
+      const encoded=await read();
+      if(token!==generation.current)return;
+      if(currentTexture()!==previous)throw Error('A newer texture was copied. Choose the saved texture again to replace it.');
+      const bytes=decodeBoundedBase64(encoded,16*1024*1024,129);
+      copyTexture(new File([bytes],name.replace(/\.obj$/i,'.dds'),{type:'image/vnd-ms.dds'}));
+      setMessage('Saved texture ready. Choose a map shader and select Preview copied texture.');
+    }catch(error){if(token===generation.current)setMessage(String(error));}
+    finally{if(token===generation.current)setBusy(false);}
+  }
+  return <>
+    <button type="button" disabled={busy} onClick={()=>void load()}>{busy?'Reading texture…':'Copy saved model texture'}</button>
+    {message&&<small role="status">{message}</small>}
+  </>;
 }
 
 function SceneryArtwork({preview}:{preview:LocalBitmapPreview}) {
@@ -185,7 +211,8 @@ function NearModel({ far, options }: { far: Asset; options: DetailOptions }) {
   </div>;
 }
 
-export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod, localPreview, nativeReview }: {
+export default function CeSceneryMaterials({ asset, shaders, paths, assign, disabled, setupRequired, textures, textured, onOpenShader, onReduce, lod, localPreview, nativeReview, readArtwork }: {
+  readArtwork?:()=>Promise<string>;
   nativeReview?:{project:Project;tags:Tag[];dirty:boolean;epoch:number};
   localPreview?:(shader:Tag)=>LocalBitmapPreview|undefined;
   asset: Asset; shaders: CeMapShaders; paths?: Record<string,string>;
@@ -199,6 +226,7 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
   const count = asset.materials.filter(binding).length;
   return <fieldset data-asset-id={asset.id} disabled={disabled} style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
     <legend>CE scenery materials</legend>
+    {readArtwork&&<SavedArtwork key={asset.id+asset.sha256} read={readArtwork} name={asset.name}/>}
     <small>{count}/{asset.materials.length} assigned · Applies to every placement of this model.</small>
     {setupRequired && <Notice tone="warning">In Build &amp; playtest, set the CE target to MCC H1A kit and connect the kit, Invader and matching editable CE tags.</Notice>}
     {(!asset.hasUvs || asset.triangles > 32768 || asset.vertices > 65535) ?

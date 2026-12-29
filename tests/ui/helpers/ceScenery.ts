@@ -170,7 +170,10 @@ async function savedScenery(main: Page, opened: OpenProject, sourceSha256: strin
   if(extra?.copiedFrom){
     const obj=await readFile(original.path,'utf8');
     expect(createHash('sha256').update(obj).digest('hex')).toBe(originalSha256);
-    expect(obj.startsWith('# Halo 2 MCC map SHA-256 '+extra.copiedFrom+'\n')).toBe(true);
+    expect(obj).toContain('# end-spark-dds\n# Halo 2 MCC map SHA-256 '+extra.copiedFrom+'\n');
+    const encoded=obj.split('# end-spark-dds')[0].split('\n').slice(1).map(row=>row.slice(2)).join('');
+    expect(createHash('sha256').update(Buffer.from(encoded,'base64').subarray(128)).digest('hex'))
+      .toBe('ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312');
     expect(obj).toMatch(/^# Bitmap e2e000ca image 1 payload SHA-256 ccc6e114425f0928768a4e69cc9e8f8da5f1823188d8caf10b82b4288c0b0312$/m);
     expect(obj.match(/^#\|f /gm)).toHaveLength(24);
   }

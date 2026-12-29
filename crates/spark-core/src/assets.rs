@@ -20,6 +20,28 @@ pub struct ObjImport {
     pub warnings: Vec<String>,
 }
 
+pub fn linked_artwork(text:&str)->Result<Option<(&str,String)>> {
+    let Some(raw)=text.strip_prefix("# spark-dds-v1 ") else {return Ok(None)};
+    let Some((digest,tail))=raw.split_once('\n') else {return invalid("Missing model artwork")};
+    let Some((block,rest))=tail.split_once("# end-spark-dds") else {return invalid("Incomplete model artwork")};
+    let Some(visible)=rest.strip_prefix("\r\n").or_else(||rest.strip_prefix('\n')) else {return invalid("Malformed artwork boundary")};
+    if !block.ends_with('\n') {return invalid("Incomplete model artwork line")}
+    let mut encoded=String::new();
+    for row in block.lines(){
+        let Some(chunk)=row.strip_prefix("#:") else {return invalid("Malformed model artwork")};
+        if chunk.len()>1024 || encoded.len()+chunk.len()>22_369_624 {return invalid("Model artwork exceeds its size limit")}
+        encoded.push_str(chunk);
+    }
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use sha2::{Digest,Sha256};
+    let bytes=STANDARD.decode(&encoded).map_err(|_|SparkError::Invalid("Invalid model artwork encoding".into()))?;
+    if bytes.len()<=128 || bytes.len()>16*1024*1024 || !bytes.starts_with(b"DDS ")
+        || crate::hex_bytes(Sha256::digest(&bytes[128..]))!=digest.trim_end_matches('\r') {
+        return invalid("The model texture changed. Copy the source model again.");
+    }
+    Ok(Some((visible,encoded)))
+}
+
 pub(crate) const COLLISION_MARKER: &str = "\n# spark-collision-v1\n";
 pub(crate) fn split_collision(text:&str)->Option<(&str,&str)> {
     let (visible,tail)=text.split_once("\n# spark-collision-v1")?;
@@ -102,6 +124,7 @@ fn computed_normals(mesh: &mut MeshData, declared: &[bool]) {
 /// This is a workshop mesh, not yet a Halo render/collision tag conversion.
 pub fn parse_obj(text: &str) -> Result<ObjImport> {
     if text.len() > 64 * 1024 * 1024 { return invalid("OBJ limit is 64 MiB"); }
+    let text=linked_artwork(text)?.map_or(text,|(body,_)|body);
     // A single bounded comment block is part of the same hashed source.
     // Parsing each stream separately keeps all Wavefront indices local.
     if let Some((render, block)) = split_collision(text) {
@@ -145,6 +168,9 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
 
     for (line_no, line) in text.lines().enumerate() {
         let comment = line.trim_start();
+        if comment.starts_with("# spark-dds-") || comment.starts_with("# end-spark-dds") {
+            return invalid("The model has an incomplete or duplicate texture section. Copy the source model again.");
+        }
         if comment.starts_with("# spark-collision-") || comment.starts_with("#|v ") || comment.starts_with("#|f ") {
             return invalid("The OBJ has incomplete or unsupported collision data. Export the model again with its full collision section.");
         }

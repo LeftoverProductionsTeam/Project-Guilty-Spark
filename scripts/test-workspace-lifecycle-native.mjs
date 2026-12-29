@@ -7286,7 +7286,7 @@ try{
         await verifySource();
         await openProject();
         const sign=await editCeScenery(main,opened,false,false,undefined,undefined,
-          {file:'h2_no_swimming_e2de00c8.obj',x:60,slot:'part_shader_e2df00c9',copiedFrom:pinned});
+          {file:'h2_no_swimming_e2de00c8_dds.obj',x:60,slot:'part_shader_e2df00c9',copiedFrom:pinned});
         companions.push({...sign,linked:true});
       }
       if(ceReduced){
@@ -7472,6 +7472,21 @@ try{
         for(const item of companions){
           expect(restored.ceSceneryMaterials?.[item.assetId]?.[item.material]).toBe(item.shader);
           expect(restored.scene.find(row=>row.id===item.objectId)?.position).toEqual(item.position);
+          if(item.linked){
+            const shelf=main.getByRole('button',{name:'World Outliner',exact:true});
+            if(await shelf.getAttribute('aria-expanded')==='false')await shelf.click();
+            const outliner=main.getByRole('complementary',{name:'World Outliner',exact:true});
+            await outliner.getByLabel('Search scene objects').fill('no_swimming');
+            await outliner.locator('.object-row[data-object-id="'+item.objectId+'"] button.object-name').click();
+            await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
+            const details=main.getByRole('group',{name:'CE scenery materials',exact:true});
+            const preview=details.getByRole('button',{name:'Preview copied texture',exact:true});
+            await expect(preview).toHaveCount(0);
+            await details.getByRole('button',{name:'Copy saved model texture',exact:true}).click();
+            await preview.click();
+            await details.getByRole('button',{name:'Clear preview',exact:true}).click();
+            await expect(main.locator('.runtime-dock-save')).toHaveText('Saved');
+          }
         }
         expect(restored.ceSceneryMaterials?.[initialScenery.assetId]?.[initialScenery.material]).toBe(initialScenery.shader);
         expect(restored.scene.find(row=>row.id===initialScenery.objectId)?.position).toEqual(initialScenery.position);

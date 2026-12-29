@@ -33,6 +33,17 @@ export function importedPlacement(target:Project,latest:Project|undefined,
 // One explicitly selected source per window. Placement uses the usual project
 // asset writer, so no temporary file or editor-only reference survives Save.
 export type CopiedModel={name:string;obj:string};
+export function withModelArtwork(model:CopiedModel, encoded:string, payloadHash:string):CopiedModel{
+  if(!/^[a-f0-9]{64}$/.test(payloadHash)||encoded.length>Math.ceil(16*1024*1024/3)*4)
+    throw Error('Choose a texture up to 16 MiB.');
+  const parts=['# spark-dds-v1 '+payloadHash];
+  for(let i=0;i<encoded.length;i+=1024)parts.push('#:'+encoded.slice(i,i+1024));
+  parts.push('# end-spark-dds',model.obj);
+  const obj=parts.join('\n');
+  if(new TextEncoder().encode(obj).length>64*1024*1024)
+    throw Error('Model and artwork exceed 64 MiB together. Copy them separately.');
+  return {name:model.name+'_dds',obj};
+}
 let selection:CopiedModel|null=null;
 const listeners=new Set<()=>void>();
 export const currentModelCopy=()=>selection;

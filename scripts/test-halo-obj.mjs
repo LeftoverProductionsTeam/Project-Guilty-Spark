@@ -67,7 +67,7 @@ if(process.argv.includes('--zanzibar-section')){
     console.log('Collision passed');
   }
   const result=exportMeshObj(model,'no_swimming');
-  const {setModelCopy,currentModelCopy,subscribeModelCopy,matchingModelCopy}=await import('../src/modelImport.ts');
+  const {setModelCopy,currentModelCopy,subscribeModelCopy,matchingModelCopy,withModelArtwork}=await import('../src/modelImport.ts');
   const changes=[];
   const stop=subscribeModelCopy(()=>changes.push(currentModelCopy()?.name));
   setModelCopy({name:'h2_no_swimming_e2de00c8',obj:result.text});
@@ -109,7 +109,12 @@ if(process.argv.includes('--zanzibar-section')){
         model:section.datum,shader:section.shader,bitmap:0xe2e000ca,image,payloadSha:digest(bytes.subarray(128))};
       const file=new File([bytes],'sign_'+image+'.dds',{type:'image/vnd-ms.dds'});
       const base='# Bitmap '+source.bitmap.toString(16)+' image '+image+' payload SHA-256 '+source.payloadSha+'\n'+result.text;
-      const combined={...placement,obj:base+(section.collision?mccCollisionSource(section.collision):'')};
+      const combined=withModelArtwork({...placement,obj:base+(section.collision?mccCollisionSource(section.collision):'')},encoded,source.payloadSha);
+      assert.equal(combined.name,placement.name+'_dds');
+      const lines=combined.obj.split('# end-spark-dds\n')[0].trimEnd().split('\n');
+      assert.equal(lines.shift(),'# spark-dds-v1 '+source.payloadSha);
+      assert(lines.every(row=>row.startsWith('#:')&&row.length<=1026));
+      assert.deepEqual(new Uint8Array(Buffer.from(lines.map(row=>row.slice(2)).join(''),'base64')),bytes);
       const registered={kind:'obj',name:combined.name+'.obj',sha256:digest(combined.obj)};
       const library={assets:[registered]};
       assert.equal(await matchingModelCopy(library,combined),registered);
