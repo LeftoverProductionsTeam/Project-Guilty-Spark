@@ -21,7 +21,7 @@ import {
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
-import { reorderCampaignMission, connectObjectiveEvent, objectiveEvent, detachEmptyCampaignMission, refreshPreparedObjectives, missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
+import { disconnectObjectiveEvent, reorderCampaignMission, connectObjectiveEvent, objectiveEvent, detachEmptyCampaignMission, refreshPreparedObjectives, missionCallbackUsers, assignCampaignGroup, attachNativeCampaignMission, attachedMissionSettings, nativeMissionBinding, exportProjectFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields,addCampaignFight,joinCampaignFights} from '../nativeLogic';
 import {CampaignFightSetup,CampaignScriptComparison} from './LogicEvents';
@@ -142,6 +142,16 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   const studio = useMemo(()=>project.studio ?? emptyCreatorStudio(),[project.studio]);
   const pendingGroup=removal?.missions===studio.missions&&removal
     ?releasedCampaignGroup(project.quickForge,studio.missions,removal.id):undefined;
+  const linkWarning=useMemo(()=>{
+    if(!removal||removal.missions!==studio.missions)return '';
+    const from=studio.missions.findIndex(row=>row.id===removal.id);
+    if(from<0)return '';
+    const linked=(row:MissionBeat,index:number)=>row.trigger==='manual'&&!row.squadNumber&&objectiveEvent(project,manualCallback(row,index+1));
+    if(linked(studio.missions[from],from))return 'Disconnect this objective from Logic / Events first.';
+    if(!removal.replacement&&!removal.updateCalls&&studio.missions.some((row,index)=>index>from&&linked(row,index)))
+      return 'Update the calls below to keep later events connected, or disconnect those objectives first.';
+    return '';
+  },[removal,studio.missions,project]);
   const savedCalls=useMemo(()=>{
     if(!removal||removal.missions!==studio.missions)return;
     const from=studio.missions.findIndex(row=>row.id===removal.id);
@@ -305,6 +315,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       setRemoval({ id: beat.id, missions: studio.missions });
       return;
     }
+    if(removal?.id===beat.id&&linkWarning)return;
     setRemoval(undefined);
     const trigger=removal?.id===beat.id&&removal.missions===studio.missions?removal.replacement:undefined;
     if(trigger&&beat.trigger==='manual')return updateBeat(beat.id,missionTriggerChange(beat,trigger));
@@ -942,15 +953,22 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             {pendingGroup&&<p role="alert">{removal.replacement?'Changing this trigger leaves':'Removing this objective leaves'} {beat.encounterName.split('/')[0]} without an automatic spawn. Keep the group inactive or have it appear when the map starts.</p>}
             <div className="button-row">
               <button type="button" autoFocus onClick={()=>setRemoval(undefined)}>{removal.replacement?'Cancel change':'Cancel removal'}</button>
-              <button type="button" onClick={()=>removeObjective(i)}>
+              {linkWarning&&<small role="alert">{linkWarning}</small>}
+              <button type="button" disabled={!!linkWarning} onClick={()=>removeObjective(i)}>
                 {removal.replacement?(pendingGroup?'Change and keep inactive':'Change trigger and remove callback'):pendingGroup?'Remove and keep inactive':studio.missions.slice(i+1).some(row=>row.trigger==='manual')?'Remove and renumber':'Remove and delete callback'}
               </button>
-              {pendingGroup&&<button type="button" onClick={()=>removeObjective(i,true)}>{removal.replacement?'Change and spawn at map start':'Remove and spawn at map start'}</button>}
+              {pendingGroup&&<button type="button" disabled={!!linkWarning} onClick={()=>removeObjective(i,true)}>{removal.replacement?'Change and spawn at map start':'Remove and spawn at map start'}</button>}
             </div>
           </div>}
         {beat.trigger==='manual' && !beat.squadNumber && !recoveredSource && project.quickForge?.gameMode==='campaign' && (()=>{
           const event=objectiveEvent(project,manualCallback(beat,i+1));
-          return event?<p>In Logic / Events, choose <strong>Complete objective {i+1} · {beat.title.trim()||'Untitled'}</strong> as a sequence step. An early signal counts when this objective starts.</p>
+          return event?<p>In Logic / Events, choose <strong>Complete objective {i+1} · {beat.title.trim()||'Untitled'}</strong> as a sequence step. An early signal counts when this objective starts. <button type="button" onClick={()=>{
+              try{
+                if(edit(disconnectObjectiveEvent(project,beat.id),'Disconnect objective from Logic / Events')!==false){
+                  setRemoval(undefined);setError('');
+                }
+              }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
+            }}>Disconnect from Logic / Events</button></p>
             :!project.quickForge?.logic?.handwrittenSources?.some(file=>file.content.startsWith(nativeMissionBinding))
               ?<p>Choose Prepare mission for native build to connect this objective to Logic / Events.</p>
               :<button type="button" disabled={preparingMission} onClick={()=>void linkObjective(beat.id)}>Connect to Logic / Events</button>;

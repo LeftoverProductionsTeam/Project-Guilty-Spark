@@ -5,7 +5,7 @@ import type {NativeTagContext} from './nativeOperations';
 import {addClearObjective,replaceClearGroup,releasedCampaignGroup,unassignedCampaignSpawns,inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
-import {connectObjectiveEvent,objectiveEvent,detachEmptyCampaignMission,refreshPreparedObjectives,missionCallbackUsers,assignCampaignGroup,prepareCampaignBuild,prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
+import {disconnectObjectiveEvent,connectObjectiveEvent,objectiveEvent,detachEmptyCampaignMission,refreshPreparedObjectives,missionCallbackUsers,assignCampaignGroup,prepareCampaignBuild,prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
@@ -1310,6 +1310,25 @@ it('detaches an empty campaign only after checking owned source and other script
  const edited=structuredClone(empty);
  edited.quickForge!.logic!.handwrittenSources!.at(-1)!.content+='; changed';
  await expect(detachEmptyCampaignMission(edited)).rejects.toThrow('checksum');
+});
+
+it('disconnects unused completion events after reload and protects visual and custom callers',async()=>{
+ const project=campaignDraft();
+ project.studio!.missions=[{id:'exit',title:'Exit',objective:'Leave',trigger:'manual',encounterName:''}];
+ const prepared=await attachNativeCampaignMission(project,'startup');
+ const linked=JSON.parse(JSON.stringify(await connectObjectiveEvent(prepared,'exit')));
+ const logic=linked.quickForge.logic;
+ logic.rules.push({id:'timer',name:'Evacuate',enabled:false,once:true,event:{kind:'timer',seconds:10},
+   actions:[{kind:'wakeScript',scriptName:'FINISH_EXIT'}]});
+ expect(()=>disconnectObjectiveEvent(linked,'exit')).toThrow('Evacuate');
+ logic.rules.pop();
+ logic.handwrittenSources[0].content='(script dormant custom (wake FINISH_EXIT))';
+ expect(()=>disconnectObjectiveEvent(linked,'exit')).toThrow('owned.hsc');
+ logic.handwrittenSources[0].content='; preserve authored radio source';
+ expect(disconnectObjectiveEvent(linked,'exit')).toEqual(JSON.parse(JSON.stringify(prepared)));
+ expect(objectiveEvent(linked,'gs_complete_1')).toBe('finish_exit');
+ logic.handwrittenSources.at(-1).content+='\n';
+ expect(()=>disconnectObjectiveEvent(linked,'exit')).toThrow('custom source');
 });
 
 it('keeps visual sequences attached across a two-way swap and rejects extra custom callers',async()=>{

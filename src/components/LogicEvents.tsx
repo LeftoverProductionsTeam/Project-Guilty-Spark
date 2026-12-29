@@ -25,7 +25,7 @@ import {
 } from '../nativeLogic';
 import type { LogicAction, LogicEvent, LogicRule, NativeLogicSource } from '../nativeLogic';
 import { isSoloSurvivalMode } from '../firefight';
-import { objectiveEvent, haloSourceDeclarations } from '../haloScript';
+import { withoutLinkedScripts, objectiveEvent, haloSourceDeclarations } from '../haloScript';
 import { downloadLocalText } from '../exportHelpers';
 import { NumberField } from './ui';
 
@@ -759,7 +759,11 @@ export default function LogicEvents({
               <button type="button" disabled={moduleUsers.length>0} title="Exclude this module from the next build. Undo restores its exact source; the original file is untouched."
                 onClick={()=>{
                   const next=logicDocument(doc);
-                  next.handwrittenSources=handwritten.filter(module=>module.filename!==selectedModule.filename);
+                  try{
+                    const names=Array.from(scriptModules).filter(([,files])=>files.includes(selectedModule.filename)).map(([name])=>name);
+                    next.handwrittenSources=withoutLinkedScripts(logic!,selectedModule,names);
+                  }catch(problem){setError(problem instanceof Error?problem.message:String(problem));return;}
+                  setError('');
                   commit({...doc,logic:next},'Remove handwritten module from build');
                   setModuleName('');
                 }}>Remove from this build</button>

@@ -725,6 +725,42 @@ export function objectiveEvent(project:Pick<Project,'quickForge'>,callback:strin
   }
 }
 
+/** Remove only the selected, unchanged event bridge. Keep the objective and custom callers. */
+export function disconnectObjectiveEvent(project:Project,id:string):Project{
+  const doc=project.quickForge,logic=doc?.logic,missions=project.studio?.missions??[];
+  const index=missions.findIndex(row=>row.id===id),beat=missions[index];
+  const callback='gs_complete_'+(index+1),name=objectiveEvent(project,callback);
+  if(!doc||doc.native||doc.gameMode!=='campaign'||!logic||!name||beat?.trigger!=='manual'||beat.squadNumber)
+    throw Error('Select a linked manual objective in an editable campaign.');
+  const sources=logic.handwrittenSources??[];
+  const file=sources.find(row=>row.filename===name+'.hsc');
+  if(!file||file.content!==objectiveEventSource(name,callback))
+    throw Error('This event uses custom source. Review it in Logic / Events before removing it.');
+  const remaining=withoutLinkedScripts(logic,file,[name]);
+  return {...project,quickForge:{...doc,logic:{...logic,handwrittenSources:remaining}}};
+}
+
+export function withoutLinkedScripts(logic:import('./nativeLogic').NativeLogicDocument,file:{filename:string;content:string},names:string[]){
+  const sources=logic.handwrittenSources??[];
+  if(!sources.includes(file))throw Error('The selected script has changed. Select the file again.');
+  const targets=new Set(names.map(name=>name.toLowerCase()));
+  const users=logic.rules.filter(rule=>rule.actions.some(action=>action.kind==='wakeScript'&&targets.has(action.scriptName.toLowerCase())));
+  if(users.length)throw Error('Change or remove the linked step in Logic / Events first. Used by '+users.map(rule=>rule.name||rule.id).join(', ')+'.');
+  const remaining=sources.filter(row=>row!==file);
+  for(const row of [...remaining,...(logic.manualSource==null?[]:[{filename:'gs_logic.hsc',content:logic.manualSource}])]){
+    if(!targets.size)break;
+    let referenced='';
+    try{haloSourceDeclarations(row.content,(_start,_end,token)=>{if(targets.has(token.toLowerCase()))referenced=token;});}
+    catch{throw Error('Check '+row.filename+' in Logic / Events. Spark could not verify its event references.');}
+    if(referenced)throw Error('Review '+row.filename+' in Logic / Events first. It references '+referenced+'.');
+  }
+  return remaining;
+}
+
+function objectiveEventSource(name:string,callback:string){
+  return '(script dormant '+name+'\n  ('+callback+'))\n';
+}
+
 export async function connectObjectiveEvent(project:Project,id:string):Promise<Project>{
   const doc=project.quickForge, missions=project.studio?.missions??[];
   const index=missions.findIndex(row=>row.id===id), beat=missions[index];
@@ -744,7 +780,7 @@ export async function connectObjectiveEvent(project:Project,id:string):Promise<P
   const base='finish_'+(beat.title.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,19)||'step');
   let name=base;
   for(let n=2;taken.has(name);n++)name=base+'_'+n;
-  return {...project,quickForge:addHandwrittenSource(doc,name+'.hsc','(script dormant '+name+'\n  ('+callback+'))\n')};
+  return {...project,quickForge:addHandwrittenSource(doc,name+'.hsc',objectiveEventSource(name,callback))};
 }
 
 export async function reviewNativeCampaignMission(project:Project):Promise<NativeMissionReview> {
