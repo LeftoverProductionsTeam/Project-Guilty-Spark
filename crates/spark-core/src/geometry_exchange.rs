@@ -98,7 +98,14 @@ fn restore_collision(baseline:&[u8],edited:&mut Vec<u8>)->Result<bool>{
     let original=std::str::from_utf8(baseline).map_err(utf8)?;
     let Some((_,hull))=assets::split_collision(original) else {return Ok(false)};
     let text=std::str::from_utf8(edited).map_err(utf8)?;
-    if assets::split_collision(text).is_some(){return Ok(false)}
+    if let Some((_, saved))=assets::split_collision(text) {
+        // Some editors retain the marker but discard a tail of comment rows.
+        // Even a partial hull can still parse as a valid triangle mesh.
+        if !saved.lines().eq(hull.lines()) {
+            return invalid("The saved copy changed or lost part of its collision. Export the visible model without comments to reuse the original collision.");
+        }
+        return Ok(false)
+    }
     if text.contains("spark-collision-v1") || text.lines().any(|row|row.starts_with("#|")){
         return invalid("Collision is incomplete. Export the visible model without comments to keep the original collision.");
     }
@@ -184,6 +191,14 @@ mod tests {
         assert!(!restore_collision(baseline.as_bytes(),&mut retained)?);
         assert_eq!(retained,baseline.as_bytes());
         assert!(assets::parse_obj(&baseline)?.collision.is_some());
+        let mut unix=baseline.replace("\r\n","\n").into_bytes();
+        assert!(!restore_collision(baseline.as_bytes(),&mut unix)?);
+        let partial_text=&baseline[..baseline.rfind("#|f ").unwrap()];
+        assert!(assets::parse_obj(partial_text)?.collision.is_some());
+        let mut partial=partial_text.as_bytes().to_vec();
+        assert!(assets::parse_obj(&baseline.replace("# spark-collision-v1","")).is_err());
+        assert!(assets::parse_obj(&format!("{visual}\n# spark-collision-v1")).is_err());
+        assert!(restore_collision(baseline.as_bytes(),&mut partial).is_err());
         let mut stripped=visual.as_bytes().to_vec();
         assert!(restore_collision(baseline.as_bytes(),&mut stripped)?);
         let candidate=String::from_utf8(stripped).unwrap();

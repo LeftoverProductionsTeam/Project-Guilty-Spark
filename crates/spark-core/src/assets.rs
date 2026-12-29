@@ -144,6 +144,10 @@ pub fn parse_obj(text: &str) -> Result<ObjImport> {
     let mut any_faces = false;
 
     for (line_no, line) in text.lines().enumerate() {
+        let comment = line.trim_start();
+        if comment.starts_with("# spark-collision-") || comment.starts_with("#|v ") || comment.starts_with("#|f ") {
+            return invalid("The OBJ has incomplete or unsupported collision data. Export the model again with its full collision section.");
+        }
         let mut words = line.split_whitespace();
         match words.next() {
             Some("v") => {
