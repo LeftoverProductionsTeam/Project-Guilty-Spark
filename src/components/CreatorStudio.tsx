@@ -180,15 +180,19 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       nativeAreas,studio.missions),
     [scriptReview,sourceInspection,project.quickForge,nativeAreas,scenarioCameras,studio.missions]);
   const [exportSetupOpen,setExportSetupOpen]=useState(false);
+  const campaignIds=useMemo(()=>campaignScriptIds(project.quickForge),[project.quickForge]);
+  const [eventProject,setEventProject]=useState<string|null>(null);
+  const stageEvents=eventProject===project.id&&campaignIds.length>0;
+  useEffect(()=>setEventProject(null),[project.id]);
   const staging=useMemo(()=>{
     if(!exportSetupOpen)return null;
     try{
-      const plan=planHceekSourcePack({studio,firefight:project.firefight,quickForge:project.quickForge},scriptActivation,missionCinematic);
+      const plan=planHceekSourcePack({studio,firefight:project.firefight,quickForge:project.quickForge},scriptActivation,missionCinematic,stageEvents?'pending':undefined);
       return {intro:plan.scripts.some(script=>script.playsIntro),messages:plan.hudFiles.length>0,error:''};
     }catch(error){
       return {intro:false,messages:false,error:error instanceof Error?error.message:String(error)};
     }
-  },[exportSetupOpen,studio,project.firefight,project.quickForge,scriptActivation,missionCinematic]);
+  },[stageEvents,exportSetupOpen,studio,project.firefight,project.quickForge,scriptActivation,missionCinematic]);
   const pendingChecks=bindingChecks.filter(item=>!item.status.startsWith('present'));
   const needsReview=pendingChecks.length;
   const displayedChecks=needsReview?[...pendingChecks,...bindingChecks.filter(item=>item.status.startsWith('present'))]:bindingChecks;
@@ -241,20 +245,23 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       notify(exported.hudMessages?.length?'Use '+(kind==='mission'?'Export mission ZIP':'Export waves ZIP')+' to include the HUD messages.':'Download requested. Check the scenario references before compiling.', 'success');
     } catch(e) { setError(String(e)); }
   }
-  const campaignIds=useMemo(()=>campaignScriptIds(project.quickForge),[project.quickForge]);
   const exporting=useRef(false);
   const [packing,setPacking]=useState(false);
+  async function checkedCampaignEvents(){
+    setPacking(true);
+    const report=await call<import('../forge').GeometryReport>('quickforge_validate',{document:project.quickForge});
+    const review=await withCampaignScripts({scripts:[],errors:[],plannedCameras:[]},campaignIds,report);
+    if(activeProject.current!==project.id||latestProject.current!==project)
+      throw Error('The project changed during export. Export again to use the latest edits.');
+    return review.scripts[0];
+  }
   async function exportSourcePack(only?:'mission'|'firefight') {
     if(exporting.current)return;
     exporting.current=true;
     try {
       let review=only?{scripts:[only==='mission'?projectMission(project,forerunnerMission,missionCinematic):exportProjectFirefight(project)],errors:[],plannedCameras:[]}:scriptReview;
       if(!only&&campaignIds.length&&!review.errors.length){
-        setPacking(true);
-        const report=await call<import('../forge').GeometryReport>('quickforge_validate',{document:project.quickForge});
-        review=await withCampaignScripts(review,campaignIds,report);
-        if(activeProject.current!==project.id)return;
-        if(latestProject.current!==project)throw Error('The project changed during export. Export again to use the latest edits.');
+        review={...review,scripts:[...review.scripts,await checkedCampaignEvents()]};
       }
       const bytes=creatorScriptZip(review);
       downloadLocalBlob(only?'guilty-spark-'+only+'-sources.zip':'guilty-spark-ce-script-sources.zip',new Blob([new Uint8Array(bytes)],{type:'application/zip'}));
@@ -263,12 +270,16 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     } catch(e) {setError(String(e));}
     finally{exporting.current=false;setPacking(false);}
   }
-  function exportHceekTree() {
+  async function exportHceekTree() {
+    if(exporting.current)return;
+    exporting.current=true;
     try {
-      const bundle=assembleHceekSourcePack(project,scriptActivation,missionCinematic);
+      const events=stageEvents?await checkedCampaignEvents():undefined;
+      const bundle=assembleHceekSourcePack(project,scriptActivation,missionCinematic,events);
       downloadLocalBlob('guilty-spark-h1a-hceek-staging.zip',new Blob([new Uint8Array(bundle.bytes)],{type:'application/zip'}));
       setError('');notify('Editing Kit ZIP requested. Review the files before compiling your scenario.', 'success');
     } catch(error) {setError(String(error));}
+    finally{exporting.current=false;setPacking(false);}
   }
   async function prepareNativeMission() {
     if(preparingMission)return;
@@ -430,7 +441,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
   return <div className="analysis-page creator-studio" data-section={pane}>
     <div className="studio-utilities">
     <PageTitle
-      description={campaignIds.length?'CE pack includes automatic campaign events. Editing-kit staging and individual exports omit them.':'Design game modes, objectives and cutscenes, then build and playtest your map.'}
+      description={campaignIds.length?'CE pack includes automatic campaign events. Choose whether to include them in the Editing Kit ZIP below.':'Design game modes, objectives and cutscenes, then build and playtest your map.'}
       actions={<div className="analysis-actions"><button type="button" onClick={report}><Download size={15}/> Export evidence JSON</button><button className="primary" type="button" disabled={packing} onClick={()=>exportSourcePack()}><Download size={15}/> {packing?'Checking events…':'Export CE script pack'}</button></div>} />
     <details className="studio-guide" aria-label="Creator Studio quick start"><summary>How to get started</summary>
       <div><strong>Start with one objective</strong><ol><li>Add a mission beat or camera shot.</li><li>Bind existing encounters and areas, or author them below. Prepared intros create their camera points.</li><li>Prepare editable campaign source, Save, then Build & playtest. Use script-pack export for a separate external scenario.</li></ol></div>
@@ -447,15 +458,17 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <p>Places your generated scripts under the matching <code>data/levels/quickforge/.../scripts/</code> folder inside a review-only ZIP. Requires a QuickForge Campaign / scripted solo, Firefight or Zombie source project and separately owned editing tools. No Halo files are modified.</p>
       <div className="studio-fields"><label>Script startup (optional)
         <select aria-label="HCEEK startup selection" value={scriptActivation} onChange={e=>setScriptActivation(e.target.value as Activation)}>
-          <option value="none">None — manual activation</option>
-          <option value="mission" disabled={!studio.missions.length}>Start mission only</option>
+          <option value="none">{stageEvents?'Events only':'None — manual activation'}</option>
+          <option value="mission" disabled={!studio.missions.length}>{stageEvents?'Start mission and events':'Start mission only'}</option>
           <option value="firefight" disabled={!project.firefight||project.quickForge?.gameMode==='campaign'}>Start Firefight only</option>
         </select></label></div>
+      {campaignIds.length>0&&<label><input type="checkbox" checked={stageEvents} disabled={packing}
+        onChange={e=>setEventProject(e.target.checked?project.id:null)}/> Include campaign events and AI spawners in the Editing Kit ZIP (start on map load)</label>}
       {staging?.error&&<p role="status" className="studio-hint">{staging.error}
         {forerunnerMission&&!scriptReview.errors.length&&scriptReview.scripts.length>0&&
           ' Use Export CE script pack above to keep the current scripts without the editing-kit folder layout.'}
       </p>}
-      <button type="button" disabled={!staging||!!staging.error}
+      <button type="button" disabled={packing||!staging||!!staging.error}
         title={staging?.error||undefined}
         onClick={exportHceekTree}><Download size={15}/> Export HCEEK source tree ZIP</button>
       {staging?.intro&&<small className="studio-hint">The mission file includes the intro. Choose Start mission only to play it when the map opens.</small>}

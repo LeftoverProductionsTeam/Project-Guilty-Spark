@@ -147,6 +147,7 @@ export function planHceekSourcePack(
   project:ScriptProject,
   activation:Activation='none',
   includeIntro=attachedMissionIntro(project),
+  events?:ScriptExport|'pending',
 ) {
   const forge=project.quickForge;
   if(!forge)throw new Error('Open a QuickForge source project before staging scenario scripts');
@@ -158,7 +159,15 @@ export function planHceekSourcePack(
   const scriptDirectory=`data/levels/quickforge/${slug}/scripts`;
   const scenarioPath=`levels\\quickforge\\${slug}\\${slug}`;
   const review=reviewCreatorScripts(project,false,includeIntro);
-  const scripts=checkedScripts(review);
+  if(events){
+    if(!campaignScriptIds(forge).length)throw Error('Choose a campaign with visual events or AI spawners.');
+    if(events!=='pending'){
+      if(events.filename!=='gs_logic.hsc'||events.activation!=='startup'||!events.generatedOnly)
+        throw Error('Review the generated campaign events before staging.');
+      review.scripts.push(events);
+    }
+  }
+  const scripts=events==='pending'&&!review.errors.length?review.scripts:checkedScripts(review);
   const mission=scripts.find(s=>s.filename==='gs_mission.hsc');
   if(activation==='mission'&&mission&&authoredCampaign(project)){
     requireCampaignReferences(mission,forge,review.plannedCameras,project.studio?.missions??[]);
@@ -175,7 +184,7 @@ export function planHceekSourcePack(
     const supported=activation==='mission'?['(wake gs_mission)']:['(wake gs_firefight)','(set gs_ff_start true)'];
     if(!startCommand||!supported.includes(startCommand))throw Error('Review the selected script before enabling automatic startup.');
   }
-  if(scripts.length+Number(activation!=='none')>8)
+  if(scripts.length+Number(events==='pending')+Number(activation!=='none')>8)
     throw new Error('Classic Halo HEK supports at most eight HSC source files per scenario');
   return {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand};
 }
@@ -184,8 +193,9 @@ export function assembleHceekSourcePack(
   project: Pick<Project,'quickForge'|'studio'|'firefight'|'title'|'id'>,
   activation:Activation='none',
   includeIntro=attachedMissionIntro(project),
+  events?:ScriptExport,
 ):HceekSourcePack {
-  const {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand}=planHceekSourcePack(project,activation,includeIntro);
+  const {scripts,scriptDirectory,scenarioPath,hudFiles,startCommand}=planHceekSourcePack(project,activation,includeIntro,events);
   const files:SourceFile[]=scripts.flatMap(script=>[
     {name:`${scriptDirectory}/${script.filename}`,contents:script.content},
     {name:`manifests/${script.filename}.json`,contents:scriptManifest(script,hudFiles[0]?.name)},
@@ -195,6 +205,7 @@ export function assembleHceekSourcePack(
       '; REVIEW: opt-in Guilty Spark singleplayer bootstrap.',
       '; Loaded only when compiled into YOUR editable scenario.',
       '(script startup gs_bootstrap',
+      ...(events?['  (sleep_until gs_logic_ready 1)']:[]),
       activation==='mission'?'  (sleep_until (> (list_count (players)) 0) 1)':'  (sleep 1)',
       '  '+startCommand,
       ')','',
@@ -203,7 +214,7 @@ export function assembleHceekSourcePack(
   const sourceFiles=files.filter(file=>file.name.endsWith('.hsc')).map(file=>file.name.slice(scriptDirectory.length+1));
   files.push(...hudFiles);
   const manifest={schemaVersion:1,kind:'guilty-spark-h1a-hceek-script-tree',scenarioPath,
-    scriptDirectory,activation,startCommand,sourceFiles,messageSources:hudFiles.map(file=>file.name),
+    scriptDirectory,activation,startCommand,campaignEventsOnLoad:!!events,sourceFiles,messageSources:hudFiles.map(file=>file.name),
     dependencies:scripts.flatMap(s=>s.dependencies),compiled:false,gameplayVerified:false,
     requires:['owner-provided editable tags','valid authored scenario AI encounters/camera points/trigger volumes',
       'Sapien legacy Compile Scripts or H1A auto script compile','actual cache build/game load'],
@@ -229,7 +240,8 @@ export function assembleHceekSourcePack(
     ...(hudFiles.length?['   Include '+hudFiles[0].name+' in the scenario HUD before compiling. Preserve existing messages and their order. Resolve any name conflicts first.']:[]),
     '4. Use a campaign or single-player scenario. Check for existing startup scripts before adding a new one.',
     ...(startCommand?['   gs_bootstrap.hsc starts the selected script when the level loads. Do not add a second automatic start.']:
-      ['   Manual activation adds no startup script. See each script manifest for its start command.']),
+      [events?'   Mission and cinematic scripts wait for manual activation.':'   Manual activation adds no startup script. See each script manifest for its start command.']),
+    ...(events?['   gs_logic.hsc starts automatically. Match the scenario references in manifests/gs_logic.hsc.json before compiling.']:[]),
     '5. Legacy HEK: compile scripts through Sapien File > Compile Scripts; H1A toolset compiles during scenario processing.',
     '6. Run Tool/Invader build against a disposable build workspace, and test only a managed copy.',
     '7. A successful script parse or generated .map is NOT a game test. Preserve original hashes and collect evidence.',
