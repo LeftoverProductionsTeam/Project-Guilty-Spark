@@ -25,22 +25,34 @@ export function beginProjectMutation(id: string, options: { history?: boolean } 
  * New unrelated operations cannot extend the wait or change a queued snapshot.
  * A pending operation can refuse this snapshot if it rejects the requested edit. */
 export function afterProjectMutation<T>(id: string, snapshot: () => T, timeoutMs = 15000): Promise<T> {
-  const pending = [...(locks.get(id)?.values() ?? [])].map(mutation => mutation.settled);
+  const pending = [...(locks.get(id)?.values() ?? [])];
   if (!pending.length) {
     try { return Promise.resolve(snapshot()); } catch (error) { return Promise.reject(error); }
   }
   return new Promise((resolve, reject) => {
     let finished = false;
-    const timer = setTimeout(() => {
-      finished = true;
-      reject(Error('Source changes or default material discovery are still pending. Keep this project open and Save again when they finish.'));
-    }, timeoutMs);
-    void Promise.all(pending).then(outcomes => {
+    let remaining = pending.length;
+    let required = pending.filter(mutation => mutation.history).length;
+    let failure: Error | undefined;
+    const finish = () => {
       if (finished) return;
-      finished = true; clearTimeout(timer);
-      const failure = outcomes.find(Boolean);
+      finished = true;
+      clearTimeout(timer);
       if (failure) { reject(failure); return; }
+      if (required) {
+        reject(Error('Source changes are still pending. Keep this project open and Save again when they finish.'));
+        return;
+      }
       try { resolve(snapshot()); } catch (error) { reject(error); }
+    };
+    // Default preview discovery can outlive the deadline. Save the authored
+    // document once, leaving any later binding change dirty for the next Save.
+    const timer = setTimeout(finish, timeoutMs);
+    for (const mutation of pending) void mutation.settled.then(error => {
+      if (finished) return;
+      failure ??= error;
+      if (mutation.history) required--;
+      if (--remaining === 0) finish();
     });
   });
 }

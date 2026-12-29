@@ -35,4 +35,24 @@ describe('Save boundaries around in-flight source changes',()=>{
   await vi.advanceTimersByTimeAsync(101);await refused;expect(capture).not.toHaveBeenCalled();expect(projectMutationPending('save-stalled')).toBe(true);
   release();await Promise.resolve();expect(capture).not.toHaveBeenCalled();expect(projectMutationPending('save-stalled')).toBe(false);
  });
+ it('saves a completed room once when only preview discovery stalls',async()=>{
+  vi.useFakeTimers();
+  const room=beginProjectMutation('room'),preview=beginProjectMutation('room',{history:false});
+  const capture=vi.fn(()=> 'one room');
+  const saved=afterProjectMutation('room',capture,100);
+  room();
+  await vi.advanceTimersByTimeAsync(101);
+  await expect(saved).resolves.toBe('one room');
+  preview();await Promise.resolve();
+  expect(capture).toHaveBeenCalledTimes(1);
+ });
+ it('retains geometry refusal when preview discovery also stalls',async()=>{
+  vi.useFakeTimers();
+  const room=beginProjectMutation('invalid-room'),preview=beginProjectMutation('invalid-room',{history:false});
+  const capture=vi.fn();
+  const refused=expect(afterProjectMutation('invalid-room',capture,100)).rejects.toThrow('Invalid room');
+  room(Error('Invalid room'));
+  await vi.advanceTimersByTimeAsync(101);await refused;
+  preview();expect(capture).not.toHaveBeenCalled();
+ });
 });
