@@ -6972,7 +6972,12 @@ try{
         const click=name=>recovery.getByRole('button',{name,exact:true}).click({timeout:10000});
         await click('Review known CE corrections');
         await click('Create separate corrected CE tagset');
-        await expect(recovery.getByRole('status')).toContainText('Separate CE source ready',{timeout:120000});
+        // A cold tag copy may outlast the default UI timeout. Surface errors immediately.
+        await expect.poll(async()=>{
+          const error=await recovery.getByRole('alert').allTextContents();
+          if(error.length)throw Error(error.join(' '));
+          return (await recovery.getByRole('status').allTextContents()).join(' ');
+        },{timeout:240000,intervals:[1000,2000]}).toContain('Separate CE source ready');
         await click('Use corrected source for this CE target');
         const reviewed=targets.locator('.build-target-profile').filter({has:main.getByRole('textbox',{name:/Editable Halo Tags folder/})});
         await expect(reviewed.getByRole('textbox',{name:/Editable Halo Tags folder/})).toHaveValue(/ce-source-recoveries/);
