@@ -3,7 +3,7 @@ import {currentModelCopy,setModelCopy,matchingModelCopy,importedPlacement,isAnim
 import {localCeCampaign,localCeMultiplayer} from './multiplayerSetup';
 import {applyCopiedSceneryArtwork, isCeSourceBuild, transferCeDetail, transferCeMaterials} from './ceScenery';
 import {librarySource} from './useAssetLibrarySources';
-import {reviewedGeometryRevision} from './ceSceneryRevision';
+import {reviewedGeometryRevision,reviseSceneryArtwork} from './ceSceneryRevision';
 import { buildTagFolder } from './kitAssets';
 import {nativePreviewResource,releaseNativePreviewResources} from './nativePreviewResources';
 import PagedSurface from './components/PagedSurface';
@@ -1606,6 +1606,49 @@ export default function App() {
       setBusy(false);
     }
   }
+  async function replacePlacementTexture(projectId:string,placementId:string,assetId:string,file:File){
+    const doc=()=>documentsRef.current.documents.find(row=>row.id===projectId);
+    const original=doc()?.history.current?.assets.find(a=>a.id===assetId);
+    const source=doc()?.history.current?.source?.sha256;
+    if(!original||!source||!file.size||file.size>16*1024*1024)throw Error('Select the placed model and copy a DDS up to 16 MiB.');
+    const current=()=>{
+      const latest=doc()?.history.current;
+      if(!latest||historyRef.current.current?.id!==projectId||latest.source?.sha256!==source||
+         !latest.assets.some(a=>a.id===assetId&&a.sha256===original.sha256)||
+         !latest.scene.some(row=>row.id===placementId&&row.assetId===assetId)||
+         !isCeSourceBuild(latest,doc()?.inspection)||latest.bspAssembly||closingDocuments.current.has(projectId)||
+         !windowHistories.current.writable(projectId))throw Error('The placement changed. Select it again.');
+      return latest;
+    };
+    current();
+    setBusy(true);
+    try{
+      const encoded=await new Promise<string>((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+        reader.onerror=()=>reject(reader.error);
+        reader.onabort=()=>reject(Error('Texture read cancelled.'));
+        reader.readAsDataURL(file);
+      });
+      current();
+      const result=await call<AssetResult>('import_asset',{id:projectId,libraryOnly:true,
+        artwork:[assetId,original.sha256,source,encoded]});
+      const latest=current();
+      if(!result.project.assets.some(a=>a.id===result.asset.id&&a.sha256===result.asset.sha256)||
+          !result.project.assets.some(a=>a.id===original.id&&a.sha256===original.sha256))
+        throw Error('The Asset Library changed. Reopen the project before applying the texture.');
+      const merged={...result,project:{...result.project,assets:latest.assets.some(a=>a.id===result.asset.id)
+        ?latest.assets:[...latest.assets,result.asset]}};
+      const next=reviseSceneryArtwork(latest,placementId,original,merged);
+      flushSync(()=>{
+        dispatchDocument({type:'history',id:projectId,action:{type:'assets',project:merged.project}});
+        dispatchDocument({type:'mesh',id:projectId,...assetMeshScope(result.project,result.asset),mesh:result.mesh});
+      });
+      if(!edit(next,'Change this placement’s texture'))throw Error('Select the new model in the Asset Library.');
+      notice('Texture changed on this placement. Undo restores the original.','success');
+    }finally{setBusy(false);}
+  }
+
   async function reduceCePlacement(projectId:string, placementId:string, assetId:string, targetTriangles:number, maxError:number, signal:AbortSignal) {
     const document=()=>documentsRef.current.documents.find(row=>row.id===projectId);
     const initial=document();
@@ -2035,7 +2078,7 @@ export default function App() {
     setDockedDirectorProject(null);
     setWorkspace('machinima');
   }
-  function sourceView(map?:MapDocument){const project=map?.history.current;return project?.quickForge?forgeView(project,map):project?<Suspense fallback={<div className="loading">Loading map viewer…</div>}><World activeJob={activeJob} onSetupForerunner={()=>openCommunityFlavorSetup('forerunner')} savedSourceModifiedAt={map?.history.saved?.modifiedAt} nativeSourceDirty={map?.history.dirty??false} nativeSourceEpoch={epoch+(map?.savedRevision??0)} onImmersiveWorkspace={setWorkspace} onImmersiveHistory={type=>applyHistory(type,project.id)} onImmersiveBuild={()=>setWorkspace('build')} onImmersivePlaytest={(...args)=>immersivePlaytest(project.id,...args)} immersiveWritable={!native||windowWriters[project.id]===true} library={{documents:documents.documents,onImportModel:importAsset,onImportSound:importSound,onPlaceMesh:placeLibraryMesh,onReduceModel:native?reduceCePlacement:undefined,onSaveMap:id=>save(true,id),onOpenSourceTag:openSourceTag,busy}} key={project.id} project={project} inspection={map.inspection} assetMeshes={map.meshes} edit={edit} notify={notice} onSelectMap={id=>{void openProject(id,'quickforge');}} onBipedAnimations={tagId=>openBipedAnimations(project.id,tagId)} onReviewAiStart={()=>reviewAiStart(project.id)} onReviewCamera={()=>reviewAiStart(project.id,'world.cutscene-camera')} onReviewTrigger={()=>reviewAiStart(project.id,'world.trigger-volume')} onReviewDevice={()=>reviewAiStart(project.id,'world.device-placement')} onReviewCommand={()=>reviewAiStart(project.id,'world.command-list')} onBeforeResources={persist=>save(persist===true,project.id)} onBakeBuild={startBuild} onBakeLighting={bakeProjectLighting} onResourcesConnected={applyResourceMetadata} onDetachTags={detachTagPanel} onOpenTag={(tagId,sourceId)=>{void openSourceTag(sourceId??project.id,tagId);}}/></Suspense>:forgeView(null);}
+  function sourceView(map?:MapDocument){const project=map?.history.current;return project?.quickForge?forgeView(project,map):project?<Suspense fallback={<div className="loading">Loading map viewer…</div>}><World activeJob={activeJob} onSetupForerunner={()=>openCommunityFlavorSetup('forerunner')} savedSourceModifiedAt={map?.history.saved?.modifiedAt} nativeSourceDirty={map?.history.dirty??false} nativeSourceEpoch={epoch+(map?.savedRevision??0)} onImmersiveWorkspace={setWorkspace} onImmersiveHistory={type=>applyHistory(type,project.id)} onImmersiveBuild={()=>setWorkspace('build')} onImmersivePlaytest={(...args)=>immersivePlaytest(project.id,...args)} immersiveWritable={!native||windowWriters[project.id]===true} library={{documents:documents.documents,onImportModel:importAsset,onImportSound:importSound,onPlaceMesh:placeLibraryMesh,onReplaceTexture:native?replacePlacementTexture:undefined,onReduceModel:native?reduceCePlacement:undefined,onSaveMap:id=>save(true,id),onOpenSourceTag:openSourceTag,busy}} key={project.id} project={project} inspection={map.inspection} assetMeshes={map.meshes} edit={edit} notify={notice} onSelectMap={id=>{void openProject(id,'quickforge');}} onBipedAnimations={tagId=>openBipedAnimations(project.id,tagId)} onReviewAiStart={()=>reviewAiStart(project.id)} onReviewCamera={()=>reviewAiStart(project.id,'world.cutscene-camera')} onReviewTrigger={()=>reviewAiStart(project.id,'world.trigger-volume')} onReviewDevice={()=>reviewAiStart(project.id,'world.device-placement')} onReviewCommand={()=>reviewAiStart(project.id,'world.command-list')} onBeforeResources={persist=>save(persist===true,project.id)} onBakeBuild={startBuild} onBakeLighting={bakeProjectLighting} onResourcesConnected={applyResourceMetadata} onDetachTags={detachTagPanel} onOpenTag={(tagId,sourceId)=>{void openSourceTag(sourceId??project.id,tagId);}}/></Suspense>:forgeView(null);}
   async function openRecordingDirector(shots?: readonly import('./creatorStudio').CameraShot[]) {
     const project=historyRef.current.current;
     if(!project)return;

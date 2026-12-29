@@ -4720,6 +4720,8 @@ export default function World({
                 <CeSceneryMaterials key={chosen.id} asset={sceneryAsset} shaders={sceneryShaders}
                   lod={groupSelection.length<=1 ? {choices:nearChoices,
                     binding:project.ceSceneryLods?.[sceneryAsset.id],change:changeNearModel} : undefined}
+                  replaceTexture={library?.onReplaceTexture && groupSelection.length<=1 && !project.bspAssembly
+                    ?file=>library.onReplaceTexture!(project.id,chosen.id,sceneryAsset.id,file):undefined}
                   onReduce={library?.onReduceModel && groupSelection.length<=1 ? (target,error,signal)=>
                     library.onReduceModel!(project.id,chosen.id,sceneryAsset.id,target,error,signal) : undefined}
                   textures={renderedShaderTextures} textured={viewMode==='render'} onOpenShader={onOpenTag}

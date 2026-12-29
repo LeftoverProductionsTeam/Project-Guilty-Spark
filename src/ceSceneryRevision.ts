@@ -1,5 +1,17 @@
+import {assignCeShader, savedSceneryPath} from './ceScenery';
 import { assignNearModel, nearModelChoices } from './ceSceneryLods';
 import type { Asset, AssetResult, Project } from './types';
+
+export function reviseSceneryArtwork(latest:Project,placementId:string,original:Asset,result:AssetResult){
+  const {asset,mesh}=result;
+  const path=savedSceneryPath(mesh.artworkSha256);
+  if(!path || original.materials.length!==1 || asset.materials.length!==1 ||
+      original.materials[0]!==asset.materials[0] || original.vertices!==asset.vertices ||
+      original.triangles!==asset.triangles || latest.scene.some(row=>row.assetId===asset.id))
+    throw Error('The revised model could not be matched to this placement. The original is unchanged.');
+  const {project}=reviewedGeometryRevision(latest,original.id,result,asset.sha256,placementId);
+  return assignCeShader(project,asset,asset.materials[0],path);
+}
 
 function sameGeometry(a: Asset, b: Asset) {
   return a.id === b.id && a.sha256 === b.sha256 && a.kind === b.kind && a.hasUvs === b.hasUvs &&

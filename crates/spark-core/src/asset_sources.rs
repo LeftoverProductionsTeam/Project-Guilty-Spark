@@ -197,6 +197,40 @@ pub struct CopiedModel {
     obj: String,
 }
 
+/// Retain the exact OBJ body, including the original provenance and linked
+/// collision. Only the top-level texture block belongs to this revision.
+pub fn revise_artwork(path:&Path,expected:&str,encoded:&str)->Result<ModelSource>{
+    use base64::{engine::general_purpose::STANDARD,Engine};
+    if encoded.len()>22_369_624 {return invalid("Choose a saved DDS up to 16 MiB");}
+    let bytes=read_local(path)?;
+    if crate::hex_bytes(Sha256::digest(&bytes))!=expected {
+        return invalid("The model changed. Reopen the placement before replacing its texture");
+    }
+    let source=std::str::from_utf8(&bytes).map_err(|_|crate::SparkError::Invalid("Expected a UTF-8 OBJ".into()))?;
+    let body=match assets::linked_artwork(source)? {
+        Some((_,prior,_)) if prior==encoded=>return invalid("This model already contains the copied texture. Choose Saved model texture in Details."),
+        Some((body,_,_))=>body,
+        None=>source,
+    };
+    let dds=STANDARD.decode(encoded).map_err(|_|crate::SparkError::Invalid("Copy the DDS image again".into()))?;
+    crate::native_operations::lightmap_page::scenery_bitmap(&dds)?;
+    let hash=crate::hex_bytes(Sha256::digest(&dds[128..]));
+    let mut text=format!("# spark-dds-v1 {hash}\n");
+    for chunk in encoded.as_bytes().chunks(1024){
+        text.push_str("#:");
+        text.push_str(std::str::from_utf8(chunk).unwrap());
+        text.push('\n');
+    }
+    text.push_str("# end-spark-dds\n");
+    if text.len()+body.len()>BYTE_LIMIT as usize {return invalid("Choose a smaller texture. The combined model exceeds 64 MiB");}
+    text.push_str(body);
+    let imported=assets::parse_obj(&text)?;
+    if !imported.complete_uvs || imported.materials.len()!=1 {
+        return invalid("Choose one model with a single material and complete texture coordinates");
+    }
+    Ok(ModelSource{name:format!("texture_{}.obj",&hash[..12]),original:None,bytes:text.into_bytes(),imported})
+}
+
 pub fn prepare_copy(copy: CopiedModel) -> Result<ModelSource> {
     if !copy.name.starts_with("h2_") || copy.name.len() > 80
         || !copy.name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
@@ -213,9 +247,9 @@ pub fn prepare_copy(copy: CopiedModel) -> Result<ModelSource> {
     }
     if let Some(hull)=imported.collision.as_deref() {
         crate::model_build::checked_shape(hull,[1.;3],[0.;3],&copy.name)?;
-        imported.warnings.push("Linked collision included. Assign a CE material for the model and its collision.".into());
+        imported.warnings.push("Linked collision included.".into());
     } else {
-        imported.warnings.push("Only visible geometry was copied. Assign a CE material before building. Collision is generated from closed geometry.".into());
+        imported.warnings.push("Only visible geometry was copied. Collision is generated from closed geometry.".into());
     }
     Ok(ModelSource {
         name: format!("{}.obj", copy.name),
@@ -349,6 +383,23 @@ fn preserve(path: &Path, bytes: &[u8], created: &mut Vec<(PathBuf, FileRevision)
 mod tests {
     use super::*;
     use crate::model_build;
+
+    #[test]
+    fn artwork_revision_keeps_original_geometry_and_rejects_stale_input() -> Result<()> {
+        let path=Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/static_wedge.obj");
+        let original=fs::read(&path)?;
+        let hash=crate::hex_bytes(Sha256::digest(&original));
+        let dds=crate::bitmap_preview::dds_top_mip(4,4,"DXT1",&[1;8])?;
+        let encoded=crate::bitmap_preview::base64(&dds);
+        let changed=revise_artwork(&path,&hash,&encoded)?;
+        let (body,art,_)=assets::linked_artwork(std::str::from_utf8(&changed.bytes).unwrap())?.unwrap();
+        assert_eq!(body.as_bytes(),original);
+        assert_eq!(art,encoded);
+        assert!(revise_artwork(&path,"stale",&encoded).is_err());
+        assert!(revise_artwork(&path,&hash,"AAAA").is_err());
+        assert_eq!(fs::read(&path)?,original);
+        Ok(())
+    }
 
     #[test]
     fn copied_model_uses_obj_validation() -> Result<()> {

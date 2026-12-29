@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { importedPlacement, matchingModelCopy } from './modelImport';
-import { reviewedGeometryRevision } from './ceSceneryRevision';
+import { reviewedGeometryRevision,reviseSceneryArtwork } from './ceSceneryRevision';
 import { assignNearModel } from './ceSceneryLods';
 import { historyReducer, initialHistory } from './editor';
 import type { Asset, Project, SceneObject } from './types';
@@ -14,6 +14,28 @@ const original = { id:'map', history:[], assets:[old], scene:[placement('one'),p
   ceSceneryMaterials:{old:{Trim:'props/metal',Stone:'props/rock',Removed:'props/wood'}} } as unknown as Project;
 const imported = { ...original, assets:[old,asset] };
 const result = {project:imported, asset};
+
+it('changes only the selected texture and keeps both models across Undo, Redo and serialization',()=>{
+  const source={...old,materials:['Trim']},copy={...asset,materials:['Trim']};
+  const start={...original,assets:[source],ceSceneryMaterials:{old:{Trim:'props/metal'}}};
+  const revised={project:{...start,assets:[source,copy]},asset:copy,warnings:[],
+    mesh:{source:'obj',label:'copy',positions:[],indices:[],artworkSha256:'d'.repeat(64)}};
+  const next=reviseSceneryArtwork(start,'one',source,revised);
+  expect(next.scene[0]).toEqual({...start.scene[0],assetId:'new'});
+  expect(next.scene[1]).toEqual(start.scene[1]);
+  expect(next.ceSceneryMaterials).toEqual({old:{Trim:'props/metal'},new:{Trim:'scenery/spark_art/gs_'+'d'.repeat(32)+'_art'}});
+  const loaded=historyReducer(initialHistory,{type:'load',project:start});
+  const library=historyReducer(loaded,{type:'assets',project:revised.project});
+  const change=historyReducer(library,{type:'edit',project:next,description:'Texture'});
+  const undo=historyReducer(change,{type:'undo'});
+  expect(undo.current?.scene).toEqual(start.scene);
+  expect(undo.current?.assets).toEqual(revised.project.assets);
+  const redo=historyReducer(undo,{type:'redo'});
+  expect(change.current?.history.at(-1)?.description).toBe('Texture');
+  expect(JSON.parse(JSON.stringify(redo.current))).toEqual(JSON.parse(JSON.stringify(change.current)));
+  expect(()=>reviseSceneryArtwork(start,'one',source,{...revised,asset:{...copy,triangles:99}})).toThrow(/matched/);
+  expect(()=>reviseSceneryArtwork(start,'missing',source,revised)).toThrow(/placement changed/);
+});
 
 it('registers a model once and records only its requested position in Undo and Redo',()=>{
   const latest={...original,scene:[...original.scene,placement('during-import')]};
