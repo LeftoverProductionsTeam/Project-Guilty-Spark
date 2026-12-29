@@ -136,6 +136,11 @@ async function main() {
   const request = process.argv.slice(2);
   const playtest = request[0] === 'playtest';
   try {
+    if (playtest && request[1] === '--verify-creator') {
+      const blender = process.env.SPARK_GEOMETRY_BLENDER;
+      if (!blender || !(await fs.stat(blender).catch(() => null))?.isFile())
+        throw Error('Set SPARK_GEOMETRY_BLENDER to the installed Blender executable before creator verification.');
+    }
     await withDevelopmentWorkspace(playtest ? 'desktop-playtest' : 'desktop', async (context) => {
       context.env = {
         ...env,
