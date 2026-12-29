@@ -2,7 +2,7 @@ import {CampaignLoadout} from './components/NativePlayerProfileEditor';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import type {NativeTagContext} from './nativeOperations';
-import {inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
+import {addClearObjective,inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
 import {addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
@@ -36,12 +36,27 @@ it('prevents duplicate fight ownership across mission steps and squad sequences'
   expect(html).toContain('Build a combat objective');
 });
 
+it('transfers a campaign spawn to one HUD objective and preserves actor settings',()=>{
+  const group={name:'bridge_guards',actorPath:'characters/guard',startActive:true,count:2,spawner:{health:80}};
+  const doc={gameMode:'campaign',campaignEncounters:[group]} as unknown as NonNullable<Project['quickForge']>;
+  const next=addClearObjective(doc,[],group.name,'clear');
+  expect(next.missions[0]).toMatchObject({trigger:'encounterCleared',encounterName:group.name,hudObjective:true,hudText:'Defeat bridge guards.'});
+  expect(next.quickForge.campaignEncounters[0]).toEqual({...group,startActive:false});
+  expect(group.startActive).toBe(true);
+  expect(()=>addClearObjective(doc,next.missions,group.name,'again')).toThrow(/already spawns/);
+  const timed=structuredClone(doc);
+  timed.campaignEncounters![0].spawner!.respawnSeconds=10;
+  expect(()=>addClearObjective(timed,[],group.name,'clear')).toThrow(/respawning/);
+  expect(timed.campaignEncounters![0].spawner!.respawnSeconds).toBe(10);
+});
+
 it('offers squad settings in Mission Director without duplicating placement controls',async()=>{
   const {default:CampaignEncounters}=await import('./components/CampaignEncounters');
   const encounter={name:'guard',actorPath:'characters/guard',startActive:true,count:2,position:[0,0,0],
     spawner:{group:'team',health:80,minimum:1,respawnSeconds:30}};
   const project={id:'mission',quickForge:{gameMode:'campaign',placements:[],campaignEncounters:[encounter]}} as unknown as Project;
-  const html=renderToStaticMarkup(createElement(CampaignEncounters,{project,kitTarget:'tags',edit:()=>true}));
+  const html=renderToStaticMarkup(createElement(CampaignEncounters,{project,kitTarget:'tags',edit:()=>true,onClearObjective:()=>{}}));
+  expect(html).toContain('Add clear objective');
   for(const field of ['Enemy type','Spawn weapon','Squad faction','Spawn health','Respawn time','Minimum enemies','Campaign starting position count'])
     expect(html.split('aria-label="'+field+'"')).toHaveLength(2);
   expect(html.split('Create actors when the map starts')).toHaveLength(2);

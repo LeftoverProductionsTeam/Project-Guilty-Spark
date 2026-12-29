@@ -110,7 +110,8 @@ function PatrolCheck({source,squad,placing,insert,select,selectStart}:{
   </details>;
 }
 
-export default function CampaignEncounters({sources=[],documents=[],kitTarget,project,edit,onSelectStart,onPlaceStart,placing=false}:{
+export default function CampaignEncounters({sources=[],documents=[],kitTarget,project,edit,onSelectStart,onPlaceStart,placing=false,onClearObjective}:{
+  onClearObjective?:(name:string)=>void;
   sources?:readonly {id:string;title:string}[];documents?:readonly MapDocument[];
   kitTarget?:string|null; project:Project; edit:(next:Project,description:string)=>boolean|void;onSelectStart?:(id:string,frame?:boolean)=>void;
   onPlaceStart?:(place:(position:Vec3)=>boolean,repeatHint?:string)=>void; placing?:boolean;
@@ -666,7 +667,12 @@ export default function CampaignEncounters({sources=[],documents=[],kitTarget,pr
         {onPlaceStart&&<button type="button" disabled={placing||points.length>=32||total>=128}
           onClick={()=>{setError('');onPlaceStart(placeAnotherStart);}}>Place another start</button>}
         {!onPlaceStart&&<>
-          <small>Use this name in objectives. Removing a group leaves its references for review.</small>
+          {onClearObjective?<div className="analysis-actions">
+            <button type="button" disabled={importing||placing} onClick={()=>onClearObjective(entry.name)}>
+              {missionPlacesGroup(project.studio?.missions??[],entry.name)?'Open mission objective':'Add clear objective'}
+            </button>
+            <small>The mission starts this group instead of spawning it at map start.</small>
+          </div>:<small>Use this name in objectives. Removing a group leaves its references for review.</small>}
           <details>
             <summary>Squad &amp; spawning · {nameOf(entry.actorPath)} · {points.length} starts</summary>
             {spawner}

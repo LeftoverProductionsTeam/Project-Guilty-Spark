@@ -29,7 +29,7 @@ import {isSoloSurvivalMode} from '../firefight';
 import {downloadLocalBlob,downloadLocalText as safeDownload} from '../exportHelpers';
 import { hasCampaignStartup, withCampaignScripts, planHceekSourcePack, assembleHceekSourcePack, creatorScriptZip, projectMission, projectCinematic, reviewCreatorScripts } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
-import { escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
+import { addClearObjective, escortRouteIssue, inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
 import {makeFiveModeTestPlan, seedFiveModePlaytests, newManualTest, editManualTest} from '../haloModeTestPlan';
 import {forgeTargets} from '../forge';
@@ -211,6 +211,32 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
     setError('');
     edit({ ...project, studio: next }, label);
   };
+  const objectiveList=useRef<HTMLDivElement>(null);
+  function revealObjective(id:string){
+    setOpenBeats(previous=>({...previous,[id]:true}));
+    requestAnimationFrame(()=>{
+      const record=Array.from(objectiveList.current?.querySelectorAll<HTMLDetailsElement>('details.studio-mission-record')??[])
+        .find(element=>element.dataset.objectiveId===id);
+      record?.querySelector('summary')?.focus({preventScroll:true});
+      record?.scrollIntoView({block:'start',inline:'nearest'});
+    });
+  }
+  function clearObjective(name:string){
+    const doc=project.quickForge;
+    if(!doc)return;
+    const existing=studio.missions.find(beat=>['escort','encounterCleared'].includes(beat.trigger)&&beat.encounterName.split('/')[0]===name);
+    if(existing){revealObjective(existing.id);return}
+    try{
+      const id=freshId();
+      const {missions,quickForge}=addClearObjective(doc,studio.missions,name,id);
+      const next={...studio,missions};
+      const issues=validateCreatorStudio(next);
+      if(issues.length)throw Error(issues.join('; '));
+      if(edit({...project,quickForge,studio:next},'Add clear objective for '+name)===false)return;
+      setError('');
+      revealObjective(id);
+    }catch(error){setError(error instanceof Error?error.message:String(error))}
+  }
   function removeObjective(index: number) {
     const beat = studio.missions[index];
     if (!beat || usedAsCondition(beat.id)) return;
@@ -534,7 +560,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <div className="mission-tools">
       <div className="studio-heading">
         <button className="primary" type="button" disabled={studio.missions.length >= 128} onClick={() => {const id=freshId();change({ ...studio,
-          missions: [...studio.missions, { id, title: `Beat ${studio.missions.length + 1}`, objective: '', trigger: 'manual', encounterName: '' }] }, 'Add mission beat');setOpenBeats(previous=>({...previous,[id]:true}));}}><Plus size={15}/> Add beat</button></div>
+          missions: [...studio.missions, { id, title: `Beat ${studio.missions.length + 1}`, objective: '', trigger: 'manual', encounterName: '' }] }, 'Add mission beat');revealObjective(id);}}><Plus size={15}/> Add beat</button></div>
       <div className="analysis-actions" aria-label="Campaign authoring tools">
         {onLevelEditor&&<button type="button" onClick={onLevelEditor}>Level editor</button>}
         {!recoveredSource&&project.quickForge?.gameMode==='campaign'&&onLevelEditor&&<>
@@ -588,7 +614,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
         <p className="studio-hint">{recoveredSource?'Save the recovered draft, review native references and objective HUD messages, then attach/compile through the source editor. Existing startup code remains active until explicitly revised.':'Save before Build & playtest. The build checks the saved mission binding, module hash, encounter/volume names, HUD messages and compiled script identities.'} Actual HUD display, checkpoint restoration and native level progression require separate game acceptance.</p>
         <MissionSourceReview project={project} edit={edit} onActivation={value=>setMissionActivation(recoveredSource?value:'source')} onCinematic={()=>setNextCinematic('source')} exportLocal={report}/>
       </details>
-      <CampaignEncounters kitTarget={project.quickForge?.native?null:kitTarget} project={project} edit={edit} onSelectStart={onLevelEditor?selectSourceObject:undefined}/>
+      <CampaignEncounters onClearObjective={!readOnly&&project.quickForge?.gameMode==='campaign'&&!project.quickForge.native?clearObjective:undefined} kitTarget={project.quickForge?.native?null:kitTarget} project={project} edit={edit} onSelectStart={onLevelEditor?selectSourceObject:undefined}/>
       {!readOnly&&project.quickForge?.gameMode==='campaign'&&!project.quickForge.native&&
         <div className="studio-handoff" key={project.id}>
           <CampaignLoadout doc={project.quickForge} disabled={preparingMission}
@@ -642,8 +668,8 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
       <div className="studio-beat-list-tools"><strong>Objectives · {studio.missions.length}</strong>{studio.missions.length>0&&<button type="button" disabled={!studio.missions.some(beat=>openBeats[beat.id]===true)} onClick={()=>setOpenBeats({})}>Collapse all beats</button>}</div>
       {studio.missions.length === 0 && <p className="studio-empty">No authored mission beats. Add an objective to start a custom campaign flow.</p>}
       <p className="studio-hint">Select a step to edit it. For a destination, place a trigger volume and choose Add objective in the Inspector.</p>
-      <div className="studio-objective-grid">
-      {studio.missions.map((beat, i) => <details className="studio-record studio-mission-record" key={beat.id} open={openBeats[beat.id]===true}
+      <div className="studio-objective-grid" ref={objectiveList}>
+      {studio.missions.map((beat, i) => <details className="studio-record studio-mission-record" data-objective-id={beat.id} key={beat.id} open={openBeats[beat.id]===true}
         onToggle={event=>{if(event.target!==event.currentTarget)return;const open=event.currentTarget.open;if(open!==(openBeats[beat.id]===true))setOpenBeats(previous=>previous[beat.id]===open?previous:{...previous,[beat.id]:open});}}>
         <summary className="studio-beat-summary"><strong>{String(i + 1).padStart(2, '0')} · {beat.title || 'Untitled beat'}</strong><span>{({manual:'Manual',triggerVolume:'Area',weaponOwned:'Collection',forerunnerExtractionSettled:'Extraction',deviceActivated:'Terminal',encounterCleared:'Combat',escort:'Escort',timer:'Delay'} as const)[beat.trigger]}</span>{beat.squadBriefing&&<small>{squadBriefingIssue(beat)?'Check briefing':'Briefing'}</small>}{beat.hudObjective&&<small>HUD</small>}{beat.soundCue&&<small>Radio</small>}{beat.cinematicCue&&<small>Scene</small>}</summary>
         {openBeats[beat.id]===true&&<div className="studio-beat-body">

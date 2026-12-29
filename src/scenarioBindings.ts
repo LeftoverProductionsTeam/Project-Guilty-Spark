@@ -207,6 +207,27 @@ export function missionSpawnGroup(entry:CampaignGroup):CampaignGroup {
   return next;
 }
 
+/** Add a single mission-owned encounter without changing other groups or active rules. */
+export function addClearObjective(doc:QuickForgeDocument,missions:readonly MissionBeat[],name:string,id:string){
+  if(doc.gameMode!=='campaign'||doc.native)throw Error('Choose an editable campaign map.');
+  if(missions.length>=128)throw Error('Remove an objective before adding another.');
+  const groups=doc.campaignEncounters??[];
+  const matches=groups.filter(group=>group.name.toLowerCase()===name.toLowerCase());
+  if(matches.length!==1)throw Error('Choose a uniquely named encounter.');
+  const group=matches[0];
+  const conflict=missionFightConflict(missions,[group.name]);
+  if(conflict)throw Error(conflict);
+  const rule=competingMissionSpawn(doc.logic?.rules??[],group.name,true);
+  if(rule)throw Error('“'+rule.name+'” already starts this group. Choose another group or disable that rule.');
+  if(group.spawner?.minimum!=null||group.spawner?.respawnSeconds!=null)
+    throw Error('Turn off random amounts and respawning before using this group as a clear objective.');
+  if(Math.min(group.count??1,group.difficulty?.normal??1,group.difficulty?.insane??1)<1)
+    throw Error('Set at least one actor on every difficulty before adding this objective.');
+  const label=group.name.replaceAll('_',' ');
+  const beat:MissionBeat={id,title:'Clear '+label,objective:'Defeat '+label+'.',hudObjective:true,hudText:'Defeat '+label+'.',trigger:'encounterCleared',encounterName:group.name};
+  return {missions:[...missions,beat],quickForge:{...doc,campaignEncounters:groups.map(row=>row===group?missionSpawnGroup(row):row)}};
+}
+
 /** Invader can bind the first case-insensitive match and still exit successfully.
  * Drafts may reference missing tags, but an ambiguous existing name is unsafe. */
 export function requireUniqueCampaignBindings(doc:QuickForgeDocument,dependencies:readonly string[]){
