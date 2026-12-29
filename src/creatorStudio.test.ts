@@ -313,6 +313,29 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  expect(()=>addClearObjective(doc,[{...binding.missions[1],trigger:'manual'}],'bridge','clear')).toThrow(/renumber/);
  expect(extended.studio!.missions).toHaveLength(2);
 });
+it('reopens a revised encounter without moving the mission behind its callers or losing custom scripts',async()=>{
+ const project=campaignDraft(),doc=project.quickForge!;
+ doc.campaignEncounters=['guards','tower'].map(name=>({name,actorPath:'characters/guard',startActive:true,position:[1,2,3],count:2}));
+ const initial=addClearObjective(doc,[],'guards','clear');
+ const first=await prepareCampaignPlay({...project,quickForge:initial.quickForge,studio:{...project.studio!,missions:initial.missions}},false);
+ const caller={filename:'after.hsc',content:'; user source after mission'};
+ first.quickForge!.logic!.handwrittenSources!.push(caller);
+ const reopened:Project=JSON.parse(JSON.stringify(first));
+ expect(await prepareCampaignPlay(reopened,false)).toBe(reopened);
+ const swap=replaceClearGroup(reopened.quickForge!,reopened.studio!.missions,'clear','tower');
+ const revised=await prepareCampaignPlay({...reopened,quickForge:swap.quickForge,studio:{...reopened.studio!,missions:swap.missions}},false);
+ const saved:Project=JSON.parse(JSON.stringify(revised));
+ const files=saved.quickForge!.logic!.handwrittenSources!;
+ expect(files.map(row=>row.filename)).toEqual(['owned.hsc','gs_mission.hsc','after.hsc']);
+ expect(files[2]).toEqual(caller);
+ expect(files[1].content).toContain('(ai_place tower)');
+ expect(files[1].content).not.toContain('(ai_place guards)');
+ expect((await reviewNativeCampaignMission(saved)).binding.missions).toEqual(swap.missions);
+ expect(await prepareCampaignPlay(saved,false)).toBe(saved);
+ files.push({...caller,filename:'GS_MISSION.HSC'});
+ await expect(prepareCampaignPlay(saved,false)).rejects.toThrow(/duplicate/);
+ expect(files[3].content).toBe(caller.content);
+});
 it('prepares Play with startup once, refreshes revised objectives and protects custom edits',async()=>{
  const project=campaignDraft();
  project.studio!.missions=[{id:'wait',title:'Arrival',objective:'Wait',trigger:'timer',timerSeconds:2,encounterName:''}];

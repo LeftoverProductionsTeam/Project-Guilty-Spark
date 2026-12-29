@@ -846,7 +846,9 @@ export async function attachNativeCampaignMission(project:Project,activation:'ma
   if(sources.some(source=>source.filename.toLowerCase()==='gs_firefight.hsc'))
     throw Error('This campaign still has a survival controller. Review it in Logic / Events before explicitly removing it from this build.');
   if(missions.some(beat=>beat.createWeaponObject!=null))throw Error('Scheduled named weapon creation currently requires recovered native scenario source. Editable blank-map weapons use automatic placement; no source was replaced.');
-  const existing=sources.find(source=>source.filename.toLowerCase()==='gs_mission.hsc');
+  const matching=sources.filter(source=>source.filename.toLowerCase()==='gs_mission.hsc');
+  if(matching.length>1)throw Error('Multiple files are named gs_mission.hsc. In Logic / Events, rename or remove the duplicate before playing. No scripts were changed.');
+  const existing=matching[0];
   let previousCinematic=false;
   if(sources.some(source=>source.content.startsWith(nativeMissionBinding)&&source!==existing))
     throw Error('A renamed mission binding is still present. Preserve and reconcile source modules in Logic / Events.');
@@ -870,7 +872,8 @@ export async function attachNativeCampaignMission(project:Project,activation:'ma
     throw Error('Mission source exceeds the selected native target file budget. No text was truncated or replaced.');
   if(sources.length-(existing?1:0)+1+1+(isMcc?1:0)>(isMcc?16:8))
     throw Error('Mission exceeds the target script-file budget including generated logic/global source. Preserve all modules and reduce the selected build explicitly.');
-  logic.handwrittenSources=[...sources.filter(source=>source!==existing),module];
+  // Keep any scripts that call mission functions after the module that defines them.
+  logic.handwrittenSources=existing?sources.map(source=>source===existing?module:source):[...sources,module];
   return {...project,quickForge:{...doc,logic}};
 }
 
