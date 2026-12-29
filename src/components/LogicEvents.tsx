@@ -25,7 +25,7 @@ import {
 } from '../nativeLogic';
 import type { LogicAction, LogicEvent, LogicRule, NativeLogicSource } from '../nativeLogic';
 import { isSoloSurvivalMode } from '../firefight';
-import { haloSourceDeclarations } from '../haloScript';
+import { objectiveEvent, haloSourceDeclarations } from '../haloScript';
 import { downloadLocalText } from '../exportHelpers';
 import { NumberField } from './ui';
 
@@ -156,21 +156,41 @@ export default function LogicEvents({
   const crew=groups.find(g=>g.name===crewEncounter);
   const inactiveGroups = groups.filter(group => !group.startActive);
   const namedVehicles = campaign ? doc.placements.filter(p => p.tagClass === 'vehi' && p.nativeName) : [];
-  const dormantScripts = useMemo(() => {
-    const names = new Set<string>();
+  const scriptModules = useMemo(() => {
+    const names = new Map<string,string[]>();
     for (const module of doc.logic?.handwrittenSources ?? []) {
       try {
         for (const declaration of haloSourceDeclarations(module.content)) {
           const name = declaration.name;
           if (declaration.kind === 'script' && declaration.type === 'dormant' &&
-            /^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(name) && !/^gs_/i.test(name)) names.add(name);
+            /^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(name) && !/^gs_/i.test(name)) {
+            names.set(name,[...names.get(name)??[],module.filename]);
+          }
         }
       } catch {
         // The existing compiler reports errors in an unfinished source module.
       }
     }
-    return Array.from(names).sort();
+    return names;
   }, [doc.logic?.handwrittenSources]);
+  const dormantScripts=useMemo(()=>Array.from(scriptModules.keys()).sort(),[scriptModules]);
+  const moduleUsers=useMemo(()=>{
+    if(!selectedModule)return [];
+    const owned=new Set(Array.from(scriptModules)
+      .filter(([,files])=>files.includes(selectedModule.filename))
+      .map(([name])=>name.toLowerCase()));
+    return (logic?.rules??[]).filter(rule=>rule.actions.some(action=>
+      action.kind==='wakeScript'&&owned.has(action.scriptName.toLowerCase())));
+  },[scriptModules,selectedModule,logic?.rules]);
+  const objectiveActions=useMemo(()=>{
+    const names=new Map<string,string>();
+    if(campaign)missions?.forEach((beat,index)=>{
+      if(beat.trigger!=='manual'||beat.squadNumber)return;
+      const name=objectiveEvent({quickForge:doc},'gs_complete_'+(index+1));
+      if(name&&dormantScripts.includes(name))names.set(name,'Complete objective '+(index+1)+' · '+(beat.title.trim()||'Untitled'));
+    });
+    return names;
+  },[campaign,missions,doc,dormantScripts]);
   const extraction=useMemo(()=>extractionLayout(doc,{activationPowered:!missionGatedExtraction}),[doc,missionGatedExtraction]);
   const vehicleSelected=node?.type==='placement'&&node.value.tagClass==='vehi';
   const vehicleNamingUnavailable=vehicleSelected&&(!!doc.native||!['campaign','firefight','zombie'].includes(doc.gameMode));
@@ -553,7 +573,7 @@ export default function LogicEvents({
             }}
             signals={conquestSignals(doc)} rules={rules} logic={logic} trigger={trigger} selectedVehicle={vehicleSelected ? node.value.id : ''}
             allowCrew={campaign&&['haloCustomEdition','chupathingyCe','mccSteam'].includes(doc.runtimeId)} doors={doors} pickups={doc.placements.filter(p=>p.tagClass==='weap'||p.tagClass==='eqip')} selectedDoor={target} vehicles={namedVehicles} groups={groups} inactiveGroups={inactiveGroups}
-            dormantScripts={dormantScripts} campaign={campaign} survival={!doc.native && isSoloSurvivalMode(doc.gameMode)} onSelect={onSelect} changeRule={changeRule}
+            objectiveActions={objectiveActions} dormantScripts={dormantScripts} campaign={campaign} survival={!doc.native && isSoloSurvivalMode(doc.gameMode)} onSelect={onSelect} changeRule={changeRule}
             renameWriter={(id,index,name)=>{
               const current=latestDocument.current,next=logicDocument(current);
               renameSequenceWriter(next.rules,id,index,name);
@@ -735,7 +755,8 @@ export default function LogicEvents({
               >
                 Export original .hsc
               </button>
-              <button type="button" title="Exclude this module from the next build. Undo restores its exact source; the original file is untouched."
+              {moduleUsers.length>0&&<p className="forge-hint">Change the linked step before removing this file. Used by {moduleUsers.map(rule=>rule.name||rule.id).join(', ')}.</p>}
+              <button type="button" disabled={moduleUsers.length>0} title="Exclude this module from the next build. Undo restores its exact source; the original file is untouched."
                 onClick={()=>{
                   const next=logicDocument(doc);
                   next.handwrittenSources=handwritten.filter(module=>module.filename!==selectedModule.filename);
@@ -851,6 +872,7 @@ type SequenceProps = {
   vehicles: QuickForgeDocument['placements'];
   groups: NonNullable<QuickForgeDocument['campaignEncounters']>;
   inactiveGroups: NonNullable<QuickForgeDocument['campaignEncounters']>;
+  objectiveActions:Map<string,string>;
   dormantScripts: string[];
   campaign: boolean;
   survival: boolean;
@@ -1051,7 +1073,7 @@ export function CampaignFightSetup({doc,commit,missions,standalone=false}:{doc:Q
   </details>;
 }
 
-function RuleSequences({projectId,waves,rounds,allowCrew,hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
+function RuleSequences({projectId,waves,rounds,allowCrew,hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,objectiveActions,dormantScripts,
   campaign,mapName,mapVersion,survival,onSelect,renameWriter,changeRule,addSequence,duplicateRule,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
   const variables=sequenceVariables(logic?.rules??[]);
@@ -1108,8 +1130,11 @@ function RuleSequences({projectId,waves,rounds,allowCrew,hillIds,setStartLock,si
     {label:'Finish mission',action:{kind:'finishMission'}},
     {label:'Change alliance',action:{kind:'alliance',first:'player',second:'human',allied:true}},
     {label:'Set objective',action:{kind:'objective',text:'Objective updated.'}});
-  if (dormantScripts[0]) actions.push({label:'Start dormant script',action:{kind:'wakeScript',scriptName:dormantScripts[0]}});
-  const actionKey = (action:LogicAction) => 'value' in action ? action.kind+':'+action.value : action.kind;
+  for(const [scriptName,label] of objectiveActions)actions.push({label,action:{kind:'wakeScript',scriptName}});
+  const customScripts=dormantScripts.filter(name=>!objectiveActions.has(name));
+  if (customScripts[0]) actions.push({label:'Start dormant script',action:{kind:'wakeScript',scriptName:customScripts[0]}});
+  const actionKey = (action:LogicAction) => action.kind==='wakeScript'&&objectiveActions.has(action.scriptName)
+    ? 'objective:'+action.scriptName : 'value' in action ? action.kind+':'+action.value : action.kind;
   return <>
     <button type="button" disabled={(logic?.rules.length??0)>=32} onClick={()=>addSequence(eventFor(
       selectedVehicle && firstVehicle?.id===selectedVehicle ? 'vehicleOccupied' : trigger ? 'enter' : 'timer',
@@ -1394,10 +1419,10 @@ function RuleSequences({projectId,waves,rounds,allowCrew,hillIds,setStartLock,si
               </div>}
               {action.kind==='objective' && <label>Objective text<SequenceText kind="objective" label="Sequence objective text"
                 value={action.text} commit={text=>updateAction(index,{...action,text})}/></label>}
-              {action.kind==='wakeScript' && <label>Dormant script<select aria-label="Sequence dormant script" value={action.scriptName}
+              {action.kind==='wakeScript' && !objectiveActions.has(action.scriptName) && <label>Dormant script<select aria-label="Sequence dormant script" value={action.scriptName}
                 onChange={e=>updateAction(index,{...action,scriptName:e.target.value})}>
                 {!dormantScripts.includes(action.scriptName)&&<option value={action.scriptName}>{action.scriptName} · unavailable</option>}
-                {dormantScripts.map(name=><option key={name}>{name}</option>)}
+                {customScripts.map(name=><option key={name} value={name}>{name}</option>)}
               </select></label>}
             </li>;
           })}

@@ -1321,6 +1321,18 @@ it('links a visual event to a prepared manual objective without replacing custom
  expect(objectiveEvent(prepared,'gs_complete_1')).toBeUndefined();
  expect(objectiveEvent(JSON.parse(JSON.stringify(linked)),'gs_complete_1')).toBe('finish_exit_2');
  expect(await connectObjectiveEvent(linked,'exit')).toBe(linked);
+ const {default:LogicEvents}=await import('./components/LogicEvents');
+ const doc=structuredClone(linked.quickForge!);
+ doc.objectives=[];
+ doc.logic!.rules.push({id:'timer',name:'Evacuate',enabled:true,once:true,event:{kind:'timer',seconds:10},
+   actions:[{kind:'wakeScript',scriptName:'finish_exit_2'},{kind:'wakeScript',scriptName:'finish_exit'}]});
+ const html=renderToStaticMarkup(createElement(LogicEvents,{document:doc,node:null,missions:linked.studio!.missions,
+   initiallyOpen:true,commit:()=>{},onSelect:()=>{}}));
+ expect(html).toContain('value="objective:finish_exit_2" selected="">Complete objective 1 · Exit');
+ expect(html.match(/aria-label="Sequence dormant script"/g)).toHaveLength(1);
+ expect(html).toContain('Used by Evacuate.');
+ expect(html).toContain('disabled="" title="Exclude this module');
+ expect(html).toContain('value="finish_exit" selected="">finish_exit');
  linked.studio!.missions[0].title='Revised';
  await expect(connectObjectiveEvent(linked,'exit')).rejects.toThrow('Prepare');
 });

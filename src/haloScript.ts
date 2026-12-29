@@ -718,7 +718,7 @@ export interface NativeMissionReview {
   localMissions:NativeMissionBinding['missions'];
   localShots:CameraShot[];
 }
-export function objectiveEvent(project:Project,callback:string){
+export function objectiveEvent(project:Pick<Project,'quickForge'>,callback:string){
   for(const source of project.quickForge?.logic?.handwrittenSources??[]){
     const match=/^\(script dormant (finish_[a-z0-9_]{1,24})\s+\(([a-z0-9_]+)\)\s*\)\s*$/.exec(source.content);
     if(match?.[2]===callback)return match[1];

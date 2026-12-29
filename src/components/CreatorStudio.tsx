@@ -943,7 +943,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
           </div>}
         {beat.trigger==='manual' && !beat.squadNumber && !recoveredSource && project.quickForge?.gameMode==='campaign' && (()=>{
           const event=objectiveEvent(project,manualCallback(beat,i+1));
-          return event?<p>In Logic / Events, add <strong>Start dormant script</strong> and select <strong>{event}</strong>. An early signal counts when this objective starts.</p>
+          return event?<p>In Logic / Events, choose <strong>Complete objective {i+1} · {beat.title.trim()||'Untitled'}</strong> as a sequence step. An early signal counts when this objective starts.</p>
             :!project.quickForge?.logic?.handwrittenSources?.some(file=>file.content.startsWith(nativeMissionBinding))
               ?<p>Choose Prepare mission for native build to connect this objective to Logic / Events.</p>
               :<button type="button" disabled={preparingMission} onClick={()=>void linkObjective(beat.id)}>Connect to Logic / Events</button>;
