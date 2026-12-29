@@ -1583,11 +1583,11 @@ export default function App() {
       const result = existing ? {
         project:target,asset:existing,warnings:[],
         mesh:await call<MeshData>('asset_mesh',{id:target.id,...assetMeshScope(target,existing)}),
-      } : await call<AssetResult | null>('import_asset', { id: target.id,libraryOnly:true,...(typeof path==="object"?{copied:path}:path?{path}:{}),...(expectedSha256?{expectedSha256}:{}) });
+      } : await call<AssetResult | null>('import_asset', { id: target.id,libraryOnly:true,...(typeof path==="object"?{copied:{name:path.name,obj:path.obj}}:path?{path}:{}),...(expectedSha256?{expectedSha256}:{}) });
       if (result) {
         const latest=documentsRef.current.documents.find(document=>document.id===target.id)?.history.current;
         const {object:imported,project,assignedArtwork}=placeImportedScenery(target,latest??undefined,result,
-          documentsRef.current.documents.find(doc=>doc.id===target.id)?.inspection,position,!!existing);
+          documentsRef.current.documents.find(doc=>doc.id===target.id)?.inspection,position,!!existing,typeof path==='object'?path.impact:undefined);
         if(!existing)dispatchDocument({type:'history',id:target.id,action:{type:'assets',project:result.project}});
         dispatchDocument({type:'mesh',id:target.id,...assetMeshScope(result.project,result.asset),mesh:result.mesh});
         if(!edit(project,'Place imported model '+result.asset.name))return;

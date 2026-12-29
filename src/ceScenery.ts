@@ -1,3 +1,4 @@
+import { ceImpactMaterials } from './haloObj';
 import { importedPlacement } from './modelImport';
 import type { Asset, AssetResult, CeSceneryLod, MapInspection, MeshData, OpenProject, Project, Tag, Vec3 } from './types';
 import { assignNearModel, nearModelChoices } from './ceSceneryLods';
@@ -50,6 +51,12 @@ export function ceShaderChoices(shaders: CeMapShaders) {
     .sort(([a], [b]) => a.localeCompare(b));
 }
 
+export function impactSuffix(path?:string) {
+  return path?.match(/^scenery\/spark_art\/gs_[a-f0-9]{32}_art(_[0-9])$/)?.[1]??'';
+}
+export function usesSavedTexture(path:string,base?:string) {
+  return !!base && path===base+impactSuffix(path);
+}
 export function savedSceneryPath(digest?:string|null) {
   return digest && /^[a-f0-9]{64}$/.test(digest)
     ? 'scenery/spark_art/gs_'+digest.slice(0,32)+'_art' : undefined;
@@ -59,20 +66,21 @@ export function savedSceneryPath(digest?:string|null) {
 // the same undoable placement. Never infer artwork from the file name.
 export function placeImportedScenery(target:Project,latest:Project|undefined,
   result:Pick<AssetResult,'project'|'asset'|'mesh'>,inspection:MapInspection|null|undefined,
-  position?:Vec3,reuse=false){
+  position?:Vec3,reuse=false,impact=''){
   const {object,project:placed}=importedPlacement(target,latest,result,position,reuse);
-  const project=applyCopiedSceneryArtwork(placed,inspection,result.asset,result.mesh,reuse);
+  const project=applyCopiedSceneryArtwork(placed,inspection,result.asset,result.mesh,reuse,impact);
   return {object,project,assignedArtwork:project!==placed};
 }
 
 // A fresh one-material transfer is unambiguous. Never change a reused model's
 // existing placements, even if its creator deliberately left it unassigned.
 export function applyCopiedSceneryArtwork(project:Project,inspection:MapInspection|null|undefined,
-  asset:Asset,mesh:MeshData,reused:boolean):Project {
+  asset:Asset,mesh:MeshData,reused:boolean,impact=''):Project {
   const path=savedSceneryPath(mesh.artworkSha256);
   if (!path || reused || !asset.hasUvs || asset.materials.length!==1 ||
       project.ceSceneryMaterials?.[asset.id] || !isCeSourceBuild(project,inspection)) return project;
-  return assignCeShader(project,asset,asset.materials[0],path);
+  const index=ceImpactMaterials.findIndex(([id])=>id===impact);
+  return assignCeShader(project,asset,asset.materials[0],index<0?path:path+'_'+index);
 }
 
 // Only locally bound artwork uses negative renderer IDs. Native tag IDs are unsigned.
@@ -82,7 +90,7 @@ export function savedScenerySlots(assets:Asset[],meshes:Record<string,MeshData>,
   for (const asset of assets) {
     const digest=meshes[asset.id]?.artworkSha256;
     const path=savedSceneryPath(digest);
-    if (!digest || !path || slots.has(digest) || !Object.values(bindings[asset.id]??{}).includes(path)) continue;
+    if (!digest || !path || slots.has(digest) || !Object.values(bindings[asset.id]??{}).some(value=>usesSavedTexture(value,path))) continue;
     slots.set(digest,{id:-1-slots.size,assetId:asset.id,assetSha256:asset.sha256});
   }
   return slots;
@@ -121,7 +129,7 @@ export function cePreviewMeshes(shaders: CeMapShaders, slots = new Map<string,{i
     for (const {name,indexStart,indexCount} of mesh.parts) {
       if (!Object.hasOwn(bindings, name)) continue;
       const digest=mesh.artworkSha256;
-      const tag = digest && bindings[name]===savedSceneryPath(digest)
+      const tag = digest && usesSavedTexture(bindings[name],savedSceneryPath(digest))
         ? slots.get(digest) : shaders.get(bindings[name]);
       if (!tag) continue;
       materialRanges.push({indexStart,indexCount,shaderTagId:tag.id,bspIndex:0,lightmapIndex:0,
@@ -253,7 +261,7 @@ export function transferCeMaterials(
     if (!Object.hasOwn(bindings,name) || !originalNames.has(name) || Object.hasOwn(prior,name)) return [];
     const path = bindings[name];
     if (path.startsWith('scenery/spark_art/'))
-      return path===privatePath && !local.has(path) ? [[name,path]] : [];
+      return usesSavedTexture(path,privatePath) && !local.has(path) ? [[name,path]] : [];
     const shader = donor.get(path);
     return shader && local.get(path)?.class===shader.class ? [[name,path]] : [];
   });

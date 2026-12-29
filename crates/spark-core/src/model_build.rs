@@ -722,6 +722,14 @@ impl Model {
 
 const ART_ROOT:&str="scenery/spark_art/";
 
+// CE MaterialType order, shared with ceImpactMaterials in haloObj.ts.
+const IMPACTS:[&str;10]=["dirt","sand","stone","snow","wood","metal_hollow","metal_thin","metal_thick","rubber","glass"];
+fn saved_impact(path:&str)->Option<&'static str>{
+    if path.ends_with("_art"){return Some("dirt")}
+    let (_,suffix)=path.rsplit_once("_art_")?;
+    if suffix.len()!=1{return None}
+    IMPACTS.get(suffix.parse::<usize>().ok()?).copied()
+}
 fn verify_saved_shader(fields:&str,path:&str)->Result<()> {
     let mut rows=fields.lines().map(str::trim);
     let expected=format!("{path}.bitmap");
@@ -729,8 +737,8 @@ fn verify_saved_shader(fields:&str,path:&str)->Result<()> {
     // Halo interprets the default zero scales as one.
     let unit=(0..2).all(|_|rows.next().and_then(|s|s.parse::<f32>().ok())
         .is_some_and(|scale|scale==0. || scale==1.));
-    if !linked || !unit || rows.next()!=Some("0") || rows.next()!=Some("0") || rows.next().is_some(){
-        return invalid(format!("Invader could not confirm the texture, scale or transparency for {path}. Check the connected Invader version before rebuilding"));
+    if !linked || !unit || rows.next()!=Some("0") || rows.next()!=Some("0") || rows.next()!=saved_impact(path) || rows.next().is_some(){
+        return invalid(format!("Invader could not confirm the texture, impact material, scale or transparency for {path}. Check the connected Invader version before rebuilding"));
     }
     Ok(())
 }
@@ -747,7 +755,11 @@ impl<T: ModelPlacements> Plan<T> {
             for path in &model.shader_paths {
                 if !T::CE || !path.to_ascii_lowercase().starts_with(ART_ROOT) {continue}
                 let digest=model.expected_mesh.artwork_sha256.as_deref().ok_or_else(||fail("Copy this model with its texture or choose an existing shader"))?;
-                if digest.len()!=64 || !digest.bytes().all(|b|b.is_ascii_hexdigit()) || path!=&format!("{ART_ROOT}gs_{}_art",&digest[..32]){
+                if digest.len()!=64 || !digest.bytes().all(|b|b.is_ascii_hexdigit()){
+                    return invalid("Copy the original CE texture again");
+                }
+                let base=format!("{ART_ROOT}gs_{}_art",&digest[..32]);
+                if path!=&base && !(path.starts_with(&base) && path.len()==base.len()+2 && saved_impact(path).is_some()){
                     return invalid("Choose this model's saved texture again before building");
                 }
                 if model.artwork_header.is_none() {
@@ -865,9 +877,10 @@ impl<T: ModelPlacements> Plan<T> {
             let tag=path.replace('/',"\\");
             let fields=runner.run(edit,&["-t".into(),stage.to_string_lossy().into_owned(),"-N".into(),"-S".into(),
                 "base_map".into(),format!("{tag}.bitmap"),
+                "-S".into(),"material_type".into(),saved_impact(&path).ok_or_else(||fail("Select a CE impact material again"))?.into(),
                 "-G".into(),"base_map".into(),"-G".into(),"map_u_scale".into(),"-G".into(),"map_v_scale".into(),
                 "-G".into(),"shader_model_flags.two_sided".into(),"-G".into(),"shader_model_flags.not_alpha_tested".into(),
-                format!("{tag}.shader_model")],workspace,"scenery-artwork",24)?;
+                "-G".into(),"material_type".into(),format!("{tag}.shader_model")],workspace,"scenery-artwork",24)?;
             verify_saved_shader(&fields,path)?;
             crate::reject_links(&shader)?;
             if !shader.is_file(){return invalid("Invader did not create the saved texture shader")}

@@ -103,6 +103,10 @@ it('restores embedded artwork on file placement and preserves later shader choic
   const first=placeImportedScenery(base,base,file,inspection,[4,5,6]);
   expect(first.assignedArtwork).toBe(true);
   expect(first.object.position).toEqual([4,5,6]);
+  const steel=placeImportedScenery(base,base,file,inspection,[4,5,6],false,'metal_thin');
+  const bindings=steel.project.ceSceneryMaterials;
+  expect(bindings?.stone?.billboard).toBe(savedSceneryPath(mesh.artworkSha256)+'_6');
+  expect(savedScenerySlots([model],{stone:mesh},bindings).size).toBe(1);
   expect(first.project.ceSceneryMaterials?.stone?.billboard).toBe(savedSceneryPath(mesh.artworkSha256));
   expect(base.scene).toEqual([]);
   const edited=assignCeShader(first.project,model,'billboard','props/rock');

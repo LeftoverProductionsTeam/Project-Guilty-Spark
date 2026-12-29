@@ -21,6 +21,9 @@ it('changes only the selected texture and keeps both models across Undo, Redo an
   const revised={project:{...start,assets:[source,copy]},asset:copy,warnings:[],
     mesh:{source:'obj',label:'copy',positions:[],indices:[],artworkSha256:'d'.repeat(64)}};
   const next=reviseSceneryArtwork(start,'one',source,revised);
+  const metal={...start,ceSceneryMaterials:{old:{Trim:'scenery/spark_art/gs_'+'a'.repeat(32)+'_art_6'}}};
+  expect(reviseSceneryArtwork(metal,'one',source,revised).ceSceneryMaterials?.new?.Trim)
+    .toBe('scenery/spark_art/gs_'+'d'.repeat(32)+'_art_6');
   expect(next.scene[0]).toEqual({...start.scene[0],assetId:'new'});
   expect(next.scene[1]).toEqual(start.scene[1]);
   expect(next.ceSceneryMaterials).toEqual({old:{Trim:'props/metal'},new:{Trim:'scenery/spark_art/gs_'+'d'.repeat(32)+'_art'}});

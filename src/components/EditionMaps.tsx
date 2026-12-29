@@ -168,13 +168,15 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       const stem=mesh.label.split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60)||'model';
       const name='h2_'+stem+'_'+datum.toString(16);
       const obj=exportMeshObj(mesh,name);
+      const selected=withTexture&&withCollision&&includeTag?impact:'';
       const model={name,obj:[
         '# Halo 2 MCC map SHA-256 '+map.sha,
         '# Render model '+datum.toString(16)+' shader '+shader.toString(16),
         '# Bitmap '+result.datum.toString(16)+' image '+image+' payload SHA-256 '+result.hash,
+        ...(selected?['# CE impact '+selected]:[]),
         obj.text+physics,
       ].join('\n')};
-      setModelCopy(withTexture?withModelArtwork(model,result.encoded,result.hash):model,withTexture?artwork(result.bytes):undefined);
+      setModelCopy(withTexture?{...withModelArtwork(model,result.encoded,result.hash),impact:selected}:model,withTexture?artwork(result.bytes):undefined);
       setProblem('');
     }catch(error){setProblem(String(error));}
     finally{setBusy(false);}
@@ -202,6 +204,12 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       {collision!==undefined&&<button type="button" aria-pressed={!!overlay} disabled={busy} onClick={toggleCollision}>
         {overlay?'Hide collision':'Show collision'}</button>}
       {overlay&&<small>Gold outline · Halo 2 collision · {overlay.indices.length/3} triangles</small>}
+      {collision!==undefined&&includeTag&&<label>CE impact material
+        <select value={impact} disabled={busy} onChange={e=>setImpact(e.target.value)}>
+          <option value="">Assign later</option>
+          {ceImpactMaterials.map(([id,name])=><option key={id} value={id}>{name}</option>)}
+        </select>
+      </label>}
       {result.bytes.byteLength<=16*1024*1024&&<button type="button" disabled={busy}
         title="Place from the Asset Library. New single-material CE models use the saved texture automatically."
         onClick={()=>copyModel(collision!==undefined,true)}>
@@ -216,12 +224,6 @@ function EditionImage({map,index,model,collision}:{map:Layout;index:number;model
       {collision!==undefined&&<button type="button" disabled={busy} onClick={()=>exportBundle(true)}
         title="Includes a separate collision.obj in the same coordinates. Physics settings are excluded.">Export ZIP with collision</button>}
       {collision!==undefined&&<>
-        {includeTag&&<label>CE impact material
-          <select value={impact} disabled={busy} onChange={e=>setImpact(e.target.value)}>
-            <option value="">Assign later</option>
-            {ceImpactMaterials.map(([id,name])=><option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>}
         <button type="button" disabled={busy} onClick={()=>exportBundle(true,true)}>Export Halo CE source ZIP</button>
         <small>Model, collision and original DDS included. {tiffSupported&&haloTiffSize(result.decoded)<=SOURCE_FILE_LIMIT?'The bitmaps folder includes the selected image as a TIFF.':tiffSupported?'Use Export TIFF separately for this large image.':'This image exceeds the TIFF size limit.'} {includeTag?impact?'The chosen material applies to every collision surface. The CE shader keeps the original mip levels.':'The CE shader keeps the original mip levels. Choose a collision material before compiling.':'Create a CE bitmap and assign the model and collision materials before compiling.'}</small>
       </>}

@@ -1,4 +1,4 @@
-import {assignCeShader, savedSceneryPath} from './ceScenery';
+import {assignCeShader, savedSceneryPath, impactSuffix} from './ceScenery';
 import { assignNearModel, nearModelChoices } from './ceSceneryLods';
 import type { Asset, AssetResult, Project } from './types';
 
@@ -10,7 +10,7 @@ export function reviseSceneryArtwork(latest:Project,placementId:string,original:
       original.triangles!==asset.triangles || latest.scene.some(row=>row.assetId===asset.id))
     throw Error('The revised model could not be matched to this placement. The original is unchanged.');
   const {project}=reviewedGeometryRevision(latest,original.id,result,asset.sha256,placementId);
-  return assignCeShader(project,asset,asset.materials[0],path);
+  return assignCeShader(project,asset,asset.materials[0],path+impactSuffix(latest.ceSceneryMaterials?.[original.id]?.[original.materials[0]]));
 }
 
 function sameGeometry(a: Asset, b: Asset) {

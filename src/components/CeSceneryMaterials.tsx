@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ceShaderChoices, ceShaderPath, savedSceneryPath, type CeMapShaders } from '../ceScenery';
+import { ceImpactMaterials } from '../haloObj';
+import { impactSuffix, usesSavedTexture, ceShaderChoices, ceShaderPath, savedSceneryPath, type CeMapShaders } from '../ceScenery';
 import { decodeBoundedBase64 } from '../boundedBase64';
 import { copyTexture, currentTexture, subscribeTexture } from '../haloDds';
 import { ArtworkReview, sceneryArtworkTarget, type LocalBitmapPreview } from './MaterialBitmapSwap';
@@ -254,7 +255,7 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
 }) {
   const choices = useMemo(() => ceShaderChoices(shaders), [shaders]);
   const binding = (material: string) => paths && Object.hasOwn(paths, material) ? paths[material] : '';
-  const privatePath = savedSceneryPath(artworkDigest);
+  const savedBase = savedSceneryPath(artworkDigest);
   const count = asset.materials.filter(binding).length;
   return <fieldset data-asset-id={asset.id} disabled={disabled} style={{minWidth:0,display:'grid',gap:'var(--gs-ui-gap)'}}>
     <legend>CE scenery materials</legend>
@@ -278,6 +279,7 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
     {lod && <NearModel far={asset} options={lod}/>}
     {asset.materials.map(name => {
       const path = binding(name);
+      const privatePath=usesSavedTexture(path,savedBase)?path:savedBase;
       const tag = shaders.get(path);
       const preview = path === privatePath ? 'Saved texture selected for the next CE build.'
         : tag === null ? 'Multiple shaders share this path. Choose a unique shader.'
@@ -290,6 +292,12 @@ export default function CeSceneryMaterials({ asset, shaders, paths, assign, disa
       return <div key={JSON.stringify([asset.id,name,path])} style={{minWidth:0}}>
         <ShaderField material={name} privatePath={privatePath} value={path} choices={choices} assign={value => assign(name,value)}
           shaderId={tag?.id} preview={preview} onOpenShader={onOpenShader} artwork={artwork}/>
+        {savedBase&&path===privatePath&&<label>CE impact material
+          <select disabled={disabled} value={impactSuffix(path)} onChange={e=>assign(name,savedBase+e.target.value)}>
+            <option value="">Default (dirt)</option>
+            {ceImpactMaterials.map(([id,label],i)=><option key={id} value={'_'+i}>{label}</option>)}
+          </select>
+        </label>}
         {privatePath && <button type="button" disabled={path===privatePath}
           title="Build a separate CE material with the saved texture. Shared artwork stays unchanged."
           onClick={()=>assign(name,privatePath)}>{path===privatePath?'Using saved texture':'Use saved texture in CE build'}</button>}

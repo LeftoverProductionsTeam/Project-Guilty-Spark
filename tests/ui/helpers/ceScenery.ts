@@ -13,7 +13,7 @@ const padMaterial = 'example_tutorial_metal_floor';
 type ExtraModel = { file: string; x: number; slot: string; importedNatively?: boolean; copiedFrom?: string };
 const shader = 'scenery/rocks/boulder_doublewide/shaders/boulder_doublewide';
 // A normalized filename would conflate these two authored material slots.
-const signShader = 'scenery/spark_art/gs_ccc6e114425f0928768a4e69cc9e8f8d_art';
+const signShader = 'scenery/spark_art/gs_ccc6e114425f0928768a4e69cc9e8f8d_art_6';
 const secondPad = {material:padMaterial.replaceAll('_',' '), shader:'scenery/rocks/boulder/shaders/boulder'};
 // Only the single-player recorded-view fixture needs a repeatable random spawn.
 // Derive heading and position from the original CE inspection, never the edited scene.
@@ -596,11 +596,18 @@ export async function editCeScenery(main: Page, opened: OpenProject, revision = 
         .filter(item=>item.shader<0).map(({levels,generated})=>({levels,generated}));
     };
     await useSaved.click();
+    const defaultShader=signShader.slice(0,-2);
+    await expect(choice).toHaveValue(defaultShader);
+    await group.getByLabel('CE impact material').selectOption('_6');
     await expect(choice).toHaveValue(signShader);
     await expect.poll(privateTextures,{timeout:30000}).toEqual([{levels:7,generated:false}]);
     await main.keyboard.press('Control+z');
+    await expect(choice).toHaveValue(defaultShader);
+    await main.keyboard.press('Control+z');
     await expect(choice).toHaveValue(shader);
     await expect.poll(privateTextures).toEqual([]);
+    await main.keyboard.press('Control+y');
+    await expect(choice).toHaveValue(defaultShader);
     await main.keyboard.press('Control+y');
     await expect(choice).toHaveValue(signShader);
     await expect.poll(privateTextures,{timeout:30000}).toEqual([{levels:7,generated:false}]);

@@ -7374,7 +7374,7 @@ try{
           const group=main.getByRole('group',{name:'CE scenery materials',exact:true});
           const choice=group.getByRole('combobox',{name:'Halo shader for '+sign.material,exact:true});
           const payloadSha256='b9333b607c88a74d3fe3794d7d6924aad12c85c38f73aeef1fc27200dd9b1aeb';
-          const shader='scenery/spark_art/gs_'+payloadSha256.slice(0,32)+'_art';
+          const shader='scenery/spark_art/gs_'+payloadSha256.slice(0,32)+'_art_6';
           await expect(choice).toHaveValue(sign.shader);
           await group.getByRole('button',{name:'Use copied texture on this placement',exact:true}).click();
           await expect(choice).toHaveValue(shader,{timeout:30000});

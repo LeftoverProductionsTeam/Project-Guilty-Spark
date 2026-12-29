@@ -32,7 +32,7 @@ export function importedPlacement(target:Project,latest:Project|undefined,
 
 // One explicitly selected source per window. Placement uses the usual project
 // asset writer, so no temporary file or editor-only reference survives Save.
-export type CopiedModel={name:string;obj:string};
+export type CopiedModel={name:string;obj:string;impact?:string};
 export function withModelArtwork(model:CopiedModel, encoded:string, payloadHash:string):CopiedModel{
   if(!/^[a-f0-9]{64}$/.test(payloadHash)||encoded.length>Math.ceil(16*1024*1024/3)*4)
     throw Error('Choose a texture up to 16 MiB.');
