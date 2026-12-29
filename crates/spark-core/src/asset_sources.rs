@@ -189,6 +189,34 @@ pub fn prepare(
     })
 }
 
+/// Register generated geometry through the same parser as a file import.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CopiedModel {
+    name: String,
+    obj: String,
+}
+
+pub fn prepare_copy(copy: CopiedModel) -> Result<ModelSource> {
+    if !copy.name.starts_with("h2_") || copy.name.len() > 80
+        || !copy.name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        || copy.obj.len() as u64 > BYTE_LIMIT {
+        return invalid("Copy the model again from the Halo 2 preview.");
+    }
+    let mut imported = assets::parse_obj(&copy.obj)?;
+    if !imported.complete_uvs || imported.mesh.normals.len() != imported.mesh.positions.len()
+        || imported.materials.len() != 1 {
+        return invalid("Choose a rigid model with one material, complete normals and texture coordinates.");
+    }
+    imported.warnings.push("Only visible geometry was copied. Assign a CE material before building. Collision is generated from closed geometry.".into());
+    Ok(ModelSource {
+        name: format!("{}.obj", copy.name),
+        original: None,
+        bytes: copy.obj.into_bytes(),
+        imported,
+    })
+}
+
 pub fn register(
     lib: &Library,
     project_id: &str,
@@ -313,6 +341,19 @@ fn preserve(path: &Path, bytes: &[u8], created: &mut Vec<(PathBuf, FileRevision)
 mod tests {
     use super::*;
     use crate::model_build;
+
+    #[test]
+    fn copied_model_uses_obj_validation() -> Result<()> {
+        let obj = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nvn 0 0 1\nusemtl shader_abc\nf 1/1/1 2/2/1 3/3/1\n";
+        let make = |name:&str, text:&str| prepare_copy(CopiedModel{name:name.into(),obj:text.into()});
+        let model = make("h2_sign", obj)?;
+        assert!(model.original.is_none());
+        assert_eq!(model.bytes, obj.as_bytes());
+        assert_eq!(model.imported.materials, ["shader_abc"]);
+        assert!(make("h2_../sign", obj).is_err());
+        assert!(make("h2_sign", &obj.replace("1/1/1","1//1")).is_err());
+        Ok(())
+    }
 
     #[test]
     fn multiword_slots_save_reopen_and_keep_source_separate() -> Result<()> {

@@ -1,3 +1,18 @@
+// One explicitly selected source per window. Placement uses the usual project
+// asset writer, so no temporary file or editor-only reference survives Save.
+export type CopiedModel={name:string;obj:string};
+let selection:CopiedModel|null=null;
+const listeners=new Set<()=>void>();
+export const currentModelCopy=()=>selection;
+export function subscribeModelCopy(listener:()=>void){
+  listeners.add(listener);
+  return ()=>{listeners.delete(listener);};
+}
+export function setModelCopy(source:CopiedModel|null){
+  selection=source;
+  for(const listener of listeners)listener();
+}
+
 /** Dropped FBX files keep the animation route. The model picker explicitly
  * requests static geometry from the same file type. */
 export function isModelDrop(path: string): boolean {

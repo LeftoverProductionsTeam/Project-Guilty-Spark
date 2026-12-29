@@ -44,6 +44,8 @@ C-001 texture source. The CE archive now includes a material-named TIFF in bitma
 
 C-001 existing CE bitmap replacement. Copy texture for CE holds one original DDS per window. Shared tag can preview the copy, and native artwork review can propose replacing a compatible working bitmap. This replaces shared artwork, not a new shader or tag. The existing artwork path fits the top image to the target, then Invader rebuilds levels. Original mip bytes are retained in the copy only. All five sign DDS files passed byte comparison across copy and replacement. Clearing and invalid input handling passed. Installed material preview and candidate build remain open.
 
+C-001 direct placement. Copy model for CE keeps one visible mesh in the window. Asset Library → Place copied model sends its generated OBJ and source identity comments through the existing project asset writer. Successful import clears the pending copy. Use Details for a CE material. This path uses render-derived collision eligibility, not the separate Halo 2 hull. Zanzibar model copy and clear passed in memory. Native registration, Undo, reopening, build and gameplay remain pending.
+
 ## Remaining experiments
 
 All gates untested for C-002 materials, C-003 weapons, C-004 vehicles, C-005 characters, C-006 equipment, C-007 environment, C-008 mixed combat, C-009 disposable MegaWorld derivative and C-010 reverse conversion. Track each host independently.

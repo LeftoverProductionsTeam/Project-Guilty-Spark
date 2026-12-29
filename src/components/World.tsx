@@ -1458,7 +1458,7 @@ export default function World({
     applySelection(id);
     if(!xrActive)inspector.show('details');
   }
-  async function importMesh(position?:Vec3,path?:string){
+  async function importMesh(position?:Vec3,path?:string|import("../modelImport").CopiedModel){
     if(!library||library.busy)return;
     const valid=beginAssetImport();
     const id=await library.onImportModel(position,path);
@@ -3817,7 +3817,7 @@ export default function World({
             replace={(item) => {
               if (chosen&&canReplace) void dropAsset(item.key, chosen.position, chosen.id);
             }}
-            importModel={() => void importMesh(viewPoint())}
+            importModel={copy => void importMesh(viewPoint(),copy)}
             importSound={() =>
               void library.onImportSound(viewPoint()).then((added) => {
                 if (added) revealPanel('map-sounds');

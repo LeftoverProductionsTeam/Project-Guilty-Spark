@@ -2658,8 +2658,22 @@ async fn copy_project_asset(
     }).await.map_err(error)?
 }
 #[tauri::command]
-async fn import_asset(app: tauri::AppHandle, window: tauri::WebviewWindow, id: String, path: Option<PathBuf>, expected_sha256: Option<String>, library_only: Option<bool>) -> Reply<Option<AssetResult>> {
+async fn import_asset(app: tauri::AppHandle, window: tauri::WebviewWindow, id: String, path: Option<PathBuf>, expected_sha256: Option<String>, library_only: Option<bool>, copied: Option<core::asset_sources::CopiedModel>) -> Reply<Option<AssetResult>> {
     let owner=window.label().to_string();
+    if let Some(copy) = copied {
+        if path.is_some() || expected_sha256.is_some() {
+            return Err("Choose either a file or a copied model.".into());
+        }
+        return tauri::async_runtime::spawn_blocking(move || {
+            let state = app.state::<AppState>();
+            check_document_owner(&state,&id,&owner)?;
+            let model=core::asset_sources::prepare_copy(copy).map_err(error)?;
+            check_document_owner(&state,&id,&owner)?;
+            let lib=lock(&state.library)?;
+            let (project,asset,imported)=core::asset_sources::register(&lib,&id,model,library_only==Some(true)).map_err(error)?;
+            Ok(Some(AssetResult{project,asset,mesh:imported.mesh,warnings:imported.warnings}))
+        }).await.map_err(error)?;
+    }
     let path=if let Some(path)=path{path}else{let file = rfd::AsyncFileDialog::new()
         .set_title("Import a static model")
         .add_filter("Static models", &["obj","glb","gltf","jms","fbx"])

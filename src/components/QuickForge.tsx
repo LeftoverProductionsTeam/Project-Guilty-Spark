@@ -2743,7 +2743,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   'error',
                 );
             }}
-            importModel={() => void library.onImportModel(viewPoint())}
+            importModel={copy => void library.onImportModel(viewPoint(),copy)}
             importSound={() =>
               void library.onImportSound(viewPoint()).then((added) => {
                 if (added) revealPanel('map-sounds');

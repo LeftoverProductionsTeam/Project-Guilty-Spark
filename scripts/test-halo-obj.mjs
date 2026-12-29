@@ -38,6 +38,15 @@ if(process.argv.includes('--zanzibar-section')){
     console.log('Collision passed');
   }
   const result=exportMeshObj(model,'no_swimming');
+  const {setModelCopy,currentModelCopy,subscribeModelCopy}=await import('../src/modelImport.ts');
+  const changes=[];
+  const stop=subscribeModelCopy(()=>changes.push(currentModelCopy()?.name));
+  setModelCopy({name:'h2_no_swimming_e2de00c8',obj:result.text});
+  const placement=structuredClone(currentModelCopy());
+  setModelCopy(null);
+  stop();
+  assert.deepEqual(changes,['h2_no_swimming_e2de00c8',undefined]);
+  assert.equal(placement.obj,result.text);
   assert.equal(result.vertices,40);
   assert.equal(result.triangles,24);
   assert(result.includesUvs&&result.includesNormals);

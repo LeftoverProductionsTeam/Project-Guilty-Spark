@@ -1,5 +1,5 @@
 import {getForerunnerPreview} from './forerunnerPreview';
-import {isAnimationDrop, isAssetDrop, isModelDrop} from './modelImport';
+import {currentModelCopy,setModelCopy,isAnimationDrop, isAssetDrop, isModelDrop} from './modelImport';
 import {localCeCampaign,localCeMultiplayer} from './multiplayerSetup';
 import {isCeSourceBuild, transferCeDetail, transferCeMaterials} from './ceScenery';
 import {librarySource} from './useAssetLibrarySources';
@@ -1569,7 +1569,7 @@ export default function App() {
     const jobId = await call<string>('quickforge_build', { projectId: project.id });
     setActiveJob(jobId);
   }
-  async function importAsset(position?:Vec3,path?:string,expectedSha256?:string,expectedProjectId?:string) {
+  async function importAsset(position?:Vec3,path?:string|import("./modelImport").CopiedModel,expectedSha256?:string,expectedProjectId?:string) {
     const target=historyRef.current.current;
     if (!target) return;
     if(expectedProjectId&&target.id!==expectedProjectId){notice('Return to the handoff’s map before importing this geometry.','error');return;}
@@ -1579,8 +1579,9 @@ export default function App() {
       // Keep the imported file in the library. Placement belongs to document history,
       // so Undo or closing without saving must not leave a second mesh at the origin.
       const scenery=isCeSourceBuild(target,documentsRef.current.documents.find(doc=>doc.id===target.id)?.inspection);
-      const result = await call<AssetResult | null>('import_asset', { id: target.id,...(scenery?{libraryOnly:true}:{}),...(path?{path}:{}),...(expectedSha256?{expectedSha256}:{}) });
+      const result = await call<AssetResult | null>('import_asset', { id: target.id,...(scenery?{libraryOnly:true}:{}),...(typeof path==="object"?{copied:path}:path?{path}:{}),...(expectedSha256?{expectedSha256}:{}) });
       if (result) {
+        if(typeof path==='object'&&currentModelCopy()===path)setModelCopy(null);
         dispatchDocument({type:'history',id:target.id,action:{type:'assets',project:result.project}});
         dispatchDocument({type:'mesh',id:result.project.id,...assetMeshScope(result.project,result.asset),mesh:result.mesh});
         const latest=documentsRef.current.documents.find(document=>document.id===target.id)?.history.current;

@@ -1,12 +1,12 @@
 import {prepareAssetImport} from '../nativeAssetImport';
-import { modelImportHelp, modelImportScope } from '../modelImport';
+import { currentModelCopy, setModelCopy, subscribeModelCopy, type CopiedModel, modelImportHelp, modelImportScope } from '../modelImport';
 import {beginProjectMutation} from '../projectMutation';
 import { Star, ArrowLeftRight, Scaling, Box, Crosshair, Car, UserRound, Package, Boxes, Settings2, DoorOpen, Volume2, Music, Image, Paintbrush, FileBox, Layers } from 'lucide-react';
 import tagCategories from '../assetTagGroups.json';
 import { searchMapTags } from '../tagRenames';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import LibraryAssetPreview from './LibraryAssetPreview';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { discoverAssetSources, loadAssetSource, searchAssetSourceIndexes } from '../assetSources';
 import type { AssetIndexEntry, AssetSourceCandidate, AssetSourceInventory } from '../assetSources';
 import { call, native } from '../api';
@@ -43,7 +43,7 @@ const tagIcons=new Map<string,typeof Box>([
 
 export interface ViewportLibraryControls {
   documents: MapDocument[];
-  onImportModel: (position?: Vec3, path?: string) => Promise<string | void>;
+  onImportModel: (position?: Vec3, path?: string|CopiedModel) => Promise<string | void>;
   onImportSound: (position?: Vec3, path?: string) => Promise<boolean>;
   onReduceModel?: (projectId:string, placementId:string, assetId:string, target:number, maxError:number, signal:AbortSignal) => Promise<void>;
   onPlaceMesh: (item: ViewportAsset, position: Vec3, replaceId?: string | null) => Promise<string | void>;
@@ -95,7 +95,7 @@ export default function ViewportAssetLibrary({
   activate: (item: ViewportAsset, event?: {detail: number}) => void;
   replace: (item: ViewportAsset) => void;
   canReplace: boolean|{count:number;tagClass:string};
-  importModel?: () => void;
+  importModel?: (copy?:CopiedModel) => void;
   importSound?: () => void;
   busy?: boolean;
   importing?: boolean;
@@ -105,6 +105,7 @@ export default function ViewportAssetLibrary({
   dismissFailure?: (key:string)=>void;
   retryAsset?: (key: string) => void;
 }) {
+  const modelCopy=useSyncExternalStore(subscribeModelCopy,currentModelCopy);
   const [inventory, setInventory] = useState<AssetSourceInventory | null>(null), [sourceBusy, setSourceBusy] = useState(false), [sourceError, setSourceError] = useState('');
   const loading = useRef(false);
   const [repairId,setRepairId]=useState<string|null>(null);
@@ -465,8 +466,13 @@ export default function ViewportAssetLibrary({
           {!!imports?.length&&<button type="button" disabled={unavailable} aria-expanded={!!selectedImport}
             title="Check an imported asset and recover missing files from its original map"
             onClick={()=>{setRepairStatus('');setRepairId(selectedImport?null:imports[0].id);}}>Repair import</button>}
-          {importModel && <button type="button" aria-label="Import model" disabled={unavailable} onClick={importModel}
+          {importModel && <button type="button" aria-label="Import model" disabled={unavailable} onClick={()=>importModel()}
             title={modelImportHelp+' '+modelImportScope}><Box size={15}/><span>Import model</span></button>}
+          {importModel&&modelCopy&&<>
+            <button type="button" disabled={unavailable} title={modelCopy.name+' · Geometry only. Assign a Halo material after placement.'}
+              onClick={()=>importModel(modelCopy)}>Place copied model</button>
+            <button type="button" aria-label="Clear copied model" title="Clear copied model" onClick={()=>setModelCopy(null)}>×</button>
+          </>}
           {importSound && <button type="button" aria-label="Import WAV / OGG sound" disabled={unavailable} onClick={importSound} title="Import WAV or OGG sound"><Music size={15}/><span>Import audio</span></button>}
         </div>}
         {!tagMode&&<label className="asset-preview-size" title="Preview size">
