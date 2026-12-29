@@ -714,7 +714,7 @@ export default function CreatorStudio({ kitTarget, project, inspection, edit, no
             setIncoming(undefined);
             try{
               if(file.size>SOURCE_TREE_LIMIT)throw Error('Choose a Spark Editing Kit ZIP up to 16 MiB.');
-              const review=await reviewEditableCampaign(project,new Uint8Array(await file.arrayBuffer()));
+              const review=await reviewEditableCampaign(project,new Uint8Array(await file.arrayBuffer()),true);
               if(latestProject.current===project){setIncoming(review);setError('')}
             }catch(error){if(latestProject.current===project)setError(String(error))}
           }}/>
@@ -1237,9 +1237,13 @@ export function MissionImportReview({incoming,setIncoming,busy,prepare,draft}:{
   return <section className="mission-import" aria-label="Review imported mission">
     <div className="mission-columns">
       <div className="mission-steps">
+        {incoming.revision&&<label><input type="checkbox" disabled={busy} checked={incoming.confirmRevision}
+          onChange={event=>setIncoming({...incoming,confirmRevision:event.target.checked})}/>
+          Replace the matching objectives with this revision. Check the suggested map matches and launch settings first. Undo restores the previous version.</label>}
         <strong>{incoming.studio.missions.length} objectives · {incoming.shotCount} camera shots</strong>
         <ol>{incoming.studio.missions.map((beat,i)=>
-          <li key={i}><strong>{beat.title}</strong>{beat.objective&&<p>{beat.objective}</p>}</li>)}</ol>
+          <li key={i}><strong>{beat.title}</strong>{beat.objective&&<p>{beat.objective}</p>}
+            {incoming.revision&&<small>Current · {project.studio!.missions[i].title} · {project.studio!.missions[i].objective}</small>}</li>)}</ol>
       </div>
       <div className="mission-setup">
         <fieldset disabled={busy}>
@@ -1285,8 +1289,8 @@ export function MissionImportReview({incoming,setIncoming,busy,prepare,draft}:{
     </div>
     <div className="analysis-actions" aria-label="Mission import actions">
       <span role="status">{busy?'Preparing mission…':missing?missing+' still to match':''}</span>
-      <button type="button" className="primary" disabled={busy} onClick={prepare}>Import and prepare</button>
-      <button type="button" disabled={busy} onClick={draft}>Import draft</button>
+      <button type="button" className="primary" disabled={busy||(incoming.revision&&!incoming.confirmRevision)} onClick={prepare}>Import and prepare</button>
+      <button type="button" disabled={busy||(incoming.revision&&!incoming.confirmRevision)} onClick={draft}>Import draft</button>
       <button type="button" disabled={busy} onClick={()=>setIncoming(undefined)}>Cancel</button>
     </div>
   </section>;

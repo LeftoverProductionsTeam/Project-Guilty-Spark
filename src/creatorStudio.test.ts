@@ -456,6 +456,17 @@ it('matches imported areas, conditions and squads in one undoable transfer',asyn
  const history=historyReducer({...initialHistory,current:recipient},{type:'edit',project:matched,description:'Import campaign objectives'});
  expect(historyReducer(history,{type:'undo'}).current).toEqual(recipient);
  expect(()=>applyEditableCampaign(matched,review)).toThrow(/map changed/);
+ sender.studio!.missions[0].title='Revised arrival';
+ const revisionZip=assembleHceekSourcePack(sender,'none',false,undefined,[],await editableCampaignSource(sender,'none',false));
+ const revision=await reviewEditableCampaign(matched,revisionZip.bytes,true);
+ expect(revision.matches.map(row=>row.target)).toEqual(['landing','patrol']);
+ expect(()=>applyEditableCampaign(matched,revision)).toThrow(/Review the current/);
+ revision.confirmRevision=true;
+ const updated=applyEditableCampaign(matched,revision);
+ expect(updated.studio.missions[0]).toMatchObject({title:'Revised arrival',triggerRef:'landing'});
+ expect(updated.studio.missions[1]).toMatchObject({conditionVolume:'landing',encounterName:'patrol/source_squad'});
+ expect(matched.studio.missions[0].title).toBe('Go');
+ await expect(reviewEditableCampaign({...matched,studio:{...matched.studio,missions:[...matched.studio.missions].reverse()}},revisionZip.bytes,true)).rejects.toThrow(/already has/);
  review.matches[0].target='not_here';
  expect(()=>applyEditableCampaign(recipient,review)).toThrow(/existing area/);
 });

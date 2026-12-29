@@ -5,7 +5,7 @@
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
 import {addHandwrittenSource} from './nativeLogic.ts';
-import { attachNativeCampaignMission, nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
+import { reviewNativeCampaignMission, attachNativeCampaignMission, nativeMissionModule, readNativeMissionModule, sameCinematicData, nativeMissionBinding, requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
 import {replaceClearGroup,requireUniqueCampaignBindings} from './scenarioBindings.ts';
 import { missionPickupChoices, missionSoundCueForImport, missionSoundImport, emptyCreatorStudio, validateCreatorStudio, requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
@@ -308,6 +308,7 @@ function missionMatches(doc:QuickForgeDocument,missions:NonNullable<Project['stu
 /** Resolve all names against the original draft so A → B and B → A work together. */
 export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<typeof reviewEditableCampaign>>){
   if(review.original!==project||!project.quickForge)throw Error('The map changed. Open the mission ZIP again.');
+  if(review.revision&&!review.confirmRevision)throw Error('Review the current objectives before applying this revision.');
   let doc=project.quickForge;
   if(review.includeScripts){
     if(!review.scripts||review.scripts.original!==doc)throw Error('Review the custom scripts again.');
@@ -366,7 +367,23 @@ export function applyEditableCampaign(project:Project,review:Awaited<ReturnType<
   return {...project,quickForge:doc,studio};
 }
 
-export async function reviewEditableCampaign(project:Project,bytes:Uint8Array){
+function matchRevisionTargets(matches:MissionMatch[],prior:NonNullable<Project['studio']>['missions'],incoming:typeof prior){
+  for(const row of matches){
+    const candidates=new Set<string>();
+    incoming.forEach((beat,i)=>{
+      const local=prior[i];
+      if(row.kind==='Area'&&beat.conditionVolume===row.source)candidates.add(local.conditionVolume??'');
+      if(row.kind==='Area'&&(beat.trigger==='triggerVolume'||beat.trigger==='escort')&&beat.triggerRef===row.source)candidates.add(local.triggerRef??'');
+      if(row.kind==='Control'&&beat.trigger==='deviceActivated'&&beat.triggerRef===row.source)candidates.add(local.triggerRef??'');
+      if(row.kind==='Group'&&['escort','encounterCleared'].includes(beat.trigger)&&beat.encounterName.split('/')[0]===row.source)candidates.add(local.encounterName.split('/')[0]);
+      if(row.kind==='Weapon'&&beat.trigger==='weaponOwned'&&beat.weaponPath===row.source&&!beat.createWeaponObject)candidates.add(local.weaponPath??'');
+    });
+    const [name]=candidates;
+    if(candidates.size===1&&name!==row.source&&row.choices.includes(name))row.target=name;
+  }
+}
+
+export async function reviewEditableCampaign(project:Project,bytes:Uint8Array,allowRevision=false){
   if(!authoredCampaign(project))throw Error('Open an editable campaign to import objectives.');
   const files=readSourceTree(bytes);
   const data=files.get(editableMissionPath);
@@ -384,8 +401,12 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array){
      new TextDecoder('utf-8',{fatal:true}).decode(script)!==expected.content)
     throw Error('The objectives do not match the exported mission script. Export the ZIP again.');
   const local=project.studio??emptyCreatorStudio();
-  if(local.missions.length||project.quickForge?.logic?.handwrittenSources?.some(row=>
-    row.filename.toLowerCase()==='gs_mission.hsc'||row.content.startsWith(nativeMissionBinding)))
+  const revision=allowRevision&&local.missions.length>0&&local.missions.length===missions.length&&
+    missions.every((beat,i)=>beat.id===local.missions[i].id&&beat.trigger===local.missions[i].trigger&&beat.squadNumber===local.missions[i].squadNumber);
+  const attached=project.quickForge?.logic?.handwrittenSources?.some(row=>
+    row.filename.toLowerCase()==='gs_mission.hsc'||row.content.startsWith(nativeMissionBinding));
+  if(revision&&attached)await reviewNativeCampaignMission(project);
+  if(!revision&&(local.missions.length||attached))
     throw Error('This map already has a mission. Open a campaign without objectives to keep both versions.');
   if(cinematic&&local.shots.length&&!sameCinematicData(local.shots,cinematic))
     throw Error('This map has a different camera timeline. Choose a campaign with an empty or matching timeline.');
@@ -401,7 +422,15 @@ export async function reviewEditableCampaign(project:Project,bytes:Uint8Array){
     try{scripts=reviewCampaignFiles(project.quickForge!,files)}
     catch(error){scriptIssue=error instanceof Error?error.message:String(error)}
   }
-  return {original:project,studio,sounds,scripts,scriptIssue,includeScripts:false,matches:missionMatches(project.quickForge!,missions),activation,intro,shotCount:cinematic?.length??0};
+  const matches=missionMatches(project.quickForge!,missions);
+  if(revision){
+    matchRevisionTargets(matches,local.missions,missions);
+    for(const row of sounds){
+      const cue=local.missions.find(beat=>beat.id===row.id)?.soundCue;
+      if(cue&&!row.resolved&&missionSoundImport(project,cue))row.target=cue.importId;
+    }
+  }
+  return {original:project,studio,sounds,scripts,scriptIssue,includeScripts:false,matches,activation,intro,shotCount:cinematic?.length??0,revision,confirmRevision:false};
 }
 
 export async function prepareEditableCampaign(project:Project,review:Awaited<ReturnType<typeof reviewEditableCampaign>>){
