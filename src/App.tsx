@@ -1556,16 +1556,33 @@ export default function App() {
   }
   async function buildQuickForge(immersiveProjectId?:string) {
     const project=historyRef.current.current;
-    if(immersiveProjectId!==undefined){
-      if(project?.id!==immersiveProjectId||!project.quickForge)throw Error('Return to the map you were editing.');
-      await save(true,immersiveProjectId);
-      const current=historyRef.current.current;
-      if(current?.id!==immersiveProjectId||current.quickForge!==project.quickForge||current.studio!==project.studio)
-        throw Error('The map changed during Save. Review your changes before compiling.');
-    }else{
-      if(!project?.quickForge)return;
-      await save();
+    if(immersiveProjectId!==undefined&&(project?.id!==immersiveProjectId||!project.quickForge))
+      throw Error('Return to the map you were editing.');
+    if(!project?.quickForge)return;
+    if(projectMutationPending(project.id)||closingDocuments.current.has(project.id))
+      throw Error('Finish the current map edit before building.');
+    if(project.quickForge.gameMode==='campaign'&&!project.quickForge.native){
+      const release=beginProjectMutation(project.id);
+      let failure:Error|undefined;
+      try{
+        const {prepareCampaignBuild}=await import('./haloScript');
+        const prepared=await prepareCampaignBuild(project);
+        if(historyRef.current.current!==project)throw Error('The map changed while preparing the mission. Choose Build again.');
+        if(prepared!==project&&!edit(prepared,'Refresh campaign mission for Build'))
+          throw Error('Choose Edit here before building this mission.');
+      }catch(problem){
+        failure=problem instanceof Error?problem:Error(String(problem));
+        throw failure;
+      }finally{release(failure);}
     }
+    const staged=historyRef.current.current;
+    if(staged?.id!==project.id||!staged.quickForge||closingDocuments.current.has(project.id))
+      throw Error('Return to the map before building.');
+    await save(immersiveProjectId!==undefined,project.id);
+    const current=historyRef.current.current;
+    if(current?.id!==project.id||current.quickForge!==staged.quickForge||current.studio!==staged.studio||
+       projectMutationPending(project.id)||closingDocuments.current.has(project.id))
+      throw Error('The map changed during Save. Review your changes before compiling.');
     const jobId = await call<string>('quickforge_build', { projectId: project.id });
     setActiveJob(jobId);
   }

@@ -5,7 +5,7 @@ import type {NativeTagContext} from './nativeOperations';
 import {addClearObjective,replaceClearGroup,releasedCampaignGroup,unassignedCampaignSpawns,inspectScenarioBindings,missionFightConflict} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
-import {assignCampaignGroup,prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
+import {assignCampaignGroup,prepareCampaignBuild,prepareCampaignPlay,addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
@@ -349,6 +349,25 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  expect(added.missions.at(-1)?.completeMission).toBe(true);
  expect(()=>addClearObjective(doc,[{...binding.missions[1],trigger:'manual'}],'bridge','clear')).toThrow(/renumber/);
  expect(extended.studio!.missions).toHaveLength(2);
+});
+it('builds the current timer without opting drafts into startup or overwriting custom source',async()=>{
+ const draft=campaignDraft();
+ draft.studio!.missions=addMissionStep([],'wait','timer');
+ expect(await prepareCampaignBuild(draft)).toBe(draft);
+ for(const activation of ['manual','startup'] as const){
+  const attached=await attachNativeCampaignMission(draft,activation);
+  expect(await prepareCampaignBuild(attached)).toBe(attached);
+  const changed={...attached,studio:{...attached.studio!,missions:[{...draft.studio!.missions[0],timerSeconds:12}]}};
+  const built=await prepareCampaignBuild(changed);
+  const {binding,module}=await reviewNativeCampaignMission(built);
+  expect(binding.activation).toBe(activation);
+  expect(module.content).toContain('(sleep 360)');
+  expect((await reviewNativeCampaignMission(attached)).module.content).toContain('(sleep 150)');
+  expect(await prepareCampaignBuild(built)).toBe(built);
+  module.content+='\n; manual changes';
+  await expect(prepareCampaignBuild(built)).rejects.toThrow();
+  expect(module.content).toContain('manual changes');
+ }
 });
 it('undoes and redoes a squad transfer together with its prepared source',async()=>{
  const draft=campaignDraft();draft.history=[];

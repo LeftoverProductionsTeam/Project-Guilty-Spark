@@ -836,7 +836,20 @@ export function requireCampaignReferences(output:ScriptExport,doc:NonNullable<Pr
 
 /** Play always refreshes the generated mission, but a repeat launch must not add an Undo step. */
 export async function prepareCampaignPlay(project:Project,intro:boolean):Promise<Project>{
-  const next=await attachNativeCampaignMission(project,'startup',intro);
+  return refreshCampaignModule(project,'startup',intro);
+}
+
+/** Build refreshes only attached Spark missions. Never opt a draft into startup. */
+export async function prepareCampaignBuild(project:Project):Promise<Project>{
+  const doc=project.quickForge;
+  if(!doc||doc.native||doc.gameMode!=='campaign'||
+      !doc.logic?.handwrittenSources?.some(source=>source.content.startsWith(nativeMissionBinding)))return project;
+  const {binding}=await reviewNativeCampaignMission(project);
+  return refreshCampaignModule(project,binding.activation,binding.cinematicIntro);
+}
+
+async function refreshCampaignModule(project:Project,activation:'manual'|'startup',intro?:boolean){
+  const next=await attachNativeCampaignMission(project,activation,intro);
   const before=project.quickForge?.logic?.handwrittenSources;
   const after=next.quickForge?.logic?.handwrittenSources;
   return before&&after&&before.length===after.length&&before.every((row,i)=>
