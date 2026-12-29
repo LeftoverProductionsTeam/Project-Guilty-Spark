@@ -5,6 +5,7 @@
 import type { Project } from './types';
 import type { ScriptExport } from './haloScript.ts';
 import { requireCampaignReferences, nativeRoundBootstrap, attachedMissionSettings, cinematicMarker, exportHaloCeMission, exportHaloCeCinematic, exportProjectFirefight, scriptHudFilename, scriptManifest } from './haloScript.ts';
+import {requireUniqueCampaignBindings} from './scenarioBindings.ts';
 import { requireMissionCameraNames } from './creatorStudio.ts';
 import { nativeFirefightHudSource, validateScenarioHud } from './firefight.ts';
 import { sourceTreeZip, sourceZip, type SourceFile } from './sourceZip.ts';
@@ -50,7 +51,9 @@ export function projectMission(project:ScriptProject,forerunner=false,includeInt
     if(new Set(names.map(name=>name.toLowerCase())).size!==names.length)
       throw Error('Give each saved shot a unique camera point name.');
   }
-  return exportHaloCeMission(studio,{forerunner,preparedCinematics:authored,cinematicIntro:includeIntro});
+  const mission=exportHaloCeMission(studio,{forerunner,preparedCinematics:authored,cinematicIntro:includeIntro});
+  if(project.quickForge)requireUniqueCampaignBindings(project.quickForge,mission.dependencies);
+  return mission;
 }
 
 export function projectCinematic(project:ScriptProject):ScriptExport {
@@ -132,6 +135,7 @@ export async function withCampaignScripts(review:ScriptReview,doc:QuickForgeDocu
     await nativeMissionHash(source.content)!==source.sha256)
     throw Error('Campaign events could not be verified. Review Logic / Events and export again.');
   if(!source.dependencies||!source.hudMessages)throw Error('Update Spark to include campaign references and objective messages.');
+  requireUniqueCampaignBindings(doc,source.dependencies);
   const campaignLoadout=doc.startingProfile?{...doc.startingProfile,name:'gs_campaign_start'}:undefined;
   if(!!campaignLoadout!==source.dependencies.includes('starting_profile:gs_campaign_start'))
     throw Error('The starting loadout changed. Check the campaign again.');

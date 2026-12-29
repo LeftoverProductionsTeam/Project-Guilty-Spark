@@ -2,7 +2,7 @@ import {inspectScenarioBindings,missionPlacesGroup,missionSpawnGroup} from '../s
 import {createHash} from 'node:crypto';
 import {unzipSync} from 'three/addons/libs/fflate.module.js';
 import {defaultNativePlayerProfile} from '../src/firefight.ts';
-import {hasCampaignStartup,campaignScriptIds,withCampaignScripts,assembleHceekSourcePack,reviewCreatorScripts,creatorScriptZip} from '../src/hceekSourcePack.ts';
+import {projectMission,hasCampaignStartup,campaignScriptIds,withCampaignScripts,assembleHceekSourcePack,reviewCreatorScripts,creatorScriptZip} from '../src/hceekSourcePack.ts';
 import assert from 'node:assert/strict';
 import { blackEchoMission, connectBlackEchoObjectives, defaultBlackEchoOptions, emptyCreatorStudio } from '../src/creatorStudio.ts';
 import { attachedMissionSettings, recoveredCampaignMission, exportHaloCeTransport, readNativeTransportSource, attachNativeCampaignMission, exportHaloCeMission, exportHaloCeCinematic, exportHaloCeFirefight, scriptManifest } from '../src/haloScript.ts';
@@ -17,6 +17,9 @@ import { attachedMissionSettings, recoveredCampaignMission, exportHaloCeTranspor
  const source={filename:'gs_logic.hsc',content,manual:false,dependencies:['ai_encounter:guards/source_squad','hud_message:gs_obj_test_0'],
    hudMessages:[{name:'gs_obj_test_0',text:'Secure the bridge'}],regions:ids.map(ruleId=>({ruleId})),sha256:createHash('sha256').update(content).digest('hex')};
  const pack=(override={})=>withCampaignScripts({scripts:[],errors:[],plannedCameras:[]},doc,{valid:true,logicPreview:{...source,...override}});
+ doc.logic.devices=[{nativeName:'switch'}];doc.placements=[{nativeName:'SWITCH'}];
+ await assert.rejects(pack({dependencies:['device_control:switch']}),/switch, SWITCH/);
+ doc.placements=[];
  const zip=unzipSync(creatorScriptZip(await pack()));
  assert.equal(new TextDecoder().decode(zip[source.filename]),content);
  assert.equal(JSON.parse(new TextDecoder().decode(zip['READ_ME_FIRST.json'])).scripts[0].activation,'startup');
@@ -169,10 +172,18 @@ const prepared=await attachNativeCampaignMission({studio:{...emptyCreatorStudio(
  await prepare();
  source.quickForge.logic.triggers.push({nativeName:'DOCK'});
  assert.throws(startup,/ambiguous/i);
+ assert.throws(()=>projectMission(source),/dock, DOCK/);
+ assert.throws(()=>creatorScriptZip(reviewCreatorScripts(source)),/dock, DOCK/);
+ assert.throws(()=>missionArchive(source,'none',false),/dock, DOCK/);
+ source.quickForge.logic.triggers[1].nativeName='dock';
+ assert.throws(()=>projectMission(source),/dock, dock/);
+ source.quickForge.logic.triggers[1].nativeName='DOCK';
  await assert.rejects(prepare,/ambiguous/i);
  source.quickForge.logic.triggers.pop();
  source.quickForge.campaignEncounters.push({name:'Guards'});
  assert.throws(startup,/Multiple groups/);
+ assert.throws(()=>projectMission(source),/guards, Guards/);
+ assert.throws(()=>missionArchive(source,'none',false),/guards, Guards/);
  await assert.rejects(prepare,/Multiple groups/);
  source.quickForge.campaignEncounters.pop();
  source.quickForge.campaignEncounters[0].startActive=true;

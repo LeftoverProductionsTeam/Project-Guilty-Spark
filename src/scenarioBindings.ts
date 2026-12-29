@@ -207,6 +207,32 @@ export function missionSpawnGroup(entry:CampaignGroup):CampaignGroup {
   return next;
 }
 
+/** Invader can bind the first case-insensitive match and still exit successfully.
+ * Drafts may reference missing tags, but an ambiguous existing name is unsafe. */
+export function requireUniqueCampaignBindings(doc:QuickForgeDocument,dependencies:readonly string[]){
+  if(doc.native||doc.gameMode!=='campaign')return;
+  const areas=new Map<string,string[]>(),groups=new Map<string,string[]>(),objects=new Map<string,string[]>();
+  function add(index:Map<string,string[]>,name?:string|null){
+    if(!name)return;
+    const key=name.toLowerCase(),names=index.get(key);
+    if(names)names.push(name);else index.set(key,[name]);
+  }
+  for(const area of doc.logic?.triggers??[])add(areas,area.nativeName);
+  for(const group of doc.campaignEncounters??[])add(groups,group.name);
+  for(const device of doc.logic?.devices??[])add(objects,device.nativeName);
+  for(const placement of doc.placements??[])add(objects,placement.nativeName);
+  for(const dependency of dependencies){
+    const [kind,ref]=dependency.split(':');
+    if(!ref)continue;
+    const index=kind==='trigger_volume'?areas:kind==='ai_encounter'?groups:
+      ['vehicle','device','device_control','object','weapon_object','waypoint_object'].includes(kind)?objects:null;
+    const matches=index?.get(ref.split('/')[0].toLowerCase());
+    if(!matches||matches.length<2)continue;
+    const label=index===areas?'Trigger volume is ambiguous':index===groups?'Multiple groups share this name':'Object name is ambiguous';
+    throw Error(label+': '+matches.join(', ')+'. Give each a distinct name in '+(index===groups?'Campaign AI encounters':'Level Editor → Logic / Events')+' and update the reference. Capitalization alone does not distinguish names.');
+  }
+}
+
 function referenceMatches(candidate:string|null|undefined,name:string){
   return !!name&&candidate?.toLowerCase()===name.toLowerCase();
 }
