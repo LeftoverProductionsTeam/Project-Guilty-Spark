@@ -487,6 +487,28 @@ export function assemblyRouteHandles(plan: BspAssembly) {
   });
 }
 
+// Same vertex order and centerline split as append_passage_shell. Planar
+// panels can use this subdivision too, keeping neighboring caps aligned.
+const passagePickFaces=new Uint16Array([
+  8,0,3, 8,3,9, 8,9,2, 8,2,1,
+  10,7,4, 10,11,7, 10,6,11, 10,5,6,
+  0,8,10, 0,10,4, 8,1,5, 8,5,10,
+  1,2,6, 1,6,5,
+  2,9,11, 2,11,6, 9,3,7, 9,7,11,
+  3,0,4, 3,4,7,
+]);
+
+export function passagePickSegment(rail:ReturnType<typeof passageRails>[number],rise:number,width:number,height:number){
+  const half=width/2;
+  const edge=(side:number,z:number):[Vec3,Vec3]=>[
+    [-rail.run/2+side*rail.start,side,z-rise/2],[rail.run/2+side*rail.end,side,z+rise/2],
+  ];
+  const [a,b]=edge(-half,0),[c,d]=edge(half,0),[e,f]=edge(-half,height),[g,h]=edge(half,height);
+  const corners=[[a,b],[c,d],[e,f],[g,h]];
+  const vertices=new Float32Array([a,c,d,b,e,g,h,f,...edge(0,0),...edge(0,height)].flat());
+  return {corners,vertices,faces:passagePickFaces};
+}
+
 /** Match a picked surface to a retained tunnel's body. End landings and
  * nearby parallel corridors must remain independently selectable. */
 export function assemblyTunnelContainsPoint(plan: BspAssembly, point: Vec3): boolean {
@@ -507,10 +529,10 @@ export function assemblyTunnelContainsPoint(plan: BspAssembly, point: Vec3): boo
     const side=Math.max(-half,Math.min(half,lateral));
     const from=rail.start*side,to=run+rail.end*side;
     if(along<from+(index===0?margin:-margin)||along>to-(index===route.length-2?margin:-margin))return false;
-    // Match LEVEL_PASSAGE_TRIANGLES: the floor diagonal runs from a-side_a to b+side_b.
-    const across=(side+half)/(2*half),shift=(rail.end-rail.start)*half;
-    const diagonal=from+across*(run+shift);
-    const t=along<=diagonal?(along-from)/(run+shift):1-(to-along)/(run-shift);
+    // Each half is split from the start center to the far corner.
+    const diagonal=Math.abs(side)/half*run+rail.end*side;
+    const edgeRun=run+(rail.end-rail.start)*Math.sign(side)*half;
+    const t=along<=diagonal?(along-from)/edgeRun:(along-rail.end*side)/run;
     const aboveFloor=point[2]-(z+(end[2]-z)*t);
     return aboveFloor>=-margin&&aboveFloor<=plan.tunnelHeight+margin;
   });

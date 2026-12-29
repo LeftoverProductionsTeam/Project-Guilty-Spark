@@ -3,7 +3,7 @@ import { useThree } from '@react-three/fiber';
 import { Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import TransformControls from './HaloTransformControls';
-import { passageRails } from '../bspAssembly';
+import { passagePickSegment, passageRails } from '../bspAssembly';
 import { moveWorkshopVertices, workshopPivot } from '../bspWorkshop';
 import type { BspBrush, BspTool, WorkshopSelection } from '../bspWorkshop';
 import { workshopPartSelection, workshopPickGeometry } from '../bspPicking';
@@ -121,11 +121,6 @@ export function BspPartGizmo({
 }
 
 type TunnelSize = { width: number; height: number };
-const tunnelPickFaces = new Uint16Array([
-  0,1,3, 0,3,2, 4,6,7, 4,7,5,
-  0,4,5, 0,5,1, 2,3,7, 2,7,6,
-  0,2,6, 0,6,4, 1,5,7, 1,7,3,
-]);
 
 export function TunnelDimensions({
   point, points, size, transform, selected, label, canResize, onSelect, onPick, onSize, onMove, onTransform, moving,
@@ -166,19 +161,13 @@ export function TunnelDimensions({
     const dx = end[0] - x, dy = end[1] - y, dz = end[2] - z;
     const run = Math.hypot(dx, dy);
     if (run < 1e-6) return [];
-    const half = width / 2;
-    const edge = (side: number, height: number): Vec3[] => [
-      [-run / 2 + side*rails[index].start, side, height - dz / 2], [run / 2 + side*rails[index].end, side, height + dz / 2],
-    ];
-    const corners = [edge(-half, 0), edge(half, 0), edge(-half, height), edge(half, height)];
     return [{
       position: [x + dx / 2, y + dy / 2, z + dz / 2] as Vec3,
-      yaw: Math.atan2(dy, dx), corners,
-      vertices: new Float32Array(corners.flat(2)),
+      yaw: Math.atan2(dy, dx), ...passagePickSegment(rails[index],dz,width,height),
     }];
   }), [points, width, height, rails]);
   return <>
-    {!moving && segments.map(({position, yaw, corners, vertices}, index) => {
+    {!moving && segments.map(({position, yaw, corners, vertices, faces}, index) => {
       return <group key={index} position={position} rotation={[0, 0, yaw]} name="authored tunnel segment" userData={{viewportDrawCategory:"debug"}}>
         <mesh onClick={event=>{
           if (event.button !== 0 || event.delta > 5 || event.altKey || event.ctrlKey || event.shiftKey) return;
@@ -187,7 +176,7 @@ export function TunnelDimensions({
         }}>
           <bufferGeometry>
             <bufferAttribute attach="attributes-position" args={[vertices, 3]}/>
-            <bufferAttribute attach="index" args={[tunnelPickFaces, 1]}/>
+            <bufferAttribute attach="index" args={[faces, 1]}/>
           </bufferGeometry>
           <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide}/>
         </mesh>

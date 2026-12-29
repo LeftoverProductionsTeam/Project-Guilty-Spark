@@ -3,10 +3,10 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 CE 75e75567: swap/disconnect + 13s timer. Installed pending.
-ZIP 109d1513: area remap, 5→17s exit keeps local IDs, ambiguity blocked.
+ZIP 109d1513: 5→17s exit retains area/ID.
 Linked exports f1126690: 120 tests + types. Invader CE/MCC ZIP 19→27s test caller, 6 scripts, target dormant void. Rust verifier isolated types only. Installed pending.
 DDS af0499f0: 45 tests + types. Installed pending.
-BSP bends: 42 tests + types, 768 miter/grade comparisons, picks. Native cut/driving pending.
+BSP bends: 42 tests + types, 768 routes, 3840 closed pick shells match native split indices. Cut/driving pending.
 CE 6d7c9159 types, 6d05de59 const checks. Native pending.
 Placement: 36 Zanzibar poses. Installed pending.
 Mission ZIP bf1941b9: 114 tests, types, reload. CE/MCC 6 scripts/5 globals. Installed pending.

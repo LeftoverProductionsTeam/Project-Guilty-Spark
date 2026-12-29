@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { assemblyGradeLimit, passageRails, switchbackRamp, reviewRouteGrade, routeRepairBend, assemblyRouteIssuePoint, closestEditableRoutePoint, crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
+import { assemblyGradeLimit, passagePickSegment, passageRails, switchbackRamp, reviewRouteGrade, routeRepairBend, assemblyRouteIssuePoint, closestEditableRoutePoint, crossingStartChoices, liftCoveredStarts, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -44,7 +44,16 @@ describe('Repair a route after clearance review',()=>{
     expect(assemblyTunnelContainsPoint(turn,[9.5,-1.8,2])).toBe(true);
     expect(assemblyTunnelContainsPoint(turn,[9.5,-1.8,1.7])).toBe(false);
     expect(assemblyTunnelContainsPoint(turn,[3,0,1])).toBe(true);
-    expect(assemblyTunnelContainsPoint(turn,[3,0,.8])).toBe(false);
+    expect(assemblyTunnelContainsPoint(turn,[3,0,.75])).toBe(true);
+    expect(assemblyTunnelContainsPoint(turn,[3,0,.65])).toBe(false);
+    const {vertices,faces}=passagePickSegment(passageRails(turn.tunnelPoints,4)[0],2,4,3);
+    for(let i=0;i<24;i+=3){
+      const center=[0,1,2].map(axis=>[4,0,1][axis]+
+        (vertices[faces[i]*3+axis]+vertices[faces[i+1]*3+axis]+vertices[faces[i+2]*3+axis])/3) as [number,number,number];
+      expect(assemblyTunnelContainsPoint(turn,center)).toBe(true);
+      center[2]+=i<12?-.1:.1;
+      expect(assemblyTunnelContainsPoint(turn,center)).toBe(false);
+    }
     expect(assemblyTunnelContainsPoint(turn,[10.2,-1.8,2])).toBe(false);
   });
   it('accepts opposing offsets, rejects reversals and reports collapsed inside rails',()=>{
